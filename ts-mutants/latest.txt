@@ -1,4 +1,4 @@
-tested commit 13cea5a on main, 2026-11-27 19:25 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/46020938999)
+tested commit 9d47379 on main, 2026-11-28 20:26 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/46157526875)
 All files   |  97.11 |   97.11 |      627 |        11 |         19 |        0 |        0 |
  feature.ts | 100.00 |  100.00 |       23 |         0 |          0 |        0 |        0 |
  history.ts |  96.30 |   96.30 |      380 |        10 |         15 |        0 |        0 |
@@ -33,11 +33,11 @@ UNEXPLAINED survivor at workspaces/design/src/document.ts:1854: workspaces/desig
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1897: workspaces/design/src/document.ts | StringLiteral | `${at} names` => ``
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1854: workspaces/design/src/document.ts | StringLiteral | "bodies" => ""
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1860: workspaces/design/src/document.ts | ConditionalExpression | maker !== null => true
+UNEXPLAINED survivor at workspaces/design/src/document.ts:1861: workspaces/design/src/document.ts | LogicalOperator | there === undefined || there.at >= byId.get(f.id)!.at || !isBodyOf(d, byId, id as string) => (there === undefined || there.at >= byId.get(f.id)!.at) && !isBodyOf(d, byId, id as string)
+UNEXPLAINED survivor at workspaces/design/src/document.ts:1895: workspaces/design/src/document.ts | LogicalOperator | there === undefined || there.at >= byId.get(f.id)!.at || !isBodyOf(d, byId, id as string) => (there === undefined || there.at >= byId.get(f.id)!.at) && !isBodyOf(d, byId, id as string)
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1861: workspaces/design/src/document.ts | ConditionalExpression | there === undefined || there.at >= byId.get(f.id)!.at => false
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1895: workspaces/design/src/document.ts | ConditionalExpression | there === undefined || there.at >= byId.get(f.id)!.at => false
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1861: workspaces/design/src/document.ts | LogicalOperator | there === undefined || there.at >= byId.get(f.id)!.at => there === undefined && there.at >= byId.get(f.id)!.at
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1861: workspaces/design/src/document.ts | LogicalOperator | there === undefined || there.at >= byId.get(f.id)!.at || !isBodyOf(d, byId, id as string) => (there === undefined || there.at >= byId.get(f.id)!.at) && !isBodyOf(d, byId, id as string)
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1895: workspaces/design/src/document.ts | LogicalOperator | there === undefined || there.at >= byId.get(f.id)!.at || !isBodyOf(d, byId, id as string) => (there === undefined || there.at >= byId.get(f.id)!.at) && !isBodyOf(d, byId, id as string)
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1861: workspaces/design/src/document.ts | ConditionalExpression | there === undefined => false
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1861: workspaces/design/src/document.ts | ConditionalExpression | there.at >= byId.get(f.id)!.at => false
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1895: workspaces/design/src/document.ts | ConditionalExpression | there.at >= byId.get(f.id)!.at => false
@@ -48,13 +48,13 @@ UNEXPLAINED survivor at workspaces/design/src/document.ts:1875: workspaces/desig
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1876: workspaces/design/src/document.ts | StringLiteral | ", " => ""
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1876: workspaces/design/src/document.ts | StringLiteral | ", " => ""
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1897: workspaces/design/src/document.ts | StringLiteral | "open faces" => ""
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1900: workspaces/design/src/document.ts | LogicalOperator | typeof face !== "string" || !isFacePlane(face) || faceFeature(face) === null => (typeof face !== "string" || !isFacePlane(face)) && faceFeature(face) === null
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1900: workspaces/design/src/document.ts | ConditionalExpression | typeof face !== "string" || !isFacePlane(face) => false
+UNEXPLAINED survivor at workspaces/design/src/document.ts:1900: workspaces/design/src/document.ts | LogicalOperator | typeof face !== "string" || !isFacePlane(face) || faceFeature(face) === null => (typeof face !== "string" || !isFacePlane(face)) && faceFeature(face) === null
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1900: workspaces/design/src/document.ts | LogicalOperator | typeof face !== "string" || !isFacePlane(face) => typeof face !== "string" && !isFacePlane(face)
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1900: workspaces/design/src/document.ts | ConditionalExpression | typeof face !== "string" => false
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1900: workspaces/design/src/document.ts | ConditionalExpression | faceFeature(face) === null => false
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1905: workspaces/design/src/document.ts | StringLiteral | "its " => ""
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1905: workspaces/design/src/document.ts | MethodExpression | problem.slice("its ".length) => problem
+UNEXPLAINED survivor at workspaces/design/src/document.ts:1905: workspaces/design/src/document.ts | StringLiteral | "its " => ""
 UNEXPLAINED survivor at workspaces/design/src/document.ts:1906: workspaces/design/src/document.ts | ConditionalExpression | f.dependsOn.length !== 1 => false
 UNEXPLAINED survivor at workspaces/design/src/document.ts:2177: workspaces/design/src/document.ts | ConditionalExpression | isRecord(f.intent) && isRecord(f.intent.parameters) => true
 UNEXPLAINED survivor at workspaces/design/src/document.ts:2177: workspaces/design/src/document.ts | LogicalOperator | isRecord(f.intent) && isRecord(f.intent.parameters) => isRecord(f.intent) || isRecord(f.intent.parameters)
@@ -79,16 +79,14 @@ All files     |  92.33 |   92.33 |     1181 |        46 |        102 |        0 
  store.ts     |  93.79 |   93.79 |      293 |         9 |         20 |        0 |        0 |
  unsaved.ts   |  95.47 |   95.47 |      372 |         7 |         18 |        0 |        0 |
 storage: 102 survivors, all explained: true
-All files   |  97.62 |   97.62 |     1098 |         8 |         27 |        0 |        0 |
- auth.ts    |  97.16 |   97.16 |      644 |         7 |         19 |        0 |        0 |
+All files   |  97.71 |   97.71 |     1099 |         8 |         26 |        0 |        0 |
+ auth.ts    |  97.31 |   97.31 |      645 |         7 |         18 |        0 |        0 |
  config.ts  | 100.00 |  100.00 |       99 |         0 |          0 |        0 |        0 |
  data.ts    |  97.32 |   97.32 |      218 |         0 |          6 |        0 |        0 |
  pkce.ts    |  95.45 |   95.45 |       21 |         0 |          1 |        0 |        0 |
  session.ts |  99.09 |   99.09 |      108 |         1 |          1 |        0 |        0 |
  words.ts   | 100.00 |  100.00 |        8 |         0 |          0 |        0 |        0 |
-UNEXPLAINED survivor at packages/account/src/auth.ts:188: packages/account/src/auth.ts | ArrowFunction | (ms: number) => AbortSignal.timeout(ms) => () => undefined
-account: 27 survivors, all explained: false
-1 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+account: 26 survivors, all explained: true
  links.ts        | 100.00 |  100.00 |       35 |         0 |          0 |        0 |        0 |
  machines.ts     | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
  material.ts     |  99.55 |   99.55 |      219 |         0 |          1 |        0 |        0 |
@@ -112,7 +110,7 @@ All files       |  96.76 |   96.76 |     1277 |         9 |         43 |        
  sketch-view.ts |  92.92 |   92.92 |      222 |         1 |         17 |        0 |        0 |
  views.ts       |  96.43 |   96.43 |      270 |         0 |         10 |        0 |        0 |
 viewport: 43 survivors, all explained: true
- features.ts    | 100.00 |  100.00 |       49 |         1 |          0 |        0 |        0 |
+ features.ts    | 100.00 |  100.00 |       50 |         0 |          0 |        0 |        0 |
  hosted.ts      |  98.95 |   98.95 |      473 |         0 |          5 |        0 |        0 |
  http.ts        |  97.20 |   97.20 |       90 |        14 |          3 |        0 |        0 |
  keys.ts        | 100.00 |  100.00 |       51 |         0 |          0 |        0 |        0 |
@@ -128,10 +126,10 @@ naming: 152 survivors, all explained: true
 All files         |  93.90 |   93.90 |      856 |         6 |         56 |        0 |        0 |
  boolean-names.ts |  93.90 |   93.90 |      856 |         6 |         56 |        0 |        0 |
 combine: 56 survivors, all explained: true
-All files       |  88.41 |   88.41 |     1981 |        33 |        264 |        0 |        0 |
+All files       |  88.49 |   88.49 |     1997 |        33 |        264 |        0 |        0 |
  overhang.ts    |  92.74 |   92.74 |      115 |         0 |          9 |        0 |        0 |
  print-check.ts |  82.58 |   82.58 |     1013 |        30 |        220 |        0 |        0 |
- slice-run.ts   |  96.07 |   96.07 |      853 |         3 |         35 |        0 |        0 |
+ slice-run.ts   |  96.14 |   96.14 |      869 |         3 |         35 |        0 |        0 |
 print: 264 survivors, all explained: true
 All files          |  97.30 |   97.30 |     1816 |        55 |         52 |        0 |        0 |
  kernel            |  95.88 |   95.88 |      977 |        48 |         44 |        0 |        0 |

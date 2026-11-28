@@ -70,4 +70,5 @@ monkey the monkey never said how many Combines it made (no "monkey: N Combines m
 monkey the tester itself: locator.click: Timeout #ms exceeded.
 monkey the tester itself: page.evaluate: Execution context was destroyed, most likely because of a navigation
 monkey timeline bar matches the file: shown [{"id":"feature#","suppressed":false,"rolledBack":false},{"id":"sketch#","suppressed":true,"rolledBack":false},{"
+monkey timeline bar matches the file: shown [{"id":"feature#","suppressed":true,"rolledBack":false},{"id":"feature#","suppressed":false,"rolledBack":false},{
 monkey timeline bar matches the file: shown [{"id":"feature#","suppressed":true,"rolledBack":false},{"id":"sketch#","suppressed":true,"rolledBack":false},{"i
