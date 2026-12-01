@@ -83,3 +83,4 @@
 2026-11-28 20:26,9d47379,main,Monkey, seeds 202611280-202611281: 2 session(s) of 2000 actions in Chromium; 0 Combines made of 15 tried; 1 FAILED
 2026-11-29 20:25,9d47379,main,Monkey, seeds 202611290-202611291: 2 session(s) of 2000 actions in Chromium; 1 Combine made of 16 tried; every check passed after every action
 2026-11-30 20:29,9d47379,main,Monkey, seeds 202611300-202611301: 2 session(s) of 2000 actions in Chromium; 1 Combine made of 34 tried; every check passed after every action
+2026-12-01 17:27,9d47379,main,Monkey, seeds 202612010-202612011: 2 session(s) of 2000 actions in Chromium; 6 Combines made of 54 tried; every check passed after every action
