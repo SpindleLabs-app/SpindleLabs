@@ -17,6 +17,8 @@ import { type FriendsDialog, friendsDialog } from "./friends.ts";
 import { type ShareHost, startShares } from "./share.ts";
 import { type Settings, type SettingsHost, startSettings } from "./settings-sync.ts";
 import { startPrintLogSync } from "./print-log-sync.ts";
+import { type PreviewGate, previewGate, PREVIEW_SIGN_IN_WORDS } from "./preview-gate.ts";
+import { previews } from "@fission/core";
 import "./styles/account.css";
 
 /** What signing in gives, shown beside the button. Each line must be true in the build that ships it. */
@@ -109,7 +111,7 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   // The print log kept in the account (account features 5): the log itself works without an account (src/print-log.ts).
   const printLog = startPrintLogSync(client, store, localStorageOrNull());
   printLogForget = printLog.forget;
-  const links = { show: null as (() => void) | null, library: null as (() => void) | null }; // My links and My library, once sharing is on (below)
+  const links = { show: null as (() => void) | null, library: null as (() => void) | null, preview: null as PreviewGate | null }; // My links and My library, once sharing is on (below)
   const ui = accountUi(client, data, store, designs, settings, links);
   say = () => {
     ui.render();
@@ -152,6 +154,18 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   // theirs (My designs opens to ask); signed in from before: anything changed since is sent.
   if (back.kind === "signed-in") void designs?.askIfNeeded();
   else void designs?.sendNow();
+  // The preview password (?all only): the owner chooses it on their first visit, anyone else signed in is asked for it.
+  if (previews().all) {
+    let tab: Storage | null = null;
+    try {
+      tab = sessionStorage;
+    } catch {
+      tab = null;
+    }
+    links.preview = previewGate(client, { tab });
+    // Nothing is sent to the service until the person signs in (signed out, the account dialog says what to do).
+    if (client.state().kind === "signed-in") void links.preview.check();
+  }
   // Settings that follow you: the account's are brought here and this browser's sent, signed in now or from before.
   void settings?.now();
   void printLog.now();
@@ -184,7 +198,7 @@ function dataWords(r: Exclude<DataResult<unknown>, { kind: "ok" }>): string {
   return r.kind === "signed-out" ? "You're signed out. Sign in again to do that." : FAILURE_WORDS[r.reason];
 }
 
-function accountUi(client: AuthClient, data: AccountData, store: SmallStore, designs: Designs | null, settings: Settings | null, links: { show: (() => void) | null; library: (() => void) | null }) {
+function accountUi(client: AuthClient, data: AccountData, store: SmallStore, designs: Designs | null, settings: Settings | null, links: { show: (() => void) | null; library: (() => void) | null; preview: PreviewGate | null }) {
   const doc = document;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) => {
     const e = doc.createElement(tag);
@@ -321,6 +335,17 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
         });
         rows.unshift(mine);
       }
+      // The preview password's owner controls (?all, the owner only: preview-gate.ts).
+      if (links.preview?.isOwner()) {
+        const gate = links.preview;
+        const mine = el("button", "account-action account-preview-password", "Preview password");
+        mine.type = "button";
+        mine.addEventListener("click", () => {
+          dialog.close();
+          gate.showOwner();
+        });
+        rows.unshift(mine);
+      }
       // Friends (account features 6): only with the ?friends switch until the legal check of sharing.
       if (friendsOn) {
         const mine = el("button", "account-action account-friends", "Friends");
@@ -344,6 +369,8 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
     } else {
       const list = el("ul", "account-gives");
       for (const line of SIGN_IN_GIVES) list.append(el("li", undefined, line));
+      // The testers' preview (?all): friends with the preview password sign in first, then are asked for it.
+      if (links.preview) body.append(el("p", "account-note account-preview-hint", PREVIEW_SIGN_IN_WORDS));
       const go = el("button", "account-action account-google", "Sign in with Google");
       go.type = "button";
       const emails = emailBox(true);
