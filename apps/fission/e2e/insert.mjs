@@ -50,7 +50,8 @@ async function stlCorners(page, tap) {
   return out;
 }
 /** [min, max] of the corners for x, y and z. */
-const bounds = (pts) => [0, 1, 2].map((i) => [Math.min(...pts.map((p) => p[i])), Math.max(...pts.map((p) => p[i]))]);
+// A loop, not Math.min(...): a sphere's STL has more points than a call takes arguments (kernel 0.33.88's finer spheres).
+const bounds = (pts) => [0, 1, 2].map((i) => pts.reduce(([lo, hi], p) => [Math.min(lo, p[i]), Math.max(hi, p[i])], [Infinity, -Infinity]));
 const near = (got, want, what) => got.flat().forEach((x, i) => assert.ok(Math.abs(x - want.flat()[i]) <= 1e-4, `${what}: ${JSON.stringify(got)}, want ${JSON.stringify(want)}`));
 
 /** An inserted preset starts in Move (Ben, 2026-11-04): Cancel leaves it, as a person does before changing its sizes (a phone's sheet shows Move alone). */
