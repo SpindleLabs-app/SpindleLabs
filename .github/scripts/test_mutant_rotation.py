@@ -56,6 +56,31 @@ class Pending(unittest.TestCase):
         self.assertEqual(mr.unit_id(left[0]), "src/hot/a.rs#0/1")  # done last cycle: due again
         self.assertEqual(len(left), len(self.UNITS) - 1)
 
+    def test_a_unit_that_mostly_timed_out_stays_pending(self):
+        # Test audit 2026-12-04: 1 caught and 37 timed out of 38 run is not a test of anything. 37 > 38 / 2, so the unit
+        # is due again, in a state written before this rule too (units recorded as done since 2026-11-20 come round).
+        state = {"cycle": 2, "units": {"src/warm/b.rs#0/1": {"cycle": 2, "caught": 1, "missed": [], "timeout": 37, "unviable": 2},
+                                       "src/hot/a.rs#0/1": {"cycle": 2, "caught": 30, "missed": ["m"], "timeout": 3, "unviable": 2}}}
+        cycle, left = mr.pending(self.UNITS, state)
+        ids = [mr.unit_id(u) for u in left]
+        self.assertEqual(cycle, 2)
+        self.assertIn("src/warm/b.rs#0/1", ids)
+        self.assertNotIn("src/hot/a.rs#0/1", ids)  # 3 of 34 timed out: done
+        # The keyless jobs' hand-over agrees.
+        self.assertEqual(mr.done_of(state, "s")["done"], [mr.hashed("src/hot/a.rs#0/1", "s")])
+
+    def test_half_timed_out_is_done_more_is_not(self):
+        # By hand, unviable mutants left out (they never run the tests): 20 caught + 20 timed out = 40 run, 20 is
+        # exactly half: done. 19 caught + 21 timed out: 21 > 20, not done. 10 caught + 1 missed + 12 timed out
+        # (+ 30 unviable) = 23 run, 12 > 11.5: not done; with 11 timed out (22 run), 11 is half: done.
+        self.assertTrue(mr.done_in({"cycle": 1, "caught": 20, "timeout": 20}, 1))
+        self.assertFalse(mr.done_in({"cycle": 1, "caught": 19, "timeout": 21}, 1))
+        self.assertFalse(mr.done_in({"cycle": 1, "caught": 10, "missed": ["m"], "timeout": 12, "unviable": 30}, 1))
+        self.assertTrue(mr.done_in({"cycle": 1, "caught": 10, "missed": ["m"], "timeout": 11, "unviable": 30}, 1))
+        self.assertFalse(mr.done_in({"cycle": 1, "caught": 40, "timeout": 0}, 2), "another cycle's")
+        # A unit with nothing run (all unviable) has nothing timed out: done.
+        self.assertTrue(mr.done_in({"cycle": 1, "unviable": 5}, 1))
+
     def test_a_finished_cycle_starts_the_next_with_everything(self):
         state = {"cycle": 4, "units": {mr.unit_id(u): {"cycle": 4} for u in self.UNITS}}
         self.assertEqual(mr.pending(self.UNITS, state), (5, self.UNITS))
@@ -139,6 +164,13 @@ class Merge(unittest.TestCase):
         self.assertNotIn("src/a.rs#0/1", state["units"])
         self.assertEqual((fig["done"], fig["tried"]), (0, 1))
 
+    def test_a_unit_that_mostly_timed_out_is_recorded_but_not_done(self):
+        state, _, fig = mr.merge({}, [result("src/a.rs#0/1", caught=1, timeout=37), result("src/b.rs#0/1")], {}, "d1", "c1")
+        self.assertEqual(state["units"]["src/a.rs#0/1"]["timeout"], 37)
+        self.assertEqual((fig["done"], fig["timed_out_units"], fig["timed_out_timeout"], fig["timed_out_ran"]), (1, 1, 37, 38))
+        self.assertEqual([mr.unit_id(u) for u in mr.pending([("src/a.rs", 0, 1), ("src/b.rs", 0, 1)], state)[1]], ["src/a.rs#0/1"])
+        self.assertIn("1 of ", mr.cycle_line(dict(state, units_total=2)))
+
     def test_the_next_cycle_closes_the_last_and_counts_its_runs(self):
         state = {"cycle": 1, "cycle_started": "d1", "runs_this_cycle": 3, "last_done": "d3", "units": {}, "cycles": []}
         state, _, _ = mr.merge(state, [result("src/a.rs#0/1", cycle=2)], {}, "d4", "c4")
@@ -192,7 +224,7 @@ class Record(unittest.TestCase):
             got = subprocess.run([sys.executable, os.path.join(HERE, "mutant_rotation.py"), "record", "--dir", out, "--in", inc,
                                   "--commit", "abcdef123", "--run-url", "U", "--when", "2026-11-06 06:00"],
                                  capture_output=True, text=True, check=True).stdout
-            self.assertEqual(json.loads(got), {"baseline_failed": False, "new": [], "units_done": 2})
+            self.assertEqual(json.loads(got), {"baseline_failed": False, "new": [], "units_done": 2, "units_timed_out": 0})
             state = json.loads(read(os.path.join(out, "mutants", "rotation.json")))
             self.assertEqual(sorted(state["units"]), ["src/a.rs#0/1", "src/z.rs#0/3"])
             self.assertEqual(read(os.path.join(out, "mutants", "missed.txt")), "src/a.rs:1:1: m1\n")
@@ -202,6 +234,25 @@ class Record(unittest.TestCase):
             summary = read(os.path.join(out, "mutants", "summary.txt"))
             self.assertIn("cycle 1: 2 of 8 units", summary)
             self.assertNotIn("failed", summary)
+
+    def test_a_unit_that_mostly_timed_out_is_a_failure_in_the_summary(self):
+        with tempfile.TemporaryDirectory() as d:
+            inc, out = os.path.join(d, "in"), os.path.join(d, "out")
+            write_job(inc, 0, [("src/a.rs#0/1", 3, [])])
+            unit = os.path.join(inc, "mutants-0", "units", "0")
+            with open(os.path.join(unit, "caught.txt"), "w") as f:
+                f.write("c\n")
+            with open(os.path.join(unit, "timeout.txt"), "w") as f:
+                f.writelines(f"t{k}\n" for k in range(37))
+            got = subprocess.run([sys.executable, os.path.join(HERE, "mutant_rotation.py"), "record", "--dir", out, "--in", inc,
+                                  "--commit", "abcdef123"], capture_output=True, text=True, check=True).stdout
+            self.assertEqual((json.loads(got)["units_done"], json.loads(got)["units_timed_out"]), (0, 1))
+            summary = read(os.path.join(out, "mutants", "summary.txt"))
+            # 1 caught + 37 timed out = 38 run.
+            self.assertIn("FAILED: timed out 37 of 38 mutants run in 1 unit(s)", summary)
+            self.assertIn("cycle 1: 0 of 8 units", summary)
+            state = json.loads(read(os.path.join(out, "mutants", "rotation.json")))
+            self.assertFalse(mr.done_in(state["units"]["src/a.rs#0/1"], state["cycle"]))
 
     def test_a_failed_baseline_is_reported(self):
         with tempfile.TemporaryDirectory() as d:
@@ -229,7 +280,8 @@ FAKE_CARGO = r"""#!/usr/bin/env bash
 echo "$*" >>"$FAKE_LOG"
 case "$*" in
   "mutants --list --json") echo '[{"file":"src/hot/a.rs"},{"file":"src/b.rs"},{"file":"src/b.rs"},{"file":"src/c.rs"}]';;
-  "test --lib") exit "${FAKE_BASELINE:-0}";;
+  "test --lib --no-run") exit "${FAKE_BUILD:-0}";;
+  "test --lib") sleep "${FAKE_BASELINE_SECONDS:-0}"; exit "${FAKE_BASELINE:-0}";;
   mutants*)
     out=$(echo "$*" | sed -E 's/.*--output ([^ ]+).*/\1/')
     [ -d "$(dirname "$out")" ] || { echo "create output parent directory"; exit 1; }
@@ -241,7 +293,8 @@ esac
 
 
 class Run(unittest.TestCase):
-    def run_job(self, job, jobs, seconds_left, state=None, baseline="0", unit_seconds="0", first="src/hot/\n", unit_exit="0", handover=False):
+    def run_job(self, job, jobs, seconds_left, state=None, baseline="0", unit_seconds="0", first="src/hot/\n", unit_exit="0", handover=False,
+                build="0", baseline_seconds="0", extra=()):
         d = tempfile.mkdtemp()
         os.makedirs(os.path.join(d, "bin"))
         os.makedirs(os.path.join(d, "kernel", ".cargo"))
@@ -253,10 +306,11 @@ class Run(unittest.TestCase):
         with open(os.path.join(d, "state.json"), "w") as f:
             json.dump(mr.done_of(state or {}, "salt") if handover else (state or {}), f)
         env = dict(os.environ, PATH=os.path.join(d, "bin") + os.pathsep + os.environ["PATH"], FAKE_LOG=os.path.join(d, "log"),
-                   FAKE_BASELINE=baseline, FAKE_UNIT_SECONDS=unit_seconds, FAKE_UNIT_EXIT=unit_exit)
+                   FAKE_BASELINE=baseline, FAKE_UNIT_SECONDS=unit_seconds, FAKE_UNIT_EXIT=unit_exit, FAKE_BUILD=build,
+                   FAKE_BASELINE_SECONDS=baseline_seconds)
         p = subprocess.run([sys.executable, os.path.join(HERE, "mutant_rotation.py"), "run", "--job", str(job), "--jobs", str(jobs),
                             "--deadline", str(time.time() + seconds_left), "--done" if handover else "--state", os.path.join(d, "state.json"),
-                            "--out", os.path.join(d, "out"), "--scratch", os.path.join(d, "scratch")],
+                            "--out", os.path.join(d, "out"), "--scratch", os.path.join(d, "scratch"), *extra],
                            cwd=os.path.join(d, "kernel"), env=env, capture_output=True, text=True)
         units = []
         ud = os.path.join(d, "out", "units")
@@ -273,7 +327,29 @@ class Run(unittest.TestCase):
     def test_each_unit_is_one_file_slice_with_no_second_baseline(self):
         _, _, log = self.run_job(0, 1, 3600)
         self.assertIn("mutants -f src/b.rs --shard 0/1 --sharding slice --baseline skip", log)
-        self.assertEqual(log.count("test --lib"), 1)
+        self.assertEqual(log.splitlines().count("test --lib"), 1)
+
+    def test_the_lib_tests_are_built_then_timed_and_set_each_mutants_limit(self):
+        # Built first (not timed), then run once: unmutated tests taking ~0 s give the floor, 300 s, two mutants at once.
+        _, _, log = self.run_job(0, 1, 3600)
+        lines = log.splitlines()
+        self.assertEqual(lines[1:3], ["test --lib --no-run", "test --lib"])
+        self.assertIn("--timeout 300 -j 2 ", log)
+        self.assertNotIn("--timeout 120", log)
+        # Tests taking 1 s with the floor lowered to 1: the limit is 3 x the time measured (a little over 1 s), so 4.
+        _, _, log = self.run_job(0, 1, 3600, baseline_seconds="1", extra=("--timeout-floor", "1"))
+        limit = int(log.split("--timeout ", 1)[1].split()[0])
+        self.assertTrue(3 <= limit <= 6, limit)
+
+    def test_hand_worked_time_limits(self):
+        # 3 x the unmutated time, rounded up, never under 300 s: 12 s -> 36 -> 300; 100 s -> 300; 101 s -> 303;
+        # 436 s (the audit's measurement under load) -> 1308.
+        self.assertEqual([mr.test_timeout(t) for t in (0, 12, 100, 100.2, 101, 436)], [300, 300, 300, 301, 303, 1308])
+
+    def test_a_failing_build_tests_nothing(self):
+        code, units, log = self.run_job(0, 1, 3600, build="101")
+        self.assertEqual((code, units), (4, []))
+        self.assertNotIn("\ntest --lib\n", log)
 
     def test_done_units_are_not_tested_again(self):
         state = {"cycle": 1, "units": {"src/hot/a.rs#0/1": {"cycle": 1}}}
