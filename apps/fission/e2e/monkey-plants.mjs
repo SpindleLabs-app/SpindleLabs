@@ -14,7 +14,10 @@
 // Run after `npm run build`, from apps/fission:
 //   node --experimental-strip-types --no-warnings e2e/monkey-plants.mjs [plant…]
 // MONKEY_PLANT_SEEDS (default 6; a plant's own `seeds` raises it for that
-// plant) and MONKEY_STEPS (default 120) bound each hunt.
+// plant) and MONKEY_STEPS (default 120) bound each hunt. `--share K/N` in
+// place of names hunts every N-th plant from the K-th (planted/run.ts
+// `shareOf`), so the nightly job (nightly.yml `app-plants`, test audit 4 Dec
+// AE-4) checks each plant once every N nights.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -68,6 +71,13 @@ export const MONKEY_PLANTS = {
     what: "a feature the kernel refused still gets a Body row (bug hunt 2026-10-19, finding 5)",
     expect: "Bodies group matches the file",
     edits: [{ file: "workspaces/design/src/browser.ts", find: "if (!building.has(f) || failed.has(f.id)) continue;", replace: "if (!building.has(f)) continue;" }],
+  },
+  "sketch-extrudes-fail": {
+    what: "every extrude of a sketch is refused, as if the kernel could not extrude any outline (test audit 4 Dec, AE-3)",
+    expect: "failed items match the file",
+    // In the rebuild only, so the Extrude panel's preview still works and OK still adds the item (planted in extrude.ts's
+    // featureBuild, the preview failed too and OK never added one, so 6 seeds had nothing to judge).
+    edits: [{ file: "workspaces/design/src/rebuild.ts", find: '      const asked = await extrudeSpec(kernel, doc, part, index, placed);\n      if ("status" in asked) return asked;', replace: '      const asked = await extrudeSpec(kernel, doc, part, index, placed);\n      if ("status" in asked) return asked;\n      throw new Error("planted: the kernel could not extrude this outline.");' }],
   },
   "top-bar-spills-on-phone": {
     what: "at phone width the top bar is wider than the window",
@@ -124,7 +134,11 @@ function hunt(outDir, port, seed) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const plants = await allPlants();
-  const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(plants);
+  const args = process.argv.slice(2);
+  const { shareOf } = await import("../../../packages/testing/planted/run.ts");
+  const names = args[0] === "--share" && args.length === 2 ? shareOf(Object.keys(plants), args[1]) : args.length ? args : Object.keys(plants);
+  for (const name of names) if (!plants[name]) throw new Error(`no plant ${name} (${Object.keys(plants).join(", ")})`);
+  console.log(`plants: ${names.join(", ")}`);
   const seeds = Number(process.env.MONKEY_PLANT_SEEDS || 6);
   const workers = Number(process.env.MONKEY_WORKERS || 3);
   const base = mkdtempSync(join(tmpdir(), "monkey-plants-"));
