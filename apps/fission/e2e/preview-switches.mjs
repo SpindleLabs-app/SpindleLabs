@@ -118,6 +118,8 @@ try {
       assert.equal(await pageOf(page, "#laser", "laser-page"), true);
       assert.equal(await pageOf(page, "#simulate", "testlab-page"), true);
       await shot(page, `preview-all-testlab-${width}`);
+      // TestLab's heat studies (H4c) come with ?all: the Strength / Heat choice is there.
+      await until(page, () => !!document.querySelector("[data-testlab=kind-heat]"), null, "the Heat choice with ?all");
       await open(page, "#design", tap); // the switch remembered for the tab
       assert.deepEqual(await seen(page, tap), all);
       await open(page, "?all=off#design", tap);

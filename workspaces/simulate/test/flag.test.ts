@@ -63,3 +63,19 @@ test("?heat (H4c) is its own switch, kept apart from ?testlab: on and remembered
   assert.equal(readHeatFlag("", s), false);
   assert.equal(readHeatFlag("?heated", store()), false);
 });
+
+test("?all turns heat studies on too (H4c); ?community alone doesn't", async () => {
+  const { setPreviews } = await import("@fission/core");
+  const { heatShown, setHeatShown } = await import("../src/flag.ts");
+  try {
+    setPreviews({ all: true, community: true });
+    setHeatShown(null);
+    assert.equal(heatShown(), true); // no address here (node), so only ?all can have turned it on
+    setPreviews({ all: false, community: true });
+    setHeatShown(null);
+    assert.equal(heatShown(), false);
+  } finally {
+    setPreviews(null);
+    setHeatShown(null);
+  }
+});

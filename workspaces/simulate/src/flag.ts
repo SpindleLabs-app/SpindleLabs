@@ -71,7 +71,7 @@ export function setTestLabShown(on: boolean | null): void {
 let heat: boolean | null = null;
 
 /**
- * Whether TestLab offers heat studies in this tab (H4c): with `?heat`, off until Ben releases them. Read once (off
+ * Whether TestLab offers heat studies in this tab (H4c): with `?heat` or `?all`, off until Ben releases them. Read once (off
  * outside a browser unless `setHeatShown`). Only where the TestLab page shows.
  */
 export function heatShown(): boolean {
@@ -82,7 +82,8 @@ export function heatShown(): boolean {
     } catch {
       store = null;
     }
-    heat = readHeatFlag(globalThis.location?.search ?? "", store, globalThis.location?.hash ?? "");
+    // `?all` (@fission/core preview.ts) turns it on too, as it does the TestLab page.
+    heat = readHeatFlag(globalThis.location?.search ?? "", store, globalThis.location?.hash ?? "") || previews().all;
   }
   return heat;
 }
