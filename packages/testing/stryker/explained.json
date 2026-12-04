@@ -5726,6 +5726,153 @@
     "why": "The fallback list when the data has no timeline: a list holding a string has no record in it, so some() finds nothing either way."
   },
   {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "hasVersion23Fields: with no timeline list the fallback list is only searched for records with parameters; a text entry is no record, so the answer is false either way."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "hasVersion22Fields: with no sketches list the fallback is only searched for records with a face; a text entry is no record, so the answer is false either way."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "hasVersion18Fields: with no timeline list the fallback is only searched for records with parameters; a text entry is no record, so the answer is false either way."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "hasVersion17Fields' list(): a list that is not a list gives one text entry; every use reads its fields (curves, constraints, points), which text has none of, so it counts as nothing, as the empty list does."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "hasVersion15Fields: with no sketches list the fallback's one text entry has no pins or projected list, so held() is false for it, as for no entry."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "migrateDesignV15's ownWords: tools that are not a list add the text \"Stryker was here\", which is no body id: renamed leaves it as it is (so it joins no Join) and bodyItem gives it no item (so it counts for none), the same as adding nothing."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "migrateDesignV15's ownWords: bodies that are not a list add the text \"Stryker was here\", which is no body id: renamed leaves it as it is and bodyItem gives it no item, the same as adding nothing."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "migrateDesignV15's ownWords: with no from list the fallback's text entry is no record, so find() gives no label for any Join, as with an empty list."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "[]",
+    "replacement": "[\"Stryker was here\"]",
+    "why": "migrateDesignV19: with no timeline list the loop's text entry is no record and is passed over, as no entry would be."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "EqualityOperator",
+    "original": "there.at > byId.get(f.id)!.at",
+    "replacement": "there.at >= byId.get(f.id)!.at",
+    "why": "checkCombine (operation extrude): the same place in the timeline is the item itself (ids are unique), which `maker === f.id` refuses in the same words on the same line."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "OptionalChaining",
+    "original": "CONSTRUCT_KINDS[there.item.intent.parameters.make as ConstructKind]?.makes",
+    "replacement": "CONSTRUCT_KINDS[there.item.intent.parameters.make as ConstructKind].makes",
+    "why": "checkDuplicate: only reached for a construction before the Mirror (the `>=` and isConstructItem checks come first), and every construction's make was checked to be a known kind when it was read, earlier in the timeline, so the lookup is never undefined."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "OptionalChaining",
+    "original": "CONSTRUCT_KINDS[there.item.intent.parameters.make as ConstructKind]?.makes",
+    "replacement": "CONSTRUCT_KINDS[there.item.intent.parameters.make as ConstructKind].makes",
+    "why": "checkPattern: only reached for a construction before the Pattern (the `>=` and isConstructItem checks come first), and every construction's make was checked to be a known kind when it was read, so the lookup is never undefined."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ConditionalExpression",
+    "original": "maker === null",
+    "replacement": "false",
+    "why": "checkShell: with no maker byId.get(null) gives undefined anyway (ids are text), the same as the guard's undefined."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ConditionalExpression",
+    "original": "maker === null",
+    "replacement": "false",
+    "why": "isBodyOf: with no maker byId.get(null) is undefined, and both returns after need `at !== undefined`, so the answer is false as the guard's."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "EqualityOperator",
+    "original": "there.at >= byId.get(f.id)!.at",
+    "replacement": "there.at > byId.get(f.id)!.at",
+    "why": "checkPattern: the same place is the Pattern itself, which is no construction, so `!isConstructItem` refuses it in the same words."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ConditionalExpression",
+    "original": "p.kind === \"circular\"",
+    "replacement": "true",
+    "why": "checkPattern: a linear Pattern has no axis key (patternParamsProblem refuses any key its kind lacks), so turnAxisItem(undefined) gives null, as the guard's null does."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ConditionalExpression",
+    "original": "axis !== null",
+    "replacement": "true",
+    "why": "checkPattern: with no axis, byId.get(null) is undefined and ID_SHAPE accepts the text \"null\", so the refusal never fires, and want is chosen by axis === null either way."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "LogicalOperator",
+    "original": "typeof face !== \"string\" ",
+    "replacement": "",
+    "why": " !isFacePlane(face)|typeof face !== \"string\" && !isFacePlane(face)|checkShell: isFacePlane is false for anything that is not text, so for text the || and && agree (only !isFacePlane matters), and for anything else both are true."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ConditionalExpression",
+    "original": "typeof face !== \"string\"",
+    "replacement": "false",
+    "why": "checkShell: isFacePlane is false for anything that is not text, so !isFacePlane(face) alone refuses it, as the typeof test does."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "ConditionalExpression",
+    "original": "isRecord(f.intent) && isRecord(f.intent.parameters)",
+    "replacement": "true",
+    "why": "migrateDesignV15's ownWords is only called from the map below, after its own guard returns every feature whose intent or parameters is no record, so this test is always true there."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "LogicalOperator",
+    "original": "isRecord(f.intent) && isRecord(f.intent.parameters)",
+    "replacement": "isRecord(f.intent) ",
+    "why": "| isRecord(f.intent.parameters)|migrateDesignV15's ownWords is only called after the map's guard has made both records, so && and || agree."
+  },
+  {
     "file": "packages/account/src/data.ts",
     "mutator": "OptionalChaining",
     "original": "store?.setItem",
