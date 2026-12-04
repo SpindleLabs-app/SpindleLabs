@@ -23,7 +23,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { launch } from "./browser.mjs";
+import { assertNoErrors, launch, watchErrors } from "./browser.mjs";
 import { writeServiceWorker } from "../offline.mjs";
 
 // E2E_DIST names another normal build (a private one, as for e2e/offline.mjs).
@@ -66,12 +66,24 @@ if (!process.env.E2E_CHROMIUM && existsSync("/opt/pw-browsers")) {
     }
 }
 const browser = await launch();
+/**
+ * Errors these checks cause on purpose, and nothing else: a load the browser refuses because the check took the network
+ * away (the request, and the console's "Failed to load resource" line for it). Never an uncaught exception or another
+ * console error: those fail the check they happen in (test audit 2026-12-04 AE-2).
+ */
+const OFFLINE_EXPECTED = [/net::ERR_INTERNET_DISCONNECTED$/];
 let failed = 0;
 async function check(name, fn) {
   try {
     await fn();
+    assertNoErrors(); // an uncaught exception, console.error or failed request in the check fails it (test audit 2026-12-04 AE-2)
     console.log(`ok - ${name}`);
   } catch (e) {
+    try {
+      assertNoErrors(); // the errors seen before the check failed are its own: said with it, never left for the next check
+    } catch (seen) {
+      console.log(`  ${seen.message}`);
+    }
     failed++;
     console.log(`not ok - ${name}\n  ${e.stack?.split("\n").slice(0, 12).join("\n  ")}`);
   }
@@ -100,7 +112,7 @@ async function untilClean(page) {
 const newApp = async (serviceWorkers = "allow") => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers });
   const page = await context.newPage();
-  page.on("pageerror", (e) => console.log(`  page error: ${e.message}`));
+  watchErrors(page, OFFLINE_EXPECTED);
   return { context, page };
 };
 /** The old install: the real offline worker registered and caching, a page controlled by it (the privacy page, which runs no app code, so the app's own clean-up has not run yet). */

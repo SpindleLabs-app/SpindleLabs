@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { boot, check, fails, savedMark, status, storedProjects, volumeIs } from "./save-picker-lib.mjs";
 import { startWithBox } from "./start.mjs";
 import { pinProperties } from "./properties.mjs";
-import { chosen } from "./browser.mjs";
+import { assertNoErrors, chosen, watchErrors } from "./browser.mjs";
 
 const b = await boot(4797);
 const want = (k) => chosen(k, (only, key) => only.includes(key));
@@ -32,7 +32,7 @@ function boxFile(base, name, width) {
 }
 async function fresh(context) {
   const page = await context.newPage();
-  page.on("pageerror", (e) => console.log("  PAGE ERROR", e.message));
+  watchErrors(page); // every uncaught exception, console.error and failed request fails the run (test audit 2026-12-04 AE-2)
   await page.goto(b.url + "#design");
   return page;
 }
@@ -132,6 +132,7 @@ try {
     assert.deepEqual(names, ["Bracket", "Clamp", "Gear (2)", "Untitled", "Untitled"]); // the first is the box the visit began with
     await context.close();
   });
+  await check("no page errors, console errors or failed requests", async () => assertNoErrors()); // test audit 2026-12-04 AE-2
 } finally {
   await b.close();
 }

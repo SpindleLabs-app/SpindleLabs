@@ -97,8 +97,12 @@ test("every check listens for page errors, and every file that watches them with
     assert.ok(/\bassertNoErrors\(\)/.test(src), `${f} calls watchErrors but never assertNoErrors(): what it records is never read`);
   }
   // The files the audit found blind, held to the shared helper by name.
-  for (const f of ["copy-svg-face.mjs", "extrude-several-curved.mjs", "phone-sketch-touch.mjs", "lost-work.mjs", "browser-tabs.mjs", "copy-svg-hole.mjs", "motion.mjs", "select-lists.mjs", "slice-settings-fold.mjs", "styles.mjs", "closed-views.mjs"])
+  for (const f of ["copy-svg-face.mjs", "extrude-several-curved.mjs", "phone-sketch-touch.mjs", "lost-work.mjs", "browser-tabs.mjs", "copy-svg-hole.mjs", "motion.mjs", "select-lists.mjs", "slice-settings-fold.mjs", "styles.mjs", "closed-views.mjs", "open-file.mjs", "save-picker.mjs", "offline.mjs", "offline-off.mjs"])
     assert.ok(/\bwatchErrors\(/.test(sources[f]) && /\bassertNoErrors\(\)/.test(sources[f]), `${f} no longer uses watchErrors and assertNoErrors`);
+  // Test audit 2026-12-04 AE-2: a "pageerror" listener that only prints the error passed the check above while an
+  // uncaught exception left the check green (open-file, save-picker, offline, offline-off did). Not in a check file.
+  for (const [f, src] of Object.entries(sources))
+    if (!f.startsWith("_")) assert.ok(!/\.on\(\s*["']pageerror["']\s*,\s*\(?\w*\)?\s*=>\s*console\.log/.test(src), `${f} only prints page errors: use watchErrors(page) and assertNoErrors() from browser.mjs`);
 });
 
 test("hand-worked: watchErrors records each kind of error but the allowed and the aborted, and assertNoErrors fails, then starts afresh", async () => {
