@@ -12,25 +12,38 @@ export const TESTLAB_KEY = "spindle-testlab";
 
 type FlagStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-function testlabIn(query: string): string | null {
+function switchIn(query: string, want: string): string | null {
   const plain = (s: string) => s.replace(/^[\s/]+|[\s/]+$/g, "").toLowerCase();
-  for (const [name, value] of new URLSearchParams(query)) if (plain(name) === "testlab") return plain(value);
+  for (const [name, value] of new URLSearchParams(query)) if (plain(name) === want) return plain(value);
   return null;
+}
+
+/** A switch `name` from the address and the tab's store under `key`: `?name` (or =on, =1, =true) turns it on and remembers it, `?name=off` (=0, =false) forgets it, anything else is ignored. A store that throws counts as empty. */
+function readSwitch(name: string, key: string, search: string, store: FlagStore | null, hash: string): boolean {
+  const asked = hash.indexOf("?");
+  const value = switchIn(search, name) ?? (asked < 0 ? null : switchIn(hash.slice(asked + 1), name));
+  const on = value === null ? null : ["", "on", "1", "true"].includes(value) ? true : ["off", "0", "false"].includes(value) ? false : null;
+  try {
+    if (on === true) store?.setItem(key, "on");
+    if (on === false) store?.removeItem(key);
+    if (on !== null) return on;
+    return store?.getItem(key) === "on";
+  } catch {
+    return on ?? false;
+  }
 }
 
 /** The flag from the address and the tab's store: `?testlab` (or =on, =1, =true) turns it on and remembers it, `?testlab=off` (=0, =false) forgets it, anything else is ignored. A store that throws counts as empty. */
 export function readTestLabFlag(search: string, store: FlagStore | null, hash = ""): boolean {
-  const asked = hash.indexOf("?");
-  const value = testlabIn(search) ?? (asked < 0 ? null : testlabIn(hash.slice(asked + 1)));
-  const on = value === null ? null : ["", "on", "1", "true"].includes(value) ? true : ["off", "0", "false"].includes(value) ? false : null;
-  try {
-    if (on === true) store?.setItem(TESTLAB_KEY, "on");
-    if (on === false) store?.removeItem(TESTLAB_KEY);
-    if (on !== null) return on;
-    return store?.getItem(TESTLAB_KEY) === "on";
-  } catch {
-    return on ?? false;
-  }
+  return readSwitch("testlab", TESTLAB_KEY, search, store, hash);
+}
+
+/** sessionStorage's key for the heat switch. */
+export const HEAT_KEY = "spindle-testlab-heat";
+
+/** The heat switch (H4c), read as `?testlab` is: `?heat` turns TestLab's heat studies on for the tab, `?heat=off` off. */
+export function readHeatFlag(search: string, store: FlagStore | null, hash = ""): boolean {
+  return readSwitch("heat", HEAT_KEY, search, store, hash);
 }
 
 let flag: boolean | null = null;
@@ -53,4 +66,28 @@ export function testlabShown(): boolean {
 /** For tests: the flag as if the address had said so (null: read it again next time). */
 export function setTestLabShown(on: boolean | null): void {
   flag = on;
+}
+
+let heat: boolean | null = null;
+
+/**
+ * Whether TestLab offers heat studies in this tab (H4c): with `?heat`, off until Ben releases them. Read once (off
+ * outside a browser unless `setHeatShown`). Only where the TestLab page shows.
+ */
+export function heatShown(): boolean {
+  if (heat === null) {
+    let store: FlagStore | null = null;
+    try {
+      store = globalThis.sessionStorage ?? null;
+    } catch {
+      store = null;
+    }
+    heat = readHeatFlag(globalThis.location?.search ?? "", store, globalThis.location?.hash ?? "");
+  }
+  return heat;
+}
+
+/** For tests: the heat switch as if the address had said so (null: read it again next time). */
+export function setHeatShown(on: boolean | null): void {
+  heat = on;
 }

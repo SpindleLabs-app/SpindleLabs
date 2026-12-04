@@ -1,0 +1,350 @@
+// The TestLab page's heat study (H4c) in a DOM (happy-dom) over a stand-in Design and a stand-in kernel answering heat
+// tests. The real kernel through Design's own lister, face finder and lender: packages/testing
+// journeys/testlab-heat-run.journey.ts; the browser: apps/fission/e2e/testlab-page.mjs.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ChangeNotes, DependencyGraph, emptyProject, RepresentationRegistry, type AnalysisOverlay, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type HeatTest, type HeatTestResult, type StableId, type ViewportPick, type WorkspaceContext } from "@fission/core";
+import { COLDEST_OVERLAY, heatGroupOverlay, HOTTEST_OVERLAY, mountTestLabPage, readTestLab, setHeatShown, studyNode, type HeatStudy } from "../src/index.ts";
+
+const { Window } = await import("happy-dom");
+
+const ref = (id: string): FaceReference => ({ kind: "face", id: id as StableId });
+
+/** A stand-in body: face i is one triangle at x = i..i+1, so faces i and i + 1 share the point (i + 1, 0, 0). */
+function bodyMesh(n: number): DisplayMesh {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < n; i++) {
+    positions.push(i, 0, 0, i + 1, 0, 0, i, 1, 0);
+    indices.push(3 * i, 3 * i + 1, 3 * i + 2);
+  }
+  return { positions, normals: positions.map(() => 0), indices, triangle_faces: Array.from({ length: n }, (_, i) => i), edge_lines: [], edge_line_edges: [] };
+}
+
+const NAMES = ["top", "bottom", "front", "back"];
+
+/**
+ * A stand-in answer for `test`: a 1 mm right-angle triangle on face 0, at 80, 50 and 20 °C; every held group supplies
+ * 1 W, each heater the power asked (or 0.5 W for a flux), each cooling carries its share of the rest away: balanced.
+ */
+export function standInHeat(test: HeatTest, over: Partial<HeatTestResult> = {}): HeatTestResult {
+  const supplied = (test.held ?? []).map(() => 1);
+  const heated = (test.heated ?? []).map((g) => ("power" in g ? g.power : 0.5));
+  const total = supplied.reduce((a, b) => a + b, 0) + heated.reduce((a, b) => a + b, 0);
+  const cooled = test.cooled ?? [];
+  const convected = cooled.map(() => total / cooled.length);
+  if (cooled.length === 0 && supplied.length > 0) supplied[supplied.length - 1] -= total; // the last hold takes it out
+  return {
+    points: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+    triangles: [0, 1, 2],
+    triangleFaces: [0],
+    temperature: [80, 50, 20],
+    flux: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    hottest: 80,
+    hottestAt: [0, 0, 0],
+    coldest: 20,
+    coldestAt: [0, 1, 0],
+    maxFlux: 1000,
+    maxFluxAt: [0, 0, 0],
+    supplied,
+    heated,
+    convected,
+    outside: 0,
+    size: 0.5,
+    nodes: 10,
+    elements: 1,
+    worstQuality: 0.8,
+    method: "direct",
+    iterations: 1,
+    relativeResidual: 1e-14,
+    ...over,
+  };
+}
+
+function context(bodies = 1) {
+  const doc = new Window().document as unknown as Document;
+  const el = () => doc.createElement("div") as unknown as HTMLElement;
+  const overlays = new Map<string, AnalysisOverlay>();
+  const shown: DisplayMesh[] = [];
+  const coloured: (readonly number[] | null)[] = [];
+  const viewport = {
+    element: el(),
+    showSelection: () => {},
+    onPick: null as ((p: ViewportPick) => void) | null,
+    showBody: (m: DisplayMesh) => void shown.push(m),
+    showColourMap: (colours: readonly number[] | null) => void coloured.push(colours),
+    fit: () => null,
+    setOverlay: (o: AnalysisOverlay) => void overlays.set(o.id, o),
+    clearOverlay: (id: string) => void overlays.delete(id),
+  };
+  const registry = new RepresentationRegistry();
+  registry.registerLister("design", () => [1, 2].slice(0, bodies).map((n) => ({ type: "design.feature", id: `feature-${n}`, label: `Body ${n}`, ref: { kind: "body", id: `body:feature-${n}` as StableId } as BodyReference })));
+  const gone = new Set<string>();
+  registry.registerFaceFinder("design", async (_project, body, refs) => {
+    const faces = NAMES.map((n) => ref(`${body.id}/${n}`));
+    const found = refs.map((r): FaceFound => {
+      const i = faces.findIndex((f) => f.id === r.id);
+      return i >= 0 && !gone.has(r.id) ? { status: "found", face: i } : { status: "gone", why: "the last edit took it off the body" };
+    });
+    return { mesh: bodyMesh(NAMES.length), faces, labels: NAMES.map((n) => `${n[0].toUpperCase()}${n.slice(1)} face`), found, inputs: ["feature-1"] };
+  });
+  registry.registerBodyLender("design", async (project, body, refs, use) => use({ handle: 70 + Number(body.id.at(-1)), faces: await registry.facesOf("design", project, body, refs) }));
+  const kernel = {
+    tests: [] as { op: string; body: number; test: HeatTest }[],
+    answer: (test: HeatTest): HeatTestResult | Error => standInHeat(test),
+    hold: false,
+    release: null as (() => void) | null,
+    stopped: 0,
+    call: async (op: string, body: number, test: HeatTest) => {
+      kernel.tests.push({ op, body, test });
+      if (op !== "heat_test") throw new Error(`unexpected kernel call ${op}`);
+      if (kernel.hold) await new Promise<void>((r) => (kernel.release = r));
+      const a = kernel.answer(test);
+      if (a instanceof Error) throw a;
+      return a;
+    },
+    onTestProgress: () => () => {},
+    stopTesting: () => {
+      kernel.stopped++;
+      return false;
+    },
+  };
+  const graph = new DependencyGraph();
+  graph.set({ id: "feature-1", label: "Box 1", workspace: "design", cost: "cheap" });
+  const steps: string[] = [];
+  const project = emptyProject();
+  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
+  const q = <T extends Element = HTMLElement>(sel: string) => ctx.properties.querySelector<T & Element>(sel) as unknown as T | null;
+  const status = () => q(".testlab-page-status")!.textContent!;
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  };
+  const click = async (sel: string) => {
+    (q(sel) as unknown as HTMLButtonElement).click();
+    await settle();
+  };
+  const tap = async (face: number | null) => {
+    viewport.onPick!({ face, shift: false });
+    await settle();
+  };
+  const Event = (doc.defaultView as unknown as typeof globalThis).Event;
+  const type = async (sel: string, value: string) => {
+    const input = q(sel) as unknown as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event("change"));
+    await settle();
+  };
+  const heat = () => readTestLab(project.workspaces.simulate).studies.find((s): s is HeatStudy => s.kind === "heat") ?? null;
+  return { ctx, viewport, overlays, shown, coloured, steps, graph, status, click, tap, type, settle, q, kernel, gone, heat };
+}
+
+test("without ?heat the page is the stress page it was: no Strength or Heat choice", async () => {
+  setHeatShown(false);
+  const c = context();
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  assert.equal(c.q("[data-testlab=kind-heat]"), null);
+  assert.match(c.ctx.properties.textContent!, /Study 1: static stress/);
+  page.unmount();
+  setHeatShown(null);
+});
+
+test("Heat: one undo step makes the heat study on the body the stress study tests, and an Undo's remount stays on Heat", async () => {
+  setHeatShown(true);
+  const c = context();
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  assert.equal(c.q("[data-testlab=kind-static]")!.getAttribute("aria-pressed"), "true");
+  await c.click("[data-testlab=kind-heat]");
+  assert.deepEqual(c.steps, ["Test Body 1", "Add heat study"]);
+  assert.equal(c.heat()!.body!.label, "Body 1");
+  assert.match(c.ctx.properties.textContent!, /Heat study 2: heat/);
+  assert.equal(c.q("[data-testlab=kind-heat]")!.getAttribute("aria-pressed"), "true");
+  assert.match(c.status(), /Choose what the part is made of/);
+  page.unmount();
+  const again = mountTestLabPage(c.ctx);
+  await again.ready;
+  assert.match(c.ctx.properties.textContent!, /Heat study 2: heat/, "the same graph: still on Heat");
+  // Back to Strength: no new study, the stress one as it was.
+  await c.click("[data-testlab=kind-static]");
+  assert.deepEqual(c.steps, ["Test Body 1", "Add heat study"]);
+  assert.match(c.ctx.properties.textContent!, /Study 1: static stress/);
+  again.unmount();
+  setHeatShown(null);
+});
+
+test("groups: added, their faces tapped (each one named undo step), painted, and a face moved between groups said in words", async () => {
+  setHeatShown(true);
+  const c = context();
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await c.click("[data-testlab=kind-heat]");
+  await c.click("[data-testlab=add-held]");
+  assert.match(c.viewport.element.querySelector("#testlab-view-hint")!.textContent!, /^Tap the faces Hold 1 holds at its temperature\./);
+  await c.tap(0);
+  const hold = c.heat()!.held[0];
+  assert.deepEqual(hold.faces.map((f) => f.label), ["Top face"]);
+  assert.deepEqual(c.steps.slice(-2), ["Add a hold", "Pick Top face for Hold 1"]);
+  assert.deepEqual(c.overlays.get(heatGroupOverlay(hold.id))!.marks, [{ target: { face: 0 }, severity: "info" }]);
+  assert.equal(c.overlays.get(heatGroupOverlay(hold.id))!.label, "Hold 1: 20 °C");
+  // A cooling tapped onto the held face takes it from the hold (the kernel's rule), and says so.
+  await c.click("[data-testlab=add-cooler]");
+  await c.tap(0);
+  assert.equal(c.heat()!.held[0].faces.length, 0);
+  assert.deepEqual(c.heat()!.cooled[0].faces.map((f) => f.label), ["Top face"]);
+  assert.match(c.status(), /Top face was taken off Hold 1: a cooled face can't be held or cooled twice\./);
+  assert.equal(c.overlays.has(heatGroupOverlay(hold.id)), false, "no tag for a hold with no face");
+  // Tapped again: off the cooling, one step.
+  await c.tap(0);
+  assert.equal(c.heat()!.cooled[0].faces.length, 0);
+  assert.equal(c.steps.at(-1), "Take Top face off Cooling 1");
+  // A temperature out of range: refused in words, nothing recorded.
+  const before = c.steps.length;
+  await c.type("fieldset[data-kind=held] input[name=temperature]", "-300");
+  assert.equal(c.steps.length, before);
+  assert.match(c.status(), /Nothing is colder than absolute zero/);
+  await c.type("fieldset[data-kind=held] input[name=temperature]", "80");
+  assert.equal(c.heat()!.held[0].temperature, 80);
+  assert.equal(c.steps.at(-1), "Change Hold 1");
+  page.unmount();
+  setHeatShown(null);
+});
+
+/** A heat study ready to run: PLA, Top face held at 80 °C, Front face in still air at 20 °C (faces apart: 0 and 2). */
+async function readyStudy(c: ReturnType<typeof context>) {
+  await c.click("[data-testlab=kind-heat]");
+  await c.type("select[name=heat-material]", "pla");
+  await c.click("[data-testlab=add-held]");
+  await c.tap(0);
+  await c.type("fieldset[data-kind=held] input[name=temperature]", "80");
+  await c.click("[data-testlab=add-cooler]");
+  await c.tap(2);
+  await c.click("[data-testlab=pick-heat][aria-pressed=true]");
+}
+
+test("Run: the kernel's heat test on the lent body, the card by hand, the view coloured coldest blue to hottest red", async () => {
+  setHeatShown(true);
+  const c = context();
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  await c.click("[data-testlab=run]");
+  assert.deepEqual(c.kernel.tests, [{ op: "heat_test", body: 71, test: { conductivity: 0.182, held: [{ faces: [0], temperature: 80 }], cooled: [{ faces: [2], coefficient: 5, ambient: 20 }] } }]);
+  assert.equal(c.q(".testlab-heat-extreme[data-which=hottest] .testlab-heat-extreme-value")!.textContent, "80 °C");
+  assert.equal(c.q(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value")!.textContent, "20 °C");
+  const lines = [...c.ctx.properties.querySelectorAll(".testlab-heat-card dt")].map((d, i) => `${d.textContent}: ${c.ctx.properties.querySelectorAll(".testlab-heat-card dd")[i].textContent}`);
+  // The stand-in answer: the hold supplies 1 W, all of it carried away by the still air.
+  assert.deepEqual(lines, [
+    "Part: Body 1",
+    "Made of: PLA (lets heat through at 0.182 W/(m·K))",
+    "Hold 1: Held at 80 °C on 1 face: puts 1 W in",
+    "Cooling 1: Still air at 20 °C (5 W/(m²·K)) on 1 face: takes 1 W away",
+  ]);
+  assert.equal(c.q(".testlab-heat-outside"), null);
+  // The colours: one triangle, its corners at 80, 50 and 20 °C on the scale from 20 to 80: red, the middle stop
+  // (green), blue (run.ts SCALE_COLOURS 4, 2 and 0).
+  const want = [0.85, 0.15, 0.12, 0.2, 0.75, 0.3, 0.13, 0.33, 0.85];
+  const got = c.coloured.at(-1)!;
+  assert.equal(got.length, want.length);
+  want.forEach((w, i) => assert.ok(Math.abs(got[i] - w) < 1e-12, `colour ${i}: ${got[i]} against ${w}`));
+  assert.equal(c.overlays.has(HOTTEST_OVERLAY) && c.overlays.has(COLDEST_OVERLAY), true);
+  assert.match(c.q(".testlab-page-state")!.textContent!, /Up to date with the design/);
+  // A design edit marks it out of date: the result stays, marked; the view shows the part as it is.
+  c.graph.changed("feature-1");
+  await c.settle();
+  assert.equal(c.q(".testlab-results")!.getAttribute("data-stale"), "true");
+  assert.equal(c.graph.isStale(studyNode(c.heat()!.id)), true);
+  assert.equal(c.overlays.has(HOTTEST_OVERLAY), false);
+  page.unmount();
+  setHeatShown(null);
+});
+
+test("an answer that strays past the temperatures set is shown with the warning, never clamped", async () => {
+  setHeatShown(true);
+  const c = context();
+  c.kernel.answer = (t) => standInHeat(t, { coldest: 17, temperature: [80, 50, 17], outside: 3 });
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  await c.click("[data-testlab=run]");
+  assert.equal(c.q(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value")!.textContent, "17 °C");
+  assert.match(c.q(".testlab-heat-outside")!.textContent!, /goes 3 °C past the temperatures you set/);
+  page.unmount();
+  setHeatShown(null);
+});
+
+test("an answer whose heat books don't balance, or a kernel refusal, shows no result, only words", async () => {
+  setHeatShown(true);
+  const c = context();
+  c.kernel.answer = (t) => standInHeat(t, { convected: [0.9] });
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  await c.click("[data-testlab=run]");
+  assert.equal(c.q(".testlab-results"), null);
+  assert.match(c.status(), /didn't check out \(the heat put in and taken out don't balance\)/);
+  c.kernel.answer = () => new Error("the part is too thin to mesh");
+  await c.click("[data-testlab=run]");
+  assert.equal(c.q(".testlab-results"), null);
+  assert.match(c.status(), /Not run: the part is too thin to mesh/);
+  page.unmount();
+  setHeatShown(null);
+});
+
+test("Run refuses in words before calling the kernel: no body, no material, touching faces held at two temperatures", async () => {
+  setHeatShown(true);
+  const c = context(2);
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  // Two bodies: nothing is tested until one is picked. Heat first, then Body 1 picked from the list.
+  await c.click("[data-testlab=kind-heat]");
+  assert.equal(c.heat()!.body, null);
+  assert.match(c.ctx.properties.textContent!, /Pick a body to test from the list\./);
+  const radio = c.ctx.browser.querySelector("input[type=radio]") as HTMLInputElement;
+  radio.checked = true;
+  radio.dispatchEvent(new (c.ctx.browser.ownerDocument.defaultView as unknown as typeof globalThis).Event("change"));
+  await c.settle();
+  assert.equal(c.heat()!.body!.label, "Body 1");
+  assert.equal(c.steps.at(-1), "Test Body 1");
+  await c.click("[data-testlab=add-held]");
+  await c.tap(0);
+  await c.click("[data-testlab=add-held]");
+  await c.tap(1);
+  await c.type("fieldset[data-kind=held]:last-of-type input[name=temperature]", "60");
+  await c.click("[data-testlab=run]");
+  assert.equal(c.kernel.tests.length, 0);
+  assert.match(c.status(), /^Not run: fix what is said below first\./);
+  assert.match(c.status(), /Choose what the part is made of\./);
+  await c.type("select[name=heat-material]", "pla");
+  await c.click("[data-testlab=run]");
+  assert.equal(c.kernel.tests.length, 0);
+  // Faces 0 and 1 share the point (1, 0, 0) on the stand-in body.
+  assert.match(c.status(), /Top face \(Hold 1\) and Bottom face \(Hold 2\) touch but are held at different temperatures/);
+  page.unmount();
+  setHeatShown(null);
+});
+
+test("Cancel while the kernel works: stopped, nothing shown; an edit during a Run drops its answer", async () => {
+  setHeatShown(true);
+  const c = context();
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  c.kernel.hold = true;
+  await c.click("[data-testlab=run]");
+  assert.ok(c.q("[data-testlab=cancel]"));
+  await c.click("[data-testlab=cancel]");
+  assert.equal(c.kernel.stopped, 1);
+  c.kernel.release!();
+  await c.settle();
+  assert.match(c.status(), /Stopped: nothing was worked out\./);
+  assert.equal(c.q(".testlab-results"), null);
+  await c.click("[data-testlab=run]");
+  await c.type("fieldset[data-kind=held] input[name=temperature]", "90");
+  c.kernel.release!();
+  await c.settle();
+  assert.match(c.status(), /The set-up changed while it ran/);
+  assert.equal(c.q(".testlab-results"), null);
+  page.unmount();
+  setHeatShown(null);
+});

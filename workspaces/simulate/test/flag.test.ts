@@ -1,7 +1,7 @@
 // The ?testlab switch (flag.ts): read from the address, remembered for the tab.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TESTLAB_KEY, readTestLabFlag } from "../src/flag.ts";
+import { HEAT_KEY, TESTLAB_KEY, readHeatFlag, readTestLabFlag } from "../src/flag.ts";
 
 const store = () => {
   const m = new Map<string, string>();
@@ -49,4 +49,17 @@ test("?all (@fission/core preview.ts) turns it on too; without it the address al
     setPreviews(null);
     setTestLabShown(null);
   }
+});
+
+test("?heat (H4c) is its own switch, kept apart from ?testlab: on and remembered, off forgotten, never the other's key", () => {
+  const s = store();
+  assert.equal(readHeatFlag("?testlab", s), false, "?testlab alone doesn't turn heat on");
+  assert.equal(readHeatFlag("?testlab&heat", s), true);
+  assert.equal(s.m.get(HEAT_KEY), "on");
+  assert.equal(s.m.has(TESTLAB_KEY), false, "reading heat leaves the TestLab key alone");
+  assert.equal(readHeatFlag("", s), true);
+  assert.equal(readHeatFlag("", store(), "#simulate?heat"), true);
+  assert.equal(readHeatFlag("?heat=off", s), false);
+  assert.equal(readHeatFlag("", s), false);
+  assert.equal(readHeatFlag("?heated", store()), false);
 });

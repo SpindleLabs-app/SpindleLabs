@@ -7,8 +7,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KernelError, type BodyFaces, type BodyView, type HeatTest, type StableId } from "@fission/core";
-import { heatTestOf, studyOn, type Cooler, type HeatStudy } from "@fission/simulate";
+import { KernelError, type BodyFaces, type BodyView, type HeatTest, type HeatTestResult, type StableId } from "@fission/core";
+import { heatAnswerProblem, heatTestOf, studyOn, type Cooler, type HeatStudy } from "@fission/simulate";
 import { filmCoefficient, FLUIDS } from "@fission/simulate";
 import type { HeldFace } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
@@ -93,18 +93,24 @@ test("seeded: 600 random heat studies, TestLab's refusals before Run agree with 
   withBox(async (body, view) => {
     const faces = Math.max(...view.mesh.triangle_faces) + 1;
     assert.equal(faces, 6);
-    const tally = { sent: 0, refusedBoth: 0, appOnly: 0 };
+    const tally = { sent: 0, refusedBoth: 0, appOnly: 0, answered: 0 };
     for (let seed = 1; seed <= 600; seed++) {
       const study = randomStudy(rng(seed), faces);
       const app = heatTestOf(study, studyOn(study, boxFaces(view, study)));
       let kernelSays: string | null = null;
+      let answer: HeatTestResult | null = null;
       try {
-        await kernel.call("heat_test", body, rawTest(study));
+        answer = await kernel.call("heat_test", body, rawTest(study));
       } catch (e) {
         assert.ok(e instanceof KernelError && e.kind === "invalid-input", `seed ${seed}: the kernel failed, not refused: ${String(e)}`);
         kernelSays = e.message;
       }
       const where = `seed ${seed}: ${JSON.stringify(rawTest(study))}`;
+      // H4c: every answer the kernel gives passes TestLab's checks before it is shown (no false refusal).
+      if (answer !== null) {
+        assert.equal(heatAnswerProblem(answer, rawTest(study)), null, where);
+        tally.answered++;
+      }
       if (kernelSays !== null) {
         assert.ok("refused" in app, `${where}\nthe kernel refused (${kernelSays}) but TestLab would have sent it`);
         tally.refusedBoth++;
@@ -122,7 +128,7 @@ test("seeded: 600 random heat studies, TestLab's refusals before Run agree with 
       }
     }
     // The seeds reach all three outcomes, so none of the checks above is idle.
-    assert.ok(tally.sent >= 50 && tally.refusedBoth >= 50 && tally.appOnly >= 20, JSON.stringify(tally));
+    assert.ok(tally.sent >= 50 && tally.refusedBoth >= 50 && tally.appOnly >= 20 && tally.answered >= tally.sent, JSON.stringify(tally));
   }));
 
 test("each preset and your own number reach the kernel as their film coefficient: a 10 mm cube cooled on top", () =>
@@ -142,4 +148,32 @@ test("each preset and your own number reach the kernel as their film coefficient
       assert.ok(Math.abs(r.coldest - (20 + 100 / h)) < 1e-6 * (20 + 100 / h), `${fluid}: coldest ${r.coldest}, want ${20 + 100 / h}`);
       if (fluid !== "own") assert.equal(FLUIDS[fluid].coefficient, h);
     }
+  }));
+
+test("H4c: one temperature everywhere (held at 20 °C, cooled by 20 °C water) moves no heat, and its answer still checks out", () =>
+  withBox(async (body) => {
+    // No heat flows at all, so the heat books balance only to round-off of each node's flow: measured against the heat
+    // moved alone (0 W) a right answer would be refused. heatScale's floor (the part's conductance and the film's,
+    // times the temperature's size) is what lets it through.
+    const test: HeatTest = { conductivity: 0.182, held: [{ faces: [0], temperature: 20 }], cooled: [{ faces: [1], coefficient: 500, ambient: 20 }] };
+    const r = await kernel.call("heat_test", body, test);
+    assert.ok(Math.abs(r.hottest - 20) < 1e-9 && Math.abs(r.coldest - 20) < 1e-9);
+    assert.equal(heatAnswerProblem(r, test), null);
+    // Planted: 1% of the water's heat lost from the books is caught, as is a heat flow the test never asked for.
+    assert.match(heatAnswerProblem({ ...r, convected: [r.convected[0] + 0.01] }, test) ?? "", /don't balance/);
+  }));
+
+test("H4c: a bar's answer with a slip planted in its heat books, its lists or its solver is not shown", () =>
+  withBox(async (body, view) => {
+    const m = view.mesh;
+    const at = (axis: number, end: 0 | 1) => [...new Set(m.triangle_faces)].find((f) => m.triangle_faces.every((g, t) => g !== f || [0, 1, 2].every((k) => Math.abs(m.positions[3 * m.indices[3 * t + k] + axis] - view.bounds[end][axis]) < 1e-9)))!;
+    const test: HeatTest = { conductivity: 0.182, held: [{ faces: [at(2, 0)], temperature: 100 }], heated: [{ faces: [at(2, 1)], power: 0.5 }], cooled: [{ faces: [at(0, 0)], coefficient: 25, ambient: 20 }] };
+    const r = await kernel.call("heat_test", body, test);
+    assert.equal(heatAnswerProblem(r, test), null);
+    const moved = Math.abs(r.supplied[0]) + Math.abs(r.heated[0]) + Math.abs(r.convected[0]);
+    assert.match(heatAnswerProblem({ ...r, supplied: [r.supplied[0] + 1e-4 * moved] }, test) ?? "", /don't balance/);
+    assert.match(heatAnswerProblem({ ...r, heated: [r.heated[0] * 1.001] }, test) ?? "", /Heat 1 didn't get the power asked/);
+    assert.match(heatAnswerProblem({ ...r, convected: [] }, test) ?? "", /heat each group moves/);
+    assert.match(heatAnswerProblem({ ...r, relativeResidual: 1e-3 }, test) ?? "", /didn't settle/);
+    assert.match(heatAnswerProblem({ ...r, temperature: r.temperature.slice(1) }, test) ?? "", /lists don't fit/);
   }));
