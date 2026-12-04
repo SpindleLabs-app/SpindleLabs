@@ -156,3 +156,24 @@ test("hand-worked: ONLY matching no check fails the file as it exits; matching o
   assert.equal(all.status, 0);
   assert.equal(all.stdout, "ran alpha one\nran beta two\n");
 });
+
+test("hand-worked: extent and bounds take a mesh of any size, and keep a NaN (test audit 2026-12-04 AE-6)", async () => {
+  const { bounds, extent } = await import("./browser.mjs");
+  // 300,000 values 0, 1, …, 299,999 in a shuffled order (i * 7 mod 300,000; 7 and 300,000 share no factor, so each comes once):
+  // the least is 0 and the most 299,999. Math.min(...list) throws on so many arguments, which is why the loop exists.
+  const many = Array.from({ length: 300000 }, (_, i) => (i * 7) % 300000);
+  assert.throws(() => Math.min(...many), RangeError);
+  assert.deepEqual(extent(many), [0, 299999]);
+  // The corners of a 2 × 3 × 4 box from (1, -1, 0): x from 1 to 3, y from -1 to 2, z from 0 to 4.
+  const box = [[1, -1, 0], [3, 2, 4], [1, 2, 0], [3, -1, 4]];
+  assert.deepEqual(bounds(box), [[1, 3], [-1, 2], [0, 4]]);
+  // A NaN anywhere spoils the answer, as Math.min/Math.max do, so a broken STL never reads as in bounds.
+  assert.deepEqual(extent([1, NaN, 2]), [NaN, NaN]);
+  assert.deepEqual(extent([]), [Infinity, -Infinity]);
+});
+
+test("no check spreads an STL's points into Math.min or Math.max (use extent or bounds from browser.mjs)", () => {
+  // AE-6: 34 copies of [Math.min(...pts.map((p) => p[i])), …] broke insert.mjs and presets.mjs as "RangeError" once spheres got finer.
+  const spread = /Math\.(min|max)\(\.\.\.(\w+\.map\(\(p\) => p\[i\]\)|xs|ys|pts|tris|left)\)/;
+  for (const [f, src] of Object.entries(sources)) if (f !== "checks.test.mjs") assert.ok(!spread.test(src), `${f} spreads a point list into Math.min/Math.max: use extent or bounds from browser.mjs`);
+});

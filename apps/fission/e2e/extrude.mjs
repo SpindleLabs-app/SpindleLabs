@@ -20,7 +20,7 @@
 // `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { extent, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
 import { chooseShape, closePanels, gridSnapOn, openPanel, startWithBox, pickPlane } from "./start.mjs";
@@ -544,8 +544,7 @@ try {
   };
   /** The bounds of the corners `keep` picks: [min, max] for x, y and z. */
   const bounds = (pts, keep = () => true) => [0, 1, 2].map((i) => {
-    const v = pts.filter(keep).map((p) => p[i]);
-    return [Math.min(...v), Math.max(...v)];
+    return extent(pts.filter(keep).map((p) => p[i]));
   });
   const near = (got, want, what) => got.flat().forEach((x, i) => assert.ok(Math.abs(x - want.flat()[i]) <= 1e-4, `${what}: [${JSON.stringify(got)}], want ${JSON.stringify(want)}`));
   // The design as Design writes it (workspaces/design/test/face-sketch.test.ts

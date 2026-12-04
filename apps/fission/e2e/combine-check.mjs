@@ -45,7 +45,7 @@
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { bounds, launch } from "./browser.mjs";
 import { preview } from "vite";
 
 const server = await preview({ preview: { port: 4298, strictPort: true }, logLevel: "error" });
@@ -72,7 +72,7 @@ function parseStl(bytes) {
     pts.push(a, b, c);
   }
   const r = (x) => Math.round(x * 1000) / 1000;
-  return { volume: r(volume), bounds: [0, 1, 2].map((i) => [r(Math.min(...pts.map((p) => p[i]))), r(Math.max(...pts.map((p) => p[i])))]) };
+  return { volume: r(volume), bounds: bounds(pts).map((b) => b.map(r)) };
 }
 /** The download a press starts, read as an STL; fails with what the panel says when none comes. */
 async function stlFrom(page, press, what) {

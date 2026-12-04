@@ -8,7 +8,7 @@
 // one undo step. 1280 px with a mouse, 375 px with taps. Screenshots go to E2E_SHOTS when set.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { bounds, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { closePanels, gridSnapOn, openPanel } from "./start.mjs";
 
@@ -110,7 +110,7 @@ async function stlBounds(page, tap) {
   const bytes = readFileSync(await dl.path());
   const pts = [];
   for (let t = 0; t < bytes.readUInt32LE(80); t++) for (let k = 0; k < 3; k++) pts.push([0, 1, 2].map((i) => bytes.readFloatLE(84 + 50 * t + 12 + 12 * k + 4 * i)));
-  return [0, 1, 2].map((i) => [Math.min(...pts.map((p) => p[i])), Math.max(...pts.map((p) => p[i]))]);
+  return bounds(pts);
 }
 
 /** Where Plane 1 is drawn: round its `near`, as the kernel answers it (the file's own answer may be a guess). */
