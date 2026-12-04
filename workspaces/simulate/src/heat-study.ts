@@ -50,14 +50,16 @@ export interface FluidPreset {
 }
 
 /**
- * The presets (Ben's H4 plan): still air 10 W/(m²·K) (real still air is 5 to 10), a fan 50 (25 to 100), water 1,000
- * (500 to 10,000). A saved study keeps the preset's name, never its number, so these numbers are part of the file
+ * The presets: still air (real still air is 5 to 10 W/(m²·K)), a fan (25 to 100), water (500 to 10,000), each at the
+ * low end of its range (the coordinator's call, 4 Dec: the safe side for a beginner). A smaller film coefficient takes
+ * less heat away, so a heated part comes out at least as hot as it may really get: "will it overheat?" is never
+ * answered too kindly. A saved study keeps the preset's name, never its number, so these numbers are part of the file
  * format: changing one is a new data version.
  */
 export const FLUIDS: Readonly<Record<Exclude<Fluid, "own">, FluidPreset>> = {
-  "still-air": { coefficient: 10, low: 5, high: 10, name: "Still air" },
-  fan: { coefficient: 50, low: 25, high: 100, name: "A fan" },
-  water: { coefficient: 1000, low: 500, high: 10_000, name: "Water" },
+  "still-air": { coefficient: 5, low: 5, high: 10, name: "Still air" },
+  fan: { coefficient: 25, low: 25, high: 100, name: "A fan" },
+  water: { coefficient: 500, low: 500, high: 10_000, name: "Water" },
 };
 
 /** Faces held at one temperature. */
@@ -106,11 +108,11 @@ export function filmCoefficient(c: Cooler): number {
 /** A number in words: up to six decimals, grouped ("1,000", "12.5"). */
 const figure = (x: number): string => x.toLocaleString("en", { maximumFractionDigits: 6 });
 
-/** A fluid's choice in words, with the range real ones fall in: "Still air, 10 W/(m²·K) (still air is usually 5 to 10)". */
+/** A fluid's choice in words, with the range real ones fall in: "Still air, 5 W/(m²·K) (still air is usually 5 to 10; the low end, so the part never comes out too cool)". */
 export function fluidWords(fluid: Fluid, own?: number): string {
   if (fluid === "own") return `Your own number, ${own === undefined ? "" : `${figure(own)} `}W/(m²·K) (from ${figure(MIN_FILM)} to ${figure(MAX_FILM)})`;
   const p = FLUIDS[fluid];
-  return `${p.name}, ${figure(p.coefficient)} W/(m²·K) (${p.name.toLowerCase()} is usually ${figure(p.low)} to ${figure(p.high)})`;
+  return `${p.name}, ${figure(p.coefficient)} W/(m²·K) (${p.name.toLowerCase()} is usually ${figure(p.low)} to ${figure(p.high)}; the low end, so the part never comes out too cool)`;
 }
 
 const facesWords = (faces: readonly HeldFace[]): string => (faces.length === 1 ? "1 face" : `${faces.length} faces`);
@@ -125,7 +127,7 @@ export function heaterWords(h: Heater): string {
   return `${figure(h.amount)} ${h.unit} on ${facesWords(h.faces)}`;
 }
 
-/** A cooled group in words: "Still air at 20 °C (10 W/(m²·K)) on 1 face". */
+/** A cooled group in words: "Still air at 20 °C (5 W/(m²·K)) on 1 face". */
 export function coolerWords(c: Cooler): string {
   const name = c.fluid === "own" ? "A fluid" : FLUIDS[c.fluid].name;
   return `${name} at ${figure(c.temperature)} °C (${figure(filmCoefficient(c))} W/(m²·K)) on ${facesWords(c.faces)}`;

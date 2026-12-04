@@ -132,7 +132,7 @@ test("each preset and your own number reach the kernel as their film coefficient
     const m = view.mesh;
     const top = [...new Set(m.triangle_faces)].find((f) => m.triangle_faces.every((g, t) => g !== f || [0, 1, 2].every((k) => Math.abs(m.positions[3 * m.indices[3 * t + k] + 2] - view.bounds[1][2]) < 1e-9)))!;
     assert.notEqual(top, bottom);
-    for (const [fluid, h] of [["still-air", 10], ["fan", 50], ["water", 1000], ["own", 3]] as const) {
+    for (const [fluid, h] of [["still-air", 5], ["fan", 25], ["water", 500], ["own", 3]] as const) {
       const cooled: Cooler = fluid === "own" ? { id: "cooler-2", faces: [faceRef(top)], temperature: 20, fluid, coefficient: h } : { id: "cooler-2", faces: [faceRef(top)], temperature: 20, fluid };
       const study: HeatStudy = { ...randomStudy(rng(1), 6), held: [], heated: [{ id: "heater-1", faces: [faceRef(bottom === top ? 1 : bottom)], amount: 0.01, unit: "W" }], cooled: [cooled] };
       const sent = heatTestOf(study, studyOn(study, boxFaces(view, study)));

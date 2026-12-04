@@ -116,14 +116,16 @@ function plate(): TestLabData {
   return data;
 }
 
-test("the fluid presets: still air 10, a fan 50, water 1,000 W/(m²·K), each with its usual range in words; your own number kept as typed", () => {
-  assert.deepEqual(FLUIDS, { "still-air": { coefficient: 10, low: 5, high: 10, name: "Still air" }, fan: { coefficient: 50, low: 25, high: 100, name: "A fan" }, water: { coefficient: 1000, low: 500, high: 10000, name: "Water" } });
-  assert.equal(fluidWords("still-air"), "Still air, 10 W/(m²·K) (still air is usually 5 to 10)");
-  assert.equal(fluidWords("fan"), "A fan, 50 W/(m²·K) (a fan is usually 25 to 100)");
-  assert.equal(fluidWords("water"), "Water, 1,000 W/(m²·K) (water is usually 500 to 10,000)");
+test("the fluid presets: still air 5, a fan 25, water 500 W/(m²·K), each the low end of its usual range, said in words; your own number kept as typed", () => {
+  assert.deepEqual(FLUIDS, { "still-air": { coefficient: 5, low: 5, high: 10, name: "Still air" }, fan: { coefficient: 25, low: 25, high: 100, name: "A fan" }, water: { coefficient: 500, low: 500, high: 10000, name: "Water" } });
+  assert.equal(fluidWords("still-air"), "Still air, 5 W/(m²·K) (still air is usually 5 to 10; the low end, so the part never comes out too cool)");
+  assert.equal(fluidWords("fan"), "A fan, 25 W/(m²·K) (a fan is usually 25 to 100; the low end, so the part never comes out too cool)");
+  assert.equal(fluidWords("water"), "Water, 500 W/(m²·K) (water is usually 500 to 10,000; the low end, so the part never comes out too cool)");
+  // The safe side: each preset is the least of its range, since less heat taken away leaves the part hotter.
+  for (const p of Object.values(FLUIDS)) assert.equal(p.coefficient, p.low, p.name);
   assert.equal(fluidWords("own", 250), "Your own number, 250 W/(m²·K) (from 0.1 to 1,000,000)");
   for (const p of Object.values(FLUIDS)) assert.ok(p.low <= p.coefficient && p.coefficient <= p.high && p.low >= MIN_FILM && p.high <= MAX_FILM, `${p.name} sits in its own range and the kernel's`);
-  assert.equal(filmCoefficient({ id: "cooler-1", faces: [], temperature: 20, fluid: "water" }), 1000);
+  assert.equal(filmCoefficient({ id: "cooler-1", faces: [], temperature: 20, fluid: "water" }), 500);
   assert.equal(filmCoefficient({ id: "cooler-1", faces: [], temperature: 20, fluid: "own", coefficient: 3.5 }), 3.5);
 });
 
@@ -131,20 +133,20 @@ test("hand-worked: the plate study turns into the kernel's heat test with every 
   const s = heatStudyOf(plate(), "study-1");
   assert.equal(heldWords(s.held[0]), "Held at 80 °C on 1 face");
   assert.equal(heaterWords(s.heated[0]), "2 W on 1 face");
-  assert.equal(coolerWords(s.cooled[0]), "Still air at 20 °C (10 W/(m²·K)) on 1 face");
+  assert.equal(coolerWords(s.cooled[0]), "Still air at 20 °C (5 W/(m²·K)) on 1 face");
   // PLA's conductivity from the library, 0.182 W/(m·K), sent as it is (the kernel's heat test takes W/(m·K)). The
-  // bottom is the box's face 0, the left face 2, the top face 1. Still air's 10 W/(m²·K), the fluid at 20 °C.
+  // bottom is the box's face 0, the left face 2, the top face 1. Still air's 5 W/(m²·K), the fluid at 20 °C.
   assert.deepEqual(heatTestOf(s, studyOn(s, boxFaces(s))), {
     conductivity: 0.182,
     held: [{ faces: [0], temperature: 80 }],
     heated: [{ faces: [2], power: 2 }],
-    cooled: [{ faces: [1], coefficient: 10, ambient: 20 }],
+    cooled: [{ faces: [1], coefficient: 5, ambient: 20 }],
   });
-  // A flux and water instead: 5,000 W/m² stays 5,000 W/m²; water is 1,000 W/(m²·K).
+  // A flux and water instead: 5,000 W/m² stays 5,000 W/m²; water is 500 W/(m²·K).
   let d = okData(editHeatStudy(plate(), "study-1", (x) => setHeater(x, "heater-3", { amount: 5000, unit: "W/m²" })));
   d = okData(editHeatStudy(d, "study-1", (x) => setCooler(x, "cooler-4", { fluid: "water", temperature: 15 })));
   const t = heatStudyOf(d, "study-1");
-  assert.deepEqual(heatTestOf(t, studyOn(t, boxFaces(t))), { conductivity: 0.182, held: [{ faces: [0], temperature: 80 }], heated: [{ faces: [2], flux: 5000 }], cooled: [{ faces: [1], coefficient: 1000, ambient: 15 }] });
+  assert.deepEqual(heatTestOf(t, studyOn(t, boxFaces(t))), { conductivity: 0.182, held: [{ faces: [0], temperature: 80 }], heated: [{ faces: [2], flux: 5000 }], cooled: [{ faces: [1], coefficient: 500, ambient: 15 }] });
   assert.equal(materialLibrary().get("pla")!.thermal!.conductivity, 0.182);
 });
 
@@ -227,12 +229,12 @@ test("each range refused in words at 1.1× and taken at 0.9×, and at its edge",
 test("your own number starts from the preset it had; a preset drops it and refuses a typed number", () => {
   const s = heatStudyOf(plate(), "study-1");
   const own = ok(setCooler(s, "cooler-4", { fluid: "own" }));
-  assert.deepEqual(own.cooled[0], { id: "cooler-4", faces: [face("top", "Top face")], temperature: 20, fluid: "own", coefficient: 10 });
+  assert.deepEqual(own.cooled[0], { id: "cooler-4", faces: [face("top", "Top face")], temperature: 20, fluid: "own", coefficient: 5 });
   const typed = ok(setCooler(own, "cooler-4", { coefficient: 250 }));
   assert.equal(filmCoefficient(typed.cooled[0]), 250);
   const fan = ok(setCooler(typed, "cooler-4", { fluid: "fan" }));
   assert.deepEqual(fan.cooled[0], { id: "cooler-4", faces: [face("top", "Top face")], temperature: 20, fluid: "fan" });
-  assert.deepEqual(setCooler(fan, "cooler-4", { coefficient: 70 }), { refused: "A fan uses 50 W/(m²·K): choose your own number to type one." });
+  assert.deepEqual(setCooler(fan, "cooler-4", { coefficient: 70 }), { refused: "A fan uses 25 W/(m²·K): choose your own number to type one." });
 });
 
 test("everything the kernel refuses is said before Run, first problem first", () => {
