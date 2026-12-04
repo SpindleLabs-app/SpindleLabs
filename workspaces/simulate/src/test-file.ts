@@ -16,7 +16,7 @@
 import type { BodyFaces, Mechanical, Project, StressTest, StressTestResult } from "@fission/core";
 import { projectToJson, readProject } from "@fission/core";
 import { answerProblem, faceFacts } from "./run.ts";
-import { readTestLab, type Study } from "./study.ts";
+import { isStress, readTestLab, type Study, type TestStudy } from "./study.ts";
 
 /** The file's kind, its first field. */
 export const TEST_FILE_FORMAT = "spindlelabs-testlab-run";
@@ -209,13 +209,15 @@ export function readTestFile(text: string): TestFile {
   }
   for (const id of Object.keys(project.workspaces)) if (!(KEPT_WORKSPACES as readonly string[]).includes(id)) throw bad(`its project keeps the ${id} workspace's data, which a test file never holds`);
   if (typeof data.studyId !== "string") throw bad("studyId is not words");
-  let study: Study | undefined;
+  let found: TestStudy | undefined;
   try {
-    study = readTestLab(project.workspaces.simulate).studies.find((s) => s.id === data.studyId);
+    found = readTestLab(project.workspaces.simulate).studies.find((s) => s.id === data.studyId);
   } catch (e) {
     throw bad(`its TestLab data doesn't read (${e instanceof Error ? e.message : String(e)})`);
   }
-  if (!study) throw bad(`its project has no study ${JSON.stringify(data.studyId)}`);
+  if (!found) throw bad(`its project has no study ${JSON.stringify(data.studyId)}`);
+  if (!isStress(found)) throw bad(`its study ${JSON.stringify(data.studyId)} is a heat study, which a test file doesn't hold yet`);
+  const study: Study = found;
   if (study.body === null) throw bad("its study has no body");
   const m = data.material;
   if (!isObject(m) || typeof m.id !== "string" || typeof m.name !== "string" || !isObject(m.mechanical)) throw bad("material is not a material with its numbers");

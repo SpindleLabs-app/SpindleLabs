@@ -8,7 +8,7 @@
 
 import { materialLibrary, projectFromJson, RepresentationRegistry, type KernelCalls, type StressTest, type StressTestResult } from "@fission/core";
 import { designWorkspace, registerDesign } from "@fission/design";
-import { answerProblem, BODIES_LISTER, fileFaces, GEOMETRY_OWNER, joinGroup, readTestFile, readTestLab, simulateWorkspace, stressTestOf, studyFaces, studyOn, withJoined, type StudyNow, type TestFile } from "@fission/simulate";
+import { answerProblem, BODIES_LISTER, fileFaces, GEOMETRY_OWNER, isStress, joinGroup, readTestFile, readTestLab, simulateWorkspace, stressTestOf, studyFaces, studyOn, withJoined, type StudyNow, type TestFile } from "@fission/simulate";
 import type { LentBody } from "@fission/core";
 
 /** One check of a re-run: its name, whether it passed, and what was found in words. */
@@ -103,6 +103,7 @@ export async function rerunTestFile(text: string, kernel: KernelCalls): Promise<
   check("same kernel", version === file.kernel.version, version === file.kernel.version ? `kernel ${version}, as the file` : `this kernel is ${version}, the file's ${file.kernel.version}: its answer may differ for that reason alone`);
   const project = projectFromJson(JSON.stringify(file.project), [designWorkspace, simulateWorkspace]);
   const study = readTestLab(project.workspaces.simulate).studies.find((s) => s.id === file.studyId)!;
+  if (!isStress(study)) throw new Error(`study ${file.studyId} is a heat study, which a test file doesn't hold yet`);
   // The material: the numbers the file says were used, against the study's material in this build's library.
   const mechanical = file.material.mechanical;
   const now = study.material === null ? undefined : materialLibrary().get(study.material);
