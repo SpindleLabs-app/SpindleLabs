@@ -20,6 +20,9 @@ failure: l-bracket: Body 1 (feature-15): volume 48000.048 is not 48000 | first i
 """
 
 
+CLEAN_NIGHT = "seed 8, 20 rounds of 6 models; every answer right and the same every round\n"
+
+
 def git(cwd, *args):
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
 
@@ -99,6 +102,16 @@ class CollectGolden(unittest.TestCase):
         self.assertIn(",abcdef1,main,1,1,1,31,30,1,0,0,0,https://example.invalid/runs/1", files["mutants/rotation-log.csv"])
         self.assertNotIn("new survivor", stdout)
         self.assertNotIn("whole-kernel mutants", stdout)
+
+    def test_a_branch_with_no_rounds_says_so_instead_of_zero_hours(self):
+        # Test audit 2026-12-04 AE-7: with no round in log.csv the summary opened with "hours of testing: 0.0" and
+        # "last problem found: none yet", read as a night that found nothing.
+        _, files = self.collect(CLEAN_NIGHT, None)
+        self.assertIn("SpindleLabs nightly results (updated ", files["summary.txt"])
+        self.assertIn("No random-testing rounds are recorded on this branch", files["summary.txt"])
+        self.assertNotIn("hours of testing", files["summary.txt"])
+        self.assertNotIn("none yet", files["summary.txt"])
+        self.assertIn("Latest golden models run", files["summary.txt"], "the sections after it still follow")
 
     def test_a_clean_night_files_nothing(self):
         stdout, files = self.collect("seed 8, 20 rounds of 6 models; every answer right and the same every round\n", None)
