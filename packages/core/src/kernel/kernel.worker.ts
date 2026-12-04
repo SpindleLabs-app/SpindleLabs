@@ -6,6 +6,7 @@ import init from "./wasm/fission_kernel.js";
 import { entry as kernel } from "./entry-points.ts";
 import release from "./wasm/kernel.json";
 import { startKernel } from "./handshake.ts";
+import { paddedArgs } from "./slice-args.ts";
 import type { KernelTestProgress, ProgressCallback } from "./kernel-client.ts";
 import { isTrap, KERNEL_NOT_DOWNLOADED, kernelFailure, progressPoster, type KernelReady, type KernelRequest, type KernelResponse } from "./kernel-client.ts";
 import { calibrate } from "./time-limit.ts";
@@ -100,9 +101,6 @@ const ops = {
   wasm_bytes: () => memory?.buffer.byteLength ?? 0,
 } satisfies Record<KernelRequest["op"], (...args: never[]) => unknown>;
 
-/** How many arguments each slice has of its own (the progress callback comes after them). */
-const SLICE_ARGS: Partial<Record<KernelRequest["op"], number>> = { slice_stl: 8, print_file_stl: 10 };
-
 self.onmessage = async (event: MessageEvent<KernelRequest>) => {
   const { id, op, args } = event.data;
   let reply: KernelResponse;
@@ -117,8 +115,7 @@ self.onmessage = async (event: MessageEvent<KernelRequest>) => {
           ? [(testStage: StressStage) => self.postMessage({ id, testStage } satisfies KernelTestProgress)]
           : [];
     // The callback follows the slice's own arguments, filament included, so a call that left the later ones off is padded to its length.
-    const own = SLICE_ARGS[op as "slice_stl"];
-    const given = own === undefined ? args : Array.from({ length: Math.max(own, args.length) }, (_, i) => args[i]);
+    const given = paddedArgs(op, args); // slice-args.ts
     reply = { id, ok: true, value: fn(...given, ...told) };
   } catch (e) {
     // A trap leaves this kernel unfit for another call: the client replaces this worker (kernel-client.ts, restart).
