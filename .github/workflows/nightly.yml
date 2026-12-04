@@ -264,6 +264,22 @@ jobs:
           share="$(( 10#$(date -u +%j) % 7 ))/7"
           echo "share $share"
           node --experimental-strip-types --no-warnings planted/run.ts --share "$share"
+      # The monkey's and the soak's own plants (e2e/monkey-plants.mjs, e2e/soak-plants.mjs: a bug planted in the app,
+      # built apart, and the browser check that must catch it), the same seventh a night, so each is hunted once a week
+      # (test audit 4 Dec, AE-4: they ran only by hand). Each runs even when an earlier step went red.
+      - name: Install the browser (chromium)
+        if: ${{ !cancelled() }}
+        working-directory: apps/fission
+        timeout-minutes: 27
+        run: ../../.github/scripts/install-browser.sh chromium
+      - name: This night's share of the monkey's plants
+        if: ${{ !cancelled() }}
+        working-directory: apps/fission
+        run: node --experimental-strip-types --no-warnings e2e/monkey-plants.mjs --share "$(( 10#$(date -u +%j) % 7 ))/7"
+      - name: This night's share of the soak's plants
+        if: ${{ !cancelled() }}
+        working-directory: apps/fission
+        run: node --experimental-strip-types --no-warnings e2e/soak-plants.mjs --share "$(( 10#$(date -u +%j) % 7 ))/7"
 
   # The golden models (step 28b, packages/testing/golden/nightly.ts): every
   # model in tests/golden that builds today rebuilt in 50 shuffled rounds on
