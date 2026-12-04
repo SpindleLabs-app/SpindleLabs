@@ -149,6 +149,39 @@ test("an answer is checked before it is shown: each check broken alone, and the 
   assert.match(broken({ reaction: [-1000 + 1.1 * MAX_IMBALANCE * 1000, 0, 0] })!, /the loads and what holds the part don't balance/);
 });
 
+test("an answer bending more than its own largest bend is refused, and the round-off allowances at 0.9× and 1.1× (test audit 2026-12-04, AU-3)", () => {
+  const broken = (change: Partial<StressTestResult>) => answerProblem({ ...sound(), ...change }, 250);
+  // The sound answer's largest bend is 0.005 mm (points 1 and 2). Point 1 moved 0.006 mm along X bends more than that:
+  // the "largest bend" figure and the drawn scale would understate it, so the answer is refused.
+  assert.match(broken({ displacement: [0, 0, 0, 0.006, 0, 0, 0.005, 0, 0] })!, /a point bends or is stressed more than its largest/);
+  // The same with the bend off the axis: (0.003, 0.004, 0) is 0.005 long (3-4-5), within; (0.003, 0.004, 0.001) is
+  // √(0.000026) = 0.0050990 mm, over it.
+  assert.equal(broken({ displacement: [0, 0, 0, 0.003, 0.004, 0, 0.005, 0, 0] }), null);
+  assert.match(broken({ displacement: [0, 0, 0, 0.003, 0.004, 0.001, 0.005, 0, 0] })!, /a point bends or is stressed more than its largest/);
+  // The allowance is 1e-12 of the largest, for round-off only. With a largest bend of 1 mm, a point at 1 + 0.9e-12 mm
+  // is kept and one at 1 + 1.1e-12 mm refused.
+  const bend = (x: number) => broken({ maxDisplacement: 1, displacement: [0, 0, 0, x, 0, 0, 1, 0, 0] });
+  assert.equal(bend(1 + 0.9e-12), null);
+  assert.match(bend(1 + 1.1e-12)!, /a point bends or is stressed more than its largest/);
+  // The same allowance on the stress: 10 MPa largest, a point at 10 (1 + 0.9e-12) kept, at 10 (1 + 1.1e-12) refused.
+  assert.equal(broken({ vonMises: [10, 10 * (1 + 0.9e-12), 10] }), null);
+  assert.match(broken({ vonMises: [10, 10 * (1 + 1.1e-12), 10] })!, /a point bends or is stressed more than its largest/);
+  // The safety factor against the strength: 25 × 10 = 250 MPa, allowed off by 1e-12 of 250. A factor 25 (1 + 0.9e-12)
+  // gives 250 (1 + 0.9e-12), kept; 25 (1 + 1.1e-12) refused.
+  assert.equal(broken({ safetyFactor: 25 * (1 + 0.9e-12) }), null);
+  assert.match(broken({ safetyFactor: 25 * (1 + 1.1e-12) })!, /its safety factor isn't measured against its biggest stress/);
+});
+
+test("the bent mesh's normals are unit length on a face bigger than a unit square (test audit 2026-12-04, AU-8)", () => {
+  // A 10 mm square in z = 0: triangle (0,1,2) has sides (10,0,0) and (0,10,0), cross product (0,0,100), so a sum of
+  // triangle normals is 100 long, not 1. Both triangles on face 4: the shared corners 1 and 2 add two of them, (0,0,200).
+  // Drawn, each must be the unit +Z.
+  const r = { ...sound(), points: [0, 0, 0, 10, 0, 0, 0, 10, 0, 10, 10, 0], triangles: [0, 1, 2, 1, 3, 2], triangleFaces: [4, 4], displacement: Array(12).fill(0), vonMises: [1, 1, 1, 1] };
+  const { mesh } = bentMesh(r, 1);
+  assert.equal(mesh.normals.length, 4 * 3);
+  for (let v = 0; v < 4; v++) assert.deepEqual(mesh.normals.slice(3 * v, 3 * v + 3), [0, 0, 1]);
+});
+
 test("how much bigger the bend is drawn, by hand", () => {
   // The 100 × 10 × 10 bar: diagonal √(100² + 10² + 10²) = √10200 = 100.995 mm; a twentieth is 5.0498 mm.
   const d = Math.sqrt(10200);

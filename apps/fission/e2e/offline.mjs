@@ -28,7 +28,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { launch } from "./browser.mjs";
+import { assertNoErrors, launch, watchErrors } from "./browser.mjs";
 import { chooseFile, startWithBox } from "./start.mjs";
 import { serviceWorkerSource, writeServiceWorker } from "../offline.mjs";
 
@@ -103,24 +103,37 @@ if (!process.env.E2E_CHROMIUM && existsSync("/opt/pw-browsers")) {
     }
 }
 const browser = await launch();
+/**
+ * Errors these checks cause on purpose, and nothing else: a load the browser refuses because the check took the network
+ * away (the request, and the console's "Failed to load resource" line for it). Never an uncaught exception or another
+ * console error: those fail the check they happen in (test audit 2026-12-04 AE-2).
+ */
+const OFFLINE_EXPECTED = [/net::ERR_INTERNET_DISCONNECTED$/];
 let failed = 0;
 async function check(name, fn) {
   try {
     await fn();
+    assertNoErrors(); // an uncaught exception, console.error or failed request in the check fails it (test audit 2026-12-04 AE-2)
     console.log(`ok - ${name}`);
   } catch (e) {
+    try {
+      assertNoErrors(); // the errors seen before the check failed are its own: said with it, never left for the next check
+    } catch (seen) {
+      console.log(`  ${seen.message}`);
+    }
     failed++;
     console.log(`not ok - ${name}\n  ${e.stack?.split("\n").slice(0, 12).join("\n  ")}`);
   }
 }
 
 const viewports = { 1280: { width: 1280, height: 800 }, 375: { width: 375, height: 667 } };
-async function newApp(width, serviceWorkers = "allow") {
+/** `allow`: the errors this one check causes on purpose (see OFFLINE_EXPECTED). */
+async function newApp(width, serviceWorkers = "allow", allow = []) {
   const context = await browser.newContext({ viewport: viewports[width], hasTouch: width === 375, serviceWorkers, acceptDownloads: true });
   // What `?offline` remembers, set before any page script runs (a frame's and the privacy page's too).
   if (!FOR_EVERYONE) await context.addInitScript(() => localStorage.setItem("spindlelabs.offline", "on"));
   const page = await context.newPage();
-  page.on("pageerror", (e) => console.log(`  page error: ${e.message}`));
+  watchErrors(page, [...OFFLINE_EXPECTED, ...allow]);
   return { context, page };
 }
 const kernelUp = (page) => page.waitForFunction(() => /kernel v/.test(document.querySelector("#version")?.textContent ?? ""), null, { timeout: 20000 });
@@ -141,8 +154,8 @@ const updateAndSettle = (page) =>
     return reg.waiting !== null;
   });
 /** Opens the app in a new context and waits until it is controlled by the worker of the build served now. */
-async function controlledApp(width = 1280) {
-  const { context, page } = await newApp(width);
+async function controlledApp(width = 1280, allow = []) {
+  const { context, page } = await newApp(width, "allow", allow);
   await page.goto(`${app}?test-hooks`);
   await kernelUp(page);
   await swReady(page);
@@ -266,7 +279,7 @@ try {
   });
 
   await check("framed by a page of its own site, the app registers no worker and keeps nothing", async () => {
-    const { context, page } = await newApp(1280);
+    const { context, page } = await newApp(1280, "allow", ["SpindleLabs refused to run inside a frame (audit S10)."]); // frame-guard.ts stops the app by throwing
     try {
       await page.goto(`${app}frame-it`);
       const frame = page.frameLocator("#app");
@@ -306,7 +319,7 @@ try {
     context.on("request", (r) => r.url().endsWith(".wasm") && !r.serviceWorker() && wasmSeen.push(r.url().split("/").pop())); // not the service worker's own (installing a version)
     try {
       const one = await context.newPage();
-      one.on("pageerror", (e) => console.log(`  page error: ${e.message}`));
+      watchErrors(one, OFFLINE_EXPECTED);
       await one.goto(`${app}?test-hooks`);
       await kernelUp(one);
       await swReady(one);
@@ -564,7 +577,8 @@ try {
   await check("a captive portal's page answering for the runner is never kept as it", async () => {
     const A = makeBuild(DIST, "portal-A");
     site.root = A.dir;
-    const { context, page } = await controlledApp();
+    // The portal's page offered as the runner: the browser refuses it as a module, which is the point of the check.
+    const { context, page } = await controlledApp(1280, [/^Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of "text\/html"/]);
     try {
       site.hook = (path, res) => {
         if (path !== `/${lib}`) return false;
@@ -577,7 +591,7 @@ try {
       assert.equal(await page.evaluate(async (p) => !!(await caches.match(p)), lib), false, "not kept");
       site.hook = null;
       // A fresh page (a page remembers a module that failed): the real one is kept.
-      const again = await context.newPage();
+      const again = watchErrors(await context.newPage(), OFFLINE_EXPECTED);
       await again.goto(`${app}?test-hooks`);
       await kernelUp(again);
       assert.equal(await importLib(again), "loaded");

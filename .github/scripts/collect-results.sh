@@ -143,6 +143,15 @@ add_run() {
       rounds++; cases += $3; fails += ($4 == "FAIL"); bodies += $5; dis += $6; secs += $7
       if ($4 == "FAIL" || $6 > 0) last = $1 " (seed " $2 ($9 ? ", commit " $9 " on " $10 : "") ")"
     } END {
+      if (!rounds) {
+        # No round in log.csv (this repository'"'"'s branch since the kernel'"'"'s random testing moved to a private one): say
+        # so, rather than "0.0 hours, none yet", which reads as nothing found (test audit 2026-12-04 AE-7).
+        print "SpindleLabs nightly results (updated " now ")"
+        print ""
+        print "No random-testing rounds are recorded on this branch: the kernel'"'"'s random testing keeps its"
+        print "results privately. The sections below are this repository'"'"'s own nightly checks."
+        exit
+      }
       print "SpindleLabs random testing, all runs so far (updated " now ")"
       print ""
       printf "hours of testing:                 %.1f\n", secs / 3600

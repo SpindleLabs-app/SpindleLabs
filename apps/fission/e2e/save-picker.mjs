@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { browserName, chosen } from "./browser.mjs";
+import { assertNoErrors, browserName, chosen, watchErrors } from "./browser.mjs";
 import { boot, check, fails, REAL_FILE_PICKER, NO_PICKER, readFile, shapeOf, status } from "./save-picker-lib.mjs";
 import { startWithBox, chooseFile, insertPreset } from "./start.mjs";
 import { pinProperties } from "./properties.mjs";
@@ -28,7 +28,7 @@ async function fresh(init = REAL_FILE_PICKER, extra = null) {
   await context.addInitScript(init);
   if (extra) await context.addInitScript(extra);
   const page = await context.newPage();
-  page.on("pageerror", (e) => console.log("  PAGE ERROR", e.message));
+  watchErrors(page); // every uncaught exception, console.error and failed request fails the run (test audit 2026-12-04 AE-2)
   await page.goto(b.url + "#design");
   await startWithBox(page);
   await pinProperties(page);
@@ -252,6 +252,7 @@ try {
     assert.equal(await picks(page), asked, "Save writes B again without asking");
     await context.close();
   });
+  await check("no page errors, console errors or failed requests", async () => assertNoErrors()); // test audit 2026-12-04 AE-2
 } finally {
   await b.close();
 }
