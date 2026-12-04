@@ -12,7 +12,7 @@ import { MODEL_FAULTS } from "../src/timeline-model.ts";
 import { NAMING_PLANTS, PLANTS, type Plant } from "../planted/model-faults.ts";
 import { STACK_PLANTS } from "../planted/stack-plants.ts";
 import { NAMING_FAULTS } from "../src/naming-model.ts";
-import { planted } from "../planted/run.ts";
+import { planted, shareOf } from "../planted/run.ts";
 
 const ROOT = new URL("../../../", import.meta.url);
 const read = (file: string) => readFileSync(new URL(file, ROOT), "utf8");
@@ -56,4 +56,14 @@ test("a plant whose text is gone, or is there twice, is refused rather than appl
   assert.throws(() => planted("b a b", plant("b"), "x.ts"), /more than one time/);
   // Only the plant's edits for that file are made.
   assert.equal(planted("a b c", plant("b"), "other.ts"), "a b c");
+});
+
+test("--share K/N: every N-th plant from the K-th, each plant in exactly one share, a bad share refused (test audit AE-4)", () => {
+  // Hand-worked: a..g are places 0..6; 1/3 takes the places that leave 1 over: 1 and 4, so b and e.
+  assert.deepEqual(shareOf(["a", "b", "c", "d", "e", "f", "g"], "1/3"), ["b", "e"]);
+  assert.deepEqual(shareOf(["a", "b"], "0/1"), ["a", "b"]);
+  const all = [...MODEL_FAULTS, ...Object.keys(NAMING_PLANTS), ...Object.keys(STACK_PLANTS)];
+  const seen = Array.from({ length: 7 }, (_, k) => shareOf(all, `${k}/7`)).flat();
+  assert.deepEqual([...seen].sort(), [...all].sort());
+  for (const bad of ["7/7", "1/0", "-1/3", "1", "a/b", ""]) assert.throws(() => shareOf(all, bad), /--share takes K\/N/, bad);
 });

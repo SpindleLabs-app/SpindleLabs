@@ -33,7 +33,7 @@ export interface Plant {
    * test/history-fuzz.test.ts; "naming", journeys/naming.journey.ts (step
    * 26c: Design against the naming model on the real kernel).
    */
-  run: ("timeline" | "history" | "naming")[];
+  run: ("timeline" | "history" | "naming" | "follow")[];
   /** The timeline session's failing check, or text in history-fuzz's or the naming journey's failure. */
   caught: string;
   /** Why the check differs from the model's own, when it does. */
@@ -431,8 +431,11 @@ export const PLANTS: Record<ModelFault, Plant> = {
   "extrude-base-dropped": {
     what: "an extrude of a face sketch starts its frame from the world's, not from its sketch's, so a sketch on it stays behind when a Move edit carries the sketch it was made from (SL #759 item 4 undone)",
     edits: [{ file: REBUILD, find: "curves: spec.curves, ...(asked.base && { base: asked.base }) }", replace: "curves: spec.curves, ...(Number(\"0\") && asked.base && { base: asked.base }) }" }],
-    run: ["timeline"],
-    caught: "the rebuild differs from the model",
+    // Design's timeline sessions draw only on tops, where the face found by name puts the sketch right anyway: none of
+    // seeds 1 to 120 (nor the model's seed 26, shrunk) catches it there (test audit 2026-12-04, AE-4). The journey
+    // pulls a part out of a side face, as the bug needs.
+    run: ["follow"],
+    caught: "merged-top-extrude-join: Join, the block over the pulled-out part: the block follows Box 1's Move",
   },
   "move-bodies-kept": {
     what: "an edited Move keeps its old bodies whatever was picked (35e2i undone)",

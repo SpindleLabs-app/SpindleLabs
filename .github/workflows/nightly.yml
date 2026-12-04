@@ -234,6 +234,37 @@ jobs:
           path: ${{ runner.temp }}/monkey/
           if-no-files-found: ignore
 
+  # The planted bugs (test audit 4 Dec, AE-4): packages/testing/planted/run.ts
+  # plants each bug its records name (model-faults.ts, stack-plants.ts) in the
+  # real code, one at a time, and runs the check that must catch it. npm test
+  # only checks each plant still applies, so a check that quietly weakened kept
+  # its "caught" line (extrude-base-dropped was no longer caught on 4 Dec). A
+  # seventh of them a night by the day's number (--share), so each is checked
+  # once a week; red when one is not caught as recorded, which files a
+  # random-testing issue (collect, JOBS) like any red job. Named app-plants: the
+  # kernel nightly's "plants" job has folders of its own (file_issues.py JOB_DIRS).
+  app-plants:
+    needs: gate
+    if: needs.gate.outputs.run == 'true' && (github.event_name == 'schedule' || inputs.night)
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run build
+        working-directory: apps/fission
+      - name: This night's share of the planted bugs
+        working-directory: packages/testing
+        run: |
+          share="$(( 10#$(date -u +%j) % 7 ))/7"
+          echo "share $share"
+          node --experimental-strip-types --no-warnings planted/run.ts --share "$share"
+
   # The golden models (step 28b, packages/testing/golden/nightly.ts): every
   # model in tests/golden that builds today rebuilt in 50 shuffled rounds on
   # one kernel, each checked against its hand-worked answers and against its
@@ -490,7 +521,7 @@ jobs:
           if-no-files-found: ignore
 
   collect:
-    needs: [gate, journeys, golden, oracle-key, golden-step, oracle-save, monkey, ts-mutants]
+    needs: [gate, journeys, golden, oracle-key, golden-step, oracle-save, monkey, app-plants, ts-mutants]
     # Also when the gate itself failed: its red job is filed like any other (it was red on the Actions tab only).
     if: always() && (needs.gate.outputs.run == 'true' || needs.gate.result == 'failure')
     runs-on: ubuntu-latest

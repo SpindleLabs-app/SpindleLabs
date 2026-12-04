@@ -3,7 +3,13 @@
 // (step 24e3); from step 26c NAMING_PLANTS too, Design's sketch on a face, and STACK_PLANTS, stacked face sketches. Edits the source in place and always puts it back; refuses to
 // start when a file it would edit has changes of its own.
 //
-//   node --experimental-strip-types --no-warnings planted/run.ts [fault ... | --naming | --stack]
+//   node --experimental-strip-types --no-warnings planted/run.ts [fault ... | --naming | --stack | --share K/N]
+//
+// --share K/N runs every plant whose place in the whole list, counted from 0,
+// leaves K over when divided by N (after the unplanted runs), so the nightly
+// job (nightly.yml `plants`, test audit 4 Dec AE-4) checks each plant once
+// every N nights. A kill (SIGTERM, SIGINT) puts the planted file back before
+// the runner stops.
 //
 // from packages/testing, after the WASM build (`npm run build` in
 // apps/fission). With no faults named it first runs everything unplanted
@@ -50,6 +56,13 @@ function runCheck(run: Plant["run"][number] | "stack"): string | null {
     }
     return null;
   }
+  if (run === "follow") {
+    // SL #759 item 4's journey: a block on a part pulled out of Box 1's side face follows Box 1's Move when edited.
+    const r = spawnSync(process.execPath, [...node, "--test", "journeys/merged-top-extrude-join.journey.ts"], { cwd: TESTING, encoding: "utf8", env: { ...process.env, FISSION_PLANTED: "1" } });
+    if (r.status === 0) return null;
+    const title = /^not ok \d+ - (.*)$/m.exec(r.stdout)?.[1] ?? "failed";
+    return `merged-top-extrude-join: ${title}`;
+  }
   if (run === "stack") {
     // The stacked face sketches' journey, stopping at its first failure and saving no regression (FISSION_PLANTED).
     const r = spawnSync(process.execPath, [...node, "--test", "journeys/face-stack.journey.ts"], { cwd: TESTING, encoding: "utf8", env: { ...process.env, FISSION_PLANTED: "1" } });
@@ -68,25 +81,40 @@ function runCheck(run: Plant["run"][number] | "stack"): string | null {
 /** A plant by name: one of MODEL_FAULTS, of NAMING_PLANTS (step 26c) or of STACK_PLANTS. */
 const plantOf = (name: string): Plant | StackPlant => (Object.hasOwn(PLANTS, name) ? PLANTS[name as ModelFault] : Object.hasOwn(NAMING_PLANTS, name) ? NAMING_PLANTS[name] : STACK_PLANTS[name]);
 
+/** The plants of share `k` of `n` (`--share K/N`): every n-th of `all` from the k-th, in order. */
+export function shareOf<T>(all: readonly T[], spec: string): T[] {
+  const m = /^(\d+)\/(\d+)$/.exec(spec);
+  const [k, n] = m === null ? [NaN, NaN] : [Number(m[1]), Number(m[2])];
+  if (!(n >= 1 && k < n)) throw new Error(`--share takes K/N with 0 <= K < N, not ${JSON.stringify(spec)}`);
+  return all.filter((_, i) => i % n === k);
+}
+
+/** Set by a kill signal: the plant being checked is put back and no other is planted. */
+let stopping = false;
+
 function main(names: string[]) {
   // "--naming": every naming plant.
   if (names.length === 1 && names[0] === "--naming") names = Object.keys(NAMING_PLANTS);
   // "--stack": every stacked face sketch plant.
   if (names.length === 1 && names[0] === "--stack") names = Object.keys(STACK_PLANTS);
+  const share = names.length === 2 && names[0] === "--share" ? names[1] : null;
+  const everyPlant = [...MODEL_FAULTS, ...Object.keys(NAMING_PLANTS), ...Object.keys(STACK_PLANTS)];
+  if (share !== null) names = [];
   for (const n of names) if (!(MODEL_FAULTS as readonly string[]).includes(n) && !Object.hasOwn(NAMING_PLANTS, n) && !Object.hasOwn(STACK_PLANTS, n)) throw new Error(`${n} is not one of MODEL_FAULTS, NAMING_PLANTS or STACK_PLANTS`);
-  const faults: string[] = names.length ? names : [...MODEL_FAULTS, ...Object.keys(NAMING_PLANTS), ...Object.keys(STACK_PLANTS)];
+  const faults: string[] = names.length ? names : share !== null ? shareOf(everyPlant, share) : everyPlant;
   const files = [...new Set(faults.flatMap((f) => plantOf(f).edits.map((e) => e.file)))];
   const dirty = execFileSync("git", ["status", "--porcelain", "--", ...files], { cwd: ROOT, encoding: "utf8" }).trim();
   if (dirty) throw new Error(`these files have changes of their own; commit or stash them first:\n${dirty}`);
 
   let bad = 0;
   if (names.length === 0)
-    for (const run of ["timeline", "history", "naming", "stack"] as const) {
+    for (const run of ["timeline", "history", "naming", "stack", "follow"] as const) {
       const got = runCheck(run);
       console.log(`unplanted ${run}: ${got === null ? "passes" : `FAILS (${got})`}`);
       if (got !== null) return 1;
     }
   for (const fault of faults) {
+    if (stopping) break;
     const plant = plantOf(fault);
     const before = new Map(files.map((f) => [f, readFileSync(new URL(f, ROOT), "utf8")]));
     let got: string | null;
@@ -107,8 +135,17 @@ function main(names: string[]) {
     if (!ok) bad++;
     console.log(`${ok ? "caught" : "WRONG "} ${fault}: ${got ?? "NOT CAUGHT"}${got !== null && plant.caught && !got.includes(plant.caught) ? ` (recorded: ${plant.caught})` : ""}`);
   }
+  if (stopping) {
+    console.log("stopped by a signal: every planted file put back");
+    return 1;
+  }
   console.log(bad === 0 ? `all ${faults.length} caught as recorded` : `${bad} of ${faults.length} not caught as recorded`);
   return bad === 0 ? 0 : 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exitCode = main(process.argv.slice(2));
+if (import.meta.url === `file://${process.argv[1]}`) {
+  // A signal's handler runs once the check under way returns (spawnSync holds the loop), after its finally has put the
+  // file back; without one Node would stop at once and leave the plant in the source.
+  for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => (stopping = true));
+  process.exitCode = main(process.argv.slice(2));
+}
