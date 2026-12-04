@@ -102,14 +102,27 @@ export async function listHostedModels(o: { vendor?: ApiVendor; endpoint?: strin
 
 const TOOL = "answer";
 
+/**
+ * Anthropic models that accept a forced tool choice (tool_choice "tool"):
+ * Claude 3.x, the 4.x models, Haiku 5.5, and Opus 5 / Sonnet 5 / Fable 5 /
+ * Mythos 5 (an optional date suffix allowed). Opus 5.5, Sonnet 5.5 and Fable
+ * and Mythos 5.1 / 5.2 answer a forced choice with an error, and a model not
+ * listed here (a newer one) is treated the same way: it gets "auto", which
+ * every model accepts, with the answer tool still offered and named in the
+ * instructions. An answer given as JSON text instead is read the same way.
+ */
+const FORCED_TOOL_OK = /^claude-(3[-.].*|(opus|sonnet|haiku)-4(-\d)?|haiku-5-5|(opus|sonnet|fable|mythos)-5)(-\d{8})?$/;
+const USE_THE_TOOL = "\n\nGive your answer by calling the answer tool.";
+
 export function anthropicBody(model: string, r: AIRequest): object {
+  const forced = FORCED_TOOL_OK.test(model);
   return {
     model,
     max_tokens: 2048,
-    system: r.system,
+    system: r.jsonSchema && !forced ? r.system + USE_THE_TOOL : r.system,
     messages: r.messages,
     ...(r.onText ? { stream: true } : {}),
-    ...(r.jsonSchema ? { tools: [{ name: TOOL, description: "Give your answer.", input_schema: r.jsonSchema }], tool_choice: { type: "tool", name: TOOL } } : {}),
+    ...(r.jsonSchema ? { tools: [{ name: TOOL, description: "Give your answer.", input_schema: r.jsonSchema }], tool_choice: forced ? { type: "tool", name: TOOL } : { type: "auto" } } : {}),
   };
 }
 
