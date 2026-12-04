@@ -7,7 +7,7 @@
 // browser row; a phone-sized window; the last saved file opened again,
 // sometimes edited first (an item suppressed, the rollback marker moved,
 // two items swapped, one dropped, a size broken, the file cut short, a
-// solid or a plain sketch and its extrude added);
+// solid added, or a plain sketch and its extrude);
 // a reload. Then it checks, after every step:
 //   - no uncaught error and nothing written to the console as an error;
 //   - Save gives a file, and its Design data keeps its rules (ids unique and

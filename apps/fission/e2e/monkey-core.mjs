@@ -140,7 +140,7 @@ export function nextAction(random, page) {
 }
 
 /** Edits a user could make to a saved file before opening it (24f's timeline edits, ahead of their buttons, and plain damage). */
-export const FILE_EDITS = ["same", "suppress", "suppress", "suppress", "marker", "marker", "marker-start", "no-marker", "swap", "drop", "bad-number", "truncate", "add-solid", "add-solid", "add-solid", "add-sketch-extrude", "add-sketch-extrude"];
+export const FILE_EDITS = ["same", "suppress", "suppress", "suppress", "marker", "marker", "marker-start", "no-marker", "swap", "drop", "bad-number", "truncate", "add-solid", "add-solid", "add-solid"];
 
 /**
  * The solids "add-solid" appends: a body of its own each (24d1), as the app
@@ -156,7 +156,7 @@ const ADDED = [
 ];
 
 /**
- * The sketches "add-sketch-extrude" appends (test audit 4 Dec, AE-3: the
+ * The sketches "add-sketch-extrude" (and one "add-solid" in four) appends (test audit 4 Dec, AE-3: the
  * monkey seldom draws a closed outline and extrudes it, so the model's
  * judgement of sketch extrudes had almost nothing to judge): a sketch on an
  * origin plane and a new-body extrude of it, as the app writes them
@@ -180,6 +180,9 @@ export function editFile(text, edit, at) {
   const file = JSON.parse(text);
   const design = file.workspaces?.design;
   const features = design?.timeline?.features ?? [];
+  // One "add-solid" in four adds a sketch and its extrude instead (`at` / 3 a multiple of 4, so `at` % 3 still picks the
+  // solid as before): the list of edits and so every seed's draws stay as they were, and the plants' hunts with them.
+  if (edit === "add-solid" && design && Math.floor(at / 3) % 4 === 0) return editFile(text, "add-sketch-extrude", Math.floor(at / 12));
   if (edit === "add-solid" && design) {
     const n = design.nextId;
     const { label, ...intent } = ADDED[at % ADDED.length](n);

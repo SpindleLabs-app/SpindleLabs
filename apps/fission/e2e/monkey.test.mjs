@@ -226,7 +226,7 @@ test("volumes from the file, worked by hand", () => {
 
 test("add-solid appends a body with the next id", () => {
   const text = JSON.stringify({ workspaces: { design: design() } });
-  const d = JSON.parse(editFile(text, "add-solid", 1)).workspaces.design; // 1: a cylinder
+  const d = JSON.parse(editFile(text, "add-solid", 4)).workspaces.design; // 4 % 3 = 1: a cylinder (4 / 3 rounds down to 1, not a multiple of 4)
   assert.equal(d.nextId, 7);
   const f = d.timeline.features.at(-1);
   assert.equal(f.id, "feature-6");
@@ -235,6 +235,9 @@ test("add-solid appends a body with the next id", () => {
   assert.deepEqual(f.intent, { type: "cylinder", parameters: { diameter: 14, height: 30 }, summary: "Cylinder: ⌀14 × 30 mm" });
   assert.deepEqual(documentRules(d), []);
   assert.equal(expectedView(d).bodies, 3);
+  // at 0 to 2 and 12 to 14 (at / 3 rounded down a multiple of 4): a sketch and its extrude instead, the shape at / 12.
+  for (const at of [0, 2, 12]) assert.equal(JSON.parse(editFile(text, "add-solid", at)).workspaces.design.timeline.features.at(-1).intent.type, "extrude", `at ${at}`);
+  assert.equal(JSON.parse(editFile(text, "add-solid", 15)).workspaces.design.timeline.features.at(-1).intent.type, "box"); // 15 / 3 = 5
 });
 
 test("add-sketch-extrude appends a plain sketch and its extrude, which Design reads and the model says builds (AE-3)", async () => {
@@ -540,7 +543,7 @@ test("regression (#767, monkey seed 359821374): a piece's remembered faces are k
     },
   };
   // "add-solid" appends a box (feature-4): numbered 4 after the file's 3, and the piece keeps its faces as the app does.
-  const added = JSON.parse(editFile(JSON.stringify(file), "add-solid", 0));
+  const added = JSON.parse(editFile(JSON.stringify(file), "add-solid", 3)); // 3 % 3 = 0: a box (3 / 3 = 1, not a multiple of 4)
   const settled = JSON.parse(settledText(JSON.stringify(added))).workspaces.design;
   assert.deepEqual(settled.bodies, [{ id: "body:feature-1", number: 1 }, { id: "body:feature-2", number: 2 }, { faces, id: "body:feature-3/piece:1", number: 3 }, { id: "body:feature-4", number: 4 }]);
   assert.equal(settled.nextBody, 5);

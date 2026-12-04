@@ -75,6 +75,9 @@ export const MONKEY_PLANTS = {
   "sketch-extrudes-fail": {
     what: "every extrude of a sketch is refused, as if the kernel could not extrude any outline (test audit 4 Dec, AE-3)",
     expect: "failed items match the file",
+    // The monkey seldom extrudes a sketch itself; one "add-solid" file edit in four adds a plain one (monkey-core.mjs). At 120
+    // steps the first seed to catch it is 7 (then 10, 13; 1-27 hunted 2026-12-04, Perth evening), so 12 seeds.
+    seeds: 12,
     // In the rebuild only, so the Extrude panel's preview still works and OK still adds the item (planted in extrude.ts's
     // featureBuild, the preview failed too and OK never added one, so 6 seeds had nothing to judge).
     edits: [{ file: "workspaces/design/src/rebuild.ts", find: '      const asked = await extrudeSpec(kernel, doc, part, index, placed);\n      if ("status" in asked) return asked;', replace: '      const asked = await extrudeSpec(kernel, doc, part, index, placed);\n      if ("status" in asked) return asked;\n      throw new Error("planted: the kernel could not extrude this outline.");' }],
