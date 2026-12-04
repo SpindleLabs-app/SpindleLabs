@@ -737,3 +737,62 @@ test("with the P1S's file chosen, Slice slices as the file does, so it refuses w
   await plain.panel.slice();
   assert.deepEqual(plainCalls, ["slice_stl"]);
 });
+
+// ---- Test audit 2026-12-04 (AU-4): the "design changed" parts of A2-1 that no test reached ----
+
+test("samePlate by hand: the same bodies, names and triangles only; a renamed body, reordered corners, a grown mesh or one body more is a change (AU-4)", async () => {
+  const { samePlate } = await import("../src/page.ts");
+  // One triangle, body "Body a": corners 0, 1, 2 at (0,0,0), (1,0,0), (0,1,20).
+  const body = (over: Partial<{ label: string; positions: number[]; indices: number[] }> = {}) => ({ label: "Body a", positions: [0, 0, 0, 1, 0, 0, 0, 1, 20], indices: [0, 1, 2], ...over });
+  assert.equal(samePlate([body()], [body()]), true, "a fresh read of the same plate");
+  assert.equal(samePlate([], []), true, "two empty plates");
+  // Renamed in Design: the files and the list show a new name, so the last slice's words are out of date.
+  assert.equal(samePlate([body()], [body({ label: "Bracket" })]), false, "a body renamed");
+  // The same corners joined the other way round (0, 2, 1): the triangle faces down instead of up, a different solid.
+  assert.equal(samePlate([body()], [body({ indices: [0, 2, 1] })]), false, "indices in another order");
+  // The old positions with a fourth corner added after them (and a triangle using it): every old number still matches
+  // its place, but the mesh grew, so it is a change.
+  const grown = body({ positions: [0, 0, 0, 1, 0, 0, 0, 1, 20, 1, 1, 20], indices: [0, 1, 2, 1, 3, 2] });
+  assert.equal(samePlate([body()], [grown]), false, "positions with three numbers more");
+  assert.equal(samePlate([grown], [body()]), false, "and with three fewer");
+  assert.equal(samePlate([body()], [body(), body({ label: "Body b" })]), false, "one body more");
+  assert.equal(samePlate([body()], [body({ positions: [0, 0, 0, 1, 0, 0, 0, 1, 30] })]), false, "the top moved from z 20 to 30");
+});
+
+test("a design change with nothing sliced yet leaves the panel's words empty; after a slice it clears them and says to slice again (AU-4)", async () => {
+  const result = { layers: 12, filamentMm: 1000, filamentG: 3, printTimeS: 600, unprintedVolume: 0, package: new Uint8Array(0) };
+  const { doc, panel } = panelIn(async () => result);
+  const words = () => doc.querySelector(".slice-page-slice-words")!.textContent!;
+  const cost = doc.getElementById("slice-page-cost") as unknown as HTMLElement;
+  panel.designChanged();
+  assert.equal(words(), "", "nothing was sliced, so there is nothing out of date to mark");
+  assert.equal(cost.hidden, true);
+  await panel.slice();
+  assert.match(words(), /^12 layers/);
+  panel.designChanged();
+  assert.match(words(), /design changed/i);
+});
+
+test("Slice and download, and Preview, pressed again right after a design change go through: the change resets their repeat guards (AU-4)", async () => {
+  const saved: unknown[] = [];
+  const opened: unknown[] = [];
+  const result = { layers: 5, filamentMm: 1, filamentG: 1, printTimeS: 60, unprintedVolume: 0, package: new Uint8Array([1]), gcode: "G1 X1" };
+  const { panel } = panelIn(async () => result, objects, { save: async (r) => (saved.push(r), { status: "saved", name: "x.gcode.3mf" }), openPreview: (p: unknown) => void opened.push(p) });
+  // Preview first (it clears the panel's words), then Slice and download (which leaves "Saved ..." on screen, so a design
+  // change has a result to mark out of date). All within the 500 ms repeat window, with the same choices.
+  await panel.preview();
+  assert.equal(opened.length, 1, "the preview opened");
+  await panel.download();
+  assert.equal(saved.length, 1);
+  await panel.download();
+  assert.equal(saved.length, 1, "control: a repeated press does nothing");
+  await panel.preview();
+  assert.equal(opened.length, 1, "control: a repeated preview does nothing");
+  // The design changed: the next press asks for the new design, so both go through.
+  panel.designChanged();
+  await panel.download();
+  assert.equal(saved.length, 2, "the press after a design change saves the new design");
+  panel.designChanged();
+  await panel.preview();
+  assert.equal(opened.length, 2, "the preview after a design change opens again");
+});
