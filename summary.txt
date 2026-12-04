@@ -226,29 +226,29 @@ Latest TypeScript mutation run (packages/testing/stryker, survivors must be kill
    print             |  99.06 |   99.06 |      839 |         7 |          8 |        0 |        0 |
   kernel: 52 survivors, all explained: true
 
-Fuzzing (the STL reader, the project loader, the sketch-extrude and timeline sessions and the kernel fuzz targets), all runs so far (updated 2026-12-03 23:01 UTC)
-  hours of fuzzing: 117.4
-  timeline rounds 322, inputs 805000, rounds that found something 23, last: 4179558041800828311 (commit 85ce89d on main)
-  sessions rounds 47507, inputs 95014000, rounds that found something 19, last: 1300073639247023807 (commit 0a2363b on main)
-  stack    rounds 7560, inputs 189000, rounds that found something 0, last: none yet
-  project  rounds 238117, inputs 476234000, rounds that found something 45, last: 11112622042180314866 (commit e329120 on main)
+Fuzzing (the STL reader, the project loader, the sketch-extrude and timeline sessions and the kernel fuzz targets), all runs so far (updated 2026-12-04 12:38 UTC)
+  hours of fuzzing: 119.9
+  timeline rounds 326, inputs 815000, rounds that found something 23, last: 4179558041800828311 (commit 85ce89d on main)
+  sessions rounds 48991, inputs 97982000, rounds that found something 19, last: 1300073639247023807 (commit 0a2363b on main)
+  stack    rounds 7880, inputs 197000, rounds that found something 0, last: none yet
+  project  rounds 243327, inputs 486654000, rounds that found something 45, last: 11112622042180314866 (commit e329120 on main)
 fuzz/log.csv has one line per round; fuzz/failures/seed-<seed>/ has each failing round's
 fuzz-report.txt and its shrunk failing inputs.
 
-Simulated users (timeline sessions on the real kernel, Tier 3 item 4; fuzz/numbers.jsonl), updated 2026-12-03 23:01 UTC
-  last run (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/47213471077, commit 0e72bda on main): 25 sessions in 5 rounds
-    rebuilds right:           100% (0 wrong of 11,789)
-    references right:         100% (0 wrong of 77,109)
-    bodies passing validate:  100% (0 failed or crashed of 589,136); 0 inputs refused as the user's
-    rebuilds with a feature failed as the model says (the user's doing, shown in words): 50.1%
-    rebuild from scratch against features built: -49.7 ms + 1.67 ms per feature (fastest at each of 143 counts)
-      by features built: 1-5: 4.09 ms a rebuild, 1.36 per feature (674); 6-10: 12.8 ms a rebuild, 1.59 per feature (819); 11-20: 28.1 ms a rebuild, 1.8 per feature (2,005); 21-40: 46.3 ms a rebuild, 1.59 per feature (2,651); 41-80: 99.8 ms a rebuild, 1.68 per feature (3,706); 81+: 159 ms a rebuild, 1.59 per feature (1,854)
-      per feature, biggest timelines over smallest: 1.17x (above 1, each feature costs more in a bigger timeline)
-  all runs on main so far: 1,335 sessions in 267 rounds (times as multiples of the calibration workload)
-    rebuilds right:           99.9957% (27 wrong of 634,088)   <- WRONG (see fuzz/failures/ and the issues)
-    references right:         100% (0 wrong of 4,200,651)
-    bodies passing validate:  100% (0 failed or crashed of 32,058,834); 0 inputs refused as the user's
+Simulated users (timeline sessions on the real kernel, Tier 3 item 4; fuzz/numbers.jsonl), updated 2026-12-04 12:38 UTC
+  last run (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/47325883062, commit be050c9 on main): 20 sessions in 4 rounds
+    rebuilds right:           100% (0 wrong of 9,405)
+    references right:         100% (0 wrong of 63,046)
+    bodies passing validate:  100% (0 failed or crashed of 467,289); 0 inputs refused as the user's
+    rebuilds with a feature failed as the model says (the user's doing, shown in words): 51.8%
+    rebuild from scratch against features built: -25.7 ms + 1.07 ms per feature (fastest at each of 127 counts)
+      by features built: 1-5: 2.37 ms a rebuild, 0.747 per feature (696); 6-10: 16 ms a rebuild, 2 per feature (739); 11-20: 22.1 ms a rebuild, 1.44 per feature (1,371); 21-40: 50.1 ms a rebuild, 1.66 per feature (2,209); 41-80: 98.7 ms a rebuild, 1.66 per feature (2,780); 81+: 156 ms a rebuild, 1.6 per feature (1,567)
+      per feature, biggest timelines over smallest: 2.14x (above 1, each feature costs more in a bigger timeline)
+  all runs on main so far: 1,355 sessions in 271 rounds (times as multiples of the calibration workload)
+    rebuilds right:           99.9958% (27 wrong of 643,493)   <- WRONG (see fuzz/failures/ and the issues)
+    references right:         100% (0 wrong of 4,263,697)
+    bodies passing validate:  100% (0 failed or crashed of 32,526,123); 0 inputs refused as the user's
     rebuilds with a feature failed as the model says (the user's doing, shown in words): 52.9%
     rebuild from scratch against features built: -0.352 x + 0.0115 x per feature (fastest at each of 154 counts)
-      by features built: 1-5: 0.0535 x a rebuild, 0.0174 per feature (48,454); 6-10: 0.134 x a rebuild, 0.0168 per feature (52,212); 11-20: 0.273 x a rebuild, 0.0178 per feature (95,947); 21-40: 0.539 x a rebuild, 0.0181 per feature (144,282); 41-80: 1.07 x a rebuild, 0.0182 per feature (194,118); 81+: 1.8 x a rebuild, 0.0185 per feature (94,166)
-      per feature, biggest timelines over smallest: 1.06x (above 1, each feature costs more in a bigger timeline)
+      by features built: 1-5: 0.0532 x a rebuild, 0.0174 per feature (49,150); 6-10: 0.136 x a rebuild, 0.0169 per feature (52,951); 11-20: 0.274 x a rebuild, 0.0178 per feature (97,318); 21-40: 0.543 x a rebuild, 0.0182 per feature (146,491); 41-80: 1.08 x a rebuild, 0.0183 per feature (196,898); 81+: 1.81 x a rebuild, 0.0186 per feature (95,733)
+      per feature, biggest timelines over smallest: 1.07x (above 1, each feature costs more in a bigger timeline)
