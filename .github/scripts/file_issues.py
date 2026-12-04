@@ -158,6 +158,11 @@ FUZZ_TARGETS = {
     "Kernel extrude fuzzing": "kernel's extrude",
     "Kernel sketch fuzzing": "kernel's sketch outline",
     "Kernel placed fuzzing": "kernel's moves and turns",
+    "Kernel boolean fuzzing": "kernel's booleans",
+    "Kernel solve fuzzing": "kernel's sketch solver",
+    "Kernel regions fuzzing": "kernel's sketch regions",
+    # .github/scripts/fuzz_matrix.py (every target in the nightly matrix)
+    "Kernel fuzz matrix check": "kernel's list of fuzz targets",
 }
 
 
