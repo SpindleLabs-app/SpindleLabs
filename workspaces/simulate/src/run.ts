@@ -229,7 +229,7 @@ export function boxDiagonal(points: readonly number[]): number {
  * numbers, and an edge line wherever two triangles of different faces meet.
  * `vertexPoint` gives each vertex's point, for the colours.
  */
-export function bentMesh(r: StressTestResult, scale: number): { mesh: DisplayMesh; vertexPoint: number[] } {
+export function bentMesh(r: Pick<StressTestResult, "points" | "triangles" | "triangleFaces" | "displacement">, scale: number): { mesh: DisplayMesh; vertexPoint: number[] } {
   const at = (i: number) => [r.points[3 * i] + scale * r.displacement[3 * i], r.points[3 * i + 1] + scale * r.displacement[3 * i + 1], r.points[3 * i + 2] + scale * r.displacement[3 * i + 2]];
   const vertexOf = new Map<string, number>();
   const vertexPoint: number[] = [];

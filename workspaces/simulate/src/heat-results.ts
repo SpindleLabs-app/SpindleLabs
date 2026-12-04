@@ -1,0 +1,300 @@
+// TestLab's heat results (step H4c): a heat test's answer from the kernel checked, then turned into what the view and
+// the panel show. The view colours the part by temperature on one scale from its coldest (blue) to its hottest (red),
+// with a red dot at the hottest place and a violet dot at the coldest; the panel's card says the hottest and coldest,
+// the set-up as it was run and the watts each group moves, and warns in plain words when the answer steps outside the
+// temperatures the test allows (`outside` above 0: the mesh is too coarse there; the numbers are never clamped, Ben's
+// rule from H3). Results are never saved in the file: a Run makes them, and a design edit marks them out of date.
+// Styles: styles/testlab-results.css (the card's frame, shared with stress) and styles/testlab-heat.css.
+//
+// The heat books (the kernel's module notes): every watt put in by a hold or a heater leaves through a cooled face or
+// a hold, so Σ supplied + Σ heated = Σ convected. An answer that doesn't balance lost heat somewhere and is not shown.
+
+import type { AnalysisOverlay, DisplayMesh, HeatTest, HeatTestResult } from "@fission/core";
+import { bentMesh, boxDiagonal, figure, scaleColour, vertexColours } from "./run.ts";
+import { coolerWords, groupName, heaterWords, heldWords, type HeatStudy } from "./heat-study.ts";
+import type { HeldFace } from "./picks.ts";
+
+/** How far the solver's true residual may be from zero, as a share of the right-hand side: as the stress test's (run.ts MAX_RESIDUAL). */
+export const MAX_HEAT_RESIDUAL = 1e-6;
+
+/**
+ * How far the heat books may be from balancing, as a share of the heat moved (plus the round-off floor, `heatScale`):
+ * 1e-6, as the stress test's loads and reactions (run.ts MAX_IMBALANCE). A converged answer balances to round-off.
+ */
+export const MAX_HEAT_IMBALANCE = 1e-6;
+
+/** How far a heater's watts may be from the power asked, as a share of it: 1e-6. The kernel spreads the power exactly, to round-off. */
+export const MAX_POWER_MISS = 1e-6;
+
+const finite = (xs: readonly number[]) => xs.every((x) => Number.isFinite(x));
+const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+
+/** Each face's area on the answer's surface, mm², by face number. */
+export function faceAreas(r: Pick<HeatTestResult, "points" | "triangles" | "triangleFaces">): Map<number, number> {
+  const out = new Map<number, number>();
+  const p = r.points;
+  for (let t = 0; t < r.triangleFaces.length; t++) {
+    const [a, b, c] = [r.triangles[3 * t], r.triangles[3 * t + 1], r.triangles[3 * t + 2]];
+    const u = [p[3 * b] - p[3 * a], p[3 * b + 1] - p[3 * a + 1], p[3 * b + 2] - p[3 * a + 2]];
+    const v = [p[3 * c] - p[3 * a], p[3 * c + 1] - p[3 * a + 1], p[3 * c + 2] - p[3 * a + 2]];
+    const area = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+    out.set(r.triangleFaces[t], (out.get(r.triangleFaces[t]) ?? 0) + area);
+  }
+  return out;
+}
+
+/**
+ * The size of a round-off slip in the heat books, W: the heat moved, plus how much heat the part and its fluids would
+ * move across the largest temperature in the test. A test with nothing heated and one temperature moves no heat at all,
+ * and its books balance only to round-off of the second part (each node's flow is a sum of terms that size), so
+ * measuring the slip against the heat moved alone would refuse a right answer. The second part: the conductance of
+ * the part across its box (k in W/(m·K) × its diagonal in m) and each cooled group's film (h × its area in m²), times
+ * the largest temperature's size in K (1 K added, so 0 °C counts).
+ */
+export function heatScale(r: HeatTestResult, test: HeatTest): number {
+  const moved = sum(r.supplied.map(Math.abs)) + sum(r.heated.map(Math.abs)) + sum(r.convected.map(Math.abs));
+  const temps = [r.hottest, r.coldest, ...(test.held ?? []).map((g) => g.temperature), ...(test.cooled ?? []).map((g) => g.ambient)];
+  const big = 1 + Math.max(...temps.map(Math.abs));
+  const areas = faceAreas(r);
+  const films = sum((test.cooled ?? []).map((g) => g.coefficient * 1e-6 * sum(g.faces.map((f) => areas.get(f) ?? 0))));
+  return moved + (test.conductivity * 1e-3 * boxDiagonal(r.points) + films) * big;
+}
+
+/**
+ * Why a heat answer can't be shown (in words, asking for a report), or null when it checks out: its lists fit together,
+ * every number is one, the hottest and coldest bound every temperature on the surface, `outside` is 0 or more, each
+ * group of the test has its watts, each heater given in watts got its power, the solver converged
+ * (MAX_HEAT_RESIDUAL), and the heat books balance (MAX_HEAT_IMBALANCE of `heatScale`).
+ */
+export function heatAnswerProblem(r: HeatTestResult, test: HeatTest): string | null {
+  const bad = (why: string) => `TestLab's answer didn't check out (${why}), so it is not shown. Please report this.`;
+  const n = r.points.length / 3;
+  if (!Number.isInteger(n) || n === 0 || r.temperature.length !== n || r.flux.length !== r.points.length) return bad("its lists don't fit together");
+  if (r.triangles.length % 3 !== 0 || r.triangles.length === 0 || r.triangleFaces.length !== r.triangles.length / 3 || r.triangles.some((i) => !(Number.isInteger(i) && i >= 0 && i < n))) return bad("its surface doesn't fit together");
+  const held = test.held ?? [];
+  const heated = test.heated ?? [];
+  const cooled = test.cooled ?? [];
+  if (r.supplied.length !== held.length || r.heated.length !== heated.length || r.convected.length !== cooled.length) return bad("it doesn't give the heat each group moves");
+  if (!finite(r.points) || !finite(r.temperature) || !finite(r.flux) || !finite([...r.supplied, ...r.heated, ...r.convected, r.hottest, r.coldest, r.maxFlux, r.outside, r.relativeResidual, ...r.hottestAt, ...r.coldestAt])) return bad("a number in it isn't one");
+  if (!(r.outside >= 0)) return bad("how far it strays is below 0");
+  if (!(r.coldest <= r.hottest) || r.temperature.some((t) => t > r.hottest || t < r.coldest)) return bad("its hottest and coldest aren't");
+  for (const [i, g] of heated.entries()) if ("power" in g && !(Math.abs(r.heated[i] - g.power) <= MAX_POWER_MISS * Math.abs(g.power))) return bad(`${groupName("heated", i)} didn't get the power asked`);
+  if (!(r.relativeResidual <= MAX_HEAT_RESIDUAL)) return bad("the solver didn't settle on an answer");
+  const off = Math.abs(sum(r.supplied) + sum(r.heated) - sum(r.convected));
+  if (!(off <= MAX_HEAT_IMBALANCE * heatScale(r, test))) return bad("the heat put in and taken out don't balance");
+  return null;
+}
+
+/** One group of a heat set-up as Run tested it: its name, its words and its faces. */
+export interface HeatGroupSetUp {
+  kind: "held" | "heated" | "cooled";
+  name: string;
+  words: string;
+  faces: HeldFace[];
+}
+
+/** What a heat Run tested: the body's name, the material and its conductivity, and each group, copied at Run. */
+export interface HeatSetUp {
+  body: string;
+  material: string;
+  conductivity: number;
+  groups: HeatGroupSetUp[];
+}
+
+/** A heat study's set-up as Run tests it (a copy: later edits to the study never change it). */
+export function heatSetUpOf(study: HeatStudy, material: { name: string; conductivity: number }): HeatSetUp {
+  const copy = (faces: readonly HeldFace[]) => faces.map((f) => ({ ...f }));
+  return {
+    body: study.body?.label ?? "the part",
+    material: material.name,
+    conductivity: material.conductivity,
+    groups: [
+      ...study.held.map((g, i): HeatGroupSetUp => ({ kind: "held", name: groupName("held", i), words: heldWords(g), faces: copy(g.faces) })),
+      ...study.heated.map((g, i): HeatGroupSetUp => ({ kind: "heated", name: groupName("heated", i), words: heaterWords(g), faces: copy(g.faces) })),
+      ...study.cooled.map((g, i): HeatGroupSetUp => ({ kind: "cooled", name: groupName("cooled", i), words: coolerWords(g), faces: copy(g.faces) })),
+    ],
+  };
+}
+
+/** One heat result as the page keeps it (in memory only). */
+export interface HeatResult {
+  answer: HeatTestResult;
+  /** The test as sent, which the answer is checked against. */
+  test: HeatTest;
+  mesh: DisplayMesh;
+  vertexPoint: number[];
+  setUp: HeatSetUp;
+}
+
+/** A checked heat answer ready to draw: its surface as it is (heat doesn't move the part). */
+export function heatResultOf(answer: HeatTestResult, test: HeatTest, setUp: HeatSetUp): HeatResult {
+  const { mesh, vertexPoint } = bentMesh({ ...answer, displacement: answer.points.map(() => 0) }, 0);
+  return { answer, test, mesh, vertexPoint, setUp };
+}
+
+/** The view's colours: each vertex by its temperature, the coldest blue and the hottest red; one temperature all blue. */
+export function heatColours(r: HeatResult): number[] {
+  const a = r.answer;
+  return vertexColours(
+    r.vertexPoint,
+    a.temperature.map((t) => t - a.coldest),
+    a.hottest - a.coldest,
+  );
+}
+
+/** The overlay of the red dot at the hottest place. */
+export const HOTTEST_OVERLAY = "testlab-heat-hottest";
+/** The overlay of the violet dot at the coldest place. */
+export const COLDEST_OVERLAY = "testlab-heat-coldest";
+
+/** The surface point nearest `at` (where the kernel says the hottest or coldest is: a mesh point, maybe inside). */
+function surfaceAt(r: HeatResult, at: readonly number[]): [number, number, number] {
+  const p = r.answer.points;
+  let best = 0;
+  let gap = Infinity;
+  for (let i = 0; i < p.length; i += 3) {
+    const d = Math.hypot(p[i] - at[0], p[i + 1] - at[1], p[i + 2] - at[2]);
+    if (d < gap) [gap, best] = [d, i];
+  }
+  return [p[best], p[best + 1], p[best + 2]];
+}
+
+/** The two dots over the coloured part, each its own legend line in its colour: red at the hottest, violet at the coldest. */
+export function heatOverlays(r: HeatResult): AnalysisOverlay[] {
+  return [
+    { id: HOTTEST_OVERLAY, label: "● Red dot: hottest", detail: `The red dot is the hottest place: ${temperatureWords(r.answer.hottest)}.`, marks: [], places: [{ severity: "error", point: surfaceAt(r, r.answer.hottestAt) }] },
+    { id: COLDEST_OVERLAY, label: "● Violet dot: coldest", detail: `The violet dot is the coldest place: ${temperatureWords(r.answer.coldest)}.`, marks: [], places: [{ severity: "info", point: surfaceAt(r, r.answer.coldestAt) }] },
+  ];
+}
+
+/** A temperature in words, to a tenth of a degree: "80.4 °C", "−3 °C", "1,200 °C". */
+export function temperatureWords(t: number): string {
+  const r = Math.round(t * 10) / 10;
+  const shown = (Object.is(r, -0) ? 0 : r).toLocaleString("en", { maximumFractionDigits: 1 });
+  return `${shown.replace("-", "−")} °C`;
+}
+
+/** Watts in words, to three figures: "3.2 W", "0.000412 W", "1,250 W". */
+export const wattWords = (w: number): string => `${figure(w)} W`;
+
+/**
+ * The heat a group moves, in words, from the answer's own number for it (W): a hold "puts 3.2 W in" or "takes 3.2 W
+ * out"; a heater "puts 5 W in"; a cooling "takes 8.2 W away", or "warms the part by 1 W" when its fluid is the warmer.
+ * A flow under a billionth of the heat moved overall (`scale`) is round-off: "moves no heat".
+ */
+export function groupFlowWords(kind: HeatGroupSetUp["kind"], watts: number, scale: number): string {
+  if (!(Math.abs(watts) > 1e-9 * scale)) return "moves no heat";
+  const w = wattWords(Math.abs(watts));
+  if (kind === "held") return watts > 0 ? `puts ${w} in` : `takes ${w} out`;
+  if (kind === "heated") return `puts ${w} in`;
+  return watts > 0 ? `takes ${w} away` : `warms the part by ${w}`;
+}
+
+/** The watts of each group of the set-up, in its order (held, heated, cooled), from the answer. */
+export function groupWatts(r: HeatResult): number[] {
+  return [...r.answer.supplied, ...r.answer.heated, ...r.answer.convected];
+}
+
+/**
+ * The warning when the answer strays outside the temperatures the test allows (`outside` K above 0), or null. With no
+ * heat made inside, no place can be hotter than the hottest hold or fluid unless heat is put in, nor colder than the
+ * coldest unless heat is taken out; a mesh too coarse where a held face meets a strongly cooled one can step past that.
+ * Said, never hidden by clamping: the numbers near there aren't to be trusted.
+ */
+export function outsideWords(r: Pick<HeatTestResult, "outside">): string | null {
+  if (!(r.outside > 0)) return null;
+  return `Check this one: somewhere the answer goes ${figure(r.outside)} °C past the temperatures you set, which the real part can't do. The mesh is too coarse where a held face meets a strongly cooled one, so don't trust the temperatures near there; the rest of the part is less affected.`;
+}
+
+/** The card's lines, each a label and its words: the part, what it is made of, each group with the heat it moved. */
+export function heatCardLines(r: HeatResult): { label: string; words: string }[] {
+  const watts = groupWatts(r);
+  const scale = Math.max(...watts.map(Math.abs), 0);
+  return [
+    { label: "Part", words: r.setUp.body },
+    { label: "Made of", words: `${r.setUp.material} (lets heat through at ${figure(r.setUp.conductivity)} W/(m·K))` },
+    ...r.setUp.groups.map((g, i) => ({ label: g.name, words: `${g.words}: ${groupFlowWords(g.kind, watts[i], scale)}` })),
+  ];
+}
+
+/** What a heat answer is and isn't, said with every result. */
+export const HEAT_ESTIMATE =
+  "An estimate, not a promise: it is the part once it has warmed up fully and stopped changing, the material lets heat through equally at every temperature, faces not held, heated or cooled lose no heat at all, and heat lost by glowing (radiation) is left out.";
+
+/** The card as plain text, for Copy summary. */
+export function heatSummaryText(r: HeatResult): string {
+  const warn = outsideWords(r.answer);
+  return [
+    `TestLab heat result: hottest ${temperatureWords(r.answer.hottest)}, coldest ${temperatureWords(r.answer.coldest)}`,
+    ...heatCardLines(r).map((l) => `${l.label}: ${l.words}`),
+    ...(warn === null ? [] : [warn]),
+    "An estimate, not a promise.",
+  ].join("\n");
+}
+
+/** How the answer was worked out, in one sentence (the panel's details). */
+export function heatMethodWords(r: HeatResult): string {
+  const a = r.answer;
+  const off = Math.abs(sum(a.supplied) + sum(a.heated) - sum(a.convected)) / heatScale(a, r.test);
+  return `A mesh of ${a.elements.toLocaleString("en")} tetrahedra (ten points each) with ${a.nodes.toLocaleString("en")} points, about ${figure(a.size)} mm apart, solved ${a.method === "direct" ? "directly" : "step by step"}; the heat put in and taken out balance to within ${off < 1e-9 ? "a billionth" : `${figure(off * 100)}%`}.`;
+}
+
+/** The results section of the panel for a heat Run (`stale`: the design changed since the Run). */
+export function heatResultSection(doc: Document, r: HeatResult, stale: boolean): HTMLElement {
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
+    const e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const box = el("section", "testlab-results testlab-heat testlab-heat-results");
+  box.setAttribute("aria-label", "Result");
+  box.dataset.stale = String(stale);
+  box.append(el("h3", undefined, stale ? "Result (out of date)" : "Result"));
+  const card = el("div", "testlab-results-card testlab-heat-card");
+  const head = el("div", "testlab-heat-extremes");
+  const extreme = (label: string, t: number, which: string) => {
+    const p = el("p", "testlab-heat-extreme");
+    p.dataset.which = which;
+    p.append(el("span", "testlab-heat-extreme-label", label), el("strong", "testlab-heat-extreme-value", temperatureWords(t)));
+    return p;
+  };
+  head.append(extreme("Hottest", r.answer.hottest, "hottest"), extreme("Coldest", r.answer.coldest, "coldest"));
+  card.append(head);
+  const warn = outsideWords(r.answer);
+  if (warn !== null) {
+    const w = el("p", "testlab-heat-outside", warn);
+    w.setAttribute("role", "alert");
+    card.append(w);
+  }
+  const setUp = el("dl", "testlab-results-setup");
+  for (const line of heatCardLines(r)) setUp.append(el("dt", undefined, line.label), el("dd", undefined, line.words));
+  card.append(setUp);
+  const foot = el("div", "testlab-results-foot");
+  const copied = el("span", "testlab-results-copied");
+  copied.setAttribute("role", "status");
+  const copy = el("button", undefined, "Copy summary");
+  copy.type = "button";
+  copy.dataset.testlab = "copy-summary";
+  copy.addEventListener("click", () => {
+    const failed = () => void (copied.textContent = "Couldn't copy: select the card's words and copy them instead.");
+    const clip = doc.defaultView?.navigator.clipboard;
+    if (!clip) return failed();
+    clip.writeText(heatSummaryText(r)).then(() => void (copied.textContent = "Copied."), failed);
+  });
+  foot.append(el("span", "testlab-results-estimate", "An estimate, not a promise."), copy, copied);
+  card.append(foot);
+  box.append(card);
+  const legend = el("div", "testlab-results-legend");
+  const bar = el("span", "testlab-results-bar");
+  bar.style.background = `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map((t) => `rgb(${scaleColour(t).map((c) => Math.round(c * 255)).join(", ")})`).join(", ")})`;
+  legend.append(el("span", undefined, temperatureWords(r.answer.coldest)), bar, el("span", undefined, temperatureWords(r.answer.hottest)));
+  box.append(legend);
+  const how = el("details", "testlab-results-how");
+  how.append(el("summary", undefined, "How it was worked out"));
+  const facts = el("dl", "testlab-results-facts");
+  facts.append(el("dt", undefined, "Biggest heat flow"), el("dd", undefined, `${figure(r.answer.maxFlux)} W/m² through the material, where it is most crowded`));
+  how.append(facts, el("p", "testlab-results-words", HEAT_ESTIMATE), el("p", undefined, heatMethodWords(r)));
+  box.append(how);
+  return box;
+}

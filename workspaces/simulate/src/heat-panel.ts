@@ -1,0 +1,194 @@
+// The heat study's set-up on the TestLab page (step H4c): what it is made of (a material with a thermal
+// conductivity), then its groups, each a box of its own: Hold n (a temperature), Heat n (watts or watts per square
+// metre), Cooling n (still air, a fan, water or your own film coefficient, and the fluid's temperature), each with its
+// faces, Pick faces and Remove; then Add a hold, Add heat, Add cooling. page.ts owns the data, the picking and the
+// Run; this module builds the boxes and says what the view paints and what a tap does (pure functions first).
+// Styles: styles/testlab-heat.css.
+
+import type { AnalysisOverlay, OverlaySeverity } from "@fission/core";
+import { materialLibrary } from "@fission/core";
+import type { StudyNow } from "./faces.ts";
+import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, setCooler, setHeater, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
+import type { HeldFace } from "./picks.ts";
+
+/** The overlay id of a heat group's faces in the view while setting up. */
+export const heatGroupOverlay = (groupId: string) => `testlab-heat-${groupId}`;
+
+/** Each group's kind and place: which list it is in and its number in words. */
+export function heatGroupOf(study: HeatStudy, groupId: string): { kind: "held" | "heated" | "cooled"; name: string } | null {
+  for (const kind of ["held", "heated", "cooled"] as const) {
+    const i = study[kind].findIndex((g) => g.id === groupId);
+    if (i >= 0) return { kind, name: groupName(kind, i) };
+  }
+  return null;
+}
+
+/**
+ * The overlays for a heat study on the body as it is now, one per group, only the faces found: held faces violet
+ * ("info"), heated red ("error": where heat goes in), cooled amber ("warning"). Each legend line says the group's words.
+ */
+export function heatStudyOverlays(study: HeatStudy, now: StudyNow): AnalysisOverlay[] {
+  const marks = (faces: readonly HeldFace[], severity: OverlaySeverity) =>
+    faces.flatMap((f) => {
+      const at = now.found.get(f.ref.id);
+      return at?.status === "found" ? [{ target: { face: at.face }, severity }] : [];
+    });
+  return [
+    ...study.held.map((g, i): AnalysisOverlay => ({ id: heatGroupOverlay(g.id), label: `${groupName("held", i)}: ${g.temperature.toLocaleString("en")} °C`, detail: heldWords(g), marks: marks(g.faces, "info") })),
+    ...study.heated.map((g, i): AnalysisOverlay => ({ id: heatGroupOverlay(g.id), label: `${groupName("heated", i)}: ${g.amount.toLocaleString("en")} ${g.unit}`, detail: heaterWords(g), marks: marks(g.faces, "error") })),
+    ...study.cooled.map((g, i): AnalysisOverlay => ({ id: heatGroupOverlay(g.id), label: `${groupName("cooled", i)}: ${g.fluid === "own" ? "fluid" : FLUIDS[g.fluid].name.toLowerCase()} at ${g.temperature.toLocaleString("en")} °C`, detail: coolerWords(g), marks: marks(g.faces, "warning") })),
+  ];
+}
+
+/** The hint over the view while a heat group's faces are picked, or null when the group isn't there. */
+export function heatPickHint(study: HeatStudy, groupId: string): string | null {
+  const g = heatGroupOf(study, groupId);
+  if (g === null) return null;
+  const what = g.kind === "held" ? "holds at its temperature" : g.kind === "heated" ? "heats" : "cools";
+  return `Tap the faces ${g.name} ${what}. Tap a picked face to let it go.`;
+}
+
+/** The materials a heat study can be made of: the library's with a usable thermal conductivity, in its order. */
+export function heatMaterials(): { id: string; name: string; conductivity: number; source: string; notes: string[] }[] {
+  return materialLibrary().all().flatMap((m) => (m.thermal && heatMaterialRefusal(m.id) === null ? [{ id: m.id, name: m.name, conductivity: m.thermal.conductivity, source: `${m.thermal.source.says} (${m.thermal.source.document}).`, notes: m.thermal.notes }] : []));
+}
+
+/** What the heat set-up's boxes ask of the page. */
+export interface HeatPanelUi {
+  /** The group whose faces a tap picks now, or null. */
+  picking: string | null;
+  /** Starts (an id) or ends (null) picking a group's faces. */
+  pick(groupId: string | null): void;
+  /** One edit of the study as one named undo step; a refusal is said in the status. */
+  edit(label: string, change: (s: HeatStudy) => HeatStudy | { study: HeatStudy } | { refused: string }): void;
+  add(kind: "held" | "heater" | "cooler"): void;
+  remove(groupId: string, label: string): void;
+  material(id: string, name: string): void;
+  /** A face as found on the design now: "found", "shared" (one name on several faces) or "lost". */
+  faceStatus(face: HeldFace): "found" | "shared" | "lost";
+}
+
+/** The heat study's set-up: Made of, then each group's box, then the Add buttons. */
+export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): HTMLElement[] {
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
+    const e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const button = (text: string, data: string, run: () => void) => {
+    const b = el("button", undefined, text);
+    b.type = "button";
+    b.dataset.testlab = data;
+    b.addEventListener("click", run);
+    return b;
+  };
+  const option = (text: string, value: string, chosen: boolean) => {
+    const o = el("option", undefined, text);
+    o.value = value;
+    o.selected = chosen;
+    return o;
+  };
+  const number = (name: string, value: number, label: string, change: (x: number) => void) => {
+    const input = el("input");
+    input.type = "number";
+    input.name = name;
+    input.step = "any";
+    input.inputMode = "decimal";
+    input.value = String(value);
+    input.setAttribute("aria-label", label);
+    input.addEventListener("change", () => change(input.value.trim() === "" ? NaN : Number(input.value)));
+    return input;
+  };
+
+  // Made of: only materials with a conductivity; the number used and where it came from.
+  const made = el("section", "testlab-page-material");
+  made.append(el("h3", undefined, "Made of"));
+  const choice = el("select");
+  choice.name = "heat-material";
+  choice.setAttribute("aria-label", "Material");
+  const materials = heatMaterials();
+  if (s.material === null) choice.append(option("Choose a material", "", true));
+  for (const m of materials) choice.append(option(m.name, m.id, m.id === s.material));
+  choice.value = s.material ?? "";
+  choice.addEventListener("change", () => {
+    const m = materials.find((x) => x.id === choice.value);
+    if (m) ui.material(m.id, m.name);
+  });
+  made.append(choice);
+  const m = materials.find((x) => x.id === s.material);
+  if (m) {
+    made.append(el("p", "testlab-page-words", `Lets heat through at ${m.conductivity.toLocaleString("en")} W/(m·K).`));
+    for (const n of m.notes) made.append(el("p", "testlab-page-words", n));
+    const sources = el("details", "testlab-page-sources");
+    sources.append(el("summary", undefined, "Where this number comes from"), el("p", undefined, `Conductivity: ${m.source}`));
+    made.append(sources);
+  }
+
+  const faces = (groupId: string, name: string, list: readonly HeldFace[]) => {
+    const ul = el("ul", "testlab-page-faces");
+    if (list.length === 0) ul.append(el("li", "testlab-page-none", "No face yet."));
+    for (const f of list) {
+      const status = ui.faceStatus(f);
+      const li = el("li", status === "found" ? undefined : "testlab-page-lost");
+      li.append(el("span", undefined, status === "found" ? f.label : `${f.label} (${status === "shared" ? "matches more than one face" : "lost"})`));
+      const x = button("✕", "unpick", () => ui.edit(`Take ${f.label} off ${name}`, (st) => toggleHeatFace(st, groupId, f)));
+      x.setAttribute("aria-label", `Take ${f.label} off ${name}`);
+      li.append(x);
+      ul.append(li);
+    }
+    return ul;
+  };
+  const box = (kind: "held" | "heated" | "cooled", g: HeldAt | Heater | Cooler, i: number, values: HTMLElement[], words: string) => {
+    const name = groupName(kind, i);
+    const row = el("fieldset", "testlab-heat-group");
+    row.dataset.group = g.id;
+    row.dataset.kind = kind;
+    row.append(el("legend", undefined, name));
+    const v = el("div", "testlab-page-values");
+    v.append(...values);
+    const on = ui.picking === g.id;
+    const pick = button(on ? "Done picking" : "Pick faces", "pick-heat", () => ui.pick(on ? null : g.id));
+    pick.setAttribute("aria-pressed", String(on));
+    row.append(v, el("p", "testlab-page-words", words), faces(g.id, name, g.faces), pick, button("Remove", "remove-heat", () => ui.remove(g.id, `Remove ${name}`)));
+    return row;
+  };
+
+  const groups = el("section", "testlab-heat testlab-heat-groups");
+  groups.append(el("h3", undefined, "Heat in and out"));
+  if (s.held.length + s.heated.length + s.cooled.length === 0)
+    groups.append(el("p", "testlab-page-words", "Add what sets its temperature: a face held at a temperature, heat put in, or a face cooled by air or water. Faces with none of these let no heat through."));
+  s.held.forEach((g, i) => {
+    const name = groupName("held", i);
+    const t = number("temperature", g.temperature, `${name} temperature, °C`, (x) => ui.edit(`Change ${name}`, (st) => setHeldTemperature(st, g.id, x)));
+    groups.append(box("held", g, i, [t, el("span", "testlab-heat-unit", "°C")], heldWords(g)));
+  });
+  s.heated.forEach((g, i) => {
+    const name = groupName("heated", i);
+    const amount = number("amount", g.amount, `${name} amount`, (x) => ui.edit(`Change ${name}`, (st) => setHeater(st, g.id, { amount: x })));
+    amount.min = "0";
+    const unit = el("select");
+    unit.name = "unit";
+    unit.setAttribute("aria-label", `${name} unit`);
+    for (const u of HEAT_UNITS) unit.append(option(u === "W" ? "W in all" : "W/m² (per area)", u, u === g.unit));
+    unit.addEventListener("change", () => ui.edit(`Change ${name}`, (st) => setHeater(st, g.id, { unit: unit.value as HeatUnit })));
+    groups.append(box("heated", g, i, [amount, unit], heaterWords(g)));
+  });
+  s.cooled.forEach((g, i) => {
+    const name = groupName("cooled", i);
+    const fluid = el("select");
+    fluid.name = "fluid";
+    fluid.setAttribute("aria-label", `${name} fluid`);
+    for (const f of FLUID_CHOICES) fluid.append(option(f === "own" ? "Your own number" : FLUIDS[f].name, f, f === g.fluid));
+    fluid.addEventListener("change", () => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { fluid: fluid.value as Fluid })));
+    const values: HTMLElement[] = [fluid];
+    if (g.fluid === "own") values.push(number("coefficient", g.coefficient, `${name} film coefficient, W/(m²·K)`, (x) => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { coefficient: x }))), el("span", "testlab-heat-unit", "W/(m²·K)"));
+    values.push(el("span", "testlab-heat-unit", "at"), number("temperature", g.temperature, `${name} fluid temperature, °C`, (x) => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { temperature: x }))), el("span", "testlab-heat-unit", "°C"));
+    groups.append(box("cooled", g, i, values, `${coolerWords(g)}. ${fluidWords(g.fluid, g.fluid === "own" ? g.coefficient : undefined)}.`));
+  });
+  const add = el("div", "testlab-heat-add");
+  add.append(button("Add a hold", "add-held", () => ui.add("held")), button("Add heat", "add-heater", () => ui.add("heater")), button("Add cooling", "add-cooler", () => ui.add("cooler")));
+  groups.append(add);
+  return [made, groups];
+}
+

@@ -1,0 +1,174 @@
+// TestLab H4c's heat results (heat-results.ts) by hand: the answer's checks each broken and at 0.9×/1.1× of their
+// limits, the round-off floor of the heat books worked out, the words, the colours. On the real kernel: packages/testing
+// journeys/testlab-heat-study.journey.ts (seeded answers never refused, planted slips caught) and
+// journeys/testlab-heat-run.journey.ts (bars against Fourier's law through the page).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { HeatTest, HeatTestResult } from "@fission/core";
+import {
+  faceAreas,
+  groupFlowWords,
+  heatAnswerProblem,
+  heatCardLines,
+  heatColours,
+  heatResultOf,
+  heatScale,
+  heatSetUpOf,
+  heatSummaryText,
+  MAX_HEAT_IMBALANCE,
+  MAX_HEAT_RESIDUAL,
+  MAX_POWER_MISS,
+  outsideWords,
+  SCALE_COLOURS,
+  temperatureWords,
+  type HeatStudy,
+} from "../src/index.ts";
+
+/**
+ * A right-angle triangle with legs of 10 mm on face 0 at 100, 60 and 20 °C. The test holds face 1 at 100 °C, heats
+ * face 2 by 2 W and cools face 0 (the triangle, 50 mm²) with h = 500 at 20 °C. The books: the hold supplies 1 W, the
+ * heater 2 W, the cooling carries 3 W away: 1 + 2 = 3.
+ */
+const TEST: HeatTest = { conductivity: 1, held: [{ faces: [1], temperature: 100 }], heated: [{ faces: [2], power: 2 }], cooled: [{ faces: [0], coefficient: 500, ambient: 20 }] };
+const answer = (over: Partial<HeatTestResult> = {}): HeatTestResult => ({
+  points: [0, 0, 0, 10, 0, 0, 0, 10, 0],
+  triangles: [0, 1, 2],
+  triangleFaces: [0],
+  temperature: [100, 60, 20],
+  flux: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+  hottest: 100,
+  hottestAt: [0, 0, 0],
+  coldest: 20,
+  coldestAt: [0, 10, 0],
+  maxFlux: 5,
+  maxFluxAt: [0, 0, 0],
+  supplied: [1],
+  heated: [2],
+  convected: [3],
+  outside: 0,
+  size: 1,
+  nodes: 10,
+  elements: 1,
+  worstQuality: 0.9,
+  method: "direct",
+  iterations: 1,
+  relativeResidual: 1e-14,
+  ...over,
+});
+
+/**
+ * heatScale by hand: heat moved |1| + |2| + |3| = 6 W. The floor: the part's conductance across its box, k = 1 W/(m·K)
+ * × the box's diagonal √(10² + 10²) = 14.1421 mm = 0.0141421 m, so 0.0141421 W/K; the film, h = 500 W/(m²·K) × the
+ * cooled face's 50 mm² = 5e-5 m², so 0.025 W/K; together 0.0391421 W/K, times the largest temperature's size, 100 + 1
+ * = 101 K: 3.95336 W. The scale: 6 + 3.95336 = 9.95336 W.
+ */
+const SCALE = 6 + (Math.SQRT2 * 10 * 1e-3 + 500 * 50e-6) * 101;
+
+test("faceAreas and heatScale by hand", () => {
+  assert.deepEqual([...faceAreas(answer())], [[0, 50]]); // half of 10 × 10
+  assert.ok(Math.abs(heatScale(answer(), TEST) - SCALE) < 1e-12, `${heatScale(answer(), TEST)} against ${SCALE}`);
+  assert.ok(Math.abs(SCALE - 9.95336) < 1e-5);
+});
+
+test("a sound answer checks out; the heat books at 0.9× of the limit pass and at 1.1× are refused", () => {
+  assert.equal(heatAnswerProblem(answer(), TEST), null);
+  const slip = (share: number) => answer({ convected: [3 - share * MAX_HEAT_IMBALANCE * SCALE] });
+  assert.equal(heatAnswerProblem(slip(0.9), TEST), null);
+  assert.match(heatAnswerProblem(slip(1.1), TEST)!, /the heat put in and taken out don't balance/);
+  // The other way too.
+  assert.match(heatAnswerProblem(answer({ convected: [3 + 1.1 * MAX_HEAT_IMBALANCE * SCALE] }), TEST)!, /don't balance/);
+});
+
+test("a heater's watts at 0.9× of MAX_POWER_MISS pass and at 1.1× are refused; a flux heater is not compared", () => {
+  const off = (share: number) => {
+    const h = 2 * (1 + share * MAX_POWER_MISS);
+    return answer({ heated: [h], convected: [1 + h] });
+  };
+  assert.equal(heatAnswerProblem(off(0.9), TEST), null);
+  assert.match(heatAnswerProblem(off(1.1), TEST)!, /Heat 1 didn't get the power asked/);
+  assert.equal(heatAnswerProblem(off(1.1), { ...TEST, heated: [{ faces: [2], flux: 1000 }] }), null);
+});
+
+test("the solver's residual at 0.9× of MAX_HEAT_RESIDUAL passes and at 1.1× is refused", () => {
+  assert.equal(heatAnswerProblem(answer({ relativeResidual: 0.9 * MAX_HEAT_RESIDUAL }), TEST), null);
+  assert.match(heatAnswerProblem(answer({ relativeResidual: 1.1 * MAX_HEAT_RESIDUAL }), TEST)!, /didn't settle/);
+});
+
+test("every other check, broken one at a time, refuses with its own words", () => {
+  const cases: [Partial<HeatTestResult>, RegExp][] = [
+    [{ temperature: [100, 60] }, /its lists don't fit together/],
+    [{ flux: [0, 0, 0] }, /its lists don't fit together/],
+    [{ points: [] , temperature: [], flux: [] }, /its lists don't fit together/],
+    [{ triangles: [0, 1, 3] }, /its surface doesn't fit together/],
+    [{ triangleFaces: [] }, /its surface doesn't fit together/],
+    [{ triangles: [], triangleFaces: [] }, /its surface doesn't fit together/],
+    [{ supplied: [] }, /the heat each group moves/],
+    [{ heated: [2, 0] }, /the heat each group moves/],
+    [{ convected: [] }, /the heat each group moves/],
+    [{ temperature: [100, NaN, 20] }, /a number in it isn't one/],
+    [{ outside: Infinity }, /a number in it isn't one/],
+    [{ hottestAt: [0, NaN, 0] }, /a number in it isn't one/],
+    [{ outside: -1 }, /below 0/],
+    [{ hottest: 90 }, /hottest and coldest aren't/],
+    [{ coldest: 30 }, /hottest and coldest aren't/],
+    [{ hottest: 10, coldest: 20, temperature: [15, 15, 15] }, /hottest and coldest aren't/],
+  ];
+  for (const [over, why] of cases) assert.match(heatAnswerProblem(answer(over), TEST) ?? "(none)", why, JSON.stringify(over));
+});
+
+test("words by hand: temperatures, each group's flow, the stray warning", () => {
+  assert.equal(temperatureWords(80.44), "80.4 °C");
+  assert.equal(temperatureWords(-3.04), "−3 °C");
+  assert.equal(temperatureWords(-0.04), "0 °C"); // rounds to −0, said as 0
+  assert.equal(temperatureWords(1200), "1,200 °C");
+  assert.equal(groupFlowWords("held", 3.2, 3.2), "puts 3.2 W in");
+  assert.equal(groupFlowWords("held", -3.2, 3.2), "takes 3.2 W out");
+  assert.equal(groupFlowWords("heated", 5, 5), "puts 5 W in");
+  assert.equal(groupFlowWords("cooled", 8.2, 8.2), "takes 8.2 W away");
+  assert.equal(groupFlowWords("cooled", -1, 1), "warms the part by 1 W"); // its fluid is warmer than the part there
+  // Round-off: under a billionth of the largest flow is no flow.
+  assert.equal(groupFlowWords("held", 0.9e-9, 1), "moves no heat");
+  assert.equal(groupFlowWords("held", 1.1e-9, 1), "puts 0.0000000011 W in");
+  assert.equal(outsideWords({ outside: 0 }), null);
+  assert.match(outsideWords({ outside: 3 })!, /goes 3 °C past the temperatures you set/);
+  assert.match(outsideWords({ outside: 1e-9 })!, /goes 0.000000001 °C past/, "any amount above 0 is said: never hidden");
+});
+
+const STUDY: HeatStudy = {
+  id: "study-2",
+  name: "Heat study 1",
+  kind: "heat",
+  body: { ref: { kind: "body", id: "body:feature-1" as never }, label: "Body 1" },
+  material: "pla",
+  held: [{ id: "held-3", faces: [{ ref: { kind: "face", id: "f1" as never }, label: "Top face" }], temperature: 100 }],
+  heated: [{ id: "heater-4", faces: [{ ref: { kind: "face", id: "f2" as never }, label: "Front face" }], amount: 2, unit: "W" }],
+  cooled: [{ id: "cooler-5", faces: [{ ref: { kind: "face", id: "f0" as never }, label: "Bottom face" }], fluid: "water", temperature: 20 }],
+  mesh: "normal",
+};
+
+test("the card and the summary by hand", () => {
+  const r = heatResultOf(answer(), TEST, heatSetUpOf(STUDY, { name: "PLA", conductivity: 0.182 }));
+  assert.deepEqual(heatCardLines(r), [
+    { label: "Part", words: "Body 1" },
+    { label: "Made of", words: "PLA (lets heat through at 0.182 W/(m·K))" },
+    { label: "Hold 1", words: "Held at 100 °C on 1 face: puts 1 W in" },
+    { label: "Heat 1", words: "2 W on 1 face: puts 2 W in" },
+    { label: "Cooling 1", words: "Water at 20 °C (500 W/(m²·K)) on 1 face: takes 3 W away" },
+  ]);
+  assert.equal(heatSummaryText(r).split("\n")[0], "TestLab heat result: hottest 100 °C, coldest 20 °C");
+  assert.equal(heatSummaryText(r).split("\n").at(-1), "An estimate, not a promise.");
+  // The set-up is a copy: a later edit to the study doesn't change what the card says was tested.
+  STUDY.held[0].faces[0].label = "Renamed";
+  assert.equal(r.setUp.groups[0].faces[0].label, "Top face");
+});
+
+test("colours: coldest the first stop, hottest the last, halfway the middle; one temperature all the first", () => {
+  const r = heatResultOf(answer(), TEST, heatSetUpOf(STUDY, { name: "PLA", conductivity: 0.182 }));
+  // The surface's three corners on the one face, in order: 100 °C (top of the scale), 60 (halfway), 20 (bottom).
+  const want = [...SCALE_COLOURS[4], ...SCALE_COLOURS[2], ...SCALE_COLOURS[0]];
+  heatColours(r).forEach((x, i) => assert.ok(Math.abs(x - want[i]) < 1e-12, `${i}`));
+  const flat = heatResultOf(answer({ temperature: [20, 20, 20], hottest: 20, coldest: 20 }), TEST, r.setUp);
+  assert.deepEqual(heatColours(flat), [...SCALE_COLOURS[0], ...SCALE_COLOURS[0], ...SCALE_COLOURS[0]]);
+  // The mesh is the surface where it is (heat doesn't move the part).
+  assert.deepEqual(r.mesh.positions, [0, 0, 0, 10, 0, 0, 0, 10, 0]);
+});
