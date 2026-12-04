@@ -1,6 +1,6 @@
 // Main-thread side of the kernel worker: every kernel call is an async
 // message, so a slow operation never freezes the UI.
-import type { BodyHandle, BodySpec, BooleanOp, Motion, BooleanResult, BuildPlate, ChamferResult, ChamferSize, ShellResult, BodyView, ConstructGiven, ConstructMade, ConstructMake, KernelErrorKind, KernelFailure, KernelInput, KernelThin, KernelTouch, Measured, MeasurePick, FilamentType, NozzleType, Outline, P1sPrintFile, SketchArc, SketchCircle, SketchLine, SketchOutline, SketchRegions, SlicedPrint, SolidReport, SliceProgress, SliceStage, StlFile, SupportStyle, PatternSpec, StressStage, StressTest, StressTestResult } from "./kernel-types.ts";
+import type { BodyHandle, BodySpec, BooleanOp, Motion, BooleanResult, BuildPlate, ChamferResult, ChamferSize, ShellResult, BodyView, ConstructGiven, ConstructMade, ConstructMake, KernelErrorKind, KernelFailure, KernelInput, KernelThin, KernelTouch, Measured, MeasurePick, FilamentType, NozzleType, Outline, P1sPrintFile, SketchArc, SketchCircle, SketchLine, SketchOutline, SketchRegions, SlicedPrint, SolidReport, SliceProgress, SliceStage, StlFile, SupportStyle, PatternSpec, StressTest, StressTestResult, HeatTest, HeatTestResult, TestStage } from "./kernel-types.ts";
 import { builtSize, callUnits, DEFAULT_UNIT_MS, facesSize, LIMIT_FLOOR_MS, limitMs, type BodySize } from "./time-limit.ts";
 
 /** Every operation the worker supports, with its arguments and result. */
@@ -83,6 +83,13 @@ export interface KernelOps {
    * part, too big). Reports each stage as it starts (onTestProgress); stopped by stopTesting.
    */
   stress_test: { args: [body: BodyHandle, test: StressTest]; result: StressTestResult };
+  /**
+   * TestLab's heat test (H4) on the kept body `body` where the app shows it: meshed, solved and its heat flow worked
+   * out (HeatTestResult), or refused in words ("invalid-input": nothing held or cooled, a face in two groups, touching
+   * faces held at different temperatures, numbers out of range, a curved part). Reports each stage as it starts
+   * (onTestProgress); stopped by stopTesting, as the stress test.
+   */
+  heat_test: { args: [body: BodyHandle, test: HeatTest]; result: HeatTestResult };
   /** The size of the kernel's WebAssembly memory in bytes (it only ever grows): the soak test checks it levels off. */
   wasm_bytes: { args: []; result: number };
 }
@@ -108,8 +115,11 @@ export type KernelReady = { ready: true; unitMs?: number };
 /** What the worker says while a slice (call `id`) works: how far it has got (SliceProgress), at most every PROGRESS_EVERY_MS but at every new stage. */
 export type KernelProgress = { id: number; progress: SliceProgress };
 
-/** What the worker says as a stress test (call `id`) starts each stage. */
-export type KernelTestProgress = { id: number; testStage: StressStage };
+/** What the worker says as a TestLab test (stress or heat, call `id`) starts each stage. */
+export type KernelTestProgress = { id: number; testStage: TestStage };
+
+/** TestLab's tests: the calls stopTesting stops and onTestProgress hears. */
+export const isTest = (op: keyof KernelOps): boolean => op === "stress_test" || op === "heat_test";
 
 /** The least time between two progress messages of one stage (ms): a bar needs no more, and each costs a message. */
 export const PROGRESS_EVERY_MS = 100;
@@ -276,10 +286,10 @@ export interface KernelCalls {
    * 2026-11-04, ui 3). True if a slice was stopped; with none waiting, the kernel is kept. The app's client has it.
    */
   stopSlicing?(): boolean;
-  /** Calls `listener` as a stress test (stress_test) starts each stage. Returns the way to stop listening. The app's client has it. */
-  onTestProgress?(listener: (stage: StressStage) => void): () => void;
+  /** Calls `listener` as a TestLab test (stress_test or heat_test) starts each stage. Returns the way to stop listening. The app's client has it. */
+  onTestProgress?(listener: (stage: TestStage) => void): () => void;
   /**
-   * Stops every stress test sent and not yet answered, as TestLab's Cancel does, the way stopSlicing stops a slice:
+   * Stops every TestLab test (stress or heat) sent and not yet answered, as TestLab's Cancel does, the way stopSlicing stops a slice:
    * the kernel is let go and a fresh one started. The tests fail with KERNEL_TEST_STOPPED, every other call waiting
    * with KERNEL_RESTARTED, and the listeners of onRestart hear of it. True if a test was stopped. The app's client has it.
    */
@@ -288,7 +298,7 @@ export interface KernelCalls {
 
 export class KernelClient implements KernelCalls {
   private progressListeners = new Set<(progress: SliceProgress) => void>();
-  private testListeners = new Set<(stage: StressStage) => void>();
+  private testListeners = new Set<(stage: TestStage) => void>();
   private worker!: Worker;
   private nextId = 1;
   /** The calls sent and not yet answered, in the order sent, which is the order the worker answers them; each with its size (time-limit.ts). */
@@ -470,8 +480,8 @@ export class KernelClient implements KernelCalls {
   }
 
   stopTesting(): boolean {
-    if (this.failed || ![...this.pending.values()].some((p) => p.op === "stress_test")) return false;
-    this.restart(KERNEL_RESTARTED, undefined, { calls: (op) => op === "stress_test", words: KERNEL_TEST_STOPPED });
+    if (this.failed || ![...this.pending.values()].some((p) => isTest(p.op))) return false;
+    this.restart(KERNEL_RESTARTED, undefined, { calls: isTest, words: KERNEL_TEST_STOPPED });
     return true;
   }
 
@@ -513,7 +523,7 @@ export class KernelClient implements KernelCalls {
     return () => void this.restartListeners.delete(listener);
   }
 
-  onTestProgress(listener: (stage: StressStage) => void): () => void {
+  onTestProgress(listener: (stage: TestStage) => void): () => void {
     this.testListeners.add(listener);
     return () => void this.testListeners.delete(listener);
   }
@@ -558,7 +568,7 @@ export class KernelClient implements KernelCalls {
       const sent = Object.fromEntries(Object.entries(make).map(([key, g]) => [key, isPickGiven(g) ? { pick: { ...g.pick, body: this.bodies.get(g.pick.body)!.body } } : g]));
       return this.send(op, [sent] as KernelOps[K]["args"], units) as Promise<KernelOps[K]["result"]>;
     }
-    if (op === "body_view" || op === "body_stl" || op === "body_step" || op === "body_free" || op === "body_hide" || op === "stress_test") {
+    if (op === "body_view" || op === "body_stl" || op === "body_step" || op === "body_free" || op === "body_hide" || op === "stress_test" || op === "heat_test") {
       const handle = args[0] as BodyHandle;
       const held = this.bodies.get(handle);
       if (!held) {

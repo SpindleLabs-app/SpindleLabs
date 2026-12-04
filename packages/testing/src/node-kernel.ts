@@ -5,7 +5,7 @@
 // Node-only, like the tests, so the type check (browser types) skips it.
 
 import { readFileSync } from "node:fs";
-import { KernelError, kernelFailure, type KernelCalls, type KernelOps, type StressStage } from "@fission/core";
+import { KernelError, kernelFailure, type KernelCalls, type KernelOps, type TestStage } from "@fission/core";
 import { startKernel } from "../../core/src/kernel/handshake.ts";
 import { entry } from "../../core/src/kernel/entry-points.ts";
 import * as wasm from "../../core/src/kernel/wasm/fission_kernel.js";
@@ -28,7 +28,7 @@ export function loadKernel(): ReturnType<typeof wasm.initSync> {
 
 export function nodeKernel(): KernelCalls {
   loadKernel();
-  const testListeners = new Set<(stage: StressStage) => void>();
+  const testListeners = new Set<(stage: TestStage) => void>();
   const ops: { [K in keyof KernelOps]: (...a: KernelOps[K]["args"]) => KernelOps[K]["result"] } = {
     kernel_version: () => (entry.kernel_version(), releaseVersion), // the release's version, as the app's worker answers (a TestLab test file keeps it)
     make_box: (w, d, h) => entry.make_box(w, d, h),
@@ -58,7 +58,8 @@ export function nodeKernel(): KernelCalls {
     body_construct: (make) => entry.body_construct(make),
     slice_stl: (stl, layerHeight, wallCount, infillPercent, supports, warmUp, betterGrip, filament) => entry.slice_stl(stl, layerHeight, wallCount, infillPercent, supports, warmUp, betterGrip, undefined, filament),
     print_file_stl: (stl, layerHeight, wallCount, infillPercent, supports, plate, nozzle, warmUp, betterGrip, filament) => entry.print_file_stl(stl, layerHeight, wallCount, infillPercent, supports, plate, nozzle, warmUp, betterGrip, undefined, filament),
-    stress_test: (body, test) => entry.stress_test(body, test, (stage: StressStage) => testListeners.forEach((l) => l(stage))),
+    stress_test: (body, test) => entry.stress_test(body, test, (stage: TestStage) => testListeners.forEach((l) => l(stage))),
+    heat_test: (body, test) => entry.heat_test(body, test, (stage: TestStage) => testListeners.forEach((l) => l(stage))),
     wasm_bytes: () => loaded!.memory.buffer.byteLength,
   };
   return {

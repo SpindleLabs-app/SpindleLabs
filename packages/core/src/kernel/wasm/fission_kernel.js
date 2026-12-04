@@ -5,6 +5,14 @@ export function at4a9p(p0) {
     return ret !== 0;
 }
 
+export function c8vjkd(p0, p1, p2) {
+    const ret = wasm.c8vjkd(p0, p1, isLikeNone(p2) ? 0 : addToExternrefTable0(p2));
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return takeFromExternrefTable0(ret[0]);
+}
+
 export function eds3ko() {
     let deferred1_0;
     let deferred1_1;

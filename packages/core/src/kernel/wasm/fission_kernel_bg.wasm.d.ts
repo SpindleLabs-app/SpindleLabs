@@ -1,5 +1,6 @@
 export const memory: WebAssembly.Memory;
 export const at4a9p: (a: any) => number;
+export const c8vjkd: (a: number, b: any, c: number) => [number, number, number];
 export const eds3ko: () => [number, number];
 export const f5l94l: (a: any, b: any) => [number, number, number];
 export const guf4qz: (a: any) => [number, number, number];
@@ -36,6 +37,6 @@ export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) =>
 export const __wbindgen_exn_store: (a: number) => void;
 export const __externref_table_alloc: () => number;
 export const __wbindgen_externrefs: WebAssembly.Table;
-export const __wbindgen_free: (a: number, b: number, c: number) => void;
 export const __externref_table_dealloc: (a: number) => void;
+export const __wbindgen_free: (a: number, b: number, c: number) => void;
 export const __wbindgen_start: () => void;
