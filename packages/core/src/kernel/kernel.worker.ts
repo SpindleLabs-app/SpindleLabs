@@ -10,7 +10,7 @@ import { paddedArgs } from "./slice-args.ts";
 import type { KernelTestProgress, ProgressCallback } from "./kernel-client.ts";
 import { isTrap, KERNEL_NOT_DOWNLOADED, kernelFailure, progressPoster, type KernelReady, type KernelRequest, type KernelResponse } from "./kernel-client.ts";
 import { calibrate } from "./time-limit.ts";
-import type { BodyHandle, BodySpec, BooleanOp, Motion, BooleanResult, BuildPlate, ChamferResult, ChamferSize, ShellResult, ConstructMade, ConstructMake, Measured, MeasurePick, FilamentType, NozzleType, Outline, SketchArc, SketchCircle, SketchLine, SupportStyle, PatternSpec, StressStage, StressTest } from "./kernel-types.ts";
+import type { BodyHandle, BodySpec, BooleanOp, Motion, BooleanResult, BuildPlate, ChamferResult, ChamferSize, ShellResult, ConstructMade, ConstructMake, Measured, MeasurePick, FilamentType, NozzleType, Outline, SketchArc, SketchCircle, SketchLine, SupportStyle, PatternSpec, StressStage, StressTest, HeatStage, HeatTest, TestStage } from "./kernel-types.ts";
 
 // A .wasm that didn't download or compile fails every call with the app's
 // words, not the browser's; a build that doesn't take the app's key keeps
@@ -98,6 +98,7 @@ const ops = {
   print_file_stl: (stl: Uint8Array<ArrayBuffer>, layerHeight: number, wallCount: number, infillPercent: number, supports: SupportStyle, plate: BuildPlate, nozzle: NozzleType, warmUp: boolean, betterGrip: boolean, filament?: FilamentType, told?: ProgressCallback) =>
     loose(kernel.print_file_stl)(stl, layerHeight, wallCount, infillPercent, supports, plate, nozzle, warmUp, betterGrip, told, filament),
   stress_test: (body: BodyHandle, test: StressTest, told?: (stage: StressStage) => void) => loose(kernel.stress_test)(body, test, told),
+  heat_test: (body: BodyHandle, test: HeatTest, told?: (stage: HeatStage) => void) => loose(kernel.heat_test)(body, test, told),
   wasm_bytes: () => memory?.buffer.byteLength ?? 0,
 } satisfies Record<KernelRequest["op"], (...args: never[]) => unknown>;
 
@@ -111,8 +112,8 @@ self.onmessage = async (event: MessageEvent<KernelRequest>) => {
     const told =
       op === "slice_stl" || op === "print_file_stl"
         ? [progressPoster(id, (m) => self.postMessage(m), () => performance.now())]
-        : op === "stress_test"
-          ? [(testStage: StressStage) => self.postMessage({ id, testStage } satisfies KernelTestProgress)]
+        : op === "stress_test" || op === "heat_test"
+          ? [(testStage: TestStage) => self.postMessage({ id, testStage } satisfies KernelTestProgress)]
           : [];
     // The callback follows the slice's own arguments, filament included, so a call that left the later ones off is padded to its length.
     const given = paddedArgs(op, args); // slice-args.ts

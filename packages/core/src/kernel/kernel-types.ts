@@ -388,6 +388,77 @@ export interface StressTestResult {
   relativeResidual: number;
 }
 
+/**
+ * TestLab's heat test (heat_test, TestLab H4): steady heat flow through a kept body where the app shows it, in SI
+ * units. `conductivity` in W/(m·K) (0.001 to 10,000); faces by the display mesh's `triangle_faces` numbers. Faces
+ * `held` at a temperature (°C); `heated` by a total `power` (W) spread evenly over their area or a `flux` (W/m²),
+ * exactly one; `cooled` by a fluid at `ambient` °C with a film `coefficient` in W/(m²·K) (0.1 to 1,000,000). At least
+ * one group held or cooled (else no temperature settles). `size`: the mesh size in mm (left out: the kernel's own).
+ */
+export interface HeatTest {
+  conductivity: number;
+  held?: HeatHeld[];
+  heated?: HeatHeated[];
+  cooled?: HeatCooled[];
+  size?: number;
+}
+
+/** Faces held at one temperature, °C. */
+export interface HeatHeld {
+  faces: number[];
+  temperature: number;
+}
+
+/** Faces heated by a total power (W) or a flux (W/m²): exactly one. */
+export type HeatHeated = { faces: number[]; power: number } | { faces: number[]; flux: number };
+
+/** Faces cooled by a fluid: film `coefficient` W/(m²·K), the fluid at `ambient` °C. */
+export interface HeatCooled {
+  faces: number[];
+  coefficient: number;
+  ambient: number;
+}
+
+/** A stage of a heat test, in the order the kernel runs them. */
+export type HeatStage = "meshing" | "solving" | "flux";
+
+/** A stage of either TestLab test, as the worker reports it. */
+export type TestStage = StressStage | HeatStage;
+
+/**
+ * A heat test's answer (heat_test): the body's surface (flat `points` in world mm, `triangles` into them, each
+ * triangle's face), each point's `temperature` (°C) and heat `flux` (flat, W/m²), the hottest and coldest with where,
+ * the largest flux with where, the heat each group moves in watts in the test's order (`supplied` into the part by
+ * each held group, `heated` by each heated group, `convected` out by each cooled group: in a sound answer they sum to
+ * zero), `outside` (K: how far the farthest point lies outside the temperatures the test allows; above 0 the mesh is
+ * too coarse to trust the numbers near where a held face meets a strongly cooled one), and the mesh's and solver's
+ * numbers.
+ */
+export interface HeatTestResult {
+  points: number[];
+  triangles: number[];
+  triangleFaces: number[];
+  temperature: number[];
+  flux: number[];
+  hottest: number;
+  hottestAt: [number, number, number];
+  coldest: number;
+  coldestAt: [number, number, number];
+  maxFlux: number;
+  maxFluxAt: [number, number, number];
+  supplied: number[];
+  heated: number[];
+  convected: number[];
+  outside: number;
+  size: number;
+  nodes: number;
+  elements: number;
+  worstQuality: number;
+  method: string;
+  iterations: number;
+  relativeResidual: number;
+}
+
 /** A body the kernel keeps between calls: a whole number from 1, never reused. Free it with body_free. */
 export type BodyHandle = number;
 

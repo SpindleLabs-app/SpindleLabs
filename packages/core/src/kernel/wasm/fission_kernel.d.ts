@@ -1,6 +1,8 @@
 
 export function at4a9p(p0: string): boolean;
 
+export function c8vjkd(p0: number, p1: any, p2: Function | null): any;
+
 export function eds3ko(): string;
 
 export function f5l94l(p0: any, p1: string): any;
@@ -68,6 +70,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly at4a9p: (a: any) => number;
+    readonly c8vjkd: (a: number, b: any, c: number) => [number, number, number];
     readonly eds3ko: () => [number, number];
     readonly f5l94l: (a: any, b: any) => [number, number, number];
     readonly guf4qz: (a: any) => [number, number, number];
@@ -104,8 +107,8 @@ export interface InitOutput {
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
+    readonly __wbindgen_free: (a: number, b: number, c: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

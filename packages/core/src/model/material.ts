@@ -40,6 +40,20 @@ export interface Mechanical {
   notes: string[];
 }
 
+/**
+ * What TestLab's heat test needs (H4): how well heat moves through the
+ * material, W/(m·K), at room temperature, with where it came from. A
+ * printed part's figure is for a solid (100% infill) print; less infill
+ * holds air, which moves heat far worse.
+ */
+export interface Thermal {
+  /** Thermal conductivity, W/(m·K). */
+  conductivity: number;
+  source: Source;
+  /** Anything a person should know about the number, in plain words. */
+  notes: string[];
+}
+
 export interface Material {
   id: string;
   name: string;
@@ -47,6 +61,8 @@ export interface Material {
   appearance?: { colour: string; roughness: number; metalness: number };
   /** What TestLab needs. Absent until someone fills it in. */
   mechanical?: Mechanical;
+  /** What TestLab's heat test needs (H4). Absent until someone fills it in. */
+  thermal?: Thermal;
   /** Presets for the making workspaces, keyed by printer or machine profile (DRAFT). */
   processes?: {
     /** Slice: print settings, per printer profile. */
@@ -90,6 +106,15 @@ const sheet = (plastic: string, version: string): string => `Maker's technical d
  */
 export const printedStiffness = (tensile: number, bending: number): number => Math.min(tensile, bending);
 
+/** The measurements of all three printed plastics' conductivity: one paper, one method, solid prints. */
+const conductivityPaper =
+  "Tychanicz-Kwiecień, Grosicki and Markowicz, Experimental Investigation of Thermal Conductivity of Selected 3D-Printed Materials, Materials 18 (2025) 3950, Table 5 (guarded heat flow, ASTM E1530, 100% infill)";
+
+const printedThermalNotes = [
+  "Measured on a disc printed solid (100% infill); a part with less infill holds air and moves heat much worse.",
+  "Printed plastics soften well below where they melt (PLA at about 55 °C), so a hot answer may mean the part sags.",
+];
+
 const printedNotes = [
   "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
   "Strength is where a test bar broke when pulled, not a safe working limit.",
@@ -115,6 +140,11 @@ export const STARTER_MATERIALS: readonly Material[] = deepFreeze([
       },
       notes: printedNotes,
     },
+    thermal: {
+      conductivity: 0.182,
+      source: { document: conductivityPaper, says: "PLA 0.182 W/(m·K) at 22.12 °C (0.202 at 49.84 °C)" },
+      notes: printedThermalNotes,
+    },
   },
   {
     id: "petg",
@@ -133,6 +163,11 @@ export const STARTER_MATERIALS: readonly Material[] = deepFreeze([
         poissonsRatio: { document: "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)", says: "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed PETG was found" },
       },
       notes: [...printedNotes, "Poisson's ratio is assumed, not measured for PETG; it changes the bend only a little."],
+    },
+    thermal: {
+      conductivity: 0.198,
+      source: { document: conductivityPaper, says: "PET-G 0.198 W/(m·K) at 22.36 °C (0.211 at 50.05 °C)" },
+      notes: printedThermalNotes,
     },
   },
   {
@@ -153,6 +188,11 @@ export const STARTER_MATERIALS: readonly Material[] = deepFreeze([
       },
       notes: [...printedNotes, "The sheet's pulling stiffness is twice its bending stiffness, so the lower, bending figure is used."],
     },
+    thermal: {
+      conductivity: 0.172,
+      source: { document: conductivityPaper, says: "ABS 0.172 W/(m·K) at 22.03 °C (0.184 at 49.76 °C)" },
+      notes: printedThermalNotes,
+    },
   },
   {
     id: "aluminium-6061",
@@ -172,6 +212,11 @@ export const STARTER_MATERIALS: readonly Material[] = deepFreeze([
       },
       notes: ["Typical values for the T6 temper; other tempers are much softer."],
     },
+    thermal: {
+      conductivity: 167,
+      source: { document: "Engineers Edge, Properties of Metals table (handbook values)", says: "Aluminum, 6061, Temper-T6: 167.0 W/m-C" },
+      notes: ["A handbook figure near room temperature; NIST's fit to measured 6061-T6 gives about 155 W/(m·K) at 300 K, so answers can be off by several percent."],
+    },
   },
   {
     id: "steel-a36",
@@ -190,6 +235,11 @@ export const STARTER_MATERIALS: readonly Material[] = deepFreeze([
         poissonsRatio: { document: "ASTM A36 structural steel, as summarised in its encyclopaedia entry", says: "Poisson's ratio 0.26" },
       },
       notes: ["The yield strength is the standard's minimum, so real A36 is usually a little stronger."],
+    },
+    thermal: {
+      conductivity: 50,
+      source: { document: "MakeItFrom, ASTM A36 (SS400, S275) structural carbon steel", says: "Thermal conductivity 50 W/m-K" },
+      notes: ["A typical figure: A36 is made to a strength, not a make-up, so its conductivity varies a little from mill to mill."],
     },
   },
 ] satisfies Material[]);
@@ -214,6 +264,22 @@ export function mechanicalProblems(m: Mechanical): string[] {
   if (!m.printed && (m.stiffness.alongLayers !== m.stiffness.acrossLayers || m.strength.alongLayers !== m.strength.acrossLayers)) out.push("A material that isn't printed is the same both ways.");
   return out;
 }
+
+/**
+ * What is wrong with a material's thermal numbers, in words; empty when
+ * nothing is. The conductivity finite and within the kernel's heat test's
+ * range, MIN_CONDUCTIVITY to MAX_CONDUCTIVITY W/(m·K) (still air is about
+ * 0.026, copper about 400).
+ */
+export function thermalProblems(t: Thermal): string[] {
+  if (!Number.isFinite(t.conductivity) || t.conductivity < MIN_CONDUCTIVITY || t.conductivity > MAX_CONDUCTIVITY)
+    return [`Thermal conductivity must be from ${MIN_CONDUCTIVITY} to ${MAX_CONDUCTIVITY} W/(m·K).`];
+  return [];
+}
+
+/** The least and most thermal conductivity the kernel's heat test takes, W/(m·K). */
+export const MIN_CONDUCTIVITY = 0.001;
+export const MAX_CONDUCTIVITY = 10_000;
 
 /** The weaker way of a material: the stiffness and strength TestLab uses until it knows the build direction. */
 export function weakerWay(m: Mechanical): { stiffness: number; strength: number } {
