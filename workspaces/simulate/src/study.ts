@@ -7,7 +7,11 @@
 // dropped. Every edit here is a pure function returning new data, recorded
 // by the page as one undo step.
 
-import { NewerFormatError, materialLibrary, type BodyReference, type FaceReference, type StableId } from "@fission/core";
+import { NewerFormatError, materialLibrary, type BodyReference, type StableId } from "@fission/core";
+import { HEAT_ID_KINDS, heatFaces, newCooler, newHeater, newHeatStudy, newHeld, readHeatParts, removeHeatGroup, setHeatMaterial, type HeatStudy } from "./heat-study.ts";
+import { isObject, isRef, readFaces, toggled, type HeldFace } from "./picks.ts";
+
+export type { HeldFace } from "./picks.ts";
 
 /** Standard gravity, m/s²: a mass of m kg hanging weighs m × G newtons (the defined value, CGPM 1901). */
 export const G = 9.80665;
@@ -34,12 +38,6 @@ export const UNITS: readonly LoadUnit[] = ["N", "kg", "kPa"];
 
 export const UNIT_WORDS: Readonly<Record<LoadUnit, string>> = { N: "N", kg: "kg hanging", kPa: "kPa pressure" };
 
-/** A face kept by its stable name, with the words it was called when picked, so a lost one can still be named. */
-export interface HeldFace {
-  ref: FaceReference;
-  label: string;
-}
-
 /** Faces held fixed in place. */
 export interface Fixture {
   id: string;
@@ -60,7 +58,7 @@ export type MeshSize = "coarse" | "normal" | "fine";
 
 export const MESH_SIZES: readonly MeshSize[] = ["coarse", "normal", "fine"];
 
-/** One static stress study on one Design body. */
+/** One static stress study on one Design body (a heat study is heat-study.ts's `HeatStudy`). */
 export interface Study {
   id: string;
   name: string;
@@ -90,33 +88,36 @@ export interface JoinedBody {
 /** What a study joins to its body: every body shown, or the ones chosen (never empty, never its own body, each once). */
 export type JoinedBodies = "all" | JoinedBody[];
 
+/** A study of either kind, told apart by `kind`: "static" (stress) or "heat". */
+export type TestStudy = Study | HeatStudy;
+
+/** Whether the study is a stress study. */
+export const isStress = (s: TestStudy): s is Study => s.kind === "static";
+
 /** What the project keeps for TestLab (project.workspaces.simulate). */
 export interface TestLabData {
-  version: 3;
-  studies: Study[];
-  /** The next number for an id (study-n, fixture-n, load-n), never reused. */
+  version: 4;
+  /** Stress and heat studies in one list, in the order they were made. */
+  studies: TestStudy[];
+  /** The next number for an id (study-n, fixture-n, load-n, held-n, heater-n, cooler-n), never reused. */
   nextId: number;
 }
 
-/** 1: T1 (no material); 2: T2, a study's material (version 1 reads as "not chosen"); 3: bodies joined for a test (`Study.joined`; older versions read as none). */
-export const TESTLAB_VERSION = 3;
+/**
+ * 1: T1 (no material); 2: T2, a study's material (version 1 reads as "not chosen"); 3: bodies joined for a test
+ * (`Study.joined`; older versions read as none); 4: H4b, heat studies (`HeatStudy`, kind "heat") beside the stress
+ * ones (every study of an older version is a stress study, kind "static", and reads unchanged).
+ */
+export const TESTLAB_VERSION = 4;
 
 /** The biggest amount a box takes: 1,000,000 N (about 100 tonnes hanging), 1,000,000 kg or 1,000,000 kPa (1 GPa). */
 export const MAX_AMOUNT = 1_000_000;
 
-export const emptyTestLab = (): TestLabData => ({ version: 3, studies: [], nextId: 1 });
+export const emptyTestLab = (): TestLabData => ({ version: 4, studies: [], nextId: 1 });
 
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
-const isRef = (x: unknown, kind: "face" | "body"): boolean => isObject(x) && x.kind === kind && typeof x.id === "string" && x.id !== "";
-
-function readFaces(x: unknown, where: string): HeldFace[] {
-  if (!Array.isArray(x)) throw new Error(`${where}: its faces are not a list`);
-  return x.map((f, i) => {
-    if (!isObject(f) || !isRef(f.ref, "face") || typeof f.label !== "string") throw new Error(`${where}: face ${i + 1} is not a face reference with a name`);
-    const ref = f.ref as Record<string, unknown>;
-    return { ref: { kind: "face", id: ref.id as StableId }, label: f.label };
-  });
-}
+/** Every kind of id TestLab's counter gives. */
+const ID_KINDS = ["study", "fixture", "load", ...HEAT_ID_KINDS] as const;
+const ID_PATTERN = new RegExp(`^(${ID_KINDS.join("|")})-\\d+$`);
 
 /**
  * The project's TestLab data, checked: nothing there yet is an empty
@@ -134,23 +135,30 @@ export function readTestLab(data: unknown): TestLabData {
   if (!Array.isArray(data.studies)) throw new Error("TestLab's studies are not a list");
   const ids = new Set<string>();
   const own = (id: unknown, where: string): string => {
-    if (typeof id !== "string" || !/^(study|fixture|load)-\d+$/.test(id)) throw new Error(`${where} has no usable id`);
+    if (typeof id !== "string" || !ID_PATTERN.test(id)) throw new Error(`${where} has no usable id`);
     if (ids.has(id)) throw new Error(`${where}: the id ${id} is used twice`);
     if (Number(id.split("-")[1]) >= (data.nextId as number)) throw new Error(`${where}: the id ${id} is not below the counter`);
     ids.add(id);
     return id;
   };
-  const studies = data.studies.map((s, i): Study => {
+  const studies = data.studies.map((s, i): TestStudy => {
     const where = `TestLab's study ${i + 1}`;
     if (!isObject(s)) throw new Error(`${where} is not an object`);
     const id = own(s.id, where);
     if (!id.startsWith("study-")) throw new Error(`${where}'s id ${id} is not a study's`);
     if (typeof s.name !== "string" || s.name.trim() === "") throw new Error(`${where} has no name`);
-    if (s.kind !== "static") throw new Error(`${where} is a ${String(s.kind)} study, which this SpindleLabs can't read`);
+    if (s.kind === "heat" && (data.version as number) < 4) throw new Error(`${where} is a heat study, which TestLab's data version ${data.version} never held`);
+    if (s.kind !== "static" && s.kind !== "heat") throw new Error(`${where} is a ${String(s.kind)} study, which this SpindleLabs can't read`);
     let body: Study["body"] = null;
     if (s.body !== null) {
       if (!isObject(s.body) || !isRef(s.body.ref, "body") || typeof s.body.label !== "string") throw new Error(`${where}'s body is not a body reference with a name`);
       body = { ref: { kind: "body", id: (s.body.ref as Record<string, unknown>).id as StableId }, label: s.body.label };
+    }
+    if (!MESH_SIZES.includes(s.mesh as MeshSize)) throw new Error(`${where}'s mesh size ${String(s.mesh)} is not coarse, normal or fine`);
+    if (s.kind === "heat") {
+      const parts = readHeatParts(s, where, own);
+      const joined = readJoined(s.joined, body, where);
+      return { id, name: s.name, kind: "heat", body, ...parts, mesh: s.mesh as MeshSize, ...(joined !== null ? { joined } : {}) };
     }
     if (!Array.isArray(s.fixtures) || !Array.isArray(s.loads)) throw new Error(`${where}'s holds or loads are not a list`);
     const fixtures = s.fixtures.map((f, k): Fixture => {
@@ -172,7 +180,6 @@ export function readTestLab(data: unknown): TestLabData {
       if (l.unit === "kPa" && l.direction !== "into") throw new Error(`${at} is a pressure, which only pushes square into its faces`);
       return { id: lid, faces: readFaces(l.faces, at), amount: l.amount, unit: l.unit as LoadUnit, direction: l.direction as Direction };
     });
-    if (!MESH_SIZES.includes(s.mesh as MeshSize)) throw new Error(`${where}'s mesh size ${String(s.mesh)} is not coarse, normal or fine`);
     let material: string | null = null;
     if ((data.version as number) >= 2) {
       if (s.material !== null && typeof s.material !== "string") throw new Error(`${where}'s material is not a material's name`);
@@ -182,7 +189,7 @@ export function readTestLab(data: unknown): TestLabData {
     const joined = (data.version as number) >= 3 ? readJoined(s.joined, body, where) : null;
     return { id, name: s.name, kind: "static", body, material, fixtures, loads, mesh: s.mesh as MeshSize, ...(joined !== null ? { joined } : {}) };
   });
-  return { version: 3, studies, nextId: data.nextId };
+  return { version: 4, studies, nextId: data.nextId };
 }
 
 /** A study's joined bodies as version 3 keeps them, checked: none (absent or null), "all", or a list of other bodies each once. */
@@ -231,34 +238,83 @@ export function loadWords(load: Load): string {
   return `${force} ${DIRECTION_WORDS[load.direction]} on ${faces}`;
 }
 
-const take = (data: TestLabData, kind: "study" | "fixture" | "load"): [string, TestLabData] => [`${kind}-${data.nextId}`, { ...data, nextId: data.nextId + 1 }];
+const take = (data: TestLabData, kind: (typeof ID_KINDS)[number]): [string, TestLabData] => [`${kind}-${data.nextId}`, { ...data, nextId: data.nextId + 1 }];
 
-const withStudy = (data: TestLabData, study: Study): TestLabData => ({ ...data, studies: data.studies.map((s) => (s.id === study.id ? study : s)) });
+const withStudy = (data: TestLabData, study: TestStudy): TestLabData => ({ ...data, studies: data.studies.map((s) => (s.id === study.id ? study : s)) });
 
 /** A new study of `body` (or of none yet), named "Study n" by the next free number, with one empty hold and no loads. */
 export function addStudy(data: TestLabData, body: Study["body"]): { data: TestLabData; study: Study } {
   const [id, a] = take(data, "study");
   const [fid, b] = take(a, "fixture");
+  const study: Study = { id, name: freeName(data, "Study"), kind: "static", body, material: null, fixtures: [{ id: fid, faces: [] }], loads: [], mesh: "normal" };
+  return { data: { ...b, studies: [...data.studies, study] }, study };
+}
+
+/** "<word> n" by the next free number among every study's name, whatever its kind. */
+function freeName(data: TestLabData, word: string): string {
   const names = new Set(data.studies.map((s) => s.name.toLowerCase()));
   let n = data.studies.length + 1;
-  while (names.has(`study ${n}`)) n++;
-  const study: Study = { id, name: `Study ${n}`, kind: "static", body, material: null, fixtures: [{ id: fid, faces: [] }], loads: [], mesh: "normal" };
-  return { data: { ...b, studies: [...data.studies, study] }, study };
+  while (names.has(`${word.toLowerCase()} ${n}`)) n++;
+  return `${word} ${n}`;
+}
+
+/** A new heat study of `body` (or of none yet), named "Heat study n" by the next free number, with no groups yet (heat-study.ts). */
+export function addHeatStudy(data: TestLabData, body: HeatStudy["body"]): { data: TestLabData; study: HeatStudy } {
+  const [id, next] = take(data, "study");
+  const study = newHeatStudy(id, freeName(data, "Heat study"), body);
+  return { data: { ...next, studies: [...data.studies, study] }, study };
+}
+
+/** The heat study with this id; throws for one that isn't there or isn't a heat study (a page bug). */
+export function heatStudyOf(data: TestLabData, studyId: string): HeatStudy {
+  const s = anyStudyOf(data, studyId);
+  if (s.kind !== "heat") throw new Error(`${studyId} is not a heat study`);
+  return s;
+}
+
+/** A new group on the heat study: held (at 20 °C), heated (1 W) or cooled (still air at 20 °C), on no faces yet, with the counter's next id. */
+export function addHeatGroup(data: TestLabData, studyId: string, kind: "held" | "heater" | "cooler"): { data: TestLabData; id: string } {
+  const s = heatStudyOf(data, studyId);
+  const [id, next] = take(data, kind);
+  const add = kind === "held" ? newHeld : kind === "heater" ? newHeater : newCooler;
+  return { data: withStudy(next, add(s, id)), id };
+}
+
+/** A heat study's group taken out. */
+export function removeHeatStudyGroup(data: TestLabData, studyId: string, groupId: string): TestLabData {
+  return withStudy(data, removeHeatGroup(heatStudyOf(data, studyId), groupId));
+}
+
+/** A heat study changed by one of heat-study.ts's edits (`toggleHeatFace`, `setHeldTemperature`, `setHeater`, `setCooler`): refusals pass through in words. */
+export function editHeatStudy(data: TestLabData, studyId: string, edit: (s: HeatStudy) => HeatStudy | { study: HeatStudy } | { refused: string }): { data: TestLabData } | { refused: string } {
+  const got = edit(heatStudyOf(data, studyId));
+  if ("refused" in got) return got;
+  return { data: withStudy(data, "study" in got ? got.study : got) };
 }
 
 /** The study on another body: its holds and loads are emptied, since their faces were the old body's. */
 export function chooseBody(data: TestLabData, studyId: string, body: { ref: BodyReference; label: string }): TestLabData {
-  const s = studyOf(data, studyId);
+  const s = anyStudyOf(data, studyId);
   const { joined: _, ...alone } = s;
   if (s.body?.ref.id === body.ref.id && !s.joined) return s.body.label === body.label ? data : withStudy(data, { ...alone, body });
-  return withStudy(data, { ...alone, body, fixtures: s.fixtures.map((f) => ({ ...f, faces: [] })), loads: [] });
+  if (alone.kind === "heat") {
+    const empty = <T extends { faces: HeldFace[] }>(g: T): T => ({ ...g, faces: [] });
+    return withStudy(data, { ...alone, body, held: alone.held.map(empty), heated: alone.heated.map(empty), cooled: alone.cooled.map(empty) });
+  }
+  return withStudy(data, { ...alone, body, fixtures: alone.fixtures.map((f) => ({ ...f, faces: [] })), loads: [] });
 }
 
 /** The study with every face whose stable id is in `drop` taken off its holds and loads (faces on a body no longer tested). */
-function withoutFaces(s: Study, drop: ReadonlySet<string>): Study {
+function withoutFaces<S extends TestStudy>(s: S, drop: ReadonlySet<string>): S {
   if (drop.size === 0) return s;
   const keep = (faces: readonly HeldFace[]) => faces.filter((f) => !drop.has(f.ref.id));
-  return { ...s, fixtures: s.fixtures.map((f) => ({ ...f, faces: keep(f.faces) })), loads: s.loads.map((l) => ({ ...l, faces: keep(l.faces) })) };
+  if (s.kind === "heat") {
+    const h = s as HeatStudy;
+    const off = <T extends { faces: HeldFace[] }>(g: T): T => ({ ...g, faces: keep(g.faces) });
+    return { ...h, held: h.held.map(off), heated: h.heated.map(off), cooled: h.cooled.map(off) } as S;
+  }
+  const st = s as Study;
+  return { ...st, fixtures: st.fixtures.map((f) => ({ ...f, faces: keep(f.faces) })), loads: st.loads.map((l) => ({ ...l, faces: keep(l.faces) })) } as S;
 }
 
 /**
@@ -268,7 +324,7 @@ function withoutFaces(s: Study, drop: ReadonlySet<string>): Study {
  * name on its own body. Throws (a page bug) for fewer than two bodies without `all`, or one body twice.
  */
 export function joinBodies(data: TestLabData, studyId: string, bodies: readonly JoinedBody[], all: boolean, drop: ReadonlySet<string>): TestLabData {
-  const s = studyOf(data, studyId);
+  const s = anyStudyOf(data, studyId);
   if (bodies.length === 0 || (!all && bodies.length < 2)) throw new Error("a join needs two bodies, or all of them");
   if (new Set(bodies.map((b) => b.ref.id)).size !== bodies.length) throw new Error("a join takes each body once");
   const [first, ...rest] = bodies;
@@ -277,21 +333,23 @@ export function joinBodies(data: TestLabData, studyId: string, bodies: readonly 
 
 /** The join taken away: `body` tested alone again, holds and loads on the faces in `drop` (on the other bodies) taken off. */
 export function unjoin(data: TestLabData, studyId: string, body: JoinedBody, drop: ReadonlySet<string>): TestLabData {
-  const s = studyOf(data, studyId);
+  const s = anyStudyOf(data, studyId);
   const { joined: _, ...alone } = withoutFaces(s, drop);
   return withStudy(data, { ...alone, body: { ref: body.ref, label: body.label } });
 }
 
-/** The study with this id; throws for one that isn't there (a page bug, never the user's). */
-export function studyOf(data: TestLabData, studyId: string): Study {
+/** The study with this id, of either kind; throws for one that isn't there (a page bug, never the user's). */
+export function anyStudyOf(data: TestLabData, studyId: string): TestStudy {
   const s = data.studies.find((x) => x.id === studyId);
   if (!s) throw new Error(`there is no study ${studyId}`);
   return s;
 }
 
-/** Adds the face to the faces, or takes it out when it is there (the same stable name): a tap on a picked face un-picks it. */
-function toggled(faces: readonly HeldFace[], face: HeldFace): HeldFace[] {
-  return faces.some((f) => f.ref.id === face.ref.id) ? faces.filter((f) => f.ref.id !== face.ref.id) : [...faces, face];
+/** The stress study with this id; throws for one that isn't there or is a heat study (a page bug, never the user's). */
+export function studyOf(data: TestLabData, studyId: string): Study {
+  const s = anyStudyOf(data, studyId);
+  if (!isStress(s)) throw new Error(`${studyId} is not a stress study`);
+  return s;
 }
 
 /** The face held, or let go when it already is; a face held is taken off every load (a face is either held or pushed, never both). */
@@ -322,9 +380,14 @@ export function addLoad(data: TestLabData, studyId: string): { data: TestLabData
   return { data: withStudy(next, { ...s, loads: [...s.loads, load] }), load };
 }
 
-/** The study made of a library material (a page bug, never the user's, throws for one not in the library or with no mechanical numbers). */
+/** The study made of a library material (a page bug, never the user's, throws for one not in the library, or with no mechanical numbers for a stress study, or no usable conductivity for a heat study). */
 export function setMaterial(data: TestLabData, studyId: string, material: string): TestLabData {
-  const s = studyOf(data, studyId);
+  const any = anyStudyOf(data, studyId);
+  if (any.kind === "heat") {
+    const next = setHeatMaterial(any, material);
+    return next === any ? data : withStudy(data, next);
+  }
+  const s = any;
   if (materialLibrary().get(material)?.mechanical === undefined) throw new Error(`there is no material ${material} to test with`);
   return s.material === material ? data : withStudy(data, { ...s, material });
 }
@@ -352,8 +415,9 @@ export function setLoad(data: TestLabData, studyId: string, loadId: string, chan
   return { data: withStudy(data, { ...s, loads: s.loads.map((l) => (l.id === loadId ? next : l)) }) };
 }
 
-/** Every face reference the study holds, holds first then loads, each once, in that order: what faces.ts asks Design to find. */
-export function studyFaces(study: Study): HeldFace[] {
+/** Every face reference the study holds, holds first then loads (a heat study: held, heated, cooled), each once, in that order: what faces.ts asks Design to find. */
+export function studyFaces(study: TestStudy): HeldFace[] {
+  if (study.kind === "heat") return heatFaces(study);
   const seen = new Set<string>();
   const out: HeldFace[] = [];
   for (const f of [...study.fixtures.flatMap((x) => x.faces), ...study.loads.flatMap((x) => x.faces)]) {

@@ -30,6 +30,7 @@ import { fileFaces, keptProject, type RunRecord } from "./test-file.ts";
 import {
   addLoad,
   addStudy,
+  isStress,
   chooseBody,
   joinBodies,
   unjoin,
@@ -172,7 +173,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     result = null; // and its result was for another set-up
     ctx.projectChanged(label);
   };
-  const study = (): Study | null => data().studies[0] ?? null;
+  // The page shows the first stress study; heat studies (H4b) are kept and saved, and get their own screen in H4c.
+  const study = (): Study | null => data().studies.find(isStress) ?? null;
 
   // The picking hint over the view (T5c5), as Design's Measure has.
   const viewHint = doc.createElement("p");
@@ -591,7 +593,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         // A body already in the join is kept with its picks; any other starts a fresh set-up, as before.
         if (joined.has(o.ref.id)) return finishUnjoin(body);
         const d = data();
-        const first = d.studies[0];
+        const first = d.studies.find(isStress);
         picking = null;
         choosing = null;
         store(first ? chooseBody(d, first.id, body) : addStudy(d, body).data, `Test ${o.label}`);

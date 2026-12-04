@@ -20,6 +20,8 @@ export * from "./suggest.ts";
 export { readTestLabFlag, setTestLabShown, TESTLAB_KEY, testlabShown } from "./flag.ts";
 export { BODIES_LISTER, GETTING_READY, HELD_OVERLAY, loadOverlay, mountTestLabPage, pickedFace, STOPPED, studyNode, studyOverlays, type Picking } from "./page.ts";
 export * from "./study.ts";
+export * from "./heat-study.ts";
+export * from "./heat-run.ts";
 export * from "./test-file.ts";
 export { joinGroup, joinWords, listWords, withJoined, type JoinGroup, type JoinedNow } from "./join.ts";
 
