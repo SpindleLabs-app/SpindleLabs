@@ -12,7 +12,7 @@
 // (the bottom bar: the item tapped, then Retry beside its ⋯). Screenshots
 // go to E2E_SHOTS when set. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
-import { launch, untilBodies } from "./browser.mjs";
+import { launch, untilBodies, listenErrors } from "./browser.mjs";
 import { liveSite } from "./live-site.mjs";
 import { insertPreset, sheetsClearFor, startWithBox } from "./start.mjs";
 
@@ -61,7 +61,7 @@ for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
     });
     const p = await context.newPage();
     const errors = [];
-    p.on("pageerror", (e) => errors.push(e.message));
+    listenErrors(p, errors);
     await p.goto(`${site.url}?test-hooks&kernel-deadline=${DEADLINE_MS}`);
     if (tap) sheetsClearFor(p);
     await startWithBox(p, tap);

@@ -9,7 +9,7 @@
 // still there. Control: a swipe over the 3D view, an orbit. Red on the build before the fix for every place but the
 // control (run with E2E_DIST naming that build's folder). Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 
 const PORT = 4917;
@@ -32,7 +32,7 @@ async function check(name, run) {
 async function opened(width, height, phone) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, ...(phone ? { isMobile: true, deviceScaleFactor: 2 } : {}) });
   const page = await context.newPage();
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto("about:blank");
   await page.goto(`http://localhost:${PORT}/#design`);
   await page.locator("#create-sketch").waitFor();

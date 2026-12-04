@@ -5,7 +5,7 @@
 // same 1024 × 768 they keep their mouse size (the control: the change must be the touch screen's, not the width's).
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 import { startWithBox } from "./start.mjs";
 
@@ -21,7 +21,7 @@ async function sizes(width, height, touch, b = browser, laptop = false) {
   const context = await b.newContext({ viewport: { width, height }, hasTouch: touch });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(url);
   await startWithBox(page, touch);
   assert.equal(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), touch || laptop, `${width}: pointer coarse is ${touch}`);

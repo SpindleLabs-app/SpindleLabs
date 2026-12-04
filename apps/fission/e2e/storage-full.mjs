@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
-import { browserName, launch } from "./browser.mjs";
+import { browserName, launch, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
 import { chooseFile, startWithBox } from "./start.mjs";
 
@@ -58,7 +58,7 @@ async function twoProjects() {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
   const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(`${origin}/?test-hooks#design`);
   await startWithBox(page);
   await pinProperties(page);

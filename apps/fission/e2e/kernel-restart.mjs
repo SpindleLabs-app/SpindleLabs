@@ -14,7 +14,7 @@
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { browserName, launch, untilBodies } from "./browser.mjs";
+import { browserName, launch, untilBodies, listenErrors } from "./browser.mjs";
 import { cappedSite } from "./kernel-cap.mjs";
 import { insertPreset } from "./start.mjs";
 
@@ -63,7 +63,7 @@ for (const width of [393, 1280]) {
     const context = await browser.newContext(screen(width));
     const page = await context.newPage();
     const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
+    listenErrors(page, errors);
     await page.goto(url);
     await page.waitForFunction(() => window.fissionTest !== undefined);
     await open(page);

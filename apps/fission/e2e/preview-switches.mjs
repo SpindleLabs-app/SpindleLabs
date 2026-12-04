@@ -11,7 +11,7 @@
 // `npm run build`); E2E_DIST names another build's folder.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 
 const server = await preview({ build: { outDir: process.env.E2E_DIST || "dist" }, preview: { port: 4941, strictPort: true }, logLevel: "error" });
@@ -37,7 +37,7 @@ async function check(name, fn) {
 async function fresh(width, touch) {
   const context = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: touch, isMobile: touch });
   const page = await context.newPage();
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   return { context, page };
 }
 

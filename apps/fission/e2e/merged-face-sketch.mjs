@@ -10,7 +10,7 @@
 // `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { chooseFile } from "./start.mjs";
 import { preview } from "vite";
 
@@ -69,7 +69,7 @@ async function sketchedAt(p, phone) {
   const page = await context.newPage();
   page.setDefaultTimeout(T);
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(`${url}?test-hooks&combine#design`);
   await page.locator("#start-hint").waitFor();
   await page.setInputFiles("#open-file", { name: "check.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });

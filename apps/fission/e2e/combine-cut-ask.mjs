@@ -21,7 +21,7 @@
 // `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 
 const server = await preview({ preview: { port: 4351, strictPort: true }, logLevel: "error" });
@@ -64,7 +64,7 @@ async function fresh(project, phone) {
   const page = await context.newPage();
   page.setDefaultTimeout(T);
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(`${url}?test-hooks&combine#design`);
   await page.locator("#start-hint").waitFor();
   const ids = project.workspaces.design.timeline.features.map((f) => f.id);

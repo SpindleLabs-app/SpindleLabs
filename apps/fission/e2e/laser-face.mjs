@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
-import { extent, launch } from "./browser.mjs";
+import { extent, launch, listenErrors } from "./browser.mjs";
 import { gridSnapOn, startWithBox } from "./start.mjs";
 
 const PORT = 4633;
@@ -131,7 +131,7 @@ async function lOnTheBed(which) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(`${url}#design`);
   await startWithBox(page);
   const onScreen = await drawL(page, which);

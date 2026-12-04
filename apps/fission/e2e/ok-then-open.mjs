@@ -6,7 +6,7 @@
 // is Combine: Box 2 cut from Box 1 (a sixth timeline item, feature-6). The kernel's answers are held `window.kernelDelay`.
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
-import { chosen, launch } from "./browser.mjs";
+import { chosen, launch, listenErrors } from "./browser.mjs";
 import { chooseFile } from "./start.mjs";
 import { preview } from "vite";
 
@@ -64,7 +64,7 @@ async function opened(flags = "combine") {
   });
   const errors = [];
   const asked = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   page.on("dialog", (d) => (asked.push(`${d.type()}: ${d.message().slice(0, 80)}`), d.accept().catch(() => {})));
   await page.goto(`http://localhost:${PORT}/?test-hooks&${flags}#design`);
   if (flags === "all") {

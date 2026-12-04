@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { chooseFile, insertPreset, startWithBox } from "./start.mjs";
 import { preview } from "vite";
 
@@ -68,7 +68,7 @@ async function fresh(width, init, tap = false) {
   const context = await browser.newContext({ viewport: { width, height: width < 700 ? 852 : 800 }, hasTouch: tap, acceptDownloads: true });
   await context.addInitScript(init);
   const page = await context.newPage();
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(url);
   await startWithBox(page, tap);
   return { context, page };

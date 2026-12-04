@@ -45,7 +45,7 @@
 // At 1280 px (dpr 1, mouse), 1280 px at dpr 1.5 (as on Ben's screen) and
 // 375 px (dpr 2, taps). In `npm run e2e`.
 import assert from "node:assert/strict";
-import { browserName, launch, untilBodies } from "./browser.mjs";
+import { browserName, launch, untilBodies, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 
 const server = await preview({ preview: { port: 4212, strictPort: true }, logLevel: "error" });
@@ -169,7 +169,7 @@ async function fresh(width, touch, dpr) {
   const context = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: touch, deviceScaleFactor: dpr });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(url);
   await page.waitForSelector("#start-hint", { state: "visible", timeout: 15000 });
   await page.setInputFiles("#open-file", { name: "Edges.fission.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });

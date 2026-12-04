@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
 
 const PORT = 4624;
@@ -49,7 +49,7 @@ async function opened() {
     };
   });
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(`http://localhost:${PORT}/#design`);
   await page.locator("#start-hint").waitFor();
   await page.setInputFiles("#open-file", { name: "snapped.spindle", mimeType: "application/json", buffer: FILE });

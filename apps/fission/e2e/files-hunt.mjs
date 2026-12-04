@@ -16,7 +16,7 @@ import { mkdtempSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import { browserName, launch } from "./browser.mjs";
+import { browserName, launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 import { startWithBox, switchTo } from "./start.mjs";
 
@@ -70,7 +70,7 @@ const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1000, height: 640 } });
 await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
 const errors = [];
-page.on("pageerror", (e) => errors.push(e.message));
+listenErrors(page, errors);
 
 let failed = false;
 async function check(name, fn) {

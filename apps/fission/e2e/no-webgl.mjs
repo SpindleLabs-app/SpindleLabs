@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
-import { browserName, launch } from "./browser.mjs";
+import { browserName, launch, listenErrors } from "./browser.mjs";
 
 if (browserName !== "chromium") {
   console.log("ok - skipped: the switch turning WebGL off is Chromium's");
@@ -33,7 +33,7 @@ for (const [W, H, touch] of [[1280, 800, false], [375, 667, true]]) {
       const context = await off.newContext({ viewport: { width: W, height: H }, hasTouch: touch, isMobile: touch });
       const page = await context.newPage();
       const errors = [];
-      page.on("pageerror", (e) => errors.push(e.message));
+      listenErrors(page, errors);
       await page.goto(`http://localhost:${PORT}/${query}#design`);
       assert.equal(await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), false, "WebGL is off (the case being checked)");
       const words = page.locator("#app-skeleton.no-3d[role=alert]");
