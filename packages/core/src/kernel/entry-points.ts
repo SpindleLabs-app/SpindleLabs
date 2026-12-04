@@ -37,4 +37,5 @@ export const entry = {
   slice_stl: k.uq4cun,
   print_file_stl: k.k7vbqz,
   stress_test: k.w3hx8e,
+  heat_test: k.c8vjkd,
 };

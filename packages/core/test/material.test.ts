@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { materialLibrary, mechanicalProblems, weakerWay, printedStiffness, STARTER_MATERIALS, PSI, type Mechanical } from "../src/model/material.ts";
+import { materialLibrary, mechanicalProblems, weakerWay, printedStiffness, STARTER_MATERIALS, PSI, thermalProblems, MIN_CONDUCTIVITY, MAX_CONDUCTIVITY, type Mechanical, type Thermal } from "../src/model/material.ts";
 
 const mech = (id: string): Mechanical => {
   const m = materialLibrary().get(id)?.mechanical;
@@ -184,4 +184,36 @@ test("a metal's strength is its yield strength, where it starts to bend for good
   // Both metal sources give a yield figure ("Tensile yield strength 276 MPa", "Minimum yield strength 36 ksi"),
   // so both are "yield", unlike the plastics' tensile (breaking) strength.
   assert.deepEqual([mech("aluminium-6061").strengthKind, mech("steel-a36").strengthKind], ["yield", "yield"]);
+});
+
+test("TestLab H4: every starter material's thermal conductivity, as its source says it, W/(m·K)", () => {
+  // Each figure copied by hand from the document named in its source: the three plastics from one paper's Table 5
+  // (solid discs, about 22 °C), the aluminium from a handbook table, the steel from a materials database.
+  const want: Record<string, number> = { pla: 0.182, petg: 0.198, abs: 0.172, "aluminium-6061": 167, "steel-a36": 50 };
+  for (const m of STARTER_MATERIALS) {
+    const t = m.thermal;
+    assert.ok(t, `${m.id} has a thermal half`);
+    assert.equal(t.conductivity, want[m.id], m.id);
+    assert.ok(t.source.says.includes(String(want[m.id])), `${m.id}: the source says ${want[m.id]}`);
+    assert.ok(t.source.document.length > 10 && t.notes.length > 0, `${m.id} says where it came from and what to know`);
+    assert.deepEqual(thermalProblems(t), [], m.id);
+  }
+  // A printed plastic moves heat about a thousand times worse than aluminium: the order a beginner should see.
+  const k = (id: string) => materialLibrary().get(id)!.thermal!.conductivity;
+  assert.ok(k("abs") < k("pla") && k("pla") < k("petg") && k("petg") < k("steel-a36") && k("steel-a36") < k("aluminium-6061"));
+});
+
+test("TestLab H4: a thermal conductivity out of the heat test's range, or not a number, is refused in words", () => {
+  const t = (conductivity: number): Thermal => ({ conductivity, source: { document: "x", says: "y" }, notes: [] });
+  const words = [`Thermal conductivity must be from 0.001 to 10000 W/(m·K).`];
+  assert.equal(MIN_CONDUCTIVITY, 0.001);
+  assert.equal(MAX_CONDUCTIVITY, 10_000);
+  // 0.9× and 1.1× of each end; the ends themselves taken.
+  assert.deepEqual(thermalProblems(t(0.9 * MIN_CONDUCTIVITY)), words);
+  assert.deepEqual(thermalProblems(t(MIN_CONDUCTIVITY)), []);
+  assert.deepEqual(thermalProblems(t(1.1 * MIN_CONDUCTIVITY)), []);
+  assert.deepEqual(thermalProblems(t(0.9 * MAX_CONDUCTIVITY)), []);
+  assert.deepEqual(thermalProblems(t(MAX_CONDUCTIVITY)), []);
+  assert.deepEqual(thermalProblems(t(1.1 * MAX_CONDUCTIVITY)), words);
+  for (const bad of [0, -1, Number.NaN, Infinity]) assert.deepEqual(thermalProblems(t(bad)), words, String(bad));
 });

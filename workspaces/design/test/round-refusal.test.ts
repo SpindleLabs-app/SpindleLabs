@@ -95,7 +95,7 @@ test("hand-worked: a Combine with a cylinder as its tool builds for each operati
   }
 });
 
-test("hand-worked: a box cut from a cylinder leaves its ends, and two rods 5 mm apart are said as round faces meeting", async () => {
+test("hand-worked: a box cut from a cylinder leaves its ends; two rods 5 mm apart join, two side by side are said as round faces meeting", async () => {
   // The rod is 30 high from z = -5 and the box takes z = 0..20 of it: the two ends left are π·25·5 each, 250π.
   const { doc, box, cylinder } = boxAndCylinder();
   const c = insertCombine(doc, cylinder, [box], "cut");
@@ -103,11 +103,23 @@ test("hand-worked: a box cut from a cylinder leaves its ends, and two rods 5 mm 
   assert.equal(cut.said, "");
   near(Object.values(cut.volumes).reduce((a, b) => a + b, 0), 250 * Math.PI, "both ends of the rod");
   assert.equal(Object.keys(cut.volumes).length, 2, "two pieces");
-  // A second rod alongside, 5 mm along x: the round walls cross, which the kernel refuses for now.
-  const more = insertPreset(doc, "cylinder", 10, 10, 30);
-  const moved = insertMove(more.doc, [`body:${more.id}`], { ...NO_MOVE, x: 25, y: 15, z: -5 });
-  const both = insertCombine(moved.doc, cylinder, [`body:${more.id}`], "join");
-  assert.equal((await outcome(both.doc, both.id)).said, `Combine 1 can't be made: ${roundWords("round-pair")}`);
+  // A second rod alongside, its axis 5 mm along x: the round walls cross, which the kernel takes since 0.33.93.
+  // Two discs r = 5 with centres d = 5 apart overlap in a lens of 2r²·acos(d/2r) − (d/2)·√(4r² − d²)
+  // = 50·π/3 − 2.5·√75 = 50π/3 − 12.5√3; the joined rod's cross-section is 2·25π minus it, 30 mm high:
+  // 30 · (50π − 50π/3 + 12.5√3) = 1000π + 375√3 = 3791.1117... mm³. Box 1 is left as it was.
+  const rod = async (x: number) => {
+    const more = insertPreset(doc, "cylinder", 10, 10, 30);
+    const moved = insertMove(more.doc, [`body:${more.id}`], { ...NO_MOVE, x, y: 15, z: -5 });
+    const both = insertCombine(moved.doc, cylinder, [`body:${more.id}`], "join");
+    return outcome(both.doc, both.id);
+  };
+  const crossing = await rod(25);
+  assert.equal(crossing.said, "");
+  near(crossing.volumes[cylinder], 1000 * Math.PI + 375 * Math.sqrt(3), "the two rods joined");
+  near(crossing.volumes[box], 24000, "Box 1");
+  assert.equal(Object.keys(crossing.volumes).length, 2, "the tool rod used up");
+  // Its axis 10 mm along x: the rods touch along a line, side by side, which the kernel still refuses.
+  assert.equal((await rod(30)).said, `Combine 1 can't be made: ${roundWords("round-pair")}`);
 });
 
 test("a Combine with a sphere on either side: refused in the app's words, the bodies as they were", async () => {
