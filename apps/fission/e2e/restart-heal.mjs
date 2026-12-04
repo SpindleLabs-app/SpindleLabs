@@ -13,7 +13,7 @@
 //   now it builds again by itself.
 // 1280 px; run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
-import { launch, untilBodies } from "./browser.mjs";
+import { launch, untilBodies, listenErrors } from "./browser.mjs";
 import { cappedSite } from "./kernel-cap.mjs";
 import { pinProperties } from "./properties.mjs";
 import { startWithBox } from "./start.mjs";
@@ -59,7 +59,7 @@ async function page() {
   });
   const p = await context.newPage();
   p.errors = [];
-  p.on("pageerror", (e) => p.errors.push(e.message));
+  listenErrors(p, p.errors);
   await p.goto(`${site.url}?test-hooks`);
   return p;
 }

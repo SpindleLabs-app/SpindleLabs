@@ -5,7 +5,7 @@
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { preview } from "vite";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { decodePng } from "./png.mjs";
 import { pickPlane, startWithBox } from "./start.mjs";
 
@@ -48,7 +48,7 @@ async function check(name, run) {
 await check("a sketch's plane is a tinted sheet, from above and from below; Finish takes it away", async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, colorScheme: "dark" });
   const page = await context.newPage();
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
   await page.goto(url + "#design");
   await startWithBox(page);

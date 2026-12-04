@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { clickPlane, TOP } from "./sketch-screen.mjs";
 import { gridSnapOn, pickPlane, startWithBox } from "./start.mjs";
 
@@ -39,7 +39,7 @@ async function newPage(query = "", width = 1280) {
   const context = await browser.newContext({ viewport: { width, height: 800 }, acceptDownloads: true });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(`${url}${query}#design`);
   return { context, page };
 }
@@ -435,7 +435,7 @@ try {
     const context = await browser.newContext({ viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true });
     const page = await context.newPage();
     await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-    page.on("pageerror", (e) => errors.push(e.message));
+    listenErrors(page, errors);
     // The sketch is drawn at desktop width (the sketch tools' own phone checks are elsewhere), then the window is a phone's.
     await page.goto(`${url}?laser#design`);
     await page.setViewportSize({ width: 1280, height: 800 });

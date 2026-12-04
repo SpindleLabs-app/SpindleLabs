@@ -133,6 +133,8 @@ async function newPage({ width = 1280, scheme = "dark", reduce = false, cores = 
   });
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(process.env.STACKS ? e.stack : e.message));
+  // Test audit 2026-12-04 AE-2: an error the page catches and logs fails the check too.
+  page.on("console", (m) => m.type() === "error" && !m.text().startsWith("Failed to load resource") && errors.push(`console.error: ${m.text()}`));
   if (clock) await page.clock.install();
   await page.goto(url + (all ? "?all&test-hooks#design" : "#design"));
   if (clock === "paused") await pause(page);

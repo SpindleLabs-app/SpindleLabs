@@ -15,7 +15,7 @@ import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { createServer } from "node:http";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { handler, pageConfig } from "../../../supabase/review/serve.mjs";
 import { buildReview } from "../../../supabase/review/build.mjs";
 
@@ -74,7 +74,7 @@ try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, bypassCSP: false });
     const page = await context.newPage();
     const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
+    listenErrors(page, errors);
     await page.addInitScript(() => sessionStorage.setItem("review.token", "test-token"));
     const asked = [];
     await page.route(functionUrl, async (route) => {

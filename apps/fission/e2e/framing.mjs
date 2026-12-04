@@ -11,7 +11,7 @@
 // saves screenshots.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 import { startWithBox } from "./start.mjs";
 
@@ -63,7 +63,9 @@ async function openPage(viewport = { width: 1280, height: 800 }, hasTouch = fals
   const page = await context.newPage();
   const seen = { requests: [], errors: [] };
   page.on("request", (r) => seen.requests.push(r.url()));
-  page.on("pageerror", (e) => seen.errors.push(e.message));
+  // The policy's own refusals of what the checks plant (an inline script, another site's script, a plugin, a <base>) are
+  // console errors too; the checks count those through `violations`.
+  listenErrors(page, seen.errors, [/violates the following Content Security Policy directive/]);
   return { context, page, seen };
 }
 

@@ -15,7 +15,7 @@
 // 1280 px; run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { liveSite } from "./live-site.mjs";
 import { pinProperties } from "./properties.mjs";
 import { startWithBox } from "./start.mjs";
@@ -61,7 +61,7 @@ async function kept(fault) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
   const p = await context.newPage();
   p.errors = [];
-  p.on("pageerror", (e) => p.errors.push(e.message));
+  listenErrors(p, p.errors);
   await p.goto(site.url);
   await startWithBox(p);
   await pinProperties(p);
