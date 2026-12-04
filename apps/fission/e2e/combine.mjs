@@ -16,7 +16,7 @@
 // `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chosen, launch } from "./browser.mjs";
+import { bounds, chosen, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { closePanels, openPanel } from "./start.mjs";
 
@@ -83,7 +83,7 @@ async function stl(page, tap) {
     volume += dot(a, cross(b, c)) / 6;
     pts.push(a, b, c);
   }
-  return { volume, bounds: [0, 1, 2].map((i) => [Math.min(...pts.map((p) => p[i])), Math.max(...pts.map((p) => p[i]))]) };
+  return { volume, bounds: bounds(pts) };
 }
 function near(got, volume, bounds, what) {
   assert.ok(Math.abs(got.volume - volume) <= 0.05, `${what}: volume ${got.volume}, want ${volume}`);

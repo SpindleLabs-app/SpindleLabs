@@ -12,7 +12,7 @@
 // (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { bounds as pointBounds, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { closePanels, insertPreset, openPanel } from "./start.mjs";
 import { pinProperties } from "./properties.mjs";
@@ -147,9 +147,8 @@ async function stl(page, tap) {
   for (let t = 0; t < bytes.readUInt32LE(80); t++) tris.push([0, 1, 2].map((k) => [0, 1, 2].map((i) => bytes.readFloatLE(84 + 50 * t + 12 + 12 * k + 4 * i))));
   return tris;
 }
-/** [min, max] of the corners in x, y and z. */
-// A loop, not Math.min(...): a sphere's STL has more points than a call takes arguments (kernel 0.33.88's finer spheres).
-const bounds = (tris) => [0, 1, 2].map((i) => tris.flat().reduce(([lo, hi], p) => [Math.min(lo, p[i]), Math.max(hi, p[i])], [Infinity, -Infinity]));
+/** [min, max] of the corners in x, y and z (browser.mjs `bounds`: a loop, since a sphere's STL has more points than a call takes arguments). */
+const bounds = (tris) => pointBounds(tris.flat());
 /** The volume a closed mesh holds: the sum of each facet's signed tetrahedron with the origin, a · (b × c) / 6. */
 const meshVolume = (tris) =>
   tris.reduce((v, [a, b, c]) => v + (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6, 0);

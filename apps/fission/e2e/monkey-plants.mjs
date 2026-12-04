@@ -41,7 +41,9 @@ export const MONKEY_PLANTS = {
   "bodies-ignore-builds": {
     what: "the Bodies group lists every solid, built or not",
     expect: "Bodies group matches the file",
-    edits: [{ file: "workspaces/design/src/browser.ts", find: "  return document.timeline.features.filter((f) => makesBody(f) && building.has(f));", replace: "  return document.timeline.features.filter((f) => makesBody(f) && (building.has(f) || true));" }],
+    // In designBodies, which the Bodies group draws from since 35f1 (test audit 4 Dec): planted in bodyFeatures, which only
+    // hands solids to other workspaces, the group never changed and 6 seeds missed it.
+    edits: [{ file: "workspaces/design/src/browser.ts", find: "if (!building.has(f) || failed.has(f.id)) continue;", replace: "if (failed.has(f.id)) continue;" }],
   },
   "redo-does-nothing": {
     what: "Redo says it redid the step but puts nothing back",

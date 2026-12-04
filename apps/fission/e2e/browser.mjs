@@ -63,6 +63,23 @@ export function assertNoErrors(what = "no page errors, console errors or failed 
   if (seen.length) throw new Error(`${what}, but ${seen.length}:\n  ${seen.join("\n  ")}`);
 }
 
+/**
+ * [min, max] of a list of numbers, by a loop (test audit 2026-12-04 AE-6): Math.min(...list) throws a RangeError past about
+ * 100k values, which a finer STL (a sphere since kernel 0.33.88, curved booleans next) reaches, and reads as a flake. A NaN
+ * anywhere gives [NaN, NaN], as Math.min and Math.max do, so a broken mesh never passes; an empty list gives [Infinity, -Infinity].
+ */
+export function extent(values) {
+  let lo = Infinity, hi = -Infinity;
+  for (const v of values) {
+    if (Number.isNaN(v)) return [NaN, NaN];
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return [lo, hi];
+}
+/** [min, max] for x, y and z of a list of points ([x, y, z] each), by `extent`. */
+export const bounds = (pts) => [0, 1, 2].map((i) => extent(pts.map((p) => p[i])));
+
 /** Checks chosen under ONLY so far in this file. */
 let chosenCount = 0;
 let onlyArmed = false;
