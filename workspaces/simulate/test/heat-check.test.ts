@@ -1,12 +1,15 @@
 // Check the mesh for heat studies (heat-check.ts, H4k): the heat moved, the span and each change worked by hand (the
 // kernel's own L numbers from the H4k probe), SETTLED at 0.9× and 1.1× for a temperature and for the heat moved, the
 // heaters-only case, every line of words, the section, and Ben's patent rule over hand cases and 500 seeded ones. H4l:
-// the stray line and its rule (Fine's stray within 5% of the span) by hand at 0.9×/1.1×, and Show Fine's result.
+// the stray line and its rule (Fine's stray within 5% of the span) by hand at 0.9×/1.1×, and Show Fine's result. H4n:
+// a stray Fine whose spacing is still FILM_CELLS or more of the strongest cooling's film layer names that layer, by
+// hand on the kernel's plate, at 0.9×/1.1× of FILM_CELLS, and never without a stray.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HeatTest, HeatTestResult } from "@fission/core";
 import { changeWords, HEAT_CHECK_ABOUT, heatCheckLines, heatCheckOf, heatCheckSection, heatCheckText, heatMoved, heatVerdictWords, movedChangeWords, spanChange, strayWithin, strayWords, temperatureSpan, TINY, type HeatCheck, type HeatCheckUi } from "../src/heat-check.ts";
 import { SETTLED } from "../src/mesh-check.ts";
+import { FILM_CELLS } from "../src/heat-results.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -162,7 +165,9 @@ test("500 seeded checks: the verdict matches a simple model of the rule, and no 
     const held = r() < 0.7;
     const a = -50 + 200 * r();
     const b = -50 + 200 * r();
-    const t: HeatTest = { conductivity: 1, ...(held ? { held: [{ faces: [0], temperature: a }] } : { heated: [{ faces: [0], power: 1 + r() }] }), cooled: [{ faces: [1], coefficient: 5, ambient: b }] };
+    // H4n: half the coolings are strong (k/h = 1/20,000 m = 0.05 mm, 100 layers to the answers' 5 mm), half weak (200 mm).
+    const h = r() < 0.5 ? 20_000 : 5;
+    const t: HeatTest = { conductivity: 1, ...(held ? { held: [{ faces: [0], temperature: a }] } : { heated: [{ faces: [0], power: 1 + r() }] }), cooled: [{ faces: [1], coefficient: h, ambient: b }] };
     const lo = Math.min(a, b);
     const hi = Math.max(a, b);
     const at = (x: number) => lo + (hi - lo) * x;
@@ -184,6 +189,9 @@ test("500 seeded checks: the verdict matches a simple model of the rule, and no 
     const line = strayWords(c);
     assert.equal(line !== null, n.outside > 0 || f.outside > 0, `seed ${seed}`);
     if (line !== null) assert.equal(/Normal('s answer goes| by)/.test(line), n.outside > 0, `seed ${seed}: ${line}`);
+    // H4n: the film is named exactly when Fine strays with the strong cooling (100 layers per spacing, past FILM_CELLS).
+    assert.equal(c.film !== null, f.outside > 0 && h === 20_000, `seed ${seed}`);
+    assert.equal(heatCheckLines(c).some((l) => /film|layer/.test(l)), c.film !== null, `seed ${seed}`);
     for (const line of [heatVerdictWords(c), ...heatCheckLines(c), ...heatCheckLines(c, "fine")]) assert.ok(!SUGGESTS.test(line), `seed ${seed}: "${line}" suggests a change`);
   }
 });
@@ -246,7 +254,9 @@ test("TINY: a change under a millionth of its measure is said as that, not as ro
 function strayCheck(normalOut: number, fineOut: number, fineCold: number): HeatCheck {
   return heatCheckOf(
     answer({ hottest: 80, coldest: 16, supplied: [0.3], convected: [0.3], outside: normalOut }),
-    answer({ hottest: 80, coldest: fineCold, supplied: [0.3], convected: [0.3], outside: fineOut }),
+    // H4n: Fine 2.49 mm apart (the L's real Fine spacing), 6.84 of L_TEST's 0.364 mm film layers: under FILM_CELLS, so
+    // these strays are judged by the H4l rule alone, with no film words (those have their own tests below).
+    answer({ hottest: 80, coldest: fineCold, supplied: [0.3], convected: [0.3], outside: fineOut, size: 2.49 }),
     L_TEST,
   );
 }
@@ -317,4 +327,64 @@ test("Show Fine's result (H4l): the button only with a Fine run, its words both 
   assert.equal(heatCheckText(c, "fine").split("\n").at(-1), "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
   assert.equal(section({ outcome: c, busy: true, fine: { shown: "run", toggle: () => {} } }).box.querySelector<HTMLButtonElement>("[data-testlab=show-fine]")!.disabled, true);
   assert.equal(section({ outcome: c, stale: true, fine: { shown: "run", toggle: () => {} } }).box.querySelector<HTMLButtonElement>("[data-testlab=show-fine]")!.disabled, true);
+});
+
+// H4n: the film layer named in the check. The kernel's plate (kernel 0.33.93, the H4m journey's set-up): 20 × 20 × 5 PLA
+// (0.182 W/(m·K)) held at 100 °C below, one 20 × 5 side in water at 10,000 W/(m²·K), 20 °C. Normal 2.5 mm apart, Fine
+// 1.24 mm; the heat moved 4.1706 W then 2.5063 W; strays 14.02 then 15.57 K (both coldests below the water's 20 °C).
+const PLATE_WATER: HeatTest = { conductivity: 0.182, held: [{ faces: [0], temperature: 100 }], cooled: [{ faces: [1], coefficient: 10_000, ambient: 20 }] };
+const plateCheck = (fineSize = 1.24, fineOut = 15.57) =>
+  heatCheckOf(
+    answer({ hottest: 100, coldest: 20 - 14.02, supplied: [4.1706], convected: [4.1706], outside: 14.02, size: 2.5 }),
+    answer({ hottest: 100, coldest: 20 - fineOut, supplied: [2.5063], convected: [2.5063], outside: fineOut, size: fineSize }),
+    PLATE_WATER,
+  );
+
+test("hand-worked film (H4n): the kernel's plate names Cooling 1's 0.0182 mm layer in the heat moved and the stray", () => {
+  const c = plateCheck();
+  // The layer k/h = 0.182 / 10,000 m = 0.0000182 m = 0.0182 mm; Fine's 1.24 mm is 1.24 / 0.0182 = 68.1 of them, past
+  // FILM_CELLS (10); it clears at 10 × 0.0182 = 0.182 mm apart.
+  assert.equal(c.film!.group, 0);
+  assert.ok(Math.abs(c.film!.layer - 0.0182) < 1e-12);
+  assert.ok(Math.abs(c.film!.cells - 1.24 / 0.0182) < 1e-9);
+  assert.ok(Math.abs(c.film!.clearsAt - 0.182) < 1e-12);
+  // Span: 100 °C held down to Fine's coldest 20 − 15.57 = 4.43 °C: 95.57 K. Heat moved (2.5063 − 4.1706) / 4.1706 = −39.9%.
+  assert.ok(Math.abs(c.span - 95.57) < 1e-9);
+  assert.equal(c.moved, "drops");
+  const lines = heatCheckLines(c);
+  assert.equal(
+    lines[3],
+    "Heat moved: 4.17 W on Normal, 2.51 W on Fine (39.9%): fell, not settled. Where Cooling 1's faces meet a face held or cooled at another temperature, the temperature changes across a layer far thinner than either mesh's points can follow (below), so the watts through those faces aren't to be trusted on either mesh. Fine's number is the nearer of the two, and may still be well off.",
+  );
+  // Fine's stray 15.57 / 95.57 = 16.3% of the span; the layer is 0.0182 mm, Fine's points 1.24 mm apart (68.1 layers).
+  assert.equal(
+    lines[4],
+    "Both answers go past the temperatures you set, which the real part can't do: Normal by 14 °C, Fine by 15.6 °C (16.3% of the 95.6 °C span), more than Normal. So near where it strays, Fine's temperatures are off by at least that much, more than 5% of the span. Cooling 1 changes the temperature across a layer about 0.0182 mm thin, and Fine's points, about 1.24 mm apart, are 68.1 times that: a mesh clears it only once its points are about 0.182 mm apart.",
+  );
+  for (const line of [heatVerdictWords(c), ...lines]) assert.ok(!SUGGESTS.test(line), line);
+});
+
+test("FILM_CELLS at 0.9× and 1.1× of Fine's spacing (H4n): 9 layers names no film, 11 layers does", () => {
+  assert.equal(FILM_CELLS, 10);
+  // 0.9 × 10 × 0.0182 = 0.1638 mm is 9 layers; 1.1 × 10 × 0.0182 = 0.2002 mm is 11.
+  const under = plateCheck(0.9 * FILM_CELLS * 0.0182);
+  const over = plateCheck(1.1 * FILM_CELLS * 0.0182);
+  assert.equal(under.film, null);
+  assert.ok(!heatCheckLines(under).some((l) => /layer/.test(l)));
+  assert.match(heatCheckLines(under)[3], /The watts through a held face settle slowest where it meets a sharp inside corner or a cooled face\./);
+  assert.ok(Math.abs(over.film!.cells - 11) < 1e-9);
+  assert.match(heatCheckLines(over)[4], /Fine's points, about 0\.2 mm apart, are 11 times that: a mesh clears it only once its points are about 0\.182 mm apart\.$/);
+});
+
+test("the film can't be named without Fine's stray (H4n): a strong cooling that meets no other temperature strays nowhere", () => {
+  // Same layers (68.1), but Fine stays within the temperatures set: nothing shows the layer matters here.
+  const c = plateCheck(1.24, 0);
+  assert.equal(c.film, null);
+  assert.ok(!heatCheckLines(c).some((l) => /layer/.test(l)));
+  // A heaters-only test with the same water: the stray line names the film, the heat moved (set by the heater) doesn't.
+  const heater: HeatTest = { conductivity: 0.182, heated: [{ faces: [0], power: 1 }], cooled: [{ faces: [1], coefficient: 10_000, ambient: 20 }] };
+  const h = heatCheckOf(answer({ hottest: 40, coldest: 18, heated: [1], convected: [1], outside: 2 }), answer({ hottest: 40, coldest: 17, heated: [1], convected: [1], outside: 3, size: 1.24 }), heater);
+  assert.notEqual(h.film, null);
+  assert.equal(heatCheckLines(h)[3], "Heat moved: 1 W, set by the heaters, so the same on any mesh.");
+  assert.match(heatCheckLines(h)[4], /Cooling 1 changes the temperature across a layer about 0\.0182 mm thin/);
 });

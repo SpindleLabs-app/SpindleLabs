@@ -18,7 +18,8 @@
 // - H4k: Check the mesh after that Fine run solves Normal and says all three numbers settled.
 // - H4l: back on Normal, Run and Check the mesh (Fine solved), then Show Fine's result: the card headed "Fine result",
 //   its Mesh line, the top still 58.7 °C at 4.99 mm, the check's last line saying so; Back to your run. At 1280 px the
-//   straying run (10,000 W/(m²·K) beside the hold) is checked too: the stray line names each run that strays.
+//   straying run (10,000 W/(m²·K) beside the hold) is checked too: the stray line names each run that strays; H4n: and
+//   names the 0.0182 mm layer Fine is still too coarse for, and the heat moved line says its watts aren't to be trusted.
 // Screenshots: E2E_SHOTS=<dir> saves testlab-heat-fine{,-card}-{1280,375}.png and testlab-heat-stray{,-box}-1280.png (H4l), testlab-heat-show-{hottest,coldest}-{1280,375}.png, testlab-heat-mesh-{1280,375}.png, testlab-heat-check{,-box}-{1280,375}.png,
 // testlab-heat-setup-{1280,375}.png, testlab-heat-result-{1280,375}.png,
 // testlab-heat-card-{1280,375}.png and testlab-heat-warning-1280.png.
@@ -300,7 +301,14 @@ for (const width of [1280, 375]) {
       const line = strayed.find((l) => / past the temperatures you set, which the real part can't do/.test(l));
       assert.ok(line, strayed.join("\n"));
       assert.match(line, /^(Both answers go past the temperatures you set, which the real part can't do: Normal by [\d.]+ °C, Fine by [\d.]+ °C \([\d.]+% of the [\d.]+ °C span\)|Normal's answer goes [\d.]+ °C past|Fine's answer goes [\d.]+ °C \()/);
-      console.log(`  stray check: ${await page.locator(".testlab-meshcheck-verdict").textContent()} | ${line}`);
+      console.log(`  stray check: ${await page.locator(".testlab-meshcheck-verdict").textContent()} | ${strayed.join(" | ")}`);
+      // H4n: Fine (4.99 mm apart) is 274 of the 0.0182 mm layers, past FILM_CELLS (10), and strays: the stray line names
+      // the layer and the spacing that clears it (0.182 mm), and the heat moved line says the watts through Cooling 1's
+      // faces aren't to be trusted on either mesh.
+      assert.match(line, /Fine by /, "Fine strays too");
+      assert.match(line, /Cooling 1 changes the temperature across a layer about 0\.0182 mm thin, and Fine's points, about 4\.99 mm apart, are 274 times that: a mesh clears it only once its points are about 0\.182 mm apart\.$/);
+      const moved = strayed.find((l) => l.startsWith("Heat moved:"));
+      assert.match(moved, /not settled\. Where Cooling 1's faces meet a face held or cooled at another temperature, .* aren't to be trusted on either mesh\./);
       await page.locator(".testlab-heat-results .testlab-meshcheck").scrollIntoViewIfNeeded();
       if (shots) {
         await page.screenshot({ path: `${shots}/testlab-heat-stray-1280.png` });
