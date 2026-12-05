@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { StressTestResult } from "@fission/core";
+import { SUGGESTS } from "./shape-words.ts";
 import { AWAY, AWAY_OVERLAY, awayOf, awayOverlay, awaySpotAt, awayWords, meshChange, meshCheckLines, meshCheckOf, meshCheckSection, meshCheckText, meshPercentWords, meshVerdictWords, MESH_CHECK_ABOUT, SETTLED, settles, shownWords, type MeshCheck, type MeshCheckUi } from "../src/mesh-check.ts";
 
 const { Window } = await import("happy-dom");
@@ -192,9 +193,8 @@ test("hand-worked words (H4i): the away line, only when the biggest stress didn'
 /**
  * Ben's patent rule (5 Dec 2026): the check reports, it never suggests or offers a change of shape. No word it shows
  * names a fillet, a rounding, a chamfer, a radius, thickening or reshaping, nor tells the person to change or add
- * anything. Checked on every outcome kind and 500 seeded ones (mulberry32, seed 4848).
+ * anything. Checked on every outcome kind and 500 seeded ones (mulberry32, seed 4848). The word list: test/shape-words.ts.
  */
-const SUGGESTS = /\b(fillets?|round(ed|ing|s)?|chamfers?|radius|radii|thick(er|en)|reshape|redesign|smooth(er)?|blend|add(ing)?|change it|try)\b/i;
 function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {

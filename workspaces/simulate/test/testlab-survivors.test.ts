@@ -149,14 +149,12 @@ test("the suggestions' titles and fixed words, the list's classes and the summar
   const s = suggestionsOf(r);
   assert.deepEqual(
     s.map((x) => x.title),
-    ["Make it thicker at the red dot", "Round the sharp inside corner", "Hold it differently", "Use a stronger material", "Print it so the layers run along the stress", "Or load it less"],
+    ["Use a stronger material", "Print it so the layers run along the stress", "Or load it less"],
   );
-  assert.equal(s[0].words, "The red dot is where the stress is highest. More material there, mostly in the direction it bends, lowers the stress fast. Change it in Design and Run again to see by how much.");
-  assert.equal(s[1].words, "The highest stress is at a sharp inside corner, where stress bunches up (and reads higher the finer the mesh). Rounding it (a fillet) spreads the stress out. Fillets are coming to Design; until then, a thicker corner helps.");
-  assert.equal(s[2].words, "The highest stress is right where the part is held. Holding it over more of the part, or closer to where it is pushed, lowers it. Change the hold and Run again to see by how much.");
   const box = suggestSection(new Window().document as unknown as Document, r)!;
-  assert.equal(box.querySelectorAll("ol.testlab-suggest-list > li").length, 6);
-  assert.equal(box.querySelectorAll("li > div.testlab-suggest-head > strong").length, 6);
+  assert.equal(box.querySelector(".testlab-suggest-intro")!.textContent, "Read from this result's safety factor. Aim for 2 or more, so it doesn't break.");
+  assert.equal(box.querySelectorAll("ol.testlab-suggest-list > li").length, 3);
+  assert.equal(box.querySelectorAll("li > div.testlab-suggest-head > strong").length, 3);
   // Elements made with no class get none (not the word "undefined").
   assert.equal(box.querySelector("summary")!.getAttribute("class"), null);
   assert.equal(box.querySelector("li")!.getAttribute("class"), null);
