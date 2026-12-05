@@ -16,11 +16,15 @@
 // the box 17%, the polluted ring around the spot not yet left behind. A part no thicker than the distance (the 10 mm
 // bar held below) has no point that far: the line says so.
 //
+// H4j: Show Fine's result puts the check's Fine run in the panel and the view in place of the run you made (its card
+// says so, page.ts keeps both), and Back to your run returns; the spot the away line names gets an amber dot
+// (`awayOverlay`) and a Show button that turns the view to it, as the heat card's Hottest and Coldest do.
+//
 // Only a report (Ben's patent rule, 5 Dec 2026): it says whether the number settled and why it may not, and never
 // suggests or offers a change of shape (no fillet, rounding or other geometry change, no link to a tool for one). Every
 // word it shows is checked for that by test/mesh-check.test.ts. Styles: styles/testlab-meshcheck.css.
 
-import type { StressTestResult } from "@fission/core";
+import type { AnalysisOverlay, StressTestResult } from "@fission/core";
 import { heldNear, insideCornerNear } from "./suggest.ts";
 import { factorFigure, figure } from "./run.ts";
 import { awayPeakOf, stressAt, type AwayPeak } from "./sharp-spots.ts";
@@ -154,8 +158,21 @@ export function meshVerdictWords(c: MeshCheck): string {
 
 const runWords = (name: string, r: MeshCheckRun) => `${name}: ${figure(r.stress)} MPa, ${r.points.toLocaleString("en")} points about ${figure(r.size)} mm apart.`;
 
-/** Every line under the headline, in order: the numbers, why (or what it means), the safety factor, the bend, the note. */
-export function meshCheckLines(c: MeshCheck): string[] {
+/** Which run the result above the check shows: the run you made, or (H4j) the check's Fine run. */
+export type MeshShown = "run" | "fine";
+
+/** The check's last line: which run the result above it is. */
+export function shownWords(shown: MeshShown): string {
+  return shown === "fine"
+    ? "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again."
+    : "The result above is still the run you made: this check only compares.";
+}
+
+/**
+ * Every line under the headline, in order: the numbers, why (or what it means), the safety factor, the bend, and which
+ * run the result above is (`shown`, H4j).
+ */
+export function meshCheckLines(c: MeshCheck, shown: MeshShown = "run"): string[] {
   const out = [`${runWords("Normal", c.normal)} ${runWords("Fine", c.fine)}`];
   if (c.stress === "settled") out.push("Normal's mesh is fine enough for this number.");
   else if (c.stress === "drops") out.push("Normal's mesh was too coarse to catch it well. Fine's number is the nearer of the two, though it may not have settled either.");
@@ -175,7 +192,7 @@ export function meshCheckLines(c: MeshCheck): string[] {
       ? `The biggest bend settled: ${figure(c.normal.bend)} mm on Normal, ${figure(c.fine.bend)} mm on Fine (${b}).`
       : `The biggest bend didn't settle either: ${figure(c.normal.bend)} mm on Normal, ${figure(c.fine.bend)} mm on Fine (${c.bend === "climbs" ? "up" : "down"} ${b}).`,
   );
-  out.push("The result above is still the run you made: this check only compares.");
+  out.push(shownWords(shown));
   return out;
 }
 
@@ -193,8 +210,33 @@ export function awayWords(a: Away): string {
 }
 
 /** The check as copied text (the headline, then each line). */
-export function meshCheckText(c: MeshCheck): string {
-  return [meshVerdictWords(c), ...meshCheckLines(c)].join("\n");
+export function meshCheckText(c: MeshCheck, shown: MeshShown = "run"): string {
+  return [meshVerdictWords(c), ...meshCheckLines(c, shown)].join("\n");
+}
+
+/**
+ * The spot the away line names (H4j), on the surface before it bends, or null when the line isn't shown (the biggest
+ * stress settled) or has no spot. Where the stress away settled, the line gives Fine's biggest there, so its spot; where
+ * it didn't, the line gives the spot where Normal and Fine differ most, so that one.
+ */
+export function awaySpotAt(c: MeshCheck): [number, number, number] | null {
+  const a = c.away;
+  if (c.stress === "settled" || a.spot === null || a.fine === null || a.stress === null) return null;
+  return a.stress === "settled" ? a.fine.at : a.spot.at;
+}
+
+/** The overlay of the amber dot at the away line's spot (H4j). */
+export const AWAY_OVERLAY = "testlab-meshcheck-away";
+
+/** The amber dot at `point` (where the view draws the away spot: page.ts puts it on the bent part shown). */
+export function awayOverlay(point: [number, number, number]): AnalysisOverlay {
+  return {
+    id: AWAY_OVERLAY,
+    label: "● Amber dot: away from sharp spots",
+    detail: "The amber dot is the spot Check the mesh reads away from held faces and sharp inside corners.",
+    marks: [],
+    places: [{ severity: "warning", point }],
+  };
 }
 
 /** What the page gives the section: the outcome (or why there is none), whether a check is running, and how to start one. */
@@ -205,6 +247,13 @@ export interface MeshCheckUi {
   /** The design changed since the Run: Run again first. */
   stale: boolean;
   start(): void;
+  /**
+   * H4j: which run the result above shows and how to swap it, when the check has a Fine run that isn't the run you made
+   * (absent after a Fine Run, or when the check was refused).
+   */
+  fine?: { shown: MeshShown; toggle(): void };
+  /** H4j: turns the view to the away line's spot (absent where the view can't). */
+  showAway?(at: [number, number, number]): void;
 }
 
 /** The words beside Check the mesh before a check. */
@@ -233,7 +282,23 @@ export function meshCheckSection(doc: Document, ui: MeshCheckUi): HTMLElement {
     head.append(el("strong", undefined, meshVerdictWords(o)));
     head.dataset.settles = o.stress;
     const list = el("ul", "testlab-meshcheck-lines");
-    for (const line of meshCheckLines(o)) list.append(el("li", undefined, line));
+    const away = o.stress !== "settled" ? awayWords(o.away) : null;
+    const spot = awaySpotAt(o);
+    for (const line of meshCheckLines(o, ui.fine?.shown ?? "run")) {
+      const li = el("li", undefined, line);
+      if (line === away && spot !== null && ui.showAway) {
+        li.className = "testlab-meshcheck-away";
+        const look = el("button", "testlab-meshcheck-look", "Show");
+        look.type = "button";
+        look.dataset.testlab = "show-away";
+        look.setAttribute("aria-label", "Show the amber dot in the view");
+        look.title = "Turn the view to the amber dot: the spot this line reads.";
+        const show = ui.showAway;
+        look.addEventListener("click", () => show(spot));
+        li.append(look);
+      }
+      list.append(li);
+    }
     box.append(head, list);
   }
   const go = el("button", undefined, o !== null && !("refused" in o) ? "Check again" : "Check the mesh");
@@ -242,6 +307,18 @@ export function meshCheckSection(doc: Document, ui: MeshCheckUi): HTMLElement {
   go.disabled = ui.busy || ui.stale;
   if (ui.stale) go.title = "The design changed since this run: Run again first.";
   go.addEventListener("click", () => ui.start());
-  box.append(go);
+  const fine = o !== null && !("refused" in o) ? ui.fine : undefined;
+  if (fine) {
+    const swap = el("button", undefined, fine.shown === "fine" ? "Back to your run" : "Show Fine's result");
+    swap.type = "button";
+    swap.dataset.testlab = "show-fine";
+    swap.setAttribute("aria-pressed", String(fine.shown === "fine"));
+    swap.disabled = ui.busy || ui.stale;
+    swap.title = fine.shown === "fine" ? "Show the run you made again, above and in the view." : "Show the Fine run from this check above and in the view: its colours, card and safety factor.";
+    swap.addEventListener("click", () => fine.toggle());
+    const row = el("div", "testlab-meshcheck-buttons");
+    row.append(swap, go);
+    box.append(row);
+  } else box.append(go);
   return box;
 }

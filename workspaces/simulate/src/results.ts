@@ -13,7 +13,7 @@
 // breaking, the linear answer's stress and bend are not what a real part
 // would do, so the card never shows them and the details say so.
 
-import type { AnalysisOverlay, DisplayMesh, Mechanical, StressTestResult } from "@fission/core";
+import type { AnalysisOverlay, DisplayMesh, Mechanical, StressTest, StressTestResult } from "@fission/core";
 import { weakerWay } from "@fission/core";
 import { mpaWords } from "./materials.ts";
 import { bends, bentMesh, boxDiagonal, drawnScale, ESTIMATE, factorFigure, figure, safetyBand, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
@@ -39,6 +39,8 @@ export interface Result {
   setUp: RunSetUp;
   /** What Run gathered for the test file (test-file.ts), or null where none was (a result made in a test). */
   record: RunRecord | null;
+  /** H4j: the Fine run of Check the mesh, not a Run (its card says so). */
+  fromCheck?: true;
 }
 
 /** What was tested: the body's name, the held faces (by stable reference and name) and the loads, copied at Run. */
@@ -72,13 +74,23 @@ export function resultOf(answer: StressTestResult, material: Result["material"],
   return { answer, scale, mesh, vertexPoint, bend: bends(answer), material, setUp, record };
 }
 
+/**
+ * The Fine run of Check the mesh as a result of its own (H4j): the run's material and set-up with the Fine mesh, and the
+ * run's test file record with the test as sent for Fine (`sent`), so Export test file saves the Fine run that is shown and
+ * re-runs it exactly; no record where the run had none or Fine's sent test isn't known.
+ */
+export function fineResultOf(run: Result, answer: StressTestResult, sent: StressTest | null): Result {
+  const record = run.record !== null && sent !== null ? { ...run.record, sent } : null;
+  return { ...resultOf(answer, run.material, { ...run.setUp, mesh: "fine" }, record), fromCheck: true };
+}
+
 /** The view's colours for the result by stress (0 to the largest) or by bend (0 to the largest). */
 export function resultColours(r: Result, by: ColourBy): number[] {
   return by === "stress" ? vertexColours(r.vertexPoint, r.answer.vonMises, r.answer.maxVonMises) : vertexColours(r.vertexPoint, r.bend, r.answer.maxDisplacement);
 }
 
 /** The point of the answer's surface nearest `at` (where the kernel says a largest is), drawn where the bent part has it. */
-function drawnAt(r: Result, at: readonly number[]): [number, number, number] {
+export function drawnAt(r: Result, at: readonly number[]): [number, number, number] {
   const p = r.answer.points;
   let best = 0;
   let gap = Infinity;
@@ -202,6 +214,9 @@ export function limitWords(r: Result): string | null {
   return factor < 1 ? `It would start to ${verb} at about ${at}.` : `It could take about ${at} before it starts to ${verb}.`;
 }
 
+/** The card's Mesh line for the Fine run of Check the mesh (H4j). */
+export const FROM_CHECK = "Fine, from Check the mesh (not the run you made)";
+
 /** The card's set-up lines, each a label and its parts (a face named is a part of its own): the part, what it is made of, each load, what holds it. */
 export function cardParts(r: Result): { label: string; parts: CardPart[] }[] {
   const m = r.material.mechanical;
@@ -210,6 +225,7 @@ export function cardParts(r: Result): { label: string; parts: CardPart[] }[] {
     { label: "Made of", parts: [m.printed ? `${r.material.name}, printed` : r.material.name] },
     ...r.setUp.loads.map((l) => ({ label: "Pushed", parts: pushedParts(l) })),
     { label: "Held", parts: listParts(r.setUp.held) },
+    ...(r.fromCheck ? [{ label: "Mesh", parts: [FROM_CHECK] }] : []),
   ];
 }
 
@@ -258,7 +274,9 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
   const box = el("section", "testlab-results");
   box.setAttribute("aria-label", "Result");
   box.dataset.stale = String(stale);
-  box.append(el("h3", undefined, stale ? "Result (out of date)" : "Result"));
+  const title = r.fromCheck ? "Fine result" : "Result";
+  if (r.fromCheck) box.dataset.shown = "fine";
+  box.append(el("h3", undefined, stale ? `${title} (out of date)` : title));
   const band: SafetyBand = safetyBand(r.answer.safetyFactor);
   // The card: the verdict and the set-up that was tested, at a glance (and screenshot or copied as it is).
   const card = el("div", "testlab-results-card");

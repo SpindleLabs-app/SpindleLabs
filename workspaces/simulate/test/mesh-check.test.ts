@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { StressTestResult } from "@fission/core";
-import { AWAY, awayOf, awayWords, meshChange, meshCheckLines, meshCheckOf, meshCheckSection, meshCheckText, meshPercentWords, meshVerdictWords, MESH_CHECK_ABOUT, SETTLED, settles, type MeshCheck, type MeshCheckUi } from "../src/mesh-check.ts";
+import { AWAY, AWAY_OVERLAY, awayOf, awayOverlay, awaySpotAt, awayWords, meshChange, meshCheckLines, meshCheckOf, meshCheckSection, meshCheckText, meshPercentWords, meshVerdictWords, MESH_CHECK_ABOUT, SETTLED, settles, shownWords, type MeshCheck, type MeshCheckUi } from "../src/mesh-check.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -207,8 +207,17 @@ function rng(seed: number): () => number {
 }
 
 test("patent rule: no word of the check suggests or offers a change of shape (hand cases and 500 seeded)", () => {
-  const all = (c: MeshCheck) => [meshVerdictWords(c), ...meshCheckLines(c), meshCheckText(c)];
+  const all = (c: MeshCheck) => [meshVerdictWords(c), ...meshCheckLines(c), meshCheckText(c), ...meshCheckLines(c, "fine"), meshCheckText(c, "fine")];
   assert.ok(!SUGGESTS.test(MESH_CHECK_ABOUT));
+  // H4j's words: the amber dot's legend, and every button's words and tip.
+  const dot = awayOverlay([0, 0, 0]);
+  for (const w of [dot.label, dot.detail!, shownWords("run"), shownWords("fine")]) assert.ok(!SUGGESTS.test(w), w);
+  const doc = new Window().document as unknown as Document;
+  for (const shown of ["run", "fine"] as const) {
+    const c = meshCheckOf(answer({ stress: 1, away: 0.5, inside: true }), answer({ stress: 2, away: 0.6, inside: true, at: [5, 5, 0] }));
+    const box = meshCheckSection(doc, { outcome: c, busy: false, stale: false, start() {}, fine: { shown, toggle() {} }, showAway() {} });
+    for (const b of box.querySelectorAll("button")) for (const w of [b.textContent!, b.title, b.getAttribute("aria-label") ?? ""]) assert.ok(!SUGGESTS.test(w), w);
+  }
   const r = rng(4848);
   const cases: MeshCheck[] = [];
   for (let i = 0; i < 500; i++) {
@@ -249,4 +258,59 @@ test("the section: about, refused, the outcome; the button off while busy or out
   assert.deepEqual([...done.querySelectorAll(".testlab-meshcheck-lines li")].map((li) => li.textContent), meshCheckLines(c));
   assert.equal(done.querySelector("[data-testlab=check-mesh]")!.textContent, "Check again");
   assert.equal(done.querySelector("a"), null, "no link anywhere in it");
+});
+
+test("hand-worked (H4j): which spot the amber dot marks: the one the away line names, none when the line isn't shown", () => {
+  // The biggest stress climbs 1 → 2 (100%), so the away line is shown. Away, 0.5 → 0.6 at (15, 0, 0): up 20%, so the
+  // line names the spot where they differ most, (15, 0, 0).
+  const climbing = meshCheckOf(answer({ stress: 1, away: 0.5, inside: true }), answer({ stress: 2, away: 0.6, inside: true, at: [5, 5, 0] }));
+  assert.deepEqual(awaySpotAt(climbing), [15, 0, 0]);
+  // Where the stress away settled the line gives Fine's biggest there, so its spot; where it didn't, the spot named
+  // (two different places, so the test can tell which is taken).
+  const apart = (stress: "settled" | "climbs"): MeshCheck => ({ ...climbing, away: { ...climbing.away, stress, fine: { ...climbing.away.fine!, at: [1, 2, 3] }, spot: { at: [4, 5, 6], normal: 1, fine: 1 } } });
+  assert.deepEqual(awaySpotAt(apart("settled")), [1, 2, 3]);
+  assert.deepEqual(awaySpotAt(apart("climbs")), [4, 5, 6]);
+  // The biggest stress settled: no away line, no dot.
+  assert.equal(awaySpotAt(meshCheckOf(answer({ stress: 1, away: 0.5 }), answer({ stress: 1.01, away: 0.9 }))), null);
+  // Nothing far enough on either mesh (size 20 → 40 mm on a 10 mm crease): no dot.
+  assert.equal(awaySpotAt(meshCheckOf(answer({ stress: 1, size: 20, inside: true }), answer({ stress: 2, size: 10, inside: true }))), null);
+  // The dot: amber (warning), one place, nothing painted on faces.
+  assert.deepEqual(awayOverlay([15, 0, 0]), { id: AWAY_OVERLAY, label: "● Amber dot: away from sharp spots", detail: "The amber dot is the spot Check the mesh reads away from held faces and sharp inside corners.", marks: [], places: [{ severity: "warning", point: [15, 0, 0] }] });
+});
+
+test("the section (H4j): Show Fine's result and Back to your run, off while busy or out of date; the away line's Show", () => {
+  const doc = new Window().document as unknown as Document;
+  let toggled = 0;
+  const looked: number[][] = [];
+  const c = meshCheckOf(answer({ stress: 1, away: 0.5, inside: true }), answer({ stress: 2, away: 0.6, inside: true, at: [5, 5, 0] }));
+  const ui = (o: Partial<MeshCheckUi>): MeshCheckUi => ({ outcome: c, busy: false, stale: false, start() {}, fine: { shown: "run", toggle: () => void toggled++ }, showAway: (at) => void looked.push(at), ...o });
+  const run = meshCheckSection(doc, ui({}));
+  const swap = run.querySelector<HTMLButtonElement>("[data-testlab=show-fine]")!;
+  assert.equal(swap.textContent, "Show Fine's result");
+  assert.equal(swap.getAttribute("aria-pressed"), "false");
+  swap.click();
+  assert.equal(toggled, 1);
+  assert.equal([...run.querySelectorAll(".testlab-meshcheck-lines li")].at(-1)!.textContent, "The result above is still the run you made: this check only compares.");
+  const fine = meshCheckSection(doc, ui({ fine: { shown: "fine", toggle: () => void toggled++ } }));
+  assert.equal(fine.querySelector("[data-testlab=show-fine]")!.textContent, "Back to your run");
+  assert.equal(fine.querySelector("[data-testlab=show-fine]")!.getAttribute("aria-pressed"), "true");
+  assert.equal([...fine.querySelectorAll(".testlab-meshcheck-lines li")].at(-1)!.textContent, "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
+  assert.deepEqual([...fine.querySelectorAll(".testlab-meshcheck-lines li")].map((li) => li.firstChild!.textContent), meshCheckLines(c, "fine"));
+  assert.equal(meshCheckSection(doc, ui({ busy: true })).querySelector<HTMLButtonElement>("[data-testlab=show-fine]")!.disabled, true);
+  assert.equal(meshCheckSection(doc, ui({ stale: true })).querySelector<HTMLButtonElement>("[data-testlab=show-fine]")!.disabled, true);
+  // No Fine run to show (a Fine Run's check, a refusal, before a check): no button.
+  assert.equal(meshCheckSection(doc, ui({ fine: undefined })).querySelector("[data-testlab=show-fine]"), null);
+  assert.equal(meshCheckSection(doc, ui({ outcome: { refused: "Not checked: too big." } })).querySelector("[data-testlab=show-fine]"), null);
+  assert.equal(meshCheckSection(doc, ui({ outcome: null })).querySelector("[data-testlab=show-fine]"), null);
+  // The away line carries Show, which turns the view to its spot; no other line does.
+  const shows = run.querySelectorAll<HTMLButtonElement>("[data-testlab=show-away]");
+  assert.equal(shows.length, 1);
+  assert.equal(shows[0].closest("li")!.firstChild!.textContent, awayWords(c.away));
+  shows[0].click();
+  assert.deepEqual(looked, [[15, 0, 0]]);
+  // No Show where the line has no spot, the biggest settled, or the page can't turn the view.
+  const tiny = meshCheckOf(answer({ stress: 1, size: 20, inside: true }), answer({ stress: 2, size: 10, inside: true }));
+  assert.equal(meshCheckSection(doc, ui({ outcome: tiny })).querySelector("[data-testlab=show-away]"), null);
+  assert.equal(meshCheckSection(doc, ui({ outcome: meshCheckOf(answer({ stress: 1, away: 0.5 }), answer({ stress: 1.01, away: 0.9 })) })).querySelector("[data-testlab=show-away]"), null);
+  assert.equal(meshCheckSection(doc, ui({ showAway: undefined })).querySelector("[data-testlab=show-away]"), null);
 });

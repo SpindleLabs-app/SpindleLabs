@@ -21,7 +21,7 @@ import {
   type WorkspaceContext,
 } from "@fission/core";
 import { FACE_FLASH_MS, pickHint } from "../src/page.ts";
-import { MESH_CHECK_ABOUT } from "../src/mesh-check.ts";
+import { AWAY_OVERLAY, MESH_CHECK_ABOUT } from "../src/mesh-check.ts";
 import { HELD_OVERLAY, loadOverlay, mountTestLabPage, pickedFace, RESULT_OVERLAY, STOPPED, readTestLab, studyNode, studyOverlays, studyLost, type StudyNow } from "../src/index.ts";
 
 const { Window } = await import("happy-dom");
@@ -92,6 +92,7 @@ function context(bodies = 2, meshOf: (faces: number) => DisplayMesh = bodyMesh) 
     showBody: (m: DisplayMesh) => void shown.push(m),
     showColourMap: (colours: readonly number[] | null) => void coloured.push(colours),
     fit: () => null,
+    lookAtPlace: undefined as ((p: readonly number[]) => { centre: number[]; radius: number } | null) | undefined,
     setOverlay: (o: AnalysisOverlay) => void overlays.set(o.id, o),
     clearOverlay: (id: string) => void overlays.delete(id),
   };
@@ -751,6 +752,117 @@ test("Check the mesh (H4h): after a Normal Run only Fine is solved, on one lent 
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();
   assert.equal(last(c, ".testlab-meshcheck")!.dataset.settles, undefined);
+  page.unmount();
+});
+
+test("Check the mesh (H4j): Show Fine's result puts the check's Fine run in the panel and the view, Back to your run returns; a new Run shows its own", async () => {
+  const c = context(1, tetraMesh);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = await setUp(c);
+  // As H4h's: 10 MPa at the kernel's own size, 13 at Fine's 1.44 mm.
+  const fine = (t: StressTest) => t.size === 1.44;
+  c.kernel.answer = (t) => ({ ...standInAnswer(t), maxVonMises: fine(t) ? 13 : 10, vonMises: fine(t) ? [13, 5, 0] : [10, 5, 0], safetyFactor: t.strength / (fine(t) ? 13 : 10), size: t.size ?? 2.887, nodes: fine(t) ? 80 : 10 });
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last(c, "[data-testlab=show-fine]"), null, "nothing to show before a check");
+  last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
+  for (let i = 0; i < 6; i++) await c.settle();
+  const coloured = c.coloured.length;
+  const shownBodies = c.shown.length;
+  last<HTMLButtonElement>(c, "[data-testlab=show-fine]")!.click();
+  for (let i = 0; i < 2; i++) await c.settle();
+  // Fine's safety factor: PLA's 35 MPa over 13 = 2.6923…, shown 2.69.
+  assert.equal(last(c, ".testlab-results h3")!.textContent, "Fine result");
+  assert.equal(last(c, ".testlab-results-factor-value")!.textContent, "2.69");
+  assert.match(last(c, ".testlab-results-card")!.textContent!, /Fine, from Check the mesh \(not the run you made\)/);
+  assert.equal(last(c, "[data-testlab=show-fine]")!.textContent, "Back to your run");
+  assert.match(last(c, ".testlab-meshcheck")!.textContent!, /The result above is Fine's run from this check, not the run you made/);
+  assert.equal(c.shown.length, shownBodies + 1, "the Fine run's part drawn in the view");
+  assert.ok(c.coloured.length > coloured);
+  // Fine's colours, not the run's: its 5 MPa point is 5/13 of the way up the scale, not 5/10.
+  assert.notDeepEqual(c.coloured.at(-1), c.coloured[coloured - 1]);
+  assert.equal(c.kernel.tests.length, 2, "showing it solves nothing more");
+  assert.equal(c.data().studies[0].mesh, "normal", "the study's own choice is untouched");
+  last<HTMLButtonElement>(c, "[data-testlab=show-fine]")!.click();
+  for (let i = 0; i < 2; i++) await c.settle();
+  assert.equal(last(c, ".testlab-results h3")!.textContent, "Result");
+  assert.equal(last(c, ".testlab-results-factor-value")!.textContent, "3.5");
+  assert.equal(last(c, "[data-testlab=show-fine]")!.textContent, "Show Fine's result");
+  // Fine shown again, then a new Run: its own result, and nothing to show until it is checked.
+  last<HTMLButtonElement>(c, "[data-testlab=show-fine]")!.click();
+  for (let i = 0; i < 2; i++) await c.settle();
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last(c, ".testlab-results h3")!.textContent, "Result");
+  assert.equal(last(c, ".testlab-results-factor-value")!.textContent, "3.5");
+  assert.equal(last(c, "[data-testlab=show-fine]"), null);
+  // A design edit while Fine is shown: out of date like any result, and the button waits for a new Run.
+  last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
+  for (let i = 0; i < 6; i++) await c.settle();
+  last<HTMLButtonElement>(c, "[data-testlab=show-fine]")!.click();
+  for (let i = 0; i < 2; i++) await c.settle();
+  c.graph.changed("feature-1");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last(c, ".testlab-results h3")!.textContent, "Fine result (out of date)");
+  assert.equal(last<HTMLButtonElement>(c, "[data-testlab=show-fine]")!.disabled, true);
+  page.unmount();
+});
+
+test("Check the mesh (H4j): after a Fine Run there is no Fine result to swap in: the Run is Fine's", async () => {
+  const c = context(1, tetraMesh);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = await setUp(c);
+  const s = c.ctx.properties.querySelector<HTMLSelectElement>("select[name=mesh]")!;
+  s.value = "fine";
+  s.dispatchEvent(new c.ctx.properties.ownerDocument.defaultView!.Event("change"));
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
+  for (let i = 0; i < 6; i++) await c.settle();
+  assert.ok(last(c, ".testlab-meshcheck-verdict"));
+  assert.equal(last(c, "[data-testlab=show-fine]"), null);
+  page.unmount();
+});
+
+test("Check the mesh (H4j): the amber dot at the away line's spot, on whichever run is shown; Show turns the view to it", async () => {
+  const c = context(1, tetraMesh);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = await setUp(c);
+  // A thin strip held only at the origin (point 0 still), point 1 100 mm away (far past 2 × Normal's 2.887 mm), point 2
+  // 1 mm from the hold. The biggest stress, at the hold, climbs 10 → 13; away, at (100, 0, 0), 4 → 5: up 25%.
+  const fine = (t: StressTest) => t.size === 1.44;
+  c.kernel.answer = (t) => {
+    const top = fine(t) ? 13 : 10;
+    return { ...standInAnswer(t), points: [0, 0, 0, 100, 0, 0, 0, 1, 0], displacement: [0, 0, 0, 0.002, 0, 0, 0.002, 0, 0], vonMises: [top, fine(t) ? 5 : 4, 1], maxVonMises: top, safetyFactor: t.strength / top, maxDisplacementAt: [100, 0, 0], size: t.size ?? 2.887 };
+  };
+  const asked: number[][] = [];
+  c.viewport.lookAtPlace = (p) => (asked.push([...p]), { centre: [...p], radius: 1 });
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(c.overlays.has(AWAY_OVERLAY), false, "no dot before a check");
+  last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
+  for (let i = 0; i < 6; i++) await c.settle();
+  assert.match(last(c, ".testlab-meshcheck-away")!.textContent!, /Normal reads 4 MPa and Fine 5 MPa \(up 25%\)/);
+  const dot = c.overlays.get(AWAY_OVERLAY)!;
+  assert.equal(dot.places![0].severity, "warning");
+  // Drawn on the bent part: (100, 0, 0) moved 0.002 mm along x, times the drawn scale (above 1 for so small a bend).
+  const [x, y, z] = (dot.places![0] as { point: number[] }).point;
+  assert.ok(x > 100 && y === 0 && z === 0, `${x}, ${y}, ${z}`);
+  last<HTMLButtonElement>(c, "[data-testlab=show-away]")!.click();
+  assert.deepEqual(asked, [[x, y, z]]);
+  // On Fine's run too.
+  last<HTMLButtonElement>(c, "[data-testlab=show-fine]")!.click();
+  for (let i = 0; i < 2; i++) await c.settle();
+  assert.ok(c.overlays.has(AWAY_OVERLAY));
+  last<HTMLButtonElement>(c, "[data-testlab=show-away]")!.click();
+  assert.equal(asked.length, 2);
+  // A view with no lookAtPlace frames the whole part instead (no throw).
+  c.viewport.lookAtPlace = undefined;
+  last<HTMLButtonElement>(c, "[data-testlab=show-away]")!.click();
+  // Picking faces shows the part as it is: no result dots.
+  c.click("[data-testlab=pick-held]");
+  for (let i = 0; i < 2; i++) await c.settle();
+  assert.equal(c.overlays.has(AWAY_OVERLAY), false);
   page.unmount();
 });
 

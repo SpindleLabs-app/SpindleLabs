@@ -10,3 +10,6 @@
 .testlab-meshcheck .testlab-meshcheck-lines { list-style: disc; margin: 0 0 var(--look-space-2); padding-left: 1.2em; display: grid; gap: 4px; font-size: 12px; }
 .testlab-meshcheck .testlab-meshcheck-lines li { display: list-item; min-height: 0; padding: 0; background: none; border: 0; overflow-wrap: anywhere; }
 .testlab-meshcheck button { min-height: 32px; }
+/* H4j: Show Fine's result beside Check again (wrapping on a phone), and the away line's Show button. */
+.testlab-meshcheck .testlab-meshcheck-buttons { display: flex; flex-wrap: wrap; gap: var(--look-space-1); }
+.testlab-meshcheck .testlab-meshcheck-look { display: block; margin-top: 4px; min-height: 32px; padding: 2px 10px; font-size: 12px; }
