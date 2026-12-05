@@ -13,6 +13,7 @@ import type { AnalysisOverlay, DisplayMesh, HeatTest, HeatTestResult } from "@fi
 import { bentMesh, boxDiagonal, figure, scaleColour, vertexColours } from "./run.ts";
 import { coolerWords, groupName, heaterWords, heldWords, type HeatStudy } from "./heat-study.ts";
 import type { HeldFace } from "./picks.ts";
+import { downloadTestFile, heatTestFileOf, type HeatRunRecord } from "./test-file.ts";
 
 /** How far the solver's true residual may be from zero, as a share of the right-hand side: as the stress test's (run.ts MAX_RESIDUAL). */
 export const MAX_HEAT_RESIDUAL = 1e-6;
@@ -124,12 +125,14 @@ export interface HeatResult {
   mesh: DisplayMesh;
   vertexPoint: number[];
   setUp: HeatSetUp;
+  /** What Export test file saves with the answer (H4e), or null when the Run couldn't gather it. */
+  record: HeatRunRecord | null;
 }
 
 /** A checked heat answer ready to draw: its surface as it is (heat doesn't move the part). */
-export function heatResultOf(answer: HeatTestResult, test: HeatTest, setUp: HeatSetUp): HeatResult {
+export function heatResultOf(answer: HeatTestResult, test: HeatTest, setUp: HeatSetUp, record: HeatRunRecord | null = null): HeatResult {
   const { mesh, vertexPoint } = bentMesh({ ...answer, displacement: answer.points.map(() => 0) }, 0);
-  return { answer, test, mesh, vertexPoint, setUp };
+  return { answer, test, mesh, vertexPoint, setUp, record };
 }
 
 /** The view's colours: each vertex by its temperature, the coldest blue and the hottest red; one temperature all blue. */
@@ -282,7 +285,25 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean):
     if (!clip) return failed();
     clip.writeText(heatSummaryText(r)).then(() => void (copied.textContent = "Copied."), failed);
   });
-  foot.append(el("span", "testlab-results-estimate", "An estimate, not a promise."), copy, copied);
+  foot.append(el("span", "testlab-results-estimate", "An estimate, not a promise."), copy);
+  // Export test file (H4e), as the stress card's: the whole heat run in one file, to be run again and checked.
+  const record = r.record;
+  if (record !== null) {
+    const save = el("button", undefined, "Export test file");
+    save.type = "button";
+    save.dataset.testlab = "export-file";
+    save.title = "Save this run as one file: the part, what holds, heats and cools it, the material and the full result, so it can be run again and checked.";
+    save.addEventListener("click", () => {
+      try {
+        downloadTestFile(doc, heatTestFileOf(record, r.answer, heatSummaryText(r), new Date()), r.setUp.body);
+        copied.textContent = "Test file saved.";
+      } catch (e) {
+        copied.textContent = `Couldn't save the test file: ${e instanceof Error ? e.message : String(e)}`;
+      }
+    });
+    foot.append(save);
+  }
+  foot.append(copied);
   card.append(foot);
   box.append(card);
   const legend = el("div", "testlab-results-legend");

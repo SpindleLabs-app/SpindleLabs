@@ -4,8 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyProject, materialLibrary, type BodyFaces, type StableId, type StressTestResult } from "@fission/core";
-import { ABOUT, fileFaces, keptProject, NewerTestFileError, readTestFile, TEST_FILE_FORMAT, TEST_FILE_VERSION, testFileName, testFileOf, testFileText, type RunRecord, type TestFile } from "../src/test-file.ts";
-import { addLoad, addStudy, emptyTestLab, setLoad, setMaterial, toggleHeld, togglePushed } from "../src/study.ts";
+import type { HeatTestResult } from "@fission/core";
+import { ABOUT, fileFaces, HEAT_ABOUT, heatTestFileOf, keptProject, NewerTestFileError, readTestFile, TEST_FILE_FORMAT, TEST_FILE_VERSION, testFileName, testFileOf, testFileText, type HeatRunRecord, type HeatTestFile, type RunRecord, type TestFile } from "../src/test-file.ts";
+import { addHeatGroup, addHeatStudy, addLoad, addStudy, editHeatStudy, emptyTestLab, setLoad, setMaterial, toggleHeld, togglePushed } from "../src/study.ts";
+import { setHeatMaterial, setHeldTemperature, toggleHeatFace } from "../src/heat-study.ts";
 
 const ref = (id: string) => ({ kind: "face" as const, id: id as StableId });
 
@@ -122,7 +124,7 @@ test("the reader refuses each broken rule alone, in its own words", () => {
   assert.throws(() => readTestFile("{"), /not a TestLab test file: it is not valid JSON/);
   assert.match(refusal((f) => (f.format = "spindlelabs-project"))!, /its format is not "spindlelabs-testlab-run"/);
   assert.match(refusal((f) => (f.version = 0))!, /its version is not a whole number from 1/);
-  assert.throws(() => readTestFile(JSON.stringify({ ...JSON.parse(testFileText(good())), version: 2 })), (e) => e instanceof NewerTestFileError && /version 2, from a newer SpindleLabs/.test(e.message));
+  assert.throws(() => readTestFile(JSON.stringify({ ...JSON.parse(testFileText(good())), version: 3 })), (e) => e instanceof NewerTestFileError && /version 3, from a newer SpindleLabs/.test(e.message));
   assert.match(refusal((f) => delete f.about)!, /it has no about/);
   assert.match(refusal((f) => (f.savedAt = "yesterday"))!, /savedAt is not a time/);
   assert.match(refusal((f) => (f.kernel = {}))!, /kernel.version is not words/);
@@ -151,4 +153,141 @@ test("the reader refuses each broken rule alone, in its own words", () => {
   // The page's own checks: a safety factor not measured against the biggest stress (250 / 10 = 25, not 26).
   assert.match(refusal((f) => (f.answer.safetyFactor = 26))!, /its answer doesn't check out: .*safety factor isn't measured against its biggest stress/);
   assert.match(refusal((f) => (f.summary = 1))!, /summary is not words/);
+  // Version 2's kind (H4e): missing, unknown, or not the study's kind.
+  assert.match(refusal((f) => delete f.kind)!, /its kind is not "static" or "heat"/);
+  assert.match(refusal((f) => (f.kind = "modal"))!, /its kind is not "static" or "heat"/);
+  assert.match(refusal((f) => (f.kind = "heat"))!, /is a stress study, not the heat Run the file says/);
+});
+
+test("a version 1 file (stress only, no kind) still reads, as a stress Run", () => {
+  const f = JSON.parse(testFileText(good()));
+  f.version = 1;
+  delete f.kind;
+  delete f.about.kind;
+  const read = readTestFile(JSON.stringify(f));
+  assert.equal(read.kind, "static");
+  assert.equal(read.version, 1);
+  // A version 1 file never had a kind: one that says it has is not one this build wrote.
+  f.kind = "static";
+  assert.throws(() => readTestFile(JSON.stringify(f)), /a version 1 file has no kind/);
+});
+
+/**
+ * A sound heat answer, worked by hand: one right triangle on face 1 at 80, 50 and 20 °C; Hold 1 at 80 °C supplies 1 W,
+ * which the still air (5 W/(m²·K) at 20 °C) on face 1 takes away: in 1 = out 1, the books balance.
+ */
+function soundHeat(): HeatTestResult {
+  return {
+    points: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+    triangles: [0, 1, 2],
+    triangleFaces: [1],
+    temperature: [80, 50, 20],
+    flux: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+    hottest: 80,
+    hottestAt: [0, 0, 0],
+    coldest: 20,
+    coldestAt: [0, 1, 0],
+    maxFlux: 1000,
+    maxFluxAt: [0, 0, 0],
+    supplied: [1],
+    heated: [],
+    convected: [1],
+    outside: 0,
+    size: 0.5,
+    nodes: 10,
+    elements: 1,
+    worstQuality: 0.8,
+    method: "direct",
+    iterations: 1,
+    relativeResidual: 1e-14,
+  };
+}
+
+/** A good heat file: Body 1 in PLA, its left end (face 0) held at 80 °C, its right end (face 1) in still air at 20 °C. */
+function goodHeat(): HeatTestFile {
+  let { data, study } = addHeatStudy(emptyTestLab(), { ref: { kind: "body", id: "body:feature-1" as StableId }, label: "Body 1" });
+  const ok = (r: { data: typeof data } | { refused: string }) => {
+    assert.ok("data" in r);
+    return r.data;
+  };
+  const held = addHeatGroup(data, study.id, "held");
+  data = ok(editHeatStudy(held.data, study.id, (s) => setHeldTemperature(toggleHeatFace(setHeatMaterial(s, "pla"), held.id, { ref: ref("face:feature-1/left"), label: "Left face" }), held.id, 80)));
+  const cooled = addHeatGroup(data, study.id, "cooler");
+  data = ok(editHeatStudy(cooled.data, study.id, (s) => toggleHeatFace(s, cooled.id, { ref: ref("face:feature-1/right"), label: "Right face" })));
+  const project = emptyProject("Bar");
+  project.workspaces.design = { stands: "for Design's data" };
+  project.workspaces.simulate = data;
+  const pla = materialLibrary().get("pla")!;
+  const record: HeatRunRecord = {
+    kernel: { version: "0.33.93" },
+    project: keptProject(project),
+    studyId: study.id,
+    material: { id: pla.id, name: pla.name, thermal: pla.thermal! },
+    part: {
+      step: "ISO-10303-21;\nEND-ISO-10303-21;\n",
+      stepRefused: null,
+      faces: [
+        { index: 0, label: "Left face", ref: "face:feature-1/left", area: 100, normal: [-1, 0, 0], flat: true },
+        { index: 1, label: "Right face", ref: "face:feature-1/right", area: 100, normal: [1, 0, 0], flat: true },
+      ],
+    },
+    sent: { conductivity: pla.thermal!.conductivity, held: [{ faces: [0], temperature: 80 }], cooled: [{ faces: [1], coefficient: 5, ambient: 20 }] },
+  };
+  return heatTestFileOf(record, soundHeat(), "TestLab heat result: hottest 80 °C, coldest 20 °C", new Date(Date.UTC(2026, 11, 5, 3, 0, 0)));
+}
+
+/** `goodHeat()` changed by `change`, written, and read back: the reader's message, or null when it reads. */
+function heatRefusal(change: (f: Record<string, any>) => void): string | null {
+  const f = JSON.parse(testFileText(goodHeat()));
+  change(f);
+  try {
+    readTestFile(JSON.stringify(f));
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
+test("a heat file (H4e) written and read back is the same, and explains its own fields", () => {
+  const file = goodHeat();
+  const text = testFileText(file);
+  assert.deepEqual(readTestFile(text), JSON.parse(text));
+  assert.equal(file.kind, "heat");
+  assert.equal(file.version, TEST_FILE_VERSION);
+  assert.deepEqual(file.about, HEAT_ABOUT);
+  for (const k of Object.keys(file)) if (k !== "about" && k !== "part") assert.ok(k in HEAT_ABOUT, k);
+  // The stress file's own words are not a heat file's: its sent and answer are explained for heat.
+  assert.match(HEAT_ABOUT.sent, /conductivity in W\/\(m·K\)/);
+  assert.doesNotMatch(HEAT_ABOUT.answer, /von Mises/);
+  assert.throws(() => testFileText({ ...file, answer: { ...file.answer, hottest: Infinity } }), /can't save the test file: hottest is Infinity/);
+});
+
+test("the reader refuses each broken rule of a heat file alone, in its own words", () => {
+  assert.equal(heatRefusal(() => {}), null);
+  assert.match(heatRefusal((f) => (f.kind = "static"))!, /is a heat study, not the stress Run the file says/);
+  assert.match(heatRefusal((f) => delete f.material.thermal)!, /material is not a material with its numbers/);
+  assert.match(heatRefusal((f) => (f.material.thermal.conductivity = 0))!, /material is not a material with its numbers/);
+  assert.match(heatRefusal((f) => (f.material.id = "abs"))!, /material abs is not the study's \(pla\)/);
+  assert.match(heatRefusal((f) => (f.sent = []))!, /sent is not a heat test/);
+  assert.match(heatRefusal((f) => (f.sent.conductivity = -1))!, /sent.conductivity is not a number above 0/);
+  // Sent with numbers other than the material's (0.182 for PLA): the two halves of the file don't fit together.
+  assert.match(heatRefusal((f) => (f.sent.conductivity = 0.2))!, /sent.conductivity 0.2 is not the material's \(0.182\)/);
+  assert.match(heatRefusal((f) => (f.sent.size = 0))!, /sent.size is not a number above 0/);
+  assert.match(heatRefusal((f) => (f.sent.held = {}))!, /sent.held is not a list/);
+  assert.match(heatRefusal((f) => (f.sent.held[0].faces = [2]))!, /sent.held\[0\] has no list of the part's face numbers/);
+  assert.match(heatRefusal((f) => (f.sent.held[0].faces = []))!, /sent.held\[0\] has no list of the part's face numbers/);
+  assert.match(heatRefusal((f) => (f.sent.held[0].temperature = "80"))!, /sent.held\[0\] is not one temperature/);
+  assert.match(heatRefusal((f) => (f.sent.cooled[0].coefficient = 0))!, /sent.cooled\[0\] is not a film coefficient above 0 and a fluid temperature/);
+  assert.match(heatRefusal((f) => delete f.sent.cooled[0].ambient)!, /sent.cooled\[0\] is not a film coefficient above 0/);
+  // A heater with both a power and a flux, or neither (the answer's heated list grown to match, so only sent is wrong).
+  assert.match(heatRefusal((f) => ((f.sent.heated = [{ faces: [1], power: 1, flux: 10 }]), (f.answer.heated = [1])))!, /sent.heated\[0\] is not one power or one flux/);
+  assert.match(heatRefusal((f) => ((f.sent.heated = [{ faces: [1] }]), (f.answer.heated = [0])))!, /sent.heated\[0\] is not one power or one flux/);
+  // The answer's fields, then the page's own checks.
+  assert.match(heatRefusal((f) => delete f.answer.temperature)!, /answer.temperature is not a list of numbers/);
+  assert.match(heatRefusal((f) => (f.answer.coldestAt = [0, 1]))!, /answer.coldestAt is not three numbers/);
+  assert.match(heatRefusal((f) => (f.answer.outside = null))!, /answer.outside is not a number/);
+  assert.match(heatRefusal((f) => (f.answer.method = 2))!, /answer.method is not words/);
+  // Books that don't balance: 1 W in, 0.9 W out.
+  assert.match(heatRefusal((f) => (f.answer.convected = [0.9]))!, /its answer doesn't check out: .*the heat put in and taken out don't balance/);
+  assert.match(heatRefusal((f) => (f.answer.hottest = 70))!, /its answer doesn't check out: .*its hottest and coldest aren't/);
 });

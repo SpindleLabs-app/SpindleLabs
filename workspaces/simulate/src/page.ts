@@ -31,7 +31,7 @@ import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, ty
 import { materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
 import { answerProblem, STAGE_WORDS, stressTestOf } from "./run.ts";
-import { fileFaces, keptProject, type RunRecord } from "./test-file.ts";
+import { fileFaces, keptProject, type HeatRunRecord, type PartRecord, type RunRecord } from "./test-file.ts";
 import {
   addHeatGroup,
   addHeatStudy,
@@ -936,7 +936,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * (design and TestLab only), the kernel's version, the part's exact boundary as STEP and its faces, the test as sent.
    * A STEP the kernel won't write is kept as why not, never stops the Run; a project that can't be saved gives no file.
    */
-  const runRecord = async (s: Study, lent: LentBody, sent: StressTest, material: RunRecord["material"]): Promise<RunRecord | null> => {
+  const partRecord = async (s: TestStudy, lent: LentBody): Promise<PartRecord | null> => {
     let project: unknown;
     try {
       project = keptProject(ctx.project);
@@ -957,7 +957,15 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     } catch (e) {
       stepRefused = said(e);
     }
-    return { kernel: { version }, project, studyId: s.id, material, part: { step, stepRefused, faces: fileFaces(lent.faces) }, sent: structuredClone(sent) };
+    return { kernel: { version }, project, studyId: s.id, part: { step, stepRefused, faces: fileFaces(lent.faces) } };
+  };
+  const runRecord = async (s: Study, lent: LentBody, sent: StressTest, material: RunRecord["material"]): Promise<RunRecord | null> => {
+    const part = await partRecord(s, lent);
+    return part && { ...part, material, sent: structuredClone(sent) };
+  };
+  const heatRecord = async (s: HeatStudy, lent: LentBody, sent: HeatTest, material: HeatRunRecord["material"]): Promise<HeatRunRecord | null> => {
+    const part = await partRecord(s, lent);
+    return part && { ...part, material, sent: structuredClone(sent) };
   };
 
   /**
@@ -994,11 +1002,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const tested = group.bodies.length > 1 ? group.bodies : null;
     try {
       // On a joined part (H4d) `on` carries each picked face's pieces, so a face the join cut heats or cools every piece.
-      const test = async (lent: LentBody, on: StudyNow): Promise<{ refused: string } | { stopped: true } | { answer: HeatTestResult; test: HeatTest }> => {
+      const test = async (lent: LentBody, on: StudyNow): Promise<{ refused: string } | { stopped: true } | { answer: HeatTestResult; test: HeatTest; record: HeatRunRecord | null }> => {
         const test = heatTestOf(s, on);
         if ("refused" in test) return test;
         if (run.cancelled) return { stopped: true };
-        return { answer: await ctx.kernel.call("heat_test", lent.handle, test), test };
+        // The test file's record (H4e), a joined part's being the union's, as for stress.
+        const record = await heatRecord(s, lent, test, { id: material.id, name: material.name, thermal: structuredClone(thermal) });
+        if (run.cancelled) return { stopped: true };
+        return { answer: await ctx.kernel.call("heat_test", lent.handle, test), test, record };
       };
       const out = tested
         ? await withJoined(ctx.representations, ctx.kernel, ctx.project, s, tested, test)
@@ -1010,7 +1021,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         if (wrong !== null) said = wrong;
         else {
           const part = tested ? { ...s, body: { ref: s.body.ref, label: `${listWords(tested.map((b) => b.label))}, joined` } } : s;
-          got = heatResultOf(out.answer, out.test, heatSetUpOf(part, { name: material.name, conductivity: thermal.conductivity }));
+          got = heatResultOf(out.answer, out.test, heatSetUpOf(part, { name: material.name, conductivity: thermal.conductivity }), out.record);
           said = "";
         }
       }
