@@ -1,0 +1,225 @@
+// Browser check of TestLab's heat study (H4c, behind ?testlab&heat), in a real Chromium on the real kernel.
+// - Without ?heat, TestLab offers no Strength / Heat choice.
+// - With it, the 40 × 30 × 20 box (x 0..40, y 0..30, z 0..20) from Design: Heat makes the heat study on the box, made of
+//   PLA; Add a hold, the bottom (z = 0) tapped, typed 80 °C; Add cooling, the top (z = 20) tapped, still air at 20 °C.
+//   Run works it out on the kernel. By hand: the sides let no heat through, so heat flows straight up through PLA
+//   (k = 0.182 W/(m·K)) and leaves the top into still air (h = 5 W/(m²·K)), both over A = 40 × 30 mm = 1.2e-3 m².
+//   The part's resistance L/(k·A) = 0.02 / (0.182 · 1.2e-3) = 91.58 K/W, the air's 1/(h·A) = 1/(5 · 1.2e-3) =
+//   166.67 K/W, in series 258.24 K/W: Q = 60 / 258.24 = 0.2323 W, and the top sits at 20 + 0.2323 · 166.67 = 58.7 °C.
+//   The card: hottest 80 °C, coldest 58.7 °C, the hold puts 0.232 W in, the air takes 0.232 W away; the view in the
+//   colour map, the red and violet dots each with its legend line; the legend bar from 58.7 °C to 80 °C.
+// - The cooling changed to your own 10,000 W/(m²·K) on the front face (y = 0) beside the held bottom: the answer goes
+//   past the temperatures set (the mesh is too coarse where they meet), the card warns in words and shows its numbers.
+// - At 375 px with taps: picking puts the Properties sheet away, the hint over the view is in sight, the card and the
+//   group boxes fit the width, and the bottom bar stays clear.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-heat-setup-{1280,375}.png, testlab-heat-result-{1280,375}.png,
+// testlab-heat-card-{1280,375}.png and testlab-heat-warning-1280.png.
+import assert from "node:assert/strict";
+import { preview } from "vite";
+import { launch, listenErrors } from "./browser.mjs";
+import { openPanel, pressUntil, startWithBox } from "./start.mjs";
+
+const PORT = 4641;
+const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
+const url = `http://localhost:${PORT}/`;
+const browser = await launch();
+const shots = process.env.E2E_SHOTS;
+const errors = [];
+let failed = 0;
+async function check(name, fn) {
+  try {
+    await fn();
+    console.log(`ok - ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`not ok - ${name}\n  ${(e.stack ?? String(e)).split("\n").join("\n  ")}`);
+  }
+}
+const status = (page) => page.evaluate(() => document.querySelector(".testlab-page-status")?.textContent ?? "(no page)");
+const until = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, arg, { timeout }).catch(async () => assert.fail(`${what}: timed out (status: "${await status(page)}")`));
+
+// The pinhole camera (navigation.mjs's sums), as testlab-page.mjs.
+const sub = (a, b) => a.map((x, i) => x - b[i]);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => a.map((x) => x / Math.sqrt(dot(a, a)));
+const T = Math.tan(Math.PI / 8);
+async function screenOf(page, p) {
+  const cam = await page.evaluate(() => window.fissionTest.camera());
+  const box = await page.locator("#viewport canvas").boundingBox();
+  const forward = unit(sub(cam.target, cam.position));
+  const right = unit(cross(forward, cam.up));
+  const up = cross(right, forward);
+  const v = sub(p, cam.position);
+  const nx = dot(v, right) / (dot(v, forward) * T * (box.width / box.height));
+  const ny = dot(v, up) / (dot(v, forward) * T);
+  return { x: box.x + ((nx + 1) / 2) * box.width, y: box.y + ((1 - ny) / 2) * box.height };
+}
+async function at(page, p, tap) {
+  const s = await screenOf(page, p);
+  const on = await page.evaluate(([x, y]) => {
+    const e = document.elementFromPoint(x, y);
+    return e?.tagName === "CANVAS" && e.closest("#viewport") ? "canvas" : e ? e.id || e.className || e.tagName : "nothing";
+  }, [s.x, s.y]);
+  if (on !== "canvas") throw new Error(`[${p}] is under ${on} on screen, not the canvas`);
+  if (tap) await page.touchscreen.tap(s.x, s.y);
+  else await page.mouse.click(s.x, s.y);
+}
+async function newPage(query, width = 1280) {
+  const phone = width < 640;
+  const context = await browser.newContext({ viewport: { width, height: phone ? 760 : 800 }, ...(phone && { hasTouch: true, isMobile: true }) });
+  const page = await context.newPage();
+  await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
+  listenErrors(page, errors);
+  await page.goto(`${url}${query}#design`);
+  return { context, page, tap: phone };
+}
+const toTestLab = async (page) => {
+  await page.evaluate(() => (location.hash = "#simulate"));
+  await until(page, () => document.body.dataset.activeWorkspace === "simulate", null, "TestLab shown");
+};
+const press = async (page, sel, tap) => {
+  await openPanel(page, "properties", tap);
+  if (tap) await page.tap(sel);
+  else await page.click(sel);
+};
+const typeIn = async (page, sel, value, tap) => {
+  await openPanel(page, "properties", tap);
+  await page.fill(sel, value);
+  await page.press(sel, "Enter");
+};
+
+/** Nothing in the panel runs off its side, and the bottom bar is neither covered nor pushed off the screen. */
+async function fits(page, what) {
+  const read = () => page.evaluate(() => {
+    const panel = document.querySelector("section[aria-label='TestLab study']");
+    const p = panel.getBoundingClientRect();
+    // The bars along the foot: the view's own controls and the timeline row, each on screen and on top where shown.
+    const bars = [...document.querySelectorAll("#viewport .view-controls, #timeline")].map((bar) => {
+      const b = bar.getBoundingClientRect();
+      const shown = b.height > 0 && b.width > 0 && getComputedStyle(bar).visibility !== "hidden";
+      const mid = shown ? document.elementFromPoint((b.left + b.right) / 2, Math.min(b.bottom - 2, (b.top + b.bottom) / 2)) : null;
+      return { id: bar.id || bar.className, top: b.top, bottom: b.bottom, shown, onTop: !shown || mid === bar || bar.contains(mid), over: mid ? mid.id || mid.className || mid.tagName : null };
+    });
+    return { spill: panel.scrollWidth - panel.clientWidth, left: p.left, right: p.right, width: innerWidth, height: innerHeight, bars };
+  });
+  let r = await read();
+  assert.ok(r.spill <= 0 && r.left >= 0 && r.right <= r.width, `${what}: the panel fits: ${JSON.stringify(r)}`);
+  // On a phone the Properties sheet covers the foot while open, by design: put away, the bars are there and free.
+  if (await page.isVisible("#properties-toggle")) {
+    await pressUntil(page, "#properties-toggle", "false", true);
+    await page.waitForTimeout(300);
+    r = await read();
+  }
+  for (const b of r.bars.filter((b) => b.shown)) assert.ok(b.bottom <= r.height + 0.5 && b.onTop, `${what}: ${b.id} stays on screen and uncovered: ${JSON.stringify(b)}`);
+}
+
+/** Heat, PLA, the bottom held at 80 °C, the top in still air at 20 °C, all by clicks or taps. */
+async function setUpHeat(page, tap, width) {
+  await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1: static stress", null, "Study 1 set up");
+  await press(page, "[data-testlab=kind-heat]", tap);
+  await until(page, () => /^Heat study \d+: heat$/.test(document.querySelector("section[aria-label='TestLab study'] h2")?.textContent ?? ""), null, "the heat study");
+  await openPanel(page, "properties", tap);
+  await page.selectOption(".testlab-page select[name=heat-material]", "pla");
+  await until(page, () => /Lets heat through at 0\.182 W\/\(m·K\)\./.test(document.querySelector(".testlab-page-material")?.textContent ?? ""), null, "PLA's conductivity");
+  await press(page, "[data-testlab=add-held]", tap);
+  if (tap) await page.waitForTimeout(300); // the sheet sliding away
+  await until(page, () => document.querySelector("#testlab-view-hint")?.textContent === "Tap the faces Hold 1 holds at its temperature. Tap a picked face to let it go.", null, "the hint over the view");
+  // The bottom faces away from the home view: the camera turned to look up at it from below (as an orbit would),
+  // then put back where it was.
+  const home = await page.evaluate(() => window.fissionTest.camera());
+  await page.evaluate((h) => {
+    const d = Math.hypot(...h.position.map((x, i) => x - h.target[i]));
+    const w = [0.4, -0.5, -0.77].map((x) => x / Math.hypot(0.4, 0.5, 0.77));
+    window.fissionTest.restoreCamera({ position: h.target.map((t, i) => t + d * w[i]), target: h.target, up: [0, 0, 1] });
+  }, home);
+  await page.waitForTimeout(200);
+  await at(page, [20, 15, 0], tap);
+  await until(page, () => document.querySelector("fieldset[data-kind=held] li")?.textContent?.startsWith("Bottom face"), null, "the bottom held");
+  await typeIn(page, "fieldset[data-kind=held] input[name=temperature]", "80", tap);
+  await until(page, () => document.querySelector("fieldset[data-kind=held] .testlab-page-words")?.textContent === "Held at 80 °C on 1 face", null, "80 °C in words");
+  await press(page, "[data-testlab=add-cooler]", tap);
+  if (tap) await page.waitForTimeout(300);
+  await page.evaluate((h) => window.fissionTest.restoreCamera(h), home);
+  await page.waitForTimeout(200);
+  await at(page, [20, 15, 20], tap);
+  await until(page, () => document.querySelector("fieldset[data-kind=cooled] li")?.textContent?.startsWith("Top face"), null, "the top cooled");
+  if (shots) await page.screenshot({ path: `${shots}/testlab-heat-setup-${width}.png` });
+  await press(page, "fieldset[data-kind=cooled] [data-testlab=pick-heat]", tap);
+  await fits(page, "set-up");
+  await openPanel(page, "properties", tap);
+}
+
+async function shownResult(page) {
+  await until(page, () => document.querySelector(".testlab-heat-card") !== null || /^Not run|^Stopped|didn't check out/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "Run's result", 120000);
+  assert.equal(await status(page), "");
+  await until(page, () => Number(document.querySelector("[data-colour-map]")?.getAttribute("data-colour-map") ?? 0) > 0, null, "the colour map drawn");
+}
+
+for (const width of [1280, 375]) {
+  await check(`a heat study set up, run and read at ${width} px: the top at 58.7 °C by hand`, async () => {
+    const { context, page, tap } = await newPage("?testlab&heat&test-hooks", width);
+    await startWithBox(page, tap);
+    await toTestLab(page);
+    await setUpHeat(page, tap, width);
+    await press(page, "[data-testlab=run]", tap);
+    await shownResult(page);
+    assert.equal(await page.locator(".testlab-heat-extreme[data-which=hottest] .testlab-heat-extreme-value").textContent(), "80 °C");
+    assert.equal(await page.locator(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value").textContent(), "58.7 °C");
+    const setUp = await page.locator(".testlab-heat-card .testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
+    assert.deepEqual(setUp, ["Part", "Body 1", "Made of", "PLA (lets heat through at 0.182 W/(m·K))", "Hold 1", "Held at 80 °C on 1 face: puts 0.232 W in", "Cooling 1", "Still air at 20 °C (5 W/(m²·K)) on 1 face: takes 0.232 W away"]);
+    assert.equal(await page.locator(".testlab-heat-outside").count(), 0);
+    const legend = await page.locator(".testlab-heat-results .testlab-results-legend").textContent();
+    assert.equal(legend, "58.7 °C80 °C");
+    const lines = await page.locator("#viewport .overlay-legend li").evaluateAll((lis) => lis.map((li) => [li.textContent, li.dataset.severity]));
+    assert.deepEqual(lines, [["● Red dot: hottest", "error"], ["● Violet dot: coldest", "info"]]);
+    await openPanel(page, "properties", tap);
+    await page.locator(".testlab-heat-card").scrollIntoViewIfNeeded();
+    if (shots) {
+      await page.screenshot({ path: `${shots}/testlab-heat-result-${width}.png` });
+      await page.locator(".testlab-heat-card").screenshot({ path: `${shots}/testlab-heat-card-${width}.png` });
+    }
+    await fits(page, "result");
+    if (shots && tap) await page.screenshot({ path: `${shots}/testlab-heat-map-${width}.png` }); // the sheet away: the colour map
+    if (width === 1280) {
+      // The cooling moved to the front face (y = 0), your own 10,000 W/(m²·K): beside the held bottom, the mesh is too
+      // coarse for the thin layer k/h = 0.018 mm there, so the answer strays past 20..80 °C: said in words, not clamped.
+      await press(page, "fieldset[data-kind=cooled] li button", tap);
+      await page.selectOption("fieldset[data-kind=cooled] select[name=fluid]", "own");
+      await typeIn(page, "fieldset[data-kind=cooled] input[name=coefficient]", "10000", tap);
+      await press(page, "fieldset[data-kind=cooled] [data-testlab=pick-heat]", tap);
+      await at(page, [20, 0, 10], tap);
+      await until(page, () => document.querySelector("fieldset[data-kind=cooled] li")?.textContent?.startsWith("Front face"), null, "the front cooled");
+      await press(page, "fieldset[data-kind=cooled] [data-testlab=pick-heat]", tap);
+      await press(page, "[data-testlab=run]", tap);
+      await shownResult(page);
+      const warning = page.locator(".testlab-heat-outside");
+      assert.equal(await warning.count(), 1, "warned");
+      assert.match(await warning.textContent(), /past the temperatures you set/);
+      const shown = (which) => page.locator(`.testlab-heat-extreme[data-which=${which}] .testlab-heat-extreme-value`).textContent();
+      const coldest = Number((await shown("coldest")).replace("−", "-").replace(" °C", ""));
+      const hottest = Number((await shown("hottest")).replace(" °C", ""));
+      assert.ok(coldest < 20 || hottest > 80, `shown as worked out: ${coldest} to ${hottest} °C`);
+      await warning.scrollIntoViewIfNeeded();
+      if (shots) await page.screenshot({ path: `${shots}/testlab-heat-warning-1280.png` });
+    }
+    await context.close();
+  });
+}
+
+await check("without ?heat there is no Strength or Heat choice", async () => {
+  const { context, page, tap } = await newPage("?testlab&test-hooks");
+  await startWithBox(page, tap);
+  await toTestLab(page);
+  await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1: static stress", null, "Study 1 set up");
+  assert.equal(await page.locator("[data-testlab=kind-heat]").count(), 0);
+  await context.close();
+});
+
+assert.deepEqual(errors, [], "no page errors");
+await browser.close();
+await server.close();
+if (failed > 0) {
+  console.log(`${failed} failed`);
+  process.exit(1);
+}

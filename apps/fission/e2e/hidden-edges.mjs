@@ -31,7 +31,7 @@
 // `npm run e2e:engines` (Firefox and WebKit). Run with `npm run e2e` (after
 // `npm run build`).
 import assert from "node:assert/strict";
-import { browserName, launch } from "./browser.mjs";
+import { browserName, launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 
 const server = await preview({ preview: { port: 4211, strictPort: true }, logLevel: "error" });
@@ -130,7 +130,7 @@ async function fresh(width, touch) {
   const context = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: touch });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(url);
   await page.waitForSelector("#start-hint", { state: "visible", timeout: 15000 }); // the empty new project (U0c), ready for the file
   await page.setInputFiles("#open-file", { name: "Hidden.fission.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });

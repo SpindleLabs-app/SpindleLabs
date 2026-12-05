@@ -35,7 +35,10 @@ The state, mutants/rotation.json on the private test-results branch:
    "units": {"<file>#<i>/<n>": {"cycle": 3, "tested": ..., "commit": ...,
              "caught": 30, "missed": [...], "timeout": 0, "unviable": 4}}}
 A unit counts as done in a cycle once a run got through it (cargo mutants
-exit 0, 2 or 3); one cut off by the deadline is tried again next run.
+exit 0, 2 or 3) and no more than half the mutants it tested timed out; one
+cut off by the deadline, or one that mostly timed out, is tried again next
+run. Each mutant's lib tests may take TIMEOUT_TIMES the unmutated lib tests
+(timed once a run, after building them), never under TIMEOUT_FLOOR.
 """
 
 import argparse
@@ -51,7 +54,12 @@ import time
 
 SIZE = 40  # mutants a unit, about 50 minutes of one runner
 MARGIN = 600  # seconds: no unit starts with less than this left
-TEST_TIMEOUT = 120  # seconds for one mutant's lib tests (the unmutated ones take about 12)
+# A mutant's lib tests are cut off at TIMEOUT_TIMES the time the unmutated ones took this run, never sooner than
+# TIMEOUT_FLOOR seconds. A fixed 120 s stopped fitting once the lib tests outgrew it (2026-11-20 on): nearly every
+# mutant "timed out" and the units were marked done untested (test audit 2026-12-04).
+TIMEOUT_TIMES = 3
+TIMEOUT_FLOOR = 300
+PARALLEL = 2  # mutants tested at once on a runner: fewer than its cores, so each one's tests have the cores they need
 FINISHED = {0, 2, 3}  # cargo mutants got through its list (some missed / timed out)
 
 
@@ -100,12 +108,36 @@ def unit_id(unit):
     return f"{path}#{i}/{n}"
 
 
+def test_timeout(unmutated_seconds, floor=TIMEOUT_FLOOR):
+    """Seconds a mutant's lib tests may take: TIMEOUT_TIMES the unmutated
+    lib tests' time, rounded up, never under `floor`."""
+    return max(floor, math.ceil(TIMEOUT_TIMES * unmutated_seconds))
+
+
+def ran(u):
+    """The mutants of a unit's result that ran the tests: caught, missed and
+    timed out (unviable ones never built)."""
+    return u.get("caught", 0) + len(u.get("missed", [])) + u.get("timeout", 0)
+
+
+def mostly_timed_out(u):
+    """Whether more than half the mutants a unit ran timed out: then it was
+    not really tested, and is not done."""
+    return 2 * u.get("timeout", 0) > ran(u)
+
+
+def done_in(u, cycle):
+    """Whether the state's unit `u` is done in `cycle`: tested in it, and not
+    mostly timed out (read so for units recorded before this rule too)."""
+    return u.get("cycle") == cycle and not mostly_timed_out(u)
+
+
 def pending(units, state):
     """(cycle, the units still to test in it). A unit is done when the state
-    has it tested in the current cycle; when every unit is, the next cycle
-    starts with all of them."""
+    has it tested in the current cycle (done_in); when every unit is, the next
+    cycle starts with all of them."""
     cycle = state.get("cycle", 1)
-    done = {k for k, v in state.get("units", {}).items() if v.get("cycle") == cycle}
+    done = {k for k, v in state.get("units", {}).items() if done_in(v, cycle)}
     left = [u for u in units if unit_id(u) not in done]
     if not left:
         return cycle + 1, list(units)
@@ -123,7 +155,7 @@ def done_of(state, salt):
     H3: the state lives in kernel-results, which the jobs that run the kernel's
     code hold no key for): the cycle and its done units' hashed ids."""
     cycle = state.get("cycle", 1)
-    ids = sorted(hashed(k, salt) for k, v in state.get("units", {}).items() if v.get("cycle") == cycle)
+    ids = sorted(hashed(k, salt) for k, v in state.get("units", {}).items() if done_in(v, cycle))
     return {"cycle": cycle, "salt": salt, "done": ids}
 
 
@@ -195,10 +227,20 @@ def run(args):
     with open(os.path.join(out, "units-all.txt"), "w") as f:
         f.writelines(unit_id(u) + "\n" for u in units)
     print(f"cycle {cycle}: {len(left)} of {len(units)} units left; this job's share: {len(mine)}", flush=True)
-    # The unmutated lib tests, once: every unit then skips its own baseline.
-    code = sh(["cargo", "test", "--lib"], timeout=max(60, args.deadline - time.time()))
+    # The unmutated lib tests, once: every unit then skips its own baseline. Built first, so the time taken is the
+    # tests' alone, which sets each mutant's time limit.
+    code = sh(["cargo", "test", "--lib", "--no-run"], timeout=max(60, args.deadline - time.time()))
+    took = 0.0
+    if code == 0:
+        start = time.time()
+        code = sh(["cargo", "test", "--lib"], timeout=max(60, args.deadline - time.time()))
+        took = time.time() - start
+    limit = test_timeout(took, args.timeout_floor)
     with open(os.path.join(out, "baseline.txt"), "w") as f:
         f.write(f"{code}\n")
+    with open(os.path.join(out, "timing.txt"), "w") as f:
+        f.write(f"unmutated lib tests {took:.0f} s\nmutant time limit {limit} s\nparallel {args.parallel}\n")
+    print(f"unmutated lib tests: {took:.0f} s, so each mutant's limit is {limit} s", flush=True)
     if code == 124:
         print("the deadline came before the unmutated lib tests finished: no unit tested", flush=True)
         return 0
@@ -217,7 +259,7 @@ def run(args):
         work = os.path.join(args.scratch, f"unit-{k}")
         os.makedirs(args.scratch, exist_ok=True)  # cargo mutants wants --output's parent to exist
         code = sh(["cargo", "mutants", "-f", path, "--shard", f"{i}/{n}", "--sharding", "slice", "--baseline", "skip",
-                   "--timeout", str(TEST_TIMEOUT), "-j", str(args.parallel), "--output", work, "--", "--lib"], timeout=left_s)
+                   "--timeout", str(limit), "-j", str(args.parallel), "--output", work, "--", "--lib"], timeout=left_s)
         for name in ("caught", "missed", "timeout", "unviable"):
             src = os.path.join(work, "mutants.out", f"{name}.txt")
             with open(os.path.join(d, f"{name}.txt"), "w") as f:
@@ -297,7 +339,8 @@ def merge(state, results, plan, when, commit):
         # Units of files gone or cut differently since: their results no longer say anything.
         keep = set(plan["all"])
         state["units"] = {k: v for k, v in state["units"].items() if k in keep}
-    new, figures = [], {"done": 0, "tried": len(results), "tested": 0, "caught": 0, "missed": 0, "timeout": 0, "unviable": 0}
+    new, figures = [], {"done": 0, "tried": len(results), "tested": 0, "caught": 0, "missed": 0, "timeout": 0, "unviable": 0,
+                        "timed_out_units": 0, "timed_out_ran": 0, "timed_out_timeout": 0}
     for r in results:
         if r["exit"] not in FINISHED:
             continue
@@ -306,7 +349,13 @@ def merge(state, results, plan, when, commit):
             new += [m for m in r["missed"] if strip(m) not in before[path]]
         state["units"][r["id"]] = {"cycle": r["cycle"], "tested": when, "commit": commit, "caught": r["caught"],
                                    "missed": r["missed"], "timeout": r["timeout"], "unviable": r["unviable"]}
-        figures["done"] += 1
+        if mostly_timed_out(r):
+            # Recorded (its survivors count) but not done: pending() and done_of() give it to the next run again.
+            figures["timed_out_units"] += 1
+            figures["timed_out_ran"] += ran(r)
+            figures["timed_out_timeout"] += r["timeout"]
+        else:
+            figures["done"] += 1
         for key in ("caught", "timeout", "unviable"):
             figures[key] += r[key]
         figures["missed"] += len(r["missed"])
@@ -321,7 +370,7 @@ def merge(state, results, plan, when, commit):
 def cycle_line(state):
     """Where the cycle stands and how long a whole one takes, in words."""
     total = state.get("units_total") or 0
-    done = sum(1 for u in state.get("units", {}).values() if u.get("cycle") == state.get("cycle"))
+    done = sum(1 for u in state.get("units", {}).values() if done_in(u, state.get("cycle", 1)))
     words = f"cycle {state.get('cycle', 1)}: {done} of {total or '?'} units tested since {state.get('cycle_started', '?')} ({state.get('runs_this_cycle', 0)} run(s))"
     finished = state.get("cycles", [])
     if finished:
@@ -360,8 +409,11 @@ def record(args):
         f.write(f"  {cycle_line(state)}\n")
         f.write(f"  this run: {fig['done']} unit(s) done of {fig['tried']} started, {fig['tested']} mutants: caught {fig['caught']}, "
                 f"missed {fig['missed']}, timed out {fig['timeout']}, unviable {fig['unviable']}; new survivors {len(new)}\n")
+        if fig["timed_out_units"]:
+            f.write(f"  FAILED: timed out {fig['timed_out_timeout']} of {fig['timed_out_ran']} mutants run in {fig['timed_out_units']} unit(s), "
+                    "more than half of each: not tested, so not done; they come round again next run\n")
         f.write(f"  survivors in all: {len(missed)} (mutants/missed.txt); mutants/rotation-log.csv has one line a run\n")
-    print(json.dumps({"baseline_failed": baseline_failed, "new": new, "units_done": fig["done"]}))
+    print(json.dumps({"baseline_failed": baseline_failed, "new": new, "units_done": fig["done"], "units_timed_out": fig["timed_out_units"]}))
     return 0
 
 
@@ -377,7 +429,8 @@ def main(argv=None):
     which.add_argument("--done", help="done's hand-over (JSON) instead of the state")
     r.add_argument("--out", required=True)
     r.add_argument("--scratch", default=os.environ.get("RUNNER_TEMP", "/tmp"))
-    r.add_argument("--parallel", type=int, default=4)
+    r.add_argument("--parallel", type=int, default=PARALLEL)
+    r.add_argument("--timeout-floor", type=int, default=TIMEOUT_FLOOR, help="the least a mutant's time limit may be (tests: lower)")
     c = sub.add_parser("record")
     c.add_argument("--dir", required=True)
     c.add_argument("--in", dest="incoming", required=True)

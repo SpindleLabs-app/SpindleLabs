@@ -6,7 +6,7 @@
 //   a project with none says so; at 375 px with touch the dialog fills the screen with 44 px buttons and restores by tap.
 // Screenshots (SHOTS=<dir>) at 1280 and 375 px. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
-import { chosen, launch } from "./browser.mjs";
+import { chosen, launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
 import { chooseFile, openPanel, startWithBox } from "./start.mjs";
@@ -44,7 +44,7 @@ const shot = (page, name) => (shots ? page.screenshot({ path: `${shots}/${name}.
 async function fresh(width = 1280, touch = false) {
   const context = await browser.newContext({ viewport: { width, height: width > 700 ? 800 : 667 }, hasTouch: touch, isMobile: touch });
   const page = await context.newPage();
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.clock.setSystemTime(new Date(2026, 10, 4, 9, 0)); // 09:00 here, moved on by the test
   await page.goto(url + "#design");
   await startWithBox(page, touch); // 40 · 30 · 20 = 24,000 mm³

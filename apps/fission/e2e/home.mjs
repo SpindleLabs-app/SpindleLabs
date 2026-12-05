@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
-import { chosen, launch } from "./browser.mjs";
+import { chosen, launch, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
 import { chooseFile, startWithBox } from "./start.mjs";
 
@@ -51,7 +51,7 @@ const openFile = (page, name, file) => page.setInputFiles("#open-file", { name, 
 async function newPage(width = 1280, touch = false, scheme = "dark", stored) {
   const context = stored ?? (await browser.newContext({ viewport: { width, height: width > 700 ? 800 : 800 }, hasTouch: touch, isMobile: touch, colorScheme: scheme }));
   const page = await context.newPage();
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(url + "#design");
   return { context, page };
 }

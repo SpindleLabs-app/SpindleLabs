@@ -22,6 +22,8 @@ test("hand-worked: the length rule at its edges, counted in characters and bytes
   // "é" is 2 bytes in UTF-8: 30 of them and 12 "a" are 42 characters and 60 + 12 = 72 bytes, kept; 31 are 74 bytes.
   assert.equal(passwordProblem("é".repeat(30) + "a".repeat(12)), null);
   assert.equal(passwordProblem("é".repeat(31) + "a".repeat(12)), "long");
+  // One byte past the limit (test audit 2026-12-04, AU-9): 30 "é" and 13 "a" are 43 characters and 60 + 13 = 73 bytes.
+  assert.equal(passwordProblem("é".repeat(30) + "a".repeat(13)), "long");
   // An emoji is one character to a person (two UTF-16 units): 10 of them are 10 characters, not 20.
   assert.equal(passwordProblem("🙂".repeat(9)), "short");
   assert.equal(passwordProblem("🙂".repeat(10)), null);

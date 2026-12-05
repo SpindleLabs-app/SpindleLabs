@@ -5,7 +5,8 @@
 // says so in words; nothing is dropped or moved to a guess.
 
 import type { BodyFaces, FaceFound, Project, RepresentationRegistry } from "@fission/core";
-import { studyFaces, type HeldFace, type Study } from "./study.ts";
+import { heatGroups } from "./heat-study.ts";
+import { studyFaces, type HeldFace, type TestStudy } from "./study.ts";
 
 /** Who owns the geometry a study points at. */
 export const GEOMETRY_OWNER = "design";
@@ -26,8 +27,8 @@ export function lostWords(owner: string, face: HeldFace, found: FaceFound): stri
   return `${owner} lost its face ${face.label}: ${found.why}. Pick a face again or take this one off.`;
 }
 
-/** The words for every lost or shared face of the study, holds first ("Held here"), then each load ("Load 2"). */
-export function studyLost(study: Study, found: ReadonlyMap<string, FaceFound>): string[] {
+/** The words for every lost or shared face of the study, holds first ("Held here"), then each load ("Load 2"); a heat study's by its groups' names ("Hold 1", "Heat 1", "Cooling 1"). */
+export function studyLost(study: TestStudy, found: ReadonlyMap<string, FaceFound>): string[] {
   const out: string[] = [];
   const say = (owner: string, faces: readonly HeldFace[]) => {
     for (const f of faces) {
@@ -36,6 +37,10 @@ export function studyLost(study: Study, found: ReadonlyMap<string, FaceFound>): 
       if (w !== null) out.push(w);
     }
   };
+  if (study.kind === "heat") {
+    for (const g of heatGroups(study)) say(g.name, g.faces);
+    return out;
+  }
   for (const f of study.fixtures) say("Held here", f.faces);
   for (const [i, l] of study.loads.entries()) say(`Load ${i + 1}`, l.faces);
   return out;
@@ -45,7 +50,7 @@ export function studyLost(study: Study, found: ReadonlyMap<string, FaceFound>): 
  * The study's body and faces now, from its owner; refused in words for a
  * study with no body, or a body the design doesn't show or build now.
  */
-export async function studyNow(registry: RepresentationRegistry, project: Project, study: Study): Promise<StudyNow | { refused: string }> {
+export async function studyNow(registry: RepresentationRegistry, project: Project, study: TestStudy): Promise<StudyNow | { refused: string }> {
   if (study.body === null) return { refused: "Pick a body to test." };
   const held = studyFaces(study);
   let faces: BodyFaces;
@@ -58,7 +63,7 @@ export async function studyNow(registry: RepresentationRegistry, project: Projec
 }
 
 /** The study on a body's faces as its owner gave them for `studyFaces(study)` (in that order): each face's place by its stable id, and the words for every one lost. */
-export function studyOn(study: Study, faces: BodyFaces): StudyNow {
+export function studyOn(study: TestStudy, faces: BodyFaces): StudyNow {
   const held = studyFaces(study);
   const found = new Map(held.map((h, i) => [h.ref.id, faces.found[i]] as const));
   return { faces, found, lost: studyLost(study, found) };

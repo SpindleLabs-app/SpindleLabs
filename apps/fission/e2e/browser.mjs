@@ -63,6 +63,43 @@ export function assertNoErrors(what = "no page errors, console errors or failed 
   if (seen.length) throw new Error(`${what}, but ${seen.length}:\n  ${seen.join("\n  ")}`);
 }
 
+/**
+ * [min, max] of a list of numbers, by a loop (test audit 2026-12-04 AE-6): Math.min(...list) throws a RangeError past about
+ * 100k values, which a finer STL (a sphere since kernel 0.33.88, curved booleans next) reaches, and reads as a flake. A NaN
+ * anywhere gives [NaN, NaN], as Math.min and Math.max do, so a broken mesh never passes; an empty list gives [Infinity, -Infinity].
+ */
+export function extent(values) {
+  let lo = Infinity, hi = -Infinity;
+  for (const v of values) {
+    if (Number.isNaN(v)) return [NaN, NaN];
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return [lo, hi];
+}
+/** [min, max] for x, y and z of a list of points ([x, y, z] each), by `extent`. */
+export const bounds = (pts) => [0, 1, 2].map((i) => extent(pts.map((p) => p[i])));
+
+/**
+ * Pushes into the check's own `list` every uncaught exception of `page` (its message, as the checks' old
+ * `page.on("pageerror", …)` did) and every console.error ("console.error: " and its text), less the ones `allow` names
+ * (strings found in the text, or RegExps), which a check causes on purpose (test audit 2026-12-04 AE-2: about 180 checks
+ * listened for uncaught exceptions only, so an error the app caught and logged passed). The check's own assertion on
+ * `list` then fails on either. The browser's own "Failed to load resource" lines are left out: they report a request
+ * that failed (a check's fake service answering 404, or no network on purpose), which the app hears as an answer and the
+ * check judges by what it shows; watchErrors is for checks that want failed requests too. Returns `page`.
+ */
+export function listenErrors(page, list, allow = []) {
+  const allowed = (text) => allow.some((a) => (a instanceof RegExp ? a.test(text) : text.includes(a)));
+  page.on("pageerror", (e) => !allowed(e.message) && list.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() !== "error" || m.text().startsWith("Failed to load resource")) return;
+    const text = `console.error: ${m.text()}`;
+    if (!allowed(text)) list.push(text);
+  });
+  return page;
+}
+
 /** Checks chosen under ONLY so far in this file. */
 let chosenCount = 0;
 let onlyArmed = false;

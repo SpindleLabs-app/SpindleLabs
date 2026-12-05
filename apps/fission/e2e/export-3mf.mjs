@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { chooseFile, closePanels, fileItem, startWithBox } from "./start.mjs";
 import { preview } from "vite";
 
@@ -66,7 +66,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
   await check(`${width} px${tap ? ", taps" : ""}: Export 3MF and Export OBJ download the box, checked solid, and read back as 8 corners, 12 triangles, 24,000 mm³`, async () => {
     const context = await browser.newContext({ viewport: { width, height: innerHeightOf(width) }, hasTouch: tap, acceptDownloads: true });
     const page = await context.newPage();
-    page.on("pageerror", (e) => errors.push(e.message));
+    listenErrors(page, errors);
     try {
       await page.goto(url);
       // Nothing built yet: both off, saying why.
@@ -125,7 +125,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
   await check(`${width} px${tap ? ", taps" : ""}: a failed Extrude Cut is named by Export 3MF and OBJ, the card "Not the whole design", the file the plain box`, async () => {
     const context = await browser.newContext({ viewport: { width, height: innerHeightOf(width) }, hasTouch: tap, acceptDownloads: true });
     const page = await context.newPage();
-    page.on("pageerror", (e) => errors.push(e.message));
+    listenErrors(page, errors);
     try {
       await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
       await page.goto(url);

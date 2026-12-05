@@ -377,6 +377,23 @@ export function stressUnits(sides: readonly [number, number, number] | undefined
   return Math.min(STRESS_MOST_UNITS, STRESS_UNITS_PER_CELL * cells + STRESS_BASE_UNITS);
 }
 
+/**
+ * The heat test (TestLab H4): the stress test's units for the same box and
+ * size. The kernel makes the same mesh for both (its default size the same),
+ * and a heat solve has one unknown a point where the stress solve has three,
+ * so it is quicker. Timed on the WebAssembly build of kernel 0.33.93 in Node
+ * (2026-12-04), the same box held on one face and cooled or pushed on
+ * another, heat against stress at the default size: 100 x 10 x 10 bar 0.17
+ * to 0.25 of the time (2,752 points), 100 x 100 x 8 plate 0.38 (20,533),
+ * 100 x 100 x 4 plate 0.46 to 0.49 (46,039), 50 x 50 x 1.5 plate 0.27 to
+ * 0.28 (59,637). Half the stress test's units would still cover each, but
+ * the same units keep one rule until a heat test is timed at the solver's
+ * limit.
+ */
+export function heatUnits(sides: readonly [number, number, number] | undefined, size?: number): number {
+  return stressUnits(sides, size);
+}
+
 const loopCorners = (loop: Loop) => ("circle" in loop ? 1 : loop.path.corners.length / 2);
 
 function shape(spec: BodySpec): ShapeSpec {
@@ -534,6 +551,8 @@ function unitsOf<K extends keyof KernelOps>(op: K, args: KernelOps[K]["args"], s
       return sliceUnits(a[0] as Uint8Array, a[1] as number, a[3] as number, (a[4] ?? "off") as SupportStyle);
     case "stress_test":
       return stressUnits(sizeOf(a[0] as BodyHandle)?.sides, (a[1] as { size?: number }).size);
+    case "heat_test":
+      return heatUnits(sizeOf(a[0] as BodyHandle)?.sides, (a[1] as { size?: number }).size);
     default:
       return 0;
   }

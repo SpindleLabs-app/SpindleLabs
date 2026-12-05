@@ -14,6 +14,9 @@
 //   node e2e/soak-plants.mjs [plant…]
 // SOAK_PLANT_CYCLES (default 8) sets each soak's length; it reads every 2
 // cycles, so the memory verdict has its 3 readings after the warm-up.
+// `--share K/N` in place of names runs every N-th plant from the K-th
+// (planted/run.ts `shareOf`), so the nightly job (nightly.yml `app-plants`,
+// test audit 4 Dec AE-4) checks each plant once every N nights.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -83,7 +86,10 @@ function soak(outDir, port, extra = {}) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(SOAK_PLANTS);
+  const args = process.argv.slice(2);
+  const { shareOf } = await import("../../../packages/testing/planted/run.ts");
+  const names = args[0] === "--share" && args.length === 2 ? shareOf(Object.keys(SOAK_PLANTS), args[1]) : args.length ? args : Object.keys(SOAK_PLANTS);
+  console.log(`soak plants: ${names.join(", ")}`);
   const base = mkdtempSync(join(tmpdir(), "soak-plants-"));
   let missed = 0;
   try {

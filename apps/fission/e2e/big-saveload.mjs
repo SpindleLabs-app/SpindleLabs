@@ -5,7 +5,7 @@
 // the whole 1 MB back and wrote it out again to compare). Generous limits on time and the JavaScript heap, so a slow
 // machine passes and a leak or a quadratic step fails. Chromium only (the heap is DevTools'). Run after a build.
 import assert from "node:assert/strict";
-import { launch, untilBodies } from "./browser.mjs";
+import { launch, untilBodies, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
 import { bigProject } from "./big-project.mjs";
 import { preview } from "vite";
@@ -64,7 +64,7 @@ try {
       return get.call(this, key);
     };
   });
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   const cdp = await context.newCDPSession(page);
   const heap = async () => {
     await cdp.send("HeapProfiler.collectGarbage");

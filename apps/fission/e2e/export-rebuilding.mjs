@@ -17,7 +17,7 @@
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { extent, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
 import { chooseFile } from "./start.mjs";
@@ -79,7 +79,7 @@ function xRange(bytes, kind) {
   if (kind === "stl") for (let t = 0; t < bytes.readUInt32LE(80); t++) for (let k = 0; k < 3; k++) xs.push(bytes.readFloatLE(84 + 50 * t + 12 + 12 * k));
   else if (kind === "3mf") for (const m of bytes.toString("latin1").matchAll(/<vertex x="([^"]+)"/g)) xs.push(+m[1]);
   else for (const m of bytes.toString("utf8").matchAll(/^v (\S+) /gm)) xs.push(+m[1]);
-  return [Math.min(...xs), Math.max(...xs)];
+  return extent(xs);
 }
 const note = (page) => page.evaluate(() => document.getElementById("action-note")?.textContent ?? "");
 const badge = (page) => page.evaluate(() => (document.getElementById("solid-badge")?.hidden === false ? document.getElementById("solid-badge").querySelector("h2")?.textContent : null));

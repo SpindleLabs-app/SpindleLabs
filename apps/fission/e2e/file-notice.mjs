@@ -4,7 +4,7 @@
 // /mnt/project-files/file-notice/ when that folder exists. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 import { insertPreset, startWithBox } from "./start.mjs";
 
@@ -29,7 +29,7 @@ for (const width of [1280, 375]) {
   try {
     const page = await browser.newPage({ viewport: { width, height: width === 375 ? 700 : 800 } });
     await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-    page.on("pageerror", (e) => errors.push(e.message));
+    listenErrors(page, errors);
     await page.goto("http://localhost:4189/");
     await startWithBox(page);
     await dropStl(page);

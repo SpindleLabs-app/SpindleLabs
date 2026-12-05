@@ -8,7 +8,7 @@
 // Port 4634.
 import assert from "node:assert/strict";
 import { preview } from "vite";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { clickPlane, TOP } from "./sketch-screen.mjs";
 import { gridSnapOn, pickPlane, startWithBox } from "./start.mjs";
 
@@ -66,7 +66,7 @@ async function setUp(width, tap) {
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 667 : 800 }, hasTouch: tap, isMobile: tap });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(`${url}#design`);
   return { context, page };
 }

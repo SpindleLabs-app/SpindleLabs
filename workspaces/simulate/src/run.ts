@@ -12,7 +12,7 @@
 // and the holds' reactions not balancing, the solver not converged, a
 // number that isn't one) is refused rather than shown.
 
-import { weakerWay, type DisplayMesh, type Mechanical, type StressLoad, type StressStage, type StressTest, type StressTestResult } from "@fission/core";
+import { weakerWay, type DisplayMesh, type Mechanical, type StressLoad, type TestStage, type StressTest, type StressTestResult } from "@fission/core";
 import type { StudyNow } from "./faces.ts";
 import { newtons, type Direction, type HeldFace, type Load, type Study } from "./study.ts";
 
@@ -229,7 +229,7 @@ export function boxDiagonal(points: readonly number[]): number {
  * numbers, and an edge line wherever two triangles of different faces meet.
  * `vertexPoint` gives each vertex's point, for the colours.
  */
-export function bentMesh(r: StressTestResult, scale: number): { mesh: DisplayMesh; vertexPoint: number[] } {
+export function bentMesh(r: Pick<StressTestResult, "points" | "triangles" | "triangleFaces" | "displacement">, scale: number): { mesh: DisplayMesh; vertexPoint: number[] } {
   const at = (i: number) => [r.points[3 * i] + scale * r.displacement[3 * i], r.points[3 * i + 1] + scale * r.displacement[3 * i + 1], r.points[3 * i + 2] + scale * r.displacement[3 * i + 2]];
   const vertexOf = new Map<string, number>();
   const vertexPoint: number[] = [];
@@ -354,10 +354,11 @@ export function safetyWords(factor: number | null, strengthKind: Mechanical["str
 }
 
 /** What the progress line says while a stage runs. */
-export const STAGE_WORDS: Readonly<Record<StressStage, string>> = {
+export const STAGE_WORDS: Readonly<Record<TestStage, string>> = {
   meshing: "Making the mesh…",
   solving: "Solving…",
   stresses: "Working out the stresses…",
+  flux: "Working out the heat flow…",
 };
 
 /** Said with every result: it is an estimate, and how it can be off. */
