@@ -13,10 +13,18 @@
 // words), and a face wholly inside the join is refused in words. Bodies that
 // don't touch are refused: the union gives separate pieces, which aren't one
 // part (the honest answer; testing them apart is a test each).
+//
+// Heat studies join the same way (H4d): each group (Hold, Heat, Cooling) is
+// followed onto the joined part as a hold or load is, and the join may not
+// make one face of two picks the kernel's heat rules keep apart (held twice,
+// held and heated, held and cooled, cooled twice). Joined bodies are one
+// piece of one material, so heat crosses where they meet as if they were
+// never apart (no gap, glue or contact resistance): the page says so.
 
 import type { BodyFaces, BodyReference, BodyView, BooleanResult, FaceFound, FaceReference, KernelCalls, LentBody, ListedObject, Project, RepresentationRegistry } from "@fission/core";
 import { GEOMETRY_OWNER, studyOn, type StudyNow } from "./faces.ts";
-import { studyFaces, type HeldFace, type JoinedBody, type Study } from "./study.ts";
+import { groupName, type HeatStudy } from "./heat-study.ts";
+import { isStress, studyFaces, type HeldFace, type JoinedBody, type TestStudy } from "./study.ts";
 
 /** The bodies a study tests now, its body first: one when it joins nothing, else each joined body with its name now. */
 export interface JoinGroup {
@@ -35,7 +43,7 @@ export function listWords(names: readonly string[]): string {
  * listed (its own body first when listed, else the first listed); a chosen body Design no longer lists is said in
  * words, never dropped. Pure.
  */
-export function joinGroup(study: Study, listed: readonly ListedObject[]): JoinGroup {
+export function joinGroup(study: TestStudy, listed: readonly ListedObject[]): JoinGroup {
   if (study.body === null) return { bodies: [], missing: [] };
   const shown = listed.filter((o): o is ListedObject & { ref: BodyReference } => o.ref !== undefined);
   const now = (b: JoinedBody): JoinedBody | null => {
@@ -139,6 +147,14 @@ export interface JoinPart {
   faces: BodyFaces;
 }
 
+/**
+ * What a heat study joining bodies says beside the join (H4d): the joined bodies are one piece of one material, so heat
+ * crosses where they meet with nothing in the way. A real joint lets less across, which is not on the safe side for the
+ * heated body, so it is said plainly.
+ */
+export const JOINED_HEAT =
+  "Heat crosses where the bodies meet as if they were one piece of one material. A real joint (glue, screws, a thin gap) lets less heat across, so the side the heat comes from may really get hotter, and the other side cooler, than shown.";
+
 /** What the page says when the union gives several pieces: the bodies don't make one part. */
 export const apartWords = (names: readonly string[], pieces: number): string =>
   `${listWords(names)} don't all touch, so they can't be joined into one part (joining them gives ${pieces} separate pieces). Move them in Design so they touch or overlap, or test them one at a time.`;
@@ -148,7 +164,7 @@ export const apartWords = (names: readonly string[], pieces: number): string =>
  * followed by the boolean's history to the faces it became, by the body it was found on and its face there. Refused
  * in words when the union is not one piece or its history doesn't fit its view. Pure.
  */
-export function unionStudy(study: Study, parts: readonly JoinPart[], result: BooleanResult, view: Pick<BodyView, "mesh" | "faces">): JoinedNow | { refused: string } {
+export function unionStudy(study: TestStudy, parts: readonly JoinPart[], result: BooleanResult, view: Pick<BodyView, "mesh" | "faces">): JoinedNow | { refused: string } {
   if (result.bodies.length !== 1) return { refused: apartWords(parts.map((p) => p.label), result.bodies.length) };
   const h = result.history[0];
   if (h.faces.length !== view.faces || view.mesh.triangle_faces.some((f) => f >= view.faces)) return { refused: "the joined part's faces don't match its history, so no face can be followed onto it: please report this." };
@@ -193,26 +209,67 @@ export function unionStudy(study: Study, parts: readonly JoinPart[], result: Boo
     inputs: [...new Set(parts.flatMap((p) => p.faces.inputs))],
   };
   const now = studyOn(study, faces);
-  // A hold's or load's face that became one with a face it didn't pick takes in the whole joined face: said, never silent.
+  // A group's face that became one with a face it didn't pick takes in the whole joined face: said, never silent.
   const notes: string[] = [];
-  const say = (owner: string, picked: readonly HeldFace[]) => {
+  const say = (owner: string, verb: string, picked: readonly HeldFace[]) => {
     const mine = new Set(picked.flatMap((f) => (where.has(f.ref.id) ? [where.get(f.ref.id)!] : [])));
     const extra = new Set<string>();
     for (const f of picked) for (const j of pieces.get(f.ref.id) ?? []) for (const o of origins[j]) if (!mine.has(o)) extra.add(o);
     if (extra.size === 0) return;
     const others = [...extra].map(nameOf);
-    notes.push(`${owner}: joining makes ${listWords(others)} one face with a face it picked, so it ${owner === "Held here" ? "holds" : "pushes on"} ${others.length === 1 ? "that" : "those"} too.`);
+    notes.push(`${owner}: joining makes ${listWords(others)} one face with a face it picked, so it ${verb} ${others.length === 1 ? "that" : "those"} too.`);
   };
-  for (const f of study.fixtures) say("Held here", f.faces);
-  for (const [i, l] of study.loads.entries()) say(`Load ${i + 1}`, l.faces);
-  // A face held and pushed at once can't be: two picks that the join makes one face are refused, naming both.
-  const heldOn = new Set(study.fixtures.flatMap((f) => f.faces).flatMap((f) => pieces.get(f.ref.id) ?? []));
-  for (const [i, l] of study.loads.entries()) {
-    const clash = l.faces.flatMap((f) => pieces.get(f.ref.id) ?? []).find((j) => heldOn.has(j));
-    if (clash !== undefined)
-      return { refused: `once joined, ${listWords(origins[clash].map(nameOf))} are one face, held and pushed by Load ${i + 1} at once: pick faces that stay apart.` };
+  const onePiece = (picked: readonly HeldFace[]) => new Set(picked.flatMap((f) => pieces.get(f.ref.id) ?? []));
+  const clashWords = (j: number, how: string) => `once joined, ${listWords(origins[j].map(nameOf))} are one face, ${how} at once: pick faces that stay apart.`;
+  if (isStress(study)) {
+    for (const f of study.fixtures) say("Held here", "holds", f.faces);
+    for (const [i, l] of study.loads.entries()) say(`Load ${i + 1}`, "pushes on", l.faces);
+    // A face held and pushed at once can't be: two picks that the join makes one face are refused, naming both.
+    const heldOn = new Set(study.fixtures.flatMap((f) => [...onePiece(f.faces)]));
+    for (const [i, l] of study.loads.entries()) {
+      const clash = [...onePiece(l.faces)].find((j) => heldOn.has(j));
+      if (clash !== undefined) return { refused: clashWords(clash, `held and pushed by Load ${i + 1}`) };
+    }
+  } else {
+    for (const [i, g] of study.held.entries()) say(groupName("held", i), "holds", g.faces);
+    for (const [i, g] of study.heated.entries()) say(groupName("heated", i), "heats", g.faces);
+    for (const [i, g] of study.cooled.entries()) say(groupName("cooled", i), "cools", g.faces);
+    const clash = heatClash(study, onePiece);
+    if (clash !== null) return { refused: clashWords(clash.face, clash.how) };
   }
   return { ...now, pieces, notes };
+}
+
+/**
+ * The first joined face that two of a heat study's groups share against the kernel's heat rules (heat-study.ts
+ * `heatProblems` for one face picked twice): held by two holds, held and heated, held and cooled, or cooled by two
+ * coolings; with the words for how. Heated and cooled at once, or by two heaters, is allowed, as on one body; so is one
+ * group's two picks made one face. `onePiece` gives a group's faces on the joined part. Pure.
+ */
+function heatClash(study: HeatStudy, onePiece: (picked: readonly HeldFace[]) => Set<number>): { face: number; how: string } | null {
+  const held = study.held.map((g) => onePiece(g.faces));
+  const cooled = study.cooled.map((g) => onePiece(g.faces));
+  const shared = (a: Set<number>, b: Set<number>) => [...a].find((j) => b.has(j));
+  for (let i = 0; i < held.length; i++) {
+    for (let k = i + 1; k < held.length; k++) {
+      const j = shared(held[i], held[k]);
+      if (j !== undefined) return { face: j, how: `held by ${groupName("held", i)} and ${groupName("held", k)}` };
+    }
+    for (const [k, g] of study.heated.entries()) {
+      const j = shared(held[i], onePiece(g.faces));
+      if (j !== undefined) return { face: j, how: `held by ${groupName("held", i)} and heated by ${groupName("heated", k)}` };
+    }
+    for (let k = 0; k < cooled.length; k++) {
+      const j = shared(held[i], cooled[k]);
+      if (j !== undefined) return { face: j, how: `held by ${groupName("held", i)} and cooled by ${groupName("cooled", k)}` };
+    }
+  }
+  for (let i = 0; i < cooled.length; i++)
+    for (let k = i + 1; k < cooled.length; k++) {
+      const j = shared(cooled[i], cooled[k]);
+      if (j !== undefined) return { face: j, how: `cooled by ${groupName("cooled", i)} and ${groupName("cooled", k)}` };
+    }
+  return null;
 }
 
 /**
@@ -224,7 +281,7 @@ export async function withJoined<T>(
   registry: RepresentationRegistry,
   kernel: KernelCalls,
   project: Project,
-  study: Study,
+  study: TestStudy,
   group: readonly JoinedBody[],
   use: (lent: LentBody, on: JoinedNow) => Promise<T>,
 ): Promise<T | { refused: string }> {
@@ -256,7 +313,7 @@ export async function withJoined<T>(
 }
 
 /** The study's bodies' faces side by side as Design shows them now (for picking), each body asked for all of the study's faces. Refused in words for a body Design can't give. */
-export async function joinedNow(registry: RepresentationRegistry, project: Project, study: Study, group: readonly JoinedBody[]): Promise<(StudyNow & { owner: number[] }) | { refused: string }> {
+export async function joinedNow(registry: RepresentationRegistry, project: Project, study: TestStudy, group: readonly JoinedBody[]): Promise<(StudyNow & { owner: number[] }) | { refused: string }> {
   const refs = studyFaces(study).map((f) => f.ref);
   const parts: { label: string; faces: BodyFaces }[] = [];
   for (const b of group) {

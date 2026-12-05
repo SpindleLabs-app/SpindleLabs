@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import type { BodyFaces, BooleanResult, DisplayMesh, FaceFound, FaceReference, ListedObject, StableId } from "@fission/core";
 import { apartWords, joinedFaces, joinGroup, joinWords, listWords, unionStudy, type JoinPart } from "../src/join.ts";
 import { stressTestOf } from "../src/run.ts";
-import { addLoad, addStudy, emptyTestLab, joinBodies, setMaterial, toggleHeld, togglePushed, type HeldFace, type Study } from "../src/study.ts";
+import { addHeatGroup, addHeatStudy, addLoad, addStudy, editHeatStudy, emptyTestLab, heatStudyOf, joinBodies, setMaterial, studyFaces, toggleHeld, togglePushed, type HeldFace, type Study } from "../src/study.ts";
+import { heatTestOf } from "../src/heat-run.ts";
+import { setHeatMaterial, type HeatStudy } from "../src/heat-study.ts";
 import { materialLibrary } from "@fission/core";
 
 const body = (n: number) => ({ ref: { kind: "body" as const, id: `body:feature-${n}` as StableId }, label: `Body ${n}` });
@@ -176,4 +178,119 @@ test("refused in words: bodies apart, a held and a pushed face made one, a histo
   const wrong = "the joined part's faces don't match its history, so no face can be followed onto it: please report this.";
   assert.deepEqual(unionStudy(study, parts, UNION, { mesh: mesh(5), faces: 5 }), { refused: wrong });
   assert.deepEqual(unionStudy(study, parts, UNION, { mesh: { ...mesh(4), triangle_faces: [0, 1, 2, 4] }, faces: 4 }), { refused: wrong });
+});
+
+// ----- H4d: heat studies joined. The same two bodies and union as above (PARTS, UNION, VIEW).
+
+/** A heat study on the two bodies: each group by kind with the faces it picks (by name: "one/end"), and each part's answers. */
+function heatOn(groups: { kind: "held" | "heater" | "cooler"; faces: string[] }[]): { study: HeatStudy; parts: JoinPart[] } {
+  let { data, study } = addHeatStudy(emptyTestLab(), body(1));
+  data = joinBodies(data, study.id, [body(1), body(2)], false, new Set());
+  for (const g of groups) {
+    const r = addHeatGroup(data, study.id, g.kind);
+    data = r.data;
+    for (const f of g.faces) {
+      const e = editHeatStudy(data, study.id, (s) => ({ ...s, ...pushFace(s, r.id, held(f, f)) }));
+      assert.ok("data" in e);
+      data = e.data;
+    }
+  }
+  const m = editHeatStudy(data, study.id, (s) => setHeatMaterial(s, "aluminium-6061"));
+  assert.ok("data" in m);
+  data = m.data;
+  const s = heatStudyOf(data, study.id);
+  const asked = studyFaces(s).map((f) => f.ref.id);
+  const parts = PARTS.map((p) => ({
+    ...p,
+    faces: {
+      ...p.faces,
+      found: asked.map((id): FaceFound => {
+        const i = p.faces.faces.findIndex((f) => f?.id === id);
+        return i >= 0 ? { status: "found", face: i } : { status: "gone", why: "it is on another body now" };
+      }),
+    },
+  }));
+  return { study: s, parts };
+}
+
+/** The face added to a group as it is, without toggleHeatFace's moving (so a clash a file could hold can be built). */
+function pushFace(s: HeatStudy, id: string, f: HeldFace): Pick<HeatStudy, "held" | "heated" | "cooled"> {
+  const add = <T extends { id: string; faces: HeldFace[] }>(g: T): T => (g.id === id ? { ...g, faces: [...g.faces, f] } : g);
+  return { held: s.held.map(add), heated: s.heated.map(add), cooled: s.cooled.map(add) };
+}
+
+test("H4d hand-worked: a heat study's groups followed onto the joined part: whole, cut (every piece), merged (said per group), swallowed (lost)", () => {
+  // Hold 1 on End (joined face 0), Heat 1 on Tip (cut in two: joined faces 2 and 3), Cooling 1 on Body 1's Top, which
+  // the join makes one face with Body 2's Top (joined face 1).
+  const { study, parts } = heatOn([
+    { kind: "held", faces: ["one/end"] },
+    { kind: "heater", faces: ["two/tip"] },
+    { kind: "cooler", faces: ["one/top"] },
+  ]);
+  const on = unionStudy(study, parts, UNION, VIEW);
+  assert.ok(!("refused" in on), JSON.stringify(on));
+  assert.deepEqual(on.pieces.get("face:one/end"), [0]);
+  assert.deepEqual(on.pieces.get("face:two/tip"), [2, 3]);
+  assert.deepEqual(on.pieces.get("face:one/top"), [1]);
+  assert.deepEqual(on.lost, []);
+  // The cooling takes in Body 2's Top too (it is the same joined face): said with heat's own verb, never silent.
+  assert.deepEqual(on.notes, ["Cooling 1: joining makes Top face of Body 2 one face with a face it picked, so it cools that too."]);
+  // The kernel's heat test: the hold on 0, the heat spread over both pieces of the tip (2 and 3), the cooling on 1.
+  const test = heatTestOf(study, on);
+  assert.ok(!("refused" in test), JSON.stringify(test));
+  assert.deepEqual(test.held?.map((g) => g.faces), [[0]]);
+  assert.deepEqual(test.heated?.map((g) => g.faces), [[2, 3]]);
+  assert.deepEqual(test.cooled?.map((g) => g.faces), [[1]]);
+  // A hold and a heater merged with unpicked faces say "holds" and "heats".
+  const both = unionStudy(...pair(heatOn([{ kind: "held", faces: ["two/top"] }, { kind: "heater", faces: ["one/top"] }])), UNION, VIEW);
+  assert.ok("refused" in both, "a hold and a heater on one joined face is refused (next test)");
+  const heats = unionStudy(...pair(heatOn([{ kind: "held", faces: ["one/end"] }, { kind: "heater", faces: ["two/top"] }])), UNION, VIEW);
+  assert.ok(!("refused" in heats));
+  assert.deepEqual(heats.notes, ["Heat 1: joining makes Top face of Body 1 one face with a face it picked, so it heats that too."]);
+  const holds = unionStudy(...pair(heatOn([{ kind: "held", faces: ["two/top"] }])), UNION, VIEW);
+  assert.ok(!("refused" in holds));
+  assert.deepEqual(holds.notes, ["Hold 1: joining makes Top face of Body 1 one face with a face it picked, so it holds that too."]);
+  // A held face against the other body: swallowed, lost in words (heatProblems then stops Run with it).
+  const inner = unionStudy(...pair(heatOn([{ kind: "held", faces: ["one/inner"] }])), UNION, VIEW);
+  assert.ok(!("refused" in inner));
+  assert.deepEqual(inner.lost, ["Hold 1 lost its face one/inner: it is where the bodies join, so none of it is left on the outside of the joined part. Pick a face again or take this one off."]);
+  const blocked = heatTestOf(heatOn([{ kind: "held", faces: ["one/inner"] }]).study, inner);
+  assert.ok("refused" in blocked && blocked.refused.startsWith("Hold 1 lost its face one/inner"), JSON.stringify(blocked));
+});
+
+const pair = (x: { study: HeatStudy; parts: JoinPart[] }): [HeatStudy, JoinPart[]] => [x.study, x.parts];
+
+test("H4d refused in words: picks the join makes one face that the kernel's heat rules keep apart", () => {
+  // Body 1's Top and Body 2's Top are one joined face (1). Each pair the kernel refuses on one face, by the same rules
+  // as heatProblems for one face picked twice: held twice, held and heated, held and cooled, cooled twice.
+  const tops = "once joined, Top face of Body 1 and Top face of Body 2 are one face,";
+  const cases: [string, { kind: "held" | "heater" | "cooler"; faces: string[] }[], string][] = [
+    ["held twice", [{ kind: "held", faces: ["one/top"] }, { kind: "held", faces: ["two/top"] }], `${tops} held by Hold 1 and Hold 2 at once: pick faces that stay apart.`],
+    ["held and heated", [{ kind: "held", faces: ["one/top"] }, { kind: "heater", faces: ["two/top"] }], `${tops} held by Hold 1 and heated by Heat 1 at once: pick faces that stay apart.`],
+    ["held and cooled", [{ kind: "cooler", faces: ["one/top"] }, { kind: "held", faces: ["two/top"] }], `${tops} held by Hold 1 and cooled by Cooling 1 at once: pick faces that stay apart.`],
+    ["cooled twice", [{ kind: "cooler", faces: ["one/top"] }, { kind: "cooler", faces: ["two/top"] }], `${tops} cooled by Cooling 1 and Cooling 2 at once: pick faces that stay apart.`],
+  ];
+  for (const [name, groups, words] of cases) assert.deepEqual(unionStudy(...pair(heatOn(groups)), UNION, VIEW), { refused: words }, name);
+  // Allowed on one face, as for one body: heated and cooled at once (a heated plate losing heat to the air), two
+  // heaters (their heat adds), and one hold's two picks made one face.
+  const fine: { kind: "held" | "heater" | "cooler"; faces: string[] }[][] = [
+    [{ kind: "heater", faces: ["one/top"] }, { kind: "cooler", faces: ["two/top"] }],
+    [{ kind: "heater", faces: ["one/top"] }, { kind: "heater", faces: ["two/top"] }],
+    [{ kind: "held", faces: ["one/top", "two/top"] }],
+  ];
+  for (const groups of fine) {
+    const on = unionStudy(...pair(heatOn(groups)), UNION, VIEW);
+    assert.ok(!("refused" in on), `${JSON.stringify(groups)}: ${JSON.stringify(on)}`);
+  }
+  // Apart: the same words as for stress.
+  const { study, parts } = heatOn([{ kind: "held", faces: ["one/end"] }]);
+  assert.deepEqual(unionStudy(study, parts, { bodies: [99, 100], history: [UNION.history[0], UNION.history[0]] }, VIEW), { refused: apartWords(["Body 1", "Body 2"], 2) });
+});
+
+test("H4d: a heat study joining bodies is grouped as a stress study is (chosen, all, a chosen one gone)", () => {
+  const s = addHeatStudy(emptyTestLab(), body(1)).study;
+  assert.deepEqual(joinGroup(s, listed(1, 2)), { bodies: [body(1)], missing: [] });
+  assert.deepEqual(joinGroup({ ...s, joined: [body(2)] }, listed(1, 2)).bodies.map((b) => b.label), ["Body 1", "Body 2"]);
+  assert.deepEqual(joinGroup({ ...s, joined: "all" }, listed(2, 1, 4)).bodies.map((b) => b.label), ["Body 1", "Body 2", "Body 4"]);
+  assert.equal(joinGroup({ ...s, joined: [body(3)] }, listed(1, 2)).missing.length, 1);
 });

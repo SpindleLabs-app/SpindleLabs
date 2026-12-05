@@ -27,7 +27,7 @@ import { heatGroupOf, heatPickHint, heatSetUpSection, heatStudyOverlays } from "
 import { heatAnswerProblem, heatColours, heatOverlays, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
 import { heatTestOf } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
-import { joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
+import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
 import { materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
 import { answerProblem, STAGE_WORDS, stressTestOf } from "./run.ts";
@@ -465,12 +465,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     } else panel.append(run);
   };
 
-  /** What stops a heat study's Run that the page knows of: a join (not for heat yet), the look-up's refusal, then heat-study.ts's. */
-  const heatReady = (s: HeatStudy): string[] => {
-    if (refused !== null) return [refused];
-    const joined = s.joined && s.body ? [`This heat study joins bodies, and heat tests of joined bodies aren't ready yet: Unjoin to test ${s.body.label} alone.`] : [];
-    return [...joined, ...heatProblems(s, now?.lost ?? [])];
-  };
+  /** What stops a heat study's Run that the page knows of: the look-up's refusal, then heat-study.ts's with the join's (H4d) as for stress. */
+  const heatReady = (s: HeatStudy): string[] => (refused !== null ? [refused] : heatProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])]));
 
   /** The heat study's page (H4c): its set-up's boxes (heat-panel.ts), Run, and its result (heat-results.ts). */
   const drawHeat = () => {
@@ -480,7 +476,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (s === null || s.body === null) panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."));
     else {
       panel.append(
-        el("p", "testlab-page-body", `Testing ${s.body.label} from Design.`),
+        el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`),
+        ...(group.bodies.length > 1 ? [el("p", "testlab-page-words testlab-heat-joined", JOINED_HEAT)] : []),
         ...heatSetUpSection(doc, s, {
           picking: picking?.kind === "heat" ? picking.group : null,
           pick: (id) => {
@@ -524,7 +521,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         }),
       );
     }
-    statusAndRun(s, s === null ? [] : heatReady(s), []);
+    statusAndRun(s, s === null ? [] : heatReady(s), s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : []);
     if (heatResult && s !== null) panel.append(heatResultSection(doc, heatResult, stateLine.dataset.stale === "true"));
     else panel.append(el("p", "testlab-page-note", "A simulation of the part once it has warmed up fully: it doesn't say how long that takes."));
     drawBodies();
@@ -621,7 +618,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /** The Join chooser's OK: the bodies ticked (in the order Design lists them, the study's own body first) joined for the test. */
   const finishJoin = () => {
-    const s = study();
+    const s = current();
     if (!choosing || s === null || s.body === null) return;
     const all = choosing.all;
     const ticked = testable().filter((b) => all || choosing!.ids.has(b.ref.id));
@@ -651,15 +648,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const joinBox = el("div", "testlab-join");
   list.append(joinBox);
   /** Join (Ben, 2026-11-19): several bodies tested as one part, joined only for the test; the chooser, or what is joined now. */
-  const drawJoin = (s: Study | null) => {
+  const drawJoin = (s: TestStudy | null) => {
     joinBox.replaceChildren();
-    if (kind() === "heat") {
-      // Heat tests of joined bodies come later: a heat study joining bodies (from a file) is offered Unjoin, nothing else.
-      const h = heatStudy();
-      joinBox.hidden = !(h?.joined && h.body);
-      if (h?.joined && h.body) joinBox.append(button("Unjoin", "unjoin", () => finishUnjoin(h.body!)));
-      return;
-    }
     const can = testable();
     joinBox.hidden = s === null || s.body === null || (can.length < 2 && !s.joined);
     if (joinBox.hidden || s === null) return;
@@ -756,7 +746,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       }
       bodies.append(li);
     }
-    drawJoin(s !== null && isStress(s) ? s : null);
+    drawJoin(s);
   };
 
   /** What the view shows: the result, bent and coloured; else the body as it is (`now`). */
@@ -812,15 +802,15 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
 
   /** What a join check depends on: the design as saved, the bodies tested and the faces picked. */
-  const joinKey = (s: Study) => JSON.stringify([ctx.project.workspaces.design ?? null, group.bodies.map((b) => b.ref.id), s.fixtures, s.loads]);
+  const joinKey = (s: TestStudy) => JSON.stringify([ctx.project.workspaces.design ?? null, group.bodies.map((b) => b.ref.id), ...(isStress(s) ? [s.fixtures, s.loads] : [s.held, s.heated, s.cooled])]);
   /** What the last join check found wrong for the study as it is now (bodies apart, a face swallowed by the join), else nothing. */
-  const joinProblems = (s: Study): string[] => (group.bodies.length > 1 && joinCheck !== null && joinCheck.done && joinCheck.key === joinKey(s) ? joinCheck.problems : []);
+  const joinProblems = (s: TestStudy): string[] => (group.bodies.length > 1 && joinCheck !== null && joinCheck.done && joinCheck.key === joinKey(s) ? joinCheck.problems : []);
   /**
    * Checks once per design, bodies and picks that the joined bodies make one part and where each picked face goes on
    * it (join.ts `withJoined`, nothing tested), so "they don't touch" or a face lost inside the join is said while
    * setting up, before Run. Run checks again on the part it tests.
    */
-  const checkJoin = (s: Study) => {
+  const checkJoin = (s: TestStudy) => {
     if (group.bodies.length < 2) return;
     const key = joinKey(s);
     if (joinCheck?.key === key) return;
@@ -907,9 +897,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       draw();
       return;
     }
-    // A heat study tests its own body alone (joined bodies come later for heat: heatReady says so).
-    const g: JoinGroup = isStress(s) ? joinGroup(s, listed) : { bodies: s.body ? [s.body] : [], missing: [] };
-    const got = g.bodies.length > 1 && isStress(s) ? await joinedNow(ctx.representations, ctx.project, s, g.bodies) : await studyNow(ctx.representations, ctx.project, s);
+    // Either kind of study may join bodies (heat since H4d): side by side for picking, the union checked for Run.
+    const g: JoinGroup = joinGroup(s, listed);
+    const got = g.bodies.length > 1 ? await joinedNow(ctx.representations, ctx.project, s, g.bodies) : await studyNow(ctx.representations, ctx.project, s);
     if (!live || mine !== reading) return;
     group = g;
     owners = g.bodies.length > 1 && !("refused" in got) && "owner" in got ? (got.owner as number[]) : null;
@@ -927,7 +917,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         if (frame || framedBody !== framing) ctx.viewport.fit();
         framedBody = framing;
       }
-      if (isStress(s)) checkJoin(s);
+      checkJoin(s);
     }
     if (awake) {
       ctx.viewport.onPick = onPick;
@@ -1001,20 +991,26 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     draw();
     let said: string;
     let got: HeatResult | null = null;
+    const tested = group.bodies.length > 1 ? group.bodies : null;
     try {
-      const out = await ctx.representations.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), async (lent): Promise<{ refused: string } | { stopped: true } | { answer: HeatTestResult; test: HeatTest }> => {
-        const test = heatTestOf(s, studyOn(s, lent.faces));
+      // On a joined part (H4d) `on` carries each picked face's pieces, so a face the join cut heats or cools every piece.
+      const test = async (lent: LentBody, on: StudyNow): Promise<{ refused: string } | { stopped: true } | { answer: HeatTestResult; test: HeatTest }> => {
+        const test = heatTestOf(s, on);
         if ("refused" in test) return test;
         if (run.cancelled) return { stopped: true };
         return { answer: await ctx.kernel.call("heat_test", lent.handle, test), test };
-      });
+      };
+      const out = tested
+        ? await withJoined(ctx.representations, ctx.kernel, ctx.project, s, tested, test)
+        : await ctx.representations.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), (lent) => test(lent, studyOn(s, lent.faces)));
       if (run.cancelled || "stopped" in out) said = STOPPED;
       else if ("refused" in out) said = `Not run: ${out.refused}`;
       else {
         const wrong = heatAnswerProblem(out.answer, out.test);
         if (wrong !== null) said = wrong;
         else {
-          got = heatResultOf(out.answer, out.test, heatSetUpOf(s, { name: material.name, conductivity: thermal.conductivity }));
+          const part = tested ? { ...s, body: { ref: s.body.ref, label: `${listWords(tested.map((b) => b.label))}, joined` } } : s;
+          got = heatResultOf(out.answer, out.test, heatSetUpOf(part, { name: material.name, conductivity: thermal.conductivity }));
           said = "";
         }
       }

@@ -25,7 +25,7 @@ export * from "./study.ts";
 export * from "./heat-study.ts";
 export * from "./heat-run.ts";
 export * from "./test-file.ts";
-export { joinGroup, joinWords, listWords, withJoined, type JoinGroup, type JoinedNow } from "./join.ts";
+export { JOINED_HEAT, joinGroup, joinWords, listWords, withJoined, type JoinGroup, type JoinedNow } from "./join.ts";
 
 const SUMMARY = "Finite element analysis on the kernel's exact geometry: static stress first, then thermal and modal.";
 
