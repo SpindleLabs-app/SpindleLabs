@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BodySpec, HeatTest, Motion, ShapeSpec } from "@fission/core";
-import { FINE_SHARE, heatAnswerProblem, heatMeshSize, kernelSizeOf, partBoxes } from "@fission/simulate";
+import { FINE_SHARE, heatAnswerProblem, meshSizeOf, kernelSizeOf, partBoxes } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 
 const kernel = nodeKernel();
@@ -48,7 +48,7 @@ async function sizes(spec: BodySpec, also?: (body: number, faces: number) => Pro
     const app = Math.min(...boxes.map((b) => kernelSizeOf(b)!));
     if (also) await also(body, faces);
     // Fine at the app's size: the kernel meshes at exactly that.
-    const fine = heatMeshSize("fine", view.mesh);
+    const fine = meshSizeOf("fine", view.mesh);
     assert.equal(typeof fine, "number");
     const f = await kernel.call("heat_test", body, testOf(faces, fine as number));
     assert.equal(f.size, fine);
@@ -112,7 +112,7 @@ test("a curved part is refused by this kernel's heat test, so no curved size is 
 test("Coarse: the kernel meshes at the size sent, under the thin-layer cap, fewer points than Normal", async () => {
   await sizes({ box: { width: 60, depth: 8, height: 8 } }, async (body, faces) => {
     const view = await kernel.call("body_view", body);
-    const coarse = heatMeshSize("coarse", view.mesh) as number;
+    const coarse = meshSizeOf("coarse", view.mesh) as number;
     // 60 × 8 × 8: own size max(4, √3328/60 ≈ 0.96) = 4 under 8/1.5 = 5.33; twice 4 = 8 is past it: 5.33.
     assert.equal(coarse, 5.33);
     const normal = await kernel.call("heat_test", body, testOf(faces));

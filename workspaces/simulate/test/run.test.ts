@@ -98,6 +98,48 @@ test("the study as the kernel's test: PLA's weaker way in MPa, each face once, l
   });
 });
 
+/** A tetrahedron 10 mm along each world axis from the origin, each face its own (faces 0 z = 0, 1 y = 0, 2 x = 0, 3 the slope). */
+function tetraMesh(): DisplayMesh {
+  const P = [[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]];
+  const T = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
+  const positions = T.flatMap((t) => t.flatMap((i) => P[i]));
+  return { positions, normals: positions.map(() => 0), indices: T.flatMap((_, f) => [3 * f, 3 * f + 1, 3 * f + 2]), triangle_faces: [0, 1, 2, 3], edge_lines: [], edge_line_edges: [] };
+}
+
+test("H4g: the stress test sends the mesh size the study asks for: none for Normal, Fine and Coarse from the part, refused when it can't be measured", () => {
+  const study = (mesh: Study["mesh"]): Study => ({
+    id: "study-1",
+    name: "Study 1",
+    kind: "static",
+    body: { ref: { kind: "body", id: "body:feature-1" as StableId }, label: "Body 1" },
+    material: "pla",
+    mesh,
+    fixtures: [{ id: "fixture-2", faces: [{ ref: ref("a"), label: "Bottom face" }] }],
+    loads: [load({ faces: [{ ref: ref("b"), label: "Slope" }], direction: "down" })],
+  });
+  const found = new Map<string, FaceFound>([
+    ["a", { status: "found", face: 0 }],
+    ["b", { status: "found", face: 3 }],
+  ]);
+  const on = (mesh: DisplayMesh): StudyNow => ({ faces: { mesh, faces: [ref("a"), ref("b")], labels: ["Bottom face", "Slope"], found: [], inputs: [] }, found, lost: [] });
+  const pla = materialLibrary().get("pla")!.mechanical!;
+  const sent = (mesh: Study["mesh"], m = tetraMesh()) => stressTestOf(study(mesh), on(m), pla);
+  assert.equal("size" in (sent("normal") as object), false, "Normal leaves the size to the kernel, as every stress run before H4g");
+  // The same sizes as the heat study's on this part (heat-page.test.ts works them by hand): the smallest box is along
+  // the slope's normal, thinnest 10/√3 = 5.774, so the kernel's own 2.887 mm; Fine half, 1.443 down to 1.44; Coarse
+  // twice, 5.77, capped at 5.774/1.5 = 3.849, so 3.84.
+  assert.equal((sent("fine") as { size?: number }).size, 1.44);
+  assert.equal((sent("coarse") as { size?: number }).size, 3.84);
+  // Everything else as Normal sends it.
+  const { size: _fine, ...rest } = sent("fine") as { size?: number };
+  assert.deepEqual(rest, sent("normal"));
+  // A flat stand-in, four triangles all in z = 1 (no thickness): Fine and Coarse can't be sized, said in words; Normal still goes.
+  const flat = meshOf([0, 1, 2, 3].map((i) => [[i, 0, 1], [i + 1, 0, 1], [i, 1, 1]]));
+  assert.deepEqual(sent("fine", flat), { refused: "the part's size can't be measured, so the Fine mesh can't be sized: choose Normal, which lets the kernel size it." });
+  assert.deepEqual(sent("coarse", flat), { refused: "the part's size can't be measured, so the Coarse mesh can't be sized: choose Normal, which lets the kernel size it." });
+  assert.equal("refused" in (sent("normal", flat) as object), false);
+});
+
 /** A sound answer: the 100 × 10 × 10 bar pulled 1000 N along +X, held at x = 0, cut down to two points. */
 function sound(): StressTestResult {
   return {

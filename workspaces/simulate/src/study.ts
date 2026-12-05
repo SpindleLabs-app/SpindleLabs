@@ -53,7 +53,7 @@ export interface Load {
   direction: Direction;
 }
 
-/** How fine the mesh is asked to be when the solver comes (T4); kept now so a study is complete. */
+/** How fine the mesh is asked to be: heat-mesh.ts turns it into the size sent (heat since H4f, stress since H4g). */
 export type MeshSize = "coarse" | "normal" | "fine";
 
 export const MESH_SIZES: readonly MeshSize[] = ["coarse", "normal", "fine"];
@@ -390,6 +390,13 @@ export function setMaterial(data: TestLabData, studyId: string, material: string
   const s = any;
   if (materialLibrary().get(material)?.mechanical === undefined) throw new Error(`there is no material ${material} to test with`);
   return s.material === material ? data : withStudy(data, { ...s, material });
+}
+
+/** The stress study with its mesh choice (H4g): the panel's Mesh choice, one undo step (a page bug, never the user's, throws for any other). */
+export function setMesh(data: TestLabData, studyId: string, mesh: MeshSize): TestLabData {
+  if (!MESH_SIZES.includes(mesh)) throw new Error(`${String(mesh)} is not a mesh size`);
+  const s = studyOf(data, studyId);
+  return s.mesh === mesh ? data : withStudy(data, { ...s, mesh });
 }
 
 /** Takes a load out. */

@@ -1,0 +1,12 @@
+/* TestLab H4h: Check the mesh under a stress result (mesh-check.ts meshCheckSection). */
+.testlab-meshcheck { margin: var(--look-space-2) 0 0; padding: var(--look-space-2); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+.testlab-meshcheck h4 { margin: 0 0 var(--look-space-1); font-size: 13px; }
+.testlab-meshcheck .testlab-meshcheck-about, .testlab-meshcheck .testlab-meshcheck-refused { margin: 0 0 var(--look-space-1); font-size: 12px; color: var(--text-dim); overflow-wrap: anywhere; }
+.testlab-meshcheck .testlab-meshcheck-refused { color: var(--text); }
+.testlab-meshcheck .testlab-meshcheck-verdict { margin: 0 0 var(--look-space-1); padding-left: 8px; border-left: 3px solid var(--look-edge); overflow-wrap: anywhere; }
+.testlab-meshcheck .testlab-meshcheck-verdict[data-settles="settled"] { border-left-color: var(--ok); }
+.testlab-meshcheck .testlab-meshcheck-verdict[data-settles="climbs"], .testlab-meshcheck .testlab-meshcheck-verdict[data-settles="drops"] { border-left-color: var(--warn); }
+/* Each line a block (the page's own list rows are flex rows, testlab-page.css). */
+.testlab-meshcheck .testlab-meshcheck-lines { list-style: disc; margin: 0 0 var(--look-space-2); padding-left: 1.2em; display: grid; gap: 4px; font-size: 12px; }
+.testlab-meshcheck .testlab-meshcheck-lines li { display: list-item; min-height: 0; padding: 0; background: none; border: 0; overflow-wrap: anywhere; }
+.testlab-meshcheck button { min-height: 32px; }

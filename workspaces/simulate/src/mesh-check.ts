@@ -1,0 +1,170 @@
+// Check the mesh (step H4h): after a stress Run, the same set-up solved on the Normal and the Fine mesh (half the size,
+// about eight times the points, heat-mesh.ts) and the two biggest stresses compared. The page reuses the Run's own
+// answer when it was Normal or Fine and solves only the other; after a Coarse run it solves both.
+//
+// Why the biggest stress, and why 5%: away from trouble a tet10 mesh's stress error shrinks with the square of the
+// element size, so halving the size takes away about three quarters of Normal's error. If Normal and Fine differ by at
+// most SETTLED (5%) of Normal's number, Normal's error was about 4/3 of that, under 7%, and Fine's about a quarter of
+// it: "settled" for an estimate. Where the true stress has no top (a perfectly sharp inside corner, the edge of a face
+// held perfectly still), the number climbs every time the mesh gets finer, and the check says so and why.
+//
+// Only a report (Ben's patent rule, 5 Dec 2026): it says whether the number settled and why it may not, and never
+// suggests or offers a change of shape (no fillet, rounding or other geometry change, no link to a tool for one). Every
+// word it shows is checked for that by test/mesh-check.test.ts. Styles: styles/testlab-meshcheck.css.
+
+import type { StressTestResult } from "@fission/core";
+import { heldNear, insideCornerNear } from "./suggest.ts";
+import { factorFigure, figure } from "./run.ts";
+
+/** The biggest stress has settled when Fine's differs from Normal's by at most this share of Normal's. */
+export const SETTLED = 0.05;
+
+/** How a number moved from Normal to Fine. */
+export type Settles = "settled" | "climbs" | "drops";
+
+/** What the check keeps of one run. */
+export interface MeshCheckRun {
+  /** The biggest stress (von Mises), MPa. */
+  stress: number;
+  /** The biggest bend, mm. */
+  bend: number;
+  points: number;
+  /** The mesh size the kernel used, mm. */
+  size: number;
+  safetyFactor: number | null;
+}
+
+/** A check's outcome: both runs, how the stress and the bend moved, and why the stress may not settle. */
+export interface MeshCheck {
+  normal: MeshCheckRun;
+  fine: MeshCheckRun;
+  stress: Settles;
+  /** (Fine − Normal) / Normal for the biggest stress; Infinity when Normal's is 0 and Fine's is not. */
+  stressChange: number;
+  bend: Settles;
+  bendChange: number;
+  /** Where Fine's biggest stress sits, when it did not settle: at a sharp inside corner, at a held face (both can be). */
+  why: ("corner" | "held")[];
+}
+
+/** (fine − normal) / normal: 0 when both are 0, Infinity when only normal is 0. */
+export function meshChange(normal: number, fine: number): number {
+  if (normal === fine) return 0;
+  return normal === 0 ? Infinity : (fine - normal) / normal;
+}
+
+/** Settled within SETTLED either way; else climbs or drops. */
+export function settles(c: number): Settles {
+  if (Math.abs(c) <= SETTLED) return "settled";
+  return c > 0 ? "climbs" : "drops";
+}
+
+const runOf = (r: StressTestResult): MeshCheckRun => ({ stress: r.maxVonMises, bend: r.maxDisplacement, points: r.nodes, size: r.size, safetyFactor: r.safetyFactor });
+
+/**
+ * The check of two checked answers for one set-up, one on the Normal mesh and one on the Fine. The reason is looked for
+ * around Fine's biggest stress, within one of Fine's elements (its `size`), the radius the suggestions use.
+ */
+export function meshCheckOf(normal: StressTestResult, fine: StressTestResult): MeshCheck {
+  const stressChange = meshChange(normal.maxVonMises, fine.maxVonMises);
+  const bendChange = meshChange(normal.maxDisplacement, fine.maxDisplacement);
+  const stress = settles(stressChange);
+  const why: MeshCheck["why"] = [];
+  if (stress === "climbs") {
+    if (insideCornerNear(fine, fine.maxVonMisesAt, fine.size)) why.push("corner");
+    if (heldNear(fine, fine.maxVonMisesAt, fine.size)) why.push("held");
+  }
+  return { normal: runOf(normal), fine: runOf(fine), stress, stressChange, bend: settles(bendChange), bendChange, why };
+}
+
+/** A change as a percentage in words, without its sign ("29.5%"); "from nothing" when Normal's number was 0. */
+export function meshPercentWords(c: number): string {
+  return Number.isFinite(c) ? `${figure(Math.abs(c) * 100)}%` : "from nothing";
+}
+
+/** The headline: settled or not, and by how much the biggest stress moved. */
+export function meshVerdictWords(c: MeshCheck): string {
+  const p = meshPercentWords(c.stressChange);
+  if (c.stress === "settled") return `Settled: the biggest stress changed by ${p} from Normal to Fine, within ${figure(SETTLED * 100)}%.`;
+  return `Not settled: the biggest stress ${c.stress === "climbs" ? "rose" : "fell"} ${p} from Normal to Fine.`;
+}
+
+const runWords = (name: string, r: MeshCheckRun) => `${name}: ${figure(r.stress)} MPa, ${r.points.toLocaleString("en")} points about ${figure(r.size)} mm apart.`;
+
+/** Every line under the headline, in order: the numbers, why (or what it means), the safety factor, the bend, the note. */
+export function meshCheckLines(c: MeshCheck): string[] {
+  const out = [`${runWords("Normal", c.normal)} ${runWords("Fine", c.fine)}`];
+  if (c.stress === "settled") out.push("Normal's mesh is fine enough for this number.");
+  else if (c.stress === "drops") out.push("Normal's mesh was too coarse to catch it well. Fine's number is the nearer of the two, though it may not have settled either.");
+  else {
+    if (c.why.includes("corner"))
+      out.push("It is at a sharp inside corner. Where a corner is perfectly sharp, the stress this kind of model works out has no top: every finer mesh reads it higher, so no mesh gives one true number at that spot.");
+    if (c.why.includes("held"))
+      out.push("It is where the part is held. TestLab holds a face perfectly still, which no real hold quite does, and at the edge of such a face the stress this kind of model works out has no top: every finer mesh reads it higher.");
+    if (c.why.length === 0) out.push("TestLab found no sharp inside corner or held face there, so the mesh may simply not be fine enough yet. Fine's number is the nearer of the two, and may still be low.");
+  }
+  if (c.stress !== "settled" && c.normal.safetyFactor !== null && c.fine.safetyFactor !== null)
+    out.push(`The safety factor is read from the biggest stress, so it hasn't settled either: ${factorFigure(c.normal.safetyFactor)} on Normal, ${factorFigure(c.fine.safetyFactor)} on Fine.`);
+  const b = meshPercentWords(c.bendChange);
+  out.push(
+    c.bend === "settled"
+      ? `The biggest bend settled: ${figure(c.normal.bend)} mm on Normal, ${figure(c.fine.bend)} mm on Fine (${b}).`
+      : `The biggest bend didn't settle either: ${figure(c.normal.bend)} mm on Normal, ${figure(c.fine.bend)} mm on Fine (${c.bend === "climbs" ? "up" : "down"} ${b}).`,
+  );
+  out.push("The result above is still the run you made: this check only compares.");
+  return out;
+}
+
+/** The check as copied text (the headline, then each line). */
+export function meshCheckText(c: MeshCheck): string {
+  return [meshVerdictWords(c), ...meshCheckLines(c)].join("\n");
+}
+
+/** What the page gives the section: the outcome (or why there is none), whether a check is running, and how to start one. */
+export interface MeshCheckUi {
+  outcome: MeshCheck | { refused: string } | null;
+  /** A Run or a check is under way (its progress and Cancel are in the status above). */
+  busy: boolean;
+  /** The design changed since the Run: Run again first. */
+  stale: boolean;
+  start(): void;
+}
+
+/** The words beside Check the mesh before a check. */
+export const MESH_CHECK_ABOUT = "Runs this set-up on the Normal and Fine meshes and says whether the biggest stress settled. Fine has about eight times the points, so this takes a while.";
+
+/** The Check the mesh section under a stress result. */
+export function meshCheckSection(doc: Document, ui: MeshCheckUi): HTMLElement {
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
+    const e = doc.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const box = el("section", "testlab-meshcheck");
+  box.setAttribute("aria-label", "Check the mesh");
+  box.append(el("h4", undefined, "Check the mesh"));
+  const o = ui.outcome;
+  if (o === null) box.append(el("p", "testlab-meshcheck-about", MESH_CHECK_ABOUT));
+  else if ("refused" in o) {
+    const p = el("p", "testlab-meshcheck-refused", o.refused);
+    p.setAttribute("role", "status");
+    box.append(p);
+  } else {
+    box.dataset.settles = o.stress;
+    const head = el("p", "testlab-meshcheck-verdict");
+    head.append(el("strong", undefined, meshVerdictWords(o)));
+    head.dataset.settles = o.stress;
+    const list = el("ul", "testlab-meshcheck-lines");
+    for (const line of meshCheckLines(o)) list.append(el("li", undefined, line));
+    box.append(head, list);
+  }
+  const go = el("button", undefined, o !== null && !("refused" in o) ? "Check again" : "Check the mesh");
+  go.type = "button";
+  go.dataset.testlab = "check-mesh";
+  go.disabled = ui.busy || ui.stale;
+  if (ui.stale) go.title = "The design changed since this run: Run again first.";
+  go.addEventListener("click", () => ui.start());
+  box.append(go);
+  return box;
+}

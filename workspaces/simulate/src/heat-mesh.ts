@@ -173,7 +173,7 @@ export function downTo3(x: number): number {
  * the smallest size the kernel could pick (partBoxes); for Coarse, its inverse but no more than the thinnest side any
  * box gives over KERNEL_THIN_LAYERS; each rounded down to three figures. `{ refused }` when the part's size can't be read.
  */
-export function heatMeshSize(choice: HeatMesh, mesh: Pick<DisplayMesh, "positions" | "indices" | "triangle_faces">): number | undefined | { refused: string } {
+export function meshSizeOf(choice: HeatMesh, mesh: Pick<DisplayMesh, "positions" | "indices" | "triangle_faces">): number | undefined | { refused: string } {
   if (choice === "normal") return undefined;
   const boxes = partBoxes(mesh);
   const sizes = boxes.map(kernelSizeOf);
@@ -188,6 +188,17 @@ export function heatMeshSize(choice: HeatMesh, mesh: Pick<DisplayMesh, "position
 export function heatMeshWords(choice: HeatMesh): string {
   if (choice === "fine") return "Fine: half the usual size, about eight times the points. Slower, and the way to check an answer, most of all near where a held face meets a cooled one. A big or thin part may be too much for it.";
   if (choice === "coarse") return "Coarse: about twice the usual size. Quicker, for a first look; the numbers are rougher.";
+  return "Normal: the size the kernel picks for this part.";
+}
+
+/**
+ * The stress panel's words for a mesh choice (H4g). Fine says why it matters for stress: at a sharp inside corner or
+ * the edge of a held face the true stress has no top, so the number found there climbs as the mesh gets finer, while
+ * away from them it settles; running Fine and Normal and comparing shows which kind a hot spot is.
+ */
+export function stressMeshWords(choice: HeatMesh): string {
+  if (choice === "fine") return "Fine: half the usual size, about eight times the points. Slower; the stress at sharp inside corners and held edges reads higher the finer the mesh, so compare with Normal to see whether the biggest stress is one of those spots. A big or thin part may be too much for it.";
+  if (choice === "coarse") return "Coarse: about twice the usual size. Quicker, for a first look; the numbers are rougher, and the stress usually reads lower than it is.";
   return "Normal: the size the kernel picks for this part.";
 }
 

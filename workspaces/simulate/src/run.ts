@@ -14,6 +14,7 @@
 
 import { weakerWay, type DisplayMesh, type Mechanical, type StressLoad, type TestStage, type StressTest, type StressTestResult } from "@fission/core";
 import type { StudyNow } from "./faces.ts";
+import { meshSizeOf } from "./heat-mesh.ts";
 import { newtons, type Direction, type HeldFace, type Load, type Study } from "./study.ts";
 
 /** Pascals in a megapascal: the library's numbers to the kernel's. */
@@ -125,7 +126,9 @@ export function kernelLoads(load: Load, faces: readonly number[], mesh: Pick<Dis
 /**
  * The study as the kernel's stress test on the body now (`now`, from the same
  * look-up whose body is tested), made of `material`: the weaker way's
- * stiffness and strength (study.ts T2), the mesh size left to the kernel.
+ * stiffness and strength (study.ts T2), and the mesh size the study asks
+ * for (H4g, heat-mesh.ts as the heat study's: Normal leaves it to the
+ * kernel, Fine and Coarse are worked out from the part's display mesh).
  * Refused in words when something can't be sent.
  */
 export function stressTestOf(study: Study, now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }, material: Mechanical): StressTest | { refused: string } {
@@ -136,6 +139,8 @@ export function stressTestOf(study: Study, now: StudyNow & { pieces?: ReadonlyMa
     if ("refused" in got) return got;
     loads.push(...got);
   }
+  const size = meshSizeOf(study.mesh, now.faces.mesh);
+  if (typeof size === "object") return size;
   return {
     youngsModulus: weak.stiffness / PA_PER_MPA,
     poissonsRatio: material.poissonsRatio,
@@ -145,6 +150,7 @@ export function stressTestOf(study: Study, now: StudyNow & { pieces?: ReadonlyMa
       now,
     ),
     loads,
+    ...(size !== undefined ? { size } : {}),
   };
 }
 
