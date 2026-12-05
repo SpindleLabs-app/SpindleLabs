@@ -30,8 +30,8 @@ import { heatTestOf } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
 import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
 import { materialWords, sourceLines, testMaterials } from "./materials.ts";
-import { meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
-import { resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
+import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
+import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
 import { answerProblem, STAGE_WORDS, stressTestOf } from "./run.ts";
 import { fileFaces, keptProject, type HeatRunRecord, type PartRecord, type RunRecord } from "./test-file.ts";
 import {
@@ -168,7 +168,19 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   /** The last Run's result for the study as set up now, in memory only; null when there is none. */
   let result: Result | null = null;
   /** H4h: the last Check the mesh, kept with the result it checked (shown only while that result is). */
-  let meshCheck: { of: Result; outcome: MeshCheck | { refused: string } } | null = null;
+  let meshCheck: { of: Result; outcome: MeshCheck | { refused: string }; fine: Result | null } | null = null;
+  /**
+   * H4j: the Run's result whose check's Fine run is shown in its place (Show Fine's result), or null for the Run's own.
+   * Kept by the result it was for, so a new Run shows its own result.
+   */
+  let fineShownFor: Result | null = null;
+  /** The check of the Run's result now, if one was made. */
+  const checkNow = () => (meshCheck !== null && result !== null && meshCheck.of === result ? meshCheck : null);
+  /** The result shown in the panel and the view: the Run's, or its check's Fine run (H4j). */
+  const shownResult = (): Result | null => {
+    const c = checkNow();
+    return c !== null && c.fine !== null && fineShownFor === result ? c.fine : result;
+  };
   /** The last heat Run's result for the heat study as set up now, in memory only (H4c). */
   let heatResult: HeatResult | null = null;
   let colourBy: ColourBy = "stress";
@@ -321,6 +333,18 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (!awake || r === null || viewShows !== r) return;
     conceal();
     if (!ctx.viewport.lookAtPlace?.(heatPlace(r, which))) ctx.viewport.fit();
+  };
+
+  /**
+   * The away line's Show button (H4j): the view turns to the amber dot, the spot drawn where the bent part shown has it
+   * (the shared viewport's lookAtPlace, gliding); a phone's Properties sheet goes away so the dot can be seen. A view
+   * with no lookAtPlace frames the whole part instead.
+   */
+  const showAwaySpot = (at: [number, number, number]) => {
+    const r = shownResult();
+    if (!awake || r === null || viewShows !== r) return;
+    conceal();
+    if (!ctx.viewport.lookAtPlace?.(drawnAt(r, at))) ctx.viewport.fit();
   };
 
   const pickButton = (on: boolean, text: string, data: string, set: () => void) => {
@@ -604,14 +628,21 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const problems = s === null ? [] : refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])]);
     const joinNotes = s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : [];
     statusAndRun(s, problems, joinNotes);
-    if (result && s !== null) {
+    const shown = shownResult();
+    if (result && shown && s !== null) {
+      const made = checkNow();
       const check: MeshCheckUi = {
-        outcome: meshCheck !== null && meshCheck.of === result ? meshCheck.outcome : null,
+        outcome: made?.outcome ?? null,
         busy: running !== null,
         stale: stateLine.dataset.stale === "true",
         start: () => void checkMesh(),
+        showAway: (at) => showAwaySpot(at),
       };
-      panel.append(resultSection(doc, result, colourBy, stateLine.dataset.stale === "true", (by) => ((colourBy = by), draw()), faceButtons, check));
+      if (made?.fine) {
+        const run = result;
+        check.fine = { shown: shown === run ? "run" : "fine", toggle: () => ((fineShownFor = fineShownFor === run ? null : run), draw()) };
+      }
+      panel.append(resultSection(doc, shown, colourBy, stateLine.dataset.stale === "true", (by) => ((colourBy = by), draw()), faceButtons, check));
     } else panel.append(el("p", "testlab-page-note", "A simulation: real prints are weaker across their layers."));
     drawBodies();
     paint();
@@ -802,11 +833,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (kind() === "heat") return paintHeat();
     const s = study();
     // An out-of-date result stays in the panel, marked; the view shows the body as the design makes it now.
-    if (result && s !== null && picking === null && !staleNow()) {
-      if (viewShows !== result) ctx.viewport.showBody(result.mesh);
-      viewShows = result;
-      ctx.viewport.showColourMap?.(resultColours(result, colourBy));
-      for (const o of resultOverlays(result)) {
+    const shown = shownResult();
+    if (shown && s !== null && picking === null && !staleNow()) {
+      if (viewShows !== shown) ctx.viewport.showBody(shown.mesh);
+      viewShows = shown;
+      ctx.viewport.showColourMap?.(resultColours(shown, colourBy));
+      const outcome = checkNow()?.outcome;
+      const spot = outcome && !("refused" in outcome) ? awaySpotAt(outcome) : null;
+      for (const o of [...resultOverlays(shown), ...(spot !== null ? [awayOverlay(drawnAt(shown, spot))] : [])]) {
         ctx.viewport.setOverlay(o);
         shownOverlays.push(o.id);
       }
@@ -1204,6 +1238,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     note = "";
     draw();
     let outcome: MeshCheck | { refused: string } | null = null;
+    /** The test sent for Fine (H4j: the Fine run's test file re-runs it). */
+    let fineSent: StressTest | null = null;
+    let fine: Result | null = null;
     const tested = group.bodies.length > 1 ? group.bodies : null;
     try {
       const test = async (lent: LentBody, on: StudyNow): Promise<{ refused: string } | { stopped: true } | { normal: StressTestResult; fine: StressTestResult }> => {
@@ -1228,6 +1265,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           const wrong = answerProblem(answer, sent.strength);
           if (wrong !== null) return { refused: wrong };
           got[m] = answer;
+          if (m === "fine") fineSent = sent;
         }
         return got.normal && got.fine ? { normal: got.normal, fine: got.fine } : { refused: "one of the two runs is missing." };
       };
@@ -1236,7 +1274,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         : await ctx.representations.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), (lent) => test(lent, studyOn(s, lent.faces)));
       if (run.cancelled || "stopped" in out) note = STOPPED;
       else if ("refused" in out) outcome = { refused: `Not checked: ${out.refused}` };
-      else outcome = meshCheckOf(out.normal, out.fine);
+      else {
+        outcome = meshCheckOf(out.normal, out.fine);
+        // H4j: the Fine run, to show in the Run's place; none when the Run was Fine (it is the Run).
+        if (had !== "fine") fine = fineResultOf(r, out.fine, fineSent);
+      }
     } catch (e) {
       if (run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED)) note = STOPPED;
       else outcome = { refused: `Not checked: ${e instanceof Error ? e.message : String(e)}` };
@@ -1251,7 +1293,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       draw();
       return;
     }
-    if (outcome !== null) meshCheck = { of: r, outcome };
+    if (outcome !== null) meshCheck = { of: r, outcome, fine };
     draw();
     ctx.properties.querySelector<HTMLElement>(".testlab-meshcheck")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   };

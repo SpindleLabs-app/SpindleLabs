@@ -21,8 +21,9 @@
 // - Mesh (H4g): Normal says about 10 mm apart (the box's own size by hand), Fine 4.99 mm with more points, Coarse 13.3 mm
 //   with fewer, at 1280 and 375 px.
 // - Check the mesh (H4h): after a Normal Run, Fine solved too and the biggest stresses compared, Settled or Not settled
-//   with both runs' numbers, no suggested change of shape, the result unchanged, at 1280 and 375 px.
-// Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h, with H4i's line away from sharp spots) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png.
+//   with both runs' numbers, no suggested change of shape, the result unchanged, at 1280 and 375 px. H4j: Show Fine's
+//   result shows the Fine run (its card says so) and Back to your run the Run's again; the away line's Show turns the view.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h, with H4i's line away from sharp spots) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png, Fine's result shown (H4j) as testlab-meshcheck-fine-{1280,375}.png and testlab-meshcheck-fine-page-{1280,375}.png, and the view turned to the amber dot as testlab-meshcheck-away-{1280,375}.png.
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -505,7 +506,26 @@ try {
       assert.equal(await page.locator("select[name=mesh]").inputValue(), "normal");
       if (shots) await page.locator(".testlab-meshcheck").screenshot({ path: `${shots}/testlab-meshcheck-${width}.png` });
       if (shots) await page.screenshot({ path: `${shots}/testlab-meshcheck-page-${width}.png` });
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      // H4j: Show Fine's result puts the check's Fine run above (its card says so) and in the view; Back to your run
+      // returns the Run's. Then the away line's Show turns the view to the amber dot.
+      const press = async (sel) => (width === 375 ? page.locator(sel).tap() : page.click(sel));
+      await press("[data-testlab=show-fine]");
+      await until(page, () => document.querySelector(".testlab-results h3")?.textContent === "Fine result", null, "Fine's result shown");
+      assert.match(await page.locator(".testlab-results-card").textContent(), /Fine, from Check the mesh \(not the run you made\)/);
+      assert.equal(await page.locator("[data-testlab=show-fine]").textContent(), "Back to your run");
+      if (shots) await page.screenshot({ path: `${shots}/testlab-meshcheck-fine-page-${width}.png` });
+      if (shots) await page.locator(".testlab-results").screenshot({ path: `${shots}/testlab-meshcheck-fine-${width}.png` });
+      let wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(wide <= width, `the page is ${wide} px wide with Fine shown`);
+      await press("[data-testlab=show-fine]");
+      await until(page, () => document.querySelector(".testlab-results h3")?.textContent === "Result", null, "the Run's result back");
+      assert.equal(await page.locator(".testlab-results-factor-value").textContent(), factor, "the Run's own result again");
+      if ((await page.locator("[data-testlab=show-away]").count()) > 0) {
+        await press("[data-testlab=show-away]");
+        await page.waitForTimeout(900); // the glide
+        if (shots) await page.screenshot({ path: `${shots}/testlab-meshcheck-away-${width}.png` });
+      }
+      wide = await page.evaluate(() => document.documentElement.scrollWidth);
       assert.ok(wide <= width, `the page is ${wide} px wide`);
       await context.close();
     });

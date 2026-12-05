@@ -3,8 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { materialLibrary, type StableId, type StressTestResult } from "@fission/core";
-import { BEND_OVERLAY, cardLines, limitWords, pushedWords, RESULT_OVERLAY, resultOf, resultOverlays, resultSection, summaryText, verdictWords, type RunSetUp } from "../src/results.ts";
+import { BEND_OVERLAY, cardLines, fineResultOf, FROM_CHECK, limitWords, pushedWords, RESULT_OVERLAY, resultOf, resultOverlays, resultSection, summaryText, verdictWords, type RunSetUp } from "../src/results.ts";
 import type { Load } from "../src/study.ts";
+import type { RunRecord } from "../src/test-file.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -186,4 +187,36 @@ test("each face the card names is a button: a tap shows that face in the view; o
   const plain = resultSection(doc, r, "stress", false, () => {});
   assert.equal(plain.querySelectorAll("button[data-testlab-face]").length, 0);
   assert.match(plain.querySelector(".testlab-results-setup")!.textContent!, /End face and Back face/);
+});
+
+test("hand-worked (H4j): the Fine run of Check the mesh as a result: its own numbers, a card that says so, and a test file of the Fine run", () => {
+  const sentNormal = { youngsModulus: 3500, strength: 35, held: [0], loads: [] } as unknown as RunRecord["sent"];
+  const sentFine = { ...sentNormal, size: 2.5 } as RunRecord["sent"];
+  const record = { sent: sentNormal, studyId: "study-1" } as unknown as RunRecord;
+  const run = resultOf(answer(35 / 10, 10, 1), pla, { ...bens, mesh: "normal" }, record);
+  const fine = fineResultOf(run, answer(35 / 13, 13, 1.1), sentFine);
+  // PLA's 35 MPa over Fine's 13 MPa: 2.6923…, to the card's two decimals 2.69 (Holds, nowhere near the band's edges).
+  assert.equal(fine.answer.maxVonMises, 13);
+  assert.equal(verdictWords(fine), "Holds");
+  assert.equal(fine.setUp.mesh, "fine");
+  assert.equal(fine.fromCheck, true);
+  assert.deepEqual(cardLines(fine).at(-1), { label: "Mesh", words: FROM_CHECK });
+  assert.match(summaryText(fine), /^Mesh: Fine, from Check the mesh \(not the run you made\)$/m);
+  // The run's card has no such line, and the run itself is untouched.
+  assert.ok(!cardLines(run).some((l) => l.label === "Mesh"));
+  assert.equal(run.setUp.mesh, "normal");
+  assert.equal(run.record!.sent, sentNormal);
+  // Its test file re-runs the Fine test as sent; everything else from the Run's record.
+  assert.equal(fine.record!.sent, sentFine);
+  assert.equal(fine.record!.studyId, "study-1");
+  // No Fine test known, or no record: no test file, never the Run's test beside Fine's answer.
+  assert.equal(fineResultOf(run, answer(35 / 13, 13, 1.1), null).record, null);
+  assert.equal(fineResultOf({ ...run, record: null }, answer(35 / 13, 13, 1.1), sentFine).record, null);
+  // The section says which result it is.
+  const doc = new Window().document as unknown as Document;
+  const box = resultSection(doc, fine, "stress", false, () => {});
+  assert.equal(box.querySelector("h3")!.textContent, "Fine result");
+  assert.equal(box.dataset.shown, "fine");
+  assert.equal(resultSection(doc, fine, "stress", true, () => {}).querySelector("h3")!.textContent, "Fine result (out of date)");
+  assert.equal(resultSection(doc, run, "stress", false, () => {}).querySelector("h3")!.textContent, "Result");
 });
