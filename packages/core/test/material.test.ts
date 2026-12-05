@@ -203,6 +203,24 @@ test("TestLab H4: every starter material's thermal conductivity, as its source s
   assert.ok(k("abs") < k("pla") && k("pla") < k("petg") && k("petg") < k("steel-a36") && k("steel-a36") < k("aluminium-6061"));
 });
 
+test("TestLab H4: every starter material's thermal notes, word for word (what a beginner reads beside the answer)", () => {
+  // The notes are the honest caveats shown with a heat answer, so each one is pinned as written: a lost or
+  // emptied note would quietly hide a caveat (the nightly mutation run found these unread on 4 Dec).
+  const printed = [
+    "Measured on a disc printed solid (100% infill); a part with less infill holds air and moves heat much worse.",
+    "Printed plastics soften well below where they melt (PLA at about 55 °C), so a hot answer may mean the part sags.",
+  ];
+  const want: Record<string, string[]> = {
+    pla: printed,
+    petg: printed,
+    abs: printed,
+    "aluminium-6061": ["A handbook figure near room temperature; NIST's fit to measured 6061-T6 gives about 155 W/(m·K) at 300 K, so answers can be off by several percent."],
+    "steel-a36": ["A typical figure: A36 is made to a strength, not a make-up, so its conductivity varies a little from mill to mill."],
+  };
+  assert.deepEqual(STARTER_MATERIALS.map((m) => m.id).sort(), Object.keys(want).sort());
+  for (const m of STARTER_MATERIALS) assert.deepEqual(m.thermal!.notes, want[m.id], `${m.id}: thermal notes`);
+});
+
 test("TestLab H4: a thermal conductivity out of the heat test's range, or not a number, is refused in words", () => {
   const t = (conductivity: number): Thermal => ({ conductivity, source: { document: "x", says: "y" }, notes: [] });
   const words = [`Thermal conductivity must be from 0.001 to 10000 W/(m·K).`];

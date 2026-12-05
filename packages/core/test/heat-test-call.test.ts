@@ -113,4 +113,9 @@ test("heat test units: the stress test's for the same box and size (see heatUnit
   const sizeOf = () => ({ faces: 6, mesh: 1, sides: [100, 10, 10] as const });
   assert.equal(callUnits("heat_test", [1, HEAT], sizeOf), 620);
   assert.equal(callUnits("heat_test", [1, { ...HEAT, size: 2 }], sizeOf), stressUnits([100, 10, 10], 2));
+  // A body whose size the app doesn't know (no view yet, or a handle that has gone): timed as the worst the default
+  // size can give, as the stress test is, not left to the floor (the nightly mutation run found this unread on 4 Dec).
+  const unknown = (h: number) => (h === 1 ? { faces: 6, mesh: 1, sides: [100, 10, 10] as const } : undefined);
+  assert.equal(callUnits("heat_test", [9, HEAT], unknown), STRESS_WORST_UNITS);
+  assert.ok(STRESS_WORST_UNITS > 620, "the worst is more than the bar's own units, so the two answers differ");
 });
