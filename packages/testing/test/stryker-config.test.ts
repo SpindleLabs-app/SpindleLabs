@@ -111,7 +111,7 @@ test("a missing config, a renamed source file or test, a target check.mjs doesn'
   assert.deepEqual(targetProblems(stryker, without("packages/core/test/links.test.ts")), ["model.json runs test/links.test.ts, which is not in packages/core"]);
   const [problem] = targetProblems(stryker, edited("check.mjs", ', svg: "packages/core"', ""));
   assert.match(problem, /^run\.sh's targets .* differ from check\.mjs's /);
-  assert.deepEqual(targetProblems(stryker, edited("run.sh", "targets=(core design storage account model svg viewport ai naming combine print kernel)", "targets=(core design)")), ['run.sh runs "core design" by default, not every target']);
+  assert.deepEqual(targetProblems(stryker, edited("run.sh", "targets=(core design storage account model svg viewport ai naming combine print slice kernel)", "targets=(core design)")), ['run.sh runs "core design" by default, not every target']);
 });
 
 test("the nightly ts-mutants job runs every target run.sh knows, one job each, and collect-results.sh reports each", () => {
@@ -194,4 +194,15 @@ test("a test file dropped from a target's run is caught, naming what it imports;
   // insert.test.ts imports from document.ts too, but only names outside the range (partDocument, partFeature), so leaving it out is right.
   assert.match(readReal(join(root, "workspaces/design/test/insert.test.ts")) ?? "", /import \{[^}]*\bpartDocument\b[^}]*\} from "\.\.\/src\/document\.ts"/);
   assert.ok(!readFileSync(join(stryker, "design.json"), "utf8").includes("test/insert.test.ts"));
+});
+
+test("AU-5: print and slice split one target's mutants and keep its command word for word, so no verdict can change", () => {
+  // Stryker's command runner runs the whole command for every mutant, and a mutant's timeout is the dry run's time
+  // × timeoutFactor + timeoutMS: the same command, factor and limit give each mutant the same tests, order and
+  // timeout as when print.json held all three files. Split on 5 Dec so the two run on separate runners (#199).
+  const config = (t: string) => JSON.parse(readFileSync(join(stryker, `${t}.json`), "utf8")) as { mutate: string[]; commandRunner: { command: string }; timeoutFactor: number; timeoutMS: number; inPlace: boolean };
+  const [print, slice] = [config("print"), config("slice")];
+  assert.equal(slice.commandRunner.command, print.commandRunner.command);
+  assert.deepEqual([slice.timeoutFactor, slice.timeoutMS, slice.inPlace], [print.timeoutFactor, print.timeoutMS, print.inPlace]);
+  assert.deepEqual([...print.mutate, ...slice.mutate].sort(), ["src/overhang.ts", "src/print-check.ts", "src/slice-run.ts"]);
 });

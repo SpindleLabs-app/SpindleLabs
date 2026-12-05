@@ -38,3 +38,46 @@ test("two entries and one survivor left: the extra entry must go", () => {
   const killed = { files: { "src/a.ts": { source, mutants: [{ ...plus(1), status: "Killed" }] } } };
   assert.deepEqual(compare([{ ...entry, file: "packages/y/src/a.ts" }], killed, "packages/x", "x").problems, []);
 });
+
+// Test audit batch 9: two explained.json entries had their code cut at "||" (an entry written from a
+// survivor's "file | kind | code => replacement" line split on "|"), so they matched nothing and the nightly
+// Design target went red on two harmless survivors. Every entry must name code its file really holds.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+type Entry = { file: string; mutator: string; original: string; replacement: string; why: string };
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const flat = (s: string) => s.replace(/\s+/g, " ");
+
+/** What is wrong with one explained.json entry, in words; empty when it is well made. */
+function entryProblems(e: Entry, sourceOf: (file: string) => string | undefined): string[] {
+  const out: string[] = [];
+  const source = sourceOf(e.file);
+  if (source === undefined) out.push(`${e.file}: no such file`);
+  if (e.original === "" || e.original !== e.original.trim()) out.push(`${e.file}: code ${JSON.stringify(e.original)} is empty or has spaces at an end`);
+  else if (source !== undefined && !flat(source).includes(e.original)) out.push(`${e.file}: code ${JSON.stringify(e.original)} is not in the file`);
+  if (e.replacement !== e.replacement.trim()) out.push(`${e.file}: replacement ${JSON.stringify(e.replacement)} has spaces at an end`);
+  if (/^[\s|]/.test(e.why) || e.why.trim().length < 20) out.push(`${e.file}: why ${JSON.stringify(e.why.slice(0, 40))} is cut or too short`);
+  return out;
+}
+
+test("every explained.json entry names code that is in its file, whole, with a reason", () => {
+  const all = JSON.parse(readFileSync(new URL("../stryker/explained.json", import.meta.url), "utf8")) as Entry[];
+  const read = (file: string) => { try { return readFileSync(root + file, "utf8"); } catch { return undefined; } };
+  assert.ok(all.length > 800);
+  assert.deepEqual(all.flatMap((e) => entryProblems(e, read)), []);
+});
+
+test("a cut entry is refused, each way it can be cut", () => {
+  const src = (f: string) => (f === "a.ts" ? "if (x !== 1 ||\n    y) go();" : undefined);
+  const good: Entry = { file: "a.ts", mutator: "LogicalOperator", original: "x !== 1 || y", replacement: "x !== 1 && y", why: "Only ever reached with y true." };
+  assert.deepEqual(entryProblems(good, src), []);
+  // The 4 Dec breakage: the code cut at "||" (a trailing space) and the rest pushed into why.
+  assert.deepEqual(entryProblems({ ...good, original: "x !== 1 ", replacement: "", why: " y|x !== 1 && y|Only ever reached." }, src), [
+    'a.ts: code "x !== 1 " is empty or has spaces at an end',
+    'a.ts: why " y|x !== 1 && y|Only ever reached." is cut or too short',
+  ]);
+  assert.deepEqual(entryProblems({ ...good, replacement: "x !== 1 " }, src), ['a.ts: replacement "x !== 1 " has spaces at an end']);
+  assert.deepEqual(entryProblems({ ...good, original: "x === 1 || y" }, src), ['a.ts: code "x === 1 || y" is not in the file']);
+  assert.deepEqual(entryProblems({ ...good, file: "b.ts" }, src), ["b.ts: no such file"]);
+});
