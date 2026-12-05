@@ -10,10 +10,14 @@
 // - A printed part is tested with its weaker strength, across the layers; along the
 //   layers it is stronger, so the safety factor is at most SF times along / across,
 //   reached only if all the stress ran along the layers (TestLab can't yet tell).
-// A change of shape (thicker, a rounded corner, a hold moved) can't be worked out
-// without trying it, so it gets no number: change it and Run again. A rounded corner
-// is offered only when the biggest stress sits at a sharp inside corner, a moved hold
-// only when it sits where the part is held. Styles: styles/testlab-suggest.css.
+// Ben's patent rule (5 Dec 2026): nothing here suggests a change of shape, or a change of
+// the hold, because of where the biggest stress sits (no thicker, no rounded corner or
+// fillet, no moved hold). Showing a stress peak together with a fix for it is what a
+// granted patent claims, so those three suggestions were taken out until a lawyer has
+// read it. What is left reads only the safety factor, never where the peak is: another
+// material, the print's layers, a smaller load. Every word is checked against the shape
+// words in test/suggest.test.ts. insideCornerNear and heldNear stay: the mesh check
+// (mesh-check.ts) reports with them, without suggesting anything.
 
 import { weakerWay, type Mechanical, type StressTestResult } from "@fission/core";
 import { mpaWords, testMaterials } from "./materials.ts";
@@ -33,7 +37,7 @@ export const SHARP_TURN = (10 * Math.PI) / 180;
 
 /** One suggestion: what to do, why, and the safety factor it gives where that was worked out (null: no number). */
 export interface Suggestion {
-  id: "thicker" | "corner" | "hold" | "material" | "layers" | "load";
+  id: "material" | "layers" | "load";
   title: string;
   words: string;
   gain: string | null;
@@ -110,38 +114,15 @@ const verbOf = (m: Mechanical) => (m.strengthKind === "yield" ? "bend for good" 
 const gainWords = (about: boolean, upTo: boolean, now: number, then: number) => `${upTo ? "up to " : about ? "about " : ""}${figure(then)} (now ${figure(now)})`;
 
 /**
- * The suggestions for a result, in order: thicker, a rounded inside corner, the hold,
- * stronger materials, the print's layers, a smaller load. None when nothing is stressed.
+ * The suggestions for a result, in order: stronger materials, the print's layers, a
+ * smaller load. None when nothing is stressed, or when none of them helps.
  */
 export function suggestionsOf(r: Result): Suggestion[] {
   const sf = r.answer.safetyFactor;
   if (sf === null) return [];
   const m = r.material.mechanical;
   const strength = weakerWay(m).strength;
-  const at = r.answer.maxVonMisesAt;
-  const near = r.answer.size;
-  const out: Suggestion[] = [
-    {
-      id: "thicker",
-      title: "Make it thicker at the red dot",
-      words: "The red dot is where the stress is highest. More material there, mostly in the direction it bends, lowers the stress fast. Change it in Design and Run again to see by how much.",
-      gain: null,
-    },
-  ];
-  if (insideCornerNear(r.answer, at, near))
-    out.push({
-      id: "corner",
-      title: "Round the sharp inside corner",
-      words: "The highest stress is at a sharp inside corner, where stress bunches up (and reads higher the finer the mesh). Rounding it (a fillet) spreads the stress out. Fillets are coming to Design; until then, a thicker corner helps.",
-      gain: null,
-    });
-  if (heldNear(r.answer, at, near))
-    out.push({
-      id: "hold",
-      title: "Hold it differently",
-      words: "The highest stress is right where the part is held. Holding it over more of the part, or closer to where it is pushed, lowers it. Change the hold and Run again to see by how much.",
-      gain: null,
-    });
+  const out: Suggestion[] = [];
   const better = testMaterials()
     .filter((x) => x.name !== r.material.name)
     .map((x) => ({ name: x.name, mechanical: x.mechanical!, then: (sf * weakerWay(x.mechanical!).strength) / strength }))
@@ -191,7 +172,7 @@ export function suggestSection(doc: Document, r: Result): HTMLElement | null {
   const box = el("details", "testlab-suggest");
   box.open = band !== "safe";
   box.append(el("summary", undefined, band === "fails" ? `How to make it hold` : "How to make it stronger"));
-  box.append(el("p", "testlab-suggest-intro", `Read from this result. A safety factor is shown only where it was worked out from it; for a change of shape, make the change and Run again. Aim for ${TARGET} or more, so it doesn't ${verbOf(r.material.mechanical)}.`));
+  box.append(el("p", "testlab-suggest-intro", `Read from this result's safety factor. Aim for ${TARGET} or more, so it doesn't ${verbOf(r.material.mechanical)}.`));
   const ol = el("ol", "testlab-suggest-list");
   for (const s of list) {
     const li = el("li");
