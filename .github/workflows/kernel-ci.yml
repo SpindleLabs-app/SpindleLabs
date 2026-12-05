@@ -151,7 +151,7 @@ jobs:
         id: plan
         run: |
           if [ -x k/ci/parts.sh ]; then
-            parts=$(k/ci/parts.sh list 2>/dev/null | sed -n 's/^parts \(\[[a-z,]*\]\)$/\1/p')
+            parts=$(.github/scripts/kernel_ci.sh bare k/ci/parts.sh list 2>/dev/null | sed -n 's/^parts \(\[[a-z,]*\]\)$/\1/p')
           else
             parts='[all]'
           fi
@@ -261,7 +261,7 @@ jobs:
           SPINDLELABS_SCRIPTS: ${{ github.workspace }}/.github/scripts
         run: |
           if [ "$PART" != all ]; then export CHECKS_PART=$PART; fi
-          k/ci/checks.sh full "$RUNNER_TEMP/logs" 2>/dev/null | .github/scripts/kernel_ci.sh filter | tee "$RUNNER_TEMP/results.txt"
+          .github/scripts/kernel_ci.sh bare k/ci/checks.sh full "$RUNNER_TEMP/logs" 2>/dev/null | .github/scripts/kernel_ci.sh filter | tee "$RUNNER_TEMP/results.txt"
           grep -qx "RESULT all PASS [0-9]*" "$RUNNER_TEMP/results.txt"
       - name: Seal the logs (only the keyed job can open them)
         if: always()
@@ -453,7 +453,7 @@ jobs:
       - name: Count the mutants in the changed kernel code
         id: plan
         run: |
-          k/ci/mutants.sh plan "$BASE" "$RUNNER_TEMP/logs" 2>/dev/null | .github/scripts/kernel_ci.sh filter | tee "$RUNNER_TEMP/plan.txt"
+          .github/scripts/kernel_ci.sh bare k/ci/mutants.sh plan "$BASE" "$RUNNER_TEMP/logs" 2>/dev/null | .github/scripts/kernel_ci.sh filter | tee "$RUNNER_TEMP/plan.txt"
           count=$(sed -n 's/^count \([0-9]*\)$/\1/p' "$RUNNER_TEMP/plan.txt")
           shards=$(sed -n 's/^shards \(.*\)$/\1/p' "$RUNNER_TEMP/plan.txt")
           [ -n "$count" ] && [ -n "$shards" ] || { echo "the plan failed"; exit 1; }
@@ -507,7 +507,7 @@ jobs:
         env:
           SHARDS: ${{ strategy.job-total }}
         run: |
-          k/ci/mutants.sh shard ${{ matrix.shard }} "$SHARDS" "$BASE" "$RUNNER_TEMP/logs" 2>/dev/null | .github/scripts/kernel_ci.sh filter | tee "$RUNNER_TEMP/shard.txt"
+          .github/scripts/kernel_ci.sh bare k/ci/mutants.sh shard ${{ matrix.shard }} "$SHARDS" "$BASE" "$RUNNER_TEMP/logs" 2>/dev/null | .github/scripts/kernel_ci.sh filter | tee "$RUNNER_TEMP/shard.txt"
           grep -qx "RESULT mutants-shard-${{ matrix.shard }} PASS [0-9]*" "$RUNNER_TEMP/shard.txt"
       - name: Seal the logs (only the keyed job can open them)
         if: always()
