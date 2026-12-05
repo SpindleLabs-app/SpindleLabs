@@ -4,7 +4,8 @@
 // journeys/testlab-heat-run.journey.ts (bars against Fourier's law through the page).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HeatTest, HeatTestResult } from "@fission/core";
+import { materialLibrary, type HeatTest, type HeatTestResult } from "@fission/core";
+const { Window } = await import("happy-dom");
 import {
   faceAreas,
   groupFlowWords,
@@ -14,6 +15,8 @@ import {
   heatResultOf,
   heatScale,
   heatSetUpOf,
+  heatLimitWords,
+  heatResultSection,
   heatSummaryText,
   MAX_HEAT_IMBALANCE,
   MAX_HEAT_RESIDUAL,
@@ -171,4 +174,62 @@ test("colours: coldest the first stop, hottest the last, halfway the middle; one
   assert.deepEqual(heatColours(flat), [...SCALE_COLOURS[0], ...SCALE_COLOURS[0], ...SCALE_COLOURS[0]]);
   // The mesh is the surface where it is (heat doesn't move the part).
   assert.deepEqual(r.mesh.positions, [0, 0, 0, 10, 0, 0, 0, 10, 0]);
+});
+
+// Past what the material can take (Ben's 100 W PLA study, 5 Dec, hottest 107,128.6 °C): PLA's own limits from its
+// sheet, 57 °C (heat deflection at 0.45 MPa) and 160 °C (melting). The answer is never capped, only said for what it is.
+const PLA = materialLibrary().get("pla")!.thermal!;
+
+test("heat limits by hand: past melting, past softening, and at or under them nothing", () => {
+  const limits = PLA.limits!;
+  assert.deepEqual([limits.softens, limits.melts], [57, 160]);
+  // Ben's answer: 107,128.6 > 160, so the melting words, his number unchanged and both limits named.
+  assert.equal(
+    heatLimitWords({ hottest: 107128.6 }, "PLA", limits),
+    "Far too hot for PLA: the hottest place, 107,128.6 °C, is past where PLA melts (160 °C), and it starts to soften at 57 °C. The test treats the part as solid at any temperature, so a real part would soften and melt long before it got this hot. Read this as much more heat than the part can take, not as a temperature it would reach.",
+  );
+  // 100 °C: past 57 but under 160, so the softening words.
+  assert.equal(
+    heatLimitWords({ hottest: 100 }, "PLA", limits),
+    "Hot for PLA: the hottest place, 100 °C, is past 57 °C, where PLA starts to soften and lose strength. The test treats the part as solid at any temperature, so a real part may sag or bend out of shape where it is this hot.",
+  );
+  assert.equal(heatLimitWords({ hottest: 40 }, "PLA", limits), null, "a warm part: nothing");
+  assert.equal(heatLimitWords({ hottest: 107128.6 }, "PLA", undefined), null, "no limits known: nothing said (never guessed)");
+  assert.equal(heatLimitWords({ hottest: Number.NaN }, "PLA", limits), null, "not a number is the answer check's job, not this one's");
+});
+
+test("heat limits at 0.9×, 1×, 1.1× of each: exactly at a limit isn't past it", () => {
+  const limits = PLA.limits!;
+  const kind = (t: number) => {
+    const w = heatLimitWords({ hottest: t }, "PLA", limits);
+    return w === null ? "none" : w.startsWith("Far too hot") ? "melts" : "softens";
+  };
+  // 0.9 × 57 = 51.3, 1.1 × 57 = 62.7; 0.9 × 160 = 144, 1.1 × 160 = 176.
+  assert.deepEqual([0.9 * 57, 57, 1.1 * 57, 0.9 * 160, 160, 1.1 * 160].map(kind), ["none", "none", "softens", "softens", "softens", "melts"]);
+  // Past the heat test's own top temperature (10,000 °C) the number is still shown, with the same words.
+  assert.match(heatLimitWords({ hottest: 25_000 }, "PLA", limits)!, /the hottest place, 25,000 °C, is past where PLA melts/);
+  // A metal's working limit: aluminium past 170 °C softens, past 582 °C melts.
+  const al = materialLibrary().get("aluminium-6061")!.thermal!.limits!;
+  assert.match(heatLimitWords({ hottest: 200 }, "Aluminium 6061-T6", al)!, /^Hot for Aluminium 6061-T6: the hottest place, 200 °C, is past 170 °C,/);
+  assert.match(heatLimitWords({ hottest: 600 }, "Aluminium 6061-T6", al)!, /past where Aluminium 6061-T6 melts \(582 °C\)/);
+});
+
+test("the card and the summary carry the limit warning first, as an alert; a cool answer has none", () => {
+  const hot = heatResultOf(answer({ hottest: 107128.6, temperature: [107128.6, 60, 20] }), TEST, heatSetUpOf(STUDY, { name: "PLA", conductivity: 0.182, limits: PLA.limits }));
+  const lines = heatSummaryText(hot).split("\n");
+  assert.equal(lines[0], "TestLab heat result: hottest 107,128.6 °C, coldest 20 °C");
+  assert.match(lines[1], /^Far too hot for PLA: the hottest place, 107,128\.6 °C/);
+  const doc = new Window().document as unknown as Document;
+  const box = heatResultSection(doc, hot, false);
+  const w = box.querySelector(".testlab-heat-limit")!;
+  assert.equal(w.getAttribute("role"), "alert");
+  assert.equal(w.getAttribute("data-past"), "melts");
+  assert.equal(w.textContent, lines[1]);
+  // The hottest box still shows the number as worked out (never capped).
+  assert.equal(box.querySelector('[data-which="hottest"] .testlab-heat-extreme-value')!.textContent, "107,128.6 °C");
+  const warm = heatResultOf(answer(), TEST, heatSetUpOf(STUDY, { name: "PLA", conductivity: 0.182, limits: PLA.limits }));
+  assert.equal(heatResultSection(doc, warm, false).querySelector(".testlab-heat-limit")!.getAttribute("data-past"), "softens", "100 °C PLA: softening");
+  const cool = heatResultOf(answer({ hottest: 50, temperature: [50, 30, 20] }), TEST, warm.setUp);
+  assert.equal(heatResultSection(doc, cool, false).querySelector(".testlab-heat-limit"), null);
+  assert.ok(!heatSummaryText(cool).includes("soften"));
 });

@@ -52,6 +52,27 @@ export interface Thermal {
   source: Source;
   /** Anything a person should know about the number, in plain words. */
   notes: string[];
+  /** How hot the material can get before it stops being the solid part the heat test assumes (H4 limits); absent: not known, no warning. */
+  limits?: HeatLimits;
+}
+
+/**
+ * The temperatures past which a heat answer stops describing a real part,
+ * °C, each with where it came from. The heat test treats the part as solid
+ * at any temperature, so these are said beside a hot answer, never used in it.
+ */
+export interface HeatLimits {
+  /**
+   * Where it stops holding its shape or strength: a printed plastic's heat
+   * deflection temperature under the lighter load (ISO 75, 0.45 MPa), where a
+   * loaded test bar starts to bend; a metal's highest working temperature for
+   * strength. Below `melts`.
+   */
+  softens: number;
+  softensSource: Source;
+  /** Where it starts to melt (a plastic's melting peak, a metal's solidus). */
+  melts: number;
+  meltsSource: Source;
 }
 
 export interface Material {
@@ -144,6 +165,12 @@ export const STARTER_MATERIALS: readonly Material[] = deepFreeze([
       conductivity: 0.182,
       source: { document: conductivityPaper, says: "PLA 0.182 W/(m·K) at 22.12 °C (0.202 at 49.84 °C)" },
       notes: printedThermalNotes,
+      limits: {
+        softens: 57,
+        softensSource: { document: sheet("PLA", "V2.0"), says: "Heat deflection temperature 57 °C at 0.45 MPa, ISO 75" },
+        melts: 160,
+        meltsSource: { document: sheet("PLA", "V2.0"), says: "Melting temperature 160 °C, DSC at 10 °C/min" },
+      },
     },
   },
   {
@@ -168,6 +195,12 @@ export const STARTER_MATERIALS: readonly Material[] = deepFreeze([
       conductivity: 0.198,
       source: { document: conductivityPaper, says: "PET-G 0.198 W/(m·K) at 22.36 °C (0.211 at 50.05 °C)" },
       notes: printedThermalNotes,
+      limits: {
+        softens: 69,
+        softensSource: { document: sheet("high-flow PETG", "V1.0"), says: "Heat deflection temperature 69 °C at 0.45 MPa, ISO 75" },
+        melts: 214,
+        meltsSource: { document: sheet("high-flow PETG", "V1.0"), says: "Melting temperature 214 °C, DSC at 10 °C/min" },
+      },
     },
   },
   {
@@ -192,6 +225,12 @@ export const STARTER_MATERIALS: readonly Material[] = deepFreeze([
       conductivity: 0.172,
       source: { document: conductivityPaper, says: "ABS 0.172 W/(m·K) at 22.03 °C (0.184 at 49.76 °C)" },
       notes: printedThermalNotes,
+      limits: {
+        softens: 87,
+        softensSource: { document: sheet("ABS", "V2.0"), says: "Heat deflection temperature 87 °C at 0.45 MPa, ISO 75" },
+        melts: 200,
+        meltsSource: { document: sheet("ABS", "V2.0"), says: "Melting temperature 200 °C, DSC at 10 °C/min" },
+      },
     },
   },
   {
@@ -216,6 +255,12 @@ export const STARTER_MATERIALS: readonly Material[] = deepFreeze([
       conductivity: 167,
       source: { document: "Engineers Edge, Properties of Metals table (handbook values)", says: "Aluminum, 6061, Temper-T6: 167.0 W/m-C" },
       notes: ["A handbook figure near room temperature; NIST's fit to measured 6061-T6 gives about 155 W/(m·K) at 300 K, so answers can be off by several percent."],
+      limits: {
+        softens: 170,
+        softensSource: { document: "MakeItFrom, 6061-T6 aluminum", says: "Maximum temperature, mechanical: 170 °C" },
+        melts: 582,
+        meltsSource: { document: "Metal supplier's data sheet for aluminium 6061-T6 / 6061-T651", says: "Solidus 582 °C (melting point 582 - 652 °C)" },
+      },
     },
   },
   {
@@ -240,6 +285,12 @@ export const STARTER_MATERIALS: readonly Material[] = deepFreeze([
       conductivity: 50,
       source: { document: "MakeItFrom, ASTM A36 (SS400, S275) structural carbon steel", says: "Thermal conductivity 50 W/m-K" },
       notes: ["A typical figure: A36 is made to a strength, not a make-up, so its conductivity varies a little from mill to mill."],
+      limits: {
+        softens: 400,
+        softensSource: { document: "MakeItFrom, ASTM A36 (SS400, S275) structural carbon steel", says: "Maximum temperature, mechanical: 400 °C" },
+        melts: 1420,
+        meltsSource: { document: "MakeItFrom, ASTM A36 (SS400, S275) structural carbon steel", says: "Melting onset (solidus) 1420 °C" },
+      },
     },
   },
 ] satisfies Material[]);
@@ -274,8 +325,17 @@ export function mechanicalProblems(m: Mechanical): string[] {
 export function thermalProblems(t: Thermal): string[] {
   if (!Number.isFinite(t.conductivity) || t.conductivity < MIN_CONDUCTIVITY || t.conductivity > MAX_CONDUCTIVITY)
     return [`Thermal conductivity must be from ${MIN_CONDUCTIVITY} to ${MAX_CONDUCTIVITY} W/(m·K).`];
-  return [];
+  const l = t.limits;
+  if (l === undefined) return [];
+  const out: string[] = [];
+  if (!Number.isFinite(l.softens) || l.softens <= ABSOLUTE_ZERO) out.push("The temperature it softens at must be a number above −273.15 °C.");
+  if (!Number.isFinite(l.melts) || l.melts <= ABSOLUTE_ZERO) out.push("The temperature it melts at must be a number above −273.15 °C.");
+  if (out.length === 0 && !(l.softens < l.melts)) out.push("It must soften below the temperature it melts at.");
+  return out;
 }
+
+/** Absolute zero, °C: no temperature is at or below it. */
+const ABSOLUTE_ZERO = -273.15;
 
 /** The least and most thermal conductivity the kernel's heat test takes, W/(m·K). */
 export const MIN_CONDUCTIVITY = 0.001;

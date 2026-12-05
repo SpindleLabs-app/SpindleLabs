@@ -235,3 +235,32 @@ test("TestLab H4: a thermal conductivity out of the heat test's range, or not a 
   assert.deepEqual(thermalProblems(t(1.1 * MAX_CONDUCTIVITY)), words);
   for (const bad of [0, -1, Number.NaN, Infinity]) assert.deepEqual(thermalProblems(t(bad)), words, String(bad));
 });
+
+test("TestLab H4: every starter material's heat limits, as its source says them, °C", () => {
+  // Copied by hand from each named document: the plastics from the same makers' sheets as their strength (heat
+  // deflection temperature at 0.45 MPa, ISO 75; melting temperature by DSC); aluminium 6061-T6's working limit from
+  // MakeItFrom and its solidus from the supplier's sheet already used for its strength; A36 both from MakeItFrom.
+  const want: Record<string, [number, number]> = { pla: [57, 160], petg: [69, 214], abs: [87, 200], "aluminium-6061": [170, 582], "steel-a36": [400, 1420] };
+  for (const m of STARTER_MATERIALS) {
+    const l = m.thermal!.limits;
+    assert.ok(l, `${m.id} has heat limits`);
+    assert.deepEqual([l.softens, l.melts], want[m.id], m.id);
+    assert.ok(l.softensSource.says.includes(`${want[m.id][0]} °C`) && l.meltsSource.says.includes(`${want[m.id][1]} °C`), `${m.id}: the sources say them`);
+    assert.ok(l.softensSource.document.length > 10 && l.meltsSource.document.length > 10, `${m.id}: where they came from`);
+  }
+  // The heat test's own top temperature (10,000 °C) is past every melting point: no starter stays solid that hot.
+  assert.ok(STARTER_MATERIALS.every((m) => m.thermal!.limits!.melts < 10_000));
+});
+
+test("TestLab H4: heat limits that aren't numbers, at or below absolute zero, or that soften at or past melting are refused", () => {
+  const src = { document: "x", says: "y" };
+  const t = (softens: number, melts: number): Thermal => ({ conductivity: 1, source: src, notes: [], limits: { softens, softensSource: src, melts, meltsSource: src } });
+  assert.deepEqual(thermalProblems(t(57, 160)), []);
+  assert.deepEqual(thermalProblems({ conductivity: 1, source: src, notes: [] }), [], "no limits: nothing to check");
+  assert.deepEqual(thermalProblems(t(160, 160)), ["It must soften below the temperature it melts at."]);
+  assert.deepEqual(thermalProblems(t(161, 160)), ["It must soften below the temperature it melts at."]);
+  assert.deepEqual(thermalProblems(t(-273.15, 160)), ["The temperature it softens at must be a number above −273.15 °C."]);
+  assert.deepEqual(thermalProblems(t(-273.14, 160)), []);
+  assert.deepEqual(thermalProblems(t(57, Number.NaN)), ["The temperature it melts at must be a number above −273.15 °C."]);
+  assert.deepEqual(thermalProblems(t(Infinity, -300)), ["The temperature it softens at must be a number above −273.15 °C.", "The temperature it melts at must be a number above −273.15 °C."]);
+});

@@ -22,3 +22,7 @@
 /* The answer strayed past the temperatures set (outside > 0): said plainly, never hidden. */
 .testlab-heat .testlab-heat-outside { margin: var(--look-space-2) 0 0; padding: var(--look-space-1) var(--look-space-2); border: 1px solid var(--warn); border-left-width: 4px; border-radius: var(--look-radius-s); font-weight: 600; }
 .testlab-heat .testlab-heat-card .testlab-results-copied { flex-basis: 100%; }
+/* The hottest place is past what the material can take (heat-results.ts heatLimitWords): said first, in danger red past
+   melting and warn amber past softening; the number above it is never capped. */
+.testlab-heat .testlab-heat-limit { margin: var(--look-space-2) 0 0; padding: var(--look-space-1) var(--look-space-2); border: 1px solid var(--warn); border-left-width: 4px; border-radius: var(--look-radius-s); font-weight: 600; }
+.testlab-heat .testlab-heat-limit[data-past="melts"] { border-color: var(--danger); }

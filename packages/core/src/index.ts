@@ -4,7 +4,7 @@ export type { BodyHandle, BodySpec, BooleanOp, BooleanResult, ChamferResult, Cha
 // The ?all and ?community preview switches (preview.ts).
 export { PREVIEW_ALL, PREVIEW_ALL_KEY, PREVIEW_COMMUNITY, PREVIEW_COMMUNITY_KEY, previews, readPreviews, setPreviews, type Previews } from "./preview.ts";
 // DRAFT model interfaces (see each file).
-export type { Material, MaterialLibrary, Mechanical, Source, Thermal } from "./model/material.ts";
+export type { HeatLimits, Material, MaterialLibrary, Mechanical, Source, Thermal } from "./model/material.ts";
 export { materialLibrary, mechanicalProblems, thermalProblems, MIN_CONDUCTIVITY, MAX_CONDUCTIVITY, weakerWay, printedStiffness, STARTER_MATERIALS, PSI } from "./model/material.ts";
 export type { HumanConfirmation, Job, Machine, MachineKind, MachineLibrary } from "./model/machines.ts";
 export { machineLibrary } from "./model/machines.ts";
