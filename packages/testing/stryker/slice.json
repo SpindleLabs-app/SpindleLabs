@@ -1,0 +1,29 @@
+{
+  "$comment": "Mutation testing of the slicing engine's side of Slice for printing (slice-run.ts; test audit D-5 part 3), split from print.json on 5 Dec (test audit batch 9, AU-5): print's one leg took 3 h 46 to over 5 h 50 a night and was cancelled about one night in three (#199). It runs print.json's command word for word (stryker-config.test.ts checks), so a mutant gets the same tests, in the same order, as it did there, and the same timeout (the same dry run). The killing tests are test/slice-run-survivors.test.ts.",
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "node --experimental-strip-types --no-warnings -e \"import(require('path').join(require.resolve('@fission/testing'), '../../stryker/tests.mjs')).then((m) => m.default(process.argv.slice(1)))\" test/overhang.test.ts test/print-survivors.test.ts test/slice-run-survivors.test.ts test/slice-run.test.ts test/print-check.test.ts test/print-check-limits.test.ts ../../workspaces/design/test/print-check-view.test.ts ../../packages/print/test/slice-presets.test.ts ../../packages/print/test/fit-calibration.test.ts ../../workspaces/design/test/export-failed-touching.test.ts ../../workspaces/slice/test/page.test.ts ../jobqueue/test/queue.test.ts ../../workspaces/design/test/print-preview-cube.test.ts ../../workspaces/design/test/slice-engine.test.ts"
+  },
+  "mutate": [
+    "src/slice-run.ts"
+  ],
+  "inPlace": true,
+  "reporters": [
+    "clear-text",
+    "json"
+  ],
+  "jsonReporter": {
+    "fileName": "../../node_modules/.cache/stryker/slice.json"
+  },
+  "clearTextReporter": {
+    "allowColor": false,
+    "logTests": false,
+    "reportMutants": false
+  },
+  "tempDirName": ".stryker-tmp",
+  "ignorePatterns": [
+    "node_modules"
+  ],
+  "timeoutMS": 10000,
+  "timeoutFactor": 4
+}

@@ -25,6 +25,13 @@ import { STACK_PLANTS, type StackPlant } from "./stack-plants.ts";
 const ROOT = new URL("../../../", import.meta.url);
 const TESTING = new URL("../", import.meta.url);
 const node = ["--experimental-strip-types", "--no-warnings"];
+/**
+ * Node's test runner as the checks below read it: TAP, named, never left to Node's default reporter. Under the
+ * nightly's Node 24 the journeys' output had no "not ok N - title" line, so on 4 Dec every naming and stack plant
+ * was recorded as a bare "failed:" and judged WRONG though caught (test audit batch 9; Node 22 still printed TAP).
+ * planted.test.ts runs a failing test through it and reads it back.
+ */
+export const TAP_TEST = [...node, "--test", "--test-reporter=tap"];
 
 /** The text of `file` with every edit of the plant made; throws when a find isn't there exactly once. */
 export function planted(text: string, plant: Pick<Plant, "edits">, file: string): string {
@@ -48,7 +55,7 @@ function runCheck(run: Plant["run"][number] | "stack"): string | null {
     // The naming journey (step 26c), then the half disc's (27b), the projections' (27d), 27e's hunt's and a Combine's
     // pieces' (hunt 11-06), saving no regression for a bug planted on purpose (FISSION_PLANTED).
     for (const journey of ["naming", "half-disc", "projection", "projection-hunt", "combine-piece-identity"]) {
-      const r = spawnSync(process.execPath, [...node, "--test", `journeys/${journey}.journey.ts`], { cwd: TESTING, encoding: "utf8", env: { ...process.env, FISSION_PLANTED: "1" } });
+      const r = spawnSync(process.execPath, [...TAP_TEST, `journeys/${journey}.journey.ts`], { cwd: TESTING, encoding: "utf8", env: { ...process.env, FISSION_PLANTED: "1" } });
       if (r.status === 0) continue;
       const title = /^not ok \d+ - (.*)$/m.exec(r.stdout)?.[1] ?? "failed";
       const words = /^\s+error: (.*)$/m.exec(r.stdout)?.[1] ?? "";
@@ -58,20 +65,20 @@ function runCheck(run: Plant["run"][number] | "stack"): string | null {
   }
   if (run === "follow") {
     // SL #759 item 4's journey: a block on a part pulled out of Box 1's side face follows Box 1's Move when edited.
-    const r = spawnSync(process.execPath, [...node, "--test", "journeys/merged-top-extrude-join.journey.ts"], { cwd: TESTING, encoding: "utf8", env: { ...process.env, FISSION_PLANTED: "1" } });
+    const r = spawnSync(process.execPath, [...TAP_TEST, "journeys/merged-top-extrude-join.journey.ts"], { cwd: TESTING, encoding: "utf8", env: { ...process.env, FISSION_PLANTED: "1" } });
     if (r.status === 0) return null;
     const title = /^not ok \d+ - (.*)$/m.exec(r.stdout)?.[1] ?? "failed";
     return `merged-top-extrude-join: ${title}`;
   }
   if (run === "stack") {
     // The stacked face sketches' journey, stopping at its first failure and saving no regression (FISSION_PLANTED).
-    const r = spawnSync(process.execPath, [...node, "--test", "journeys/face-stack.journey.ts"], { cwd: TESTING, encoding: "utf8", env: { ...process.env, FISSION_PLANTED: "1" } });
+    const r = spawnSync(process.execPath, [...TAP_TEST, "journeys/face-stack.journey.ts"], { cwd: TESTING, encoding: "utf8", env: { ...process.env, FISSION_PLANTED: "1" } });
     if (r.status === 0) return null;
     const title = /^not ok \d+ - (.*)$/m.exec(r.stdout)?.[1] ?? "failed";
     const words = /^\s+error: (?:\|-\n\s+)?(.*)$/m.exec(r.stdout)?.[1] ?? "";
     return `face-stack: ${title}: ${words.slice(0, 200)}`;
   }
-  const r = spawnSync(process.execPath, [...node, "--test", "test/history-fuzz.test.ts"], { cwd: TESTING, encoding: "utf8" });
+  const r = spawnSync(process.execPath, [...TAP_TEST, "test/history-fuzz.test.ts"], { cwd: TESTING, encoding: "utf8" });
   if (r.status === 0) return null;
   // Its assertions name the step ("seed 1 step 286: line-5 was used before"); the first one that failed is the record.
   const why = /seed \d+ step \d+[^'\n]*/.exec(r.stdout)?.[0] ?? "failed";

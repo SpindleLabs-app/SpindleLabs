@@ -2989,6 +2989,13 @@
     "why": "stressUnits with a mesh size of exactly 0: it gets through, but every side over 0 cells is Infinity, so the result is capped at STRESS_MOST_UNITS, what the test returns."
   },
   {
+    "file": "packages/core/src/kernel/time-limit.ts",
+    "mutator": "ConditionalExpression",
+    "original": "case \"stress_test\": return stressUnits(sizeOf(a[0] as BodyHandle)?.sides, (a[1] as { size?: number }).size);",
+    "replacement": "case \"stress_test\":",
+    "why": "An emptied stress_test case falls through to heat_test's, and heatUnits is stressUnits for the same box and size (the kernel makes one mesh for both; see heatUnits), so the units are the same. If the heat test is ever timed apart, the hand-worked stress and heat tests in time-limit.test.ts and heat-test-call.test.ts tell them apart."
+  },
+  {
     "file": "packages/print/src/slice-run.ts",
     "mutator": "EqualityOperator",
     "original": "stl.length >= 84",
@@ -5847,9 +5854,9 @@
   {
     "file": "workspaces/design/src/document.ts",
     "mutator": "LogicalOperator",
-    "original": "typeof face !== \"string\" ",
-    "replacement": "",
-    "why": " !isFacePlane(face)|typeof face !== \"string\" && !isFacePlane(face)|checkShell: isFacePlane is false for anything that is not text, so for text the || and && agree (only !isFacePlane matters), and for anything else both are true."
+    "original": "typeof face !== \"string\" || !isFacePlane(face)",
+    "replacement": "typeof face !== \"string\" && !isFacePlane(face)",
+    "why": "checkShell: isFacePlane is false for anything that is not text, so for text the || and && agree (only !isFacePlane matters), and for anything else both are true."
   },
   {
     "file": "workspaces/design/src/document.ts",
@@ -5869,8 +5876,8 @@
     "file": "workspaces/design/src/document.ts",
     "mutator": "LogicalOperator",
     "original": "isRecord(f.intent) && isRecord(f.intent.parameters)",
-    "replacement": "isRecord(f.intent) ",
-    "why": "| isRecord(f.intent.parameters)|migrateDesignV15's ownWords is only called after the map's guard has made both records, so && and || agree."
+    "replacement": "isRecord(f.intent) || isRecord(f.intent.parameters)",
+    "why": "migrateDesignV15's ownWords is only called after the map's guard has made both records, so && and || agree."
   },
   {
     "file": "packages/account/src/data.ts",
