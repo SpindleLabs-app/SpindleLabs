@@ -25,6 +25,7 @@ import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { heatShown } from "./flag.ts";
 import { FINE_REFUSED, HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
 import { heatGroupOf, heatPickHint, heatSetUpSection, heatStudyOverlays } from "./heat-panel.ts";
+import { heatCheckOf, heatCheckSection, type HeatCheck } from "./heat-check.ts";
 import { heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
 import { heatTestOf } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
@@ -183,6 +184,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
   /** The last heat Run's result for the heat study as set up now, in memory only (H4c). */
   let heatResult: HeatResult | null = null;
+  /** H4k: the last Check the mesh of a heat Run, kept with the result it checked (shown only while that result is). */
+  let heatCheck: { of: HeatResult; outcome: HeatCheck | { refused: string } } | null = null;
   let colourBy: ColourBy = "stress";
   /** The light on a face shown from the results card: its timer, until it goes out. */
   let flash: ReturnType<typeof setTimeout> | null = null;
@@ -583,7 +586,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       );
     }
     statusAndRun(s, s === null ? [] : heatReady(s), s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : []);
-    if (heatResult && s !== null) panel.append(heatResultSection(doc, heatResult, stateLine.dataset.stale === "true", showHeatPlace));
+    if (heatResult && s !== null) {
+      const stale = stateLine.dataset.stale === "true";
+      const section = heatResultSection(doc, heatResult, stale, showHeatPlace);
+      // H4k: Check the mesh under the heat result, as under a stress one.
+      const made = heatCheck !== null && heatCheck.of === heatResult ? heatCheck.outcome : null;
+      section.append(heatCheckSection(doc, { outcome: made, busy: running !== null, stale, start: () => void checkHeatMesh() }));
+      panel.append(section);
+    }
     else panel.append(el("p", "testlab-page-note", "A simulation of the part once it has warmed up fully: it doesn't say how long that takes."));
     drawBodies();
     paint();
@@ -1123,6 +1133,89 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     }
     draw();
     if (got) ctx.properties.querySelector<HTMLElement>(".testlab-results")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  };
+
+  /**
+   * Check the mesh for a heat Run (H4k, heat-check.ts): the result's set-up solved on the Normal and the Fine mesh, one
+   * body lent for both, with the progress line and Cancel as for Run. The Run's own answer stands for its mesh when it
+   * was Normal or Fine, so only the other is solved; after a Coarse run both are. Every answer is checked as Run's is
+   * (`heatAnswerProblem`); a refusal is said in the section. The check is kept with the result it checked and dropped
+   * with it; one that finishes after the set-up or the result changed is not shown.
+   */
+  const checkHeatMesh = async () => {
+    const r = heatResult;
+    const s = heatStudy();
+    if (running || r === null || !live || s === null || s.body === null || staleNow()) return;
+    const problems = heatReady(s);
+    if (problems.length > 0) {
+      note = "Not checked: fix what is said below first.";
+      draw();
+      return;
+    }
+    const asked = JSON.stringify(s);
+    const had: HeatStudy["mesh"] = r.setUp.mesh ?? "normal";
+    const need: ("normal" | "fine")[] = had === "normal" ? ["fine"] : had === "fine" ? ["normal"] : ["normal", "fine"];
+    let named = "";
+    const run = (running = { stage: GETTING_READY, cancelled: false });
+    const stopListening = ctx.kernel.onTestProgress?.((stage) => {
+      if (!running) return;
+      running.stage = `${named}${STAGE_WORDS[stage]}`;
+      progress.textContent = running.stage;
+    });
+    picking = null;
+    note = "";
+    draw();
+    let outcome: HeatCheck | { refused: string } | null = null;
+    const tested = group.bodies.length > 1 ? group.bodies : null;
+    try {
+      const test = async (lent: LentBody, on: StudyNow): Promise<{ refused: string } | { stopped: true } | { normal: HeatTestResult; fine: HeatTestResult; test: HeatTest }> => {
+        const got: { normal?: HeatTestResult; fine?: HeatTestResult } = had === "normal" ? { normal: r.answer } : had === "fine" ? { fine: r.answer } : {};
+        let base: HeatTest | null = null;
+        for (const m of need) {
+          const sent = heatTestOf({ ...s, mesh: m }, on);
+          if ("refused" in sent) return sent;
+          base = sent;
+          if (run.cancelled) return { stopped: true };
+          named = m === "fine" ? "Fine mesh: " : "Normal mesh: ";
+          run.stage = `${named}${GETTING_READY}`;
+          progress.textContent = run.stage;
+          let answer: HeatTestResult;
+          try {
+            answer = await ctx.kernel.call("heat_test", lent.handle, sent);
+          } catch (e) {
+            if (run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED)) return { stopped: true };
+            if (e instanceof KernelError) return { refused: `${e.message}${m === "fine" ? FINE_REFUSED : ""}` };
+            throw e;
+          }
+          const wrong = heatAnswerProblem(answer, sent);
+          if (wrong !== null) return { refused: wrong };
+          got[m] = answer;
+        }
+        return got.normal && got.fine && base ? { normal: got.normal, fine: got.fine, test: base } : { refused: "one of the two runs is missing." };
+      };
+      const out = tested
+        ? await withJoined(ctx.representations, ctx.kernel, ctx.project, s, tested, test)
+        : await ctx.representations.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), (lent) => test(lent, studyOn(s, lent.faces)));
+      if (run.cancelled || "stopped" in out) note = STOPPED;
+      else if ("refused" in out) outcome = { refused: `Not checked: ${out.refused}` };
+      else outcome = heatCheckOf(out.normal, out.fine, out.test);
+    } catch (e) {
+      if (run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED)) note = STOPPED;
+      else outcome = { refused: `Not checked: ${e instanceof Error ? e.message : String(e)}` };
+    } finally {
+      stopListening?.();
+      running = null;
+    }
+    if (!live) return;
+    const same = heatStudy();
+    if (same === null || JSON.stringify(same) !== asked || heatResult !== r) {
+      note = "The set-up changed while the mesh was checked, so the check is not shown: press Check the mesh again.";
+      draw();
+      return;
+    }
+    if (outcome !== null) heatCheck = { of: r, outcome };
+    draw();
+    ctx.properties.querySelector<HTMLElement>(".testlab-meshcheck")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   };
 
   const runStudy = async () => {

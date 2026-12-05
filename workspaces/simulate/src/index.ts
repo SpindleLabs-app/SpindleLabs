@@ -18,6 +18,7 @@ export * from "./run.ts";
 export * from "./results.ts";
 export * from "./suggest.ts";
 export { HEAT_KEY, heatShown, readHeatFlag, readTestLabFlag, setHeatShown, setTestLabShown, TESTLAB_KEY, testlabShown } from "./flag.ts";
+export * from "./heat-check.ts";
 export * from "./heat-results.ts";
 export * from "./heat-panel.ts";
 export { BODIES_LISTER, GETTING_READY, HELD_OVERLAY, loadOverlay, mountTestLabPage, pickedFace, STOPPED, studyNode, studyOverlays, type Picking } from "./page.ts";
