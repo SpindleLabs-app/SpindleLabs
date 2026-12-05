@@ -1128,7 +1128,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         if (wrong !== null) said = wrong;
         else {
           const part = tested ? { ...s, body: { ref: s.body.ref, label: `${listWords(tested.map((b) => b.label))}, joined` } } : s;
-          got = heatResultOf(out.answer, out.test, heatSetUpOf(part, { name: material.name, conductivity: thermal.conductivity }), out.record);
+          got = heatResultOf(out.answer, out.test, heatSetUpOf(part, { name: material.name, conductivity: thermal.conductivity, limits: thermal.limits }), out.record);
           said = "";
         }
       }
