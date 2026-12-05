@@ -9,7 +9,7 @@
 import type { DisplayMesh, HeatHeated, HeatTest } from "@fission/core";
 import { materialLibrary } from "@fission/core";
 import type { StudyNow } from "./faces.ts";
-import { heatMeshSize } from "./heat-mesh.ts";
+import { meshSizeOf } from "./heat-mesh.ts";
 import { filmCoefficient, groupName, heatProblems, type HeatStudy } from "./heat-study.ts";
 import type { HeldFace } from "./picks.ts";
 
@@ -97,7 +97,7 @@ export function heatTestOf(study: HeatStudy, now: StudyNow & { pieces?: Readonly
   if (problems.length > 0) return { refused: problems[0] };
   // heatProblems has checked the material is in the library with a usable conductivity.
   const conductivity = materialLibrary().get(study.material!)!.thermal!.conductivity;
-  const size = heatMeshSize(study.mesh, now.faces.mesh);
+  const size = meshSizeOf(study.mesh, now.faces.mesh);
   if (typeof size === "object") return size;
   const test: HeatTest = { conductivity };
   const held = study.held.map((g) => ({ faces: heatIndices(g.faces, now), temperature: g.temperature }));

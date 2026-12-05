@@ -18,7 +18,9 @@
 // - Each face the card names is a button: pressed, the view glides square onto that face (the top from above, the front
 //   from the front, against the box worked by hand), framed round it and lit for a moment; a press on the view stops a
 //   glide; at 375 px a tap puts the sheet away first.
-// Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png.
+// - Mesh (H4g): Normal says about 10 mm apart (the box's own size by hand), Fine 4.99 mm with more points, Coarse 13.3 mm
+//   with fewer, at 1280 and 375 px.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png.
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -429,6 +431,46 @@ try {
     await breaks(page, tap, "testlab-card-breaks-375.png");
     await context.close();
   });
+
+  // Mesh (H4g): the 40 × 30 × 20 box's own size by hand is min(max(20/2, √2900/60 = 0.90), 20/1.5 = 13.3) = 10 mm, so
+  // Normal's answer says about 10 mm apart; Fine sends half, 10 × (1 − 1e-6) / 2 rounded down to 4.99 mm, with more
+  // points; Coarse twice, capped at 13.3. Each answer must still hold (factor near 100) and the page fit the window.
+  for (const width of [1280, 375]) {
+    await check(`${width} px: Mesh Fine and Coarse send the box's own size halved and doubled, said under How it was worked out (H4g)`, async () => {
+      const { context, page, tap } = await newPage("?testlab&test-hooks", width);
+      await startWithBox(page, width === 375);
+      await toTestLab(page);
+      await setUpStudy(page, width === 375 ? tap : false);
+      const how = () => page.locator(".testlab-results-how p").last().textContent();
+      const points = (words) => Number(/with ([\d,]+) points/.exec(words)[1].replace(/,/g, ""));
+      const runIt = async () => {
+        if (width === 375) await openPanel(page, "properties", tap);
+        if (width === 375) await page.tap("[data-testlab=run]");
+        else await page.click("[data-testlab=run]");
+        await shownResult(page);
+        return how();
+      };
+      const normal = await runIt();
+      assert.match(normal, /^A mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 10 mm apart/);
+      if (width === 375) await openPanel(page, "properties", tap);
+      await page.selectOption("select[name=mesh]", "fine");
+      assert.match(await page.locator(".testlab-page-mesh .testlab-page-words").textContent(), /^Fine: half the usual size/);
+      assert.equal(await page.locator(".testlab-results").count(), 0, "the result was for another mesh");
+      if (shots) await page.locator(".testlab-page-mesh").screenshot({ path: `${shots}/testlab-mesh-fine-${width}.png` });
+      const fine = await runIt();
+      assert.match(fine, /^A fine mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 4\.99 mm apart/);
+      assert.ok(points(fine) > points(normal), `Fine ${points(fine)} points against Normal's ${points(normal)}`);
+      if (shots) await page.screenshot({ path: `${shots}/testlab-mesh-fine-page-${width}.png` });
+      if (width === 375) await openPanel(page, "properties", tap);
+      await page.selectOption("select[name=mesh]", "coarse");
+      const coarse = await runIt();
+      assert.match(coarse, /^A coarse mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 13\.3 mm apart/);
+      assert.ok(points(coarse) < points(normal), `Coarse ${points(coarse)} points against Normal's ${points(normal)}`);
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(wide <= width, `the page is ${wide} px wide`);
+      await context.close();
+    });
+  }
 
   await check("1280 px: 1,000 kg on the box says Would break, with no stress or bend past breaking on the card", async () => {
     const { context, page, tap } = await newPage("?testlab&test-hooks");

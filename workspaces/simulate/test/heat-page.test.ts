@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ChangeNotes, DependencyGraph, KernelError, emptyProject, RepresentationRegistry, type AnalysisOverlay, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type HeatTest, type HeatTestResult, type StableId, type ViewportPick, type WorkspaceContext } from "@fission/core";
-import { heatMeshSize } from "../src/heat-mesh.ts";
+import { meshSizeOf } from "../src/heat-mesh.ts";
 import { heatPlace, outsideWords } from "../src/heat-results.ts";
 import { COLDEST_OVERLAY, heatGroupOverlay, HEAT_ABOUT, HOTTEST_OVERLAY, mountTestLabPage, readTestFile, readTestLab, setHeatShown, studyNode, TEST_FILE_VERSION, type HeatStudy } from "../src/index.ts";
 
@@ -433,7 +433,7 @@ test("Mesh (H4f): Normal sends no size; Fine sends the part's own size halved, o
   // diagonal √(150 + 200 + 33.3) = 19.58: max(2.887, 0.33) = 2.887 under 5.774/1.5 = 3.849, so 2.887 mm (the world's box,
   // 10 × 10 × 10, would say 5). Fine: half, 1.443…, three figures down 1.44.
   assert.equal(c.kernel.tests[1].test.size, 1.44);
-  assert.equal(heatMeshSize("fine", tetraMesh()), 1.44);
+  assert.equal(meshSizeOf("fine", tetraMesh()), 1.44);
   assert.match(c.q(".testlab-results-how")!.textContent!, /A fine mesh of 1 tetrahedra/);
   await c.type("select[name=heat-mesh]", "coarse");
   await c.click("[data-testlab=run]");

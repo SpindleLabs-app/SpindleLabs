@@ -1,0 +1,2 @@
+/* TestLab H4g: the stress study's Mesh choice (page.ts meshSection). Two classes, so it beats `.testlab-page select`. */
+.testlab-mesh.testlab-page-mesh select { min-height: 32px; max-width: 100%; }

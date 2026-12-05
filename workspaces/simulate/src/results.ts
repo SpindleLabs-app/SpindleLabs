@@ -17,7 +17,7 @@ import type { AnalysisOverlay, DisplayMesh, Mechanical, StressTestResult } from 
 import { weakerWay } from "@fission/core";
 import { mpaWords } from "./materials.ts";
 import { bends, bentMesh, boxDiagonal, drawnScale, ESTIMATE, factorFigure, figure, safetyBand, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
-import { DIRECTION_WORDS, newtons, newtonWords, type HeldFace, type Load, type Study } from "./study.ts";
+import { DIRECTION_WORDS, newtons, newtonWords, type HeldFace, type Load, type MeshSize, type Study } from "./study.ts";
 import { downloadTestFile, testFileOf, type RunRecord } from "./test-file.ts";
 import { suggestSection } from "./suggest.ts";
 
@@ -45,14 +45,17 @@ export interface RunSetUp {
   body: string;
   held: HeldFace[];
   loads: Load[];
+  /** The mesh asked for (H4g); absent reads as Normal. */
+  mesh?: MeshSize;
 }
 
 /** A study's set-up as Run tests it (a copy: later edits to the study never change it). */
-export function setUpOf(study: Pick<Study, "body" | "fixtures" | "loads">): RunSetUp {
+export function setUpOf(study: Pick<Study, "body" | "fixtures" | "loads"> & Partial<Pick<Study, "mesh">>): RunSetUp {
   return {
     body: study.body?.label ?? "the part",
     held: study.fixtures.flatMap((f) => f.faces.map((face) => ({ ...face }))),
     loads: study.loads.map((l) => ({ ...l, faces: l.faces.map((face) => ({ ...face })) })),
+    ...(study.mesh !== undefined ? { mesh: study.mesh } : {}),
   };
 }
 
@@ -138,7 +141,8 @@ export function factorWords(factor: number | null): string {
 export function methodWords(r: Result): string {
   const a = r.answer;
   const off = Math.hypot(a.applied[0] + a.reaction[0], a.applied[1] + a.reaction[1], a.applied[2] + a.reaction[2]) / Math.hypot(...a.applied);
-  return `A mesh of ${a.elements.toLocaleString("en")} tetrahedra (ten points each) with ${a.nodes.toLocaleString("en")} points, about ${figure(a.size)} mm apart, solved ${a.method === "direct" ? "directly" : "step by step"}; the loads and what holds the part balance to within ${off < 1e-9 ? "a billionth" : `${figure(off * 100)}%`}.`;
+  const which = r.setUp.mesh === "fine" ? "A fine mesh" : r.setUp.mesh === "coarse" ? "A coarse mesh" : "A mesh";
+  return `${which} of ${a.elements.toLocaleString("en")} tetrahedra (ten points each) with ${a.nodes.toLocaleString("en")} points, about ${figure(a.size)} mm apart, solved ${a.method === "direct" ? "directly" : "step by step"}; the loads and what holds the part balance to within ${off < 1e-9 ? "a billionth" : `${figure(off * 100)}%`}.`;
 }
 
 /** A piece of a card line: words, or a face named by its words (a button on the card that shows the face). */

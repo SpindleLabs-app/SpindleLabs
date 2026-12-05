@@ -10,6 +10,7 @@ import {
   chooseBody,
   joinBodies,
   setMaterial,
+  setMesh,
   unjoin,
   emptyTestLab,
   G,
@@ -171,6 +172,19 @@ test("the reader refuses each broken rule in words, and data from a newer Spindl
     bend(d);
     assert.throws(() => readTestLab(d), why, what);
   }
+});
+
+test("H4g: a stress study's mesh: Coarse, Normal or Fine, one change; kept through a save; anything else is a page bug", () => {
+  const data = bracket();
+  assert.equal(data.studies[0].mesh, "normal");
+  const fine = setMesh(data, "study-1", "fine");
+  assert.equal(fine.studies[0].mesh, "fine");
+  // Only the mesh changed.
+  assert.deepEqual({ ...fine.studies[0], mesh: "normal" }, data.studies[0]);
+  assert.equal(setMesh(fine, "study-1", "fine"), fine, "the same mesh again changes nothing");
+  assert.equal(readTestLab(JSON.parse(JSON.stringify(fine))).studies[0].mesh, "fine");
+  assert.equal(setMesh(fine, "study-1", "coarse").studies[0].mesh, "coarse");
+  assert.throws(() => setMesh(data, "study-1", "medium" as "fine"), /medium is not a mesh size/);
 });
 
 test("a study's material: set by the library's id, one change; version 1 data (from before materials) reads as not chosen", () => {

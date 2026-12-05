@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh } from "@fission/core";
 import { newHeatStudy, setHeatMesh, type HeatMesh } from "../src/heat-study.ts";
-import { downTo3, FINE_REFUSED, FINE_SHARE, heatMeshSize, heatMeshWords, kernelSizeOf, KERNEL_THIN_LAYERS, MOST_DIRECTIONS, partBoxes, partDirections, SAME_DIRECTION, SINGLE_PRECISION } from "../src/heat-mesh.ts";
+import { downTo3, FINE_REFUSED, FINE_SHARE, meshSizeOf, heatMeshWords, kernelSizeOf, KERNEL_THIN_LAYERS, MOST_DIRECTIONS, partBoxes, partDirections, SAME_DIRECTION, SINGLE_PRECISION } from "../src/heat-mesh.ts";
 
 type V = [number, number, number];
 type Mesh = Pick<DisplayMesh, "positions" | "indices" | "triangle_faces">;
@@ -87,11 +87,11 @@ test("hand-worked: a 100 × 10 × 10 bar along the world's axes asks Fine 2.5 mm
   const bar = boxMesh(100, 10, 10);
   // Every set of directions here is the world's: the one box, the kernel's own 5 mm.
   assert.deepEqual(partBoxes(bar), [[100, 10, 10]].map(() => partBoxes(bar)[0]));
-  assert.equal(heatMeshSize("normal", bar), undefined);
+  assert.equal(meshSizeOf("normal", bar), undefined);
   // Fine: half of 5 = 2.5, taken SINGLE_PRECISION smaller (2.4999975), three figures down: 2.49. Coarse: twice 5 = 10,
   // capped at 10/1.5 = 6.666…, three figures down: 6.66.
-  assert.equal(heatMeshSize("fine", bar), 2.49);
-  assert.equal(heatMeshSize("coarse", bar), 6.66);
+  assert.equal(meshSizeOf("fine", bar), 2.49);
+  assert.equal(meshSizeOf("coarse", bar), 6.66);
 });
 
 test("hand-worked: a 100 × 100 × 2 plate turned 5° is sized by its own thickness, not the world's box", () => {
@@ -101,9 +101,9 @@ test("hand-worked: a 100 × 100 × 2 plate turned 5° is sized by its own thickn
   // directions it is 2 thick: the kernel's 1.333 mm; Fine half, 0.6666…, three figures down 0.666.
   const world = kernelSizeOf([100, 100 * Math.cos((5 * Math.PI) / 180) + 2 * Math.sin((5 * Math.PI) / 180), 2 * Math.cos((5 * Math.PI) / 180) + 100 * Math.sin((5 * Math.PI) / 180)])!;
   assert.ok(world > 5, `the world's box gives ${world}`);
-  assert.equal(heatMeshSize("fine", plate), 0.666);
+  assert.equal(meshSizeOf("fine", plate), 0.666);
   // Coarse: twice 1.333 is past 2/1.5 = 1.333, so the cap: 1.33.
-  assert.equal(heatMeshSize("coarse", plate), 1.33);
+  assert.equal(meshSizeOf("coarse", plate), 1.33);
 });
 
 test("hand-worked: a cylinder r 5, 40 long, turned 30° about (1, 1, 0)/√2: its own axis, Fine at most 2.5 mm", () => {
@@ -112,7 +112,7 @@ test("hand-worked: a cylinder r 5, 40 long, turned 30° about (1, 1, 0)/√2: it
   // Measured along the side's axis, (0, 0, 1) turned, and a world axis made square to it: the box
   // is 10 × 10 × 40 (the 64-sided display mesh a little under 10 across: 10 cos(π/64) at the least). Own size:
   // max(5, √1800/60 ≈ 0.71) = 5 under 10/1.5: 5 mm. Fine: under 2.5 (the facets, SINGLE_PRECISION), never over.
-  const fine = heatMeshSize("fine", cyl) as number;
+  const fine = meshSizeOf("fine", cyl) as number;
   assert.ok(fine < 2.5 && fine >= downTo3(2.5 * Math.cos(Math.PI / 64) * (1 - SINGLE_PRECISION)), `fine ${fine}`);
   // The side's axis is found as a direction of its own (the caps' normals are the same line, so look at a tube).
   const tube = partDirections(cylinderMesh(5, 40, 64, (p) => turn(p, k, 30), false));
@@ -129,7 +129,7 @@ test("a ball's face is square to no one axis: no direction from it", () => {
   const ball = { positions: P.flat(), indices: T.flat(), triangle_faces: T.map(() => 0) };
   assert.deepEqual(partDirections(ball), { flat: [], axes: [] });
   // Still sized by the world's box: 2 × 2 × 2, own size max(1, 0.058) = 1 under 1.333: Fine 0.5.
-  assert.equal(heatMeshSize("fine", ball), 0.499);
+  assert.equal(meshSizeOf("fine", ball), 0.499);
 });
 
 test("two flat faces are one direction within SAME_DIRECTION and two past it (0.9× and 1.1×)", () => {
@@ -197,11 +197,11 @@ test("downTo3: three figures, always down, never past the number", () => {
 
 test("refusals: no mesh to measure, and the words of each choice", () => {
   const none = { positions: [], indices: [], triangle_faces: [] };
-  assert.deepEqual(heatMeshSize("fine", none), { refused: "the part's size can't be measured, so the Fine mesh can't be sized: choose Normal, which lets the kernel size it." });
-  assert.deepEqual(heatMeshSize("coarse", { positions: [1, 2, 3, 1, 2, 3, 1, 2, 3], indices: [0, 1, 2], triangle_faces: [0] }), {
+  assert.deepEqual(meshSizeOf("fine", none), { refused: "the part's size can't be measured, so the Fine mesh can't be sized: choose Normal, which lets the kernel size it." });
+  assert.deepEqual(meshSizeOf("coarse", { positions: [1, 2, 3, 1, 2, 3, 1, 2, 3], indices: [0, 1, 2], triangle_faces: [0] }), {
     refused: "the part's size can't be measured, so the Coarse mesh can't be sized: choose Normal, which lets the kernel size it.",
   });
-  assert.equal(heatMeshSize("normal", none), undefined);
+  assert.equal(meshSizeOf("normal", none), undefined);
   assert.match(heatMeshWords("fine"), /^Fine: half the usual size/);
   assert.match(heatMeshWords("coarse"), /^Coarse:/);
   assert.match(heatMeshWords("normal"), /^Normal:/);
@@ -230,9 +230,9 @@ test("seeded: 300 boxes turned any way get the kernel's own size of their own si
     const own = kernelSizeOf([a, b, c])!;
     const got = Math.min(...partBoxes(mesh).map((s) => kernelSizeOf(s)!));
     near(got, own, 1e-9);
-    const fine = heatMeshSize("fine", mesh) as number;
+    const fine = meshSizeOf("fine", mesh) as number;
     assert.ok(fine <= FINE_SHARE * own && fine > FINE_SHARE * own * 0.99, `seed ${seed} box ${i}: ${a} × ${b} × ${c}, fine ${fine} for own ${own}`);
-    const coarse = heatMeshSize("coarse", mesh) as number;
+    const coarse = meshSizeOf("coarse", mesh) as number;
     assert.ok(coarse <= Math.min(a, b, c) / KERNEL_THIN_LAYERS, `seed ${seed} box ${i}: coarse ${coarse} past the thin-layer cap`);
   }
 });
@@ -253,6 +253,6 @@ test("SINGLE_PRECISION: a box read up to 0.9× of it too big still gets Fine und
   const t = 10 * (1 - 5e-8);
   const half = t / 4;
   const read = (e: number) => boxMesh(100, t * (1 + e), t * (1 + e));
-  assert.ok((heatMeshSize("fine", read(0.9 * SINGLE_PRECISION)) as number) <= half);
-  assert.ok((heatMeshSize("fine", read(1.1 * SINGLE_PRECISION)) as number) > half);
+  assert.ok((meshSizeOf("fine", read(0.9 * SINGLE_PRECISION)) as number) <= half);
+  assert.ok((meshSizeOf("fine", read(1.1 * SINGLE_PRECISION)) as number) > half);
 });

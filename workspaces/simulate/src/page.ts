@@ -23,7 +23,7 @@ import type { AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
 import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { heatShown } from "./flag.ts";
-import { FINE_REFUSED } from "./heat-mesh.ts";
+import { FINE_REFUSED, HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
 import { heatGroupOf, heatPickHint, heatSetUpSection, heatStudyOverlays } from "./heat-panel.ts";
 import { heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
 import { heatTestOf } from "./heat-run.ts";
@@ -53,6 +53,7 @@ import {
   removeLoad,
   setLoad,
   setMaterial,
+  setMesh,
   studyFaces,
   toggleHeld,
   togglePushed,
@@ -417,6 +418,25 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     return box;
   };
 
+  /** Mesh (H4g): Coarse, Normal (the kernel's own size) or Fine, as the heat study's; heat-mesh.ts sizes it from the part at Run. */
+  const meshSection = (s: Study) => {
+    const box = el("section", "testlab-mesh testlab-page-mesh");
+    box.append(el("h3", undefined, "Mesh"));
+    const choice = el("select");
+    choice.name = "mesh";
+    choice.setAttribute("aria-label", "Mesh size");
+    for (const m of HEAT_MESHES) choice.append(option(m === "coarse" ? "Coarse" : m === "fine" ? "Fine" : "Normal", m, m === s.mesh));
+    choice.value = s.mesh;
+    choice.addEventListener("change", () => {
+      const to = HEAT_MESHES.find((m) => m === choice.value);
+      if (!to) return;
+      store(setMesh(data(), s.id, to), `Mesh: ${to}`);
+      draw();
+    });
+    box.append(choice, el("p", "testlab-page-words", stressMeshWords(s.mesh)));
+    return box;
+  };
+
   /** Strength or Heat (H4c, with `?heat`): which kind of study the page shows; heat's first choice makes its study, one undo step. */
   const kindChooser = () => {
     const box = el("div", "testlab-heat testlab-heat-kind");
@@ -575,7 +595,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           draw();
         }),
       );
-      panel.append(held, loads);
+      panel.append(held, loads, meshSection(s));
     }
     const problems = s === null ? [] : refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])]);
     const joinNotes = s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : [];
@@ -1116,7 +1136,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         }
       }
     } catch (e) {
-      said = run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED) ? STOPPED : `Not run: ${e instanceof Error ? e.message : String(e)}`;
+      said = run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED) ? STOPPED : `Not run: ${e instanceof Error ? e.message : String(e)}${s.mesh === "fine" && e instanceof KernelError ? FINE_REFUSED : ""}`;
     } finally {
       stopListening?.();
       running = null;
