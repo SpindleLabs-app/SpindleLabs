@@ -11,8 +11,12 @@
 //   that area: the card's Part line names the joined part.
 // - Design afterwards still has its two bodies.
 // - At 375 px with taps: the chooser and the card fit, nothing wider than the page.
-// Screenshots: E2E_SHOTS=<dir> saves testlab-heat-join-setup-{1280,375}.png and testlab-heat-join-result-{1280,375}.png.
+// - Export test file (H4e) on the heat card, on screen at both widths: the file is the joined part's heat run (kind
+//   "heat", one 40 × 10 × 10 bar's faces by hand, PLA's conductivity, the hold and the still air as sent).
+// Screenshots: E2E_SHOTS=<dir> saves testlab-heat-join-setup-{1280,375}.png, testlab-heat-join-result-{1280,375}.png,
+// testlab-heat-export-{1280,375}.png and the exported file beside them.
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel } from "./start.mjs";
@@ -171,6 +175,32 @@ async function heatJoined(width) {
   await page.locator(".testlab-heat-card").scrollIntoViewIfNeeded();
   await fitsWidth(page, width, "the result");
   if (shots) await page.screenshot({ path: `${shots}/testlab-heat-join-result-${width}.png` });
+  // Export test file (H4e): on the heat card, wholly on screen, saves the joined part's heat run whole.
+  const button = page.locator(".testlab-heat-card [data-testlab=export-file]");
+  await button.scrollIntoViewIfNeeded();
+  const r = await button.evaluate((b) => {
+    const box = b.getBoundingClientRect();
+    return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: innerWidth, height: innerHeight };
+  });
+  assert.ok(r.left >= 0 && r.right <= r.width && r.top >= 0 && r.bottom <= r.height, `Export test file on screen: ${JSON.stringify(r)}`);
+  if (shots) await page.screenshot({ path: `${shots}/testlab-heat-export-${width}.png` });
+  const [download] = await Promise.all([page.waitForEvent("download"), tap ? button.tap() : button.click()]);
+  assert.equal(download.suggestedFilename(), "body-1-and-body-2-joined.testlab.json");
+  const file = JSON.parse(readFileSync(await download.path(), "utf8"));
+  assert.equal(file.format, "spindlelabs-testlab-run");
+  assert.equal(file.version, 2);
+  assert.equal(file.kind, "heat");
+  assert.match(file.part.step, /^ISO-10303-21;/);
+  // The joined part, by hand: one 40 × 10 × 10 bar, so two 100 mm² ends and four 400 mm² sides.
+  assert.deepEqual(file.part.faces.map((f) => Math.round(f.area * 1e6) / 1e6).sort((a, b) => a - b), [100, 100, 400, 400, 400, 400]);
+  // PLA's 0.182 W/(m·K), the hold at 80 °C and still air (5 W/(m²·K)) at 20 °C, as sent.
+  assert.equal(file.sent.conductivity, 0.182);
+  assert.deepEqual(file.sent.held.map((g) => g.temperature), [80]);
+  assert.deepEqual(file.sent.cooled.map((g) => [g.coefficient, g.ambient]), [[5, 20]]);
+  assert.equal(file.answer.hottest, Math.max(...file.answer.temperature));
+  assert.match(file.summary, /^TestLab heat result: hottest 80 °C, coldest [\d.]+ °C\nPart: Body 1 and Body 2, joined\n/);
+  assert.equal(await page.locator(".testlab-heat-card .testlab-results-copied").textContent(), "Test file saved.");
+  if (shots) writeFileSync(`${shots}/testlab-heat-export-${width}.testlab.json`, JSON.stringify(file, null, 2));
   await page.evaluate(() => (location.hash = "#design"));
   await until(page, () => document.body.dataset.activeWorkspace === "design", null, "Design shown");
   const rows = await page.evaluate(() => [...document.querySelectorAll(".tree-row")].map((r) => r.dataset.node ?? "").filter((n) => /^body-\d+$/.test(n)).length);

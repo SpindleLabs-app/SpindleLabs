@@ -260,7 +260,8 @@ async function exported(page, tap, width) {
   const text = readFileSync(await download.path(), "utf8");
   const file = JSON.parse(text);
   assert.equal(file.format, "spindlelabs-testlab-run");
-  assert.equal(file.version, 1);
+  assert.equal(file.version, 2);
+  assert.equal(file.kind, "static");
   assert.match(file.part.step, /^ISO-10303-21;/);
   assert.equal(file.sent.loads.length, 1);
   assert.ok(Math.abs(Math.hypot(...file.sent.loads[0].force) - 49.03325) < 1e-9, JSON.stringify(file.sent.loads));

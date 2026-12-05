@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ChangeNotes, DependencyGraph, emptyProject, RepresentationRegistry, type AnalysisOverlay, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type HeatTest, type HeatTestResult, type StableId, type ViewportPick, type WorkspaceContext } from "@fission/core";
-import { COLDEST_OVERLAY, heatGroupOverlay, HOTTEST_OVERLAY, mountTestLabPage, readTestLab, setHeatShown, studyNode, type HeatStudy } from "../src/index.ts";
+import { COLDEST_OVERLAY, heatGroupOverlay, HEAT_ABOUT, HOTTEST_OVERLAY, mountTestLabPage, readTestFile, readTestLab, setHeatShown, studyNode, TEST_FILE_VERSION, type HeatStudy } from "../src/index.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -95,7 +95,11 @@ function context(bodies = 1) {
     hold: false,
     release: null as (() => void) | null,
     stopped: 0,
+    // What the test file's record asks (H4e): the kernel's version and the part's STEP, kept apart from the tests.
+    records: [] as { op: string; body: number }[],
     call: async (op: string, body: number, test: HeatTest) => {
+      if (op === "kernel_version") return (kernel.records.push({ op, body }), "0.0.0-stand-in");
+      if (op === "body_step") return (kernel.records.push({ op, body }), "ISO-10303-21;\nEND-ISO-10303-21;\n");
       kernel.tests.push({ op, body, test });
       if (op !== "heat_test") throw new Error(`unexpected kernel call ${op}`);
       if (kernel.hold) await new Promise<void>((r) => (kernel.release = r));
@@ -255,6 +259,53 @@ test("Run: the kernel's heat test on the lent body, the card by hand, the view c
   assert.equal(c.q(".testlab-results")!.getAttribute("data-stale"), "true");
   assert.equal(c.graph.isStale(studyNode(c.heat()!.id)), true);
   assert.equal(c.overlays.has(HOTTEST_OVERLAY), false);
+  page.unmount();
+  setHeatShown(null);
+});
+
+test("Export test file (H4e): the heat run saved whole, read back, every part as the Run had it", async () => {
+  setHeatShown(true);
+  const c = context();
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  await c.click("[data-testlab=run]");
+  // The record asked the kernel for its version and the part's STEP on the same lent body (71) the test ran on.
+  assert.deepEqual(c.kernel.records, [
+    { op: "kernel_version", body: undefined },
+    { op: "body_step", body: 71 },
+  ]);
+  // The browser's download caught where it is made (the Blob's text, the link's name), as the stress journey does.
+  const win = c.ctx.properties.ownerDocument.defaultView!;
+  let blob: Blob | null = null;
+  let name = "";
+  win.URL.createObjectURL = ((b: Blob) => ((blob = b), "blob:test")) as typeof win.URL.createObjectURL;
+  win.URL.revokeObjectURL = () => {};
+  const click0 = win.HTMLAnchorElement.prototype.click;
+  win.HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+    name = this.download;
+  };
+  await c.click(".testlab-heat-card [data-testlab=export-file]");
+  win.HTMLAnchorElement.prototype.click = click0;
+  assert.equal(c.q(".testlab-heat-card .testlab-results-copied")!.textContent, "Test file saved.");
+  assert.equal(name, "body-1.testlab.json");
+  const file = readTestFile(await (blob as unknown as Blob).text());
+  assert.equal(file.kind, "heat");
+  assert.ok(file.kind === "heat");
+  assert.equal(file.version, TEST_FILE_VERSION);
+  assert.deepEqual(file.about, HEAT_ABOUT);
+  assert.equal(file.kernel.version, "0.0.0-stand-in");
+  assert.equal(file.part.step, "ISO-10303-21;\nEND-ISO-10303-21;\n");
+  assert.deepEqual(file.part.faces.map((f) => f.label), ["Top face", "Bottom face", "Front face", "Back face"]);
+  // Each stand-in face is the right triangle (i,0,0), (i+1,0,0), (i,1,0): legs 1 and 1, so ½ · 1 · 1 = 0.5 mm², normal +z.
+  assert.deepEqual(file.part.faces.map((f) => [f.area, ...f.normal]), [0, 1, 2, 3].map(() => [0.5, 0, 0, 1]));
+  // The test exactly as the kernel got it, and its whole answer; PLA's 0.182 W/(m·K) both in the material and sent.
+  assert.deepEqual(file.sent, c.kernel.tests[0].test);
+  assert.deepEqual(file.answer, standInHeat(c.kernel.tests[0].test));
+  assert.equal(file.material.id, "pla");
+  assert.equal(file.material.thermal.conductivity, 0.182);
+  assert.equal(file.studyId, c.heat()!.id);
+  assert.match(file.summary, /^TestLab heat result: hottest 80 °C, coldest 20 °C\nPart: Body 1\n/);
   page.unmount();
   setHeatShown(null);
 });

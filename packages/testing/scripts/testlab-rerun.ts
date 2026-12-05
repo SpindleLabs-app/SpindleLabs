@@ -1,4 +1,4 @@
-// Runs a TestLab test file (Export test file, in TestLab's results card) again on this checkout's kernel and checks it:
+// Runs a TestLab test file (Export test file, in TestLab's results card, stress or heat) again on this checkout's kernel and checks it:
 //   npm run testlab-rerun -w @fission/testing -- <file.testlab.json> [--json]
 // Prints each check as PASS or FAIL with what was found, then the file's summary; exits 1 when any check fails, 2 when
 // the file doesn't read. --json prints the report (checks and the new answer's headline numbers) as JSON instead.
@@ -27,6 +27,13 @@ try {
 }
 if (json) {
   const a = report.answer;
-  console.log(JSON.stringify({ checks: report.checks, answer: a && { safetyFactor: a.safetyFactor, maxVonMises: a.maxVonMises, maxVonMisesAt: a.maxVonMisesAt, maxDisplacement: a.maxDisplacement, maxDisplacementAt: a.maxDisplacementAt, nodes: a.nodes, elements: a.elements, size: a.size } }, null, 2));
+  // The new answer's headline numbers: a stress Run's safety factor, stress and bend; a heat Run's hottest, coldest and watts.
+  const headline =
+    a === null
+      ? null
+      : "vonMises" in a
+        ? { safetyFactor: a.safetyFactor, maxVonMises: a.maxVonMises, maxVonMisesAt: a.maxVonMisesAt, maxDisplacement: a.maxDisplacement, maxDisplacementAt: a.maxDisplacementAt, nodes: a.nodes, elements: a.elements, size: a.size }
+        : { hottest: a.hottest, hottestAt: a.hottestAt, coldest: a.coldest, coldestAt: a.coldestAt, supplied: a.supplied, heated: a.heated, convected: a.convected, outside: a.outside, nodes: a.nodes, elements: a.elements, size: a.size };
+  console.log(JSON.stringify({ kind: report.file.kind, checks: report.checks, answer: headline }, null, 2));
 } else console.log(reportText(report));
 process.exit(report.checks.every((c) => c.ok) ? 0 : 1);

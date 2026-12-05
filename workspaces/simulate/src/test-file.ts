@@ -1,4 +1,4 @@
-// TestLab's test file (Ben, 19 Nov): one run saved as a single JSON file a
+// TestLab's test file (Ben, 19 Nov; heat Runs from H4e): one run saved as a single JSON file a
 // person can send to be checked. It holds everything needed to run the same
 // test again and compare: the design as it was saved (Design's own data, from
 // which the same kernel rebuilds the same exact part), the part's exact
@@ -8,20 +8,24 @@
 // the kernel's whole answer and the card's summary. It explains its own
 // fields and units (`about`), so it reads without this repository.
 //
+// Version 2 (H4e) adds `kind`: "static" (a stress Run, as version 1, whose files still read) or "heat" (a heat Run:
+// the material's conductivity, the heat test as sent and the kernel's whole heat answer in place of the stress ones).
+//
 // `testFileOf` builds one from a Run, `testFileText` writes it, `readTestFile`
 // reads one back, refusing in words anything that doesn't fit together.
 // Re-running one on the real kernel: packages/testing `testlab-rerun.ts`
 // (`npm run testlab-rerun -w @fission/testing -- <file>`).
 
-import type { BodyFaces, Mechanical, Project, StressTest, StressTestResult } from "@fission/core";
+import type { BodyFaces, HeatTest, HeatTestResult, Mechanical, Project, StressTest, StressTestResult, Thermal } from "@fission/core";
 import { projectToJson, readProject } from "@fission/core";
+import { heatAnswerProblem } from "./heat-results.ts";
 import { answerProblem, faceFacts } from "./run.ts";
-import { isStress, readTestLab, type Study, type TestStudy } from "./study.ts";
+import { readTestLab, type TestStudy } from "./study.ts";
 
 /** The file's kind, its first field. */
 export const TEST_FILE_FORMAT = "spindlelabs-testlab-run";
 /** This build's version of the file; a newer one is refused as such. */
-export const TEST_FILE_VERSION = 1;
+export const TEST_FILE_VERSION = 2;
 /** The largest test file read, in bytes (a fine mesh's answer is a few MB; this is far past any). */
 export const MAX_TEST_FILE_BYTES = 256 * 1024 * 1024;
 /** The workspaces whose data the file keeps: the design the part comes from and TestLab's own set-up. */
@@ -42,37 +46,69 @@ export interface TestFileFace {
   flat: boolean;
 }
 
-/** Field by field, what the file holds and in which units (written into every file, so it reads on its own). */
-export const ABOUT: Readonly<Record<string, string>> = {
+/** The fields every test file explains the same way, whichever kind of Run it holds. */
+const ABOUT_ANY = {
   format: `Always "${TEST_FILE_FORMAT}".`,
   version: "This file layout's version.",
+  kind: 'The kind of test run: "static" (stress: how a part bends and how hard it is pushed) or "heat" (how hot it gets).',
   savedAt: "When the file was saved (ISO 8601, UTC).",
   kernel: "The geometry kernel's version that built the part and ran the test.",
   project: "The SpindleLabs project as saved, with only its design and TestLab data: rebuilding project.workspaces.design gives the exact part.",
   studyId: "Which study in project.workspaces.simulate.studies was run.",
-  material: "The material as used: id, name and its numbers in SI (Pa, kg/m³). TestLab uses the weaker way (across the layers) for a printed material.",
   "part.step": "The part's exact boundary as a STEP AP214 file (mm), or null with part.stepRefused saying why.",
   "part.faces": "Every face of the part: the kernel's face number, its name, its stable reference, area (mm²), outward normal and whether it is flat.",
+};
+
+/** Field by field, what a stress Run's file holds and in which units (written into every file, so it reads on its own). */
+export const ABOUT: Readonly<Record<string, string>> = {
+  ...ABOUT_ANY,
+  material: "The material as used: id, name and its numbers in SI (Pa, kg/m³). TestLab uses the weaker way (across the layers) for a printed material.",
   sent: "The stress test exactly as sent to the kernel: youngsModulus, strength in MPa; held and each load's faces by kernel face number; force in N (total over its faces) or pressure in MPa; size the mesh size in mm (absent: the kernel's own choice).",
   answer: "The kernel's whole answer: the part's surface before it bends (points mm, triangles, triangleFaces), each point's displacement (mm) and von Mises stress (MPa), the biggest of each and where, the safety factor (strength over the biggest stress), the applied loads and the holds' reaction (N), the mesh (size mm, nodes, ten-point tetrahedra) and the solver (method, iterations, relativeResidual).",
   summary: "The results card as text, as Copy summary gives it.",
 };
 
-/** A saved TestLab run. Every number in mm, N, MPa unless `about` says otherwise. */
-export interface TestFile {
+/** Field by field, what a heat Run's file holds and in which units. */
+export const HEAT_ABOUT: Readonly<Record<string, string>> = {
+  ...ABOUT_ANY,
+  material: "The material as used: id, name and how well it lets heat through (thermal.conductivity, W/(m·K), with where the number came from). A printed material's figure is for a solid print.",
+  sent: "The heat test exactly as sent to the kernel: conductivity in W/(m·K); held groups (faces by kernel face number, temperature °C), heated groups (faces, and power W in total over them or flux W/m²), cooled groups (faces, film coefficient W/(m²·K), the fluid's temperature ambient °C); size the mesh size in mm (absent: the kernel's own choice).",
+  answer: "The kernel's whole answer: the part's surface (points mm, triangles, triangleFaces), each point's temperature (°C) and heat flux (W/m², three numbers a point), the hottest and coldest (°C) and the largest flux with where each is, the heat each group moves (W, in the order sent: supplied into the part by each held group, heated by each heated group, convected out by each cooled group; supplied + heated = convected), outside (K, how far any point strays past the temperatures the test allows: above 0 the mesh is too coarse there), the mesh (size mm, nodes, ten-point tetrahedra, worstQuality) and the solver (method, iterations, relativeResidual).",
+  summary: "The results card as text, as Copy summary gives it.",
+};
+
+/** What every test file holds, whichever kind of Run. */
+interface TestFileCommon {
   format: typeof TEST_FILE_FORMAT;
-  version: typeof TEST_FILE_VERSION;
+  /** TEST_FILE_VERSION when written; a version 1 file read back is a stress Run's. */
+  version: number;
   about: Record<string, string>;
   savedAt: string;
   kernel: { version: string };
   project: unknown;
   studyId: string;
-  material: { id: string; name: string; mechanical: Mechanical };
   part: { step: string | null; stepRefused: string | null; faces: TestFileFace[] };
-  sent: StressTest;
-  answer: StressTestResult;
   summary: string;
 }
+
+/** A saved stress Run. Every number in mm, N, MPa unless `about` says otherwise. */
+export interface StressTestFile extends TestFileCommon {
+  kind: "static";
+  material: { id: string; name: string; mechanical: Mechanical };
+  sent: StressTest;
+  answer: StressTestResult;
+}
+
+/** A saved heat Run (H4e). Every number in mm, W, °C unless `about` says otherwise. */
+export interface HeatTestFile extends TestFileCommon {
+  kind: "heat";
+  material: { id: string; name: string; thermal: Thermal };
+  sent: HeatTest;
+  answer: HeatTestResult;
+}
+
+/** A saved TestLab run, stress or heat (`kind`). */
+export type TestFile = StressTestFile | HeatTestFile;
 
 /** Every face of a body as the file lists it, in face-number order. */
 export function fileFaces(faces: BodyFaces): TestFileFace[] {
@@ -93,32 +129,48 @@ export function keptProject(project: Project): unknown {
   return { ...saved, workspaces };
 }
 
-/** What a Run gathers for its file, before the kernel answers: everything but the answer and the summary. */
-export interface RunRecord {
+/** What any Run gathers for its file on the lent body: the kernel's version, the project, the study and the part. */
+export interface PartRecord {
   kernel: { version: string };
   project: unknown;
   studyId: string;
-  material: TestFile["material"];
   part: TestFile["part"];
+}
+
+/** What a stress Run gathers for its file, before the kernel answers: everything but the answer and the summary. */
+export interface RunRecord extends PartRecord {
+  material: StressTestFile["material"];
   sent: StressTest;
 }
 
-/** A run's file from what Run gathered, the kernel's answer and the card's summary. */
-export function testFileOf(record: RunRecord, answer: StressTestResult, summary: string, savedAt: Date): TestFile {
-  return {
-    format: TEST_FILE_FORMAT,
-    version: TEST_FILE_VERSION,
-    about: { ...ABOUT },
-    savedAt: savedAt.toISOString(),
-    kernel: { ...record.kernel },
-    project: record.project,
-    studyId: record.studyId,
-    material: record.material,
-    part: record.part,
-    sent: record.sent,
-    answer,
-    summary,
-  };
+/** What a heat Run gathers for its file, before the kernel answers. */
+export interface HeatRunRecord extends PartRecord {
+  material: HeatTestFile["material"];
+  sent: HeatTest;
+}
+
+const common = (record: PartRecord, about: Readonly<Record<string, string>>, summary: string, savedAt: Date) => ({
+  format: TEST_FILE_FORMAT as typeof TEST_FILE_FORMAT,
+  version: TEST_FILE_VERSION,
+  about: { ...about },
+  savedAt: savedAt.toISOString(),
+  kernel: { ...record.kernel },
+  project: record.project,
+  studyId: record.studyId,
+  part: record.part,
+  summary,
+});
+
+/** A stress run's file from what Run gathered, the kernel's answer and the card's summary. */
+export function testFileOf(record: RunRecord, answer: StressTestResult, summary: string, savedAt: Date): StressTestFile {
+  const { format, version, about, savedAt: at, kernel, project, studyId, part } = common(record, ABOUT, summary, savedAt);
+  return { format, version, kind: "static", about, savedAt: at, kernel, project, studyId, material: record.material, part, sent: record.sent, answer, summary };
+}
+
+/** A heat run's file from what Run gathered, the kernel's heat answer and the card's summary. */
+export function heatTestFileOf(record: HeatRunRecord, answer: HeatTestResult, summary: string, savedAt: Date): HeatTestFile {
+  const { format, version, about, savedAt: at, kernel, project, studyId, part } = common(record, HEAT_ABOUT, summary, savedAt);
+  return { format, version, kind: "heat", about, savedAt: at, kernel, project, studyId, material: record.material, part, sent: record.sent, answer, summary };
 }
 
 /** The file as text: JSON, two-space indents, refusing a number JSON can't hold rather than writing it as null. */
@@ -169,6 +221,39 @@ function sentProblem(sent: unknown, faces: number): string | null {
   return null;
 }
 
+/** Why `sent` is not a heat test as TestLab sends one, or null (`conductivity`: the material's, which it must be sent with). */
+function heatSentProblem(sent: unknown, faces: number, conductivity: number): string | null {
+  if (!isObject(sent)) return "sent is not a heat test";
+  if (!isNumber(sent.conductivity) || sent.conductivity <= 0) return "sent.conductivity is not a number above 0";
+  if (sent.conductivity !== conductivity) return `sent.conductivity ${sent.conductivity} is not the material's (${conductivity})`;
+  if (sent.size !== undefined && !(isNumber(sent.size) && sent.size > 0)) return "sent.size is not a number above 0";
+  const face = (x: unknown) => Number.isInteger(x) && (x as number) >= 0 && (x as number) < faces;
+  const groups = (k: "held" | "heated" | "cooled", one: (g: Record<string, unknown>) => boolean, what: string): string | null => {
+    if (sent[k] === undefined) return null;
+    if (!Array.isArray(sent[k])) return `sent.${k} is not a list`;
+    for (const [i, g] of (sent[k] as unknown[]).entries()) {
+      if (!isObject(g) || !Array.isArray(g.faces) || g.faces.length === 0 || !g.faces.every(face)) return `sent.${k}[${i}] has no list of the part's face numbers`;
+      if (!one(g)) return `sent.${k}[${i}] is not ${what}`;
+    }
+    return null;
+  };
+  return (
+    groups("held", (g) => isNumber(g.temperature), "one temperature") ??
+    groups("heated", (g) => isNumber(g.power) !== isNumber(g.flux) && (g.power === undefined || isNumber(g.power)) && (g.flux === undefined || isNumber(g.flux)), "one power or one flux") ??
+    groups("cooled", (g) => isNumber(g.coefficient) && g.coefficient > 0 && isNumber(g.ambient), "a film coefficient above 0 and a fluid temperature")
+  );
+}
+
+/** Why `answer` is not a whole heat answer of the kernel's, or null: its fields, then every check the page makes before showing one. */
+function heatAnswerShape(answer: unknown, sent: HeatTest): string | null {
+  if (!isObject(answer)) return "answer is not the kernel's answer";
+  for (const k of ["points", "triangles", "triangleFaces", "temperature", "flux", "supplied", "heated", "convected"]) if (!numbers(answer[k])) return `answer.${k} is not a list of numbers`;
+  for (const k of ["hottestAt", "coldestAt", "maxFluxAt"]) if (!numbers(answer[k], 3)) return `answer.${k} is not three numbers`;
+  for (const k of ["hottest", "coldest", "maxFlux", "outside", "size", "nodes", "elements", "worstQuality", "iterations", "relativeResidual"]) if (!isNumber(answer[k])) return `answer.${k} is not a number`;
+  if (typeof answer.method !== "string") return "answer.method is not words";
+  return heatAnswerProblem(answer as unknown as HeatTestResult, sent);
+}
+
 /** Why `answer` is not a whole answer of the kernel's, or null: its fields, then every check the page makes before showing one. */
 function answerShape(answer: unknown, strength: number): string | null {
   if (!isObject(answer)) return "answer is not the kernel's answer";
@@ -198,6 +283,9 @@ export function readTestFile(text: string): TestFile {
   if (!isObject(data) || data.format !== TEST_FILE_FORMAT) throw bad(`its format is not "${TEST_FILE_FORMAT}"`);
   if (!Number.isInteger(data.version) || (data.version as number) < 1) throw bad("its version is not a whole number from 1");
   if ((data.version as number) > TEST_FILE_VERSION) throw new NewerTestFileError(`this test file is version ${data.version}, from a newer SpindleLabs than this one (version ${TEST_FILE_VERSION})`);
+  // Version 1 held only stress Runs and has no kind.
+  const kind = data.version === 1 ? (data.kind === undefined ? "static" : null) : data.kind;
+  if (kind !== "static" && kind !== "heat") throw bad(data.version === 1 ? "a version 1 file has no kind" : 'its kind is not "static" or "heat"');
   if (!isObject(data.about)) throw bad("it has no about");
   if (typeof data.savedAt !== "string" || Number.isNaN(Date.parse(data.savedAt))) throw bad("savedAt is not a time");
   if (!isObject(data.kernel) || typeof data.kernel.version !== "string") throw bad("kernel.version is not words");
@@ -216,11 +304,12 @@ export function readTestFile(text: string): TestFile {
     throw bad(`its TestLab data doesn't read (${e instanceof Error ? e.message : String(e)})`);
   }
   if (!found) throw bad(`its project has no study ${JSON.stringify(data.studyId)}`);
-  if (!isStress(found)) throw bad(`its study ${JSON.stringify(data.studyId)} is a heat study, which a test file doesn't hold yet`);
-  const study: Study = found;
+  if (found.kind !== kind) throw bad(`its study ${JSON.stringify(data.studyId)} is a ${found.kind === "heat" ? "heat" : "stress"} study, not the ${kind === "heat" ? "heat" : "stress"} Run the file says`);
+  const study = found;
   if (study.body === null) throw bad("its study has no body");
   const m = data.material;
-  if (!isObject(m) || typeof m.id !== "string" || typeof m.name !== "string" || !isObject(m.mechanical)) throw bad("material is not a material with its numbers");
+  const numbersOf = kind === "heat" ? isObject(m) && isObject(m.thermal) && isNumber(m.thermal.conductivity) && m.thermal.conductivity > 0 : isObject(m) && isObject(m.mechanical);
+  if (!isObject(m) || typeof m.id !== "string" || typeof m.name !== "string" || !numbersOf) throw bad("material is not a material with its numbers");
   if (m.id !== study.material) throw bad(`material ${m.id} is not the study's (${study.material})`);
   const part = data.part;
   if (!isObject(part) || !Array.isArray(part.faces) || part.faces.length === 0) throw bad("part.faces is not a list of the part's faces");
@@ -228,12 +317,12 @@ export function readTestFile(text: string): TestFile {
   for (const [i, f] of part.faces.entries()) {
     if (!isObject(f) || f.index !== i || typeof f.label !== "string" || (f.ref !== null && typeof f.ref !== "string") || !isNumber(f.area) || !numbers(f.normal, 3) || typeof f.flat !== "boolean") throw bad(`part.faces[${i}] is not face ${i} with its name, area and normal`);
   }
-  const sent = sentProblem(data.sent, part.faces.length);
+  const sent = kind === "heat" ? heatSentProblem(data.sent, part.faces.length, ((m as Record<string, unknown>).thermal as Thermal).conductivity) : sentProblem(data.sent, part.faces.length);
   if (sent !== null) throw bad(sent);
-  const answer = answerShape(data.answer, (data.sent as unknown as StressTest).strength);
+  const answer = kind === "heat" ? heatAnswerShape(data.answer, data.sent as unknown as HeatTest) : answerShape(data.answer, (data.sent as unknown as StressTest).strength);
   if (answer !== null) throw bad(`its answer doesn't check out: ${answer}`);
   if (typeof data.summary !== "string") throw bad("summary is not words");
-  return data as unknown as TestFile;
+  return { ...data, kind } as unknown as TestFile;
 }
 
 /** Saves `file` through the browser as a download named for the part. */

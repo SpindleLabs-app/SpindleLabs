@@ -4,11 +4,34 @@
 // says was sent, that test run again, and its answer compared number by number with the file's. Then the answer's own
 // sums checked independently: the loads sent add up to the applied force, the holds' reaction balances it, and the
 // safety factor is the strength over the biggest stress. Each check passes or fails in words (`RerunCheck`).
+// A heat Run's file (H4e) the same way, on the heat test: its answer compared number by number, then its own sums
+// (`heatSumChecks`): the heat books balance, each heater given in watts put that in, and no temperature on the surface
+// strays further past what the test allows than the answer's own `outside` says.
 // The command line: scripts/testlab-rerun.ts. Node-only, like node-kernel.ts.
 
-import { materialLibrary, projectFromJson, RepresentationRegistry, type KernelCalls, type StressTest, type StressTestResult } from "@fission/core";
+import { materialLibrary, projectFromJson, RepresentationRegistry, type HeatTest, type HeatTestResult, type KernelCalls, type StressTest, type StressTestResult } from "@fission/core";
 import { designWorkspace, registerDesign } from "@fission/design";
-import { answerProblem, BODIES_LISTER, fileFaces, GEOMETRY_OWNER, isStress, joinGroup, readTestFile, readTestLab, simulateWorkspace, stressTestOf, studyFaces, studyOn, withJoined, type StudyNow, type TestFile } from "@fission/simulate";
+import {
+  answerProblem,
+  BODIES_LISTER,
+  fileFaces,
+  GEOMETRY_OWNER,
+  heatAnswerProblem,
+  heatScale,
+  heatTestOf,
+  isStress,
+  joinGroup,
+  readTestFile,
+  readTestLab,
+  simulateWorkspace,
+  stressTestOf,
+  studyFaces,
+  studyOn,
+  withJoined,
+  type HeatStudy,
+  type StudyNow,
+  type TestFile,
+} from "@fission/simulate";
 import type { LentBody } from "@fission/core";
 
 /** One check of a re-run: its name, whether it passed, and what was found in words. */
@@ -22,7 +45,7 @@ export interface RerunCheck {
 export interface RerunReport {
   file: TestFile;
   checks: RerunCheck[];
-  answer: StressTestResult | null;
+  answer: StressTestResult | HeatTestResult | null;
 }
 
 /**
@@ -86,6 +109,61 @@ export function sumChecks(sent: StressTest, answer: StressTestResult): RerunChec
   return out;
 }
 
+/** Every number list and single number of two heat answers compared, as `answerGaps`. */
+export function heatAnswerGaps(got: HeatTestResult, want: HeatTestResult): string[] {
+  const out: string[] = [];
+  const lists = ["points", "triangles", "triangleFaces", "temperature", "flux", "hottestAt", "coldestAt", "maxFluxAt", "supplied", "heated", "convected"] as const;
+  for (const k of lists) {
+    const g = largestGap(got[k], want[k]);
+    if (!(g <= SAME_ANSWER)) out.push(got[k].length !== want[k].length ? `${k} has ${got[k].length} numbers, the file ${want[k].length}` : `${k} differs by up to ${g.toExponential(2)} of its largest`);
+  }
+  const ones = ["hottest", "coldest", "maxFlux", "outside", "size", "nodes", "elements", "worstQuality", "iterations", "relativeResidual"] as const;
+  for (const k of ones) if (!(largestGap([got[k]], [want[k]]) <= SAME_ANSWER)) out.push(`${k} is ${got[k]}, the file ${want[k]}`);
+  if (got.method !== want.method) out.push(`method is ${got.method}, the file ${want.method}`);
+  return out;
+}
+
+/**
+ * How far the heat books may be off, as a share of `heatScale`, on top of the solve's own relative residual: the kernel
+ * balances them "to the solve's residual times the node flows" (its heat module's notes), so an answer solved to a
+ * residual r balances to about r of the heat moved; this adds room for round-off only.
+ */
+export const HEAT_BOOKS_ROUND_OFF = 1e-9;
+
+/**
+ * A heat answer's own sums, independent of the solver: the heat put in (held groups' `supplied`, heaters' `heated`)
+ * equals the heat taken out by the fluids (`convected`) to the solve's residual plus round-off; each heater given in
+ * watts put exactly that in (the kernel spreads it over the faces exactly); and no temperature on the surface lies
+ * further outside the range the test allows than the answer's `outside` says (the maximum principle: with no heat made
+ * inside, nothing is colder than the coldest hold or fluid unless heat is taken out, nor hotter than the hottest
+ * unless heat is put in).
+ */
+export function heatSumChecks(sent: HeatTest, answer: HeatTestResult): RerunCheck[] {
+  const out: RerunCheck[] = [];
+  const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
+  const into = sum(answer.supplied) + sum(answer.heated);
+  const outOf = sum(answer.convected);
+  const scale = heatScale(answer, sent);
+  const off = Math.abs(into - outOf);
+  const allowed = (answer.relativeResidual + HEAT_BOOKS_ROUND_OFF) * scale;
+  out.push({ name: "heat books balance", ok: off <= allowed, words: `${into.toPrecision(8)} W in, ${outOf.toPrecision(8)} W out: off by ${off.toExponential(2)} W, ${(scale === 0 ? 0 : off / scale).toExponential(2)} of the heat's size (allowed: the solve's residual ${answer.relativeResidual.toExponential(2)} + ${HEAT_BOOKS_ROUND_OFF})` });
+  const heaters = (sent.heated ?? []).map((g, i) => ("power" in g ? { want: g.power, got: answer.heated[i], i } : null)).filter((x) => x !== null);
+  if (heaters.length > 0) {
+    const worst = Math.max(...heaters.map((h) => Math.abs(h.got - h.want) / Math.abs(h.want)));
+    out.push({ name: "heaters put in their power", ok: worst <= SUMS_AGREE, words: heaters.map((h) => `heater ${h.i + 1}: ${h.got} W of ${h.want} W`).join("; ") + ` (off by up to ${worst.toExponential(2)})` });
+  }
+  const temps = [...(sent.held ?? []).map((g) => g.temperature), ...(sent.cooled ?? []).map((g) => g.ambient)];
+  const heat = (sent.heated ?? []).map((g) => ("power" in g ? g.power : g.flux));
+  const lo = temps.length === 0 || heat.some((h) => h < 0) ? -Infinity : Math.min(...temps);
+  const hi = temps.length === 0 || heat.some((h) => h > 0) ? Infinity : Math.max(...temps);
+  let past = 0;
+  for (const t of answer.temperature) past = Math.max(past, lo - t, t - hi);
+  const slack = SUMS_AGREE * (1 + Math.max(...temps.map(Math.abs), Math.abs(answer.hottest), Math.abs(answer.coldest)));
+  const range = `${Number.isFinite(lo) ? `${lo} °C` : "no lowest"} to ${Number.isFinite(hi) ? `${hi} °C` : "no highest"}`;
+  out.push({ name: "temperatures within what the test allows", ok: past <= answer.outside + slack, words: `the test allows ${range}; the surface strays ${past.toExponential(2)} K past it, and the answer says up to ${answer.outside.toExponential(2)} K` });
+  return out;
+}
+
 /** Deep equality of two JSON values, numbers exactly. */
 function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
@@ -102,14 +180,63 @@ export async function rerunTestFile(text: string, kernel: KernelCalls): Promise<
   const version = await kernel.call("kernel_version");
   check("same kernel", version === file.kernel.version, version === file.kernel.version ? `kernel ${version}, as the file` : `this kernel is ${version}, the file's ${file.kernel.version}: its answer may differ for that reason alone`);
   const project = projectFromJson(JSON.stringify(file.project), [designWorkspace, simulateWorkspace]);
-  const study = readTestLab(project.workspaces.simulate).studies.find((s) => s.id === file.studyId)!;
-  if (!isStress(study)) throw new Error(`study ${file.studyId} is a heat study, which a test file doesn't hold yet`);
+  const found = readTestLab(project.workspaces.simulate).studies.find((s) => s.id === file.studyId)!;
+  const registry = new RepresentationRegistry();
+  registerDesign(registry, kernel);
+  // The part: its exact boundary and its faces, as the file has them (the joined part's when the study joins bodies).
+  const samePart = async (lent: LentBody) => {
+    let step: string | null = null;
+    let stepRefused: string | null = null;
+    try {
+      step = await kernel.call("body_step", lent.handle);
+    } catch (e) {
+      stepRefused = e instanceof Error ? e.message : String(e);
+    }
+    check("same exact part (STEP)", step === file.part.step && stepRefused === file.part.stepRefused, step === file.part.step ? (step === null ? `no STEP either time: ${stepRefused}` : `the rebuilt part's STEP is the file's, ${step.length.toLocaleString("en")} characters`) : "the rebuilt part's STEP differs from the file's");
+    const faces = fileFaces(lent.faces);
+    check("same faces", sameJson(faces, file.part.faces), sameJson(faces, file.part.faces) ? `${faces.length} faces, each with the file's name, area and normal` : `the rebuilt part's faces differ from the file's (${faces.length} now, ${file.part.faces.length} in the file)`);
+  };
+  if (file.kind === "heat") {
+    const study = found as HeatStudy;
+    const thermal = file.material.thermal;
+    const now = study.material === null ? undefined : materialLibrary().get(study.material);
+    const same = now?.thermal !== undefined && sameJson(now.thermal, thermal);
+    check("same material", same, now === undefined ? `this build has no material ${study.material}` : same ? `${file.material.name}, the same numbers as this build's library` : `${file.material.name}'s heat numbers in this build's library differ from the file's; the file's are used`);
+    let answer: HeatTestResult | null = null;
+    try {
+      const group = joinGroup(study, registry.objectsOf(BODIES_LISTER, project));
+      if (group.missing.length > 0) throw new Error(group.missing.join(" "));
+      const run = async (lent: LentBody, on: StudyNow) => {
+        await samePart(lent);
+        // The set-up: the study turned into the kernel's heat test by TestLab's own code (with this build's material).
+        const sent = heatTestOf(study, on);
+        check("same test sent", !("refused" in sent) && sameJson(sent, file.sent), "refused" in sent ? `TestLab refuses the study now: ${sent.refused}` : sameJson(sent, file.sent) ? `${file.sent.held?.length ?? 0} held, ${file.sent.heated?.length ?? 0} heated and ${file.sent.cooled?.length ?? 0} cooled groups, as the file` : "the study turns into a different heat test from the one the file says was sent");
+        answer = await kernel.call("heat_test", lent.handle, file.sent);
+      };
+      const out =
+        group.bodies.length > 1
+          ? await withJoined(registry, kernel, project, study, group.bodies, run)
+          : await registry.withBody(GEOMETRY_OWNER, project, study.body!.ref, studyFaces(study).map((f) => f.ref), (lent) => run(lent, studyOn(study, lent.faces)));
+      if (out !== undefined && "refused" in out) throw new Error(out.refused);
+    } catch (e) {
+      check("rebuilt and run", false, `couldn't rebuild the part or run its test: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (answer !== null) {
+      const got: HeatTestResult = answer;
+      const wrong = heatAnswerProblem(got, file.sent);
+      check("answer checks out", wrong === null, wrong ?? "the new answer passes every check the page makes before showing one");
+      const gaps = heatAnswerGaps(got, file.answer);
+      check("same answer", gaps.length === 0, gaps.length === 0 ? `every number within ${SAME_ANSWER} of the file's (hottest ${got.hottest} °C, coldest ${got.coldest} °C)` : gaps.join("; "));
+    }
+    for (const c of heatSumChecks(file.sent, file.answer)) check(`file's ${c.name}`, c.ok, c.words);
+    return { file, checks, answer };
+  }
+  const study = found;
+  if (!isStress(study)) throw new Error(`study ${file.studyId} is a heat study, but the file is a stress Run's`); // readTestFile refuses this
   // The material: the numbers the file says were used, against the study's material in this build's library.
   const mechanical = file.material.mechanical;
   const now = study.material === null ? undefined : materialLibrary().get(study.material);
   check("same material", now !== undefined && sameJson(now.mechanical, mechanical), now === undefined ? `this build has no material ${study.material}` : sameJson(now.mechanical, mechanical) ? `${file.material.name}, the same numbers as this build's library` : `${file.material.name}'s numbers in this build's library differ from the file's; the file's are used`);
-  const registry = new RepresentationRegistry();
-  registerDesign(registry, kernel);
   let answer: StressTestResult | null = null;
   try {
     // A study joining bodies for the test (TestLab Join) is run on the bodies joined as the page joins them, so the
@@ -117,17 +244,7 @@ export async function rerunTestFile(text: string, kernel: KernelCalls): Promise<
     const group = joinGroup(study, registry.objectsOf(BODIES_LISTER, project));
     if (group.missing.length > 0) throw new Error(group.missing.join(" "));
     const run = async (lent: LentBody, on: StudyNow) => {
-      // The part: its exact boundary and its faces, as the file has them.
-      let step: string | null = null;
-      let stepRefused: string | null = null;
-      try {
-        step = await kernel.call("body_step", lent.handle);
-      } catch (e) {
-        stepRefused = e instanceof Error ? e.message : String(e);
-      }
-      check("same exact part (STEP)", step === file.part.step && stepRefused === file.part.stepRefused, step === file.part.step ? (step === null ? `no STEP either time: ${stepRefused}` : `the rebuilt part's STEP is the file's, ${step.length.toLocaleString("en")} characters`) : "the rebuilt part's STEP differs from the file's");
-      const faces = fileFaces(lent.faces);
-      check("same faces", sameJson(faces, file.part.faces), sameJson(faces, file.part.faces) ? `${faces.length} faces, each with the file's name, area and normal` : `the rebuilt part's faces differ from the file's (${faces.length} now, ${file.part.faces.length} in the file)`);
+      await samePart(lent);
       // The set-up: the study turned into the kernel's test by TestLab's own code, against the test the file says was sent.
       const sent = stressTestOf(study, on, mechanical);
       check("same test sent", !("refused" in sent) && sameJson(sent, file.sent), "refused" in sent ? `TestLab refuses the study now: ${sent.refused}` : sameJson(sent, file.sent) ? `${file.sent.held.length} held faces and ${file.sent.loads.length} loads, as the file` : "the study turns into a different test from the one the file says was sent");
