@@ -309,7 +309,7 @@ JOB_DIRS = {
     "journeys": ("journeys",), "golden": ("golden",), "golden-step": ("golden",), "monkey": ("monkey",), "ts-mutants": ("ts-mutants-",),
     "project": ("fuzz-project",), "sessions": ("fuzz-sessions",), "sessions-oracle": ("fuzz-sessions-oracle",), "timeline": ("fuzz-timeline",), "stack": ("fuzz-stack",),
     "test": ("endless-a-",), "test-second-leg": ("endless-b-",), "mutants": ("mutants-",), "plants": ("plants-",),
-    "stl": ("fuzz-stl",), "kernel": ("fuzz-kernel-",),
+    "stl": ("fuzz-stl",), "kernel": ("fuzz-kernel-",), "seeds": ("seeds",),
 }
 
 
@@ -321,6 +321,28 @@ def job_dir(d, prefixes):
 MUTANTS_FINE = {"0", "2", "3", "124", "130"}
 # The kernel's ci/plants.py: each problem line's verdict, as it prints it.
 PLANT_PROBLEMS = ("MISSED", "DOES NOT BUILD", "WRONG FAILURE", "NO LONGER APPLIES", "RED UNPLANTED", "NOT JUDGED")
+
+
+def seed_kinds(text):
+    """The nightly seeds job (test audit SF-2): the slicer's and the stress
+    solver's tests with a fresh seed. One kind per failing test (or per suite
+    that failed with no test named: it didn't build, or ran out of time), with
+    the seed in the example so the failure replays (FISSION_SEED). Its text:
+    "seed N", then "CRATE PASS|FAIL" with a "  failed TEST" line per failure."""
+    seed = re.search(r"^seed (\d+)$", text, re.M)
+    seed = seed.group(1) if seed else "unknown"
+    found, crate, named = [], None, False
+    for line in text.splitlines() + ["END"]:
+        m = re.match(r"^(\w+) (PASS|FAIL)$", line)
+        if (m or line == "END") and crate and not named:
+            found.append((f"check {crate} tests with a fresh seed: failed with no test named", f"FISSION_SEED={seed}: {crate} failed"))
+        if m:
+            crate, named = (m.group(1), False) if m.group(2) == "FAIL" else (None, True)
+        elif line.startswith("  failed ") and crate:
+            named = True
+            test = line[len("  failed "):].strip()
+            found.append((f"check {crate} tests with a fresh seed: {test[:150]}", f"FISSION_SEED={seed}: {crate} {test}"))
+    return found
 
 
 def plant_kinds(text):
@@ -398,6 +420,10 @@ def check_kinds(reports, jobs, explained_dirs, present_dirs=()):
             found += plant_kinds(text)
             if not found and re.search(r"^\d+ plants run, 0 problems$", text, re.M):
                 clean_dirs.add(top)
+        elif path == "seeds/seeds.txt":
+            found += seed_kinds(text)
+            if not found and re.search(r"^\w+ PASS$", text, re.M):
+                clean_dirs.add(top)
         elif path.endswith("/job-status.txt") and path.count("/") == 1:
             # A matrix leg's own result, written by its save step (the job's result in JOBS is one for every leg):
             # a leg that passed is clean beside a sibling leg that failed (kernel-results #25).
@@ -439,6 +465,8 @@ def read_checks(incoming):
             names = ["exit-code.txt"]
         elif run.startswith("plants-"):
             names = ["plants.txt"]
+        elif run == "seeds":
+            names = ["seeds.txt"]
         names = names + ["job-status.txt"]
         for f in names:
             p = os.path.join(d, f)

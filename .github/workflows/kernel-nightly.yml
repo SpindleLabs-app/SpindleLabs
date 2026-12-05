@@ -18,6 +18,8 @@ name: Kernel random testing
 # its test); a pull request runs only the plants its changed files choose,
 # so a change that loses a catch some other way is found within a week
 # (test audit E-2, 2026-11-18). `plants` runs them by hand on any branch.
+# Each night one more job runs the slicer's and the stress solver's whole
+# test suites with a fresh seed (the run's id; test audit SF-2).
 #
 # Round the clock (Ben, 2026-11-09): while .github/scripts/round_the_clock.txt
 # on main says `on`, the clock also starts daytime runs (`day`) between
@@ -54,7 +56,7 @@ name: Kernel random testing
 #   plan: holds RESULTS_WRITE, runs no kernel code: picks the commit, makes
 #     this run's key pair (the private half only in kernel-results), and hands
 #     the mutation rotation's state on as done units' hashed ids only.
-#   test, test-second-leg, mutants: run the kernel's code holding only
+#   test, test-second-leg, mutants, plants, seeds: run the kernel's code holding only
 #     KERNEL_SOURCE (read-only on the kernel, which that code can read anyway)
 #     and the run's own read-only token, seal their files with the public key
 #     and upload them: an encrypted artifact, 1 day.
@@ -546,8 +548,65 @@ jobs:
           path: ${{ runner.temp }}/sealed
           retention-days: 1
 
+  # The slicer's and the stress solver's seeded tests with a fresh seed each
+  # night (test audit SF-2, 2026-12-04): CI runs them only with their default
+  # seeds, so a seed-dependent failure was found only by chance. Seed = this
+  # run's id; the folder `seeds` names the seed and each failing test, and
+  # file_issues.py files a kind per failing test.
+  seeds:
+    needs: plan
+    if: ${{ inputs.night }}
+    runs-on: ubuntu-latest
+    environment: kernel
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: Check out the kernel (quietly, the log is public)
+        env:
+          KERNEL_READ: ${{ secrets.KERNEL_SOURCE }}
+          REF: ${{ needs.plan.outputs.sha }}
+        run: .github/scripts/kernel_ci.sh checkout k "$REF"
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - name: The slicer's and the stress solver's tests with tonight's seed (verdicts in kernel-results)
+        env:
+          SEED: ${{ github.run_id }}
+          CARGO_INCREMENTAL: "0"
+        run: |
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          echo "seed $SEED" >"$out/seeds.txt"
+          code=0
+          for crate in fea slice; do
+            c=0
+            .github/scripts/kernel_ci.sh run "seeds-$crate" "$out" bash -c "cd k/$crate && FISSION_SEED=$SEED cargo test --no-fail-fast" || c=$?
+            echo "$crate $([ $c = 0 ] && echo PASS || echo FAIL)" >>"$out/seeds.txt"
+            sed -n 's/^test \(.*\) \.\.\. FAILED$/  failed \1/p' "$out/seeds-$crate.log" >>"$out/seeds.txt"
+            [ $c = 0 ] || code=1
+          done
+          exit $code
+      - name: Seal the results (only collect can open them)
+        if: always()
+        env:
+          PUBLIC: ${{ needs.plan.outputs.public }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          echo "$JOB_STATUS" >"$RUNNER_TEMP/out/job-status.txt"
+          printf %s "$PUBLIC" | base64 -d > "$RUNNER_TEMP/public.pem"
+          .github/scripts/kernel_ci.sh seal "$RUNNER_TEMP/out" "$RUNNER_TEMP/sealed" "$RUNNER_TEMP/public.pem"
+      - name: Hand the sealed results on
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sealed-seeds
+          path: ${{ runner.temp }}/sealed
+          retention-days: 1
+
   collect:
-    needs: [plan, test, test-second-leg, mutants, plants]
+    needs: [plan, test, test-second-leg, mutants, plants, seeds]
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     environment: kernel

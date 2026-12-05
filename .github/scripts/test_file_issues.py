@@ -497,6 +497,37 @@ class Checks(unittest.TestCase):
         got = check_kinds({"plants-0/plants.txt": clean, "plants-1/plants.txt": ""}, {"plants": "failure"}, set(), ["plants-0", "plants-1"])
         self.assertEqual(got, [("check the plants job failed with nothing more specific reported", "job plants: failure (no kind from plants-1)")])
 
+    def test_a_test_failing_with_a_fresh_seed_is_a_kind_per_test(self):
+        # Test audit SF-2: the nightly seeds job. Hand-worked: fea failed with two
+        # named tests, slice failed naming none (it didn't build): three kinds, each
+        # with the seed that replays it; a suite that passed adds nothing.
+        text = ("seed 12345\n"
+                "fea FAIL\n  failed run_tests::seeded_prisms_balance_their_loads\n  failed t4b_tests::bars\n"
+                "slice FAIL\n")
+        self.assertEqual(check_kinds({"seeds/seeds.txt": text}, {}, set()), [
+            ("check fea tests with a fresh seed: run_tests::seeded_prisms_balance_their_loads",
+             "FISSION_SEED=12345: fea run_tests::seeded_prisms_balance_their_loads"),
+            ("check fea tests with a fresh seed: t4b_tests::bars", "FISSION_SEED=12345: fea t4b_tests::bars"),
+            ("check slice tests with a fresh seed: failed with no test named", "FISSION_SEED=12345: slice failed"),
+        ])
+        # The seed is not in the kind, so another night's seed comments on the same issue.
+        other = check_kinds({"seeds/seeds.txt": text.replace("12345", "999")}, {}, set())
+        self.assertEqual([k for k, _ in other], [k for k, _ in check_kinds({"seeds/seeds.txt": text}, {}, set())])
+        # Both passed: nothing to file, and the folder is clean, so the red job's own line isn't filed either.
+        clean = "seed 1\nfea PASS\nslice PASS\n"
+        self.assertEqual(check_kinds({"seeds/seeds.txt": clean}, {}, set()), [])
+        # A job red with an empty report (cut off before it wrote a line) is still filed.
+        self.assertEqual(check_kinds({"seeds/seeds.txt": "seed 1\n"}, {"seeds": "failure"}, set(), ["seeds"]),
+                         [("check the seeds job failed with nothing more specific reported", "job seeds: failure (no kind from seeds)")])
+
+    def test_seeds_folder_is_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "seeds"))
+            with open(os.path.join(d, "seeds", "seeds.txt"), "w") as f:
+                f.write("seed 1\nfea FAIL\n")
+            reports, _ = read_checks(d)
+            self.assertEqual(reports, {"seeds/seeds.txt": "seed 1\nfea FAIL\n"})
+
     def test_plants_folders_are_read(self):
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, "plants-2"))

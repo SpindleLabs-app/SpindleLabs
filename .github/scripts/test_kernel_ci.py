@@ -948,7 +948,7 @@ class SplitJobsHoldOnlyTheReadKey(unittest.TestCase):
     kernel, which the code can read anyway), and no job naming a writing key runs kernel code."""
 
     SPLIT = {("kernel-ci.yml", job) for job in ("coverage", "checks-plan", "checks", "mutants-plan", "mutants-shard")} | {
-        ("kernel-nightly.yml", job) for job in ("test", "test-second-leg", "mutants")} | {
+        ("kernel-nightly.yml", job) for job in ("test", "test-second-leg", "mutants", "plants", "seeds")} | {
         ("kernel-fuzz.yml", "stl"), ("kernel-fuzz.yml", "kernel"),
         # The oracle (the kernel's prototypes/oracle) judging the app's own sessions and golden models.
         ("fuzz.yml", "sessions-oracle"), ("nightly.yml", "golden-step")}
