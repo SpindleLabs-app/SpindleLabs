@@ -15,7 +15,10 @@
 // - H4f: Show by the hottest turns the view to look up at the held bottom, Show by the coldest down at the cooled top;
 //   Mesh set to Fine runs at 4.99 mm (by hand below) and the top is still 58.7 °C (a straight line in z, exact on any mesh).
 // - H4k: Check the mesh after that Fine run solves Normal and says all three numbers settled.
-// Screenshots: E2E_SHOTS=<dir> saves testlab-heat-show-{hottest,coldest}-{1280,375}.png, testlab-heat-mesh-{1280,375}.png, testlab-heat-check{,-box}-{1280,375}.png,
+// - H4l: back on Normal, Run and Check the mesh (Fine solved), then Show Fine's result: the card headed "Fine result",
+//   its Mesh line, the top still 58.7 °C at 4.99 mm, the check's last line saying so; Back to your run. At 1280 px the
+//   straying run (10,000 W/(m²·K) beside the hold) is checked too: the stray line names each run that strays.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-heat-fine{,-card}-{1280,375}.png and testlab-heat-stray{,-box}-1280.png (H4l), testlab-heat-show-{hottest,coldest}-{1280,375}.png, testlab-heat-mesh-{1280,375}.png, testlab-heat-check{,-box}-{1280,375}.png,
 // testlab-heat-setup-{1280,375}.png, testlab-heat-result-{1280,375}.png,
 // testlab-heat-card-{1280,375}.png and testlab-heat-warning-1280.png.
 import assert from "node:assert/strict";
@@ -231,6 +234,34 @@ for (const width of [1280, 375]) {
       await page.locator(".testlab-heat-results .testlab-meshcheck").screenshot({ path: `${shots}/testlab-heat-check-box-${width}.png` });
     }
     await fits(page, "heat check");
+    // H4l, Show Fine's result: Mesh back to Normal and Run (10 mm), Check the mesh solves Fine (4.99 mm); its result
+    // goes above in the Run's place. The top is a straight line in z on any mesh: 58.7 °C on Fine too.
+    await openPanel(page, "properties", tap);
+    await page.selectOption(".testlab-page select[name=heat-mesh]", "normal");
+    await press(page, "[data-testlab=run]", tap);
+    await shownResult(page);
+    assert.match(await page.locator(".testlab-heat-results .testlab-results-how").textContent(), /about 10 mm apart/);
+    await openPanel(page, "properties", tap);
+    await press(page, ".testlab-heat-results [data-testlab=check-mesh]", tap);
+    await until(page, () => document.querySelector(".testlab-heat-results [data-testlab=show-fine]") !== null || document.querySelector(".testlab-meshcheck-refused") !== null, null, "the heat check with Fine's run", 120000);
+    assert.equal(await page.locator(".testlab-heat-results [data-testlab=show-fine]").textContent(), "Show Fine's result");
+    await press(page, ".testlab-heat-results [data-testlab=show-fine]", tap);
+    await until(page, () => document.querySelector(".testlab-heat-results h3")?.textContent === "Fine result", null, "Fine's result shown");
+    assert.equal(await page.locator(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value").textContent(), "58.7 °C");
+    assert.match(await page.locator(".testlab-heat-card").textContent(), /MeshFine, from Check the mesh \(not the run you made\)/);
+    assert.match(await page.locator(".testlab-heat-results .testlab-results-how").textContent(), /A fine mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 4\.99 mm apart/);
+    const fineLines = await page.locator(".testlab-heat-results .testlab-meshcheck-lines li").allTextContents();
+    assert.equal(fineLines.at(-1), "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
+    assert.equal(await page.locator(".testlab-heat-results [data-testlab=show-fine]").textContent(), "Back to your run");
+    await page.locator(".testlab-heat-card").scrollIntoViewIfNeeded();
+    if (shots) {
+      await page.screenshot({ path: `${shots}/testlab-heat-fine-${width}.png` });
+      await page.locator(".testlab-heat-results").screenshot({ path: `${shots}/testlab-heat-fine-card-${width}.png` });
+    }
+    await fits(page, "Fine's result");
+    await press(page, ".testlab-heat-results [data-testlab=show-fine]", tap);
+    await until(page, () => document.querySelector(".testlab-heat-results h3")?.textContent === "Result", null, "the Run's result again");
+    assert.match(await page.locator(".testlab-heat-results .testlab-results-how").textContent(), /about 10 mm apart/);
     await page.evaluate((h) => window.fissionTest.restoreCamera(h), before); // back to where the checks below tap
     await page.waitForTimeout(200);
     if (width === 1280) {
@@ -254,6 +285,19 @@ for (const width of [1280, 375]) {
       assert.ok(coldest < 20 || hottest > 80, `shown as worked out: ${coldest} to ${hottest} °C`);
       await warning.scrollIntoViewIfNeeded();
       if (shots) await page.screenshot({ path: `${shots}/testlab-heat-warning-1280.png` });
+      // H4l: Check the mesh on the straying run: a line says which runs go past the temperatures set and by how much.
+      await press(page, ".testlab-heat-results [data-testlab=check-mesh]", tap);
+      await until(page, () => document.querySelector(".testlab-heat-results .testlab-meshcheck-verdict") !== null || document.querySelector(".testlab-meshcheck-refused") !== null, null, "the straying run's check", 120000);
+      const strayed = await page.locator(".testlab-heat-results .testlab-meshcheck-lines li").allTextContents();
+      const line = strayed.find((l) => / past the temperatures you set, which the real part can't do/.test(l));
+      assert.ok(line, strayed.join("\n"));
+      assert.match(line, /^(Both answers go past the temperatures you set, which the real part can't do: Normal by [\d.]+ °C, Fine by [\d.]+ °C \([\d.]+% of the [\d.]+ °C span\)|Normal's answer goes [\d.]+ °C past|Fine's answer goes [\d.]+ °C \()/);
+      console.log(`  stray check: ${await page.locator(".testlab-meshcheck-verdict").textContent()} | ${line}`);
+      await page.locator(".testlab-heat-results .testlab-meshcheck").scrollIntoViewIfNeeded();
+      if (shots) {
+        await page.screenshot({ path: `${shots}/testlab-heat-stray-1280.png` });
+        await page.locator(".testlab-heat-results .testlab-meshcheck").screenshot({ path: `${shots}/testlab-heat-stray-box-1280.png` });
+      }
     }
     await context.close();
   });

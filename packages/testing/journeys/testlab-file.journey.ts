@@ -27,8 +27,11 @@ function faceAt(m: DisplayMesh, axis: number, at: number): number {
   return [...faces][0];
 }
 
-/** The bar's run in TestLab's page, and the file Export test file saved, with the name it gave it. */
-async function exportedRun(): Promise<{ text: string; name: string; summary: string }> {
+/**
+ * The bar's run in TestLab's page, and the file Export test file saved, with the name it gave it. With `fine` (H4j,
+ * H4l), Check the mesh is pressed after the Run and Show Fine's result before the export, so the file is Fine's.
+ */
+async function exportedRun(fine = false): Promise<{ text: string; name: string; summary: string }> {
   const window = new Window();
   const doc = window.document as unknown as Document;
   const el = () => doc.createElement("div") as unknown as HTMLElement;
@@ -79,6 +82,14 @@ async function exportedRun(): Promise<{ text: string; name: string; summary: str
   await settle(() => last("[data-testlab=cancel]") !== null || last(".testlab-page-status")!.textContent !== "");
   await settle(() => last("[data-testlab=cancel]") === null);
   assert.equal(last(".testlab-page-status")!.textContent, "");
+  if (fine) {
+    click("[data-testlab=check-mesh]");
+    await settle(() => last("[data-testlab=cancel]") !== null);
+    for (let i = 0; i < 120_000 && last("[data-testlab=cancel]") !== null; i++) await new Promise((r) => setTimeout(r, 1));
+    click("[data-testlab=show-fine]");
+    await settle(() => false);
+    assert.equal(last(".testlab-results h3")!.textContent, "Fine result");
+  }
   // Export test file: the browser's download caught where it is made (the Blob's text, the link's name).
   let blob: Blob | null = null;
   let name = "";
@@ -146,6 +157,21 @@ test("the file run again headless on the same kernel: every check passes", async
     ["same kernel", "same material", "same exact part (STEP)", "same faces", "same test sent", "answer checks out", "same answer", "file's loads add up", "file's holds balance the loads", "file's safety factor"],
   );
   assert.equal(r.answer!.maxVonMises, file.answer.maxVonMises);
+  assert.equal(await kernel.call("body_count"), before);
+});
+
+test("Fine's result from Check the mesh (H4j): its file re-runs clean, its study saying Fine (regression, H4l)", async () => {
+  // Found in H4l: the Fine result's file kept the Run's project, whose study said Normal, beside Fine's test as sent,
+  // so the re-run's "same test sent" (the study turned into a test by TestLab's own code) failed on the size.
+  const before = await kernel.call("body_count");
+  const fine = await exportedRun(true);
+  const f = readTestFile(fine.text);
+  assert.ok(f.kind !== "heat");
+  assert.ok(f.sent.size !== undefined, "Fine's test sends a size");
+  const study = readTestLab((f.project as { workspaces: { simulate: unknown } }).workspaces.simulate).studies.find((s) => s.id === f.studyId)!;
+  assert.equal(study.mesh, "fine");
+  const r = await rerunTestFile(fine.text, kernel);
+  assert.deepEqual(failed(r), [], JSON.stringify(r.checks, null, 1));
   assert.equal(await kernel.call("body_count"), before);
 });
 

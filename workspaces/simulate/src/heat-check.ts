@@ -18,8 +18,21 @@
 //   slower where a held or cooled face meets a sharp inside corner (the flow there has no top, though the watts
 //   through the face do): measured on kernel 0.33.93, the 30 × 20 L held at 80 °C on its foot's end and its upright's
 //   inner side (which runs into the inside corner), its upright's top in water at 20 °C, moved 0.323 W on Normal,
-//   0.281 W on Fine (13% down) and 0.263 W at a quarter of Normal's size: Fine was still 7% high. So the line says that a number that isn't settled leaves Fine the nearer, "and may still be
+//   0.281 W on Fine (13% down) and 0.263 W at a quarter of Normal's size: Fine was still 7% high. H4l: as slow where a
+//   held face meets a cooled one along an edge (the temperature jumps there from the held one toward the fluid's): a
+//   20 × 20 × 5 PLA plate held at 100 °C below, one 20 × 5 side in water at 10,000 W/(m²·K), moved 4.17 W on Normal and
+//   2.51 W on Fine (40% down). So the line says that a number that isn't settled leaves Fine the nearer, "and may still be
 //   off", never that Fine is right.
+//
+// - A stray (H4l): an answer that goes past the temperatures the test sets (H4c's `outside`, above 0), which the real
+//   part can't do: with no heat made inside, every true temperature lies between the coldest and the hottest set one.
+//   So a stray is a part of the mesh's error that can be measured: where Fine strays by `outside`, Fine's hottest or
+//   coldest is off by at least that. A line says which run strayed and by how much, and when Fine's stray is more than
+//   SETTLED of the span the verdict is not settled, whatever the three numbers did (both meshes may agree on a number
+//   that is still off by more than 5% of the span: Fine's own stray proves it).
+//
+// Show Fine's result (H4l, as H4j for stress): once a check has a Fine run the Run didn't make, a button puts that run
+// above and in the view in the Run's place (page.ts keeps both); its card says so and its test file re-runs Fine.
 //
 // Only a report (Ben's patent rule, 5 Dec 2026, as mesh-check.ts): it says whether each number settled and never
 // suggests or offers a change of shape. Every word it shows is checked for that by test/heat-check.test.ts. Its section
@@ -27,7 +40,7 @@
 
 import type { HeatTest, HeatTestResult } from "@fission/core";
 import { figure } from "./run.ts";
-import { meshChange, meshPercentWords, SETTLED, settles, type Settles } from "./mesh-check.ts";
+import { meshChange, meshPercentWords, SETTLED, settles, shownWords, type MeshShown, type Settles } from "./mesh-check.ts";
 import { temperatureWords, wattWords } from "./heat-results.ts";
 
 /** What the check keeps of one heat run. */
@@ -39,6 +52,8 @@ export interface HeatCheckRun {
   points: number;
   /** The mesh size the kernel used, mm. */
   size: number;
+  /** How far the answer goes past the temperatures the test sets, K (H4c's `outside`; 0 when it stays within them). */
+  outside: number;
 }
 
 /** A heat check's outcome: both runs, the span the temperatures are judged against, and how each number moved. */
@@ -57,7 +72,9 @@ export interface HeatCheck {
   /** (Fine − Normal) / Normal for the heat moved (meshChange); 0 when it isn't judged. */
   movedChange: number;
   moved: Settles;
-  /** Settled only when all three are. */
+  /** H4l: whether Fine's stray, as a share of the span, is within SETTLED (true when Fine doesn't stray). */
+  strayOk: boolean;
+  /** Settled only when all three are, and Fine strays by no more than SETTLED of the span. */
   verdict: "settled" | "not settled";
 }
 
@@ -80,7 +97,12 @@ export function spanChange(normal: number, fine: number, span: number): number {
   return span > 0 ? (fine - normal) / span : Infinity;
 }
 
-const runOf = (r: HeatTestResult): HeatCheckRun => ({ hottest: r.hottest, coldest: r.coldest, moved: heatMoved(r), points: r.nodes, size: r.size });
+const runOf = (r: HeatTestResult): HeatCheckRun => ({ hottest: r.hottest, coldest: r.coldest, moved: heatMoved(r), points: r.nodes, size: r.size, outside: r.outside });
+
+/** Whether Fine's stray (`outside`, K) is within SETTLED of the span: a stray of 0 always is, any stray on a span of 0 isn't. */
+export function strayWithin(outside: number, span: number): boolean {
+  return !(outside > 0) || (span > 0 && outside / span <= SETTLED);
+}
 
 /** The check of two checked heat answers for one test (`test`, its size aside), one on the Normal mesh and one on the Fine. */
 export function heatCheckOf(normal: HeatTestResult, fine: HeatTestResult, test: HeatTest): HeatCheck {
@@ -94,8 +116,9 @@ export function heatCheckOf(normal: HeatTestResult, fine: HeatTestResult, test: 
   const hottest = settles(hottestChange);
   const coldest = settles(coldestChange);
   const moved = settles(movedChange);
-  const verdict = hottest === "settled" && coldest === "settled" && moved === "settled" ? "settled" : "not settled";
-  return { normal: n, fine: f, span, hottestChange, hottest, coldestChange, coldest, movedJudged, movedChange, moved, verdict };
+  const strayOk = strayWithin(f.outside, span);
+  const verdict = hottest === "settled" && coldest === "settled" && moved === "settled" && strayOk ? "settled" : "not settled";
+  return { normal: n, fine: f, span, hottestChange, hottest, coldestChange, coldest, movedJudged, movedChange, moved, strayOk, verdict };
 }
 
 /**
@@ -124,8 +147,10 @@ export function heatVerdictWords(c: HeatCheck): string {
   if (c.verdict === "settled")
     return `Settled: the hottest, the coldest and the heat moved each changed by ${figure(SETTLED * 100)}% or less from Normal to Fine.`;
   const off = [c.hottest !== "settled" ? "the hottest" : null, c.coldest !== "settled" ? "the coldest" : null, c.moved !== "settled" ? "the heat moved" : null].filter((x) => x !== null);
+  const stray = `Fine's answer goes past the temperatures you set by more than ${figure(SETTLED * 100)}% of the span`;
+  if (off.length === 0) return `Not settled: ${stray}.`;
   const list = off.length === 1 ? off[0] : `${off.slice(0, -1).join(", ")} and ${off[off.length - 1]}`;
-  return `Not settled: ${list} changed by more than ${figure(SETTLED * 100)}% from Normal to Fine.`;
+  return `Not settled: ${list} changed by more than ${figure(SETTLED * 100)}% from Normal to Fine${c.strayOk ? "" : `, and ${stray}`}.`;
 }
 
 const runWords = (name: string, r: HeatCheckRun) => `${name}: ${r.points.toLocaleString("en")} points about ${figure(r.size)} mm apart.`;
@@ -137,8 +162,30 @@ function temperatureLine(label: "Hottest" | "Coldest", n: number, f: number, cha
   return `${both}: ${s === "climbs" ? "rose" : "fell"}, not settled. Fine's number is the nearer of the two, and may still be off.`;
 }
 
-/** Every line under the headline, in order: the meshes, the hottest, the coldest, the heat moved, and what the result above is. */
-export function heatCheckLines(c: HeatCheck): string[] {
+/**
+ * The stray line (H4l), or null when neither run strays: which run went past the temperatures you set and by how much.
+ * A stray is part of the error that can be measured, so the line says the temperatures there are off by at least that.
+ */
+export function strayWords(c: Pick<HeatCheck, "normal" | "fine" | "span" | "strayOk">): string | null {
+  const n = c.normal.outside > 0;
+  const f = c.fine.outside > 0;
+  if (!n && !f) return null;
+  const share = (k: number) => (c.span > 0 ? `${meshPercentWords(k / c.span)} of the ${figure(c.span)} °C span` : "with no span to measure it against");
+  const cant = "which the real part can't do";
+  if (!f) return `Normal's answer goes ${figure(c.normal.outside)} °C past the temperatures you set, ${cant}; Fine's stays within them.`;
+  const fine = `${figure(c.fine.outside)} °C (${share(c.fine.outside)})`;
+  const judged = c.strayOk ? "within" : "more than";
+  const tail = `So near where it strays, Fine's temperatures are off by at least that much, ${judged} ${figure(SETTLED * 100)}% of the span.`;
+  if (!n) return `Fine's answer goes ${fine} past the temperatures you set, ${cant}, though Normal's stays within them. ${tail}`;
+  const way = c.fine.outside < c.normal.outside ? "less" : c.fine.outside > c.normal.outside ? "more" : "as much";
+  return `Both answers go past the temperatures you set, ${cant}: Normal by ${figure(c.normal.outside)} °C, Fine by ${fine}, ${way === "as much" ? "as much as Normal" : `${way} than Normal`}. ${tail}`;
+}
+
+/**
+ * Every line under the headline, in order: the meshes, the hottest, the coldest, the heat moved, the stray (H4l, only
+ * when a run strays) and which run the result above is (`shown`, H4l).
+ */
+export function heatCheckLines(c: HeatCheck, shown: MeshShown = "run"): string[] {
   const out = [`${runWords("Normal", c.normal)} ${runWords("Fine", c.fine)}`];
   out.push(temperatureLine("Hottest", c.normal.hottest, c.fine.hottest, c.hottestChange, c.hottest, c.span));
   out.push(temperatureLine("Coldest", c.normal.coldest, c.fine.coldest, c.coldestChange, c.coldest, c.span));
@@ -148,16 +195,18 @@ export function heatCheckLines(c: HeatCheck): string[] {
     out.push(
       c.moved === "settled"
         ? `${both}: settled.`
-        : `${both}: ${c.moved === "climbs" ? "rose" : "fell"}, not settled. The watts through a held face settle slowest where it meets a sharp inside corner. Fine's number is the nearer of the two, and may still be off.`,
+        : `${both}: ${c.moved === "climbs" ? "rose" : "fell"}, not settled. The watts through a held face settle slowest where it meets a sharp inside corner or a cooled face. Fine's number is the nearer of the two, and may still be off.`,
     );
   }
-  out.push("The result above is still the run you made: this check only compares.");
+  const stray = strayWords(c);
+  if (stray !== null) out.push(stray);
+  out.push(shownWords(shown));
   return out;
 }
 
 /** The check as copied text (the headline, then each line). */
-export function heatCheckText(c: HeatCheck): string {
-  return [heatVerdictWords(c), ...heatCheckLines(c)].join("\n");
+export function heatCheckText(c: HeatCheck, shown: MeshShown = "run"): string {
+  return [heatVerdictWords(c), ...heatCheckLines(c, shown)].join("\n");
 }
 
 /** What the page gives the section: the outcome (or why there is none), whether a run or check is under way, and how to start one. */
@@ -167,6 +216,11 @@ export interface HeatCheckUi {
   /** The design changed since the Run: Run again first. */
   stale: boolean;
   start(): void;
+  /**
+   * H4l: when the check has a Fine run the Run didn't make, which result is shown above (the run or Fine's) and the
+   * button that swaps them (Show Fine's result / Back to your run); absent when the Run was Fine or nothing is checked.
+   */
+  fine?: { shown: MeshShown; toggle(): void };
 }
 
 /** The words beside Check the mesh before a heat check. */
@@ -197,7 +251,7 @@ export function heatCheckSection(doc: Document, ui: HeatCheckUi): HTMLElement {
     head.append(el("strong", undefined, heatVerdictWords(o)));
     head.dataset.settles = mark;
     const list = el("ul", "testlab-meshcheck-lines");
-    for (const line of heatCheckLines(o)) list.append(el("li", undefined, line));
+    for (const line of heatCheckLines(o, ui.fine?.shown ?? "run")) list.append(el("li", undefined, line));
     box.append(head, list);
   }
   const go = el("button", undefined, o !== null && !("refused" in o) ? "Check again" : "Check the mesh");
@@ -206,6 +260,19 @@ export function heatCheckSection(doc: Document, ui: HeatCheckUi): HTMLElement {
   go.disabled = ui.busy || ui.stale;
   if (ui.stale) go.title = "The design changed since this run: Run again first.";
   go.addEventListener("click", () => ui.start());
-  box.append(go);
+  // H4l: Show Fine's result / Back to your run, as the stress check's (mesh-check.ts), beside Check again.
+  const fine = o !== null && !("refused" in o) ? ui.fine : undefined;
+  if (fine) {
+    const swap = el("button", undefined, fine.shown === "fine" ? "Back to your run" : "Show Fine's result");
+    swap.type = "button";
+    swap.dataset.testlab = "show-fine";
+    swap.setAttribute("aria-pressed", String(fine.shown === "fine"));
+    swap.disabled = ui.busy || ui.stale;
+    swap.title = fine.shown === "fine" ? "Show the run you made again, above and in the view." : "Show the Fine run from this check above and in the view: its colours, card, hottest and coldest.";
+    swap.addEventListener("click", () => fine.toggle());
+    const row = el("div", "testlab-meshcheck-buttons");
+    row.append(swap, go);
+    box.append(row);
+  } else box.append(go);
   return box;
 }

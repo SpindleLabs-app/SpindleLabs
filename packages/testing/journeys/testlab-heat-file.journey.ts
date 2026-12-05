@@ -31,7 +31,7 @@ function facesAt(m: DisplayMesh, axis: number, at: number): number[] {
  * `design` in TestLab's page, heat chosen (joined to every other body when `join`), aluminium, its groups set by
  * `groups`, Run, then Export test file pressed: the file's text and name, and the card's hottest and coldest.
  */
-async function exportedHeatRun(design: DesignDocument, join: boolean, groups: (g: Groups) => Promise<void>): Promise<{ text: string; name: string }> {
+async function exportedHeatRun(design: DesignDocument, join: boolean, groups: (g: Groups) => Promise<void>, fine = false): Promise<{ text: string; name: string }> {
   const win = new Window();
   const doc = win.document as unknown as Document;
   const el = () => doc.createElement("div") as unknown as HTMLElement;
@@ -102,6 +102,15 @@ async function exportedHeatRun(design: DesignDocument, join: boolean, groups: (g
   await settle(() => last(ctx.properties, "[data-testlab=cancel]") !== null || status().includes("Not run"));
   for (let i = 0; i < 120_000 && last(ctx.properties, "[data-testlab=cancel]") !== null; i++) await new Promise((r) => setTimeout(r, 1));
   assert.ok(!status().includes("Not run") && last(ctx.properties, ".testlab-heat-results") !== null, status());
+  // H4l: with `fine`, Check the mesh, then Show Fine's result: the file saved is the check's Fine run.
+  if (fine) {
+    last(ctx.properties, "[data-testlab=check-mesh]")!.click();
+    await settle(() => last(ctx.properties, "[data-testlab=cancel]") !== null);
+    for (let i = 0; i < 120_000 && last(ctx.properties, "[data-testlab=cancel]") !== null; i++) await new Promise((r) => setTimeout(r, 1));
+    assert.ok(last(ctx.properties, ".testlab-meshcheck-verdict") !== null, last(ctx.properties, ".testlab-meshcheck")?.textContent ?? status());
+    await click("[data-testlab=show-fine]");
+    assert.equal(last(ctx.properties, ".testlab-heat-results h3")!.textContent, "Fine result");
+  }
   // Export test file: the browser's download caught where it is made (the Blob's text, the link's name).
   let blob: Blob | null = null;
   let name = "";
@@ -176,6 +185,35 @@ test("the heat file run again headless on the same kernel: every check passes", 
   );
   assert.ok(r.answer !== null && "hottest" in r.answer && r.answer.hottest === file.answer.hottest);
   assert.equal(await kernel.call("body_count"), before);
+});
+
+test("Fine's result from Check the mesh (H4l): its heat file holds the Fine run and re-runs clean on the same kernel", async () => {
+  setHeatShown(true);
+  const before = await kernel.call("body_count");
+  const fine = await exportedHeatRun(
+    partDocument("box", 40, 10, 10),
+    false,
+    async (g) => {
+      await g.add("held", facesAt(g.mesh(), 0, 0));
+      await g.add("heater", facesAt(g.mesh(), 0, 40));
+    },
+    true,
+  );
+  const f = readTestFile(fine.text);
+  assert.ok(f.kind === "heat");
+  // The kernel's own size for the bar (heat-mesh.ts): thinnest side t = 10, diagonal d = √(40² + 10² + 10²) = 42.4, so
+  // min(max(t/2, d/60), t/1.5) = min(max(5, 0.707), 6.67) = 5 mm; Fine sends half, 5 × (1 − 1e-6) / 2 = 2.4999975, to
+  // three figures down: 2.49 mm.
+  assert.equal(f.sent.size, 2.49);
+  assert.equal(f.answer.size, 2.49);
+  // Fourier on Fine too: the heated end 400/k K above 20 °C (the straight line every mesh holds exactly).
+  const rise = 0.04 / (K * 1e-4);
+  assert.ok(Math.abs(f.answer.hottest - (20 + rise)) <= 0.005 * rise, `${f.answer.hottest}`);
+  assert.match(f.summary, /\nMesh: Fine, from Check the mesh \(not the run you made\)\n/);
+  const r = await rerunTestFile(fine.text, kernel);
+  assert.deepEqual(failed(r), [], JSON.stringify(r.checks, null, 1));
+  assert.equal(await kernel.call("body_count"), before);
+  setHeatShown(null);
 });
 
 /** The made file changed by `change`, run again: the names of the checks that failed. */
