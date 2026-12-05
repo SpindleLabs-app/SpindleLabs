@@ -85,6 +85,46 @@ class Run(unittest.TestCase):
         self.assertEqual(log.count("=none"), len(keys), log)
         self.assertNotIn("SECRET-", log + out.stdout + out.stderr)
 
+    def test_the_command_cannot_write_the_jobs_files(self):
+        # Test audit CI-5: the step summary is shown on the public run page, and
+        # GITHUB_OUTPUT/ENV/PATH/STATE change later steps (the seal step among
+        # them). Kernel code started by run or bare finds none of them set, so a
+        # tool that appends to one fails instead of publishing; the files stay
+        # empty. Hand-worked: each of the five files gets one line appended, so
+        # unprotected each would hold exactly that line.
+        files = ["GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE"]
+        for how in ("run", "bare"):
+            with self.subTest(how=how):
+                d = tempfile.mkdtemp()
+                env = dict(os.environ, **{k: os.path.join(d, k) for k in files})
+                for k in files:
+                    open(env[k], "w").close()
+                command = "; ".join(f'echo "kernel source line" >> "${k}"' for k in files)
+                args = ["run", "leak", os.path.join(d, "logs")] if how == "run" else ["bare"]
+                out = subprocess.run(["bash", SCRIPT, *args, "bash", "-uc", command], capture_output=True, text=True, env=env)
+                self.assertNotEqual(out.returncode, 0)
+                for k in files:
+                    with open(env[k]) as f:
+                        self.assertEqual(f.read(), "", k)
+
+    def test_the_check_of_the_files_can_fail(self):
+        # The same command run without kernel_ci.sh does write all five: the
+        # test above is not passing because the writes never happen.
+        files = ["GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE"]
+        d = tempfile.mkdtemp()
+        env = dict(os.environ, **{k: os.path.join(d, k) for k in files})
+        command = "; ".join(f'echo "kernel source line" >> "${k}"' for k in files)
+        subprocess.run(["bash", "-uc", command], check=True, env=env)
+        for k in files:
+            with open(env[k]) as f:
+                self.assertEqual(f.read(), "kernel source line\n", k)
+
+    def test_bare_keeps_output_and_exit_code_and_hides_keys(self):
+        env = dict(os.environ, KEEP="kept", KERNEL_READ="SECRET-K", GITHUB_TOKEN="SECRET-T")
+        out = subprocess.run(["bash", SCRIPT, "bare", "bash", "-c", "echo RESULT x PASS 1; echo ${KEEP:-none} ${KERNEL_READ:-none} ${GITHUB_TOKEN:-none}; exit 4"],
+                             capture_output=True, text=True, env=env)
+        self.assertEqual((out.stdout, out.returncode), ("RESULT x PASS 1\nkept none none\n", 4))
+
     def test_the_line_passes_the_filter(self):
         out, _ = self.run_it("true")
         self.assertEqual(filtered(out.stdout), out.stdout)
@@ -860,6 +900,46 @@ class NoKeyBesideKernelCode(unittest.TestCase):
         # The same key beside a step that only saves is fine; and the later keyless step too.
         save = "      - env:\n          R: ${{ secrets.RESULTS_WRITE }}\n        run: .github/scripts/kernel_ci.sh save a out\n"
         self.assertEqual(self.problems("w", wf(save + good)), [])
+
+
+class KernelScriptsStartThroughKernelCi(unittest.TestCase):
+    """Test audit CI-5: every call of a kernel ci script (k/ci/NAME.sh) in a workflow starts through
+    kernel_ci.sh run or bare, so it never sees a key nor the job's summary, output, env, path or state file."""
+
+    WORKFLOWS = NoNoisyKernelCheckout.WORKFLOWS
+    CALL = re.compile(r"\bk/ci/[a-z_-]+\.sh\b")
+
+    def problems(self, name, text):
+        out = []
+        for n, line in enumerate(text.split("\n"), 1):
+            code = line.split("#", 1)[0] if line.lstrip().startswith("#") else line
+            for m in self.CALL.finditer(code):
+                before = code[:m.start()]
+                # "[ -x k/ci/x.sh ]" only tests the file is there: no kernel code runs.
+                if re.search(r"\[ -[xf] $", before):
+                    continue
+                if not re.search(r"kernel_ci\.sh (?:run \S+ \S+ |bare )$", before):
+                    out.append(f"{name}:{n}: {m.group(0)} not started through kernel_ci.sh run or bare")
+        return out
+
+    def test_every_workflow(self):
+        found = []
+        for name in sorted(os.listdir(self.WORKFLOWS)):
+            with open(os.path.join(self.WORKFLOWS, name)) as f:
+                found += self.problems(name, f.read())
+        self.assertEqual(found, [])
+
+    def test_the_check_catches_it(self):
+        self.assertEqual(self.problems("w", '          .github/scripts/kernel_ci.sh bare k/ci/checks.sh full "$L" | x\n'), [])
+        self.assertEqual(self.problems("w", '          .github/scripts/kernel_ci.sh run coverage "$L" k/ci/coverage.sh "$L"\n'), [])
+        self.assertEqual(self.problems("w", '          [ -x k/ci/coverage.sh ] || exit 0\n'), [])
+        self.assertEqual(self.problems("w", '          # k/ci/checks.sh full runs here\n'), [])
+        self.assertEqual(self.problems("w", '          k/ci/checks.sh full "$L" | x\n'),
+                         ["w:1: k/ci/checks.sh not started through kernel_ci.sh run or bare"])
+        self.assertEqual(self.problems("w", '          parts=$(k/ci/parts.sh list)\n'),
+                         ["w:1: k/ci/parts.sh not started through kernel_ci.sh run or bare"])
+        self.assertEqual(self.problems("w", '          GITHUB_STEP_SUMMARY=x k/ci/mutants.sh plan\n'),
+                         ["w:1: k/ci/mutants.sh not started through kernel_ci.sh run or bare"])
 
 
 class SplitJobsHoldOnlyTheReadKey(unittest.TestCase):

@@ -16,7 +16,14 @@
 #   kernel_ci.sh run NAME LOGDIR COMMAND...
 #       runs COMMAND with all its output in LOGDIR/NAME.log and prints only
 #       RESULT NAME PASS|FAIL <seconds>; exits with COMMAND's exit code. No
-#       key or token (KERNEL_READ, RESULTS_WRITE, GH_TOKEN, ...) reaches COMMAND
+#       key or token (KERNEL_READ, RESULTS_WRITE, GH_TOKEN, ...) reaches COMMAND,
+#       nor the job's files a step can write to (GITHUB_STEP_SUMMARY, the
+#       public run page; GITHUB_OUTPUT, GITHUB_ENV, GITHUB_PATH, GITHUB_STATE,
+#       which change later steps)
+#   kernel_ci.sh bare COMMAND...
+#       runs COMMAND with its output untouched, without the same keys and
+#       files: for the kernel's ci scripts that print their own RESULT lines
+#       (checks.sh, mutants.sh, parts.sh), whose output goes on to filter
 #   kernel_ci.sh checkout DIR REF [ALSO]
 #       fetches the kernel commit or branch REF (and commit ALSO, e.g. the
 #       mutants' base) into DIR with its history (no other branch or
@@ -47,6 +54,11 @@
 # Anything this log shows is public, so the full output of every check only
 # ever goes to kernel-results. Tested in test_kernel_ci.py.
 set -euo pipefail
+
+# What kernel code never sees: the keys and tokens, and the files a step
+# writes its summary, outputs, environment and path to (test audit CI-5).
+KEEP_OUT=(-u KERNEL_READ -u RESULTS_WRITE -u GH_TOKEN -u GITHUB_TOKEN -u CODE_TOKEN -u APP_PR -u APP_DISPATCH -u MERGE_QUEUE_TOKEN
+  -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE)
 
 results_url() {
   echo "https://github.com/SpindleLabs-app/kernel-results/tree/main/ci/$LABEL/$HEAD_SHA/$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}"
@@ -180,10 +192,13 @@ run)
   # The kernel's code (and whatever its build pulls in) runs here, and
   # sees every variable it is started with: none of the keys or tokens goes
   # to it, whatever the step's environment held.
-  env -u KERNEL_READ -u RESULTS_WRITE -u GH_TOKEN -u GITHUB_TOKEN -u CODE_TOKEN -u APP_PR -u APP_DISPATCH -u MERGE_QUEUE_TOKEN \
-    "$@" >"$dir/$name.log" 2>&1 </dev/null || code=$?
+  env "${KEEP_OUT[@]}" "$@" >"$dir/$name.log" 2>&1 </dev/null || code=$?
   echo "RESULT $name $([ $code = 0 ] && echo PASS || echo FAIL) $((SECONDS - start))"
   exit $code
+  ;;
+bare)
+  shift
+  exec env "${KEEP_OUT[@]}" "$@" </dev/null
   ;;
 checkout)
   dir=$2 ref=$3 also=${4:-}
