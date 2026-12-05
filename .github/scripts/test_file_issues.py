@@ -502,12 +502,12 @@ class Checks(unittest.TestCase):
         # named tests, slice failed naming none (it didn't build): three kinds, each
         # with the seed that replays it; a suite that passed adds nothing.
         text = ("seed 12345\n"
-                "fea FAIL\n  failed run_tests::seeded_prisms_balance_their_loads\n  failed t4b_tests::bars\n"
+                "fea FAIL\n  failed one::seeded_test\n  failed two::other_test\n"
                 "slice FAIL\n")
         self.assertEqual(check_kinds({"seeds/seeds.txt": text}, {}, set()), [
-            ("check fea tests with a fresh seed: run_tests::seeded_prisms_balance_their_loads",
-             "FISSION_SEED=12345: fea run_tests::seeded_prisms_balance_their_loads"),
-            ("check fea tests with a fresh seed: t4b_tests::bars", "FISSION_SEED=12345: fea t4b_tests::bars"),
+            ("check fea tests with a fresh seed: one::seeded_test",
+             "FISSION_SEED=12345: fea one::seeded_test"),
+            ("check fea tests with a fresh seed: two::other_test", "FISSION_SEED=12345: fea two::other_test"),
             ("check slice tests with a fresh seed: failed with no test named", "FISSION_SEED=12345: slice failed"),
         ])
         # The seed is not in the kind, so another night's seed comments on the same issue.
