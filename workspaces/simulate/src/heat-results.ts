@@ -218,15 +218,71 @@ export function groupWatts(r: HeatResult): number[] {
 }
 
 /**
+ * H4m: how many film layers one point spacing may span before a cooled face's layer is too thin for the mesh to follow:
+ * 10. Where a strongly cooled face meets a face held (or cooled) at another temperature, the temperature turns from one
+ * to the other across about k/h (the conductivity over the film coefficient): PLA in water at 10,000 W/(m²·K) does it in
+ * 0.0182 mm. Quadratic elements far coarser than that overshoot there, by a share of the span that doesn't shrink as the
+ * mesh gets finer until the spacing nears the layer. Measured on kernel 0.33.93, a 20 × 20 × 5 plate held at 100 °C below
+ * with one 20 × 5 side cooled (20 °C), at 2.5, 1.24 and 0.62 mm (h·size/k, the layers per spacing, then the stray in K):
+ * every run at 10.2 or fewer layers stayed within the temperatures set (6.8, 7.75, 10.2 twice, and 12.4 and 13.6 too);
+ * every run at 13.7 or more strayed (13.7: 0.97, 17: 5.8, 20: 2.2, 25: 6.7, 34 to 1,374: 10 to 26); PLA at 10,000
+ * strayed 14.0, 15.6 and 14.4 K at 137, 68 and 34 layers. A held end and a cooled end that never meet: no stray at any
+ * size. So above 10 layers the warning names the layer and the spacing that clears it, never promising a finer mesh will.
+ */
+export const FILM_CELLS = 10;
+
+/** A cooled group's film layer: which group (`test.cooled` order), its layer k/h (mm), the layers per spacing, and the spacing that clears it (mm). */
+export interface FilmLayer {
+  group: number;
+  layer: number;
+  cells: number;
+  clearsAt: number;
+}
+
+/**
+ * The cooled group whose film layer is thinnest (the strongest fluid: k is one for the part), measured against points
+ * `size` mm apart; null when nothing is cooled. k/h is in metres, so ×1000 for mm.
+ */
+export function filmLayerOf(test: Pick<HeatTest, "conductivity" | "cooled">, size: number): FilmLayer | null {
+  const cooled = test.cooled ?? [];
+  if (cooled.length === 0) return null;
+  let group = 0;
+  for (let i = 1; i < cooled.length; i++) if (cooled[i].coefficient > cooled[group].coefficient) group = i;
+  const layer = (1000 * test.conductivity) / cooled[group].coefficient;
+  return { group, layer, cells: size / layer, clearsAt: FILM_CELLS * layer };
+}
+
+/** What `outsideWords` reads: the answer's stray and mesh spacing, the test's material and fluids, the mesh asked for. */
+export interface StrayFacts {
+  answer: Pick<HeatTestResult, "outside" | "size">;
+  test: Pick<HeatTest, "conductivity" | "cooled">;
+  setUp: Pick<HeatSetUp, "mesh">;
+}
+
+/**
  * The warning when the answer strays outside the temperatures the test allows (`outside` K above 0), or null. With no
  * heat made inside, no place can be hotter than the hottest hold or fluid unless heat is put in, nor colder than the
- * coldest unless heat is taken out; a mesh too coarse where a held face meets a strongly cooled one can step past that.
- * Said, never hidden by clamping: the numbers near there aren't to be trusted.
+ * coldest unless heat is taken out; a mesh can step past that. Said, never hidden by clamping: the numbers near there
+ * aren't to be trusted. H4m: a finer mesh is never promised to shrink it (it doesn't until the spacing nears the film
+ * layer, FILM_CELLS); where a cooled face's layer is too thin for the mesh, the words name it, the heat moved through
+ * those faces is not to be trusted either (Normal 4.17 W, Fine 2.51 W, 0.62 mm 1.81 W on the plate), and the spacing
+ * that clears it with (size / clearsAt)³ the points; a run that isn't Fine is pointed at Check the mesh.
  */
-export function outsideWords(r: Pick<HeatTestResult, "outside">, mesh?: HeatMesh): string | null {
-  if (!(r.outside > 0)) return null;
-  const finer = mesh === undefined || mesh === "fine" ? "" : " Run it again with the Fine mesh (under Mesh) to check: the stray should shrink.";
-  return `Check this one: somewhere the answer goes ${figure(r.outside)} °C past the temperatures you set, which the real part can't do. The mesh is too coarse where a held face meets a strongly cooled one, so don't trust the temperatures near there; the rest of the part is less affected.${finer}`;
+export function outsideWords(r: StrayFacts): string | null {
+  const out = r.answer.outside;
+  if (!(out > 0)) return null;
+  const head = `Check this one: somewhere the answer goes ${figure(out)} °C past the temperatures you set, which the real part can't do.`;
+  const check = (shows: string) => (r.setUp.mesh === "fine" ? "" : ` Check the mesh, under the result, runs Fine and shows ${shows}.`);
+  const f = filmLayerOf(r.test, r.answer.size);
+  if (f === null || !(f.cells >= FILM_CELLS)) {
+    return `${head} The mesh is too coarse near where it strays, so don't trust the temperatures there; further away they are less affected.${check("whether it clears")}`;
+  }
+  const points = (r.answer.size / f.clearsAt) ** 3;
+  return (
+    `${head} ${groupName("cooled", f.group)} takes heat so strongly that where its faces meet a face held or cooled at another temperature, the temperature changes across a layer about ${figure(f.layer)} mm thin, far thinner than this mesh's points, about ${figure(r.answer.size)} mm apart, can follow.` +
+    ` So don't trust the temperatures near there, nor the heat moved through those faces; further away the temperatures are less affected.` +
+    ` A mesh clears it only once its points are about ${figure(f.clearsAt)} mm apart, about ${figure(points)} times the points of this run.${check("how much of it is left")}`
+  );
 }
 
 /** The card's lines, each a label and its words: the part, what it is made of, each group with the heat it moved. */
@@ -247,7 +303,7 @@ export const HEAT_ESTIMATE =
 
 /** The card as plain text, for Copy summary. */
 export function heatSummaryText(r: HeatResult): string {
-  const warn = outsideWords(r.answer, r.setUp.mesh);
+  const warn = outsideWords(r);
   return [
     `TestLab heat result: hottest ${temperatureWords(r.answer.hottest)}, coldest ${temperatureWords(r.answer.coldest)}`,
     ...heatCardLines(r).map((l) => `${l.label}: ${l.words}`),
@@ -301,7 +357,7 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, 
   };
   head.append(extreme("Hottest", r.answer.hottest, "hottest"), extreme("Coldest", r.answer.coldest, "coldest"));
   card.append(head);
-  const warn = outsideWords(r.answer, r.setUp.mesh);
+  const warn = outsideWords(r);
   if (warn !== null) {
     const w = el("p", "testlab-heat-outside", warn);
     w.setAttribute("role", "alert");

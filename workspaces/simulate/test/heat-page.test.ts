@@ -506,11 +506,12 @@ test("Show (H4f): a dot the kernel puts inside the part is shown at the nearest 
   assert.deepEqual(heatPlace(r, "coldest"), [0, 0, 0]);
 });
 
-test("the stray warning asks for a Fine run unless the run was Fine", () => {
-  assert.match(outsideWords({ outside: 2 }, "normal")!, /Run it again with the Fine mesh \(under Mesh\) to check/);
-  assert.match(outsideWords({ outside: 2 }, "coarse")!, /Fine mesh/);
-  assert.doesNotMatch(outsideWords({ outside: 2 }, "fine")!, /Run it again/);
-  assert.equal(outsideWords({ outside: 0 }, "normal"), null);
+test("the stray warning (H4m) points a Normal or Coarse run at Check the mesh, never promising Fine shrinks it", () => {
+  const r = (outside: number, mesh: "coarse" | "normal" | "fine") => ({ answer: { outside, size: 2.5 }, test: { conductivity: 0.182 }, setUp: { mesh } });
+  assert.match(outsideWords(r(2, "normal"))!, /Check the mesh, under the result, runs Fine and shows whether it clears\.$/);
+  assert.match(outsideWords(r(2, "coarse"))!, /Check the mesh/);
+  assert.doesNotMatch(outsideWords(r(2, "fine"))!, /Check the mesh|Run it again|shrink/);
+  assert.equal(outsideWords(r(0, "normal")), null);
 });
 
 test("Check the mesh (H4k): after a Normal Run only Fine is solved, the verdict shown under the result; Coarse solves both", async () => {
