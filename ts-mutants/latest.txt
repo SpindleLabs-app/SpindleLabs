@@ -1,4 +1,4 @@
-tested commit be050c9 on main, 2026-12-04 19:27 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/47359940172)
+tested commit ba77184 on main, 2026-12-05 19:42 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/47533652173)
 All files   |  97.11 |   97.11 |      627 |        11 |         19 |        0 |        0 |
  feature.ts | 100.00 |  100.00 |       23 |         0 |          0 |        0 |        0 |
  history.ts |  96.30 |   96.30 |      380 |        10 |         15 |        0 |        0 |
@@ -6,12 +6,7 @@ All files   |  97.11 |   97.11 |      627 |        11 |         19 |        0 | 
 core: 19 survivors, all explained: true
 All files    |  97.44 |   97.44 |     3842 |         3 |        101 |        0 |        0 |
  document.ts |  97.44 |   97.44 |     3842 |         3 |        101 |        0 |        0 |
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1900: workspaces/design/src/document.ts | LogicalOperator | typeof face !== "string" || !isFacePlane(face) => typeof face !== "string" && !isFacePlane(face)
-UNEXPLAINED survivor at workspaces/design/src/document.ts:2177: workspaces/design/src/document.ts | LogicalOperator | isRecord(f.intent) && isRecord(f.intent.parameters) => isRecord(f.intent) || isRecord(f.intent.parameters)
-explained.json lists a mutant that no longer survives (remove it): workspaces/design/src/document.ts | LogicalOperator | typeof face !== "string"  => 
-explained.json lists a mutant that no longer survives (remove it): workspaces/design/src/document.ts | LogicalOperator | isRecord(f.intent) && isRecord(f.intent.parameters) => isRecord(f.intent) 
-design: 101 survivors, all explained: false
-4 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+design: 101 survivors, all explained: true
 All files     |  92.33 |   92.33 |     1181 |        46 |        102 |        0 |        0 |
  autosave.ts  |  88.32 |   88.32 |      426 |         5 |         57 |        0 |        0 |
  key-value.ts | 100.00 |  100.00 |       13 |         2 |          0 |        0 |        0 |
@@ -29,34 +24,43 @@ All files   |  97.71 |   97.71 |     1099 |         8 |         26 |        0 | 
 account: 26 survivors, all explained: true
  links.ts        | 100.00 |  100.00 |       35 |         0 |          0 |        0 |        0 |
  machines.ts     | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
- material.ts     |  98.08 |   98.08 |      256 |         0 |          5 |        0 |        0 |
+ material.ts     |  95.81 |   95.81 |      320 |         0 |         14 |        0 |        0 |
  ownership.ts    |  99.47 |   99.47 |      186 |         0 |          1 |        0 |        0 |
  parameters.ts   | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
  references.ts   | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
  search.ts       | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
  session.ts      | 100.00 |  100.00 |       46 |         0 |          0 |        0 |        0 |
  shortcuts.ts    |  96.42 |   96.42 |      323 |         0 |         12 |        0 |        0 |
-UNEXPLAINED survivor at packages/core/src/model/material.ts:114: packages/core/src/model/material.ts | StringLiteral | "Measured on a disc printed solid (100% infill); a part with less infill holds air and moves heat much worse." => ""
-UNEXPLAINED survivor at packages/core/src/model/material.ts:115: packages/core/src/model/material.ts | StringLiteral | "Printed plastics soften well below where they melt (PLA at about 55 °C), so a hot answer may mean the part sags." => ""
-UNEXPLAINED survivor at packages/core/src/model/material.ts:218: packages/core/src/model/material.ts | StringLiteral | "A handbook figure near room temperature; NIST's fit to measured 6061-T6 gives about 155 W/(m·K) at 300 K, so answers can be off by several percent." => ""
-UNEXPLAINED survivor at packages/core/src/model/material.ts:242: packages/core/src/model/material.ts | StringLiteral | "A typical figure: A36 is made to a strength, not a make-up, so its conductivity varies a little from mill to mill." => ""
-model: 56 survivors, all explained: false
-4 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+UNEXPLAINED survivor at packages/core/src/model/material.ts:170: packages/core/src/model/material.ts | StringLiteral | "PLA" => ""
+UNEXPLAINED survivor at packages/core/src/model/material.ts:172: packages/core/src/model/material.ts | StringLiteral | "PLA" => ""
+UNEXPLAINED survivor at packages/core/src/model/material.ts:170: packages/core/src/model/material.ts | StringLiteral | "V2.0" => ""
+UNEXPLAINED survivor at packages/core/src/model/material.ts:172: packages/core/src/model/material.ts | StringLiteral | "V2.0" => ""
+UNEXPLAINED survivor at packages/core/src/model/material.ts:230: packages/core/src/model/material.ts | StringLiteral | "V2.0" => ""
+UNEXPLAINED survivor at packages/core/src/model/material.ts:232: packages/core/src/model/material.ts | StringLiteral | "V2.0" => ""
+UNEXPLAINED survivor at packages/core/src/model/material.ts:200: packages/core/src/model/material.ts | StringLiteral | "high-flow PETG" => ""
+UNEXPLAINED survivor at packages/core/src/model/material.ts:202: packages/core/src/model/material.ts | StringLiteral | "high-flow PETG" => ""
+UNEXPLAINED survivor at packages/core/src/model/material.ts:200: packages/core/src/model/material.ts | StringLiteral | "V1.0" => ""
+UNEXPLAINED survivor at packages/core/src/model/material.ts:202: packages/core/src/model/material.ts | StringLiteral | "V1.0" => ""
+UNEXPLAINED survivor at packages/core/src/model/material.ts:230: packages/core/src/model/material.ts | StringLiteral | "ABS" => ""
+UNEXPLAINED survivor at packages/core/src/model/material.ts:232: packages/core/src/model/material.ts | StringLiteral | "ABS" => ""
+UNEXPLAINED survivor at packages/core/src/model/material.ts:332: packages/core/src/model/material.ts | EqualityOperator | l.melts <= ABSOLUTE_ZERO => l.melts < ABSOLUTE_ZERO
+model: 65 survivors, all explained: false
+13 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
 All files |  98.21 |   98.21 |      273 |         2 |          5 |        0 |        0 |
  svg.ts   |  98.21 |   98.21 |      273 |         2 |          5 |        0 |        0 |
 svg: 5 survivors, all explained: true
-All files       |  96.76 |   96.76 |     1277 |         9 |         43 |        0 |        0 |
+All files       |  96.77 |   96.77 |     1279 |         9 |         43 |        0 |        0 |
  framing.ts     |  99.09 |   99.09 |      211 |         7 |          2 |        0 |        0 |
  highlight.ts   | 100.00 |  100.00 |       26 |         0 |          0 |        0 |        0 |
  image-sheet.ts | 100.00 |  100.00 |       40 |         0 |          0 |        0 |        0 |
  navigation.ts  | 100.00 |  100.00 |      131 |         0 |          0 |        0 |        0 |
- pane.ts        |  97.59 |   97.59 |       81 |         0 |          2 |        0 |        0 |
+ pane.ts        |  97.65 |   97.65 |       83 |         0 |          2 |        0 |        0 |
  picking.ts     |  96.12 |   96.12 |      296 |         1 |         12 |        0 |        0 |
  sketch-view.ts |  92.92 |   92.92 |      222 |         1 |         17 |        0 |        0 |
  views.ts       |  96.43 |   96.43 |      270 |         0 |         10 |        0 |        0 |
 viewport: 43 survivors, all explained: true
  features.ts    | 100.00 |  100.00 |       50 |         0 |          0 |        0 |        0 |
- hosted.ts      |  98.95 |   98.95 |      473 |         0 |          5 |        0 |        0 |
+ hosted.ts      |  98.59 |   98.59 |      488 |         0 |          7 |        0 |        0 |
  http.ts        |  97.20 |   97.20 |       90 |        14 |          3 |        0 |        0 |
  keys.ts        | 100.00 |  100.00 |       51 |         0 |          0 |        0 |        0 |
  local.ts       |  98.03 |   98.03 |      248 |         1 |          5 |        0 |        0 |
@@ -64,22 +68,25 @@ viewport: 43 survivors, all explained: true
  prompt.ts      | 100.00 |  100.00 |       48 |         0 |          0 |        0 |        0 |
  providers.ts   |  98.50 |   98.50 |      197 |         0 |          3 |        0 |        0 |
  specialists.ts | 100.00 |  100.00 |       35 |         0 |          0 |        0 |        0 |
-ai: 23 survivors, all explained: true
+UNEXPLAINED survivor at packages/ai/src/hosted.ts:114: packages/ai/src/hosted.ts | Regex | /^claude-(3[-.].*|(opus|sonnet|haiku)-4(-\d)?|haiku-5-5|(opus|sonnet|fable|mythos)-5)(-\d{8})?$/ => /claude-(3[-.].*|(opus|sonnet|haiku)-4(-\d)?|haiku-5-5|(opus|sonnet|fable|mythos)-5)(-\d{8})?$/
+UNEXPLAINED survivor at packages/ai/src/hosted.ts:114: packages/ai/src/hosted.ts | Regex | /^claude-(3[-.].*|(opus|sonnet|haiku)-4(-\d)?|haiku-5-5|(opus|sonnet|fable|mythos)-5)(-\d{8})?$/ => /^claude-(3[-.].*|(opus|sonnet|haiku)-4(-\d)|haiku-5-5|(opus|sonnet|fable|mythos)-5)(-\d{8})?$/
+ai: 25 survivors, all explained: false
+2 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
 All files                |  89.94 |   89.94 |     1307 |        52 |        152 |        0 |        0 |
  boolean-naming-model.ts |  89.94 |   89.94 |     1307 |        52 |        152 |        0 |        0 |
 naming: 152 survivors, all explained: true
 All files         |  93.90 |   93.90 |      856 |         6 |         56 |        0 |        0 |
  boolean-names.ts |  93.90 |   93.90 |      856 |         6 |         56 |        0 |        0 |
 combine: 56 survivors, all explained: true
-All files       |  88.49 |   88.49 |     1997 |        33 |        264 |        0 |        0 |
+All files       |  83.49 |   83.49 |     1128 |        30 |        229 |        0 |        0 |
  overhang.ts    |  92.74 |   92.74 |      115 |         0 |          9 |        0 |        0 |
  print-check.ts |  82.58 |   82.58 |     1013 |        30 |        220 |        0 |        0 |
- slice-run.ts   |  96.14 |   96.14 |      869 |         3 |         35 |        0 |        0 |
-print: 264 survivors, all explained: true
-All files          |  97.21 |   97.21 |     1824 |        55 |         54 |        0 |        0 |
- kernel            |  95.74 |   95.74 |      985 |        48 |         46 |        0 |        0 |
+print: 229 survivors, all explained: true
+All files     |  96.14 |   96.14 |      868 |         4 |         35 |        0 |        0 |
+ slice-run.ts |  96.14 |   96.14 |      868 |         4 |         35 |        0 |        0 |
+slice: 35 survivors, all explained: true
+All files          |  97.26 |   97.26 |     1825 |        55 |         53 |        0 |        0 |
+ kernel            |  95.83 |   95.83 |      986 |        48 |         45 |        0 |        0 |
  print             |  99.06 |   99.06 |      839 |         7 |          8 |        0 |        0 |
-UNEXPLAINED survivor at packages/core/src/kernel/time-limit.ts:552: packages/core/src/kernel/time-limit.ts | ConditionalExpression | case "stress_test": return stressUnits(sizeOf(a[0] as BodyHandle)?.sides, (a[1] as { size?: number }).size); => case "stress_test":
-UNEXPLAINED survivor at packages/core/src/kernel/time-limit.ts:555: packages/core/src/kernel/time-limit.ts | OptionalChaining | sizeOf(a[0] as BodyHandle)?.sides => sizeOf(a[0] as BodyHandle).sides
-kernel: 54 survivors, all explained: false
-2 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+kernel: 53 survivors, all explained: true
+testlab: no report (the job stopped before the check)

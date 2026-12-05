@@ -1,4 +1,4 @@
-tested commit be050c9 on main, 2026-12-04 19:27 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/47359940172)
-Monkey, seeds 202612040-202612041: 2 session(s) of 2000 actions in Chromium; 6 Combines made of 12 tried; every check passed after every action
-seed 202612040: pass (2000 actions)
-seed 202612041: pass (2000 actions)
+tested commit ba77184 on main, 2026-12-05 19:42 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/47533652173)
+Monkey, seeds 202612050-202612051: 2 session(s) of 2000 actions in Chromium; 8 Combines made of 16 tried; 1 FAILED
+seed 202612050: FAIL: combine reachable: Combine's operation is out of reach with its bodies picked
+seed 202612051: pass (2000 actions)
