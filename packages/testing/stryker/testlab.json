@@ -1,0 +1,27 @@
+{
+  "$comment": "Mutation testing of TestLab's strength code (workspaces/simulate; test audit AU-6). Run through run.sh, from workspaces/simulate. The tests run in one process and stop at the first failure (tests.mjs): the mutated file's own tests first, then every other simulate test. The killing tests are test/testlab-survivors.test.ts. Batch 12 (5 Dec) starts with suggest.ts, every survivor killed or explained; join.ts, run.ts and study.ts join the list one round at a time as their survivors are dealt with (a first run found 114, 82 and 103), so the night stays green. Left out for now: test-file.ts (Step H4e is changing it) and the heat files (H4 under way).",
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "node --experimental-strip-types --no-warnings -e \"import(require('path').join(require.resolve('@fission/testing'), '../../stryker/tests.mjs')).then((m) => m.default(process.argv.slice(1)))\" test/suggest.test.ts test/testlab-survivors.test.ts 'test/*.test.ts'"
+  },
+  "mutate": [
+    "src/suggest.ts"
+  ],
+  "reporters": [
+    "clear-text",
+    "json"
+  ],
+  "jsonReporter": {
+    "fileName": "../../node_modules/.cache/stryker/testlab.json"
+  },
+  "clearTextReporter": {
+    "allowColor": false,
+    "logTests": false,
+    "reportMutants": false
+  },
+  "tempDirName": ".stryker-tmp",
+  "ignorePatterns": [
+    "node_modules"
+  ],
+  "timeoutMS": 10000
+}
