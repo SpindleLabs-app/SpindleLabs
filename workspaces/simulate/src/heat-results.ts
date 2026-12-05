@@ -9,7 +9,7 @@
 // The heat books (the kernel's module notes): every watt put in by a hold or a heater leaves through a cooled face or
 // a hold, so Σ supplied + Σ heated = Σ convected. An answer that doesn't balance lost heat somewhere and is not shown.
 
-import type { AnalysisOverlay, DisplayMesh, HeatTest, HeatTestResult } from "@fission/core";
+import type { AnalysisOverlay, DisplayMesh, HeatLimits, HeatTest, HeatTestResult } from "@fission/core";
 import { bentMesh, boxDiagonal, figure, FROM_CHECK, scaleColour, vertexColours } from "./run.ts";
 import { coolerWords, groupName, heaterWords, heldWords, type HeatMesh, type HeatStudy } from "./heat-study.ts";
 import type { HeldFace } from "./picks.ts";
@@ -102,10 +102,12 @@ export interface HeatSetUp {
   groups: HeatGroupSetUp[];
   /** The mesh asked for (H4f); absent reads as Normal. */
   mesh?: HeatMesh;
+  /** The material's heat limits, said beside a hotter answer (heatLimitWords); absent: not known, nothing said. */
+  limits?: HeatLimits;
 }
 
 /** A heat study's set-up as Run tests it (a copy: later edits to the study never change it). */
-export function heatSetUpOf(study: HeatStudy, material: { name: string; conductivity: number }): HeatSetUp {
+export function heatSetUpOf(study: HeatStudy, material: { name: string; conductivity: number; limits?: HeatLimits }): HeatSetUp {
   const copy = (faces: readonly HeldFace[]) => faces.map((f) => ({ ...f }));
   return {
     body: study.body?.label ?? "the part",
@@ -117,6 +119,7 @@ export function heatSetUpOf(study: HeatStudy, material: { name: string; conducti
       ...study.cooled.map((g, i): HeatGroupSetUp => ({ kind: "cooled", name: groupName("cooled", i), words: coolerWords(g), faces: copy(g.faces) })),
     ],
     mesh: study.mesh,
+    ...(material.limits === undefined ? {} : { limits: material.limits }),
   };
 }
 
@@ -229,6 +232,23 @@ export function outsideWords(r: Pick<HeatTestResult, "outside">, mesh?: HeatMesh
   return `Check this one: somewhere the answer goes ${figure(r.outside)} °C past the temperatures you set, which the real part can't do. The mesh is too coarse where a held face meets a strongly cooled one, so don't trust the temperatures near there; the rest of the part is less affected.${finer}`;
 }
 
+/**
+ * The warning when the hottest place is past what the material can take (its `limits`), or null: past where it melts,
+ * or past where it starts to soften. The test treats the part as solid at any temperature (a straight line: twice the
+ * heat, twice the rise), so its number goes on climbing where a real part would sag or melt; the number is still shown,
+ * as worked out, never capped (not even at the test's own top temperature, 10,000 °C), and said for what it is. Only
+ * the hottest is judged: with no heat made inside, no place is colder than the coldest temperature set, and the
+ * materials give no cold limit. A temperature exactly at a limit is not past it.
+ */
+export function heatLimitWords(r: Pick<HeatTestResult, "hottest">, material: string, limits?: HeatLimits): string | null {
+  if (limits === undefined || !(r.hottest > limits.softens)) return null;
+  const hot = temperatureWords(r.hottest);
+  const soft = temperatureWords(limits.softens);
+  if (r.hottest > limits.melts)
+    return `Far too hot for ${material}: the hottest place, ${hot}, is past where ${material} melts (${temperatureWords(limits.melts)}), and it starts to soften at ${soft}. The test treats the part as solid at any temperature, so a real part would soften and melt long before it got this hot. Read this as much more heat than the part can take, not as a temperature it would reach.`;
+  return `Hot for ${material}: the hottest place, ${hot}, is past ${soft}, where ${material} starts to soften and lose strength. The test treats the part as solid at any temperature, so a real part may sag or bend out of shape where it is this hot.`;
+}
+
 /** The card's lines, each a label and its words: the part, what it is made of, each group with the heat it moved. */
 export function heatCardLines(r: HeatResult): { label: string; words: string }[] {
   const watts = groupWatts(r);
@@ -248,8 +268,10 @@ export const HEAT_ESTIMATE =
 /** The card as plain text, for Copy summary. */
 export function heatSummaryText(r: HeatResult): string {
   const warn = outsideWords(r.answer, r.setUp.mesh);
+  const limit = heatLimitWords(r.answer, r.setUp.material, r.setUp.limits);
   return [
     `TestLab heat result: hottest ${temperatureWords(r.answer.hottest)}, coldest ${temperatureWords(r.answer.coldest)}`,
+    ...(limit === null ? [] : [limit]),
     ...heatCardLines(r).map((l) => `${l.label}: ${l.words}`),
     ...(warn === null ? [] : [warn]),
     "An estimate, not a promise.",
@@ -301,6 +323,13 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, 
   };
   head.append(extreme("Hottest", r.answer.hottest, "hottest"), extreme("Coldest", r.answer.coldest, "coldest"));
   card.append(head);
+  const limit = heatLimitWords(r.answer, r.setUp.material, r.setUp.limits);
+  if (limit !== null) {
+    const w = el("p", "testlab-heat-limit", limit);
+    w.dataset.past = r.setUp.limits !== undefined && r.answer.hottest > r.setUp.limits.melts ? "melts" : "softens";
+    w.setAttribute("role", "alert");
+    card.append(w);
+  }
   const warn = outsideWords(r.answer, r.setUp.mesh);
   if (warn !== null) {
     const w = el("p", "testlab-heat-outside", warn);

@@ -240,6 +240,12 @@ test("Run: the kernel's heat test on the lent body, the card by hand, the view c
   assert.deepEqual(c.kernel.tests, [{ op: "heat_test", body: 71, test: { conductivity: 0.182, held: [{ faces: [0], temperature: 80 }], cooled: [{ faces: [2], coefficient: 5, ambient: 20 }] } }]);
   assert.equal(c.q(".testlab-heat-extreme[data-which=hottest] .testlab-heat-extreme-value")!.textContent, "80 °C");
   assert.equal(c.q(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value")!.textContent, "20 °C");
+  // 80 °C is past PLA's 57 °C (its sheet's heat deflection temperature, core material.ts), under its 160 °C melting:
+  // the page passes the material's limits through, so the softening words show as an alert.
+  const limit = c.q(".testlab-heat-card .testlab-heat-limit")!;
+  assert.equal(limit.getAttribute("role"), "alert");
+  assert.equal(limit.getAttribute("data-past"), "softens");
+  assert.equal(limit.textContent, "Hot for PLA: the hottest place, 80 °C, is past 57 °C, where PLA starts to soften and lose strength. The test treats the part as solid at any temperature, so a real part may sag or bend out of shape where it is this hot.");
   const lines = [...c.ctx.properties.querySelectorAll(".testlab-heat-card dt")].map((d, i) => `${d.textContent}: ${c.ctx.properties.querySelectorAll(".testlab-heat-card dd")[i].textContent}`);
   // The stand-in answer: the hold supplies 1 W, all of it carried away by the still air.
   assert.deepEqual(lines, [
@@ -309,7 +315,7 @@ test("Export test file (H4e): the heat run saved whole, read back, every part as
   assert.equal(file.material.id, "pla");
   assert.equal(file.material.thermal.conductivity, 0.182);
   assert.equal(file.studyId, c.heat()!.id);
-  assert.match(file.summary, /^TestLab heat result: hottest 80 °C, coldest 20 °C\nPart: Body 1\n/);
+  assert.match(file.summary, /^TestLab heat result: hottest 80 °C, coldest 20 °C\nHot for PLA: the hottest place, 80 °C, is past 57 °C, where PLA starts to soften and lose strength\. [^\n]+\nPart: Body 1\n/);
   page.unmount();
   setHeatShown(null);
 });

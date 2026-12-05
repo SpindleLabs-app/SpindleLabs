@@ -108,3 +108,22 @@ test("refused in the kernel's words: nothing held or cooled, a face held twice, 
     await refused({ conductivity: 0.2, cooled: [{ faces: [face], coefficient: 0.09, ambient: 20 }] }, "film under the range");
     await refused({ conductivity: 0.2, cooled: [{ faces: [face], coefficient: 1.1e6, ambient: 20 }] }, "film over the range");
   }));
+
+test("Ben's 100 W in PLA (5 Dec): a 20 × 10 × 10 bar heated by 100 W at one end, held at 20 °C at the other", () =>
+  withBox(20, 10, 10, async (body, view) => {
+    const k = conductivity("pla");
+    const hot = faceAt(view, 0, "min");
+    const cold = faceAt(view, 0, "max");
+    const r = await kernel.call("heat_test", body, { conductivity: k, heated: [{ faces: [hot], power: 100 }], held: [{ faces: [cold], temperature: 20 }] });
+    // The sides lose nothing, so all 100 W crosses the 1e-4 m² bar: q = 100 / 1e-4 = 1e6 W/m². Over L = 0.02 m the
+    // temperature falls q·L/k = 1e6 · 0.02 / 0.182 = 109,890.1 K, so the heated end is 20 + 109,890.1 = 109,910.1 °C:
+    // the same size as Ben's 107,128.6 °C, and right for the test (a straight line, solid at any temperature). PLA
+    // melts at 160 °C, so the card warns that the number is far past what the part can take (heat-results.ts).
+    near(r.hottest, 20 + (1e6 * 0.02) / k, EXACT, "hot end");
+    near(r.coldest, 20, EXACT, "held end");
+    near(r.maxFlux, 1e6, EXACT, "flux");
+    near(r.heated[0], 100, EXACT, "heat put in");
+    near(-r.supplied[0], 100, EXACT, "heat taken out by the hold");
+    assert.ok(r.hottest > materialLibrary().get("pla")!.thermal!.limits!.melts, "past where PLA melts");
+    assert.equal(r.outside, 0);
+  }));
