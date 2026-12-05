@@ -14,7 +14,8 @@
 //   group boxes fit the width, and the bottom bar stays clear.
 // - H4f: Show by the hottest turns the view to look up at the held bottom, Show by the coldest down at the cooled top;
 //   Mesh set to Fine runs at 4.99 mm (by hand below) and the top is still 58.7 °C (a straight line in z, exact on any mesh).
-// Screenshots: E2E_SHOTS=<dir> saves testlab-heat-show-{hottest,coldest}-{1280,375}.png, testlab-heat-mesh-{1280,375}.png,
+// - H4k: Check the mesh after that Fine run solves Normal and says all three numbers settled.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-heat-show-{hottest,coldest}-{1280,375}.png, testlab-heat-mesh-{1280,375}.png, testlab-heat-check{,-box}-{1280,375}.png,
 // testlab-heat-setup-{1280,375}.png, testlab-heat-result-{1280,375}.png,
 // testlab-heat-card-{1280,375}.png and testlab-heat-warning-1280.png.
 import assert from "node:assert/strict";
@@ -214,6 +215,22 @@ for (const width of [1280, 375]) {
     await page.locator(".testlab-heat-mesh").scrollIntoViewIfNeeded();
     if (shots) await page.screenshot({ path: `${shots}/testlab-heat-mesh-${width}.png` });
     await fits(page, "fine result");
+    // H4k, Check the mesh after the Fine run: only Normal is solved (10 mm). Heat flowing straight up is a straight line
+    // in z on both meshes, so all three numbers settle: hottest 80 °C (held), coldest 58.7 °C, 0.232 W moved.
+    await press(page, ".testlab-heat-results [data-testlab=check-mesh]", tap);
+    await until(page, () => document.querySelector(".testlab-heat-results .testlab-meshcheck-verdict") !== null || document.querySelector(".testlab-meshcheck-refused") !== null, null, "the heat check", 120000);
+    assert.equal(await page.locator(".testlab-meshcheck-verdict").textContent(), "Settled: the hottest, the coldest and the heat moved each changed by 5% or less from Normal to Fine.");
+    const checked = await page.locator(".testlab-heat-results .testlab-meshcheck-lines li").allTextContents();
+    assert.match(checked[0], /^Normal: [\d,]+ points about 10 mm apart\. Fine: [\d,]+ points about 4\.99 mm apart\.$/);
+    assert.match(checked[1], /^Hottest: 80 °C on Normal, 80 °C on Fine \(no change\): settled\.$/);
+    assert.match(checked[2], /^Coldest: 58\.7 °C on Normal, 58\.7 °C on Fine \((no change|less than a millionth of the 60 °C span)\): settled\.$/);
+    assert.match(checked[3], /^Heat moved: 0\.232 W on Normal, 0\.232 W on Fine \((no change|less than a millionth)\): settled\.$/);
+    await page.locator(".testlab-heat-results .testlab-meshcheck").scrollIntoViewIfNeeded();
+    if (shots) {
+      await page.screenshot({ path: `${shots}/testlab-heat-check-${width}.png` });
+      await page.locator(".testlab-heat-results .testlab-meshcheck").screenshot({ path: `${shots}/testlab-heat-check-box-${width}.png` });
+    }
+    await fits(page, "heat check");
     await page.evaluate((h) => window.fissionTest.restoreCamera(h), before); // back to where the checks below tap
     await page.waitForTimeout(200);
     if (width === 1280) {

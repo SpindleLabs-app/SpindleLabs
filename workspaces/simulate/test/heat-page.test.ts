@@ -512,3 +512,74 @@ test("the stray warning asks for a Fine run unless the run was Fine", () => {
   assert.doesNotMatch(outsideWords({ outside: 2 }, "fine")!, /Run it again/);
   assert.equal(outsideWords({ outside: 0 }, "normal"), null);
 });
+
+test("Check the mesh (H4k): after a Normal Run only Fine is solved, the verdict shown under the result; Coarse solves both", async () => {
+  setHeatShown(true);
+  const c = context(1, tetraMesh());
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  await c.click("[data-testlab=run]");
+  assert.equal(c.kernel.tests.length, 1);
+  assert.match(c.q(".testlab-heat-results .testlab-meshcheck .testlab-meshcheck-about")!.textContent!, /hottest, the coldest and the heat moved/);
+  // Fine's stand-in answer: the coldest 23 °C instead of 20 (3 K of the 60 °C span, 5%: settled at the edge) and the
+  // hold's watts 1 → 1.2 (20%: rose, not settled).
+  c.kernel.answer = (t) => (t.size !== undefined ? standInHeat(t, { coldest: 23, temperature: [80, 50, 23], supplied: [1.2], convected: [1.2] }) : standInHeat(t));
+  await c.click("[data-testlab=check-mesh]");
+  assert.equal(c.kernel.tests.length, 2);
+  assert.equal(c.kernel.tests[1].test.size, 1.44); // Fine on the tetrahedron, as H4f's Mesh test works by hand
+  assert.equal(c.kernel.tests[1].body, 71);
+  assert.equal(c.q(".testlab-meshcheck-verdict")!.textContent, "Not settled: the heat moved changed by more than 5% from Normal to Fine.");
+  const lines = [...c.ctx.properties.querySelectorAll(".testlab-meshcheck-lines li")].map((l) => l.textContent);
+  assert.equal(lines[2], "Coldest: 20 °C on Normal, 23 °C on Fine (3 °C, 5% of the 60 °C span): settled.");
+  assert.match(lines[3]!, /^Heat moved: 1 W on Normal, 1\.2 W on Fine \(20%\): rose, not settled\./);
+  // The result above is still the Run's own: coldest 20 °C.
+  assert.equal(c.q(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value")!.textContent, "20 °C");
+  // A Coarse Run: the check solves Normal (no size) and Fine.
+  await c.type("select[name=heat-mesh]", "coarse");
+  assert.equal(c.q(".testlab-meshcheck-verdict"), null, "a new set-up drops the old check");
+  await c.click("[data-testlab=run]");
+  const before = c.kernel.tests.length;
+  await c.click("[data-testlab=check-mesh]");
+  assert.deepEqual(c.kernel.tests.slice(before).map((t) => t.test.size), [undefined, 1.44]);
+  assert.ok(c.q(".testlab-meshcheck-verdict"));
+  // A Fine Run: the check solves only Normal.
+  await c.type("select[name=heat-mesh]", "fine");
+  await c.click("[data-testlab=run]");
+  const fine = c.kernel.tests.length;
+  await c.click("[data-testlab=check-mesh]");
+  assert.deepEqual(c.kernel.tests.slice(fine).map((t) => t.test.size), [undefined]);
+  page.unmount();
+  setHeatShown(null);
+});
+
+test("Check the mesh (H4k): a bad answer or a kernel refusal is said in the section; Cancel stops it; an edit meanwhile drops it", async () => {
+  setHeatShown(true);
+  const c = context(1, tetraMesh());
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  await c.click("[data-testlab=run]");
+  c.kernel.answer = (t) => standInHeat(t, { convected: [5] }); // books off by 4 W
+  await c.click("[data-testlab=check-mesh]");
+  assert.match(c.q(".testlab-meshcheck-refused")!.textContent!, /^Not checked: TestLab's answer didn't check out/);
+  c.kernel.answer = () => new KernelError({ kind: "invalid-input", message: "The mesh is too big.", inputs: [] });
+  await c.click("[data-testlab=check-mesh]");
+  assert.equal(c.q(".testlab-meshcheck-refused")!.textContent, "Not checked: The mesh is too big. This was with the Fine mesh: Normal asks for about an eighth of the points.");
+  c.kernel.answer = (t) => standInHeat(t);
+  c.kernel.hold = true;
+  await c.click("[data-testlab=check-mesh]");
+  assert.equal(c.q<HTMLButtonElement>("[data-testlab=check-mesh]")!.disabled, true);
+  await c.click("[data-testlab=cancel]");
+  c.kernel.release!();
+  await c.settle();
+  assert.match(c.status(), /Stopped/);
+  await c.click("[data-testlab=check-mesh]");
+  await c.type("fieldset[data-kind=held] input[name=temperature]", "90");
+  c.kernel.release!();
+  await c.settle();
+  assert.match(c.status(), /The set-up changed while the mesh was checked/);
+  assert.equal(c.q(".testlab-meshcheck-verdict"), null);
+  page.unmount();
+  setHeatShown(null);
+});
