@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import type { CommandSpec } from "@fission/core";
 import { askForCommands, ANSWER_TIMEOUT_MS, createProvider, detectProviders, memoryKeyStore, pickLocal, type AIRequest, type Fetch } from "../src/index.ts";
 import { fakeServer, rng, SEED, type Call } from "./fakes.ts";
+import { anthropicBody } from "../src/hosted.ts";
 
 const specs: CommandSpec[] = [{ op: "set_part", summary: "s", params: { width: { type: "length", description: "w" } } }];
 const request: AIRequest = { system: "S", messages: [{ role: "user", content: "make it 40 wide" }], jsonSchema: { type: "object" } };
@@ -122,6 +123,51 @@ test("Anthropic: key in its header only; the schema is enforced as the one tool 
   assert.equal(body.system, "S");
   assert.deepEqual(body.tool_choice, { type: "tool", name: "answer" });
   assert.deepEqual(body.tools[0].input_schema.required, ["commands", "explanation"], "the generated command-list schema");
+});
+
+// Which models accept a forced tool choice, worked out from Anthropic's model
+// notes (4 Dec 2026), not from the code: Claude Opus 5.5, Sonnet 5.5, Fable
+// 5.1/5.2 and Mythos 5.1/5.2 answer a forced tool_choice ("tool" or "any")
+// with an error 400; Haiku 5.5, Haiku 4.5, the 4.x Opus/Sonnet models and
+// Opus 5 / Sonnet 5 / Fable 5 still accept it. A model we don't know yet gets
+// "auto", which every model accepts, so a new model can't break the panel.
+const FORCED_OK = ["claude-haiku-5-5", "claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-sonnet-4-6", "claude-opus-4-8", "claude-opus-4-1-20250805", "claude-opus-5", "claude-sonnet-5", "claude-fable-5", "claude-3-5-sonnet-20241022"];
+const FORCED_REFUSED = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1", "claude-mythos-5-2", "claude-opus-6", "claude-haiku-5-55", "claude-sonnet-5-5-20261201"];
+
+test("Anthropic: the answer tool is forced only on models that accept a forced tool (Sonnet 5.5 / Opus 5.5 refuse it)", () => {
+  const r = { system: "S", messages: [], jsonSchema: { type: "object" } };
+  for (const model of FORCED_OK) {
+    const body = anthropicBody(model, r) as { tool_choice: unknown; system: string };
+    assert.deepEqual(body.tool_choice, { type: "tool", name: "answer" }, model);
+    assert.equal(body.system, "S", model);
+  }
+  for (const model of FORCED_REFUSED) {
+    const body = anthropicBody(model, r) as { tool_choice: unknown; tools: { name: string }[]; system: string };
+    assert.deepEqual(body.tool_choice, { type: "auto" }, model);
+    assert.equal(body.tools[0].name, "answer", `${model}: the schema is still offered as the answer tool`);
+    assert.ok(body.system.startsWith("S") && body.system.includes("answer tool"), `${model}: told in words to use the tool`);
+  }
+  // No schema asked: no tool and no tool choice at all, on either kind of model.
+  for (const model of ["claude-haiku-5-5", "claude-sonnet-5-5"]) {
+    const body = anthropicBody(model, { system: "S", messages: [] }) as Record<string, unknown>;
+    assert.equal("tool_choice" in body, false, model);
+    assert.equal(body.system, "S", model);
+  }
+});
+
+test("Anthropic: Sonnet 5.5 with your own key gets commands back, whether it uses the tool or answers in JSON text", async () => {
+  for (const reply of [
+    { content: [{ type: "thinking", thinking: "" }, { type: "tool_use", name: "answer", input: { commands: [{ op: "set_part", width: 40 }], explanation: "" } }] },
+    { content: [{ type: "text", text: '{"commands":[{"op":"set_part","width":40}],"explanation":""}' }] },
+  ]) {
+    const keys = memoryKeyStore();
+    keys.set("https://api.anthropic.com", KEY);
+    const { fetch, calls } = fakeServer(() => ({ json: reply }));
+    const p = createProvider({ kind: "api-key", vendor: "anthropic", model: "claude-sonnet-5-5" }, { fetch, keys });
+    const r = await askForCommands(p, { system: "S", messages: request.messages }, specs);
+    assert.deepEqual(r, { ok: true, commands: [{ op: "set_part", width: 40 }], explanation: "", attempts: 1 });
+    assert.deepEqual((calls[0].body as { tool_choice: unknown }).tool_choice, { type: "auto" });
+  }
 });
 
 test("Anthropic: a text answer (no schema asked) is returned as text", async () => {
