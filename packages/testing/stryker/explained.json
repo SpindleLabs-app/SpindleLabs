@@ -6270,5 +6270,138 @@
     "original": "said",
     "replacement": "true",
     "why": "Storing a null or undefined says nothing new: pickWants and sync both read wants.get(key) ?? null, null either way, and nothing asks wants.has."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "ConditionalExpression",
+    "original": "l2 > 0",
+    "replacement": "true",
+    "why": "toSegment with a side of zero length (l2 = 0) gives NaN instead of the distance to its point; such a side belongs only to triangles with two corners at one point, whose normals are zero, so line 86 skips the side whatever its distance."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "EqualityOperator",
+    "original": "l2 > 0",
+    "replacement": "l2 >= 0",
+    "why": "As l2 > 0 => true: only a zero-length side differs, and it belongs only to triangles of zero area, which line 86 skips."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "EqualityOperator",
+    "original": "t < r.triangleFaces.length",
+    "replacement": "t <= r.triangleFaces.length",
+    "why": "The extra pass reads past the triangle list: its three sides are all keyed undefined,undefined (or one real corner and undefined), lists no real side pairs with, and a side seen by that one pass three times has three entries, so line 80 skips it."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "EqualityOperator",
+    "original": "a < b",
+    "replacement": "a <= b",
+    "why": "a <= b and a < b differ only when a === b, and then both keys are the same text."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "EqualityOperator",
+    "original": "a < b",
+    "replacement": "a >= b",
+    "why": "Every side is still keyed the same whichever way round its triangle lists it (the larger index first instead of the smaller), so the same triangles pair up; split gives the two ends in the other order, and only p(a) is read for the turn's sign, where n1 · (far − a) = n1 · (far − b) because a and b both lie in the first triangle's plane."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "LogicalOperator",
+    "original": "far === undefined || !(length(n1) > 0) || !(length(n2) > 0)",
+    "replacement": "(far === undefined || !(length(n1) > 0)) && !(length(n2) > 0)",
+    "why": "Differs only when the second triangle has area but the first has none (n1 zero): then the turn is atan2(0, 0) = 0, not past SHARP_TURN, so no corner either way."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "ConditionalExpression",
+    "original": "far === undefined || !(length(n1) > 0)",
+    "replacement": "false",
+    "why": "Skipping nothing: far is undefined only for a second triangle with two corners at one point (zero normal), and a zero normal gives a turn of atan2(0, 0) = 0, never past SHARP_TURN (NaN corners give NaN, also never past it), so no corner either way."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "ConditionalExpression",
+    "original": "far === undefined || !(length(n1) > 0) || !(length(n2) > 0)",
+    "replacement": "false",
+    "why": "Skipping nothing: far is undefined only for a second triangle with two corners at one point (zero normal), and a zero normal gives a turn of atan2(0, 0) = 0, never past SHARP_TURN (NaN corners give NaN, also never past it), so no corner either way."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "LogicalOperator",
+    "original": "far === undefined || !(length(n1) > 0)",
+    "replacement": "far === undefined && !(length(n1) > 0)",
+    "why": "Differs only when far is undefined (the second triangle then has zero area, which !(length(n2) > 0) still skips) or n1 is zero with far found (a turn of atan2(0, 0) = 0, never past SHARP_TURN)."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "ConditionalExpression",
+    "original": "far === undefined",
+    "replacement": "false",
+    "why": "Skipping nothing: far is undefined only for a second triangle with two corners at one point (zero normal), and a zero normal gives a turn of atan2(0, 0) = 0, never past SHARP_TURN (NaN corners give NaN, also never past it), so no corner either way."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "ConditionalExpression",
+    "original": "length(n1) > 0",
+    "replacement": "true",
+    "why": "A zero normal (a triangle with no area) gives a turn of atan2(0, 0) = 0, never past SHARP_TURN, so not skipping it changes nothing."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "EqualityOperator",
+    "original": "length(n1) > 0",
+    "replacement": "length(n1) >= 0",
+    "why": "A zero normal (a triangle with no area) gives a turn of atan2(0, 0) = 0, never past SHARP_TURN, so letting it through changes nothing."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "ConditionalExpression",
+    "original": "length(n2) > 0",
+    "replacement": "true",
+    "why": "A zero normal (a triangle with no area) gives a turn of atan2(0, 0) = 0, never past SHARP_TURN, so not skipping it changes nothing."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "EqualityOperator",
+    "original": "length(n2) > 0",
+    "replacement": "length(n2) >= 0",
+    "why": "A zero normal (a triangle with no area) gives a turn of atan2(0, 0) = 0, never past SHARP_TURN, so letting it through changes nothing."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "EqualityOperator",
+    "original": "i + 2 < r.points.length",
+    "replacement": "i + 2 <= r.points.length",
+    "why": "points holds whole points (3 numbers each) and i steps by 3 from 0, so i + 2 never equals the length."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "ArithmeticOperator",
+    "original": "i + 2",
+    "replacement": "i - 2",
+    "why": "One pass more, at i = length: its displacement is undefined, not 0, so the point is skipped as moving."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "EqualityOperator",
+    "original": "x.then > sf",
+    "replacement": "x.then >= sf",
+    "why": "Another material gives exactly the same safety factor only if it is exactly as strong across the layers as this one; no two of the library's materials are (PLA 35, PETG 23, ABS 32, aluminium 276, steel 248.21 MPa), and the same material is kept out by name."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "BooleanLiteral",
+    "original": "false",
+    "replacement": "true",
+    "why": "gainWords reads upTo first: with upTo true the words start with \"up to\" whatever about is."
+  },
+  {
+    "file": "workspaces/simulate/src/suggest.ts",
+    "mutator": "ConditionalExpression",
+    "original": "text !== undefined",
+    "replacement": "true",
+    "why": "Only elements that hold no text yet are made without text (details, ol, li, the head div); setting their textContent to undefined leaves them empty, as not setting it does."
   }
 ]
