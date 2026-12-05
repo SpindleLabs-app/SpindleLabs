@@ -8,13 +8,16 @@
 //   where it is held;
 // - H4g's L (30 × 20, legs 6 thick, 10 deep) held on the bottom of its foot and pushed on the top of its upright: the
 //   biggest stress sits in the sharp inside corner and climbs (about 22%), said as a sharp inside corner.
+// H4i: the stress away from sharp spots (more than 2 Normal elements from any held face or sharp inside corner, both
+// meshes read at the same spots) on the same runs: it settles on the cantilever, checked against beam theory where it
+// was read, and on the L and the browser's 40 × 30 × 20 box, each checked against a run at a quarter of Normal's size.
 // Every face is found by its normal and area first, so a change in the kernel's face numbering fails here in words.
 // Every line of words is checked against Ben's patent rule (no suggested change of shape) as in test/mesh-check.test.ts.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh, ShapeSpec, StressTest } from "@fission/core";
-import { answerProblem, faceFacts, meshCheckLines, meshCheckOf, meshSizeOf, meshVerdictWords, SETTLED } from "@fission/simulate";
+import { answerProblem, AWAY, awayWords, faceFacts, stressAt, meshCheckLines, meshCheckOf, meshSizeOf, meshVerdictWords, SETTLED } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 
 const kernel = nodeKernel();
@@ -38,7 +41,7 @@ function faceWith(mesh: DisplayMesh, normal: [number, number, number], area: num
 const SUGGESTS = /\b(fillets?|round(ed|ing|s)?|chamfers?|radius|radii|thick(er|en)|reshape|redesign|smooth(er)?|blend|add(ing)?|change it|try)\b/i;
 
 /** PLA across its layers (2160 MPa, ν 0.35, 35 MPa): the check of `held` and 10 N down z on `pushed`, Normal against Fine. */
-async function check(spec: ShapeSpec, held: (m: DisplayMesh) => number, pushed: (m: DisplayMesh) => number) {
+async function check(spec: ShapeSpec, held: (m: DisplayMesh) => number, pushed: (m: DisplayMesh) => number, quarter = false) {
   const before = await kernel.call("body_count");
   const body = await kernel.call("body_build", spec);
   try {
@@ -54,7 +57,10 @@ async function check(spec: ShapeSpec, held: (m: DisplayMesh) => number, pushed: 
     assert.ok(fine.nodes > normal.nodes);
     const c = meshCheckOf(normal, fine);
     for (const w of [meshVerdictWords(c), ...meshCheckLines(c)]) assert.ok(!SUGGESTS.test(w), `"${w}" suggests a change`);
-    return c;
+    // The judge for H4i: a run at half Fine's size (a quarter of Normal's), about 8 times Fine's points again.
+    const judge = quarter ? await kernel.call("stress_test", body, testOf((fineSize as number) / 2)) : null;
+    if (judge !== null) assert.equal(answerProblem(judge, 35), null);
+    return Object.assign(c, { judge });
   } finally {
     await kernel.call("body_free", body);
     assert.equal(await kernel.call("body_count"), before, "every body freed");
@@ -75,6 +81,20 @@ test("the bar as a cantilever: the biggest stress climbs at the held end, and is
   assert.ok(c.why.includes("held"), JSON.stringify(c.why));
   assert.ok(!c.why.includes("corner"), "a bar has no inside corner");
   assert.ok(meshCheckLines(c).some((l) => l.startsWith("It is where the part is held.")));
+  // H4i, away from the held end: more than 2 × Normal's size from it (10 mm at kernel 0.33.93's 5 mm), read at the same
+  // spots, the stress settles (0.4% at 0.33.93).
+  assert.equal(c.away.distance, AWAY * c.normal.size);
+  assert.equal(c.away.stress, "settled", JSON.stringify(c.away));
+  assert.ok(meshCheckLines(c).includes(awayWords(c.away)));
+  // Hand-worked against beam theory, independent of the mesh: held at x = 0, 10 N down at x = 100, square 10 × 10.
+  // At x the bending moment is M = 10 N × (100 − x) mm; I = b h³ / 12 = 10 × 10³ / 12 = 833.3 mm⁴, c = 5 mm, so the
+  // surface stress is σ = M c / I = 10 (100 − x) × 5 / 833.3 = 0.06 (100 − x) MPa (5.4 MPa at x = 10), along the top or
+  // bottom where the shear stress is 0, so von Mises = σ. Each mesh's away peak, read at its own x, within 3%.
+  for (const peak of [c.away.normal!, c.away.fine!]) {
+    const beam = 0.06 * (100 - peak.at[0]);
+    assert.ok(Math.abs(peak.stress - beam) <= 0.03 * beam, `${peak.stress} MPa at ${peak.at} against beam theory's ${beam}`);
+    assert.ok(peak.at[0] > c.away.distance, "read beyond the distance from the held end");
+  }
 });
 
 test("H4g's L held on its foot and pushed on top of its upright: the biggest stress climbs in the sharp inside corner", async () => {
@@ -83,4 +103,32 @@ test("H4g's L held on its foot and pushed on top of its upright: the biggest str
   assert.ok(c.stressChange > 1.5 * SETTLED, `clearly climbing: ${c.stressChange}`);
   assert.deepEqual(c.why, ["corner"]);
   assert.ok(meshCheckLines(c).some((l) => l.startsWith("It is at a sharp inside corner.")));
+});
+
+/** H4i: away from sharp spots settled, and at each spot Fine within 2% of the quarter-size judge (so the check's "settled" is near the truth). */
+function awaySettled(c: Awaited<ReturnType<typeof check>>) {
+  assert.equal(c.away.distance, AWAY * c.normal.size);
+  assert.equal(c.away.stress, "settled", JSON.stringify(c.away));
+  assert.equal(c.away.spots.length, 2);
+  assert.ok(meshCheckLines(c).includes(awayWords(c.away)));
+  for (const s of c.away.spots) {
+    const judged = stressAt(c.judge!, s.at)!;
+    assert.ok(Math.abs(s.fine - judged) <= 0.02 * judged, `at ${s.at}: Fine ${s.fine} against the quarter-size ${judged}`);
+    // And Normal within the check's own promise: settled means Normal's error is under about 4/3 × 5%.
+    assert.ok(Math.abs(s.normal - judged) <= (4 / 3) * SETTLED * judged, `at ${s.at}: Normal ${s.normal} against the quarter-size ${judged}`);
+  }
+}
+
+test("H4i: the L, away from its inside corner and held foot, settles (3.1% at 0.33.93), judged by a quarter-size run", async () => {
+  const c = await check(L, (m) => faceWith(m, [0, -1, 0], 300), (m) => faceWith(m, [0, 1, 0], 60), true);
+  assert.equal(c.stress, "climbs");
+  awaySettled(c);
+});
+
+test("H4i: the browser's 40 × 30 × 20 box held on its front and pushed on top, away from the hold, settles (4.6% at 0.33.93)", async () => {
+  const BOX = prism([0, 0, 40, 0, 40, 30, 0, 30], 20);
+  const c = await check(BOX, (m) => faceWith(m, [0, -1, 0], 800), (m) => faceWith(m, [0, 0, 1], 1200), true);
+  assert.equal(c.stress, "climbs");
+  assert.deepEqual(c.why, ["held"]);
+  awaySettled(c);
 });

@@ -4,16 +4,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { StressTestResult } from "@fission/core";
-import { meshChange, meshCheckLines, meshCheckOf, meshCheckSection, meshCheckText, meshPercentWords, meshVerdictWords, MESH_CHECK_ABOUT, SETTLED, settles, type MeshCheck, type MeshCheckUi } from "../src/mesh-check.ts";
+import { AWAY, awayOf, awayWords, meshChange, meshCheckLines, meshCheckOf, meshCheckSection, meshCheckText, meshPercentWords, meshVerdictWords, MESH_CHECK_ABOUT, SETTLED, settles, type MeshCheck, type MeshCheckUi } from "../src/mesh-check.ts";
 
 const { Window } = await import("happy-dom");
 
 /**
  * A floor (face 1, z = 0) meeting a wall (face 2) along x = 5, z = 0, as suggest.test.ts's crease: `inside` stands the
  * wall up on the floor's outside (an inside corner), else hangs it below (an ordinary outside edge). `held` keeps point
- * 0, (5, 0, 0), exactly still. The biggest stress `stress` at `at`, the bend `bend`, mesh size `size`.
+ * 0, (5, 0, 0), exactly still. The biggest stress `stress` at `at`, the bend `bend`, mesh size `size`. Point 1, (15, 0, 0),
+ * 10 mm from the edge and from point 0, carries `away` (H4i: the biggest stress away from sharp spots); the others 0.
  */
-function answer(o: { stress: number; bend?: number; size?: number; nodes?: number; at?: [number, number, number]; inside?: boolean; held?: boolean; safetyFactor?: number | null }): StressTestResult {
+function answer(o: { stress: number; away?: number; bend?: number; size?: number; nodes?: number; at?: [number, number, number]; inside?: boolean; held?: boolean; safetyFactor?: number | null }): StressTestResult {
   const far = o.inside ? [5, 0, 10] : [5, 0, -10];
   const bend = o.bend ?? 1;
   return {
@@ -21,7 +22,7 @@ function answer(o: { stress: number; bend?: number; size?: number; nodes?: numbe
     triangles: [0, 1, 2, 0, 2, 3],
     triangleFaces: [1, 2],
     displacement: [o.held ? 0 : bend, 0, 0, bend, 0, 0, bend, 0, 0, bend, 0, 0],
-    vonMises: [o.stress, 0, 0, 0],
+    vonMises: [o.stress, o.away ?? 0, 0, 0],
     maxDisplacement: bend,
     maxDisplacementAt: [15, 0, 0],
     maxVonMises: o.stress,
@@ -83,11 +84,13 @@ test("hand-worked: the reason is looked for at Fine's biggest stress, within one
 test("hand-worked words: settled, climbing at a corner and at a hold, falling, and climbing for no reason found", () => {
   // Normal 0.183 MPa, 672 points at 4 mm, bend 1; Fine 0.237 MPa, 2,885 points at 2 mm, bend 1.0564 (5.64% up).
   // Safety factors 35 / 0.183 = 191.26… → "191" and 35 / 0.237 = 147.68… → "148" (three figures; neither near a band's edge).
-  const climbing = meshCheckOf(answer({ stress: 0.183, size: 4, nodes: 672 }), answer({ stress: 0.237, size: 2, nodes: 2885, bend: 1.0564, inside: true, at: [5, 5, 0] }));
+  // Away from sharp spots (H4i): 2 × Normal's 4 mm = 8 mm; point 1 is 10 mm away, 0.1 → 0.104 MPa, 4%: settled.
+  const climbing = meshCheckOf(answer({ stress: 0.183, away: 0.1, size: 4, nodes: 672, inside: true }), answer({ stress: 0.237, away: 0.104, size: 2, nodes: 2885, bend: 1.0564, inside: true, at: [5, 5, 0] }));
   assert.equal(meshVerdictWords(climbing), "Not settled: the biggest stress rose 29.5% from Normal to Fine.");
   assert.deepEqual(meshCheckLines(climbing), [
     "Normal: 0.183 MPa, 672 points about 4 mm apart. Fine: 0.237 MPa, 2,885 points about 2 mm apart.",
     "It is at a sharp inside corner. Where a corner is perfectly sharp, the stress this kind of model works out has no top: every finer mesh reads it higher, so no mesh gives one true number at that spot.",
+    "More than 8 mm from any held face or sharp inside corner, the stress settled: the biggest there is 0.104 MPa on Fine, and read at the same spots Normal and Fine differ by at most 4%.",
     "The safety factor is read from the biggest stress, so it hasn't settled either: 191 on Normal, 148 on Fine.",
     "The biggest bend didn't settle either: 1 mm on Normal, 1.06 mm on Fine (up 5.64%).",
     "The result above is still the run you made: this check only compares.",
@@ -114,6 +117,78 @@ test("hand-worked words: settled, climbing at a corner and at a hold, falling, a
   assert.equal(meshCheckText(settled).split("\n")[0], meshVerdictWords(settled));
 });
 
+test("hand-worked (H4i): away from sharp spots, read at AWAY × Normal's size on both meshes, settled within 5% at 0.9× and 1.1×", () => {
+  assert.equal(AWAY, 2);
+  // AWAY × Normal's size = 2 × 2 mm = 4 mm. Both answers have the inside corner along x = 5, z = 0, so point 0 (on the
+  // edge, the biggest stress) is near; point 1 (15, 0, 0), 10 mm off, is the biggest away on both, so both spots are
+  // there and each mesh reads its own point. 1 → 1.045 is 4.5% (0.9× of 5%): settled; 1 → 1.055 is 5.5% (1.1×):
+  // climbs; 1 → 0.955 settled, 0.945 drops.
+  const at = (fine: number) => meshCheckOf(answer({ stress: 5, away: 1, inside: true }), answer({ stress: 9, away: fine, size: 1, inside: true, at: [5, 5, 0] })).away;
+  assert.equal(at(1.045).distance, 4, "read at Normal's 2 mm × 2, never Fine's 1 mm × 2");
+  assert.equal(at(1.045).stress, "settled");
+  assert.equal(at(1.055).stress, "climbs");
+  assert.equal(at(0.955).stress, "settled");
+  assert.equal(at(0.945).stress, "drops");
+  assert.deepEqual(at(1.045).spots, [{ at: [15, 0, 0], normal: 1, fine: 1.045 }, { at: [15, 0, 0], normal: 1, fine: 1.045 }]);
+  // The distance is Normal's: Fine's point 1 moved to (8, 0, 0), 3 mm from the corner (inside 4 mm, outside Fine's own
+  // 2 × 1 = 2 mm), at 50 MPa, is not Fine's biggest away: that is the wall's far corner (5, 0, 10) at 0 MPa.
+  const fine = answer({ stress: 9, away: 50, size: 1, inside: true });
+  fine.points[3] = 8;
+  const c = meshCheckOf(answer({ stress: 5, away: 1, inside: true }), fine);
+  assert.equal(c.away.fine?.stress, 0, "3 mm is inside Normal's 4 mm");
+  // But Fine is still read at Normal's spot (15, 0, 0): its surface nearest there is its point (8, 0, 0), 50 MPa.
+  assert.deepEqual(c.away.spot, { at: [15, 0, 0], normal: 1, fine: 50 });
+  assert.equal(c.away.stress, "climbs");
+});
+
+test("hand-worked (H4i): the same spots, not each mesh's own biggest: the biggest sits at the region's edge and moves with the mesh", () => {
+  // A stress falling evenly away from a held point at the origin, σ = 3 − 0.1 x MPa, on a strip in z = 0; distance
+  // 2 × Normal's 5 mm = 10 mm. Normal has points at x = 0 (held, 3), 12 (1.8), 20 (1.0) and (12, 5) (1.8); Fine has
+  // one more at x = 10.5 (3 − 1.05 = 1.95). Each mesh's own biggest away: Normal 1.8 at x = 12, Fine 1.95 at x = 10.5:
+  // 8.3% apart, though both are exact. Read at the same spots: Fine at x = 12 is its own point, 1.8; Normal at x = 10.5
+  // lies on its side from x = 0 to 12, weighted 3 + (1.8 − 3) × 10.5 / 12 = 1.95. Both spots agree: 0%, settled.
+  const strip = (xs: number[], tris: number[]): StressTestResult => ({
+    ...answer({ stress: 3, size: 5 }),
+    points: [...xs.flatMap((x) => [x, 0, 0]), 12, 5, 0],
+    triangles: tris,
+    triangleFaces: tris.filter((_, i) => i % 3 === 0).map(() => 1),
+    displacement: [0, 0, 0, ...xs.slice(1).flatMap(() => [0.1, 0, 0]), 0.1, 0, 0],
+    vonMises: [...xs.map((x) => 3 - 0.1 * x), 1.8],
+  });
+  const normal = strip([0, 12, 20], [0, 1, 3, 1, 2, 3]);
+  const fine = { ...strip([0, 10.5, 12, 20], [0, 1, 4, 1, 2, 4, 2, 3, 4]), size: 2.5 };
+  const a = awayOf(normal, fine);
+  assert.equal(a.distance, 10);
+  assert.ok(Math.abs(a.fine!.stress / a.normal!.stress - 1 - 0.15 / 1.8) < 1e-12, "own maxima 8.3% apart");
+  assert.equal(a.spots.length, 2);
+  for (const s of a.spots) assert.ok(Math.abs(s.normal - s.fine) < 1e-12, JSON.stringify(s));
+  assert.equal(a.stress, "settled");
+  assert.ok(Math.abs(a.change!) < 1e-12);
+});
+
+test("hand-worked words (H4i): the away line, only when the biggest stress didn't settle, and when there is nothing to compare", () => {
+  const climbing = meshCheckOf(answer({ stress: 1, away: 0.5, inside: true }), answer({ stress: 2, away: 0.6, inside: true, at: [5, 5, 0] }));
+  // 0.5 → 0.6 at (15, 0, 0) is 20% up; 4 mm from Normal's 2 mm size.
+  assert.equal(
+    awayWords(climbing.away),
+    "More than 4 mm from any held face or sharp inside corner, the stress didn't settle either: the biggest there is 0.6 MPa on Fine, and at one spot Normal reads 0.5 MPa and Fine 0.6 MPa (up 20%). Normal's mesh is too coarse to catch it well there, and Fine's number is the nearer of the two.",
+  );
+  assert.ok(meshCheckLines(climbing).includes(awayWords(climbing.away)));
+  // Settled overall: no away line at all.
+  const settled = meshCheckOf(answer({ stress: 1, away: 0.5 }), answer({ stress: 1.01, away: 0.9 }));
+  assert.ok(!meshCheckLines(settled).some((l) => l.startsWith("More than") || l.startsWith("No point")));
+  // Size 20 → 40 mm: every point of the 10 mm crease is within it, on both meshes.
+  const tiny = meshCheckOf(answer({ stress: 1, size: 20, inside: true }), answer({ stress: 2, size: 10, inside: true }));
+  assert.equal(tiny.away.normal, null);
+  assert.equal(tiny.away.stress, null);
+  assert.deepEqual(tiny.away.spots, []);
+  assert.equal(awayWords(tiny.away), "No point of the surface is more than 40 mm from any held face or sharp inside corner on both meshes, so there is no stress away from them to compare.");
+  assert.ok(meshCheckLines(tiny).includes(awayWords(tiny.away)));
+  // Only one mesh with a point that far: still nothing to compare (never "from nothing").
+  const one = { ...tiny.away, distance: 40, fine: { stress: 1, at: [0, 0, 0] as [number, number, number], kept: 1, of: 4 } };
+  assert.equal(awayWords(one), awayWords(tiny.away));
+});
+
 /**
  * Ben's patent rule (5 Dec 2026): the check reports, it never suggests or offers a change of shape. No word it shows
  * names a fillet, a rounding, a chamfer, a radius, thickening or reshaping, nor tells the person to change or add
@@ -138,10 +213,14 @@ test("patent rule: no word of the check suggests or offers a change of shape (ha
   const cases: MeshCheck[] = [];
   for (let i = 0; i < 500; i++) {
     const n = r() < 0.05 ? 0 : r() * 100;
-    cases.push(meshCheckOf(answer({ stress: n, bend: r() }), answer({ stress: r() * 150, bend: r(), inside: r() < 0.5, held: r() < 0.5, at: [5, r() * 10, r() * 3] })));
+    const inside = r() < 0.5;
+    const size = r() < 0.1 ? 20 : 2;
+    cases.push(meshCheckOf(answer({ stress: n, away: r() * 10, size, inside, bend: r() }), answer({ stress: r() * 150, away: r() * 10, size: size / 2, bend: r(), inside, held: r() < 0.5, at: [5, r() * 10, r() * 3] })));
   }
   const kinds = new Set(cases.map((c) => `${c.stress}:${c.why.join("+")}`));
   for (const k of ["settled:", "drops:", "climbs:", "climbs:corner", "climbs:held", "climbs:corner+held"]) assert.ok(kinds.has(k), `the seeded cases reach ${k}`);
+  const awayKinds = new Set(cases.filter((c) => c.stress !== "settled").map((c) => String(c.away.stress)));
+  for (const k of ["settled", "climbs", "drops", "null"]) assert.ok(awayKinds.has(k), `the seeded cases' away line reaches ${k}`);
   for (const c of cases) for (const w of all(c)) assert.ok(!SUGGESTS.test(w), `"${w}" suggests a change`);
   // The rule's own test can fail: the words of the suggestions under the card (suggest.ts) would.
   assert.ok(SUGGESTS.test("Round the sharp inside corner"));

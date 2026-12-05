@@ -8,6 +8,14 @@
 // it: "settled" for an estimate. Where the true stress has no top (a perfectly sharp inside corner, the edge of a face
 // held perfectly still), the number climbs every time the mesh gets finer, and the check says so and why.
 //
+// H4i: when the biggest stress doesn't settle, the check also compares the stress away from the sharp spots
+// (sharp-spots.ts): more than AWAY of Normal's elements from every held face and sharp inside corner, the same distance
+// on both meshes, both meshes read at the same spots (awayOf says why). Measured on kernel 0.33.93 at 2 elements, with
+// a quarter-size run as the judge: the cantilever bar 0.4% (Fine within 0.2% of the quarter-size run, and 0.7% from
+// beam theory), the 6 mm L 3.1% (0.8%), the browser's box 4.6% (0.8%): all settled. At 1 element the L moved 6.7% and
+// the box 17%, the polluted ring around the spot not yet left behind. A part no thicker than the distance (the 10 mm
+// bar held below) has no point that far: the line says so.
+//
 // Only a report (Ben's patent rule, 5 Dec 2026): it says whether the number settled and why it may not, and never
 // suggests or offers a change of shape (no fillet, rounding or other geometry change, no link to a tool for one). Every
 // word it shows is checked for that by test/mesh-check.test.ts. Styles: styles/testlab-meshcheck.css.
@@ -15,9 +23,13 @@
 import type { StressTestResult } from "@fission/core";
 import { heldNear, insideCornerNear } from "./suggest.ts";
 import { factorFigure, figure } from "./run.ts";
+import { awayPeakOf, stressAt, type AwayPeak } from "./sharp-spots.ts";
 
 /** The biggest stress has settled when Fine's differs from Normal's by at most this share of Normal's. */
 export const SETTLED = 0.05;
+
+/** The biggest stress away from sharp spots is read more than this many of Normal's elements from them. */
+export const AWAY = 2;
 
 /** How a number moved from Normal to Fine. */
 export type Settles = "settled" | "climbs" | "drops";
@@ -45,6 +57,56 @@ export interface MeshCheck {
   bendChange: number;
   /** Where Fine's biggest stress sits, when it did not settle: at a sharp inside corner, at a held face (both can be). */
   why: ("corner" | "held")[];
+  away: Away;
+}
+
+/** A spot on the surface and the stress each mesh shows there (MPa). */
+export interface AwaySpot {
+  at: [number, number, number];
+  normal: number;
+  fine: number;
+}
+
+/**
+ * Away from sharp spots (H4i): the biggest stress more than `distance` mm (AWAY × Normal's size) from every held point,
+ * held triangle and sharp inside corner, on each mesh; both meshes read at both those spots (`spots`: Normal's, then
+ * Fine's), and the one where they differ most (`spot`, its `change`, and whether that `stress` settled). The last four
+ * are null and empty when either mesh has no surface point that far from them all.
+ */
+export interface Away {
+  distance: number;
+  normal: AwayPeak | null;
+  fine: AwayPeak | null;
+  spots: AwaySpot[];
+  spot: AwaySpot | null;
+  change: number | null;
+  stress: Settles | null;
+}
+
+/**
+ * Away from sharp spots for two answers. Why both meshes are read at the same spots, not each mesh's own biggest
+ * compared: stress usually falls away from a sharp spot, so the biggest away sits at the edge of the region, and which
+ * mesh point lands nearest that edge changes with the mesh. On the browser's 40 × 30 × 20 box at kernel 0.33.93 the
+ * two maxima differed by 27% while, read at the same spots, Normal and Fine differed by 5% and Fine and a quarter-size
+ * run by under 1%.
+ */
+export function awayOf(normal: StressTestResult, fine: StressTestResult): Away {
+  const distance = AWAY * normal.size;
+  const n = awayPeakOf(normal, distance);
+  const f = awayPeakOf(fine, distance);
+  const none = { distance, normal: n, fine: f, spots: [], spot: null, change: null, stress: null };
+  if (n === null || f === null) return none;
+  const fineAtN = stressAt(fine, n.at);
+  const normalAtF = stressAt(normal, f.at);
+  if (fineAtN === null || normalAtF === null) return none;
+  const spots: AwaySpot[] = [
+    { at: n.at, normal: n.stress, fine: fineAtN },
+    { at: f.at, normal: normalAtF, fine: f.stress },
+  ];
+  let spot = spots[0];
+  for (const s of spots) if (Math.abs(meshChange(s.normal, s.fine)) > Math.abs(meshChange(spot.normal, spot.fine))) spot = s;
+  const change = meshChange(spot.normal, spot.fine);
+  return { distance, normal: n, fine: f, spots, spot, change, stress: settles(change) };
 }
 
 /** (fine − normal) / normal: 0 when both are 0, Infinity when only normal is 0. */
@@ -74,7 +136,8 @@ export function meshCheckOf(normal: StressTestResult, fine: StressTestResult): M
     if (insideCornerNear(fine, fine.maxVonMisesAt, fine.size)) why.push("corner");
     if (heldNear(fine, fine.maxVonMisesAt, fine.size)) why.push("held");
   }
-  return { normal: runOf(normal), fine: runOf(fine), stress, stressChange, bend: settles(bendChange), bendChange, why };
+  const away = awayOf(normal, fine);
+  return { normal: runOf(normal), fine: runOf(fine), stress, stressChange, bend: settles(bendChange), bendChange, why, away };
 }
 
 /** A change as a percentage in words, without its sign ("29.5%"); "from nothing" when Normal's number was 0. */
@@ -103,6 +166,7 @@ export function meshCheckLines(c: MeshCheck): string[] {
       out.push("It is where the part is held. TestLab holds a face perfectly still, which no real hold quite does, and at the edge of such a face the stress this kind of model works out has no top: every finer mesh reads it higher.");
     if (c.why.length === 0) out.push("TestLab found no sharp inside corner or held face there, so the mesh may simply not be fine enough yet. Fine's number is the nearer of the two, and may still be low.");
   }
+  if (c.stress !== "settled") out.push(awayWords(c.away));
   if (c.stress !== "settled" && c.normal.safetyFactor !== null && c.fine.safetyFactor !== null)
     out.push(`The safety factor is read from the biggest stress, so it hasn't settled either: ${factorFigure(c.normal.safetyFactor)} on Normal, ${factorFigure(c.fine.safetyFactor)} on Fine.`);
   const b = meshPercentWords(c.bendChange);
@@ -113,6 +177,19 @@ export function meshCheckLines(c: MeshCheck): string[] {
   );
   out.push("The result above is still the run you made: this check only compares.");
   return out;
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The line on the stress away from held faces and sharp inside corners (only shown when the biggest didn't settle). */
+export function awayWords(a: Away): string {
+  const where = `more than ${figure(a.distance)} mm from any held face or sharp inside corner`;
+  if (a.fine === null || a.spot === null || a.stress === null || a.change === null)
+    return `No point of the surface is ${where} on both meshes, so there is no stress away from them to compare.`;
+  const p = meshPercentWords(a.change);
+  const biggest = `the biggest there is ${figure(a.fine.stress)} MPa on Fine`;
+  if (a.stress === "settled") return `${cap(where)}, the stress settled: ${biggest}, and read at the same spots Normal and Fine differ by at most ${p}.`;
+  return `${cap(where)}, the stress didn't settle either: ${biggest}, and at one spot Normal reads ${figure(a.spot.normal)} MPa and Fine ${figure(a.spot.fine)} MPa (${a.stress === "climbs" ? "up" : "down"} ${p}). Normal's mesh is too coarse to catch it well there, and Fine's number is the nearer of the two.`;
 }
 
 /** The check as copied text (the headline, then each line). */

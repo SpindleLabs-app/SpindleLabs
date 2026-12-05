@@ -22,7 +22,7 @@
 //   with fewer, at 1280 and 375 px.
 // - Check the mesh (H4h): after a Normal Run, Fine solved too and the biggest stresses compared, Settled or Not settled
 //   with both runs' numbers, no suggested change of shape, the result unchanged, at 1280 and 375 px.
-// Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h, with H4i's line away from sharp spots) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png.
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -497,6 +497,8 @@ try {
       assert.match(verdict, /^(Settled: the biggest stress changed by [\d.]+% from Normal to Fine, within 5%\.|Not settled: the biggest stress (rose|fell) [\d.]+% from Normal to Fine\.)$/);
       const lines = await page.locator(".testlab-meshcheck-lines li").allTextContents();
       assert.match(lines[0], /^Normal: [\d.,]+ MPa, [\d,]+ points about 10 mm apart\. Fine: [\d.,]+ MPa, [\d,]+ points about 4\.99 mm apart\.$/);
+      // H4i: when it didn't settle, the stress away from held faces and sharp inside corners, at 2 × Normal's 10 mm.
+      if (verdict.startsWith("Not settled")) assert.ok(lines.some((l) => /^(More than 20 mm from any held face or sharp inside corner, the stress (settled|didn't settle either): the biggest there is [\d.,]+ MPa on Fine, and |No point of the surface is more than 20 mm from any held face or sharp inside corner on both meshes)/.test(l)), lines.join("\n"));
       for (const w of [verdict, ...lines]) assert.doesNotMatch(w, /\b(fillets?|round(ed|ing|s)?|chamfers?|radius|thick(er|en)|reshape|add(ing)?|change it|try)\b/i);
       assert.equal(await page.locator(".testlab-meshcheck a").count(), 0, "no link in the check");
       assert.equal(await page.locator(".testlab-results-factor-value").textContent(), factor, "the Run's result stays as it was");

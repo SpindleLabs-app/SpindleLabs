@@ -27,6 +27,7 @@ export * from "./heat-run.ts";
 export * from "./heat-mesh.ts";
 export * from "./test-file.ts";
 export * from "./mesh-check.ts";
+export * from "./sharp-spots.ts";
 export { JOINED_HEAT, joinGroup, joinWords, listWords, withJoined, type JoinGroup, type JoinedNow } from "./join.ts";
 
 const SUMMARY = "Finite element analysis on the kernel's exact geometry: static stress first, then thermal and modal.";
