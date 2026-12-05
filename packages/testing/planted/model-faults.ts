@@ -222,8 +222,8 @@ export const PLANTS: Record<ModelFault, Plant> = {
     what: "a name on a split face goes to its first piece, never by tag, origin or size",
     edits: [{ file: NAMES, find: "  if (pieces.length === 1) {\n    const [one] = pieces;", replace: "  if (pieces.length >= 1) {\n    const [one] = pieces;" }],
     run: ["timeline"],
-    caught: "a reference was lost",
-    why: "found at seed 95 only, beyond planted/session.ts's seeds 1 to 30; its 3 steps shrunk from seed 95 are saved in test/regressions/timeline-design/plant-combine-first-piece-95.json, which session.ts replays after the seeds (2026-11-07); from 35e2m (Duplicate drawn too, 2026-11-07, planted/run.ts) a session within seeds 1 to 30 meets it first, as a reference lost",
+    caught: "the rebuild differs from the model",
+    why: "found at seed 95 only, beyond planted/session.ts's seeds 1 to 30; its 3 steps shrunk from seed 95 are saved in test/regressions/timeline-design/plant-combine-first-piece-95.json, which session.ts replays after the seeds (2026-11-07); from 35e2m (Duplicate drawn too, 2026-11-07, planted/run.ts) a session within seeds 1 to 30 met it first, as a reference lost; by 4 Dec (nightly app-plants, share 2/7, and locally on main 8bef53f) an earlier step of those sessions sees it first, as the rebuild differing from the model (test audit batch 9)",
   },
   // 35f1e2: recorded on the #132 kernel built locally with the sessions given MODEL_KNOWS, 2026-11-05.
   "combine-face-moves-with-target": {
