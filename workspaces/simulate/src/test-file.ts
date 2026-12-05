@@ -173,6 +173,20 @@ export function heatTestFileOf(record: HeatRunRecord, answer: HeatTestResult, su
   return { format, version, kind: "heat", about, savedAt: at, kernel, project, studyId, material: record.material, part, sent: record.sent, answer, summary };
 }
 
+/**
+ * The record of a Run's Fine run from Check the mesh (H4j stress, H4l heat): the Run's record with Fine's test as sent
+ * (`sent`) and, in its copy of the project, the study's Mesh set to Fine, so the file says the run it holds: re-run, the
+ * study turns into exactly the test sent (found in H4l: with the Run's own study, Normal, the re-run's "same test sent"
+ * failed on the size). Null, so no file, when the project holds no such study.
+ */
+export function fineRecordOf<R extends PartRecord & { sent: StressTest | HeatTest }>(record: R, sent: R["sent"]): R | null {
+  const project = structuredClone(record.project) as { workspaces?: { simulate?: { studies?: { id?: unknown; mesh?: unknown }[] } } } | null;
+  const study = project?.workspaces?.simulate?.studies?.find((s) => s.id === record.studyId);
+  if (!study) return null;
+  study.mesh = "fine";
+  return { ...record, project, sent };
+}
+
 /** The file as text: JSON, two-space indents, refusing a number JSON can't hold rather than writing it as null. */
 export function testFileText(file: TestFile): string {
   return (

@@ -25,8 +25,8 @@ import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { heatShown } from "./flag.ts";
 import { FINE_REFUSED, HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
 import { heatGroupOf, heatPickHint, heatSetUpSection, heatStudyOverlays } from "./heat-panel.ts";
-import { heatCheckOf, heatCheckSection, type HeatCheck } from "./heat-check.ts";
-import { heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
+import { heatCheckOf, heatCheckSection, type HeatCheck, type HeatCheckUi } from "./heat-check.ts";
+import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
 import { heatTestOf } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
 import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
@@ -184,8 +184,20 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
   /** The last heat Run's result for the heat study as set up now, in memory only (H4c). */
   let heatResult: HeatResult | null = null;
-  /** H4k: the last Check the mesh of a heat Run, kept with the result it checked (shown only while that result is). */
-  let heatCheck: { of: HeatResult; outcome: HeatCheck | { refused: string } } | null = null;
+  /**
+   * H4k: the last Check the mesh of a heat Run, kept with the result it checked (shown only while that result is); H4l:
+   * with its Fine run as a result of its own when the Run wasn't Fine.
+   */
+  let heatCheck: { of: HeatResult; outcome: HeatCheck | { refused: string }; fine: HeatResult | null } | null = null;
+  /** H4l: the heat Run's result whose check's Fine run is shown in its place, or null for the Run's own (as fineShownFor). */
+  let heatFineShownFor: HeatResult | null = null;
+  /** The check of the heat Run's result now, if one was made. */
+  const heatCheckNow = () => (heatCheck !== null && heatResult !== null && heatCheck.of === heatResult ? heatCheck : null);
+  /** The heat result shown in the panel and the view: the Run's, or its check's Fine run (H4l). */
+  const shownHeat = (): HeatResult | null => {
+    const c = heatCheckNow();
+    return c !== null && c.fine !== null && heatFineShownFor === heatResult ? c.fine : heatResult;
+  };
   let colourBy: ColourBy = "stress";
   /** The light on a face shown from the results card: its timer, until it goes out. */
   let flash: ReturnType<typeof setTimeout> | null = null;
@@ -332,7 +344,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * view with no lookAtPlace (a stand-in) frames the whole part instead.
    */
   const showHeatPlace = (which: "hottest" | "coldest") => {
-    const r = heatResult;
+    const r = shownHeat();
     if (!awake || r === null || viewShows !== r) return;
     conceal();
     if (!ctx.viewport.lookAtPlace?.(heatPlace(r, which))) ctx.viewport.fit();
@@ -586,12 +598,18 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       );
     }
     statusAndRun(s, s === null ? [] : heatReady(s), s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : []);
-    if (heatResult && s !== null) {
+    const shownH = shownHeat();
+    if (heatResult && shownH && s !== null) {
       const stale = stateLine.dataset.stale === "true";
-      const section = heatResultSection(doc, heatResult, stale, showHeatPlace);
-      // H4k: Check the mesh under the heat result, as under a stress one.
-      const made = heatCheck !== null && heatCheck.of === heatResult ? heatCheck.outcome : null;
-      section.append(heatCheckSection(doc, { outcome: made, busy: running !== null, stale, start: () => void checkHeatMesh() }));
+      const section = heatResultSection(doc, shownH, stale, showHeatPlace);
+      // H4k: Check the mesh under the heat result, as under a stress one; H4l: with Show Fine's result.
+      const made = heatCheckNow();
+      const ui: HeatCheckUi = { outcome: made?.outcome ?? null, busy: running !== null, stale, start: () => void checkHeatMesh() };
+      if (made?.fine) {
+        const run = heatResult;
+        ui.fine = { shown: shownH === run ? "run" : "fine", toggle: () => ((heatFineShownFor = heatFineShownFor === run ? null : run), draw()) };
+      }
+      section.append(heatCheckSection(doc, ui));
       panel.append(section);
     }
     else panel.append(el("p", "testlab-page-note", "A simulation of the part once it has warmed up fully: it doesn't say how long that takes."));
@@ -869,11 +887,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   /** The view for a heat study: its result coloured by temperature with the hottest and coldest dots; else its groups' faces. */
   const paintHeat = () => {
     const s = heatStudy();
-    if (heatResult && s !== null && picking === null && !staleNow()) {
-      if (viewShows !== heatResult) ctx.viewport.showBody(heatResult.mesh);
-      viewShows = heatResult;
-      ctx.viewport.showColourMap?.(heatColours(heatResult));
-      for (const o of heatOverlays(heatResult)) {
+    const shown = shownHeat();
+    if (shown && s !== null && picking === null && !staleNow()) {
+      if (viewShows !== shown) ctx.viewport.showBody(shown.mesh);
+      viewShows = shown;
+      ctx.viewport.showColourMap?.(heatColours(shown));
+      for (const o of heatOverlays(shown)) {
         ctx.viewport.setOverlay(o);
         shownOverlays.push(o.id);
       }
@@ -1166,15 +1185,18 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     note = "";
     draw();
     let outcome: HeatCheck | { refused: string } | null = null;
+    let fine: HeatResult | null = null;
     const tested = group.bodies.length > 1 ? group.bodies : null;
     try {
-      const test = async (lent: LentBody, on: StudyNow): Promise<{ refused: string } | { stopped: true } | { normal: HeatTestResult; fine: HeatTestResult; test: HeatTest }> => {
+      const test = async (lent: LentBody, on: StudyNow): Promise<{ refused: string } | { stopped: true } | { normal: HeatTestResult; fine: HeatTestResult; test: HeatTest; fineSent: HeatTest | null }> => {
         const got: { normal?: HeatTestResult; fine?: HeatTestResult } = had === "normal" ? { normal: r.answer } : had === "fine" ? { fine: r.answer } : {};
         let base: HeatTest | null = null;
+        let fineSent: HeatTest | null = null;
         for (const m of need) {
           const sent = heatTestOf({ ...s, mesh: m }, on);
           if ("refused" in sent) return sent;
           base = sent;
+          if (m === "fine") fineSent = sent;
           if (run.cancelled) return { stopped: true };
           named = m === "fine" ? "Fine mesh: " : "Normal mesh: ";
           run.stage = `${named}${GETTING_READY}`;
@@ -1191,14 +1213,18 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           if (wrong !== null) return { refused: wrong };
           got[m] = answer;
         }
-        return got.normal && got.fine && base ? { normal: got.normal, fine: got.fine, test: base } : { refused: "one of the two runs is missing." };
+        return got.normal && got.fine && base ? { normal: got.normal, fine: got.fine, test: base, fineSent } : { refused: "one of the two runs is missing." };
       };
       const out = tested
         ? await withJoined(ctx.representations, ctx.kernel, ctx.project, s, tested, test)
         : await ctx.representations.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), (lent) => test(lent, studyOn(s, lent.faces)));
       if (run.cancelled || "stopped" in out) note = STOPPED;
       else if ("refused" in out) outcome = { refused: `Not checked: ${out.refused}` };
-      else outcome = heatCheckOf(out.normal, out.fine, out.test);
+      else {
+        outcome = heatCheckOf(out.normal, out.fine, out.test);
+        // H4l: the Fine run, to show in the Run's place; none when the Run was Fine (it is the Run).
+        if (out.fineSent !== null) fine = fineHeatResultOf(r, out.fine, out.fineSent);
+      }
     } catch (e) {
       if (run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED)) note = STOPPED;
       else outcome = { refused: `Not checked: ${e instanceof Error ? e.message : String(e)}` };
@@ -1213,7 +1239,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       draw();
       return;
     }
-    if (outcome !== null) heatCheck = { of: r, outcome };
+    if (outcome !== null) heatCheck = { of: r, outcome, fine };
     draw();
     ctx.properties.querySelector<HTMLElement>(".testlab-meshcheck")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   };

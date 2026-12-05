@@ -10,10 +10,10 @@
 // a hold, so Σ supplied + Σ heated = Σ convected. An answer that doesn't balance lost heat somewhere and is not shown.
 
 import type { AnalysisOverlay, DisplayMesh, HeatTest, HeatTestResult } from "@fission/core";
-import { bentMesh, boxDiagonal, figure, scaleColour, vertexColours } from "./run.ts";
+import { bentMesh, boxDiagonal, figure, FROM_CHECK, scaleColour, vertexColours } from "./run.ts";
 import { coolerWords, groupName, heaterWords, heldWords, type HeatMesh, type HeatStudy } from "./heat-study.ts";
 import type { HeldFace } from "./picks.ts";
-import { downloadTestFile, heatTestFileOf, type HeatRunRecord } from "./test-file.ts";
+import { downloadTestFile, fineRecordOf, heatTestFileOf, type HeatRunRecord } from "./test-file.ts";
 
 /** How far the solver's true residual may be from zero, as a share of the right-hand side: as the stress test's (run.ts MAX_RESIDUAL). */
 export const MAX_HEAT_RESIDUAL = 1e-6;
@@ -130,12 +130,25 @@ export interface HeatResult {
   setUp: HeatSetUp;
   /** What Export test file saves with the answer (H4e), or null when the Run couldn't gather it. */
   record: HeatRunRecord | null;
+  /** H4l: the Fine run of Check the mesh, not a Run (its card says so). */
+  fromCheck?: true;
 }
 
 /** A checked heat answer ready to draw: its surface as it is (heat doesn't move the part). */
 export function heatResultOf(answer: HeatTestResult, test: HeatTest, setUp: HeatSetUp, record: HeatRunRecord | null = null): HeatResult {
   const { mesh, vertexPoint } = bentMesh({ ...answer, displacement: answer.points.map(() => 0) }, 0);
   return { answer, test, mesh, vertexPoint, setUp, record };
+}
+
+/**
+ * The Fine run of Check the mesh as a heat result of its own (H4l, as results.ts `fineResultOf` for stress): the Run's
+ * set-up with the Fine mesh, the answer checked against Fine's test as sent (`sent`), and the Run's test file record
+ * with that test and its study's Mesh Fine (`fineRecordOf`), so Export test file saves the Fine run shown and re-runs it
+ * exactly; no record where the Run had none.
+ */
+export function fineHeatResultOf(run: HeatResult, answer: HeatTestResult, sent: HeatTest): HeatResult {
+  const record = run.record !== null ? fineRecordOf(run.record, sent) : null;
+  return { ...heatResultOf(answer, sent, { ...run.setUp, mesh: "fine" }, record), fromCheck: true };
 }
 
 /** The view's colours: each vertex by its temperature, the coldest blue and the hottest red; one temperature all blue. */
@@ -224,6 +237,7 @@ export function heatCardLines(r: HeatResult): { label: string; words: string }[]
     { label: "Part", words: r.setUp.body },
     { label: "Made of", words: `${r.setUp.material} (lets heat through at ${figure(r.setUp.conductivity)} W/(m·K))` },
     ...r.setUp.groups.map((g, i) => ({ label: g.name, words: `${g.words}: ${groupFlowWords(g.kind, watts[i], scale)}` })),
+    ...(r.fromCheck ? [{ label: "Mesh", words: FROM_CHECK }] : []),
   ];
 }
 
@@ -265,7 +279,9 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, 
   const box = el("section", "testlab-results testlab-heat testlab-heat-results");
   box.setAttribute("aria-label", "Result");
   box.dataset.stale = String(stale);
-  box.append(el("h3", undefined, stale ? "Result (out of date)" : "Result"));
+  const title = r.fromCheck ? "Fine result" : "Result";
+  if (r.fromCheck) box.dataset.shown = "fine";
+  box.append(el("h3", undefined, stale ? `${title} (out of date)` : title));
   const card = el("div", "testlab-results-card testlab-heat-card");
   const head = el("div", "testlab-heat-extremes");
   const extreme = (label: string, t: number, which: "hottest" | "coldest") => {

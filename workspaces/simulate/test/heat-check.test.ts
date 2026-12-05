@@ -1,16 +1,17 @@
 // Check the mesh for heat studies (heat-check.ts, H4k): the heat moved, the span and each change worked by hand (the
 // kernel's own L numbers from the H4k probe), SETTLED at 0.9× and 1.1× for a temperature and for the heat moved, the
-// heaters-only case, every line of words, the section, and Ben's patent rule over hand cases and 500 seeded ones.
+// heaters-only case, every line of words, the section, and Ben's patent rule over hand cases and 500 seeded ones. H4l:
+// the stray line and its rule (Fine's stray within 5% of the span) by hand at 0.9×/1.1×, and Show Fine's result.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HeatTest, HeatTestResult } from "@fission/core";
-import { changeWords, HEAT_CHECK_ABOUT, heatCheckLines, heatCheckOf, heatCheckSection, heatCheckText, heatMoved, heatVerdictWords, movedChangeWords, spanChange, temperatureSpan, TINY, type HeatCheck, type HeatCheckUi } from "../src/heat-check.ts";
+import { changeWords, HEAT_CHECK_ABOUT, heatCheckLines, heatCheckOf, heatCheckSection, heatCheckText, heatMoved, heatVerdictWords, movedChangeWords, spanChange, strayWithin, strayWords, temperatureSpan, TINY, type HeatCheck, type HeatCheckUi } from "../src/heat-check.ts";
 import { SETTLED } from "../src/mesh-check.ts";
 
 const { Window } = await import("happy-dom");
 
 /** An answer with these numbers (the rest a stand-in triangle: the check reads only these). */
-function answer(o: { hottest: number; coldest: number; supplied?: number[]; heated?: number[]; convected?: number[]; nodes?: number; size?: number }): HeatTestResult {
+function answer(o: { hottest: number; coldest: number; supplied?: number[]; heated?: number[]; convected?: number[]; nodes?: number; size?: number; outside?: number }): HeatTestResult {
   return {
     points: [0, 0, 0, 1, 0, 0, 0, 1, 0],
     triangles: [0, 1, 2],
@@ -26,7 +27,7 @@ function answer(o: { hottest: number; coldest: number; supplied?: number[]; heat
     supplied: o.supplied ?? [],
     heated: o.heated ?? [],
     convected: o.convected ?? [],
-    outside: 0,
+    outside: o.outside ?? 0,
     size: o.size ?? 5,
     nodes: o.nodes ?? 672,
     elements: 1,
@@ -85,7 +86,7 @@ test("hand-worked: the L on kernel 0.33.93 (H4k probe): coldest settled at 4.61%
     "Normal: 672 points about 5 mm apart. Fine: 2,885 points about 2.49 mm apart.",
     "Hottest: 80 °C on Normal, 80 °C on Fine (no change): settled.",
     "Coldest: 20.9 °C on Normal, 23.6 °C on Fine (2.77 °C, 4.61% of the 60 °C span): settled.",
-    "Heat moved: 0.323 W on Normal, 0.281 W on Fine (13%): fell, not settled. The watts through a held face settle slowest where it meets a sharp inside corner. Fine's number is the nearer of the two, and may still be off.",
+    "Heat moved: 0.323 W on Normal, 0.281 W on Fine (13%): fell, not settled. The watts through a held face settle slowest where it meets a sharp inside corner or a cooled face. Fine's number is the nearer of the two, and may still be off.",
     "The result above is still the run you made: this check only compares.",
   ]);
 });
@@ -167,16 +168,23 @@ test("500 seeded checks: the verdict matches a simple model of the rule, and no 
     const at = (x: number) => lo + (hi - lo) * x;
     const w = 0.01 + 10 * r();
     const dw = r() < 0.3 ? 0 : (r() - 0.5) * 0.3 * w;
-    const n = answer({ hottest: at(0.5 + 0.5 * r()), coldest: at(0.5 * r()), supplied: held ? [w] : [], heated: held ? [] : [w], convected: [w] });
-    const f = answer({ hottest: at(0.5 + 0.5 * r()), coldest: at(0.5 * r()), supplied: held ? [w + dw] : [], heated: held ? [] : [w], convected: [w + dw] });
+    // H4l: a third of the runs stray, by up to a tenth of the held-to-fluid gap (either side of 5% of the span).
+    const stray = () => (r() < 0.33 ? 0.1 * (hi - lo) * r() : 0);
+    const n = answer({ hottest: at(0.5 + 0.5 * r()), coldest: at(0.5 * r()), supplied: held ? [w] : [], heated: held ? [] : [w], convected: [w], outside: stray() });
+    const f = answer({ hottest: at(0.5 + 0.5 * r()), coldest: at(0.5 * r()), supplied: held ? [w + dw] : [], heated: held ? [] : [w], convected: [w + dw], outside: stray() });
     const c = heatCheckOf(n, f, t);
     // The model: the span from the four numbers given; a temperature settled when it moved ≤ 5% of it; the watts ≤ 5% when held.
     const fixed = held ? [a, b] : [b]; // a heater's test has no held temperature: only the fluid's
     const span = Math.max(...fixed, n.hottest, f.hottest) - Math.min(...fixed, n.coldest, f.coldest);
     const ok = (x: number, y: number) => x === y || Math.abs(y - x) <= SETTLED * span;
     const movedOk = !held || Math.abs(dw) <= SETTLED * w;
-    assert.equal(c.verdict === "settled", ok(n.hottest, f.hottest) && ok(n.coldest, f.coldest) && movedOk, `seed ${seed}`);
-    for (const line of [heatVerdictWords(c), ...heatCheckLines(c)]) assert.ok(!SUGGESTS.test(line), `seed ${seed}: "${line}" suggests a change`);
+    const strayOk = f.outside === 0 || f.outside <= SETTLED * span;
+    assert.equal(c.verdict === "settled", ok(n.hottest, f.hottest) && ok(n.coldest, f.coldest) && movedOk && strayOk, `seed ${seed}`);
+    // The stray line is there exactly when a run strays, and names each run that did.
+    const line = strayWords(c);
+    assert.equal(line !== null, n.outside > 0 || f.outside > 0, `seed ${seed}`);
+    if (line !== null) assert.equal(/Normal('s answer goes| by)/.test(line), n.outside > 0, `seed ${seed}: ${line}`);
+    for (const line of [heatVerdictWords(c), ...heatCheckLines(c), ...heatCheckLines(c, "fine")]) assert.ok(!SUGGESTS.test(line), `seed ${seed}: "${line}" suggests a change`);
   }
 });
 
@@ -229,4 +237,84 @@ test("TINY: a change under a millionth of its measure is said as that, not as ro
   assert.equal(movedChangeWords(-0.9e-6), "less than a millionth");
   assert.equal(movedChangeWords(1.1e-6), "0.00011%");
   assert.equal(movedChangeWords(-0.130276), "13%");
+});
+
+// H4l: a stray. Held at 80 °C, water at 20 °C; Normal's coldest 16 °C (4 K below the water: outside 4), so the span is
+// 80 − 16 = 64 K and 5% of it 3.2 K. Fine's stray at 0.9× of that, 0.045 × 64 = 2.88 K (coldest 17.12 °C), is within;
+// at 1.1×, 0.055 × 64 = 3.52 K (coldest 16.48 °C), is not. Both Fine colds stay above 16, so the span stays 64; the
+// coldest moves 1.12 K (1.75%) or 0.48 K (0.75%), settled, and the hottest and the watts don't move: only the stray decides.
+function strayCheck(normalOut: number, fineOut: number, fineCold: number): HeatCheck {
+  return heatCheckOf(
+    answer({ hottest: 80, coldest: 16, supplied: [0.3], convected: [0.3], outside: normalOut }),
+    answer({ hottest: 80, coldest: fineCold, supplied: [0.3], convected: [0.3], outside: fineOut }),
+    L_TEST,
+  );
+}
+
+test("hand-worked stray (H4l): Fine's stray within 5% of the span at 0.9× settles, at 1.1× doesn't; the words say both runs'", () => {
+  const within = strayCheck(4, 2.88, 17.12);
+  assert.equal(within.span, 64);
+  assert.equal(within.coldest, "settled");
+  assert.equal(within.strayOk, true);
+  assert.equal(within.verdict, "settled");
+  assert.equal(
+    strayWords(within),
+    "Both answers go past the temperatures you set, which the real part can't do: Normal by 4 °C, Fine by 2.88 °C (4.5% of the 64 °C span), less than Normal. So near where it strays, Fine's temperatures are off by at least that much, within 5% of the span.",
+  );
+  const over = strayCheck(4, 3.52, 16.48);
+  assert.equal(over.coldest, "settled");
+  assert.equal(over.strayOk, false);
+  assert.equal(over.verdict, "not settled");
+  assert.equal(heatVerdictWords(over), "Not settled: Fine's answer goes past the temperatures you set by more than 5% of the span.");
+  assert.match(strayWords(over)!, /Fine by 3\.52 °C \(5\.5% of the 64 °C span\), less than Normal\. .* more than 5% of the span\.$/);
+  // The line sits after the heat moved and before which result is above.
+  const lines = heatCheckLines(over);
+  assert.equal(lines.at(-2), strayWords(over));
+  assert.equal(lines.at(-1), "The result above is still the run you made: this check only compares.");
+  // The rule itself at 0.9× and 1.1×, and its edges: no stray always within, any stray on a span of 0 not.
+  assert.equal(strayWithin(0.9 * SETTLED * 100, 100), true);
+  assert.equal(strayWithin(1.1 * SETTLED * 100, 100), false);
+  assert.equal(strayWithin(0, 0), true);
+  assert.equal(strayWithin(1e-9, 0), false);
+});
+
+test("stray words (H4l): none when neither strays; only Normal; only Fine; Fine more than Normal; and with another unsettled number", () => {
+  assert.equal(strayWords(strayCheck(0, 0, 17)), null);
+  assert.equal(heatCheckLines(strayCheck(0, 0, 17)).length, 5, "no stray line");
+  assert.equal(strayWords(strayCheck(4, 0, 17)), "Normal's answer goes 4 °C past the temperatures you set, which the real part can't do; Fine's stays within them.");
+  assert.equal(
+    strayWords(strayCheck(0, 1, 17)),
+    "Fine's answer goes 1 °C (1.56% of the 64 °C span) past the temperatures you set, which the real part can't do, though Normal's stays within them. So near where it strays, Fine's temperatures are off by at least that much, within 5% of the span.",
+  );
+  assert.match(strayWords(strayCheck(2, 3, 17))!, /Normal by 2 °C, Fine by 3 °C \(4\.69% of the 64 °C span\), more than Normal\./);
+  assert.match(strayWords(strayCheck(3, 3, 17))!, /Fine by 3 °C \(4\.69% of the 64 °C span\), as much as Normal\./);
+  // The hottest not settled too (79 → 90: 11 K of the 74 K span) and Fine straying 10 K (13.5%): both in the headline.
+  const both = heatCheckOf(answer({ hottest: 79, coldest: 16, supplied: [0.3], convected: [0.3] }), answer({ hottest: 90, coldest: 17, supplied: [0.3], convected: [0.3], outside: 10 }), L_TEST);
+  assert.equal(both.span, 74);
+  assert.equal(heatVerdictWords(both), "Not settled: the hottest changed by more than 5% from Normal to Fine, and Fine's answer goes past the temperatures you set by more than 5% of the span.");
+  for (const c of [strayCheck(4, 0, 17), strayCheck(0, 1, 17), strayCheck(4, 3.52, 16.48), both])
+    for (const line of [heatVerdictWords(c), ...heatCheckLines(c)]) assert.ok(!SUGGESTS.test(line), line);
+});
+
+test("Show Fine's result (H4l): the button only with a Fine run, its words both ways, the swap, the last line; off while busy or out of date", () => {
+  const c = strayCheck(0, 0, 17);
+  // No Fine run (the Run was Fine, or nothing checked): no swap.
+  assert.equal(section({ outcome: c }).box.querySelector("[data-testlab=show-fine]"), null);
+  assert.equal(section({ outcome: { refused: "Not checked: no." }, fine: { shown: "run", toggle: () => {} } }).box.querySelector("[data-testlab=show-fine]"), null);
+  let swapped = 0;
+  const run = section({ outcome: c, fine: { shown: "run", toggle: () => void swapped++ } }).box;
+  const swap = run.querySelector<HTMLButtonElement>("[data-testlab=show-fine]")!;
+  assert.equal(swap.textContent, "Show Fine's result");
+  assert.equal(swap.getAttribute("aria-pressed"), "false");
+  assert.ok(!SUGGESTS.test(swap.title), swap.title);
+  swap.click();
+  assert.equal(swapped, 1);
+  assert.equal([...run.querySelectorAll(".testlab-meshcheck-lines li")].at(-1)!.textContent, "The result above is still the run you made: this check only compares.");
+  const fine = section({ outcome: c, fine: { shown: "fine", toggle: () => {} } }).box;
+  assert.equal(fine.querySelector("[data-testlab=show-fine]")!.textContent, "Back to your run");
+  assert.equal(fine.querySelector("[data-testlab=show-fine]")!.getAttribute("aria-pressed"), "true");
+  assert.equal([...fine.querySelectorAll(".testlab-meshcheck-lines li")].at(-1)!.textContent, "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
+  assert.equal(heatCheckText(c, "fine").split("\n").at(-1), "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
+  assert.equal(section({ outcome: c, busy: true, fine: { shown: "run", toggle: () => {} } }).box.querySelector<HTMLButtonElement>("[data-testlab=show-fine]")!.disabled, true);
+  assert.equal(section({ outcome: c, stale: true, fine: { shown: "run", toggle: () => {} } }).box.querySelector<HTMLButtonElement>("[data-testlab=show-fine]")!.disabled, true);
 });

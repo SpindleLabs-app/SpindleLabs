@@ -16,9 +16,9 @@
 import type { AnalysisOverlay, DisplayMesh, Mechanical, StressTest, StressTestResult } from "@fission/core";
 import { weakerWay } from "@fission/core";
 import { mpaWords } from "./materials.ts";
-import { bends, bentMesh, boxDiagonal, drawnScale, ESTIMATE, factorFigure, figure, safetyBand, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
+import { bends, bentMesh, boxDiagonal, drawnScale, ESTIMATE, factorFigure, figure, FROM_CHECK, safetyBand, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
 import { DIRECTION_WORDS, newtons, newtonWords, type HeldFace, type Load, type MeshSize, type Study } from "./study.ts";
-import { downloadTestFile, testFileOf, type RunRecord } from "./test-file.ts";
+import { downloadTestFile, fineRecordOf, testFileOf, type RunRecord } from "./test-file.ts";
 import { suggestSection } from "./suggest.ts";
 import { meshCheckSection, type MeshCheckUi } from "./mesh-check.ts";
 
@@ -76,11 +76,12 @@ export function resultOf(answer: StressTestResult, material: Result["material"],
 
 /**
  * The Fine run of Check the mesh as a result of its own (H4j): the run's material and set-up with the Fine mesh, and the
- * run's test file record with the test as sent for Fine (`sent`), so Export test file saves the Fine run that is shown and
- * re-runs it exactly; no record where the run had none or Fine's sent test isn't known.
+ * run's test file record with the test as sent for Fine (`sent`) and its study's Mesh Fine (`fineRecordOf`), so Export
+ * test file saves the Fine run that is shown and re-runs it exactly; no record where the run had none or Fine's sent
+ * test isn't known.
  */
 export function fineResultOf(run: Result, answer: StressTestResult, sent: StressTest | null): Result {
-  const record = run.record !== null && sent !== null ? { ...run.record, sent } : null;
+  const record = run.record !== null && sent !== null ? fineRecordOf(run.record, sent) : null;
   return { ...resultOf(answer, run.material, { ...run.setUp, mesh: "fine" }, record), fromCheck: true };
 }
 
@@ -214,8 +215,6 @@ export function limitWords(r: Result): string | null {
   return factor < 1 ? `It would start to ${verb} at about ${at}.` : `It could take about ${at} before it starts to ${verb}.`;
 }
 
-/** The card's Mesh line for the Fine run of Check the mesh (H4j). */
-export const FROM_CHECK = "Fine, from Check the mesh (not the run you made)";
 
 /** The card's set-up lines, each a label and its parts (a face named is a part of its own): the part, what it is made of, each load, what holds it. */
 export function cardParts(r: Result): { label: string; parts: CardPart[] }[] {
