@@ -175,6 +175,9 @@ function context(bodies = 2, meshOf: (faces: number) => DisplayMesh = bodyMesh) 
   return { ctx, viewport, looked, selections, overlays, shown, coloured, steps, graph, status, click, settle, tap, kernel, lending, data: () => readTestLab(project.workspaces.simulate) };
 }
 
+// H4o: one of the kernel's too-many-points refusals, word for word.
+const TOO_MANY = "The mesh would have 200000 nodes; the solver takes at most 150000. Try a larger mesh size; if the part has a wall much thinner than the size (which needs small elements there), make the wall thicker or test a smaller part.";
+
 test("a design with one body tests it without being asked, framed in the view", async () => {
   const c = context(1);
   const page = mountTestLabPage(c.ctx);
@@ -711,6 +714,15 @@ test("Mesh (H4g): a part that can't be measured refuses Fine in words; a kernel 
   d.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await d.settle();
   assert.match(d.status(), /Not run: The mesh is too big\.$/);
+  // H4o: the kernel's too-many-points refusal said in TestLab's words (too-big.ts), no thicker wall, no mesh size.
+  d.kernel.answer = () => new KernelError({ kind: "invalid-input", message: TOO_MANY, inputs: [] });
+  d.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await d.settle();
+  assert.equal(d.status(), "Not run: This part's Normal mesh needs more points than TestLab can solve (at most 150,000). A mesh's points must be about as close together as the part's thinnest walls and smallest details are small, so a part that is large for how thin it is needs a great many.");
+  chooseD("fine");
+  d.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await d.settle();
+  assert.equal(d.status(), "Not run: This part's Fine mesh needs more points than TestLab can solve (at most 150,000). Normal asks for about an eighth of the points.");
   page2.unmount();
 });
 
@@ -913,6 +925,11 @@ test("Check the mesh (H4h): Cancel shows nothing; a kernel refusal of Fine says 
   last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
   for (let i = 0; i < 4; i++) await c.settle();
   assert.equal(last(c, ".testlab-meshcheck-refused")!.textContent, "Not checked: The mesh is too big. This was with the Fine mesh: Normal asks for about an eighth of the points.");
+  // H4o: the kernel's too-many-points refusal of the Fine run, in TestLab's words.
+  c.kernel.answer = (t) => (t.size === 1.44 ? new KernelError({ kind: "invalid-input", message: TOO_MANY, inputs: [] }) : standInAnswer(t));
+  last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last(c, ".testlab-meshcheck-refused")!.textContent, "Not checked: This part's Fine mesh needs more points than TestLab can solve (at most 150,000). Normal asks for about an eighth of the points.");
   // An answer that fails the Run's checks (out of balance) is refused, never compared.
   c.kernel.answer = (t) => (t.size === 1.44 ? { ...standInAnswer(t), reaction: [0, 0, 0] } : standInAnswer(t));
   last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
