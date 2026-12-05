@@ -3,7 +3,9 @@
 // journeys/testlab-heat-run.journey.ts; the browser: apps/fission/e2e/testlab-page.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ChangeNotes, DependencyGraph, emptyProject, RepresentationRegistry, type AnalysisOverlay, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type HeatTest, type HeatTestResult, type StableId, type ViewportPick, type WorkspaceContext } from "@fission/core";
+import { ChangeNotes, DependencyGraph, KernelError, emptyProject, RepresentationRegistry, type AnalysisOverlay, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type HeatTest, type HeatTestResult, type StableId, type ViewportPick, type WorkspaceContext } from "@fission/core";
+import { heatMeshSize } from "../src/heat-mesh.ts";
+import { heatPlace, outsideWords } from "../src/heat-results.ts";
 import { COLDEST_OVERLAY, heatGroupOverlay, HEAT_ABOUT, HOTTEST_OVERLAY, mountTestLabPage, readTestFile, readTestLab, setHeatShown, studyNode, TEST_FILE_VERSION, type HeatStudy } from "../src/index.ts";
 
 const { Window } = await import("happy-dom");
@@ -61,19 +63,21 @@ export function standInHeat(test: HeatTest, over: Partial<HeatTestResult> = {}):
   };
 }
 
-function context(bodies = 1) {
+function context(bodies = 1, mesh: DisplayMesh = bodyMesh(NAMES.length)) {
   const doc = new Window().document as unknown as Document;
   const el = () => doc.createElement("div") as unknown as HTMLElement;
   const overlays = new Map<string, AnalysisOverlay>();
   const shown: DisplayMesh[] = [];
   const coloured: (readonly number[] | null)[] = [];
+  const looked: (string | readonly number[])[] = [];
   const viewport = {
     element: el(),
     showSelection: () => {},
     onPick: null as ((p: ViewportPick) => void) | null,
     showBody: (m: DisplayMesh) => void shown.push(m),
     showColourMap: (colours: readonly number[] | null) => void coloured.push(colours),
-    fit: () => null,
+    fit: () => (looked.push("fit"), null),
+    lookAtPlace: undefined as ((p: readonly number[]) => { centre: number[]; radius: number } | null) | undefined,
     setOverlay: (o: AnalysisOverlay) => void overlays.set(o.id, o),
     clearOverlay: (id: string) => void overlays.delete(id),
   };
@@ -86,7 +90,7 @@ function context(bodies = 1) {
       const i = faces.findIndex((f) => f.id === r.id);
       return i >= 0 && !gone.has(r.id) ? { status: "found", face: i } : { status: "gone", why: "the last edit took it off the body" };
     });
-    return { mesh: bodyMesh(NAMES.length), faces, labels: NAMES.map((n) => `${n[0].toUpperCase()}${n.slice(1)} face`), found, inputs: ["feature-1"] };
+    return { mesh, faces, labels: NAMES.map((n) => `${n[0].toUpperCase()}${n.slice(1)} face`), found, inputs: ["feature-1"] };
   });
   registry.registerBodyLender("design", async (project, body, refs, use) => use({ handle: 70 + Number(body.id.at(-1)), faces: await registry.facesOf("design", project, body, refs) }));
   const kernel = {
@@ -139,7 +143,7 @@ function context(bodies = 1) {
     await settle();
   };
   const heat = () => readTestLab(project.workspaces.simulate).studies.find((s): s is HeatStudy => s.kind === "heat") ?? null;
-  return { ctx, viewport, overlays, shown, coloured, steps, graph, status, click, tap, type, settle, q, kernel, gone, heat };
+  return { ctx, viewport, overlays, shown, coloured, looked, steps, graph, status, click, tap, type, settle, q, kernel, gone, heat };
 }
 
 test("without ?heat the page is the stress page it was: no Strength or Heat choice", async () => {
@@ -398,4 +402,113 @@ test("Cancel while the kernel works: stopped, nothing shown; an edit during a Ru
   assert.equal(c.q(".testlab-results"), null);
   page.unmount();
   setHeatShown(null);
+});
+
+/** A tetrahedron 10 mm along each world axis from the origin, each face its own (faces 0 z = 0, 1 y = 0, 2 x = 0, 3 the slope). */
+function tetraMesh(): DisplayMesh {
+  const P = [[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]];
+  const T = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
+  const positions = T.flatMap((t) => t.flatMap((i) => P[i]));
+  return { positions, normals: positions.map(() => 0), indices: T.flatMap((_, f) => [3 * f, 3 * f + 1, 3 * f + 2]), triangle_faces: [0, 1, 2, 3], edge_lines: [], edge_line_edges: [] };
+}
+
+test("Mesh (H4f): Normal sends no size; Fine sends the part's own size halved, one undo step, kept in the project", async () => {
+  setHeatShown(true);
+  const c = context(1, tetraMesh());
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  assert.equal(c.q<HTMLSelectElement>("select[name=heat-mesh]")!.value, "normal");
+  assert.match(c.q(".testlab-heat-mesh .testlab-page-words")!.textContent!, /^Normal: the size the kernel picks/);
+  await c.click("[data-testlab=run]");
+  assert.equal("size" in c.kernel.tests[0].test, false);
+  await c.type("select[name=heat-mesh]", "fine");
+  assert.equal(c.steps.at(-1), "Mesh: fine");
+  assert.equal(c.heat()!.mesh, "fine");
+  assert.match(c.q(".testlab-heat-mesh .testlab-page-words")!.textContent!, /^Fine: half the usual size/);
+  await c.click("[data-testlab=run]");
+  // By hand, the smallest of the boxes: along the slope's normal t = (1, 1, 1)/√3; no flat face is square to that, so
+  // its partner is x made square to it, (2, −1, −1)/√6; the third t × partner = (0, 1, −1)/√2. The corners along them:
+  // t: 0 and 10/√3 → 5.774 wide; first: 0, 20/√6, −10/√6 → 30/√6 = 12.247; second: ±10/√2 → 14.142. Thinnest 5.774,
+  // diagonal √(150 + 200 + 33.3) = 19.58: max(2.887, 0.33) = 2.887 under 5.774/1.5 = 3.849, so 2.887 mm (the world's box,
+  // 10 × 10 × 10, would say 5). Fine: half, 1.443…, three figures down 1.44.
+  assert.equal(c.kernel.tests[1].test.size, 1.44);
+  assert.equal(heatMeshSize("fine", tetraMesh()), 1.44);
+  assert.match(c.q(".testlab-results-how")!.textContent!, /A fine mesh of 1 tetrahedra/);
+  await c.type("select[name=heat-mesh]", "coarse");
+  await c.click("[data-testlab=run]");
+  // Coarse: twice 2.887 = 5.77 is past 5.774/1.5 = 3.849, so 3.84.
+  assert.equal(c.kernel.tests[2].test.size, 3.84);
+  page.unmount();
+  setHeatShown(null);
+});
+
+test("Mesh (H4f): a part that can't be measured refuses Fine in words; a kernel refusal of Fine says Normal asks less", async () => {
+  setHeatShown(true);
+  const c = context(); // the stand-in body is flat: no thickness to size a mesh by
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  await c.type("select[name=heat-mesh]", "fine");
+  await c.click("[data-testlab=run]");
+  assert.equal(c.kernel.tests.length, 0);
+  assert.match(c.status(), /Not run: the part's size can't be measured, so the Fine mesh can't be sized: choose Normal/);
+  const d = context(1, tetraMesh());
+  const page2 = (page.unmount(), mountTestLabPage(d.ctx));
+  await page2.ready;
+  await readyStudy(d);
+  await d.type("select[name=heat-mesh]", "fine");
+  d.kernel.answer = () => new KernelError({ kind: "invalid-input", message: "The mesh is too big.", inputs: [] });
+  await d.click("[data-testlab=run]");
+  assert.match(d.status(), /Not run: The mesh is too big\. This was with the Fine mesh: Normal asks for about an eighth of the points\./);
+  // Normal's refusal says no more than the kernel's words.
+  await d.type("select[name=heat-mesh]", "normal");
+  await d.click("[data-testlab=run]");
+  assert.match(d.status(), /Not run: The mesh is too big\.$/);
+  page2.unmount();
+  setHeatShown(null);
+});
+
+test("Show (H4f): the hottest and coldest buttons turn the view to their dots; out of date, no buttons", async () => {
+  setHeatShown(true);
+  const c = context();
+  const asked: (readonly number[])[] = [];
+  c.viewport.lookAtPlace = (p) => (asked.push(p), { centre: [...p], radius: 1 });
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  await c.click("[data-testlab=run]");
+  assert.equal(c.q("[data-testlab=show-hottest]")!.getAttribute("aria-label"), "Show the hottest place on the part");
+  await c.click("[data-testlab=show-hottest]");
+  await c.click("[data-testlab=show-coldest]");
+  // The stand-in answer: hottest at (0, 0, 0), coldest at (0, 1, 0), both points of its surface, where the dots are.
+  assert.deepEqual(asked, [
+    [0, 0, 0],
+    [0, 1, 0],
+  ]);
+  assert.deepEqual(c.overlays.get(HOTTEST_OVERLAY)!.places![0].point, [0, 0, 0]);
+  // A view with no lookAtPlace frames the whole part instead.
+  c.viewport.lookAtPlace = undefined;
+  await c.click("[data-testlab=show-coldest]");
+  assert.equal(c.looked.at(-1), "fit");
+  c.graph.changed("feature-1");
+  await c.settle();
+  assert.equal(c.q("[data-testlab=show-hottest]"), null);
+  page.unmount();
+  setHeatShown(null);
+});
+
+test("Show (H4f): a dot the kernel puts inside the part is shown at the nearest point of its surface", () => {
+  const surface = { points: [0, 0, 0, 4, 0, 0, 0, 4, 0], hottestAt: [3.9, 0.2, -1], coldestAt: [0.1, 0.1, 0.1] };
+  const r = { answer: surface } as unknown as Parameters<typeof heatPlace>[0];
+  // Nearest of the three to (3.9, 0.2, −1): (4, 0, 0), 1.02 away against (0, 0, 0) 3.9+ and (0, 4, 0) 5.4+.
+  assert.deepEqual(heatPlace(r, "hottest"), [4, 0, 0]);
+  assert.deepEqual(heatPlace(r, "coldest"), [0, 0, 0]);
+});
+
+test("the stray warning asks for a Fine run unless the run was Fine", () => {
+  assert.match(outsideWords({ outside: 2 }, "normal")!, /Run it again with the Fine mesh \(under Mesh\) to check/);
+  assert.match(outsideWords({ outside: 2 }, "coarse")!, /Fine mesh/);
+  assert.doesNotMatch(outsideWords({ outside: 2 }, "fine")!, /Run it again/);
+  assert.equal(outsideWords({ outside: 0 }, "normal"), null);
 });

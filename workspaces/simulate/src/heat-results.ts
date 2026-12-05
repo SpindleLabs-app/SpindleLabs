@@ -11,7 +11,7 @@
 
 import type { AnalysisOverlay, DisplayMesh, HeatTest, HeatTestResult } from "@fission/core";
 import { bentMesh, boxDiagonal, figure, scaleColour, vertexColours } from "./run.ts";
-import { coolerWords, groupName, heaterWords, heldWords, type HeatStudy } from "./heat-study.ts";
+import { coolerWords, groupName, heaterWords, heldWords, type HeatMesh, type HeatStudy } from "./heat-study.ts";
 import type { HeldFace } from "./picks.ts";
 import { downloadTestFile, heatTestFileOf, type HeatRunRecord } from "./test-file.ts";
 
@@ -100,6 +100,8 @@ export interface HeatSetUp {
   material: string;
   conductivity: number;
   groups: HeatGroupSetUp[];
+  /** The mesh asked for (H4f); absent reads as Normal. */
+  mesh?: HeatMesh;
 }
 
 /** A heat study's set-up as Run tests it (a copy: later edits to the study never change it). */
@@ -114,6 +116,7 @@ export function heatSetUpOf(study: HeatStudy, material: { name: string; conducti
       ...study.heated.map((g, i): HeatGroupSetUp => ({ kind: "heated", name: groupName("heated", i), words: heaterWords(g), faces: copy(g.faces) })),
       ...study.cooled.map((g, i): HeatGroupSetUp => ({ kind: "cooled", name: groupName("cooled", i), words: coolerWords(g), faces: copy(g.faces) })),
     ],
+    mesh: study.mesh,
   };
 }
 
@@ -151,7 +154,7 @@ export const HOTTEST_OVERLAY = "testlab-heat-hottest";
 export const COLDEST_OVERLAY = "testlab-heat-coldest";
 
 /** The surface point nearest `at` (where the kernel says the hottest or coldest is: a mesh point, maybe inside). */
-function surfaceAt(r: HeatResult, at: readonly number[]): [number, number, number] {
+export function surfaceAt(r: HeatResult, at: readonly number[]): [number, number, number] {
   const p = r.answer.points;
   let best = 0;
   let gap = Infinity;
@@ -169,6 +172,9 @@ export function heatOverlays(r: HeatResult): AnalysisOverlay[] {
     { id: COLDEST_OVERLAY, label: "● Violet dot: coldest", detail: `The violet dot is the coldest place: ${temperatureWords(r.answer.coldest)}.`, marks: [], places: [{ severity: "info", point: surfaceAt(r, r.answer.coldestAt) }] },
   ];
 }
+
+/** Where the red (hottest) or violet (coldest) dot is: the point the view's look-at button turns to (H4f). */
+export const heatPlace = (r: HeatResult, which: "hottest" | "coldest"): [number, number, number] => surfaceAt(r, which === "hottest" ? r.answer.hottestAt : r.answer.coldestAt);
 
 /** A temperature in words, to a tenth of a degree: "80.4 °C", "−3 °C", "1,200 °C". */
 export function temperatureWords(t: number): string {
@@ -204,9 +210,10 @@ export function groupWatts(r: HeatResult): number[] {
  * coldest unless heat is taken out; a mesh too coarse where a held face meets a strongly cooled one can step past that.
  * Said, never hidden by clamping: the numbers near there aren't to be trusted.
  */
-export function outsideWords(r: Pick<HeatTestResult, "outside">): string | null {
+export function outsideWords(r: Pick<HeatTestResult, "outside">, mesh?: HeatMesh): string | null {
   if (!(r.outside > 0)) return null;
-  return `Check this one: somewhere the answer goes ${figure(r.outside)} °C past the temperatures you set, which the real part can't do. The mesh is too coarse where a held face meets a strongly cooled one, so don't trust the temperatures near there; the rest of the part is less affected.`;
+  const finer = mesh === undefined || mesh === "fine" ? "" : " Run it again with the Fine mesh (under Mesh) to check: the stray should shrink.";
+  return `Check this one: somewhere the answer goes ${figure(r.outside)} °C past the temperatures you set, which the real part can't do. The mesh is too coarse where a held face meets a strongly cooled one, so don't trust the temperatures near there; the rest of the part is less affected.${finer}`;
 }
 
 /** The card's lines, each a label and its words: the part, what it is made of, each group with the heat it moved. */
@@ -226,7 +233,7 @@ export const HEAT_ESTIMATE =
 
 /** The card as plain text, for Copy summary. */
 export function heatSummaryText(r: HeatResult): string {
-  const warn = outsideWords(r.answer);
+  const warn = outsideWords(r.answer, r.setUp.mesh);
   return [
     `TestLab heat result: hottest ${temperatureWords(r.answer.hottest)}, coldest ${temperatureWords(r.answer.coldest)}`,
     ...heatCardLines(r).map((l) => `${l.label}: ${l.words}`),
@@ -239,11 +246,16 @@ export function heatSummaryText(r: HeatResult): string {
 export function heatMethodWords(r: HeatResult): string {
   const a = r.answer;
   const off = Math.abs(sum(a.supplied) + sum(a.heated) - sum(a.convected)) / heatScale(a, r.test);
-  return `A mesh of ${a.elements.toLocaleString("en")} tetrahedra (ten points each) with ${a.nodes.toLocaleString("en")} points, about ${figure(a.size)} mm apart, solved ${a.method === "direct" ? "directly" : "step by step"}; the heat put in and taken out balance to within ${off < 1e-9 ? "a billionth" : `${figure(off * 100)}%`}.`;
+  const which = r.setUp.mesh === "fine" ? "A fine mesh" : r.setUp.mesh === "coarse" ? "A coarse mesh" : "A mesh";
+  return `${which} of ${a.elements.toLocaleString("en")} tetrahedra (ten points each) with ${a.nodes.toLocaleString("en")} points, about ${figure(a.size)} mm apart, solved ${a.method === "direct" ? "directly" : "step by step"}; the heat put in and taken out balance to within ${off < 1e-9 ? "a billionth" : `${figure(off * 100)}%`}.`;
 }
 
-/** The results section of the panel for a heat Run (`stale`: the design changed since the Run). */
-export function heatResultSection(doc: Document, r: HeatResult, stale: boolean): HTMLElement {
+/**
+ * The results section of the panel for a heat Run (`stale`: the design changed since the Run). `show` (H4f) gives the
+ * Hottest and Coldest boxes each a Show button that turns the view to its dot (page.ts: the view's lookAtPlace); none
+ * while the result is out of date, when the view shows the part as it is now and not the dots.
+ */
+export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, show?: (which: "hottest" | "coldest") => void): HTMLElement {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
     const e = doc.createElement(tag);
     if (cls) e.className = cls;
@@ -256,15 +268,24 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean):
   box.append(el("h3", undefined, stale ? "Result (out of date)" : "Result"));
   const card = el("div", "testlab-results-card testlab-heat-card");
   const head = el("div", "testlab-heat-extremes");
-  const extreme = (label: string, t: number, which: string) => {
+  const extreme = (label: string, t: number, which: "hottest" | "coldest") => {
     const p = el("p", "testlab-heat-extreme");
     p.dataset.which = which;
     p.append(el("span", "testlab-heat-extreme-label", label), el("strong", "testlab-heat-extreme-value", temperatureWords(t)));
+    if (show && !stale) {
+      const b = el("button", "testlab-heat-look testlab-heat-show", "Show");
+      b.type = "button";
+      b.dataset.testlab = `show-${which}`;
+      b.setAttribute("aria-label", `Show the ${which} place on the part`);
+      b.title = `Turn the view to the ${which === "hottest" ? "red" : "violet"} dot`;
+      b.addEventListener("click", () => show(which));
+      p.append(b);
+    }
     return p;
   };
   head.append(extreme("Hottest", r.answer.hottest, "hottest"), extreme("Coldest", r.answer.coldest, "coldest"));
   card.append(head);
-  const warn = outsideWords(r.answer);
+  const warn = outsideWords(r.answer, r.setUp.mesh);
   if (warn !== null) {
     const w = el("p", "testlab-heat-outside", warn);
     w.setAttribute("role", "alert");

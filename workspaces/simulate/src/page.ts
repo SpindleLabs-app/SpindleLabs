@@ -23,8 +23,9 @@ import type { AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
 import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { heatShown } from "./flag.ts";
+import { FINE_REFUSED } from "./heat-mesh.ts";
 import { heatGroupOf, heatPickHint, heatSetUpSection, heatStudyOverlays } from "./heat-panel.ts";
-import { heatAnswerProblem, heatColours, heatOverlays, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
+import { heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
 import { heatTestOf } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
 import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
@@ -305,6 +306,18 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     },
   };
 
+  /**
+   * The heat card's Show buttons (H4f): the view turns to the red (hottest) or violet (coldest) dot, seen from outside
+   * there (the shared viewport's lookAtPlace, gliding); a phone's Properties sheet goes away so the dot can be seen. A
+   * view with no lookAtPlace (a stand-in) frames the whole part instead.
+   */
+  const showHeatPlace = (which: "hottest" | "coldest") => {
+    const r = heatResult;
+    if (!awake || r === null || viewShows !== r) return;
+    conceal();
+    if (!ctx.viewport.lookAtPlace?.(heatPlace(r, which))) ctx.viewport.fit();
+  };
+
   const pickButton = (on: boolean, text: string, data: string, set: () => void) => {
     const b = button(on ? "Done picking" : text, data, () => {
       if (on) picking = null;
@@ -522,7 +535,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       );
     }
     statusAndRun(s, s === null ? [] : heatReady(s), s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : []);
-    if (heatResult && s !== null) panel.append(heatResultSection(doc, heatResult, stateLine.dataset.stale === "true"));
+    if (heatResult && s !== null) panel.append(heatResultSection(doc, heatResult, stateLine.dataset.stale === "true", showHeatPlace));
     else panel.append(el("p", "testlab-page-note", "A simulation of the part once it has warmed up fully: it doesn't say how long that takes."));
     drawBodies();
     paint();
@@ -1026,7 +1039,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         }
       }
     } catch (e) {
-      said = run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED) ? STOPPED : `Not run: ${e instanceof Error ? e.message : String(e)}`;
+      said = run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED) ? STOPPED : `Not run: ${e instanceof Error ? e.message : String(e)}${s.mesh === "fine" && e instanceof KernelError ? FINE_REFUSED : ""}`;
     } finally {
       stopListening?.();
       running = null;

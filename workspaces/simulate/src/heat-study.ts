@@ -81,7 +81,7 @@ export interface Heater {
 /** Faces cooled by a fluid at `temperature` °C: a preset, or the user's own film coefficient (only then kept). */
 export type Cooler = { id: string; faces: HeldFace[]; temperature: number } & ({ fluid: Exclude<Fluid, "own"> } | { fluid: "own"; coefficient: number });
 
-/** How fine the mesh is asked to be (as the stress study's). */
+/** How fine the mesh is asked to be (as the stress study's); heat-mesh.ts turns it into the size sent (H4f). */
 export type HeatMesh = "coarse" | "normal" | "fine";
 
 /** One steady heat study on one Design body. */
@@ -346,6 +346,12 @@ export function setHeatMaterial(s: HeatStudy, material: string): HeatStudy {
   const why = heatMaterialRefusal(material);
   if (why !== null) throw new Error(why);
   return s.material === material ? s : { ...s, material };
+}
+
+/** The study with its mesh choice (H4f): the panel's Mesh choice, one undo step. */
+export function setHeatMesh(s: HeatStudy, mesh: HeatMesh): HeatStudy {
+  if (mesh !== "coarse" && mesh !== "normal" && mesh !== "fine") throw new Error(`${String(mesh)} is not a mesh size`);
+  return s.mesh === mesh ? s : { ...s, mesh };
 }
 
 // ----- Reading from a project file (study.ts's readTestLab calls this for a study of kind "heat").

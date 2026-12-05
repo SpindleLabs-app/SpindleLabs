@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { faceLook, faceLookPose, FACE_LOOK_MARGIN, ROUND_FACE } from "../src/face-look.ts";
+import { faceLook, faceLookPose, FACE_LOOK_MARGIN, PLACE_LOOK_SHARE, placeLook, ROUND_FACE, SAME_PLACE } from "../src/face-look.ts";
 import { fitDistance } from "../src/views.ts";
 
 /**
@@ -100,4 +100,45 @@ test("a face with no one direction is framed from where the camera already looks
   const pose = faceLookPose(look, [3, 0, 4], 45, 1); // the camera 3 along x and 4 up for every 5 away
   const d = fitDistance(look.framing.radius, 45, 1);
   close(pose.position, [10 + 0.6 * d, 5, 2.5 + 0.8 * d]);
+});
+
+// ----- placeLook (H4f): the heat card's Show buttons turn to the hottest or coldest dot.
+
+test("a corner of the box: seen along the three faces' normals summed, framed by a quarter of the diagonal (by hand)", () => {
+  // Corner (20, 0, 5) is on the top (+z), front (−y) and right (+x) faces. Each face counted once whatever its triangle
+  // count: (1, −1, 1)/√3. The box's diagonal √(20² + 10² + 5²) = √525; radius ¼ of it × 1.25.
+  const look = placeLook(box, [20, 0, 5])!;
+  const s = 1 / Math.sqrt(3);
+  close(look.toward!, [s, -s, s]);
+  close(look.framing.centre, [20, 0, 5]);
+  close([look.framing.radius], [PLACE_LOOK_SHARE * Math.sqrt(525) * FACE_LOOK_MARGIN]);
+});
+
+test("a place on one face only: square onto that face; a corner of two faces the mesh has: between them (by hand)", () => {
+  // (0, 0, 0) is on the bottom (−z) and front (−y) of this four-face mesh: (0, −1, −1)/√2. Triangle counts don't weigh it:
+  // the front's two triangles both touch it, the bottom's two too, and so would one each.
+  const s = Math.SQRT1_2;
+  close(placeLook(box, [0, 0, 0])!.toward!, [0, -s, -s]);
+  // (0, 10, 5) is a vertex of the top's triangle only: straight down onto it from above.
+  close(placeLook(box, [0, 10, 5])!.toward!, [0, 0, 1]);
+});
+
+test("placeLook refuses what isn't a vertex of the mesh, a mesh with no size, and numbers that aren't", () => {
+  assert.equal(placeLook(box, [10, 5, 5]), null); // the middle of the top: on the face, but no vertex there
+  // Within SAME_PLACE of the diagonal still counts (0.9×), past it doesn't (1.1×).
+  const d = Math.sqrt(525);
+  assert.notEqual(placeLook(box, [20 + 0.9 * SAME_PLACE * d, 0, 5]), null);
+  assert.equal(placeLook(box, [20 + 1.1 * SAME_PLACE * d, 0, 5]), null);
+  assert.equal(placeLook({ positions: [1, 1, 1, 1, 1, 1, 1, 1, 1], indices: [0, 1, 2], triangle_faces: [0] }, [1, 1, 1]), null);
+  assert.equal(placeLook(box, [NaN, 0, 5]), null);
+  assert.equal(placeLook(box, [20, 0]), null);
+});
+
+test("two faces back to back (a sheet with no thickness at a vertex) cancel: looked at from where the camera is", () => {
+  const sheet = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2, 0, 2, 1], triangle_faces: [0, 1] };
+  const look = placeLook(sheet, [0, 0, 0])!;
+  assert.equal(look.toward, null);
+  const pose = faceLookPose(look, [0, 0, 7]);
+  close(pose.target, [0, 0, 0]);
+  assert.ok(pose.position[2] > 0 && Math.abs(pose.position[0]) < 1e-12);
 });

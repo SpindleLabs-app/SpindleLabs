@@ -12,7 +12,10 @@
 //   past the temperatures set (the mesh is too coarse where they meet), the card warns in words and shows its numbers.
 // - At 375 px with taps: picking puts the Properties sheet away, the hint over the view is in sight, the card and the
 //   group boxes fit the width, and the bottom bar stays clear.
-// Screenshots: E2E_SHOTS=<dir> saves testlab-heat-setup-{1280,375}.png, testlab-heat-result-{1280,375}.png,
+// - H4f: Show by the hottest turns the view to look up at the held bottom, Show by the coldest down at the cooled top;
+//   Mesh set to Fine runs at 4.99 mm (by hand below) and the top is still 58.7 °C (a straight line in z, exact on any mesh).
+// Screenshots: E2E_SHOTS=<dir> saves testlab-heat-show-{hottest,coldest}-{1280,375}.png, testlab-heat-mesh-{1280,375}.png,
+// testlab-heat-setup-{1280,375}.png, testlab-heat-result-{1280,375}.png,
 // testlab-heat-card-{1280,375}.png and testlab-heat-warning-1280.png.
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -181,6 +184,38 @@ for (const width of [1280, 375]) {
     }
     await fits(page, "result");
     if (shots && tap) await page.screenshot({ path: `${shots}/testlab-heat-map-${width}.png` }); // the sheet away: the colour map
+    // H4f, Show: each button turns the view to its dot. The bottom is held at 80 °C, so the hottest place is on the
+    // bottom (seen from below: the camera under the target); the coldest is on the cooled top (seen from above).
+    const looking = () => page.evaluate(() => {
+      const c = window.fissionTest.camera();
+      const d = c.position.map((x, i) => x - c.target[i]);
+      return d.map((x) => x / Math.hypot(...d));
+    });
+    const before = await page.evaluate(() => window.fissionTest.camera());
+    for (const [which, below] of [["hottest", true], ["coldest", false]]) {
+      await openPanel(page, "properties", tap);
+      await press(page, `[data-testlab=show-${which}]`, tap);
+      await page.waitForTimeout(900); // the half-second glide
+      const d = await looking();
+      assert.ok(below ? d[2] < -0.3 : d[2] > 0.3, `Show ${which}: looking from ${d.map((x) => x.toFixed(2))}`);
+      if (shots) await page.screenshot({ path: `${shots}/testlab-heat-show-${which}-${width}.png` });
+    }
+    // H4f, Mesh: Fine sends half the kernel's own size. The box 40 × 30 × 20: thinnest 20, diagonal 53.9, so the
+    // kernel's own max(10, 0.9) = 10 mm under 20/1.5; Fine 10/2 taken 1e-6 smaller, three figures down: 4.99 mm. Heat
+    // flowing straight up is a straight line in z, which every mesh holds exactly: the top is still 58.7 °C.
+    await openPanel(page, "properties", tap);
+    await page.selectOption(".testlab-page select[name=heat-mesh]", "fine");
+    await until(page, () => /^Fine: half the usual size/.test(document.querySelector(".testlab-heat-mesh .testlab-page-words")?.textContent ?? ""), null, "Fine's words");
+    await press(page, "[data-testlab=run]", tap);
+    await shownResult(page);
+    assert.equal(await page.locator(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value").textContent(), "58.7 °C");
+    assert.match(await page.locator(".testlab-heat-results .testlab-results-how").textContent(), /A fine mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 4\.99 mm apart/);
+    await openPanel(page, "properties", tap);
+    await page.locator(".testlab-heat-mesh").scrollIntoViewIfNeeded();
+    if (shots) await page.screenshot({ path: `${shots}/testlab-heat-mesh-${width}.png` });
+    await fits(page, "fine result");
+    await page.evaluate((h) => window.fissionTest.restoreCamera(h), before); // back to where the checks below tap
+    await page.waitForTimeout(200);
     if (width === 1280) {
       // The cooling moved to the front face (y = 0), your own 10,000 W/(m²·K): beside the held bottom, the mesh is too
       // coarse for the thin layer k/h = 0.018 mm there, so the answer strays past 20..80 °C: said in words, not clamped.

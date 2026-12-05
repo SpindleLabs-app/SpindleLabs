@@ -8,7 +8,8 @@
 import type { AnalysisOverlay, OverlaySeverity } from "@fission/core";
 import { materialLibrary } from "@fission/core";
 import type { StudyNow } from "./faces.ts";
-import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, setCooler, setHeater, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
+import { HEAT_MESHES, heatMeshWords } from "./heat-mesh.ts";
+import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, setCooler, setHeater, setHeatMesh, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatMesh, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
 import type { HeldFace } from "./picks.ts";
 
 /** The overlay id of a heat group's faces in the view while setting up. */
@@ -68,7 +69,7 @@ export interface HeatPanelUi {
   faceStatus(face: HeldFace): "found" | "shared" | "lost";
 }
 
-/** The heat study's set-up: Made of, then each group's box, then the Add buttons. */
+/** The heat study's set-up: Made of, then each group's box, then the Add buttons, then Mesh (H4f). */
 export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): HTMLElement[] {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
     const e = doc.createElement(tag);
@@ -189,6 +190,20 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
   const add = el("div", "testlab-heat-add");
   add.append(button("Add a hold", "add-held", () => ui.add("held")), button("Add heat", "add-heater", () => ui.add("heater")), button("Add cooling", "add-cooler", () => ui.add("cooler")));
   groups.append(add);
-  return [made, groups];
+
+  // Mesh (H4f): Coarse, Normal (the kernel's own size) or Fine; heat-mesh.ts sizes it from the part at Run.
+  const meshBox = el("section", "testlab-heat testlab-heat-look testlab-heat-mesh");
+  meshBox.append(el("h3", undefined, "Mesh"));
+  const mesh = el("select");
+  mesh.name = "heat-mesh";
+  mesh.setAttribute("aria-label", "Mesh size");
+  for (const m of HEAT_MESHES) mesh.append(option(m === "coarse" ? "Coarse" : m === "fine" ? "Fine" : "Normal", m, m === s.mesh));
+  mesh.value = s.mesh;
+  mesh.addEventListener("change", () => {
+    const to = mesh.value as HeatMesh;
+    ui.edit(`Mesh: ${to}`, (st) => setHeatMesh(st, to));
+  });
+  meshBox.append(mesh, el("p", "testlab-page-words", heatMeshWords(s.mesh)));
+  return [made, groups, meshBox];
 }
 
