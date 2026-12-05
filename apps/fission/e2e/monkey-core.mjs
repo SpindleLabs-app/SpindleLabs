@@ -156,6 +156,22 @@ const ADDED = [
 ];
 
 /**
+ * The sketches "add-sketch-extrude" (and one "add-solid" in four) appends (test audit 4 Dec, AE-3: the
+ * monkey seldom draws a closed outline and extrudes it, so the model's
+ * judgement of sketch extrudes had almost nothing to judge): a sketch on an
+ * origin plane and a new-body extrude of it, as the app writes them
+ * (sketch.ts addSketch, drawRectangle, drawCircle; extrude.ts
+ * extrudeSketch), sizes from the id's number `n`. Each is a plain outline
+ * (`plainOutline`), so `kernelVerdict` says it builds. Returns the points
+ * as [x, y] and the curves by point index.
+ */
+const SKETCHED = [
+  (n) => ({ plane: "XY", points: [[0, 0], [10 + n, 0], [10 + n, 20], [0, 20]], curves: [[0, 1], [1, 2], [2, 3], [3, 0]], distance: 5, flip: false }),
+  (n) => ({ plane: "XZ", points: [[-3, 2]], circle: 4 + (n % 7), distance: 12, flip: true }),
+  (n) => ({ plane: "YZ", points: [[0, 0], [30, 0], [0, 10 + (n % 9)]], curves: [[0, 1], [1, 2], [2, 0]], distance: 8 + (n % 5), flip: false }),
+];
+
+/**
  * The saved text with `edit` made to its Design timeline; `at` picks the
  * item. Returns the text to open (it may not be valid JSON: "truncate").
  */
@@ -164,12 +180,31 @@ export function editFile(text, edit, at) {
   const file = JSON.parse(text);
   const design = file.workspaces?.design;
   const features = design?.timeline?.features ?? [];
+  // One "add-solid" in four adds a sketch and its extrude instead (`at` / 3 a multiple of 4, so `at` % 3 still picks the
+  // solid as before): the list of edits and so every seed's draws stay as they were, and the plants' hunts with them.
+  if (edit === "add-solid" && design && Math.floor(at / 3) % 4 === 0) return editFile(text, "add-sketch-extrude", Math.floor(at / 12));
   if (edit === "add-solid" && design) {
     const n = design.nextId;
     const { label, ...intent } = ADDED[at % ADDED.length](n);
     const id = `feature-${n}`;
     features.push({ dependsOn: [], id, intent, provenance: { from: [], self: { id, label: `${label} ${n}`, workspace: "design" } }, suppressed: false });
     design.nextId = n + 1;
+    return JSON.stringify(file, null, 2);
+  }
+  if (edit === "add-sketch-extrude" && design) {
+    const n = design.nextId;
+    const shape = SKETCHED[at % SKETCHED.length](n);
+    const sketchId = `sketch-${n}`;
+    let next = n + 1;
+    const points = shape.points.map(([x, y]) => ({ id: `point-${next++}`, x, y }));
+    const curves = shape.circle ? [{ id: `circle-${next++}`, kind: "circle", centre: points[0].id, radius: shape.circle }] : shape.curves.map(([a, b]) => ({ id: `line-${next++}`, kind: "line", start: points[a].id, end: points[b].id }));
+    const id = `feature-${next++}`;
+    const sketchLabel = `Sketch ${n}`;
+    (design.sketches ??= []).push({ id: sketchId, points, curves, constraints: [] });
+    features.push({ id: sketchId, intent: { type: "sketch", parameters: { plane: shape.plane }, summary: `${sketchLabel} on the ${shape.plane} plane` }, provenance: { self: { workspace: "design", id: sketchId, label: sketchLabel }, from: [] }, dependsOn: [], suppressed: false });
+    const parameters = { sketch: sketchId, distance: shape.distance, ...(shape.flip && { flip: true }) };
+    features.push({ id, intent: { type: "extrude", parameters, summary: `Extrude ${sketchLabel} by ${shape.distance} mm${shape.flip ? ", flipped" : ""}` }, provenance: { self: { workspace: "design", id, label: `Extrude ${next - 1}` }, from: [{ workspace: "design", id: sketchId, label: sketchLabel }] }, dependsOn: [sketchId], suppressed: false });
+    design.nextId = next;
     return JSON.stringify(file, null, 2);
   }
   if (!features.length || edit === "same") return JSON.stringify(file, null, 2);
@@ -337,9 +372,14 @@ export function settledText(text) {
  * most 0.0001 mm (0 and negatives among them) or over 10 km fails; ten
  * times inside and outside the limits, so rounding at a limit never
  * decides. A sketch extrude fails with a distance that is not a number or
- * is 0; whether its outline builds is not judged here.
+ * is 0. Given the design, a plain sketch extrude builds (test audit 4 Dec,
+ * AE-3: the model took the app's failed mark as given, so "every sketch
+ * extrude fails" passed): a new body of one profile, by 0.01 mm to 100 m,
+ * of a sketch on an origin plane with nothing pinned to a body, whose
+ * curves are one circle (radius 0.01 mm to 100 m) or one simple loop of
+ * lines (`plainOutline`). Anything else about a sketch extrude is not judged.
  */
-export function kernelVerdict(f) {
+export function kernelVerdict(f, design) {
   const p = f.intent.parameters;
   const sizes = { box: ["width", "depth", "height"], cylinder: ["diameter", "height"], sphere: ["diameter"] }[f.intent.type];
   if (sizes) {
@@ -347,8 +387,83 @@ export function kernelVerdict(f) {
     if (v.some((x) => typeof x !== "number" || !Number.isFinite(x) || x <= 1e-4 || x > 1e7)) return "fails";
     return v.every((x) => x >= 0.01 && x <= 1e5) ? "builds" : null;
   }
-  if (f.intent.type === "extrude" && Object.hasOwn(p, "sketch") && (typeof p.distance !== "number" || !Number.isFinite(p.distance) || p.distance === 0)) return "fails";
-  return null;
+  if (f.intent.type !== "extrude" || !Object.hasOwn(p, "sketch")) return null;
+  if (typeof p.distance !== "number" || !Number.isFinite(p.distance) || p.distance === 0) return "fails";
+  if (design === undefined || Math.abs(p.distance) < 0.01 || Math.abs(p.distance) > 1e5) return null;
+  // One profile, a new body, by its distance: no Join, Cut or Intersect, no other profiles, no region of several, not through all.
+  if (["operation", "more", "region", "through"].some((k) => Object.hasOwn(p, k))) return null;
+  const sketch = (design.sketches ?? []).find((s) => s.id === p.sketch);
+  const item = design.timeline.features.find((x) => x.id === p.sketch);
+  // On an origin plane: a face's or a construction plane's frame comes from an item that may itself fail.
+  if (!sketch || item?.intent.type !== "sketch" || !["XY", "XZ", "YZ"].includes(item.intent.parameters?.plane)) return null;
+  if ((sketch.pins ?? []).some((pin) => pin.feature !== undefined)) return null;
+  return plainOutline(sketch) ? "builds" : null;
+}
+
+/** The smallest length the monkey's model judges in a sketch (mm): ten times the kernel's 1 µm, so rounding never decides. */
+const PLAIN_MIN = 0.01;
+
+/**
+ * Whether a sketch's curves are an outline the kernel plainly extrudes:
+ * one circle of radius 0.01 mm to 100 m, or one closed loop of lines
+ * (`outlineArea`) with every point within 100 m of the origin, every line
+ * at least 0.01 mm, no two lines in a row nearer straight than 0.06° of
+ * each other, and every corner at least 0.01 mm from each line it is not
+ * on, so the loop never crosses or touches itself and has no sliver
+ * thinner than that. Construction curves and projections are not judged.
+ */
+export function plainOutline(content) {
+  const curves = content.curves ?? [];
+  if (content.projected?.length || curves.some((c) => c.construction === true)) return false;
+  const points = new Map((content.points ?? []).map((pt) => [pt.id, pt]));
+  const near = (pt) => pt !== undefined && [pt.x, pt.y].every((v) => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 1e5);
+  if (curves.length === 1 && curves[0].kind === "circle") {
+    const r = curves[0].radius;
+    return near(points.get(curves[0].centre)) && typeof r === "number" && r >= PLAIN_MIN && r <= 1e5;
+  }
+  if (outlineArea(content) === null) return false;
+  // The loop's corners in order (outlineArea has walked it once already, so every point has two lines).
+  const ends = new Map();
+  for (const c of curves) for (const id of [c.start, c.end]) ends.set(id, [...(ends.get(id) ?? []), c]);
+  const loop = [];
+  let at = curves[0].start;
+  let line = curves[0];
+  for (let i = 0; i < curves.length; i++) {
+    loop.push(points.get(at));
+    at = line.start === at ? line.end : line.start;
+    line = ends.get(at).find((c) => c !== line);
+  }
+  if (!loop.every(near)) return false;
+  const n = loop.length;
+  const seg = (i) => [loop[i], loop[(i + 1) % n]];
+  const length = ([a, b]) => Math.hypot(b.x - a.x, b.y - a.y);
+  if (Array.from({ length: n }, (_, i) => seg(i)).some((s) => length(s) < PLAIN_MIN)) return false;
+  for (let i = 0; i < n; i++) {
+    // The turn at corner i+1 between line i and line i+1: |sin| below 1e-3 (0.06°) is nearly straight on or doubled back.
+    const [a, b] = seg(i);
+    const c = loop[(i + 2) % n];
+    const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (Math.abs(cross) < 1e-3 * length([a, b]) * length([b, c])) return false;
+  }
+  // Every corner against every line that does not end at it.
+  for (let k = 0; k < n; k++)
+    for (let i = 0; i < n; i++) if (i !== k && (i + 1) % n !== k && pointToSegment(loop[k], seg(i)) < PLAIN_MIN) return false;
+  // Two lines that cross in their middles pass near no corner, so crossings are looked for too.
+  for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) if (!(i === 0 && j === n - 1) && segmentsCross(seg(i), seg(j))) return false;
+  return true;
+}
+
+/** The distance from point `p` to the segment from a to b. */
+function pointToSegment(p, [a, b]) {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** Whether two segments cross: each one's ends strictly on opposite sides of the other's line (touching is the corner check's). */
+function segmentsCross([a, b], [c, d]) {
+  const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 }
 
 /** The area inside a sketch's curves when they are one circle or one closed loop of lines (shoelace), else null: also with projected edges (27d), which join the outline by Design's rules, not this model's. */

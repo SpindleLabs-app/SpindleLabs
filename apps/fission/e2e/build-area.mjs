@@ -8,7 +8,7 @@
 // Run with `npm run e2e` (after `npm run build`); SHOTS=dir saves screenshots.
 import assert from "node:assert/strict";
 import { preview } from "vite";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, reloadEmpty, startWithBox } from "./start.mjs";
 import { openSlice } from "./slice-page-lib.mjs";
 import { pinProperties } from "./properties.mjs";
@@ -39,7 +39,7 @@ for (const [width, height, tap] of [[1280, 800, false], [393, 852, true]]) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: tap, isMobile: tap });
     const page = await context.newPage();
     await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-    page.on("pageerror", (e) => errors.push(e.message));
+    listenErrors(page, errors);
     const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
     try {
       await page.goto(url);

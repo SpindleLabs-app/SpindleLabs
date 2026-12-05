@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
-import { chosen, launch } from "./browser.mjs";
+import { chosen, launch, listenErrors } from "./browser.mjs";
 import { chooseFile, insertPreset, startWithBox } from "./start.mjs";
 
 const DIST = process.env.E2E_DIST ? process.env.E2E_DIST.replace(/\/?$/, "/") : fileURLToPath(new URL("../dist/", import.meta.url));
@@ -67,7 +67,7 @@ async function newPage(width = 1280, touch = false, scheme = "dark", init = null
   const context = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: touch, isMobile: touch, colorScheme: scheme });
   if (init) await context.addInitScript(init);
   const page = await context.newPage();
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(url + "?test-hooks#design");
   return { context, page };
 }
@@ -325,7 +325,7 @@ if (!WITH_TABS) {
   /** Another window of the same browser (one store, one localStorage), past the home screen. */
   async function window2(context) {
     const page = await context.newPage();
-    page.on("pageerror", (e) => errors.push(e.message));
+    listenErrors(page, errors);
     await page.goto(url + "?test-hooks#design");
     await pastHome(page);
     await until(page, () => document.querySelectorAll(".design-tabs-tab").length > 0, null, "window 2's strip");
@@ -758,7 +758,7 @@ if (!WITH_TABS) {
   async function phone(w, h, more, scheme = "dark") {
     const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true, colorScheme: scheme });
     const page = await context.newPage();
-    page.on("pageerror", (e) => errors.push(e.message));
+    listenErrors(page, errors);
     await page.goto(url + "?test-hooks#design");
     await pastHome(page);
     await startWithBox(page, true);

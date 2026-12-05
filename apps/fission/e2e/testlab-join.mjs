@@ -11,7 +11,7 @@
 // Screenshots: E2E_SHOTS=<dir> saves testlab-join-pick-{1280,375}.png and testlab-join-run-{1280,375}.png.
 import assert from "node:assert/strict";
 import { preview } from "vite";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { openPanel } from "./start.mjs";
 
 const PORT = 4639;
@@ -83,7 +83,7 @@ async function opened(width) {
   const context = await browser.newContext({ viewport: { width, height: phone ? 760 : 800 }, ...(phone && { hasTouch: true, isMobile: true }) });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(`${url}?testlab&test-hooks#design`);
   await page.locator("#start-hint").waitFor();
   await page.setInputFiles("#open-file", { name: "join.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });

@@ -6,7 +6,7 @@
 // Run with `npm run e2e`.
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { createServer } from "vite";
 
 const root = resolve(import.meta.dirname, "..");
@@ -26,7 +26,7 @@ const check = (name, fn) => {
 try {
   const page = await browser.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   // A page with nothing on it, served from the app's origin so it has the app's IndexedDB.
   await page.route(`${url}storage-check`, (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>storage check</title>" }));
   const load = () => page.goto(`${url}storage-check`);

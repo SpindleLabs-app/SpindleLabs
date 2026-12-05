@@ -5,7 +5,7 @@
 // 1280 px with a mouse (10 mm: z −5..5) and 375 px with taps and a finger (8 mm: z −4..4). Screenshots go to E2E_SHOTS when
 // set. Run with `npm run e2e` (after `npm run build`). Helpers as extrude-drag.mjs's.
 import assert from "node:assert/strict";
-import { launch, untilBodies } from "./browser.mjs";
+import { bounds, launch, untilBodies } from "./browser.mjs";
 import { closePanels, openPanel, sheetsClearFor } from "./start.mjs";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
@@ -207,7 +207,7 @@ async function extrudeBounds(page, touch) {
   const pts = [];
   for (let t = 0; t < bytes.readUInt32LE(80); t++) for (let k = 0; k < 3; k++) pts.push([0, 1, 2].map((i) => bytes.readFloatLE(84 + 50 * t + 12 + 12 * k + 4 * i)));
   const left = pts.filter((p) => p[0] < -15);
-  return [0, 1, 2].map((i) => [Math.min(...left.map((p) => p[i])), Math.max(...left.map((p) => p[i]))]);
+  return bounds(left);
 }
 const nearAll = (got, want, what) => got.flat().forEach((x, i) => assert.ok(Math.abs(x - want.flat()[i]) <= 1e-3, `${what}: ${JSON.stringify(got)}, want ${JSON.stringify(want)}`));
 

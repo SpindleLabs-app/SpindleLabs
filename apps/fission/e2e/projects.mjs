@@ -10,7 +10,7 @@
 // Screenshots (SHOTS=<dir>) at 1280 and 375 px. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chosen, launch } from "./browser.mjs";
+import { chosen, launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
 import { chooseFile, openPanel, startWithBox } from "./start.mjs";
@@ -47,7 +47,7 @@ const saved = (page) => until(page, () => document.querySelector("#save-status")
 async function fresh(width = 1280, touch = false) {
   const context = await browser.newContext({ viewport: { width, height: width > 700 ? 800 : 667 }, hasTouch: touch, isMobile: touch, colorScheme: "dark" });
   const page = await context.newPage();
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(url + "#design");
   await startWithBox(page, touch); // 40 · 30 · 20 = 24,000 mm³
   await pinProperties(page);

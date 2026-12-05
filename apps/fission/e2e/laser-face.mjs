@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
-import { launch } from "./browser.mjs";
+import { extent, launch, listenErrors } from "./browser.mjs";
 import { gridSnapOn, startWithBox } from "./start.mjs";
 
 const PORT = 4633;
@@ -81,7 +81,7 @@ const svgCorners = (text) => [...(/<path id="part-[^"]+" d="([^"]+)"/.exec(text)
  */
 function notch(pts, slack) {
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [[x0, x1], [y0, y1]] = [extent(xs), extent(ys)];
   const missing = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].filter((c) => !pts.some((p) => Math.abs(p[0] - c[0]) <= slack && Math.abs(p[1] - c[1]) <= slack));
   assert.equal(missing.length, 1, `an L's box has one corner that is not the L's: ${JSON.stringify(pts)}`);
   return [Math.sign(missing[0][0] - (x0 + x1) / 2), Math.sign(missing[0][1] - (y0 + y1) / 2)];
@@ -131,7 +131,7 @@ async function lOnTheBed(which) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(`${url}#design`);
   await startWithBox(page);
   const onScreen = await drawL(page, which);

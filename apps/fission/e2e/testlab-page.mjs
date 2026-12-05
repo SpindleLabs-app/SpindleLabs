@@ -22,7 +22,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { preview } from "vite";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, chooseShape, startWithBox } from "./start.mjs";
 import { pinProperties } from "./properties.mjs";
 
@@ -80,7 +80,7 @@ async function newPage(query, width = 1280) {
   const context = await browser.newContext({ viewport: { width, height: phone ? 760 : 800 }, ...(phone && { hasTouch: true, isMobile: true }) });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(`${url}${query}#design`);
   return { context, page, tap: phone };
 }

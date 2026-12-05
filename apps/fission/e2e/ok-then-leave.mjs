@@ -10,7 +10,7 @@
 //   - The same with no OK held (the Combine landed and Saved): closing asks nothing (control: only a held OK asks).
 // Run with `npm run e2e` (after `npm run build`); `E2E_BROWSER` picks the engine.
 import assert from "node:assert/strict";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 
 const PORT = 4708;
@@ -68,7 +68,7 @@ async function opened() {
   });
   const errors = [];
   const asked = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   page.on("dialog", (d) => (asked.push(d.type()), d.dismiss()));
   await page.goto(`http://localhost:${PORT}/?test-hooks&combine#design`);
   await page.locator("#start-hint").waitFor();

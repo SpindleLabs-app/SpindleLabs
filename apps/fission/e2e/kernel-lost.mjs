@@ -19,7 +19,7 @@
 // design says so in words and stays editable.
 // 1280 px; run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
-import { launch, untilBodies } from "./browser.mjs";
+import { launch, untilBodies, listenErrors } from "./browser.mjs";
 import { liveSite } from "./live-site.mjs";
 import { pinProperties } from "./properties.mjs";
 import { startWithBox } from "./start.mjs";
@@ -67,7 +67,7 @@ async function page(stuckOn) {
     }, stuckOn.toString());
   const p = await context.newPage();
   p.errors = [];
-  p.on("pageerror", (e) => p.errors.push(e.message));
+  listenErrors(p, p.errors);
   p.workers = [];
   p.on("worker", (w) => p.workers.push(w));
   await p.goto(`${site.url}?test-hooks&kernel-deadline=${DEADLINE_MS}`);

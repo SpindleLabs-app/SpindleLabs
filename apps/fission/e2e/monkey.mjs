@@ -6,7 +6,8 @@
 // the view; keys (the sketch tools, Escape, Ctrl+Z…); a right-click on a
 // browser row; a phone-sized window; the last saved file opened again,
 // sometimes edited first (an item suppressed, the rollback marker moved,
-// two items swapped, one dropped, a size broken, the file cut short);
+// two items swapped, one dropped, a size broken, the file cut short, a
+// solid added, or a plain sketch and its extrude);
 // a reload. Then it checks, after every step:
 //   - no uncaught error and nothing written to the console as an error;
 //   - Save gives a file, and its Design data keeps its rules (ids unique and
@@ -313,8 +314,8 @@ async function check(s) {
     // The bar's failed marks, where the file alone says whether the kernel builds a solid (kernelVerdict).
     for (const id of want.solids) {
       const f = design.timeline.features.find((x) => x.id === id);
-      const verdict = kernelVerdict(f);
-      if (verdict !== null && (verdict === "fails") !== failed.has(id)) fail("failed items match the file", `${f.intent.summary} (${id}) ${failed.has(id) ? "is marked failed" : "is not marked failed"}, but by its sizes it ${verdict === "fails" ? "fails" : "builds"}`);
+      const verdict = kernelVerdict(f, design);
+      if (verdict !== null && (verdict === "fails") !== failed.has(id)) fail("failed items match the file", `${f.intent.summary} (${id}) ${failed.has(id) ? "is marked failed" : "is not marked failed"}, but by its sizes${verdict === "builds" && f.intent.type === "extrude" ? " and its sketch's outline" : ""} it ${verdict === "fails" ? "fails" : "builds"}`);
     }
     // Finding 5: a row for each solid that built, none for one that failed, each "Body n" by its place among the solids that build.
     // A Combine's piece is the kernel's to make (monkey-core.mjs): its row counts when the app shows it.

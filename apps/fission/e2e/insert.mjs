@@ -9,7 +9,7 @@
 // deliberate breaks that fail. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { bounds, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { closePanels, insertPreset, openPanel, switchTo } from "./start.mjs";
 import { pinProperties } from "./properties.mjs";
@@ -49,9 +49,6 @@ async function stlCorners(page, tap) {
   for (let t = 0; t < bytes.readUInt32LE(80); t++) for (let k = 0; k < 3; k++) out.push([0, 1, 2].map((i) => bytes.readFloatLE(84 + 50 * t + 12 + 12 * k + 4 * i)));
   return out;
 }
-/** [min, max] of the corners for x, y and z. */
-// A loop, not Math.min(...): a sphere's STL has more points than a call takes arguments (kernel 0.33.88's finer spheres).
-const bounds = (pts) => [0, 1, 2].map((i) => pts.reduce(([lo, hi], p) => [Math.min(lo, p[i]), Math.max(hi, p[i])], [Infinity, -Infinity]));
 const near = (got, want, what) => got.flat().forEach((x, i) => assert.ok(Math.abs(x - want.flat()[i]) <= 1e-4, `${what}: ${JSON.stringify(got)}, want ${JSON.stringify(want)}`));
 
 /** An inserted preset starts in Move (Ben, 2026-11-04): Cancel leaves it, as a person does before changing its sizes (a phone's sheet shows Move alone). */

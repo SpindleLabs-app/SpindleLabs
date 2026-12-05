@@ -23,7 +23,7 @@
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { launch, untilBodies } from "./browser.mjs";
+import { launch, untilBodies, listenErrors } from "./browser.mjs";
 import { liveSite } from "./live-site.mjs";
 
 const UPDATED = "SpindleLabs was updated while this page was open. Reload to get the new version; your design is kept."; // src/kernel-lost.ts
@@ -71,7 +71,7 @@ for (const width of [393, 1280]) {
     const context = await browser.newContext(screen(width));
     const page = await context.newPage();
     const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
+    listenErrors(page, errors);
     try {
       await page.goto(`${site.url}?test-hooks`);
       await page.waitForFunction(() => window.fissionTest !== undefined);
@@ -155,7 +155,7 @@ for (const width of [393, 1280]) {
         });
         const page = await context.newPage();
         const errors = [];
-        page.on("pageerror", (e) => errors.push(e.message));
+        listenErrors(page, errors);
         await page.goto(`${site.url}?test-hooks`);
         if (staleEveryTime) {
           assert.equal(await notice(page, "updated"), UPDATED);

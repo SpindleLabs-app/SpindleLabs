@@ -16,7 +16,7 @@
 // testlab-heat-card-{1280,375}.png and testlab-heat-warning-1280.png.
 import assert from "node:assert/strict";
 import { preview } from "vite";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, pressUntil, startWithBox } from "./start.mjs";
 
 const PORT = 4641;
@@ -70,7 +70,7 @@ async function newPage(query, width = 1280) {
   const context = await browser.newContext({ viewport: { width, height: phone ? 760 : 800 }, ...(phone && { hasTouch: true, isMobile: true }) });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(`${url}${query}#design`);
   return { context, page, tap: phone };
 }

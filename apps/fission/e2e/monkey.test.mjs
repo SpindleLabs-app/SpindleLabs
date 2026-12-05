@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { documentRules, editFile, expectedView, pressed, settledText, kernelVerdict, modelVolume, nextAction, outlineArea, reusedIds, editLeaks, rng, shrink, shrinkFailure, signature, SKIP_TARGETS, weighted } from "./monkey-core.mjs";
+import { documentRules, editFile, expectedView, pressed, settledText, kernelVerdict, modelVolume, nextAction, outlineArea, plainOutline, reusedIds, editLeaks, rng, shrink, shrinkFailure, signature, SKIP_TARGETS, weighted } from "./monkey-core.mjs";
 import { MONKEY_PLANTS } from "./monkey-plants.mjs";
 
 /** A box, Sketch 2 on XY, and an extrude of Sketch 2: the smallest file with both kinds of body. */
@@ -122,6 +122,76 @@ test("whether the kernel builds a solid, from the file where it is plain", () =>
   assert.equal(kernelVerdict({ intent: { type: "extrude", parameters: { profile: "profile-1", distance: 0 } } }), null);
 });
 
+test("a plain sketch extrude builds, judged from the file (test audit 4 Dec, AE-3)", () => {
+  // A closed 40 × 30 rectangle on XY by 10: one simple loop, so it builds, and its volume is 40 × 30 × 10 = 12,000 mm³.
+  const rect = (xs = [0, 40, 40, 0], ys = [0, 0, 30, 30]) => ({
+    id: "sketch-2",
+    plane: "XY",
+    points: xs.map((x, i) => ({ id: `p${i}`, x, y: ys[i] })),
+    curves: xs.map((_, i) => ({ id: `l${i}`, kind: "line", start: `p${i}`, end: `p${(i + 1) % xs.length}` })),
+  });
+  const file = (sketch = rect(), parameters = {}, plane = "XY") => {
+    const d = design();
+    d.sketches = [sketch];
+    d.timeline.features[1].intent.parameters.plane = plane;
+    Object.assign(d.timeline.features[2].intent.parameters, parameters);
+    return d;
+  };
+  const verdict = (d) => kernelVerdict(d.timeline.features[2], d);
+  assert.equal(verdict(file()), "builds");
+  assert.equal(modelVolume(file(), file().timeline.features[2]), 12000);
+  assert.equal(verdict(file(undefined, { distance: -10 })), "builds"); // the other way
+  assert.equal(verdict(file(undefined, { distance: 0 })), "fails");
+  // Without the design it is not judged (the call as it was before AE-3).
+  assert.equal(kernelVerdict(file().timeline.features[2]), null);
+  // The circle of radius 5 by 10 in the fixture builds; radius 0.01 mm is the smallest judged, 0.005 mm is not judged.
+  assert.equal(verdict(design()), "builds");
+  const circle = (radius) => ({ ...design().sketches[0], curves: [{ id: "circle-5", kind: "circle", centre: "point-4", radius }] });
+  assert.equal(verdict(file(circle(0.01))), "builds");
+  assert.equal(verdict(file(circle(0.005))), null);
+  // Distances: 0.01 mm to 100 m judged; just outside them not.
+  assert.equal(verdict(file(undefined, { distance: 0.01 })), "builds");
+  assert.equal(verdict(file(undefined, { distance: 0.009 })), null);
+  assert.equal(verdict(file(undefined, { distance: 1e5 })), "builds");
+  assert.equal(verdict(file(undefined, { distance: 1.1e5 })), null);
+  // Not a plain new body of one profile: not judged.
+  for (const extra of [{ operation: "join", bodies: ["body:feature-1"] }, { more: [{ sketch: "sketch-2" }] }, { region: { loops: [] } }, { through: true }]) assert.equal(verdict(file(undefined, extra)), null, JSON.stringify(extra));
+  // A face's sketch (its frame is another item's) or a point pinned to a body: not judged.
+  assert.equal(verdict(file(undefined, {}, "face:feature-1/top")), null);
+  assert.equal(verdict(file({ ...rect(), pins: [{ point: "p0", feature: "feature-1" }] })), null);
+  // A bow tie: the 4 lines close a loop, but two of them cross at (20, 15), so the kernel has no single face: not judged.
+  assert.equal(verdict(file(rect([0, 40, 0, 40], [0, 30, 30, 0]))), null);
+  // A construction line in the loop: no outline, not judged.
+  const guide = rect();
+  guide.curves[3].construction = true;
+  assert.equal(verdict(file(guide)), null);
+});
+
+test("what a plain outline is, worked by hand", () => {
+  const loop = (pts) => ({
+    points: pts.map(([x, y], i) => ({ id: `p${i}`, x, y })),
+    curves: pts.map((_, i) => ({ kind: "line", start: `p${i}`, end: `p${(i + 1) % pts.length}` })),
+  });
+  assert.equal(plainOutline(loop([[0, 0], [3, 0], [0, 4]])), true); // the 3-4-5 triangle
+  // Nearly straight on: the triangle (0,0), (40,0), (20,h) turns at (40,0) by |sin| = 40h / (40 · √(400 + h²)) ≈ h/20.
+  // The floor is |sin| = 1e-3, so h = 0.018 (0.9 × it: 9e-4) is not plain and h = 0.022 (1.1 × it: 1.1e-3) is; both keep
+  // the top corner over 0.01 mm from the base, so only the turn decides.
+  assert.equal(plainOutline(loop([[0, 0], [40, 0], [20, 0.018]])), false);
+  assert.equal(plainOutline(loop([[0, 0], [40, 0], [20, 0.022]])), true);
+  // Exactly straight on: a square with a corner in the middle of its bottom line.
+  assert.equal(plainOutline(loop([[0, 0], [5, 0], [10, 0], [10, 10], [0, 10]])), false);
+  // A U: outer 0..30 × 0..20, a slot from x = 10 to 10 + w down to y = 5. The slot's walls x = 10 and x = 10 + w are w
+  // apart, so each wall's top corner is w from the other wall: w = 0.009 (0.9 × the 0.01 mm floor) is not plain, 0.011 is.
+  // (A line shorter than the floor always puts its end corner that near the next line, so this covers short lines too.)
+  const u = (w) => loop([[0, 0], [30, 0], [30, 20], [10 + w, 20], [10 + w, 5], [10, 5], [10, 20], [0, 20]]);
+  assert.equal(plainOutline(u(0.009)), false);
+  assert.equal(plainOutline(u(0.011)), true);
+  // Far out: a corner past 100 m from the origin is not judged.
+  assert.equal(plainOutline(loop([[0, 0], [1.1e5, 0], [0, 10]])), false);
+  // A point with no number.
+  assert.equal(plainOutline(loop([[0, 0], [3, 0], [0, NaN]])), false);
+});
+
 test("volumes from the file, worked by hand", () => {
   const d = design();
   const [box, , extrude] = d.timeline.features;
@@ -156,7 +226,7 @@ test("volumes from the file, worked by hand", () => {
 
 test("add-solid appends a body with the next id", () => {
   const text = JSON.stringify({ workspaces: { design: design() } });
-  const d = JSON.parse(editFile(text, "add-solid", 1)).workspaces.design; // 1: a cylinder
+  const d = JSON.parse(editFile(text, "add-solid", 4)).workspaces.design; // 4 % 3 = 1: a cylinder (4 / 3 rounds down to 1, not a multiple of 4)
   assert.equal(d.nextId, 7);
   const f = d.timeline.features.at(-1);
   assert.equal(f.id, "feature-6");
@@ -165,6 +235,39 @@ test("add-solid appends a body with the next id", () => {
   assert.deepEqual(f.intent, { type: "cylinder", parameters: { diameter: 14, height: 30 }, summary: "Cylinder: ⌀14 × 30 mm" });
   assert.deepEqual(documentRules(d), []);
   assert.equal(expectedView(d).bodies, 3);
+  // at 0 to 2 and 12 to 14 (at / 3 rounded down a multiple of 4): a sketch and its extrude instead, the shape at / 12.
+  for (const at of [0, 2, 12]) assert.equal(JSON.parse(editFile(text, "add-solid", at)).workspaces.design.timeline.features.at(-1).intent.type, "extrude", `at ${at}`);
+  assert.equal(JSON.parse(editFile(text, "add-solid", 15)).workspaces.design.timeline.features.at(-1).intent.type, "box"); // 15 / 3 = 5
+});
+
+test("add-sketch-extrude appends a plain sketch and its extrude, which Design reads and the model says builds (AE-3)", async () => {
+  const { partDocument, readDesignDocument } = await import("../../../workspaces/design/src/document.ts");
+  const text = JSON.stringify({ workspaces: { design: design() } });
+  // Design's own reader takes each shape appended to a document as the app saves it (a box, version 30).
+  const real = JSON.stringify({ workspaces: { design: partDocument("box", 40, 30, 20) } });
+  for (const at of [0, 1, 2]) assert.doesNotThrow(() => readDesignDocument(JSON.parse(editFile(real, "add-sketch-extrude", at)).workspaces.design), `shape ${at}`);
+  // 0: a rectangle on XY, 10 + 6 = 16 by 20, by 5: 16 × 20 × 5 = 1,600 mm³. Ids from 6: sketch-6, point-7..10, line-11..14, feature-15.
+  const d = JSON.parse(editFile(text, "add-sketch-extrude", 0)).workspaces.design;
+  assert.equal(d.nextId, 16);
+  const [sketch, extrude] = d.timeline.features.slice(-2);
+  assert.equal(sketch.id, "sketch-6");
+  assert.equal(extrude.id, "feature-15");
+  assert.deepEqual(extrude.intent.parameters, { sketch: "sketch-6", distance: 5 });
+  assert.deepEqual(documentRules(d), []);
+  assert.equal(kernelVerdict(extrude, d), "builds");
+  assert.equal(modelVolume(d, extrude), 1600);
+  assert.equal(expectedView(d).bodies, 3);
+  // 1: a circle on XZ, radius 4 + 6 % 7 = 10, by 12 flipped: π·10²·12 = 1200π mm³.
+  const c = JSON.parse(editFile(text, "add-sketch-extrude", 1)).workspaces.design;
+  const ce = c.timeline.features.at(-1);
+  assert.deepEqual(ce.intent.parameters, { sketch: "sketch-6", distance: 12, flip: true });
+  assert.equal(kernelVerdict(ce, c), "builds");
+  assert.ok(Math.abs(modelVolume(c, ce) - 1200 * Math.PI) <= 1e-9);
+  // 2: a right triangle on YZ with legs 30 and 10 + 6 % 9 = 16, by 8 + 6 % 5 = 9: 30 × 16 / 2 × 9 = 2,160 mm³.
+  const t = JSON.parse(editFile(text, "add-sketch-extrude", 2)).workspaces.design;
+  const te = t.timeline.features.at(-1);
+  assert.equal(kernelVerdict(te, t), "builds");
+  assert.equal(modelVolume(t, te), 2160);
 });
 
 test("a good file keeps every rule, and each broken rule is named", () => {
@@ -440,7 +543,7 @@ test("regression (#767, monkey seed 359821374): a piece's remembered faces are k
     },
   };
   // "add-solid" appends a box (feature-4): numbered 4 after the file's 3, and the piece keeps its faces as the app does.
-  const added = JSON.parse(editFile(JSON.stringify(file), "add-solid", 0));
+  const added = JSON.parse(editFile(JSON.stringify(file), "add-solid", 3)); // 3 % 3 = 0: a box (3 / 3 = 1, not a multiple of 4)
   const settled = JSON.parse(settledText(JSON.stringify(added))).workspaces.design;
   assert.deepEqual(settled.bodies, [{ id: "body:feature-1", number: 1 }, { id: "body:feature-2", number: 2 }, { faces, id: "body:feature-3/piece:1", number: 3 }, { id: "body:feature-4", number: 4 }]);
   assert.equal(settled.nextBody, 5);

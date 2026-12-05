@@ -5,7 +5,7 @@
 // Run with `npm run e2e` (after `npm run build`). SHOTS=dir saves screenshots.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { extent, launch } from "./browser.mjs";
 import { HOME, screenPoint } from "./sketch-screen.mjs";
 import { closePanels, sheetsClearFor, startWithBox } from "./start.mjs";
 import { preview } from "vite";
@@ -59,7 +59,7 @@ async function stlX(page) {
   const bytes = readFileSync(await dl.path());
   const xs = [];
   for (let t = 0; t < bytes.readUInt32LE(80); t++) for (let k = 0; k < 3; k++) xs.push(bytes.readFloatLE(84 + 50 * t + 12 + 12 * k));
-  return [Math.min(...xs), Math.max(...xs)];
+  return extent(xs);
 }
 async function check(name, fn) {
   try {
