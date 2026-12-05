@@ -31,6 +31,16 @@
 //   SETTLED of the span the verdict is not settled, whatever the three numbers did (both meshes may agree on a number
 //   that is still off by more than 5% of the span: Fine's own stray proves it).
 //
+// - The film layer (H4n): when Fine strays and its points are still FILM_CELLS or more of the strongest cooling's film
+//   layer (k/h) apart, the check names that layer (heat-results.ts filmLayerOf, the card's H4m words). Measured on kernel
+//   0.33.93 on the plate of the H4m journey (held below, one side in water): at 10.2 or fewer layers per spacing no run
+//   strayed, at 13.7 or more every one did, and past it the heat moved kept falling (PLA at 10,000 W/(m²·K): 4.17 W on
+//   Normal, 2.51 W on Fine, 1.81 W at half Fine's size), so neither mesh's watts through those faces are to be trusted.
+//   Fine's stray is the condition, not only the layers: a strong cooling that meets no other temperature (a bar held at
+//   one end, water at the other) strays on no mesh, and its watts settle. Below FILM_CELLS the edge alone still slows
+//   the watts (the same plate in water at 1,000: 6.8 layers on Fine, no stray, the watts 12.8% down), so the general
+//   words stay. Like the card, the check says which spacing clears it, never that a finer mesh will be run or will do.
+//
 // Show Fine's result (H4l, as H4j for stress): once a check has a Fine run the Run didn't make, a button puts that run
 // above and in the view in the Run's place (page.ts keeps both); its card says so and its test file re-runs Fine.
 //
@@ -41,7 +51,8 @@
 import type { HeatTest, HeatTestResult } from "@fission/core";
 import { figure } from "./run.ts";
 import { meshChange, meshPercentWords, SETTLED, settles, shownWords, type MeshShown, type Settles } from "./mesh-check.ts";
-import { temperatureWords, wattWords } from "./heat-results.ts";
+import { FILM_CELLS, filmLayerOf, temperatureWords, wattWords, type FilmLayer } from "./heat-results.ts";
+import { groupName } from "./heat-study.ts";
 
 /** What the check keeps of one heat run. */
 export interface HeatCheckRun {
@@ -74,6 +85,11 @@ export interface HeatCheck {
   moved: Settles;
   /** H4l: whether Fine's stray, as a share of the span, is within SETTLED (true when Fine doesn't stray). */
   strayOk: boolean;
+  /**
+   * H4n: the strongest cooling's film layer against Fine's spacing, when Fine strays and its points are FILM_CELLS or
+   * more of that layer apart; null otherwise.
+   */
+  film: FilmLayer | null;
   /** Settled only when all three are, and Fine strays by no more than SETTLED of the span. */
   verdict: "settled" | "not settled";
 }
@@ -117,8 +133,21 @@ export function heatCheckOf(normal: HeatTestResult, fine: HeatTestResult, test: 
   const coldest = settles(coldestChange);
   const moved = settles(movedChange);
   const strayOk = strayWithin(f.outside, span);
+  const film = filmOf(test, f);
   const verdict = hottest === "settled" && coldest === "settled" && moved === "settled" && strayOk ? "settled" : "not settled";
-  return { normal: n, fine: f, span, hottestChange, hottest, coldestChange, coldest, movedJudged, movedChange, moved, strayOk, verdict };
+  return { normal: n, fine: f, span, hottestChange, hottest, coldestChange, coldest, movedJudged, movedChange, moved, strayOk, film, verdict };
+}
+
+/** The film layer the check names (H4n): only when Fine strays and its spacing is FILM_CELLS or more of the layer. */
+export function filmOf(test: Pick<HeatTest, "conductivity" | "cooled">, fine: Pick<HeatCheckRun, "outside" | "size">): FilmLayer | null {
+  if (!(fine.outside > 0)) return null;
+  const f = filmLayerOf(test, fine.size);
+  return f !== null && f.cells >= FILM_CELLS ? f : null;
+}
+
+/** The film words on the stray line (H4n): the layer, Fine's spacing in layers, and the spacing that clears it. */
+export function filmWords(f: FilmLayer, fineSize: number): string {
+  return `${groupName("cooled", f.group)} changes the temperature across a layer about ${figure(f.layer)} mm thin, and Fine's points, about ${figure(fineSize)} mm apart, are ${figure(f.cells)} times that: a mesh clears it only once its points are about ${figure(f.clearsAt)} mm apart.`;
 }
 
 /**
@@ -166,7 +195,7 @@ function temperatureLine(label: "Hottest" | "Coldest", n: number, f: number, cha
  * The stray line (H4l), or null when neither run strays: which run went past the temperatures you set and by how much.
  * A stray is part of the error that can be measured, so the line says the temperatures there are off by at least that.
  */
-export function strayWords(c: Pick<HeatCheck, "normal" | "fine" | "span" | "strayOk">): string | null {
+export function strayWords(c: Pick<HeatCheck, "normal" | "fine" | "span" | "strayOk"> & { film?: FilmLayer | null }): string | null {
   const n = c.normal.outside > 0;
   const f = c.fine.outside > 0;
   if (!n && !f) return null;
@@ -175,7 +204,8 @@ export function strayWords(c: Pick<HeatCheck, "normal" | "fine" | "span" | "stra
   if (!f) return `Normal's answer goes ${figure(c.normal.outside)} °C past the temperatures you set, ${cant}; Fine's stays within them.`;
   const fine = `${figure(c.fine.outside)} °C (${share(c.fine.outside)})`;
   const judged = c.strayOk ? "within" : "more than";
-  const tail = `So near where it strays, Fine's temperatures are off by at least that much, ${judged} ${figure(SETTLED * 100)}% of the span.`;
+  const film = c.film ? ` ${filmWords(c.film, c.fine.size)}` : "";
+  const tail = `So near where it strays, Fine's temperatures are off by at least that much, ${judged} ${figure(SETTLED * 100)}% of the span.${film}`;
   if (!n) return `Fine's answer goes ${fine} past the temperatures you set, ${cant}, though Normal's stays within them. ${tail}`;
   const way = c.fine.outside < c.normal.outside ? "less" : c.fine.outside > c.normal.outside ? "more" : "as much";
   return `Both answers go past the temperatures you set, ${cant}: Normal by ${figure(c.normal.outside)} °C, Fine by ${fine}, ${way === "as much" ? "as much as Normal" : `${way} than Normal`}. ${tail}`;
@@ -195,7 +225,9 @@ export function heatCheckLines(c: HeatCheck, shown: MeshShown = "run"): string[]
     out.push(
       c.moved === "settled"
         ? `${both}: settled.`
-        : `${both}: ${c.moved === "climbs" ? "rose" : "fell"}, not settled. The watts through a held face settle slowest where it meets a sharp inside corner or a cooled face. Fine's number is the nearer of the two, and may still be off.`,
+        : c.film
+          ? `${both}: ${c.moved === "climbs" ? "rose" : "fell"}, not settled. Where ${groupName("cooled", c.film.group)}'s faces meet a face held or cooled at another temperature, the temperature changes across a layer far thinner than either mesh's points can follow (below), so the watts through those faces aren't to be trusted on either mesh. Fine's number is the nearer of the two, and may still be well off.`
+          : `${both}: ${c.moved === "climbs" ? "rose" : "fell"}, not settled. The watts through a held face settle slowest where it meets a sharp inside corner or a cooled face. Fine's number is the nearer of the two, and may still be off.`,
     );
   }
   const stray = strayWords(c);

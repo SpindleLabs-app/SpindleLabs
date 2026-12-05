@@ -10,12 +10,15 @@
 //   clears it; Fine at 1.24 mm (6.8 layers, under it) doesn't stray: the spacing said is where it clears, both sides;
 // - aluminium at 10,000 (0.16 layers) and a PLA bar held at one end and water-cooled at the other (faces never meet):
 //   no stray on any mesh, so no warning.
+// H4n: Check the mesh (heat-check.ts heatCheckOf) over the same real Normal and Fine answers names the film layer only
+// where Fine strays past FILM_CELLS: PLA at 10,000 (68.1 layers on Fine, heat moved 4.17 -> 2.51 W) names it in the heat
+// moved and the stray; PLA at 1,000 (Fine 6.8 layers, no stray, the watts still 12.8% down) and the bar don't.
 // Faces are found by their normal first, so a change in the kernel's face numbering fails here in words.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh, HeatTest, ShapeSpec } from "@fission/core";
-import { faceFacts, FILM_CELLS, filmLayerOf, heatAnswerProblem, meshSizeOf, outsideWords } from "@fission/simulate";
+import { faceFacts, FILM_CELLS, filmLayerOf, heatAnswerProblem, heatCheckLines, heatCheckOf, heatVerdictWords, meshSizeOf, outsideWords } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 
 const kernel = nodeKernel();
@@ -49,7 +52,7 @@ async function runs(spec: ShapeSpec, testOf: (m: DisplayMesh) => HeatTest) {
       const words = outsideWords({ answer, test: sent, setUp: { mesh } });
       if (words !== null) assert.ok(!SUGGESTS.test(words), `"${words}" suggests a change of shape`);
       assert.doesNotMatch(words ?? "", /should shrink|Run it again/, "never promises a finer mesh shrinks it");
-      out.push({ answer, words, film: filmLayerOf(sent, answer.size) });
+      out.push({ answer, words, film: filmLayerOf(sent, answer.size), sent });
     }
     return out;
   } finally {
@@ -91,5 +94,28 @@ test("aluminium in the same water, and a hold and a cooling that never meet: no 
   ]) {
     assert.equal(normal.words, null);
     assert.equal(fine.words, null);
+  }
+});
+
+test("Check the mesh (H4n): names the film layer where Fine strays past FILM_CELLS, and only there", async () => {
+  const check = async (spec: ShapeSpec, testOf: (m: DisplayMesh) => HeatTest) => {
+    const [normal, fine] = await runs(spec, testOf);
+    const c = heatCheckOf(normal.answer, fine.answer, normal.sent);
+    const lines = heatCheckLines(c);
+    for (const line of [heatVerdictWords(c), ...lines]) assert.ok(!SUGGESTS.test(line), `"${line}" suggests a change of shape`);
+    return { c, lines };
+  };
+  const water = await check(PLATE, plate(0.182, 10_000));
+  assert.ok(water.c.film !== null && water.c.film.cells > FILM_CELLS, `Fine ${water.c.film?.cells} layers`);
+  assert.equal(water.c.moved, "drops");
+  assert.match(water.lines[3], /^Heat moved: 4\.17 W on Normal, 2\.51 W on Fine .*Cooling 1's faces .* aren't to be trusted on either mesh/);
+  assert.match(water.lines[4], /Cooling 1 changes the temperature across a layer about 0\.0182 mm thin.* only once its points are about 0\.182 mm apart\.$/);
+  for (const [name, spec, testOf] of [
+    ["PLA at 1,000", PLATE, plate(0.182, 1_000)],
+    ["the bar", BAR, (m: DisplayMesh): HeatTest => ({ conductivity: 0.182, held: [{ faces: facesWith(m, [-1, 0, 0]), temperature: 100 }], cooled: [{ faces: facesWith(m, [1, 0, 0]), coefficient: 10_000, ambient: 20 }] })],
+  ] as const) {
+    const { c, lines } = await check(spec, testOf);
+    assert.equal(c.film, null, name);
+    assert.ok(!lines.some((l) => /layer/.test(l)), `${name}: ${lines.join(" | ")}`);
   }
 });

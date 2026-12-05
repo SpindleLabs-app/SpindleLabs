@@ -116,7 +116,10 @@ test("H4l: the plate held below and water-cooled on a side strays on both meshes
   assert.equal(c.strayOk, false);
   assert.equal(c.verdict, "not settled");
   assert.match(heatVerdictWords(c), /Fine's answer goes past the temperatures you set by more than 5% of the span\.$/);
-  assert.match(heatCheckLines(c).at(-2)!, /^Both answers go past the temperatures you set, which the real part can't do: Normal by [\d.]+ °C, Fine by [\d.]+ °C \([\d.]+% of the [\d.]+ °C span\), (more|less) than Normal\. .*more than 5% of the span\.$/);
+  assert.match(heatCheckLines(c).at(-2)!, /^Both answers go past the temperatures you set, which the real part can't do: Normal by [\d.]+ °C, Fine by [\d.]+ °C \([\d.]+% of the [\d.]+ °C span\), (more|less) than Normal\. .*more than 5% of the span\. /);
+  // H4n: Fine (1.24 mm) is 68.1 of PLA-in-water's 0.0182 mm film layers apart and strays, so the line ends naming it.
+  assert.ok(c.film !== null && c.film.cells > 10, `film ${JSON.stringify(c.film)}`);
+  assert.match(heatCheckLines(c).at(-2)!, / Cooling 1 changes the temperature across a layer about 0\.0182 mm thin, and Fine's points, about [\d.]+ mm apart, are [\d.]+ times that: a mesh clears it only once its points are about 0\.182 mm apart\.$/);
 });
 
 test("the L held at 80 °C up to its inside corner, water on its upright: the heat moved falls more than 5%, and Fine is the nearer", async () => {
