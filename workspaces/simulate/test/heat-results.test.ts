@@ -22,6 +22,8 @@ import {
   MAX_HEAT_RESIDUAL,
   MAX_POWER_MISS,
   outsideWords,
+  filmLayerOf,
+  FILM_CELLS,
   SCALE_COLOURS,
   temperatureWords,
   type HeatStudy,
@@ -132,9 +134,71 @@ test("words by hand: temperatures, each group's flow, the stray warning", () => 
   // Round-off: under a billionth of the largest flow is no flow.
   assert.equal(groupFlowWords("held", 0.9e-9, 1), "moves no heat");
   assert.equal(groupFlowWords("held", 1.1e-9, 1), "puts 0.0000000011 W in");
-  assert.equal(outsideWords({ outside: 0 }), null);
-  assert.match(outsideWords({ outside: 3 })!, /goes 3 °C past the temperatures you set/);
-  assert.match(outsideWords({ outside: 1e-9 })!, /goes 0.000000001 °C past/, "any amount above 0 is said: never hidden");
+  assert.equal(outsideWords(stray(0)), null);
+  assert.match(outsideWords(stray(3))!, /goes 3 °C past the temperatures you set/);
+  assert.match(outsideWords(stray(1e-9))!, /goes 0.000000001 °C past/, "any amount above 0 is said: never hidden");
+});
+
+/** A straying answer (`outside` K) on a mesh `size` mm apart, `k` W/(m·K), cooled by each film coefficient of `hs`. */
+function stray(outside: number, size = 2.5, k = 0.182, hs: number[] = [], mesh?: "coarse" | "normal" | "fine") {
+  return {
+    answer: { outside, size },
+    test: { conductivity: k, cooled: hs.map((coefficient) => ({ faces: [0], coefficient, ambient: 20 })) },
+    setUp: { mesh },
+  };
+}
+
+test("H4m: the film layer by hand: PLA in water at 10,000 W/(m²·K) on a 2.5 mm mesh", () => {
+  // Inside the part heat flows as k·dT/dx; into the water it leaves as h·(T − fluid). The two balance over a length
+  // k/h = 0.182 / 10,000 m = 1.82e-5 m = 0.0182 mm: across about that, next to a face held at another temperature, the
+  // temperature turns from the hold's to the water's. Points 2.5 mm apart span 2.5 / 0.0182 = 137.4 such layers
+  // (the cell Biot number h·size/k = 10,000 × 0.0025 / 0.182 = 137.36).
+  const f = filmLayerOf({ conductivity: 0.182, cooled: [{ faces: [0], coefficient: 500, ambient: 20 }, { faces: [1], coefficient: 10_000, ambient: 20 }] }, 2.5)!;
+  assert.equal(f.group, 1, "the strongest fluid, the second group");
+  assert.ok(Math.abs(f.layer - 0.0182) < 1e-12, `layer ${f.layer}`);
+  assert.ok(Math.abs(f.cells - 137.3626373626) < 1e-6, `cells ${f.cells}`);
+  // Clears near FILM_CELLS (10) layers per point spacing: 0.182 mm, (2.5 / 0.182)³ = 13.736³ = 2,591.8 times the points, said as 2,592.
+  assert.ok(Math.abs(f.clearsAt - 0.182) < 1e-12);
+  assert.equal(filmLayerOf({ conductivity: 0.182 }, 2.5), null, "nothing cooled: no film layer");
+  assert.equal(filmLayerOf({ conductivity: 0.182, cooled: [] }, 2.5), null);
+  const w = outsideWords(stray(14.02, 2.5, 0.182, [500, 10_000]))!;
+  assert.equal(
+    w,
+    "Check this one: somewhere the answer goes 14 °C past the temperatures you set, which the real part can't do. " +
+      "Cooling 2 takes heat so strongly that where its faces meet a face held or cooled at another temperature, the temperature changes across a layer about 0.0182 mm thin, far thinner than this mesh's points, about 2.5 mm apart, can follow. " +
+      "So don't trust the temperatures near there, nor the heat moved through those faces; further away the temperatures are less affected. " +
+      "A mesh clears it only once its points are about 0.182 mm apart, about 2,592 times the points of this run. Check the mesh, under the result, runs Fine and shows how much of it is left.",
+  );
+});
+
+test("H4m: aluminium in the same water has a 16 mm layer, so its stray (if any) is said without one", () => {
+  // k/h = 160 / 10,000 m = 16 mm; 2.5 mm points span 0.156 of it: the mesh follows the layer.
+  const f = filmLayerOf({ conductivity: 160, cooled: [{ faces: [0], coefficient: 10_000, ambient: 20 }] }, 2.5)!;
+  assert.ok(Math.abs(f.layer - 16) < 1e-9 && Math.abs(f.cells - 0.15625) < 1e-12);
+  const w = outsideWords(stray(0.5, 2.5, 160, [10_000]))!;
+  assert.doesNotMatch(w, /layer/);
+  assert.match(w, /The mesh is too coarse near where it strays, so don't trust the temperatures there; further away they are less affected\. Check the mesh, under the result, runs Fine and shows whether it clears\.$/);
+});
+
+test("H4m: FILM_CELLS boundary: 0.9× says no layer, 1.1× names it", () => {
+  assert.equal(FILM_CELLS, 10);
+  // h·size/k = 10 at size = 10·k/h: PLA in water at 1,000 is 10 × 0.182 / 1,000 m = 1.82 mm.
+  const at = (share: number) => outsideWords(stray(1, 1.82 * share, 0.182, [1_000]))!;
+  assert.doesNotMatch(at(0.9), /layer/);
+  assert.match(at(1.1), /Cooling 1 takes heat so strongly .* layer about 0.182 mm thin/);
+});
+
+test("H4m: no promise that a finer mesh shrinks it; a Fine run or one from Check the mesh isn't sent to Check the mesh", () => {
+  for (const mesh of [undefined, "coarse", "normal", "fine"] as const) {
+    for (const hs of [[], [10_000]]) {
+      const w = outsideWords(stray(2, 2.5, 0.182, hs, mesh))!;
+      assert.doesNotMatch(w, /should shrink|Run it again/, `${mesh} ${hs}`);
+      assert.equal(/Check the mesh/.test(w), mesh !== "fine", `${mesh} ${hs}`);
+    }
+  }
+  // Fine with a thin layer still says the spacing that clears it.
+  // (1.24 / 0.182)³ = 6.8132³ = 316.26, said to three figures.
+  assert.match(outsideWords(stray(15.6, 1.24, 0.182, [10_000], "fine"))!, /only once its points are about 0.182 mm apart, about 316 times the points of this run\.$/);
 });
 
 const STUDY: HeatStudy = {

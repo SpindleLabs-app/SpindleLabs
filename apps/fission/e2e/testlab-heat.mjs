@@ -9,7 +9,8 @@
 //   The card: hottest 80 °C, coldest 58.7 °C, the hold puts 0.232 W in, the air takes 0.232 W away; the view in the
 //   colour map, the red and violet dots each with its legend line; the legend bar from 58.7 °C to 80 °C.
 // - The cooling changed to your own 10,000 W/(m²·K) on the front face (y = 0) beside the held bottom: the answer goes
-//   past the temperatures set (the mesh is too coarse where they meet), the card warns in words and shows its numbers.
+//   past the temperatures set (the mesh is too coarse where they meet), the card warns in words and shows its numbers;
+//   H4m: the words name the 0.0182 mm layer and the spacing that clears it, never promising Fine shrinks it.
 // - At 375 px with taps: picking puts the Properties sheet away, the hint over the view is in sight, the card and the
 //   group boxes fit the width, and the bottom bar stays clear.
 // - H4f: Show by the hottest turns the view to look up at the held bottom, Show by the coldest down at the cooled top;
@@ -279,6 +280,13 @@ for (const width of [1280, 375]) {
       const warning = page.locator(".testlab-heat-outside");
       assert.equal(await warning.count(), 1, "warned");
       assert.match(await warning.textContent(), /past the temperatures you set/);
+      // H4m: the warning names the layer instead of promising Fine shrinks it. PLA in water: k/h = 0.182 / 10,000 m =
+      // 0.0182 mm, against Normal's points about 10 mm apart (549 layers); it clears only near ten layers per spacing,
+      // 0.182 mm, (10 / 0.182)³ = 54.945³ = 165,877 times the points (figure says it to the unit).
+      const words = await warning.textContent();
+      assert.doesNotMatch(words, /should shrink|Run it again/);
+      assert.match(words, /Cooling 1 takes heat so strongly that where its faces meet a face held or cooled at another temperature, the temperature changes across a layer about 0\.0182 mm thin, far thinner than this mesh's points, about 10 mm apart, can follow\./);
+      assert.match(words, /only once its points are about 0\.182 mm apart, about 165,8\d\d times the points of this run\. Check the mesh, under the result, runs Fine and shows how much of it is left\.$/);
       const shown = (which) => page.locator(`.testlab-heat-extreme[data-which=${which}] .testlab-heat-extreme-value`).textContent();
       const coldest = Number((await shown("coldest")).replace("−", "-").replace(" °C", ""));
       const hottest = Number((await shown("hottest")).replace(" °C", ""));
