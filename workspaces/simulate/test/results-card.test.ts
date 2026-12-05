@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { materialLibrary, type StableId, type StressTestResult } from "@fission/core";
-import { BEND_OVERLAY, cardLines, fineResultOf, FROM_CHECK, limitWords, pushedWords, RESULT_OVERLAY, resultOf, resultOverlays, resultSection, summaryText, verdictWords, type RunSetUp } from "../src/results.ts";
+import { FROM_CHECK } from "../src/run.ts";
+import { BEND_OVERLAY, cardLines, fineResultOf, limitWords, pushedWords, RESULT_OVERLAY, resultOf, resultOverlays, resultSection, summaryText, verdictWords, type RunSetUp } from "../src/results.ts";
 import type { Load } from "../src/study.ts";
 import type { RunRecord } from "../src/test-file.ts";
 
@@ -192,7 +193,9 @@ test("each face the card names is a button: a tap shows that face in the view; o
 test("hand-worked (H4j): the Fine run of Check the mesh as a result: its own numbers, a card that says so, and a test file of the Fine run", () => {
   const sentNormal = { youngsModulus: 3500, strength: 35, held: [0], loads: [] } as unknown as RunRecord["sent"];
   const sentFine = { ...sentNormal, size: 2.5 } as RunRecord["sent"];
-  const record = { sent: sentNormal, studyId: "study-1" } as unknown as RunRecord;
+  // The Run's record keeps the project as saved, its study on Normal (H4l: the Fine file's study must say Fine).
+  const project = { workspaces: { design: {}, simulate: { version: 4, studies: [{ id: "study-0", mesh: "normal" }, { id: "study-1", mesh: "normal" }] } } };
+  const record = { sent: sentNormal, studyId: "study-1", project } as unknown as RunRecord;
   const run = resultOf(answer(35 / 10, 10, 1), pla, { ...bens, mesh: "normal" }, record);
   const fine = fineResultOf(run, answer(35 / 13, 13, 1.1), sentFine);
   // PLA's 35 MPa over Fine's 13 MPa: 2.6923…, to the card's two decimals 2.69 (Holds, nowhere near the band's edges).
@@ -209,6 +212,13 @@ test("hand-worked (H4j): the Fine run of Check the mesh as a result: its own num
   // Its test file re-runs the Fine test as sent; everything else from the Run's record.
   assert.equal(fine.record!.sent, sentFine);
   assert.equal(fine.record!.studyId, "study-1");
+  // H4l regression: the Fine file's study says Fine (else the re-run's "same test sent" fails on the size); only that
+  // study, only in the Fine file's copy: the Run's project is untouched.
+  const studies = (r: RunRecord) => (r.project as typeof project).workspaces.simulate.studies.map((x) => x.mesh);
+  assert.deepEqual(studies(fine.record!), ["normal", "fine"]);
+  assert.deepEqual(studies(run.record!), ["normal", "normal"]);
+  // A project with no such study: no file, never one whose study and test disagree.
+  assert.equal(fineResultOf({ ...run, record: { ...record, studyId: "study-9" } }, answer(35 / 13, 13, 1.1), sentFine).record, null);
   // No Fine test known, or no record: no test file, never the Run's test beside Fine's answer.
   assert.equal(fineResultOf(run, answer(35 / 13, 13, 1.1), null).record, null);
   assert.equal(fineResultOf({ ...run, record: null }, answer(35 / 13, 13, 1.1), sentFine).record, null);

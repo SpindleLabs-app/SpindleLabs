@@ -553,6 +553,85 @@ test("Check the mesh (H4k): after a Normal Run only Fine is solved, the verdict 
   setHeatShown(null);
 });
 
+test("Show Fine's result (H4l): the check's Fine run in the Run's place, its card and file; back; a new Run, a Fine Run, an edit", async () => {
+  setHeatShown(true);
+  const c = context(1, tetraMesh());
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  await c.click("[data-testlab=run]");
+  // Fine's stand-in answer: coldest 17 °C, 3 K below the 20 °C air (outside 3): the span 80 − 17 = 63 K, the stray
+  // 3/63 = 4.76% of it, within 5%; the coldest moved 3 K, 4.76% too: settled; the hold's watts the same (1 W).
+  c.kernel.answer = (t) => (t.size !== undefined ? standInHeat(t, { coldest: 17, temperature: [80, 50, 17], outside: 3 }) : standInHeat(t));
+  await c.click("[data-testlab=check-mesh]");
+  assert.equal(c.q(".testlab-meshcheck-verdict")!.textContent, "Settled: the hottest, the coldest and the heat moved each changed by 5% or less from Normal to Fine.");
+  const lines = () => [...c.ctx.properties.querySelectorAll(".testlab-meshcheck-lines li")].map((l) => l.textContent);
+  assert.equal(
+    lines().at(-2),
+    "Fine's answer goes 3 °C (4.76% of the 63 °C span) past the temperatures you set, which the real part can't do, though Normal's stays within them. So near where it strays, Fine's temperatures are off by at least that much, within 5% of the span.",
+  );
+  const coldest = () => c.q(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value")!.textContent;
+  assert.equal(coldest(), "20 °C");
+  const shownMeshes = c.shown.length;
+  await c.click("[data-testlab=show-fine]");
+  assert.equal(c.kernel.tests.length, 2, "nothing more is solved");
+  assert.equal(c.q(".testlab-heat-results h3")!.textContent, "Fine result");
+  assert.equal(c.q<HTMLElement>(".testlab-heat-results")!.dataset.shown, "fine");
+  assert.equal(coldest(), "17 °C");
+  assert.match(c.q(".testlab-heat-outside")!.textContent!, /goes 3 °C past the temperatures you set/);
+  assert.doesNotMatch(c.q(".testlab-heat-outside")!.textContent!, /Run it again/, "Fine's own warning asks for no Fine run");
+  const dd = [...c.ctx.properties.querySelectorAll(".testlab-heat-card dt")].map((d, i) => `${d.textContent}: ${c.ctx.properties.querySelectorAll(".testlab-heat-card dd")[i].textContent}`);
+  assert.equal(dd.at(-1), "Mesh: Fine, from Check the mesh (not the run you made)");
+  assert.match(c.q(".testlab-results-how")!.textContent!, /A fine mesh of 1 tetrahedra/);
+  assert.equal(lines().at(-1), "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
+  assert.equal(c.q("[data-testlab=show-fine]")!.textContent, "Back to your run");
+  assert.ok(c.shown.length > shownMeshes, "the view shows Fine's mesh");
+  // Its test file: Fine's test as sent (size 1.44) and the study in the file's project on Fine, so the re-run's study
+  // turns into exactly that test; the study on the page is untouched (still Normal).
+  const win = c.ctx.properties.ownerDocument.defaultView!;
+  let blob: Blob | null = null;
+  win.URL.createObjectURL = ((b: Blob) => ((blob = b), "blob:test")) as typeof win.URL.createObjectURL;
+  win.URL.revokeObjectURL = () => {};
+  const click0 = win.HTMLAnchorElement.prototype.click;
+  win.HTMLAnchorElement.prototype.click = function () {};
+  await c.click(".testlab-heat-card [data-testlab=export-file]");
+  win.HTMLAnchorElement.prototype.click = click0;
+  const file = readTestFile(await (blob as unknown as Blob).text());
+  assert.ok(file.kind === "heat");
+  assert.deepEqual(file.sent, c.kernel.tests[1].test);
+  assert.equal(file.sent.size, 1.44);
+  assert.equal(file.answer.coldest, 17);
+  assert.equal(readTestLab((file.project as { workspaces: { simulate: unknown } }).workspaces.simulate).studies.find((x) => x.id === file.studyId)!.mesh, "fine");
+  assert.match(file.summary, /\nMesh: Fine, from Check the mesh \(not the run you made\)\n/);
+  assert.equal(c.heat()!.mesh, "normal");
+  // Back to your run: the Run's own again.
+  await c.click("[data-testlab=show-fine]");
+  assert.equal(c.q(".testlab-heat-results h3")!.textContent, "Result");
+  assert.equal(coldest(), "20 °C");
+  assert.equal(c.q("[data-testlab=show-fine]")!.textContent, "Show Fine's result");
+  // Shown Fine, then a new Run: its own result, and the old check (and its Fine run) gone.
+  await c.click("[data-testlab=show-fine]");
+  await c.click("[data-testlab=run]");
+  assert.equal(c.q(".testlab-heat-results h3")!.textContent, "Result");
+  assert.equal(c.q("[data-testlab=show-fine]"), null);
+  // An edit to the design: out of date, the swap off.
+  await c.click("[data-testlab=check-mesh]");
+  await c.click("[data-testlab=show-fine]");
+  c.graph.changed("feature-1");
+  await c.settle();
+  assert.equal(c.q(".testlab-heat-results h3")!.textContent, "Fine result (out of date)");
+  assert.equal(c.q<HTMLButtonElement>("[data-testlab=show-fine]")!.disabled, true);
+  // A Fine Run: its check solves only Normal, and offers no Fine result (the Run is Fine).
+  c.graph.changed("feature-1");
+  await c.type("select[name=heat-mesh]", "fine");
+  await c.click("[data-testlab=run]");
+  await c.click("[data-testlab=check-mesh]");
+  assert.ok(c.q(".testlab-meshcheck-verdict"));
+  assert.equal(c.q("[data-testlab=show-fine]"), null);
+  page.unmount();
+  setHeatShown(null);
+});
+
 test("Check the mesh (H4k): a bad answer or a kernel refusal is said in the section; Cancel stops it; an edit meanwhile drops it", async () => {
   setHeatShown(true);
   const c = context(1, tetraMesh());

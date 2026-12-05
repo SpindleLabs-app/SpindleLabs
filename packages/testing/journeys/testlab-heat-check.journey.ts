@@ -9,13 +9,18 @@
 //   upright's inner side, which runs into the sharp inside corner), its upright's top in water (500, 20 °C):
 //   measured on kernel 0.33.93, the heat moved fell 13% from Normal to Fine, so it is not settled, and a run at a quarter
 //   of Normal's size (the judge) is nearer Fine than Normal, as the words say.
+// - H4l, a stray: a 20 × 20 × 5 PLA plate held at 100 °C below, one 20 × 5 side in water (10,000 W/(m²·K), 20 °C),
+//   the held and cooled faces meeting along an edge. Measured on kernel 0.33.93: both meshes go below the water's 20 °C
+//   (the max principle says they can't): Normal by 14.0 K, Fine by 15.6 K (16% of the 95.6 K span), a quarter of
+//   Normal's size by 14.4 K. The coldest moves only 1.6% of the span from Normal to Fine, so without the stray rule it
+//   would read settled while Fine is provably off by 15.6 K there; the stray makes it not settled, as the words say.
 // Faces are found by their normal and area first, so a change in the kernel's face numbering fails here in words.
 // Every line of words is checked against Ben's patent rule (no suggested change of shape) as in test/heat-check.test.ts.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh, HeatTest, ShapeSpec } from "@fission/core";
-import { faceFacts, heatAnswerProblem, heatCheckLines, heatCheckOf, heatVerdictWords, meshSizeOf } from "@fission/simulate";
+import { faceFacts, heatAnswerProblem, heatCheckLines, heatCheckOf, heatVerdictWords, meshSizeOf, SETTLED } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 
 const kernel = nodeKernel();
@@ -89,6 +94,29 @@ test("the aluminium bar heated with 5 W, a fan on the rest: the heaters set the 
   assert.equal(c.verdict, "settled");
   assert.ok(Math.abs(c.hottestChange) < 0.001, `hottest moved ${c.hottestChange} of the span`);
   assert.equal(heatCheckLines(c)[3], "Heat moved: 5 W, set by the heaters, so the same on any mesh.");
+});
+
+test("H4l: the plate held below and water-cooled on a side strays on both meshes; Fine's stray over 5% of the span makes it not settled", async () => {
+  const { c, judge } = await check(
+    prism([0, 0, 20, 0, 20, 20, 0, 20], 5),
+    (m) => ({ conductivity: 0.182, held: [{ faces: facesWith(m, [0, 0, -1], 400), temperature: 100 }], cooled: [{ faces: facesWith(m, [-1, 0, 0], 100), coefficient: 10_000, ambient: 20 }] }),
+    true,
+  );
+  // The maximum principle, by hand: with no heat made inside, every true temperature lies in 20..100 °C; each answer's
+  // `outside` is how far its coldest goes below 20 (its hottest is the held 100).
+  for (const r of [c.normal, c.fine]) {
+    assert.ok(r.outside > 0, `outside ${r.outside}`);
+    assert.ok(Math.abs(r.outside - (20 - r.coldest)) < 1e-9);
+  }
+  assert.ok(judge!.outside > 0, "a quarter of Normal's size strays too: the stray is the edge's, not one mesh's");
+  // The span runs from Fine's coldest (the lowest of all) to 100: 100 − coldest = 20 + outside.
+  assert.ok(Math.abs(c.span - (80 + c.fine.outside)) < 1e-9, `span ${c.span}`);
+  assert.equal(c.coldest, "settled", "the coldest barely moves between meshes");
+  assert.ok(c.fine.outside > SETTLED * c.span, `Fine strays ${c.fine.outside} K of a ${c.span} K span`);
+  assert.equal(c.strayOk, false);
+  assert.equal(c.verdict, "not settled");
+  assert.match(heatVerdictWords(c), /Fine's answer goes past the temperatures you set by more than 5% of the span\.$/);
+  assert.match(heatCheckLines(c).at(-2)!, /^Both answers go past the temperatures you set, which the real part can't do: Normal by [\d.]+ °C, Fine by [\d.]+ °C \([\d.]+% of the [\d.]+ °C span\), (more|less) than Normal\. .*more than 5% of the span\.$/);
 });
 
 test("the L held at 80 °C up to its inside corner, water on its upright: the heat moved falls more than 5%, and Fine is the nearer", async () => {

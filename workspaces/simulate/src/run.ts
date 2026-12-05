@@ -369,3 +369,6 @@ export const STAGE_WORDS: Readonly<Record<TestStage, string>> = {
 
 /** Said with every result: it is an estimate, and how it can be off. */
 export const ESTIMATE = "An estimate, not a promise: real prints are weaker across their layers, and the stress at sharp inside corners and held edges reads higher the finer the mesh.";
+
+/** The card's Mesh line for the Fine run of Check the mesh (H4j stress, H4l heat). */
+export const FROM_CHECK = "Fine, from Check the mesh (not the run you made)";
