@@ -16,6 +16,8 @@ export interface PaneCamera {
   lookAt(plane: Plane, side?: 1 | -1): Framing | null;
   /** Turns this view's camera to a face of the body shown (TestLab's results card, face-look.ts). */
   lookAtFace?(face: number): Framing | null;
+  /** Turns this view's camera to a place on the body shown (TestLab's heat card, face-look.ts placeLook). */
+  lookAtPlace?(point: readonly number[]): Framing | null;
   showImage(image: ImageRep | null): void;
   clearImage(): void;
   leaveNavTool(): boolean;
@@ -67,6 +69,7 @@ export function paneViewports(scene: SharedViewport): (view: PaneCamera) => Shar
       fitSelection: () => view.fitSelection(),
       lookAt: (plane: Plane, side?: 1 | -1) => view.lookAt(plane, side),
       ...(view.lookAtFace ? { lookAtFace: (face: number) => view.lookAtFace!(face) } : {}),
+      ...(view.lookAtPlace ? { lookAtPlace: (point: readonly number[]) => view.lookAtPlace!(point) } : {}),
       leaveNavTool: () => view.leaveNavTool(),
       editedScreenPoints: () => scene.editedScreenPoints(),
       sketchScreenPoint: (at: SketchXY) => scene.sketchScreenPoint(at),

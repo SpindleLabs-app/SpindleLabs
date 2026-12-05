@@ -248,6 +248,17 @@ test("looking at a face (TestLab's card) turns only the pane's own view; a view 
   assert.deepEqual(calls, ["left.lookAtFace 3"]);
 });
 
+test("looking at a place (TestLab's heat card) turns only the pane's own view; a view without it offers none", () => {
+  const { scene, calls } = fakeScene();
+  const pane = paneViewports(scene);
+  const framed: Framing = { centre: [1, 2, 3], radius: 4 };
+  const left = pane({ ...fakeView("left", calls), lookAtPlace: (p) => (calls.push(`left.lookAtPlace ${p.join(",")}`), framed) });
+  const right = pane(fakeView("right", calls));
+  assert.deepEqual(left.lookAtPlace?.([1, 2, 3]), framed);
+  assert.equal(right.lookAtPlace, undefined);
+  assert.deepEqual(calls, ["left.lookAtPlace 1,2,3"]);
+});
+
 test("what a click can pick (pickWants) is the pane's whose pick handler is used", () => {
   const { scene } = fakeScene();
   const pane = paneViewports(scene);

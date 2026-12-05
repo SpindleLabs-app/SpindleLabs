@@ -24,6 +24,7 @@ export { BODIES_LISTER, GETTING_READY, HELD_OVERLAY, loadOverlay, mountTestLabPa
 export * from "./study.ts";
 export * from "./heat-study.ts";
 export * from "./heat-run.ts";
+export * from "./heat-mesh.ts";
 export * from "./test-file.ts";
 export { JOINED_HEAT, joinGroup, joinWords, listWords, withJoined, type JoinGroup, type JoinedNow } from "./join.ts";
 

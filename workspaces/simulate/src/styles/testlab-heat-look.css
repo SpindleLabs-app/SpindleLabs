@@ -1,0 +1,4 @@
+/* TestLab heat H4f: the Show buttons beside the card's hottest and coldest (heat-results.ts) and the Mesh choice
+   (heat-panel.ts). Colours are tokens only; two classes each, so they beat `.testlab-page button`. */
+.testlab-heat-look.testlab-heat-show { margin: 0 0 0 var(--look-space-1); min-height: 32px; padding: 2px 10px; font-size: 13px; }
+.testlab-heat-look.testlab-heat-mesh select { min-height: 32px; max-width: 100%; }

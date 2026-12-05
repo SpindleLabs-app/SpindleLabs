@@ -17,7 +17,7 @@ import { gridSheet, pixelSize, rayOnPlane, sketchGrid, toWorld } from "./sketch-
 import { MOUSE_ATTRIBUTE, MOUSE_EVENT, leftDragOf, readMousePreset } from "@fission/core";
 import { clampZoom, clipRange, cubeDragAngles, FARTHEST_VIEW, NEAREST_VIEW, dragAction, orbitBy, dragZoomFactor, panBy, wheelFactor, zoomAt, type CameraPose, type NavMode, type Vec3 } from "./navigation.ts";
 import { navBar } from "./nav-bar.ts";
-import { faceLook, faceLookPose } from "./face-look.ts";
+import { faceLook, faceLookPose, placeLook } from "./face-look.ts";
 import { GLIDE_MS, glidePose, reducedMotion, type GlidePose } from "./glide.ts";
 import { ARROW_GRAB_PX, ARROW_PX, arrowDistance, arrowLength } from "./extrude-pick.ts";
 import { ExtrudeLayer } from "./extrude-layer.ts";
@@ -1202,6 +1202,23 @@ export class ViewportView {
     return look.framing;
   }
 
+  /**
+   * Turns the camera to a place on the body shown (TestLab's heat card, H4f: the hottest or coldest dot): from outside
+   * along the faces' normals there, framed round it, gliding as lookAtFace does (face-look.ts placeLook). Null, camera
+   * untouched, with no vertex there or while this view shows an image.
+   */
+  lookAtPlace(point: readonly number[]): Framing | null {
+    const mesh = this.host.mesh();
+    if (!mesh || this.image) return null;
+    const look = placeLook(mesh, point);
+    if (look === null) return null;
+    const towardNow = this.camera.position.clone().sub(this.controls.target).toArray();
+    const to = faceLookPose(look, towardNow, this.camera.fov, this.camera.aspect);
+    if (reducedMotion(window)) this.place(to.position, to.target, to.up);
+    else this.glide = { from: this.cameraPose(), to, start: performance.now() };
+    return look.framing;
+  }
+
   /** One frame of a glide: the camera where it is by now, the glide over once it arrives. */
   private stepGlide() {
     const glide = this.glide;
@@ -2028,6 +2045,10 @@ export class Viewer implements SharedViewport {
 
   lookAtFace(face: number): Framing | null {
     return this.main.lookAtFace(face);
+  }
+
+  lookAtPlace(point: readonly number[]): Framing | null {
+    return this.main.lookAtPlace(point);
   }
 
   /** The edited sketch's points (line ends, placed points) on screen, in the main view's pixels, for keeping a box clear of them. */

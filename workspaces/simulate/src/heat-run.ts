@@ -9,6 +9,7 @@
 import type { DisplayMesh, HeatHeated, HeatTest } from "@fission/core";
 import { materialLibrary } from "@fission/core";
 import type { StudyNow } from "./faces.ts";
+import { heatMeshSize } from "./heat-mesh.ts";
 import { filmCoefficient, groupName, heatProblems, type HeatStudy } from "./heat-study.ts";
 import type { HeldFace } from "./picks.ts";
 
@@ -87,7 +88,8 @@ export function touchingProblems(study: HeatStudy, now: StudyNow & { pieces?: Re
 
 /**
  * The study as the kernel's heat test on the body now (`now`, from the same look-up whose body is tested): the
- * material's conductivity, each group's faces by index and its numbers as they are, the mesh size left to the kernel.
+ * material's conductivity, each group's faces by index and its numbers as they are, and the mesh size the study asks
+ * for (H4f, heat-mesh.ts: Normal leaves it to the kernel, Fine and Coarse are worked out from the part's display mesh).
  * Refused in words, first problem first, for anything the kernel would refuse (and the app's own limits).
  */
 export function heatTestOf(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): HeatTest | { refused: string } {
@@ -95,6 +97,8 @@ export function heatTestOf(study: HeatStudy, now: StudyNow & { pieces?: Readonly
   if (problems.length > 0) return { refused: problems[0] };
   // heatProblems has checked the material is in the library with a usable conductivity.
   const conductivity = materialLibrary().get(study.material!)!.thermal!.conductivity;
+  const size = heatMeshSize(study.mesh, now.faces.mesh);
+  if (typeof size === "object") return size;
   const test: HeatTest = { conductivity };
   const held = study.held.map((g) => ({ faces: heatIndices(g.faces, now), temperature: g.temperature }));
   const heated = study.heated.map((g): HeatHeated => (g.unit === "W" ? { faces: heatIndices(g.faces, now), power: g.amount } : { faces: heatIndices(g.faces, now), flux: g.amount }));
@@ -102,5 +106,6 @@ export function heatTestOf(study: HeatStudy, now: StudyNow & { pieces?: Readonly
   if (held.length > 0) test.held = held;
   if (heated.length > 0) test.heated = heated;
   if (cooled.length > 0) test.cooled = cooled;
+  if (size !== undefined) test.size = size;
   return test;
 }

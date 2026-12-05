@@ -68,3 +68,57 @@ export function faceLookPose(look: FaceLook, towardNow: readonly number[], fovDe
   const [cx, cy, cz] = look.framing.centre;
   return { position: [cx + d[0] * dist, cy + d[1] * dist, cz + d[2] * dist], target: [cx, cy, cz], up: standardUp(d) };
 }
+
+/**
+ * Looking at a place on the body (TestLab's heat card, H4f: the hottest or coldest dot can sit on a face the view
+ * doesn't show): framed round the place by PLACE_LOOK_SHARE of the body's box diagonal (with FACE_LOOK_MARGIN), seen
+ * from outside along the sum of the outward normals of the faces meeting there (each face's own normal there counted
+ * once, so a box's corner is seen along its diagonal, whatever the faces' triangle counts), or from where the camera
+ * looks now when they cancel (below ROUND_FACE of the faces counted).
+ */
+export const PLACE_LOOK_SHARE = 0.25;
+
+/**
+ * A place of a display mesh as it is looked at: `point` must be one of the mesh's vertices (within SAME_PLACE of the
+ * body's size, the display mesh repeats a vertex once per face); null when no vertex is there or the body has no size.
+ */
+export function placeLook(mesh: Pick<DisplayMesh, "positions" | "indices" | "triangle_faces">, point: readonly number[]): FaceLook | null {
+  const pos = mesh.positions;
+  const lo = [Infinity, Infinity, Infinity];
+  const hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < pos.length; i += 3)
+    for (let k = 0; k < 3; k++) {
+      lo[k] = Math.min(lo[k], pos[i + k]);
+      hi[k] = Math.max(hi[k], pos[i + k]);
+    }
+  const diagonal = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+  if (!(diagonal > 0) || !Number.isFinite(diagonal) || point.length !== 3 || !point.every(Number.isFinite)) return null;
+  const near = SAME_PLACE * diagonal;
+  const at = (i: number) => Math.hypot(pos[3 * i] - point[0], pos[3 * i + 1] - point[1], pos[3 * i + 2] - point[2]) <= near;
+  const byFace = new Map<number, Vec3>();
+  mesh.triangle_faces.forEach((f, t) => {
+    const ids = [mesh.indices[3 * t], mesh.indices[3 * t + 1], mesh.indices[3 * t + 2]];
+    if (!ids.some(at)) return;
+    const [a, b, c] = ids.map((i): Vec3 => [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]]);
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const n: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const sum = byFace.get(f) ?? [0, 0, 0];
+    byFace.set(f, [sum[0] + n[0], sum[1] + n[1], sum[2] + n[2]]);
+  });
+  if (byFace.size === 0) return null;
+  const total: Vec3 = [0, 0, 0];
+  let counted = 0;
+  for (const n of byFace.values()) {
+    const l = Math.hypot(n[0], n[1], n[2]);
+    if (!(l > 0)) continue;
+    for (let k = 0; k < 3; k++) total[k] += n[k] / l;
+    counted++;
+  }
+  const length = Math.hypot(total[0], total[1], total[2]);
+  const toward: Vec3 | null = counted === 0 || length / counted < ROUND_FACE ? null : [total[0] / length, total[1] / length, total[2] / length];
+  return { framing: { centre: [point[0], point[1], point[2]], radius: PLACE_LOOK_SHARE * diagonal * FACE_LOOK_MARGIN }, toward };
+}
+
+/** How near a vertex must be to the place asked for, as a share of the body's box diagonal: the answer's own numbers are used, so only round-off. */
+export const SAME_PLACE = 1e-9;
