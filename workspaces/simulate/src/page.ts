@@ -23,7 +23,8 @@ import type { AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
 import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { heatShown } from "./flag.ts";
-import { FINE_REFUSED, HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
+import { HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
+import { kernelRefusalWords } from "./too-big.ts";
 import { heatGroupOf, heatPickHint, heatSetUpSection, heatStudyOverlays } from "./heat-panel.ts";
 import { heatCheckOf, heatCheckSection, type HeatCheck, type HeatCheckUi } from "./heat-check.ts";
 import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
@@ -1133,7 +1134,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         }
       }
     } catch (e) {
-      said = run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED) ? STOPPED : `Not run: ${e instanceof Error ? e.message : String(e)}${s.mesh === "fine" && e instanceof KernelError ? FINE_REFUSED : ""}`;
+      said = run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED) ? STOPPED : `Not run: ${e instanceof KernelError ? kernelRefusalWords(e.message, s.mesh) : e instanceof Error ? e.message : String(e)}`;
     } finally {
       stopListening?.();
       running = null;
@@ -1206,7 +1207,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
             answer = await ctx.kernel.call("heat_test", lent.handle, sent);
           } catch (e) {
             if (run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED)) return { stopped: true };
-            if (e instanceof KernelError) return { refused: `${e.message}${m === "fine" ? FINE_REFUSED : ""}` };
+            if (e instanceof KernelError) return { refused: kernelRefusalWords(e.message, m) };
             throw e;
           }
           const wrong = heatAnswerProblem(answer, sent);
@@ -1300,7 +1301,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         }
       }
     } catch (e) {
-      said = run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED) ? STOPPED : `Not run: ${e instanceof Error ? e.message : String(e)}${s.mesh === "fine" && e instanceof KernelError ? FINE_REFUSED : ""}`;
+      said = run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED) ? STOPPED : `Not run: ${e instanceof KernelError ? kernelRefusalWords(e.message, s.mesh) : e instanceof Error ? e.message : String(e)}`;
     } finally {
       stopListening?.();
       running = null;
@@ -1378,7 +1379,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
             answer = await ctx.kernel.call("stress_test", lent.handle, sent);
           } catch (e) {
             if (run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED)) return { stopped: true };
-            if (e instanceof KernelError) return { refused: `${e.message}${m === "fine" ? FINE_REFUSED : ""}` };
+            if (e instanceof KernelError) return { refused: kernelRefusalWords(e.message, m) };
             throw e;
           }
           const wrong = answerProblem(answer, sent.strength);

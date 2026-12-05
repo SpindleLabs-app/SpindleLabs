@@ -11,7 +11,7 @@
 // - The cooling changed to your own 10,000 W/(m²·K) on the front face (y = 0) beside the held bottom: the answer goes
 //   past the temperatures set (the mesh is too coarse where they meet), the card warns in words and shows its numbers;
 //   H4m: the words name the 0.0182 mm layer and the spacing that clears it, never promising Fine shrinks it.
-// - At 375 px with taps: picking puts the Properties sheet away, the hint over the view is in sight, the card and the
+// - At 375 px with taps: picking puts the Properties sheet away, the hint over the view is in sight, the card, the
 //   group boxes fit the width, and the bottom bar stays clear.
 // - H4f: Show by the hottest turns the view to look up at the held bottom, Show by the coldest down at the cooled top;
 //   Mesh set to Fine runs at 4.99 mm (by hand below) and the top is still 58.7 °C (a straight line in z, exact on any mesh).
@@ -20,12 +20,15 @@
 //   its Mesh line, the top still 58.7 °C at 4.99 mm, the check's last line saying so; Back to your run. At 1280 px the
 //   straying run (10,000 W/(m²·K) beside the hold) is checked too: the stray line names each run that strays; H4n: and
 //   names the 0.0182 mm layer Fine is still too coarse for, and the heat moved line says its watts aren't to be trusted.
-// Screenshots: E2E_SHOTS=<dir> saves testlab-heat-fine{,-card}-{1280,375}.png and testlab-heat-stray{,-box}-1280.png (H4l), testlab-heat-show-{hottest,coldest}-{1280,375}.png, testlab-heat-mesh-{1280,375}.png, testlab-heat-check{,-box}-{1280,375}.png,
+// - H4o: the straying run and its check at 375 px too, every line wrapping inside its box; and the box made 0.4 mm high
+//   (too big for how thin it is) is refused in TestLab's own words, never the kernel's advice to make a wall thicker.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-heat-fine{,-card}-{1280,375}.png and testlab-heat-stray{,-box}-{1280,375}.png (H4l; 375 px since H4o), testlab-heat-show-{hottest,coldest}-{1280,375}.png, testlab-heat-mesh-{1280,375}.png, testlab-heat-check{,-box}-{1280,375}.png,
 // testlab-heat-setup-{1280,375}.png, testlab-heat-result-{1280,375}.png,
-// testlab-heat-card-{1280,375}.png and testlab-heat-warning-1280.png.
+// testlab-heat-card-{1280,375}.png, testlab-heat-warning-{1280,375}.png and testlab-heat-too-big-{1280,375}.png (H4o).
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
+import { pinProperties } from "./properties.mjs";
 import { openPanel, pressUntil, startWithBox } from "./start.mjs";
 
 const PORT = 4641;
@@ -121,6 +124,26 @@ async function fits(page, what) {
     r = await read();
   }
   for (const b of r.bars.filter((b) => b.shown)) assert.ok(b.bottom <= r.height + 0.5 && b.onTop, `${what}: ${b.id} stays on screen and uncovered: ${JSON.stringify(b)}`);
+}
+
+/**
+ * H4o: every line of a box wraps inside it: nothing wider than the box (a long number or word would push past the
+ * panel's edge on a phone), each text line's right edge within the box, and the box itself inside the screen.
+ */
+async function fitsInside(page, selector, what) {
+  const r = await page.evaluate((sel) => {
+    const box = document.querySelector(sel);
+    const b = box.getBoundingClientRect();
+    const out = [];
+    for (const el of box.querySelectorAll("*")) {
+      const e = el.getBoundingClientRect();
+      if (e.width === 0) continue;
+      if (e.right > b.right + 0.5 || e.left < b.left - 0.5) out.push(`${el.tagName}.${el.className}: ${e.left}..${e.right}`);
+      if (el.scrollWidth > el.clientWidth + 0.5 && getComputedStyle(el).overflowX !== "visible") out.push(`${el.tagName}.${el.className} scrolls`);
+    }
+    return { left: b.left, right: b.right, spill: box.scrollWidth - box.clientWidth, width: innerWidth, out };
+  }, selector);
+  assert.ok(r.spill <= 0 && r.left >= 0 && r.right <= r.width && r.out.length === 0, `${what} fits its box: ${JSON.stringify(r)}`);
 }
 
 /** Heat, PLA, the bottom held at 80 °C, the top in still air at 20 °C, all by clicks or taps. */
@@ -266,7 +289,8 @@ for (const width of [1280, 375]) {
     assert.match(await page.locator(".testlab-heat-results .testlab-results-how").textContent(), /about 10 mm apart/);
     await page.evaluate((h) => window.fissionTest.restoreCamera(h), before); // back to where the checks below tap
     await page.waitForTimeout(200);
-    if (width === 1280) {
+    {
+      // H4o: at both widths (375 px with taps since H4o: the film words make these lines the longest TestLab writes).
       // The cooling moved to the front face (y = 0), your own 10,000 W/(m²·K): beside the held bottom, the mesh is too
       // coarse for the thin layer k/h = 0.018 mm there, so the answer strays past 20..80 °C: said in words, not clamped.
       await press(page, "fieldset[data-kind=cooled] li button", tap);
@@ -293,7 +317,8 @@ for (const width of [1280, 375]) {
       const hottest = Number((await shown("hottest")).replace(" °C", ""));
       assert.ok(coldest < 20 || hottest > 80, `shown as worked out: ${coldest} to ${hottest} °C`);
       await warning.scrollIntoViewIfNeeded();
-      if (shots) await page.screenshot({ path: `${shots}/testlab-heat-warning-1280.png` });
+      if (shots) await page.screenshot({ path: `${shots}/testlab-heat-warning-${width}.png` });
+      await fitsInside(page, ".testlab-heat-outside", "the stray warning");
       // H4l: Check the mesh on the straying run: a line says which runs go past the temperatures set and by how much.
       await press(page, ".testlab-heat-results [data-testlab=check-mesh]", tap);
       await until(page, () => document.querySelector(".testlab-heat-results .testlab-meshcheck-verdict") !== null || document.querySelector(".testlab-meshcheck-refused") !== null, null, "the straying run's check", 120000);
@@ -311,10 +336,43 @@ for (const width of [1280, 375]) {
       assert.match(moved, /not settled\. Where Cooling 1's faces meet a face held or cooled at another temperature, .* aren't to be trusted on either mesh\./);
       await page.locator(".testlab-heat-results .testlab-meshcheck").scrollIntoViewIfNeeded();
       if (shots) {
-        await page.screenshot({ path: `${shots}/testlab-heat-stray-1280.png` });
-        await page.locator(".testlab-heat-results .testlab-meshcheck").screenshot({ path: `${shots}/testlab-heat-stray-box-1280.png` });
+        await page.screenshot({ path: `${shots}/testlab-heat-stray-${width}.png` });
+        await page.locator(".testlab-heat-results .testlab-meshcheck").screenshot({ path: `${shots}/testlab-heat-stray-box-${width}.png` });
       }
+      await fitsInside(page, ".testlab-heat-results .testlab-meshcheck", "the straying run's check");
+      await fits(page, "the straying run's check");
     }
+    await context.close();
+  });
+}
+
+for (const width of [1280, 375]) {
+  // H4o: the box made 0.4 mm high in Design (40 × 30 × 0.4): the kernel's own mesh must be about as fine as the part is
+  // thin, so Normal needs more points than TestLab can solve (by the probe on kernel 0.33.93: 100 × 60 × 1 is refused,
+  // 100 × 60 × 2 isn't; points grow as area / thickness², 40 · 30 / 0.4² = 7,500 against 6,000 and 1,500). The status
+  // says it in TestLab's words: no thicker wall, no mesh size to type.
+  await check(`a part too big for how thin it is is refused in TestLab's words at ${width} px`, async () => {
+    const { context, page, tap } = await newPage("?testlab&heat&test-hooks", width);
+    await startWithBox(page, tap);
+    await toTestLab(page);
+    await setUpHeat(page, tap, width);
+    await page.evaluate(() => (location.hash = "#design"));
+    await until(page, () => document.body.dataset.activeWorkspace === "design", null, "Design shown");
+    await pinProperties(page);
+    await openPanel(page, "properties", tap);
+    await page.fill("#height", "0.4");
+    await page.press("#height", "Enter");
+    await until(page, () => document.querySelector("#volume")?.textContent === "480 mm³", null, "the box 0.4 high"); // 40 × 30 × 0.4
+    await toTestLab(page);
+    await until(page, () => (document.querySelector(".testlab-page-status")?.textContent ?? "x") === "", null, "the held and cooled faces found again");
+    await press(page, "[data-testlab=run]", tap);
+    await until(page, () => /^Not run/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "refused", 120000);
+    const said = await status(page);
+    assert.match(said, /^Not run: This part's Normal mesh needs more points than TestLab can solve \(at most [\d,]+\)\. A mesh's points must be about as close together as the part's thinnest walls and smallest details are small, so a part that is large for how thin it is needs a great many\.$/);
+    await page.locator(".testlab-page-status").scrollIntoViewIfNeeded();
+    if (shots) await page.screenshot({ path: `${shots}/testlab-heat-too-big-${width}.png` });
+    await fitsInside(page, ".testlab-page-status", "the refusal");
+    await fits(page, "the refusal");
     await context.close();
   });
 }

@@ -26,6 +26,7 @@ export * from "./study.ts";
 export * from "./heat-study.ts";
 export * from "./heat-run.ts";
 export * from "./heat-mesh.ts";
+export * from "./too-big.ts";
 export * from "./test-file.ts";
 export * from "./mesh-check.ts";
 export * from "./sharp-spots.ts";
