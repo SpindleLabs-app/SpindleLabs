@@ -306,8 +306,8 @@ async function breaks(page, tap, shot) {
 }
 
 /**
- * T5c6: under the card, ways to make it hold, open because it would break: thicker at the red dot (no number), stronger
- * materials and the layers (numbers from the result), and the load that gives a safety factor of 2, in kg: SF / 2
+ * T5c6: under the card, ways to make it hold, open because it would break: stronger materials and the layers (numbers
+ * from the result), never a change of shape or of the hold (Ben's patent rule, 5 Dec 2026), and the load that gives a safety factor of 2, in kg: SF / 2
  * times the 1,000 kg. Wholly on screen once scrolled to, nothing running off its side.
  */
 async function suggestions(page, shot) {
@@ -315,8 +315,9 @@ async function suggestions(page, shot) {
   assert.equal(await box.evaluate((d) => d.open), true, "open when it would break");
   assert.equal(await box.locator("summary").textContent(), "How to make it hold");
   const ids = await box.locator("li").evaluateAll((lis) => lis.map((li) => li.dataset.suggest));
-  for (const id of ["thicker", "material", "layers", "load"]) assert.ok(ids.includes(id), `${id} in ${ids}`);
-  assert.equal(await box.locator("[data-suggest=thicker] .testlab-suggest-gain").count(), 0, "no number for a change of shape");
+  assert.deepEqual(ids, ["material", "layers", "load"]);
+  const text = await box.textContent();
+  assert.doesNotMatch(text, /\b(fillets?|round(ed|ing)?|thick(er|en)|more material|change of shape|hold it differently|change the hold)\b/i, "no change of shape or hold offered");
   const factor = Number((await page.locator(".testlab-results-factor-value").textContent()).replace(/,/g, ""));
   const words = await box.locator("[data-suggest=load] p").textContent();
   const kg = Number(words.match(/keep the load to about ([\d,.]+) kg\./)[1].replace(/,/g, ""));

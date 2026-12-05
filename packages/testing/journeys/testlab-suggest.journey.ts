@@ -42,12 +42,12 @@ test("hand-worked: an L bracket's inside corner and held bottom found on the ker
   assert.equal(heldNear(answer, [20, 5, 0], near), true, "the bottom is held still");
   assert.equal(heldNear(answer, [2.5, 5, 30], near), false, "the pushed top moves");
   // The upright bends at its root like a cantilever, and the stress bunches at the sharp inside corner (the elastic
-  // answer there grows without bound as the mesh gets finer), so the red dot is on that edge and the suggestions offer
-  // rounding it, not moving the hold (the bottom is 5 mm below, more than one mesh size of 2 mm away).
+  // answer there grows without bound as the mesh gets finer), so the red dot is on that edge. Ben's patent rule (5 Dec
+  // 2026): even there, nothing about the shape or the hold is suggested, only what the safety factor says.
   const at = answer.maxVonMisesAt;
   assert.ok(Math.abs(at[0] - 5) <= near && Math.abs(at[2] - 5) <= near, `red dot at ${at}`);
   const ids = suggestionsOf(resultOf(answer, { name: "PLA", mechanical: materialLibrary().get("pla")!.mechanical! }, { body: "L", held: ["Bottom"], loads: [] })).map((s) => s.id);
-  assert.ok(ids.includes("corner") && !ids.includes("hold"), ids.join(", "));
+  assert.ok(ids.length > 0 && ids.every((id) => ["material", "layers", "load"].includes(id)), ids.join(", "));
   for (const b of [base, upright, l]) await kernel.call("body_free", b);
   assert.equal(await kernel.call("body_count"), before, "every body built is freed");
 });

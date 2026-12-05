@@ -198,7 +198,8 @@ async function heatJoined(width) {
   assert.deepEqual(file.sent.held.map((g) => g.temperature), [80]);
   assert.deepEqual(file.sent.cooled.map((g) => [g.coefficient, g.ambient]), [[5, 20]]);
   assert.equal(file.answer.hottest, Math.max(...file.answer.temperature));
-  assert.match(file.summary, /^TestLab heat result: hottest 80 °C, coldest [\d.]+ °C\nPart: Body 1 and Body 2, joined\n/);
+  // 80 °C is past PLA's 57 °C softening (heat-results.ts heatLimitWords): its warning is the summary's second line.
+  assert.match(file.summary, /^TestLab heat result: hottest 80 °C, coldest [\d.]+ °C\nHot for PLA: the hottest place, 80 °C, is past 57 °C, where PLA starts to soften and lose strength\. [^\n]+\nPart: Body 1 and Body 2, joined\n/);
   assert.equal(await page.locator(".testlab-heat-card .testlab-results-copied").textContent(), "Test file saved.");
   if (shots) writeFileSync(`${shots}/testlab-heat-export-${width}.testlab.json`, JSON.stringify(file, null, 2));
   await page.evaluate(() => (location.hash = "#design"));

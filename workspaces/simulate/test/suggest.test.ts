@@ -1,11 +1,13 @@
 // TestLab's suggestions after a Run (suggest.ts, T5c6): each number worked out by hand beside it, the inside-corner
-// and held-point checks on surfaces built by hand, SHARP_TURN at 0.9× and 1.1×, and the panel's section.
+// and held-point checks on surfaces built by hand, SHARP_TURN at 0.9× and 1.1×, the panel's section, and Ben's patent
+// rule: no suggestion offers a change of shape or of the hold, over hand cases and 500 seeded ones.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { materialLibrary, type StableId, type StressTestResult } from "@fission/core";
 import { resultOf, resultSection, type RunSetUp } from "../src/results.ts";
 import { heldNear, insideCornerNear, SHARP_TURN, suggestionsOf, suggestSection, TARGET } from "../src/suggest.ts";
 import type { Load } from "../src/study.ts";
+import { SUGGESTS } from "./shape-words.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -71,16 +73,15 @@ test("hand-worked: the corner and the hold count only within the radius of the r
 });
 
 test("hand-worked: Ben's 9,800 N PLA run gets every suggestion, with the numbers worked from the result", () => {
+  // The red dot sits on a sharp inside corner and on a held point, and still nothing about the shape or the hold is
+  // offered (Ben's patent rule): only what the safety factor alone says.
   const r = resultOf(crease(Math.PI / 2, [5, 0, 0], true), pla, bens);
   const s = suggestionsOf(r);
   assert.deepEqual(
     s.map((x) => x.id),
-    ["thicker", "corner", "hold", "material", "layers", "load"],
+    ["material", "layers", "load"],
   );
   const by = (id: string) => s.find((x) => x.id === id)!;
-  assert.equal(by("thicker").gain, null, "a change of shape gets no number");
-  assert.equal(by("corner").gain, null);
-  assert.equal(by("hold").gain, null);
   // Stress doesn't depend on the stiffness here, so SF scales with the strength. PLA across the layers: 35 MPa.
   // Aluminium 6061-T6: 0.182 × 276 / 35 = 1.4352, about 1.44. Steel: 0.182 × 248.21 / 35 = 1.2907, about 1.29.
   // ABS (32) and PETG (23) are weaker than PLA's 35, so they are not offered.
@@ -99,13 +100,13 @@ test("hand-worked: a safe steel part is offered only what helps, with nothing op
   const safe = { ...crease(-Math.PI / 2), safetyFactor: 23 };
   const r = resultOf(safe, steel, { ...bens, loads: [load({ amount: 1000 })] });
   const s = suggestionsOf(r);
-  // No inside corner, nothing held near the red dot, a metal (no layers), already safe (no load cut).
+  // A metal (no layers), already safe (no load cut).
   // Aluminium: 23 × 276 / 248.21 = 25.575, about 25.6. Every plastic is weaker than steel.
   assert.deepEqual(
     s.map((x) => x.id),
-    ["thicker", "material"],
+    ["material"],
   );
-  assert.equal(s[1].gain, "about 25.6 (now 23)");
+  assert.equal(s[0].gain, "about 25.6 (now 23)");
   const doc = new Window().document as unknown as Document;
   const box = suggestSection(doc, r)!;
   assert.equal((box as HTMLDetailsElement).open, false, "closed when it holds with room to spare");
@@ -134,8 +135,73 @@ test("the results section carries the suggestions under the card, each gain only
   const r = resultOf(crease(Math.PI / 2, [5, 0, 0], true), pla, bens);
   const box = resultSection(doc, r, "stress", false, () => {});
   const items = [...box.querySelectorAll(".testlab-suggest li")];
-  assert.equal(items.length, 6);
+  assert.equal(items.length, 3);
   assert.ok(box.querySelector(".testlab-results-card")!.compareDocumentPosition(box.querySelector(".testlab-suggest")!) & 4, "after the card");
   const gains = items.map((li) => li.querySelector(".testlab-suggest-gain")?.textContent ?? null);
-  assert.deepEqual(gains, [null, null, null, "Safety factor about 1.44 (now 0.182)", "Safety factor up to 0.203 (now 0.182)", "Safety factor 2 (now 0.182)"]);
+  assert.deepEqual(gains, ["Safety factor about 1.44 (now 0.182)", "Safety factor up to 0.203 (now 0.182)", "Safety factor 2 (now 0.182)"]);
+});
+
+test("hand-worked: a safe aluminium part has nothing to suggest, so no section", () => {
+  // Aluminium 6061-T6 (276 MPa) is the strongest in the library, a metal has no layers, and SF 23 is safe: nothing
+  // helps, and the box isn't shown at all (it used to be kept open by "thicker").
+  const aluminium = { name: "Aluminium 6061-T6", mechanical: materialLibrary().get("aluminium-6061")!.mechanical! };
+  const r = resultOf({ ...crease(Math.PI / 2, [5, 0, 0], true), safetyFactor: 23 }, aluminium, bens);
+  assert.deepEqual(suggestionsOf(r), []);
+  assert.equal(suggestSection(new Window().document as unknown as Document, r), null);
+});
+
+/** mulberry32: the seeded random numbers of the patent-rule test. */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test("patent rule: no suggestion offers a change of shape or of the hold (hand cases and 500 seeded, seed 5125)", () => {
+  const doc = new Window().document as unknown as Document;
+  const materials = ["pla", "petg", "abs", "steel-a36", "aluminium-6061"].map((k) => ({ name: k, mechanical: materialLibrary().get(k)!.mechanical! }));
+  const words = (r: ReturnType<typeof resultOf>) => {
+    const box = suggestSection(doc, r);
+    return [...suggestionsOf(r).flatMap((s) => [s.title, s.words, s.gain ?? ""]), ...(box ? [box.textContent!] : [])];
+  };
+  // The hand case the old suggestions answered with all three: the red dot on a held, sharp inside corner, PLA, breaks.
+  const worst = resultOf(crease(Math.PI / 2, [5, 0, 0], true), pla, bens);
+  assert.equal(insideCornerNear(worst.answer, worst.answer.maxVonMisesAt, worst.answer.size), true);
+  assert.equal(heldNear(worst.answer, worst.answer.maxVonMisesAt, worst.answer.size), true);
+  for (const w of words(worst)) assert.ok(!SUGGESTS.test(w), `"${w}" suggests a change`);
+  const r = rng(5125);
+  const ids = new Set<string>();
+  let corners = 0;
+  let held = 0;
+  for (let i = 0; i < 500; i++) {
+    const turn = (r() * 2 - 1) * Math.PI * 0.9;
+    // y drawn towards 0 so the held point (5,0,0) is often within the radius.
+    const at: [number, number, number] = [5 + (r() - 0.5) * 4, 10 * r() * r(), r() * 3];
+    const answer = { ...crease(turn, at, r() < 0.5), safetyFactor: r() < 0.05 ? null : 10 ** (r() * 4 - 2) };
+    const loads = r() < 0.5 ? [load({ amount: 1 + r() * 1e4 })] : [load({}), load({ id: "load-2", amount: r() * 50, unit: "kg" })];
+    const res = resultOf(answer, materials[Math.floor(r() * materials.length)], { ...bens, loads });
+    if (insideCornerNear(res.answer, at, res.answer.size)) corners++;
+    if (heldNear(res.answer, at, res.answer.size)) held++;
+    for (const s of suggestionsOf(res)) ids.add(s.id);
+    for (const w of words(res)) assert.ok(!SUGGESTS.test(w), `seed 5125 case ${i}: "${w}" suggests a change`);
+  }
+  // The seeded cases reach the red dot at a sharp inside corner and at a hold, and every suggestion that is left.
+  assert.ok(corners > 50 && held > 50, `${corners} at a corner, ${held} at a hold`);
+  assert.deepEqual([...ids].sort(), ["layers", "load", "material"]);
+  // The rule's own test can fail: each of the three suggestions taken out would.
+  for (const old of [
+    "Make it thicker at the red dot",
+    "More material there, mostly in the direction it bends, lowers the stress fast.",
+    "Round the sharp inside corner",
+    "Rounding it (a fillet) spreads the stress out.",
+    "Hold it differently",
+    "Change the hold and Run again to see by how much.",
+    "for a change of shape, make the change and Run again",
+  ])
+    assert.ok(SUGGESTS.test(old), old);
 });
