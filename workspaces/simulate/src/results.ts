@@ -20,6 +20,7 @@ import { bends, bentMesh, boxDiagonal, drawnScale, ESTIMATE, factorFigure, figur
 import { DIRECTION_WORDS, newtons, newtonWords, type HeldFace, type Load, type MeshSize, type Study } from "./study.ts";
 import { downloadTestFile, testFileOf, type RunRecord } from "./test-file.ts";
 import { suggestSection } from "./suggest.ts";
+import { meshCheckSection, type MeshCheckUi } from "./mesh-check.ts";
 
 /** What the view's colours show. */
 export type ColourBy = "stress" | "bend";
@@ -247,7 +248,7 @@ export interface FaceButtons {
  * The results section of the panel (`stale`: the design changed since the Run). With `faces`, every face the card names
  * is a button that shows it in the view; one that can't be shown now is marked and says why when tapped.
  */
-export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boolean, colourBy: (by: ColourBy) => void, faces?: FaceButtons): HTMLElement {
+export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boolean, colourBy: (by: ColourBy) => void, faces?: FaceButtons, check?: MeshCheckUi): HTMLElement {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
     const e = doc.createElement(tag);
     if (cls) e.className = cls;
@@ -357,6 +358,8 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
   bar.style.background = `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map((t) => `rgb(${scaleColour(t).map((c) => Math.round(c * 255)).join(", ")})`).join(", ")})`;
   legend.append(el("span", undefined, by === "stress" ? "0 MPa" : "0 mm"), bar, el("span", undefined, top));
   box.append(choose, legend);
+  // H4h: Check the mesh, Normal against Fine (mesh-check.ts), when the page can run one.
+  if (check) box.append(meshCheckSection(doc, check));
   // Everything else, behind "How it was worked out": past breaking, first that the numbers are not real.
   const how = el("details", "testlab-results-how");
   how.append(el("summary", undefined, "How it was worked out"));

@@ -21,6 +21,7 @@ import {
   type WorkspaceContext,
 } from "@fission/core";
 import { FACE_FLASH_MS, pickHint } from "../src/page.ts";
+import { MESH_CHECK_ABOUT } from "../src/mesh-check.ts";
 import { HELD_OVERLAY, loadOverlay, mountTestLabPage, pickedFace, RESULT_OVERLAY, STOPPED, readTestLab, studyNode, studyOverlays, studyLost, type StudyNow } from "../src/index.ts";
 
 const { Window } = await import("happy-dom");
@@ -710,4 +711,122 @@ test("Mesh (H4g): a part that can't be measured refuses Fine in words; a kernel 
   for (let i = 0; i < 4; i++) await d.settle();
   assert.match(d.status(), /Not run: The mesh is too big\.$/);
   page2.unmount();
+});
+
+test("Check the mesh (H4h): after a Normal Run only Fine is solved, on one lent body; the Run's own answer stands for Normal; the outcome shown under the result", async () => {
+  const c = context(1, tetraMesh);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = await setUp(c);
+  // The stand-in's stress grows as the mesh gets finer: 10 MPa at the kernel's own size, 13 at Fine's 1.44 mm (30% up).
+  c.kernel.answer = (t) => ({ ...standInAnswer(t), maxVonMises: t.size === 1.44 ? 13 : 10, vonMises: t.size === 1.44 ? [13, 5, 0] : [10, 5, 0], safetyFactor: t.strength / (t.size === 1.44 ? 13 : 10), size: t.size ?? 2.887, nodes: t.size === 1.44 ? 80 : 10 });
+  assert.equal(last(c, "[data-testlab=check-mesh]"), null, "nothing to check before a Run");
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last(c, ".testlab-meshcheck-about")!.textContent, MESH_CHECK_ABOUT);
+  const lentBefore = c.lending.lent;
+  c.kernel.hold = true;
+  last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last(c, ".testlab-page-progress")!.textContent, "Fine mesh: Getting the part ready…");
+  c.kernel.stage!("solving");
+  assert.equal(last(c, ".testlab-page-progress")!.textContent, "Fine mesh: Solving…");
+  assert.equal(last(c, "[data-testlab=run]"), null, "no Run while the check works");
+  assert.equal(last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.disabled, true);
+  c.kernel.release!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(c.kernel.tests.length, 2, "the Run and one Fine run");
+  assert.equal(c.kernel.tests[1].test.size, 1.44, "Fine at the part's own size halved, as the Mesh choice's");
+  assert.equal(c.lending.lent - lentBefore, 1);
+  assert.equal(c.lending.out, 0);
+  const box = last<HTMLElement>(c, ".testlab-meshcheck")!;
+  assert.equal(box.dataset.settles, "climbs");
+  // (13 − 10) / 10 = 30%.
+  assert.equal(box.querySelector(".testlab-meshcheck-verdict")!.textContent, "Not settled: the biggest stress rose 30% from Normal to Fine.");
+  assert.match(box.textContent!, /Normal: 10 MPa, 10 points about 2\.89 mm apart\. Fine: 13 MPa, 80 points about 1\.44 mm apart\./);
+  // The result shown is still the Run's: 35 / 10.
+  assert.equal(last(c, ".testlab-results-factor-value")!.textContent, "3.5");
+  assert.equal(c.data().studies[0].mesh, "normal", "the study's own choice is untouched");
+  // A new Run takes the check away (it was of the last result).
+  c.kernel.hold = false;
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last(c, ".testlab-meshcheck")!.dataset.settles, undefined);
+  page.unmount();
+});
+
+test("Check the mesh (H4h): after a Coarse Run both Normal and Fine are solved; after a Fine Run only Normal; a settled pair says so", async () => {
+  const c = context(1, tetraMesh);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = await setUp(c);
+  const choose = (m: string) => {
+    const s = c.ctx.properties.querySelector<HTMLSelectElement>("select[name=mesh]")!;
+    s.value = m;
+    s.dispatchEvent(new c.ctx.properties.ownerDocument.defaultView!.Event("change"));
+  };
+  choose("coarse");
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
+  for (let i = 0; i < 6; i++) await c.settle();
+  assert.deepEqual(c.kernel.tests.map((t) => t.test.size), [3.84, undefined, 1.44], "Coarse's Run, then Normal (no size) and Fine");
+  assert.equal(last<HTMLElement>(c, ".testlab-meshcheck")!.dataset.settles, "settled", "the stand-in's 10 MPa on both");
+  assert.match(last(c, ".testlab-meshcheck-verdict")!.textContent!, /^Settled: the biggest stress changed by 0% from Normal to Fine, within 5%\.$/);
+  choose("fine");
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
+  for (let i = 0; i < 6; i++) await c.settle();
+  assert.deepEqual(c.kernel.tests.slice(3).map((t) => t.test.size), [1.44, undefined], "Fine's Run, then Normal only");
+  page.unmount();
+});
+
+test("Check the mesh (H4h): Cancel shows nothing; a kernel refusal of Fine says Normal asks less; a bad answer is never compared; out of date turns it off", async () => {
+  const c = context(1, tetraMesh);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = await setUp(c);
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  c.kernel.hold = true;
+  last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
+  for (let i = 0; i < 4; i++) await c.settle();
+  c.click("[data-testlab=cancel]");
+  assert.equal(c.kernel.stopped, 1);
+  c.kernel.release!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(c.status(), STOPPED);
+  assert.equal(last<HTMLElement>(c, ".testlab-meshcheck")!.dataset.settles, undefined, "nothing compared");
+  assert.ok(last(c, ".testlab-results"), "the Run's result stays");
+  c.kernel.hold = false;
+  c.kernel.answer = (t) => (t.size === 1.44 ? new KernelError({ kind: "invalid-input", message: "The mesh is too big.", inputs: [] }) : standInAnswer(t));
+  last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last(c, ".testlab-meshcheck-refused")!.textContent, "Not checked: The mesh is too big. This was with the Fine mesh: Normal asks for about an eighth of the points.");
+  // An answer that fails the Run's checks (out of balance) is refused, never compared.
+  c.kernel.answer = (t) => (t.size === 1.44 ? { ...standInAnswer(t), reaction: [0, 0, 0] } : standInAnswer(t));
+  last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.match(last(c, ".testlab-meshcheck-refused")!.textContent!, /^Not checked: /);
+  assert.equal(c.lending.out, 0);
+  // A design edit: the result is out of date, so the check waits for a new Run.
+  c.graph.changed("feature-1");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.disabled, true);
+  page.unmount();
+});
+
+test("Check the mesh (H4h): a set-up changed while it works shows nothing from it", async () => {
+  const c = context(1, tetraMesh);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = await setUp(c);
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  c.kernel.hold = true;
+  last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
+  for (let i = 0; i < 4; i++) await c.settle();
+  chooseMaterial(c, "abs");
+  c.kernel.release!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.match(c.status(), /The set-up changed while the mesh was checked, so the check is not shown/);
+  assert.equal(last(c, ".testlab-meshcheck"), null);
+  page.unmount();
 });

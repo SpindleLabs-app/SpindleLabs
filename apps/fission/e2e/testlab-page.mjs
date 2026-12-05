@@ -20,7 +20,9 @@
 //   glide; at 375 px a tap puts the sheet away first.
 // - Mesh (H4g): Normal says about 10 mm apart (the box's own size by hand), Fine 4.99 mm with more points, Coarse 13.3 mm
 //   with fewer, at 1280 and 375 px.
-// Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png.
+// - Check the mesh (H4h): after a Normal Run, Fine solved too and the biggest stresses compared, Settled or Not settled
+//   with both runs' numbers, no suggested change of shape, the result unchanged, at 1280 and 375 px.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png.
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -466,6 +468,41 @@ try {
       const coarse = await runIt();
       assert.match(coarse, /^A coarse mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 13\.3 mm apart/);
       assert.ok(points(coarse) < points(normal), `Coarse ${points(coarse)} points against Normal's ${points(normal)}`);
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(wide <= width, `the page is ${wide} px wide`);
+      await context.close();
+    });
+  }
+
+  // Check the mesh (H4h): after a Normal Run the box's set-up is solved on Fine too (4.99 mm, as the Mesh choice's) and
+  // the two biggest stresses compared: the panel says Settled or Not settled with both runs' numbers, the result above
+  // unchanged, the study's own Mesh still Normal; no word of it suggests a change of shape (Ben's patent rule).
+  for (const width of [1280, 375]) {
+    await check(`${width} px: Check the mesh compares Normal with Fine and says whether the biggest stress settled (H4h)`, async () => {
+      const { context, page, tap } = await newPage("?testlab&test-hooks", width);
+      await startWithBox(page, width === 375);
+      await toTestLab(page);
+      await setUpStudy(page, width === 375 ? tap : false);
+      if (width === 375) await openPanel(page, "properties", tap);
+      if (width === 375) await page.tap("[data-testlab=run]");
+      else await page.click("[data-testlab=run]");
+      await shownResult(page);
+      const factor = await page.locator(".testlab-results-factor-value").textContent();
+      assert.match(await page.locator(".testlab-meshcheck-about").textContent(), /^Runs this set-up on the Normal and Fine meshes/);
+      if (width === 375) await page.locator("[data-testlab=check-mesh]").tap();
+      else await page.click("[data-testlab=check-mesh]");
+      await until(page, () => document.querySelector(".testlab-meshcheck[data-settles]") !== null || document.querySelector(".testlab-meshcheck-refused") !== null || /^Stopped/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "the mesh check", 240000);
+      assert.equal(await page.locator(".testlab-meshcheck-refused").count(), 0, await page.locator(".testlab-meshcheck").textContent());
+      const verdict = await page.locator(".testlab-meshcheck-verdict").textContent();
+      assert.match(verdict, /^(Settled: the biggest stress changed by [\d.]+% from Normal to Fine, within 5%\.|Not settled: the biggest stress (rose|fell) [\d.]+% from Normal to Fine\.)$/);
+      const lines = await page.locator(".testlab-meshcheck-lines li").allTextContents();
+      assert.match(lines[0], /^Normal: [\d.,]+ MPa, [\d,]+ points about 10 mm apart\. Fine: [\d.,]+ MPa, [\d,]+ points about 4\.99 mm apart\.$/);
+      for (const w of [verdict, ...lines]) assert.doesNotMatch(w, /\b(fillets?|round(ed|ing|s)?|chamfers?|radius|thick(er|en)|reshape|add(ing)?|change it|try)\b/i);
+      assert.equal(await page.locator(".testlab-meshcheck a").count(), 0, "no link in the check");
+      assert.equal(await page.locator(".testlab-results-factor-value").textContent(), factor, "the Run's result stays as it was");
+      assert.equal(await page.locator("select[name=mesh]").inputValue(), "normal");
+      if (shots) await page.locator(".testlab-meshcheck").screenshot({ path: `${shots}/testlab-meshcheck-${width}.png` });
+      if (shots) await page.screenshot({ path: `${shots}/testlab-meshcheck-page-${width}.png` });
       const wide = await page.evaluate(() => document.documentElement.scrollWidth);
       assert.ok(wide <= width, `the page is ${wide} px wide`);
       await context.close();
