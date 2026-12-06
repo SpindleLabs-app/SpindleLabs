@@ -156,7 +156,9 @@ const CAUGHT_BY: Record<ModelFault, string> = {
   "combine-move-refused": "the rebuild differs from the model",
   "combine-move-frames-kept": "the rebuild differs from the model",
   "combine-copy-refused": "the rebuild differs from the model",
-  "combine-copy-roles-merged": "two faces share a name",
+  // Since ball Combines are left out (kernel 0.33.102), seed 4 duplicates a joined body first: the copy's face loses the
+  // other role it is also named by, which the rebuild's names show before two faces come to share one (seed 5 still does).
+  "combine-copy-roles-merged": "the rebuild differs from the model",
   // 35e2: a copy keeping its source's names shares every one of them with it.
   "duplicate-source-names": "two faces share a name",
   "duplicate-no-body": "the rebuild differs from the model",
