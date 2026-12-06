@@ -43,7 +43,6 @@ const shots = process.env.E2E_SHOTS;
 const errors = [];
 let failed = 0;
 async function check(name, fn) {
-  if (process.env.ONLY && !name.includes(process.env.ONLY)) return; // ONLY=<words>: run just the checks whose names hold them
   try {
     await fn();
     console.log(`ok - ${name}`);
