@@ -25,6 +25,8 @@
 //   result shows the Fine run (its card says so) and Back to your run the Run's again; the away line's Show turns the view.
 // - H5c: a load in lbf aimed along an edge tapped, flipped, at an angle typed, its arrow drawn, Run's card saying it, at
 //   1280 and 375 px (testlab-aim-edge-*, testlab-aim-angle-panel-*, testlab-aim-run-*.png).
+// - H5c3: the load's arrow dragged by the mouse at 1280 px and a finger at 375 px, snapped to 15°, the camera still
+//   (testlab-aim-drag-*, testlab-aim-dragged-*.png).
 // Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h, with H4i's line away from sharp spots) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png, Fine's result shown (H4j) as testlab-meshcheck-fine-{1280,375}.png and testlab-meshcheck-fine-page-{1280,375}.png, and the view turned to the amber dot as testlab-meshcheck-away-{1280,375}.png, and the biggest pull that sets the safety factor (H4q) as testlab-pull-{1280,375}.png.
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -41,6 +43,7 @@ const shots = process.env.E2E_SHOTS;
 const errors = [];
 let failed = 0;
 async function check(name, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return; // ONLY=<words>: run just the checks whose names hold them
   try {
     await fn();
     console.log(`ok - ${name}`);
@@ -710,6 +713,85 @@ try {
       const setUp = await page.locator(".testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
       assert.equal(setUp[5], "10 lbf (44.5 N) 30° from +X towards +Y, 45° down on Top face");
       if (shots) await page.screenshot({ path: `${shots}/testlab-aim-run-${width}.png` });
+      await context.close();
+    });
+  }
+
+  // H5c3: the load's arrow dragged in the view, with a mouse at 1280 px and a finger at 375 px. The arrow stands on the
+  // top face's middle pointing straight down (the angle starts where "down" points); it is grabbed 0.8 of the way to
+  // its tip, so it turns on a sphere 0.8 × 60 px round its foot, on the side away from the camera (it pointed away at
+  // the press). A target way is chosen clearly on that side (and not along the line of sight, so it shows), worked out here from the camera, 3° round and 2° down off
+  // a whole 15° step so the snap shows, and the pointer moved to where that way's point on the sphere is on screen.
+  // Let go, the angle boxes hold the step; the camera never moved (the drag isn't an orbit); one drag counted.
+  for (const width of [1280, 375]) {
+    await check(`${width} px: a load's arrow dragged ${width === 375 ? "by a finger" : "by the mouse"} aims it, snapped to 15°, the camera still (H5c3)`, async () => {
+      const { context, page, tap } = await newPage("?testlab&test-hooks", width);
+      await startWithBox(page, tap);
+      await toTestLab(page);
+      await setUpStudy(page, tap);
+      await page.selectOption(".testlab-page select[name=direction]", "angle");
+      await until(page, () => document.querySelector(".testlab-aim-words")?.textContent === "Pushes straight down.", null, "the angle starts straight down");
+      assert.equal(await page.locator(".testlab-aim-drag").textContent(), "Or drag its arrow on the part: it turns in 15° steps and snaps to the axes.");
+      // While Load 1's faces are being picked, the tap is for a face: no arrow until Done picking.
+      assert.equal(await page.evaluate(() => document.querySelector("#viewport").dataset.aimArrows ?? ""), "");
+      await press(page, "[data-testlab=pick-load][aria-pressed=true]", tap);
+      if (tap) await closePanels(page, tap);
+      await until(page, () => /^\S+ [\d.]+,[\d.]+ [\d.]+,[\d.]+$/.test(document.querySelector("#viewport")?.dataset.aimArrows ?? ""), null, "one arrow to drag");
+      const said = await page.evaluate(() => document.querySelector("#viewport").dataset.aimArrows);
+      const [, f, t] = said.split(" ");
+      const foot = f.split(",").map(Number), tip = t.split(",").map(Number);
+      const cam = await page.evaluate(() => window.fissionTest.camera());
+      const box = await page.locator("#viewport canvas").boundingBox();
+      // The foot back in the world: the ray from the camera through it meets the top face, z = 20.
+      const forward = unit(sub(cam.target, cam.position));
+      const right = unit(cross(forward, cam.up));
+      const upward = cross(right, forward);
+      const nx = (2 * (foot[0] - box.x)) / box.width - 1, ny = 1 - (2 * (foot[1] - box.y)) / box.height;
+      const ray = forward.map((x, k) => x + nx * T * (box.width / box.height) * right[k] + ny * T * upward[k]);
+      const footWorld = cam.position.map((x, k) => x + ((20 - cam.position[2]) / ray[2]) * ray[k]);
+      // One pixel there is 2 d tan(22.5°) / height mm; the sphere 0.8 × 60 of them.
+      const r = (0.8 * 60 * 2 * Math.hypot(...sub(footWorld, cam.position)) * T) / box.height;
+      const way = (around, up) => [Math.cos((up * Math.PI) / 180) * Math.cos((around * Math.PI) / 180), Math.cos((up * Math.PI) / 180) * Math.sin((around * Math.PI) / 180), Math.sin((up * Math.PI) / 180)];
+      // The far side: the sphere's outward way at the point leans along the line of sight to it (the ray leaves there).
+      let best = null;
+      for (let around = -165; around <= 180; around += 15)
+        for (const up of [-45, -30, -15, 0, 15, 30]) {
+          const d = way(around + 3, up - 2);
+          const p = footWorld.map((x, k) => x + r * d[k]);
+          const lean = dot(d, unit(sub(p, cam.position)));
+          // Clearly on the far side (lean 0.3 or more) yet not looking along it, so the arrow is long on screen: nearest 0.4.
+          if (lean >= 0.3 && (best === null || Math.abs(lean - 0.4) < Math.abs(best.lean - 0.4))) best = { around, up, p, lean };
+        }
+      assert.ok(best !== null, "a way clearly on the far side");
+      const to = await screenOf(page, best.p);
+      const from = [foot[0] + 0.8 * (tip[0] - foot[0]), foot[1] + 0.8 * (tip[1] - foot[1])];
+      const steps = 12;
+      const step = (k) => [from[0] + ((to.x - from[0]) * k) / steps, from[1] + ((to.y - from[1]) * k) / steps];
+      const before = await page.evaluate(() => window.fissionTest.camera());
+      if (!tap) {
+        await page.mouse.move(...from);
+        await until(page, () => (document.querySelector("#viewport").dataset.aimHot ?? "") !== "", null, "the arrow lit under the pointer");
+        await page.mouse.down();
+        for (let k = 1; k <= steps; k++) await page.mouse.move(...step(k));
+        if (shots) await page.screenshot({ path: `${shots}/testlab-aim-drag-${width}.png` });
+        await page.mouse.up();
+      } else {
+        const cdp = await page.context().newCDPSession(page);
+        const touchAt = (type, [x, y]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+        await touchAt("touchStart", from);
+        for (let k = 1; k <= steps; k++) await touchAt("touchMove", step(k));
+        if (shots) await page.screenshot({ path: `${shots}/testlab-aim-drag-${width}.png` });
+        await touchAt("touchEnd", step(steps));
+      }
+      await until(page, () => Number(document.querySelector("#viewport").dataset.aimDrags ?? 0) >= 1, null, "the drag's end heard by the view");
+      const want = { around: best.around === -180 ? 180 : best.around, up: best.up };
+      await until(page, (w) => document.querySelector(".testlab-page input[name=around]")?.value === String(w.around) && document.querySelector(".testlab-page input[name=up]")?.value === String(w.up), want, `aimed ${JSON.stringify(want)}`);
+      const after = await page.evaluate(() => window.fissionTest.camera());
+      assert.ok(Math.hypot(...sub(after.position, before.position)) < 1e-9 && Math.hypot(...sub(after.target, before.target)) < 1e-9, "the camera stayed where it was");
+      assert.equal(await page.evaluate(() => document.querySelector("#viewport").dataset.aimDrags), "1");
+      // The arrow now stands along the way chosen: its tip on screen lies towards the target's.
+      await until(page, (old) => (document.querySelector("#viewport")?.dataset.aimArrows ?? old) !== old, said, "the arrow redrawn along the new way");
+      if (shots) await page.screenshot({ path: `${shots}/testlab-aim-dragged-${width}.png` });
       await context.close();
     });
   }

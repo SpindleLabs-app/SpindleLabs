@@ -6,7 +6,8 @@
 // Styles: styles/testlab-heat.css.
 
 import type { AnalysisOverlay, OverlaySeverity } from "@fission/core";
-import { materialLibrary, temperatureSign, toCelsius, type TemperatureUnit } from "@fission/core";
+import { materialLibrary, temperatureSign, toCelsius, type HeatLimits, type TemperatureUnit } from "@fission/core";
+import { warmthSources, warmthWords } from "./how-warm.ts";
 import type { StudyNow } from "./faces.ts";
 import { HEAT_MESHES, heatMeshWords } from "./heat-mesh.ts";
 import { othersIndices } from "./heat-run.ts";
@@ -57,6 +58,12 @@ export function heatPickHint(study: HeatStudy, groupId: string): string | null {
 /** The materials a heat study can be made of: the library's with a usable thermal conductivity, in its order. */
 export function heatMaterials(): { id: string; name: string; conductivity: number; source: string; notes: string[] }[] {
   return materialLibrary().all().flatMap((m) => (m.thermal && heatMaterialRefusal(m.id) === null ? [{ id: m.id, name: m.name, conductivity: m.thermal.conductivity, source: `${m.thermal.source.says} (${m.thermal.source.document}).`, notes: m.thermal.notes }] : []));
+}
+
+/** A material's name and heat limits for "how warm is that?" (how-warm.ts), or null with none chosen or not in the library. */
+export function heatLimitsOf(id: string | null): { name: string; limits?: HeatLimits } | null {
+  const m = id === null ? undefined : materialLibrary().all().find((x) => x.id === id);
+  return m === undefined ? null : { name: m.name, ...(m.thermal?.limits === undefined ? {} : { limits: m.thermal.limits }) };
 }
 
 /** What the heat set-up's boxes ask of the page. */
@@ -182,7 +189,16 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     const name = groupName("held", i);
     // H5c2: shown and typed in the Settings unit, kept in °C (a typed 98.6 °F is 37 °C and shows as 98.6 again).
     const t = number("temperature", temperatureBoxValue(g.temperature, unit), `${name} temperature, ${sign}`, (x) => ui.edit(`Change ${name}`, (st) => setHeldTemperature(st, g.id, toCelsius(x, unit), unit)));
-    groups.append(box("held", g, i, [t, el("span", "testlab-heat-unit", sign)], heldWords(g, unit)));
+    const heldBox = box("held", g, i, [t, el("span", "testlab-heat-unit", sign)], heldWords(g, unit));
+    // How warm is that? (H5c): beside everyday temperatures and the material's own, opening to where each comes from.
+    const warm = warmthWords(g.temperature, unit, heatLimitsOf(s.material));
+    if (warm !== null) {
+      const size = el("details", "testlab-warm");
+      size.append(el("summary", undefined, `How warm is that? ${warm}`));
+      for (const line of warmthSources(unit, heatLimitsOf(s.material))) size.append(el("p", undefined, line));
+      heldBox.insertBefore(size, heldBox.querySelector("[data-testlab=remove-heat]"));
+    }
+    groups.append(heldBox);
   });
   s.heated.forEach((g, i) => {
     const name = groupName("heated", i);

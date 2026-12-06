@@ -3,7 +3,7 @@
 // overlays) go to the viewer, so every view draws the same thing; camera
 // methods (fit, setView, fitSelection, lookAt), an image (showImage, clearImage)
 // and a picture of the view (picture) go to that pane's view only.
-import type { AnalysisOverlay, DisplayMesh, ExtrudePointer, ExtrudeShow, Framing, PickWants, ImageRep, MoveHandlesShow, MovePointer, OriginPlane, OriginShown, Plane, SharedViewport, SketchDrawing, SketchPointer, SketchXY, ViewName, ViewPin, ViewportHighlight, ViewportPick } from "@fission/core";
+import type { AimArrow, AimPointer, AnalysisOverlay, DisplayMesh, ExtrudePointer, ExtrudeShow, Framing, PickWants, ImageRep, MoveHandlesShow, MovePointer, OriginPlane, OriginShown, Plane, SharedViewport, SketchDrawing, SketchPointer, SketchXY, ViewName, ViewPin, ViewportHighlight, ViewportPick } from "@fission/core";
 
 /** What a pane needs of its view: the element it fills and its camera. */
 export interface PaneCamera {
@@ -62,6 +62,8 @@ export function paneViewports(scene: SharedViewport): (view: PaneCamera) => Shar
       showColourMap: (colours: readonly number[] | null) => scene.showColourMap?.(colours),
       // The pins are the scene's (one layer, placed on the main view), as the sketch's dimension labels are.
       showPins: (pins: readonly ViewPin[]) => scene.showPins?.(pins),
+      // The aim arrows are the scene's too (TestLab's, H5c3): the pane that shows them last hears their drags.
+      showAimArrows: (arrows: readonly AimArrow[], onAim: ((pointer: AimPointer) => void) | null) => scene.showAimArrows?.(arrows, onAim),
       bodyFraming: () => scene.bodyFraming(),
       fit: () => view.fit(),
       ...(view.fitKeepAngle ? { fitKeepAngle: () => view.fitKeepAngle!() } : {}),

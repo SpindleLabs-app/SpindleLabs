@@ -4,6 +4,7 @@
 .testlab-aim { margin: var(--look-space-1, 6px) 0; }
 .testlab-aim.testlab-aim-box { display: flex; flex-wrap: wrap; align-items: center; gap: var(--look-space-1, 6px); }
 .testlab-aim .testlab-aim-words { flex: 1 1 100%; margin: 0; font-size: 13px; }
+.testlab-aim .testlab-aim-drag { flex: 1 1 100%; margin: 0; font-size: 12px; color: var(--text-dim); }
 .testlab-aim .testlab-aim-angle { display: flex; align-items: center; gap: 4px; font-size: 13px; }
 .testlab-aim .testlab-aim-angle input { width: 5.5em; min-height: 32px; }
 .testlab-aim button:not(#none) { min-height: 32px; }

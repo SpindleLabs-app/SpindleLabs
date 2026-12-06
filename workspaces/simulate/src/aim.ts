@@ -85,6 +85,31 @@ export function wrapAround(deg: number): number {
   return w === -180 ? 180 : w;
 }
 
+/** The step a dragged arrow's angles snap to (H5c3), in degrees: the axes (0°, ±90°, 180°) are among its multiples. */
+export const AIM_STEP = 15;
+
+/**
+ * An angle snapped to the nearest whole AIM_STEP; a half step exactly goes away from 0 (7.5° to 15°, −7.5° to −15°),
+ * so the rule reads the same either side of 0. Never −0.
+ */
+export function snapAngle(deg: number): number {
+  const steps = Math.round(Math.abs(deg) / AIM_STEP);
+  return Math.sign(deg) * steps * AIM_STEP + 0;
+}
+
+/**
+ * A dragged arrow's way (any vector) as an angle aim snapped to AIM_STEP in both angles: around wrapped into
+ * (−180, 180] (so a snap to −180 is kept as 180), and 0 when the up snaps straight up or down (the around of a
+ * vertical push means nothing, and the named "up" and "down" keep 0). Null for no direction or a number that isn't one.
+ */
+export function snapAim(v: readonly number[]): AngleAim | null {
+  if (!v.slice(0, 3).every(Number.isFinite)) return null;
+  const a = vectorAngles(v);
+  if (a === null) return null;
+  const up = snapAngle(a.up);
+  return { kind: "angle", around: Math.abs(up) === 90 ? 0 : wrapAround(snapAngle(a.around)), up };
+}
+
 /** Why an aim can't be a load's, in words; null when it can. Only an angle can be out of range. */
 export function aimRefusal(aim: Aim): string | null {
   if (aim.kind !== "angle") return null;

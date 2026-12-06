@@ -33,6 +33,7 @@ export * from "./sharp-spots.ts";
 export * from "./aim.ts";
 export * from "./aim-panel.ts";
 export * from "./how-big.ts";
+export * from "./how-warm.ts";
 export * from "./load-arrows.ts";
 export { aimLostWords } from "./faces.ts";
 export { JOINED_HEAT, joinGroup, joinWords, listWords, withJoined, type JoinGroup, type JoinedNow } from "./join.ts";

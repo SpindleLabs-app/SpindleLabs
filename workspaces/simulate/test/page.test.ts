@@ -9,6 +9,8 @@ import {
   emptyProject,
   KernelError,
   RepresentationRegistry,
+  type AimArrow,
+  type AimPointer,
   type AnalysisOverlay,
   type BodyReference,
   type DisplayMesh,
@@ -98,6 +100,9 @@ function context(bodies = 2, meshOf: (faces: number) => DisplayMesh = bodyMesh) 
     // H5a: the probes' labels pinned over the view, the last list shown.
     pins: [] as ViewPin[],
     showPins: (pins: readonly ViewPin[]) => void (viewport.pins = [...pins]),
+    // H5c3: the loads' drag arrows and who hears their drags, as last shown.
+    aims: { arrows: [] as AimArrow[], onAim: null as ((p: AimPointer) => void) | null },
+    showAimArrows: (arrows: readonly AimArrow[], onAim: ((p: AimPointer) => void) | null) => void (viewport.aims = { arrows: [...arrows], onAim }),
     fit: () => null,
     lookAtPlace: undefined as ((p: readonly number[]) => { centre: number[]; radius: number } | null) | undefined,
     setOverlay: (o: AnalysisOverlay) => void overlays.set(o.id, o),
@@ -1224,4 +1229,99 @@ test("H5c: square to a face tapped; the face lost in an edit is said in words an
     design.names["body:feature-1"] = ["top", "bottom", "front", null];
     page.unmount();
   }
+});
+
+/** A unit vector at `around` degrees from +X towards +Y and `up` degrees above level, worked by Math (not by the code under test). */
+const way = (around: number, up: number): [number, number, number] => {
+  const [a, u] = [(around * Math.PI) / 180, (up * Math.PI) / 180];
+  return [Math.cos(u) * Math.cos(a), Math.cos(u) * Math.sin(a), Math.sin(u)];
+};
+
+test("H5c3: an angle-aimed load's arrow dragged: each move snaps to 15° and is drawn, not kept; let go, one undo step; called off or let go where it was, none", async () => {
+  const c = context(1, wedgeMesh);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  chooseMaterial(c, "pla");
+  c.click("[data-testlab=pick-held]");
+  await c.tap(2);
+  c.click("[data-testlab=add-load]");
+  await c.tap(0);
+  c.click("[data-testlab=pick-load][aria-pressed=true]");
+  await c.settle();
+  const load = () => (c.data().studies[0] as import("../src/study.ts").Study).loads[0];
+  // A named direction: no arrow to drag (the boxes and taps aim those).
+  assert.deepEqual(c.viewport.aims.arrows, []);
+  assert.equal(c.viewport.aims.onAim, null);
+  choose(c, "select[name=direction]", "angle");
+  await c.settle();
+  // Down as angles: around 0, up −90 (NAMED_ANGLES).
+  assert.deepEqual(load().direction, { kind: "angle", around: 0, up: -90 });
+  assert.match(c.ctx.properties.textContent!, /Or drag its arrow on the part: it turns in 15° steps and snaps to the axes\./);
+  // One arrow, the load's, on face 0's middle: the one triangle (0,0,0), (−4,3,0), (3,4,0), centroid (−1/3, 7/3, 0);
+  // straight down, (0, 0, −1) exactly (a quarter turn).
+  const [arrow] = c.viewport.aims.arrows;
+  assert.equal(c.viewport.aims.arrows.length, 1);
+  assert.equal(arrow.id, load().id);
+  arrow.foot.forEach((x, k) => assert.ok(Math.abs(x - [-1 / 3, 7 / 3, 0][k]) < 1e-12, `foot ${arrow.foot}`));
+  assert.deepEqual([...arrow.direction], [0, 0, -1]);
+  const onAim = c.viewport.aims.onAim!;
+  const stepsBefore = c.steps.length;
+  const shaft = () => {
+    const s = c.overlays.get(loadOverlay(load().id))!.places![0] as { from: number[]; to: number[] };
+    const d = s.to.map((x, k) => x - s.from[k]);
+    return d.map((x) => x / Math.hypot(...d));
+  };
+  // Dragged to 37.4° round, 7.4° up: each 7.4° from the step below and 7.6° from the one above, so 30° round, level.
+  onAim({ id: arrow.id, direction: way(37.4, 7.4), done: false });
+  await c.settle();
+  shaft().forEach((x, k) => assert.ok(Math.abs(x - way(30, 0)[k]) < 1e-12, `previewed ${shaft()}`));
+  c.viewport.aims.arrows[0].direction.forEach((x, k) => assert.ok(Math.abs(x - way(30, 0)[k]) < 1e-12, `arrow ${c.viewport.aims.arrows[0].direction}`));
+  assert.deepEqual(load().direction, { kind: "angle", around: 0, up: -90 }, "a move is drawn, not kept");
+  assert.equal(c.steps.length, stepsBefore, "no undo step while dragging");
+  // On to 37.6° round, 7.6° up: past both midpoints, so 45° round, 15° up.
+  onAim({ id: arrow.id, direction: way(37.6, 7.6), done: false });
+  await c.settle();
+  shaft().forEach((x, k) => assert.ok(Math.abs(x - way(45, 15)[k]) < 1e-12, `previewed ${shaft()}`));
+  onAim({ id: arrow.id, direction: way(37.6, 7.6), done: true });
+  await c.settle();
+  await c.settle();
+  assert.deepEqual(load().direction, { kind: "angle", around: 45, up: 15 });
+  assert.deepEqual(c.steps.slice(stepsBefore), ["Aim Load 1 45° from +X towards +Y, 15° up"], "one undo step");
+  assert.equal([...c.ctx.properties.querySelectorAll<HTMLInputElement>("input[name=around]")].at(-1)!.value, "45");
+  assert.equal([...c.ctx.properties.querySelectorAll<HTMLInputElement>("input[name=up]")].at(-1)!.value, "15");
+  // Let go where it already points (44° round, 16° up snaps to 45°, 15°): nothing stored.
+  c.viewport.aims.onAim!({ id: arrow.id, direction: way(44, 16), done: true });
+  await c.settle();
+  assert.equal(c.steps.length, stepsBefore + 1, "no step for no change");
+  // Called off by the browser mid-drag: drawn as stored again, nothing stored.
+  c.viewport.aims.onAim!({ id: arrow.id, direction: way(-100, -50), done: false });
+  await c.settle();
+  shaft().forEach((x, k) => assert.ok(Math.abs(x - way(-105, -45)[k]) < 1e-12, `previewed ${shaft()}`));
+  c.viewport.aims.onAim!({ id: arrow.id, direction: way(-100, -50), done: true, cancelled: true });
+  await c.settle();
+  shaft().forEach((x, k) => assert.ok(Math.abs(x - way(45, 15)[k]) < 1e-12, `back ${shaft()}`));
+  assert.deepEqual(load().direction, { kind: "angle", around: 45, up: 15 });
+  assert.equal(c.steps.length, stepsBefore + 1);
+  // Near straight up (88° up): snapped straight up, kept with 0 round as the named "up" is.
+  c.viewport.aims.onAim!({ id: arrow.id, direction: way(130, 88), done: true });
+  await c.settle();
+  assert.deepEqual(load().direction, { kind: "angle", around: 0, up: 90 });
+  // While a face is picked for a load, no arrow (the tap is for the face); after, it is back.
+  c.click("[data-testlab=pick-load]");
+  await c.settle();
+  assert.deepEqual(c.viewport.aims.arrows, []);
+  c.click("[data-testlab=pick-load][aria-pressed=true]");
+  await c.settle();
+  assert.equal(c.viewport.aims.arrows.length, 1);
+  // A result on show: no arrow (the set-up isn't what the view shows).
+  c.click("[data-testlab=run]");
+  await c.settle();
+  await c.settle();
+  assert.ok(c.coloured.at(-1) !== null, "the result is shown");
+  assert.deepEqual(c.viewport.aims.arrows, []);
+  // Asleep: none, and nobody hears a drag.
+  page.sleep!();
+  assert.deepEqual(c.viewport.aims, { arrows: [], onAim: null });
+  page.unmount();
 });

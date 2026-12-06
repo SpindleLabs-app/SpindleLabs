@@ -220,6 +220,11 @@ test("groups: added, their faces tapped (each one named undo step), painted, and
   await c.type("fieldset[data-kind=held] input[name=temperature]", "80");
   assert.equal(c.heat()!.held[0].temperature, 80);
   assert.equal(c.steps.at(-1), "Change Hold 1");
+  // How warm is that? (H5c): 80 °C lies between 37 °C and 100 °C, more than 2 K from each (no material chosen yet).
+  const warm = () => c.ctx.properties.querySelector("fieldset[data-kind=held] .testlab-warm summary")?.textContent;
+  assert.equal(warm(), "How warm is that? Between the human body (37 °C) and water boiling at sea level (100 °C).");
+  await c.type("fieldset[data-kind=held] input[name=temperature]", "36");
+  assert.equal(warm(), "How warm is that? About the human body (37 °C).");
   page.unmount();
   setHeatShown(null);
 });

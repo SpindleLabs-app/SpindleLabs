@@ -1,0 +1,8 @@
+/* TestLab H5c: "How warm is that?" under a held temperature (heat-panel.ts, how-warm.ts), opening to where each
+   temperature comes from. Tokens only. */
+.testlab-warm { margin: var(--look-space-1, 6px) 0; font-size: 12px; color: var(--text-dim); overflow-wrap: anywhere; }
+.testlab-warm summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; font-size: 13px; color: var(--text-soft); }
+.testlab-warm p { margin: 4px 0; }
+@media (max-width: 640px) {
+  .testlab-warm summary { min-height: 40px; }
+}
