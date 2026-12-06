@@ -9,6 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PUBLIC_WORKSPACES } from "../src/listed-workspaces.ts";
+import { UNRELEASED, PRICE, OTHER_PRODUCTS } from "./public-claims.mjs";
 
 const FILE = readFileSync(new URL("../public/llms.txt", import.meta.url), "utf8");
 
@@ -39,8 +40,6 @@ export function section(text, heading) {
 }
 
 const LAB = { design: "DesignLab", render: "RenderLab", simulate: "TestLab", manufacture: "CNCLab", laser: "LaserLab", slice: "SliceLab", circuit: "PCBLab", vector: "VectorLab", image: "ImageLab", layout: "LayoutLab" };
-const UNRELEASED = [/\bSTEP\b/, /fillet/i, /chamfer/i, /\bCombine\b/, /revolve/i, /curved boolean/i];
-const OTHER_PRODUCTS = /Fusion|Tinkercad|Onshape|SolidWorks|Shapr|FreeCAD|Bambu|Prusa|Orca|Cura|LightBurn|Inkscape|Photoshop|Illustrator|KiCad|Blender|ChatGPT|OpenAI|Claude|Gemini/i;
 
 test("the file follows the llms.txt shape: one H1, a summary, an H2 list of https links", () => {
   assert.deepEqual(shapeProblems(FILE), []);
@@ -74,7 +73,7 @@ test("unreleased tools are named only under Not built yet", () => {
 });
 
 test("no prices and no other company's product names", () => {
-  assert.doesNotMatch(FILE, /\$|US\$|A\$|per month|a month|\/mo\b|subscription/i);
+  assert.doesNotMatch(FILE, PRICE);
   assert.doesNotMatch(FILE, OTHER_PRODUCTS);
 });
 
@@ -82,6 +81,6 @@ test("the honesty checks can fail: a claimed workspace, a leaked tool, a price, 
   const works = section(FILE, "What works today");
   assert.ok(section(FILE.replace(works, works + "- LaserLab cuts sheets.\n"), "What works today").includes("LaserLab"));
   assert.match(FILE.replace("Measure, body facts", "Fillet, Measure, body facts").replace(section(FILE, "Not built yet"), ""), UNRELEASED[1]);
-  assert.match(FILE + "\nPro is US$9 a month.\n", /\$|US\$|A\$|per month|a month|\/mo\b|subscription/i);
+  assert.match(FILE + "\nPro is US$9 a month.\n", PRICE);
   assert.match(FILE.replace("Millimetres or inches", "Works like Fusion, in millimetres or inches"), OTHER_PRODUCTS);
 });

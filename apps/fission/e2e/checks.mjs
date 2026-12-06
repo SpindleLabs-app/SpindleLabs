@@ -18,6 +18,7 @@ export const HELPERS = [
   "monkey-units.mjs",
   "png.mjs",
   "properties.mjs",
+  "public-claims.mjs",
   "save-picker-lib.mjs",
   "sketch-screen.mjs",
   "soak-judge.mjs",
