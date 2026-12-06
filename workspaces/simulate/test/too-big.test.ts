@@ -20,7 +20,7 @@ const HAS = (n: number, cap: number) => `The mesh has ${n} nodes; the solver tak
 const VOLUME = (cap: number) =>
   `The volume mesh would need more than ${cap} points: part of the body is much thinner than the mesh size, and well-shaped elements there must be about as small as it is thick. Try a mesh size close to the thinnest wall on a smaller part, or make the thin wall thicker.`;
 
-// H4q: the kernel's other mesh refusals that ask for a mesh size, word for word (fea surface.rs and volume.rs, 0.33.102).
+// H4q: the kernel's other mesh refusals that ask for a mesh size, word for word (kernel 0.33.102).
 const SURFACE = (cap: number) => `The surface mesh would need more than ${cap} points; choose a larger mesh size.`;
 const SURFACE_UNSETTLED = "The surface mesh kept changing after 40 rounds; try another mesh size.";
 const VOLUME_UNSETTLED = "The volume mesh could not be finished (a point could not be placed); try another mesh size.";
