@@ -137,7 +137,13 @@ async function cantilever(t: ReturnType<typeof setUp>, end: number) {
   t.load(100, "down");
 }
 
-const facts = (t: ReturnType<typeof setUp>) => [...t.ctx.properties.querySelectorAll(".testlab-results-facts dd")].slice(-2).map((d) => d.textContent!);
+const factsIn = (root: ParentNode) => {
+  // Biggest bend and Biggest stress by label: a Biggest pull line follows them when the pull sets the factor (H4q).
+  const dts = [...root.querySelectorAll(".testlab-results-facts dt")];
+  const of = (label: string) => dts.filter((d) => d.textContent === label).at(-1)?.nextElementSibling?.textContent ?? "";
+  return [of("Biggest bend"), of("Biggest stress")];
+};
+const facts = (t: ReturnType<typeof setUp>) => factsIn(t.ctx.properties);
 
 test("hand-worked: two 50 mm bars end to end, joined only for the test, bend as one 100 mm bar", async () => {
   const before = await kernel.call("body_count");

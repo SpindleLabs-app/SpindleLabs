@@ -96,7 +96,13 @@ test("hand-worked: a steel bar pulled and bent, the kernel's answers against bea
   // Pulled: σ = F/A = 1000 N / 100 mm² = 10 MPa; δ = FL/(EA) = 1000 · 100 / (199,948 · 100) = 0.0050013 mm. The clamp
   // stops the held end narrowing (Poisson), which stiffens the bar a little near it: the end moves slightly less, by
   // under 1%, and the stress at the clamp's edges reads a little higher than 10 MPa.
-  const facts = () => [...t.ctx.properties.querySelectorAll(".testlab-results-facts dd")].slice(-2).map((d) => d.textContent!);
+  // The facts by label: Biggest bend, Biggest stress, and (H4q) Biggest pull when the pull sets the safety factor.
+  const fact = (label: string) => {
+    const dts = [...t.ctx.properties.querySelectorAll(".testlab-results-facts dt")];
+    const dt = dts.filter((d) => d.textContent === label).at(-1);
+    return dt?.nextElementSibling?.textContent ?? null;
+  };
+  const facts = () => [fact("Biggest bend")!, fact("Biggest stress")!];
   const delta = (1000 * 100) / (E * 100);
   const shownBend = Number(facts()[0].replace(" mm", ""));
   assert.ok(shownBend <= delta * 1.000001 && shownBend >= delta * 0.99, `bend ${shownBend} mm against ${delta} mm`);
@@ -110,6 +116,15 @@ test("hand-worked: a steel bar pulled and bent, the kernel's answers against bea
   assert.equal(t.last(".testlab-results-factor")!.getAttribute("data-band"), "safe");
   const factor = Number(t.last(".testlab-results-factor-value")!.textContent);
   assert.ok(factor <= (yieldMpa / stress) * 1.01 && factor >= yieldMpa / (1.5 * stress), `factor ${factor} against ${yieldMpa / stress}`);
+  // H4q: the pull that sets the factor is shown, and the panel's numbers divide out: 248 MPa ÷ the pull shown = the
+  // factor shown, to within the rounding of three figures (each figure is within half a unit of its last place).
+  const pull = fact("Biggest pull");
+  assert.ok(pull !== null, "the pull that sets the factor is shown");
+  const sum = /^([\d.]+) MPa pulling the material apart, more than the biggest stress, so the safety factor is measured against it: 248 MPa ÷ ([\d.]+) MPa = ([\d.]+)$/.exec(pull);
+  assert.ok(sum !== null && sum[1] === sum[2] && Number(sum[3]) === factor, pull);
+  const pullShown = Number(sum[1]);
+  assert.ok(pullShown > stress, `pull ${pullShown} over stress ${stress}`);
+  assert.ok(Math.abs(248 / pullShown - factor) <= factor * 0.01, `248 / ${pullShown} against ${factor}`);
   assert.ok(t.overlays.has(RESULT_OVERLAY));
   assert.equal(t.colours()!.length, t.mesh().positions.length, "a colour for every vertex drawn");
 
@@ -152,7 +167,12 @@ test("hand-worked: a 1 mm steel strip, thinner than the old default mesh size, b
   await t.run();
   assert.equal(t.status(), "");
   const E = weakerWay(materialLibrary().get("steel-a36")!.mechanical!).stiffness / 1e6; // 199,948 MPa
-  const facts = [...t.ctx.properties.querySelectorAll(".testlab-results-facts dd")].slice(-2).map((d) => d.textContent!);
+  const facts = ((root: ParentNode) => {
+    // Biggest bend and Biggest stress by label: a Biggest pull line follows them when the pull sets the factor (H4q).
+    const dts = [...root.querySelectorAll(".testlab-results-facts dt")];
+    const of = (label: string) => dts.filter((d) => d.textContent === label).at(-1)?.nextElementSibling?.textContent ?? "";
+    return [of("Biggest bend"), of("Biggest stress")];
+  })(t.ctx.properties);
   // 1 N down on the free end. Beam: I = b t³/12 = 5 · 1³ / 12 = 0.41667 mm⁴, tip δ = F L³/(3 E I)
   // = 1 · 50³ / (3 · 199,948 · 0.41667) = 0.50013 mm. A strip 5 thicknesses wide is part way to a plate, which
   // can't curl sideways and is stiffer by 1/(1 − ν²) (ν = 0.26 for A36: δ × 0.9324 = 0.46632 mm); shear adds

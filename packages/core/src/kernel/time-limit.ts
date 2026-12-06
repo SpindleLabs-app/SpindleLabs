@@ -369,29 +369,50 @@ export const STRESS_WORST_UNITS = STRESS_MOST_UNITS;
 
 /** The stress test's units for a body of box `sides` meshed at `size` (none: the kernel's default). */
 export function stressUnits(sides: readonly [number, number, number] | undefined, size?: number): number {
-  if (!sides || !sides.every((side) => Number.isFinite(side) && side > 0)) return STRESS_WORST_UNITS;
+  const cells = meshCells(sides, size);
+  return cells === null ? STRESS_MOST_UNITS : Math.min(STRESS_MOST_UNITS, STRESS_UNITS_PER_CELL * cells + STRESS_BASE_UNITS);
+}
+
+/** A box's mesh cells at `size` (none: the kernel's default size), or null when TestLab can't say (the most then). */
+function meshCells(sides: readonly [number, number, number] | undefined, size?: number): number | null {
+  if (!sides || !sides.every((side) => Number.isFinite(side) && side > 0)) return null;
   const thinnest = Math.min(...sides);
   const each = size ?? Math.min(Math.max(0.5 * thinnest, Math.hypot(...sides) / 60), thinnest / STRESS_THIN_LAYERS);
-  if (!(each > 0) || each > thinnest / STRESS_THIN_LAYERS) return STRESS_MOST_UNITS;
-  const cells = sides.reduce((product, side) => product * Math.max(2, side / each), 1);
-  return Math.min(STRESS_MOST_UNITS, STRESS_UNITS_PER_CELL * cells + STRESS_BASE_UNITS);
+  if (!(each > 0) || each > thinnest / STRESS_THIN_LAYERS) return null;
+  return sides.reduce((product, side) => product * Math.max(2, side / each), 1);
 }
 
 /**
- * The heat test (TestLab H4): the stress test's units for the same box and
- * size. The kernel makes the same mesh for both (its default size the same),
- * and a heat solve has one unknown a point where the stress solve has three,
- * so it is quicker. Timed on the WebAssembly build of kernel 0.33.93 in Node
- * (2026-12-04), the same box held on one face and cooled or pushed on
- * another, heat against stress at the default size: 100 x 10 x 10 bar 0.17
- * to 0.25 of the time (2,752 points), 100 x 100 x 8 plate 0.38 (20,533),
- * 100 x 100 x 4 plate 0.46 to 0.49 (46,039), 50 x 50 x 1.5 plate 0.27 to
- * 0.28 (59,637). Half the stress test's units would still cover each, but
- * the same units keep one rule until a heat test is timed at the solver's
- * limit.
+ * The heat test (TestLab H4, re-timed in H4q): HEAT_UNITS_PER_CELL a cell
+ * of the same box and size as the stress test's rule, plus HEAT_BASE_UNITS,
+ * at most HEAT_MOST_UNITS. A heat solve has one unknown a point (the stress
+ * solve three), and since kernel 0.33.102 (H4p) it takes up to 450,000
+ * points, three times the stress test's cap, so it has its own rule.
+ *
+ * Timed on the WebAssembly build of kernel 0.33.102 in Node (2026-12-06),
+ * held at 80 °C on the bottom and cooled by still air on top, counted in the
+ * smallest warm calibration unit seen on that machine (5.38 ms; 6.1 to 6.4
+ * on most runs): 100 x 10 x 10 bar 189 ms (2,752 points); 100 x 60 x 4 at
+ * the default 2 mm 2,453 ms (48,730), at Fine's 1 mm 18,500 ms (251,740),
+ * at 0.83 mm 31,450 ms (408,394, the most points timed, the slowest run);
+ * 100 x 60 x 2 2,598 ms (79,229); 100 x 100 x 2 4,981 ms (130,290);
+ * 100 x 60 x 1 14,752 ms (310,487). Refused: 100 x 60 x 2 at Fine's
+ * 0.667 mm after 5,632 ms (past 450,000 while refining), 40 x 30 x 0.3
+ * after 14,663 ms; 100 x 60 x 1 at Fine's 0.333 mm and 40 x 30 x 0.2 at
+ * once (the surface alone over its cap). The most a cell took was 0.15
+ * units (the 4 mm plate at 2 mm), so 0.4 a cell is over 2.5 times every
+ * run; the slowest run was 5,848 units, so the most, 15,000, is 2.56 times
+ * it. (Under the stress rule a heat test could wait 60,000 units, 21 min
+ * at this machine's unit with HEADROOM, for a run that takes 31 s.)
  */
+export const HEAT_UNITS_PER_CELL = 0.4;
+export const HEAT_BASE_UNITS = 300;
+export const HEAT_MOST_UNITS = 15000;
+
+/** The heat test's units for a body of box `sides` meshed at `size` (none: the kernel's default); the most when unknown. */
 export function heatUnits(sides: readonly [number, number, number] | undefined, size?: number): number {
-  return stressUnits(sides, size);
+  const cells = meshCells(sides, size);
+  return cells === null ? HEAT_MOST_UNITS : Math.min(HEAT_MOST_UNITS, HEAT_UNITS_PER_CELL * cells + HEAT_BASE_UNITS);
 }
 
 const loopCorners = (loop: Loop) => ("circle" in loop ? 1 : loop.path.corners.length / 2);

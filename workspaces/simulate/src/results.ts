@@ -113,7 +113,10 @@ export function resultOverlays(r: Result): AnalysisOverlay[] {
     {
       id: RESULT_OVERLAY,
       label: "● Red dot: biggest stress",
-      detail: "The red dot is where the stress is biggest: where the part would start to break first.",
+      detail:
+        governingPull(r) === null
+          ? "The red dot is where the stress is biggest: where the part would start to break first."
+          : "The red dot is where the stress is biggest. The part is pulled apart harder somewhere than that stress, and the safety factor is measured against that pull: see How it was worked out.",
       marks: [],
       places: [{ severity: "error", point: drawnAt(r, r.answer.maxVonMisesAt) }],
     },
@@ -142,7 +145,26 @@ export function resultLines(r: Result): { label: string; words: string }[] {
   return [
     { label: "Biggest bend", words: `${figure(r.answer.maxDisplacement)} mm` },
     { label: "Biggest stress", words: `${figure(r.answer.maxVonMises)} MPa, the highest found anywhere in the part (${r.material.name}'s ${kind}: ${mpaWords(strength)}${m.printed ? ", across the layers" : ""})` },
+    ...pullLine(r, strength),
   ];
+}
+
+/**
+ * The biggest pull (tension) when it, not the biggest stress, sets the safety factor; else null (H4q). Since kernel
+ * 0.33.102 the factor is the strength over the larger of the two, so a part pulled three ways (a held end that can't
+ * narrow) shows a factor that the biggest stress alone doesn't divide into. Only when the two differ as shown, to three
+ * figures: a part pulled along one line has them equal, and "a pull of 10 MPa, more than the stress of 10 MPa" is noise.
+ */
+export function governingPull(r: Pick<Result, "answer">): number | null {
+  const { maxPrincipal, maxVonMises } = r.answer;
+  return maxPrincipal > maxVonMises && figure(maxPrincipal) !== figure(maxVonMises) ? maxPrincipal : null;
+}
+
+/** The facts' line for the biggest pull when it sets the safety factor, worked so the panel's numbers divide out. */
+function pullLine(r: Result, strength: number): { label: string; words: string }[] {
+  const pull = governingPull(r);
+  if (pull === null || r.answer.safetyFactor === null) return [];
+  return [{ label: "Biggest pull", words: `${figure(pull)} MPa pulling the material apart, more than the biggest stress, so the safety factor is measured against it: ${mpaWords(strength)} ÷ ${figure(pull)} MPa = ${factorWords(r.answer.safetyFactor)}` }];
 }
 
 /** The safety factor in words for its badge ("3.4", "over 1,000"), or "none" when nothing is stressed. */
@@ -382,7 +404,7 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
   how.append(el("summary", undefined, "How it was worked out"));
   const broken = brokenWords(r);
   if (broken !== null) how.append(el("p", "testlab-results-broken", broken));
-  how.append(el("p", "testlab-results-words", safetyWords(r.answer.safetyFactor, r.material.mechanical.strengthKind)));
+  how.append(el("p", "testlab-results-words", safetyWords(r.answer.safetyFactor, r.material.mechanical.strengthKind, governingPull(r) === null ? "stress" : "pull")));
   const facts = el("dl", "testlab-results-facts");
   for (const line of resultLines(r)) facts.append(el("dt", undefined, line.label), el("dd", undefined, line.words));
   how.append(facts, el("p", "testlab-results-words", scaleWords(r.scale)), el("p", "testlab-results-words", ESTIMATE), el("p", undefined, methodWords(r)));

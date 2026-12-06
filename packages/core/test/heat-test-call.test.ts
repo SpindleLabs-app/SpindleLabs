@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isTest, KERNEL_RESTARTED, KERNEL_TEST_STOPPED, KernelClient, KernelError, UNKNOWN_BODY_WORDS, type KernelResponse } from "../src/kernel/kernel-client.ts";
-import { callUnits, heatUnits, stressUnits, STRESS_WORST_UNITS } from "../src/kernel/time-limit.ts";
+import { callUnits, heatUnits, HEAT_MOST_UNITS, stressUnits } from "../src/kernel/time-limit.ts";
 import type { HeatTest } from "../src/kernel/kernel-types.ts";
 
 class FakeWorker {
@@ -105,17 +105,42 @@ test("stopTesting stops a waiting heat test in its own words, the other calls wi
     assert.equal(worker.terminated, true);
   }));
 
-test("heat test units: the stress test's for the same box and size (see heatUnits), the worst before a view", () => {
-  // Hand-worked: a 100 × 10 × 10 bar at the default size 5 mm: cells 20 · 2 · 2 = 80, 4 · 80 + 300 = 620 units.
-  assert.equal(heatUnits([100, 10, 10]), 620);
-  assert.equal(heatUnits([100, 10, 10], 2), stressUnits([100, 10, 10], 2));
-  assert.equal(heatUnits(undefined), STRESS_WORST_UNITS);
+test("heat test units (H4q): its own rule, by hand, the most before a view", () => {
+  // Hand-worked: a 100 × 10 × 10 bar at the default size: max(10/2, √10200/60 = 1.68) = 5, under 10/1.5; cells
+  // 20 · 2 · 2 = 80; 0.4 · 80 + 300 = 332 units.
+  assert.equal(heatUnits([100, 10, 10]), 332);
+  // At a named 2 mm: cells 50 · 5 · 5 = 1,250; 0.4 · 1,250 + 300 = 800.
+  assert.equal(heatUnits([100, 10, 10], 2), 800);
+  // The 100 × 60 × 4 plate at Fine's 1 mm: cells 100 · 60 · 4 = 24,000; 0.4 · 24,000 + 300 = 9,900.
+  assert.equal(heatUnits([100, 60, 4], 1), 9900);
+  // At 0.83 mm: (100/0.83)(60/0.83)(4/0.83) = 41,973.7 cells, 0.4 of it + 300 = 17,089: past the most, 15,000.
+  assert.equal(heatUnits([100, 60, 4], 0.83), HEAT_MOST_UNITS);
+  assert.equal(HEAT_MOST_UNITS, 15000);
+  assert.equal(heatUnits(undefined), HEAT_MOST_UNITS);
   const sizeOf = () => ({ faces: 6, mesh: 1, sides: [100, 10, 10] as const });
-  assert.equal(callUnits("heat_test", [1, HEAT], sizeOf), 620);
-  assert.equal(callUnits("heat_test", [1, { ...HEAT, size: 2 }], sizeOf), stressUnits([100, 10, 10], 2));
-  // A body whose size the app doesn't know (no view yet, or a handle that has gone): timed as the worst the default
-  // size can give, as the stress test is, not left to the floor (the nightly mutation run found this unread on 4 Dec).
+  assert.equal(callUnits("heat_test", [1, HEAT], sizeOf), 332);
+  assert.equal(callUnits("heat_test", [1, { ...HEAT, size: 2 }], sizeOf), 800);
+  // A body whose size the app doesn't know (no view yet, or a handle that has gone): timed as the most, not left to the
+  // floor (the nightly mutation run found this unread on 4 Dec).
   const unknown = (h: number) => (h === 1 ? { faces: 6, mesh: 1, sides: [100, 10, 10] as const } : undefined);
-  assert.equal(callUnits("heat_test", [9, HEAT], unknown), STRESS_WORST_UNITS);
-  assert.ok(STRESS_WORST_UNITS > 620, "the worst is more than the bar's own units, so the two answers differ");
+  assert.equal(callUnits("heat_test", [9, HEAT], unknown), HEAT_MOST_UNITS);
+  assert.ok(HEAT_MOST_UNITS > 332, "the most is more than the bar's own units, so the two answers differ");
+  // The stress test keeps its own rule: the same bar 4 · 80 + 300 = 620.
+  assert.equal(stressUnits([100, 10, 10]), 620);
+});
+
+test("heat test units: at least twice every timed run (kernel 0.33.102, wasm in Node, 6 Dec)", () => {
+  // Box sides, named size (none: the kernel's default), milliseconds, counted in the smallest warm calibration unit
+  // seen on that machine (5.38 ms) so the units are the most a device could need. Four were refused (marked).
+  const UNIT_MS = 5.38;
+  const timed: [[number, number, number], number | undefined, number][] = [
+    [[100, 10, 10], undefined, 294], [[100, 60, 4], undefined, 2456], [[100, 60, 4], 1, 18561], [[100, 60, 4], 0.83, 31450],
+    [[100, 60, 2], undefined, 2598], [[100, 100, 2], undefined, 4981], [[100, 60, 1], undefined, 14755],
+    // Refused: past 450,000 points while refining (Fine on 2 mm, Normal on 0.3 mm); the surface over its cap at once.
+    [[100, 60, 2], 0.667, 5632], [[40, 30, 0.3], undefined, 14663], [[100, 60, 1], 0.333, 1], [[40, 30, 0.2], undefined, 1],
+  ];
+  for (const [sides, size, ms] of timed) assert.ok(heatUnits(sides, size) > 2 * (ms / UNIT_MS), `${sides} @${size}: ${heatUnits(sides, size)} against ${ms / UNIT_MS}`);
+  // The slowest, 31,450 ms = 5,846 units, against the most: 15,000 / 5,846 = 2.57. At 2.5 · 5,846 = 14,615 the most
+  // would still pass; at 2.4 times the slowest (as a planted cut of the most to 14,000) it would not reach the 2.5 asked.
+  assert.ok(HEAT_MOST_UNITS >= 2.5 * (31450 / UNIT_MS));
 });

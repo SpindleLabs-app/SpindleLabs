@@ -354,14 +354,14 @@ export function safetyBand(factor: number | null): SafetyBand {
   return factor >= 1 ? "close" : "fails";
 }
 
-/** The sentence beside the safety factor, for a material whose strength is a yield (metal) or a breaking strength (printed plastic). */
-export function safetyWords(factor: number | null, strengthKind: Mechanical["strengthKind"]): string {
+/** The sentence beside the safety factor (measured `against` the biggest stress, or the biggest pull where that sets it: H4q), for a material whose strength is a yield (metal) or a breaking strength (printed plastic). */
+export function safetyWords(factor: number | null, strengthKind: Mechanical["strengthKind"], against: "stress" | "pull" = "stress"): string {
   const broken = strengthKind === "yield" ? "bend for good" : "break";
   if (factor === null) return "Nothing in the part is stressed by these loads.";
   const band = safetyBand(factor);
-  if (band === "fails") return `The stress goes past the material's strength: the part would ${broken} under these loads.`;
+  if (band === "fails") return `The ${against === "pull" ? "pull" : "stress"} goes past the material's strength: the part would ${broken} under these loads.`;
   if (band === "close") return `It holds, but with little to spare: a weaker print or a bigger load could make it ${broken}. Aim for 2 or more.`;
-  return `It holds with room to spare: the material is ${factorFigure(factor)} times stronger than the biggest stress.`;
+  return `It holds with room to spare: the material is ${factorFigure(factor)} times stronger than the biggest ${against}.`;
 }
 
 /** What the progress line says while a stage runs. */
