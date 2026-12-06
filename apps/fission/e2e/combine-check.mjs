@@ -251,7 +251,8 @@ try {
     assert.equal((await toolbarStl(page)).volume, 21000 + 1000 + 24000, "5: the Cut and the new box");
     await page.context().close();
   }
-  // 6. A sphere tool is refused in the app's words.
+  // 6. A sphere tool where it is inserted, meeting the box in a way the kernel still refuses (0.33.102), is refused in
+  // the app's words.
   {
     const page = await fresh(design([[[40, 30, 20], null]]));
     await page.click("#insert");
@@ -263,7 +264,7 @@ try {
     await combine(page, "Body 1", ["Body 2"], "cut", false, false);
     await page.click("#combine-ok");
     await until(page, () => !document.getElementById("combine-error").hidden, null, "6: OK answered with words");
-    assert.equal(await page.$eval("#combine-error", (e) => e.textContent), "Combine 1 can't be made: a tool body has a sphere face. Cut, Join and Intersect work on flat and cylinder-shaped bodies for now; spheres are coming.");
+    assert.equal(await page.$eval("#combine-error", (e) => e.textContent), "Combine 1 can't be made: a tool body has a sphere face that meets the other body in a way not taken yet. Cut, Join and Intersect take a ball crossing flat faces, a rod through its centre or another ball for now; the other cases are coming.");
     await page.context().close();
   }
   // 7. Modify > Duplicate pressed right after Combine's OK.

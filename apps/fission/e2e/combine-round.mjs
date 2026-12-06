@@ -7,8 +7,9 @@
 //    out 50π · 3.5 = 175π and the slab is 40·40·3.5 − 175π = 5,600 − 175π = 5,050.221286 mm³. Both rods used up: two
 //    Bodies rows. The timeline bar stays whole along the bottom.
 // 2. 1280 px and 375 px with taps, `round-refused.spindle`: the drilled box made by Combine 1 (built), and Combine 2
-//    cutting a ball Ø10 from a 20 mm cube (the kernel's booleans take no sphere yet): Combine 2's row is red, its
-//    reason the app's words ("a tool body has a sphere face ... spheres are coming"), never the kernel's ("part of a
+//    intersecting a 20 mm cube with a ball Ø10 resting on its top, touching it at one point (a ball meeting a box that
+//    way is a case the kernel still refuses, 0.33.102): Combine 2's row is red, its reason the app's words ("a tool
+//    body has a sphere face that meets the other body in a way not taken yet ..."), never the kernel's ("part of a
 //    sphere"), the same in the Edit Combine panel, which fits the screen; Combine 1's row is not red.
 // Screenshots go to E2E_SHOTS when set. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
@@ -23,7 +24,7 @@ const browser = await launch();
 const errors = [];
 const shots = process.env.E2E_SHOTS;
 const T = 30000;
-const SPHERE_WORDS = "a tool body has a sphere face. Cut, Join and Intersect work on flat and cylinder-shaped bodies for now; spheres are coming.";
+const SPHERE_WORDS = "a tool body has a sphere face that meets the other body in a way not taken yet. Cut, Join and Intersect take a ball crossing flat faces, a rod through its centre or another ball for now; the other cases are coming.";
 
 const until = (page, fn, arg, what, timeout = T) => page.waitForFunction(fn, arg, { timeout }).catch(() => assert.fail(`${what}: timed out`));
 async function rebuilt(page) {
