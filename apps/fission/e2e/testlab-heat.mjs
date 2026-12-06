@@ -347,10 +347,12 @@ for (const width of [1280, 375]) {
 }
 
 for (const width of [1280, 375]) {
-  // H4o: the box made 0.4 mm high in Design (40 × 30 × 0.4): the kernel's own mesh must be about as fine as the part is
-  // thin, so Normal needs more points than TestLab can solve (by the probe on kernel 0.33.93: 100 × 60 × 1 is refused,
-  // 100 × 60 × 2 isn't; points grow as area / thickness², 40 · 30 / 0.4² = 7,500 against 6,000 and 1,500). The status
-  // says it in TestLab's words: no thicker wall, no mesh size to type.
+  // H4o: the box made 0.3 mm high in Design (40 × 30 × 0.3): the kernel's own mesh must be about as fine as the part is
+  // thin, so Normal needs more points than TestLab can solve. Points grow as area / thickness². By the probe on kernel
+  // 0.33.93 a stress test refused 100 × 60 × 1 (6,000) and took 100 × 60 × 2 (1,500); since 0.33.102 a heat test takes
+  // three times the points, so 0.4 mm (7,500) now runs, and 40 · 30 / 0.3² = 13,333 is past twice 6,000. (At 0.2 mm,
+  // 30,000, the surface mesh alone is past its own limit first, a refusal said in other words.)
+  // The status says it in TestLab's words: no thicker wall, no mesh size to type.
   await check(`a part too big for how thin it is is refused in TestLab's words at ${width} px`, async () => {
     const { context, page, tap } = await newPage("?testlab&heat&test-hooks", width);
     await startWithBox(page, tap);
@@ -360,9 +362,9 @@ for (const width of [1280, 375]) {
     await until(page, () => document.body.dataset.activeWorkspace === "design", null, "Design shown");
     await pinProperties(page);
     await openPanel(page, "properties", tap);
-    await page.fill("#height", "0.4");
+    await page.fill("#height", "0.3");
     await page.press("#height", "Enter");
-    await until(page, () => document.querySelector("#volume")?.textContent === "480 mm³", null, "the box 0.4 high"); // 40 × 30 × 0.4
+    await until(page, () => document.querySelector("#volume")?.textContent === "360 mm³", null, "the box 0.3 high"); // 40 × 30 × 0.3
     await toTestLab(page);
     await until(page, () => (document.querySelector(".testlab-page-status")?.textContent ?? "x") === "", null, "the held and cooled faces found again");
     await press(page, "[data-testlab=run]", tap);

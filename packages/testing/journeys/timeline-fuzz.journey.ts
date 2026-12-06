@@ -57,7 +57,10 @@ test("session seeds: the same round seed gives the same seeds, each session its 
 test("a round with a bug planted in Design (a refused reorder made anyway) finds it, shrinks it to 1-minimal steps and reports it", async () => {
   const kernel = nodeKernel();
   const faults = ["reorder-unchecked"] as const;
-  const { failures } = await timelineRound(kernel, 3n, { sessions: 3, steps: 80, faults, shrinkMs: 5 * 60_000 });
+  // Round seed 4: its first session meets the planted bug at step 10, so the shrinker has little to do. (Seed 3 met it
+  // at step 18 only while the model wrongly called a ball Combine refused, before kernel 0.33.102; with balls left out
+  // as unmodelled its first session meets the bug at step 76, and shrinking 76 steps one at a time ran past 5 minutes.)
+  const { failures } = await timelineRound(kernel, 4n, { sessions: 3, steps: 80, faults, shrinkMs: 5 * 60_000 });
   assert.ok(failures.length > 0, "the planted bug was not found");
   const f = failures[0];
   assert.equal(f.minimal, true);

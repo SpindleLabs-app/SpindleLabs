@@ -63,6 +63,9 @@ export function standInAnswer(test: StressTest, bend = 0.002): StressTestResult 
     maxDisplacementAt: [0, 0, 0],
     maxVonMises: 10,
     maxVonMisesAt: [0, 0, 0],
+    // Pulled along one line, the largest tension is the von Mises stress itself.
+    maxPrincipal: 10,
+    maxPrincipalAt: [0, 0, 0],
     safetyFactor: test.strength / 10,
     applied,
     reaction: [-applied[0], -applied[1], -applied[2]],

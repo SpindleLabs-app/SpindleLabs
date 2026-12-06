@@ -25,6 +25,9 @@ function answer(over: Partial<StressTestResult> = {}): StressTestResult {
     maxDisplacementAt: [10, 0, 0],
     maxVonMises: 10,
     maxVonMisesAt: [0, 0, 0],
+    // Pulled along one line, the largest tension is the von Mises stress itself.
+    maxPrincipal: 10,
+    maxPrincipalAt: [0, 0, 0],
     safetyFactor: 25,
     applied: [1000, 0, 0],
     reaction: [-1000, 0, 0],
@@ -108,8 +111,25 @@ test("sumChecks: the safety factor is the strength over the biggest stress, with
   assert.equal(verdict(sumChecks(sent, answer({ safetyFactor: 25 * (1 + 0.9 * SUMS_AGREE) })), "safety factor"), true);
   assert.equal(verdict(sumChecks(sent, answer({ safetyFactor: 25 * (1 + 1.1 * SUMS_AGREE) })), "safety factor"), false);
   // No safety factor is right only when nothing is stressed.
-  assert.equal(verdict(sumChecks(sent, answer({ safetyFactor: null, maxVonMises: 0 })), "safety factor"), true);
+  assert.equal(verdict(sumChecks(sent, answer({ safetyFactor: null, maxVonMises: 0, maxPrincipal: 0 })), "safety factor"), true);
   assert.equal(verdict(sumChecks(sent, answer({ safetyFactor: null })), "safety factor"), false);
+  assert.equal(verdict(sumChecks(sent, answer({ safetyFactor: null, maxVonMises: 0 })), "safety factor"), false, "a tension of 10 MPa is stressed");
+});
+
+test("sumChecks: since kernel 0.33.102 the factor is over the larger of the biggest stress and the largest tension; an older file's over the stress", () => {
+  // Pulled three ways the tension can pass the von Mises stress: 12.5 MPa against 10, so 250 / 12.5 = 20.
+  assert.equal(verdict(sumChecks(sent, answer({ maxPrincipal: 12.5, safetyFactor: 20 })), "safety factor"), true);
+  assert.equal(verdict(sumChecks(sent, answer({ maxPrincipal: 12.5, safetyFactor: 25 })), "safety factor"), false);
+  // Squeezed, the tension under the stress (4 MPa): still 250 / 10 = 25, never 250 / 4.
+  assert.equal(verdict(sumChecks(sent, answer({ maxPrincipal: 4, safetyFactor: 25 })), "safety factor"), true);
+  assert.equal(verdict(sumChecks(sent, answer({ maxPrincipal: 4, safetyFactor: 62.5 })), "safety factor"), false);
+  // A file from an older kernel has no tension: its factor is checked against the stress alone.
+  const older = answer({ safetyFactor: 25 }) as unknown as Record<string, unknown>;
+  delete older.maxPrincipal;
+  delete older.maxPrincipalAt;
+  assert.equal(verdict(sumChecks(sent, older as unknown as StressTestResult), "safety factor"), true);
+  // And compared with a new run's answer, the missing tension is not called a difference.
+  assert.deepEqual(answerGaps(answer({ safetyFactor: 25 }), older as unknown as StressTestResult), []);
 });
 
 test("sumChecks: a test with a pressure checks the balance, not the total", () => {

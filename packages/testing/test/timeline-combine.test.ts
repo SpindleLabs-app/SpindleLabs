@@ -112,20 +112,16 @@ test("hand-worked: a reference to the whole split face goes to the larger piece;
   assert.equal(first.area, 600);
 });
 
-test("a Combine with a sphere is refused by the kernel's rule (error), changing no body; one with a cylinder or of a flat body no block can model is unmodelled", () => {
-  // Curved Combine (kernel 0.33.88): the kernel's booleans take cylinders but still refuse a sphere's faces.
+test("a Combine with a sphere, a cylinder, or of a flat body no block can model is unmodelled, never refused", () => {
+  // Curved Combine: the kernel's booleans take cylinders (0.33.88) and balls crossing flat faces, rods through their
+  // centre or each other (0.33.102), refusing other ball cases; the model has no exact boolean for a round face, so a
+  // Combine with a ball, either way round, is left out like a cylinder's, never guessed as built or refused.
   const m = createModel();
   run(m, { op: "add-preset", kind: "box", sizes: [40, 30, 20] }, { op: "add-preset", kind: "sphere", sizes: [10] }, { op: "add-combine", target: "item-1", tool: "item-2", operation: "cut", keep: false });
-  const r = rebuild(m.doc);
-  assert.equal(r.results["item-3"].status, "failed");
-  assert.equal((r.results["item-3"] as { cause?: string }).cause, "error");
-  // The box and the ball are as they were: the box's six faces, the ball still built with its body.
-  assert.equal((r.results["item-1"] as { body?: ModelBody }).body?.faces.length, 6);
-  assert.ok((r.results["item-2"] as { body?: ModelBody }).body !== undefined);
-  // A sphere as the target is refused the same way.
+  assert.throws(() => rebuild(m.doc), UnmodelledCombine);
   const t0 = createModel();
   run(t0, { op: "add-preset", kind: "sphere", sizes: [10] }, { op: "add-preset", kind: "box", sizes: [40, 30, 20] }, { op: "add-combine", target: "item-1", tool: "item-2", operation: "join", keep: false });
-  assert.equal(rebuild(t0.doc).results["item-3"].status, "failed");
+  assert.throws(() => rebuild(t0.doc), UnmodelledCombine);
   // A cylinder now builds in the app, but the model has no exact boolean for it: unmodelled, never refused.
   const c = createModel();
   run(c, { op: "add-preset", kind: "box", sizes: [40, 30, 20] }, { op: "add-preset", kind: "cylinder", sizes: [5, 30] }, { op: "add-combine", target: "item-1", tool: "item-2", operation: "cut", keep: false });

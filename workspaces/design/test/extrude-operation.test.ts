@@ -177,11 +177,12 @@ test("all or none: an Intersect that would leave nothing fails in words, and eve
 });
 
 test("a curved body is refused in the same words a Combine of it gets, and stays as it was", async () => {
-  // A sphere (curved faces): the booleans are flat-only until steps 37 to 43.
+  // A ball Ø10 (centre (0, 0, 5)) and a block x 3..9, y 4..9 standing on z = 0: the block's upright edge at (3, 4) is
+  // 5 from the ball's axis (3-4-5), so it grazes the ball along its equator, which the kernel still refuses.
   const sphere = partDocument("sphere", 10, 10, 10);
   const body = `body:${sphere.timeline.features[0].id}`;
-  const { doc, id } = extruded(sphere, [-2, -2], [2, 2], 20, { operation: "cut", bodies: [body] });
-  const plain = extruded(sphere, [-2, -2], [2, 2], 20, null);
+  const { doc, id } = extruded(sphere, [3, 4], [9, 9], 20, { operation: "cut", bodies: [body] });
+  const plain = extruded(sphere, [3, 4], [9, 9], 20, null);
   const combined = insertCombine(plain.doc, body, [`body:${plain.id}`], "cut");
   const a = await built(doc);
   const b = await built(combined.doc);
@@ -193,8 +194,31 @@ test("a curved body is refused in the same words a Combine of it gets, and stays
   assert.equal(words(ra, "Extrude 1"), words(rb, "Combine 1"));
   assert.ok(words(ra, "Extrude 1").length > "ITEM can't be made: ".length);
   assert.deepEqual(Object.keys(a.build.bodies), [body]);
+  near(await a.volume(body), (500 * Math.PI) / 3);
   await a.cache.close();
   await b.cache.close();
+});
+
+test("hand-worked: a square hole cut through a ball builds since kernel 0.33.102", async () => {
+  // A ball r 5 (centre (0, 0, 5)) less the square |x|, |y| <= 2 straight through it. Above each point of the square the
+  // ball is 2·√(25 − x² − y²) tall, and across y from −2 to 2 at one x (a² = 25 − x²) that is
+  // 2·[y·√(a² − y²) + a²·asin(y/a)] / 2 over −2..2 = 2·(2·√(21 − x²) + (25 − x²)·asin(2/√(25 − x²))). Integrated over
+  // x by Simpson's rule (20,000 strips, error far under 1e-9 for this smooth curve) it is 151.1159247..., so the ball
+  // keeps 500π/3 − 151.1159247... = 372.4828508....
+  const sphere = partDocument("sphere", 10, 10, 10);
+  const body = `body:${sphere.timeline.features[0].id}`;
+  const { doc, id } = extruded(sphere, [-2, -2], [2, 2], 20, { operation: "cut", bodies: [body] });
+  const { build, cache, volume } = await built(doc);
+  assert.equal(build.results[id].status, "built", JSON.stringify(build.results[id]));
+  const f = (x: number) => 2 * (2 * Math.sqrt(21 - x * x) + (25 - x * x) * Math.asin(2 / Math.sqrt(25 - x * x)));
+  const n = 20000;
+  const h = 4 / n;
+  let sum = f(-2) + f(2);
+  for (let i = 1; i < n; i++) sum += (i % 2 === 1 ? 4 : 2) * f(-2 + i * h);
+  const removed = (sum * h) / 3;
+  assert.ok(Math.abs(removed - 151.1159247) < 1e-7, `${removed}`);
+  near(await volume(body), (500 * Math.PI) / 3 - removed);
+  await cache.close();
 });
 
 test("a body deleted, suppressed or used up: the extrude fails or greys naming it, as a Combine does", async () => {

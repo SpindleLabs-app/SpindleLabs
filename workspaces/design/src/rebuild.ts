@@ -1848,8 +1848,8 @@ async function copyBody(f: Feature, done: Record<string, FeatureResult>, bodies:
  * left as they were. With Join, each body's copies are joined to it by
  * Combine's booleans (`booleanSteps`: the joined body keeps the body's id,
  * a copy meeting nothing stays a piece of the Pattern, all or none); a body
- * with a sphere face is refused in `CURVED_JOIN`'s words until the kernel's
- * booleans join spheres (flat faces and cylinders they join). A copy put out past model space fails the Pattern in
+ * with a sphere face whose Join the kernel refuses is said in `CURVED_JOIN`'s
+ * words (balls crossing each other or flat faces it joins since 0.33.102). A copy put out past model space fails the Pattern in
  * the kernel's words, as a Move's would.
  */
 async function patternRun(doc: DesignDocument, f: Feature, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache): Promise<FeatureResult> {
@@ -1924,8 +1924,8 @@ async function patternRun(doc: DesignDocument, f: Feature, done: Record<string, 
   const r = await booleanSteps(doc, f, made.map((m, i) => ({ target: m.source, tools: temp[i], keepTools: false })), "join", "join", done, bodies, cache);
   for (const id of temp.flat()) delete bodies[id];
   if (r.status !== "built") {
-    // A sphere face anywhere among the inputs: the kernel's booleans don't join spheres yet (flat faces and cylinders
-    // they do, 37df), said in the Pattern's words.
+    // A sphere face anywhere among the inputs: the kernel's booleans join balls only in some ways yet (kernel 0.33.102:
+    // crossing flat faces, a rod through the centre, another ball crossing), said in the Pattern's words.
     const round = await Promise.all(sources.map(async (b) => (await cache.view(bodies[b].handle)).face_types.includes("sphere")));
     if (r.status === "failed" && r.cause === "error" && round.some(Boolean)) return { ...r, message: `${label} can't be made: ${CURVED_JOIN}` };
     return r.status === "failed" ? { ...r, message: patternJoinWords(r.message) } : r;
@@ -2639,9 +2639,10 @@ export type RoundRefusal = "target" | "tool" | "flat-side-on" | "round-pair" | "
  * on or comes too close to it, two round faces meet, or (`round-meets`, when the refusal can't be told apart) either.
  */
 export function roundWords(who: RoundRefusal): string {
-  const later = "Cut, Join and Intersect work on flat and cylinder-shaped bodies for now";
-  if (who === "target") return `the body it changes has a sphere face. ${later}; spheres are coming.`;
-  if (who === "tool") return `a tool body has a sphere face. ${later}; spheres are coming.`;
+  // Kernel 0.33.102 takes a ball crossing flat faces, a rod through its centre and another ball; other meetings are refused.
+  const later = "Cut, Join and Intersect take a ball crossing flat faces, a rod through its centre or another ball for now; the other cases are coming.";
+  if (who === "target") return `the body it changes has a sphere face that meets the other body in a way not taken yet. ${later}`;
+  if (who === "tool") return `a tool body has a sphere face that meets the other body in a way not taken yet. ${later}`;
   if (who === "flat-side-on") return "a round face touches a flat face side on, or comes very close to it without crossing it. Move or resize one a little so they cross clearly or stay apart; this case is coming.";
   if (who === "round-pair") return "two round faces meet or come very close. Cut, Join and Intersect take round faces meeting flat ones for now; round faces meeting each other are coming.";
   return "a round face meets another face in a way not taken yet (two round faces meeting, or a round face touching a flat one side on). Combine one tool at a time to see which; this case is coming.";

@@ -1128,7 +1128,14 @@ export function modelSubject(faults: Iterable<ModelFault> = []): TimelineSubject
     return r;
   };
   return {
-    apply: (op) => applyOp(m, op),
+    // As Design takes what a rebuild settles into the edit's own step (SL #583 item 2, `takeIn`): without it a Move added
+    // after a Combine showed a piece took that piece here and not in the session's model (seed 4, once ball Combines
+    // stopped being refused, kernel 0.33.102).
+    apply: (op) => {
+      const a = applyOp(m, op);
+      m.doc = takeIn(m.doc);
+      return a;
+    },
     rebuild() {
       const r = now();
       count(rebuild(m.doc));

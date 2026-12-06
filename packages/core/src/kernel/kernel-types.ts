@@ -362,8 +362,10 @@ export type StressStage = "meshing" | "solving" | "stresses";
 /**
  * A stress test's answer (stress_test): the body's surface where it is before it bends (flat `points` in world mm,
  * `triangles` into them, each triangle's face), each point's `displacement` (flat, mm) and `vonMises` stress (MPa),
- * the largest of each with where, the safety factor (the strength over the largest stress; null when nothing is
- * stressed), the balance check (`applied` loads and the holds' `reaction`, equal and opposite in a sound answer), and
+ * the largest of each with where, the largest tension (`maxPrincipal`, the largest principal stress, MPa, 0 when
+ * nothing is pulled; kernel 0.33.102) with where, the safety factor (the strength over the larger of the largest von
+ * Mises stress and the largest tension, so a part pulled several ways at once is not rated stronger than it is; null
+ * when nothing is stressed), the balance check (`applied` loads and the holds' `reaction`, equal and opposite in a sound answer), and
  * the mesh's and solver's numbers.
  */
 export interface StressTestResult {
@@ -376,6 +378,8 @@ export interface StressTestResult {
   maxDisplacementAt: [number, number, number];
   maxVonMises: number;
   maxVonMisesAt: [number, number, number];
+  maxPrincipal: number;
+  maxPrincipalAt: [number, number, number];
   safetyFactor: number | null;
   applied: [number, number, number];
   reaction: [number, number, number];

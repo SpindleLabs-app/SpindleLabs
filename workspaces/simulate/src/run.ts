@@ -159,9 +159,10 @@ const finite = (xs: readonly number[]) => xs.every((x) => typeof x === "number" 
 /**
  * Why the kernel's answer can't be shown, in words; null when it passes
  * every check: its lists fit together and hold numbers, the largest bend and
- * stress are at least those listed, the safety factor is the strength
- * (MPa, as sent) over that largest stress (so it is measured against the
- * highest stress found anywhere, the safe side, never a lower one), the
+ * stress are at least those listed, the largest tension is a number of 0
+ * or more, the safety factor is the strength (MPa, as sent) over the larger
+ * of the largest stress and the largest tension (so it is measured against
+ * the highest stress found anywhere, the safe side, never a lower one), the
  * solver converged (MAX_RESIDUAL) and the holds' reactions balance the loads
  * (MAX_IMBALANCE).
  */
@@ -176,7 +177,11 @@ export function answerProblem(r: StressTestResult, strength: number): string | n
   let bend = 0;
   for (let i = 0; i < n; i++) bend = Math.max(bend, length(r.displacement.slice(3 * i, 3 * i + 3)));
   if (most > r.maxVonMises * (1 + 1e-12) || bend > r.maxDisplacement * (1 + 1e-12)) return bad("a point bends or is stressed more than its largest");
-  const factorOff = r.maxVonMises > 0 ? r.safetyFactor === null || Math.abs(r.safetyFactor * r.maxVonMises - strength) > 1e-12 * strength : r.safetyFactor !== null;
+  if (!finite([r.maxPrincipal]) || r.maxPrincipal < 0) return bad("its largest tension isn't a number of 0 or more");
+  // The kernel's safety factor (0.33.102) is the strength over the larger of the biggest von Mises stress and the
+  // biggest tension: never more than the strength over the von Mises stress alone.
+  const governing = Math.max(r.maxVonMises, r.maxPrincipal);
+  const factorOff = governing > 0 ? r.safetyFactor === null || Math.abs(r.safetyFactor * governing - strength) > 1e-12 * strength : r.safetyFactor !== null;
   if (factorOff) return bad("its safety factor isn't measured against its biggest stress");
   if (!(r.relativeResidual <= MAX_RESIDUAL)) return bad("the solver didn't settle on an answer");
   const applied = length(r.applied);
