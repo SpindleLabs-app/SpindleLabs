@@ -71,7 +71,7 @@
 // `faults` plants the bugs the session tests use to prove the harness
 // catches them (timeline-session.ts); real code never passes any.
 
-import { boxForm, combinable, combineBodies, curvedBody, faceMotion, findFace, formOf, isCurved, isSphere, copiedForm, movedForm, sameKind, tagDesign, UnmodelledCombine, type CombineOperation } from "./timeline-combine.ts";
+import { boxForm, combinable, combineBodies, curvedBody, faceMotion, findFace, formOf, isCurved, copiedForm, movedForm, sameKind, tagDesign, UnmodelledCombine, type CombineOperation } from "./timeline-combine.ts";
 
 export { UnmodelledCombine, type CombineOperation };
 
@@ -937,7 +937,7 @@ function copyBody(item: DuplicateItem, done: Record<string, ItemResult>, faults:
  * Design, section 8 of docs/document-model.md): greyed while its target's
  * or tool's item is suppressed or greyed (Q3); failed naming the first of
  * them that is deleted, not built, or has no body (used up by an earlier
- * Combine); failed in the kernel's words for a body with a sphere face, left out as unmodelled for another round body (curved Combine, 37), and
+ * Combine); left out as unmodelled for a round body (curved Combine, 37 and 38), and
  * for whatever the naming model refuses (a result touching itself along
  * an edge or at a corner, nothing left, a sliver); else built, the
  * target's body replaced by the result in `done`, the tool's used up
@@ -964,9 +964,9 @@ function combineRun(item: CombineItem, done: Record<string, ItemResult>, faults:
     if (faults.has("combine-refusal-changes") && !item.keep) useUp();
     return { status: "failed", cause: "error" };
   };
-  // Curved Combine (kernel 0.33.88): a sphere is still refused; a cylinder, circle or slot builds, but the model has
-  // no exact boolean for one, so the sessions leave such a Combine out (checked by hand in Design's combine-round tests).
-  if (isSphere(target.body!) || isSphere(tool.body!)) return refused();
+  // Curved Combine: a cylinder, circle or slot builds (kernel 0.33.88), and a sphere too (kernel 0.33.102: a ball with
+  // a box, a rod on its axis or another ball), but the model has no exact boolean for a round face, so the sessions
+  // leave such a Combine out (checked by hand in Design's combine-round and round-refusal tests).
   if (isCurved(target.body!) || isCurved(tool.body!)) throw new UnmodelledCombine(`${item.id} combines a round body the model has no exact boolean for`);
   if (!combinable(target.body!) || !combinable(tool.body!) || !formOf(target.body!) || !formOf(tool.body!))
     throw new UnmodelledCombine(`${item.id} combines a flat body the model has no exact boolean for`);

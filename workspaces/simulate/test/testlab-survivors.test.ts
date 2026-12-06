@@ -35,6 +35,9 @@ function crease(turn: number, at: number[] = [5, 5, 0], held = false): StressTes
     maxDisplacementAt: [15, 0, 0],
     maxVonMises: 192,
     maxVonMisesAt: at,
+    // Pulled along one line, the largest tension is the von Mises stress itself.
+    maxPrincipal: 192,
+    maxPrincipalAt: at,
     safetyFactor: 0.182,
     applied: [0, 0, -9800],
     reaction: [0, 0, 9800],

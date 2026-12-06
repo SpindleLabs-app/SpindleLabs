@@ -152,6 +152,10 @@ function sound(): StressTestResult {
     maxDisplacementAt: [100, 0, 0],
     maxVonMises: 10,
     maxVonMisesAt: [0, 0, 0],
+    // Pulled along one line only, the largest principal stress is the pull itself, σ = 1000 N / 100 mm² = 10 MPa,
+    // which is also the von Mises stress (√(σ²) = σ for one stress alone).
+    maxPrincipal: 10,
+    maxPrincipalAt: [0, 0, 0],
     safetyFactor: 25,
     applied: [1000, 0, 0],
     reaction: [-1000, 0, 0],
@@ -181,8 +185,23 @@ test("an answer is checked before it is shown: each check broken alone, and the 
   assert.match(broken({ safetyFactor: 250 / 8.6 })!, /its safety factor isn't measured against its biggest stress/);
   assert.match(broken({ safetyFactor: 25 * (1 + 1e-9) })!, /its safety factor isn't measured against its biggest stress/);
   assert.match(broken({ safetyFactor: null })!, /its safety factor isn't measured against its biggest stress/);
-  assert.match(broken({ maxVonMises: 0, vonMises: [0, 0, 0] })!, /its safety factor isn't measured against its biggest stress/);
-  assert.equal(broken({ maxVonMises: 0, vonMises: [0, 0, 0], safetyFactor: null }), null);
+  assert.match(broken({ maxVonMises: 0, vonMises: [0, 0, 0], maxPrincipal: 0 })!, /its safety factor isn't measured against its biggest stress/);
+  assert.equal(broken({ maxVonMises: 0, vonMises: [0, 0, 0], maxPrincipal: 0, safetyFactor: null }), null);
+  // Since kernel 0.33.102 the factor is the strength over the larger of the von Mises stress and the largest tension.
+  // Pulled equally three ways (σ1 = σ2 = σ3 = 12.5 MPa) von Mises is 0 but the tension is 12.5 MPa: a factor of
+  // 250 / 12.5 = 20 is shown, and 25 (the von Mises one, or none at all) is refused, the unsafe side.
+  const pulled = { maxPrincipal: 12.5, maxVonMises: 10 };
+  assert.equal(broken({ ...pulled, safetyFactor: 20 }), null);
+  assert.match(broken({ ...pulled, safetyFactor: 25 })!, /its safety factor isn't measured against its biggest stress/);
+  assert.match(broken({ maxVonMises: 0, vonMises: [0, 0, 0], maxPrincipal: 12.5, safetyFactor: null })!, /its safety factor isn't measured against its biggest stress/);
+  // Squeezed (the largest tension 0 or under the von Mises stress), the factor stays 250 / 10 = 25; one measured against
+  // the smaller tension, 250 / 4 = 62.5, is refused.
+  assert.equal(broken({ maxPrincipal: 0 }), null);
+  assert.equal(broken({ maxPrincipal: 4 }), null);
+  assert.match(broken({ maxPrincipal: 4, safetyFactor: 62.5 })!, /its safety factor isn't measured against its biggest stress/);
+  // The tension itself must be a number of 0 or more (the kernel gives 0 when nothing is pulled).
+  assert.match(broken({ maxPrincipal: -1 })!, /its largest tension isn't a number of 0 or more/);
+  assert.match(broken({ maxPrincipal: NaN })!, /its largest tension isn't a number of 0 or more/);
   // Residual: 0.9 × 1e-6 shown, 1.1 × 1e-6 refused.
   assert.equal(broken({ relativeResidual: 0.9 * MAX_RESIDUAL }), null);
   assert.match(broken({ relativeResidual: 1.1 * MAX_RESIDUAL })!, /the solver didn't settle on an answer/);

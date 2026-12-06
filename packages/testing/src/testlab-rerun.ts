@@ -70,13 +70,16 @@ export function largestGap(got: readonly number[], want: readonly number[]): num
 /** Every number list and single number of two answers compared: the names of those further apart than `SAME_ANSWER`, with how far. */
 export function answerGaps(got: StressTestResult, want: StressTestResult): string[] {
   const out: string[] = [];
-  const lists = ["points", "triangles", "triangleFaces", "displacement", "vonMises", "maxDisplacementAt", "maxVonMisesAt", "applied", "reaction"] as const;
+  const lists = ["points", "triangles", "triangleFaces", "displacement", "vonMises", "maxDisplacementAt", "maxVonMisesAt", "maxPrincipalAt", "applied", "reaction"] as const;
+  // A file from before kernel 0.33.102 has no largest tension to compare.
+  const older = (k: string) => (k === "maxPrincipal" || k === "maxPrincipalAt") && (want as unknown as Record<string, unknown>)[k] === undefined;
   for (const k of lists) {
+    if (older(k)) continue;
     const g = largestGap(got[k], want[k]);
     if (!(g <= SAME_ANSWER)) out.push(got[k].length !== want[k].length ? `${k} has ${got[k].length} numbers, the file ${want[k].length}` : `${k} differs by up to ${g.toExponential(2)} of its largest`);
   }
-  const ones = ["maxDisplacement", "maxVonMises", "size", "nodes", "elements", "worstQuality", "iterations", "relativeResidual"] as const;
-  for (const k of ones) if (!(largestGap([got[k]], [want[k]]) <= SAME_ANSWER)) out.push(`${k} is ${got[k]}, the file ${want[k]}`);
+  const ones = ["maxDisplacement", "maxVonMises", "maxPrincipal", "size", "nodes", "elements", "worstQuality", "iterations", "relativeResidual"] as const;
+  for (const k of ones) if (!older(k) && !(largestGap([got[k]], [want[k]]) <= SAME_ANSWER)) out.push(`${k} is ${got[k]}, the file ${want[k]}`);
   if ((got.safetyFactor === null) !== (want.safetyFactor === null) || (got.safetyFactor !== null && !(largestGap([got.safetyFactor], [want.safetyFactor!]) <= SAME_ANSWER))) out.push(`safetyFactor is ${got.safetyFactor}, the file ${want.safetyFactor}`);
   if (got.method !== want.method) out.push(`method is ${got.method}, the file ${want.method}`);
   return out;
@@ -100,11 +103,16 @@ export function sumChecks(sent: StressTest, answer: StressTestResult): RerunChec
   const off = Math.max(...[0, 1, 2].map((k) => Math.abs(answer.applied[k] + answer.reaction[k])));
   const rel = size === 0 ? off : off / size;
   out.push({ name: "holds balance the loads", ok: rel <= SUMS_AGREE, words: `applied + reaction is off by ${off.toExponential(2)} N, ${rel.toExponential(2)} of the largest` });
-  if (answer.safetyFactor === null) out.push({ name: "safety factor", ok: answer.maxVonMises === 0, words: answer.maxVonMises === 0 ? "nothing is stressed, so there is no safety factor" : `no safety factor, yet the biggest stress is ${answer.maxVonMises} MPa` });
+  // The governing stress (kernel 0.33.102): the larger of the biggest von Mises stress and the largest tension; a file
+  // from an older kernel has no tension, its factor measured against von Mises alone.
+  const tension = answer.maxPrincipal ?? 0;
+  const governing = Math.max(answer.maxVonMises, tension);
+  const against = tension > answer.maxVonMises ? `largest tension ${tension} MPa` : `biggest stress ${answer.maxVonMises} MPa`;
+  if (answer.safetyFactor === null) out.push({ name: "safety factor", ok: governing === 0, words: governing === 0 ? "nothing is stressed, so there is no safety factor" : `no safety factor, yet the ${against}` });
   else {
-    const want = sent.strength / answer.maxVonMises;
+    const want = sent.strength / governing;
     const g = Math.abs(answer.safetyFactor - want) / want;
-    out.push({ name: "safety factor", ok: g <= SUMS_AGREE, words: `${answer.safetyFactor} against strength ${sent.strength} MPa / biggest stress ${answer.maxVonMises} MPa = ${want} (off by ${g.toExponential(2)})` });
+    out.push({ name: "safety factor", ok: g <= SUMS_AGREE, words: `${answer.safetyFactor} against strength ${sent.strength} MPa / ${against} = ${want} (off by ${g.toExponential(2)})` });
   }
   return out;
 }
@@ -113,12 +121,15 @@ export function sumChecks(sent: StressTest, answer: StressTestResult): RerunChec
 export function heatAnswerGaps(got: HeatTestResult, want: HeatTestResult): string[] {
   const out: string[] = [];
   const lists = ["points", "triangles", "triangleFaces", "temperature", "flux", "hottestAt", "coldestAt", "maxFluxAt", "supplied", "heated", "convected"] as const;
+  // A file from before kernel 0.33.102 has no largest tension to compare.
+  const older = (k: string) => (k === "maxPrincipal" || k === "maxPrincipalAt") && (want as unknown as Record<string, unknown>)[k] === undefined;
   for (const k of lists) {
+    if (older(k)) continue;
     const g = largestGap(got[k], want[k]);
     if (!(g <= SAME_ANSWER)) out.push(got[k].length !== want[k].length ? `${k} has ${got[k].length} numbers, the file ${want[k].length}` : `${k} differs by up to ${g.toExponential(2)} of its largest`);
   }
   const ones = ["hottest", "coldest", "maxFlux", "outside", "size", "nodes", "elements", "worstQuality", "iterations", "relativeResidual"] as const;
-  for (const k of ones) if (!(largestGap([got[k]], [want[k]]) <= SAME_ANSWER)) out.push(`${k} is ${got[k]}, the file ${want[k]}`);
+  for (const k of ones) if (!older(k) && !(largestGap([got[k]], [want[k]]) <= SAME_ANSWER)) out.push(`${k} is ${got[k]}, the file ${want[k]}`);
   if (got.method !== want.method) out.push(`method is ${got.method}, the file ${want.method}`);
   return out;
 }

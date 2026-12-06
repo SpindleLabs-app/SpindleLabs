@@ -276,6 +276,12 @@ function answerShape(answer: unknown, strength: number): string | null {
   for (const k of ["maxDisplacement", "maxVonMises", "size", "nodes", "elements", "worstQuality", "iterations", "relativeResidual"]) if (!isNumber(answer[k])) return `answer.${k} is not a number`;
   if (answer.safetyFactor !== null && !isNumber(answer.safetyFactor)) return "answer.safetyFactor is not a number or null";
   if (typeof answer.method !== "string") return "answer.method is not words";
+  // The largest tension came with kernel 0.33.102, which measures the safety factor against it too. A file from an
+  // older kernel has none: its factor was measured against the von Mises stress alone, so it is checked as one with
+  // no tension (0), the rule that kernel kept; a file that has one must give it as a number and where.
+  if (answer.maxPrincipal === undefined && answer.maxPrincipalAt === undefined) return answerProblem({ ...(answer as unknown as StressTestResult), maxPrincipal: 0, maxPrincipalAt: [0, 0, 0] }, strength);
+  if (!isNumber(answer.maxPrincipal)) return "answer.maxPrincipal is not a number";
+  if (!numbers(answer.maxPrincipalAt, 3)) return "answer.maxPrincipalAt is not three numbers";
   return answerProblem(answer as unknown as StressTestResult, strength);
 }
 

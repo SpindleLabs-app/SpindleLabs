@@ -28,6 +28,9 @@ function answer(o: { stress: number; away?: number; bend?: number; size?: number
     maxDisplacementAt: [15, 0, 0],
     maxVonMises: o.stress,
     maxVonMisesAt: o.at ?? [5, 5, 0],
+    // Pulled along one line, the largest tension is the von Mises stress itself.
+    maxPrincipal: o.stress,
+    maxPrincipalAt: o.at ?? [5, 5, 0],
     safetyFactor: o.safetyFactor === undefined ? (o.stress > 0 ? 35 / o.stress : null) : o.safetyFactor,
     applied: [0, 0, -10],
     reaction: [0, 0, 10],

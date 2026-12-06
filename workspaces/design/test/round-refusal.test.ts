@@ -39,16 +39,17 @@ function boxAndCylinder(): { doc: DesignDocument; box: string; cylinder: string 
   const made = insertPreset(one, "cylinder", 10, 10, 30);
   return { doc: insertMove(made.doc, [`body:${made.id}`], { ...NO_MOVE, x: 20, y: 15, z: -5 }).doc, box: `body:${one.timeline.features[0].id}`, cylinder: `body:${made.id}` };
 }
-/** Box 1 40 × 30 × 20 and a ready-made sphere of diameter 10 moved so its centre is the middle of the box's top. */
-function boxAndSphere(): { doc: DesignDocument; box: string; sphere: string } {
+/** Box 1 40 × 30 × 20 and a ready-made sphere of diameter 10 (built standing on z = 0) moved to rest on the middle of the box's top, its centre (20, 15, 25), then `sink` mm further up (below 0: down into the box). */
+function boxAndSphere(sink: number): { doc: DesignDocument; box: string; sphere: string } {
   const one = partDocument("box", 40, 30, 20);
   const made = insertPreset(one, "sphere", 10, 10, 10);
-  return { doc: insertMove(made.doc, [`body:${made.id}`], { ...NO_MOVE, x: 20, y: 15, z: 20 }).doc, box: `body:${one.timeline.features[0].id}`, sphere: `body:${made.id}` };
+  return { doc: insertMove(made.doc, [`body:${made.id}`], { ...NO_MOVE, x: 20, y: 15, z: 20 + sink }).doc, box: `body:${one.timeline.features[0].id}`, sphere: `body:${made.id}` };
 }
 
 test("the words: what is refused, what works for now, and that it is coming", () => {
-  assert.equal(roundWords("tool"), "a tool body has a sphere face. Cut, Join and Intersect work on flat and cylinder-shaped bodies for now; spheres are coming.");
-  assert.equal(roundWords("target"), "the body it changes has a sphere face. Cut, Join and Intersect work on flat and cylinder-shaped bodies for now; spheres are coming.");
+  const later = "Cut, Join and Intersect take a ball crossing flat faces, a rod through its centre or another ball for now; the other cases are coming.";
+  assert.equal(roundWords("tool"), `a tool body has a sphere face that meets the other body in a way not taken yet. ${later}`);
+  assert.equal(roundWords("target"), `the body it changes has a sphere face that meets the other body in a way not taken yet. ${later}`);
   assert.equal(roundWords("flat-side-on"), "a round face touches a flat face side on, or comes very close to it without crossing it. Move or resize one a little so they cross clearly or stay apart; this case is coming.");
   assert.equal(roundWords("round-pair"), "two round faces meet or come very close. Cut, Join and Intersect take round faces meeting flat ones for now; round faces meeting each other are coming.");
   assert.match(roundWords("round-meets"), /^a round face meets another face in a way not taken yet .*Combine one tool at a time/);
@@ -122,18 +123,43 @@ test("hand-worked: a box cut from a cylinder leaves its ends; two rods 5 mm apar
   assert.equal((await rod(30)).said, `Combine 1 can't be made: ${roundWords("round-pair")}`);
 });
 
-test("a Combine with a sphere on either side: refused in the app's words, the bodies as they were", async () => {
-  const { doc, box, sphere } = boxAndSphere();
-  for (const operation of ["cut", "join", "intersect"] as CombineOperation[]) {
-    const c = insertCombine(doc, box, [sphere], operation);
+test("a Combine with a ball crossing the box's top builds every way round (kernel 0.33.102), worked by hand", async () => {
+  // The ball Ø10 sunk 2 mm into the box's top (its centre at z = 23, the top z = 20): the cap inside the box is h = 2
+  // high, π·h²·(3r − h)/3 = π·4·13/3 = 52π/3; the ball is 4/3·π·5³ = 500π/3, so 448π/3 of it is outside.
+  const { doc, box, sphere } = boxAndSphere(-2);
+  const cap = (52 * Math.PI) / 3;
+  const ball = (500 * Math.PI) / 3;
+  const cases: [string, string, CombineOperation, number][] = [
+    [box, sphere, "cut", 24000 - cap],
+    [box, sphere, "join", 24000 + ball - cap],
+    [box, sphere, "intersect", cap],
+    [sphere, box, "cut", ball - cap],
+    [sphere, box, "join", 24000 + ball - cap],
+    [sphere, box, "intersect", cap],
+  ];
+  for (const [target, tool, operation, want] of cases) {
+    const c = insertCombine(doc, target, [tool], operation);
     const { said, volumes } = await outcome(c.doc, c.id);
-    assert.equal(said, `Combine 1 can't be made: ${roundWords("tool")}`, operation);
-    near(volumes[box], 24000, `${operation}: the box as it was`);
-    // A ball of diameter 10: 4/3·π·5³ = 500π/3.
-    near(volumes[sphere], (500 * Math.PI) / 3, `${operation}: the ball as it was`);
+    assert.equal(said, "", `${target} ${operation}`);
+    near(volumes[target], want, `${target} ${operation}`);
+    assert.deepEqual(Object.keys(volumes), [target], `${target} ${operation}: the tool used up`);
   }
-  const c = insertCombine(doc, sphere, [box], "cut");
-  assert.equal((await outcome(c.doc, c.id)).said, `Combine 1 can't be made: ${roundWords("target")}`);
+});
+
+test("a Combine with a ball resting on the box's top: refused where the kernel refuses, in the app's words for a sphere, the bodies as they were", async () => {
+  // Resting on it (centre z = 25): they touch at the one point (20, 15, 20). A Join is refused in the kernel's words
+  // naming that point; an Intersect in the app's words, said of the tool or of the body changed, whichever is the ball.
+  const { doc, box, sphere } = boxAndSphere(0);
+  const join = insertCombine(doc, box, [sphere], "join");
+  assert.match((await outcome(join.doc, join.id)).said, /^Combine 1 can't be made: the parts only touch at a point, at \[20, 15, 20\]/);
+  for (const [target, tool, who] of [[box, sphere, "tool"], [sphere, box, "target"]] as const) {
+    const c = insertCombine(doc, target, [tool], "intersect");
+    const { said, volumes } = await outcome(c.doc, c.id);
+    assert.equal(said, `Combine 1 can't be made: ${roundWords(who)}`, who);
+    near(volumes[box], 24000, `${who}: the box as it was`);
+    // A ball of diameter 10: 4/3·π·5³ = 500π/3.
+    near(volumes[sphere], (500 * Math.PI) / 3, `${who}: the ball as it was`);
+  }
 });
 
 test("hand-worked: a circle on the ground extruded as a Cut into the box builds a blind hole", async () => {

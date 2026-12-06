@@ -49,10 +49,13 @@ function saidPlainly(r: { kernel: string; words: string }, mesh: "Normal" | "Fin
   assert.doesNotMatch(r.words, /mesh size|smaller part/);
 }
 
-test("a 100 × 60 × 4 mm plate: heat on Fine is refused in TestLab's words, Fine's points closer than the plate is thick", async () => {
-  const r = await refused(4, "fine", (b, m, size) => kernel.call("heat_test", b, { ...heatOf(m), size }));
+test("a 100 × 60 × 2 mm plate: heat on Fine is refused in TestLab's words, Fine's points closer than the plate is thick", async () => {
+  // Kernel 0.33.102 (H4p) lets a heat test have three times a stress test's points (450,000), so the 4 mm plate's
+  // Fine (about 252,000) now runs; the 2 mm plate's Fine (about 607,000) is still too many.
+  const r = await refused(2, "fine", (b, m, size) => kernel.call("heat_test", b, { ...heatOf(m), size }));
   saidPlainly(r, "Fine");
-  assert.ok(r.size! < 4, `Fine's points ${r.size} mm apart, closer than the 4 mm plate: thinness isn't why`);
+  assert.match(r.words, /\(at most 450,000\)/, "the heat cap, three times the stress one");
+  assert.ok(r.size! < 2, `Fine's points ${r.size} mm apart, closer than the 2 mm plate: thinness isn't why`);
   assert.match(r.words, /Normal asks for about an eighth of the points\.$/);
 });
 

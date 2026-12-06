@@ -27,6 +27,9 @@ function answer(safetyFactor: number | null, maxVonMises: number, maxDisplacemen
     maxDisplacementAt: [100, 0, 0],
     maxVonMises,
     maxVonMisesAt: [0, 0, 0],
+    // Pulled along one line, the largest tension is the von Mises stress itself.
+    maxPrincipal: maxVonMises,
+    maxPrincipalAt: [0, 0, 0],
     safetyFactor,
     applied: [0, 0, -9800],
     reaction: [0, 0, 9800],

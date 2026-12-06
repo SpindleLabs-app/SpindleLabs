@@ -23,6 +23,9 @@ function sound(): StressTestResult {
     maxDisplacementAt: [100, 0, 0],
     maxVonMises: 10,
     maxVonMisesAt: [0, 0, 0],
+    // Pulled along one line, the largest tension is the von Mises stress itself.
+    maxPrincipal: 10,
+    maxPrincipalAt: [0, 0, 0],
     safetyFactor: 25,
     applied: [1000, 0, 0],
     reaction: [-1000, 0, 0],
@@ -152,6 +155,14 @@ test("the reader refuses each broken rule alone, in its own words", () => {
   assert.match(refusal((f) => (f.answer.method = 1))!, /answer.method is not words/);
   // The page's own checks: a safety factor not measured against the biggest stress (250 / 10 = 25, not 26).
   assert.match(refusal((f) => (f.answer.safetyFactor = 26))!, /its answer doesn't check out: .*safety factor isn't measured against its biggest stress/);
+  // The largest tension (kernel 0.33.102): a number with where, and the factor over it when it is the larger (250 / 12.5 = 20).
+  assert.match(refusal((f) => (f.answer.maxPrincipal = "10"))!, /answer.maxPrincipal is not a number/);
+  assert.match(refusal((f) => delete f.answer.maxPrincipalAt)!, /answer.maxPrincipalAt is not three numbers/);
+  assert.match(refusal((f) => (f.answer.maxPrincipal = 12.5))!, /safety factor isn't measured against its biggest stress/);
+  assert.equal(refusal((f) => ((f.answer.maxPrincipal = 12.5), (f.answer.safetyFactor = 20))), null);
+  // A file from an older kernel has neither: its factor was over the von Mises stress alone (25), and it still reads.
+  assert.equal(refusal((f) => (delete f.answer.maxPrincipal, delete f.answer.maxPrincipalAt)), null);
+  assert.match(refusal((f) => (delete f.answer.maxPrincipal, delete f.answer.maxPrincipalAt, (f.answer.safetyFactor = 26)))!, /safety factor isn't measured against its biggest stress/);
   assert.match(refusal((f) => (f.summary = 1))!, /summary is not words/);
   // Version 2's kind (H4e): missing, unknown, or not the study's kind.
   assert.match(refusal((f) => delete f.kind)!, /its kind is not "static" or "heat"/);

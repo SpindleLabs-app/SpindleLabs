@@ -102,10 +102,14 @@ test("hand-worked: a steel bar pulled and bent, the kernel's answers against bea
   assert.ok(shownBend <= delta * 1.000001 && shownBend >= delta * 0.99, `bend ${shownBend} mm against ${delta} mm`);
   const stress = Number(facts()[1].split(" ")[0]);
   assert.ok(stress >= 10 && stress <= 12, `stress ${stress} MPa against 10 MPa`);
-  // Safety factor: 248.2 / about 10.9: about 23, safe.
+  // Safety factor: since kernel 0.33.102 the strength over the larger of the biggest von Mises stress and the largest
+  // tension. Pulled along one line they would be equal (10 MPa); at the clamp's edges, where the held end can't narrow,
+  // the bar is pulled three ways and the largest tension passes von Mises there (about 13.4 against 10.8 MPa on this
+  // mesh), so the factor is under 248.2 / 10.8 = 23, never over it, and still far above 1: safe. Bounded below by the
+  // tension at the clamp edge at most half again the stress (factor >= 248.2 / (1.5 · 10.8) = 15.3).
   assert.equal(t.last(".testlab-results-factor")!.getAttribute("data-band"), "safe");
   const factor = Number(t.last(".testlab-results-factor-value")!.textContent);
-  assert.ok(Math.abs(factor - yieldMpa / stress) / factor < 0.01, `factor ${factor} against ${yieldMpa / stress}`);
+  assert.ok(factor <= (yieldMpa / stress) * 1.01 && factor >= yieldMpa / (1.5 * stress), `factor ${factor} against ${yieldMpa / stress}`);
   assert.ok(t.overlays.has(RESULT_OVERLAY));
   assert.equal(t.colours()!.length, t.mesh().positions.length, "a colour for every vertex drawn");
 

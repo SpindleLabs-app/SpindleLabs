@@ -209,12 +209,19 @@ test("Join of a body with a curved face is refused in the Pattern's words while 
   await cache.close();
 });
 
-test("Join of copies of a ball is refused in the Pattern's words (spheres don't join yet); a box with a round hole joins", async () => {
-  // A ball Ø10 at the origin, copies 5 mm along X: they overlap, and the kernel's booleans take no sphere yet.
+test("Join of copies of a ball: crossing copies join (kernel 0.33.102); touching ones are refused in the Pattern's words; a box with a round hole joins", async () => {
+  // A ball Ø10 at the origin, copies 5 mm along X: two balls r = 5 with centres d = 5 apart. Their shared lens is
+  // π·(4r + d)·(2r − d)²/12 = π·25·25/12 = 625π/12, so the joined body is 2·500π/3 − 625π/12 = 3375π/12 = 281.25π.
   const ball = insertPattern(partDocument("sphere", 10, 10, 10), ["body:feature-1"], row({ spacing: 5, count: 2, join: true }));
   const one = await built(ball.doc);
-  assert.deepEqual(one.build.results[ball.id], { status: "failed", cause: "error", message: `Pattern 1 can't be made: ${CURVED_JOIN}` });
+  assert.equal(one.build.results[ball.id].status, "built", JSON.stringify(one.build.results[ball.id]));
+  near((await one.view("body:feature-1")).volume, 281.25 * Math.PI, "joined balls");
   await one.cache.close();
+  // Copies 10 mm apart only touch at a point, which the kernel refuses: said in the Pattern's words, nothing made.
+  const touching = insertPattern(partDocument("sphere", 10, 10, 10), ["body:feature-1"], row({ spacing: 10, count: 2, join: true }));
+  const apart = await built(touching.doc);
+  assert.deepEqual(apart.build.results[touching.id], { status: "failed", cause: "error", message: `Pattern 1 can't be made: ${CURVED_JOIN}` });
+  await apart.cache.close();
   // A 20 × 20 × 10 box less a rod r 3 through its middle (4,000 − π·9·10 = 4,000 − 90π), two copies 15 mm along X joined:
   // the copies overlap 5 mm of box (5·20·10 = 1,000, no hole in that strip: the holes are at x 7..13 and 22..28), so
   // 2·(4,000 − 90π) − 1,000 = 7,000 − 180π.
