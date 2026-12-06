@@ -465,7 +465,7 @@ test("H5b hand-worked: a box held on its bottom, every other face in still air, 
   const t = heatStudyOf(alone, "study-1");
   assert.deepEqual(heatTestOf(t, studyOn(t, boxFaces(t))), { conductivity: 0.182, cooled: [{ faces: [0, 1, 2, 3, 4, 5], coefficient: 5, ambient: 20 }] });
   // The view marks those 5 faces amber, as any cooling.
-  const marks = heatStudyOverlays(s, now).find((o) => o.id === "testlab-heat-cooler-3")!.marks;
+  const marks = heatStudyOverlays(s, now, "C").find((o) => o.id === "testlab-heat-cooler-3")!.marks;
   assert.deepEqual(marks.map((m) => [(m.target as { face: number }).face, m.severity]), [1, 2, 3, 4, 5].map((f) => [f, "warning"]));
 });
 

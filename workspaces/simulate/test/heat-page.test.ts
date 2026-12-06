@@ -751,3 +751,108 @@ test("Probe (H5a): a tap on a heat result reads the temperature there, worked by
   page.unmount();
   setHeatShown(false);
 });
+
+/** Every "°C" in `text` must be a quote with its °F after it ("5 °C (41 °F)") or a rate ("°C/min"): the °F page's rule (H5c2). */
+const bareCelsius = (text: string): string[] => [...text.matchAll(/.{0,30}°C(?! \([^)]*°F\))(?!\/).{0,10}/g)].map((m) => m[0]);
+
+/** The page's words a person meets: its text, every box's label and tooltip, the options, and the view's legend. */
+function pageWords(c: ReturnType<typeof context>): string {
+  const attrs = [...c.ctx.properties.querySelectorAll("[aria-label], [title]")].flatMap((e) => [e.getAttribute("aria-label") ?? "", e.getAttribute("title") ?? ""]);
+  const legend = [...c.overlays.values()].flatMap((o) => [o.label, o.detail ?? ""]);
+  return [c.ctx.properties.textContent ?? "", ...attrs, ...legend].join("\n");
+}
+
+test("°F (H5c2): typed and shown in °F, kept and sent in °C; every word on the page in °F; °C again on the Settings event", async () => {
+  setHeatShown(true);
+  const c = context(1, tetraMesh());
+  const doc = c.ctx.properties.ownerDocument;
+  doc.documentElement.dataset.temperature = "F"; // as Settings > General > Temperatures wears it (packages/ui temperature-choice.ts)
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await c.click("[data-testlab=kind-heat]");
+  await c.type("select[name=heat-material]", "pla");
+  await c.click("[data-testlab=add-held]");
+  await c.tap(0);
+  const held = "fieldset[data-kind=held] input[name=temperature]";
+  // A new hold starts at 20 °C: 20 × 9/5 + 32 = 36 + 32 = 68 °F in the box, its unit beside it.
+  assert.equal(c.q<HTMLInputElement>(held)!.value, "68");
+  assert.equal(c.q(held)!.getAttribute("aria-label"), "Hold 1 temperature, °F");
+  assert.equal(c.q("fieldset[data-kind=held] .testlab-heat-unit")!.textContent, "°F");
+  // Boiling water typed as 212 °F is kept as (212 − 32) × 5/9 = 180 × 5/9 = 100 °C, and shows as 212 again.
+  await c.type(held, "212");
+  assert.equal(c.heat()!.held[0].temperature, 100);
+  assert.equal(c.q<HTMLInputElement>(held)!.value, "212");
+  assert.match(c.q("fieldset[data-kind=held] .testlab-page-words")!.textContent!, /^Held at 212 °F on 1 face$/);
+  assert.equal(c.overlays.get(heatGroupOverlay(c.heat()!.held[0].id))!.label, "Hold 1: 212 °F");
+  // Below absolute zero, refused in the unit it was typed in: −273.15 °C is −273.15 × 9/5 + 32 = −491.67 + 32 = −459.67 °F.
+  const steps = c.steps.length;
+  await c.type(held, "-459.68");
+  assert.match(c.status(), /Nothing is colder than absolute zero, −459\.67 °F\./);
+  assert.equal(c.heat()!.held[0].temperature, 100, "a refused temperature changes nothing");
+  assert.equal(c.steps.length, steps);
+  // Exactly absolute zero typed in °F is taken: it lands on −273.15 °C exactly (core temperature.ts), not a round-off past it.
+  await c.type(held, "-459.67");
+  assert.equal(c.heat()!.held[0].temperature, -273.15);
+  // 18,032 °F is the top (10,000 °C); a hundredth past it is refused, in °F.
+  await c.type(held, "18032");
+  assert.equal(c.heat()!.held[0].temperature, 10_000);
+  await c.type(held, "18032.01");
+  assert.match(c.status(), /A temperature can be at most 18,032 °F: nothing stays solid that hot\./);
+  await c.type(held, "212");
+  // The cooling: still air at 20 °C = 68 °F; a body's 98.6 °F typed is 37 °C kept, 98.6 shown (not 98.60000000000001).
+  await c.click("[data-testlab=add-cooler]");
+  await c.tap(2);
+  await c.click("[data-testlab=pick-heat][aria-pressed=true]");
+  const fluid = "fieldset[data-kind=cooled] input[name=temperature]";
+  assert.equal(c.q<HTMLInputElement>(fluid)!.value, "68");
+  assert.equal(c.q<HTMLSelectElement>("fieldset[data-kind=cooled] select[name=room]")!.selectedOptions[0].textContent, "Room, 68 °F");
+  await c.type(fluid, "98.6");
+  assert.equal(c.heat()!.cooled[0].temperature, 37);
+  assert.equal(c.q<HTMLInputElement>(fluid)!.value, "98.6");
+  await c.type(fluid, "68");
+  assert.equal(c.heat()!.cooled[0].temperature, 20);
+  assert.deepEqual(bareCelsius(pageWords(c)), [], "the set-up says no bare °C");
+  // Run: the kernel gets °C, as ever.
+  await c.click("[data-testlab=run]");
+  assert.deepEqual(c.kernel.tests[0].test.held, [{ faces: [0], temperature: 100 }]);
+  assert.deepEqual(c.kernel.tests[0].test.cooled, [{ faces: [2], coefficient: 5, ambient: 20 }]);
+  // The stand-in's 80 °C hottest is 144 + 32 = 176 °F; its 20 °C coldest 68 °F; PLA softens at 57 °C, 102.6 + 32 = 134.6 °F.
+  assert.equal(c.q(".testlab-heat-extreme[data-which=hottest] .testlab-heat-extreme-value")!.textContent, "176 °F");
+  assert.equal(c.q(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value")!.textContent, "68 °F");
+  assert.match(c.q(".testlab-heat-card .testlab-heat-limit")!.textContent!, /^Hot for PLA: the hottest place, 176 °F, is past 134\.6 °F, where PLA starts to soften/);
+  const card = [...c.ctx.properties.querySelectorAll(".testlab-heat-card dd")].map((d) => d.textContent);
+  assert.ok(card.includes("Held at 212 °F on 1 face: puts 1 W in"), card.join(" | "));
+  assert.ok(card.includes("Still air at 68 °F (5 W/(m²·K)) on 1 face: takes 1 W away"), card.join(" | "));
+  assert.equal(c.overlays.get(HOTTEST_OVERLAY)!.detail, "The red dot is the hottest place: 176 °F.");
+  // A probe at the middle of the hottest corner's weights: 57.5 °C (the H5a test by hand) is 103.5 + 32 = 135.5 °F.
+  c.viewport.onPick!({ face: 0, shift: false, hit: [0.25, 0.25, 0] });
+  await c.settle();
+  assert.equal(c.viewport.pins[0].element.querySelector(".testlab-probe-value")!.textContent, "135.5 °F");
+  // Check the mesh: Fine's coldest 23 °C = 73.4 °F; the change, 3 K, is 3 × 9/5 = 5.4 °F (no + 32); the span runs from the
+  // fluid's 20 °C to the hold's 100 °C, 80 K, which is 80 × 9/5 = 144 °F; 3 / 80 = 3.75% in either unit.
+  c.kernel.answer = (t) => (t.size !== undefined ? standInHeat(t, { coldest: 23, temperature: [80, 50, 23], supplied: [1.2], convected: [1.2] }) : standInHeat(t));
+  await c.click("[data-testlab=check-mesh]");
+  const lines = [...c.ctx.properties.querySelectorAll(".testlab-meshcheck-lines li")].map((l) => l.textContent);
+  assert.equal(lines[2], "Coldest: 68 °F on Normal, 73.4 °F on Fine (5.4 °F, 3.75% of the 144 °F span): settled.");
+  assert.deepEqual(bareCelsius(pageWords(c)), [], "the result says no bare °C");
+  // Settings changes to °C: the page words itself again at once, with no undo step and no new Run.
+  const before = { steps: c.steps.length, runs: c.kernel.tests.length };
+  doc.documentElement.dataset.temperature = "C";
+  doc.dispatchEvent(new (doc.defaultView as unknown as typeof globalThis).CustomEvent("temperaturechange", { detail: "C" }));
+  await c.settle();
+  assert.equal(c.q(".testlab-heat-extreme[data-which=hottest] .testlab-heat-extreme-value")!.textContent, "80 °C");
+  assert.equal(c.q<HTMLInputElement>(held)!.value, "100");
+  assert.equal(c.q(".testlab-meshcheck-lines li:nth-child(3)")!.textContent, "Coldest: 20 °C on Normal, 23 °C on Fine (3 °C, 3.75% of the 80 °C span): settled.");
+  assert.ok(!pageWords(c).includes("°F"), "no °F left once Celsius is chosen");
+  assert.deepEqual({ steps: c.steps.length, runs: c.kernel.tests.length }, before);
+  // After unmount the page no longer listens: a later change finds nothing to draw and throws nothing.
+  page.unmount();
+  doc.dispatchEvent(new (doc.defaultView as unknown as typeof globalThis).CustomEvent("temperaturechange", { detail: "F" }));
+  setHeatShown(null);
+});
+
+test("the °F page check can fail: a bare °C is caught, a quote with its °F or a rate is not", () => {
+  assert.deepEqual(bareCelsius("Held at 80 °C on 1 face"), ["Held at 80 °C on 1 face"]);
+  assert.deepEqual(bareCelsius("Fridges are kept at 5 °C (41 °F) or colder"), []);
+  assert.deepEqual(bareCelsius("Melting temperature 160 °C (320 °F), DSC at 10 °C/min"), []);
+});

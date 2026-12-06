@@ -151,8 +151,8 @@ test("a stress probe is near a sharp spot within one element of its own mesh (th
   assert.equal(probeNearSharp(answer, onEdge(1.1)), false);
   assert.equal(probeNearSharp(answer, at(5)), false);
   // The shown words follow: a stress reading near one carries them, a bend reading never does.
-  assert.equal(probeShown("stress", answer as StressTestResult, onEdge(0.9)).near, true);
-  assert.equal(probeShown("bend", answer as StressTestResult, onEdge(0.9)).near, false);
+  assert.equal(probeShown("stress", answer as StressTestResult, onEdge(0.9), "C").near, true);
+  assert.equal(probeShown("bend", answer as StressTestResult, onEdge(0.9), "C").near, false);
   // The spots are found once per answer and are the answer's own (sharp-spots.ts).
   assert.deepEqual(sharpSpotsOf(answer).held, [[0, 0, 0], [0, 1, 0]]);
 });

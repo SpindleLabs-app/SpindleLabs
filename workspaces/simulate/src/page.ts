@@ -21,6 +21,7 @@
 
 import type { AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
+import { currentTemperatureUnit, TEMPERATURE_EVENT } from "@fission/ui";
 import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { heatShown } from "./flag.ts";
 import { HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
@@ -170,6 +171,8 @@ export function pickHint(picking: Picking, study: TestStudy | null): string | nu
 /** The page's mounting. */
 export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const doc = ctx.toolbar.ownerDocument;
+  /** The unit temperatures are shown and typed in (H5c2): the Settings choice the page wears; every temperature is kept in °C. */
+  const temperatureUnit = () => currentTemperatureUnit(doc);
   let live = true;
   let awake = true;
   let reading = 0;
@@ -237,7 +240,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const probesShown = () => {
     const now = probedNow();
     if (now === null || probes === null || probes.of !== now.answer) return [];
-    return probes.list.map((p) => ({ probe: p, shown: probeShown(now.reads, now.answer, p) }));
+    return probes.list.map((p) => ({ probe: p, shown: probeShown(now.reads, now.answer, p, temperatureUnit()) }));
   };
   const clearProbe = (id: number) => {
     if (probes !== null) probes = { ...probes, list: probes.list.filter((p) => p.id !== id) };
@@ -684,6 +687,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           },
           // Side by side, before a join, the count would be the bodies' and not the joined part's: not said then.
           othersCount: now === null || group.bodies.length > 1 ? null : othersIndices(s, now).length,
+          temperature: temperatureUnit(),
         }),
       );
     }
@@ -691,10 +695,10 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const shownH = shownHeat();
     if (heatResult && shownH && s !== null) {
       const stale = stateLine.dataset.stale === "true";
-      const section = heatResultSection(doc, shownH, stale, showHeatPlace);
+      const section = heatResultSection(doc, shownH, stale, temperatureUnit(), showHeatPlace);
       // H4k: Check the mesh under the heat result, as under a stress one; H4l: with Show Fine's result.
       const made = heatCheckNow();
-      const ui: HeatCheckUi = { outcome: made?.outcome ?? null, busy: running !== null, stale, start: () => void checkHeatMesh() };
+      const ui: HeatCheckUi = { outcome: made?.outcome ?? null, busy: running !== null, stale, start: () => void checkHeatMesh(), temperature: temperatureUnit() };
       if (made?.fine) {
         const run = heatResult;
         ui.fine = { shown: shownH === run ? "run" : "fine", toggle: () => ((heatFineShownFor = heatFineShownFor === run ? null : run), draw()) };
@@ -986,7 +990,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       if (viewShows !== shown) ctx.viewport.showBody(shown.mesh);
       viewShows = shown;
       ctx.viewport.showColourMap?.(heatColours(shown));
-      for (const o of heatOverlays(shown)) {
+      for (const o of heatOverlays(shown, temperatureUnit())) {
         ctx.viewport.setOverlay(o);
         shownOverlays.push(o.id);
       }
@@ -995,7 +999,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (s === null || now === null) return;
     if (viewShows !== now) ctx.viewport.showBody(now.faces.mesh);
     viewShows = now;
-    for (const o of heatStudyOverlays(s, now)) {
+    for (const o of heatStudyOverlays(s, now, temperatureUnit())) {
       if (o.marks.length === 0) continue;
       ctx.viewport.setOverlay(o);
       shownOverlays.push(o.id);
@@ -1539,6 +1543,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const offGraph = ctx.graph.onChange(() => {
     if (live) drawState();
   });
+  // H5c2: a new °C/°F choice in Settings words the heat page again (asleep, its wake draws it anyway). Only the words
+  // change: nothing is stored, so no undo step, and nothing is run again.
+  const onTemperature = () => {
+    if (live && awake && kind() === "heat") draw();
+  };
+  doc.addEventListener(TEMPERATURE_EVENT, onTemperature);
   return {
     ready,
     sleep() {
@@ -1560,6 +1570,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       void show(false); // the design may have changed while another workspace was on screen
     },
     unmount() {
+      doc.removeEventListener(TEMPERATURE_EVENT, onTemperature);
       if (awake) flashOff();
       else if (flash !== null) clearTimeout(flash);
       live = false;

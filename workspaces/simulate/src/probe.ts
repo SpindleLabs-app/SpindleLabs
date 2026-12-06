@@ -14,9 +14,9 @@
 // they carry no such words. Only a report (Ben's patent rule, 5 Dec 2026): never a change of shape or of the hold;
 // every word checked against test/shape-words.ts.
 
-import type { HeatTestResult, StressTestResult } from "@fission/core";
+import type { HeatTestResult, StressTestResult, TemperatureUnit } from "@fission/core";
 import { figure } from "./run.ts";
-import { temperatureWords } from "./heat-results.ts";
+import { temperatureWords } from "./temperatures.ts";
 import { nearestOnSurface, sharpSpotsOf, toSegment, toTriangle, weighted, type Nearest, type SharpSpots } from "./sharp-spots.ts";
 
 type Vec = [number, number, number];
@@ -68,9 +68,9 @@ export function bendReading(answer: Pick<StressTestResult, "displacement">, p: P
 /** A probe's temperature, °C: the points' temperatures weighted across its triangle. */
 export const heatReading = (answer: Pick<HeatTestResult, "temperature">, p: Probe): number => weighted(p.nearest, answer.temperature);
 
-/** A reading in words, to three figures as the card's: "41.2 MPa", "0.31 mm", "63.4 °C". */
-export function readingWords(reads: ProbeReads, value: number): string {
-  if (reads === "heat") return temperatureWords(value);
+/** A reading in words, as the card's: "41.2 MPa", "0.31 mm", "63.4 °C" (a temperature in `unit`, H5c2: "146.1 °F"). */
+export function readingWords(reads: ProbeReads, value: number, unit: TemperatureUnit = "C"): string {
+  if (reads === "heat") return temperatureWords(value, unit);
   return `${figure(value)} ${reads === "stress" ? "MPa" : "mm"}`;
 }
 
@@ -120,8 +120,8 @@ export interface ProbeShown {
 }
 
 /** A probe's reading as the page shows it, for what the view is coloured by (`reads`). */
-export function probeShown(reads: ProbeReads, answer: StressTestResult | HeatTestResult, p: Probe): ProbeShown {
-  if (reads === "heat") return { id: p.id, words: readingWords("heat", heatReading(answer as HeatTestResult, p)), near: false };
+export function probeShown(reads: ProbeReads, answer: StressTestResult | HeatTestResult, p: Probe, unit: TemperatureUnit): ProbeShown {
+  if (reads === "heat") return { id: p.id, words: readingWords("heat", heatReading(answer as HeatTestResult, p), unit), near: false };
   const r = answer as StressTestResult;
   if (reads === "bend") return { id: p.id, words: readingWords("bend", bendReading(r, p)), near: false };
   return { id: p.id, words: readingWords("stress", stressReading(r, p)), near: probeNearSharp(r, p) };

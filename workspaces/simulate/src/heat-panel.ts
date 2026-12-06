@@ -6,12 +6,13 @@
 // Styles: styles/testlab-heat.css.
 
 import type { AnalysisOverlay, OverlaySeverity } from "@fission/core";
-import { materialLibrary } from "@fission/core";
+import { materialLibrary, temperatureSign, toCelsius, type TemperatureUnit } from "@fission/core";
 import type { StudyNow } from "./faces.ts";
 import { HEAT_MESHES, heatMeshWords } from "./heat-mesh.ts";
 import { othersIndices } from "./heat-run.ts";
 import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, hasOthers, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, OTHERS_WORDS, ROOMS, roomOf, setCooler, setHeater, setHeatMesh, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatMesh, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
 import type { HeldFace } from "./picks.ts";
+import { quotedInUnit, setTemperatureWords, temperatureBoxValue } from "./temperatures.ts";
 
 /** The overlay id of a heat group's faces in the view while setting up. */
 export const heatGroupOverlay = (groupId: string) => `testlab-heat-${groupId}`;
@@ -28,9 +29,10 @@ export function heatGroupOf(study: HeatStudy, groupId: string): { kind: "held" |
 /**
  * The overlays for a heat study on the body as it is now, one per group, only the faces found: held faces violet
  * ("info"), heated red ("error": where heat goes in), cooled amber ("warning"). Each legend line says the group's words.
- * A cooling on every other face (H5b) marks every face it takes on the body now (`othersIndices`).
+ * A cooling on every other face (H5b) marks every face it takes on the body now (`othersIndices`). Temperatures in
+ * `unit`, the Settings choice (H5c2).
  */
-export function heatStudyOverlays(study: HeatStudy, now: StudyNow): AnalysisOverlay[] {
+export function heatStudyOverlays(study: HeatStudy, now: StudyNow, unit: TemperatureUnit): AnalysisOverlay[] {
   const marks = (faces: readonly HeldFace[], severity: OverlaySeverity) =>
     faces.flatMap((f) => {
       const at = now.found.get(f.ref.id);
@@ -38,9 +40,9 @@ export function heatStudyOverlays(study: HeatStudy, now: StudyNow): AnalysisOver
     });
   const coolMarks = (g: Cooler) => (g.others ? othersIndices(study, now).map((face) => ({ target: { face }, severity: "warning" as OverlaySeverity })) : marks(g.faces, "warning"));
   return [
-    ...study.held.map((g, i): AnalysisOverlay => ({ id: heatGroupOverlay(g.id), label: `${groupName("held", i)}: ${g.temperature.toLocaleString("en")} °C`, detail: heldWords(g), marks: marks(g.faces, "info") })),
+    ...study.held.map((g, i): AnalysisOverlay => ({ id: heatGroupOverlay(g.id), label: `${groupName("held", i)}: ${setTemperatureWords(g.temperature, unit)}`, detail: heldWords(g, unit), marks: marks(g.faces, "info") })),
     ...study.heated.map((g, i): AnalysisOverlay => ({ id: heatGroupOverlay(g.id), label: `${groupName("heated", i)}: ${g.amount.toLocaleString("en")} ${g.unit}`, detail: heaterWords(g), marks: marks(g.faces, "error") })),
-    ...study.cooled.map((g, i): AnalysisOverlay => ({ id: heatGroupOverlay(g.id), label: `${groupName("cooled", i)}: ${g.fluid === "own" ? "fluid" : FLUIDS[g.fluid].name.toLowerCase()} at ${g.temperature.toLocaleString("en")} °C`, detail: coolerWords(g), marks: coolMarks(g) })),
+    ...study.cooled.map((g, i): AnalysisOverlay => ({ id: heatGroupOverlay(g.id), label: `${groupName("cooled", i)}: ${g.fluid === "own" ? "fluid" : FLUIDS[g.fluid].name.toLowerCase()} at ${setTemperatureWords(g.temperature, unit)}`, detail: coolerWords(g, undefined, unit), marks: coolMarks(g) })),
   ];
 }
 
@@ -72,10 +74,14 @@ export interface HeatPanelUi {
   faceStatus(face: HeldFace): "found" | "shared" | "lost";
   /** How many faces a cooling on every other face takes now (H5b), or null when not known (no body yet, or bodies joined). */
   othersCount: number | null;
+  /** The unit temperatures are shown and typed in (H5c2), the Settings choice; the study keeps °C. */
+  temperature: TemperatureUnit;
 }
 
 /** The heat study's set-up: Made of, then each group's box, then the Add buttons, then Mesh (H4f). */
 export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): HTMLElement[] {
+  const unit = ui.temperature;
+  const sign = temperatureSign(unit);
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
     const e = doc.createElement(tag);
     if (cls) e.className = cls;
@@ -95,7 +101,7 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     o.selected = chosen;
     return o;
   };
-  const number = (name: string, value: number, label: string, change: (x: number) => void) => {
+  const number = (name: string, value: number | string, label: string, change: (x: number) => void) => {
     const input = el("input");
     input.type = "number";
     input.name = name;
@@ -125,9 +131,9 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
   const m = materials.find((x) => x.id === s.material);
   if (m) {
     made.append(el("p", "testlab-page-words", `Lets heat through at ${m.conductivity.toLocaleString("en")} W/(m·K).`));
-    for (const n of m.notes) made.append(el("p", "testlab-page-words", n));
+    for (const n of m.notes) made.append(el("p", "testlab-page-words", quotedInUnit(n, unit)));
     const sources = el("details", "testlab-page-sources");
-    sources.append(el("summary", undefined, "Where this number comes from"), el("p", undefined, `Conductivity: ${m.source}`));
+    sources.append(el("summary", undefined, "Where this number comes from"), el("p", undefined, `Conductivity: ${quotedInUnit(m.source, unit)}`));
     made.append(sources);
   }
 
@@ -174,8 +180,9 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     groups.append(el("p", "testlab-page-words", "Add what sets its temperature: a face held at a temperature, heat put in, or a face cooled by air or water. Faces with none of these let no heat through."));
   s.held.forEach((g, i) => {
     const name = groupName("held", i);
-    const t = number("temperature", g.temperature, `${name} temperature, °C`, (x) => ui.edit(`Change ${name}`, (st) => setHeldTemperature(st, g.id, x)));
-    groups.append(box("held", g, i, [t, el("span", "testlab-heat-unit", "°C")], heldWords(g)));
+    // H5c2: shown and typed in the Settings unit, kept in °C (a typed 98.6 °F is 37 °C and shows as 98.6 again).
+    const t = number("temperature", temperatureBoxValue(g.temperature, unit), `${name} temperature, ${sign}`, (x) => ui.edit(`Change ${name}`, (st) => setHeldTemperature(st, g.id, toCelsius(x, unit), unit)));
+    groups.append(box("held", g, i, [t, el("span", "testlab-heat-unit", sign)], heldWords(g, unit)));
   });
   s.heated.forEach((g, i) => {
     const name = groupName("heated", i);
@@ -197,13 +204,13 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     fluid.addEventListener("change", () => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { fluid: fluid.value as Fluid })));
     const values: HTMLElement[] = [fluid];
     if (g.fluid === "own") values.push(number("coefficient", g.coefficient, `${name} film coefficient, W/(m²·K)`, (x) => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { coefficient: x }))), el("span", "testlab-heat-unit", "W/(m²·K)"));
-    values.push(el("span", "testlab-heat-unit", "at"), number("temperature", g.temperature, `${name} fluid temperature, °C`, (x) => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { temperature: x }))), el("span", "testlab-heat-unit", "°C"));
+    values.push(el("span", "testlab-heat-unit", "at"), number("temperature", temperatureBoxValue(g.temperature, unit), `${name} fluid temperature, ${sign}`, (x) => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { temperature: toCelsius(x, unit) }, unit))), el("span", "testlab-heat-unit", sign));
     // The room (H5b): a shortcut that types its temperature; the study keeps only the number.
     const room = el("select");
     room.name = "room";
     room.setAttribute("aria-label", `${name} surroundings`);
     const at = roomOf(g.temperature);
-    for (const r of ROOMS) room.append(option(`${r.name}, ${r.temperature} °C`, r.id, r === at));
+    for (const r of ROOMS) room.append(option(`${r.name}, ${setTemperatureWords(r.temperature, unit)}`, r.id, r === at));
     room.append(option("Your own temperature", "own", at === null));
     room.value = at?.id ?? "own";
     room.addEventListener("change", () => {
@@ -212,13 +219,13 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     });
     values.push(room);
     const preset = g.fluid === "own" ? null : FLUIDS[g.fluid];
-    const words = `${coolerWords(g, g.others ? (ui.othersCount ?? undefined) : undefined)}. ${fluidWords(g.fluid, g.fluid === "own" ? g.coefficient : undefined)}.`;
+    const words = `${coolerWords(g, g.others ? (ui.othersCount ?? undefined) : undefined, unit)}. ${fluidWords(g.fluid, g.fluid === "own" ? g.coefficient : undefined)}.`;
     const groupBox = box("cooled", g, i, values, words);
     if (preset !== null || at !== null) {
       const sources = el("details", "testlab-page-sources");
       sources.append(el("summary", undefined, "Where these numbers come from"));
-      if (preset !== null) sources.append(el("p", undefined, `${preset.name}: ${preset.source}`));
-      if (at !== null) sources.append(el("p", undefined, `${at.name}: ${at.source}`));
+      if (preset !== null) sources.append(el("p", undefined, `${preset.name}: ${quotedInUnit(preset.source, unit)}`));
+      if (at !== null) sources.append(el("p", undefined, `${at.name}: ${quotedInUnit(at.source, unit)}`));
       groupBox.insertBefore(sources, groupBox.querySelector("[data-testlab=remove-heat]"));
     }
     groups.append(groupBox);

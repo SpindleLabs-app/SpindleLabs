@@ -9,9 +9,13 @@
 // The heat books (the kernel's module notes): every watt put in by a hold or a heater leaves through a cooled face or
 // a hold, so Σ supplied + Σ heated = Σ convected. An answer that doesn't balance lost heat somewhere and is not shown.
 
-import type { AnalysisOverlay, DisplayMesh, HeatLimits, HeatTest, HeatTestResult } from "@fission/core";
+import type { AnalysisOverlay, DisplayMesh, HeatLimits, HeatTest, HeatTestResult, TemperatureUnit } from "@fission/core";
+import { temperatureSign } from "@fission/core";
+import { changeOf, temperatureWords } from "./temperatures.ts";
 import { bentMesh, boxDiagonal, figure, FROM_CHECK, scaleColour, vertexColours } from "./run.ts";
 import { coolerWords, groupName, heaterWords, heldWords, type HeatMesh, type HeatStudy } from "./heat-study.ts";
+
+export { temperatureWords } from "./temperatures.ts";
 import type { HeldFace } from "./picks.ts";
 import { downloadTestFile, fineRecordOf, heatTestFileOf, type HeatRunRecord } from "./test-file.ts";
 
@@ -90,7 +94,8 @@ export function heatAnswerProblem(r: HeatTestResult, test: HeatTest): string | n
 export interface HeatGroupSetUp {
   kind: "held" | "heated" | "cooled";
   name: string;
-  words: string;
+  /** Its words with its temperature in a unit (H5c2: worded when shown, so a new Settings choice words it again). */
+  words: (unit: TemperatureUnit) => string;
   faces: HeldFace[];
 }
 
@@ -114,9 +119,9 @@ export function heatSetUpOf(study: HeatStudy, material: { name: string; conducti
     material: material.name,
     conductivity: material.conductivity,
     groups: [
-      ...study.held.map((g, i): HeatGroupSetUp => ({ kind: "held", name: groupName("held", i), words: heldWords(g), faces: copy(g.faces) })),
-      ...study.heated.map((g, i): HeatGroupSetUp => ({ kind: "heated", name: groupName("heated", i), words: heaterWords(g), faces: copy(g.faces) })),
-      ...study.cooled.map((g, i): HeatGroupSetUp => ({ kind: "cooled", name: groupName("cooled", i), words: coolerWords(g), faces: copy(g.faces) })),
+      ...study.held.map((g, i): HeatGroupSetUp => ({ kind: "held", name: groupName("held", i), words: ((held) => (unit: TemperatureUnit) => heldWords(held, unit))({ ...g, faces: copy(g.faces) }), faces: copy(g.faces) })),
+      ...study.heated.map((g, i): HeatGroupSetUp => ({ kind: "heated", name: groupName("heated", i), words: ((heater) => () => heaterWords(heater))({ ...g, faces: copy(g.faces) }), faces: copy(g.faces) })),
+      ...study.cooled.map((g, i): HeatGroupSetUp => ({ kind: "cooled", name: groupName("cooled", i), words: ((cooler) => (unit: TemperatureUnit) => coolerWords(cooler, undefined, unit))({ ...g, faces: copy(g.faces) }), faces: copy(g.faces) })),
     ],
     mesh: study.mesh,
     ...(material.limits === undefined ? {} : { limits: material.limits }),
@@ -182,22 +187,15 @@ export function surfaceAt(r: HeatResult, at: readonly number[]): [number, number
 }
 
 /** The two dots over the coloured part, each its own legend line in its colour: red at the hottest, violet at the coldest. */
-export function heatOverlays(r: HeatResult): AnalysisOverlay[] {
+export function heatOverlays(r: HeatResult, unit: TemperatureUnit): AnalysisOverlay[] {
   return [
-    { id: HOTTEST_OVERLAY, label: "● Red dot: hottest", detail: `The red dot is the hottest place: ${temperatureWords(r.answer.hottest)}.`, marks: [], places: [{ severity: "error", point: surfaceAt(r, r.answer.hottestAt) }] },
-    { id: COLDEST_OVERLAY, label: "● Violet dot: coldest", detail: `The violet dot is the coldest place: ${temperatureWords(r.answer.coldest)}.`, marks: [], places: [{ severity: "info", point: surfaceAt(r, r.answer.coldestAt) }] },
+    { id: HOTTEST_OVERLAY, label: "● Red dot: hottest", detail: `The red dot is the hottest place: ${temperatureWords(r.answer.hottest, unit)}.`, marks: [], places: [{ severity: "error", point: surfaceAt(r, r.answer.hottestAt) }] },
+    { id: COLDEST_OVERLAY, label: "● Violet dot: coldest", detail: `The violet dot is the coldest place: ${temperatureWords(r.answer.coldest, unit)}.`, marks: [], places: [{ severity: "info", point: surfaceAt(r, r.answer.coldestAt) }] },
   ];
 }
 
 /** Where the red (hottest) or violet (coldest) dot is: the point the view's look-at button turns to (H4f). */
 export const heatPlace = (r: HeatResult, which: "hottest" | "coldest"): [number, number, number] => surfaceAt(r, which === "hottest" ? r.answer.hottestAt : r.answer.coldestAt);
-
-/** A temperature in words, to a tenth of a degree: "80.4 °C", "−3 °C", "1,200 °C". */
-export function temperatureWords(t: number): string {
-  const r = Math.round(t * 10) / 10;
-  const shown = (Object.is(r, -0) ? 0 : r).toLocaleString("en", { maximumFractionDigits: 1 });
-  return `${shown.replace("-", "−")} °C`;
-}
 
 /** Watts in words, to three figures: "3.2 W", "0.000412 W", "1,250 W". */
 export const wattWords = (w: number): string => `${figure(w)} W`;
@@ -271,10 +269,10 @@ export interface StrayFacts {
  * those faces is not to be trusted either (Normal 4.17 W, Fine 2.51 W, 0.62 mm 1.81 W on the plate), and the spacing
  * that clears it with (size / clearsAt)³ the points; a run that isn't Fine is pointed at Check the mesh.
  */
-export function outsideWords(r: StrayFacts): string | null {
+export function outsideWords(r: StrayFacts, unit: TemperatureUnit = "C"): string | null {
   const out = r.answer.outside;
   if (!(out > 0)) return null;
-  const head = `Check this one: somewhere the answer goes ${figure(out)} °C past the temperatures you set, which the real part can't do.`;
+  const head = `Check this one: somewhere the answer goes ${figure(changeOf(out, unit))} ${temperatureSign(unit)} past the temperatures you set, which the real part can't do.`;
   const check = (shows: string) => (r.setUp.mesh === "fine" ? "" : ` Check the mesh, under the result, runs Fine and shows ${shows}.`);
   const f = filmLayerOf(r.test, r.answer.size);
   if (f === null || !(f.cells >= FILM_CELLS)) {
@@ -296,23 +294,23 @@ export function outsideWords(r: StrayFacts): string | null {
  * the hottest is judged: with no heat made inside, no place is colder than the coldest temperature set, and the
  * materials give no cold limit. A temperature exactly at a limit is not past it.
  */
-export function heatLimitWords(r: Pick<HeatTestResult, "hottest">, material: string, limits?: HeatLimits): string | null {
+export function heatLimitWords(r: Pick<HeatTestResult, "hottest">, material: string, limits?: HeatLimits, unit: TemperatureUnit = "C"): string | null {
   if (limits === undefined || !(r.hottest > limits.softens)) return null;
-  const hot = temperatureWords(r.hottest);
-  const soft = temperatureWords(limits.softens);
+  const hot = temperatureWords(r.hottest, unit);
+  const soft = temperatureWords(limits.softens, unit);
   if (r.hottest > limits.melts)
-    return `Far too hot for ${material}: the hottest place, ${hot}, is past where ${material} melts (${temperatureWords(limits.melts)}), and it starts to soften at ${soft}. The test treats the part as solid at any temperature, so a real part would soften and melt long before it got this hot. Read this as much more heat than the part can take, not as a temperature it would reach.`;
+    return `Far too hot for ${material}: the hottest place, ${hot}, is past where ${material} melts (${temperatureWords(limits.melts, unit)}), and it starts to soften at ${soft}. The test treats the part as solid at any temperature, so a real part would soften and melt long before it got this hot. Read this as much more heat than the part can take, not as a temperature it would reach.`;
   return `Hot for ${material}: the hottest place, ${hot}, is past ${soft}, where ${material} starts to soften and lose strength. The test treats the part as solid at any temperature, so a real part may sag or bend out of shape where it is this hot.`;
 }
 
 /** The card's lines, each a label and its words: the part, what it is made of, each group with the heat it moved. */
-export function heatCardLines(r: HeatResult): { label: string; words: string }[] {
+export function heatCardLines(r: HeatResult, unit: TemperatureUnit = "C"): { label: string; words: string }[] {
   const watts = groupWatts(r);
   const scale = Math.max(...watts.map(Math.abs), 0);
   return [
     { label: "Part", words: r.setUp.body },
     { label: "Made of", words: `${r.setUp.material} (lets heat through at ${figure(r.setUp.conductivity)} W/(m·K))` },
-    ...r.setUp.groups.map((g, i) => ({ label: g.name, words: `${g.words}: ${groupFlowWords(g.kind, watts[i], scale)}` })),
+    ...r.setUp.groups.map((g, i) => ({ label: g.name, words: `${g.words(unit)}: ${groupFlowWords(g.kind, watts[i], scale)}` })),
     ...(r.fromCheck ? [{ label: "Mesh", words: FROM_CHECK }] : []),
   ];
 }
@@ -321,14 +319,14 @@ export function heatCardLines(r: HeatResult): { label: string; words: string }[]
 export const HEAT_ESTIMATE =
   "An estimate, not a promise: it is the part once it has warmed up fully and stopped changing, the material lets heat through equally at every temperature, faces not held, heated or cooled lose no heat at all, and heat lost by glowing (radiation) is left out.";
 
-/** The card as plain text, for Copy summary. */
-export function heatSummaryText(r: HeatResult): string {
-  const warn = outsideWords(r);
-  const limit = heatLimitWords(r.answer, r.setUp.material, r.setUp.limits);
+/** The card as plain text in `unit`, for Copy summary (H5c2: the Settings unit; a test file's own summary stays in °C, as its numbers). */
+export function heatSummaryText(r: HeatResult, unit: TemperatureUnit = "C"): string {
+  const warn = outsideWords(r, unit);
+  const limit = heatLimitWords(r.answer, r.setUp.material, r.setUp.limits, unit);
   return [
-    `TestLab heat result: hottest ${temperatureWords(r.answer.hottest)}, coldest ${temperatureWords(r.answer.coldest)}`,
+    `TestLab heat result: hottest ${temperatureWords(r.answer.hottest, unit)}, coldest ${temperatureWords(r.answer.coldest, unit)}`,
     ...(limit === null ? [] : [limit]),
-    ...heatCardLines(r).map((l) => `${l.label}: ${l.words}`),
+    ...heatCardLines(r, unit).map((l) => `${l.label}: ${l.words}`),
     ...(warn === null ? [] : [warn]),
     "An estimate, not a promise.",
   ].join("\n");
@@ -347,7 +345,7 @@ export function heatMethodWords(r: HeatResult): string {
  * Hottest and Coldest boxes each a Show button that turns the view to its dot (page.ts: the view's lookAtPlace); none
  * while the result is out of date, when the view shows the part as it is now and not the dots.
  */
-export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, show?: (which: "hottest" | "coldest") => void): HTMLElement {
+export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, unit: TemperatureUnit, show?: (which: "hottest" | "coldest") => void): HTMLElement {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
     const e = doc.createElement(tag);
     if (cls) e.className = cls;
@@ -365,7 +363,7 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, 
   const extreme = (label: string, t: number, which: "hottest" | "coldest") => {
     const p = el("p", "testlab-heat-extreme");
     p.dataset.which = which;
-    p.append(el("span", "testlab-heat-extreme-label", label), el("strong", "testlab-heat-extreme-value", temperatureWords(t)));
+    p.append(el("span", "testlab-heat-extreme-label", label), el("strong", "testlab-heat-extreme-value", temperatureWords(t, unit)));
     if (show && !stale) {
       const b = el("button", "testlab-heat-look testlab-heat-show", "Show");
       b.type = "button";
@@ -379,21 +377,21 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, 
   };
   head.append(extreme("Hottest", r.answer.hottest, "hottest"), extreme("Coldest", r.answer.coldest, "coldest"));
   card.append(head);
-  const limit = heatLimitWords(r.answer, r.setUp.material, r.setUp.limits);
+  const limit = heatLimitWords(r.answer, r.setUp.material, r.setUp.limits, unit);
   if (limit !== null) {
     const w = el("p", "testlab-heat-limit", limit);
     w.dataset.past = r.setUp.limits !== undefined && r.answer.hottest > r.setUp.limits.melts ? "melts" : "softens";
     w.setAttribute("role", "alert");
     card.append(w);
   }
-  const warn = outsideWords(r);
+  const warn = outsideWords(r, unit);
   if (warn !== null) {
     const w = el("p", "testlab-heat-outside", warn);
     w.setAttribute("role", "alert");
     card.append(w);
   }
   const setUp = el("dl", "testlab-results-setup");
-  for (const line of heatCardLines(r)) setUp.append(el("dt", undefined, line.label), el("dd", undefined, line.words));
+  for (const line of heatCardLines(r, unit)) setUp.append(el("dt", undefined, line.label), el("dd", undefined, line.words));
   card.append(setUp);
   const foot = el("div", "testlab-results-foot");
   const copied = el("span", "testlab-results-copied");
@@ -405,7 +403,7 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, 
     const failed = () => void (copied.textContent = "Couldn't copy: select the card's words and copy them instead.");
     const clip = doc.defaultView?.navigator.clipboard;
     if (!clip) return failed();
-    clip.writeText(heatSummaryText(r)).then(() => void (copied.textContent = "Copied."), failed);
+    clip.writeText(heatSummaryText(r, unit)).then(() => void (copied.textContent = "Copied."), failed);
   });
   foot.append(el("span", "testlab-results-estimate", "An estimate, not a promise."), copy);
   // Export test file (H4e), as the stress card's: the whole heat run in one file, to be run again and checked.
@@ -417,7 +415,7 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, 
     save.title = "Save this run as one file: the part, what holds, heats and cools it, the material and the full result, so it can be run again and checked.";
     save.addEventListener("click", () => {
       try {
-        downloadTestFile(doc, heatTestFileOf(record, r.answer, heatSummaryText(r), new Date()), r.setUp.body);
+        downloadTestFile(doc, heatTestFileOf(record, r.answer, heatSummaryText(r, "C"), new Date()), r.setUp.body);
         copied.textContent = "Test file saved.";
       } catch (e) {
         copied.textContent = `Couldn't save the test file: ${e instanceof Error ? e.message : String(e)}`;
@@ -431,7 +429,7 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, 
   const legend = el("div", "testlab-results-legend");
   const bar = el("span", "testlab-results-bar");
   bar.style.background = `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map((t) => `rgb(${scaleColour(t).map((c) => Math.round(c * 255)).join(", ")})`).join(", ")})`;
-  legend.append(el("span", undefined, temperatureWords(r.answer.coldest)), bar, el("span", undefined, temperatureWords(r.answer.hottest)));
+  legend.append(el("span", undefined, temperatureWords(r.answer.coldest, unit)), bar, el("span", undefined, temperatureWords(r.answer.hottest, unit)));
   box.append(legend);
   const how = el("details", "testlab-results-how");
   how.append(el("summary", undefined, "How it was worked out"));

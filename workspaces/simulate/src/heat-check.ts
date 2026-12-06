@@ -48,7 +48,9 @@
 // suggests or offers a change of shape. Every word it shows is checked for that by test/heat-check.test.ts. Its section
 // wears the stress check's classes (styles/testlab-meshcheck.css), so it looks the same.
 
-import type { HeatTest, HeatTestResult } from "@fission/core";
+import type { HeatTest, HeatTestResult, TemperatureUnit } from "@fission/core";
+import { temperatureSign } from "@fission/core";
+import { changeOf } from "./temperatures.ts";
 import { figure } from "./run.ts";
 import { meshChange, meshPercentWords, SETTLED, settles, shownWords, type MeshShown, type Settles } from "./mesh-check.ts";
 import { FILM_CELLS, filmLayerOf, temperatureWords, wattWords, type FilmLayer } from "./heat-results.ts";
@@ -157,12 +159,16 @@ export function filmWords(f: FilmLayer, fineSize: number): string {
  */
 export const TINY = 1e-6;
 
-/** A temperature's change in words: kelvin and the share of the span ("0.4 °C, 1.2% of the 35 °C span"). */
-export function changeWords(normal: number, fine: number, change: number, span: number): string {
+/**
+ * A temperature's change in words in `unit`'s degrees and the share of the span ("0.4 °C, 1.2% of the 35 °C span";
+ * H5c2: a change is × 9/5 in °F with no + 32, "0.72 °F, 1.2% of the 63 °F span", and the share is the same in both).
+ */
+export function changeWords(normal: number, fine: number, change: number, span: number, unit: TemperatureUnit = "C"): string {
   const k = Math.abs(fine - normal);
+  const sign = temperatureSign(unit);
   if (k === 0) return "no change";
-  if (Math.abs(change) < TINY) return `less than a millionth of the ${figure(span)} °C span`;
-  return `${figure(k)} °C, ${meshPercentWords(change)} of the ${figure(span)} °C span`;
+  if (Math.abs(change) < TINY) return `less than a millionth of the ${figure(changeOf(span, unit))} ${sign} span`;
+  return `${figure(changeOf(k, unit))} ${sign}, ${meshPercentWords(change)} of the ${figure(changeOf(span, unit))} ${sign} span`;
 }
 
 /** The heat moved's change in words: "no change", "less than a millionth", or the percentage ("13%"). */
@@ -185,8 +191,8 @@ export function heatVerdictWords(c: HeatCheck): string {
 const runWords = (name: string, r: HeatCheckRun) => `${name}: ${r.points.toLocaleString("en")} points about ${figure(r.size)} mm apart.`;
 
 /** One temperature's line: both numbers and how far it moved. */
-function temperatureLine(label: "Hottest" | "Coldest", n: number, f: number, change: number, s: Settles, span: number): string {
-  const both = `${label}: ${temperatureWords(n)} on Normal, ${temperatureWords(f)} on Fine (${changeWords(n, f, change, span)})`;
+function temperatureLine(label: "Hottest" | "Coldest", n: number, f: number, change: number, s: Settles, span: number, unit: TemperatureUnit): string {
+  const both = `${label}: ${temperatureWords(n, unit)} on Normal, ${temperatureWords(f, unit)} on Fine (${changeWords(n, f, change, span, unit)})`;
   if (s === "settled") return `${both}: settled.`;
   return `${both}: ${s === "climbs" ? "rose" : "fell"}, not settled. Fine's number is the nearer of the two, and may still be off.`;
 }
@@ -195,30 +201,32 @@ function temperatureLine(label: "Hottest" | "Coldest", n: number, f: number, cha
  * The stray line (H4l), or null when neither run strays: which run went past the temperatures you set and by how much.
  * A stray is part of the error that can be measured, so the line says the temperatures there are off by at least that.
  */
-export function strayWords(c: Pick<HeatCheck, "normal" | "fine" | "span" | "strayOk"> & { film?: FilmLayer | null }): string | null {
+export function strayWords(c: Pick<HeatCheck, "normal" | "fine" | "span" | "strayOk"> & { film?: FilmLayer | null }, unit: TemperatureUnit = "C"): string | null {
   const n = c.normal.outside > 0;
   const f = c.fine.outside > 0;
   if (!n && !f) return null;
-  const share = (k: number) => (c.span > 0 ? `${meshPercentWords(k / c.span)} of the ${figure(c.span)} °C span` : "with no span to measure it against");
+  const sign = temperatureSign(unit);
+  const degrees = (k: number) => `${figure(changeOf(k, unit))} ${sign}`;
+  const share = (k: number) => (c.span > 0 ? `${meshPercentWords(k / c.span)} of the ${degrees(c.span)} span` : "with no span to measure it against");
   const cant = "which the real part can't do";
-  if (!f) return `Normal's answer goes ${figure(c.normal.outside)} °C past the temperatures you set, ${cant}; Fine's stays within them.`;
-  const fine = `${figure(c.fine.outside)} °C (${share(c.fine.outside)})`;
+  if (!f) return `Normal's answer goes ${degrees(c.normal.outside)} past the temperatures you set, ${cant}; Fine's stays within them.`;
+  const fine = `${degrees(c.fine.outside)} (${share(c.fine.outside)})`;
   const judged = c.strayOk ? "within" : "more than";
   const film = c.film ? ` ${filmWords(c.film, c.fine.size)}` : "";
   const tail = `So near where it strays, Fine's temperatures are off by at least that much, ${judged} ${figure(SETTLED * 100)}% of the span.${film}`;
   if (!n) return `Fine's answer goes ${fine} past the temperatures you set, ${cant}, though Normal's stays within them. ${tail}`;
   const way = c.fine.outside < c.normal.outside ? "less" : c.fine.outside > c.normal.outside ? "more" : "as much";
-  return `Both answers go past the temperatures you set, ${cant}: Normal by ${figure(c.normal.outside)} °C, Fine by ${fine}, ${way === "as much" ? "as much as Normal" : `${way} than Normal`}. ${tail}`;
+  return `Both answers go past the temperatures you set, ${cant}: Normal by ${degrees(c.normal.outside)}, Fine by ${fine}, ${way === "as much" ? "as much as Normal" : `${way} than Normal`}. ${tail}`;
 }
 
 /**
  * Every line under the headline, in order: the meshes, the hottest, the coldest, the heat moved, the stray (H4l, only
  * when a run strays) and which run the result above is (`shown`, H4l).
  */
-export function heatCheckLines(c: HeatCheck, shown: MeshShown = "run"): string[] {
+export function heatCheckLines(c: HeatCheck, shown: MeshShown = "run", unit: TemperatureUnit = "C"): string[] {
   const out = [`${runWords("Normal", c.normal)} ${runWords("Fine", c.fine)}`];
-  out.push(temperatureLine("Hottest", c.normal.hottest, c.fine.hottest, c.hottestChange, c.hottest, c.span));
-  out.push(temperatureLine("Coldest", c.normal.coldest, c.fine.coldest, c.coldestChange, c.coldest, c.span));
+  out.push(temperatureLine("Hottest", c.normal.hottest, c.fine.hottest, c.hottestChange, c.hottest, c.span, unit));
+  out.push(temperatureLine("Coldest", c.normal.coldest, c.fine.coldest, c.coldestChange, c.coldest, c.span, unit));
   if (!c.movedJudged) out.push(`Heat moved: ${wattWords(c.normal.moved)}, set by the heaters, so the same on any mesh.`);
   else {
     const both = `Heat moved: ${wattWords(c.normal.moved)} on Normal, ${wattWords(c.fine.moved)} on Fine (${movedChangeWords(c.movedChange)})`;
@@ -230,15 +238,15 @@ export function heatCheckLines(c: HeatCheck, shown: MeshShown = "run"): string[]
           : `${both}: ${c.moved === "climbs" ? "rose" : "fell"}, not settled. The watts through a held face settle slowest where it meets a sharp inside corner or a cooled face. Fine's number is the nearer of the two, and may still be off.`,
     );
   }
-  const stray = strayWords(c);
+  const stray = strayWords(c, unit);
   if (stray !== null) out.push(stray);
   out.push(shownWords(shown));
   return out;
 }
 
 /** The check as copied text (the headline, then each line). */
-export function heatCheckText(c: HeatCheck, shown: MeshShown = "run"): string {
-  return [heatVerdictWords(c), ...heatCheckLines(c, shown)].join("\n");
+export function heatCheckText(c: HeatCheck, shown: MeshShown = "run", unit: TemperatureUnit = "C"): string {
+  return [heatVerdictWords(c), ...heatCheckLines(c, shown, unit)].join("\n");
 }
 
 /** What the page gives the section: the outcome (or why there is none), whether a run or check is under way, and how to start one. */
@@ -253,6 +261,8 @@ export interface HeatCheckUi {
    * button that swaps them (Show Fine's result / Back to your run); absent when the Run was Fine or nothing is checked.
    */
   fine?: { shown: MeshShown; toggle(): void };
+  /** The unit temperatures are said in (H5c2), the Settings choice. */
+  temperature: TemperatureUnit;
 }
 
 /** The words beside Check the mesh before a heat check. */
@@ -283,7 +293,7 @@ export function heatCheckSection(doc: Document, ui: HeatCheckUi): HTMLElement {
     head.append(el("strong", undefined, heatVerdictWords(o)));
     head.dataset.settles = mark;
     const list = el("ul", "testlab-meshcheck-lines");
-    for (const line of heatCheckLines(o, ui.fine?.shown ?? "run")) list.append(el("li", undefined, line));
+    for (const line of heatCheckLines(o, ui.fine?.shown ?? "run", ui.temperature)) list.append(el("li", undefined, line));
     box.append(head, list);
   }
   const go = el("button", undefined, o !== null && !("refused" in o) ? "Check again" : "Check the mesh");

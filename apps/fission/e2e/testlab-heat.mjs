@@ -464,6 +464,72 @@ for (const width of [1280, 375]) {
   });
 }
 
+/** Settings > General > Temperatures (H5c2): picks °C or °F as a person would, and closes Settings. */
+async function chooseTemperature(page, unit) {
+  if (await page.locator("#menu-toggle").isVisible()) await page.click("#menu-toggle");
+  await page.click("#settings-open");
+  await page.waitForSelector("#settings[open]");
+  await page.click(`#settings [data-section=general] [data-temperature=${unit}]`);
+  assert.equal(await page.getAttribute(`#settings [data-temperature=${unit}]`, "aria-checked"), "true");
+  if (shots) await page.screenshot({ path: `${shots}/testlab-heat-settings-${unit}-${page.viewportSize().width}.png` });
+  await page.click("#settings .close");
+  await page.waitForFunction(() => !document.querySelector("#settings")?.hasAttribute("open"));
+}
+
+for (const width of [1280, 375]) {
+  await check(`H5c2: Settings > Temperatures > °F words the run's result in °F at ${width} px; 212 °F typed is 100 °C kept; °C again`, async () => {
+    const { context, page, tap } = await newPage("?testlab&heat&test-hooks", width);
+    await startWithBox(page, tap);
+    await toTestLab(page);
+    await setUpHeat(page, tap, width);
+    await press(page, "[data-testlab=run]", tap);
+    await shownResult(page);
+    await chooseTemperature(page, "F");
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.temperature), "F");
+    // By hand: 80 °C is 80 × 9/5 + 32 = 176 °F; the top's 58.7 °C (the first check's) is 105.66 + 32 = 137.66, so 137.7 °F
+    // (the kernel's own coldest, about 58.69 °C, rounds the same).
+    await openPanel(page, "properties", tap);
+    await until(page, () => document.querySelector(".testlab-heat-extreme[data-which=hottest] .testlab-heat-extreme-value")?.textContent === "176 °F", null, "the hottest in °F");
+    assert.equal(await page.locator(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value").textContent(), "137.7 °F");
+    const setUp = await page.locator(".testlab-heat-card .testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
+    assert.equal(setUp[5], "Held at 176 °F on 1 face: puts 0.232 W in");
+    assert.equal(setUp[7], "Still air at 68 °F (5 W/(m²·K)) on 1 face: takes 0.232 W away");
+    assert.equal(await page.locator(".testlab-heat-results .testlab-results-legend").textContent(), "137.7 °F176 °F");
+    assert.equal(await page.inputValue("fieldset[data-kind=held] input[name=temperature]"), "176");
+    assert.equal(await page.locator("fieldset[data-kind=held] .testlab-heat-unit").textContent(), "°F");
+    // The view's dots say it too, and the page says no bare °C anywhere (a quoted source keeps its °C with the °F after it).
+    const words = await page.evaluate(() => document.querySelector("section[aria-label='TestLab study']").textContent + [...document.querySelectorAll("#viewport .overlay-legend li")].map((li) => li.textContent + (li.title ?? "")).join(""));
+    assert.deepEqual([...words.matchAll(/.{0,30}°C(?! \([^)]*°F\))(?!\/).{0,10}/g)].map((m) => m[0]), [], "no bare °C on the page");
+    await page.locator(".testlab-heat-card").scrollIntoViewIfNeeded();
+    if (shots) {
+      await page.screenshot({ path: `${shots}/testlab-heat-fahrenheit-${width}.png` });
+      await page.locator(".testlab-heat-card").screenshot({ path: `${shots}/testlab-heat-fahrenheit-card-${width}.png` });
+    }
+    await fits(page, "the result in °F");
+    // Boiling water typed in °F: 212 °F is (212 − 32) × 5/9 = 100 °C, kept, shown 212 again (and 100 once °C is chosen, below).
+    await typeIn(page, "fieldset[data-kind=held] input[name=temperature]", "212", tap);
+    await until(page, () => document.querySelector("fieldset[data-kind=held] .testlab-page-words")?.textContent === "Held at 212 °F on 1 face", null, "212 °F in words");
+    assert.equal(await page.inputValue("fieldset[data-kind=held] input[name=temperature]"), "212");
+    if (shots) await page.screenshot({ path: `${shots}/testlab-heat-fahrenheit-setup-${width}.png` });
+    // Back to °C: the hold shows 100 and its words say °C.
+    await chooseTemperature(page, "C");
+    await openPanel(page, "properties", tap);
+    await until(page, () => document.querySelector("fieldset[data-kind=held] .testlab-page-words")?.textContent === "Held at 100 °C on 1 face", null, "100 °C in words");
+    assert.equal(await page.inputValue("fieldset[data-kind=held] input[name=temperature]"), "100");
+    await context.close();
+  });
+}
+
+await check("H5c2: without ?heat, Settings has no Temperatures row (nothing there uses it)", async () => {
+  const { context, page } = await newPage("?testlab&test-hooks");
+  await startWithBox(page, false);
+  await page.click("#settings-open");
+  await page.waitForSelector("#settings[open]");
+  assert.equal(await page.locator("#settings [data-unit=mm]").count(), 1, "the Units row is there");
+  assert.equal(await page.locator("#settings [data-temperature]").count(), 0);
+  await context.close();
+});
+
 await check("without ?heat there is no Strength or Heat choice", async () => {
   const { context, page, tap } = await newPage("?testlab&test-hooks");
   await startWithBox(page, tap);
