@@ -17,6 +17,7 @@ import {
   type StableId,
   type StressTest,
   type StressTestResult,
+  type ViewPin,
   type ViewportPick,
   type WorkspaceContext,
 } from "@fission/core";
@@ -94,6 +95,9 @@ function context(bodies = 2, meshOf: (faces: number) => DisplayMesh = bodyMesh) 
     onPick: null as ((p: ViewportPick) => void) | null,
     showBody: (m: DisplayMesh) => void shown.push(m),
     showColourMap: (colours: readonly number[] | null) => void coloured.push(colours),
+    // H5a: the probes' labels pinned over the view, the last list shown.
+    pins: [] as ViewPin[],
+    showPins: (pins: readonly ViewPin[]) => void (viewport.pins = [...pins]),
     fit: () => null,
     lookAtPlace: undefined as ((p: readonly number[]) => { centre: number[]; radius: number } | null) | undefined,
     setOverlay: (o: AnalysisOverlay) => void overlays.set(o.id, o),
@@ -960,5 +964,106 @@ test("Check the mesh (H4h): a set-up changed while it works shows nothing from i
   for (let i = 0; i < 4; i++) await c.settle();
   assert.match(c.status(), /The set-up changed while the mesh was checked, so the check is not shown/);
   assert.equal(last(c, ".testlab-meshcheck"), null);
+  page.unmount();
+});
+
+test("Probe (H5a): a tap on the result reads the stress there, up to 3 kept, Bend reads the bend, ✕ clears one, an edit clears all", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = await setUp(c, "pla");
+  const probe = async (hit: [number, number, number] | undefined, more: Partial<ViewportPick> = {}) => {
+    c.viewport.onPick!({ face: 0, shift: false, ...(hit ? { hit } : {}), ...more });
+    await c.settle();
+  };
+  // Before any Run a tap reads nothing (and picks nothing: no face is being picked).
+  await probe([0, 0, 0]);
+  assert.deepEqual(c.viewport.pins, []);
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last(c, ".testlab-probe-hint")!.textContent, "Tap the part to read the number at that spot (up to 3).");
+  // The stand-in answer: a 1 mm right-angle triangle, its corners at 10, 5 and 0 MPa; only the first moves, 0.002 mm
+  // along x, drawn 20 times bigger: so on the view it is at (0.04, 0, 0). The other two are held (they don't move at
+  // all), and the answer's element size is 0.5 mm.
+  // Tap 1, the drawn first corner: 10 MPa, 1 mm from both held corners, more than one element (0.5 mm): no words.
+  await probe([0.04, 0, 0]);
+  // Tap 2, the second corner: 5 MPa, a held point itself (0 mm away): near a sharp spot.
+  await probe([1, 0, 0]);
+  // Tap 3, the third corner: 0 MPa, held: near.
+  await probe([0, 1, 0]);
+  const words = () => c.viewport.pins.map((p) => [p.id, p.element.querySelector(".testlab-probe-value")!.textContent, p.element.classList.contains("testlab-probe-near")]);
+  assert.deepEqual(words(), [
+    ["testlab-probe-1", "10 MPa", false],
+    ["testlab-probe-2", "5 MPa", true],
+    ["testlab-probe-3", "0 MPa", true],
+  ]);
+  assert.deepEqual(c.viewport.pins[0].world, [0.04, 0, 0], "the label sits where the part is drawn");
+  // The list under the result says the whole sentence by the near ones.
+  const items = [...last<HTMLElement>(c, ".testlab-probe-list")!.querySelectorAll("li")].map((li) => li.textContent);
+  assert.match(items[1]!, /^2: 5 MPa\. Near a sharp spot .*this number grows as the mesh gets finer/);
+  // A double-tap's second tap and a tap off the part read nothing.
+  await probe([0.04, 0, 0], { double: true });
+  await probe(undefined);
+  assert.equal(c.viewport.pins.length, 3);
+  // A fourth lets the oldest go.
+  await probe([0.04, 0, 0]);
+  assert.deepEqual(c.viewport.pins.map((p) => p.id), ["testlab-probe-2", "testlab-probe-3", "testlab-probe-4"]);
+  // Coloured by bend, the same spots read the bend: the first corner 0.002 mm, the held ones 0, with no sharp-spot words.
+  last<HTMLButtonElement>(c, "[data-testlab-by=bend]")!.click();
+  await c.settle();
+  assert.deepEqual(words(), [
+    ["testlab-probe-2", "0 mm", false],
+    ["testlab-probe-3", "0 mm", false],
+    ["testlab-probe-4", "0.002 mm", false],
+  ]);
+  // ✕ on a label clears that one.
+  c.viewport.pins[0].element.querySelector<HTMLButtonElement>(".testlab-probe-clear")!.click();
+  await c.settle();
+  assert.deepEqual(c.viewport.pins.map((p) => p.id), ["testlab-probe-3", "testlab-probe-4"]);
+  // A design edit: the view shows the part as it is, so every probe goes.
+  c.graph.changed("feature-1");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.deepEqual(c.viewport.pins, []);
+  assert.equal(last(c, ".testlab-probe-list"), null);
+  page.unmount();
+});
+
+test("Probe (H5a): Clear all, a new Run and a set-up change each clear the probes; while picking a tap picks, never probes; sleep takes the labels off", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = await setUp(c, "pla");
+  const probe = async (hit: [number, number, number]) => {
+    c.viewport.onPick!({ face: 0, shift: false, hit });
+    await c.settle();
+  };
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  await probe([0.04, 0, 0]);
+  await probe([1, 0, 0]);
+  assert.equal(c.viewport.pins.length, 2);
+  last<HTMLButtonElement>(c, "[data-testlab=clear-probes]")!.click();
+  await c.settle();
+  assert.deepEqual(c.viewport.pins, []);
+  await probe([0.04, 0, 0]);
+  assert.equal(c.viewport.pins.length, 1);
+  // Sleep takes the labels off the shared view; wake brings them back with the result.
+  page.sleep!();
+  assert.deepEqual(c.viewport.pins, []);
+  page.wake!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(c.viewport.pins.length, 1);
+  // A new Run: a new answer, so the old probes go.
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.deepEqual(c.viewport.pins, []);
+  await probe([0.04, 0, 0]);
+  assert.equal(c.viewport.pins.length, 1);
+  // Picking faces: the view shows the set-up, so the probes go, and a tap picks a face.
+  c.click("[data-testlab=pick-held]");
+  await c.settle();
+  assert.deepEqual(c.viewport.pins, []);
+  const steps = c.steps.length;
+  await probe([0, 0, 0]);
+  assert.equal(c.steps.length, steps + 1, "the tap was a pick (one undo step)");
+  assert.deepEqual(c.viewport.pins, []);
   page.unmount();
 });

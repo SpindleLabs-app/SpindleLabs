@@ -28,7 +28,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
-import { openPanel, chooseShape, startWithBox } from "./start.mjs";
+import { openPanel, chooseShape, closePanels, startWithBox } from "./start.mjs";
 import { pinProperties } from "./properties.mjs";
 
 const PORT = 4637;
@@ -559,6 +559,99 @@ try {
       }
       wide = await page.evaluate(() => document.documentElement.scrollWidth);
       assert.ok(wide <= width, `the page is ${wide} px wide`);
+      await context.close();
+    });
+  }
+
+  // H5a, the probe: after the Run a tap on the part reads the stress there in a label pinned to the spot; the top's edge
+  // by the held front face (1 mm from it, well within one 10 mm element) says it is near a sharp spot, a spot on the top
+  // 25 mm back from it doesn't; the labels follow the camera (Top view puts each where its spot is now on screen, worked
+  // out from the camera as `at` does), stay inside the view and off the bottom bar; ✕ clears one; an edit clears all.
+  for (const width of [1280, 375]) {
+    await check(`${width} px: the probe reads the stress where the result is tapped, follows the camera, says when it is near a sharp spot (H5a)`, async () => {
+      const { context, page, tap } = await newPage("?testlab&test-hooks", width);
+      await startWithBox(page, tap);
+      await toTestLab(page);
+      await setUpStudy(page, tap);
+      await press(page, "[data-testlab=run]", tap);
+      await until(page, () => document.querySelector(".testlab-results") !== null, null, "Run's result", 120000);
+      await until(page, () => Number(document.querySelector("[data-colour-map]")?.getAttribute("data-colour-map") ?? 0) > 0, null, "the colour map drawn");
+      assert.equal(await page.locator(".testlab-probe-hint").textContent(), "Tap the part to read the number at that spot (up to 3).");
+      if (tap) await closePanels(page, tap);
+      // The front face is held and barely moves near it, so the drawn spot is the tapped one to well under a pixel.
+      const edge = [20, 1, 20];
+      const middle = [32, 25, 20]; // 25 mm from the held front: far from it, and clear of the first label on a phone
+      await at(page, edge, tap);
+      await until(page, () => document.querySelectorAll(".testlab-probe").length === 1, null, "the first label");
+      await at(page, middle, tap);
+      await until(page, () => document.querySelectorAll(".testlab-probe").length === 2, null, "the second label");
+      const labels = () => page.locator(".testlab-probe").evaluateAll((els) => els.map((e) => {
+        const r = e.getBoundingClientRect();
+        return { probe: e.dataset.probe, value: e.querySelector(".testlab-probe-value")?.textContent, near: e.classList.contains("testlab-probe-near"), left: parseFloat(e.style.left), top: parseFloat(e.style.top), box: { left: r.left, right: r.right, top: r.top, bottom: r.bottom }, hidden: e.hidden };
+      }));
+      let got = await labels();
+      assert.deepEqual(got.map((l) => [l.probe, l.near]), [["1", true], ["2", false]]);
+      for (const l of got) assert.match(l.value, /^\d[\d.,]* MPa$/);
+      if (shots) await page.screenshot({ path: `${shots}/testlab-probe-${width}.png` });
+      // Placed at its spot on the canvas: the label's left/top is the spot in the view's pixels.
+      const canvasBox = await page.locator("#viewport canvas").boundingBox();
+      const placedAt = async (p, l) => {
+        const s = await screenOf(page, p);
+        assert.ok(Math.abs(canvasBox.x + l.left - s.x) < 3 && Math.abs(canvasBox.y + l.top - s.y) < 3, `label at (${l.left}, ${l.top}) against the spot (${s.x - canvasBox.x}, ${s.y - canvasBox.y})`);
+      };
+      await placedAt(edge, got[0]);
+      // Top view: each label moves with its spot.
+      if (tap) await page.tap("[data-view=top]");
+      else await page.click("[data-view=top]");
+      await page.waitForTimeout(900); // the camera's move
+      const moved = await labels();
+      assert.ok(Math.hypot(moved[0].left - got[0].left, moved[0].top - got[0].top) > 5, "the label moved with the camera");
+      await placedAt(edge, moved[0]);
+      // Each label shown is inside the view and on top where it is; the bottom bar's controls stay on top of any label.
+      const view = await page.locator("#viewport").boundingBox();
+      for (const l of moved.filter((x) => !x.hidden)) assert.ok(l.box.left >= view.x - 1 && l.box.right <= view.x + view.width + 1, `label inside the view: ${JSON.stringify(l.box)}`);
+      const onTop = await page.evaluate(() => [...document.querySelectorAll(".testlab-probe:not([hidden])")].map((e) => {
+        const r = e.getBoundingClientRect();
+        const top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        return top === e || e.contains(top);
+      }));
+      assert.ok(onTop.every(Boolean), `a label is covered: ${onTop}`);
+      // A label dragged under the bottom bar (its spot moved there by hand) stays under it.
+      const under = await page.evaluate(() => {
+        const bar = document.querySelector("#viewport .view-controls");
+        const label = document.querySelector(".testlab-probe:not([hidden])");
+        if (!bar || !label) return "no bar or label";
+        const b = bar.getBoundingClientRect();
+        const v = document.querySelector("#viewport").getBoundingClientRect();
+        const [left, top] = [label.style.left, label.style.top];
+        label.style.left = `${(b.left + b.right) / 2 - v.left}px`;
+        label.style.top = `${b.bottom - v.top + 12}px`; // the label sits above its spot: over the bar's middle
+        const mid = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+        [label.style.left, label.style.top] = [left, top];
+        return bar.contains(mid) ? "bar on top" : `covered by ${mid?.className}`;
+      });
+      assert.equal(under, "bar on top");
+      if (shots) await page.screenshot({ path: `${shots}/testlab-probe-top-${width}.png` });
+      // The list under the result says the whole sentence by the near one.
+      await openPanel(page, "properties", tap);
+      const items = await page.locator(".testlab-probe-list li").allTextContents();
+      assert.match(items[0], /^1: .* MPa\. Near a sharp spot .*this number grows as the mesh gets finer/);
+      if (shots) await page.locator(".testlab-probe-list").screenshot({ path: `${shots}/testlab-probe-list-${width}.png` });
+      // ✕ on the list's first clears it from the view too.
+      const x = page.locator(".testlab-probe-list li").first().locator(".testlab-probe-clear");
+      if (tap) await x.tap();
+      else await x.click();
+      await until(page, () => [...document.querySelectorAll(".testlab-probe")].map((e) => e.dataset.probe).join() === "2", null, "probe 1 cleared");
+      got = await labels();
+      // A design edit: the part as it is now is shown, and the probes go.
+      await toDesign(page);
+      await pinProperties(page);
+      await page.fill("#height", "35");
+      await page.press("#height", "Enter");
+      await until(page, () => document.querySelector("#volume")?.textContent === "42,000 mm³", null, "the box 35 high");
+      await toTestLab(page);
+      await until(page, () => document.querySelector(".testlab-page-state")?.dataset.stale === "true", null, "out of date");
+      await until(page, () => document.querySelectorAll(".testlab-probe").length === 0 && !document.querySelector("#viewport [data-view-pins]"), null, "the probes gone");
       await context.close();
     });
   }

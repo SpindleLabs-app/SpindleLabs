@@ -1,0 +1,11 @@
+/* TestLab H5a: the Readings list under a result (probe.ts `probeSection`): the hint, each reading with its ✕, Clear
+   all. Tokens only; ":not(#none)" lifts a rule over the base layout's "#workspace button". */
+.testlab-probe-list { margin: var(--look-space-2, 12px) 0 0; }
+.testlab-probe-list .testlab-probe-hint { margin: 0 0 6px; font-size: 13px; color: var(--text-soft); }
+.testlab-probe-list ol { margin: 0 0 6px; padding-left: 0; list-style: none; }
+.testlab-probe-list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 3px 0; font-size: 13px; }
+.testlab-probe-list .testlab-probe-clear:not(#none) { flex: none; min-width: 28px; min-height: 28px; padding: 0; }
+/* Phone width: a ✕ big enough for a finger. */
+@media (max-width: 640px) {
+  .testlab-probe-list .testlab-probe-clear:not(#none) { min-width: 40px; min-height: 40px; }
+}

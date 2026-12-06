@@ -3,7 +3,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
-import { NO_HIGHLIGHT, worstSeverity, type AnalysisOverlay, type DisplayMesh, type ExtrudePointer, type ExtrudeShow, type Framing, type MoveHandle, type MoveHandlesShow, type MovePointer, type ImageRep, type OriginPlane, type OriginShown, type PickWants, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type SketchXY, type ViewportHighlight, type ViewportPick } from "@fission/core";
+import { NO_HIGHLIGHT, worstSeverity, type AnalysisOverlay, type DisplayMesh, type ExtrudePointer, type ExtrudeShow, type Framing, type MoveHandle, type MoveHandlesShow, type MovePointer, type ImageRep, type OriginPlane, type OriginShown, type PickWants, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type SketchXY, type ViewPin, type ViewportHighlight, type ViewportPick } from "@fission/core";
 import { beyondNeeded, clientToNdc, CORNER_PICK_PX, EDGE_PICK_PX, edgeOfSegment, edgeTakesPick, faceForTap, fanRays, faceOfTriangle, HOLD_MS, isClick, ndcToClient, nearestWithin, planeOrFace, pointsNear, segmentsNear, SKETCH_GRAB_PX, unhidden } from "./picking.ts";
 import { fitDistance, keepAngleBasis, orbitSafeOffset, planeViewBasis, refitScale, viewBasis, type ViewName } from "./views.ts";
 import { ViewCube } from "./viewcube.ts";
@@ -26,6 +26,7 @@ import { PlacesLayer } from "./places-layer.ts";
 import { MoveLayer } from "./move-layer.ts";
 import { paintBackdrop } from "./backdrop.ts";
 import { SketchLabels, type PlacedLabel } from "./sketch-labels.ts";
+import { ViewPins } from "./view-pins.ts";
 import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, onViewTheme } from "./view-theme.ts";
 import { EDGE_WIDTH_PX } from "./highlight.ts";
 
@@ -584,7 +585,9 @@ export class ViewportView {
     const click = { x: e.clientX, y: e.clientY, at: e.timeStamp, touch, shift: e.shiftKey, view: [...this.camera.position.toArray(), ...this.camera.quaternion.toArray()] };
     const double = isDoublePick(this.lastClick, click);
     this.lastClick = double ? null : click;
-    this.host.pick({ face, edge, ...(corner !== null ? { vertex: corner } : {}), shift: e.shiftKey, ...(double ? { double: true as const } : {}) });
+    // Where the ray met the body (TestLab's probe, H5a): only a pick of the body, never of a corner offered.
+    const hit = corner === null ? this.faceHitAt(e.clientX, e.clientY) : null;
+    this.host.pick({ face, edge, ...(corner !== null ? { vertex: corner } : {}), ...(hit !== null ? { hit: hit.point } : {}), shift: e.shiftKey, ...(double ? { double: true as const } : {}) });
   }
 
   /**
@@ -954,6 +957,12 @@ export class ViewportView {
       const v = new THREE.Vector3(p[0], p[1], p[2]).project(this.camera);
       return v.z >= -1 && v.z <= 1 ? ndcToClient(v, { left: 0, top: 0, width: rect.width, height: rect.height }) : null;
     });
+  }
+
+  /** This view's canvas size in CSS pixels (pinned labels hide off it). */
+  canvasSize(): { width: number; height: number } {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return { width: rect.width, height: rect.height };
   }
 
   /** A number that changes whenever this view's camera or size does (the sketch grid is worked out again only then). */
@@ -1524,6 +1533,8 @@ export class Viewer implements SharedViewport {
   private editedWorld: number[][] = [];
   /** The edited sketch's dimension values (47e), kept over their spots each frame of the main view. */
   private sketchLabels: SketchLabels;
+  /** Elements a workspace keeps over points of the world (showPins, TestLab's probe labels H5a), placed each frame of the main view. */
+  private pins: ViewPins;
   /** Every finished sketch's line ends in world space (lost ones too), framed with the body by Fit (fitFraming). */
   private finishedWorld: number[][] = [];
   /** The sketches drawn (showSketches) and the plane of the one being edited. */
@@ -1626,6 +1637,7 @@ export class Viewer implements SharedViewport {
     };
     this.views.push(new ViewportView(this.host, container));
     this.sketchLabels = new SketchLabels(container);
+    this.pins = new ViewPins(container);
     this.paint();
   }
 
@@ -1962,6 +1974,8 @@ export class Viewer implements SharedViewport {
     if (view !== this.main) return;
     const state = view.cameraState();
     this.sketchLabels.place(state, (points) => view.screenPoints(points));
+    this.pins.place(state, view.canvasSize(), (points) => view.screenPoints(points));
+    this.sayPins();
     if (!this.gridFor) return;
     if (state === this.gridCamera) return;
     this.gridCamera = state;
@@ -2215,6 +2229,20 @@ export class Viewer implements SharedViewport {
     if (!c) return;
     this.cornerDot.geometry.setAttribute("position", new THREE.Float32BufferAttribute([...c], 3));
     (this.cornerDot.material as THREE.PointsMaterial).color.setHex(SKETCH_COLOURS.hover);
+  }
+
+  showPins(pins: readonly ViewPin[]) {
+    this.pins.show(pins);
+    this.sayPins();
+  }
+
+  /** Says on the element how many pins are shown and in sight (read by the e2e test). */
+  private sayPins() {
+    const { pins, seen } = this.pins.counts();
+    const said = pins === 0 ? undefined : `${seen}/${pins}`;
+    if (this.element.dataset.viewPins === said) return;
+    if (said === undefined) delete this.element.dataset.viewPins;
+    else this.element.dataset.viewPins = said;
   }
 
   showColourMap(colours: readonly number[] | null) {

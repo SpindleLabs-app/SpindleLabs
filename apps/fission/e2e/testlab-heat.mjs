@@ -29,7 +29,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
-import { openPanel, pressUntil, startWithBox } from "./start.mjs";
+import { closePanels, openPanel, pressUntil, startWithBox } from "./start.mjs";
 
 const PORT = 4641;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -213,6 +213,19 @@ for (const width of [1280, 375]) {
     }
     await fits(page, "result");
     if (shots && tap) await page.screenshot({ path: `${shots}/testlab-heat-map-${width}.png` }); // the sheet away: the colour map
+    // H5a, the probe: a tap on the front face a quarter of the way up reads the temperature there. Heat flows straight
+    // up through the 20 mm of PLA and out of the top into still air, so by hand the flow is (80 − 20) / (L/k + 1/h)
+    // = 60 / (0.020/0.182 + 1/5) = 60 / 0.30989 = 193.6 W/m², and at z = 5 mm the part is 193.6 × 0.005/0.182 = 5.32 °C
+    // under the held bottom: 74.68 °C, a straight line in z that tet10 holds exactly. The tap lands within a few tenths
+    // of a millimetre of z = 5 (1.06 °C a millimetre), so the reading is checked to 0.15 °C.
+    await closePanels(page, tap);
+    await at(page, [20, 0, 5], tap);
+    await until(page, () => document.querySelectorAll(".testlab-probe").length === 1, null, "the probe's label");
+    const read = await page.locator(".testlab-probe .testlab-probe-value").textContent();
+    assert.match(read, /^\d+(\.\d)? °C$/);
+    assert.ok(Math.abs(parseFloat(read) - 74.68) <= 0.15, `the probe reads ${read}, by hand 74.68 °C`);
+    assert.equal(await page.locator(".testlab-probe-near").count(), 0, "heat has no sharp-spot words");
+    if (shots) await page.screenshot({ path: `${shots}/testlab-heat-probe-${width}.png` });
     // H4f, Show: each button turns the view to its dot. The bottom is held at 80 °C, so the hottest place is on the
     // bottom (seen from below: the camera under the target); the coldest is on the cooled top (seen from above).
     const looking = () => page.evaluate(() => {

@@ -1,0 +1,21 @@
+/* TestLab H5a: the probes' labels over the view (probe.ts `probeLabel`, pinned by the viewport at their spot: its
+   `left`/`top` is the spot, so the label lifts itself above it by its own transform, with a dot on the spot itself)
+   (its Readings list under a result: testlab-probe-list.css). Tokens only; ":not(#none)" lifts a rule over the base
+   layout's "#workspace button". */
+.testlab-probe { position: absolute; transform: translate(-50%, calc(-100% - 10px)); display: flex; align-items: center; gap: 4px; padding: 2px 2px 2px 4px; max-width: 220px; pointer-events: auto; font-size: 12px; line-height: 16px; white-space: nowrap; color: var(--text-soft); background: var(--look-float, var(--shade-21-27-38-096)); border: 1px solid var(--look-accent, var(--accent)); border-radius: var(--look-radius-s, 4px); box-shadow: var(--look-glow, 0 0 10px var(--shade-74-168-255-035)); }
+.testlab-probe[hidden] { display: none; }
+/* The dot on the spot read, under the label's middle: 10 px below its bottom edge. */
+.testlab-probe::after { content: ""; position: absolute; left: 50%; bottom: -15px; width: 8px; height: 8px; margin-left: -5px; border: 1px solid var(--look-accent, var(--accent)); border-radius: 50%; background: var(--text); pointer-events: none; }
+.testlab-probe .testlab-probe-number { min-width: 16px; padding: 0 3px; border-radius: 8px; text-align: center; font-size: 11px; color: var(--look-accent-text, var(--accent-text)); background: var(--look-accent, var(--accent)); }
+.testlab-probe .testlab-probe-value { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
+.testlab-probe .testlab-probe-note { overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--warn); }
+.testlab-probe.testlab-probe-near { border-color: var(--warn); }
+.testlab-probe .testlab-probe-clear:not(#none) { min-width: 22px; min-height: 22px; margin: 0; padding: 0; font-size: 12px; line-height: 1; color: var(--text-soft); background: transparent; border: 0; cursor: pointer; }
+.testlab-probe .testlab-probe-clear:not(#none):hover { color: var(--text); }
+
+/* Phone width: labels big enough to read and a ✕ big enough for a finger; the long note waits for the list. */
+@media (max-width: 640px) {
+  .testlab-probe { font-size: 14px; line-height: 18px; max-width: 160px; }
+  .testlab-probe .testlab-probe-note { display: none; }
+  .testlab-probe .testlab-probe-clear:not(#none) { min-width: 30px; min-height: 30px; font-size: 14px; }
+}

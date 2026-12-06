@@ -3,7 +3,7 @@
 // overlays) go to the viewer, so every view draws the same thing; camera
 // methods (fit, setView, fitSelection, lookAt), an image (showImage, clearImage)
 // and a picture of the view (picture) go to that pane's view only.
-import type { AnalysisOverlay, DisplayMesh, ExtrudePointer, ExtrudeShow, Framing, PickWants, ImageRep, MoveHandlesShow, MovePointer, OriginPlane, OriginShown, Plane, SharedViewport, SketchDrawing, SketchPointer, SketchXY, ViewName, ViewportHighlight, ViewportPick } from "@fission/core";
+import type { AnalysisOverlay, DisplayMesh, ExtrudePointer, ExtrudeShow, Framing, PickWants, ImageRep, MoveHandlesShow, MovePointer, OriginPlane, OriginShown, Plane, SharedViewport, SketchDrawing, SketchPointer, SketchXY, ViewName, ViewPin, ViewportHighlight, ViewportPick } from "@fission/core";
 
 /** What a pane needs of its view: the element it fills and its camera. */
 export interface PaneCamera {
@@ -60,6 +60,8 @@ export function paneViewports(scene: SharedViewport): (view: PaneCamera) => Shar
       element: view.element,
       showBody: (mesh: DisplayMesh) => scene.showBody(mesh),
       showColourMap: (colours: readonly number[] | null) => scene.showColourMap?.(colours),
+      // The pins are the scene's (one layer, placed on the main view), as the sketch's dimension labels are.
+      showPins: (pins: readonly ViewPin[]) => scene.showPins?.(pins),
       bodyFraming: () => scene.bodyFraming(),
       fit: () => view.fit(),
       ...(view.fitKeepAngle ? { fitKeepAngle: () => view.fitKeepAngle!() } : {}),

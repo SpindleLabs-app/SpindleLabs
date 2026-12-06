@@ -44,6 +44,12 @@ export interface ViewportPick {
    * (SL #502).
    */
   point?: readonly [number, number, number];
+  /**
+   * Where the pointer's ray first met the body on show, in the world (mm), on a click that picks the body (TestLab's
+   * probe, H5a: the reading at the very spot tapped); absent when the ray met no face (a finger's tap that reached a
+   * thin face beside it) or the click picked something else (an offered plane, a sketch, Extrude's outlines).
+   */
+  hit?: readonly [number, number, number];
   shift: boolean;
   /**
    * The second click of a double-click, or of a finger's double-tap, on the
@@ -51,6 +57,13 @@ export interface ViewportPick {
    * it as a pick of the whole body under it (Ben's idea, 2026-11-04).
    */
   double?: true;
+}
+
+/** An element kept over a point of the world on the main view (SharedViewport.showPins): its id, its point (mm), the element. */
+export interface ViewPin {
+  id: string;
+  world: readonly [number, number, number];
+  element: HTMLElement;
 }
 
 /** A point in a sketch plane's own 2D frame, in mm. */
@@ -365,6 +378,14 @@ export interface SharedViewport {
   editedScreenPoints(): { x: number; y: number }[];
   /** A point of the edited sketch's plane on screen (pixels from the view's top left); null with no sketch edited or the point behind the camera. */
   sketchScreenPoint(at: SketchXY): { x: number; y: number } | null;
+  /**
+   * Keeps elements the workspace made over points of the world on the main view as the camera moves (TestLab's probe
+   * labels, H5a): each placed by its `left` and `top` in pixels from the view's top left, hidden while its point is
+   * behind the camera or off the view; the layer takes no pointer, so an element takes clicks only if its own CSS says
+   * so. Replaces the pins shown before; an empty list takes them all away. The shown workspace puts back an empty list on
+   * hide. Absent on a stand-in view.
+   */
+  showPins?(pins: readonly ViewPin[]): void;
   /** Paints an analysis overlay on the current body (replaces one with the same id). */
   setOverlay(overlay: AnalysisOverlay): void;
   clearOverlay(id: string): void;
