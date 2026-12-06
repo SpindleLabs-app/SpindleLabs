@@ -585,6 +585,9 @@ try {
       await until(page, () => document.querySelectorAll(".testlab-probe").length === 1, null, "the first label");
       await at(page, middle, tap);
       await until(page, () => document.querySelectorAll(".testlab-probe").length === 2, null, "the second label");
+      // A label is placed over its spot on the view's next drawn frame, not when it is added: wait for both to be placed
+      // (read at once, a slow runner found the first with no place yet: merge queue of #934, 6 Dec).
+      await until(page, () => [...document.querySelectorAll(".testlab-probe")].every((e) => Number.isFinite(parseFloat(e.style.left)) && Number.isFinite(parseFloat(e.style.top))), null, "both labels placed");
       const labels = () => page.locator(".testlab-probe").evaluateAll((els) => els.map((e) => {
         const r = e.getBoundingClientRect();
         return { probe: e.dataset.probe, value: e.querySelector(".testlab-probe-value")?.textContent, near: e.classList.contains("testlab-probe-near"), left: parseFloat(e.style.left), top: parseFloat(e.style.top), box: { left: r.left, right: r.right, top: r.top, bottom: r.bottom }, hidden: e.hidden };

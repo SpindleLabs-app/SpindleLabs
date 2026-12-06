@@ -22,6 +22,12 @@
 //   names the 0.0182 mm layer Fine is still too coarse for, and the heat moved line says its watts aren't to be trusted.
 // - H4o: the straying run and its check at 375 px too, every line wrapping inside its box; and the box made 0.4 mm high
 //   (too big for how thin it is) is refused in TestLab's own words, never the kernel's advice to make a wall thicker.
+// - H5b: the bottom held at 80 °C and Cool every other face pressed (nothing to tap): the box says "on every other
+//   face (5 now)", the view paints the five faces amber, a room (a hot car, 60 °C) types its temperature and back to a
+//   room's 20 °C, a new fluid (air inside a closed box, 2.5 W/(m²·K)) and back to still air, each with its source line.
+//   Run: the hold puts in what the five faces take away, between the 1-D bounds by hand: no less than the top alone
+//   with insulated sides (0.2323 W, above) and no more than all 4,000 mm² of them at 80 °C, 5 · 4e-3 · 60 = 1.2 W.
+//   Screenshots testlab-heat-others-{setup,card}-{1280,375}.png.
 // Screenshots: E2E_SHOTS=<dir> saves testlab-heat-fine{,-card}-{1280,375}.png and testlab-heat-stray{,-box}-{1280,375}.png (H4l; 375 px since H4o), testlab-heat-show-{hottest,coldest}-{1280,375}.png, testlab-heat-mesh-{1280,375}.png, testlab-heat-check{,-box}-{1280,375}.png,
 // testlab-heat-setup-{1280,375}.png, testlab-heat-result-{1280,375}.png,
 // testlab-heat-card-{1280,375}.png, testlab-heat-warning-{1280,375}.png and testlab-heat-too-big-{1280,375}.png (H4o).
@@ -395,6 +401,65 @@ for (const width of [1280, 375]) for (const thin of TOO_THIN) {
     if (shots) await page.screenshot({ path: `${shots}/testlab-heat-${thin.shot}-${width}.png` });
     await fitsInside(page, ".testlab-page-status", "the refusal");
     await fits(page, "the refusal");
+    await context.close();
+  });
+}
+
+for (const width of [1280, 375]) {
+  await check(`H5b: every other face in still air at ${width} px, with a room and a fluid chosen, run between the bounds by hand`, async () => {
+    const { context, page, tap } = await newPage("?testlab&heat&test-hooks", width);
+    await startWithBox(page, tap);
+    await toTestLab(page);
+    await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1: static stress", null, "Study 1 set up");
+    await press(page, "[data-testlab=kind-heat]", tap);
+    await until(page, () => /^Heat study \d+: heat$/.test(document.querySelector("section[aria-label='TestLab study'] h2")?.textContent ?? ""), null, "the heat study");
+    await openPanel(page, "properties", tap);
+    await page.selectOption(".testlab-page select[name=heat-material]", "pla");
+    await press(page, "[data-testlab=add-held]", tap);
+    if (tap) await page.waitForTimeout(300);
+    const home = await page.evaluate(() => window.fissionTest.camera());
+    await page.evaluate((h) => {
+      const d = Math.hypot(...h.position.map((x, i) => x - h.target[i]));
+      const w = [0.4, -0.5, -0.77].map((x) => x / Math.hypot(0.4, 0.5, 0.77));
+      window.fissionTest.restoreCamera({ position: h.target.map((t, i) => t + d * w[i]), target: h.target, up: [0, 0, 1] });
+    }, home);
+    await page.waitForTimeout(200);
+    await at(page, [20, 15, 0], tap);
+    await until(page, () => document.querySelector("fieldset[data-kind=held] li")?.textContent?.startsWith("Bottom face"), null, "the bottom held");
+    await page.evaluate((h) => window.fissionTest.restoreCamera(h), home);
+    await typeIn(page, "fieldset[data-kind=held] input[name=temperature]", "80", tap);
+    await press(page, "fieldset[data-kind=held] [data-testlab=pick-heat]", tap);
+    await press(page, "[data-testlab=add-others]", tap);
+    await until(page, () => /on every other face \(5 now\)/.test(document.querySelector("fieldset[data-others=true]")?.textContent ?? ""), null, "every other face, 5 now");
+    assert.equal(await page.locator("fieldset[data-others=true] [data-testlab=pick-heat]").count(), 0, "nothing to pick");
+    assert.equal(await page.locator("[data-testlab=add-others]").count(), 0, "offered once");
+    assert.equal(await page.locator("#testlab-view-hint").filter({ hasText: "Tap the faces" }).count(), 0, "no picking started");
+    // A room types its number; a new fluid shows its source.
+    await page.selectOption("fieldset[data-others=true] select[name=room]", "car");
+    await until(page, () => document.querySelector("fieldset[data-others=true] input[name=temperature]")?.value === "60", null, "a hot car's 60 °C");
+    await page.selectOption("fieldset[data-others=true] select[name=fluid]", "closed-box");
+    await until(page, () => /Air inside a closed box: .*Table 1\.1/.test(document.querySelector("fieldset[data-others=true] .testlab-page-sources")?.textContent ?? ""), null, "the closed box's source");
+    await page.selectOption("fieldset[data-others=true] select[name=room]", "room");
+    await page.selectOption("fieldset[data-others=true] select[name=fluid]", "still-air");
+    await until(page, () => /^Still air at 20 °C \(5 W\/\(m²·K\)\) on every other face \(5 now\)/.test(document.querySelector("fieldset[data-others=true] .testlab-page-words")?.textContent ?? ""), null, "back to still air at 20 °C");
+    await page.locator("fieldset[data-others=true]").scrollIntoViewIfNeeded();
+    if (shots) await page.screenshot({ path: `${shots}/testlab-heat-others-setup-${width}.png` });
+    await fitsInside(page, "fieldset[data-others=true]", "the every-other-face box");
+    await fits(page, "every other face set up");
+    await press(page, "[data-testlab=run]", tap);
+    await shownResult(page);
+    assert.equal(await page.locator(".testlab-heat-extreme[data-which=hottest] .testlab-heat-extreme-value").textContent(), "80 °C");
+    const setUp = await page.locator(".testlab-heat-card .testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
+    const watts = (w) => Number(/: (?:puts|takes) ([\d.]+) W/.exec(w)[1]);
+    assert.equal(setUp[5].replace(/: puts.*/, ""), "Held at 80 °C on 1 face");
+    assert.match(setUp[7], /^Still air at 20 °C \(5 W\/\(m²·K\)\) on every other face: takes [\d.]+ W away$/);
+    const q = watts(setUp[5]);
+    assert.equal(watts(setUp[7]), q, "what the hold puts in, the air takes away");
+    assert.ok(q > 0.2323 && q < 1.2, `${q} W between 0.2323 and 1.2 W`);
+    await openPanel(page, "properties", tap);
+    await page.locator(".testlab-heat-card").scrollIntoViewIfNeeded();
+    if (shots) await page.locator(".testlab-heat-card").screenshot({ path: `${shots}/testlab-heat-others-card-${width}.png` });
+    await fits(page, "every other face's result");
     await context.close();
   });
 }

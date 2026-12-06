@@ -3,7 +3,8 @@
 // are each turned into the kernel's test two ways: by TestLab (`heatTestOf`, which refuses in words first) and raw,
 // every group and number as the study holds it. The kernel's verdict on the raw test must agree: whatever it refuses
 // TestLab refused before Run, whatever TestLab sends it takes, and TestLab refuses beyond the kernel only for the
-// app's own limits (the tops of the boxes and heat of 0 or less). Then the presets and a touching hold, by hand.
+// app's own limits (the tops of the boxes and heat of 0 or less). A cooling on every other face (H5b) goes raw as the
+// box's faces no other group has. Then the presets and a touching hold, by hand.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -44,13 +45,19 @@ function boxFaces(view: BodyView, study: HeatStudy): BodyFaces {
 }
 
 /** The study as the kernel's test with nothing checked: every group, its faces and its numbers exactly as kept. */
+/** H5b's rule written out simply: the box's six faces less any held, heated or cooled by a group of its own. */
+function others(study: HeatStudy): number[] {
+  const taken = [...study.held, ...study.heated, ...study.cooled].flatMap((g) => g.faces.map((f) => Number(f.ref.id.split("/")[1])));
+  return [0, 1, 2, 3, 4, 5].filter((f) => !taken.includes(f));
+}
+
 function rawTest(study: HeatStudy): HeatTest {
   const ix = (faces: readonly HeldFace[]) => [...new Set(faces.map((f) => Number(f.ref.id.split("/")[1])))];
   return {
     conductivity: 0.182,
     held: study.held.map((g) => ({ faces: ix(g.faces), temperature: g.temperature })),
     heated: study.heated.map((g) => (g.unit === "W" ? { faces: ix(g.faces), power: g.amount } : { faces: ix(g.faces), flux: g.amount })),
-    cooled: study.cooled.map((g) => ({ faces: ix(g.faces), coefficient: filmCoefficient(g), ambient: g.temperature })),
+    cooled: study.cooled.map((g) => ({ faces: g.others ? others(study) : ix(g.faces), coefficient: filmCoefficient(g), ambient: g.temperature })),
     size: 5,
   };
 }
@@ -71,8 +78,9 @@ function randomStudy(r: () => number, faces: number): HeatStudy {
     return { id: `heater-${next++}`, faces: someFaces(), unit, amount: pick(r, unit === "W" ? [-1, 0, 2, 2, 9e5, 1.1e6] : [-1, 0, 5000, 5000, 9e7, 1.1e8]) };
   });
   const cooled = [...Array(Math.floor(r() * 3)).keys()].map((): Cooler => {
-    const fluid = pick(r, ["still-air", "fan", "water", "own"] as const);
-    const base = { id: `cooler-${next++}`, faces: someFaces(), temperature: pick(r, temperatures) };
+    const fluid = pick(r, ["closed-box", "still-air", "fan", "windy", "fan-heatsink", "oil", "water", "own"] as const);
+    // H5b: now and then a cooling on every other face (a rule: no faces of its own).
+    const base = r() < 0.2 ? { id: `cooler-${next++}`, faces: [], temperature: pick(r, temperatures), others: true as const } : { id: `cooler-${next++}`, faces: someFaces(), temperature: pick(r, temperatures) };
     return fluid === "own" ? { ...base, fluid, coefficient: pick(r, [0.09, 0.1, 25, 25, 1e6, 1.1e6]) } : { ...base, fluid };
   });
   return { id: "study-1", name: "Heat study 1", kind: "heat", body: { ref: { kind: "body", id: "body:feature-1" as StableId }, label: "Body 1" }, material: "pla", held, heated, cooled, mesh: "normal" };
@@ -138,7 +146,7 @@ test("each preset and your own number reach the kernel as their film coefficient
     const m = view.mesh;
     const top = [...new Set(m.triangle_faces)].find((f) => m.triangle_faces.every((g, t) => g !== f || [0, 1, 2].every((k) => Math.abs(m.positions[3 * m.indices[3 * t + k] + 2] - view.bounds[1][2]) < 1e-9)))!;
     assert.notEqual(top, bottom);
-    for (const [fluid, h] of [["still-air", 5], ["fan", 25], ["water", 500], ["own", 3]] as const) {
+    for (const [fluid, h] of [["closed-box", 2.5], ["still-air", 5], ["fan", 25], ["windy", 25], ["fan-heatsink", 50], ["oil", 100], ["water", 500], ["own", 3]] as const) {
       const cooled: Cooler = fluid === "own" ? { id: "cooler-2", faces: [faceRef(top)], temperature: 20, fluid, coefficient: h } : { id: "cooler-2", faces: [faceRef(top)], temperature: 20, fluid };
       const study: HeatStudy = { ...randomStudy(rng(1), 6), held: [], heated: [{ id: "heater-1", faces: [faceRef(bottom === top ? 1 : bottom)], amount: 0.01, unit: "W" }], cooled: [cooled] };
       const sent = heatTestOf(study, studyOn(study, boxFaces(view, study)));

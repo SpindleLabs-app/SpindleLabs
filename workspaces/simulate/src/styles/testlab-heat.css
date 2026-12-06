@@ -11,7 +11,9 @@
 .testlab-heat .testlab-heat-group[data-kind="cooled"] { border-left-color: var(--warn); }
 .testlab-heat .testlab-heat-group .testlab-page-values { align-items: center; }
 .testlab-heat .testlab-heat-group .testlab-page-values input { width: 6em; min-height: 32px; }
-.testlab-heat .testlab-heat-group .testlab-page-values select { min-height: 32px; }
+.testlab-heat .testlab-heat-group .testlab-page-values select { min-height: 32px; max-width: 100%; min-width: 0; }
+/* H5b: a fieldset is as wide as its widest choice by default; the surroundings' long names must wrap the row instead. */
+.testlab-heat .testlab-heat-group { min-width: 0; }
 .testlab-heat .testlab-heat-unit { font-size: 13px; color: var(--text-dim); }
 .testlab-heat .testlab-heat-add { display: flex; flex-wrap: wrap; }
 .testlab-heat .testlab-heat-extremes { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }

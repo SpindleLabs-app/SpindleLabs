@@ -9,7 +9,8 @@ import type { AnalysisOverlay, OverlaySeverity } from "@fission/core";
 import { materialLibrary } from "@fission/core";
 import type { StudyNow } from "./faces.ts";
 import { HEAT_MESHES, heatMeshWords } from "./heat-mesh.ts";
-import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, setCooler, setHeater, setHeatMesh, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatMesh, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
+import { othersIndices } from "./heat-run.ts";
+import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, hasOthers, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, OTHERS_WORDS, ROOMS, roomOf, setCooler, setHeater, setHeatMesh, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatMesh, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
 import type { HeldFace } from "./picks.ts";
 
 /** The overlay id of a heat group's faces in the view while setting up. */
@@ -27,6 +28,7 @@ export function heatGroupOf(study: HeatStudy, groupId: string): { kind: "held" |
 /**
  * The overlays for a heat study on the body as it is now, one per group, only the faces found: held faces violet
  * ("info"), heated red ("error": where heat goes in), cooled amber ("warning"). Each legend line says the group's words.
+ * A cooling on every other face (H5b) marks every face it takes on the body now (`othersIndices`).
  */
 export function heatStudyOverlays(study: HeatStudy, now: StudyNow): AnalysisOverlay[] {
   const marks = (faces: readonly HeldFace[], severity: OverlaySeverity) =>
@@ -34,10 +36,11 @@ export function heatStudyOverlays(study: HeatStudy, now: StudyNow): AnalysisOver
       const at = now.found.get(f.ref.id);
       return at?.status === "found" ? [{ target: { face: at.face }, severity }] : [];
     });
+  const coolMarks = (g: Cooler) => (g.others ? othersIndices(study, now).map((face) => ({ target: { face }, severity: "warning" as OverlaySeverity })) : marks(g.faces, "warning"));
   return [
     ...study.held.map((g, i): AnalysisOverlay => ({ id: heatGroupOverlay(g.id), label: `${groupName("held", i)}: ${g.temperature.toLocaleString("en")} °C`, detail: heldWords(g), marks: marks(g.faces, "info") })),
     ...study.heated.map((g, i): AnalysisOverlay => ({ id: heatGroupOverlay(g.id), label: `${groupName("heated", i)}: ${g.amount.toLocaleString("en")} ${g.unit}`, detail: heaterWords(g), marks: marks(g.faces, "error") })),
-    ...study.cooled.map((g, i): AnalysisOverlay => ({ id: heatGroupOverlay(g.id), label: `${groupName("cooled", i)}: ${g.fluid === "own" ? "fluid" : FLUIDS[g.fluid].name.toLowerCase()} at ${g.temperature.toLocaleString("en")} °C`, detail: coolerWords(g), marks: marks(g.faces, "warning") })),
+    ...study.cooled.map((g, i): AnalysisOverlay => ({ id: heatGroupOverlay(g.id), label: `${groupName("cooled", i)}: ${g.fluid === "own" ? "fluid" : FLUIDS[g.fluid].name.toLowerCase()} at ${g.temperature.toLocaleString("en")} °C`, detail: coolerWords(g), marks: coolMarks(g) })),
   ];
 }
 
@@ -62,11 +65,13 @@ export interface HeatPanelUi {
   pick(groupId: string | null): void;
   /** One edit of the study as one named undo step; a refusal is said in the status. */
   edit(label: string, change: (s: HeatStudy) => HeatStudy | { study: HeatStudy } | { refused: string }): void;
-  add(kind: "held" | "heater" | "cooler"): void;
+  add(kind: "held" | "heater" | "cooler" | "others"): void;
   remove(groupId: string, label: string): void;
   material(id: string, name: string): void;
   /** A face as found on the design now: "found", "shared" (one name on several faces) or "lost". */
   faceStatus(face: HeldFace): "found" | "shared" | "lost";
+  /** How many faces a cooling on every other face takes now (H5b), or null when not known (no body yet, or bodies joined). */
+  othersCount: number | null;
 }
 
 /** The heat study's set-up: Made of, then each group's box, then the Add buttons, then Mesh (H4f). */
@@ -148,10 +153,18 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     row.append(el("legend", undefined, name));
     const v = el("div", "testlab-page-values");
     v.append(...values);
-    const on = ui.picking === g.id;
-    const pick = button(on ? "Done picking" : "Pick faces", "pick-heat", () => ui.pick(on ? null : g.id));
-    pick.setAttribute("aria-pressed", String(on));
-    row.append(v, el("p", "testlab-page-words", words), faces(g.id, name, g.faces), pick, button("Remove", "remove-heat", () => ui.remove(g.id, `Remove ${name}`)));
+    row.append(v, el("p", "testlab-page-words", words));
+    if ("others" in g && g.others) {
+      // A rule, not a list: no faces to pick or take off, only what it means.
+      row.dataset.others = "true";
+      row.append(el("p", "testlab-page-words testlab-heat-others", OTHERS_WORDS));
+    } else {
+      const on = ui.picking === g.id;
+      const pick = button(on ? "Done picking" : "Pick faces", "pick-heat", () => ui.pick(on ? null : g.id));
+      pick.setAttribute("aria-pressed", String(on));
+      row.append(faces(g.id, name, g.faces), pick);
+    }
+    row.append(button("Remove", "remove-heat", () => ui.remove(g.id, `Remove ${name}`)));
     return row;
   };
 
@@ -185,10 +198,35 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     const values: HTMLElement[] = [fluid];
     if (g.fluid === "own") values.push(number("coefficient", g.coefficient, `${name} film coefficient, W/(m²·K)`, (x) => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { coefficient: x }))), el("span", "testlab-heat-unit", "W/(m²·K)"));
     values.push(el("span", "testlab-heat-unit", "at"), number("temperature", g.temperature, `${name} fluid temperature, °C`, (x) => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { temperature: x }))), el("span", "testlab-heat-unit", "°C"));
-    groups.append(box("cooled", g, i, values, `${coolerWords(g)}. ${fluidWords(g.fluid, g.fluid === "own" ? g.coefficient : undefined)}.`));
+    // The room (H5b): a shortcut that types its temperature; the study keeps only the number.
+    const room = el("select");
+    room.name = "room";
+    room.setAttribute("aria-label", `${name} surroundings`);
+    const at = roomOf(g.temperature);
+    for (const r of ROOMS) room.append(option(`${r.name}, ${r.temperature} °C`, r.id, r === at));
+    room.append(option("Your own temperature", "own", at === null));
+    room.value = at?.id ?? "own";
+    room.addEventListener("change", () => {
+      const r = ROOMS.find((x) => x.id === room.value);
+      if (r) ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { temperature: r.temperature }));
+    });
+    values.push(room);
+    const preset = g.fluid === "own" ? null : FLUIDS[g.fluid];
+    const words = `${coolerWords(g, g.others ? (ui.othersCount ?? undefined) : undefined)}. ${fluidWords(g.fluid, g.fluid === "own" ? g.coefficient : undefined)}.`;
+    const groupBox = box("cooled", g, i, values, words);
+    if (preset !== null || at !== null) {
+      const sources = el("details", "testlab-page-sources");
+      sources.append(el("summary", undefined, "Where these numbers come from"));
+      if (preset !== null) sources.append(el("p", undefined, `${preset.name}: ${preset.source}`));
+      if (at !== null) sources.append(el("p", undefined, `${at.name}: ${at.source}`));
+      groupBox.insertBefore(sources, groupBox.querySelector("[data-testlab=remove-heat]"));
+    }
+    groups.append(groupBox);
   });
   const add = el("div", "testlab-heat-add");
   add.append(button("Add a hold", "add-held", () => ui.add("held")), button("Add heat", "add-heater", () => ui.add("heater")), button("Add cooling", "add-cooler", () => ui.add("cooler")));
+  // H5b: one cooling on every other face, offered while the study has none.
+  if (!hasOthers(s)) add.append(button("Cool every other face", "add-others", () => ui.add("others")));
   groups.append(add);
 
   // Mesh (H4f): Coarse, Normal (the kernel's own size) or Fine; heat-mesh.ts sizes it from the part at Run.

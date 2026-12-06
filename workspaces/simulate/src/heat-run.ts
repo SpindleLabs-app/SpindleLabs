@@ -35,6 +35,30 @@ export function heatIndices(faces: readonly HeldFace[], now: StudyNow & { pieces
 }
 
 /**
+ * The faces a cooling on every other face takes on the part now (H5b), in face order: every face of the part (`now`'s
+ * faces, the joined part's on a join) that no hold, heater or other cooling has. Heated faces are left out too: a
+ * heater's face cooled as well would take heat away the person never set, and leaving it out errs warm, the safe side.
+ * Worked out afresh from the part each time, so faces an edit adds or splits are in it, and a face picked into
+ * another group leaves it.
+ */
+export function othersIndices(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): number[] {
+  const taken = new Set([...study.held, ...study.heated, ...study.cooled.filter((c) => !c.others)].flatMap((g) => heatIndices(g.faces, now)));
+  const out: number[] = [];
+  for (let f = 0; f < now.faces.faces.length; f++) if (!taken.has(f)) out.push(f);
+  return out;
+}
+
+/** The words for a cooling on every other face that has no face left on the part now; empty when there is none such. */
+export function othersProblems(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): string[] {
+  const i = study.cooled.findIndex((c) => c.others);
+  if (i < 0 || othersIndices(study, now).length > 0) return [];
+  return [`${groupName("cooled", i)} is on every other face, but no face is left: every face is held, heated or cooled by another group. Take it off.`];
+}
+
+/** A cooled group's faces on the part now: its own picks, or every other face for a cooling on every other face. */
+export const coolerIndices = (study: HeatStudy, c: HeatStudy["cooled"][number], now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): number[] => (c.others ? othersIndices(study, now) : heatIndices(c.faces, now));
+
+/**
  * Whether two faces of a display mesh touch: some point of one lies within TOUCH of some point of the other. Points
  * are binned in cubes TOUCH wide, so each is compared only with the 27 cubes round it.
  */
@@ -94,6 +118,7 @@ export function touchingProblems(study: HeatStudy, now: StudyNow & { pieces?: Re
  */
 export function heatTestOf(study: HeatStudy, now: StudyNow & { pieces?: ReadonlyMap<string, readonly number[]> }): HeatTest | { refused: string } {
   const problems = [...heatProblems(study, now.lost), ...touchingProblems(study, now)];
+  problems.push(...othersProblems(study, now));
   if (problems.length > 0) return { refused: problems[0] };
   // heatProblems has checked the material is in the library with a usable conductivity.
   const conductivity = materialLibrary().get(study.material!)!.thermal!.conductivity;
@@ -102,7 +127,7 @@ export function heatTestOf(study: HeatStudy, now: StudyNow & { pieces?: Readonly
   const test: HeatTest = { conductivity };
   const held = study.held.map((g) => ({ faces: heatIndices(g.faces, now), temperature: g.temperature }));
   const heated = study.heated.map((g): HeatHeated => (g.unit === "W" ? { faces: heatIndices(g.faces, now), power: g.amount } : { faces: heatIndices(g.faces, now), flux: g.amount }));
-  const cooled = study.cooled.map((g) => ({ faces: heatIndices(g.faces, now), coefficient: filmCoefficient(g), ambient: g.temperature }));
+  const cooled = study.cooled.map((g) => ({ faces: coolerIndices(study, g, now), coefficient: filmCoefficient(g), ambient: g.temperature }));
   if (held.length > 0) test.held = held;
   if (heated.length > 0) test.heated = heated;
   if (cooled.length > 0) test.cooled = cooled;

@@ -8,7 +8,7 @@
 // by the page as one undo step.
 
 import { NewerFormatError, materialLibrary, type BodyReference, type StableId } from "@fission/core";
-import { HEAT_ID_KINDS, heatFaces, newCooler, newHeater, newHeatStudy, newHeld, readHeatParts, removeHeatGroup, setHeatMaterial, type HeatStudy } from "./heat-study.ts";
+import { HEAT_ID_KINDS, heatFaces, newCooler, newHeater, newHeatStudy, newHeld, newOthers, readHeatParts, removeHeatGroup, setHeatMaterial, type HeatStudy } from "./heat-study.ts";
 import { isObject, isRef, readFaces, toggled, type HeldFace } from "./picks.ts";
 
 export type { HeldFace } from "./picks.ts";
@@ -96,7 +96,7 @@ export const isStress = (s: TestStudy): s is Study => s.kind === "static";
 
 /** What the project keeps for TestLab (project.workspaces.simulate). */
 export interface TestLabData {
-  version: 4;
+  version: 5;
   /** Stress and heat studies in one list, in the order they were made. */
   studies: TestStudy[];
   /** The next number for an id (study-n, fixture-n, load-n, held-n, heater-n, cooler-n), never reused. */
@@ -106,14 +106,16 @@ export interface TestLabData {
 /**
  * 1: T1 (no material); 2: T2, a study's material (version 1 reads as "not chosen"); 3: bodies joined for a test
  * (`Study.joined`; older versions read as none); 4: H4b, heat studies (`HeatStudy`, kind "heat") beside the stress
- * ones (every study of an older version is a stress study, kind "static", and reads unchanged).
+ * ones (every study of an older version is a stress study, kind "static", and reads unchanged); 5: H5b, a heat study's
+ * cooling on every other face (`Cooler.others`) and four more fluids (closed box, windy, fan heatsink, oil); version 4
+ * reads unchanged.
  */
-export const TESTLAB_VERSION = 4;
+export const TESTLAB_VERSION = 5;
 
 /** The biggest amount a box takes: 1,000,000 N (about 100 tonnes hanging), 1,000,000 kg or 1,000,000 kPa (1 GPa). */
 export const MAX_AMOUNT = 1_000_000;
 
-export const emptyTestLab = (): TestLabData => ({ version: 4, studies: [], nextId: 1 });
+export const emptyTestLab = (): TestLabData => ({ version: 5, studies: [], nextId: 1 });
 
 /** Every kind of id TestLab's counter gives. */
 const ID_KINDS = ["study", "fixture", "load", ...HEAT_ID_KINDS] as const;
@@ -156,7 +158,7 @@ export function readTestLab(data: unknown): TestLabData {
     }
     if (!MESH_SIZES.includes(s.mesh as MeshSize)) throw new Error(`${where}'s mesh size ${String(s.mesh)} is not coarse, normal or fine`);
     if (s.kind === "heat") {
-      const parts = readHeatParts(s, where, own);
+      const parts = readHeatParts(s, where, own, data.version as number);
       const joined = readJoined(s.joined, body, where);
       return { id, name: s.name, kind: "heat", body, ...parts, mesh: s.mesh as MeshSize, ...(joined !== null ? { joined } : {}) };
     }
@@ -189,7 +191,7 @@ export function readTestLab(data: unknown): TestLabData {
     const joined = (data.version as number) >= 3 ? readJoined(s.joined, body, where) : null;
     return { id, name: s.name, kind: "static", body, material, fixtures, loads, mesh: s.mesh as MeshSize, ...(joined !== null ? { joined } : {}) };
   });
-  return { version: 4, studies, nextId: data.nextId };
+  return { version: 5, studies, nextId: data.nextId };
 }
 
 /** A study's joined bodies as version 3 keeps them, checked: none (absent or null), "all", or a list of other bodies each once. */
@@ -272,11 +274,14 @@ export function heatStudyOf(data: TestLabData, studyId: string): HeatStudy {
   return s;
 }
 
-/** A new group on the heat study: held (at 20 °C), heated (1 W) or cooled (still air at 20 °C), on no faces yet, with the counter's next id. */
-export function addHeatGroup(data: TestLabData, studyId: string, kind: "held" | "heater" | "cooler"): { data: TestLabData; id: string } {
+/**
+ * A new group on the heat study: held (at 20 °C), heated (1 W) or cooled (still air at 20 °C), on no faces yet, or
+ * "others", a cooling on every other face (H5b, still air at 20 °C; an id of kind cooler), with the counter's next id.
+ */
+export function addHeatGroup(data: TestLabData, studyId: string, kind: "held" | "heater" | "cooler" | "others"): { data: TestLabData; id: string } {
   const s = heatStudyOf(data, studyId);
-  const [id, next] = take(data, kind);
-  const add = kind === "held" ? newHeld : kind === "heater" ? newHeater : newCooler;
+  const [id, next] = take(data, kind === "others" ? "cooler" : kind);
+  const add = kind === "held" ? newHeld : kind === "heater" ? newHeater : kind === "cooler" ? newCooler : newOthers;
   return { data: withStudy(next, add(s, id)), id };
 }
 
