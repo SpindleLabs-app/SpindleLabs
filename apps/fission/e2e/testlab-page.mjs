@@ -23,6 +23,8 @@
 // - Check the mesh (H4h): after a Normal Run, Fine solved too and the biggest stresses compared, Settled or Not settled
 //   with both runs' numbers, no suggested change of shape, the result unchanged, at 1280 and 375 px. H4j: Show Fine's
 //   result shows the Fine run (its card says so) and Back to your run the Run's again; the away line's Show turns the view.
+// - H5c: a load in lbf aimed along an edge tapped, flipped, at an angle typed, its arrow drawn, Run's card saying it, at
+//   1280 and 375 px (testlab-aim-edge-*, testlab-aim-angle-panel-*, testlab-aim-run-*.png).
 // Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h, with H4i's line away from sharp spots) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png, Fine's result shown (H4j) as testlab-meshcheck-fine-{1280,375}.png and testlab-meshcheck-fine-page-{1280,375}.png, and the view turned to the amber dot as testlab-meshcheck-away-{1280,375}.png, and the biggest pull that sets the safety factor (H4q) as testlab-pull-{1280,375}.png.
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -655,6 +657,59 @@ try {
       await toTestLab(page);
       await until(page, () => document.querySelector(".testlab-page-state")?.dataset.stale === "true", null, "out of date");
       await until(page, () => document.querySelectorAll(".testlab-probe").length === 0 && !document.querySelector("#viewport [data-view-pins]"), null, "the probes gone");
+      await context.close();
+    });
+  }
+
+  // H5c: the load in lbf, aimed along the top's front edge tapped on the part (where the held front face meets the
+  // pushed top), Flip, then at an angle typed; its arrow drawn in the view (three overlay lines: a shaft and a two-line
+  // head); Run's card says the load that way; the panel fits at 1280 and 375 px (a phone's sheet put away for the tap).
+  for (const width of [1280, 375]) {
+    await check(`${width} px: a load in lbf aimed along an edge tapped, flipped, then at an angle typed, its arrow drawn, Run says it (H5c)`, async () => {
+      const { context, page, tap } = await newPage("?testlab&test-hooks", width);
+      await startWithBox(page, tap);
+      await toTestLab(page);
+      await setUpStudy(page, tap);
+      await page.fill(".testlab-page input[name=amount]", "10");
+      await page.press(".testlab-page input[name=amount]", "Enter");
+      await page.selectOption(".testlab-page select[name=unit]", "lbf");
+      // 10 lbf = 10 × 4.4482216152605 = 44.48 N; the 5 kg bag of flour weighs 49.03 N, and 44.48 is 0.91 of it.
+      await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "10 lbf (44.5 N) down on 1 face", null, "the load in lbf");
+      assert.match(await page.locator(".testlab-aim-size summary").textContent(), /^How big is that\? About the weight of a 5 kg bag of flour\.$/);
+      await until(page, () => document.querySelector("#viewport")?.dataset.overlayPlaces === "points 0 lines 3", null, "the down arrow drawn");
+      await page.selectOption(".testlab-page select[name=direction]", "edge");
+      await hintShows(page, "Tap a straight edge for Load 1 to push along.");
+      if (tap) await page.waitForTimeout(300); // the sheet sliding away
+      await at(page, [20, 0, 20], tap); // the middle of the edge where the front (y = 0) meets the top (z = 20)
+      await until(page, () => /^Pushes along the edge between (Front face and Top face|Top face and Front face)\.$/.test(document.querySelector(".testlab-aim-words")?.textContent ?? ""), null, "aimed along the edge");
+      await until(page, () => document.querySelector("#viewport")?.dataset.overlayPlaces === "points 0 lines 3", null, "the edge's arrow drawn");
+      if (shots) await page.screenshot({ path: `${shots}/testlab-aim-edge-${width}.png` });
+      await press(page, "[data-testlab=aim-flip]", tap);
+      await until(page, () => /, the other way\.$/.test(document.querySelector(".testlab-aim-words")?.textContent ?? ""), null, "flipped");
+      await openPanel(page, "properties", tap);
+      await page.selectOption(".testlab-page select[name=direction]", "angle");
+      // The edge runs along X, so either way along it is 0° or 180° from +X, level.
+      await until(page, () => /^Pushes level, towards [+−]X\.$/.test(document.querySelector(".testlab-aim-words")?.textContent ?? ""), null, "the angle starts where it pointed");
+      await page.fill(".testlab-page input[name=around]", "30");
+      await page.press(".testlab-page input[name=around]", "Enter");
+      await page.fill(".testlab-page input[name=up]", "-45");
+      await page.press(".testlab-page input[name=up]", "Enter");
+      await until(page, () => document.querySelector(".testlab-aim-words")?.textContent === "Pushes 30° from +X towards +Y, 45° down.", null, "the angle typed");
+      // The Properties panel and the page stay within the window with the angle boxes in.
+      const fit = await page.evaluate(() => {
+        const panel = document.querySelector(".testlab-page");
+        const r = panel.getBoundingClientRect();
+        return { spill: panel.scrollWidth - panel.clientWidth, left: r.left, right: r.right, page: document.documentElement.scrollWidth, width: innerWidth };
+      });
+      assert.ok(fit.spill <= 0 && fit.left >= 0 && fit.right <= fit.width && fit.page <= fit.width, `the panel fits: ${JSON.stringify(fit)}`);
+      if (shots) await page.locator(".testlab-page-load").screenshot({ path: `${shots}/testlab-aim-angle-panel-${width}.png` });
+      await press(page, "[data-testlab=run]", tap);
+      await until(page, () => document.querySelector(".testlab-results") !== null || /^Not run|^Stopped/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "Run's result", 120000);
+      assert.equal(await status(page), "");
+      await openPanel(page, "properties", tap);
+      const setUp = await page.locator(".testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
+      assert.equal(setUp[5], "10 lbf (44.5 N) 30° from +X towards +Y, 45° down on Top face");
+      if (shots) await page.screenshot({ path: `${shots}/testlab-aim-run-${width}.png` });
       await context.close();
     });
   }

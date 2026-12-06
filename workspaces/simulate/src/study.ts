@@ -7,8 +7,9 @@
 // dropped. Every edit here is a pure function returning new data, recorded
 // by the page as one undo step.
 
-import { NewerFormatError, materialLibrary, type BodyReference, type StableId } from "@fission/core";
+import { MM_PER_INCH, NewerFormatError, materialLibrary, type BodyReference, type StableId } from "@fission/core";
 import { HEAT_ID_KINDS, heatFaces, newCooler, newHeater, newHeatStudy, newHeld, newOthers, readHeatParts, removeHeatGroup, setHeatMaterial, type HeatStudy } from "./heat-study.ts";
+import { aimFaces, aimRefusal, aimWords, readAim, wrapAround, type Aim } from "./aim.ts";
 import { isObject, isRef, readFaces, toggled, type HeldFace } from "./picks.ts";
 
 export type { HeldFace } from "./picks.ts";
@@ -16,7 +17,7 @@ export type { HeldFace } from "./picks.ts";
 /** Standard gravity, m/s²: a mass of m kg hanging weighs m × G newtons (the defined value, CGPM 1901). */
 export const G = 9.80665;
 
-/** Which way a force pushes: square into the face it is on, or along a world axis ("down" is −Z, the way gravity pulls in Design). */
+/** Which way a force pushes, by name: square into the face it is on, or along a world axis ("down" is −Z, the way gravity pulls in Design). */
 export type Direction = "into" | "down" | "up" | "+x" | "-x" | "+y" | "-y";
 
 export const DIRECTIONS: readonly Direction[] = ["down", "into", "up", "+x", "-x", "+y", "-y"];
@@ -31,12 +32,52 @@ export const DIRECTION_WORDS: Readonly<Record<Direction, string>> = {
   "-y": "along −Y",
 };
 
-/** How a load's amount is typed: newtons, kilograms hanging (turned into newtons by G), or a pressure in kilopascals (always square into the face). */
-export type LoadUnit = "N" | "kg" | "kPa";
+/**
+ * How a load's amount is typed (H5c adds kN, lbf, lb, MPa, bar and psi): a force (N, kN, lbf), a mass hanging (kg, lb:
+ * turned into newtons by G), or a pressure (kPa, MPa, bar, psi: always square into the face).
+ */
+export type LoadUnit = "N" | "kN" | "lbf" | "kg" | "lb" | "kPa" | "MPa" | "bar" | "psi";
 
-export const UNITS: readonly LoadUnit[] = ["N", "kg", "kPa"];
+export const UNITS: readonly LoadUnit[] = ["N", "kN", "lbf", "kg", "lb", "kPa", "MPa", "bar", "psi"];
 
-export const UNIT_WORDS: Readonly<Record<LoadUnit, string>> = { N: "N", kg: "kg hanging", kPa: "kPa pressure" };
+/** The units a version 5 or older file could hold. */
+export const V5_UNITS: readonly LoadUnit[] = ["N", "kg", "kPa"];
+
+/** Each unit as the panel's choice says it: short, so the panel never grows past a phone's width (H5b's lesson). */
+export const UNIT_WORDS: Readonly<Record<LoadUnit, string>> = {
+  N: "N",
+  kN: "kN",
+  lbf: "lbf",
+  kg: "kg hanging",
+  lb: "lb hanging",
+  kPa: "kPa pressure",
+  MPa: "MPa pressure",
+  bar: "bar pressure",
+  psi: "psi pressure",
+};
+
+/** A pound is 0.45359237 kg exactly (the international yard and pound agreement, 1959). */
+export const KG_PER_LB = 0.45359237;
+
+/** A pound-force is a pound's weight under standard gravity: 0.45359237 × 9.80665 = 4.4482216152605 N exactly. */
+export const N_PER_LBF = KG_PER_LB * 9.80665;
+
+/** Kilopascals in one unit of each pressure: a psi is a pound-force on a square inch, 4.4482216152605 N / 645.16 mm² = 6.894757… kPa; a bar is 100 kPa by definition. */
+export const KPA_PER: Readonly<Record<"kPa" | "MPa" | "bar" | "psi", number>> = { kPa: 1, MPa: 1000, bar: 100, psi: (N_PER_LBF / (MM_PER_INCH * MM_PER_INCH)) * 1000 };
+
+/** Newtons in one unit of each force typed directly. */
+export const N_PER: Readonly<Record<"N" | "kN" | "lbf", number>> = { N: 1, kN: 1000, lbf: N_PER_LBF };
+
+/** Kilograms in one unit of each mass hanging. */
+export const KG_PER: Readonly<Record<"kg" | "lb", number>> = { kg: 1, lb: KG_PER_LB };
+
+/** What kind of amount a unit is: a force, a mass hanging, or a pressure. */
+export function unitKind(unit: LoadUnit): "force" | "mass" | "pressure" {
+  return unit in N_PER ? "force" : unit in KG_PER ? "mass" : "pressure";
+}
+
+/** Whether the unit is a pressure's (always square into its faces). */
+export const isPressure = (unit: LoadUnit): boolean => unitKind(unit) === "pressure";
 
 /** Faces held fixed in place. */
 export interface Fixture {
@@ -44,13 +85,16 @@ export interface Fixture {
   faces: HeldFace[];
 }
 
-/** A push on faces: an amount in its unit and a direction (a pressure is always square into the faces). */
+/**
+ * A push on faces: an amount in its unit and a direction, by name or (H5c, version 6) aimed along an edge, square to a
+ * face or at an angle (aim.ts). A pressure is always square into its faces.
+ */
 export interface Load {
   id: string;
   faces: HeldFace[];
   amount: number;
   unit: LoadUnit;
-  direction: Direction;
+  direction: Direction | Aim;
 }
 
 /** How fine the mesh is asked to be: heat-mesh.ts turns it into the size sent (heat since H4f, stress since H4g). */
@@ -96,7 +140,7 @@ export const isStress = (s: TestStudy): s is Study => s.kind === "static";
 
 /** What the project keeps for TestLab (project.workspaces.simulate). */
 export interface TestLabData {
-  version: 5;
+  version: 6;
   /** Stress and heat studies in one list, in the order they were made. */
   studies: TestStudy[];
   /** The next number for an id (study-n, fixture-n, load-n, held-n, heater-n, cooler-n), never reused. */
@@ -108,14 +152,15 @@ export interface TestLabData {
  * (`Study.joined`; older versions read as none); 4: H4b, heat studies (`HeatStudy`, kind "heat") beside the stress
  * ones (every study of an older version is a stress study, kind "static", and reads unchanged); 5: H5b, a heat study's
  * cooling on every other face (`Cooler.others`) and four more fluids (closed box, windy, fan heatsink, oil); version 4
- * reads unchanged.
+ * reads unchanged; 6: H5c, more load units (kN, lbf, lb, MPa, bar, psi) and a load aimed along an edge, square to a
+ * face or at an angle (aim.ts); version 5 reads unchanged.
  */
-export const TESTLAB_VERSION = 5;
+export const TESTLAB_VERSION = 6;
 
-/** The biggest amount a box takes: 1,000,000 N (about 100 tonnes hanging), 1,000,000 kg or 1,000,000 kPa (1 GPa). */
+/** The biggest amount a box takes, in its kind's own unit (`amountRefusal`): 1,000,000 N (about 100 tonnes hanging), 1,000,000 kg or 1,000,000 kPa (1 GPa). */
 export const MAX_AMOUNT = 1_000_000;
 
-export const emptyTestLab = (): TestLabData => ({ version: 5, studies: [], nextId: 1 });
+export const emptyTestLab = (): TestLabData => ({ version: 6, studies: [], nextId: 1 });
 
 /** Every kind of id TestLab's counter gives. */
 const ID_KINDS = ["study", "fixture", "load", ...HEAT_ID_KINDS] as const;
@@ -175,12 +220,17 @@ export function readTestLab(data: unknown): TestLabData {
       if (!isObject(l)) throw new Error(`${at} is not an object`);
       const lid = own(l.id, at);
       if (!lid.startsWith("load-")) throw new Error(`${at}'s id ${lid} is not a load's`);
-      if (!UNITS.includes(l.unit as LoadUnit)) throw new Error(`${at} is in ${String(l.unit)}, not N, kg or kPa`);
-      if (!DIRECTIONS.includes(l.direction as Direction)) throw new Error(`${at} pushes ${String(l.direction)}, not a direction TestLab knows`);
-      const why = amountRefusal(l.amount as number);
+      const v6 = (data.version as number) >= 6;
+      if (!(v6 ? UNITS : V5_UNITS).includes(l.unit as LoadUnit)) throw new Error(`${at} is in ${String(l.unit)}, not ${(v6 ? UNITS : V5_UNITS).join(", ")}`);
+      let direction: Direction | Aim;
+      if (v6 && isObject(l.direction)) direction = readAim(l.direction, at);
+      else if (DIRECTIONS.includes(l.direction as Direction)) direction = l.direction as Direction;
+      else throw new Error(`${at} pushes ${isObject(l.direction) ? "by an aim, which TestLab's data before version 6 never held" : String(l.direction)}, not a direction TestLab knows`);
+      const unit = l.unit as LoadUnit;
+      const why = amountRefusal(l.amount as number, unit);
       if (typeof l.amount !== "number" || why !== null) throw new Error(`${at}: ${why ?? "its amount is not a number"}`);
-      if (l.unit === "kPa" && l.direction !== "into") throw new Error(`${at} is a pressure, which only pushes square into its faces`);
-      return { id: lid, faces: readFaces(l.faces, at), amount: l.amount, unit: l.unit as LoadUnit, direction: l.direction as Direction };
+      if (isPressure(unit) && direction !== "into") throw new Error(`${at} is a pressure, which only pushes square into its faces`);
+      return { id: lid, faces: readFaces(l.faces, at), amount: l.amount, unit, direction };
     });
     let material: string | null = null;
     if ((data.version as number) >= 2) {
@@ -191,7 +241,7 @@ export function readTestLab(data: unknown): TestLabData {
     const joined = (data.version as number) >= 3 ? readJoined(s.joined, body, where) : null;
     return { id, name: s.name, kind: "static", body, material, fixtures, loads, mesh: s.mesh as MeshSize, ...(joined !== null ? { joined } : {}) };
   });
-  return { version: 5, studies, nextId: data.nextId };
+  return { version: 6, studies, nextId: data.nextId };
 }
 
 /** A study's joined bodies as version 3 keeps them, checked: none (absent or null), "all", or a list of other bodies each once. */
@@ -210,19 +260,57 @@ function readJoined(x: unknown, body: Study["body"], where: string): JoinedBodie
   });
 }
 
-/** Why an amount can't be a load's, in words; null when it can. Above 0 and at most MAX_AMOUNT; 0 pushes nothing. */
-export function amountRefusal(amount: number): string | null {
+/** The amount in the unit its kind is capped in: newtons for a force, kilograms for a mass hanging, kilopascals for a pressure. */
+function inCapUnit(amount: number, unit: LoadUnit): number {
+  const k = unitKind(unit);
+  return amount * (k === "force" ? N_PER[unit as keyof typeof N_PER] : k === "mass" ? KG_PER[unit as keyof typeof KG_PER] : KPA_PER[unit as keyof typeof KPA_PER]);
+}
+
+/** Each kind's cap, said in words: what MAX_AMOUNT means for it. */
+const CAP_WORDS = { force: "1,000,000 N (about 224,809 lbf)", mass: "1,000,000 kg (about 2,204,623 lb)", pressure: "1,000,000 kPa (1,000 MPa, about 145,038 psi)" } as const;
+
+/**
+ * Why an amount can't be a load's in `unit` (N when not said), in words; null when it can. Above 0 and at most
+ * MAX_AMOUNT of its kind's own unit: 1,000,000 N for a force (N, kN, lbf), 1,000,000 kg for a mass hanging (kg, lb),
+ * 1,000,000 kPa for a pressure (kPa, MPa, bar, psi), the caps of TestLab data version 5 kept; 0 pushes nothing.
+ */
+export function amountRefusal(amount: number, unit: LoadUnit = "N"): string | null {
   if (!Number.isFinite(amount)) return "Type the load as a number.";
   if (amount <= 0) return "A load must be more than 0: to push the other way, change its direction.";
-  if (amount > MAX_AMOUNT) return `A load can be at most ${MAX_AMOUNT.toLocaleString("en")} in its unit.`;
+  if (inCapUnit(amount, unit) > MAX_AMOUNT) return `A load can be at most ${CAP_WORDS[unitKind(unit)]}.`;
   return null;
 }
 
-/** A load's force in newtons: N as typed, kg × G; a pressure has no single force (it depends on the area), so null. */
+/** A load's force in newtons: N, kN and lbf as typed by their size, kg and lb × G; a pressure has no single force (it depends on the area), so null. */
 export function newtons(load: Pick<Load, "amount" | "unit">): number | null {
-  if (load.unit === "N") return load.amount;
-  if (load.unit === "kg") return load.amount * G;
+  const k = unitKind(load.unit);
+  if (k === "force") return load.amount * N_PER[load.unit as keyof typeof N_PER];
+  if (k === "mass") return load.amount * KG_PER[load.unit as keyof typeof KG_PER] * G;
   return null;
+}
+
+/** A pressure load's pressure in kilopascals; null for a force. */
+export function kilopascals(load: Pick<Load, "amount" | "unit">): number | null {
+  return isPressure(load.unit) ? load.amount * KPA_PER[load.unit as keyof typeof KPA_PER] : null;
+}
+
+/** A number of kilopascals in words, three significant figures ("68.9 kPa", "1,000 kPa"). */
+export function kpaWords(k: number): string {
+  return `${Number(k.toPrecision(3)).toLocaleString("en", { maximumSignificantDigits: 3 })} kPa`;
+}
+
+/** A load's amount as typed, in words, with newtons or kilopascals beside it when typed in another unit: "5 kg hanging (49.0 N)", "2 kN (2,000 N)", "10 psi (68.9 kPa)", "12 N". */
+export function amountWords(load: Pick<Load, "amount" | "unit">): string {
+  const amount = load.amount.toLocaleString("en", { maximumFractionDigits: 6 });
+  const k = unitKind(load.unit);
+  const hanging = k === "mass" ? " hanging" : "";
+  if (k === "pressure") return load.unit === "kPa" ? `${amount} kPa` : `${amount} ${load.unit} (${kpaWords(kilopascals(load)!)})`;
+  return load.unit === "N" ? `${amount} N` : `${amount} ${load.unit}${hanging} (${newtonWords(newtons(load)!)})`;
+}
+
+/** Which way a load pushes, in words: a named direction's, or an aim's (aim.ts). */
+export function directionWords(direction: Direction | Aim): string {
+  return typeof direction === "string" ? DIRECTION_WORDS[direction] : aimWords(direction);
 }
 
 /** A number of newtons in words: whole newtons from 100 N, else three significant figures ("49.0 N", "1,200 N"). */
@@ -233,11 +321,8 @@ export function newtonWords(n: number): string {
 /** What a load does, in words: "5 kg hanging (49.0 N) down on 1 face". */
 export function loadWords(load: Load): string {
   const faces = load.faces.length === 1 ? "1 face" : `${load.faces.length} faces`;
-  const amount = load.amount.toLocaleString("en", { maximumFractionDigits: 6 });
-  if (load.unit === "kPa") return `${amount} kPa pressure, square into ${faces}`;
-  const n = newtons(load)!;
-  const force = load.unit === "kg" ? `${amount} kg hanging (${newtonWords(n)})` : `${amount} N`;
-  return `${force} ${DIRECTION_WORDS[load.direction]} on ${faces}`;
+  if (isPressure(load.unit)) return `${amountWords(load)} pressure, square into ${faces}`;
+  return `${amountWords(load)} ${directionWords(load.direction)} on ${faces}`;
 }
 
 const take = (data: TestLabData, kind: (typeof ID_KINDS)[number]): [string, TestLabData] => [`${kind}-${data.nextId}`, { ...data, nextId: data.nextId + 1 }];
@@ -420,19 +505,38 @@ export function setLoad(data: TestLabData, studyId: string, loadId: string, chan
   const old = s.loads.find((l) => l.id === loadId);
   if (!old) throw new Error(`there is no load ${loadId}`);
   const next: Load = { ...old, ...change };
-  if (change.unit === "kPa" && change.direction === undefined) next.direction = "into";
-  const why = amountRefusal(next.amount);
+  if (change.unit !== undefined && isPressure(change.unit) && change.direction === undefined) next.direction = "into";
+  const why = amountRefusal(next.amount, next.unit);
   if (why !== null) return { refused: why };
-  if (next.unit === "kPa" && next.direction !== "into") return { refused: "A pressure always pushes square into its faces: choose N or kg to push another way." };
+  if (isPressure(next.unit) && next.direction !== "into") return { refused: "A pressure always pushes square into its faces: choose a force or a mass hanging to push another way." };
+  if (typeof next.direction !== "string") {
+    if (next.direction.kind === "angle") next.direction = { ...next.direction, around: wrapAround(next.direction.around) };
+    const aimWhy = aimRefusal(next.direction);
+    if (aimWhy !== null) return { refused: aimWhy };
+  }
   return { data: withStudy(data, { ...s, loads: s.loads.map((l) => (l.id === loadId ? next : l)) }) };
 }
 
-/** Every face reference the study holds, holds first then loads (a heat study: held, heated, cooled), each once, in that order: what faces.ts asks Design to find. */
+/** Every face the study holds or pushes, holds first then loads (a heat study: held, heated, cooled), each once, in that order. */
+export function pickedFaces(study: TestStudy): HeldFace[] {
+  if (study.kind === "heat") return heatFaces(study);
+  return onceEach([...study.fixtures.flatMap((x) => x.faces), ...study.loads.flatMap((x) => x.faces)]);
+}
+
+/**
+ * Every face reference the study follows: the faces it holds and pushes (`pickedFaces`), then the faces each load's
+ * direction is aimed by (H5c: an edge's two faces, a face square to it), each once, in that order: what faces.ts asks
+ * Design to find.
+ */
 export function studyFaces(study: TestStudy): HeldFace[] {
   if (study.kind === "heat") return heatFaces(study);
+  return onceEach([...pickedFaces(study), ...study.loads.flatMap((l) => aimFaces(l.direction))]);
+}
+
+function onceEach(faces: readonly HeldFace[]): HeldFace[] {
   const seen = new Set<string>();
   const out: HeldFace[] = [];
-  for (const f of [...study.fixtures.flatMap((x) => x.faces), ...study.loads.flatMap((x) => x.faces)]) {
+  for (const f of faces) {
     if (seen.has(f.ref.id)) continue;
     seen.add(f.ref.id);
     out.push(f);

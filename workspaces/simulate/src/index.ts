@@ -30,6 +30,11 @@ export * from "./too-big.ts";
 export * from "./test-file.ts";
 export * from "./mesh-check.ts";
 export * from "./sharp-spots.ts";
+export * from "./aim.ts";
+export * from "./aim-panel.ts";
+export * from "./how-big.ts";
+export * from "./load-arrows.ts";
+export { aimLostWords } from "./faces.ts";
 export { JOINED_HEAT, joinGroup, joinWords, listWords, withJoined, type JoinGroup, type JoinedNow } from "./join.ts";
 
 const SUMMARY = "Finite element analysis on the kernel's exact geometry: static stress first, then thermal and modal.";

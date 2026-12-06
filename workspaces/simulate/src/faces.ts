@@ -5,6 +5,7 @@
 // says so in words; nothing is dropped or moved to a guess.
 
 import type { BodyFaces, FaceFound, Project, RepresentationRegistry } from "@fission/core";
+import { aimFaces } from "./aim.ts";
 import { heatGroups } from "./heat-study.ts";
 import { studyFaces, type HeldFace, type TestStudy } from "./study.ts";
 
@@ -43,7 +44,22 @@ export function studyLost(study: TestStudy, found: ReadonlyMap<string, FaceFound
   }
   for (const f of study.fixtures) say("Held here", f.faces);
   for (const [i, l] of study.loads.entries()) say(`Load ${i + 1}`, l.faces);
+  for (const [i, l] of study.loads.entries())
+    for (const f of aimFaces(l.direction)) {
+      const w = aimLostWords(`Load ${i + 1}`, f, found.get(f.ref.id));
+      if (w !== null) out.push(w);
+    }
   return out;
+}
+
+/**
+ * Why a face a load's direction follows (H5c: one of an edge's two faces, or the face it is square to) can't be
+ * followed, in words; null when it is found. The load is never turned to a guess: its direction is chosen again.
+ */
+export function aimLostWords(owner: string, face: HeldFace, found: FaceFound | undefined): string | null {
+  if (found?.status === "found") return null;
+  const why = found === undefined ? "it was not looked up" : found.status === "shared" ? `it now matches ${found.count} faces after the last edit, so the direction was not moved to any of them` : found.why;
+  return `${owner}'s direction follows ${face.label}, which can't be followed: ${why}. Choose its direction again.`;
 }
 
 /**

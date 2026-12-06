@@ -17,7 +17,7 @@ import type { AnalysisOverlay, DisplayMesh, Mechanical, StressTest, StressTestRe
 import { weakerWay } from "@fission/core";
 import { mpaWords } from "./materials.ts";
 import { bends, bentMesh, boxDiagonal, drawnScale, ESTIMATE, factorFigure, figure, FROM_CHECK, safetyBand, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
-import { DIRECTION_WORDS, newtons, newtonWords, type HeldFace, type Load, type MeshSize, type Study } from "./study.ts";
+import { amountWords, directionWords, isPressure, type HeldFace, type Load, type MeshSize, type Study } from "./study.ts";
 import { downloadTestFile, fineRecordOf, testFileOf, type RunRecord } from "./test-file.ts";
 import { suggestSection } from "./suggest.ts";
 import { meshCheckSection, type MeshCheckUi } from "./mesh-check.ts";
@@ -204,10 +204,9 @@ const brokenVerb = (m: Mechanical) => (m.strengthKind === "yield" ? "bend for go
 /** A load as the card says it, its faces as parts: "9,800 N down on " + Top face, "20 kPa pressing square into " + Top face. */
 export function pushedParts(load: Load): CardPart[] {
   const faces = listParts(load.faces);
-  const amount = load.amount.toLocaleString("en", { maximumFractionDigits: 6 });
-  if (load.unit === "kPa") return [`${amount} kPa pressing square into `, ...faces];
-  const force = load.unit === "kg" ? `${amount} kg hanging (${newtonWords(newtons(load)!)})` : `${amount} N`;
-  return load.direction === "into" ? [`${force} square into `, ...faces] : [`${force} ${DIRECTION_WORDS[load.direction]} on `, ...faces];
+  const amount = amountWords(load);
+  if (isPressure(load.unit)) return [`${amount} pressing square into `, ...faces];
+  return load.direction === "into" ? [`${amount} square into `, ...faces] : [`${amount} ${directionWords(load.direction)} on `, ...faces];
 }
 
 /** A load as the card says it, with its faces by name: "9,800 N down on Top face", "20 kPa pressing square into Top face". */

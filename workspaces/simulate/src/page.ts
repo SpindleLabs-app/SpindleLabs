@@ -33,6 +33,9 @@ import { heatTestOf, othersIndices, othersProblems } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
 import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
 import { materialWords, sourceLines, testMaterials } from "./materials.ts";
+import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
+import { aimWords } from "./aim.ts";
+import { loadArrows } from "./load-arrows.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
 import { answerProblem, STAGE_WORDS, stressTestOf } from "./run.ts";
@@ -48,8 +51,6 @@ import {
   chooseBody,
   joinBodies,
   unjoin,
-  DIRECTION_WORDS,
-  DIRECTIONS,
   emptyTestLab,
   loadWords,
   readTestLab,
@@ -63,7 +64,6 @@ import {
   togglePushed,
   UNIT_WORDS,
   UNITS,
-  type Direction,
   type HeldFace,
   type JoinedBody,
   type Load,
@@ -106,8 +106,8 @@ export function faceWhyNot(now: StudyNow | null, face: HeldFace): string | null 
   return null;
 }
 
-/** What a tap on a face does now: nothing, hold it, push it with one load, or put it in a heat study's group (H4c). */
-export type Picking = null | { kind: "held"; fixture: string } | { kind: "load"; load: string } | { kind: "heat"; group: string };
+/** What a tap on a face does now: nothing, hold it, push it with one load, put it in a heat study's group (H4c), or (H5c) aim a load by the edge or face tapped. */
+export type Picking = null | { kind: "held"; fixture: string } | { kind: "load"; load: string } | { kind: "heat"; group: string } | { kind: "aim"; load: string; by: AimBy };
 
 /** Which kind of study the page shows: stress ("static") or heat (H4c, behind `?heat`). */
 export type ShownKind = TestStudy["kind"];
@@ -126,7 +126,21 @@ export function studyOverlays(study: Study, now: StudyNow): AnalysisOverlay[] {
       return at?.status === "found" ? [{ target: { face: at.face }, severity }] : [];
     });
   const held: AnalysisOverlay = { id: HELD_OVERLAY, label: "Held here", detail: "These faces are held fixed in place.", marks: study.fixtures.flatMap((f) => marks(f.faces, "info")) };
-  return [held, ...study.loads.map((l, i): AnalysisOverlay => ({ id: loadOverlay(l.id), label: `Load ${i + 1}`, detail: loadWords(l), marks: marks(l.faces, "warning") }))];
+  const found = (faces: readonly HeldFace[]) => faces.flatMap((f) => {
+    const at = now.found.get(f.ref.id);
+    return at?.status === "found" ? [at.face] : [];
+  });
+  // H5c: each load's arrow at each of its faces, the way it pushes.
+  return [
+    held,
+    ...study.loads.map((l, i): AnalysisOverlay => ({
+      id: loadOverlay(l.id),
+      label: `Load ${i + 1}`,
+      detail: loadWords(l),
+      marks: marks(l.faces, "warning"),
+      places: loadArrows(l, found(l.faces), { mesh: now.faces.mesh, found: now.found }, `Load ${i + 1}`),
+    })),
+  ];
 }
 
 /** A tap on face `index` of the body shown: the face as a study holds it, or why it can't be held, in words. Pure. */
@@ -149,6 +163,7 @@ export function pickHint(picking: Picking, study: TestStudy | null): string | nu
   if (study.kind === "heat") return null;
   if (picking.kind === "held") return "Tap the faces to hold. Tap a held face to let it go.";
   const i = study.loads.findIndex((l) => l.id === picking.load);
+  if (picking.kind === "aim") return i < 0 ? null : aimPickHint(picking.by, i);
   return i < 0 ? null : `Tap the faces Load ${i + 1} pushes. Tap a pushed face to let it go.`;
 }
 
@@ -448,12 +463,23 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     unit.name = "unit";
     unit.setAttribute("aria-label", `Load ${i + 1} unit`);
     for (const u of UNITS) unit.append(option(UNIT_WORDS[u], u, u === l.unit));
-    const direction = el("select");
-    direction.name = "direction";
-    direction.setAttribute("aria-label", `Load ${i + 1} direction`);
-    for (const d of DIRECTIONS) direction.append(option(DIRECTION_WORDS[d], d, d === l.direction));
-    direction.disabled = l.unit === "kPa";
-    const change = (c: Partial<Pick<Load, "amount" | "unit" | "direction">>) => {
+    const aiming = picking?.kind === "aim" && picking.load === l.id ? picking.by : null;
+    const { select: direction, below } = aimControls(doc, l, {
+      index: i,
+      set: (d) => change({ direction: d }),
+      pick: (by) => {
+        picking = by === null ? null : { kind: "aim", load: l.id, by };
+        if (by !== null) {
+          result = null; // a direction is picked on the part as it is, not bent
+          conceal();
+        }
+        draw();
+        void show(false);
+      },
+      picking: aiming,
+      now,
+    });
+    function change(c: Partial<Pick<Load, "amount" | "unit" | "direction">>) {
       const r = setLoad(data(), s.id, l.id, c);
       if ("refused" in r) {
         note = r.refused;
@@ -463,15 +489,16 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       note = "";
       store(r.data, `Change Load ${i + 1}`);
       draw();
-    };
+      void show(false); // a direction may follow other faces now (H5c): looked up again, and its arrow drawn
+    }
     amount.addEventListener("change", () => change({ amount: amount.value.trim() === "" ? NaN : Number(amount.value) }));
     unit.addEventListener("change", () => change({ unit: unit.value as LoadUnit }));
-    direction.addEventListener("change", () => change({ direction: direction.value as Direction }));
     const values = el("div", "testlab-page-values");
     values.append(amount, unit, direction);
     const on = picking?.kind === "load" && picking.load === l.id;
     row.append(
       values,
+      ...below,
       el("p", "testlab-page-words", loadWords(l)),
       faceList(l.faces, (f) => {
         store(togglePushed(data(), s.id, l.id, f), `Take ${f.label} off Load ${i + 1}`);
@@ -1012,11 +1039,34 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     ctx.graph.set({ id: studyNode(s.id), label: s.name, workspace: "simulate", cost: "expensive" }, inputs.filter((x) => ctx.graph.has(x)));
   };
 
-  const pickWants = () => "faces" as const;
+  // Holds and loads go on faces (no edge or corner takes a click on a thin one); a direction along an edge (H5c) takes edges.
+  const pickWants = () => (picking?.kind === "aim" && picking.by === "edge" ? ("any" as const) : ("faces" as const));
   const onPick = (pick: ViewportPick) => {
     const s = current();
     if (!picking) return tapProbe(pick);
     if (s === null || now === null) return;
+    if (picking.kind === "aim") {
+      if (s.kind !== "static") return;
+      const loadId = picking.load;
+      const i = s.loads.findIndex((l) => l.id === loadId);
+      if (i < 0) return;
+      const aim = aimFromPick(pick, picking.by, now, `Load ${i + 1}`);
+      if ("refused" in aim) {
+        note = aim.refused;
+        draw();
+        return;
+      }
+      const r = setLoad(data(), s.id, loadId, { direction: aim });
+      if ("refused" in r) {
+        note = r.refused;
+        draw();
+        return;
+      }
+      note = "";
+      picking = null;
+      store(r.data, `Aim Load ${i + 1} ${aimWords(aim)}`);
+      return void show(false);
+    }
     const face = pickedFace(now, pick.face);
     if ("refused" in face) {
       note = face.refused;
