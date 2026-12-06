@@ -27,6 +27,7 @@ import { HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
 import { kernelRefusalWords } from "./too-big.ts";
 import { heatGroupOf, heatPickHint, heatSetUpSection, heatStudyOverlays } from "./heat-panel.ts";
 import { heatCheckOf, heatCheckSection, type HeatCheck, type HeatCheckUi } from "./heat-check.ts";
+import { probeLabel, probeOn, probeSection, probeShown, withProbe, type Probe, type ProbeReads } from "./probe.ts";
 import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
 import { heatTestOf } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
@@ -200,6 +201,60 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     return c !== null && c.fine !== null && heatFineShownFor === heatResult ? c.fine : heatResult;
   };
   let colourBy: ColourBy = "stress";
+  /**
+   * H5a: the probes tapped on the result shown (`of`, the answer they read); cleared when the view shows anything else
+   * (a new Run, Show Fine's result, an edit, the set-up changed, the other kind, picking).
+   */
+  let probes: { of: object; list: Probe[] } | null = null;
+  /** The last probe's number (counted since the page started, so a label keeps its number). */
+  let probeCount = 0;
+  /** The answer the view shows coloured now, with what a probe reads off it; null while it shows the part as it is. */
+  const probedNow = (): { answer: Result["answer"] | HeatResult["answer"]; scale: number; reads: ProbeReads } | null => {
+    if (!awake || picking !== null || staleNow() || current() === null) return null;
+    if (kind() === "heat") {
+      const h = shownHeat();
+      return h === null ? null : { answer: h.answer, scale: 0, reads: "heat" };
+    }
+    const r = shownResult();
+    return r === null ? null : { answer: r.answer, scale: r.scale, reads: colourBy === "stress" ? "stress" : "bend" };
+  };
+  /** The probes of the result shown, read as the view is coloured now (none when it shows none). */
+  const probesShown = () => {
+    const now = probedNow();
+    if (now === null || probes === null || probes.of !== now.answer) return [];
+    return probes.list.map((p) => ({ probe: p, shown: probeShown(now.reads, now.answer, p) }));
+  };
+  const clearProbe = (id: number) => {
+    if (probes !== null) probes = { ...probes, list: probes.list.filter((p) => p.id !== id) };
+    draw();
+  };
+  /** Puts each probe's label over its spot in the view (the viewport's pins); none when the view shows no result. */
+  const pinProbes = () => {
+    const now = probedNow();
+    if (now === null || probes?.of !== now.answer) probes = null;
+    ctx.viewport.showPins?.(probesShown().map(({ probe, shown }) => ({ id: `testlab-probe-${probe.id}`, world: probe.at, element: probeLabel(doc, shown, () => clearProbe(probe.id)) })));
+  };
+  /** The readings under the result, when one is shown in the view. */
+  const probeList = (): HTMLElement[] =>
+    probedNow() === null
+      ? []
+      : [
+          probeSection(doc, probesShown().map((x) => x.shown), clearProbe, () => {
+            probes = null;
+            draw();
+          }),
+        ];
+  /** A tap on the result shown (no faces being picked): a probe at the spot tapped; a fourth lets the oldest go. */
+  const tapProbe = (pick: ViewportPick) => {
+    const now = probedNow();
+    // The second tap of a double-tap is the same spot again; a tap off the part reads nothing.
+    if (now === null || pick.double || pick.hit === undefined) return;
+    const p = probeOn(now.answer as { points: number[]; triangles: number[]; displacement?: number[] }, now.scale, pick.hit, probeCount + 1);
+    if (p === null) return;
+    probeCount = p.id;
+    probes = { of: now.answer, list: withProbe(probes?.of === now.answer ? probes.list : [], p) };
+    draw();
+  };
   /** The light on a face shown from the results card: its timer, until it goes out. */
   let flash: ReturnType<typeof setTimeout> | null = null;
   const flashOff = () => {
@@ -611,7 +666,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         ui.fine = { shown: shownH === run ? "run" : "fine", toggle: () => ((heatFineShownFor = heatFineShownFor === run ? null : run), draw()) };
       }
       section.append(heatCheckSection(doc, ui));
-      panel.append(section);
+      panel.append(section, ...probeList()); // the readings after the result's own section, as for stress
     }
     else panel.append(el("p", "testlab-page-note", "A simulation of the part once it has warmed up fully: it doesn't say how long that takes."));
     drawBodies();
@@ -671,7 +726,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         const run = result;
         check.fine = { shown: shown === run ? "run" : "fine", toggle: () => ((fineShownFor = fineShownFor === run ? null : run), draw()) };
       }
-      panel.append(resultSection(doc, shown, colourBy, stateLine.dataset.stale === "true", (by) => ((colourBy = by), draw()), faceButtons, check));
+      panel.append(resultSection(doc, shown, colourBy, stateLine.dataset.stale === "true", (by) => ((colourBy = by), draw()), faceButtons, check), ...probeList());
     } else panel.append(el("p", "testlab-page-note", "A simulation: real prints are weaker across their layers."));
     drawBodies();
     paint();
@@ -857,6 +912,10 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   let viewShows: Result | HeatResult | StudyNow | null = null;
   const paint = () => {
     if (!awake) return;
+    paintView();
+    pinProbes();
+  };
+  const paintView = () => {
     for (const id of shownOverlays) ctx.viewport.clearOverlay(id);
     shownOverlays = [];
     if (kind() === "heat") return paintHeat();
@@ -949,7 +1008,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const pickWants = () => "faces" as const;
   const onPick = (pick: ViewportPick) => {
     const s = current();
-    if (!picking || s === null || now === null) return;
+    if (!picking) return tapProbe(pick);
+    if (s === null || now === null) return;
     const face = pickedFace(now, pick.face);
     if ("refused" in face) {
       note = face.refused;
@@ -1434,6 +1494,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       for (const id of shownOverlays) ctx.viewport.clearOverlay(id);
       shownOverlays = [];
       ctx.viewport.showColourMap?.(null);
+      ctx.viewport.showPins?.([]); // the probes' labels are TestLab's (they come back on wake while the result is shown)
       viewShows = null; // the next workspace draws its own body
     },
     wake() {
@@ -1451,6 +1512,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         ctx.viewport.pickWants = null;
         for (const id of shownOverlays) ctx.viewport.clearOverlay(id);
         ctx.viewport.showColourMap?.(null);
+        ctx.viewport.showPins?.([]);
       }
       list.remove();
       panel.remove();

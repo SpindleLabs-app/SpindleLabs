@@ -232,23 +232,46 @@ export function nearestWeights(p: readonly number[], a: readonly number[], b: re
   return [va / sum, vb / sum, vc / sum];
 }
 
+/** The surface point nearest a point: its triangle (by number), the triangle's three points (by index), their weights, and how far away it is. */
+export interface Nearest {
+  triangle: number;
+  corners: [number, number, number];
+  weights: Vec;
+  gap: number;
+}
+
+/**
+ * The surface point nearest to p (the first triangle where two are as near): of the triangles of `triangles` over the
+ * points `points` (x y z each), each point moved by `moved` times its `displacement` when one is given (the bent part
+ * as the view draws it, run.ts bentMesh). Null with no triangle, or p not three real numbers.
+ */
+export function nearestOnSurface(points: readonly number[], triangles: readonly number[], p: readonly number[], displacement: readonly number[] | null = null, moved = 0): Nearest | null {
+  if (!(Number.isFinite(p[0]) && Number.isFinite(p[1]) && Number.isFinite(p[2]))) return null;
+  const at = (i: number): Vec =>
+    displacement === null
+      ? [points[3 * i], points[3 * i + 1], points[3 * i + 2]]
+      : [points[3 * i] + moved * displacement[3 * i], points[3 * i + 1] + moved * displacement[3 * i + 1], points[3 * i + 2] + moved * displacement[3 * i + 2]];
+  let best: Nearest | null = null;
+  for (let t = 0; 3 * t + 2 < triangles.length; t++) {
+    const ix: [number, number, number] = [triangles[3 * t], triangles[3 * t + 1], triangles[3 * t + 2]];
+    const [a, b, c] = ix.map(at);
+    const w = nearestWeights(p, a, b, c);
+    const q = [0, 1, 2].map((k) => w[0] * a[k] + w[1] * b[k] + w[2] * c[k]);
+    const d = length(sub(p, q));
+    if (d < (best?.gap ?? Infinity)) best = { triangle: t, corners: ix, weights: w, gap: d };
+  }
+  return best;
+}
+
+/** A per-point value read at a surface point: the points' values weighted across its triangle. */
+export const weighted = (n: Pick<Nearest, "corners" | "weights">, values: readonly number[]): number =>
+  n.weights[0] * values[n.corners[0]] + n.weights[1] * values[n.corners[1]] + n.weights[2] * values[n.corners[2]];
+
 /**
  * The stress an answer shows at the surface point nearest to p: the colour map's own reading, the points' stresses
  * weighted across the nearest triangle (the first, where two are as near). Null on an answer with no triangle.
  */
 export function stressAt(r: Pick<StressTestResult, "points" | "triangles" | "vonMises">, p: readonly number[]): number | null {
-  let far = Infinity;
-  let found: number | null = null;
-  for (let t = 0; 3 * t + 2 < r.triangles.length; t++) {
-    const ix = [r.triangles[3 * t], r.triangles[3 * t + 1], r.triangles[3 * t + 2]];
-    const [a, b, c] = ix.map((i): Vec => [r.points[3 * i], r.points[3 * i + 1], r.points[3 * i + 2]]);
-    const w = nearestWeights(p, a, b, c);
-    const q = [0, 1, 2].map((k) => w[0] * a[k] + w[1] * b[k] + w[2] * c[k]);
-    const d = length(sub(p, q));
-    if (d < far) {
-      far = d;
-      found = w[0] * r.vonMises[ix[0]] + w[1] * r.vonMises[ix[1]] + w[2] * r.vonMises[ix[2]];
-    }
-  }
-  return found;
+  const n = nearestOnSurface(r.points, r.triangles, p);
+  return n === null ? null : weighted(n, r.vonMises);
 }

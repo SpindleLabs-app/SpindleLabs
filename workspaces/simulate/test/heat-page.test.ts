@@ -3,7 +3,7 @@
 // journeys/testlab-heat-run.journey.ts; the browser: apps/fission/e2e/testlab-page.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ChangeNotes, DependencyGraph, KernelError, emptyProject, RepresentationRegistry, type AnalysisOverlay, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type HeatTest, type HeatTestResult, type StableId, type ViewportPick, type WorkspaceContext } from "@fission/core";
+import { ChangeNotes, DependencyGraph, KernelError, emptyProject, RepresentationRegistry, type AnalysisOverlay, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type HeatTest, type HeatTestResult, type StableId, type ViewPin, type ViewportPick, type WorkspaceContext } from "@fission/core";
 import { meshSizeOf } from "../src/heat-mesh.ts";
 import { heatPlace, outsideWords } from "../src/heat-results.ts";
 import { COLDEST_OVERLAY, heatGroupOverlay, HEAT_ABOUT, HOTTEST_OVERLAY, mountTestLabPage, readTestFile, readTestLab, setHeatShown, studyNode, TEST_FILE_VERSION, type HeatStudy } from "../src/index.ts";
@@ -76,6 +76,9 @@ function context(bodies = 1, mesh: DisplayMesh = bodyMesh(NAMES.length)) {
     onPick: null as ((p: ViewportPick) => void) | null,
     showBody: (m: DisplayMesh) => void shown.push(m),
     showColourMap: (colours: readonly number[] | null) => void coloured.push(colours),
+    // H5a: the probes' labels pinned over the view, the last list shown.
+    pins: [] as ViewPin[],
+    showPins: (pins: readonly ViewPin[]) => void (viewport.pins = [...pins]),
     fit: () => (looked.push("fit"), null),
     lookAtPlace: undefined as ((p: readonly number[]) => { centre: number[]; radius: number } | null) | undefined,
     setOverlay: (o: AnalysisOverlay) => void overlays.set(o.id, o),
@@ -680,4 +683,27 @@ test("Check the mesh (H4k): a bad answer or a kernel refusal is said in the sect
   assert.equal(c.q(".testlab-meshcheck-verdict"), null);
   page.unmount();
   setHeatShown(null);
+});
+
+test("Probe (H5a): a tap on a heat result reads the temperature there, worked by hand; no sharp-spot words for heat; an edit clears it", async () => {
+  setHeatShown(true);
+  const c = context();
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  await c.click("[data-testlab=run]");
+  // The stand-in answer: the triangle (0,0,0), (1,0,0), (0,1,0) at 80, 50 and 20 °C. At (0.25, 0.25, 0) the weights are
+  // 1 − 0.25 − 0.25 = 0.5 on the first corner and 0.25 on each other: 0.5·80 + 0.25·50 + 0.25·20 = 40 + 12.5 + 5 = 57.5 °C.
+  c.viewport.onPick!({ face: 0, shift: false, hit: [0.25, 0.25, 0] });
+  await c.settle();
+  assert.equal(c.viewport.pins.length, 1);
+  const label = c.viewport.pins[0].element;
+  assert.equal(label.querySelector(".testlab-probe-value")!.textContent, "57.5 °C");
+  assert.equal(label.classList.contains("testlab-probe-near"), false);
+  assert.match(c.q(".testlab-probe-list li")!.textContent!, /^1: 57\.5 °C✕$/);
+  c.graph.changed("feature-1");
+  await c.settle();
+  assert.deepEqual(c.viewport.pins, []);
+  page.unmount();
+  setHeatShown(false);
 });
