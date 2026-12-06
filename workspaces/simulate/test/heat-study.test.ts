@@ -7,14 +7,22 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { NewerFormatError, materialLibrary, type BodyFaces, type DisplayMesh, type FaceFound, type StableId } from "@fission/core";
 import { studyLost, studyOn } from "../src/faces.ts";
-import { facesTouch, heatTestOf, TOUCH, touchingProblems } from "../src/heat-run.ts";
+import { facesTouch, heatTestOf, othersIndices, othersProblems, TOUCH, touchingProblems } from "../src/heat-run.ts";
+import { heatStudyOverlays } from "../src/heat-panel.ts";
 import {
   ABSOLUTE_ZERO,
   coolerWords,
   filmCoefficient,
   filmRefusal,
+  FLUID_CHOICES,
   FLUIDS,
   fluidWords,
+  hasOthers,
+  newOthers,
+  OTHERS_WORDS,
+  roomOf,
+  ROOMS,
+  V4_FLUIDS,
   heaterWords,
   heatProblems,
   heatRefusal,
@@ -116,17 +124,75 @@ function plate(): TestLabData {
   return data;
 }
 
-test("the fluid presets: still air 5, a fan 25, water 500 W/(m²·K), each the low end of its usual range, said in words; your own number kept as typed", () => {
-  assert.deepEqual(FLUIDS, { "still-air": { coefficient: 5, low: 5, high: 10, name: "Still air" }, fan: { coefficient: 25, low: 25, high: 100, name: "A fan" }, water: { coefficient: 500, low: 500, high: 10000, name: "Water" } });
+test("the fluid presets: each the low end of its usual range, inside the book's, said in words with its source; your own number kept as typed", () => {
+  // The numbers (W/(m²·K)) as H4b set the first three and H5b the other four, each its range's least.
+  const want: [string, number, number, number][] = [
+    ["closed-box", 2.5, 2.5, 5],
+    ["still-air", 5, 5, 10],
+    ["fan", 25, 25, 100],
+    ["windy", 25, 25, 100],
+    ["fan-heatsink", 50, 50, 250],
+    ["oil", 100, 100, 1000],
+    ["water", 500, 500, 10000],
+  ];
+  assert.deepEqual(Object.keys(FLUIDS).sort(), want.map((w) => w[0]).sort());
+  for (const [id, c, low, high] of want) assert.deepEqual([FLUIDS[id as keyof typeof FLUIDS].coefficient, FLUIDS[id as keyof typeof FLUIDS].low, FLUIDS[id as keyof typeof FLUIDS].high], [c, low, high], id);
+  assert.deepEqual(FLUID_CHOICES, ["closed-box", "still-air", "fan", "windy", "fan-heatsink", "oil", "water", "own"]);
+  // Each by its source: the book's table of typical film coefficients (Incropera and others, Table 1.1) gives air
+  // moving by itself 2 to 25, air blown 25 to 250, liquids blown 100 to 20,000. Every preset's range lies inside its
+  // row, and its source line names that row's numbers and the table.
+  const row: Record<string, [number, number]> = { "closed-box": [2, 25], "still-air": [2, 25], fan: [25, 250], windy: [25, 250], "fan-heatsink": [25, 250], oil: [100, 20000], water: [100, 20000] };
+  for (const [id, p] of Object.entries(FLUIDS)) {
+    const [lo, hi] = row[id];
+    assert.ok(lo <= p.low && p.high <= hi, `${p.name} lies inside the book's ${lo} to ${hi}`);
+    assert.ok(p.source.includes(`${lo.toLocaleString("en")} to ${hi.toLocaleString("en")}`) && p.source.includes("Fundamentals of Heat and Mass Transfer, Table 1.1"), `${p.name}'s source names its row`);
+  }
+  // A closed box takes the least: 2.5 is half still air's 5, so a part shut in a box comes out hotter, never cooler.
+  assert.ok(FLUIDS["closed-box"].coefficient < FLUIDS["still-air"].coefficient);
+  // Only the first three were in version 4's files.
+  assert.deepEqual(V4_FLUIDS, ["still-air", "fan", "water"]);
   assert.equal(fluidWords("still-air"), "Still air, 5 W/(m²·K) (still air is usually 5 to 10; the low end, so the part never comes out too cool)");
   assert.equal(fluidWords("fan"), "A fan, 25 W/(m²·K) (a fan is usually 25 to 100; the low end, so the part never comes out too cool)");
   assert.equal(fluidWords("water"), "Water, 500 W/(m²·K) (water is usually 500 to 10,000; the low end, so the part never comes out too cool)");
+  assert.equal(fluidWords("closed-box"), "Air inside a closed box, 2.5 W/(m²·K) (air inside a closed box is usually 2.5 to 5; the low end, so the part never comes out too cool)");
+  assert.equal(fluidWords("windy"), "Outdoors, windy, 25 W/(m²·K) (outdoors, windy is usually 25 to 100; the low end, so the part never comes out too cool)");
+  assert.equal(fluidWords("fan-heatsink"), "A fan through a heatsink, 50 W/(m²·K) (a fan through a heatsink is usually 50 to 250; the low end, so the part never comes out too cool)");
+  assert.equal(fluidWords("oil"), "Oil, 100 W/(m²·K) (oil is usually 100 to 1,000; the low end, so the part never comes out too cool)");
   // The safe side: each preset is the least of its range, since less heat taken away leaves the part hotter.
   for (const p of Object.values(FLUIDS)) assert.equal(p.coefficient, p.low, p.name);
   assert.equal(fluidWords("own", 250), "Your own number, 250 W/(m²·K) (from 0.1 to 1,000,000)");
   for (const p of Object.values(FLUIDS)) assert.ok(p.low <= p.coefficient && p.coefficient <= p.high && p.low >= MIN_FILM && p.high <= MAX_FILM, `${p.name} sits in its own range and the kernel's`);
+  // The film limits are unchanged by H5b: 0.1 and 1,000,000 W/(m²·K).
+  assert.deepEqual([MIN_FILM, MAX_FILM], [0.1, 1_000_000]);
   assert.equal(filmCoefficient({ id: "cooler-1", faces: [], temperature: 20, fluid: "water" }), 500);
+  assert.equal(filmCoefficient({ id: "cooler-1", faces: [], temperature: 20, fluid: "oil" }), 100);
   assert.equal(filmCoefficient({ id: "cooler-1", faces: [], temperature: 20, fluid: "own", coefficient: 3.5 }), 3.5);
+});
+
+test("the rooms: a fridge 4, a room 20, a hot summer day 40, a hot car 60 °C, each by its source; a room only types the number", () => {
+  assert.deepEqual(
+    ROOMS.map((r) => [r.id, r.temperature]),
+    [
+      ["fridge", 4],
+      ["room", 20],
+      ["summer", 40],
+      ["car", 60],
+    ],
+  );
+  // By source: food rules keep a fridge at 5 °C or colder (4 is below 5); a room 20 to 24 °C (20 its low end); a hot
+  // summer day 40 °C in shade; a parked car's cabin air about 47 °C and dashboard about 69 °C (60 lies between).
+  assert.match(ROOMS[0].source, /5 °C or colder/);
+  assert.ok(ROOMS[0].temperature <= 5);
+  assert.match(ROOMS[1].source, /20 to 24 °C/);
+  assert.match(ROOMS[2].source, /40 °C in shade/);
+  assert.match(ROOMS[3].source, /about 47 °C .* about 69 °C/);
+  assert.ok(47 < ROOMS[3].temperature && ROOMS[3].temperature < 69);
+  for (const r of ROOMS) assert.equal(temperatureRefusal(r.temperature), null, r.name);
+  assert.equal(roomOf(60)?.id, "car");
+  assert.equal(roomOf(21), null);
+  // Picking a room is setting the temperature: the study keeps 60, nothing about a car.
+  const d = okData(editHeatStudy(plate(), "study-1", (x) => setCooler(x, "cooler-4", { temperature: roomOf(60)!.temperature })));
+  assert.deepEqual(heatStudyOf(d, "study-1").cooled[0], { id: "cooler-4", faces: [face("top", "Top face")], fluid: "still-air", temperature: 60 });
 });
 
 test("hand-worked: the plate study turns into the kernel's heat test with every number as typed, the faces by index", () => {
@@ -312,20 +378,20 @@ test("a heat study's lost faces are said on its groups by name; a new body empti
   assert.deepEqual(joined.held[0].faces.map((f) => f.label), ["Bottom face"]);
 });
 
-test("the reader: version 4 heat studies read back as written; version 3 data reads unchanged as stress studies", () => {
+test("the reader: heat studies read back as written; version 3 data reads unchanged as stress studies", () => {
   const data = plate();
   const own = okData(editHeatStudy(data, "study-1", (s) => setCooler(s, "cooler-4", { fluid: "own", coefficient: 42 })));
   for (const d of [data, own]) assert.deepEqual(readTestLab(JSON.parse(JSON.stringify(d))), d);
-  // A version 3 file (from before heat): its stress study opens as it was, and is written back as version 4.
+  // A version 3 file (from before heat): its stress study opens as it was, and is written back as version 5.
   const v3 = { version: 3, nextId: 3, studies: [{ id: "study-1", name: "Study 1", kind: "static", body: body(1), material: "pla", fixtures: [{ id: "fixture-2", faces: [face("bottom")] }], loads: [], mesh: "fine" }] };
   const read = readTestLab(JSON.parse(JSON.stringify(v3)));
-  assert.deepEqual(read, { ...v3, version: 4 });
+  assert.deepEqual(read, { ...v3, version: 5 });
   assert.equal(read.studies[0].kind, "static");
   // A heat study in version 3 data is not one that version ever wrote.
   const bad = JSON.parse(JSON.stringify(data));
   bad.version = 3;
   assert.throws(() => readTestLab(bad), /study 1 is a heat study, which TestLab's data version 3 never held/);
-  assert.throws(() => readTestLab({ ...JSON.parse(JSON.stringify(data)), version: 5 }), (e: unknown) => e instanceof NewerFormatError && /version 5, from a newer SpindleLabs/.test(e.message));
+  assert.throws(() => readTestLab({ ...JSON.parse(JSON.stringify(data)), version: 6 }), (e: unknown) => e instanceof NewerFormatError && /version 6, from a newer SpindleLabs/.test(e.message));
 });
 
 test("the reader refuses each broken heat rule in words", () => {
@@ -347,7 +413,7 @@ test("the reader refuses each broken heat rule in words", () => {
     ["a heater of 0", (d) => (s(d).heated[0].amount = 0), /more than 0/],
     ["a heater as text", (d) => (s(d).heated[0].amount = "2"), /its heat is not a number/],
     ["a heater past a megawatt", (d) => (s(d).heated[0].amount = 2e6), /at most 1,000,000 W/],
-    ["cooled by oil", (d) => (s(d).cooled[0].fluid = "oil"), /cooled by oil, not a fluid TestLab knows/],
+    ["cooled by lava", (d) => (s(d).cooled[0].fluid = "lava"), /cooled by lava, not a fluid TestLab knows/],
     ["a preset with a number", (d) => (s(d).cooled[0].coefficient = 12), /keeps a film coefficient with the preset still-air/],
     ["own with no number", (d) => (s(d).cooled[0].fluid = "own"), /film coefficient is not a number/],
     ["own past the kernel's range", (d) => Object.assign(s(d).cooled[0], { fluid: "own", coefficient: 0.05 }), /from 0.1 to 1,000,000/],
@@ -363,6 +429,133 @@ test("the reader refuses each broken heat rule in words", () => {
     bend(d);
     assert.throws(() => readTestLab(d), why, what);
   }
+});
+
+// ----- H5b: a cooling on every other face, a rule worked out on the part at each Run.
+
+/** Heat study 1 on Body 1 in PLA: the bottom held at 100 °C and every other face in still air at 20 °C. */
+function airAllRound(): { data: TestLabData; held: string; others: string } {
+  let { data, study } = addHeatStudy(emptyTestLab(), body(1));
+  data = setMaterial(data, study.id, "pla");
+  const h = addHeatGroup(data, study.id, "held");
+  const o = addHeatGroup(h.data, study.id, "others");
+  data = okData(editHeatStudy(o.data, study.id, (s) => toggleHeatFace(s, h.id, face("bottom", "Bottom face"))));
+  data = okData(editHeatStudy(data, study.id, (s) => setHeldTemperature(s, h.id, 100)));
+  return { data, held: h.id, others: o.id };
+}
+
+test("H5b hand-worked: a box held on its bottom, every other face in still air, cools exactly the other 5 faces", () => {
+  const { data, others } = airAllRound();
+  const s = heatStudyOf(data, "study-1");
+  assert.equal(others, "cooler-3", "a cooling's id from the shared counter");
+  assert.deepEqual(s.cooled, [{ id: "cooler-3", faces: [], fluid: "still-air", temperature: 20, others: true }]);
+  assert.equal(hasOthers(s), true);
+  // The box's faces: 0 bottom, 1 top, 2 left, 3 right, 4 front, 5 back. Held: 0. Every other face: 1 to 5.
+  const now = studyOn(s, boxFaces(s));
+  assert.deepEqual(othersIndices(s, now), [1, 2, 3, 4, 5]);
+  assert.deepEqual(heatTestOf(s, now), { conductivity: 0.182, held: [{ faces: [0], temperature: 100 }], cooled: [{ faces: [1, 2, 3, 4, 5], coefficient: 5, ambient: 20 }] });
+  // In words, with the count when known, and what the rule means.
+  assert.equal(coolerWords(s.cooled[0], 5), "Still air at 20 °C (5 W/(m²·K)) on every other face (5 now)");
+  assert.equal(coolerWords(s.cooled[0]), "Still air at 20 °C (5 W/(m²·K)) on every other face");
+  assert.match(OTHERS_WORDS, /^Every face not held, heated or cooled by another group/);
+  // Not "on no face yet", and it counts as something that sets a temperature (no hold needed with it).
+  assert.deepEqual(heatProblems(s, []), []);
+  const alone = removeHeatStudyGroup(data, "study-1", "held-2");
+  assert.deepEqual(heatProblems(heatStudyOf(alone, "study-1"), []), []);
+  const t = heatStudyOf(alone, "study-1");
+  assert.deepEqual(heatTestOf(t, studyOn(t, boxFaces(t))), { conductivity: 0.182, cooled: [{ faces: [0, 1, 2, 3, 4, 5], coefficient: 5, ambient: 20 }] });
+  // The view marks those 5 faces amber, as any cooling.
+  const marks = heatStudyOverlays(s, now).find((o) => o.id === "testlab-heat-cooler-3")!.marks;
+  assert.deepEqual(marks.map((m) => [(m.target as { face: number }).face, m.severity]), [1, 2, 3, 4, 5].map((f) => [f, "warning"]));
+});
+
+test("H5b: a face picked into another group leaves every-other-face, and comes back when let go", () => {
+  let { data } = airAllRound();
+  const w = addHeatGroup(data, "study-1", "heater");
+  const c = addHeatGroup(w.data, "study-1", "cooler");
+  data = okData(editHeatStudy(c.data, "study-1", (s) => toggleHeatFace(s, w.id, face("left", "Left face"))));
+  data = okData(editHeatStudy(data, "study-1", (s) => setCooler(s, c.id, { fluid: "water" })));
+  data = okData(editHeatStudy(data, "study-1", (s) => toggleHeatFace(s, c.id, face("top", "Top face"))));
+  let s = heatStudyOf(data, "study-1");
+  // Held 0, heated 2 (left), water on 1 (top): every other face is 3, 4, 5. The heated face is left out: cooling it
+  // too would take away heat nobody set, so the part errs warm.
+  let now = studyOn(s, boxFaces(s));
+  assert.deepEqual(othersIndices(s, now), [3, 4, 5]);
+  const sent = heatTestOf(s, now);
+  assert.ok(!("refused" in sent));
+  assert.deepEqual(sent.cooled, [
+    { faces: [3, 4, 5], coefficient: 5, ambient: 20 },
+    { faces: [1], coefficient: 500, ambient: 20 },
+  ]);
+  // Let the top go: it is back in every other face, with nothing to edit on that group.
+  s = toggleHeatFace(s, c.id, face("top", "Top face"));
+  now = studyOn(s, boxFaces(s));
+  assert.deepEqual(othersIndices(s, now), [1, 3, 4, 5]);
+  // Its faces can't be picked (a rule, not a list), and a second rule can't be added: both page bugs.
+  assert.throws(() => toggleHeatFace(s, "cooler-3", face("top")), /cooler-3 is on every other face, so it has no faces to pick/);
+  assert.throws(() => newOthers(s, "cooler-99"), /already cools every other face/);
+  assert.throws(() => addHeatGroup(data, "study-1", "others"), /already cools every other face/);
+  // Changing its fluid or temperature keeps the rule.
+  const own = ok(setCooler(s, "cooler-3", { fluid: "own", coefficient: 7 }));
+  assert.equal(own.cooled[0].others, true);
+  assert.equal(ok(setCooler(own, "cooler-3", { fluid: "closed-box", temperature: 60 })).cooled[0].others, true);
+  // Two such rules (only a hand-made file can) are said before Run.
+  const two: HeatStudy = { ...s, cooled: [...s.cooled, { id: "cooler-9", faces: [], fluid: "fan", temperature: 20, others: true }] };
+  assert.ok(heatProblems(two, []).includes("Only one cooling can be on every other face: take the others off."));
+});
+
+test("H5b: after an edit that splits a face, both halves are cooled; a join's pieces of a held face both stay out", () => {
+  const { data } = airAllRound();
+  const s = heatStudyOf(data, "study-1");
+  // The design edited: the top split in two (faces 1 and 6, the new one with no name of its own). Every other face is
+  // now 1 to 6, both halves in, with nothing re-picked.
+  const split: BodyFaces = { ...boxFaces(s), faces: [...BOX.map((n) => face(n).ref), null], labels: [...LABELS, "Face 7 (no name of its own)"] };
+  assert.deepEqual(othersIndices(s, studyOn(s, split)), [1, 2, 3, 4, 5, 6]);
+  // A join that cut the held bottom into pieces 0 and 6: both are held, so neither is cooled.
+  const joined = { ...studyOn(s, split), pieces: new Map([[face("bottom").ref.id, [0, 6]]]) };
+  assert.deepEqual(othersIndices(s, joined), [1, 2, 3, 4, 5]);
+});
+
+test("H5b: every face taken by other groups leaves the rule no face: refused in words before Run", () => {
+  let { data, held } = airAllRound();
+  for (const n of BOX.slice(1)) data = okData(editHeatStudy(data, "study-1", (s) => toggleHeatFace(s, held, face(n, LABELS[BOX.indexOf(n)]))));
+  const s = heatStudyOf(data, "study-1");
+  const now = studyOn(s, boxFaces(s));
+  assert.deepEqual(othersIndices(s, now), []);
+  const words = "Cooling 1 is on every other face, but no face is left: every face is held, heated or cooled by another group. Take it off.";
+  assert.deepEqual(othersProblems(s, now), [words]);
+  assert.deepEqual(heatTestOf(s, now), { refused: words });
+  // One face let go: it is that face alone.
+  const one = toggleHeatFace(s, held, face("back", "Back face"));
+  assert.deepEqual(othersProblems(one, studyOn(one, boxFaces(one))), []);
+  assert.deepEqual(othersIndices(one, studyOn(one, boxFaces(one))), [5]);
+});
+
+test("H5b reader: version 5 reads back as written; version 4 reads unchanged; each new rule broken is refused in words", () => {
+  const { data } = airAllRound();
+  const withOil = okData(editHeatStudy(plate(), "study-1", (s) => setCooler(s, "cooler-4", { fluid: "oil" })));
+  for (const d of [data, withOil]) assert.deepEqual(readTestLab(JSON.parse(JSON.stringify(d))), d);
+  assert.equal(readTestLab(JSON.parse(JSON.stringify(data))).version, 5);
+  // A version 4 file (H4b's plate, still air): reads as it was, written back as version 5.
+  const v4 = { ...JSON.parse(JSON.stringify(plate())), version: 4 };
+  assert.deepEqual(readTestLab(v4), plate());
+  const good = () => JSON.parse(JSON.stringify(data));
+  const s = (d: any) => d.studies[0];
+  const breaks: [string, (d: any) => void, RegExp][] = [
+    ["every other face in version 4", (d) => (d.version = 4), /cooled group 1 is on every other face, which TestLab's data version 4 never held/],
+    ["oil in version 4", (d) => Object.assign(d, { version: 4 }, { studies: [{ ...s(d), cooled: [{ id: "cooler-3", faces: [], fluid: "oil", temperature: 20 }] }] }), /cooled by oil, which TestLab's data version 4 never held/],
+    ["a closed box in version 4", (d) => Object.assign(d, { version: 4 }, { studies: [{ ...s(d), cooled: [{ id: "cooler-3", faces: [], fluid: "closed-box", temperature: 20 }] }] }), /cooled by closed-box, which TestLab's data version 4 never held/],
+    ["every other face as a word", (d) => (s(d).cooled[0].others = "yes"), /every-other-face mark is not true/],
+    ["every other face as false", (d) => (s(d).cooled[0].others = false), /every-other-face mark is not true/],
+    ["every other face with a list", (d) => (s(d).cooled[0].faces = [face("top")]), /is on every other face, so it can't also keep a list of faces/],
+    ["two on every other face", (d) => s(d).cooled.push({ id: "cooler-1", faces: [], fluid: "fan", temperature: 20, others: true }), /more than one cooling on every other face/],
+  ];
+  for (const [what, bend, why] of breaks) {
+    const d = good();
+    bend(d);
+    assert.throws(() => readTestLab(d), why, what);
+  }
+  assert.throws(() => readTestLab({ ...good(), version: 6 }), (e: unknown) => e instanceof NewerFormatError && /version 6, from a newer SpindleLabs/.test(e.message));
 });
 
 /** mulberry32: a small seeded generator, the same numbers for the same seed everywhere. */

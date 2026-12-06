@@ -3,8 +3,9 @@
 // material with a thermal conductivity. It keeps three kinds of group, each on faces by stable name:
 // - held at a temperature (°C);
 // - heated by a total power (W) spread over the faces, or by a flux (W/m²);
-// - cooled by a fluid at a temperature (°C): still air, a fan or water by their preset film coefficients, or the
-//   user's own number.
+// - cooled by a fluid at a temperature (°C): a preset fluid by its film coefficient (H5b adds a closed box, windy
+//   outdoors, a fan heatsink and oil to still air, a fan and water), or the user's own number. One cooled group may
+//   be "every other face" (H5b, data version 5): a rule, not a list, so it follows the design and the other groups.
 // Choices only, never results. Every edit is a pure function returning new data. Everything the kernel's heat test
 // refuses is refused here first, in words, before Run (`heatProblems`; the touching check needs the body's faces,
 // so it is in heat-run.ts), so Run never meets a surprise refusal.
@@ -37,30 +38,67 @@ export type HeatUnit = "W" | "W/m²";
 export const HEAT_UNITS: readonly HeatUnit[] = ["W", "W/m²"];
 
 /** The fluid presets a cooled group can choose, and "own" for a typed film coefficient. */
-export type Fluid = "still-air" | "fan" | "water" | "own";
+export type Fluid = "closed-box" | "still-air" | "fan" | "windy" | "fan-heatsink" | "oil" | "water" | "own";
 
-export const FLUID_CHOICES: readonly Fluid[] = ["still-air", "fan", "water", "own"];
+/** The choices in the order shown: least heat taken away first, then "own". */
+export const FLUID_CHOICES: readonly Fluid[] = ["closed-box", "still-air", "fan", "windy", "fan-heatsink", "oil", "water", "own"];
 
-/** A fluid preset: the film coefficient TestLab uses (W/(m²·K)), the range real ones fall in, and its name. */
+/** The presets data version 4 knew; the rest came with version 5 (H5b), so an older file naming one is refused. */
+export const V4_FLUIDS: readonly Fluid[] = ["still-air", "fan", "water"];
+
+/** A fluid preset: the film coefficient TestLab uses (W/(m²·K)), the range real ones fall in, its name and where the range comes from. */
 export interface FluidPreset {
   coefficient: number;
   low: number;
   high: number;
   name: string;
+  source: string;
+}
+
+/** The book every preset's range is checked against: its table of typical film coefficients. */
+const TABLE = "Incropera, DeWitt, Bergman and Lavine, Fundamentals of Heat and Mass Transfer, Table 1.1";
+
+/**
+ * The presets, each at the low end of its range (the coordinator's call, 4 Dec: the safe side for a beginner): air in
+ * a closed box (2.5 to 5 W/(m²·K)), still air (5 to 10), a fan (25 to 100), outdoors in wind (25 to 100), a fan
+ * blowing through a heatsink (50 to 250), oil (100 to 1,000) and water (500 to 10,000). Each range sits inside the
+ * book's (TABLE: air moving by itself 2 to 25, air blown 25 to 250, liquids blown 100 to 20,000). A smaller film
+ * coefficient takes less heat away, so a heated part comes out at least as hot as it may really get: "will it
+ * overheat?" is never answered too kindly. A saved study keeps the preset's name, never its number, so these numbers
+ * are part of the file format: changing one is a new data version (closed box, windy, fan heatsink and oil came in 5).
+ */
+export const FLUIDS: Readonly<Record<Exclude<Fluid, "own">, FluidPreset>> = {
+  "closed-box": { coefficient: 2.5, low: 2.5, high: 5, name: "Air inside a closed box", source: `Air shut in a box barely moves, so it takes less heat than open still air: the bottom of air moving by itself, 2 to 25 (${TABLE}).` },
+  "still-air": { coefficient: 5, low: 5, high: 10, name: "Still air", source: `Air in a room moving only by the part's own warmth: the low end of air moving by itself, 2 to 25 (${TABLE}).` },
+  fan: { coefficient: 25, low: 25, high: 100, name: "A fan", source: `Air blown over the part: the bottom of blown air, 25 to 250 (${TABLE}).` },
+  windy: { coefficient: 25, low: 25, high: 100, name: "Outdoors, windy", source: `Wind is blown air: the bottom of blown air, 25 to 250 (${TABLE}).` },
+  "fan-heatsink": { coefficient: 50, low: 50, high: 250, name: "A fan through a heatsink", source: `Air blown hard between close fins: inside blown air, 25 to 250, from 50, the low end for a fan fixed to a heatsink (${TABLE}).` },
+  oil: { coefficient: 100, low: 100, high: 1000, name: "Oil", source: `Oil pumped or stirred past the part: the bottom of liquids moving, 100 to 20,000; oil is thick, so it stays near the low end (${TABLE}).` },
+  water: { coefficient: 500, low: 500, high: 10_000, name: "Water", source: `Water pumped past the part: inside liquids moving, 100 to 20,000, from 500 (${TABLE}).` },
+};
+
+/** A room the fluid's temperature can be set from (H5b): a shortcut for the number only, which is all a study keeps. */
+export interface Room {
+  id: "room" | "fridge" | "summer" | "car";
+  name: string;
+  temperature: number;
+  source: string;
 }
 
 /**
- * The presets: still air (real still air is 5 to 10 W/(m²·K)), a fan (25 to 100), water (500 to 10,000), each at the
- * low end of its range (the coordinator's call, 4 Dec: the safe side for a beginner). A smaller film coefficient takes
- * less heat away, so a heated part comes out at least as hot as it may really get: "will it overheat?" is never
- * answered too kindly. A saved study keeps the preset's name, never its number, so these numbers are part of the file
- * format: changing one is a new data version.
+ * The rooms, coldest first. Picking one types its temperature into the cooled group; the study keeps the number, never
+ * the room, so a room is not file format and the list may grow without a data version. A number that is no room's
+ * shows as "Your own temperature".
  */
-export const FLUIDS: Readonly<Record<Exclude<Fluid, "own">, FluidPreset>> = {
-  "still-air": { coefficient: 5, low: 5, high: 10, name: "Still air" },
-  fan: { coefficient: 25, low: 25, high: 100, name: "A fan" },
-  water: { coefficient: 500, low: 500, high: 10_000, name: "Water" },
-};
+export const ROOMS: readonly Room[] = [
+  { id: "fridge", name: "Fridge", temperature: 4, source: "Fridges are kept at 5 °C or colder to keep food safe (Food Standards Australia New Zealand); 4 °C is a common setting." },
+  { id: "room", name: "Room", temperature: 20, source: "A comfortable indoor room is about 20 to 24 °C; in a warmer room the part comes out warmer by as much." },
+  { id: "summer", name: "Hot day outdoors", temperature: 40, source: "Hot summer days reach 40 °C in shade in much of Australia, the south-west United States and southern Europe; in the sun a part gets hotter still." },
+  { id: "car", name: "Hot car", temperature: 60, source: "In cars parked in the sun on 38 °C days, the cabin air reached about 47 °C in an hour and the dashboard about 69 °C (Vanos and others, Arizona State University, 2018): 60 °C is a part on a seat or the dash." },
+];
+
+/** The room a fluid temperature is, or null for a number that is no room's. */
+export const roomOf = (temperature: number): Room | null => ROOMS.find((r) => r.temperature === temperature) ?? null;
 
 /** Faces held at one temperature. */
 export interface HeldAt {
@@ -78,8 +116,13 @@ export interface Heater {
   unit: HeatUnit;
 }
 
-/** Faces cooled by a fluid at `temperature` °C: a preset, or the user's own film coefficient (only then kept). */
-export type Cooler = { id: string; faces: HeldFace[]; temperature: number } & ({ fluid: Exclude<Fluid, "own"> } | { fluid: "own"; coefficient: number });
+/**
+ * Faces cooled by a fluid at `temperature` °C: a preset, or the user's own film coefficient (only then kept). With
+ * `others` (H5b), the group's faces are a rule, not a list: every face of the part not held, heated or cooled by
+ * another group, worked out on the part as it is at each Run (`othersIndices`), so an edit that splits or adds a face
+ * keeps it, and a face picked into another group leaves it. Its `faces` list is then always empty.
+ */
+export type Cooler = { id: string; faces: HeldFace[]; temperature: number; others?: true } & ({ fluid: Exclude<Fluid, "own"> } | { fluid: "own"; coefficient: number });
 
 /** How fine the mesh is asked to be (as the stress study's); heat-mesh.ts turns it into the size sent (H4f). */
 export type HeatMesh = "coarse" | "normal" | "fine";
@@ -127,11 +170,19 @@ export function heaterWords(h: Heater): string {
   return `${figure(h.amount)} ${h.unit} on ${facesWords(h.faces)}`;
 }
 
-/** A cooled group in words: "Still air at 20 °C (5 W/(m²·K)) on 1 face". */
-export function coolerWords(c: Cooler): string {
+/**
+ * A cooled group in words: "Still air at 20 °C (5 W/(m²·K)) on 1 face"; a group on every other face says so, and
+ * how many faces that is now when `count` is known: "… on every other face (5 now)".
+ */
+export function coolerWords(c: Cooler, count?: number): string {
   const name = c.fluid === "own" ? "A fluid" : FLUIDS[c.fluid].name;
-  return `${name} at ${figure(c.temperature)} °C (${figure(filmCoefficient(c))} W/(m²·K)) on ${facesWords(c.faces)}`;
+  const on = c.others ? `every other face${count === undefined ? "" : ` (${count} now)`}` : facesWords(c.faces);
+  return `${name} at ${figure(c.temperature)} °C (${figure(filmCoefficient(c))} W/(m²·K)) on ${on}`;
 }
+
+/** What a group on every other face means, said beside it. */
+export const OTHERS_WORDS =
+  "Every face not held, heated or cooled by another group, worked out again at each Run, so faces your edits add or split are in it and a face you pick for another group leaves it.";
 
 /** Why a temperature can't be a held face's or a fluid's, in words; null when it can. From −273.15 °C to MAX_TEMPERATURE. */
 export function temperatureRefusal(t: number): string | null {
@@ -181,12 +232,12 @@ export function heatFaces(study: HeatStudy): HeldFace[] {
   return out;
 }
 
-/** Each group of the study with the name it goes by, held, then heated, then cooled. */
-export function heatGroups(study: HeatStudy): { name: string; faces: HeldFace[] }[] {
+/** Each group of the study with the name it goes by, held, then heated, then cooled; `others` marks a cooling on every other face. */
+export function heatGroups(study: HeatStudy): { name: string; faces: HeldFace[]; others?: true }[] {
   return [
     ...study.held.map((g, i) => ({ name: groupName("held", i), faces: g.faces })),
     ...study.heated.map((g, i) => ({ name: groupName("heated", i), faces: g.faces })),
-    ...study.cooled.map((g, i) => ({ name: groupName("cooled", i), faces: g.faces })),
+    ...study.cooled.map((g, i) => ({ name: groupName("cooled", i), faces: g.faces, ...(g.others ? { others: true as const } : {}) })),
   ];
 }
 
@@ -208,8 +259,9 @@ export function heatProblems(study: HeatStudy, lost: readonly string[]): string[
     if (why !== null) out.push(why);
   }
   out.push(...lost);
-  for (const g of heatGroups(study)) if (g.faces.length === 0) out.push(`${g.name} is on no face yet: pick its faces, or take it off.`);
-  if (!study.held.some((g) => g.faces.length > 0) && !study.cooled.some((g) => g.faces.length > 0))
+  for (const g of heatGroups(study)) if (g.faces.length === 0 && !g.others) out.push(`${g.name} is on no face yet: pick its faces, or take it off.`);
+  if (study.cooled.filter((c) => c.others).length > 1) out.push("Only one cooling can be on every other face: take the others off.");
+  if (!study.held.some((g) => g.faces.length > 0) && !study.cooled.some((g) => g.faces.length > 0 || g.others))
     out.push("Hold at least one face at a temperature, or cool one with a fluid: with neither, no temperature settles.");
   for (const [i, g] of study.held.entries()) {
     const why = temperatureRefusal(g.temperature);
@@ -270,6 +322,18 @@ export const newHeater = (s: HeatStudy, id: string): HeatStudy => ({ ...s, heate
 /** A new cooled group with `id` on no faces yet: still air at 20 °C, the commonest case. */
 export const newCooler = (s: HeatStudy, id: string): HeatStudy => ({ ...s, cooled: [...s.cooled, { id, faces: [], fluid: "still-air", temperature: 20 }] });
 
+/** Whether the study already has a cooling on every other face (then the button to add one is not offered). */
+export const hasOthers = (s: HeatStudy): boolean => s.cooled.some((c) => c.others);
+
+/**
+ * A new cooled group with `id` on every other face (H5b): still air at 20 °C, as a new cooling. Throws (a page bug)
+ * when the study has one already: a second would have no face left.
+ */
+export function newOthers(s: HeatStudy, id: string): HeatStudy {
+  if (hasOthers(s)) throw new Error("the study already cools every other face");
+  return { ...s, cooled: [...s.cooled, { id, faces: [], fluid: "still-air", temperature: 20, others: true }] };
+}
+
 /** The group with `id` taken out, whichever kind it is; throws for one not there (a page bug). */
 export function removeHeatGroup(s: HeatStudy, id: string): HeatStudy {
   if (![...s.held, ...s.heated, ...s.cooled].some((g) => g.id === id)) throw new Error(`there is no group ${id}`);
@@ -286,6 +350,7 @@ export function toggleHeatFace(s: HeatStudy, groupId: string, face: HeldFace): H
   const id = face.ref.id;
   const g = [...s.held, ...s.heated, ...s.cooled].find((x) => x.id === groupId);
   if (g === undefined) throw new Error(`there is no group ${groupId}`);
+  if ("others" in g && g.others) throw new Error(`${groupId} is on every other face, so it has no faces to pick`);
   const on = !g.faces.some((f) => f.ref.id === id);
   const mine = <T extends { id: string; faces: HeldFace[] }>(x: T): T => (x.id === groupId ? { ...x, faces: toggled(x.faces, face) } : x);
   const off = <T extends { id: string; faces: HeldFace[] }>(x: T): T => (x.id === groupId ? x : { ...x, faces: without(x.faces, id) });
@@ -333,10 +398,10 @@ export function setCooler(s: HeatStudy, id: string, change: { fluid?: Fluid; coe
     const coefficient = change.coefficient ?? filmCoefficient(old);
     const why = filmRefusal(coefficient);
     if (why !== null) return { refused: why };
-    next = { id, faces: old.faces, temperature, fluid, coefficient };
+    next = { id, faces: old.faces, temperature, fluid, coefficient, ...(old.others ? { others: true as const } : {}) };
   } else {
     if (change.coefficient !== undefined) return { refused: `${FLUIDS[fluid].name} uses ${figure(FLUIDS[fluid].coefficient)} W/(m²·K): choose your own number to type one.` };
-    next = { id, faces: old.faces, temperature, fluid };
+    next = { id, faces: old.faces, temperature, fluid, ...(old.others ? { others: true as const } : {}) };
   }
   return { study: { ...s, cooled: s.cooled.map((g) => (g.id === id ? next : g)) } };
 }
@@ -360,11 +425,13 @@ const isNumber = (x: unknown): x is number => typeof x === "number" && Number.is
 
 /**
  * A heat study's own parts as a file keeps them, checked: each group's id (by `own`, study.ts's counter and
- * uniqueness check, then its kind's prefix), faces, and numbers in range; anything else is refused in words. Faces in
+ * uniqueness check, then its kind's prefix), faces, and numbers in range; anything else is refused in words. Data
+ * `version` 5 (H5b) adds a cooling on every other face (`others: true` with no faces, at most one) and four fluids
+ * (closed box, windy, fan heatsink, oil); an older file holding either is refused, as one SpindleLabs never wrote. Faces in
  * two groups are kept as written and said by `heatProblems`, as a lost face is: the file is the person's, and Run
  * refuses it in words.
  */
-export function readHeatParts(s: Record<string, unknown>, where: string, own: (id: unknown, where: string) => string): Pick<HeatStudy, "material" | "held" | "heated" | "cooled"> {
+export function readHeatParts(s: Record<string, unknown>, where: string, own: (id: unknown, where: string) => string, version: number): Pick<HeatStudy, "material" | "held" | "heated" | "cooled"> {
   if (s.material !== null && typeof s.material !== "string") throw new Error(`${where}'s material is not a material's name`);
   if (typeof s.material === "string") {
     const why = heatMaterialRefusal(s.material);
@@ -399,14 +466,22 @@ export function readHeatParts(s: Record<string, unknown>, where: string, own: (i
     const at = `${where}, cooled group ${k + 1}`;
     const { g, id: gid, faces } = id(x, at, "cooler");
     const t = temperature(g.temperature, at);
+    if (g.others !== undefined) {
+      if (version < 5) throw new Error(`${at} is on every other face, which TestLab's data version ${version} never held`);
+      if (g.others !== true) throw new Error(`${at}'s every-other-face mark is not true`);
+      if (faces.length > 0) throw new Error(`${at} is on every other face, so it can't also keep a list of faces`);
+    }
+    const others = g.others === true ? { others: true as const } : {};
     if (g.fluid === "own") {
       const why = isNumber(g.coefficient) ? filmRefusal(g.coefficient) : "its film coefficient is not a number";
       if (why !== null) throw new Error(`${at}: ${why}`);
-      return { id: gid, faces, temperature: t, fluid: "own", coefficient: g.coefficient as number };
+      return { id: gid, faces, temperature: t, fluid: "own", coefficient: g.coefficient as number, ...others };
     }
     if (!Object.hasOwn(FLUIDS, String(g.fluid))) throw new Error(`${at} is cooled by ${String(g.fluid)}, not a fluid TestLab knows`);
+    if (version < 5 && !V4_FLUIDS.includes(g.fluid as Fluid)) throw new Error(`${at} is cooled by ${String(g.fluid)}, which TestLab's data version ${version} never held`);
     if (g.coefficient !== undefined) throw new Error(`${at} keeps a film coefficient with the preset ${String(g.fluid)}, which has its own`);
-    return { id: gid, faces, temperature: t, fluid: g.fluid as Exclude<Fluid, "own"> };
+    return { id: gid, faces, temperature: t, fluid: g.fluid as Exclude<Fluid, "own">, ...others };
   });
+  if (cooled.filter((c) => c.others).length > 1) throw new Error(`${where} has more than one cooling on every other face`);
   return { material: s.material as string | null, held, heated, cooled };
 }

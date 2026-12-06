@@ -29,7 +29,7 @@ import { heatGroupOf, heatPickHint, heatSetUpSection, heatStudyOverlays } from "
 import { heatCheckOf, heatCheckSection, type HeatCheck, type HeatCheckUi } from "./heat-check.ts";
 import { probeLabel, probeOn, probeSection, probeShown, withProbe, type Probe, type ProbeReads } from "./probe.ts";
 import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
-import { heatTestOf } from "./heat-run.ts";
+import { heatTestOf, othersIndices, othersProblems } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
 import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
 import { materialWords, sourceLines, testMaterials } from "./materials.ts";
@@ -598,7 +598,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
 
   /** What stops a heat study's Run that the page knows of: the look-up's refusal, then heat-study.ts's with the join's (H4d) as for stress. */
-  const heatReady = (s: HeatStudy): string[] => (refused !== null ? [refused] : heatProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])]));
+  const heatReady = (s: HeatStudy): string[] => (refused !== null ? [refused] : [...heatProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])]), ...(now === null || group.bodies.length > 1 ? [] : othersProblems(s, now))]);
 
   /** The heat study's page (H4c): its set-up's boxes (heat-panel.ts), Run, and its result (heat-results.ts). */
   const drawHeat = () => {
@@ -630,9 +630,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           },
           add: (k) => {
             const r = addHeatGroup(data(), s.id, k);
+            note = "";
+            if (k === "others") {
+              // A rule, not a list (H5b): nothing to tap, so it is drawn on the part at once.
+              store(r.data, "Cool every other face");
+              return void show(false);
+            }
             picking = { kind: "heat", group: r.id };
             conceal(); // its faces are tapped next, so a phone's sheet goes as for Pick faces
-            note = "";
             store(r.data, k === "held" ? "Add a hold" : k === "heater" ? "Add heat" : "Add cooling");
             draw();
           },
@@ -650,6 +655,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
             const at = now?.found.get(f.ref.id);
             return at?.status === "found" ? "found" : at?.status === "shared" ? "shared" : "lost";
           },
+          // Side by side, before a join, the count would be the bodies' and not the joined part's: not said then.
+          othersCount: now === null || group.bodies.length > 1 ? null : othersIndices(s, now).length,
         }),
       );
     }

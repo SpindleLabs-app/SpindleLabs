@@ -224,6 +224,50 @@ test("groups: added, their faces tapped (each one named undo step), painted, and
   setHeatShown(null);
 });
 
+test("H5b: Cool every other face adds the rule with nothing to tap, paints the rest amber, follows a pick, and Run sends it", async () => {
+  setHeatShown(true);
+  const c = context();
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await c.click("[data-testlab=kind-heat]");
+  await c.type("select[name=heat-material]", "pla");
+  await c.click("[data-testlab=add-held]");
+  await c.tap(0);
+  await c.click("[data-testlab=pick-heat][aria-pressed=true]");
+  await c.click("[data-testlab=add-others]");
+  const rule = c.heat()!.cooled[0];
+  assert.equal(rule.others, true);
+  assert.equal(c.steps.at(-1), "Cool every other face");
+  // No picking: the hint is gone and the box has no Pick faces; the button is not offered twice.
+  assert.equal(c.q("[data-testlab=pick-heat][aria-pressed=true]"), null);
+  const box = c.q("fieldset[data-others=true]")!;
+  assert.equal(box.querySelector("[data-testlab=pick-heat]"), null);
+  assert.equal(c.q("[data-testlab=add-others]"), null);
+  // The four stand-in faces: 0 held, so every other face is 1, 2 and 3, painted amber and counted in words.
+  assert.deepEqual(c.overlays.get(heatGroupOverlay(rule.id))!.marks, [1, 2, 3].map((face) => ({ target: { face }, severity: "warning" })));
+  assert.match(box.textContent!, /Still air at 20 °C \(5 W\/\(m²·K\)\) on every other face \(3 now\)/);
+  assert.match(box.textContent!, /Every face not held, heated or cooled by another group/);
+  // A room types its temperature (one undo step); the box then says which room and where its number comes from.
+  await c.type("fieldset[data-others=true] select[name=room]", "car");
+  assert.equal(c.heat()!.cooled[0].temperature, 60);
+  assert.equal(c.steps.at(-1), "Change Cooling 1");
+  assert.equal((c.q("fieldset[data-others=true] select[name=room]") as HTMLSelectElement).value, "car");
+  assert.match(c.q("fieldset[data-others=true] .testlab-page-sources")!.textContent!, /Hot car: .*Arizona State University/);
+  // A new fluid from H5b, with its source line.
+  await c.type("fieldset[data-others=true] select[name=fluid]", "fan-heatsink");
+  assert.equal(c.heat()!.cooled[0].fluid, "fan-heatsink");
+  assert.match(c.q("fieldset[data-others=true] .testlab-page-sources")!.textContent!, /A fan through a heatsink: .*Table 1\.1/);
+  // A face held: it leaves the rule at once.
+  await c.click("fieldset[data-kind=held] [data-testlab=pick-heat]");
+  await c.tap(3);
+  await c.click("[data-testlab=pick-heat][aria-pressed=true]");
+  assert.deepEqual(c.overlays.get(heatGroupOverlay(rule.id))!.marks.map((m) => (m.target as { face: number }).face), [1, 2]);
+  await c.click("[data-testlab=run]");
+  assert.deepEqual(c.kernel.tests.at(-1), { op: "heat_test", body: 71, test: { conductivity: 0.182, held: [{ faces: [0, 3], temperature: 20 }], cooled: [{ faces: [1, 2], coefficient: 50, ambient: 60 }] } });
+  page.unmount();
+  setHeatShown(null);
+});
+
 /** A heat study ready to run: PLA, Top face held at 80 °C, Front face in still air at 20 °C (faces apart: 0 and 2). */
 async function readyStudy(c: ReturnType<typeof context>) {
   await c.click("[data-testlab=kind-heat]");
