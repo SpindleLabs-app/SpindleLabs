@@ -4,8 +4,8 @@
 //
 // Units: the kernel works in millimetres, newtons and megapascals (N/mm²).
 // The materials library keeps pascals, so stiffness and strength are divided
-// by 1,000,000; a pressure typed in kilopascals is divided by 1,000; a mass
-// hanging is m × G newtons (study.ts `newtons`).
+// by 1,000,000; a pressure, in kilopascals (study.ts `kilopascals`), is
+// divided by 1,000; a mass hanging is m × G newtons (study.ts `newtons`).
 //
 // Nothing here guesses: a load that can't be turned into the kernel's terms
 // is refused in words, and an answer that fails its own checks (the loads
@@ -15,7 +15,8 @@
 import { weakerWay, type DisplayMesh, type Mechanical, type StressLoad, type TestStage, type StressTest, type StressTestResult } from "@fission/core";
 import type { StudyNow } from "./faces.ts";
 import { meshSizeOf } from "./heat-mesh.ts";
-import { newtons, type Direction, type HeldFace, type Load, type Study } from "./study.ts";
+import { angleVector, type Aim } from "./aim.ts";
+import { isPressure, kilopascals, newtons, type Direction, type HeldFace, type Load, type Study } from "./study.ts";
 
 /** Pascals in a megapascal: the library's numbers to the kernel's. */
 export const PA_PER_MPA = 1e6;
@@ -100,17 +101,18 @@ function indices(faces: readonly HeldFace[], now: StudyNow & { pieces?: Readonly
 
 /**
  * One load as the kernel's: a pressure in MPa; a force along a world axis as
- * one total force (N) over its faces; a force square into its faces as one
+ * one total force (N) over its faces (H5c: or aimed, `directionOf` on the faces `found`); a force square into its faces as one
  * load a face, the total split by area, each pushing against that face's
  * outward normal, so every face is pushed equally hard (the same force per
  * mm²) as one total spread evenly over them all would. Refused in words for a
  * push square into a face that isn't flat.
  */
-export function kernelLoads(load: Load, faces: readonly number[], mesh: Pick<DisplayMesh, "positions" | "indices" | "triangle_faces">, name: string): StressLoad[] | { refused: string } {
-  if (load.unit === "kPa") return [{ faces: [...faces], pressure: load.amount / KPA_PER_MPA }];
+export function kernelLoads(load: Load, faces: readonly number[], mesh: Pick<DisplayMesh, "positions" | "indices" | "triangle_faces">, name: string, found: StudyNow["found"] = new Map()): StressLoad[] | { refused: string } {
+  if (isPressure(load.unit)) return [{ faces: [...faces], pressure: kilopascals(load)! / KPA_PER_MPA }];
   const total = newtons(load)!;
   if (load.direction !== "into") {
-    const d = AXIS[load.direction];
+    const d = directionOf(load.direction, { mesh, found }, name);
+    if ("refused" in d) return d;
     return [{ faces: [...faces], force: [total * d[0], total * d[1], total * d[2]] }];
   }
   const facts = faces.map((f) => faceFacts(mesh, f));
@@ -121,6 +123,53 @@ export function kernelLoads(load: Load, faces: readonly number[], mesh: Pick<Dis
     const n = facts[i].normal;
     return { faces: [face], force: [-share * n[0], -share * n[1], -share * n[2]] as [number, number, number] };
   });
+}
+
+/**
+ * How far apart (the sine of the angle between their normals) an edge's two faces must turn for the edge to have a
+ * direction of its own (H5c): 1e-6, as FLAT_FACE. Two faces an edit made level with each other meet along no line.
+ */
+export const MEET_AT_ANGLE = 1e-6;
+
+/** A flat face of the body now by its stable id, or why not in words. */
+/** What an aim needs of the body now: its display mesh and where each followed face is. */
+export interface AimNow {
+  mesh: Pick<DisplayMesh, "positions" | "indices" | "triangle_faces">;
+  found: StudyNow["found"];
+}
+
+function flatFaceNow(now: AimNow, face: HeldFace, name: string): [number, number, number] | { refused: string } {
+  const at = now.found.get(face.ref.id);
+  if (at?.status !== "found") return { refused: `${name}'s direction follows ${face.label}, which isn't on the part now: choose its direction again.` };
+  const f = faceFacts(now.mesh, at.face);
+  if (!f.flat) return { refused: `${name}'s direction follows ${face.label}, which isn't flat, so it has no one direction: choose its direction again.` };
+  return f.normal;
+}
+
+/**
+ * The unit vector a load pushes along, on the body now: a named direction's axis, an angle's vector (aim.ts), square
+ * into a flat face (against its outward normal; out of it when reversed), or along the edge where two flat faces meet
+ * (the normals' cross product, first face's × second's, made a unit; the other way when reversed). Refused in words for
+ * a face that can't be followed or isn't flat, or two faces that no longer meet at an angle. "into" has no one
+ * direction (each face its own): kernelLoads handles it.
+ */
+export function directionOf(direction: Exclude<Direction, "into"> | Aim, now: AimNow, name: string): [number, number, number] | { refused: string } {
+  if (typeof direction === "string") return AXIS[direction];
+  if (direction.kind === "angle") return angleVector(direction.around, direction.up);
+  const sign = direction.reversed ? -1 : 1;
+  if (direction.kind === "face") {
+    const n = flatFaceNow(now, direction.face, name);
+    if ("refused" in n) return n;
+    return [-sign * n[0] + 0, -sign * n[1] + 0, -sign * n[2] + 0];
+  }
+  const n1 = flatFaceNow(now, direction.faces[0], name);
+  if ("refused" in n1) return n1;
+  const n2 = flatFaceNow(now, direction.faces[1], name);
+  if ("refused" in n2) return n2;
+  const c = cross(n1, n2);
+  const l = length(c);
+  if (!(l > MEET_AT_ANGLE)) return { refused: `${name}'s direction follows the edge between ${direction.faces[0].label} and ${direction.faces[1].label}, but those faces are level with each other now, so they meet along no edge: choose its direction again.` };
+  return [(sign * c[0]) / l + 0, (sign * c[1]) / l + 0, (sign * c[2]) / l + 0];
 }
 
 /**
@@ -135,7 +184,7 @@ export function stressTestOf(study: Study, now: StudyNow & { pieces?: ReadonlyMa
   const weak = weakerWay(material);
   const loads: StressLoad[] = [];
   for (const [i, l] of study.loads.entries()) {
-    const got = kernelLoads(l, indices(l.faces, now), now.faces.mesh, `Load ${i + 1}`);
+    const got = kernelLoads(l, indices(l.faces, now), now.faces.mesh, `Load ${i + 1}`, now.found);
     if ("refused" in got) return got;
     loads.push(...got);
   }

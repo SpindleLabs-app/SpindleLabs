@@ -107,7 +107,7 @@ test("an amount: above 0 and at most 1,000,000, at 0.9× and 1.1× of the limit;
   const kpa = setLoad(data, "study-1", "load-3", { unit: "kPa" });
   assert.ok("data" in kpa);
   assert.equal(kpa.data.studies[0].loads[0].direction, "into"); // choosing kPa makes it square into the face
-  assert.deepEqual(setLoad(kpa.data, "study-1", "load-3", { direction: "down" }), { refused: "A pressure always pushes square into its faces: choose N or kg to push another way." });
+  assert.deepEqual(setLoad(kpa.data, "study-1", "load-3", { direction: "down" }), { refused: "A pressure always pushes square into its faces: choose a force or a mass hanging to push another way." });
   assert.deepEqual(setLoad(data, "study-1", "load-3", { amount: 0 }), { refused: "A load must be more than 0: to push the other way, change its direction." });
 });
 
@@ -137,7 +137,7 @@ test("the reader: nothing yet is an empty TestLab; a saved study reads back as w
 
 test("the reader refuses each broken rule in words, and data from a newer SpindleLabs as newer", () => {
   const good = () => JSON.parse(JSON.stringify(bracket()));
-  assert.throws(() => readTestLab({ ...good(), version: 6 }), (e: unknown) => e instanceof NewerFormatError && /version 6, from a newer SpindleLabs/.test(e.message));
+  assert.throws(() => readTestLab({ ...good(), version: 7 }), (e: unknown) => e instanceof NewerFormatError && /version 7, from a newer SpindleLabs/.test(e.message));
   const breaks: [string, (d: any) => void, RegExp][] = [
     ["not an object", (d) => Object.assign(d, { studies: 3 }), /studies are not a list/],
     ["version 0", (d) => (d.version = 0), /not one SpindleLabs ever wrote/],
@@ -149,7 +149,7 @@ test("the reader refuses each broken rule in words, and data from a newer Spindl
     ["no name", (d) => (d.studies[0].name = " "), /has no name/],
     ["a body that is a face", (d) => (d.studies[0].body.ref.kind = "face"), /not a body reference/],
     ["a face with no name", (d) => delete d.studies[0].loads[0].faces[0].label, /face 1 is not a face reference with a name/],
-    ["a load in lbs", (d) => (d.studies[0].loads[0].unit = "lb"), /in lb, not N, kg or kPa/],
+    ["a load in stone", (d) => (d.studies[0].loads[0].unit = "st"), /in st, not N, kN, lbf, kg, lb, kPa, MPa, bar, psi/],
     ["a load pushing sideways", (d) => (d.studies[0].loads[0].direction = "sideways"), /pushes sideways/],
     ["a load of 0", (d) => (d.studies[0].loads[0].amount = 0), /more than 0/],
     ["a load as text", (d) => (d.studies[0].loads[0].amount = "5"), /as a number/],
@@ -189,7 +189,7 @@ test("H4g: a stress study's mesh: Coarse, Normal or Fine, one change; kept throu
 
 test("a study's material: set by the library's id, one change; version 1 data (from before materials) reads as not chosen", () => {
   const data = bracket();
-  assert.equal(data.version, 5);
+  assert.equal(data.version, 6);
   assert.equal(data.studies[0].material, "pla");
   const steel = setMaterial(data, "study-1", "steel-a36");
   assert.equal(steel.studies[0].material, "steel-a36");
@@ -201,7 +201,7 @@ test("a study's material: set by the library's id, one change; version 1 data (f
   v1.version = 1;
   delete v1.studies[0].material;
   const read = readTestLab(v1);
-  assert.equal(read.version, 5);
+  assert.equal(read.version, 6);
   assert.equal(read.studies[0].material, null);
   assert.deepEqual(readyProblems(read.studies[0], []), ["Choose what the part is made of."]);
   // A version 1 file with a material key is read as version 1 says: the key is not one version 1 had, so it is not taken.

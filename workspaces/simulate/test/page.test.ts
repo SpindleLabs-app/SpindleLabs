@@ -1067,3 +1067,161 @@ test("Probe (H5a): Clear all, a new Run and a set-up change each clear the probe
   assert.deepEqual(c.viewport.pins, []);
   page.unmount();
 });
+
+/**
+ * H5c's stand-in body: four flat faces as the wedge of test/aim.test.ts. Face 0 ("top" here) lies in z = 0 with outward
+ * normal (0,0,−1), face 1 ("bottom") stands upright through (0,0,0)–(3,4,0) with normal (0.8,−0.6,0), face 2 ("front")
+ * lies in z = 5, face 3 in x = −4; edge 7 is the line (0,0,0)–(3,4,0) where faces 0 and 1 meet.
+ */
+function wedgeMesh(): DisplayMesh {
+  return {
+    positions: [0, 0, 0, -4, 3, 0, 3, 4, 0, 0, 0, 0, 3, 4, 0, 0, 0, 5, 0, 0, 5, 3, 4, 5, -4, 3, 5, -4, 0, 0, -4, 3, 0, -4, 0, 5],
+    normals: [],
+    indices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    triangle_faces: [0, 1, 2, 3],
+    edge_lines: [0, 0, 0, 3, 4, 0],
+    edge_line_edges: [7],
+  };
+}
+
+/** Sets a select or input in the panel, as a person would. */
+function choose(c: ReturnType<typeof context>, selector: string, value: string) {
+  const box = [...c.ctx.properties.querySelectorAll<HTMLSelectElement | HTMLInputElement>(selector)].at(-1)!;
+  box.value = value;
+  box.dispatchEvent(new (c.ctx.properties.ownerDocument.defaultView as unknown as typeof globalThis).Event("change"));
+}
+
+test("H5c: a load in lbf aimed along an edge tapped, flipped, then at an angle typed: each one undo step, its arrow drawn, Run sends that force", async () => {
+  const c = context(1, wedgeMesh);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  chooseMaterial(c, "pla");
+  c.click("[data-testlab=pick-held]");
+  await c.tap(2);
+  c.click("[data-testlab=add-load]");
+  await c.tap(0);
+  c.click("[data-testlab=pick-load][aria-pressed=true]");
+  choose(c, "select[name=unit]", "lbf");
+  await c.settle();
+  const load = () => (c.data().studies[0] as import("../src/study.ts").Study).loads[0];
+  assert.equal(load().unit, "lbf");
+  // 10 lbf = 44.48 N: 0.8 of the 1 litre bottle's 9.81 N is reached, the 5 kg bag's 49.0 N is 0.91 of: about the bag.
+  assert.match(c.ctx.properties.textContent!, /How big is that\? About the weight of a 5 kg bag of flour\./);
+  assert.match(c.ctx.properties.textContent!, /10 lbf \(44\.5 N\) down on 1 face/);
+  // Along an edge…: nothing changes until a tap; the view takes edges and says what to tap.
+  choose(c, "select[name=direction]", "edge");
+  await c.settle();
+  assert.equal(load().direction, "down");
+  assert.equal(c.viewport.pickWants?.(), "any");
+  assert.equal(c.ctx.viewport.element.querySelector("#testlab-view-hint")?.textContent, "Tap a straight edge for Load 1 to push along.");
+  // A tap on a face, not an edge: said, still picking.
+  c.viewport.onPick!({ face: 2, shift: false });
+  await c.settle();
+  assert.match(c.status(), /Tap an edge of the part: the load will push along it\./);
+  c.viewport.onPick!({ face: null, edge: 7, shift: false });
+  await c.settle();
+  await c.settle();
+  assert.deepEqual(load().direction, { kind: "edge", faces: [{ ref: ref("body:feature-1/top"), label: "Top face" }, { ref: ref("body:feature-1/bottom"), label: "Bottom face" }], reversed: false });
+  assert.equal(c.steps.at(-1), "Aim Load 1 along the edge between Top face and Bottom face");
+  assert.equal(c.viewport.pickWants?.(), "faces", "picking ended");
+  // The arrow on face 0: along n0 × n1 = (−0.6, −0.8, 0), lying in the face (it neither pushes onto nor pulls off it).
+  const shaft = () => c.overlays.get(loadOverlay(load().id))!.places![0] as { from: number[]; to: number[] };
+  const along = () => {
+    const s = shaft();
+    const d = s.to.map((x, k) => x - s.from[k]);
+    const l = Math.hypot(...d);
+    return d.map((x) => x / l);
+  };
+  along().forEach((x, k) => assert.ok(Math.abs(x - [-0.6, -0.8, 0][k]) < 1e-12, `arrow ${along()}`));
+  c.click("[data-testlab=aim-flip]");
+  await c.settle();
+  await c.settle();
+  assert.equal((load().direction as { reversed: boolean }).reversed, true);
+  assert.equal(c.steps.at(-1), "Change Load 1");
+  along().forEach((x, k) => assert.ok(Math.abs(x - [0.6, 0.8, 0][k]) < 1e-12, `flipped arrow ${along()}`));
+  // At an angle…: starts from where it points now, (0.6, 0.8, 0): atan2(0.8, 0.6) = 53.130° from +X, level.
+  choose(c, "select[name=direction]", "angle");
+  await c.settle();
+  assert.deepEqual(load().direction, { kind: "angle", around: 53.13, up: 0 });
+  choose(c, "input[name=around]", "30");
+  await c.settle();
+  choose(c, "input[name=up]", "45");
+  await c.settle();
+  assert.deepEqual(load().direction, { kind: "angle", around: 30, up: 45 });
+  choose(c, "input[name=up]", "100");
+  await c.settle();
+  assert.match(c.status(), /The angle up goes from −90° \(straight down\) to 90° \(straight up\)\./);
+  assert.deepEqual(load().direction, { kind: "angle", around: 30, up: 45 }, "refused: kept as it was");
+  c.click("[data-testlab=run]");
+  await c.settle();
+  await c.settle();
+  // 10 lbf = 44.482216152605 N along (cos 45° cos 30°, cos 45° sin 30°, sin 45°) = (0.6124, 0.3536, 0.7071).
+  const f = (c.kernel.tests.at(-1)!.test.loads[0] as { force: number[] }).force;
+  const n = 44.482216152605;
+  [n * Math.SQRT1_2 * Math.sqrt(3) / 2, n * Math.SQRT1_2 * 0.5, n * Math.SQRT1_2].forEach((x, k) => assert.ok(Math.abs(f[k] - x) < 1e-12 * n, `force ${f}`));
+  page.unmount();
+});
+
+test("H5c: square to a face tapped; the face lost in an edit is said in words and Run refuses; a pressure has no direction to choose", async () => {
+  const c = context(1, wedgeMesh);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  try {
+    chooseMaterial(c, "pla");
+    c.click("[data-testlab=pick-held]");
+    await c.tap(2);
+    c.click("[data-testlab=add-load]");
+    await c.tap(0);
+    c.click("[data-testlab=pick-load][aria-pressed=true]");
+    choose(c, "select[name=direction]", "face");
+    await c.settle();
+    assert.equal(c.viewport.pickWants?.(), "faces");
+    assert.equal(c.ctx.viewport.element.querySelector("#testlab-view-hint")?.textContent, "Tap a flat face for Load 1 to push square into.");
+    // Face 3 has no name of its own: refused, still picking.
+    c.viewport.onPick!({ face: 3, shift: false });
+    await c.settle();
+    assert.match(c.status(), /no name of its own after the last edit, so a direction on it could not follow the design/);
+    // Cancel ends picking, the direction as it was.
+    c.click("[data-testlab=aim-cancel]");
+    await c.settle();
+    assert.equal(c.viewport.pickWants?.(), "faces");
+    assert.equal((c.data().studies[0] as import("../src/study.ts").Study).loads[0].direction, "down");
+    choose(c, "select[name=direction]", "face");
+    await c.settle();
+    c.viewport.onPick!({ face: 1, shift: false });
+    await c.settle();
+    await c.settle();
+    assert.deepEqual((c.data().studies[0] as import("../src/study.ts").Study).loads[0].direction, { kind: "face", face: { ref: ref("body:feature-1/bottom"), label: "Bottom face" }, reversed: false });
+    assert.match(c.ctx.properties.textContent!, /Pushes square into Bottom face\./);
+    c.click("[data-testlab=run]");
+    await c.settle();
+    await c.settle();
+    // 10 N square into face 1: against (0.8, −0.6, 0), so (−8, 6, 0) N.
+    const f = (c.kernel.tests.at(-1)!.test.loads[0] as { force: number[] }).force;
+    [-8, 6, 0].forEach((x, k) => assert.ok(Math.abs(f[k] - x) < 1e-12, `force ${f}`));
+    // The edit takes the bottom face away: said on the load, and Run refuses.
+    design.names["body:feature-1"] = ["top", "left", "front", null];
+    c.graph.changed("feature-1");
+    page.sleep!();
+    page.wake!();
+    await c.settle();
+    await c.settle();
+    assert.match(c.status(), /Load 1's direction follows Bottom face, which can't be followed: the last edit took it off the body\. Choose its direction again\./);
+    const before = c.kernel.tests.length;
+    c.click("[data-testlab=run]");
+    await c.settle();
+    await c.settle();
+    assert.equal(c.kernel.tests.length, before, "not run with a lost direction");
+    // A pressure: no direction to choose, and no aim line.
+    choose(c, "select[name=unit]", "bar");
+    await c.settle();
+    assert.equal([...c.ctx.properties.querySelectorAll<HTMLSelectElement>("select[name=direction]")].at(-1)!.disabled, true);
+    assert.equal((c.data().studies[0] as import("../src/study.ts").Study).loads[0].direction, "into");
+    assert.equal(c.ctx.properties.querySelector(".testlab-aim-box"), null);
+  } finally {
+    design.names["body:feature-1"] = ["top", "bottom", "front", null];
+    page.unmount();
+  }
+});
