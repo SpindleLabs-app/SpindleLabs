@@ -665,8 +665,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         const run = heatResult;
         ui.fine = { shown: shownH === run ? "run" : "fine", toggle: () => ((heatFineShownFor = heatFineShownFor === run ? null : run), draw()) };
       }
-      section.append(heatCheckSection(doc, ui), ...probeList());
-      panel.append(section);
+      section.append(heatCheckSection(doc, ui));
+      panel.append(section, ...probeList()); // the readings after the result's own section, as for stress
     }
     else panel.append(el("p", "testlab-page-note", "A simulation of the part once it has warmed up fully: it doesn't say how long that takes."));
     drawBodies();
