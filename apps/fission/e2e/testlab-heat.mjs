@@ -346,14 +346,20 @@ for (const width of [1280, 375]) {
   });
 }
 
-for (const width of [1280, 375]) {
+// H4q: at 0.2 mm the surface mesh's own cap is reached first, and its refusal asked to "choose a larger mesh size",
+// which Normal (no size chosen) can't do: said in TestLab's words too. 40 · 30 / 0.2² = 30,000 against 13,333.
+const TOO_THIN = [
+  { height: "0.3", volume: "360 mm³", said: /^Not run: This part's Normal mesh needs more points than TestLab can solve \(at most [\d,]+\)\. A mesh's points must be about as close together as the part's thinnest walls and smallest details are small, so a part that is large for how thin it is needs a great many\.$/, shot: "too-big" },
+  { height: "0.2", volume: "240 mm³", said: /^Not run: This part's Normal mesh needs more than [\d,]+ points over its faces, more than TestLab can mesh\. A mesh's points must be about as close together as the part's thinnest walls and smallest details are small, so a part that is large for how thin it is needs a great many\.$/, shot: "too-big-surface" },
+];
+for (const width of [1280, 375]) for (const thin of TOO_THIN) {
   // H4o: the box made 0.3 mm high in Design (40 × 30 × 0.3): the kernel's own mesh must be about as fine as the part is
   // thin, so Normal needs more points than TestLab can solve. Points grow as area / thickness². By the probe on kernel
   // 0.33.93 a stress test refused 100 × 60 × 1 (6,000) and took 100 × 60 × 2 (1,500); since 0.33.102 a heat test takes
   // three times the points, so 0.4 mm (7,500) now runs, and 40 · 30 / 0.3² = 13,333 is past twice 6,000. (At 0.2 mm,
   // 30,000, the surface mesh alone is past its own limit first, a refusal said in other words.)
   // The status says it in TestLab's words: no thicker wall, no mesh size to type.
-  await check(`a part too big for how thin it is is refused in TestLab's words at ${width} px`, async () => {
+  await check(`a part too big for how thin it is is refused in TestLab's words at ${width} px (${thin.height} mm)`, async () => {
     const { context, page, tap } = await newPage("?testlab&heat&test-hooks", width);
     await startWithBox(page, tap);
     await toTestLab(page);
@@ -362,17 +368,18 @@ for (const width of [1280, 375]) {
     await until(page, () => document.body.dataset.activeWorkspace === "design", null, "Design shown");
     await pinProperties(page);
     await openPanel(page, "properties", tap);
-    await page.fill("#height", "0.3");
+    await page.fill("#height", thin.height);
     await page.press("#height", "Enter");
-    await until(page, () => document.querySelector("#volume")?.textContent === "360 mm³", null, "the box 0.3 high"); // 40 × 30 × 0.3
+    await until(page, (v) => document.querySelector("#volume")?.textContent === v, thin.volume, `the box ${thin.height} high`); // 40 × 30 × 0.3 = 360, × 0.2 = 240
     await toTestLab(page);
     await until(page, () => (document.querySelector(".testlab-page-status")?.textContent ?? "x") === "", null, "the held and cooled faces found again");
     await press(page, "[data-testlab=run]", tap);
     await until(page, () => /^Not run/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "refused", 120000);
     const said = await status(page);
-    assert.match(said, /^Not run: This part's Normal mesh needs more points than TestLab can solve \(at most [\d,]+\)\. A mesh's points must be about as close together as the part's thinnest walls and smallest details are small, so a part that is large for how thin it is needs a great many\.$/);
+    assert.match(said, thin.said);
+    assert.doesNotMatch(said, /mesh size|thicker/i);
     await page.locator(".testlab-page-status").scrollIntoViewIfNeeded();
-    if (shots) await page.screenshot({ path: `${shots}/testlab-heat-too-big-${width}.png` });
+    if (shots) await page.screenshot({ path: `${shots}/testlab-heat-${thin.shot}-${width}.png` });
     await fitsInside(page, ".testlab-page-status", "the refusal");
     await fits(page, "the refusal");
     await context.close();

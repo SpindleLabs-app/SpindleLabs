@@ -139,3 +139,23 @@ test("the L held at 80 °C up to its inside corner, water on its upright: the he
   assert.equal(c.hottest, "settled");
   assert.ok(Math.abs(c.fine.coldest - q.coldest) <= 0.05 * c.span);
 });
+
+test("H4q: the 100 × 60 × 4 plate held below, still air on top: Fine runs past the old 150,000-point cap, both meshes exact, settled", async () => {
+  // Since kernel 0.33.102 a heat test takes up to 450,000 points; Fine on this plate (1 mm, 251,740 points) was refused
+  // before. By hand: held at 80 °C below, still air (5 W/(m²·K), 20 °C) on top, the sides closed, so the heat flows
+  // straight up and the temperature runs in a straight line through the 4 mm: the two resistances in series are
+  // t/k = 0.004 / 0.182 = 0.021978 and 1/h = 0.2 m²·K/W, 0.221978 in all, so 60 K drives 270.297 W/m² through
+  // 0.1 × 0.06 = 0.006 m², 1.62178 W, and the top sits at 20 + 270.297 / 5 = 74.0594 °C. Linear elements hold a
+  // straight line exactly, so both meshes give it to the solver's accuracy: hottest 80, coldest 74.06, all settled.
+  const plate = prism([0, 0, 100, 0, 100, 60, 0, 60], 4);
+  const { c } = await check(plate, (m) => ({ conductivity: 0.182, held: [{ faces: facesWith(m, [0, 0, -1], 6000), temperature: 80 }], cooled: [{ faces: facesWith(m, [0, 0, 1], 6000), coefficient: 5, ambient: 20 }] }));
+  assert.ok(c.fine.points > 150_000 && c.fine.points <= 450_000, `Fine has ${c.fine.points} points`);
+  const q = 60 / (0.004 / 0.182 + 1 / 5);
+  for (const r of [c.normal, c.fine]) {
+    assert.ok(Math.abs(r.moved - q * 0.006) < 1e-5 * q * 0.006, `moved ${r.moved} against ${q * 0.006}`);
+    assert.ok(Math.abs(r.hottest - 80) < 1e-6, `hottest ${r.hottest}`);
+    assert.ok(Math.abs(r.coldest - (20 + q / 5)) < 1e-4, `coldest ${r.coldest} against ${20 + q / 5}`);
+  }
+  assert.equal(c.verdict, "settled");
+  assert.ok(Math.abs(c.movedChange) < 1e-5 && Math.abs(c.coldestChange) < 1e-5, `${c.movedChange} ${c.coldestChange}`);
+});

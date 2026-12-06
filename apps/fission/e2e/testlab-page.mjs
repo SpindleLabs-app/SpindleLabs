@@ -23,7 +23,7 @@
 // - Check the mesh (H4h): after a Normal Run, Fine solved too and the biggest stresses compared, Settled or Not settled
 //   with both runs' numbers, no suggested change of shape, the result unchanged, at 1280 and 375 px. H4j: Show Fine's
 //   result shows the Fine run (its card says so) and Back to your run the Run's again; the away line's Show turns the view.
-// Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h, with H4i's line away from sharp spots) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png, Fine's result shown (H4j) as testlab-meshcheck-fine-{1280,375}.png and testlab-meshcheck-fine-page-{1280,375}.png, and the view turned to the amber dot as testlab-meshcheck-away-{1280,375}.png.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h, with H4i's line away from sharp spots) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png, Fine's result shown (H4j) as testlab-meshcheck-fine-{1280,375}.png and testlab-meshcheck-fine-page-{1280,375}.png, and the view turned to the amber dot as testlab-meshcheck-away-{1280,375}.png, and the biggest pull that sets the safety factor (H4q) as testlab-pull-{1280,375}.png.
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -252,6 +252,35 @@ async function cardInSight(page) {
  * E2E_SHOTS keeps the file beside the screenshots (testlab-export-<width>.testlab.json), to run again with
  * `npm run testlab-rerun -w @fission/testing -- <file>`.
  */
+/**
+ * H4q: the box held on its front and pushed down on top is pulled three ways at the held edge, so its biggest pull
+ * (largest tension) passes its biggest stress and sets the safety factor (kernel 0.33.102): How it was worked out shows
+ * the pull and the sum, and the numbers divide out: 35 MPa ÷ the pull shown = the factor shown, to the rounding of
+ * three figures. The words fit the panel at `width`.
+ */
+async function pullShown(page, tap, width) {
+  const how = page.locator("details.testlab-results-how");
+  await how.locator("summary").scrollIntoViewIfNeeded();
+  await (tap ? how.locator("summary").tap() : how.locator("summary").click());
+  const dts = await how.locator(".testlab-results-facts dt").allTextContents();
+  assert.deepEqual(dts, ["Biggest bend", "Biggest stress", "Biggest pull"]);
+  const pull = await how.locator(".testlab-results-facts dd").nth(2).textContent();
+  const sum = /^([\d.]+) MPa pulling the material apart, more than the biggest stress, so the safety factor is measured against it: 35 MPa ÷ ([\d.]+) MPa = ([\d.,]+)$/.exec(pull);
+  assert.ok(sum !== null && sum[1] === sum[2], pull);
+  const factor = await page.locator(".testlab-results-factor-value").textContent();
+  assert.equal(sum[3], factor, "the sum ends on the factor the card shows");
+  const stress = Number((await how.locator(".testlab-results-facts dd").nth(1).textContent()).split(" ")[0]);
+  assert.ok(Number(sum[1]) > stress, `pull ${sum[1]} over stress ${stress}`);
+  assert.ok(Math.abs(35 / Number(sum[1]) - Number(factor)) <= 0.01 * Number(factor), `35 / ${sum[1]} against ${factor}`);
+  assert.match(await how.textContent(), new RegExp(`the material is ${factor.replace(".", "\\.")} times stronger than the biggest pull\\.`));
+  const line = how.locator(".testlab-results-facts dd").nth(2);
+  await line.scrollIntoViewIfNeeded();
+  const box = await line.boundingBox();
+  assert.ok(box !== null && box.x >= 0 && box.x + box.width <= width, `the pull line fits: ${JSON.stringify(box)}`);
+  if (shots) await how.screenshot({ path: `${shots}/testlab-pull-${width}.png` });
+  await (tap ? how.locator("summary").tap() : how.locator("summary").click());
+}
+
 async function exported(page, tap, width) {
   const button = page.locator(".testlab-results-card [data-testlab=export-file]");
   await button.scrollIntoViewIfNeeded();
@@ -348,6 +377,7 @@ try {
     await page.click("[data-testlab=run]");
     await shownResult(page);
     assert.equal(await page.getAttribute(".testlab-page-state", "data-stale"), "false");
+    await pullShown(page, false, 1280);
     if (shots) await page.screenshot({ path: `${shots}/testlab-1280.png` });
     if (shots) await page.locator(".testlab-results-card").screenshot({ path: `${shots}/testlab-card-holds-1280.png` });
     await exported(page, false, 1280);
@@ -425,6 +455,7 @@ try {
     await shownResult(page);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     assert.ok(wide <= 375, `the page is ${wide} px wide`);
+    await pullShown(page, tap, 375);
     if (shots) await page.screenshot({ path: `${shots}/testlab-375.png` });
     await exported(page, tap, 375);
     if (shots) await page.locator(".testlab-results-card").screenshot({ path: `${shots}/testlab-card-export-375.png` });
