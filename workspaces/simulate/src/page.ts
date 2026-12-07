@@ -37,9 +37,11 @@ import { materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
 import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
 import { aimArrows, loadArrows } from "./load-arrows.ts";
+import { guideSection, situationChooser } from "./situation-panel.ts";
+import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
-import { answerProblem, STAGE_WORDS, stressTestOf } from "./run.ts";
+import { answerProblem, directionOf, STAGE_WORDS, stressTestOf } from "./run.ts";
 import { fileFaces, keptProject, type HeatRunRecord, type PartRecord, type RunRecord } from "./test-file.ts";
 import {
   addHeatGroup,
@@ -179,6 +181,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   let now: StudyNow | null = null;
   let refused: string | null = null;
   let picking: Picking = null;
+  /**
+   * H5f: a situation being answered (situations.ts), in memory only: the study it sets up, which step, the answers and
+   * the last tap's words. While it is, `data()` is the saved data with the answers so far written in (so the view paints
+   * them as a hand set-up's), and nothing is stored until Set it up, one undo step; Cancel stores nothing.
+   */
+  let guide: { sit: Situation; studyId: string; step: number; answers: Answers; note: string } | null = null;
+  /** H5f: the studies whose "What is it for?" was closed by Set it up myself (in memory: it opens again on a remount). */
+  const myself = new Set<string>();
   /** A load's arrow while it is dragged (H5c3): the load and the aim it would get if let go now, drawn but not stored. */
   let aimDrag: { load: string; aim: AngleAim } | null = null;
   let note = "";
@@ -292,14 +302,17 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   /** The last check that the joined bodies make one part, for the design, bodies and faces it was made with (`key`). */
   let joinCheck: { key: string; done: boolean; problems: string[]; notes: string[] } | null = null;
 
-  const data = (): TestLabData => {
+  const saved = (): TestLabData => {
     try {
       return readTestLab(ctx.project.workspaces.simulate);
     } catch {
       return emptyTestLab(); // the shell's readData refuses such a file when it opens, so this is never one on screen
     }
   };
+  /** TestLab's data as the page shows it: the saved data, with a situation's answers so far written in while one is answered (H5f). */
+  const data = (): TestLabData => (guide === null ? saved() : situationDraft(saved(), guide.studyId, guide.sit, guide.answers));
   const store = (next: TestLabData, label: string) => {
+    if (guide !== null) throw new Error("nothing is stored while a situation is answered"); // a page bug: Set it up stores, after the guide ends
     ctx.project.workspaces.simulate = next;
     // The set-up of the kind shown changed: what Run checked is not this one, and its result was for another set-up.
     if (kind() === "heat") heatResult = null;
@@ -325,7 +338,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   viewHint.setAttribute("role", "status");
   ctx.viewport.element.append(viewHint);
   const showViewHint = () => {
-    const words = awake ? pickHint(picking, current()) : null;
+    const step = guide?.sit.steps[guide.step];
+    const words = !awake ? null : step?.kind === "pick" ? `${step.ask} Tap a face again to let it go.` : guide !== null ? null : pickHint(picking, current());
     viewHint.hidden = words === null;
     viewHint.textContent = words ?? "";
     // On a phone the overlays' legend ("Held here") sits where the hint's pill would (theme.css, 112 px down), so the
@@ -588,6 +602,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (kind() === k) return;
     shownKinds.set(ctx.graph, k);
     picking = null;
+    guide = null;
     choosing = null;
     note = "";
     if (k === "heat" && heatStudy() === null) {
@@ -642,6 +657,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       panel.append(
         el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`),
         ...(group.bodies.length > 1 ? [el("p", "testlab-page-words testlab-heat-joined", JOINED_HEAT)] : []),
+        ...chooser(s),
         ...heatSetUpSection(doc, s, {
           picking: picking?.kind === "heat" ? picking.group : null,
           pick: (id) => {
@@ -714,8 +730,126 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     showViewHint();
   };
 
+  /** H5f: "What is it for?" over a study with nothing set up yet (its material aside); closed by Set it up myself. */
+  const chooser = (s: TestStudy): HTMLElement[] =>
+    !isEmptyStudy(s)
+      ? []
+      : [
+          situationChooser(doc, s.kind, {
+            open: !myself.has(s.id),
+            start: (id) => startGuide(s, id),
+            skip: () => (myself.add(s.id), draw()),
+            reopen: () => (myself.delete(s.id), draw()),
+          }),
+        ];
+  const startGuide = (s: TestStudy, id: string) => {
+    const sit = situationOf(id);
+    picking = null;
+    choosing = null;
+    note = "";
+    guide = { sit, studyId: s.id, step: 0, answers: startAnswers(sit, s.material), note: "" };
+    if (sit.steps[0].kind === "pick") conceal(); // its faces are tapped first, so a phone's sheet goes as for Pick faces
+    void show(false);
+  };
+  /** H5f: the guide moved to another step (Back, Next): a step that taps faces puts a phone's sheet away, as Pick faces does. */
+  const guideStep = (to: number) => {
+    if (guide === null) return;
+    guide = { ...guide, step: to, note: "" };
+    if (guide.sit.steps[to].kind === "pick") conceal();
+    void show(false);
+  };
+  /** H5f: a tap on the part while a situation is answered: on a pick step, the face added to (or taken off) its role. */
+  const guideTap = (pick: ViewportPick) => {
+    const g = guide;
+    const step = g?.sit.steps[g.step];
+    if (g === null || step?.kind !== "pick" || now === null || pick.double) return;
+    const face = pickedFace(now, pick.face);
+    if ("refused" in face) {
+      guide = { ...g, note: face.refused };
+      return draw();
+    }
+    const r = tapFace(g.answers, step.role, face);
+    guide = { ...g, answers: r.answers, note: r.taken.length === 0 ? "" : `${face.label} was taken off ${r.taken.map((x) => ROLE_WORDS[x]).join(" and ")}: a face can't be both.` };
+    void show(false);
+  };
+  /**
+   * H5f: why a pull "straight away" from the first held face can't be worked out on the part now (that face curved, or
+   * lost), as the hand set-up's "square to a face" refuses such a tap; null when it can, or the way is a named one.
+   */
+  const awayProblem = (g: NonNullable<typeof guide>): string | null => {
+    if (now === null || !g.sit.steps.some((x) => x.kind === "way")) return null;
+    const aim = wayDirection(g.answers.way, g.answers.faces.held);
+    if (aim === null || typeof aim === "string") return null;
+    const d = directionOf(aim, { mesh: now.faces.mesh, found: now.found }, "The pull");
+    return "refused" in d ? d.refused.replace(/: choose its direction again\.$/, ": choose another way.") : null;
+  };
+  /** H5f: the guide's own screen: its step in the panel, the answers so far painted on the part. */
+  const drawGuide = () => {
+    const g = guide!;
+    const s = current();
+    panel.replaceChildren();
+    panel.append(el("h2", undefined, s === null ? "TestLab" : `${s.name}: ${s.kind === "heat" ? "heat" : "static stress"}`));
+    panel.append(
+      guideSection(doc, {
+        ...g,
+        temperature: temperatureUnit(),
+        faceStatus: (f) => {
+          const at = now?.found.get(f.ref.id);
+          return at?.status === "found" ? "found" : at?.status === "shared" ? "shared" : "lost";
+        },
+        set: (a) => {
+          if (guide === null) return;
+          guide = { ...guide, answers: a, note: "" };
+          void show(false);
+        },
+        untap: (role, f) => {
+          if (guide === null) return;
+          guide = { ...guide, answers: tapFace(guide.answers, role, f).answers, note: "" };
+          void show(false);
+        },
+        back: () => guideStep(Math.max(0, g.step - 1)),
+        next: () => {
+          if (stepProblem(g.sit.steps[g.step], g.answers, temperatureUnit()) !== null) return;
+          const away = g.sit.steps[g.step].kind === "way" ? awayProblem(g) : null;
+          if (away !== null) {
+            guide = { ...g, note: away };
+            return draw();
+          }
+          guideStep(g.step + 1);
+        },
+        finish: () => {
+          if (guide === null) return;
+          const away = awayProblem(guide);
+          if (away !== null) {
+            guide = { ...guide, note: away };
+            return draw();
+          }
+          const r = situationData(saved(), guide.studyId, guide.sit, guide.answers);
+          if ("refused" in r) {
+            guide = { ...guide, note: r.refused };
+            return draw();
+          }
+          const sit = guide.sit;
+          guide = null;
+          note = situationDoneWords(sit);
+          store(r.data, situationStepName(sit));
+          void show(false);
+        },
+        cancel: () => {
+          guide = null;
+          note = "";
+          void show(false);
+        },
+      }),
+    );
+    drawBodies();
+    paint();
+    showViewHint();
+  };
+
   /** Draws the panel, the list and the view from the data and the last look-up. */
   const draw = () => {
+    if (guide !== null) return drawGuide();
     if (kind() === "heat") return drawHeat();
     const s = study();
     panel.replaceChildren();
@@ -724,7 +858,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (s === null || s.body === null) {
       panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."));
     } else {
-      panel.append(el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`), materialSection(s));
+      panel.append(el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`), ...chooser(s), materialSection(s));
       const fixture = s.fixtures[0];
       const held = el("section", "testlab-page-held");
       held.append(el("h3", undefined, "Held here"));
@@ -850,7 +984,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const drawJoin = (s: TestStudy | null) => {
     joinBox.replaceChildren();
     const can = testable();
-    joinBox.hidden = s === null || s.body === null || (can.length < 2 && !s.joined);
+    joinBox.hidden = s === null || s.body === null || (can.length < 2 && !s.joined) || guide !== null;
     if (joinBox.hidden || s === null) return;
     if (choosing === null) {
       if (s.joined) {
@@ -918,7 +1052,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       const radio = el("input");
       radio.type = "radio";
       radio.name = "testlab-body";
-      radio.disabled = o.ref === undefined;
+      radio.disabled = o.ref === undefined || guide !== null; // a situation is finished or cancelled before another body
       radio.checked = joined.size === 0 && s?.body?.ref.id === o.ref?.id;
       radio.addEventListener("change", () => {
         if (!o.ref) return;
@@ -1090,6 +1224,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   // Holds and loads go on faces (no edge or corner takes a click on a thin one); a direction along an edge (H5c) takes edges.
   const pickWants = () => (picking?.kind === "aim" && picking.by === "edge" ? ("any" as const) : ("faces" as const));
   const onPick = (pick: ViewportPick) => {
+    if (guide !== null) return guideTap(pick);
     const s = current();
     if (!picking) return tapProbe(pick);
     if (s === null || now === null) return;
