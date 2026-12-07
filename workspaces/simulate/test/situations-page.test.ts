@@ -128,7 +128,7 @@ async function byGuide(c: Page, sit: Situation) {
   const p = PLAN[sit.id];
   await c.click(`[data-testlab=situation-${sit.id}]`);
   for (const [i, step] of sit.steps.entries()) {
-    assert.equal(c.q(".testlab-guide")?.dataset.step, String(i + 1), `${sit.id} at step ${i + 1}`);
+    assert.equal(c.q(".testlab-situations-guide")?.dataset.step, String(i + 1), `${sit.id} at step ${i + 1}`);
     if (step.kind === "pick") for (const f of p[step.role] ?? []) await c.tap(f);
     if (step.kind === "load") {
       await c.set("input[name=guide-amount]", p.amount!);
@@ -190,7 +190,7 @@ for (const sit of SITUATIONS) {
       const before = g.c.steps.length;
       await byGuide(g.c, sit);
       assert.deepEqual(g.c.steps.slice(before), [`Set up as: ${sit.name}`], "one undo step");
-      assert.equal(g.c.q(".testlab-guide"), null, "the guide is closed");
+      assert.equal(g.c.q(".testlab-situations-guide"), null, "the guide is closed");
       assert.match(g.c.q(".testlab-page-status")!.textContent!, new RegExp(`Set up as "${sit.name}"`));
       const h = await mounted(sit.kind);
       const hand = h.c.steps.length;
@@ -244,23 +244,23 @@ test("Back keeps every answer; Next waits for a face, and a face tapped for the 
   const { c, page } = await mounted("static");
   await c.click("[data-testlab=situation-hook]");
   assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-next]")!.disabled, true);
-  assert.match(c.q(".testlab-guide-status")!.textContent!, /Tap at least one face/);
+  assert.match(c.q(".testlab-situations-guide-status")!.textContent!, /Tap at least one face/);
   assert.equal(c.hint(), "Tap the face or faces fixed to the wall or ceiling. Tap a face again to let it go.");
   assert.ok(c.concealed.length > 0, "a phone's sheet goes away for the taps");
   await c.tap("back");
   await c.click("[data-testlab=guide-next]");
   await c.tap("back"); // the held face, now as the face the weight hangs from
-  assert.match(c.q(".testlab-guide-status")!.textContent!, /Back face was taken off the held faces: a face can't be both\./);
+  assert.match(c.q(".testlab-situations-guide-status")!.textContent!, /Back face was taken off the held faces: a face can't be both\./);
   await c.click("[data-testlab=guide-back]");
-  assert.match(c.q(".testlab-guide")!.textContent!, /No face yet\./);
+  assert.match(c.q(".testlab-situations-guide")!.textContent!, /No face yet\./);
   await c.tap("top");
   await c.click("[data-testlab=guide-next]");
-  assert.match(c.q(".testlab-guide")!.textContent!, /Back face/, "the face kept from before");
+  assert.match(c.q(".testlab-situations-guide")!.textContent!, /Back face/, "the face kept from before");
   await c.click("[data-testlab=guide-next]");
   await c.set("input[name=guide-amount]", "0");
   assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-next]")!.disabled, true, "0 kg is refused");
   await c.set("input[name=guide-amount]", "2");
-  assert.match(c.q(".testlab-guide")!.textContent!, /How big is that\?|about|bag/i);
+  assert.match(c.q(".testlab-situations-guide")!.textContent!, /How big is that\?|about|bag/i);
   await c.click("[data-testlab=guide-next]");
   assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-finish]")!.disabled, true, "no material yet");
   page.unmount();
@@ -309,14 +309,14 @@ test("a pull straight away from a face that isn't flat is refused at its step, i
   await c.tap("front");
   await c.click("[data-testlab=guide-next]");
   await c.click("[data-testlab=guide-next]");
-  assert.equal(c.q(".testlab-guide")!.dataset.step, "4");
+  assert.equal(c.q(".testlab-situations-guide")!.dataset.step, "4");
   await c.click("[data-testlab=guide-next]");
-  assert.equal(c.q(".testlab-guide")!.dataset.step, "4", "held at the way step");
-  assert.match(c.q(".testlab-guide-status")!.textContent!, /The pull's direction follows Back face, which isn't flat, so it has no one direction: choose another way\./);
+  assert.equal(c.q(".testlab-situations-guide")!.dataset.step, "4", "held at the way step");
+  assert.match(c.q(".testlab-situations-guide-status")!.textContent!, /The pull's direction follows Back face, which isn't flat, so it has no one direction: choose another way\./);
   // A named way goes on.
   await c.set("select[name=guide-way]", "up");
   await c.click("[data-testlab=guide-next]");
-  assert.equal(c.q(".testlab-guide")!.dataset.step, "5");
+  assert.equal(c.q(".testlab-situations-guide")!.dataset.step, "5");
   assert.equal(c.steps.length, steps, "nothing stored");
   page.unmount();
 });

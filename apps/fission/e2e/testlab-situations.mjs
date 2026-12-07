@@ -32,7 +32,7 @@ async function check(name, fn) {
     console.log(`not ok - ${name}\n  ${(e.stack ?? String(e)).split("\n").join("\n  ")}`);
   }
 }
-const status = (page) => page.evaluate(() => document.querySelector(".testlab-page-status")?.textContent ?? document.querySelector(".testlab-guide-status")?.textContent ?? "(no page)");
+const status = (page) => page.evaluate(() => document.querySelector(".testlab-page-status")?.textContent ?? document.querySelector(".testlab-situations-guide-status")?.textContent ?? "(no page)");
 const until = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, arg, { timeout }).catch(async () => assert.fail(`${what}: timed out (status: "${await status(page)}")`));
 
 // The pinhole camera (navigation.mjs's sums), as testlab-page.mjs.
@@ -83,7 +83,7 @@ const typeIn = async (page, sel, value, tap) => {
   await page.press(sel, "Enter");
 };
 const shot = async (page, name, width) => shots && (await page.screenshot({ path: `${shots}/testlab-situations-${name}-${width}.png` }));
-const step = (page, n) => until(page, (k) => document.querySelector(".testlab-guide")?.dataset.step === k, String(n), `the guide at step ${n}`);
+const step = (page, n) => until(page, (k) => document.querySelector(".testlab-situations-guide")?.dataset.step === k, String(n), `the guide at step ${n}`);
 const hint = (page, words) => until(page, (w) => { const h = document.querySelector("#testlab-view-hint"); return h !== null && !h.hidden && h.textContent === w; }, words, `the hint "${words}"`);
 
 /** Nothing in the panel runs off its side; with the sheet put away, the bars along the foot are on screen and uncovered. */
@@ -98,7 +98,7 @@ async function fits(page, what) {
       return { id: bar.id || bar.className, bottom: b.bottom, shown, onTop: !shown || mid === bar || bar.contains(mid) };
     });
     // Every control in the guide or the chooser big enough for a finger on a phone.
-    const small = innerWidth < 640 ? [...document.querySelectorAll(".testlab-guide button, .testlab-guide input, .testlab-guide select, .testlab-situations button")].filter((e) => e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().height < 40).map((e) => e.dataset.testlab ?? e.name) : [];
+    const small = innerWidth < 640 ? [...document.querySelectorAll(".testlab-situations-guide button, .testlab-situations-guide input, .testlab-situations-guide select, .testlab-situations button")].filter((e) => e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().height < 40).map((e) => e.dataset.testlab ?? e.name) : [];
     return { spill: panel.scrollWidth - panel.clientWidth, left: p.left, right: p.right, width: innerWidth, height: innerHeight, wide: document.documentElement.scrollWidth, bars, small };
   });
   let r = await read();
@@ -134,7 +134,7 @@ async function shelfBracket(width) {
   await hint(page, "Tap the face or faces screwed to the wall. Tap a face again to let it go.");
   await at(page, [20, 0, 10], tap); // the front face's middle
   await openPanel(page, "properties", tap);
-  await until(page, () => document.querySelector(".testlab-guide .testlab-page-faces li")?.textContent?.startsWith("Front face"), null, "the front tapped");
+  await until(page, () => document.querySelector(".testlab-situations-guide .testlab-page-faces li")?.textContent?.startsWith("Front face"), null, "the front tapped");
   await shot(page, "guide-pick", width);
   await fits(page, "the guide's first step");
   await press(page, "[data-testlab=guide-next]", tap);
@@ -142,7 +142,7 @@ async function shelfBracket(width) {
   await hint(page, "Tap the face the shelf rests on. Tap a face again to let it go.");
   await at(page, [20, 15, 20], tap); // the top's middle
   await openPanel(page, "properties", tap);
-  await until(page, () => document.querySelector(".testlab-guide .testlab-page-faces li")?.textContent?.startsWith("Top face"), null, "the top tapped");
+  await until(page, () => document.querySelector(".testlab-situations-guide .testlab-page-faces li")?.textContent?.startsWith("Top face"), null, "the top tapped");
   await press(page, "[data-testlab=guide-next]", tap);
   await step(page, 3);
   assert.equal(await page.inputValue("input[name=guide-amount]"), "5");
@@ -180,7 +180,7 @@ async function warmRoom(width) {
   await hint(page, "Tap the face or faces the heat comes in by. Tap a face again to let it go.");
   await at(page, [20, 15, 20], tap);
   await openPanel(page, "properties", tap);
-  await until(page, () => document.querySelector(".testlab-guide .testlab-page-faces li")?.textContent?.startsWith("Top face"), null, "the top tapped");
+  await until(page, () => document.querySelector(".testlab-situations-guide .testlab-page-faces li")?.textContent?.startsWith("Top face"), null, "the top tapped");
   await press(page, "[data-testlab=guide-next]", tap);
   await step(page, 2);
   assert.equal(await page.inputValue("input[name=guide-power]"), "2");

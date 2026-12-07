@@ -9,25 +9,25 @@
 .testlab-situations .testlab-situations-list li { padding: 0; border: 0; background: none; }
 .testlab-situations button:not(#none) { min-height: 32px; }
 
-.testlab-guide { margin: var(--look-space-2, 10px) 0; padding: var(--look-space-2, 10px); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
-.testlab-guide h3 { margin: 0; }
-.testlab-guide .testlab-guide-count { margin: 2px 0; font-size: 12px; color: var(--text-dim); }
-.testlab-guide .testlab-guide-ask { margin: var(--look-space-1, 6px) 0; font-weight: 600; }
-.testlab-guide .testlab-guide-answer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--look-space-1, 6px); }
-.testlab-guide .testlab-guide-answer > ul,
-.testlab-guide .testlab-guide-answer > p { flex: 1 1 100%; margin: 0; }
-.testlab-guide .testlab-guide-answer input { width: 7em; min-height: 32px; }
-.testlab-guide .testlab-guide-answer select { min-height: 32px; max-width: 100%; }
-.testlab-guide .testlab-guide-howbig { font-size: 12px; color: var(--text-dim); }
-.testlab-guide .testlab-guide-rooms { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px; }
-.testlab-guide .testlab-guide-rooms button[aria-pressed="true"]:not(#none) { border-color: var(--accent); }
-.testlab-guide .testlab-guide-status p { margin: var(--look-space-1, 6px) 0 0; font-size: 13px; }
-.testlab-guide .testlab-guide-buttons { display: flex; flex-wrap: wrap; gap: var(--look-space-1, 6px); margin-top: var(--look-space-2, 10px); }
-.testlab-guide button:not(#none) { min-height: 32px; }
+.testlab-situations.testlab-situations-guide { margin: var(--look-space-2, 10px) 0; padding: var(--look-space-2, 10px); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+.testlab-situations.testlab-situations-guide h3 { margin: 0; }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-count { margin: 2px 0; font-size: 12px; color: var(--text-dim); }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-ask { margin: var(--look-space-1, 6px) 0; font-weight: 600; }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-answer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--look-space-1, 6px); }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-answer > ul,
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-answer > p { flex: 1 1 100%; margin: 0; }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-answer input { width: 7em; min-height: 32px; }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-answer select { min-height: 32px; max-width: 100%; }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-howbig { font-size: 12px; color: var(--text-dim); }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-rooms { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px; }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-rooms button[aria-pressed="true"]:not(#none) { border-color: var(--accent); }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-status p { margin: var(--look-space-1, 6px) 0 0; font-size: 13px; }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-buttons { display: flex; flex-wrap: wrap; gap: var(--look-space-1, 6px); margin-top: var(--look-space-2, 10px); }
+.testlab-situations.testlab-situations-guide button:not(#none) { min-height: 32px; }
 /* Phone width: boxes and buttons big enough for a finger. */
 @media (max-width: 640px) {
   .testlab-situations button:not(#none),
-  .testlab-guide button:not(#none),
-  .testlab-guide .testlab-guide-answer input,
-  .testlab-guide .testlab-guide-answer select { min-height: 40px; }
+  .testlab-situations.testlab-situations-guide button:not(#none),
+  .testlab-situations.testlab-situations-guide .testlab-situations-guide-answer input,
+  .testlab-situations.testlab-situations-guide .testlab-situations-guide-answer select { min-height: 40px; }
 }

@@ -88,10 +88,10 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
   const el = make(doc);
   const { sit, answers: a } = ui;
   const step = sit.steps[ui.step];
-  const box = el("section", "testlab-guide");
+  const box = el("section", "testlab-situations testlab-situations-guide");
   box.setAttribute("aria-label", sit.name);
   box.dataset.step = String(ui.step + 1);
-  box.append(el("h3", undefined, sit.name), el("p", "testlab-guide-count", `Step ${ui.step + 1} of ${sit.steps.length}`), el("p", "testlab-guide-ask", step.ask));
+  box.append(el("h3", undefined, sit.name), el("p", "testlab-situations-guide-count", `Step ${ui.step + 1} of ${sit.steps.length}`), el("p", "testlab-situations-guide-ask", step.ask));
   const number = (name: string, value: number, set: (v: number) => void, label: string) => {
     const input = el("input");
     input.type = "number";
@@ -112,7 +112,7 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
     s.addEventListener("change", () => set(s.value));
     return s;
   };
-  const row = el("div", "testlab-guide-answer");
+  const row = el("div", "testlab-situations-guide-answer");
   switch (step.kind) {
     case "pick": {
       const faces = a.faces[step.role];
@@ -135,22 +135,22 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
         number("guide-amount", a.amount, (v) => ui.set({ ...a, amount: v }), "Amount"),
         select("guide-unit", "Unit", GUIDE_UNITS.map((u) => ({ value: u, words: UNIT_WORDS[u] })), a.unit, (v) => ui.set({ ...a, unit: GUIDE_UNITS.find((u) => u === v) ?? a.unit })),
       );
-      if (stepProblem(step, a) === null) row.append(el("p", "testlab-page-words testlab-guide-howbig", howBigWords(a)));
+      if (stepProblem(step, a) === null) row.append(el("p", "testlab-page-words testlab-situations-guide-howbig", howBigWords(a)));
       break;
     case "way":
       row.append(select("guide-way", "Which way", WAYS.map((w) => ({ value: w, words: wayWords(w, a.faces.held) })), a.way, (v) => ui.set({ ...a, way: (WAYS.find((w) => w === v) ?? a.way) as Way })));
       break;
     case "power":
-      row.append(number("guide-power", a.power, (v) => ui.set({ ...a, power: v }), "Heat in watts"), el("span", "testlab-guide-unit", " W"));
+      row.append(number("guide-power", a.power, (v) => ui.set({ ...a, power: v }), "Heat in watts"), el("span", "testlab-situations-guide-unit", " W"));
       break;
     case "hot":
-      row.append(number("guide-hot", fromCelsius(a.hot, ui.temperature), (v) => ui.set({ ...a, hot: toCelsius(v, ui.temperature) }), "How hot"), el("span", "testlab-guide-unit", ` ${temperatureSign(ui.temperature)}`));
+      row.append(number("guide-hot", fromCelsius(a.hot, ui.temperature), (v) => ui.set({ ...a, hot: toCelsius(v, ui.temperature) }), "How hot"), el("span", "testlab-situations-guide-unit", ` ${temperatureSign(ui.temperature)}`));
       break;
     case "around": {
       const fluid = sit.starts.fluid ?? "still-air";
       row.append(el("p", "testlab-page-words", `Every other face is cooled by ${aroundFluidWords(sit).toLowerCase()} at this temperature.`));
       if (fluid !== "water" && fluid !== "oil") {
-        const rooms = el("div", "testlab-guide-rooms");
+        const rooms = el("div", "testlab-situations-guide-rooms");
         rooms.setAttribute("role", "group");
         rooms.setAttribute("aria-label", "Rooms");
         const at = roomOf(a.around);
@@ -161,7 +161,7 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
         }
         row.append(rooms);
       }
-      row.append(number("guide-around", fromCelsius(a.around, ui.temperature), (v) => ui.set({ ...a, around: toCelsius(v, ui.temperature) }), "Temperature around it"), el("span", "testlab-guide-unit", ` ${temperatureSign(ui.temperature)}`));
+      row.append(number("guide-around", fromCelsius(a.around, ui.temperature), (v) => ui.set({ ...a, around: toCelsius(v, ui.temperature) }), "Temperature around it"), el("span", "testlab-situations-guide-unit", ` ${temperatureSign(ui.temperature)}`));
       break;
     }
     case "material": {
@@ -173,12 +173,12 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
   }
   box.append(row);
   const problem = stepProblem(step, a, ui.temperature);
-  const said = el("div", "testlab-guide-status");
+  const said = el("div", "testlab-situations-guide-status");
   said.setAttribute("role", "status");
   for (const words of [ui.note, problem ?? ""]) if (words !== "") said.append(el("p", undefined, words));
   box.append(said);
   const last = ui.step === sit.steps.length - 1;
-  const buttons = el("div", "testlab-guide-buttons");
+  const buttons = el("div", "testlab-situations-guide-buttons");
   const back = buttonOf(doc, "Back", "guide-back", ui.back);
   back.disabled = ui.step === 0;
   const on = last ? buttonOf(doc, "Set it up", "guide-finish", ui.finish) : buttonOf(doc, "Next", "guide-next", ui.next);
