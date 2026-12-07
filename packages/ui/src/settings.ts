@@ -5,10 +5,11 @@
 // is off or full never throws, the settings just don't stick.
 
 import { CUSTOM_NAMES, DEFAULT_CUSTOM, parseHex, toHex, type CustomColours } from "./custom-theme.ts";
-import { boxShown, parseLength, wordsInUnit, type Unit } from "@fission/core";
+import { boxShown, parseLength, wordsInUnit, type TemperatureUnit, type Unit } from "@fission/core";
 import { MOUSE_PRESETS, type MousePreset } from "@fission/core";
 import { THEME_CHOICES, type ThemeChoice } from "./theme-choice.ts";
 import { UNIT_CHOICES } from "./unit-choice.ts";
+import { TEMPERATURE_CHOICES } from "./temperature-choice.ts";
 import type { MotionChoice } from "./home-backdrop.ts";
 
 export interface SettingsSection {
@@ -99,6 +100,9 @@ export interface SettingsParts {
   /** The stored unit for lengths and the way to change it (U2c2); the Units row shows only when both are given. */
   unit?: Unit;
   onUnit?: (unit: Unit) => void;
+  /** The stored unit for temperatures (TestLab H5c2) and the way to change it; the Temperatures row shows only when both are given. */
+  temperature?: TemperatureUnit;
+  onTemperature?: (unit: TemperatureUnit) => void;
   /** The grid size new sketches start with, in millimetres, and the way to change it (U2b): returns why it was refused, or null. The Grid row shows only when both are given. */
   grid?: number;
   onGrid?: (mm: number) => string | null;
@@ -214,6 +218,26 @@ export function fillSettings(dialog: HTMLDialogElement, parts: SettingsParts): v
         }
         unitRow.append(el("span", undefined, "Units"), group);
         card.append(unitRow);
+      }
+      if (parts.temperature !== undefined && parts.onTemperature) {
+        const row = el("div", "settings-row settings-units settings-temperature");
+        const group = el("div", "settings-choices");
+        group.setAttribute("role", "radiogroup");
+        group.setAttribute("aria-label", "Temperatures");
+        for (const c of TEMPERATURE_CHOICES) {
+          const b = el("button", "settings-choice", c.label);
+          b.type = "button";
+          b.dataset.temperature = c.id;
+          b.setAttribute("role", "radio");
+          b.setAttribute("aria-checked", String(parts.temperature === c.id));
+          b.addEventListener("click", () => {
+            parts.onTemperature?.(c.id);
+            for (const other of group.children) other.setAttribute("aria-checked", String((other as HTMLElement).dataset.temperature === c.id));
+          });
+          group.append(b);
+        }
+        row.append(el("span", undefined, "Temperatures"), group);
+        card.append(row);
       }
       if (parts.mouse !== undefined && parts.onMouse) card.append(mouseBlock(el, parts.mouse, parts.onMouse));
       if (parts.motion !== undefined && parts.onMotion) card.append(motionBlock(el, parts.motion, parts.onMotion));

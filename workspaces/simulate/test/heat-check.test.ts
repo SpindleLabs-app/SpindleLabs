@@ -204,7 +204,7 @@ test("the patent check can fail: a line offering a fillet is caught", () => {
 function section(ui: Partial<HeatCheckUi>) {
   const doc = new Window().document as unknown as Document;
   let started = 0;
-  const box = heatCheckSection(doc, { outcome: null, busy: false, stale: false, start: () => void started++, ...ui });
+  const box = heatCheckSection(doc, { outcome: null, busy: false, stale: false, start: () => void started++, temperature: "C", ...ui });
   return { box, started: () => started };
 }
 

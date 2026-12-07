@@ -10,7 +10,8 @@
 // refuses is refused here first, in words, before Run (`heatProblems`; the touching check needs the body's faces,
 // so it is in heat-run.ts), so Run never meets a surprise refusal.
 
-import { materialLibrary, thermalProblems, type BodyReference } from "@fission/core";
+import { materialLibrary, thermalProblems, type BodyReference, type TemperatureUnit } from "@fission/core";
+import { setTemperatureWords } from "./temperatures.ts";
 import { isObject, readFaces, toggled, without, type HeldFace } from "./picks.ts";
 
 /** The coldest anything can be, °C: the kernel refuses a held face or a fluid below it. */
@@ -160,9 +161,9 @@ export function fluidWords(fluid: Fluid, own?: number): string {
 
 const facesWords = (faces: readonly HeldFace[]): string => (faces.length === 1 ? "1 face" : `${faces.length} faces`);
 
-/** A held group in words: "Held at 80 °C on 2 faces". */
-export function heldWords(g: HeldAt): string {
-  return `Held at ${figure(g.temperature)} °C on ${facesWords(g.faces)}`;
+/** A held group in words, its temperature in `unit` (H5c2): "Held at 80 °C on 2 faces", "Held at 176 °F on 2 faces". */
+export function heldWords(g: HeldAt, unit: TemperatureUnit = "C"): string {
+  return `Held at ${setTemperatureWords(g.temperature, unit)} on ${facesWords(g.faces)}`;
 }
 
 /** A heated group in words: "5 W on 1 face", "2,000 W/m² on 3 faces". */
@@ -171,24 +172,27 @@ export function heaterWords(h: Heater): string {
 }
 
 /**
- * A cooled group in words: "Still air at 20 °C (5 W/(m²·K)) on 1 face"; a group on every other face says so, and
+ * A cooled group in words, its temperature in `unit` (H5c2): "Still air at 20 °C (5 W/(m²·K)) on 1 face"; a group on every other face says so, and
  * how many faces that is now when `count` is known: "… on every other face (5 now)".
  */
-export function coolerWords(c: Cooler, count?: number): string {
+export function coolerWords(c: Cooler, count?: number, unit: TemperatureUnit = "C"): string {
   const name = c.fluid === "own" ? "A fluid" : FLUIDS[c.fluid].name;
   const on = c.others ? `every other face${count === undefined ? "" : ` (${count} now)`}` : facesWords(c.faces);
-  return `${name} at ${figure(c.temperature)} °C (${figure(filmCoefficient(c))} W/(m²·K)) on ${on}`;
+  return `${name} at ${setTemperatureWords(c.temperature, unit)} (${figure(filmCoefficient(c))} W/(m²·K)) on ${on}`;
 }
 
 /** What a group on every other face means, said beside it. */
 export const OTHERS_WORDS =
   "Every face not held, heated or cooled by another group, worked out again at each Run, so faces your edits add or split are in it and a face you pick for another group leaves it.";
 
-/** Why a temperature can't be a held face's or a fluid's, in words; null when it can. From −273.15 °C to MAX_TEMPERATURE. */
-export function temperatureRefusal(t: number): string | null {
+/**
+ * Why a temperature (°C, as kept) can't be a held face's or a fluid's, in words with the limits in `unit` (H5c2: the
+ * unit it was typed in); null when it can. From −273.15 °C (−459.67 °F) to MAX_TEMPERATURE (18,032 °F).
+ */
+export function temperatureRefusal(t: number, unit: TemperatureUnit = "C"): string | null {
   if (!Number.isFinite(t)) return "Type the temperature as a number.";
-  if (t < ABSOLUTE_ZERO) return "Nothing is colder than absolute zero, −273.15 °C.";
-  if (t > MAX_TEMPERATURE) return `A temperature can be at most ${figure(MAX_TEMPERATURE)} °C: nothing stays solid that hot.`;
+  if (t < ABSOLUTE_ZERO) return `Nothing is colder than absolute zero, ${setTemperatureWords(ABSOLUTE_ZERO, unit)}.`;
+  if (t > MAX_TEMPERATURE) return `A temperature can be at most ${setTemperatureWords(MAX_TEMPERATURE, unit)}: nothing stays solid that hot.`;
   return null;
 }
 
@@ -362,10 +366,10 @@ export function toggleHeatFace(s: HeatStudy, groupId: string, face: HeldFace): H
   return { ...s, held: s.held.map(off), heated: s.heated, cooled: s.cooled.map(mine).map(off) };
 }
 
-/** A held group's temperature, refused in words out of range. */
-export function setHeldTemperature(s: HeatStudy, id: string, temperature: number): { study: HeatStudy } | { refused: string } {
+/** A held group's temperature (°C), refused in words out of range, the limits said in `unit` (the unit it was typed in). */
+export function setHeldTemperature(s: HeatStudy, id: string, temperature: number, unit: TemperatureUnit = "C"): { study: HeatStudy } | { refused: string } {
   if (!s.held.some((g) => g.id === id)) throw new Error(`there is no hold ${id}`);
-  const why = temperatureRefusal(temperature);
+  const why = temperatureRefusal(temperature, unit);
   if (why !== null) return { refused: why };
   return { study: { ...s, held: s.held.map((g) => (g.id === id ? { ...g, temperature } : g)) } };
 }
@@ -385,13 +389,13 @@ export function setHeater(s: HeatStudy, id: string, change: Partial<Pick<Heater,
  * A cooled group's fluid, its own number and its temperature, refused in words out of range. Choosing "own" without a
  * number starts from the preset it had (so the number shown doesn't jump); choosing a preset drops the own number.
  */
-export function setCooler(s: HeatStudy, id: string, change: { fluid?: Fluid; coefficient?: number; temperature?: number }): { study: HeatStudy } | { refused: string } {
+export function setCooler(s: HeatStudy, id: string, change: { fluid?: Fluid; coefficient?: number; temperature?: number }, unit: TemperatureUnit = "C"): { study: HeatStudy } | { refused: string } {
   const old = s.cooled.find((g) => g.id === id);
   if (old === undefined) throw new Error(`there is no cooling ${id}`);
   const fluid = change.fluid ?? old.fluid;
   if (!FLUID_CHOICES.includes(fluid)) throw new Error(`${String(fluid)} is not a fluid`);
   const temperature = change.temperature ?? old.temperature;
-  const tWhy = temperatureRefusal(temperature);
+  const tWhy = temperatureRefusal(temperature, unit);
   if (tWhy !== null) return { refused: tWhy };
   let next: Cooler;
   if (fluid === "own") {

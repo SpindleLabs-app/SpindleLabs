@@ -284,7 +284,7 @@ test("the card and the summary carry the limit warning first, as an alert; a coo
   assert.equal(lines[0], "TestLab heat result: hottest 107,128.6 °C, coldest 20 °C");
   assert.match(lines[1], /^Far too hot for PLA: the hottest place, 107,128\.6 °C/);
   const doc = new Window().document as unknown as Document;
-  const box = heatResultSection(doc, hot, false);
+  const box = heatResultSection(doc, hot, false, "C");
   const w = box.querySelector(".testlab-heat-limit")!;
   assert.equal(w.getAttribute("role"), "alert");
   assert.equal(w.getAttribute("data-past"), "melts");
@@ -292,8 +292,8 @@ test("the card and the summary carry the limit warning first, as an alert; a coo
   // The hottest box still shows the number as worked out (never capped).
   assert.equal(box.querySelector('[data-which="hottest"] .testlab-heat-extreme-value')!.textContent, "107,128.6 °C");
   const warm = heatResultOf(answer(), TEST, heatSetUpOf(STUDY, { name: "PLA", conductivity: 0.182, limits: PLA.limits }));
-  assert.equal(heatResultSection(doc, warm, false).querySelector(".testlab-heat-limit")!.getAttribute("data-past"), "softens", "100 °C PLA: softening");
+  assert.equal(heatResultSection(doc, warm, false, "C").querySelector(".testlab-heat-limit")!.getAttribute("data-past"), "softens", "100 °C PLA: softening");
   const cool = heatResultOf(answer({ hottest: 50, temperature: [50, 30, 20] }), TEST, warm.setUp);
-  assert.equal(heatResultSection(doc, cool, false).querySelector(".testlab-heat-limit"), null);
+  assert.equal(heatResultSection(doc, cool, false, "C").querySelector(".testlab-heat-limit"), null);
   assert.ok(!heatSummaryText(cool).includes("soften"));
 });
