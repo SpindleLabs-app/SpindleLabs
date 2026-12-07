@@ -3,7 +3,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
-import { NO_HIGHLIGHT, worstSeverity, type AnalysisOverlay, type DisplayMesh, type ExtrudePointer, type ExtrudeShow, type Framing, type MoveHandle, type MoveHandlesShow, type MovePointer, type ImageRep, type OriginPlane, type OriginShown, type PickWants, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type SketchXY, type ViewPin, type ViewportHighlight, type ViewportPick } from "@fission/core";
+import { NO_HIGHLIGHT, worstSeverity, type AimArrow, type AimPointer, type AnalysisOverlay, type DisplayMesh, type ExtrudePointer, type ExtrudeShow, type Framing, type MoveHandle, type MoveHandlesShow, type MovePointer, type ImageRep, type OriginPlane, type OriginShown, type PickWants, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type SketchXY, type ViewPin, type ViewportHighlight, type ViewportPick } from "@fission/core";
 import { beyondNeeded, clientToNdc, CORNER_PICK_PX, EDGE_PICK_PX, edgeOfSegment, edgeTakesPick, faceForTap, fanRays, faceOfTriangle, HOLD_MS, isClick, ndcToClient, nearestWithin, planeOrFace, pointsNear, segmentsNear, SKETCH_GRAB_PX, unhidden } from "./picking.ts";
 import { fitDistance, keepAngleBasis, orbitSafeOffset, planeViewBasis, refitScale, viewBasis, type ViewName } from "./views.ts";
 import { ViewCube } from "./viewcube.ts";
@@ -24,6 +24,8 @@ import { ExtrudeLayer } from "./extrude-layer.ts";
 import { gripPoint, handleAxis, handleNear, isRing, MOVE_GRAB_PX, placedLine, placeHandles, ringAngle, turnBetween, type Placed } from "./move-handles.ts";
 import { PlacesLayer } from "./places-layer.ts";
 import { MoveLayer } from "./move-layer.ts";
+import { AimLayer } from "./aim-layer.ts";
+import { AIM_GRAB_PX, AIM_PX, aimNear, aimOnSphere, facesCamera, gripShare, type AimOnScreen } from "./aim-arrows.ts";
 import { paintBackdrop } from "./backdrop.ts";
 import { SketchLabels, type PlacedLabel } from "./sketch-labels.ts";
 import { ViewPins } from "./view-pins.ts";
@@ -89,6 +91,13 @@ interface ViewHost {
   movePointer(pointer: MovePointer): void;
   /** The handle under the pointer or held, drawn orange; null for none. */
   setMoveHot(handle: MoveHandle | null): void;
+  /** TestLab's load arrows to drag (H5c3). */
+  readonly aims: AimLayer;
+  /** Whether aim arrows are shown and a workspace hears their drags. */
+  aiming(): boolean;
+  aimPointer(pointer: AimPointer): void;
+  /** The aim arrow under the pointer or held, lit; null for none. */
+  setAimHot(id: string | null): void;
 }
 
 /**
@@ -135,6 +144,12 @@ export class ViewportView {
   /** The last click that picked on the body (not one of a double-click), to tell a double-click's second (double-pick.ts). */
   private lastClick: ViewClick | null = null;
   private moveDrag: { id: number; handle: MoveHandle; centre: [number, number, number]; start: number; last: number; turned: number; amount: number } | null = null;
+  /**
+   * An aim arrow while it is held (H5c3): the pointer, the arrow, its foot, the share of its length the press gripped
+   * (gripShare), whether it pointed towards the camera at the press (the side of the sphere kept), and the way it was
+   * last turned.
+   */
+  private aimDrag: { id: number; arrow: string; foot: [number, number, number]; grip: number; front: boolean; last: [number, number, number] } | null = null;
   /** A sketch point pressed on (47d3): which (editing.grab), where the press was, whether it has moved past a click yet. */
   private pointDrag: { id: number; grab: number; start: { x: number; y: number }; moved: boolean; touch: boolean } | null = null;
   /** The camera gliding to a face (lookAtFace): from, to, and when it started (ms); any press, wheel or other framing stops it. */
@@ -198,6 +213,7 @@ export class ViewportView {
     this.controls.addEventListener("change", () => this.clip());
     this.dragArrow(); // first, so a press on Extrude's arrow is a drag whatever the navigation mode
     this.dragMoveHandle(); // and a press on a Move handle (35e2c)
+    this.dragAimArrow(); // and a press on a load's aim arrow (TestLab H5c3)
     this.dragSketchPoint(); // and a press on a sketch point the Select tool can drag (47d3)
     this.navigate();
     // A press or the wheel on the view stops a glide where it is (glide.ts): the person has taken the camera.
@@ -281,6 +297,13 @@ export class ViewportView {
       this.queuedHover = requestAnimationFrame(() => {
         this.queuedHover = 0;
         if (this.pointDrag) return; // a held sketch point hears its drags only (dragSketchPoint)
+        // A load's aim arrow (H5c3): the one under the pointer lights, and nothing else does; held, it stays lit.
+        if (this.host.aiming()) {
+          if (this.aimDrag) return;
+          const under = pointer ? this.aimUnder(pointer.x, pointer.y, "mouse") : null;
+          this.host.setAimHot(under?.id ?? null);
+          if (under) return this.host.setHover(null, null);
+        }
         // Move's handles (35e2c): one under the pointer lights, and nothing else does; held, it stays lit.
         if (this.host.moving()) {
           if (this.moveDrag) return;
@@ -330,6 +353,7 @@ export class ViewportView {
       this.host.setHover(null, null);
       this.host.setExtrudeHover(null, false);
       if (!this.moveDrag) this.host.setMoveHot(null);
+      if (!this.aimDrag) this.host.setAimHot(null);
       this.host.setPlaneHover(null);
       if (this.host.sketchPlane() && !this.pointDrag) this.host.sketchPointer({ kind: "move", at: null });
     });
@@ -361,6 +385,7 @@ export class ViewportView {
     this.host.frame(this);
     this.sizeArrow();
     this.placeMoveHandles();
+    this.placeAimArrows();
     paintBackdrop(this.renderer); // the near-black blue gradient behind the scene (UX2)
     this.renderer.render(this.host.scene, this.camera);
     if (!this.image) this.cube.render(this.renderer, this.camera);
@@ -699,6 +724,105 @@ export class ViewportView {
     };
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
+  }
+
+  /**
+   * Dragging a load's aim arrow (TestLab H5c3), as Move's handles are dragged: a press within AIM_GRAB_PX of one on
+   * screen (more room for a finger) grabs it whatever the navigation mode, and neither the camera nor the click picker
+   * hears it; a second finger meanwhile is heard by nobody. Each move hands on the way the arrow points now
+   * (aim-arrows.ts aimOnSphere: the gripped point on its sphere about the foot, on the side it was at the press); a
+   * move the pointer can't say is skipped. Let go, the last way is handed on as done; called off by the browser, as
+   * cancelled.
+   */
+  private dragAimArrow() {
+    const canvas = this.renderer.domElement;
+    this.element.addEventListener("pointerdown", (e) => {
+      if (this.aimDrag && e.target === canvas && e.pointerId !== this.aimDrag.id) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (e.target !== canvas || this.aimDrag || !e.isPrimary || e.button !== 0 || !this.host.aiming()) return;
+      this.pointerKind = e.pointerType === "touch" ? "touch" : "mouse";
+      const under = this.aimUnder(e.clientX, e.clientY, this.pointerKind);
+      const arrow = under === null ? undefined : this.host.aims.state.find((a) => a.id === under.id);
+      if (!under || !arrow) return;
+      e.preventDefault(); // keeps the focus where it was
+      // Immediate: navigate()'s listener is on this element too, and in Pan or Zoom mode it would move the camera as well.
+      e.stopImmediatePropagation();
+      if (canvas.ownerDocument.activeElement instanceof HTMLElement) canvas.ownerDocument.activeElement.blur();
+      canvas.setPointerCapture(e.pointerId);
+      const front = facesCamera(arrow.foot, arrow.direction, this.camera.position.toArray());
+      this.aimDrag = { id: e.pointerId, arrow: arrow.id, foot: [...arrow.foot], grip: gripShare(under.t), front, last: [...arrow.direction] };
+      this.host.setAimHot(arrow.id);
+    }, { capture: true, signal: this.listening.signal });
+    canvas.addEventListener("pointermove", (e) => {
+      const drag = this.aimDrag;
+      if (!drag || e.pointerId !== drag.id) return;
+      if (releaseLost(e)) return end(e);
+      const pixel = this.aimPixel(drag.foot);
+      if (pixel === null || this.image || !this.aim(e.clientX, e.clientY)) return;
+      const { origin, direction } = this.raycaster.ray;
+      const way = aimOnSphere(origin.toArray(), direction.toArray(), drag.foot, drag.grip * AIM_PX * pixel, drag.front);
+      if (way === null) return;
+      drag.last = way;
+      this.host.aimPointer({ id: drag.arrow, direction: way, done: false });
+    });
+    const end = (e: PointerEvent) => {
+      const drag = this.aimDrag;
+      if (!drag || drag.id !== e.pointerId) return;
+      this.aimDrag = null;
+      // Read by the e2e tests: once a drag's end is counted, every move it made has been heard.
+      this.element.dataset.aimDrags = String(Number(this.element.dataset.aimDrags ?? 0) + 1);
+      this.host.setAimHot(null);
+      this.host.aimPointer({ id: drag.arrow, direction: drag.last, done: true, ...(e.type === "pointercancel" ? { cancelled: true as const } : {}) });
+    };
+    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointercancel", end);
+  }
+
+  /** One CSS pixel in mm at a point in this view (an aim arrow's foot), or null under an image or with no size. */
+  private aimPixel(at: readonly number[]): number | null {
+    if (this.image) return null;
+    const mm = arrowLength(this.camera.position.distanceTo(new THREE.Vector3(at[0], at[1], at[2])), this.camera.fov, this.renderer.domElement.clientHeight);
+    return mm === null ? null : mm / ARROW_PX;
+  }
+
+  /** Each aim arrow's foot and tip on screen in this view (client px, NaN behind the camera); empty while none are shown. */
+  private aimScreen(): AimOnScreen[] {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (!this.host.aiming() || rect.width === 0 || rect.height === 0) return [];
+    const at = (p: readonly number[]) => {
+      const v = new THREE.Vector3(p[0], p[1], p[2]).project(this.camera);
+      return v.z >= -1 && v.z <= 1 ? ndcToClient(v, rect) : { x: NaN, y: NaN };
+    };
+    return this.host.aims.state.flatMap((a) => {
+      const pixel = this.aimPixel(a.foot);
+      if (pixel === null) return [];
+      const len = AIM_PX * pixel;
+      return [{ id: a.id, foot: at(a.foot), tip: at(a.foot.map((x, k) => x + len * a.direction[k])) }];
+    });
+  }
+
+  /** The aim arrow under a point on screen (within AIM_GRAB_PX) and how far along it, or null. */
+  private aimUnder(clientX: number, clientY: number, pointer: "mouse" | "touch"): { id: string; t: number } | null {
+    return this.host.aiming() ? aimNear(this.aimScreen(), { x: clientX, y: clientY }, AIM_GRAB_PX[pointer]) : null;
+  }
+
+  /**
+   * Sizes the aim arrows for this view as it draws, and says on the element where each is on screen (`data-aim-arrows`:
+   * "id fx,fy tx,ty; …", client px, foot then tip; read by the e2e test).
+   */
+  private placeAimArrows() {
+    const arrows = this.host.aims.state;
+    for (const a of arrows) this.host.aims.placeAt(a.id, this.host.aiming() ? this.aimPixel(a.foot) : null);
+    const said = this.aimScreen()
+      .filter((a) => [a.foot.x, a.foot.y, a.tip.x, a.tip.y].every(Number.isFinite))
+      .map((a) => `${a.id} ${a.foot.x.toFixed(1)},${a.foot.y.toFixed(1)} ${a.tip.x.toFixed(1)},${a.tip.y.toFixed(1)}`)
+      .join("; ");
+    if ((this.element.dataset.aimArrows ?? "") === said) return;
+    if (said) this.element.dataset.aimArrows = said;
+    else delete this.element.dataset.aimArrows;
   }
 
   /**
@@ -1557,6 +1681,8 @@ export class Viewer implements SharedViewport {
   private extrudeHandler: ((pointer: ExtrudePointer) => void) | null = null;
   /** Move's arrows and rings (35e2c), and who hears their drags. */
   private moveLayer = new MoveLayer();
+  private aimLayer = new AimLayer();
+  private aimHandler: ((pointer: AimPointer) => void) | null = null;
   /** The overlays' places in the world (36d: where a refused Combine would touch itself or be too thin). */
   private placesLayer = new PlacesLayer();
   private moveHandler: ((pointer: MovePointer) => void) | null = null;
@@ -1585,7 +1711,7 @@ export class Viewer implements SharedViewport {
     key.position.set(1, -2, 3);
     const fill = new THREE.DirectionalLight(0xffffff, 0.6);
     fill.position.set(-2, 1, -1);
-    this.scene.add(grid, this.axes, this.originPlanes, this.buildArea, new THREE.AmbientLight(0xffffff, 0.5), key, fill, this.body, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.placesLayer.group, this.cornerDot);
+    this.scene.add(grid, this.axes, this.originPlanes, this.buildArea, new THREE.AmbientLight(0xffffff, 0.5), key, fill, this.body, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.aimLayer.group, this.placesLayer.group, this.cornerDot);
 
     this.cornerDot.visible = false; // until a corner is under the pointer
     this.cornerDot.renderOrder = CORNER_DOT_ORDER;
@@ -1633,6 +1759,14 @@ export class Viewer implements SharedViewport {
         if (!this.moveLayer.setHot(handle)) return;
         if (handle) this.element.dataset.moveHot = handle;
         else delete this.element.dataset.moveHot;
+      },
+      aims: this.aimLayer,
+      aiming: () => this.aimHandler !== null && this.aimLayer.state.length > 0,
+      aimPointer: (pointer) => this.aimHandler?.(pointer),
+      setAimHot: (id) => {
+        if (!this.aimLayer.setHot(id)) return;
+        if (id) this.element.dataset.aimHot = id;
+        else delete this.element.dataset.aimHot;
       },
     };
     this.views.push(new ViewportView(this.host, container));
@@ -1833,6 +1967,16 @@ export class Viewer implements SharedViewport {
   set onMovePointer(handler: ((pointer: MovePointer) => void) | null) {
     this.moveHandler = handler;
     if (!handler) this.host.setMoveHot(null);
+  }
+
+  /** TestLab's load arrows to drag (H5c3); an empty list or no handler takes them away. */
+  showAimArrows(arrows: readonly AimArrow[], onAim: ((pointer: AimPointer) => void) | null) {
+    this.aimHandler = onAim;
+    this.aimLayer.show(onAim === null ? [] : arrows);
+    if (this.aimLayer.state.length === 0) {
+      this.aimHandler = null;
+      this.host.setAimHot(null);
+    }
   }
 
   /** Move's arrows and rings at `show.centre` (35e2c); null takes them away. Says the centre on the element (`data-move-centre`, read by the e2e test). */

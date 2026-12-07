@@ -4,7 +4,7 @@
 // Styles: src/styles/testlab-aim.css.
 
 import type { ViewportPick } from "@fission/core";
-import { aimWords, edgeFacesAt, isAim, NAMED_ANGLES, vectorAngles, type Aim } from "./aim.ts";
+import { AIM_STEP, aimWords, edgeFacesAt, isAim, NAMED_ANGLES, vectorAngles, type Aim } from "./aim.ts";
 import type { StudyNow } from "./faces.ts";
 import { howBigSources, howBigWords } from "./how-big.ts";
 import { directionOf } from "./run.ts";
@@ -80,6 +80,11 @@ export function startAngles(d: Direction | Aim, now: StudyNow | null, name: stri
   return { around: Math.round(a.around * 1000) / 1000 + 0, up: Math.round(a.up * 1000) / 1000 + 0 };
 }
 
+/** Under an angle aim's boxes (H5c3): how to aim it by its arrow in the view, or what it needs first. */
+export function dragWords(l: Pick<Load, "faces">): string {
+  return l.faces.length === 0 ? "Pick its faces, then drag its arrow on the part to aim it." : `Or drag its arrow on the part: it turns in ${AIM_STEP}° steps and snaps to the axes.`;
+}
+
 /** What the direction boxes ask of the page. */
 export interface AimUi {
   /** Load `i` (from 0) of the study. */
@@ -153,7 +158,7 @@ export function aimControls(doc: Document, l: Load, ui: AimUi): { select: HTMLSe
         label.append(el("span", undefined, words), input);
         return label;
       };
-      box.append(angle("around", "From +X towards +Y (°)"), angle("up", "Up from level (°)"), el("p", "testlab-aim-words", `Pushes ${aimWords(aim)}.`));
+      box.append(angle("around", "From +X towards +Y (°)"), angle("up", "Up from level (°)"), el("p", "testlab-aim-words", `Pushes ${aimWords(aim)}.`), el("p", "testlab-aim-drag", dragWords(l)));
     } else {
       box.append(el("p", "testlab-aim-words", `Pushes ${aimWords(aim)}.`), button("Flip", "aim-flip", () => ui.set({ ...aim, reversed: !aim.reversed })));
     }

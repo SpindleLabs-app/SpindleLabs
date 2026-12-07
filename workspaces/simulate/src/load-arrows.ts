@@ -3,8 +3,8 @@
 // a face or an angle can be seen before Run. A push onto a face (against its outward normal) ends at the face; a pull
 // away from it starts there, so the arrow is outside the part either way.
 
-import type { DisplayMesh, OverlayPlace } from "@fission/core";
-import { meshSize } from "./aim.ts";
+import type { AimArrow, DisplayMesh, OverlayPlace } from "@fission/core";
+import { angleVector, isAim, meshSize } from "./aim.ts";
 import { directionOf, faceFacts, type AimNow } from "./run.ts";
 import { isPressure, type Load } from "./study.ts";
 
@@ -81,5 +81,23 @@ export function loadArrows(load: Load, faces: readonly number[], now: AimNow, na
     if (at === null || facts.area === 0) return [];
     if (d === null) return facts.flat ? arrowLines(at, facts.normal.map((x) => -x), facts.normal, len) : [];
     return arrowLines(at, d, facts.normal, len);
+  });
+}
+
+/**
+ * The drag arrows of a study's loads (H5c3): one for each load aimed at an angle (not a pressure, which pushes square
+ * into its faces), standing on its first face found now (pointOnFace) along the way it pushes, its id the load's. A
+ * load with no face found has nowhere to stand, so no arrow (its words say to pick faces first).
+ */
+export function aimArrows(loads: readonly Load[], now: AimNow): AimArrow[] {
+  return loads.flatMap((l) => {
+    if (!isAim(l.direction) || l.direction.kind !== "angle" || isPressure(l.unit)) return [];
+    for (const f of l.faces) {
+      const at = now.found.get(f.ref.id);
+      if (at?.status !== "found") continue;
+      const foot = pointOnFace(now.mesh, at.face);
+      if (foot !== null) return [{ id: l.id, foot, direction: angleVector(l.direction.around, l.direction.up) }];
+    }
+    return [];
   });
 }

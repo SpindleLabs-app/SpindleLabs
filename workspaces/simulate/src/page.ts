@@ -19,7 +19,7 @@
 // change takes them away, a design edit marks them out of date.
 // Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css.
 
-import type { AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
+import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
 import { currentTemperatureUnit, TEMPERATURE_EVENT } from "@fission/ui";
 import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
@@ -35,8 +35,8 @@ import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from ".
 import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
 import { materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
-import { aimWords } from "./aim.ts";
-import { loadArrows } from "./load-arrows.ts";
+import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
+import { aimArrows, loadArrows } from "./load-arrows.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
 import { answerProblem, STAGE_WORDS, stressTestOf } from "./run.ts";
@@ -179,6 +179,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   let now: StudyNow | null = null;
   let refused: string | null = null;
   let picking: Picking = null;
+  /** A load's arrow while it is dragged (H5c3): the load and the aim it would get if let go now, drawn but not stored. */
+  let aimDrag: { load: string; aim: AngleAim } | null = null;
   let note = "";
   let shownOverlays: string[] = [];
   let framedBody: string | null = null;
@@ -956,8 +958,16 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const paintView = () => {
     for (const id of shownOverlays) ctx.viewport.clearOverlay(id);
     shownOverlays = [];
-    if (kind() === "heat") return paintHeat();
-    const s = study();
+    // H5c3: each load aimed at an angle gets an arrow to drag, over the stress set-up only, while nothing is picked.
+    const aims = kind() === "heat" ? (paintHeat(), []) : paintStress();
+    ctx.viewport.showAimArrows?.(aims, aims.length > 0 ? onAim : null);
+  };
+  /** The view for a stress study (its result, else its set-up on the body now); gives the set-up's drag arrows. */
+  const paintStress = (): AimArrow[] => {
+    const stored = study();
+    // A dragged arrow's load is drawn with the aim it would get (H5c3), until it is let go.
+    const drag = aimDrag;
+    const s = stored === null || drag === null ? stored : { ...stored, loads: stored.loads.map((l) => (l.id === drag.load ? { ...l, direction: drag.aim } : l)) };
     // An out-of-date result stays in the panel, marked; the view shows the body as the design makes it now.
     const shown = shownResult();
     if (shown && s !== null && picking === null && !staleNow()) {
@@ -970,9 +980,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         ctx.viewport.setOverlay(o);
         shownOverlays.push(o.id);
       }
-      return;
+      return [];
     }
-    if (s === null || now === null) return;
+    if (s === null || now === null) return [];
     if (viewShows !== now) ctx.viewport.showBody(now.faces.mesh);
     viewShows = now;
     for (const o of studyOverlays(s, now)) {
@@ -980,6 +990,40 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       ctx.viewport.setOverlay(o);
       shownOverlays.push(o.id);
     }
+    return picking === null ? aimArrows(s.loads, { mesh: now.faces.mesh, found: now.found }) : [];
+  };
+
+  /**
+   * A load's arrow dragged in the view (H5c3): each move snaps the way it points to 15° steps (aim.ts snapAim) and draws
+   * the load so, without storing it; let go, the snapped aim is stored as one undo step (none when it is where it
+   * was); called off by the browser, the load is drawn as stored again.
+   */
+  const onAim = (p: AimPointer) => {
+    const s = study();
+    const i = s === null ? -1 : s.loads.findIndex((l) => l.id === p.id);
+    const aim = snapAim(p.direction);
+    if (s === null || i < 0 || aim === null || !awake) {
+      aimDrag = null;
+      return paint();
+    }
+    if (!p.done) {
+      if (aimDrag?.load === p.id && aimDrag.aim.around === aim.around && aimDrag.aim.up === aim.up) return; // the same step: nothing to draw
+      aimDrag = { load: p.id, aim };
+      return paint();
+    }
+    aimDrag = null;
+    const was = s.loads[i].direction;
+    const same = isAim(was) && was.kind === "angle" && was.around === aim.around && was.up === aim.up;
+    if (p.cancelled || same) return paint();
+    const r = setLoad(data(), s.id, p.id, { direction: aim });
+    if ("refused" in r) {
+      note = r.refused;
+      draw();
+      return paint();
+    }
+    note = "";
+    store(r.data, `Aim Load ${i + 1} ${aimWords(aim)}`);
+    void show(false);
   };
 
   /** The view for a heat study: its result coloured by temperature with the hottest and coldest dots; else its groups' faces. */
@@ -1562,6 +1606,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       shownOverlays = [];
       ctx.viewport.showColourMap?.(null);
       ctx.viewport.showPins?.([]); // the probes' labels are TestLab's (they come back on wake while the result is shown)
+      ctx.viewport.showAimArrows?.([], null); // and the loads' drag arrows (H5c3)
+      aimDrag = null;
       viewShows = null; // the next workspace draws its own body
     },
     wake() {
@@ -1580,6 +1626,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         ctx.viewport.pickWants = null;
         for (const id of shownOverlays) ctx.viewport.clearOverlay(id);
         ctx.viewport.showColourMap?.(null);
+        ctx.viewport.showAimArrows?.([], null);
         ctx.viewport.showPins?.([]);
       }
       list.remove();

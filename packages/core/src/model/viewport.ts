@@ -293,6 +293,27 @@ export interface MoveHandlesShow {
 }
 
 /**
+ * A load's drag arrow (TestLab H5c3, SharedViewport.showAimArrows): standing on `foot` (mm) along unit `direction`,
+ * the same length on screen at any zoom, drawn over everything.
+ */
+export interface AimArrow {
+  id: string;
+  foot: readonly [number, number, number];
+  direction: readonly [number, number, number];
+}
+
+/**
+ * An aim arrow dragged: where the pointer turns it (a unit vector from its foot, not snapped: the workspace snaps);
+ * `done` when it is let go, and `cancelled` too when the browser called the drag off (the aim should go back).
+ */
+export interface AimPointer {
+  id: string;
+  direction: [number, number, number];
+  done: boolean;
+  cancelled?: true;
+}
+
+/**
  * A Move handle dragged (35e2c): how far since the press, not snapped:
  * along an arrow in mm (where the pointer's ray passes nearest the arrow's
  * line), round a ring in degrees (counter-clockwise looking down its axis,
@@ -386,6 +407,13 @@ export interface SharedViewport {
    * hide. Absent on a stand-in view.
    */
   showPins?(pins: readonly ViewPin[]): void;
+  /**
+   * Draws drag arrows on the part (TestLab's loads, H5c3) and hears their drags: a press on one grabs it whatever the
+   * navigation mode (neither the camera nor onPick hears it) and each move hands `onAim` the way it points now. Replaces
+   * the arrows shown before; an empty list (or a null `onAim`) takes them away. The shown workspace puts back an empty
+   * list on hide. Absent on a stand-in view.
+   */
+  showAimArrows?(arrows: readonly AimArrow[], onAim: ((pointer: AimPointer) => void) | null): void;
   /** Paints an analysis overlay on the current body (replaces one with the same id). */
   setOverlay(overlay: AnalysisOverlay): void;
   clearOverlay(id: string): void;
