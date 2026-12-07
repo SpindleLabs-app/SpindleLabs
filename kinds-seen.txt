@@ -59,6 +59,7 @@ monkey no result: the session never finished (job out of time, or the tester cra
 monkey no session finished in the run's time limit (each was cut off or never started), so the run tested too little
 monkey open shows the file or keeps the project: opening a file edited by "add-solid" left neither: /workspaces/design/bodies/#/faces: undefined became ["fac
 monkey open shows the file or keeps the project: opening a file edited by "suppress" left neither: /workspaces/design/bodies/#/faces: undefined became ["face
+monkey open shows the file or keeps the project: opening a file edited by "suppress" left neither: /workspaces/design/bodies/#: undefined became {"faces":["f
 monkey save: Save gave no file
 monkey selection agrees: clicking hidden Body # (Sphere: ⌀# mm) selected "body:feature#"
 monkey selection agrees: with Body # (Box: # × # × # mm) selected the Feature panel says "Box: # × # × # in" (in in)
@@ -78,3 +79,4 @@ monkey the tester itself: page.evaluate: Execution context was destroyed, most l
 monkey timeline bar matches the file: shown [{"id":"feature#","suppressed":false,"rolledBack":false},{"id":"sketch#","suppressed":true,"rolledBack":false},{"
 monkey timeline bar matches the file: shown [{"id":"feature#","suppressed":true,"rolledBack":false},{"id":"feature#","suppressed":false,"rolledBack":false},{
 monkey timeline bar matches the file: shown [{"id":"feature#","suppressed":true,"rolledBack":false},{"id":"sketch#","suppressed":true,"rolledBack":false},{"i
+monkey undo then redo: after Undo waits for the change still being worked out, then takes it back, Redo is off

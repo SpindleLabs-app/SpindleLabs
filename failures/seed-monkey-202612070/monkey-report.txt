@@ -1,0 +1,3 @@
+Monkey, seeds 202612070-202612071: 2 session(s) of 2000 actions in Chromium; 21 Combines made of 45 tried; 2 FAILED
+failure: undo then redo: after Undo waits for the change still being worked out, then takes it back, Redo is off | seed 202612070 at action 1733; replay: cd apps/fission && npm run build && FISSION_SEED=202612070 MONKEY_STEPS=2000 node e2e/monkey.mjs
+actions.json: the shortest list found before shrinking ran out of time, not the shortest there is

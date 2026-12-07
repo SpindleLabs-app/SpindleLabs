@@ -1,4 +1,4 @@
-tested commit 3cf84f2 on main, 2026-12-06 18:53 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/47664188188)
-Monkey, seeds 202612060-202612061: 2 session(s) of 2000 actions in Chromium; 19 Combines made of 41 tried; every check passed after every action
-seed 202612060: pass (2000 actions)
-seed 202612061: pass (2000 actions)
+tested commit fe69e60 on main, 2026-12-07 18:41 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/47848655079)
+Monkey, seeds 202612070-202612071: 2 session(s) of 2000 actions in Chromium; 21 Combines made of 45 tried; 2 FAILED
+seed 202612070: FAIL: undo then redo: after Undo waits for the change still being worked out, then takes it back, Redo is off
+seed 202612071: FAIL: open shows the file or keeps the project: opening a file edited by "suppress" left neither: /workspaces/design/bodies/10: undefined became {"faces":["face:feature-4/upper","face:feature-7/side","face:feature-7/top"],"id":"body:feature-12/piece:1","number":13}

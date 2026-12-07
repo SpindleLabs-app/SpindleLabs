@@ -1,0 +1,3 @@
+Monkey, seeds 202612070-202612071: 2 session(s) of 2000 actions in Chromium; 21 Combines made of 45 tried; 2 FAILED
+failure: open shows the file or keeps the project: opening a file edited by "suppress" left neither: /workspaces/design/bodies/10: undefined became {"faces":["face:feature-4/upper","face:feature-7/side","face:feature-7/top"],"id":"body:feature-12/piece:1","number":13} | seed 202612071 at action 1316; replay: cd apps/fission && npm run build && FISSION_SEED=202612071 MONKEY_STEPS=2000 node e2e/monkey.mjs
+actions.json: the shortest list found before shrinking ran out of time, not the shortest there is
