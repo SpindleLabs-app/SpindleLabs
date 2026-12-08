@@ -1,0 +1,1 @@
+oracle crashed before writing its findings (details in kernel-results)
