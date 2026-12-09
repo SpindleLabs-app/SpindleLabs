@@ -57,6 +57,13 @@ export interface ViewportPick {
    * it as a pick of the whole body under it (Ben's idea, 2026-11-04).
    */
   double?: true;
+  /**
+   * "Next face here" (TestLab H5g2): on a finger's tap while only faces can be picked (pickWants "faces") that lands on
+   * the spot of the tap before it (viewport picking.ts tapsAgain: within a double-tap's reach, the view unchanged),
+   * every face under the finger: `face` first, then each other face the tap's ray meets, once, nearest first, from
+   * either side (the back of the part too). Absent on any other click. A workspace that ignores it picks as before.
+   */
+  under?: readonly number[];
 }
 
 /** An element kept over a point of the world on the main view (SharedViewport.showPins): its id, its point (mm), the element. */
