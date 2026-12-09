@@ -207,6 +207,9 @@ if (!WITH_HOME) {
         const over = await page.evaluate(() => [...document.querySelectorAll("#home *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.className || e.tagName));
         assert.deepEqual(over, [], "nothing runs off the side");
         if (touch) {
+          // The picture's Pause and Fold icons stay hidden (0 px tall, no text) until it is ready: on a busy runner the
+          // count ran before that and found two "" buttons (merge queue run 48368023725, 9 Dec). Measure them once shown.
+          await until(page, () => document.querySelector("#home .home-backdrop")?.dataset.ready === "yes" && !document.querySelector("#home-motion").hidden && !document.querySelector("#home-fold").hidden, null, "the picture's icons shown");
           const small = await page.$$eval("#home button", (b) => b.filter((x) => x.getBoundingClientRect().height < 44 && !x.classList.contains("home-link")).map((x) => x.textContent));
           assert.deepEqual(small, [], "every button is 44 px tall");
         }
