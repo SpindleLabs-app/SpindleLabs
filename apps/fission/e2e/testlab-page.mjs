@@ -737,7 +737,11 @@ try {
       assert.equal(await page.locator(".testlab-aim-drag").textContent(), "Or drag its arrow on the part: it turns in 15° steps and snaps to the axes.");
       // While Load 1's faces are being picked, the tap is for a face: no arrow until Done picking. (On a phone choosing
       // the material opened step 1, which ended picking, H5g3: Load 1's faces are picked again first.)
-      if (tap) await press(page, "[data-testlab=pick-load][aria-pressed=false]", tap);
+      if (tap) {
+        await press(page, "[data-testlab=pick-load][aria-pressed=false]", tap);
+        // The view is drawn again after the press (a look-up first): the arrow goes once it is.
+        await until(page, () => (document.querySelector("#viewport").dataset.aimArrows ?? "") === "", null, "no arrow while picking again");
+      }
       assert.equal(await page.evaluate(() => document.querySelector("#viewport").dataset.aimArrows ?? ""), "");
       await press(page, "[data-testlab=pick-load][aria-pressed=true]", tap);
       if (tap) await closePanels(page, tap);
