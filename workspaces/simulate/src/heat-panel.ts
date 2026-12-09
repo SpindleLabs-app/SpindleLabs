@@ -70,6 +70,8 @@ export function heatLimitsOf(id: string | null): { name: string; limits?: HeatLi
 export interface HeatPanelUi {
   /** The group whose faces a tap picks now, or null. */
   picking: string | null;
+  /** H5g1: "Choose from a list" for the group being picked, given its faces (null: no part looked up). */
+  faceList?: (picked: readonly HeldFace[]) => HTMLElement | null;
   /** Starts (an id) or ends (null) picking a group's faces. */
   pick(groupId: string | null): void;
   /** One edit of the study as one named undo step; a refusal is said in the status. */
@@ -176,6 +178,8 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
       const pick = button(on ? "Done picking" : "Pick faces", "pick-heat", () => ui.pick(on ? null : g.id));
       pick.setAttribute("aria-pressed", String(on));
       row.append(faces(g.id, name, g.faces), pick);
+      const list = on ? (ui.faceList?.(g.faces) ?? null) : null;
+      if (list !== null) row.append(list);
     }
     row.append(button("Remove", "remove-heat", () => ui.remove(g.id, `Remove ${name}`)));
     return row;
