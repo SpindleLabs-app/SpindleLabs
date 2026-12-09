@@ -155,9 +155,9 @@ try {
         if (probe) console.log(`# ${what}: the end face is ${across.toFixed(2)} px across`);
         // Thin on screen: every point of it within a corner's or edge's reach, so they used to take the click.
         assert.ok(across > 2 && across < 10, `the 5 × 5 mm end is ${across} px across on screen`);
-        const held = () => page.evaluate(() => [...document.querySelectorAll(".testlab-page-held li")].map((l) => l.textContent ?? ""));
+        const held = () => page.evaluate(() => [...document.querySelectorAll(".testlab-page-held .testlab-page-faces li")].map((l) => l.textContent ?? ""));
         await hit(page, end, tap);
-        await until(page, () => [...document.querySelectorAll(".testlab-page-held li")].filter((l) => !/^No face/.test(l.textContent ?? "")).length === 1, null, `the end held (held: ${JSON.stringify(await held())}, status: ${await page.locator(".testlab-page-status").textContent()})`);
+        await until(page, () => [...document.querySelectorAll(".testlab-page-held .testlab-page-faces li")].filter((l) => !/^No face/.test(l.textContent ?? "")).length === 1, null, `the end held (held: ${JSON.stringify(await held())}, status: ${await page.locator(".testlab-page-status").textContent()})`);
         const label = (await held())[0];
         if (probe) console.log(`# ${what}: held ${label}`);
         assert.match(label, /^Right face/, "the end (x = 1000, the box's right face)");
@@ -172,7 +172,7 @@ try {
     const page = await fresh(375, true, box(200, 150, 4), "120,000 mm³", "?testlab&test-hooks"); // 200 × 150 × 4
     try {
       await pickingHolds(page, true);
-      const held = () => page.evaluate(() => [...document.querySelectorAll(".testlab-page-held li")].map((l) => (l.textContent ?? "").replace("✕", "")));
+      const held = () => page.evaluate(() => [...document.querySelectorAll(".testlab-page-held .testlab-page-faces li")].map((l) => (l.textContent ?? "").replace("✕", "")));
       const edge = await screenOf(page, [100, 0, 4]); // the top's front edge
       const low = await screenOf(page, [100, 0, 0]); // the bottom's
       const back = await screenOf(page, [100, 50, 4]);
@@ -183,16 +183,16 @@ try {
       // 8 px back onto the top (wide): the front face is 8 px off and about 5 px tall, thinner than a fingertip, so
       // the tap is the front's (FACE_TAP_PX, 12 px).
       await hit(page, { x: edge.x + 8 * u[0], y: edge.y + 8 * u[1] }, true);
-      await until(page, () => [...document.querySelectorAll(".testlab-page-held li")].filter((l) => !/^No face/.test(l.textContent ?? "")).length === 1, null, `the front held (held: ${JSON.stringify(await held())})`);
+      await until(page, () => [...document.querySelectorAll(".testlab-page-held .testlab-page-faces li")].filter((l) => !/^No face/.test(l.textContent ?? "")).length === 1, null, `the front held (held: ${JSON.stringify(await held())})`);
       assert.match((await held())[0], /^Front face/);
       // 8 px below the bottom's front edge, off the part: the nearest face, the front, let go again.
       await page.waitForTimeout(600);
       await hit(page, { x: low.x + 8 * down[0], y: low.y + 8 * down[1] }, true);
-      await until(page, () => [...document.querySelectorAll(".testlab-page-held li")].filter((l) => !/^No face/.test(l.textContent ?? "")).length === 0, null, `the front let go (held: ${JSON.stringify(await held())})`);
+      await until(page, () => [...document.querySelectorAll(".testlab-page-held .testlab-page-faces li")].filter((l) => !/^No face/.test(l.textContent ?? "")).length === 0, null, `the front let go (held: ${JSON.stringify(await held())})`);
       // And 16 px back onto the top: past the reach, the top's own.
       await page.waitForTimeout(600);
       await hit(page, { x: edge.x + 16 * u[0], y: edge.y + 16 * u[1] }, true);
-      await until(page, () => [...document.querySelectorAll(".testlab-page-held li")].filter((l) => !/^No face/.test(l.textContent ?? "")).length === 1, null, `the top held (held: ${JSON.stringify(await held())})`);
+      await until(page, () => [...document.querySelectorAll(".testlab-page-held .testlab-page-faces li")].filter((l) => !/^No face/.test(l.textContent ?? "")).length === 1, null, `the top held (held: ${JSON.stringify(await held())})`);
       assert.match((await held())[0], /^Top face/);
       if (shots) await page.screenshot({ path: `${shots}/thin-face-testlab-beside-375.png` });
     } finally {
