@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { openPanel, sheetsClearFor } from "./start.mjs";
+import { stepsFollow } from "./testlab-step.mjs";
 
 const PORT = 4991;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -69,6 +70,7 @@ async function fresh(width, touch, project, volume, query) {
   await page.setInputFiles("#open-file", { name: "thin.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });
   await until(page, (v) => document.querySelector("#volume")?.textContent === v, volume, "the part built");
   await sheetsClearFor(page);
+  stepsFollow(page); // H5g3: a press on a set-up control opens its step first on a phone
   return page;
 }
 

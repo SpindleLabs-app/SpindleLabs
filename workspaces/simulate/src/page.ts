@@ -661,8 +661,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     void show(true);
   };
 
-  /** The status (what happened, then each thing to fix), the state line and Run or the progress with Cancel (drawState first). */
-  const statusAndRun = (s: TestStudy | null, problems: readonly string[], notes: readonly string[]): HTMLElement[] => {
+  /**
+   * The status (what happened, then each thing to fix: `words`), and the state line with Run or the progress with Cancel
+   * (`run`; drawState first). On a phone (H5g3) `run` is the Run step's and the words stay in sight under the steps.
+   */
+  const statusAndRun = (s: TestStudy | null, problems: readonly string[], notes: readonly string[]): { words: HTMLElement; run: HTMLElement[] } => {
     const words = el("div", "testlab-page-status");
     words.setAttribute("role", "status");
     // What happened on its own line, then each thing to fix on a line of its own below it (SL #820 D-6); the spaces
@@ -677,18 +680,20 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     }
     const run = button("Run", "run", () => void runStudy());
     run.disabled = s === null || s.body === null || running !== null;
-    if (!running) return [words, stateLine, run];
+    if (!running) return { words, run: [stateLine, run] };
     progress.textContent = running.stage;
-    return [
+    return {
       words,
-      stateLine,
-      progress,
-      button("Cancel", "cancel", () => {
-        if (!running) return;
-        running.cancelled = true;
-        ctx.kernel.stopTesting?.(); // the kernel let go if the test is under way; else it is never sent
-      }),
-    ];
+      run: [
+        stateLine,
+        progress,
+        button("Cancel", "cancel", () => {
+          if (!running) return;
+          running.cancelled = true;
+          ctx.kernel.stopTesting?.(); // the kernel let go if the test is under way; else it is never sent
+        }),
+      ],
+    };
   };
 
   /** H5g3: whether the screen is a phone's now, where the set-up is shown as numbered steps. */
@@ -757,8 +762,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     drawState();
     panel.append(kindChooser(), el("h2", undefined, s === null ? "TestLab" : `${s.name}: heat`));
     const problems = s === null ? [] : heatReady(s);
-    const runParts = (): HTMLElement[] => [...statusAndRun(s, problems, s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : []), ...heatResultParts(s)];
-    if (s === null || s.body === null) panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), ...runParts());
+    const status = statusAndRun(s, problems, s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : []);
+    if (s === null || s.body === null) panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), status.words, ...status.run, ...heatResultParts(s));
     else {
       const setUp = (): HTMLElement[] =>
         heatSetUpSection(doc, s, {
@@ -816,7 +821,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         ...(group.bodies.length > 1 ? [el("p", "testlab-page-words testlab-heat-joined", JOINED_HEAT)] : []),
         ...chooser(s),
       );
-      if (!phoneNow()) panel.append(...setUp(), ...runParts());
+      if (!phoneNow()) panel.append(...setUp(), status.words, ...status.run, ...heatResultParts(s));
       else {
         // H5g3: one box of the set-up a step (heatSetUpSection's three, in its order), Run the last.
         const box = (i: number) => () => [setUp()[i]];
@@ -825,10 +830,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           { id: "made", summary: madeSummary(heatMaterials().find((m) => m.id === s.material)?.name ?? null), done: s.material !== null, body: box(0) },
           { id: "heat", summary: heatSummary(s.held.length, s.heated.length, s.cooled.length), done: groups > 0, body: box(1) },
           { id: "mesh", summary: meshSummary(s.mesh), done: true, body: box(2) },
-          { id: "run", summary: runSummary(problems, heatResult !== null), done: heatResult !== null && stateLine.dataset.stale !== "true", body: runParts },
+          { id: "run", summary: runSummary(problems, heatResult !== null), done: heatResult !== null && stateLine.dataset.stale !== "true", body: () => status.run },
         ];
         if (steps.map((x) => x.id).join() !== HEAT_STEPS.join()) throw new Error("the heat steps are out of order"); // a page bug
-        panel.append(phoneSteps(s, steps));
+        // The status under the steps, so what a tap did is said whichever step is open; the result under it, in sight
+        // whichever step is open too.
+        panel.append(phoneSteps(s, steps), status.words, ...heatResultParts(s));
       }
     }
     drawBodies();
@@ -992,12 +999,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     panel.append(el("h2", undefined, s === null ? "TestLab" : `${s.name}: static stress`));
     const problems = s === null ? [] : refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])]);
     const joinNotes = s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : [];
-    const runParts = (): HTMLElement[] => [...statusAndRun(s, problems, joinNotes), ...stressResultParts(s)];
+    const status = statusAndRun(s, problems, joinNotes);
     if (s === null || s.body === null) {
-      panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), ...runParts());
+      panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), status.words, ...status.run, ...stressResultParts(s));
     } else {
       panel.append(el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`), ...chooser(s));
-      if (!phoneNow()) panel.append(materialSection(s), heldSection(s), loadsSection(s), meshSection(s), ...runParts());
+      if (!phoneNow()) panel.append(materialSection(s), heldSection(s), loadsSection(s), meshSection(s), status.words, ...status.run, ...stressResultParts(s));
       else {
         // H5g3: one box of the set-up a step, Run the last; the same boxes as a wide screen's.
         const heldFaces = s.fixtures[0]?.faces.length ?? 0;
@@ -1006,10 +1013,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           { id: "held", summary: heldSummary(heldFaces), done: heldFaces > 0, body: () => [heldSection(s)] },
           { id: "pushed", summary: pushedSummary(s.loads.map((l) => l.faces.length)), done: s.loads.length > 0 && s.loads.every((l) => l.faces.length > 0), body: () => [loadsSection(s)] },
           { id: "mesh", summary: meshSummary(s.mesh), done: true, body: () => [meshSection(s)] },
-          { id: "run", summary: runSummary(problems, ran), done: ran && stateLine.dataset.stale !== "true", body: runParts },
+          { id: "run", summary: runSummary(problems, ran), done: ran && stateLine.dataset.stale !== "true", body: () => status.run },
         ];
         if (steps.map((x) => x.id).join() !== STRESS_STEPS.join()) throw new Error("the stress steps are out of order"); // a page bug
-        panel.append(phoneSteps(s, steps));
+        // The status and the result under the steps, in sight whichever step is open (as for heat).
+        panel.append(phoneSteps(s, steps), status.words, ...stressResultParts(s));
       }
     }
     drawBodies();

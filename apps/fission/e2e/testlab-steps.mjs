@@ -4,7 +4,8 @@
 //   4 Mesh, 5 Run, one open at a time: Made of first (nothing chosen yet), the others one line each.
 // - PLA chosen: step 1 stays open and gets its tick. Next opens step 2; Pick faces to hold puts the sheet away, a tap
 //   holds the front face; the sheet again: step 2 still open, "1 face held" once closed.
-// - Step 3: Add load, a tap pushes the top; step 5: Run on the real kernel, the result card in the Run step.
+// - Step 3: Add load, a tap pushes the top; step 5: Run on the real kernel, the result card under the steps (in sight
+//   whichever step is open, as the status is).
 // - Every heading tapped shut: the whole set-up one line a step.
 // - The sheet never covers the bottom bar (undo, redo, the view's buttons, the timeline), and nothing runs off the side.
 // Screenshots: E2E_SHOTS=<dir> saves testlab-steps-{first,held,result,closed}-{375,393}.png.
@@ -172,10 +173,10 @@ async function stepsOnPhone(width, height) {
   await openStep(page, "run");
   assert.deepEqual((await steps(page)).slice(0, 4), ["1 Made of ✓: PLA", "2 What holds it ✓: 1 face held", "3 What pushes ✓: 1 load on 1 face", "4 Mesh ✓: Normal"]);
   await page.tap("[data-testlab=run]");
-  await until(page, () => document.querySelector(".testlab-steps li[data-step=run] .testlab-results-card") !== null, null, "the result in the Run step", 120000);
+  await until(page, () => document.querySelector(".testlab-steps ~ .testlab-results .testlab-results-card") !== null, null, "the result under the steps", 120000);
   await openPanel(page, "properties", true);
-  await page.locator(".testlab-steps li[data-step=run] .testlab-step-head").scrollIntoViewIfNeeded();
-  await shot(page, "result", width, "the result in step 5");
+  await page.locator(".testlab-results-card").scrollIntoViewIfNeeded();
+  await shot(page, "result", width, "the result under the steps");
 
   // Every step shut: the set-up one line a step.
   await page.tap("[data-testlab=step-run]");

@@ -265,6 +265,9 @@ test("a phone: the stress set-up as five numbered steps, one open, each closed o
   assert.equal(c.open(), "held");
   assert.equal(c.q("[data-testlab=pick-held]")?.textContent, "Done picking");
   assert.equal(c.picking(), true);
+  // The status is under the steps, not in the Run step: what a tap does is said whichever step is open.
+  assert.match(c.q(".testlab-steps + .testlab-page-status")?.textContent ?? "", /^Tap faces of the body to pick them/);
+  assert.equal(c.q(".testlab-steps .testlab-page-status"), null);
   // Another step's heading while picking: picking ends there, the hold kept, step 3 open.
   await c.click("[data-testlab=step-pushed]");
   assert.equal(c.open(), "pushed");
@@ -284,6 +287,8 @@ test("a phone: the stress set-up as five numbered steps, one open, each closed o
   assert.ok(c.q("[data-testlab=run]") !== null);
   assert.equal(c.q<HTMLButtonElement>("[data-testlab=run]")!.disabled, false);
   assert.equal(c.q(".testlab-steps .testlab-page-state")?.textContent, "Not run yet.");
+  assert.equal(c.q(".testlab-steps .testlab-page-note"), null, "the note under the set-up stays out of the steps");
+  assert.ok(c.q(".testlab-steps ~ .testlab-page-note") !== null);
   // The open heading again: all closed, the whole list one line a step.
   await c.click("[data-testlab=step-run]");
   assert.equal(c.open(), null);
