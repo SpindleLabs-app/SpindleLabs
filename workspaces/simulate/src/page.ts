@@ -26,7 +26,7 @@ import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { heatShown } from "./flag.ts";
 import { HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
 import { kernelRefusalWords } from "./too-big.ts";
-import { heatGroupOf, heatPickHint, heatSetUpSection, heatStudyOverlays } from "./heat-panel.ts";
+import { heatGroupOf, heatMaterials, heatPickHint, heatSetUpSection, heatStudyOverlays } from "./heat-panel.ts";
 import { heatCheckOf, heatCheckSection, type HeatCheck, type HeatCheckUi } from "./heat-check.ts";
 import { probeLabel, probeOn, probeSection, probeShown, withProbe, type Probe, type ProbeReads } from "./probe.ts";
 import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
@@ -40,6 +40,7 @@ import { aimArrows, loadArrows } from "./load-arrows.ts";
 import { guideSection, situationChooser } from "./situation-panel.ts";
 import { faceChoices, faceListSection } from "./face-choice.ts";
 import { NEXT_FACE_HINT, nextFaceHere, nextFaceWords } from "./next-face.ts";
+import { firstOpen, HEAT_STEPS, heatSummary, heldSummary, madeSummary, meshSummary, PHONE_QUERY, phoneStepsSection, pickingStep, pushedSummary, sheetBottom, STRESS_STEPS, type PhoneStep, type StepId } from "./phone-steps.ts";
 import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
@@ -122,6 +123,13 @@ export type ShownKind = TestStudy["kind"];
  * remount shows the same kind; a project opened brings a fresh graph, so it starts from its own first study).
  */
 const shownKinds = new WeakMap<object, ShownKind>();
+
+/**
+ * H5g3: on a phone, the set-up step open for each study (by id; null when the person closed them all), by the
+ * project's dependency graph as `shownKinds`, so an Undo's remount keeps it. A study with none chosen opens its first
+ * step not filled in (phone-steps.ts `firstOpen`).
+ */
+const openSteps = new WeakMap<object, Map<string, StepId | null>>();
 
 /** The overlays for a study on the body as it is now: its held faces (info) and each load's (warning), only the faces found. Pure. */
 export function studyOverlays(study: Study, now: StudyNow): AnalysisOverlay[] {
@@ -653,8 +661,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     void show(true);
   };
 
-  /** The status (what happened, then each thing to fix), the state line and Run or the progress with Cancel. */
-  const statusAndRun = (s: TestStudy | null, problems: readonly string[], notes: readonly string[]) => {
+  /** The status (what happened, then each thing to fix), the state line and Run or the progress with Cancel (drawState first). */
+  const statusAndRun = (s: TestStudy | null, problems: readonly string[], notes: readonly string[]): HTMLElement[] => {
     const words = el("div", "testlab-page-status");
     words.setAttribute("role", "status");
     // What happened on its own line, then each thing to fix on a line of its own below it (SL #820 D-6); the spaces
@@ -667,21 +675,76 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       problems.forEach((p, i) => list.append(...(i > 0 ? [" "] : []), el("li", undefined, p)));
       words.append(list);
     }
-    drawState();
     const run = button("Run", "run", () => void runStudy());
     run.disabled = s === null || s.body === null || running !== null;
-    panel.append(words, stateLine);
-    if (running) {
-      progress.textContent = running.stage;
-      panel.append(
-        progress,
-        button("Cancel", "cancel", () => {
-          if (!running) return;
-          running.cancelled = true;
-          ctx.kernel.stopTesting?.(); // the kernel let go if the test is under way; else it is never sent
-        }),
-      );
-    } else panel.append(run);
+    if (!running) return [words, stateLine, run];
+    progress.textContent = running.stage;
+    return [
+      words,
+      stateLine,
+      progress,
+      button("Cancel", "cancel", () => {
+        if (!running) return;
+        running.cancelled = true;
+        ctx.kernel.stopTesting?.(); // the kernel let go if the test is under way; else it is never sent
+      }),
+    ];
+  };
+
+  /** H5g3: whether the screen is a phone's now, where the set-up is shown as numbered steps. */
+  const phoneQuery = doc.defaultView?.matchMedia?.(PHONE_QUERY) ?? null;
+  const phoneNow = () => phoneQuery?.matches ?? false;
+  /** H5g3: the study and step last brought into sight (`${study}/${step}`), so it is scrolled to only when it changes. */
+  let scrolledTo: string | null = null;
+  const stepsOf = (): Map<string, StepId | null> => {
+    let m = openSteps.get(ctx.graph);
+    if (m === undefined) openSteps.set(ctx.graph, (m = new Map()));
+    return m;
+  };
+  /**
+   * H5g3: the study's set-up as numbered steps, one open: the step picking is for while picking, else the one chosen,
+   * else the first not filled in. Opening another step ends picking (its faces were the step's left).
+   */
+  const phoneSteps = (s: TestStudy, steps: readonly PhoneStep[]): HTMLElement => {
+    const kept = stepsOf();
+    // Chosen once and kept: a step filled in doesn't close under the finger (a material chosen, a face held).
+    if (!kept.has(s.id)) kept.set(s.id, firstOpen(steps));
+    const open = pickingStep(picking?.kind ?? null) ?? kept.get(s.id)!;
+    // A step newly open is brought to the top of the sheet (the sheet keeps its scroll through a redraw otherwise, so
+    // Next or a heading low down left the opened step's boxes below the sheet's edge); once drawn, so typing never jumps.
+    const at = `${s.id}/${open}`;
+    if (open !== null && at !== scrolledTo) queueMicrotask(() => panel.querySelector(`.testlab-steps > li[data-step="${open}"]`)?.scrollIntoView?.({ block: "start" }));
+    scrolledTo = open === null ? null : at;
+    return phoneStepsSection(doc, steps, {
+      open,
+      choose: (id) => {
+        kept.set(s.id, id);
+        if (picking !== null && pickingStep(picking.kind) !== id) picking = null;
+        draw();
+        void show(false); // the view shows what is picked, and nothing is waiting for a tap now
+      },
+    });
+  };
+  /**
+   * H5g3: on a phone, TestLab's Properties sheet ends just above the view's bottom bar (the shell's sheet would cover it),
+   * by its slot's inline bottom while TestLab is on screen; given back to the shell on a wide screen, sleep and unmount.
+   */
+  const liftSheet = () => {
+    const slot = ctx.properties;
+    const bar = ctx.viewport.element.querySelector<HTMLElement>(".view-controls");
+    const room = slot.parentElement; // the workspace the sheet is laid out in (its box is there while the sheet is shut too)
+    if (!live || !awake || !phoneNow() || bar === null || room === null) return void slot.style.removeProperty("bottom");
+    const b = bar.getBoundingClientRect();
+    const px = sheetBottom(room.getBoundingClientRect().bottom, b.top, b.height);
+    if (px === 0) slot.style.removeProperty("bottom");
+    else slot.style.bottom = `${px}px`;
+  };
+  /** H5g3: the Run step's line: working, what is left to set up, or whether the last run is up to date. */
+  const runSummary = (problems: readonly string[], done: boolean): string => {
+    if (running) return "Working…";
+    if (stateLine.dataset.stale === "true") return "Out of date: run it again";
+    if (done) return "Up to date";
+    return problems.length === 0 ? "Ready to run" : `${problems.length.toLocaleString("en")} ${problems.length === 1 ? "thing" : "things"} to set up first`;
   };
 
   /** What stops a heat study's Run that the page knows of: the look-up's refusal, then heat-study.ts's with the join's (H4d) as for stress. */
@@ -691,14 +754,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const drawHeat = () => {
     const s = heatStudy();
     panel.replaceChildren();
+    drawState();
     panel.append(kindChooser(), el("h2", undefined, s === null ? "TestLab" : `${s.name}: heat`));
-    if (s === null || s.body === null) panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."));
+    const problems = s === null ? [] : heatReady(s);
+    const runParts = (): HTMLElement[] => [...statusAndRun(s, problems, s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : []), ...heatResultParts(s)];
+    if (s === null || s.body === null) panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), ...runParts());
     else {
-      panel.append(
-        el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`),
-        ...(group.bodies.length > 1 ? [el("p", "testlab-page-words testlab-heat-joined", JOINED_HEAT)] : []),
-        ...chooser(s),
-        ...heatSetUpSection(doc, s, {
+      const setUp = (): HTMLElement[] =>
+        heatSetUpSection(doc, s, {
           picking: picking?.kind === "heat" ? picking.group : null,
           faceList: faceListFor,
           pick: (id) => {
@@ -747,10 +810,35 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           // Side by side, before a join, the count would be the bodies' and not the joined part's: not said then.
           othersCount: now === null || group.bodies.length > 1 ? null : othersIndices(s, now).length,
           temperature: temperatureUnit(),
-        }),
+        });
+      panel.append(
+        el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`),
+        ...(group.bodies.length > 1 ? [el("p", "testlab-page-words testlab-heat-joined", JOINED_HEAT)] : []),
+        ...chooser(s),
       );
+      if (!phoneNow()) panel.append(...setUp(), ...runParts());
+      else {
+        // H5g3: one box of the set-up a step (heatSetUpSection's three, in its order), Run the last.
+        const box = (i: number) => () => [setUp()[i]];
+        const groups = s.held.length + s.heated.length + s.cooled.length;
+        const steps: PhoneStep[] = [
+          { id: "made", summary: madeSummary(heatMaterials().find((m) => m.id === s.material)?.name ?? null), done: s.material !== null, body: box(0) },
+          { id: "heat", summary: heatSummary(s.held.length, s.heated.length, s.cooled.length), done: groups > 0, body: box(1) },
+          { id: "mesh", summary: meshSummary(s.mesh), done: true, body: box(2) },
+          { id: "run", summary: runSummary(problems, heatResult !== null), done: heatResult !== null && stateLine.dataset.stale !== "true", body: runParts },
+        ];
+        if (steps.map((x) => x.id).join() !== HEAT_STEPS.join()) throw new Error("the heat steps are out of order"); // a page bug
+        panel.append(phoneSteps(s, steps));
+      }
     }
-    statusAndRun(s, s === null ? [] : heatReady(s), s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : []);
+    drawBodies();
+    paint();
+    showViewHint();
+    liftSheet();
+  };
+
+  /** The heat result's section and its readings, or the note under the set-up when none is shown (after the status). */
+  const heatResultParts = (s: HeatStudy | null): HTMLElement[] => {
     const shownH = shownHeat();
     if (heatResult && shownH && s !== null) {
       const stale = stateLine.dataset.stale === "true";
@@ -763,12 +851,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         ui.fine = { shown: shownH === run ? "run" : "fine", toggle: () => ((heatFineShownFor = heatFineShownFor === run ? null : run), draw()) };
       }
       section.append(heatCheckSection(doc, ui));
-      panel.append(section, ...probeList()); // the readings after the result's own section, as for stress
+      return [section, ...probeList()]; // the readings after the result's own section, as for stress
     }
-    else panel.append(el("p", "testlab-page-note", "A simulation of the part once it has warmed up fully: it doesn't say how long that takes."));
-    drawBodies();
-    paint();
-    showViewHint();
+    return [el("p", "testlab-page-note", "A simulation of the part once it has warmed up fully: it doesn't say how long that takes.")];
   };
 
   /** H5f: "What is it for?" over a study with nothing set up yet (its material aside); closed by Set it up myself. */
@@ -779,8 +864,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           situationChooser(doc, s.kind, {
             open: !myself.has(s.id),
             start: (id) => startGuide(s, id),
-            skip: () => (myself.add(s.id), draw()),
-            reopen: () => (myself.delete(s.id), draw()),
+            // H5g3: the chooser's height comes or goes over the steps, so the open step is brought into sight again.
+            skip: () => (myself.add(s.id), (scrolledTo = null), draw()),
+            reopen: () => (myself.delete(s.id), (scrolledTo = null), draw()),
           }),
         ];
   const startGuide = (s: TestStudy, id: string) => {
@@ -876,6 +962,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
             return draw();
           }
           const sit = guide.sit;
+          stepsOf().delete(guide.studyId); // H5g3: on a phone, the steps open at the first not filled in (Run, once it is all set up)
           guide = null;
           note = situationDoneWords(sit);
           store(r.data, situationStepName(sit));
@@ -891,6 +978,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     drawBodies();
     paint();
     showViewHint();
+    liftSheet();
   };
 
   /** Draws the panel, the list and the view from the data and the last look-up. */
@@ -899,40 +987,72 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (kind() === "heat") return drawHeat();
     const s = study();
     panel.replaceChildren();
+    drawState();
     if (heatShown()) panel.append(kindChooser());
     panel.append(el("h2", undefined, s === null ? "TestLab" : `${s.name}: static stress`));
-    if (s === null || s.body === null) {
-      panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."));
-    } else {
-      panel.append(el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`), ...chooser(s), materialSection(s));
-      const fixture = s.fixtures[0];
-      const held = el("section", "testlab-page-held");
-      held.append(el("h3", undefined, "Held here"));
-      if (fixture)
-        held.append(
-          faceList(fixture.faces, (f) => {
-            store(toggleHeld(data(), s.id, fixture.id, f), `Let go of ${f.label}`);
-            void show(false);
-          }),
-          pickButton(picking?.kind === "held", "Pick faces to hold", "pick-held", () => (picking = { kind: "held", fixture: fixture.id })),
-          ...(picking?.kind === "held" ? [faceListFor(fixture.faces)].filter((x) => x !== null) : []),
-        );
-      const loads = el("section", "testlab-page-loads");
-      loads.append(el("h3", undefined, "Pushed here"), ...s.loads.map((l, i) => loadRow(s, l, i)));
-      loads.append(
-        button("Add load", "add-load", () => {
-          const r = addLoad(data(), s.id);
-          picking = { kind: "load", load: r.load.id };
-          conceal(); // and its faces are tapped next, so a phone's sheet goes as for Pick faces
-          store(r.data, "Add load");
-          draw();
-        }),
-      );
-      panel.append(held, loads, meshSection(s));
-    }
     const problems = s === null ? [] : refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])]);
     const joinNotes = s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : [];
-    statusAndRun(s, problems, joinNotes);
+    const runParts = (): HTMLElement[] => [...statusAndRun(s, problems, joinNotes), ...stressResultParts(s)];
+    if (s === null || s.body === null) {
+      panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), ...runParts());
+    } else {
+      panel.append(el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`), ...chooser(s));
+      if (!phoneNow()) panel.append(materialSection(s), heldSection(s), loadsSection(s), meshSection(s), ...runParts());
+      else {
+        // H5g3: one box of the set-up a step, Run the last; the same boxes as a wide screen's.
+        const heldFaces = s.fixtures[0]?.faces.length ?? 0;
+        const steps: PhoneStep[] = [
+          { id: "made", summary: madeSummary(testMaterials().find((m) => m.id === s.material)?.name ?? null), done: s.material !== null, body: () => [materialSection(s)] },
+          { id: "held", summary: heldSummary(heldFaces), done: heldFaces > 0, body: () => [heldSection(s)] },
+          { id: "pushed", summary: pushedSummary(s.loads.map((l) => l.faces.length)), done: s.loads.length > 0 && s.loads.every((l) => l.faces.length > 0), body: () => [loadsSection(s)] },
+          { id: "mesh", summary: meshSummary(s.mesh), done: true, body: () => [meshSection(s)] },
+          { id: "run", summary: runSummary(problems, ran), done: ran && stateLine.dataset.stale !== "true", body: runParts },
+        ];
+        if (steps.map((x) => x.id).join() !== STRESS_STEPS.join()) throw new Error("the stress steps are out of order"); // a page bug
+        panel.append(phoneSteps(s, steps));
+      }
+    }
+    drawBodies();
+    paint();
+    showViewHint(); // after the overlays: on a phone it goes under their legend
+    liftSheet();
+  };
+
+  /** Held here: the hold's faces, Pick faces to hold, and the list while picking. */
+  const heldSection = (s: Study): HTMLElement => {
+    const fixture = s.fixtures[0];
+    const held = el("section", "testlab-page-held");
+    held.append(el("h3", undefined, "Held here"));
+    if (fixture)
+      held.append(
+        faceList(fixture.faces, (f) => {
+          store(toggleHeld(data(), s.id, fixture.id, f), `Let go of ${f.label}`);
+          void show(false);
+        }),
+        pickButton(picking?.kind === "held", "Pick faces to hold", "pick-held", () => (picking = { kind: "held", fixture: fixture.id })),
+        ...(picking?.kind === "held" ? [faceListFor(fixture.faces)].filter((x) => x !== null) : []),
+      );
+    return held;
+  };
+
+  /** Pushed here: each load's row and Add load. */
+  const loadsSection = (s: Study): HTMLElement => {
+    const loads = el("section", "testlab-page-loads");
+    loads.append(el("h3", undefined, "Pushed here"), ...s.loads.map((l, i) => loadRow(s, l, i)));
+    loads.append(
+      button("Add load", "add-load", () => {
+        const r = addLoad(data(), s.id);
+        picking = { kind: "load", load: r.load.id };
+        conceal(); // and its faces are tapped next, so a phone's sheet goes as for Pick faces
+        store(r.data, "Add load");
+        draw();
+      }),
+    );
+    return loads;
+  };
+
+  /** The stress result's section and its readings, or the note under the set-up when none is shown (after the status). */
+  const stressResultParts = (s: Study | null): HTMLElement[] => {
     const shown = shownResult();
     if (result && shown && s !== null) {
       const made = checkNow();
@@ -947,11 +1067,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         const run = result;
         check.fine = { shown: shown === run ? "run" : "fine", toggle: () => ((fineShownFor = fineShownFor === run ? null : run), draw()) };
       }
-      panel.append(resultSection(doc, shown, colourBy, stateLine.dataset.stale === "true", (by) => ((colourBy = by), draw()), faceButtons, check), ...probeList());
-    } else panel.append(el("p", "testlab-page-note", "A simulation: real prints are weaker across their layers."));
-    drawBodies();
-    paint();
-    showViewHint(); // after the overlays: on a phone it goes under their legend
+      return [resultSection(doc, shown, colourBy, stateLine.dataset.stale === "true", (by) => ((colourBy = by), draw()), faceButtons, check), ...probeList()];
+    }
+    return [el("p", "testlab-page-note", "A simulation: real prints are weaker across their layers.")];
   };
 
   /** The progress line while a Run works. */
@@ -1823,6 +1941,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (live && awake && kind() === "heat") draw();
   };
   doc.addEventListener(TEMPERATURE_EVENT, onTemperature);
+  // H5g3: turned between a phone's width and a wider one, the set-up is drawn again as steps or as one page.
+  const onPhone = () => {
+    if (live && awake) draw();
+  };
+  phoneQuery?.addEventListener?.("change", onPhone);
+  // The bar can wrap onto another row as the window changes size: the sheet keeps clear of it.
+  doc.defaultView?.addEventListener("resize", liftSheet);
+  ctx.properties.addEventListener("properties-sheet", liftSheet); // the shell opens and shuts the sheet (main.ts)
   return {
     ready,
     sleep() {
@@ -1839,6 +1965,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       ctx.viewport.showAimArrows?.([], null); // and the loads' drag arrows (H5c3)
       aimDrag = null;
       viewShows = null; // the next workspace draws its own body
+      liftSheet(); // asleep: the sheet's place is the shell's again, for the next workspace
     },
     wake() {
       awake = true;
@@ -1847,6 +1974,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     },
     unmount() {
       doc.removeEventListener(TEMPERATURE_EVENT, onTemperature);
+      phoneQuery?.removeEventListener?.("change", onPhone);
+      doc.defaultView?.removeEventListener("resize", liftSheet);
+      ctx.properties.removeEventListener("properties-sheet", liftSheet);
       if (awake) flashOff();
       else if (flash !== null) clearTimeout(flash);
       live = false;
@@ -1862,6 +1992,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       list.remove();
       panel.remove();
       viewHint.remove();
+      liftSheet(); // not live: the sheet's place is the shell's again
     },
   };
 }
