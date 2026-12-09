@@ -32,6 +32,7 @@ export * from "./mesh-check.ts";
 export * from "./sharp-spots.ts";
 export * from "./aim.ts";
 export * from "./aim-panel.ts";
+export * from "./situations.ts";
 export * from "./how-big.ts";
 export * from "./how-warm.ts";
 export * from "./load-arrows.ts";
