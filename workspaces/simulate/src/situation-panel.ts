@@ -72,6 +72,8 @@ export interface GuideUi {
   note: string;
   temperature: TemperatureUnit;
   faceStatus: (f: HeldFace) => "found" | "shared" | "lost";
+  /** H5g1: "Choose from a list" for a pick step, given the role's faces so far (null: no part looked up). */
+  faceList?: (picked: readonly HeldFace[]) => HTMLElement | null;
   set: (a: Answers) => void;
   untap: (role: Role, f: HeldFace) => void;
   back: () => void;
@@ -128,6 +130,8 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
         ul.append(li);
       }
       row.append(ul, el("p", "testlab-page-words", "Tap a face of the part in the view; tap it again to let it go."));
+      const list = ui.faceList?.(faces) ?? null;
+      if (list !== null) row.append(list);
       break;
     }
     case "load":

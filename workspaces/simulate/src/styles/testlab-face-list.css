@@ -1,0 +1,18 @@
+/* TestLab H5g1: "Choose from a list" under the group whose faces are picked (face-choice.ts `faceListSection`): each
+   face a row, its name a toggle (pressed when the group has it) and Show. Tokens only; ":not(#none)" lifts a rule over
+   the base layout's "#workspace button". */
+.testlab-face-list { flex: 1 1 100%; margin: var(--look-space-1, 6px) 0; }
+.testlab-face-list summary { cursor: pointer; font-size: 13px; color: var(--accent-text, var(--accent)); min-height: 28px; line-height: 28px; }
+.testlab-face-list .testlab-face-list-about { margin: 2px 0 6px; font-size: 12px; color: var(--text-dim); }
+.testlab-face-list .testlab-face-list-rows { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; display: grid; gap: 4px; }
+.testlab-face-list .testlab-face-list-rows li { display: flex; gap: 6px; padding: 0; border: 0; background: none; }
+.testlab-face-list .testlab-face-list-pick:not(#none) { flex: 1 1 auto; min-width: 0; min-height: 32px; text-align: left; padding: 4px 10px; white-space: normal; }
+.testlab-face-list .testlab-face-list-pick[aria-pressed="true"]:not(#none) { border-color: var(--accent); font-weight: 600; }
+.testlab-face-list .testlab-face-list-pick[aria-pressed="true"]:not(#none)::before { content: "✓ "; }
+.testlab-face-list .testlab-face-list-show:not(#none) { flex: none; min-height: 32px; padding: 4px 10px; }
+/* Phone width: rows big enough for a finger. */
+@media (max-width: 640px) {
+  .testlab-face-list summary { min-height: 40px; line-height: 40px; }
+  .testlab-face-list .testlab-face-list-pick:not(#none),
+  .testlab-face-list .testlab-face-list-show:not(#none) { min-height: 44px; }
+}

@@ -38,6 +38,7 @@ import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.t
 import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
 import { aimArrows, loadArrows } from "./load-arrows.ts";
 import { guideSection, situationChooser } from "./situation-panel.ts";
+import { faceChoices, faceListSection } from "./face-choice.ts";
 import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
@@ -191,6 +192,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const myself = new Set<string>();
   /** A load's arrow while it is dragged (H5c3): the load and the aim it would get if let go now, drawn but not stored. */
   let aimDrag: { load: string; aim: AngleAim } | null = null;
+  /** H5g1: whether "Choose from a list" is open, kept across redraws (each row's tap redraws the panel) while mounted. */
+  let faceListOpen = false;
   let note = "";
   let shownOverlays: string[] = [];
   let framedBody: string | null = null;
@@ -412,20 +415,44 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * viewport's lookAtFace, gliding there), and lights it for FACE_FLASH_MS; a phone's Properties sheet goes away so the
    * face can be seen. A face the design no longer has says why instead (faceWhyNot).
    */
+  const showFace = (face: number) => {
+    if (!awake) return;
+    conceal();
+    if (flash !== null) clearTimeout(flash);
+    ctx.viewport.showSelection({ body: false, faces: [face], edges: [] });
+    if (!ctx.viewport.lookAtFace?.(face)) ctx.viewport.fitSelection();
+    flash = setTimeout(() => {
+      flash = null;
+      if (awake) ctx.viewport.showSelection(NO_HIGHLIGHT);
+    }, FACE_FLASH_MS);
+  };
   const faceButtons: FaceButtons = {
     whyNot: (f) => faceWhyNot(now, f),
     show: (f) => {
       const at = now?.found.get(f.ref.id);
-      if (!awake || at?.status !== "found") return;
-      conceal();
-      if (flash !== null) clearTimeout(flash);
-      ctx.viewport.showSelection({ body: false, faces: [at.face], edges: [] });
-      if (!ctx.viewport.lookAtFace?.(at.face)) ctx.viewport.fitSelection();
-      flash = setTimeout(() => {
-        flash = null;
-        if (awake) ctx.viewport.showSelection(NO_HIGHLIGHT);
-      }, FACE_FLASH_MS);
+      if (at?.status === "found") showFace(at.face);
     },
+  };
+
+  /**
+   * H5g1: "Choose from a list" under the group whose faces are being picked: every face of the part, each row doing
+   * what a tap on that face does (the same pick, so the same edit, words and undo step), and Show turning the view to
+   * it. Null with no part looked up.
+   */
+  const faceListFor = (picked: readonly HeldFace[]): HTMLElement | null => {
+    const n = now;
+    if (n === null) return null;
+    const whyNot = (i: number) => {
+      const r = pickedFace(n, i);
+      return "refused" in r ? r.refused : null;
+    };
+    return faceListSection(doc, {
+      choices: faceChoices(n.faces, picked, whyNot),
+      open: faceListOpen,
+      toggle: (open) => void (faceListOpen = open),
+      tap: (face) => onPick({ face, shift: false }),
+      show: showFace,
+    });
   };
 
   /**
@@ -524,6 +551,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         void show(false);
       }),
       pickButton(on, "Pick faces to push", "pick-load", () => (picking = { kind: "load", load: l.id })),
+      ...(on ? [faceListFor(l.faces)].filter((x) => x !== null) : []),
       button("Remove load", "remove-load", () => {
         if (picking?.kind === "load" && picking.load === l.id) picking = null;
         store(removeLoad(data(), s.id, l.id), `Remove Load ${i + 1}`);
@@ -660,6 +688,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         ...chooser(s),
         ...heatSetUpSection(doc, s, {
           picking: picking?.kind === "heat" ? picking.group : null,
+          faceList: faceListFor,
           pick: (id) => {
             picking = id === null ? null : { kind: "heat", group: id };
             if (id !== null) conceal();
@@ -793,6 +822,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       guideSection(doc, {
         ...g,
         temperature: temperatureUnit(),
+        faceList: faceListFor,
         faceStatus: (f) => {
           const at = now?.found.get(f.ref.id);
           return at?.status === "found" ? "found" : at?.status === "shared" ? "shared" : "lost";
@@ -869,6 +899,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
             void show(false);
           }),
           pickButton(picking?.kind === "held", "Pick faces to hold", "pick-held", () => (picking = { kind: "held", fixture: fixture.id })),
+          ...(picking?.kind === "held" ? [faceListFor(fixture.faces)].filter((x) => x !== null) : []),
         );
       const loads = el("section", "testlab-page-loads");
       loads.append(el("h3", undefined, "Pushed here"), ...s.loads.map((l, i) => loadRow(s, l, i)));
