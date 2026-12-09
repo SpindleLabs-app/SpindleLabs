@@ -111,9 +111,9 @@ const press = async (page, sel, tap) => {
  * T5c5: the picking hint over the view says `words`, wholly inside the window and on top at its middle (on a phone the
  * Properties sheet is put away while picking, so this is the only place the words can be seen).
  */
-async function hintShows(page, words, shot) {
-  // H5g2: on a touch screen the hint also says how to reach a face behind.
-  await until(page, (w) => { const h = document.querySelector("#testlab-view-hint"); return h !== null && !h.hidden && h.textContent === (matchMedia("(pointer: coarse)").matches ? `${w} Tap the same spot again for the face behind it.` : w); }, words, `the hint "${words}" over the view`);
+async function hintShows(page, words, shot, faces = true) {
+  // H5g2: on a touch screen a hint for picking faces (not a load's aim) also says how to reach a face behind.
+  await until(page, ([w, f]) => { const h = document.querySelector("#testlab-view-hint"); return h !== null && !h.hidden && h.textContent === (f && matchMedia("(pointer: coarse)").matches ? `${w} Tap the same spot again for the face behind it.` : w); }, [words, faces], `the hint "${words}" over the view`);
   const box = await page.evaluate(() => {
     const h = document.querySelector("#testlab-view-hint");
     const r = h.getBoundingClientRect();
@@ -681,7 +681,7 @@ try {
       assert.match(await page.locator(".testlab-aim-size summary").textContent(), /^How big is that\? About the weight of a 5 kg bag of flour\.$/);
       await until(page, () => document.querySelector("#viewport")?.dataset.overlayPlaces === "points 0 lines 3", null, "the down arrow drawn");
       await page.selectOption(".testlab-page select[name=direction]", "edge");
-      await hintShows(page, "Tap a straight edge for Load 1 to push along.");
+      await hintShows(page, "Tap a straight edge for Load 1 to push along.", undefined, false);
       if (tap) await page.waitForTimeout(300); // the sheet sliding away
       await at(page, [20, 0, 20], tap); // the middle of the edge where the front (y = 0) meets the top (z = 20)
       await until(page, () => /^Pushes along the edge between (Front face and Top face|Top face and Front face)\.$/.test(document.querySelector(".testlab-aim-words")?.textContent ?? ""), null, "aimed along the edge");
