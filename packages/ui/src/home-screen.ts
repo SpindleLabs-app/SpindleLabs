@@ -453,7 +453,9 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
     async show() {
       say("");
       release(); // shown again while up: take only what is there now
-      inerted = [...doc.body.children].filter((e) => e !== root && !e.hasAttribute("inert"));
+      // Dialogs are left alone: a modal one keeps the page out of reach by itself, and one made inert here takes no focus
+      // and no typing when it opens over the screen (Ben, 2026-12-09: the preview password's boxes took no keys).
+      inerted = [...doc.body.children].filter((e) => e !== root && e.tagName !== "DIALOG" && !e.hasAttribute("inert"));
       for (const e of inerted) e.setAttribute("inert", "");
       root.hidden = false;
       search.value = "";
