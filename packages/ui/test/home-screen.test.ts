@@ -225,6 +225,29 @@ test("while the screen is shown the rest of the page can't be reached by Tab (in
   assert.equal(already.hasAttribute("inert"), true);
 });
 
+test("a dialog on the page is never made inert by the screen, so one opened over it (or before it) can be typed in", async () => {
+  // Ben, 2026-12-09: the preview password's dialog opened with the screen on ?all and neither box took a key. The screen
+  // marked every other child of <body> inert, the dialog too, and an inert box takes no focus and no typing. A dialog
+  // keeps the page behind it out of reach by itself when it is opened modal, so the screen leaves dialogs alone.
+  const s = setup();
+  const app = s.doc.createElement("main");
+  s.doc.body.prepend(app);
+  const gate = s.doc.createElement("dialog");
+  gate.append(s.doc.createElement("input"));
+  s.doc.body.append(gate);
+  await s.home.show();
+  assert.equal(app.hasAttribute("inert"), true, "the app behind is still inert");
+  assert.equal(gate.hasAttribute("inert"), false, "the dialog is not");
+  assert.equal(gate.closest("[inert]"), null, "nor inside anything inert");
+  s.home.hide();
+  assert.equal(gate.hasAttribute("inert"), false);
+  // A dialog someone else made inert stays so (the screen neither adds nor takes away that mark).
+  gate.setAttribute("inert", "");
+  await s.home.show();
+  s.home.hide();
+  assert.equal(gate.hasAttribute("inert"), true);
+});
+
 test("the picture behind waits for the open project to be shown, then appears once, in place (Ben: no jump a second later)", async () => {
   // Ben, 2026-11-16: the picture loaded bigger and shrank a second later. It now waits for the list and for the open
   // project's body, and only then is marked ready (the page fades it in).

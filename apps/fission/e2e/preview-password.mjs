@@ -304,6 +304,34 @@ try {
     await x.context.close();
   });
 
+  // Ben, 2026-12-09: on the live site the owner, already signed in, opened ?all and couldn't type in either box. The home
+  // screen comes up with the app and marks everything else on the page inert, the gate's dialog included when it was
+  // already there; an inert box takes no focus and no keys. Typed key by key (fill() would set the value regardless).
+  for (const [width, phone] of [[1280, false], [375, true]]) {
+    await check(`signed in already, the owner reopening ?all can type both boxes key by key and save (${width} px)`, async () => {
+      const svc = fakeService(OZ);
+      const x = await device(svc, "", width, phone);
+      await signIn(x.page, "Oz", phone);
+      await x.page.goto(URL_ + "?all");
+      await gateOpen(x.page, "asked to choose on the way in");
+      await x.page.waitForTimeout(800); // the home screen settles too
+      assert.equal(await x.page.evaluate(() => document.getElementById("preview-gate").closest("[inert]") === null), true, "the gate is not inert");
+      for (const [sel, text] of [["#preview-gate-new", PASSWORD], ["#preview-gate-again", PASSWORD]]) {
+        await (phone ? x.page.tap(sel) : x.page.click(sel));
+        await x.page.keyboard.type(text);
+        assert.equal(await x.page.inputValue(sel), text, `${sel} took the keys`);
+      }
+      if (shots) await x.page.screenshot({ path: `${shots}/preview-set-typed-${width}.png` });
+      await (phone ? x.page.tap("#preview-gate .preview-gate-save") : x.page.click("#preview-gate .preview-gate-save"));
+      await noteIs(x.page, /Saved/, "saved");
+      assert.equal(svc.password, PASSWORD);
+      // The home screen is still usable once the gate is closed.
+      await (phone ? x.page.tap("#preview-gate .account-close") : x.page.click("#preview-gate .account-close"));
+      assert.equal(await x.page.evaluate(() => document.getElementById("preview-gate").open), false);
+      await x.context.close();
+    });
+  }
+
   await check("at 375 px with taps the question fits, its buttons are 44 px tall and nothing scrolls sideways", async () => {
     const svc = fakeService(ADA);
     svc.password = PASSWORD;
