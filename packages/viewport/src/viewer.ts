@@ -4,11 +4,11 @@ import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { NO_HIGHLIGHT, worstSeverity, type AimArrow, type AimPointer, type AnalysisOverlay, type DisplayMesh, type ExtrudePointer, type ExtrudeShow, type Framing, type MoveHandle, type MoveHandlesShow, type MovePointer, type ImageRep, type OriginPlane, type OriginShown, type PickWants, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type SketchXY, type ViewPin, type ViewportHighlight, type ViewportPick } from "@fission/core";
-import { beyondNeeded, clientToNdc, CORNER_PICK_PX, EDGE_PICK_PX, edgeOfSegment, edgeTakesPick, faceForTap, fanRays, faceOfTriangle, HOLD_MS, isClick, ndcToClient, nearestWithin, planeOrFace, pointsNear, segmentsNear, SKETCH_GRAB_PX, unhidden } from "./picking.ts";
+import { beyondNeeded, clientToNdc, CORNER_PICK_PX, EDGE_PICK_PX, edgeOfSegment, edgeTakesPick, faceForTap, fanRays, faceOfTriangle, facesInDepth, HOLD_MS, isClick, ndcToClient, nearestWithin, planeOrFace, pointsNear, segmentsNear, SKETCH_GRAB_PX, tapsAgain, unhidden, type FaceTap } from "./picking.ts";
 import { fitDistance, keepAngleBasis, orbitSafeOffset, planeViewBasis, refitScale, viewBasis, type ViewName } from "./views.ts";
 import { ViewCube } from "./viewcube.ts";
 import { releaseShared } from "./release.ts";
-import { firstHit } from "./ray-pick.ts";
+import { allHits, firstHit, treeOf } from "./ray-pick.ts";
 import { copyChanged, edgeColourArray, faceColourArray, linearOf, mapColourArray } from "./body-colours.ts";
 import { isDoublePick, type ViewClick } from "./double-pick.ts";
 import { faceFraming, lookAtFraming, partFraming, pieceCount, pointsInPlane, selectionFraming } from "./framing.ts";
@@ -143,6 +143,8 @@ export class ViewportView {
   private pointerKind: "mouse" | "touch" = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? "touch" : "mouse";
   /** The last click that picked on the body (not one of a double-click), to tell a double-click's second (double-pick.ts). */
   private lastClick: ViewClick | null = null;
+  /** The last finger's tap while only faces could be picked ("Next face here", H5g2); null after any other click or a press elsewhere. */
+  private lastFaceTap: FaceTap | null = null;
   private moveDrag: { id: number; handle: MoveHandle; centre: [number, number, number]; start: number; last: number; turned: number; amount: number } | null = null;
   /**
    * An aim arrow while it is held (H5c3): the pointer, the arrow, its foot, the share of its length the press gripped
@@ -240,7 +242,7 @@ export class ViewportView {
     };
     // A press anywhere else (a browser row, a button, the view cube) comes between two clicks: they are no double-click.
     document.addEventListener("pointerdown", (e) => {
-      if (e.target !== canvas) this.lastClick = null;
+      if (e.target !== canvas) this.lastClick = this.lastFaceTap = null;
     }, { capture: true, signal: this.listening.signal });
     canvas.addEventListener("pointerdown", (e) => {
       down = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null;
@@ -610,9 +612,28 @@ export class ViewportView {
     const click = { x: e.clientX, y: e.clientY, at: e.timeStamp, touch, shift: e.shiftKey, view: [...this.camera.position.toArray(), ...this.camera.quaternion.toArray()] };
     const double = isDoublePick(this.lastClick, click);
     this.lastClick = double ? null : click;
+    // "Next face here" (H5g2): a finger's tap on the spot of the one before, the view unchanged, while only faces can be
+    // picked, also hands over every face under it, so the workspace can move on to the next (Design never asks "faces"
+    // on a tap but for Shell, which ignores it).
+    const facesTap = touch && corner === null && this.host.pickWants() === "faces" ? { x: e.clientX, y: e.clientY, view: click.view } : null;
+    const under = facesTap !== null && tapsAgain(this.lastFaceTap, facesTap) ? this.facesUnder(e.clientX, e.clientY, face) : null;
+    this.lastFaceTap = facesTap;
     // Where the ray met the body (TestLab's probe, H5a): only a pick of the body, never of a corner offered.
     const hit = corner === null ? this.faceHitAt(e.clientX, e.clientY) : null;
-    this.host.pick({ face, edge, ...(corner !== null ? { vertex: corner } : {}), ...(hit !== null ? { hit: hit.point } : {}), shift: e.shiftKey, ...(double ? { double: true as const } : {}) });
+    this.host.pick({ face, edge, ...(corner !== null ? { vertex: corner } : {}), ...(hit !== null ? { hit: hit.point } : {}), shift: e.shiftKey, ...(double ? { double: true as const } : {}), ...(under !== null && under.length > 0 ? { under } : {}) });
+  }
+
+  /** Every face under a point on screen, `tapped` first, then each other face its ray meets, nearest first, from either side (picking.ts facesInDepth). */
+  private facesUnder(clientX: number, clientY: number, tapped: number | null): number[] {
+    const mesh = this.host.mesh();
+    const faceMesh = this.host.faceMesh();
+    const geometry = faceMesh?.geometry;
+    const position = geometry?.attributes.position;
+    if (!mesh || !faceMesh || !geometry?.index || !position || this.image || !this.aim(clientX, clientY)) return tapped === null ? [] : [tapped];
+    // In the mesh's own space; any transform keeps the order along the ray.
+    const ray = this.raycaster.ray.clone().applyMatrix4(faceMesh.matrixWorld.clone().invert());
+    const hits = allHits(position.array, geometry.index.array, treeOf(geometry), ray.origin.toArray(), ray.direction.toArray());
+    return facesInDepth(hits.map((h) => ({ distance: h.distance, face: faceOfTriangle(mesh.triangle_faces, h.triangle) })), tapped);
   }
 
   /**

@@ -112,7 +112,8 @@ const press = async (page, sel, tap) => {
  * Properties sheet is put away while picking, so this is the only place the words can be seen).
  */
 async function hintShows(page, words, shot) {
-  await until(page, (w) => { const h = document.querySelector("#testlab-view-hint"); return h !== null && !h.hidden && h.textContent === w; }, words, `the hint "${words}" over the view`);
+  // H5g2: on a touch screen the hint also says how to reach a face behind.
+  await until(page, (w) => { const h = document.querySelector("#testlab-view-hint"); return h !== null && !h.hidden && h.textContent === (matchMedia("(pointer: coarse)").matches ? `${w} Tap the same spot again for the face behind it.` : w); }, words, `the hint "${words}" over the view`);
   const box = await page.evaluate(() => {
     const h = document.querySelector("#testlab-view-hint");
     const r = h.getBoundingClientRect();

@@ -1,6 +1,8 @@
 // Turning a pointer press and release into a pick (step 17b). Pure, so the
 // rules are unit-tested without a browser; viewer.ts does the raycast.
 
+import { DOUBLE_PICK_PX, sameView } from "./double-pick.ts";
+
 /** A press and release closer than this many CSS pixels is a click; further apart, the camera was dragged. */
 export const CLICK_SLOP_PX = 4;
 
@@ -256,4 +258,35 @@ export function fanRays(look: (dx: number, dy: number) => number | null, directi
     const [ux, uy] = [Math.cos(turn), Math.sin(turn)];
     return Array.from({ length: FAN_PX + 1 }, (_, at) => ({ face: at === 0 ? under : look(at * ux, at * uy), at }));
   });
+}
+
+/**
+ * "Next face here" (TestLab H5g2): how far (CSS px, straight line) a finger's tap may land from the one before and
+ * still be the same spot, so it moves on to the next face under it. A double-tap's reach (double-pick.ts): a
+ * fingertip lands about half a 44 px target off each time.
+ */
+export const NEXT_FACE_PX = DOUBLE_PICK_PX.touch;
+
+/** A finger's tap while only faces can be picked: where on screen (client px) and the camera then (double-pick.ts ViewClick.view). */
+export interface FaceTap {
+  x: number;
+  y: number;
+  view: readonly number[];
+}
+
+/** Whether `next` is a finger's tap on the same spot as `last` with the view unchanged (no time limit: a person may look before tapping again). */
+export function tapsAgain(last: FaceTap | null, next: FaceTap): boolean {
+  return last !== null && sameView(last.view, next.view) && Math.hypot(next.x - last.x, next.y - last.y) <= NEXT_FACE_PX;
+}
+
+/**
+ * The faces under a finger, for "Next face here": `tapped` (the face the tap picks, faceForTap; the fan may reach a
+ * thin face beside the ray) first, then each other face the tap's ray meets, once, nearest first (ties to the lower
+ * face, so the order never flickers); hits on no face are left out.
+ */
+export function facesInDepth(hits: readonly { distance: number; face: number | null }[], tapped: number | null): number[] {
+  const out: number[] = tapped === null ? [] : [tapped];
+  const sorted = [...hits].sort((a, b) => a.distance - b.distance || (a.face ?? -1) - (b.face ?? -1));
+  for (const h of sorted) if (h.face !== null && !out.includes(h.face)) out.push(h.face);
+  return out;
 }

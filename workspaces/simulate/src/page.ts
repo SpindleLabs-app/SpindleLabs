@@ -39,6 +39,7 @@ import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
 import { aimArrows, loadArrows } from "./load-arrows.ts";
 import { guideSection, situationChooser } from "./situation-panel.ts";
 import { faceChoices, faceListSection } from "./face-choice.ts";
+import { NEXT_FACE_HINT, nextFaceHere, nextFaceWords } from "./next-face.ts";
 import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
@@ -194,6 +195,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   let aimDrag: { load: string; aim: AngleAim } | null = null;
   /** H5g1: whether "Choose from a list" is open, kept across redraws (each row's tap redraws the panel) while mounted. */
   let faceListOpen = false;
+  /**
+   * H5g2 "Next face here": the last tap's face and the group it was for (`key`: the picking it was made under, or a
+   * guide's step), so a tap on the same spot (ViewportPick.under) moves on from it; `words` say where the last step
+   * left it, over the view, until the next plain tap.
+   */
+  let lastTap: { key: unknown; face: number | null; words: string | null } | null = null;
   let note = "";
   let shownOverlays: string[] = [];
   let framedBody: string | null = null;
@@ -342,7 +349,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   ctx.viewport.element.append(viewHint);
   const showViewHint = () => {
     const step = guide?.sit.steps[guide.step];
-    const words = !awake ? null : step?.kind === "pick" ? `${step.ask} Tap a face again to let it go.` : guide !== null ? null : pickHint(picking, current());
+    const plain = !awake ? null : step?.kind === "pick" ? `${step.ask} Tap a face again to let it go.` : guide !== null ? null : pickHint(picking, current());
+    // H5g2: where the last "Next face here" left it, while still picking for the same group; on a touch screen the
+    // hint says how to reach a face behind.
+    const stepped = plain !== null && lastTap !== null && lastTap.words !== null && lastTap.key === tapKey() ? lastTap.words : null;
+    const finger = doc.defaultView?.matchMedia?.("(pointer: coarse)").matches ?? false;
+    const words = stepped ?? (plain !== null && finger && picking?.kind !== "aim" ? `${plain} ${NEXT_FACE_HINT}` : plain);
     viewHint.hidden = words === null;
     viewHint.textContent = words ?? "";
     // On a phone the overlays' legend ("Held here") sits where the hint's pill would (theme.css, 112 px down), so the
@@ -792,12 +804,16 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const g = guide;
     const step = g?.sit.steps[g.step];
     if (g === null || step?.kind !== "pick" || now === null || pick.double) return;
-    const face = pickedFace(now, pick.face);
+    // H5g2 "Next face here": a tap on the same spot swaps the role's last-tapped face for the next under the finger.
+    const key = tapKey();
+    const swap = stepOn(pick, key, (id) => g.answers.faces[step.role].some((f) => f.ref.id === id));
+    lastTap = { key, face: swap === null ? pick.face : swap.face, words: swap?.words ?? null };
+    const face = swap === null ? pickedFace(now, pick.face) : (swap.next ?? swap.prev);
     if ("refused" in face) {
       guide = { ...g, note: face.refused };
       return draw();
     }
-    const r = tapFace(g.answers, step.role, face);
+    const r = swap === null ? tapFace(g.answers, step.role, face) : swap.next === null ? tapFace(g.answers, step.role, swap.prev) : tapFace(tapFace(g.answers, step.role, swap.prev).answers, step.role, swap.next);
     guide = { ...g, answers: r.answers, note: r.taken.length === 0 ? "" : `${face.label} was taken off ${r.taken.map((x) => ROLE_WORDS[x]).join(" and ")}: a face can't be both.` };
     void show(false);
   };
@@ -1254,6 +1270,33 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   // Holds and loads go on faces (no edge or corner takes a click on a thin one); a direction along an edge (H5c) takes edges.
   const pickWants = () => (picking?.kind === "aim" && picking.by === "edge" ? ("any" as const) : ("faces" as const));
+  /** H5g2: what the taps now pick for: the picking itself (a fresh one each time Pick faces is pressed), or a guide's pick step; null for neither. */
+  function tapKey(): unknown {
+    const step = guide?.sit.steps[guide.step];
+    if (guide !== null) return step?.kind === "pick" ? `guide:${guide.sit.id}:${guide.step}:${step.role}` : null;
+    return picking !== null && picking.kind !== "aim" ? picking : null;
+  }
+  /**
+   * H5g2 "Next face here": for a tap on the same spot as the last (`pick.under`) whose face the group (`has`, by stable
+   * id) still has, the swap: that face off and the next under the finger the group can take on (null: none left, it is
+   * only let go), with the words to show; null when the tap is a plain one.
+   */
+  const stepOn = (pick: ViewportPick, key: unknown, has: (id: string) => boolean): { prev: HeldFace; next: HeldFace | null; face: number | null; words: string } | null => {
+    const last = lastTap;
+    const at = now;
+    if (pick.under === undefined || at === null || last === null || last.key !== key || last.face === null) return null;
+    const prev = pickedFace(at, last.face);
+    if ("refused" in prev || !has(prev.ref.id)) return null;
+    const usable = (f: number) => {
+      const h = pickedFace(at, f);
+      return !("refused" in h) && !has(h.ref.id);
+    };
+    const face = nextFaceHere(last.face, pick.under, usable);
+    if (face === undefined) return null;
+    const next = face === null ? null : (pickedFace(at, face) as HeldFace);
+    const more = face !== null && nextFaceHere(face, pick.under, usable) !== null;
+    return { prev, next, face, words: nextFaceWords(next?.label ?? null, face === null ? 0 : pick.under.indexOf(face) + 1, pick.under.length, more) };
+  };
   const onPick = (pick: ViewportPick) => {
     if (guide !== null) return guideTap(pick);
     const s = current();
@@ -1281,14 +1324,30 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       store(r.data, `Aim Load ${i + 1} ${aimWords(aim)}`);
       return void show(false);
     }
-    const face = pickedFace(now, pick.face);
+    const d = data();
+    // H5g2 "Next face here": a tap on the same spot swaps the last tap's face for the next under the finger, one undo step.
+    const key = tapKey();
+    const groupFaces = (st: TestStudy): readonly HeldFace[] =>
+      picking === null || picking.kind === "aim"
+        ? []
+        : picking.kind === "heat"
+          ? st.kind === "heat"
+            ? ([...st.held, ...st.heated, ...st.cooled].find((g) => g.id === (picking as { group: string }).group)?.faces ?? [])
+            : []
+          : st.kind !== "static"
+            ? []
+            : picking.kind === "held"
+              ? (st.fixtures.find((f) => f.id === (picking as { fixture: string }).fixture)?.faces ?? [])
+              : (st.loads.find((l) => l.id === (picking as { load: string }).load)?.faces ?? []);
+    const swap = stepOn(pick, key, (id) => groupFaces(s).some((f) => f.ref.id === id));
+    lastTap = { key, face: swap === null ? pick.face : swap.face, words: swap?.words ?? null };
+    const face = swap === null ? pickedFace(now, pick.face) : (swap.next ?? swap.prev);
     if ("refused" in face) {
       note = face.refused;
       draw();
       return;
     }
     note = "";
-    const d = data();
     if (picking.kind === "heat") {
       if (s.kind !== "heat") return;
       const groupId = picking.group;
@@ -1296,25 +1355,30 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       if (g === null) return;
       const holders = (st: HeatStudy) => [...st.held, ...st.heated, ...st.cooled].filter((x) => x.faces.some((f) => f.ref.id === face.ref.id)).map((x) => x.id);
       const before = holders(s);
-      const on = !before.includes(groupId);
-      const r = editHeatStudy(d, s.id, (st) => toggleHeatFace(st, groupId, face));
+      const on = swap === null ? !before.includes(groupId) : swap.next !== null;
+      const r = editHeatStudy(d, s.id, (st) => (swap === null ? toggleHeatFace(st, groupId, face) : swap.next === null ? toggleHeatFace(st, groupId, swap.prev) : toggleHeatFace(toggleHeatFace(st, groupId, swap.prev), groupId, swap.next)));
       if ("refused" in r) return;
       // A face can't be held and heated, held and cooled, held twice or cooled twice: the tap moved it, said in words.
       const after = holders(r.data.studies.find((x): x is HeatStudy => x.id === s.id && x.kind === "heat")!);
       const left = before.filter((id) => !after.includes(id) && id !== groupId).map((id) => heatGroupOf(s, id)!.name);
       if (left.length > 0) note = `${face.label} was taken off ${listWords(left)}: ${g.kind === "held" ? "a held face can't be heated, cooled or held again" : "a cooled face can't be held or cooled twice"}.`;
-      store(r.data, on ? `Pick ${face.label} for ${g.name}` : `Take ${face.label} off ${g.name}`);
+      const instead = swap !== null && swap.next !== null ? ` in place of ${swap.prev.label}` : "";
+      store(r.data, on ? `Pick ${face.label} for ${g.name}${instead}` : `Take ${face.label} off ${g.name}`);
       return void show(false);
     }
     if (s.kind !== "static") return;
     if (picking.kind === "held") {
       const fixture = s.fixtures.find((f) => f.id === (picking as { fixture: string }).fixture);
       const holding = fixture?.faces.some((f) => f.ref.id === face.ref.id) ?? false;
-      store(toggleHeld(d, s.id, picking.fixture, face), holding ? `Let go of ${face.label}` : `Hold ${face.label}`);
+      const fx = picking.fixture;
+      if (swap !== null && swap.next !== null) store(toggleHeld(toggleHeld(d, s.id, fx, swap.prev), s.id, fx, swap.next), `Hold ${swap.next.label} in place of ${swap.prev.label}`);
+      else store(toggleHeld(d, s.id, fx, face), holding ? `Let go of ${face.label}` : `Hold ${face.label}`);
     } else {
       const i = s.loads.findIndex((l) => l.id === (picking as { load: string }).load);
       const pushing = s.loads[i]?.faces.some((f) => f.ref.id === face.ref.id) ?? false;
-      store(togglePushed(d, s.id, picking.load, face), pushing ? `Take ${face.label} off Load ${i + 1}` : `Push ${face.label} with Load ${i + 1}`);
+      const ld = picking.load;
+      if (swap !== null && swap.next !== null) store(togglePushed(togglePushed(d, s.id, ld, swap.prev), s.id, ld, swap.next), `Push ${swap.next.label} with Load ${i + 1} in place of ${swap.prev.label}`);
+      else store(togglePushed(d, s.id, ld, face), pushing ? `Take ${face.label} off Load ${i + 1}` : `Push ${face.label} with Load ${i + 1}`);
     }
     void show(false);
   };

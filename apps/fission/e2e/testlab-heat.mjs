@@ -162,7 +162,8 @@ async function setUpHeat(page, tap, width) {
   await until(page, () => /Lets heat through at 0\.182 W\/\(m·K\)\./.test(document.querySelector(".testlab-page-material")?.textContent ?? ""), null, "PLA's conductivity");
   await press(page, "[data-testlab=add-held]", tap);
   if (tap) await page.waitForTimeout(300); // the sheet sliding away
-  await until(page, () => document.querySelector("#testlab-view-hint")?.textContent === "Tap the faces Hold 1 holds at its temperature. Tap a picked face to let it go.", null, "the hint over the view");
+  // H5g2: on a touch screen the hint also says how to reach a face behind.
+  await until(page, () => document.querySelector("#testlab-view-hint")?.textContent === `Tap the faces Hold 1 holds at its temperature. Tap a picked face to let it go.${matchMedia("(pointer: coarse)").matches ? " Tap the same spot again for the face behind it." : ""}`, null, "the hint over the view");
   // The bottom faces away from the home view: the camera turned to look up at it from below (as an orbit would),
   // then put back where it was.
   const home = await page.evaluate(() => window.fissionTest.camera());

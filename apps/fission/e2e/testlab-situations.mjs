@@ -84,7 +84,8 @@ const typeIn = async (page, sel, value, tap) => {
 };
 const shot = async (page, name, width) => shots && (await page.screenshot({ path: `${shots}/testlab-situations-${name}-${width}.png` }));
 const step = (page, n) => until(page, (k) => document.querySelector(".testlab-situations-guide")?.dataset.step === k, String(n), `the guide at step ${n}`);
-const hint = (page, words) => until(page, (w) => { const h = document.querySelector("#testlab-view-hint"); return h !== null && !h.hidden && h.textContent === w; }, words, `the hint "${words}"`);
+// H5g2: on a touch screen the hint also says how to reach a face behind.
+const hint = (page, words) => until(page, (w) => { const h = document.querySelector("#testlab-view-hint"); return h !== null && !h.hidden && h.textContent === (matchMedia("(pointer: coarse)").matches ? `${w} Tap the same spot again for the face behind it.` : w); }, words, `the hint "${words}"`);
 
 /** Nothing in the panel runs off its side; with the sheet put away, the bars along the foot are on screen and uncovered. */
 async function fits(page, what) {

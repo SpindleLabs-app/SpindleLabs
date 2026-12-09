@@ -280,3 +280,54 @@ export function firstHit(mesh: THREE.Mesh, raycaster: THREE.Raycaster): RayHit |
 }
 
 const IDENTITY = new THREE.Matrix4();
+
+/** One meeting of a ray with a triangle (allHits): the triangle's number and how far along the ray, in the ray's own units. */
+export interface AnyHit {
+  triangle: number;
+  distance: number;
+}
+
+/**
+ * Every triangle the ray from `o` along `d` meets at or past its start, from either side (a face turned away from
+ * the camera counts: "Next face here", H5g2, steps through to the back of the part), nearest first, ties to the
+ * lower triangle. Distances are along `d` made unit length. Möller–Trumbore's test, exact edges counted on both
+ * triangles that share them (the face list takes each face once). `tree` is built over the same positions and
+ * index (treeOf, or new TriangleTree); null tries every triangle. A zero `d` meets nothing.
+ */
+export function allHits(positions: ArrayLike<number>, index: ArrayLike<number>, tree: TriangleTree | null, o: readonly [number, number, number], d: readonly [number, number, number]): AnyHit[] {
+  const len = Math.hypot(d[0], d[1], d[2]);
+  const out: AnyHit[] = [];
+  if (!(len > 0) || index.length < 3) return out;
+  const [dx, dy, dz] = [d[0] / len, d[1] / len, d[2] / len];
+  const [ox, oy, oz] = o;
+  const tryTriangle = (t: number) => {
+    const a = 3 * index[3 * t], b = 3 * index[3 * t + 1], c = 3 * index[3 * t + 2];
+    const e1x = positions[b] - positions[a], e1y = positions[b + 1] - positions[a + 1], e1z = positions[b + 2] - positions[a + 2];
+    const e2x = positions[c] - positions[a], e2y = positions[c + 1] - positions[a + 1], e2z = positions[c + 2] - positions[a + 2];
+    // p = d × e2; det = e1 · p (zero: the ray lies along the triangle's plane, which it never crosses).
+    const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+    const det = e1x * px + e1y * py + e1z * pz;
+    if (det === 0) return;
+    const sx = ox - positions[a], sy = oy - positions[a + 1], sz = oz - positions[a + 2];
+    const u = (sx * px + sy * py + sz * pz) / det;
+    if (u < 0 || u > 1) return;
+    const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+    const v = (dx * qx + dy * qy + dz * qz) / det;
+    if (v < 0 || u + v > 1) return;
+    const s = (e2x * qx + e2y * qy + e2z * qz) / det;
+    if (s >= 0) out.push({ triangle: t, distance: s });
+  };
+  if (tree === null) {
+    for (let t = 0; t < index.length / 3; t++) tryTriangle(t);
+  } else {
+    const stack = [0];
+    while (stack.length > 0) {
+      const node = stack.pop()!;
+      if (tree.entry(node, ox, oy, oz, dx, dy, dz) === Infinity) continue;
+      const l = tree.left[node];
+      if (l >= 0) stack.push(tree.right[node], l);
+      else for (let k = tree.start[node]; k < tree.start[node] + tree.count[node]; k++) tryTriangle(tree.order[k]);
+    }
+  }
+  return out.sort((p, q) => p.distance - q.distance || p.triangle - q.triangle);
+}
