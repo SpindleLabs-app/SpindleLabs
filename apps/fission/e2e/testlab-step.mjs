@@ -1,0 +1,61 @@
+// TestLab H5g3: on a phone the set-up is numbered steps, one open at a time (workspaces/simulate/src/phone-steps.ts).
+// openStep opens a step by tapping its heading, as a person would, when the page shows steps (a phone's width) and that
+// step isn't open; a no-op on a wide screen, where the set-up is one page. Steps: made, held, pushed, heat, mesh, run.
+// stepsFollow makes page.tap, click, fill, press, selectOption, check, uncheck and inputValue open the step a set-up control
+// lives in first (as start.mjs's sheetsClearFor opens the sheet), so a long phone check need not name the step before
+// each press. Only the set-up's own controls are steps'; the status and the result are under the steps, always shown,
+// and "Choose from a list" is only there while picking, in the step picked for (open then).
+import { openPanel } from "./start.mjs";
+
+export async function openStep(page, id) {
+  const shown = await page.evaluate((step) => {
+    const li = document.querySelector(`.testlab-steps > li[data-step="${step}"]`);
+    return li === null ? (document.querySelector(".testlab-steps") === null ? "none" : "missing") : li.dataset.open;
+  }, id);
+  if (shown === "none" || shown === "true") return;
+  if (shown === "missing") throw new Error(`no step "${id}" in the TestLab set-up`);
+  await openPanel(page, "properties", true);
+  await page.tap(`[data-testlab="step-${id}"]`);
+  await page.waitForFunction((step) => document.querySelector(`.testlab-steps > li[data-step="${step}"]`)?.dataset.open === "true", id, { timeout: 5000 });
+}
+
+/**
+ * The step each set-up control is in, by a piece of its selector; the first step of the list the page has (the amount,
+ * unit and temperature boxes are a load's in a stress study and a heat group's in a heat study).
+ */
+const STEP_OF = [
+  [/name=["']?(heat-)?material\b|testlab-page-material/, ["made"]],
+  [/pick-held|testlab-page-held/, ["held"]],
+  [/add-load|pick-load|remove-load|testlab-page-load|name=["']?direction\b|aim-|name=["']?(around|up)\b/, ["pushed"]],
+  [/add-held|add-heater|add-cooler|add-others|pick-heat|remove-heat|testlab-heat-group|testlab-heat-add|data-kind=|data-others=|name=["']?(fluid|room|coefficient|temperature)\b|testlab-warm/, ["heat"]],
+  [/name=["']?(amount|unit)\b/, ["pushed", "heat"]],
+  [/name=["']?(heat-)?mesh\b|testlab-page-mesh|testlab-heat-mesh/, ["mesh"]],
+  [/data-testlab=["']?(run|cancel)["'\]]|testlab-page-state|testlab-page-progress/, ["run"]],
+];
+
+/** Opens the step `selector`'s control is in, when the page shows steps; nothing for anything else. */
+export async function openStepOf(page, selector) {
+  if (typeof selector !== "string") return;
+  const found = STEP_OF.find(([re]) => re.test(selector));
+  if (!found) return;
+  const has = await page.evaluate((ids) => {
+    if (document.querySelector(".testlab-steps") === null) return null;
+    return ids.filter((id) => document.querySelector(`.testlab-steps > li[data-step="${id}"]`) !== null);
+  }, found[1]);
+  if (has === null || has.length === 0) return;
+  // A control already on the page (its step open, or one of several the selector could mean) needs no step opened.
+  if ((await page.locator(selector).count()) > 0) return;
+  await openStep(page, has[0]);
+}
+
+/** Makes the page's presses open the set-up step their control is in first (a no-op on a wide screen). */
+export function stepsFollow(page) {
+  for (const name of ["tap", "click", "fill", "press", "selectOption", "check", "uncheck", "inputValue"]) {
+    const orig = page[name].bind(page);
+    page[name] = async (selector, ...rest) => {
+      await openStepOf(page, selector);
+      return orig(selector, ...rest);
+    };
+  }
+  return page;
+}

@@ -36,6 +36,7 @@ import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
 import { closePanels, openPanel, pressUntil, startWithBox } from "./start.mjs";
+import { openStep, stepsFollow } from "./testlab-step.mjs";
 
 const PORT = 4641;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -87,6 +88,7 @@ async function newPage(query, width = 1280) {
   const phone = width < 640;
   const context = await browser.newContext({ viewport: { width, height: phone ? 760 : 800 }, ...(phone && { hasTouch: true, isMobile: true }) });
   const page = await context.newPage();
+  stepsFollow(page); // H5g3: a press on a set-up control opens its step first on a phone
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
   listenErrors(page, errors);
   await page.goto(`${url}${query}#design`);
@@ -260,6 +262,7 @@ for (const width of [1280, 375]) {
     assert.equal(await page.locator(".testlab-heat-extreme[data-which=coldest] .testlab-heat-extreme-value").textContent(), "58.7 °C");
     assert.match(await page.locator(".testlab-heat-results .testlab-results-how").textContent(), /A fine mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 4\.99 mm apart/);
     await openPanel(page, "properties", tap);
+    await openStep(page, "mesh"); // on a phone, the set-up's steps (H5g3)
     await page.locator(".testlab-heat-mesh").scrollIntoViewIfNeeded();
     if (shots) await page.screenshot({ path: `${shots}/testlab-heat-mesh-${width}.png` });
     await fits(page, "fine result");

@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, pressUntil, startWithBox } from "./start.mjs";
+import { openStep, stepsFollow } from "./testlab-step.mjs";
 
 const PORT = 4653;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -67,6 +68,7 @@ async function newPage(width) {
   const phone = width < 640;
   const context = await browser.newContext({ viewport: { width, height: phone ? 760 : 800 }, ...(phone && { hasTouch: true, isMobile: true }) });
   const page = await context.newPage();
+  stepsFollow(page); // H5g3: a press on a set-up control opens its step first on a phone
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
   listenErrors(page, errors);
   await page.goto(`${url}?testlab&heat&test-hooks#design`);
@@ -129,6 +131,7 @@ async function shelfBracket(width) {
   await at(page, [20, 0, 10], tap);
   await press(page, "[data-testlab=guide-cancel]", tap);
   await until(page, () => document.querySelector(".testlab-situations h3")?.textContent === "What is it for?", null, "offered again after Cancel");
+  await openStep(page, "held"); // on a phone, the set-up's steps (H5g3)
   assert.equal(await page.locator(".testlab-page-held li").first().textContent(), "No face yet.");
   // Now through to the end.
   await press(page, "[data-testlab=situation-shelf-bracket]", tap);
@@ -156,10 +159,14 @@ async function shelfBracket(width) {
   await page.selectOption("select[name=guide-material]", "pla");
   await press(page, "[data-testlab=guide-finish]", tap);
   await until(page, () => /Set up as "Shelf bracket on a wall"/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "set up");
-  // Exactly what a hand set-up shows.
+  // Exactly what a hand set-up shows (on a phone each in its own step, H5g3: set up, the steps open at Run).
+  if (tap) assert.equal(await page.evaluate(() => document.querySelector(".testlab-steps > li[data-open=true]")?.dataset.step), "run");
+  await openStep(page, "held");
   assert.equal(await page.locator(".testlab-page-held li span").first().textContent(), "Front face");
+  await openStep(page, "pushed");
   assert.equal(await page.locator(".testlab-page-load li span").first().textContent(), "Top face");
   assert.equal(await page.locator(".testlab-page-load .testlab-page-words").first().textContent(), "5 kg hanging (49.0 N) down on 1 face");
+  await openStep(page, "made");
   assert.equal(await page.inputValue(".testlab-page select[name=material]"), "pla");
   await shot(page, "done", width);
   await press(page, "[data-testlab=run]", tap);
@@ -198,6 +205,7 @@ async function warmRoom(width) {
   await press(page, "[data-testlab=guide-finish]", tap);
   await until(page, () => /Set up as "Warm part in a room"/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "set up");
   await openPanel(page, "properties", tap);
+  await openStep(page, "heat"); // on a phone, the set-up's steps (H5g3)
   const groups = await page.locator(".testlab-heat-group").allTextContents();
   assert.equal(groups.length, 2, JSON.stringify(groups));
   assert.match(groups[0], /^Heat 1.*2 W on 1 face.*Top face/);

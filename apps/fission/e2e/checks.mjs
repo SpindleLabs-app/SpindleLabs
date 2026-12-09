@@ -25,6 +25,7 @@ export const HELPERS = [
   "soak-model.mjs",
   "slice-page-lib.mjs",
   "start.mjs",
+  "testlab-step.mjs",
   "toolbar-swipe.mjs",
 ];
 

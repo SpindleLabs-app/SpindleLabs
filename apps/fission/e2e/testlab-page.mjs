@@ -33,6 +33,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, chooseShape, closePanels, startWithBox } from "./start.mjs";
+import { openStep, stepsFollow } from "./testlab-step.mjs";
 import { pinProperties } from "./properties.mjs";
 
 const PORT = 4637;
@@ -88,6 +89,7 @@ async function newPage(query, width = 1280) {
   const phone = width < 640;
   const context = await browser.newContext({ viewport: { width, height: phone ? 760 : 800 }, ...(phone && { hasTouch: true, isMobile: true }) });
   const page = await context.newPage();
+  stepsFollow(page); // H5g3: a press on a set-up control opens its step first on a phone
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
   listenErrors(page, errors);
   await page.goto(`${url}${query}#design`);
@@ -540,6 +542,7 @@ try {
       for (const w of [verdict, ...lines]) assert.doesNotMatch(w, /\b(fillets?|round(ed|ing|s)?|chamfers?|radius|thick(er|en)|reshape|add(ing)?|change it|try)\b/i);
       assert.equal(await page.locator(".testlab-meshcheck a").count(), 0, "no link in the check");
       assert.equal(await page.locator(".testlab-results-factor-value").textContent(), factor, "the Run's result stays as it was");
+      await openStep(page, "mesh"); // on a phone, the set-up's steps (H5g3)
       assert.equal(await page.locator("select[name=mesh]").inputValue(), "normal");
       if (shots) await page.locator(".testlab-meshcheck").screenshot({ path: `${shots}/testlab-meshcheck-${width}.png` });
       if (shots) await page.screenshot({ path: `${shots}/testlab-meshcheck-page-${width}.png` });
@@ -732,7 +735,13 @@ try {
       await page.selectOption(".testlab-page select[name=direction]", "angle");
       await until(page, () => document.querySelector(".testlab-aim-words")?.textContent === "Pushes straight down.", null, "the angle starts straight down");
       assert.equal(await page.locator(".testlab-aim-drag").textContent(), "Or drag its arrow on the part: it turns in 15° steps and snaps to the axes.");
-      // While Load 1's faces are being picked, the tap is for a face: no arrow until Done picking.
+      // While Load 1's faces are being picked, the tap is for a face: no arrow until Done picking. (On a phone choosing
+      // the material opened step 1, which ended picking, H5g3: Load 1's faces are picked again first.)
+      if (tap) {
+        await press(page, "[data-testlab=pick-load][aria-pressed=false]", tap);
+        // The view is drawn again after the press (a look-up first): the arrow goes once it is.
+        await until(page, () => (document.querySelector("#viewport").dataset.aimArrows ?? "") === "", null, "no arrow while picking again");
+      }
       assert.equal(await page.evaluate(() => document.querySelector("#viewport").dataset.aimArrows ?? ""), "");
       await press(page, "[data-testlab=pick-load][aria-pressed=true]", tap);
       if (tap) await closePanels(page, tap);

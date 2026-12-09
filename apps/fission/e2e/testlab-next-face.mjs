@@ -13,6 +13,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel } from "./start.mjs";
+import { stepsFollow } from "./testlab-step.mjs";
 
 const PORT = 4654;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -98,6 +99,7 @@ const shot = async (page, name, width, what) => {
 async function phone(width, height) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
+  stepsFollow(page); // H5g3: a press on a set-up control opens its step first on a phone
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
   listenErrors(page, errors);
   await page.goto(`http://localhost:${PORT}/?testlab&test-hooks#design`);
