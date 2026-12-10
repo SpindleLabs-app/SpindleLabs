@@ -43,3 +43,8 @@
 .account .account-plan-action:hover { border-color: var(--look-accent); color: var(--look-accent-text); }
 .account .account-plan-action:disabled { opacity: 0.6; cursor: default; }
 .account .account-upgrade { min-height: 44px; background: var(--fill-2f63ad); border-color: var(--line-4b84d6); color: var(--white); font-weight: 600; }
+.account .account-supporter-badge { padding: 2px var(--look-space-2); border-radius: var(--look-radius-s); background: var(--look-accent); color: var(--white); font-size: 13px; letter-spacing: 0.02em; }
+.account .account-support { display: grid; gap: var(--look-space-2); padding-bottom: var(--look-space-3); margin-bottom: var(--look-space-1); border-bottom: 1px solid var(--look-edge); }
+.account .account-thanks { margin: 0; }
+.account .account-support-go { min-height: 44px; font-weight: 600; }
+.account .account-support-head { margin: 0; }

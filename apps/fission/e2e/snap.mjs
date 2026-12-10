@@ -160,7 +160,9 @@ try {
   await check("snapping at 375 px with taps: a tap near a midpoint lands on it, a tap near the chain's column goes vertical", async () => {
     const page = await fresh(375, true);
     await startSketch(page, true);
-    await page.tap('[data-view="top"]'); // the sketch toolbar grew the row above the view after the framing: frame it again for this canvas (U5b)
+    // The sketch toolbar grew the row above the view after the framing: frame it again for this canvas (U5b). Look at, as a
+    // person would: on a phone the view bar folds to one row while sketching and Top is left to the view cube (UI review R4).
+    await page.tap('[data-view="look-at"]');
     const off = 0.4 * 10 * (await mmPerPixel(page));
     for (const p of [[0, 0], [30, 0]]) await at(page, p, true);
     await points(page, "0,0 30,0");

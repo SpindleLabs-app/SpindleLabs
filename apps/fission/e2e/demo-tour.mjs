@@ -110,7 +110,15 @@ try {
         if (i === 2) near(mm3(await volume(page)), 108 * 16 * 5, "one arm");
         if (i === 9) near(mm3(await volume(page)), 44 * 30 * 16 - 2 * ((30 * 6 * 6) / 2), "the chamfered canopy");
         // The edit itself: the pattern's item now says 6 (the view's volume is the canopy's, which the arms don't change).
-        if (i === 11) assert.match(await itemTitle(page, "Four arms"), /\n6 of Arm\b/, "the pattern makes 6");
+        if (i === 11) {
+          assert.match(await itemTitle(page, "Four arms"), /\n6 of Arm\b/, "the pattern makes 6");
+          // The pattern's own panel stays up with its 6 until Next (Ben, 10 Dec: Properties took its place after a few seconds).
+          const panel = () => page.evaluate(() => ({ open: document.getElementById("pattern-panel")?.hidden === false, count: (document.getElementById("pattern-count3"))?.value ?? null }));
+          assert.deepEqual(await panel(), { open: true, count: "6" }, "step 11 shows the pattern's panel with 6");
+          await page.waitForTimeout(10_000);
+          assert.deepEqual(await panel(), { open: true, count: "6" }, "10 s later the pattern's panel is still up with 6");
+        }
+        if (i === 12 || i === 13) assert.equal(await page.evaluate(() => document.getElementById("pattern-panel")?.hidden !== false), true, `step ${i}: the pattern's panel closed`);
         if (i === 12) {
           assert.equal(await page.evaluate(() => document.body.dataset.activeWorkspace), "simulate");
           assert.equal(await page.textContent(".testlab-results-verdict"), "Holds");

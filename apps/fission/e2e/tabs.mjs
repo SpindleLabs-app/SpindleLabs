@@ -840,6 +840,16 @@ if (!WITH_TABS) {
       assert.deepEqual(bar.trouble, [], `the bar's items ${bar.order.join(", ")}`);
       assert.equal(bar.wide, false, "the page never scrolls sideways");
       assert.ok(bar.order.includes("#design-tabs-switch"), "the count button is in the top bar");
+      // UI review 2026-12-10: up to 420 px the name is the hexagon mark and the save tick beside it is 12 px (was 8 px, the
+      // only sign of saving there), its right edge (4 px past the mark's box, save-mark.css) clear of File ▾.
+      if (w <= 420) {
+        await page.waitForFunction(() => document.querySelector("#save-status").dataset.state === "saved", null, { timeout: 15000 });
+        const tick = await page.evaluate(() => {
+          const h = document.querySelector("#topbar h1"), a = getComputedStyle(h, "::after");
+          return { state: document.querySelector("#save-status").dataset.state, content: a.content, size: a.fontSize, clear: h.getBoundingClientRect().right + 4 <= document.querySelector("#file-menu").getBoundingClientRect().left + 0.5 };
+        });
+        assert.deepEqual(tick, { state: "saved", content: '"✓"', size: "12px", clear: true }, "the save tick beside the mark");
+      }
       if (bar.order.includes("#menu-toggle")) assert.equal(bar.order.at(-1), "#menu-toggle", "Menu stays last, the count button before it");
       if (bar.order.includes("#menu-toggle")) assert.equal(bar.order.at(-2), "#design-tabs-switch");
       // The count button: a 44 x 44 target reading 3 (the box, two new designs), named in words.
