@@ -201,10 +201,12 @@ html.landing #landing {
   .landing-foot { width: calc(100% - 40px); }
   .landing-nav { height: 56px; }
   .landing-links a:not(.landing-open) { display: none; }
-  .landing-hero { padding-top: 28px; gap: 32px; }
+  .landing-hero { padding-top: 20px; gap: 24px; }
+  /* A shorter stage on a phone, so the picks stay in the first screen with room to spare for wider fonts (CI's wrapped one more line than ours). */
+  .landing-figure { height: 168px; margin-bottom: -16px; }
   .landing-eyebrow { margin-bottom: 14px !important; }
   .landing-lede { font-size: 16.5px; }
-  .landing-actions { margin-top: 24px; }
+  .landing-actions { margin-top: 20px; gap: 8px; }
   .landing-action { padding: 12px 16px; }
   .landing-specs > div { padding: 14px 12px; }
   .landing-specs > div:nth-child(odd) { padding-left: 0; }

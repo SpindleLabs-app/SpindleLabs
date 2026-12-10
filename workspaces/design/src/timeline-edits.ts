@@ -83,7 +83,9 @@ function deletedItem(doc: DesignDocument, id: string): DesignDocument {
   const sketches = isSketchItem(item) ? doc.sketches.filter((s) => s.id !== id) : doc.sketches;
   // A Combine's pieces ("body:<combine>/piece:k") go from the eyes with it, as its own body id does (hunt 11-06).
   const pieces = (doc.hidden ?? []).filter((h) => isPiece(h) && bodyItem(h) === id);
-  const left = withoutHidden(next, id, bodyIdOf(id), ...pieces);
+  // And their colours (step 66b): its own body's and every piece's of it.
+  const coloured = Object.keys(doc.colours ?? {}).filter((c) => bodyItem(c) === id);
+  const left = withoutColours(withoutHidden(next, id, bodyIdOf(id), ...pieces), coloured);
   const { kept: old, ...rest } = left;
   // Its own kept shape, and (version 18) those of its other profiles, "<id>/profile:k" (version 20, SL #632; SL #611 C5).
   const mine = (k: string) => k === id || k.startsWith(`${id}/`);
@@ -101,6 +103,34 @@ function withoutHidden(doc: DesignDocument, ...ids: string[]): DesignDocument {
 }
 
 /**
+ * Refuses (throws, in words) `bodyId` unless it is a body of the design: a
+ * body id ("body:feature-3", 35eb) of an item in the timeline that makes a
+ * body of its own, or a piece the design numbers. `verb` is what was asked
+ * ("hide", "colour"), said in the words.
+ */
+export function checkBodyOf(doc: DesignDocument, bodyId: string, verb: string): void {
+  const id = bodyItem(bodyId);
+  if (id === null) throw new Error(`${JSON.stringify(bodyId)} is not a body id`);
+  const item = itemIn(doc, id);
+  const listed = (doc.bodies ?? []).some((b) => b.id === bodyId);
+  // An Extrude Join's own body (version 16) once numbered, as a piece is.
+  if (isPiece(bodyId) || (listed && numberedWhenBuilt(bodyId, item))) {
+    if (!listed) throw new Error(`${itemName(item)} left no body ${JSON.stringify(bodyId)}`);
+  } else if (isSketchItem(item)) throw new Error(`${itemName(item)} is a sketch, which has no body to ${verb}`);
+  else if (isConstructItem(item)) throw new Error(`${itemName(item)} is a construction, which has no body to ${verb}`);
+  else if (isOperationExtrude(item)) throw new Error(`${itemName(item)} joins, cuts or intersects other bodies, so it has no body of its own to ${verb}`);
+  else if (!makesBody(item)) throw new Error(`${itemName(item)} is a move, which has no body of its own to ${verb}`);
+}
+
+/** The document with `ids` (body ids) given no colour (step 66b); `colours` left out once it holds none. */
+export function withoutColours(doc: DesignDocument, ids: readonly string[]): DesignDocument {
+  if (doc.colours === undefined || !ids.some((id) => Object.hasOwn(doc.colours!, id))) return doc;
+  const { colours, ...rest } = doc;
+  const left = Object.fromEntries(Object.entries(colours).filter(([id]) => !ids.includes(id)));
+  return Object.keys(left).length === 0 ? rest : { ...rest, colours: left };
+}
+
+/**
  * The browser's eye (U0f3): body `bodyId` ("body:feature-3", 35eb) hidden
  * (`hide`) or shown again. A hidden body is still built (what is built on
  * it still is), but not drawn, picked or exported as one of the bodies
@@ -111,17 +141,7 @@ function withoutHidden(doc: DesignDocument, ...ids: string[]): DesignDocument {
  * refused, and so is a piece (`isPiece`) the design does not number.
  */
 export function hideBody(doc: DesignDocument, bodyId: string, hide: boolean): DesignDocument {
-  const id = bodyItem(bodyId);
-  if (id === null) throw new Error(`${JSON.stringify(bodyId)} is not a body id`);
-  const item = itemIn(doc, id);
-  const listed = (doc.bodies ?? []).some((b) => b.id === bodyId);
-  // An Extrude Join's own body (version 16) once numbered, as a piece is.
-  if (isPiece(bodyId) || (listed && numberedWhenBuilt(bodyId, item))) {
-    if (!listed) throw new Error(`${itemName(item)} left no body ${JSON.stringify(bodyId)}`);
-  } else if (isSketchItem(item)) throw new Error(`${itemName(item)} is a sketch, which has no body to hide`);
-  else if (isConstructItem(item)) throw new Error(`${itemName(item)} is a construction, which has no body to hide`);
-  else if (isOperationExtrude(item)) throw new Error(`${itemName(item)} joins, cuts or intersects other bodies, so it has no body of its own to hide`);
-  else if (!makesBody(item)) throw new Error(`${itemName(item)} is a move, which has no body of its own to hide`);
+  checkBodyOf(doc, bodyId, "hide");
   if (isHidden(doc, bodyId) === hide) return doc;
   if (!hide) return withoutHidden(doc, bodyId);
   return { ...doc, hidden: eyeOrder(doc, new Set([...(doc.hidden ?? []), bodyId])) };
