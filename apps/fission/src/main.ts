@@ -1696,6 +1696,7 @@ if (__ACCOUNTS__)
         // Live design (LV1e, ?live): the open design's name and this page's kernel release.
         designName: () => (ctx.project ? ctx.project.name || "Untitled" : null),
         kernel: () => ($("version").textContent ?? "").replace(/^kernel v/, "") || "unknown",
+        view: viewer, // pointers and "look here" (LV1f)
       })) ?? null;
   });
 // Undo and Redo (step 20b): the top bar's buttons and the keys above. Each

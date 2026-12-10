@@ -11,6 +11,7 @@ import { LiveLink, realtimeSocket } from "@fission/live";
 import { livePanel, livePeople } from "@fission/ui";
 import { showNotice, hideNotice } from "./app-notice.ts";
 import { type DesignLive, LiveSession } from "./live-session.ts";
+import { livePointers, type PointerView } from "./live-pointers.ts";
 import { forgetToken, joinAddress, keepToken, keptToken, pageLiveSwitch, tokenIn, withoutToken } from "./live-switch.ts";
 import "./styles/live.css";
 
@@ -21,6 +22,8 @@ export interface LiveHost {
   kernel(): string;
   /** The Design hook (LV1d live-design.ts); absent until it lands, when a session shows people but no steps. */
   design?: DesignLive<LiveLink>;
+  /** The 3D view, for everyone's pointers and "look here" (LV1f live-pointers.ts); absent, a session has neither. */
+  view?: PointerView;
 }
 
 export const SIGN_IN_TO_START = "Sign in to design live with others. The people you invite sign in too.";
@@ -46,9 +49,14 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
         return t.kind === "ok" ? t.token : null;
       },
     });
+  const pointers = host.view ? livePointers(document, host.view) : null;
   const session = new LiveSession<LiveLink>({
     calls,
-    connect: (o) => new LiveLink({ ...o, kernel: host.kernel(), socket: socket(), calls }),
+    connect: (o) => {
+      const link = new LiveLink({ ...o, kernel: host.kernel(), socket: socket(), calls });
+      pointers?.attach(link, o);
+      return link;
+    },
     design: host.design,
     keep: (token) => (token ? keepToken(tab, token) : forgetToken(tab)),
     address: (token) => joinAddress(location.origin + location.pathname, token),
@@ -74,11 +82,13 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
   });
   const people = livePeople(document, { open: () => panel.show(), reload: () => location.reload() });
   (document.getElementById("viewport") ?? document.body).append(people.element);
+  if (pointers) (people.element.append(pointers.showButton), people.element.after(pointers.chip));
 
   let wasOn = false;
   session.onChange((v) => {
     panel.render(v);
     people.render(v);
+    pointers?.render(v);
     // Out of a session with something to say (it ended, or a link couldn't be joined) and the panel closed: the
     // page's notice says it, with one button.
     if (v.phase === "off" && v.words && !panel.open) {
