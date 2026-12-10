@@ -224,7 +224,9 @@ try {
     const page = await fresh(375, true);
     await startSketch(page, true);
     assert.equal(await data(page, "bodyFaded"), "true");
-    await page.tap('[data-view="top"]'); // the sketch toolbar grew the row above the view after the framing: frame it again for this canvas (U5b)
+    // The sketch toolbar grew the row above the view after the framing: frame it again for this canvas (U5b). Look at, as a
+    // person would: on a phone the view bar folds to one row while sketching and Top is left to the view cube (UI review R4).
+    await page.tap('[data-view="look-at"]');
     await settle(page);
     await probeSketchView(page, "375");
     const box = await page.locator("#viewport canvas").boundingBox();
