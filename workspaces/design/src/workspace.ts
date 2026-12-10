@@ -82,7 +82,7 @@ import { BodyCache, keptUnsettled, missesMessage, placedOnBodies, rebuildTimelin
 import { droppedNote, followedNote, highlightOf, panelFocus, panelPart, selectionRows, survivors } from "./selection.ts";
 import { measureView } from "./measure-view.ts";
 import { bodyOf, findInScene, joinBodies, sceneHit, shownBodies, shownReference, type Scene, type ShownBody } from "./scene.ts";
-import { colourOf, colourStep, faceColours, setBodyColour, type DrawnBody } from "./body-colour.ts";
+import { colourOf, colourStep, faceColours, type DrawnBody } from "./body-colour.ts";
 import { colourRow } from "./body-colour-row.ts";
 import { bodyReference, readProfileReference } from "./references.ts";
 import { addConstructSketch, addFaceSketch, addSketch, askOutline, outlineSourceOf, pinNewPoints, planeOf, projectEdges, setCircleFit, SKETCH_STEPS, sketchCurves, sketchItem, sketchPlane, sketchSide } from "./sketch.ts";
@@ -104,6 +104,7 @@ import { sketchPanel } from "./sketch-panel.ts";
 import { sketchToolbar } from "./sketch-toolbar.ts";
 import { PICK_PIXELS, deleteCurves, deleteStep, labelPicks, pickCurve, selectStatus, stillPicked } from "./sketch-select.ts";
 import { clickKind, type ClickKind } from "./select-keys.ts";
+import { bodiesName, colourBodies, deleteBodiesQuestion, deleteItems, deleteManyTarget, hideBodies, selectedBodies } from "./many-bodies.ts";
 import { allBodies, clickedSelection, liveAnchor, NO_BODY_TO_SELECT, SELECT_ALL_LABEL, selectAllTitle } from "./select-all.ts";
 import { changeDimensionTool, clickConstraint, constraintPickAt, constraintStep, dimensionLine, isConstraintTool, selectAt } from "./constraint-tool.ts";
 import { addConstraint, changeDimension, type NewConstraint } from "./constraints.ts";
@@ -898,6 +899,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const id = eyeId(doc, node, failedNow);
     if (n?.hidden === undefined || id === null) return;
     const hide = !n.hidden;
+    // A selected body's eye (or the view menu's Hide on it) with two or more bodies selected hides them all, one undo
+    // step (many-bodies.ts, 2026-12-10).
+    const many = selectedBodies(ctx.selection.items);
+    if (hide && many.length >= 2 && many.includes(id)) {
+      ctx.selection.clear();
+      void update(TIMELINE_STEPS.hide(bodiesName(many.length, n.label)), undefined, hideBodies(doc, many, true));
+      return;
+    }
     if (hide) ctx.selection.clear();
     void update(hide ? TIMELINE_STEPS.hide(n.label) : TIMELINE_STEPS.show(n.label), undefined, hideRow(doc, id, hide));
   }
@@ -906,18 +915,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * Colours body `body` (step 66b), or takes its colour off (null), as one undo step named by its Body row; a run of
    * picks from the custom picker (`running`) merges into one step. A body no longer in the design changes nothing.
    */
-  function colourBody(body: string, colour: string | null, running: boolean) {
+  function colourBody(bodies: readonly string[], colour: string | null, running: boolean) {
     const doc = designDoc();
-    let next: DesignDocument;
-    try {
-      next = setBodyColour(doc, body, colour);
-    } catch {
-      return; // the body went (deleted or undone) between showing the row and the pick
-    }
+    // Every body picked (two or more selected: all of them, many-bodies.ts); one gone (deleted or undone) between showing the row and the pick is passed over.
+    const next = colourBodies(doc, bodies, colour);
     if (next === doc) return;
-    const place = bodyNumbers(doc).get(body);
+    const place = bodies.length === 1 ? bodyNumbers(doc).get(bodies[0]) : undefined;
     // One key per run: a drag's picks and the change ending it share it, and the next pick starts another.
-    void update(colourStep(place === undefined ? "body" : `Body ${place}`), `colour:${body}:${colourRun}`, next);
+    void update(colourStep(bodiesName(bodies.length, place === undefined ? "body" : `Body ${place}`)), `colour:${bodies.join(",")}:${colourRun}`, next);
     if (!running) colourRun += 1;
   }
 
@@ -986,7 +991,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     else if (focus && partShown?.feature === focus.feature.id && focus.feature === partFeature(doc)) panel.showBody(partShown.view, `Body ${partShown.place}`);
     else panel.showNoBody(); // a body that did not build, or a design with no body (24f4)
     // Its colour (step 66b) only for a body shown now: a failed part's old numbers have no body to colour.
-    colours.show(focus?.body ? { body: focus.body.body, name: `Body ${focus.body.place}`, colour: colourOf(doc, focus.body.body) } : null);
+    // Two or more bodies shown and selected: the row colours them all (many-bodies.ts), "Mixed" when they differ.
+    const many = selectedBodies(items).filter((b) => lastScene?.bodies.some((x) => x.body === b));
+    if (many.length >= 2) {
+      const first = colourOf(doc, many[0]);
+      colours.show({ body: many[0], bodies: many, name: bodiesName(many.length, ""), colour: first, mixed: many.some((b) => colourOf(doc, b) !== first) });
+    } else colours.show(focus?.body ? { body: focus.body.body, name: `Body ${focus.body.place}`, colour: colourOf(doc, focus.body.body) } : null);
     // Verbs, not apps: whatever the registry offers for this selection, from any workspace.
     const verbs = ctx.actions.actionsFor(targetsOf(items, doc, failedNow));
     // A verb pressed while an OK is checked runs on the selection as the OK leaves it, as when pressed slowly (SL #764 item 6).
@@ -1804,7 +1814,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const shows = row === undefined ? [] : showEntries(doc, row, failedNow).map((e) => ({ ...e, run: () => showFrom(e.action as "show-only" | "show-all", row) }));
     // Ben 2026-11-11 (#507): with Combine switched off, a Combine already in the file builds but can't be edited: Edit is greyed out, saying why.
     const switchedOff = (e: MenuEntry): MenuEntry => (e.action === "edit" && isCombineItem(item) && !combineShown() ? { ...e, off: COMBINE_OFF } : e.action === "edit" && isChamferItem(item) && !chamferShown() ? { ...e, off: CHAMFER_OFF } : e.action === "edit" && isPatternItem(item) && !patternShown() ? { ...e, off: PATTERN_OFF } : e.action === "edit" && isShellItem(item) && !shellShown() ? { ...e, off: SHELL_OFF } : e);
-    const entries = [...shows, ...menuEntries(doc, id, editing).map(switchedOff).map((e) => ({ ...e, run: () => afterOk(() => void chooseEntry(menuHost, id, e.action, editingId()).catch((err) => panel.showError(err instanceof Error ? err.message : String(err)))) }))];
+    // A Body row's Delete with it among two or more bodies selected deletes them all, asked once (many-bodies.ts).
+    const many = row === undefined ? null : deleteManyTarget(doc, ctx.selection.items, id, failedNow);
+    const entries = [...shows, ...menuEntries(doc, id, editing).map(switchedOff).map((e) => ({ ...e, run: () => afterOk(() => (e.action === "delete" && many !== null && e.off === null ? deleteBodies(selectedBodies(ctx.selection.items).length, many) : void chooseEntry(menuHost, id, e.action, editingId()).catch((err) => panel.showError(err instanceof Error ? err.message : String(err))))) }))];
     menuAt = at;
     deleting.menu(itemName(item), at, entries);
   }
@@ -1824,6 +1836,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!ctx.selection.items.some((r) => r.kind === target.item.kind && r.id === target.item.id)) ctx.selection.set([target.item]);
     const editing = editingId();
     const fail = (err: unknown) => panel.showError(err instanceof Error ? err.message : String(err));
+    // Its Delete with two or more bodies selected deletes them all, asked once (many-bodies.ts); its Hide hides them all (toggleHidden).
+    const many = deleteManyTarget(doc, ctx.selection.items, target.feature, failedNow);
     const entries = viewMenuEntries(doc, target.feature, editing, target.row, failedNow).map((e) => ({
       ...e,
       run:
@@ -1831,7 +1845,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
           ? () => toggleHidden(target.row)
           : e.action === "show-only" || e.action === "show-all"
             ? () => showFrom(e.action as "show-only" | "show-all", target.row)
-            : () => afterOk(() => void chooseEntry(menuHost, target.feature, e.action as MenuEntry["action"], editing).catch(fail)),
+            : e.action === "delete" && many !== null && e.off === null
+              ? () => afterOk(() => deleteBodies(selectedBodies(ctx.selection.items).length, many))
+              : () => afterOk(() => void chooseEntry(menuHost, target.feature, e.action as MenuEntry["action"], editing).catch(fail)),
     }));
     menuAt = at;
     deleting.menu(itemName(item), at, entries);
@@ -1853,11 +1869,31 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const barItem = on instanceof HTMLElement ? on.closest<HTMLElement>("[data-item]") : null;
     const row = on instanceof HTMLElement && ctx.browser.contains(on) ? on.closest<HTMLElement>("[data-node], [data-more]") : null;
     const focus = barItem?.dataset.item !== undefined ? { item: barItem.dataset.item } : row ? { node: row.dataset.node ?? row.dataset.more! } : null;
+    // Two or more bodies selected, and the focus on none of anything else: one Delete of them all, asked once (many-bodies.ts).
+    const items = deleteManyTarget(doc, ctx.selection.items, focus === null ? undefined : focus.item !== undefined ? focus.item : rowItem(focus.node!, doc, failedNow), failedNow);
+    if (items !== null) return deleteBodies(selectedBodies(ctx.selection.items).length, items), true;
     const target = deleteKeyTarget(doc, lastScene, ctx.selection.items, focus, failedNow);
     if (target === null) return false;
     const editing = editingId();
     void chooseEntry(menuHost, target, "delete", editing).catch((err) => panel.showError(err instanceof Error ? err.message : String(err)));
     return true;
+  }
+
+  /**
+   * Deletes `items`, the items of `count` selected bodies (many-bodies.ts), as one undo step "Delete 3 bodies", after
+   * one question with the count, as the row menu's Delete does for one: planned on the bodies drawn (kept shapes
+   * settled), held in the undo history meanwhile, and nothing recorded when the design changed while it was asked.
+   */
+  function deleteBodies(count: number, items: readonly string[]) {
+    const before = designDoc();
+    const planned = (async () => {
+      const next = await settleKept(kernel, before, deleteItems(before, items), bodies);
+      if (designDoc() !== before) return;
+      menuHost.ask(deleteBodiesQuestion(before, count, items), () => {
+        if (designDoc() === before) menuHost.record(TIMELINE_STEPS.delete(bodiesName(count, "")), next);
+      });
+    })();
+    void menuHost.hold!(planned).catch((err) => panel.showError(err instanceof Error ? err.message : String(err)));
   }
 
   /**
