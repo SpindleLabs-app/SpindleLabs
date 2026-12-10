@@ -402,6 +402,7 @@ body { display: flex; flex-direction: column; }
 #workspace aside h2 { font-size: 13px; font-weight: 600; margin: 8px 0 0; color: var(--text-body); }
 label { display: flex; align-items: center; gap: 8px; }
 label input, label select { flex: 1; min-width: 0; padding: 6px 8px; background: var(--page); border: 1px solid var(--line); color: inherit; border-radius: var(--look-radius-s); font-family: inherit; font-variant-numeric: tabular-nums; } /* the app's own font, figures of equal width so numbers line up (UI review 2026-12-10: monospace boxes looked like code) */
+label input:not([type="checkbox"], [type="radio"]), label select { width: 0; } /* sized by flex alone: in the body font a box's own 20-letter width no longer pushes a narrow card wider (Image's at 1280 px) */
 #stats, #feature-info { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 8px 0 0; }
 #stats dt, #feature-info dt { color: var(--text-dim); }
 #stats dd { margin: 0; font-family: ui-monospace, monospace; }
