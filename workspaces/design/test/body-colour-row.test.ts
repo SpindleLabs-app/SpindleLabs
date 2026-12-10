@@ -76,3 +76,20 @@ test("a click or a drag of the custom picker hands back the body shown, and a hi
   s.fire("change");
   assert.deepEqual(s.heard, []);
 });
+
+test("two or more bodies (many-bodies.ts): a pick hands back all of them; mixed colours press no swatch and say Mixed", () => {
+  const s = setup();
+  s.row.show({ body: "body:feature-1", bodies: ["body:feature-1", "body:feature-3"], name: "2 bodies", colour: "#d7263d", mixed: true });
+  assert.deepEqual(s.pressed(), [], "mixed: no swatch pressed, though the first is Red");
+  assert.equal(s.words(), "Mixed");
+  assert.equal(s.cell.dataset.colour, "mixed");
+  assert.equal(s.cell.querySelector(".colour-custom")?.hasAttribute("data-picked"), false);
+  s.swatches.find((b) => b.title === "Orange")?.click();
+  s.picker.value = "#102030";
+  s.fire("change");
+  assert.deepEqual(s.heard, ["body:feature-1,body:feature-3 #f28c28", "body:feature-1,body:feature-3 #102030"]);
+  // All one colour: that swatch pressed and its name, as for one body.
+  s.row.show({ body: "body:feature-1", bodies: ["body:feature-1", "body:feature-3"], name: "2 bodies", colour: "#d7263d", mixed: false });
+  assert.deepEqual(s.pressed(), ["Red"]);
+  assert.equal(s.words(), "Red");
+});

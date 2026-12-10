@@ -11,5 +11,9 @@
   },
   "devDependencies": {
     "@fission/core": "*"
+  },
+  "dependencies": {
+    "@fission/account": "*",
+    "@supabase/realtime-js": "2.120.0"
   }
 }

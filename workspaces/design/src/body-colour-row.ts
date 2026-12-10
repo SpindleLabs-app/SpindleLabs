@@ -7,19 +7,28 @@
 
 import { BODY_GREY, colourWords, PALETTE, readColour } from "./body-colour.ts";
 
-/** What the row describes: the body by its id and name ("Body 3"), and its colour now (null: grey). */
+/**
+ * What the row describes: the body by its id and name ("Body 3"), and its colour now (null: grey). With two or more
+ * bodies selected (many-bodies.ts, 2026-12-10) a pick colours all of `bodies`, `name` is "3 bodies", and `mixed` says
+ * they are not all one colour: no swatch is pressed and the words say "Mixed".
+ */
 export interface ColourShown {
   body: string;
   name: string;
   colour: string | null;
+  bodies?: readonly string[];
+  mixed?: boolean;
 }
+
+/** The words beside the swatches when the selected bodies are not all one colour. */
+export const MIXED_WORDS = "Mixed";
 
 /**
  * A pick: the body, its new colour ("#rrggbb", or null for grey) and
  * whether it is one of a run (the custom picker dragged), which the
  * workspace records as one undo step.
  */
-export type ColourPick = (body: string, colour: string | null, running: boolean) => void;
+export type ColourPick = (bodies: readonly string[], colour: string | null, running: boolean) => void;
 
 export interface ColourRow {
   /** Shows the row for one body, or hides it (null). */
@@ -45,6 +54,7 @@ export function colourRow(term: HTMLElement, cell: HTMLElement, onPick: ColourPi
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Body colour");
   let shown: ColourShown | null = null;
+  const targets = (s: ColourShown): readonly string[] => s.bodies ?? [s.body];
   const swatch = (name: string, hex: string | null) => {
     const b = doc.createElement("button");
     b.type = "button";
@@ -54,7 +64,7 @@ export function colourRow(term: HTMLElement, cell: HTMLElement, onPick: ColourPi
     b.title = name;
     b.setAttribute("aria-label", name);
     b.addEventListener("click", () => {
-      if (shown) onPick(shown.body, hex, false);
+      if (shown) onPick(targets(shown), hex, false);
     });
     return b;
   };
@@ -72,11 +82,11 @@ export function colourRow(term: HTMLElement, cell: HTMLElement, onPick: ColourPi
   // A drag across the picker is one run of picks (one undo step); the change at its end closes it.
   picker.addEventListener("input", () => {
     const hex = readColour(picker.value);
-    if (shown && hex !== null) onPick(shown.body, hex, true);
+    if (shown && hex !== null) onPick(targets(shown), hex, true);
   });
   picker.addEventListener("change", () => {
     const hex = readColour(picker.value);
-    if (shown && hex !== null) onPick(shown.body, hex, false);
+    if (shown && hex !== null) onPick(targets(shown), hex, false);
   });
   const words = doc.createElement("span");
   words.className = "colour-words";
@@ -92,12 +102,13 @@ export function colourRow(term: HTMLElement, cell: HTMLElement, onPick: ColourPi
       shown = next;
       for (const el of row) el.hidden = next === null;
       if (next === null) return;
-      for (const b of swatches) b.setAttribute("aria-pressed", String((b.dataset.colour || null) === next.colour));
-      const own = next.colour !== null && !PALETTE.some((p) => p.hex === next.colour);
+      const mixed = next.mixed === true;
+      for (const b of swatches) b.setAttribute("aria-pressed", String(!mixed && (b.dataset.colour || null) === next.colour));
+      const own = !mixed && next.colour !== null && !PALETTE.some((p) => p.hex === next.colour);
       custom.toggleAttribute("data-picked", own);
       picker.value = next.colour ?? BODY_GREY;
-      words.textContent = colourWords(next.colour);
-      cell.dataset.colour = next.colour ?? ""; // read by the e2e test
+      words.textContent = mixed ? MIXED_WORDS : colourWords(next.colour);
+      cell.dataset.colour = mixed ? "mixed" : (next.colour ?? ""); // read by the e2e test
     },
   };
 }
