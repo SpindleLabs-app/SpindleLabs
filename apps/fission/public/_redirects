@@ -1,0 +1,5 @@
+# Cloudflare's rules for paths (read by Cloudflare, never served; GitHub Pages
+# ignores it, and the offline worker never keeps it: offline.mjs NEVER_KEPT).
+# The site is served with html_handling "none" (.github/cloudflare/wrangler.jsonc),
+# so the root needs saying: answer / with index.html itself, not a redirect.
+/ /index.html 200

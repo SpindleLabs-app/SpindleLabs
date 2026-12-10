@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "The one tool the live site's Cloudflare deploy runs (pages.yml, job cloudflare), pinned by this lock file and installed with npm ci.",
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  }
+}

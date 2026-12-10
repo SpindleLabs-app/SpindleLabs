@@ -87,6 +87,8 @@ ENVIRONMENTS = {
     ("nightly.yml", "oracle-key"): "kernel",
     ("nightly.yml", "oracle-save"): "kernel",
     ("pages.yml", "deploy"): "github-pages",
+    # Cloudflare's token and account ID (the live site's second host, Ben 2026-12-10); only main may use it.
+    ("pages.yml", "cloudflare"): "cloudflare",
 }
 
 PR_CODE = {"pull_request", "merge_group"}

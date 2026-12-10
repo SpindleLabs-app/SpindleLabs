@@ -1,0 +1,18 @@
+# Response headers on Cloudflare (read by Cloudflare, never served; GitHub
+# Pages ignores it, and the offline worker never keeps it: offline.mjs NEVER_KEPT).
+# Checked by .github/scripts/test_cloudflare.py and against a real Cloudflare
+# server (wrangler dev) by hand before each change.
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+
+# Vite names every file in assets/ by its contents, so a file there never
+# changes: browsers keep it a year without asking again.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Everything else (index.html, the two service workers, the manifest, the
+# icons) is asked about on every load: Cloudflare's own default,
+# "public, max-age=0, must-revalidate", which a page reload answers with a
+# small 304 while nothing changed.
