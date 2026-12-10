@@ -12,6 +12,7 @@
 
 import { materialLibrary, thermalProblems, type BodyReference, type TemperatureUnit } from "@fission/core";
 import { setTemperatureWords } from "./temperatures.ts";
+import { materialVersionRefusal } from "./materials.ts";
 import { isObject, readFaces, toggled, without, type HeldFace } from "./picks.ts";
 
 /** The coldest anything can be, °C: the kernel refuses a held face or a fluid below it. */
@@ -438,7 +439,7 @@ const isNumber = (x: unknown): x is number => typeof x === "number" && Number.is
 export function readHeatParts(s: Record<string, unknown>, where: string, own: (id: unknown, where: string) => string, version: number): Pick<HeatStudy, "material" | "held" | "heated" | "cooled"> {
   if (s.material !== null && typeof s.material !== "string") throw new Error(`${where}'s material is not a material's name`);
   if (typeof s.material === "string") {
-    const why = heatMaterialRefusal(s.material);
+    const why = heatMaterialRefusal(s.material) ?? materialVersionRefusal(s.material, version);
     if (why !== null) throw new Error(`${where}: ${why}`);
   }
   if (!Array.isArray(s.held) || !Array.isArray(s.heated) || !Array.isArray(s.cooled)) throw new Error(`${where}'s held, heated or cooled groups are not a list`);

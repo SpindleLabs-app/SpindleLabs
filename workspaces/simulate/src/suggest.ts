@@ -114,6 +114,13 @@ const verbOf = (m: Mechanical) => (m.strengthKind === "yield" ? "bend for good" 
 const gainWords = (about: boolean, upTo: boolean, now: number, then: number) => `${upTo ? "up to " : about ? "about " : ""}${figure(then)} (now ${figure(now)})`;
 
 /**
+ * The most stronger materials suggested, the strongest first, all made the same way as the part's own (printed or
+ * not: a printed part's choices are other filaments, a machined one's other stock). With 23 materials in the
+ * library (10 Dec 2026) a list of every stronger one ran to a dozen; three keeps it readable, and Made of lists all.
+ */
+export const MOST_MATERIALS = 3;
+
+/**
  * The suggestions for a result, in order: stronger materials, the print's layers, a
  * smaller load. None when nothing is stressed, or when none of them helps.
  */
@@ -124,10 +131,11 @@ export function suggestionsOf(r: Result): Suggestion[] {
   const strength = weakerWay(m).strength;
   const out: Suggestion[] = [];
   const better = testMaterials()
-    .filter((x) => x.name !== r.material.name)
+    .filter((x) => x.name !== r.material.name && x.mechanical!.printed === m.printed)
     .map((x) => ({ name: x.name, mechanical: x.mechanical!, then: (sf * weakerWay(x.mechanical!).strength) / strength }))
     .filter((x) => x.then > sf)
-    .sort((a, b) => b.then - a.then);
+    .sort((a, b) => b.then - a.then)
+    .slice(0, MOST_MATERIALS);
   if (better.length > 0)
     out.push({
       id: "material",

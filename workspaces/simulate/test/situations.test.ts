@@ -77,7 +77,7 @@ test("a shelf bracket, worked by hand: the back face held, the top pushed by 5 k
     loads: [{ id: "load-3", faces: [face("top")], amount: 5, unit: "kg", direction: "down" }],
     mesh: "normal",
   };
-  assert.deepEqual(r.data, { version: 7, studies: [expected], nextId: 4 });
+  assert.deepEqual(r.data, { version: 8, studies: [expected], nextId: 4 });
 });
 
 test("a handle pulled straight away, worked by hand: square into the first face held, and on a flat face that is away from the door", () => {
@@ -115,7 +115,7 @@ test("a part on something hot, worked by hand: the bottom held at 60 °C, every 
     cooled: [{ id: "cooler-3", faces: [], fluid: "still-air", temperature: 20, others: true }],
     mesh: "normal",
   };
-  assert.deepEqual(r.data, { version: 7, studies: [expected], nextId: 4 });
+  assert.deepEqual(r.data, { version: 8, studies: [expected], nextId: 4 });
 });
 
 test("a part in water, worked by hand: 10 W into the top, every other face in water at 15 °C", () => {
