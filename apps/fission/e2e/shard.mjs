@@ -120,6 +120,7 @@ export const SECONDS = {
   "pattern-axis.mjs": 12,
   "pattern.mjs": 15,
   "phone-community.mjs": 3,
+  "phone-placeholder.mjs": 4,
   "phone-file-exports.mjs": 8,
   "phone-float-extrude.mjs": 21,
   "phone-leftovers.mjs": 19,

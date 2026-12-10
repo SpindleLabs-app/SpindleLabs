@@ -11,6 +11,10 @@
 //   and the build-time ones (the Slice page, the design tabs and the home screen) for this tab. Offline mode is left
 //   out on purpose: it installs the app in the browser, which a preview should never do behind the person's back.
 //
+// - `?demo` (Ben, 2026-12-10) opens the showpiece design and its guided tour (apps/fission demo-tour.ts) and turns on
+//   everything `?all` does, since the tour uses Pattern, Shell, Chamfer, Combine and TestLab. Unlike the others it is
+//   not remembered: a reload without it is the app as usual (with `?all` still on for the tab).
+//
 // `?all=off` and `?community=off` forget them. Like `?combine`, a switch written after the "#" (`#design?all`) works the
 // same, slashes, spaces and capitals typed round it are forgiven, and the part before the "#" wins when both say. Read
 // once per page load: a switch changed later takes effect on the next load.
@@ -18,13 +22,16 @@
 /** The address switches and the tab's keys for them. */
 export const PREVIEW_ALL = "all";
 export const PREVIEW_COMMUNITY = "community";
+export const PREVIEW_DEMO = "demo";
 export const PREVIEW_ALL_KEY = "spindle-preview-all";
 export const PREVIEW_COMMUNITY_KEY = "spindle-preview-community";
 
-/** What the preview switches turn on. `community` is true whenever `all` is. */
+/** What the preview switches turn on. `community` is true whenever `all` is, and `all` whenever `demo` is. */
 export interface Previews {
   all: boolean;
   community: boolean;
+  /** `?demo` in this address: open the showpiece and offer its tour (never remembered). */
+  demo?: boolean;
 }
 
 type PreviewStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -55,9 +62,11 @@ function readOne(search: string, hash: string, name: string, key: string, store:
 
 /** The preview switches from an address (`search` as location.search gives it, `hash` as location.hash) and the tab's store. */
 export function readPreviews(search: string, store: PreviewStore | null, hash = ""): Previews {
-  const all = readOne(search, hash, PREVIEW_ALL, PREVIEW_ALL_KEY, store);
+  // `?demo` asks only for this load (a remembered tour would reopen on every reload); it turns `?all` on for the tab.
+  const demo = readOne(search, hash, PREVIEW_DEMO, "", null);
+  const all = readOne(demo ? "?all" : search, demo ? "" : hash, PREVIEW_ALL, PREVIEW_ALL_KEY, store);
   const community = readOne(search, hash, PREVIEW_COMMUNITY, PREVIEW_COMMUNITY_KEY, store);
-  return { all, community: community || all };
+  return { all, community: community || all, ...(demo ? { demo: true } : {}) };
 }
 
 let shown: Previews | null = null;
