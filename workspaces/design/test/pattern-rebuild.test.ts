@@ -238,7 +238,7 @@ test("Join of copies of a ball: crossing copies join (kernel 0.33.102); touching
 });
 
 test("the data: version 25 holds a Pattern and reads back the same; version 24 holding one is refused; every break is refused", () => {
-  assert.equal(DESIGN_VERSION, 30);
+  assert.equal(DESIGN_VERSION, 31);
   const { doc: d0, body } = cube();
   const { doc, id } = insertPattern(d0, [body], row({ direction2: "Y", spacing2: 20, count2: 2 }));
   const saved = JSON.parse(JSON.stringify(doc));

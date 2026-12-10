@@ -1,0 +1,15 @@
+/* The Colour row of Properties' Body section (step 66b): small round swatches that wrap within the value column,
+   on a phone too, the body's own colour ringed; Custom… is the browser's colour picker drawn as one more swatch. */
+.body-colour-swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.body-colour-swatch { box-sizing: border-box; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--swatch); cursor: pointer; }
+.body-colour-swatch[aria-pressed="true"], .body-colour-custom[data-picked] { outline: 2px solid var(--look-accent, #4aa8ff); outline-offset: 2px; }
+.body-colour-swatch:focus-visible, .body-colour-custom:focus-within { outline: 2px solid var(--look-accent, #4aa8ff); outline-offset: 2px; }
+.body-colour-custom { position: relative; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: conic-gradient(#d7263d, #f5c518, #2e9e4f, #2f6fdb, #7b4fc9, #d7263d); overflow: hidden; cursor: pointer; }
+.body-colour-custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.body-colour-words { display: block; margin-top: 4px; font-size: 12px; }
+.body-colour-note { display: block; margin-top: 2px; font-size: 11px; opacity: 0.7; }
+/* A finger needs more room than a pointer. */
+@media (pointer: coarse) {
+  .body-colour-swatch, .body-colour-custom { width: 30px; height: 30px; }
+  .body-colour-swatches { gap: 8px; }
+}

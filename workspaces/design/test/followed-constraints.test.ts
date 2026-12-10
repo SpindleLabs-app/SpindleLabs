@@ -57,7 +57,7 @@ test("#517 hand-worked: a rectangle from the box's corner to its edge's middle k
   // The right and left sides (Vertical) and the top (Horizontal) each have a free end: kept.
   assert.deepEqual(s.pins?.map((p) => p.name), [CORNER.name, MIDDLE.name]);
   assert.deepEqual(s.constraints.map((c) => c.kind), ["vertical", "horizontal", "vertical"]);
-  assert.equal(DESIGN_VERSION, 30);
+  assert.equal(DESIGN_VERSION, 31);
   assert.deepEqual(readDesignDocument(JSON.parse(JSON.stringify(doc))), doc);
 });
 

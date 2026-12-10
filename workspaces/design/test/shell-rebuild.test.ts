@@ -172,7 +172,7 @@ test("an open face an edit split in two is never guessed between: the Shell fail
 test("the Shell's data: written as version 27, read back the same; every part checked; version 26 data holding one refused", () => {
   const { doc: d0, body } = cube();
   const { doc, id } = insertShell(d0, body, ["face:feature-1/top"], 1);
-  assert.equal(DESIGN_VERSION, 30);
+  assert.equal(DESIGN_VERSION, 31);
   const saved = JSON.parse(JSON.stringify(doc));
   assert.deepEqual(readDesignDocument(saved), doc);
   assert.deepEqual(shellOf(doc.timeline.features.find((f) => f.id === id)!), { body, faces: ["face:feature-1/top"], thickness: 1 });

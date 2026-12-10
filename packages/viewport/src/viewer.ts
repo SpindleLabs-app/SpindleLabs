@@ -30,7 +30,7 @@ import { paintBackdrop } from "./backdrop.ts";
 import { SketchLabels, type PlacedLabel } from "./sketch-labels.ts";
 import { ViewPins } from "./view-pins.ts";
 import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, onViewTheme } from "./view-theme.ts";
-import { EDGE_WIDTH_PX } from "./highlight.ts";
+import { EDGE_WIDTH_PX, type Rgb } from "./highlight.ts";
 
 // The kernel is Z-up (like most CAD); Three.js defaults to Y-up.
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
@@ -1658,6 +1658,8 @@ export class Viewer implements SharedViewport {
   private paintScratch = new Map<string, Float32Array>();
   /** TestLab's colour map on the body on show (linear, three a vertex), drawn in place of the face colours; null when none. */
   private colourMap: Float32Array | null = null;
+  /** Each face's own colour (sRGB 0–1, null for the grey) of the body on show, from showFaceColours; none until given. */
+  private faceBase: readonly (Rgb | null)[] | null = null;
   private picker: ((pick: ViewportPick) => void) | null = null;
   private wanted: (() => PickWants) | null = null;
   private menuHandler: ((pick: ViewportPick, at: { x: number; y: number }) => boolean) | null = null;
@@ -1901,6 +1903,8 @@ export class Viewer implements SharedViewport {
     this.body.clear();
     this.colourMap = null;
     delete this.element.dataset.colourMap;
+    this.faceBase = null;
+    delete this.element.dataset.faceColours;
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(mesh.positions, 3));
@@ -2436,6 +2440,19 @@ export class Viewer implements SharedViewport {
     this.paint();
   }
 
+  /**
+   * Paints each face of the body on show in its own colour (Design's body colours, step 66b): `colours` holds one
+   * sRGB colour (0 to 1) or null (the grey) per face of the mesh last given to showBody, under overlays and the
+   * selection's tint, until null or a new body. A list that doesn't cover every face paints them all grey.
+   */
+  showFaceColours(colours: readonly (readonly [number, number, number] | null)[] | null) {
+    this.faceBase = colours === null ? null : colours.map((c) => (c === null ? null : ([c[0], c[1], c[2]] as Rgb)));
+    const n = this.faceBase?.filter((c) => c !== null).length ?? 0;
+    if (n > 0) this.element.dataset.faceColours = String(n); // read by the e2e test: how many faces have a colour of their own
+    else delete this.element.dataset.faceColours;
+    this.paint();
+  }
+
   setOverlay(overlay: AnalysisOverlay) {
     this.overlays.set(overlay.id, overlay);
     this.paint();
@@ -2464,7 +2481,7 @@ export class Viewer implements SharedViewport {
     // A run alone only with one renderer: each view's renderer uploads by itself and three.js forgets the runs after
     // the first upload, so with two views (split) a second renderer could miss a run; it gets the whole array then.
     const ranged = this.views.length === 1;
-    const nextFaces = this.colourMap && this.colourMap.length === this.mesh.positions.length ? mapColourArray(this.mesh, this.colourMap, this.highlight, scratchOf(this.paintScratch, "faces", this.mesh.positions.length)) : faceColourArray(this.mesh, overlays, this.highlight, this.hover.face, scratchOf(this.paintScratch, "faces", this.mesh.positions.length));
+    const nextFaces = this.colourMap && this.colourMap.length === this.mesh.positions.length ? mapColourArray(this.mesh, this.colourMap, this.highlight, scratchOf(this.paintScratch, "faces", this.mesh.positions.length)) : faceColourArray(this.mesh, overlays, this.highlight, this.hover.face, scratchOf(this.paintScratch, "faces", this.mesh.positions.length), this.faceBase);
     const colour = faces.getAttribute("color") as THREE.BufferAttribute | undefined;
     if (colour && colour.array.length === nextFaces.length && colour.array instanceof Float32Array) {
       const changed = copyChanged(colour.array, nextFaces);

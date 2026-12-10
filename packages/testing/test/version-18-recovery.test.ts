@@ -54,12 +54,12 @@ test("an unsaved-changes entry at version 18 is put back, never deleted as unrea
   assert.equal(j.items.size, 0, "the entry goes only once the store holds it");
 });
 
-test("control: an entry from a version newer than 30 is kept aside as newer, not deleted", async () => {
+test("control: an entry from a version newer than 31 is kept aside as newer, not deleted", async () => {
   const kv = memoryKeyValue();
   const store = projectStore(kv, DESIGN);
   await store.save("p", part(18, 5), new Date(1000));
   const j = journal();
-  j.setItem(unsavedKey("p"), journalEntry(projectToJson(part(31, 7)), new Date(2000)));
+  j.setItem(unsavedKey("p"), journalEntry(projectToJson(part(32, 7)), new Date(2000)));
   const problems = await recoverUnsaved(store, j, DESIGN);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /made by a newer SpindleLabs/);

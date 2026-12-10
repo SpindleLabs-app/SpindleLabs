@@ -27,7 +27,7 @@ export function linearOf(c: Rgb): [number, number, number] {
  * belong to one face each (the kernel's display mesh), so per-vertex colour
  * is per-face colour.
  */
-export function faceColourArray(mesh: Pick<DisplayMesh, "positions" | "indices" | "triangle_faces">, overlays: readonly AnalysisOverlay[], highlight: ViewportHighlight, hoverFace: number | null, out: Float32Array): Float32Array {
+export function faceColourArray(mesh: Pick<DisplayMesh, "positions" | "indices" | "triangle_faces">, overlays: readonly AnalysisOverlay[], highlight: ViewportHighlight, hoverFace: number | null, out: Float32Array, faceBase?: readonly (Rgb | null)[] | null): Float32Array {
   const perTriangle = triangleColours(mesh.triangle_faces, overlays);
   const mixes = faceMixes(mesh.triangle_faces, highlight, hoverFace);
   const base = linearOf(BASE_COLOUR);
@@ -36,16 +36,21 @@ export function faceColourArray(mesh: Pick<DisplayMesh, "positions" | "indices" 
     out[i + 1] = base[1];
     out[i + 2] = base[2];
   }
+  // A face's own colour (a body's, Design step 66b) stands in for BASE_COLOUR under the overlays and tints: one list
+  // per face of the mesh; any other length, or none, leaves every face grey.
+  const own = faceBase && faceBase.length > 0 && mesh.triangle_faces.every((f) => f < faceBase.length) ? faceBase : null;
   // Tints are mixed in sRGB, like the colours are chosen; one conversion per (colour, mix) met.
   const tinted = new Map<Rgb | null, Map<number, [number, number, number]>>();
   const { indices } = mesh;
   perTriangle.forEach((c, t) => {
     const mix = mixes[t];
-    if (!c && mix === 0) return;
-    let byMix = tinted.get(c);
-    if (!byMix) tinted.set(c, (byMix = new Map()));
+    const under = own?.[mesh.triangle_faces[t]] ?? null;
+    if (!c && !under && mix === 0) return;
+    const shown = c ?? under;
+    let byMix = tinted.get(shown);
+    if (!byMix) tinted.set(shown, (byMix = new Map()));
     let colour = byMix.get(mix);
-    if (!colour) byMix.set(mix, (colour = linearOf(tint(c ?? BASE_COLOUR, SELECTION_COLOUR, mix))));
+    if (!colour) byMix.set(mix, (colour = linearOf(tint(shown ?? BASE_COLOUR, SELECTION_COLOUR, mix))));
     for (let k = 0; k < 3; k++) out.set(colour, 3 * indices[3 * t + k]);
   });
   return out;

@@ -22,7 +22,7 @@ const faceOf = (d: DesignDocument, id: string) => d.sketches.find((s) => s.id ==
 
 test("a new face sketch has a body frame and no first, and reads back as version 22 unchanged", () => {
   const { doc, top } = design();
-  assert.equal(DESIGN_VERSION, 30);
+  assert.equal(DESIGN_VERSION, 31);
   assert.ok(faceOf(doc, top)?.body, "drawn on a face: it records its body frame");
   assert.equal(Object.hasOwn(faceOf(doc, top)!, "first"), false);
   assert.deepEqual(readDesignDocument(json(doc)), doc);

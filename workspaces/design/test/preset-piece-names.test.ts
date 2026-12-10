@@ -157,7 +157,7 @@ test("an old file's plate hole names are read with their own shapes; sketch extr
   // Version 7 data is today's: a name in it is read as it is, even one of the old form (it finds nothing: plane-lost words).
   assert.equal(readDesignDocument(file(7, "end+side:hole-1-piece-0")).sketches[0].projected![0].edge, "end+side:hole-1-piece-0");
   // Version 10 is newer than this SpindleLabs.
-  assert.throws(() => readDesignDocument(file(31, "end+side:hole-1-piece-0")), { message: "Design data version 31 is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 or 30)" });
+  assert.throws(() => readDesignDocument(file(32, "end+side:hole-1-piece-0")), { message: "Design data version 32 is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30 or 31)" });
   // A box's names have no pieces; a sketch's extrude's are its curve ids, which never say "piece": both kept.
   const box = addFaceSketch(partDocument("box", 40, 30, 20), { plane: facePlane("feature-1", "top"), feature: "feature-1" }, drawnFrame([0, 0, 1], [20, 15, 20]));
   assert.deepEqual(readDesignDocument({ ...box.doc, version: 6 }), box.doc);

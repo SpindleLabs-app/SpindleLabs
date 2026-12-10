@@ -649,12 +649,13 @@ export function checkText(text: string, readers: readonly DataReader[] = READERS
     // which way its face was drawn) change no field; 19 to 20 files each profile's kept shape under its own key (SL #632);
     // 20 to 21 (step 53a1: a symmetric extrude) changes no field; 21 to 22 marks each face sketch with a body frame as drawn
     // before (`first`, SL #707).
-    const v20 = v16.version === 20 || v16.version === 21 || v16.version === 22 || v16.version === 23 || v16.version === 24 || v16.version === 25 || v16.version === 26 || v16.version === 27 || v16.version === 28 || v16.version === 29 || v16.version === 30 ? v16 : migrateDesignV19({ ...v16, version: 19 } as unknown as Record<string, unknown>);
-    const v22 = v20.version === 22 || v20.version === 23 || v20.version === 24 || v20.version === 25 || v20.version === 26 || v20.version === 27 || v20.version === 28 || v20.version === 29 || v20.version === 30 ? v20 : migrateDesignV21({ ...v20, version: 21 } as unknown as Record<string, unknown>);
+    const v20 = v16.version === 20 || v16.version === 21 || v16.version === 22 || v16.version === 23 || v16.version === 24 || v16.version === 25 || v16.version === 26 || v16.version === 27 || v16.version === 28 || v16.version === 29 || v16.version === 30 || v16.version === 31 ? v16 : migrateDesignV19({ ...v16, version: 19 } as unknown as Record<string, unknown>);
+    const v22 = v20.version === 22 || v20.version === 23 || v20.version === 24 || v20.version === 25 || v20.version === 26 || v20.version === 27 || v20.version === 28 || v20.version === 29 || v20.version === 30 || v20.version === 31 ? v20 : migrateDesignV21({ ...v20, version: 21 } as unknown as Record<string, unknown>);
     // 22 to 23 (a Through all extrude), 23 to 24 (step 44a: a Chamfer) 24 to 25 (step 61: a Pattern), 25 to 26 (step 59a1: a construction) 26 to 27 (step 35h2c: a Shell) 27 to 28 (step 59a3: a construction plane used) and 28 to 29 (step 59a3b: a Pattern round a construction axis) change no field.
     // 29 to 30 marks each face sketch with a body frame as drawn before (`unbased`, SL #759 item 4).
-    const v30 = v22.version === 30 ? v22 : migrateDesignV29({ ...v22, version: 30 } as unknown as Record<string, unknown>);
-    upgraded.workspaces.design = numberBodies({ ...v30, version: 30 } as unknown as DesignDocument);
+    const v30 = v22.version === 30 || v22.version === 31 ? v22 : migrateDesignV29({ ...v22, version: 30 } as unknown as Record<string, unknown>);
+    // 30 to 31 (step 66b: bodies' colours) changes no field.
+    upgraded.workspaces.design = numberBodies({ ...v30, version: 31 } as unknown as DesignDocument);
   }
   if (canonical(JSON.parse(saved)) !== canonical(upgraded)) return { kind: "saving lost or changed something the file had", detail: "" };
   return null;

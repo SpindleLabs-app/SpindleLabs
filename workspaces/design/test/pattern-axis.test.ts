@@ -185,7 +185,7 @@ test("Edit feature changes what it turns round, and what it depends on with it; 
 });
 
 test("the data: version 29 holds a Pattern round an axis and reads back the same; version 28 holding one is refused; every break is refused", async () => {
-  assert.equal(DESIGN_VERSION, 30);
+  assert.equal(DESIGN_VERSION, 31);
   const { doc: d0, plane, axis } = await cubeAndAxis();
   const { doc, id } = insertPattern(d0, ["body:feature-1"], round(`construct:${axis}`));
   const json = JSON.parse(JSON.stringify(doc));

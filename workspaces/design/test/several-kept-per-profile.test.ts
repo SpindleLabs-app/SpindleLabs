@@ -107,7 +107,7 @@ test("hand-worked upgrade: version 18's \"<extrude>/<sketch>\" key becomes a cop
 
 test("the reader takes a profile's own key and refuses any other after the slash, saying so", () => {
   const doc = readDesignDocument(v18("v18-other-sketch-kept"));
-  assert.equal(DESIGN_VERSION, 30);
+  assert.equal(DESIGN_VERSION, 31);
   const shape = doc.kept!["feature-27/profile:1"];
   const withKey = (key: string) => JSON.parse(JSON.stringify({ ...doc, kept: { [key]: shape } }));
   // The two profiles after the first, and the first's own (the extrude's id), open.
