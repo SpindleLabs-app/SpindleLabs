@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BodyView } from "@fission/core";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
-import { CORNER_SHARED, CURVED_EDGE, chamferHintWords, edgeRefusal, edgesWords, heldNamesOf, NOT_BETWEEN, ONE_BODY, picksFrom, readChamferSize, ROUND_FACES, shareCorner, togglePick } from "../src/chamfer-tool.ts";
+import { CURVED_EDGE, chamferHintWords, edgeRefusal, edgesWords, heldNamesOf, NOT_BETWEEN, ONE_BODY, picksFrom, readChamferSize, ROUND_FACES, togglePick } from "../src/chamfer-tool.ts";
 import { insertChamfer } from "../src/chamfer.ts";
 import { CHAMFER_MAX, insertPreset, partDocument, type DesignDocument } from "../src/document.ts";
 import { insertCombine } from "../src/combine.ts";
@@ -35,15 +35,6 @@ test("hand-worked: which edges a click takes on the 10 mm box, and what it refus
   assert.equal(edgeRefusal(box, 1.5), NOT_BETWEEN);
 });
 
-test("hand-worked: edges sharing a corner, from the box's edge ends", () => {
-  // Top front 4–5 and top right 5–7 meet at corner 5; top front 4–5 and top back 6–7 share none.
-  assert.equal(shareCorner(box, 4, 5), true);
-  assert.equal(shareCorner(box, 4, 6), false);
-  // Top front 4–5 and the front right upright 1–5 meet at 5; the bottom back 2–3 and top front share none.
-  assert.equal(shareCorner(box, 4, 8), true);
-  assert.equal(shareCorner(box, 1, 4), false);
-});
-
 test("hand-worked: clicks add, take out and refuse, the picks kept in the order clicked", () => {
   const a = { body: "body:feature-1", edge: 4 };
   const b = { body: "body:feature-1", edge: 6 };
@@ -51,8 +42,12 @@ test("hand-worked: clicks add, take out and refuse, the picks kept in the order 
   assert.deepEqual(r, { picks: [a], refused: null });
   r = togglePick(r.picks, b, box);
   assert.deepEqual(r, { picks: [a, b], refused: null });
-  // Top right meets both at corners 5 and 7: refused, the picks unchanged.
-  assert.deepEqual(togglePick(r.picks, { body: "body:feature-1", edge: 5 }, box), { picks: [a, b], refused: CORNER_SHARED });
+  // Top right meets both at corners 5 and 7: taken since step 44c2 (the kernel mitres the corners).
+  const c = { body: "body:feature-1", edge: 5 };
+  assert.deepEqual(togglePick(r.picks, c, box), { picks: [a, b, c], refused: null });
+  // The front right upright 1–5 meets top front and top right at corner 5: a three-edge corner, taken too.
+  const up = { body: "body:feature-1", edge: 8 };
+  assert.deepEqual(togglePick([a, b, c], up, box), { picks: [a, b, c, up], refused: null });
   // An edge of another body: refused, one body at a time.
   assert.deepEqual(togglePick(r.picks, { body: "body:feature-2", edge: 0 }, box), { picks: [a, b], refused: ONE_BODY });
   // A picked edge clicked again goes, the other stays.
@@ -68,15 +63,15 @@ test("picksFrom takes the selection's edges as clicks: once each, refusals left 
     [
       { body: "body:feature-1", edge: 4 },
       { body: "body:feature-1", edge: 4 }, // twice: once
-      { body: "body:feature-1", edge: 5 }, // meets 4 at corner 5
-      { body: "body:feature-2", edge: 0 }, // another body
+      { body: "body:feature-1", edge: 5 }, // meets 4 at corner 5: taken (44c2)
+      { body: "body:feature-2", edge: 0 }, // another body: refused
       { body: "body:feature-9", edge: 0 }, // not shown: left out silently
       { body: "body:feature-1", edge: 6 },
     ],
     viewOf,
   );
-  assert.deepEqual(got.picks, [{ body: "body:feature-1", edge: 4 }, { body: "body:feature-1", edge: 6 }]);
-  assert.equal(got.refused, CORNER_SHARED);
+  assert.deepEqual(got.picks, [{ body: "body:feature-1", edge: 4 }, { body: "body:feature-1", edge: 5 }, { body: "body:feature-1", edge: 6 }]);
+  assert.equal(got.refused, ONE_BODY);
   // A cylinder's rim first: refused as curved, nothing picked.
   assert.deepEqual(picksFrom([{ body: "body:feature-2", edge: 1 }], viewOf), { picks: [], refused: CURVED_EDGE });
 });

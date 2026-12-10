@@ -1,10 +1,11 @@
 // The Chamfer tool's rules (step 44a-app2), pure so they are unit-tested:
 // which edges a click picks, what the tool refuses at once in plain words
-// (a curved edge, a body with round faces, edges on two bodies, edges that
-// meet at a corner), the sizes typed, and each picked edge's design-wide
+// (a curved edge, a body with round faces, edges on two bodies), the sizes
+// typed (edges meeting at a corner are taken since step 44c2: the kernel
+// mitres them, 44c1a), and each picked edge's design-wide
 // held name (design-edges.ts), as the rebuild's `chamferRun` finds it again.
 // Anything the kernel itself refuses at OK (a chamfer too big for its edge,
-// an inside corner, a sliver) comes back in the kernel's own words through
+// an inside corner, a sliver, chamfers that eat each other) comes back in the kernel's own words through
 // the OK's check build. The panel is chamfer-panel.ts; workspace.ts wires it.
 
 import type { BodyView } from "@fission/core";
@@ -29,7 +30,6 @@ export const CURVED_EDGE = "That edge is curved: chamfers on curved edges come w
 export const ROUND_FACES = "That body has round faces (a hole, a cylinder or a sphere): for now only bodies whose faces are all flat can be chamfered.";
 export const NOT_BETWEEN = "That edge is not between two faces of the body, so it can't be chamfered.";
 export const ONE_BODY = "A chamfer works on one body at a time: pick edges of the same body, or press OK and start another chamfer.";
-export const CORNER_SHARED = "That edge meets an edge already picked at a corner: chamfers that meet at a corner come in a later step. Make them as two chamfers for now.";
 export const NO_NAME = "That edge has no name of its own (two edges of the design are alike), so a chamfer could not find it again after an edit.";
 
 /** Why edge `edge` of a body whose view is `view` can't be chamfered, in plain words; null when the tool takes it. */
@@ -41,19 +41,12 @@ export function edgeRefusal(view: EdgeFacts, edge: number): string | null {
   return null;
 }
 
-/** Whether edges `a` and `b` of one body share an end (a corner). */
-export function shareCorner(view: Pick<BodyView, "edge_vertices">, a: number, b: number): boolean {
-  const ea = view.edge_vertices[a];
-  const eb = view.edge_vertices[b];
-  if (ea === undefined || eb === undefined) return false;
-  return ea.some((v) => eb.includes(v));
-}
-
 /**
  * The picks after a click on `hit` (whose body's view is `view`): an edge
  * already picked is taken out; any other is added at the end, unless it is
- * on another body than the edges picked, can't be chamfered (`edgeRefusal`)
- * or meets a picked edge at a corner, when the picks stay and `refused` says why.
+ * on another body than the edges picked or can't be chamfered
+ * (`edgeRefusal`), when the picks stay and `refused` says why. An edge
+ * meeting a picked one at a corner is taken (step 44c2).
  */
 export function togglePick(picks: readonly PickedEdge[], hit: PickedEdge, view: EdgeFacts): { picks: PickedEdge[]; refused: string | null } {
   const at = picks.findIndex((p) => p.body === hit.body && p.edge === hit.edge);
@@ -61,7 +54,6 @@ export function togglePick(picks: readonly PickedEdge[], hit: PickedEdge, view: 
   if (picks.length > 0 && picks[0].body !== hit.body) return { picks: [...picks], refused: ONE_BODY };
   const why = edgeRefusal(view, hit.edge);
   if (why !== null) return { picks: [...picks], refused: why };
-  if (picks.some((p) => shareCorner(view, p.edge, hit.edge))) return { picks: [...picks], refused: CORNER_SHARED };
   return { picks: [...picks, hit], refused: null };
 }
 

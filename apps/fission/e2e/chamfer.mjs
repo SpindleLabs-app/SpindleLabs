@@ -107,7 +107,9 @@ const TOP_FRONT = [20, 0, 20];
 const TOP_RIGHT = [40, 15, 20];
 // The middle of the bottom front edge (y = 0, z = 0), which meets neither.
 const BOTTOM_FRONT = [20, 0, 0];
-const CORNER_WORDS = "That edge meets an edge already picked at a corner";
+// The top front (40 long) and top right (30 long) chamfered at one distance d, meeting at the corner (40, 0, 20):
+// two corner prisms, d²/2 × 40 and d²/2 × 30, less what they share at the mitre, ∫₀^d (d − w)² dw = d³/3 (step 44c2).
+const mitred = (d) => 24000 - (40 * d * d) / 2 - (30 * d * d) / 2 + (d * d * d) / 3;
 
 async function fresh(width, height, tap, query) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: tap, isMobile: tap, acceptDownloads: true });
@@ -165,7 +167,7 @@ try {
     }
   });
 
-  await check("1280 px: Chamfer picks the top front edge, refuses the top right one at their corner, takes 2 typed straight away and Enter: 23,920 mm³ as one undo step", async () => {
+  await check("1280 px: Chamfer picks the top front edge, takes the top right one meeting it at a corner, 2 typed and Enter: 23,862⅔ mm³ (the mitre) as one undo step", async () => {
     const page = await fresh(1280, 800, false, "&chamfer");
     try {
       near(await stl(page, false), AS_MADE, BOUNDS, "as made");
@@ -182,29 +184,27 @@ try {
       await edgesSay(page, "1 edge");
       assert.equal(await page.$eval("#chamfer-hint", (h) => h.hidden), true, "the hint goes with an edge picked");
       // The edge lit as selected: one edge in the selection.
-      // A second edge meeting it at (40, 0, 20): refused in words, still one edge.
+      // A second edge meeting it at (40, 0, 20): taken (step 44c2), no refusal.
       await at(page, TOP_RIGHT);
-      await until(page, (w) => document.getElementById("chamfer-error")?.textContent.startsWith(w), CORNER_WORDS, "the corner refused in words");
-      await edgesSay(page, "1 edge");
-      if (shots) await page.screenshot({ path: `${shots}/chamfer-1280-refused.png` });
+      await edgesSay(page, "2 edges");
+      assert.equal(await page.$eval("#chamfer-error", (e) => e.hidden), true, "no refusal for edges meeting at a corner");
       // With a mouse the Distance box has the typing: its 1 selected, so "2" replaces it.
       await page.locator("#chamfer-distance").click();
       await page.locator("#chamfer-distance").fill("2");
-      await until(page, () => document.getElementById("chamfer-error")?.hidden === true, null, "typing put the refusal away");
       if (shots) await page.screenshot({ path: `${shots}/chamfer-1280-picked.png` });
       await page.keyboard.press("Enter");
       await closed(page);
       await rebuilt(page);
       await items(page, 2);
       if (shots) await page.screenshot({ path: `${shots}/chamfer-1280-after-ok.png` });
-      near(await stl(page, false), chamfered(2), BOUNDS, "chamfered 2 mm");
+      near(await stl(page, false), mitred(2), BOUNDS, "two chamfers of 2 mm mitred at the corner");
       if (shots) await page.screenshot({ path: `${shots}/chamfer-1280-done.png` });
       await press(page, "#undo", false);
       await rebuilt(page);
       near(await stl(page, false), AS_MADE, BOUNDS, "undone in one step");
       await press(page, "#redo", false);
       await rebuilt(page);
-      near(await stl(page, false), chamfered(2), BOUNDS, "redone");
+      near(await stl(page, false), mitred(2), BOUNDS, "redone");
     } finally {
       await page.context().close();
     }
