@@ -13,6 +13,7 @@ import { checkWords, exportNotes, exportShapeName, failedItemsNote, joinStl, sho
 import { designBodies } from "./browser.ts";
 import { bodyNumbers, type DesignDocument } from "./document.ts";
 import { meshOfStl, objBytes, threeMf, type Mesh } from "./mesh-files.ts";
+import { colourOf } from "./body-colour.ts";
 import { endStls } from "./move-tool.ts";
 import type { DesignRun } from "./actions.ts";
 import { SOLID_OVERLAY, solidOverlay } from "./solid-badge.ts";
@@ -127,7 +128,11 @@ function meshAction(format: Format, save: SaveFile): Action {
         // Named after the design as Download STL is (SL #764 item 7): its name, else its file's, else the old shape name.
         const lead = nameLead(printLead(ctx.project.name, ctx.fileName?.()));
         const file = `${lead !== "spindlelabs" ? lead : `spindlelabs-${one ? name : `${picked.length}-bodies`}`}${format.kind.extension}`;
-        const all = files.map((f, i) => ({ mesh: meshOfStl(f.bytes, place(picked[i].body)), file: f, body: picked[i].body }));
+        // Each body's own colour goes with its object (step 66b); an STL has none.
+        const all = files.map((f, i) => {
+          const colour = colourOf(doc, picked[i].body);
+          return { mesh: { ...meshOfStl(f.bytes, place(picked[i].body)), ...(colour !== null && { colour }) }, file: f, body: picked[i].body };
+        });
         // Each object checked on its own, on its own triangles: never blocks the save, never says solid when it can't run.
         let unchecked = "";
         const reports = new Map<string, SolidReport>();

@@ -32,14 +32,14 @@ test("hand-worked: a box the user names 'Feature 1 (box)' keeps that name after 
 test("the version tells old from new: the same data says version 3 and is renamed, says version 4, 5, 6 or 7 and is not", () => {
   // The break that shows the check reads the version: one word changed in an otherwise identical file.
   const doc = partDocument("box", 40, 30, 20);
-  assert.equal(doc.version, 30);
+  assert.equal(doc.version, 31);
   const r = renameItem(doc, "feature-1", "Feature 1 (box)");
   assert.ok("doc" in r);
   const data = JSON.parse(JSON.stringify(r.doc));
   // Older data has no bodies' numbers (version 5 brought them, 35e): the same data without them.
   const { bodies: _, nextBody: __, ...older } = data;
   assert.equal(label(readDesignDocument({ ...older, version: 3 })), "Box 1");
-  assert.equal(readDesignDocument({ ...older, version: 3 }).version, 30);
+  assert.equal(readDesignDocument({ ...older, version: 3 }).version, 31);
   assert.equal(label(readDesignDocument({ ...older, version: 4 })), "Feature 1 (box)");
   assert.equal(label(readDesignDocument(data)), "Feature 1 (box)");
   assert.equal(label(readDesignDocument({ ...data, version: 5 })), "Feature 1 (box)");
@@ -47,8 +47,8 @@ test("the version tells old from new: the same data says version 3 and is rename
 });
 
 test("data newer than version 30 is refused, naming the versions this SpindleLabs reads", () => {
-  const data = { ...JSON.parse(JSON.stringify(partDocument("box", 40, 30, 20))), version: 31 };
-  assert.throws(() => readDesignDocument(data), /Design data version 31 is not one this SpindleLabs reads \(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 or 30\)/);
+  const data = { ...JSON.parse(JSON.stringify(partDocument("box", 40, 30, 20))), version: 32 };
+  assert.throws(() => readDesignDocument(data), /Design data version 32 is not one this SpindleLabs reads \(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30 or 31\)/);
 });
 
 /** partDocument's box as file data, broken by `mutate`. */
@@ -132,7 +132,7 @@ test("an item depending on itself, or on an item after it, is refused on open na
 test("design data newer than version 30 is refused as a NewerFormatError; text '31' or 30.5 is not newer, only wrong", async () => {
   const { NewerFormatError } = await import("@fission/core");
   const data = (version: unknown) => ({ ...JSON.parse(JSON.stringify(partDocument("box", 40, 30, 20))), version });
-  assert.throws(() => readDesignDocument(data(31)), (e) => e instanceof NewerFormatError);
-  assert.throws(() => projectFromJson(projectToJson({ ...emptyProject("P"), workspaces: { design: data(31) } }), [designWorkspace]), (e) => e instanceof NewerFormatError && /design workspace's data: Design data version 31/.test(e.message));
+  assert.throws(() => readDesignDocument(data(32)), (e) => e instanceof NewerFormatError);
+  assert.throws(() => projectFromJson(projectToJson({ ...emptyProject("P"), workspaces: { design: data(32) } }), [designWorkspace]), (e) => e instanceof NewerFormatError && /design workspace's data: Design data version 32/.test(e.message));
   for (const v of ["31", 30.5]) assert.throws(() => readDesignDocument(data(v)), (e) => e instanceof Error && !(e instanceof NewerFormatError));
 });

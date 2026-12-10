@@ -17,6 +17,20 @@ export interface Mesh {
   name: string;
   corners: number[];
   triangles: number[];
+  /** The body's own colour (step 66b), "#rrggbb"; none for the app's grey. */
+  colour?: string;
+}
+
+/** The grey a body with no colour of its own is written in, beside bodies that have one (body-colour.ts BODY_GREY). */
+const GREY = "#9aa7b8";
+
+/**
+ * The colours the meshes are written in, one per mesh, or null when none has
+ * a colour of its own (the file then says nothing of colour, as before
+ * step 66b); a mesh with none beside ones that have takes the grey.
+ */
+function meshColours(meshes: readonly Mesh[]): string[] | null {
+  return meshes.some((m) => m.colour !== undefined) ? meshes.map((m) => m.colour ?? GREY) : null;
 }
 
 /**
@@ -93,9 +107,20 @@ function* modelLines(meshes: readonly Mesh[]): Generator<string> {
   yield '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">';
   yield '<metadata name="Application">SpindleLabs</metadata>';
   yield "<resources>";
+  // Colours (step 66b): the core specification's base materials, one per distinct colour in the order first met, each
+  // object pointing at its own (pid, pindex); materials take the next id after the objects.
+  const colours = meshColours(meshes);
+  const distinct = colours === null ? [] : [...new Set(colours)];
+  const materials = meshes.length + 1;
+  if (colours !== null) {
+    yield `<basematerials id="${materials}">`;
+    for (const c of distinct) yield `<base name="${c === GREY ? "Grey" : `Colour ${c}`}" displaycolor="${c.toUpperCase()}"/>`;
+    yield "</basematerials>";
+  }
   for (let i = 0; i < meshes.length; i++) {
     const m = meshes[i];
-    yield `<object id="${i + 1}" type="model" name="${xmlText(m.name)}"><mesh><vertices>`;
+    const paint = colours === null ? "" : ` pid="${materials}" pindex="${distinct.indexOf(colours[i])}"`;
+    yield `<object id="${i + 1}" type="model" name="${xmlText(m.name)}"${paint}><mesh><vertices>`;
     for (let v = 0; v < m.corners.length; v += 3) yield `<vertex x="${shortFloat(m.corners[v])}" y="${shortFloat(m.corners[v + 1])}" z="${shortFloat(m.corners[v + 2])}"/>`;
     yield "</vertices><triangles>";
     for (let t = 0; t < m.triangles.length; t += 3) yield `<triangle v1="${m.triangles[t]}" v2="${m.triangles[t + 1]}" v3="${m.triangles[t + 2]}"/>`;
@@ -172,13 +197,23 @@ export function threeMf(meshes: readonly Mesh[]): Uint8Array<ArrayBuffer> {
 /** A Wavefront OBJ file line by line, one named object per mesh (OBJ has no units: the numbers are millimetres, said in its first line). */
 function* objLines(meshes: readonly Mesh[]): Generator<string> {
   yield "# SpindleLabs OBJ, units: millimetres";
+  // Colours (step 66b): OBJ's one-file way, each corner's red, green and blue (0 to 1) after its x, y and z, so no
+  // material file has to travel with it; written only when a body has a colour of its own.
+  const colours = meshColours(meshes);
+  if (colours !== null) yield "# colours: each corner's red, green and blue (0 to 1) follow its x, y and z";
   let first = 1; // OBJ counts corners from 1, across the whole file
-  for (const m of meshes) {
+  for (const [i, m] of meshes.entries()) {
     yield `o ${m.name.replace(/\s+/g, "_") || "body"}`;
-    for (let v = 0; v < m.corners.length; v += 3) yield `v ${shortFloat(m.corners[v])} ${shortFloat(m.corners[v + 1])} ${shortFloat(m.corners[v + 2])}`;
+    const rgb = colours === null ? "" : ` ${[1, 3, 5].map((k) => shortRgb(parseInt(colours[i].slice(k, k + 2), 16))).join(" ")}`;
+    for (let v = 0; v < m.corners.length; v += 3) yield `v ${shortFloat(m.corners[v])} ${shortFloat(m.corners[v + 1])} ${shortFloat(m.corners[v + 2])}${rgb}`;
     for (let t = 0; t < m.triangles.length; t += 3) yield `f ${m.triangles[t] + first} ${m.triangles[t + 1] + first} ${m.triangles[t + 2] + first}`;
     first += m.corners.length / 3;
   }
+}
+
+/** A colour byte (0 to 255) as OBJ's 0 to 1, to four places (a byte is 1/255 ≈ 0.0039 apart, so it reads back exactly once rounded to a byte). */
+function shortRgb(byte: number): string {
+  return String(Number((byte / 255).toFixed(4)));
 }
 
 /** The OBJ file as text (for tests and small parts). */

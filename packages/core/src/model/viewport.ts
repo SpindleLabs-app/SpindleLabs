@@ -362,6 +362,12 @@ export interface SharedViewport {
    * body. A list of another length paints nothing. Absent on a stand-in view.
    */
   showColourMap?(colours: readonly number[] | null): void;
+  /**
+   * Paints each face of the body on show in its own colour (Design's body colours, step 66b): one sRGB colour (0 to 1)
+   * or null (the view's grey) per face of the mesh last given to showBody, under overlays and the selection's tint,
+   * until null or a new body. Absent on a stand-in view.
+   */
+  showFaceColours?(colours: readonly (readonly [number, number, number] | null)[] | null): void;
   /** Sphere around the current body (radius 0 if none); fit frames the finished sketches drawn too. */
   bodyFraming(): Framing;
   /** Frames the current body; returns what it framed (null if none). */

@@ -61,6 +61,7 @@ export function paneViewports(scene: SharedViewport): (view: PaneCamera) => Shar
       element: view.element,
       showBody: (mesh: DisplayMesh) => scene.showBody(mesh),
       showColourMap: (colours: readonly number[] | null) => scene.showColourMap?.(colours),
+      showFaceColours: (colours: readonly (readonly [number, number, number] | null)[] | null) => scene.showFaceColours?.(colours),
       // The pins are the scene's (one layer, placed on the main view), as the sketch's dimension labels are.
       showPins: (pins: readonly ViewPin[]) => scene.showPins?.(pins),
       // The aim arrows are the scene's too (TestLab's, H5c3): the pane that shows them last hears their drags.
