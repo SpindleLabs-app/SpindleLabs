@@ -1,0 +1,80 @@
+/* Live design (LV1e, src/live.ts): the people row floating at the top of the 3D view during a session, and the live
+   panel (packages/ui live-share.ts). Every selector starts with .live-; colours are tokens only (theme.css), except each
+   person's colour, which is set on the element (packages/ui live-people.ts LIVE_COLOURS, white initials 4.8 : 1). */
+
+/* ---- The people row ---- */
+.live-people { position: absolute; top: var(--look-space-2); left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: var(--look-space-1); padding: 3px; background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); box-shadow: var(--look-top-light), var(--look-shadow-1); animation: live-in 200ms ease-out; }
+.live-people[hidden] { display: none; }
+.live-people-open { display: flex; align-items: center; gap: var(--look-space-2); min-height: var(--look-target); padding: 0 var(--look-space-3) 0 var(--look-space-2); font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 0; border-radius: var(--look-radius-pill); cursor: pointer; }
+.live-people-open:hover { background: var(--look-active-fill); }
+.live-people-open:focus-visible, .live-reload:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 1px; }
+.live-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 3px var(--look-float); }
+.live-people[data-dot="live"] .live-dot { background: var(--ok); }
+.live-people[data-dot="connecting"] .live-dot, .live-people[data-dot="catching-up"] .live-dot { animation: live-pulse 1.2s ease-in-out infinite; }
+.live-faces { display: flex; align-items: center; }
+.live-faces > .live-avatar + .live-avatar { margin-left: -6px; }
+.live-joining { color: var(--text-dim); }
+.live-joining[hidden] { display: none; }
+.live-reload { min-height: var(--look-target); padding: 0 var(--look-space-3); font: inherit; font-size: 13px; font-weight: 600; color: var(--look-accent-text); background: transparent; border: 1px solid var(--look-accent); border-radius: var(--look-radius-pill); cursor: pointer; }
+.live-reload[hidden] { display: none; }
+
+/* A person: a circle in their colour with white initials; the pen holder's badge sits on its lower right. */
+.live-avatar { --live-colour: var(--accent); position: relative; flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--live-colour); color: var(--white); font-size: 11px; font-weight: 700; letter-spacing: 0.02em; box-shadow: 0 0 0 2px var(--look-float); user-select: none; }
+.live-avatar.live-me { box-shadow: 0 0 0 2px var(--look-float), 0 0 0 3px var(--live-colour); }
+.live-avatar.live-more { background: var(--look-float-raised); color: var(--text); font-weight: 600; }
+.live-pen-badge { display: none; position: absolute; right: -3px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%; background: var(--look-float-raised); box-shadow: 0 0 0 1.5px var(--live-colour); }
+.live-pen-badge::after { content: ""; position: absolute; inset: 3px; background: var(--text); clip-path: polygon(70% 0, 100% 30%, 35% 95%, 0 100%, 5% 65%); }
+.live-has-pen .live-pen-badge { display: block; animation: live-in 200ms ease-out; }
+.live-arrive { animation: live-arrive 260ms cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+@keyframes live-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes live-arrive { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: scale(1); } }
+@keyframes live-pulse { 50% { opacity: 0.35; } }
+
+/* ---- The live panel ---- */
+.live-panel { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 64px); padding: 0; overflow: hidden; flex-direction: column; background: var(--look-float); color: var(--text-body); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); }
+.live-panel[open] { display: flex; animation: live-rise 200ms ease-out; }
+.live-panel::backdrop { background: var(--fill-5-8-14-06); }
+.live-panel .live-head { display: flex; align-items: center; justify-content: space-between; gap: var(--look-space-2); padding: var(--look-space-3) var(--look-space-4); border-bottom: 1px solid var(--look-edge); }
+.live-panel .live-head h2 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.live-panel .live-intro, .live-panel .live-during { overflow-y: auto; padding: var(--look-space-4); display: grid; gap: var(--look-space-3); }
+.live-panel .live-intro[hidden], .live-panel .live-during[hidden], .live-panel [hidden] { display: none; }
+.live-panel .live-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.live-panel .live-link-row { display: flex; gap: var(--look-space-2); }
+.live-panel .live-link { flex: 1; min-width: 0; width: 0; font: inherit; font-size: 13px; min-height: var(--look-target); padding: 0 var(--look-space-3); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); text-overflow: ellipsis; }
+.live-panel .live-link:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 1px; }
+.live-panel .live-heading { margin: var(--look-space-1) 0 0; font-size: 13px; font-weight: 600; }
+.live-panel .live-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--look-space-1); }
+.live-panel .live-person { display: flex; align-items: center; gap: var(--look-space-3); min-height: var(--look-target); padding: var(--look-space-1) var(--look-space-2); border-radius: var(--look-radius-m); }
+.live-panel .live-person:hover { background: var(--look-active-fill); }
+.live-panel .live-who { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+.live-panel .live-ask { display: grid; grid-template-columns: 1fr 1fr; gap: var(--look-space-2); padding: var(--look-space-3); background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); animation: live-in 150ms ease-out; }
+.live-panel .live-ask-words { grid-column: 1 / -1; margin: 0; font-size: 13px; line-height: 1.45; }
+.live-panel .live-foot { display: flex; justify-content: flex-end; }
+.live-panel .live-button:not(#none) { font: inherit; font-size: 14px; min-height: var(--look-target); padding: 0 var(--look-space-4); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); cursor: pointer; transition: background 120ms, border-color 120ms, color 120ms; }
+.live-panel .live-button:not(#none):hover:not(:disabled) { border-color: var(--look-accent); color: var(--look-accent-text); }
+.live-panel .live-button:disabled { opacity: 0.6; cursor: default; }
+.live-panel .live-primary:not(#none) { color: var(--look-on-accent); background: var(--look-primary-fill); border-color: transparent; box-shadow: var(--look-primary-glow); font-weight: 600; }
+.live-panel .live-primary:not(#none):hover:not(:disabled) { color: var(--look-on-accent); border-color: transparent; }
+.live-panel #live-start { justify-self: start; }
+.live-panel .live-done:not(#none) { color: var(--white); background: var(--ok); box-shadow: none; }
+.live-panel .live-danger:not(#none) { color: var(--danger); border-color: var(--danger); background: transparent; }
+.live-panel .live-danger:not(#none):hover:not(:disabled) { color: var(--danger); border-color: var(--danger); background: var(--look-active-fill); }
+.live-panel .live-remove:not(#none) { min-height: 32px; padding: 0 var(--look-space-3); font-size: 13px; }
+.live-panel .live-status { margin: 0; padding: 0 var(--look-space-4) var(--look-space-4); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+@keyframes live-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Phone width: the row sits under the view cube on the right (the panel toggles take the top left), and the panel
+   is a sheet from the bottom with 44 px targets. */
+@media (max-width: 640px) {
+  .live-people { left: auto; right: var(--look-space-2); top: 112px; transform: none; }
+  .live-panel { width: 100vw; max-width: 100vw; margin: auto 0 0; max-height: 85dvh; border-radius: var(--look-radius-l) var(--look-radius-l) 0 0; border-width: 1px 0 0; }
+  .live-panel[open] { animation-name: live-sheet; }
+  .live-panel .live-button:not(#none), .live-panel .live-link, .live-panel .live-remove:not(#none) { min-height: var(--look-target-touch); }
+  .live-panel .live-link { font-size: 16px; }
+  .live-people-open, .live-reload { min-height: var(--look-target-touch); }
+}
+@keyframes live-sheet { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .live-people, .live-arrive, .live-has-pen .live-pen-badge, .live-panel[open], .live-panel .live-ask { animation: none; }
+  .live-people[data-dot] .live-dot { animation: none; }
+}

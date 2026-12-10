@@ -15,6 +15,8 @@ import { startLibrary } from "./library.ts";
 import { pageFriendsSwitch } from "./friends-switch.ts";
 import { type FriendsDialog, friendsDialog } from "./friends.ts";
 import { type ShareHost, startShares } from "./share.ts";
+import type { LiveHost } from "./live.ts";
+import { pageLiveSwitch } from "./live-switch.ts";
 import { type Settings, type SettingsHost, startSettings } from "./settings-sync.ts";
 import { startPrintLogSync } from "./print-log-sync.ts";
 import { type PreviewGate, previewGate, PREVIEW_SIGN_IN_WORDS } from "./preview-gate.ts";
@@ -84,9 +86,11 @@ export interface AccountHooks {
   share(): void;
   /** File > Publish to the library… (only with the ?share switch on): the Publish dialog, or Sign in when signed out. */
   publish(): void;
+  /** File > Design live with others… (only with the ?live switch on): the live panel, or Sign in when signed out. */
+  live(): void;
 }
 
-export async function startAccounts(service: { url: string; anonKey: string }, host?: DesignsHost, settingsHost?: SettingsHost, shareHost?: ShareHost): Promise<AccountHooks | undefined> {
+export async function startAccounts(service: { url: string; anonKey: string }, host?: DesignsHost, settingsHost?: SettingsHost, shareHost?: ShareHost, liveHost?: LiveHost): Promise<AccountHooks | undefined> {
   const redirectTo = location.origin + location.pathname;
   const checked = checkConfig({ ...service, redirectTo });
   if (!checked.ok) return; // a build with broken settings simply has no sign-in
@@ -172,11 +176,15 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   // Settings that follow you: the account's are brought here and this browser's sent, signed in now or from before.
   void settings?.now();
   void printLog.now();
+  // Live design (LV1e): only with ?live (or ?all), loaded only then; a join link waiting in the tab joins now.
+  // Loaded beside the rest, never holding it up.
+  const live = liveHost && pageLiveSwitch().on ? import("./live.ts").then((m) => m.startLive(client, service, liveHost, (w) => ui.open(w))) : Promise.resolve(null);
   // A sharing link in the address opens as a frozen copy, signed in or not.
   if (shares && switched.id) void shares.openLink(switched.id);
   // Another tab signing in or out shows here too.
   addEventListener("storage", (e) => {
     if (e.key === SESSION_KEY || e.key === null) ui.render();
+    if ((e.key === SESSION_KEY || e.key === null) && client.state().kind === "signed-in") void live.then((l) => l?.signedIn());
   });
   return {
     saved: () => designs?.saved(),
@@ -186,6 +194,7 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
     },
     share: () => shares?.show(),
     publish: () => library?.publish(),
+    live: () => void live.then((l) => l?.show()),
     versionsOf: async (localId) => (designs ? designs.versionsOf(localId) : null),
     versionText: async (localId, at) => {
       if (!designs) throw new Error("This build keeps no versions in an account.");
