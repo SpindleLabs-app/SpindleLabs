@@ -19,6 +19,8 @@ export const DESIGN_SHORTCUTS: readonly ShortcutSpec[] = [
   { id: "copy-svg", keys: "Mod+C", label: "Copy the selected profile as SVG, or the selected bodies" },
   // Missing basics (Fusion's key): a Duplicate of each selected body, outside a sketch.
   { id: "duplicate-bodies", keys: "Mod+D", label: "Duplicate the selected bodies" },
+  // Ben, 2026-12-10 (91 bodies in the robot arm): every body the Bodies list can select, outside a sketch (select-all.ts).
+  { id: "select-all-bodies", keys: "Mod+A", label: "Select all bodies (outside a sketch)" },
   // While a sketch is edited (steps 22a, 22c, 23b, 23c); outside a sketch the key does what it would.
   { id: "sketch-line", keys: "L", label: "Line tool (in a sketch)" },
   { id: "sketch-rectangle", keys: "R", label: "Rectangle tool (in a sketch)" },
