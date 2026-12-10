@@ -181,6 +181,7 @@ export function demoTour(host: TourHost) {
     const extra = $("demo-tour-extra");
     extra.replaceChildren();
     if (step.action === "finish" && !busy) {
+      window.dispatchEvent(new CustomEvent("spindle-count", { detail: "tour-finished" })); // counted once a page (usage-counts.ts)
       const exportButton = el("button", "demo-tour-action", "Export STL");
       exportButton.type = "button";
       exportButton.id = "demo-tour-export";
