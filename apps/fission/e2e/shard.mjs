@@ -19,6 +19,7 @@ export const SECONDS = {
   "beginner-mistakes.mjs": 58,
   "big-saveload.mjs": 34,
   "bodies.mjs": 90,
+  "body-colour.mjs": 20,
   "body-mass.mjs": 8,
   "body-numbers.mjs": 13,
   "browser-tabs.mjs": 30,
