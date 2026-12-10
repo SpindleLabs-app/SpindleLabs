@@ -1,0 +1,10 @@
+/* UI review R4 (Ben's OK, 10 Dec 2026): on a phone (640 px wide or less, taller than 500 px) the view bar is two rows,
+   about 98 px. While the Properties sheet is open (TestLab's sheet ends above the bar, page.ts liftSheet) or a sketch is
+   being edited, it folds to one row of about 54 px, so the sheet and the sketch get that much more of the screen: Top,
+   Front and Right go (the view cube in the corner does the same with one tap on its face) and so does Full screen;
+   Orbit, Pan, Zoom, Fit, Look at and Home stay. The bar itself never goes away (the bottom-bar rule). The :is(…) holds
+   #workspace, so these outweigh view-controls.css's ":not(#no-such-id)" buttons whatever order the files load in. */
+@media (max-width: 640px) and (min-height: 501px) {
+  .view-controls-fold:is(.phone-sheet #workspace[data-properties="open"] .view-controls-fold, .phone-sheet #workspace:has(#toolbar .sketchbar-create:not([hidden])) .view-controls-fold) :is([data-view="top"], [data-view="front"], [data-view="right"]):not(#no-such-id) { display: none; }
+  .view-controls-fold:is(.phone-sheet #workspace[data-properties="open"] .view-controls-fold, .phone-sheet #workspace:has(#toolbar .sketchbar-create:not([hidden])) .view-controls-fold) .nav-group:has(> [data-view="full-screen"]) { display: none; }
+}
