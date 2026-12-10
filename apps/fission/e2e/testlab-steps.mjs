@@ -122,6 +122,14 @@ async function stepsOnPhone(width, height) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
+  // While window.__e2eKernelHeld is a list, messages to the kernel's worker wait in it (as on a slow runner).
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (...args) {
+      if (Array.isArray(window.__e2eKernelHeld)) window.__e2eKernelHeld.push([{ postMessage: (...a) => send.apply(this, a) }, args]);
+      else send.apply(this, args);
+    };
+  });
   listenErrors(page, errors);
   await page.goto(`http://localhost:${PORT}/?testlab&test-hooks#design`);
   await page.locator("#start-hint").waitFor();
@@ -161,7 +169,28 @@ async function stepsOnPhone(width, height) {
   await page.tap("[data-testlab=pick-held]"); // Done picking
 
   // Step 3: Add load picks its faces at once; a tap pushes the top.
-  await openStep(page, "pushed");
+  // A heading draws its step at once, then TestLab looks the study up on the design again and draws the panel afresh, so
+  // a box taken in between leaves the page (testlab-heat.mjs's phone check lost its mesh box so on a slow runner).
+  // openStep is back only once that look-up has drawn (the panel's data-looking-up gone): the kernel's messages held
+  // here, as a slow runner holds them, openStep is still waiting with the step drawn open, and is back once let go.
+  const panelLooking = () => page.evaluate(() => document.querySelector("section[aria-label='TestLab study']").dataset.lookingUp ?? null);
+  await page.evaluate(() => (window.__e2eKernelHeld = []));
+  let back = false;
+  const opening = openStep(page, "pushed").then(() => (back = true));
+  try {
+    await until(page, () => document.querySelector(".testlab-steps > li[data-open=true]")?.dataset.step === "pushed", null, "step 3 drawn open");
+    assert.equal(await panelLooking(), "true", "the look-up under way, held");
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.equal(back, false, "openStep waits for the look-up");
+  } finally {
+    await page.evaluate(() => {
+      const held = window.__e2eKernelHeld;
+      window.__e2eKernelHeld = null;
+      for (const [worker, args] of held) worker.postMessage(...args);
+    });
+  }
+  await opening;
+  assert.equal(await panelLooking(), null, "no look-up under way once openStep is back");
   assert.equal((await steps(page))[1], "2 What holds it ✓: 1 face held");
   await page.tap("[data-testlab=add-load]");
   await tapOn(page, [20, 10, 10]);
