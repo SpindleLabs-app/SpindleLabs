@@ -6,7 +6,7 @@ import { fromCelsius, temperatureSign, toCelsius, type TemperatureUnit } from "@
 import { ROOMS, roomOf } from "./heat-study.ts";
 import { heatMaterials } from "./heat-panel.ts";
 import { howBigWords } from "./how-big.ts";
-import { testMaterials } from "./materials.ts";
+import { groupedOptions, testMaterials } from "./materials.ts";
 import { UNIT_WORDS, type TestStudy } from "./study.ts";
 import type { HeldFace } from "./picks.ts";
 import { GUIDE_UNITS, WAYS, aroundFluidWords, firstProblem, situationsFor, stepProblem, wayWords, type Answers, type Role, type Situation, type Way } from "./situations.ts";
@@ -105,11 +105,12 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
     input.addEventListener("change", () => set(numberOf(input)));
     return input;
   };
-  const select = (name: string, label: string, options: readonly { value: string; words: string }[], chosen: string, set: (v: string) => void) => {
+  const select = (name: string, label: string, options: readonly { value: string; words: string }[], chosen: string, set: (v: string) => void, grouped?: readonly { id: string; name: string }[]) => {
     const s = el("select");
     s.name = name;
     s.setAttribute("aria-label", label);
     for (const o of options) s.append(Object.assign(el("option", undefined, o.words), { value: o.value }));
+    if (grouped !== undefined) s.append(...groupedOptions(doc, grouped, null));
     s.value = chosen; // after the options are in
     s.addEventListener("change", () => set(s.value));
     return s;
@@ -170,8 +171,8 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
     }
     case "material": {
       const materials = sit.kind === "heat" ? heatMaterials() : testMaterials();
-      const options = [...(a.material === null ? [{ value: "", words: "Choose a material" }] : []), ...materials.map((m) => ({ value: m.id, words: m.name }))];
-      row.append(select("guide-material", "Material", options, a.material ?? "", (v) => ui.set({ ...a, material: materials.some((m) => m.id === v) ? v : a.material })));
+      const options = a.material === null ? [{ value: "", words: "Choose a material" }] : [];
+      row.append(select("guide-material", "Material", options, a.material ?? "", (v) => ui.set({ ...a, material: materials.some((m) => m.id === v) ? v : a.material }), materials));
       break;
     }
   }

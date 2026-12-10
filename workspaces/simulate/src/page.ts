@@ -33,7 +33,7 @@ import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPla
 import { heatTestOf, othersIndices, othersProblems } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
 import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
-import { materialWords, sourceLines, testMaterials } from "./materials.ts";
+import { groupedOptions, materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
 import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
 import { aimArrows, loadArrows } from "./load-arrows.ts";
@@ -611,7 +611,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     choice.setAttribute("aria-label", "Material");
     if (s.material === null) choice.append(option("Choose a material", "", true));
     const materials = testMaterials();
-    for (const m of materials) choice.append(option(m.name, m.id, m.id === s.material));
+    choice.append(...groupedOptions(doc, materials, s.material));
     choice.value = s.material ?? ""; // said again once the options are in: a DOM may keep an older choice's index otherwise
     choice.addEventListener("change", () => {
       const m = materials.find((x) => x.id === choice.value);

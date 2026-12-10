@@ -408,7 +408,15 @@ test("Made of: asked once, each choice one named undo step, the numbers used and
   await page.ready;
   // querySelectorAll, never querySelector: happy-dom can answer querySelector with an element a redraw already replaced.
   const select = () => [...c.ctx.properties.querySelectorAll<HTMLSelectElement>("select[name=material]")].at(-1)!;
-  assert.deepEqual([...select().options].map((o) => o.textContent), ["Choose a material", "PLA", "PETG", "ABS", "Aluminium 6061-T6", "Steel (A36 structural)"]);
+  // Grouped so 23 read at a glance: filaments, metals, then plastic sheet, each group in the library's order.
+  const printed = ["pla", "petg", "abs", "pla-matte", "pla-silk", "pla-tough", "pla-cf", "petg-cf", "pet-cf", "asa", "abs-gf", "pc", "pa6-cf", "pa6-gf", "paht-cf"];
+  const metals = ["aluminium-6061", "steel-a36", "aluminium-7075", "aluminium-5052", "stainless-304", "brass-c360", "copper-c110"];
+  assert.deepEqual([...select().querySelectorAll("optgroup")].map((g) => [g.label, [...g.querySelectorAll("option")].map((o) => o.value)]), [
+    ["3D printing filaments", printed],
+    ["Metals", metals],
+    ["Plastic sheet", ["acrylic"]],
+  ]);
+  assert.deepEqual([...select().options].slice(0, 6).map((o) => o.textContent), ["Choose a material", "PLA", "PETG", "ABS", "PLA Matte", "PLA Silk"]);
   assert.match(c.status(), /Choose what the part is made of\./);
   chooseMaterial(c, "petg");
   assert.equal(c.data().studies[0].material, "petg");
@@ -419,7 +427,8 @@ test("Made of: asked once, each choice one named undo step, the numbers used and
   assert.match(box().textContent!, /Stiffness 1,540 MPa, breaking strength 23 MPa, 1\.28 g\/cm³\./);
   assert.match(box().textContent!, /Poisson's ratio is assumed/);
   assert.equal(box().querySelectorAll(".testlab-page-sources p").length, 4);
-  assert.deepEqual([...select().options].map((o) => o.value), ["pla", "petg", "abs", "aluminium-6061", "steel-a36"], "no Choose once chosen");
+  assert.deepEqual([...select().options].map((o) => o.value), [...printed, ...metals, "acrylic"], "no Choose once chosen");
+  assert.equal(select().value, "petg");
   chooseMaterial(c, "aluminium-6061");
   assert.deepEqual(c.steps.slice(-2), ["Make it of PETG", "Make it of Aluminium 6061-T6"]);
   assert.match(box().textContent!, /Stiffness 68,900 MPa, yield strength 276 MPa/);
@@ -429,6 +438,12 @@ test("Made of: asked once, each choice one named undo step, the numbers used and
   page = mountTestLabPage(c.ctx);
   await page.ready;
   assert.equal(select().value, "aluminium-6061");
+  // A common material (10 Dec 2026) is chosen and shown the same way: PA6-CF across the layers, min(2170, 2240) =
+  // 2,170 MPa and 48 MPa; 1.09 g/cm³; its dry-nylon note.
+  chooseMaterial(c, "pa6-cf");
+  assert.equal(c.steps.at(-1), "Make it of PA6-CF (nylon, carbon fibre)");
+  assert.match(box().textContent!, /Stiffness 2,170 MPa, breaking strength 48 MPa, 1\.09 g\/cm³\./);
+  assert.match(box().textContent!, /nylon takes up water from the air/);
   page.unmount();
 });
 

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { materialLibrary, type Mechanical, type StableId, type StressTestResult } from "@fission/core";
 import { resultOf, type RunSetUp } from "../src/results.ts";
-import { heldNear, insideCornerNear, SHARP_TURN, suggestionsOf, suggestSection } from "../src/suggest.ts";
+import { heldNear, insideCornerNear, MOST_MATERIALS, SHARP_TURN, suggestionsOf, suggestSection } from "../src/suggest.ts";
 import type { Load } from "../src/study.ts";
 
 const { Window } = await import("happy-dom");
@@ -16,7 +16,6 @@ const mat = (key: string, name: string) => ({ name, mechanical: materialLibrary(
 const pla = mat("pla", "PLA");
 const petg = mat("petg", "PETG");
 const steel = mat("steel-a36", "Steel (A36 structural)");
-const aluminium = mat("aluminium-6061", "Aluminium 6061-T6");
 const setUp: RunSetUp = { body: "Body 1", held: ["Top face 2"], loads: [load({})] };
 
 /**
@@ -165,28 +164,37 @@ test("the suggestions' titles and fixed words, the list's classes and the summar
   assert.match(box.querySelector(".testlab-suggest-intro")!.textContent!, /so it doesn't break\.$/);
 });
 
-test("stronger materials come strongest first, the gain from the strongest", () => {
-  // A PETG part (23 MPa across the layers) at SF 0.5: PLA 0.5 × 35/23 = 0.76087 (0.761), ABS 0.5 × 32/23 = 0.69565
-  // (0.696), aluminium 0.5 × 276/23 = 6, steel 0.5 × 248.21/23 = 5.3959 (5.40). Strongest first: aluminium, steel,
-  // PLA, ABS, though the library lists PLA, PETG, ABS, aluminium, steel.
+test("stronger materials come strongest first, at most three, the gain from the strongest", () => {
+  // A PETG part (23 MPa across the layers) at SF 0.5, offered other filaments by strength across the layers: PC 56,
+  // 0.5 × 56/23 = 1.21739 (1.22); PA6-CF 48, 0.5 × 48/23 = 1.04348 (1.04); PAHT-CF 47, 0.5 × 47/23 = 1.02174 (1.02).
+  // The library's own first three stronger filaments are PLA (35), ABS (32) and PLA Tough (39), so getting PC, PA6-CF
+  // and PAHT-CF shows both the sort and the cut at three. PLA Tough, PLA, PET-CF (35), ABS and ASA (31) are stronger
+  // than PETG too but past the three; the metals are not filaments.
   const r = resultOf({ ...crease(-Math.PI / 2), safetyFactor: 0.5 }, petg, setUp);
   const m = suggestionsOf(r).find((x) => x.id === "material")!;
-  assert.match(m.words, /^Aluminium 6061-T6: about 6; Steel \(A36 structural\): about 5\.4; PLA: about 0\.761; ABS: about 0\.696\. /);
-  assert.equal(m.gain, "about 6 (now 0.5)");
+  assert.match(m.words, /^PC \(polycarbonate\): about 1\.22; PA6-CF \(nylon, carbon fibre\): about 1\.04; PAHT-CF \(high-temperature nylon, carbon fibre\): about 1\.02\. /);
+  assert.doesNotMatch(m.words, /Tough|ABS|Aluminium|Steel/);
+  assert.equal(m.gain, "about 1.22 (now 0.5)");
+  assert.equal(MOST_MATERIALS, 3);
 });
 
 test("the strongest material is offered nothing stronger, and never itself", () => {
-  // Aluminium (276 MPa) is the strongest in the library: no material suggestion at all.
-  const al = suggestionsOf(resultOf({ ...crease(-Math.PI / 2), safetyFactor: 0.5 }, aluminium, setUp));
-  assert.equal(
-    al.find((x) => x.id === "material"),
-    undefined,
-  );
+  // Aluminium 7075-T6 (430 MPa) is the strongest metal and PC (56 across) the strongest filament: no material
+  // suggestion for either.
+  for (const id of ["aluminium-7075", "pc"]) {
+    const strongest = { name: materialLibrary().get(id)!.name, mechanical: materialLibrary().get(id)!.mechanical! };
+    const s = suggestionsOf(resultOf({ ...crease(-Math.PI / 2), safetyFactor: 0.5 }, strongest, setUp));
+    assert.equal(
+      s.find((x) => x.id === "material"),
+      undefined,
+      id,
+    );
+  }
   // Steel at SF 0.00117: its own "gain" 0.00117 × 248211262.554061 / 248211262.554061 rounds to 0.0011700000000000002,
-  // one step above SF in floating point, so only the name keeps steel from suggesting itself. Aluminium:
-  // 0.00117 × 276 / 248.21 = 0.001301, 0.00130.
+  // one step above SF in floating point, so only the name keeps steel from suggesting itself. 7075:
+  // 0.00117 × 430 / 248.2113 = 0.0020269, 0.00203; 6061: 0.00117 × 276 / 248.2113 = 0.001301, 0.0013.
   const st = suggestionsOf(resultOf({ ...crease(-Math.PI / 2), safetyFactor: 0.00117 }, steel, setUp)).find((x) => x.id === "material")!;
-  assert.match(st.words, /^Aluminium 6061-T6: about 0\.0013\. /);
+  assert.match(st.words, /^Aluminium 7075-T6: about 0\.00203; Aluminium 6061-T6: about 0\.0013\. /);
 });
 
 test("layers are suggested only for a printed material that is stronger along them", () => {

@@ -13,6 +13,7 @@ import { HEAT_MESHES, heatMeshWords } from "./heat-mesh.ts";
 import { othersIndices } from "./heat-run.ts";
 import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, hasOthers, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, OTHERS_WORDS, ROOMS, roomOf, setCooler, setHeater, setHeatMesh, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatMesh, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
 import type { HeldFace } from "./picks.ts";
+import { groupedOptions } from "./materials.ts";
 import { quotedInUnit, setTemperatureWords, temperatureBoxValue } from "./temperatures.ts";
 
 /** The overlay id of a heat group's faces in the view while setting up. */
@@ -130,7 +131,7 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
   choice.setAttribute("aria-label", "Material");
   const materials = heatMaterials();
   if (s.material === null) choice.append(option("Choose a material", "", true));
-  for (const m of materials) choice.append(option(m.name, m.id, m.id === s.material));
+  choice.append(...groupedOptions(doc, materials, s.material));
   choice.value = s.material ?? "";
   choice.addEventListener("change", () => {
     const m = materials.find((x) => x.id === choice.value);

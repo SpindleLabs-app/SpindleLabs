@@ -8,9 +8,16 @@ const mech = (id: string): Mechanical => {
   return m;
 };
 
-test("the library holds the five starter materials, each with checked mechanical numbers and a source for every one", () => {
-  assert.deepEqual(materialLibrary().all().map((m) => m.id), ["pla", "petg", "abs", "aluminium-6061", "steel-a36"]);
-  for (const m of STARTER_MATERIALS) {
+test("the library holds the five starter materials then the common ones, each with checked mechanical numbers and a source for every one", () => {
+  assert.deepEqual(STARTER_MATERIALS.map((m) => m.id), ["pla", "petg", "abs", "aluminium-6061", "steel-a36"]);
+  assert.deepEqual(materialLibrary().all().map((m) => m.id), [
+    ...["pla", "petg", "abs", "aluminium-6061", "steel-a36"],
+    ...["pla-matte", "pla-silk", "pla-tough", "pla-cf", "petg-cf", "pet-cf", "asa", "abs-gf", "pc", "pa6-cf", "pa6-gf", "paht-cf"],
+    ...["aluminium-7075", "aluminium-5052", "stainless-304", "brass-c360", "copper-c110", "acrylic"],
+  ]);
+  assert.equal(new Set(materialLibrary().all().map((m) => m.id)).size, 23, "every id once");
+  assert.equal(new Set(materialLibrary().all().map((m) => m.name)).size, 23, "every name once: a choice lists them by name");
+  for (const m of materialLibrary().all()) {
     assert.deepEqual(mechanicalProblems(m.mechanical!), [], m.id);
     for (const [what, s] of Object.entries(m.mechanical!.sources)) assert.ok(s.document.length > 10 && s.says.length > 3, `${m.id} ${what} says where it came from`);
   }
@@ -156,7 +163,7 @@ test("each starter material shows its name and, for every number, the document i
       notes: ["The yield strength is the standard's minimum, so real A36 is usually a little stronger."],
     },
   };
-  assert.deepEqual(Object.keys(expected), materialLibrary().all().map((m) => m.id));
+  assert.deepEqual(Object.keys(expected), STARTER_MATERIALS.map((m) => m.id));
   for (const [id, want] of Object.entries(expected)) {
     const m = materialLibrary().get(id);
     assert.equal(m?.name, want.name, id);
