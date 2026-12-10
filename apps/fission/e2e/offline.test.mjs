@@ -53,6 +53,17 @@ test("the files kept: every file but sw.js, the list and the on-demand chunks, s
   assert.equal(info.hashes["index.html"], "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
 });
 
+test("_headers and _redirects (Cloudflare's rules, read by the host and never served) are never kept: their 404 would stop the install", () => {
+  const info = buildInfo({ _headers: "/*\n  X-Content-Type-Options: nosniff\n", _redirects: "/ /index.html 200\n", "index.html": "<p>" });
+  assert.deepEqual(info.precache, ["index.html"]);
+  assert.ok(!("_headers" in info.hashes));
+  assert.ok(!("_redirects" in info.hashes));
+  // A file merely named like it elsewhere is an ordinary file and is kept.
+  assert.deepEqual(buildInfo({ "assets/_headers": "x", "index.html": "<p>" }).precache, ["assets/_headers", "index.html"]);
+  // Still part of the version: changed headers are a changed build.
+  assert.notEqual(info.version, buildInfo({ _headers: "", _redirects: "/ /index.html 200\n", "index.html": "<p>" }).version);
+});
+
 test("CNAME (the custom domain, read by the host) is never kept: the server may not serve it, and one missing file stops the install", () => {
   const info = buildInfo({ CNAME: "spindlelabs.app", "index.html": "<p>" });
   assert.deepEqual(info.precache, ["index.html"]);

@@ -36,3 +36,21 @@ create function storage.foldername(name text) returns text[] language sql immuta
 $$;
 grant usage on schema storage to anon, authenticated, service_role;
 grant all on storage.objects, storage.buckets to anon, authenticated, service_role;
+
+-- Supabase Realtime's table and functions, as far as live design (20261210150000_live.sql) relies on them. On the real
+-- service realtime.send() stores the message in realtime.messages and Realtime delivers it to the topic's subscribers;
+-- realtime.topic() is the topic a person is joining while Realtime asks the policies on realtime.messages whether they
+-- may. Here send() only stores (so the tests read what was sent) and topic() reads a setting the tests set.
+create schema realtime;
+create table realtime.messages (id bigserial primary key, topic text not null, extension text not null, payload jsonb, event text, private boolean default true, inserted_at timestamptz not null default now());
+alter table realtime.messages enable row level security;
+create function realtime.topic() returns text language sql stable as $$
+  select nullif(current_setting('realtime.topic', true), '')
+$$;
+create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql security definer as $$
+  insert into realtime.messages (topic, extension, payload, event, private) values (topic, 'broadcast', payload, event, private)
+$$;
+grant usage on schema realtime to anon, authenticated, service_role;
+grant select, insert on realtime.messages to authenticated;
+grant execute on function realtime.topic() to anon, authenticated, service_role;
+grant usage on all sequences in schema realtime to authenticated;

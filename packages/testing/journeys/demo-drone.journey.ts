@@ -38,6 +38,16 @@ test("the shipped demo project is exactly what demo-drone.ts makes on this kerne
   assert.notEqual(broken, made);
 });
 
+test("the frame is black and the canopy orange (step 66b), and they stay so in the shipped file", async () => {
+  const { doc, ids } = await droneDocument(kernel);
+  // The palette's Black and Orange, as Design's Colour row writes them.
+  assert.deepEqual(doc.colours, { [`body:${ids.plate}`]: "#2b2b2e", [`body:${ids.arm}`]: "#2b2b2e", [`body:${ids.canopy}`]: "#f28c28" });
+  const shipped = JSON.parse(readFileSync(SHIPPED, "utf8")).workspaces.design;
+  assert.deepEqual(shipped.colours, doc.colours);
+  // Every body the file numbers has its colour.
+  assert.deepEqual(shipped.bodies.map((b: { id: string }) => b.id).filter((id: string) => shipped.colours[id] === undefined), []);
+});
+
 test("hand-worked: each stage of the frame's volume, item by item on the real kernel", async () => {
   const { doc, ids } = await droneDocument(kernel);
   const plate = `body:${ids.plate}`;
