@@ -8,6 +8,7 @@
 
 import type { MenuSection } from "@fission/ui";
 import { SHAPES } from "./commands.ts";
+import { EXAMPLES, type ExampleModel } from "./samples.ts";
 import { insertPreset, type DesignDocument } from "./document.ts";
 import type { ShapeKind } from "./profiles.ts";
 import { DEFAULT_SIZES } from "./properties.ts";
@@ -31,12 +32,19 @@ export function inserted(doc: DesignDocument, kind: ShapeKind): { doc: DesignDoc
 /** "a box", "an L-bracket": the shape as a tooltip says it. */
 const aShape = (kind: ShapeKind) => (kind === "l-bracket" ? "an L-bracket" : `a ${SHAPE_LABELS[kind].toLowerCase()}`);
 
-/** The menu's sections: every preset (item ids `insert-box`…, `data-shape` read by the e2e tests), then From Community, off. */
-export function insertSections(onInsert: (kind: ShapeKind) => void): MenuSection[] {
+/**
+ * The menu's sections: every preset (item ids `insert-box`…, `data-shape` read by the e2e tests), then the example
+ * models (`insert-example-robot-arm`…, samples.ts), then From Community, off.
+ */
+export function insertSections(onInsert: (kind: ShapeKind) => void, onExample: (example: ExampleModel) => void): MenuSection[] {
   return [
     {
       heading: "Presets",
       items: SHAPES.map((kind) => ({ id: `insert-${kind}`, label: SHAPE_LABELS[kind], title: `Add ${aShape(kind)} as a new body`, data: { shape: kind }, icon: kind, run: () => onInsert(kind) })),
+    },
+    {
+      heading: "Example models",
+      items: EXAMPLES.map((e) => ({ id: `insert-example-${e.id}`, label: e.label, title: e.title, data: { example: e.id }, icon: "folder", run: () => onExample(e) })),
     },
     { heading: "From Community", items: [{ id: "insert-community", label: "Community models", icon: "community", off: COMMUNITY_OFF, run: () => {} }] },
   ];
