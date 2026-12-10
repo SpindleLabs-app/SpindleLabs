@@ -15,8 +15,8 @@
 // recorded one miss can't ask: its row says so (workspace.ts warningsOf).
 
 import type { KernelCalls } from "@fission/core";
-import { bodyNumbers, numberPieces, type DesignDocument } from "./document.ts";
-import { BodyCache, builtPieceFaces, followedDoc, rebuildTimeline } from "./rebuild.ts";
+import { bodyNumbers, type DesignDocument } from "./document.ts";
+import { BodyCache, rebuildTimeline, takenInDoc } from "./rebuild.ts";
 import { listWords, type Miss } from "./misses.ts";
 
 /** What OK's check found: the rebuild's refusal, else the tools that change nothing (none: record at once). */
@@ -73,7 +73,7 @@ export async function checkedItem(kernel: KernelCalls, next: DesignDocument, id:
     const r = build.results[id];
     if (r?.status === "failed") return { refused: r.message, misses: [] };
     const breaks = brokenLater(next, id, before, build.results);
-    return { refused: null, misses: r?.status === "built" ? (r.misses?.list ?? []) : [], numbered: numberPieces(followedDoc(next, build), Object.keys(build.bodies), builtPieceFaces(build)), breaks };
+    return { refused: null, misses: r?.status === "built" ? (r.misses?.list ?? []) : [], numbered: takenInDoc(next, build), breaks };
   } finally {
     await cache.close();
   }
