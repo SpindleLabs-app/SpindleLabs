@@ -1,0 +1,5 @@
+/* UI review 2026-12-10: while a tool's panel is open at the top of Properties (Create sketch, Extrude, Move…: a section
+   shown other than the downstream note) and nothing is selected, the "Selection" heading and its "Nothing selected:
+   click a face…" line are left out: the tool says what to pick, and they sat under every tool as noise. Once something
+   is selected, or no tool is open, they show as before. The :is(…) holds #properties so this outweighs the base layout. */
+.selection-quiet:is(#properties:has(> section:not([hidden]):not(#downstream)):has(> #selection-empty:not([hidden])) > .selection-quiet) { display: none; }

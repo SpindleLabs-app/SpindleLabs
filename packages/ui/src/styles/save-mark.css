@@ -10,3 +10,11 @@
   .save-mark:has(~ #save-status[data-state="saved"])::after { content: "✓"; }
   .save-mark:has(~ #save-status[data-state="saving"])::after { content: "…"; }
 }
+/* Where the name shows as the app's hexagon mark (design-tabs-bar.css, up to 420 px), the tick sits beside a 22 px mark,
+   not over letters, and was the only sign of saving at 8 px: there it is 12 px and in the saved colour (UI review
+   2026-12-10), still beside the mark and clear of File ▾. */
+@media (max-width: 420px) {
+  .save-mark:is(.design-tabs-bar .save-mark):has(~ #save-status[data-state="saved"])::after,
+  .save-mark:is(.design-tabs-bar .save-mark):has(~ #save-status[data-state="saving"])::after { right: -4px; top: -2px; font-size: 12px; font-weight: 700; }
+  .save-mark:is(.design-tabs-bar .save-mark):has(~ #save-status[data-state="saved"])::after { color: var(--ok, currentColor); }
+}

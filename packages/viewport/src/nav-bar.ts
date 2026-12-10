@@ -40,7 +40,7 @@ const VIEWS: readonly [ViewName, string, string][] = [
 /** Builds the bar; `showMode` lights the mode in use, `canLookAt` turns Look at on while there is a sketch plane to look at. */
 export function navBar(actions: NavBarActions, signal?: AbortSignal): { element: HTMLElement; showMode(mode: NavMode): void; canLookAt(can: boolean): void } {
   const bar = document.createElement("div");
-  bar.className = "view-controls";
+  bar.className = "view-controls view-controls-fold"; // view-controls-fold.css: one row on a phone while a sheet is open or a sketch is edited
   bar.setAttribute("role", "toolbar");
   bar.setAttribute("aria-label", "View");
   const button = (label: string, title: string, icon: string | null) => {

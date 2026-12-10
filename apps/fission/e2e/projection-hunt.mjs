@@ -214,8 +214,9 @@ try {
       await at(page, [40, 0, 10], tap);
       await shown(page, "sketchProjected", "1");
       assert.equal(await data(page, "sketchPoints"), "40,0", "seen end on: one point at (40, 0)");
-      // Looking down again, a line from that point (the snap shares it) to (20, 10).
-      await press(page, '[data-view="top"]', tap);
+      // Looking down again (Look at: the sketch is on XY; on a phone Top folds away while sketching, UI review R4), a line from
+      // that point (the snap shares it) to (20, 10).
+      await press(page, '[data-view="look-at"]', tap);
       await settle(page);
       await tool(page, "line", "l", tap);
       await at(page, [40, 0, 0], tap);

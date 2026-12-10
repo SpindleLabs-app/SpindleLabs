@@ -131,6 +131,9 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
     },
     showTool,
     showEditing(name, grid, gridSnap, tool) {
+      // SNAP_HELP folded under "How points snap", closed at first: a click opens it (UI review 2026-12-10: 8 lines above the boxes every time).
+      const snapMore = el("details", { className: "sketch-snap-more" });
+      snapMore.append(el("summary", { textContent: "How points snap" }), el("p", { className: "sketch-help", id: "sketch-snap-help", textContent: SNAP_HELP }));
       const input = el("input", { id: "sketch-grid" });
       Object.assign(input, { type: "number", step: "any", min: "0" });
       const field = sizeBox(input, () => currentUnit(document));
@@ -163,7 +166,7 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
       box.replaceChildren(
         el("h2", { id: "sketch-name", textContent: name }),
         help,
-        el("p", { className: "sketch-help", id: "sketch-snap-help", textContent: SNAP_HELP }),
+        snapMore,
         label,
         snapLabel,
         button("Look at", "sketch-look-at", () => on.lookAt(), "sketch-look-at"),

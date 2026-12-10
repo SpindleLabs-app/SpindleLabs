@@ -2,3 +2,6 @@
 @media (min-width: 641px) {
   .image-empty::after { content: "Open a PNG or JPEG to start"; position: absolute; left: 50%; top: 16%; transform: translateX(-50%); padding: 12px 24px; pointer-events: none; white-space: nowrap; color: var(--text-dim); font-size: 16px; background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); }
 }
+/* LaserLab borrows the empty 2D view for its laser bed (workspaces/laser page.ts showView) and has its own empty words
+   on the bed: no PNG prompt over it (UI review 2026-12-10). */
+.image-empty:has(.laser-flat)::after { content: none; }

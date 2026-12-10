@@ -262,7 +262,9 @@ try {
   await check("free placement at 375 px with taps: taps land where tapped, the tickbox row is 44 px tall, nothing wider than the screen", async () => {
     const page = await fresh(375, true);
     await startSketch(page, true);
-    await page.tap('[data-view="top"]'); // the sketch toolbar grew the row above the view after the framing: frame it again for this canvas (U5b)
+    // The sketch toolbar grew the row above the view after the framing: frame it again for this canvas (U5b). Look at, as a
+    // person would: on a phone the view bar folds to one row while sketching and Top is left to the view cube (UI review R4).
+    await page.tap('[data-view="look-at"]');
     const px = await mmPerPixel(page);
     const corners = [[4.1, 2.7], [31.3, 5.9], [16.6, 24.2]];
     for (const [i, c] of corners.entries()) {

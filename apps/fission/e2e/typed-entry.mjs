@@ -437,7 +437,7 @@ await check("375 px with taps: an arc's end typed, the boxes and hint on screen"
   const page = await fresh(375, true);
   await sketch(page, true);
   // The sketch toolbar grows the row above the view after the sketch is framed, so frame it again for this canvas (the tests' screen sums assume the framing of the canvas as it is now).
-  await page.tap('[data-view="top"]');
+  await page.tap('[data-view="look-at"]'); // Look at: on a phone the view bar folds to one row while sketching and Top is left to the view cube (UI review R4)
   await page.keyboard.press("a");
   await clickPlane(page, [10, 10], TOP, true);
   await points(page, "10,10");
