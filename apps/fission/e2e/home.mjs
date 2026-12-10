@@ -90,6 +90,9 @@ if (!WITH_HOME) {
     await homeShown(page);
     assert.equal(await page.isHidden("#home-card"), true);
     assert.match(await page.textContent("#home-status"), /Nothing is kept in this browser yet/);
+    // Nothing to search: no search box or filter (UI review 2026-12-10, item 14); "kept projects" below has them back.
+    assert.equal(await page.isHidden("#home-search"), true, "no search box with nothing kept");
+    assert.equal(await page.isHidden("#home-filter"), true, "no filter with nothing kept");
     await page.click("#home-close");
     await homeGone(page);
     await page.locator("#start-hint").waitFor();
@@ -107,6 +110,7 @@ if (!WITH_HOME) {
       await page.keyboard.press("Tab");
       assert.equal(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement?.closest("#home")), true, `Tab ${i + 1} stays on the home screen (or leaves the page, never into the app behind it)`);
     }
+    assert.equal(await page.isVisible("#home-search"), true, "the search box is back with projects kept");
     await page.fill("#home-search", "brack");
     assert.deepEqual(await names(page), ["Bracket"]);
     await page.fill("#home-search", "zzz");

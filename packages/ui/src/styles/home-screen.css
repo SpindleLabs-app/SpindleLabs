@@ -12,6 +12,7 @@
 .home-screen .home-card-name { font-size: 20px; overflow-wrap: anywhere; }
 .home-screen .home-actions { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }
 .home-screen .home-find { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }
+.home-screen .home-find[hidden] { display: none; }
 .home-screen .home-search { flex: 1 1 200px; min-height: var(--look-target); }
 .home-screen .home-filter { min-height: var(--look-target); }
 .home-screen .home-filter[hidden] { display: none; }
