@@ -1,4 +1,4 @@
-tested commit 6cbc2d5 on main, 2026-12-09 19:37 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48330800521)
-Monkey, seeds 202612090-202612091: 2 session(s) of 2000 actions in Chromium; 16 Combines made of 23 tried; 1 FAILED
-seed 202612090: pass (2000 actions)
-seed 202612091: FAIL: settles: an action took over 30 s
+tested commit 4e69cd3 on main, 2026-12-10 20:38 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48574775486)
+Monkey, seeds 202612100-202612101: 2 session(s) of 2000 actions in Chromium; 12 Combines made of 13 tried; 1 FAILED
+seed 202612100: FAIL: settles: the page was still changing 6 s after the action
+seed 202612101: pass (2000 actions)
