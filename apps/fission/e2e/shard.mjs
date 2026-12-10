@@ -97,6 +97,7 @@ export const SECONDS = {
   "library-publish.mjs": 11,
   "long-part.mjs": 23,
   "lost-work.mjs": 37,
+  "many-bodies.mjs": 45,
   "measure.mjs": 16,
   "merged-face-sketch.mjs": 13,
   "mirror-scale.mjs": 38,
