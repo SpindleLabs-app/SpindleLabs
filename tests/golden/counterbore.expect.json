@@ -1,0 +1,132 @@
+{
+  "model": "counterbore",
+  "what": "A 40 × 30 × 15 block (the ready-made box) with a counterbored hole round (20, 15): a counterbore r 5, 4 deep, then the hole r 3 from its floor out through the bottom. The counterbore is a circle on the top extruded down 4 as a new body; the hole is a circle sketched on that body's far cap at z = 11, its centre snapped to the cap's circle's centre, extruded on down 11. Each is cut away. Two coaxial walls, a ring-shaped step between them, the second cut's tool starting on the first's floor (faces on each other, 36a; walls, 37).",
+  "from": "37",
+  "recipe": [
+    {
+      "do": "Start a new part with its ready-made box 40 × 30 × 15 from the origin: Body 1.",
+      "makes": "feature-1"
+    },
+    {
+      "do": "Create Sketch on the box's top face (z = 15).",
+      "makes": "sketch-2"
+    },
+    {
+      "do": "Circle tool: click the centre (20, 15), then (25, 15) for r 5 (point 3, circle 4). The top's middle is no corner, edge middle or centre, so nothing is pinned."
+    },
+    {
+      "do": "Extrude the sketch 4, flipped (down, z 15 to 11): Body 2, the counterbore's cutter.",
+      "makes": "feature-5"
+    },
+    {
+      "do": "Create Sketch on Body 2's far cap (its end, at z = 11, facing down; the sketch's frame is the XY plane's, moved to z = 11, so its clicks are the world's x and y).",
+      "makes": "sketch-6"
+    },
+    {
+      "do": "Circle tool: click the centre (20, 15), then (23, 15) for r 3 (point 7, circle 8). The centre lands on the centre of Body 2's far circle, which lies on the sketch's plane and is offered first (27c), so point 7 is pinned to it."
+    },
+    {
+      "do": "Extrude the sketch 11, the way the cap faces (down, z 11 to 0): Body 3, the hole's drill, starting on the counterbore's floor.",
+      "makes": "feature-9"
+    },
+    {
+      "do": "Combine: target Body 1, tool Body 2, Cut, Keep tools off.",
+      "makes": "feature-10"
+    },
+    {
+      "do": "Combine: target Body 1, tool Body 3, Cut, Keep tools off.",
+      "makes": "feature-11"
+    }
+  ],
+  "bodies": [
+    {
+      "body": "Body 1",
+      "item": "feature-11",
+      "volume": {
+        "is": "40*30*15 - pi*5^2*4 - pi*3^2*11",
+        "why": "the block's 18000 less the counterbore π·25·4 = 100π and the hole below it π·9·11 = 99π: 18000 − 199π"
+      },
+      "area": {
+        "is": "2*(40*30 + 40*15 + 30*15) - pi*5^2 - pi*3^2 + 2*pi*5*4 + pi*(5^2 - 3^2) + 2*pi*3*11",
+        "why": "the block's 4500; the top loses the disc π·25 and the bottom π·9; the counterbore's wall 2π·5 round by 4, the step's ring π(25 − 9) and the hole's wall 2π·3 round by 11: 4500 − 34π + 40π + 16π + 66π = 4500 + 88π"
+      },
+      "topology": {
+        "faces": 9,
+        "edges": 16,
+        "vertices": 12,
+        "why": "the block's 6 faces, the two walls (cylinders with no seam edge) and the step's ring (the counterbore cutter's far cap less the hole); the block's 12 edges and four circles, each one closed edge with one vertex (the top's r 5, the step's r 5 and r 3, the bottom's r 3); 8 corners and those 4. Loops: the top, the bottom, both walls and the step 2 each, the four sides 1: 14. V − E + F − (L − F) = 12 − 16 + 9 − (14 − 9) = 0 = 2(1 shell − 1 hole through)"
+      },
+      "box": {
+        "is": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            40,
+            30,
+            15
+          ]
+        ],
+        "why": "the block's; the hole is inside it"
+      },
+      "tolerance": {
+        "is": "1e-5",
+        "why": "LINEAR (10 nm): every circle is a plane square to a cylinder's axis meeting it, exact (B0 decision 4)"
+      }
+    }
+  ],
+  "sketches": [
+    {
+      "sketch": "sketch-2",
+      "face": "face:feature-1/top",
+      "plane": {
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "point": [
+          0,
+          0,
+          15
+        ],
+        "why": "the box's top at z = 15, facing up"
+      }
+    },
+    {
+      "sketch": "sketch-6",
+      "face": "face:feature-5/end",
+      "plane": {
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "point": [
+          0,
+          0,
+          11
+        ],
+        "why": "Body 2's far cap (role end) at z = 15 − 4 = 11; it faces down, so its sketch's frame is XY's own normal moved onto it (rule 8: the origin plane most along the face, its side −1), and the extrude goes the way the face looks"
+      }
+    }
+  ],
+  "pins": [
+    {
+      "sketch": "sketch-6",
+      "point": "point-7",
+      "kind": "centre",
+      "name": "end+side:circle-4",
+      "at": {
+        "is": [
+          20,
+          15,
+          11
+        ],
+        "why": "the hole's centre snapped to the centre of Body 2's far circle: the edge between its end cap and its side swept from circle-4 (two faces, sorted, joined by +), the sketch's own face's feature, so the pin names no other; that circle is round (20, 15) at z = 11"
+      }
+    }
+  ]
+}
