@@ -1,0 +1,19 @@
+/* Feedback (feedback.ts): Report a bug's dialog look (bug-report.css, settings.css) with the kind choice, the reply
+   address box, the picture's preview and the Report a bug hint. */
+.feedback .feedback-kinds { display: inline-flex; justify-self: start; gap: 2px; padding: 2px; border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); background: var(--look-field); }
+.feedback .feedback-kind { font: inherit; font-size: 13px; padding: 4px 12px; border: 0; border-radius: calc(var(--look-radius-s) - 2px); color: var(--text-dim); background: transparent; cursor: pointer; }
+.feedback .feedback-kind:hover { color: inherit; }
+.feedback .feedback-kind[aria-checked="true"] { color: inherit; background: var(--look-edge); }
+.feedback .feedback-kind:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 1px; }
+.feedback .feedback-bug-hint { margin: 0; font-size: 13px; color: var(--text-dim); }
+.feedback .feedback-bug-hint[hidden] { display: none; }
+.feedback .feedback-link { font: inherit; padding: 0; border: 0; color: var(--look-accent); background: none; text-decoration: underline; cursor: pointer; }
+.feedback .feedback-email input { font: inherit; width: 100%; box-sizing: border-box; padding: 6px 8px; color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+.feedback .feedback-email input:focus { outline: 2px solid var(--look-accent); outline-offset: 0; }
+.feedback .feedback-preview { display: block; max-width: 100%; max-height: 160px; object-fit: contain; border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); background: var(--look-field); }
+.feedback .feedback-preview[hidden] { display: none; }
+.feedback .feedback-github[hidden] { display: none; }
+@media (max-width: 640px) {
+  .feedback .feedback-kind { min-height: var(--look-target-touch); padding: 0 14px; }
+  .feedback .feedback-email input { min-height: var(--look-target-touch); }
+}

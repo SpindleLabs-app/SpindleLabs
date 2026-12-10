@@ -76,7 +76,7 @@ try {
         // On screen whole, the buttons and the tick big enough for a finger on a phone.
         const box = await page.locator("#bug-report").boundingBox();
         assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, `the form at ${JSON.stringify(box)}`);
-        if (tap) for (const sel of ["#bug-report-go", "#bug-report-cancel", ".bug-report-tick"]) assert.ok((await page.locator(sel).boundingBox()).height >= 44, `${sel} 44 px to tap`);
+        if (tap) for (const sel of ["#bug-report-go", "#bug-report-cancel", "#bug-report .bug-report-tick"]) assert.ok((await page.locator(sel).boundingBox()).height >= 44, `${sel} 44 px to tap`);
         // Ticked again, nothing typed: the issue opens and the design downloads.
         await press("#bug-report-design");
         const [download] = await Promise.all([page.waitForEvent("download"), press("#bug-report-go")]);
