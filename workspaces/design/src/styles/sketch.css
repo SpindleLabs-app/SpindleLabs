@@ -17,7 +17,15 @@
 }
 /* Snap to grid (sketch feel SF1): a tickbox on its own line under the grid size. */
 .sketch .sketch-grid-snap { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+/* The box at the line's start beside its words, not stretched across the line by the base "label input" rule (UI review 2026-12-10: it sat mid-panel, its words far right). */
+.sketch .sketch-grid-snap input:not(#none) { flex: none; }
 @media (max-width: 700px) {
   .sketch .sketch-grid-snap { min-height: 44px; }
   .sketch .sketch-grid-snap input { width: 24px; height: 24px; }
+}
+/* UI review 2026-12-10: how points snap, folded under one line (sketch-panel.ts snapMore), so the boxes sit near the top. */
+.sketch .sketch-snap-more { margin: 6px 0; }
+.sketch .sketch-snap-more > summary { cursor: pointer; color: var(--text-soft); font-size: 13px; }
+@media (max-width: 700px) {
+  .sketch .sketch-snap-more > summary { min-height: 44px; display: flex; align-items: center; }
 }
