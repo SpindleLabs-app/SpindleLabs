@@ -43,6 +43,9 @@ export const PRO_PRICES = {
   yearly: "US$54 for the first year, then US$90 a year",
 };
 
+/** The Supporter price's words (set in Stripe as A$5 a month; this must match it). Supporter unlocks nothing. */
+export const SUPPORTER_PRICE = "A$5 a month";
+
 /** The print log's sign-out and account-deletion step (startAccounts sets it; the account dialog calls it). */
 let printLogForget: ((user: string, deleted: boolean) => void) | null = null;
 
@@ -191,7 +194,7 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   };
 }
 
-const PAID_WORDS = "Thanks! Stripe took the test payment. Pro shows here as soon as Stripe confirms it, usually within a few seconds.";
+const PAID_WORDS = `Thanks! Stripe took the ${PAYMENTS_TEST_MODE ? "test " : ""}payment. Your plan shows here as soon as Stripe confirms it, usually within a few seconds.`;
 
 /** The plain words for a data request that didn't work. */
 function dataWords(r: Exclude<DataResult<unknown>, { kind: "ok" }>): string {
@@ -465,31 +468,67 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
         setTimeout(() => void data.plan().then(show), 2000);
       } else waitForPro = 0;
       button.classList.toggle("account-is-pro", p.plan === "pro");
+      button.classList.toggle("account-is-supporter", p.plan === "supporter");
+      if (p.plan === "supporter") return box.replaceChildren(...supporterLines(p));
       if (p.plan === "pro" || p.plan === "team") return box.replaceChildren(...paidLines(p));
-      box.replaceChildren(...upgradeLines());
+      box.replaceChildren(supportOffer(), ...upgradeLines());
     };
     void data.plan().then(show);
     return box;
   }
 
-  function badgeLine(word: string) {
+  function badgeLine(word: string, badge = "account-pro-badge") {
     const head = el("p", "account-plan-head");
-    head.append(el("strong", "account-pro-badge", word));
+    head.append(el("strong", badge, word));
     if (PAYMENTS_TEST_MODE) head.append(el("span", "account-test-tag", "Test mode"));
     return head;
   }
 
+  function dateWords(iso: string | null) {
+    return iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
+  }
+
+  function manageButton(words: string) {
+    const manage = el("button", "account-plan-action", words);
+    manage.type = "button";
+    manage.addEventListener("click", () => toStripe(manage, () => data.manage(location.origin + location.pathname)));
+    return manage;
+  }
+
+  /** A supporter: the badge, the thanks, when it renews or ends, and Stripe's page to change or stop it. */
+  function supporterLines(p: Plan) {
+    const when = dateWords(p.renewsAt);
+    const lines: HTMLElement[] = [badgeLine("Supporter", "account-supporter-badge"), el("p", "account-thanks", "Thank you for supporting SpindleLabs! You help keep it free for everyone.")];
+    if (when) lines.push(el("p", "account-small", p.cancels ? `Your support ends on ${when}. It won't renew.` : `${SUPPORTER_PRICE}, renews on ${when}.`));
+    lines.push(manageButton("Manage or cancel support"));
+    return lines;
+  }
+
+  /** Not paying: the offer to support SpindleLabs, which unlocks nothing and says so. */
+  function supportOffer() {
+    const part = el("div", "account-support");
+    const head = el("p", "account-plan-head");
+    head.append(el("strong", "account-support-head", "Support SpindleLabs"));
+    if (PAYMENTS_TEST_MODE) head.append(el("span", "account-test-tag", "Test mode"));
+    part.append(
+      head,
+      el("p", undefined, `${SUPPORTER_PRICE} helps pay for SpindleLabs. Nothing is locked, everything stays free; you get a Supporter badge and our thanks. Cancel any time.`),
+    );
+    if (PAYMENTS_TEST_MODE) part.append(el("p", "account-small", "Test mode: no real money is taken. Pay with Stripe's test card 4242 4242 4242 4242, any future date and any CVC."));
+    const go = el("button", "account-plan-action account-support-go", `Become a supporter: ${SUPPORTER_PRICE}`);
+    go.type = "button";
+    go.dataset.plan = "supporter";
+    go.addEventListener("click", () => toStripe(go, () => data.checkout("supporter", location.origin + location.pathname)));
+    part.append(go);
+    return part;
+  }
+
   function paidLines(p: Plan) {
-    const when = p.renewsAt ? new Date(p.renewsAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
+    const when = dateWords(p.renewsAt);
     const lines: HTMLElement[] = [badgeLine(p.plan === "team" ? "Team" : "Pro")];
     if (when) lines.push(el("p", "account-small", p.cancels ? `Pro ends on ${when}. It won't renew.` : `Renews on ${when}.`));
     lines.push(el("p", "account-small", "Pro's features (the AI allowance) are on their way. For now Pro shows this badge."));
-    if (p.plan === "pro") {
-      const manage = el("button", "account-plan-action", "Manage or cancel Pro");
-      manage.type = "button";
-      manage.addEventListener("click", () => toStripe(manage, () => data.manage(location.origin + location.pathname)));
-      lines.push(manage);
-    }
+    if (p.plan === "pro") lines.push(manageButton("Manage or cancel Pro"));
     return lines;
   }
 
@@ -553,7 +592,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
     });
     const row = el("div", "account-yours");
     row.append(no, yes);
-    body.append(el("p", undefined, "This deletes your sign-in, your plan, your email choice, your settings kept in your account and every design kept in your account (My designs) from SpindleLabs' servers, straight away. If you have Pro, it is cancelled at Stripe first, so nothing more is charged. It can't be undone."), el("p", undefined, "Designs and settings on this device are not touched."), row);
+    body.append(el("p", undefined, "This deletes your sign-in, your plan, your email choice, your settings kept in your account and every design kept in your account (My designs) from SpindleLabs' servers, straight away. If you have Pro or are a supporter, that is cancelled at Stripe first, so nothing more is charged. It can't be undone."), el("p", undefined, "Designs and settings on this device are not touched."), row);
     dialog.replaceChildren(header, body);
   }
 

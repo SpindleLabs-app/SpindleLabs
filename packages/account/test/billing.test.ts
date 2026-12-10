@@ -6,13 +6,13 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { repoFile } from "./repo-file.ts";
 
-const { billing, returnAddress, signatureOk, SIGNATURE_TOLERANCE_S, stripeSignature } = (await import(repoFile("supabase/functions/billing/index.ts").href)) as typeof import("../../../supabase/functions/billing/index.ts");
+const { billing, planOf, returnAddress, signatureOk, SIGNATURE_TOLERANCE_S, stripeSignature } = (await import(repoFile("supabase/functions/billing/index.ts").href)) as typeof import("../../../supabase/functions/billing/index.ts");
 
 const ADA = "11111111-1111-4111-8111-111111111111";
 const WHSEC = "whsec_test_secret";
 const NOW = 1_800_000_000_000;
 
-type Sub = { id: string; customer: string; status: string; current_period_end: number; cancel_at_period_end: boolean; livemode?: boolean };
+type Sub = { id: string; customer: string; status: string; current_period_end: number; cancel_at_period_end: boolean; livemode?: boolean; items: { data: { price: { id: string } }[] } };
 
 function world(envOver: Record<string, string | undefined> = {}) {
   const env = {
@@ -21,6 +21,7 @@ function world(envOver: Record<string, string | undefined> = {}) {
     STRIPE_PRICE_MONTHLY: "price_M",
     STRIPE_PRICE_YEARLY: "price_Y",
     STRIPE_COUPON_FIRST_YEAR: "coupon_FY",
+    STRIPE_PRICE_SUPPORTER: "price_S",
     SUPABASE_URL: "https://db.test",
     SUPABASE_ANON_KEY: "anon",
     SUPABASE_SERVICE_ROLE_KEY: "service",
@@ -95,11 +96,13 @@ function world(envOver: Record<string, string | undefined> = {}) {
       s.billing.delete(a.p_user);
       return json(204, undefined);
     }
-    if (fn === "set_plan_from_stripe") {
+    if (fn === "set_paid_plan_from_stripe") {
+      // The database refuses any plan but these two (supabase/test checks it on PostgreSQL).
+      if (a.p_plan !== "pro" && a.p_plan !== "supporter") return json(400, { message: "plan must be pro or supporter" });
       const who = [...s.billing.entries()].find(([, b]) => b.customer === a.p_customer)?.[0];
       if (!who) return json(200, false);
-      const pro = ["active", "trialing", "past_due"].includes(a.p_status);
-      s.plans.set(who, { plan: pro ? "pro" : "free", renews_at: pro ? a.p_renews_at : null, cancels: pro && a.p_cancels });
+      const paid = ["active", "trialing", "past_due"].includes(a.p_status);
+      s.plans.set(who, { plan: paid ? a.p_plan : "free", renews_at: paid ? a.p_renews_at : null, cancels: paid && a.p_cancels });
       return json(200, true);
     }
     return json(404, {});
@@ -113,8 +116,8 @@ function world(envOver: Record<string, string | undefined> = {}) {
     return call("webhook", raw, null, { "stripe-signature": `t=${t},v1=${createHmac("sha256", secret).update(`${t}.${raw}`).digest("hex")}` });
   }
   /** Stripe making a subscription for the customer, as paying on the checkout page does. */
-  function paid(customer: string, status = "active"): Sub {
-    const sub = { id: `sub_${++n}`, customer, status, current_period_end: 1_802_563_200, cancel_at_period_end: false };
+  function paid(customer: string, status = "active", price = "price_M"): Sub {
+    const sub = { id: `sub_${++n}`, customer, status, current_period_end: 1_802_563_200, cancel_at_period_end: false, items: { data: [{ price: { id: price } }] } };
     s.subs.set(sub.id, sub);
     return sub;
   }
@@ -417,4 +420,108 @@ test("checkout pressed several times at once leaves one Stripe customer (C3)", a
   assert.deepEqual(rs.map((r) => r.status), [200, 200, 200, 200, 200]);
   assert.equal(w.s.customers.size, 1, `${w.s.customers.size} Stripe customers for one account (one linked, the rest orphans)`);
   assert.deepEqual([...new Set(w.s.sessions.map((x) => x.customer))], [[...w.s.customers.keys()][0]], "every checkout for the linked one");
+});
+
+// Supporter (A$5 a month, Ben 2026-12-10): the same plumbing, a different price, and nothing unlocked.
+
+test("supporter checkout: the Supporter price, no coupon, the plan named on the subscription", async () => {
+  const w = world();
+  const r = await w.call("checkout", { plan: "supporter", returnTo: "https://spindlelabs.app/" });
+  assert.equal(r.status, 200);
+  const [form] = w.s.sessions;
+  assert.equal(form!["line_items[0][price]"], "price_S");
+  assert.equal(form!["line_items[0][quantity]"], "1");
+  assert.equal(form!["discounts[0][coupon]"], undefined, "the first-year coupon is Pro's alone");
+  assert.equal(form!["subscription_data[metadata][plan]"], "supporter");
+  assert.equal(form!.mode, "subscription");
+  assert.equal(w.s.billing.get(ADA)?.customer, "cus_1");
+});
+
+test("with no Supporter price set, supporter checkout says it isn't set up and Pro is untouched", async () => {
+  const w = world({ STRIPE_PRICE_SUPPORTER: undefined });
+  const r = await w.call("checkout", { plan: "supporter" });
+  assert.deepEqual([r.status, await r.json()], [503, { error: "not-set-up" }]);
+  assert.equal(w.s.calls.length, 1, "only the sign-in check: no Stripe customer made");
+  assert.equal((await w.call("checkout", { plan: "monthly" })).status, 200);
+});
+
+test("paying the Supporter price makes the person a supporter, never Pro; cancelling and the end work as for Pro", async () => {
+  const w = world();
+  await w.call("checkout", { plan: "supporter" });
+  const sub = w.paid("cus_1", "active", "price_S");
+  assert.equal((await w.webhook({ type: "checkout.session.completed", data: { object: { subscription: sub.id } } })).status, 200);
+  // The same period end as the Pro test above, worked by hand there: 2027-02-14T00:00Z.
+  assert.deepEqual(w.s.plans.get(ADA), { plan: "supporter", renews_at: "2027-02-14T00:00:00.000Z", cancels: false });
+  sub.cancel_at_period_end = true;
+  await w.webhook({ type: "customer.subscription.updated", data: { object: { id: sub.id } } });
+  assert.deepEqual(w.s.plans.get(ADA), { plan: "supporter", renews_at: "2027-02-14T00:00:00.000Z", cancels: true });
+  sub.status = "canceled";
+  await w.webhook({ type: "customer.subscription.deleted", data: { object: { id: sub.id } } });
+  assert.deepEqual(w.s.plans.get(ADA), { plan: "free", renews_at: null, cancels: false });
+});
+
+test("the plan comes from the subscription's price, not from the event or its metadata", async () => {
+  const w = world();
+  await w.call("checkout", { plan: "supporter" });
+  const sub = w.paid("cus_1", "active", "price_S");
+  // An event (or a dashboard edit) claiming Pro in metadata changes nothing: Stripe's copy has the Supporter price.
+  await w.webhook({ type: "customer.subscription.updated", data: { object: { id: sub.id, metadata: { plan: "pro" }, items: { data: [{ price: { id: "price_M" } }] } } } });
+  assert.equal(w.s.plans.get(ADA)?.plan, "supporter");
+});
+
+test("one paid plan at a time: a supporter can't also check out Pro, nor Pro also Supporter", async () => {
+  const w = world();
+  await w.call("checkout", { plan: "supporter" });
+  w.paid("cus_1", "active", "price_S");
+  for (const plan of ["monthly", "yearly", "supporter"]) {
+    const r = await w.call("checkout", { plan });
+    assert.deepEqual([r.status, await r.json()], [409, { error: "already-supporter" }], plan);
+  }
+  const v = world();
+  await v.call("checkout", { plan: "monthly" });
+  v.paid("cus_1", "past_due");
+  const r = await v.call("checkout", { plan: "supporter" });
+  assert.deepEqual([r.status, await r.json()], [409, { error: "already-pro" }], "past_due still holds Pro");
+});
+
+test("a supporter who stopped keeps Pro's first-year coupon for later", async () => {
+  const w = world();
+  await w.call("checkout", { plan: "supporter" });
+  w.paid("cus_1", "canceled", "price_S");
+  assert.equal((await w.call("checkout", { plan: "yearly" })).status, 200);
+  assert.equal(w.s.sessions[1]!["discounts[0][coupon]"], "coupon_FY", "a Supporter subscription isn't a Pro year");
+  // But a past Pro year still uses it up, whatever Supporter history sits beside it.
+  w.paid("cus_1", "canceled", "price_M");
+  assert.equal((await w.call("checkout", { plan: "yearly" })).status, 200);
+  assert.equal(w.s.sessions[2]!["discounts[0][coupon]"], undefined);
+});
+
+test("a supporter whose account is gone is cancelled at Stripe, as for Pro", async () => {
+  const w = world();
+  const sub = w.paid("cus_orphan", "active", "price_S");
+  assert.equal((await w.webhook({ type: "customer.subscription.updated", data: { object: { id: sub.id } } })).status, 200);
+  assert.equal(sub.status, "canceled");
+});
+
+test("deleting a supporter's account ends the subscription at Stripe first", async () => {
+  const w = world();
+  await w.call("checkout", { plan: "supporter" });
+  const sub = w.paid("cus_1", "active", "price_S");
+  assert.equal((await w.call("delete-account")).status, 200);
+  assert.equal(sub.status, "canceled");
+  assert.equal(w.s.users.has(ADA), false);
+});
+
+test("planOf: Supporter only for the Supporter price; anything else, or nothing readable, is Pro", () => {
+  const sub = (...ids: string[]) => ({ items: { data: ids.map((id) => ({ price: { id } })) } });
+  assert.equal(planOf(sub("price_S"), "price_S"), "supporter");
+  assert.equal(planOf(sub("price_M", "price_S"), "price_S"), "supporter", "any item at the Supporter price");
+  assert.equal(planOf(sub("price_M"), "price_S"), "pro");
+  assert.equal(planOf(sub("price_S"), undefined), "pro", "no Supporter price set: everything is Pro, as before Supporter");
+  assert.equal(planOf(sub("price_S"), ""), "pro");
+  assert.equal(planOf({}, "price_S"), "pro");
+  assert.equal(planOf(null, "price_S"), "pro");
+  assert.equal(planOf({ items: { data: "x" } }, "price_S"), "pro");
+  assert.equal(planOf({ items: { data: [null, { price: null }] } }, "price_S"), "pro");
+  assert.equal(planOf(sub("price_S_other"), "price_S"), "pro", "a whole id, not a prefix");
 });
