@@ -409,9 +409,15 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
       app.onChange((c) => {
         // A change someone made here (not a default filled in, not ours): only the holder changes the design.
         if (!live || c.kind === "amend" || app.text() === live.text) return;
-        void app.put(live.text, false);
-        app.amend(); // the step it made is left the same as the one before: gone
-        options.onTakenBack?.();
+        // Taken back once the workspace that recorded it has finished its own handling: a size typed in Design is
+        // recorded first and drawn after, so put back inside the record the typed design was drawn over the session's
+        // (LV1d2's browser check). Looked at again then: a step taken in meanwhile may have settled it already.
+        queueMicrotask(() => {
+          if (stopped || !live || app.text() === live.text) return;
+          void app.put(live.text, false);
+          app.amend(); // the step it made is left the same as the one before: gone
+          options.onTakenBack?.();
+        });
       }),
     );
 

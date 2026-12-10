@@ -311,6 +311,9 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
         return ctx.changeNotes;
       },
       camera: () => viewer.main.cameraPose(),
+      // Live design's checks (e2e/live-design.mjs): the project as text, and the drawn bodies' fingerprint (SHA-256).
+      projectText: () => projectToJson(ctx.project),
+      fingerprint: () => pool.entries().find((e) => e.id === "design")?.instance.view.fingerprint?.() ?? null,
       // The main view's clipping range, and putting a pose back as a design tab does (e2e/long-part.mjs).
       clip: () => viewer.main.clipRange(),
       restoreCamera: (pose: Parameters<typeof viewer.main.restorePose>[0]) => viewer.main.restorePose(pose),
