@@ -128,5 +128,5 @@ Scheduled for some time after curved booleans (step 37) have started; nothing is
 - [x] R1. Batch 1: placeholder pages drop "Work starts after CAD step N" (`placeholder.ts`, data kept); at phone width a words-only placeholder fills the view like Community (`main.ts` `showPage`, `e2e/phone-placeholder.mjs`); home hides search and filter with nothing kept (`home-screen.ts`, `e2e/home.mjs`).
 - [ ] R2. Phone: TestLab set-up in its own sheet that stays open while picking and orbiting (after TestLab H5j2 merges; update `e2e/testlab-step.mjs`).
 - [ ] R3. TestLab small items: Done chip while picking (phone), quick second face tap, label placement, Body to test, "0 faces" words, material text, Made-of order.
-- [ ] R4. Phone: one-row view bar while a sheet is open (Ben OK'd 10 Dec).
-- [ ] R5. Phone top bar (logo, designs badge), LaserLab one empty message, Design panel clutter, monospace fields.
+- [x] R4. Phone: one-row view bar while the Properties sheet is open or a sketch is edited (Ben OK'd 10 Dec): Top, Front, Right (the view cube) and Full screen fold away (`view-controls-fold.css`, `e2e/phone-view-fold.mjs`).
+- [x] R5. LaserLab without ImageLab's PNG prompt; sketch snapping help folded, Snap to grid box beside its words; no "Nothing selected" under an open tool (`selection-quiet.css`); phone save tick 12 px beside the mark; label boxes in the body font, sized by flex (`theme.css`); `e2e/ui-review-quiet.mjs`. Logo and designs count kept (no home screen yet; the count is named). Next: R2/R3 from /mnt/project-files/ui-review-1210/handover-r2.txt.
