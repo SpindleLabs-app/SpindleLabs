@@ -187,6 +187,20 @@ export function fineRecordOf<R extends PartRecord & { sent: StressTest | HeatTes
   return { ...record, project, sent };
 }
 
+/**
+ * H5j: the record with its project's copy of the study replaced by `study` as run (one load case of it, study.ts
+ * `caseStudy`), so the file says the run it holds and a re-run turns the study into exactly the test sent. A study with
+ * one case is run as it is kept, so its file's project is unchanged. The record as it is when its project holds no such study.
+ */
+export function asRun<R extends PartRecord>(record: R, study: TestStudy): R {
+  const project = structuredClone(record.project) as { workspaces?: { simulate?: { studies?: { id?: unknown }[] } } } | null;
+  const studies = project?.workspaces?.simulate?.studies;
+  const i = studies?.findIndex((s) => s.id === record.studyId) ?? -1;
+  if (!studies || i < 0 || study.id !== record.studyId) return record;
+  studies[i] = structuredClone(study);
+  return { ...record, project };
+}
+
 /** The file as text: JSON, two-space indents, refusing a number JSON can't hold rather than writing it as null. */
 export function testFileText(file: TestFile): string {
   return (

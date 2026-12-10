@@ -95,7 +95,22 @@ export interface Load {
   amount: number;
   unit: LoadUnit;
   direction: Direction | Aim;
+  /** H5j (version 7): the load case it belongs to, by the case's id; present exactly when its study has `cases`. */
+  case?: string;
 }
+
+/**
+ * H5j (version 7): one load case of a stress study ("Books on it", "Someone leans on it"): its own loads (each load's
+ * `case`), the study's holds, material and mesh. Each case is run on its own; "both at once" is a case of its own,
+ * never added up silently.
+ */
+export interface LoadCase {
+  id: string;
+  name: string;
+}
+
+/** The longest a load case's name may be, in characters (it heads the panel, so a phone's width matters). */
+export const MAX_CASE_NAME = 40;
 
 /** How fine the mesh is asked to be: heat-mesh.ts turns it into the size sent (heat since H4f, stress since H4g). */
 export type MeshSize = "coarse" | "normal" | "fine";
@@ -121,6 +136,11 @@ export interface Study {
    * looked up or run (join.ts). Absent or null: `body` alone.
    */
   joined?: JoinedBodies | null;
+  /**
+   * H5j (version 7): the study's load cases, in order, two or more; absent when it has one (every load is then the
+   * study's one case, as before version 7). Every load names one of them in `case`.
+   */
+  cases?: LoadCase[];
 }
 
 /** A body joined for a test, as a study keeps it. */
@@ -140,7 +160,7 @@ export const isStress = (s: TestStudy): s is Study => s.kind === "static";
 
 /** What the project keeps for TestLab (project.workspaces.simulate). */
 export interface TestLabData {
-  version: 6;
+  version: 7;
   /** Stress and heat studies in one list, in the order they were made. */
   studies: TestStudy[];
   /** The next number for an id (study-n, fixture-n, load-n, held-n, heater-n, cooler-n), never reused. */
@@ -153,17 +173,18 @@ export interface TestLabData {
  * ones (every study of an older version is a stress study, kind "static", and reads unchanged); 5: H5b, a heat study's
  * cooling on every other face (`Cooler.others`) and four more fluids (closed box, windy, fan heatsink, oil); version 4
  * reads unchanged; 6: H5c, more load units (kN, lbf, lb, MPa, bar, psi) and a load aimed along an edge, square to a
- * face or at an angle (aim.ts); version 5 reads unchanged.
+ * face or at an angle (aim.ts); version 5 reads unchanged; 7: H5j, a stress study's load cases (`Study.cases`,
+ * `Load.case`); version 6 reads unchanged (one case).
  */
-export const TESTLAB_VERSION = 6;
+export const TESTLAB_VERSION = 7;
 
 /** The biggest amount a box takes, in its kind's own unit (`amountRefusal`): 1,000,000 N (about 100 tonnes hanging), 1,000,000 kg or 1,000,000 kPa (1 GPa). */
 export const MAX_AMOUNT = 1_000_000;
 
-export const emptyTestLab = (): TestLabData => ({ version: 6, studies: [], nextId: 1 });
+export const emptyTestLab = (): TestLabData => ({ version: 7, studies: [], nextId: 1 });
 
 /** Every kind of id TestLab's counter gives. */
-const ID_KINDS = ["study", "fixture", "load", ...HEAT_ID_KINDS] as const;
+const ID_KINDS = ["study", "fixture", "load", "case", ...HEAT_ID_KINDS] as const;
 const ID_PATTERN = new RegExp(`^(${ID_KINDS.join("|")})-\\d+$`);
 
 /**
@@ -208,6 +229,7 @@ export function readTestLab(data: unknown): TestLabData {
       return { id, name: s.name, kind: "heat", body, ...parts, mesh: s.mesh as MeshSize, ...(joined !== null ? { joined } : {}) };
     }
     if (!Array.isArray(s.fixtures) || !Array.isArray(s.loads)) throw new Error(`${where}'s holds or loads are not a list`);
+    const cases = readCases(s.cases, where, data.version as number, own);
     const fixtures = s.fixtures.map((f, k): Fixture => {
       const at = `${where}, hold ${k + 1}`;
       if (!isObject(f)) throw new Error(`${at} is not an object`);
@@ -230,7 +252,9 @@ export function readTestLab(data: unknown): TestLabData {
       const why = amountRefusal(l.amount as number, unit);
       if (typeof l.amount !== "number" || why !== null) throw new Error(`${at}: ${why ?? "its amount is not a number"}`);
       if (isPressure(unit) && direction !== "into") throw new Error(`${at} is a pressure, which only pushes square into its faces`);
-      return { id: lid, faces: readFaces(l.faces, at), amount: l.amount, unit, direction };
+      if (l.case !== undefined && cases === null) throw new Error(`${at} names a load case, but ${(data.version as number) < 7 ? `TestLab's data version ${data.version} never held them` : "its study has none"}`);
+      if (cases !== null && !cases.some((c) => c.id === l.case)) throw new Error(`${at} is in no load case of its study`);
+      return { id: lid, faces: readFaces(l.faces, at), amount: l.amount, unit, direction, ...(cases !== null ? { case: l.case as string } : {}) };
     });
     let material: string | null = null;
     if ((data.version as number) >= 2) {
@@ -239,9 +263,29 @@ export function readTestLab(data: unknown): TestLabData {
       material = s.material as string | null;
     }
     const joined = (data.version as number) >= 3 ? readJoined(s.joined, body, where) : null;
-    return { id, name: s.name, kind: "static", body, material, fixtures, loads, mesh: s.mesh as MeshSize, ...(joined !== null ? { joined } : {}) };
+    return { id, name: s.name, kind: "static", body, material, fixtures, loads, mesh: s.mesh as MeshSize, ...(joined !== null ? { joined } : {}), ...(cases !== null ? { cases } : {}) };
   });
-  return { version: 6, studies, nextId: data.nextId };
+  return { version: 7, studies, nextId: data.nextId };
+}
+
+/** A stress study's load cases as version 7 keeps them, checked: none (absent), or two or more, each with its own id and a name no other case has. */
+function readCases(x: unknown, where: string, version: number, own: (id: unknown, where: string) => string): LoadCase[] | null {
+  if (x === undefined) return null;
+  if (version < 7) throw new Error(`${where} has load cases, which TestLab's data version ${version} never held`);
+  if (!Array.isArray(x) || x.length < 2) throw new Error(`${where}'s load cases are not a list of two or more (one case is kept as none)`);
+  const names = new Set<string>();
+  return x.map((c, i): LoadCase => {
+    const at = `${where}, load case ${i + 1}`;
+    if (!isObject(c)) throw new Error(`${at} is not an object`);
+    const cid = own(c.id, at);
+    if (!cid.startsWith("case-")) throw new Error(`${at}'s id ${cid} is not a load case's`);
+    const why = typeof c.name === "string" ? caseNameRefusal(c.name) : "it has no name";
+    if (why !== null || c.name !== (c.name as string).trim()) throw new Error(`${at}: ${why ?? "its name starts or ends with a space"}`);
+    const key = (c.name as string).toLowerCase();
+    if (names.has(key)) throw new Error(`${at}: the name ${c.name as string} is used by two load cases`);
+    names.add(key);
+    return { id: cid, name: c.name as string };
+  });
 }
 
 /** A study's joined bodies as version 3 keeps them, checked: none (absent or null), "all", or a list of other bodies each once. */
@@ -462,11 +506,16 @@ export function togglePushed(data: TestLabData, studyId: string, loadId: string,
   return withStudy(data, { ...s, fixtures, loads });
 }
 
-/** A new load on no faces yet: 10 N down, the starting values a person changes. */
-export function addLoad(data: TestLabData, studyId: string): { data: TestLabData; load: Load } {
+/**
+ * A new load on no faces yet: 10 N down, the starting values a person changes. In a study with load cases (H5j) it goes
+ * in `caseId`'s case (a page bug, never the user's, throws without one, or for a case the study hasn't).
+ */
+export function addLoad(data: TestLabData, studyId: string, caseId?: string): { data: TestLabData; load: Load } {
   const s = studyOf(data, studyId);
+  if (s.cases !== undefined && !s.cases.some((c) => c.id === caseId)) throw new Error(`a load of ${studyId} goes in one of its load cases, not ${String(caseId)}`);
+  if (s.cases === undefined && caseId !== undefined) throw new Error(`${studyId} has no load cases`);
   const [id, next] = take(data, "load");
-  const load: Load = { id, faces: [], amount: 10, unit: "N", direction: "down" };
+  const load: Load = { id, faces: [], amount: 10, unit: "N", direction: "down", ...(caseId !== undefined ? { case: caseId } : {}) };
   return { data: withStudy(next, { ...s, loads: [...s.loads, load] }), load };
 }
 
@@ -548,13 +597,89 @@ function onceEach(faces: readonly HeldFace[]): HeldFace[] {
  * What stops the study from being solved, in words, first problem first;
  * empty when it is ready. Lost or shared faces come from faces.ts.
  */
-export function readyProblems(study: Study, lost: readonly string[]): string[] {
+export function readyProblems(study: Study, lost: readonly string[], caseName: string | null = null): string[] {
   const out: string[] = [];
   if (study.body === null) return ["Pick a body to test."];
   if (study.material === null) out.push("Choose what the part is made of.");
   if (lost.length > 0) out.push(...lost);
   if (!study.fixtures.some((f) => f.faces.length > 0)) out.push("Pick at least one face to hold in place: with nothing held the part would just fly away.");
-  if (study.loads.length === 0) out.push("Add a load: with nothing pushing, nothing bends.");
+  if (study.loads.length === 0) out.push(caseName === null ? "Add a load: with nothing pushing, nothing bends." : `${caseName} pushes on nothing yet: add a load to it, or remove the case.`);
   for (const [i, l] of study.loads.entries()) if (l.faces.length === 0) out.push(`Load ${i + 1} is on no face yet: pick the faces it pushes.`);
   return out;
+}
+
+// H5j: load cases. A study has one case (no `cases`) or two or more; each load is in one. Each case is run on its own
+// with the study's holds, material and mesh, as the study it would be if it had only that case's loads (`caseStudy`).
+
+/** Why a load case can't be called `name`, in words, or null when it can (the name as typed, before trimming). */
+export function caseNameRefusal(name: string): string | null {
+  const t = name.trim();
+  if (t === "") return "Give the load case a name, such as \u201cBooks on it\u201d.";
+  if ([...t].length > MAX_CASE_NAME) return `A load case's name can be at most ${MAX_CASE_NAME} letters long.`;
+  return null;
+}
+
+/** The load case shown: `wanted` when the study has it, else its first; null for a study with one case (none kept). */
+export function shownCaseOf(study: Study, wanted: string | null): LoadCase | null {
+  if (study.cases === undefined) return null;
+  return study.cases.find((c) => c.id === wanted) ?? study.cases[0];
+}
+
+/**
+ * The study as one case of it is run: the case's loads only, with no cases (`caseId` null, or a study with none: the
+ * study as it is). A page bug, never the user's, throws for a case the study hasn't. Pure: a study with one case gives
+ * itself back, so everything made from a study (its test, its file, its result) is made the same way for a case.
+ */
+export function caseStudy(study: Study, caseId: string | null): Study {
+  if (study.cases === undefined) return study;
+  if (!study.cases.some((c) => c.id === caseId)) throw new Error(`${study.id} has no load case ${String(caseId)}`);
+  const { cases: _, ...rest } = study;
+  return { ...rest, loads: study.loads.filter((l) => l.case === caseId).map(({ case: _c, ...l }) => l) };
+}
+
+/** "<Case n>" by the next free number among the study's case names. */
+function freeCaseName(names: readonly string[]): string {
+  const taken = new Set(names.map((n) => n.toLowerCase()));
+  let n = names.length + 1;
+  while (taken.has(`case ${n}`)) n++;
+  return `Case ${n}`;
+}
+
+/**
+ * A new load case with no loads yet, named "Case n", added last. A study with one case gets two: "Case 1" holding
+ * every load it had, and the new one; so a case is never made out of nothing and loads are never moved silently.
+ */
+export function addCase(data: TestLabData, studyId: string): { data: TestLabData; caseId: string } {
+  const s = studyOf(data, studyId);
+  if (s.cases === undefined) {
+    const [first, a] = take(data, "case");
+    const [second, b] = take(a, "case");
+    const cases = [{ id: first, name: "Case 1" }, { id: second, name: "Case 2" }];
+    return { data: withStudy(b, { ...s, cases, loads: s.loads.map((l) => ({ ...l, case: first })) }), caseId: second };
+  }
+  const [id, next] = take(data, "case");
+  return { data: withStudy(next, { ...s, cases: [...s.cases, { id, name: freeCaseName(s.cases.map((c) => c.name)) }] }), caseId: id };
+}
+
+/** The load case renamed, trimmed; refused in words for an empty or too long name, or one another case of the study has. */
+export function renameCase(data: TestLabData, studyId: string, caseId: string, name: string): { data: TestLabData } | { refused: string } {
+  const s = studyOf(data, studyId);
+  const c = s.cases?.find((x) => x.id === caseId);
+  if (!c || !s.cases) throw new Error(`${studyId} has no load case ${caseId}`);
+  const why = caseNameRefusal(name);
+  if (why !== null) return { refused: why };
+  const t = name.trim();
+  if (s.cases.some((x) => x.id !== caseId && x.name.toLowerCase() === t.toLowerCase())) return { refused: `Another load case is called \u201c${t}\u201d already: give this one its own name.` };
+  return { data: t === c.name ? data : withStudy(data, { ...s, cases: s.cases.map((x) => (x.id === caseId ? { ...x, name: t } : x)) }) };
+}
+
+/** The load case taken out with its loads; when one case is left, the study has one case again (no `cases`, its loads untagged). */
+export function removeCase(data: TestLabData, studyId: string, caseId: string): TestLabData {
+  const s = studyOf(data, studyId);
+  if (!s.cases?.some((x) => x.id === caseId)) throw new Error(`${studyId} has no load case ${caseId}`);
+  const cases = s.cases.filter((x) => x.id !== caseId);
+  const loads = s.loads.filter((l) => l.case !== caseId);
+  if (cases.length > 1) return withStudy(data, { ...s, cases, loads });
+  const { cases: _, ...rest } = s;
+  return withStudy(data, { ...rest, loads: loads.map(({ case: _c, ...l }) => l) });
 }

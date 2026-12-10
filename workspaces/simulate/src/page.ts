@@ -17,7 +17,7 @@
 // with the numbers in the panel (results.ts), and a curved part or any other
 // refusal is said in the kernel's words. Results stay in memory: a set-up
 // change takes them away, a design edit marks them out of date.
-// Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css.
+// Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases).
 
 import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
@@ -45,12 +45,18 @@ import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationD
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
 import { answerProblem, directionOf, STAGE_WORDS, stressTestOf } from "./run.ts";
-import { fileFaces, keptProject, type HeatRunRecord, type PartRecord, type RunRecord } from "./test-file.ts";
+import { asRun, fileFaces, keptProject, type HeatRunRecord, type PartRecord, type RunRecord } from "./test-file.ts";
 import {
   addHeatGroup,
   addHeatStudy,
+  addCase,
   addLoad,
   addStudy,
+  anyStudyOf,
+  caseStudy,
+  removeCase,
+  renameCase,
+  shownCaseOf,
   editHeatStudy,
   removeHeatStudyGroup,
   isStress,
@@ -209,6 +215,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * left it, over the view, until the next plain tap.
    */
   let lastTap: { key: unknown; face: number | null; words: string | null } | null = null;
+  /** H5j: the stress study's load case shown (by id; its first when this one is gone, after Undo), in memory only. */
+  let shownCase: string | null = null;
   let note = "";
   let shownOverlays: string[] = [];
   let framedBody: string | null = null;
@@ -341,7 +349,20 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     ctx.projectChanged(label);
   };
   // The page shows the first stress study, or with `?heat` (H4c) the first heat study when heat is chosen.
-  const study = (): Study | null => data().studies.find(isStress) ?? null;
+  const stressStudy = (): Study | null => data().studies.find(isStress) ?? null;
+  /**
+   * H5j: the stress study as its shown load case is run (study.ts `caseStudy`): that case's loads only, so the set-up's
+   * boxes, the view, Run and its file each see one case. Edits go to the whole study by id (a load's id is the study's).
+   */
+  const study = (): Study | null => {
+    const s = stressStudy();
+    return s === null ? null : caseStudy(s, shownCaseOf(s, shownCase)?.id ?? null);
+  };
+  /** H5j: the shown load case's name, or null for a study with one case. */
+  const caseName = (): string | null => {
+    const s = stressStudy();
+    return s === null ? null : (shownCaseOf(s, shownCase)?.name ?? null);
+  };
   const heatStudy = (): HeatStudy | null => data().studies.find((x): x is HeatStudy => x.kind === "heat") ?? null;
   /** The kind shown: heat only with the switch on; else what this project showed last, else its first study's kind. */
   const kind = (): ShownKind => (heatShown() ? (shownKinds.get(ctx.graph) ?? data().studies[0]?.kind ?? "static") : "static");
@@ -865,7 +886,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /** H5f: "What is it for?" over a study with nothing set up yet (its material aside); closed by Set it up myself. */
   const chooser = (s: TestStudy): HTMLElement[] =>
-    !isEmptyStudy(s)
+    !isEmptyStudy(anyStudyOf(data(), s.id)) // the whole study: a study with load cases is set up, even with none of its loads shown
       ? []
       : [
           situationChooser(doc, s.kind, {
@@ -996,8 +1017,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     panel.replaceChildren();
     drawState();
     if (heatShown()) panel.append(kindChooser());
-    panel.append(el("h2", undefined, s === null ? "TestLab" : `${s.name}: static stress`));
-    const problems = s === null ? [] : refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])]);
+    panel.append(el("h2", undefined, s === null ? "TestLab" : `${s.name}${caseName() === null ? "" : `, ${caseName()}`}: static stress`));
+    const problems = s === null ? [] : refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])], caseName());
     const joinNotes = s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : [];
     const status = statusAndRun(s, problems, joinNotes);
     if (s === null || s.body === null) {
@@ -1046,17 +1067,94 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   /** Pushed here: each load's row and Add load. */
   const loadsSection = (s: Study): HTMLElement => {
     const loads = el("section", "testlab-page-loads");
-    loads.append(el("h3", undefined, "Pushed here"), ...s.loads.map((l, i) => loadRow(s, l, i)));
+    loads.append(el("h3", undefined, "Pushed here"), ...casesRow(), ...s.loads.map((l, i) => loadRow(s, l, i)));
     loads.append(
       button("Add load", "add-load", () => {
-        const r = addLoad(data(), s.id);
+        const r = addLoad(data(), s.id, shownCaseOf(stressStudy()!, shownCase)?.id);
         picking = { kind: "load", load: r.load.id };
         conceal(); // and its faces are tapped next, so a phone's sheet goes as for Pick faces
         store(r.data, "Add load");
         draw();
       }),
     );
+    loads.append(
+      button(stressStudy()?.cases === undefined ? "Add a load case" : "Add another load case", "add-case", () => {
+        const r = addCase(data(), s.id);
+        showCase(r.caseId);
+        store(r.data, "Add a load case");
+        draw();
+        void show(false);
+      }),
+    );
     return loads;
+  };
+
+  /** H5j: the shown load case changed: what Run checked and its result were the other case's, and picking ends. */
+  const showCase = (id: string) => {
+    if (id === shownCase) return;
+    shownCase = id;
+    picking = null;
+    ran = false;
+    result = null;
+    note = "";
+  };
+
+  /**
+   * H5j: the study's load cases (none shown for one case): a button for each, the shown one pressed, its name to change
+   * and Remove case. Run, the view and the boxes are the shown case's; the others wait their turn.
+   */
+  const casesRow = (): HTMLElement[] => {
+    const full = stressStudy();
+    const shown = full === null ? null : shownCaseOf(full, shownCase);
+    if (full === null || full.cases === undefined || shown === null) return [];
+    const box = el("div", "testlab-cases");
+    const list = el("div", "testlab-cases-list");
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-label", "Load cases");
+    for (const c of full.cases) {
+      const b = button(c.name, "show-case", () => {
+        if (running) return;
+        showCase(c.id);
+        draw();
+        void show(false);
+      });
+      b.classList.add("testlab-case");
+      b.dataset.case = c.id;
+      b.setAttribute("aria-pressed", String(c.id === shown.id));
+      list.append(b);
+    }
+    const name = doc.createElement("input");
+    name.type = "text";
+    name.className = "testlab-case-name";
+    name.value = shown.name;
+    name.maxLength = 80; // longer is refused in words (MAX_CASE_NAME), never cut off silently
+    name.setAttribute("aria-label", "This load case's name");
+    name.dataset.testlab = "case-name";
+    const said = el("p", "testlab-case-refused");
+    said.setAttribute("role", "status");
+    name.addEventListener("change", () => {
+      const r = renameCase(data(), full.id, shown.id, name.value);
+      if ("refused" in r) {
+        said.textContent = r.refused;
+        return;
+      }
+      if (r.data !== data()) store(r.data, "Rename load case");
+      draw();
+    });
+    const remove = button("Remove this case", "remove-case", () => {
+      store(removeCase(data(), full.id, shown.id), `Remove load case ${shown.name}`);
+      shownCase = null;
+      draw();
+      void show(false);
+    });
+    box.append(
+      el("p", "testlab-cases-words", `Load cases: each is run on its own with the same holds. Run tests the case shown, ${shown.name}.`),
+      list,
+      name,
+      said,
+      remove,
+    );
+    return [box];
   };
 
   /** The stress result's section and its readings, or the note under the set-up when none is shown (after the status). */
@@ -1590,7 +1688,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
   const runRecord = async (s: Study, lent: LentBody, sent: StressTest, material: RunRecord["material"]): Promise<RunRecord | null> => {
     const part = await partRecord(s, lent);
-    return part && { ...part, material, sent: structuredClone(sent) };
+    // H5j: the file's project holds the study as run (its shown load case alone), so a re-run turns it into this test.
+    return part && { ...asRun(part, s), material, sent: structuredClone(sent) };
   };
   const heatRecord = async (s: HeatStudy, lent: LentBody, sent: HeatTest, material: HeatRunRecord["material"]): Promise<HeatRunRecord | null> => {
     const part = await partRecord(s, lent);
@@ -1772,7 +1871,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     await show(false);
     const s = study();
     if (!live || s === null || s.body === null) return;
-    const problems = refused !== null ? [refused] : readyProblems(s, [...group.missing, ...(now?.lost ?? [])]);
+    const problems = refused !== null ? [refused] : readyProblems(s, [...group.missing, ...(now?.lost ?? [])], caseName());
     if (problems.length > 0) {
       note = "Not run: fix what is said below first.";
       draw();
@@ -1797,7 +1896,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const tested = group.bodies.length > 1 ? group.bodies : null;
     try {
       const test = async (lent: LentBody, on: StudyNow) => {
-        const left = readyProblems(s, on.lost);
+        const left = readyProblems(s, on.lost, caseName());
         if (left.length > 0) return { refused: left.join(" ") };
         const test = stressTestOf(s, on, mechanical);
         if ("refused" in test) return test;
@@ -1856,7 +1955,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const r = result;
     const s = study();
     if (running || r === null || !live || s === null || s.body === null || staleNow()) return;
-    const problems = refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])]);
+    const problems = refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])], caseName());
     if (problems.length > 0) {
       note = "Not checked: fix what is said below first.";
       draw();
@@ -1885,7 +1984,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const tested = group.bodies.length > 1 ? group.bodies : null;
     try {
       const test = async (lent: LentBody, on: StudyNow): Promise<{ refused: string } | { stopped: true } | { normal: StressTestResult; fine: StressTestResult }> => {
-        const left = readyProblems(s, on.lost);
+        const left = readyProblems(s, on.lost, caseName());
         if (left.length > 0) return { refused: left.join(" ") };
         const got: { normal?: StressTestResult; fine?: StressTestResult } = had === "normal" ? { normal: r.answer } : had === "fine" ? { fine: r.answer } : {};
         for (const m of need) {

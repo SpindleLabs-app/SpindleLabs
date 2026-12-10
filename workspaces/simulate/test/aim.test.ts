@@ -321,7 +321,7 @@ test("the reader: version 6 keeps every unit and aim; version 5 reads unchanged 
   const v5 = JSON.parse(JSON.stringify(saved));
   v5.version = 5;
   v5.studies[0].loads = v5.studies[0].loads.filter((l: Load) => l.unit === "N" && typeof l.direction === "string");
-  assert.equal(readTestLab(v5).version, 6);
+  assert.equal(readTestLab(v5).version, 7);
   const breaks: [string, (d: any) => void, RegExp][] = [
     ["lbf in version 5", (d) => Object.assign(d, { version: 5 }) && (d.studies[0].loads = [d.studies[0].loads[1]]) && (d.studies[0].loads[0].direction = "down"), /is in lbf, not N, kg, kPa/],
     ["an aim in version 5", (d) => Object.assign(d, { version: 5 }) && (d.studies[0].loads = [d.studies[0].loads[3]]) && (d.studies[0].loads[0].direction = { kind: "angle", around: 0, up: 0 }), /pushes by an aim, which TestLab's data before version 6 never held/],
