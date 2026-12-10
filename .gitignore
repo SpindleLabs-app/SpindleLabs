@@ -22,3 +22,6 @@ training/data/
 apps/fission/dist-home/
 apps/fission/dist-tabs/
 apps/fission/dist-slice/
+
+# wrangler dev and deploy state (.github/cloudflare/check-site.mjs, local runs)
+.wrangler/

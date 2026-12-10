@@ -1,0 +1,9 @@
+/* The top bar's Feedback button (apps/fission/index.html). From 641 to 1279 px
+   the bar has no room for it beside Sign in and the Lab name in CI's wider
+   fonts ("Saving…" ran under DESIGNLAB ▾ at 761 and 1060 px, e2e/account.mjs),
+   so it shows only from 1280 px; Settings > About keeps "Send feedback" at
+   every width, and under 641 px it sits in the Menu with the others.
+   :not(#none) twice outranks app-bar.css's button.with-icon:not(#none). */
+@media (min-width: 641px) and (max-width: 1279px) {
+  .feedback-open:not(#none):not(#none) { display: none; }
+}

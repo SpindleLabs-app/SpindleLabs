@@ -56,6 +56,14 @@ try {
         assert.deepEqual(await red(page), [], "no item red or warned");
         // 1 (the box) + 91 (the arm's bodies).
         assert.equal(await bodyRows(page), 92);
+        // Its colours (step 66b) come with it: the view paints faces of their own colour (the box stays grey).
+        const painted = () => page.evaluate(() => Number(document.querySelector("#viewport [data-face-colours], #viewport[data-face-colours]")?.dataset.faceColours ?? 0));
+        assert.ok((await painted()) > 1000, `the arm's faces coloured: ${await painted()}`);
+        if (process.env.E2E_SHOTS) {
+          await page.evaluate(() => document.querySelector("#view-fit, [data-view='fit']")?.click());
+          await page.waitForTimeout(800);
+          await page.screenshot({ path: `${process.env.E2E_SHOTS}/robot-arm-${width}.png` });
+        }
         assert.equal(await page.getAttribute("#undo", "title").then((t) => t?.startsWith("Undo Insert Robot arm")), true, "one undo step named for it");
         // The deliberate break: a row marked red is seen by the same check.
         await page.evaluate(() => [...document.querySelectorAll("#timeline li[data-item]")].at(-1)?.setAttribute("data-failed", "true"));
@@ -66,6 +74,7 @@ try {
         await page.waitForFunction(() => document.querySelectorAll("#timeline li[data-item]").length === 1, null, { timeout: 60000 });
         await rebuilt(page);
         assert.equal(await bodyRows(page), 1);
+        assert.equal(await painted(), 0, "undone, no face has a colour");
       } finally {
         await page.context().close();
       }

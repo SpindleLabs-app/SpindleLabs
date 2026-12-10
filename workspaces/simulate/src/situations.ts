@@ -306,7 +306,7 @@ export function firstProblem(sit: Situation, a: Answers, unit: TemperatureUnit =
 /** Whether a study has nothing set up yet (the material aside): the only time "What is it for?" is offered. */
 export function isEmptyStudy(s: TestStudy): boolean {
   if (s.kind === "heat") return s.held.length === 0 && s.heated.length === 0 && s.cooled.length === 0;
-  return s.loads.length === 0 && s.fixtures.length === 1 && s.fixtures[0].faces.length === 0;
+  return s.loads.length === 0 && s.cases === undefined && s.fixtures.length === 1 && s.fixtures[0].faces.length === 0;
 }
 
 const has = (sit: Situation, kind: Step["kind"]) => sit.steps.some((s) => s.kind === kind);

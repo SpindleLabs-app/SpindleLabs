@@ -115,6 +115,9 @@ export function insertDuplicates(doc: DesignDocument, bodies: readonly string[],
       suppressed: false,
     };
     next = { ...next, nextId: counted(next.nextId + 1), timeline: insertItem(next, feature) };
+    // Step 66b3: the copy starts in its body's colour, its own from now on (`numberBodies` keeps it once numbered).
+    const colour = next.colours?.[bodies[i]];
+    if (colour !== undefined) next = { ...next, colours: { ...next.colours, [bodyIdOf(id)]: colour } };
     ids.push(id);
   }
   // Each copy numbered as it appears, in the same undo step (`numberBodies`).

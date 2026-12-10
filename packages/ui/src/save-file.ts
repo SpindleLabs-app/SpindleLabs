@@ -7,6 +7,8 @@
 // download need no extra click; save-name.mjs puts the real paths back.
 // Styles: styles/save-name.css.
 
+import { countUsage, savedFileEvent } from "./usage-counts.ts";
+
 /** What kind of file is saved: its words, type and ending (with the dot). */
 export interface SaveKind {
   description: string;
@@ -173,6 +175,16 @@ export function askName(doc: Document, suggested: string, kind: SaveKind): Promi
  * fails, with why), then the name box. Never throws.
  */
 export async function saveFile(doc: Document, request: SaveRequest): Promise<SaveResult> {
+  const result = await saveOnce(doc, request);
+  // A file saved counts as an export of its kind (usage-counts.ts: anonymous, only the kind's name; a project or picture isn't counted).
+  if (result.status === "saved") {
+    const event = savedFileEvent(result.name);
+    if (event) countUsage(doc.defaultView, event);
+  }
+  return result;
+}
+
+async function saveOnce(doc: Document, request: SaveRequest): Promise<SaveResult> {
   const win = doc.defaultView!;
   const { kind } = request;
   const bytes = (name: string): BlobPart => (typeof request.bytes === "function" ? request.bytes(name) : request.bytes);

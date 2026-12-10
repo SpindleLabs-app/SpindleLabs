@@ -1,0 +1,16 @@
+/* TestLab H5j: a stress study's load cases above its loads (page.ts `casesRow`): a button for each case, the shown one
+   pressed, its name box and Remove this case. Tokens only; ":not(#none)" lifts a rule over the base layout's
+   "#workspace button". */
+.testlab-cases { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: var(--look-space-1, 6px); margin: 0 0 var(--look-space-1, 6px); }
+.testlab-cases .testlab-cases-words { flex: 1 1 100%; margin: 0; font-size: 12px; color: var(--text-dim); }
+.testlab-cases .testlab-cases-list { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px; }
+.testlab-cases .testlab-case:not(#none) { min-height: 32px; padding: 4px 10px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.testlab-cases .testlab-case[aria-pressed="true"]:not(#none) { border-color: var(--accent); font-weight: 600; }
+.testlab-cases .testlab-case-name { flex: 1 1 160px; min-width: 0; min-height: 32px; }
+.testlab-cases .testlab-case-refused { flex: 1 1 100%; margin: 0; font-size: 12px; color: var(--danger, var(--text)); }
+.testlab-cases .testlab-case-refused:empty { display: none; }
+/* Phone width: buttons big enough for a finger. */
+@media (max-width: 640px) {
+  .testlab-cases .testlab-case:not(#none),
+  .testlab-cases .testlab-case-name { min-height: 44px; }
+}
