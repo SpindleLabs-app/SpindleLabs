@@ -26,7 +26,7 @@ export async function openStep(page, id) {
 const STEP_OF = [
   [/name=["']?(heat-)?material\b|testlab-page-material/, ["made"]],
   [/pick-held|testlab-page-held/, ["held"]],
-  [/add-load|pick-load|remove-load|testlab-page-load|name=["']?direction\b|aim-|name=["']?(around|up)\b/, ["pushed"]],
+  [/add-load|pick-load|remove-load|testlab-page-load|add-case|show-case|case-name|remove-case|testlab-case|name=["']?direction\b|aim-|name=["']?(around|up)\b/, ["pushed"]],
   [/add-held|add-heater|add-cooler|add-others|pick-heat|remove-heat|testlab-heat-group|testlab-heat-add|data-kind=|data-others=|name=["']?(fluid|room|coefficient|temperature)\b|testlab-warm/, ["heat"]],
   [/name=["']?(amount|unit)\b/, ["pushed", "heat"]],
   [/name=["']?(heat-)?mesh\b|testlab-page-mesh|testlab-heat-mesh/, ["mesh"]],

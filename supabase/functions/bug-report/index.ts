@@ -3,7 +3,11 @@
 // it can be pasted into the Supabase dashboard's editor as it is. Deploy it with
 // "Verify JWT" OFF: anyone using the app may report, signed in or not.
 //
-//   POST /bug-report   { title, body, design: { name, text } | null }  ->  { issue: n }
+//   POST /bug-report   { title, body, design: { name, text } | null, picture?: { name, base64 } | null, kind?: "feedback" }
+//                      ->  { issue: n, picture?: true }
+//
+// Feedback (2026-12-10) uses the same route: `kind: "feedback"` and an optional PNG picture of the 3D view (at most
+// MAX_PICTURE_BYTES), stored beside designs and linked from the issue; `picture: true` in the answer says it was kept.
 //
 // Each report becomes an issue in a PRIVATE GitHub repository (BUG_REPORT_REPO), and
 // its design, when the person left "Include my design" ticked, a file in that
@@ -45,8 +49,10 @@ export const MAX_DESIGN_BYTES = 5 * 1024 * 1024;
 export const MAX_BODY_CHARS = 60_000;
 /** The longest title, in characters. */
 export const MAX_TITLE_CHARS = 200;
-/** The largest request read at all, in bytes: a design at its limit with every character escaped in JSON, and the rest. */
-export const MAX_REQUEST_BYTES = 2 * MAX_DESIGN_BYTES + 4 * MAX_BODY_CHARS + 4096;
+/** The largest picture (feedback's view of the 3D view), in bytes of PNG: 1.5 MiB, as the app's own limit. */
+export const MAX_PICTURE_BYTES = 1536 * 1024;
+/** The largest request read at all, in bytes: a design at its limit with every character escaped in JSON, a picture in base64, and the rest. */
+export const MAX_REQUEST_BYTES = 2 * MAX_DESIGN_BYTES + Math.ceil(MAX_PICTURE_BYTES / 3) * 4 + 4 * MAX_BODY_CHARS + 4096;
 
 const enc = new TextEncoder();
 
@@ -133,7 +139,26 @@ async function readCapped(req: Request): Promise<string | null> {
 /** A design's file name as the app makes it: no folders, ends in .spindle.json. */
 const NAME = /^[^/\\\u0000-\u001f]{1,120}\.spindle\.json$/;
 
-type Report = { title: string; body: string; design: { name: string; text: string } | null };
+/** A picture's name as the app makes it: letters, digits and dashes, ending .png. */
+const PICTURE_NAME = /^[A-Za-z0-9-]{1,60}\.png$/;
+/** The bytes every PNG starts with. */
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** The bytes of a picture's base64, or null when it is not base64, empty, over MAX_PICTURE_BYTES or not a PNG. */
+export function pictureBytes(base64: string): Uint8Array | null {
+  if (base64.length === 0 || base64.length > Math.ceil(MAX_PICTURE_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length % 4 !== 0) return null;
+  let raw: string;
+  try {
+    raw = atob(base64);
+  } catch {
+    return null;
+  }
+  if (raw.length > MAX_PICTURE_BYTES) return null;
+  const bytes = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  return PNG_SIGNATURE.every((b, i) => bytes[i] === b) ? bytes : null;
+}
+
+type Report = { title: string; body: string; design: { name: string; text: string } | null; picture: { name: string; base64: string; bytes: number } | null; feedback: boolean };
 
 /** The report in `raw`, or the status and error to answer. */
 function readReport(raw: string): Report | { status: number; error: string } {
@@ -151,7 +176,15 @@ function readReport(raw: string): Report | { status: number; error: string } {
   // after the design is stored and a place used.
   if (r.title.length > MAX_TITLE_CHARS || quiet(r.body).length > MAX_BODY_CHARS) return { status: 413, error: "too-long" };
   if (d != null && enc.encode(d.text as string).length > MAX_DESIGN_BYTES) return { status: 413, error: "design-too-big" };
-  return { title: r.title, body: r.body, design: d == null ? null : { name: d.name as string, text: d.text as string } };
+  const p = r.picture as Record<string, unknown> | null | undefined;
+  let picture: Report["picture"] = null;
+  if (p != null) {
+    if (typeof p !== "object" || typeof p.name !== "string" || typeof p.base64 !== "string" || !PICTURE_NAME.test(p.name)) return { status: 400, error: "picture" };
+    const bytes = pictureBytes(p.base64);
+    if (!bytes) return { status: 413, error: "picture" };
+    picture = { name: p.name, base64: p.base64, bytes: bytes.length };
+  }
+  return { title: r.title, body: r.body, design: d == null ? null : { name: d.name as string, text: d.text as string }, picture, feedback: r.kind === "feedback" };
 }
 
 export function bugReport(deps: Deps) {
@@ -212,21 +245,29 @@ export function bugReport(deps: Deps) {
     if ("status" in r) return reply(req, r.status, { error: r.error });
     deps.log?.(addressHeaders(req.headers));
     const sender = hex(await crypto.subtle.digest("SHA-256", enc.encode(`${env.BUG_REPORT_SALT}|${senderAddress(req.headers)}`)));
-    const ok = await allowed(sender, r.design ? enc.encode(r.design.text).length : 0);
+    const ok = await allowed(sender, (r.design ? enc.encode(r.design.text).length : 0) + (r.picture?.bytes ?? 0));
     if (ok === undefined) return reply(req, 502, { error: "unavailable" });
     if (!ok) return reply(req, 429, { error: "slow-down" });
     let designLine = "Design file: none";
+    const day = new Date(deps.now()).toISOString().slice(0, 10);
     if (r.design) {
-      const day = new Date(deps.now()).toISOString().slice(0, 10);
       const path = `reports/${day}/${newId()}-${r.design.name}`;
       const stored = await github("PUT", `contents/${path.split("/").map(encodeURIComponent).join("/")}`, { message: `Design for a bug report (${day})`, content: base64(r.design.text) });
       const link = (stored?.content as { html_url?: unknown } | undefined)?.html_url;
       if (typeof link !== "string") return reply(req, 502, { error: "unavailable" });
       designLine = `Design file: [${plain(r.design.name)}](${link})`;
     }
+    // The picture's line is the function's own too, right after the design's, so words can't fake it.
+    if (r.picture) {
+      const path = `${r.feedback ? "feedback" : "reports"}/${day}/${newId()}-${r.picture.name}`;
+      const stored = await github("PUT", `contents/${path.split("/").map(encodeURIComponent).join("/")}`, { message: `Picture for ${r.feedback ? "feedback" : "a bug report"} (${day})`, content: r.picture.base64 });
+      const link = (stored?.content as { html_url?: unknown } | undefined)?.html_url;
+      if (typeof link !== "string") return reply(req, 502, { error: "unavailable" });
+      designLine += `\nPicture: [${plain(r.picture.name)}](${link})`;
+    }
     const issue = await github("POST", "issues", { title: r.title.trim(), body: issueBody(designLine, r.body) });
     if (!issue || typeof issue.number !== "number") return reply(req, 502, { error: "unavailable" });
-    return reply(req, 200, { issue: issue.number });
+    return reply(req, 200, r.picture ? { issue: issue.number, picture: true } : { issue: issue.number });
   };
 }
 
