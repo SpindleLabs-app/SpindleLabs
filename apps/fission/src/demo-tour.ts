@@ -1,0 +1,360 @@
+// The ?demo tour (Ben, 2026-12-10): a showpiece design (a racing drone frame, packages/testing demo-drone.ts, shipped
+// as src/demo/drone.spindle) opened and walked through one timeline step at a time, with a plain-words caption for each,
+// so someone who has never used CAD can watch how a real part is built.
+//
+// Nothing is faked: the tour presses the app's own controls as a person would (the timeline's playback buttons, an
+// item's Edit feature with a number typed and OK, Undo, TestLab's Run, File ▾'s Export STL), and the design, the
+// rebuilds, the bend test and the file are the real kernel's. Every press is an ordinary undo step.
+//
+// The camera glides between views (about 0.8 s, eased, at once under reduced motion: the viewport's `glideToView`);
+// the card sits over the top of the 3D view, never over its bottom bars or the timeline; Escape or × ends the tour.
+
+import type { Project, SharedViewport } from "@fission/core";
+import { buttonToward, countWords, DEMO_STEPS, placeOf, timelineOf, type DemoStep } from "./demo-steps.ts";
+import "./styles/demo-tour.css";
+
+/** The file name the demo's project opens under. */
+export const DEMO_FILE = "Racing drone frame.spindle";
+/** How long the camera takes between views, in ms. */
+export const GLIDE_MS = 800;
+/** How long Play rests on a step once its work is done, in ms. */
+export const PLAY_REST_MS = 5500;
+/** The longest one rebuild may take before the tour gives up on a step and says so, in ms. */
+export const REBUILD_WAIT_MS = 30_000;
+
+/** What the tour needs from the shell. */
+export interface TourHost {
+  /** The project open now. */
+  project(): Project;
+  /** The main pane's viewport. */
+  viewport: SharedViewport;
+  /** Opens the demo's project in place of the one open (as File ▾ Open does). */
+  openDemo(): void;
+  /** Shows a workspace by its link (#design, #simulate). */
+  showPage(page: "design" | "simulate"): void;
+}
+
+const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Waits until `ready()` holds, checking each frame; refuses after `ms` with `what`. */
+async function until(ready: () => boolean, what: string, ms = REBUILD_WAIT_MS): Promise<void> {
+  const end = performance.now() + ms;
+  while (!ready()) {
+    if (performance.now() > end) throw new Error(`${what} took too long`);
+    await frame();
+  }
+}
+
+/** Waits for Design to finish the rebuild a press started (two frames for it to start, then its view's flag). */
+async function rebuilt(): Promise<void> {
+  await frame();
+  await frame();
+  await until(() => document.getElementById("viewport")?.dataset.rebuilding !== "true", "The rebuild");
+}
+
+/** Presses a control as a person's click does; refuses in words when it isn't there. */
+function press(selector: string, what: string): void {
+  const el = document.querySelector<HTMLElement>(selector);
+  if (el === null) throw new Error(`${what} isn't on the page`);
+  el.click();
+}
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+/** The tour's card and its player. `start()` offers it (the Watch the tour card); `play()` starts at step 0. */
+export function demoTour(host: TourHost) {
+  let card: HTMLElement | null = null;
+  let at = 0;
+  let playing = false;
+  let busy = false;
+  let ended = true;
+  let sixArms = false;
+  let ticket = 0;
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || ended) return;
+    e.preventDefault();
+    e.stopPropagation();
+    end();
+  };
+
+  function end() {
+    ended = true;
+    playing = false;
+    ticket++;
+    card?.remove();
+    card = null;
+    document.body.classList.remove("demo-tour-on");
+    document.removeEventListener("keydown", onKey, true);
+    removeEventListener("resize", place);
+  }
+
+  /** Keeps the card over the top of the 3D view: never over its foot (the view's bars, the timeline). */
+  function place() {
+    const view = document.getElementById("viewport")?.getBoundingClientRect();
+    if (!card || !view) return;
+    card.style.top = `${Math.max(8, view.top + 8)}px`;
+    card.style.left = `${Math.max(8, view.left + 8)}px`;
+    card.style.maxWidth = `${Math.max(220, Math.min(380, view.width - 16))}px`;
+  }
+
+  /** Makes the card: heading, caption, the step count and its buttons. */
+  function makeCard(): HTMLElement {
+    const c = el("section", "demo-tour-card");
+    c.id = "demo-tour";
+    c.setAttribute("role", "dialog");
+    c.setAttribute("aria-label", "Tour of the drone frame");
+    c.setAttribute("aria-live", "polite");
+    const head = el("div", "demo-tour-head");
+    const count = el("span", "demo-tour-count");
+    count.id = "demo-tour-count";
+    const close = el("button", "demo-tour-close", "×");
+    close.type = "button";
+    close.id = "demo-tour-close";
+    close.title = "End the tour (Esc)";
+    close.setAttribute("aria-label", "End the tour");
+    close.addEventListener("click", end);
+    head.append(count, close);
+    const title = el("h2", "demo-tour-title");
+    title.id = "demo-tour-title";
+    const caption = el("p", "demo-tour-caption");
+    caption.id = "demo-tour-caption";
+    const status = el("p", "demo-tour-status");
+    status.id = "demo-tour-status";
+    const extra = el("div", "demo-tour-extra");
+    extra.id = "demo-tour-extra";
+    const buttons = el("div", "demo-tour-buttons");
+    const back = el("button", "demo-tour-back", "Back");
+    back.type = "button";
+    back.id = "demo-tour-back";
+    back.addEventListener("click", () => ((playing = false), go(at - 1)));
+    const playButton = el("button", "demo-tour-play", "Play");
+    playButton.type = "button";
+    playButton.id = "demo-tour-play";
+    playButton.addEventListener("click", () => {
+      playing = !playing;
+      show();
+      if (playing && !busy) void rest(ticket);
+    });
+    const next = el("button", "demo-tour-next", "Next");
+    next.type = "button";
+    next.id = "demo-tour-next";
+    next.addEventListener("click", () => ((playing = false), go(at + 1)));
+    buttons.append(back, playButton, next);
+    c.append(head, title, caption, extra, status, buttons);
+    return c;
+  }
+
+  /** Draws the card for step `at`. */
+  function show(status = "") {
+    if (!card) return;
+    const step = DEMO_STEPS[at];
+    const $ = (id: string) => card!.querySelector<HTMLElement>(`#${id}`)!;
+    $("demo-tour-count").textContent = countWords(at);
+    if ($("demo-tour-title").textContent !== step.title) {
+      // The words fade in afresh for each step (styles: off under reduced motion).
+      for (const id of ["demo-tour-title", "demo-tour-caption"]) {
+        const e = $(id);
+        e.classList.remove("demo-tour-fade");
+        void e.offsetWidth;
+        e.classList.add("demo-tour-fade");
+      }
+    }
+    $("demo-tour-title").textContent = step.title;
+    $("demo-tour-caption").textContent = step.caption;
+    $("demo-tour-status").textContent = status;
+    card.dataset.step = String(at);
+    card.dataset.busy = String(busy);
+    (card.querySelector("#demo-tour-back") as HTMLButtonElement).disabled = at === 0 || busy;
+    (card.querySelector("#demo-tour-next") as HTMLButtonElement).disabled = at === DEMO_STEPS.length - 1 || busy;
+    const playButton = card.querySelector("#demo-tour-play") as HTMLButtonElement;
+    playButton.textContent = playing ? "Pause" : "Play";
+    playButton.setAttribute("aria-pressed", String(playing));
+    playButton.disabled = at === DEMO_STEPS.length - 1;
+    const extra = $("demo-tour-extra");
+    extra.replaceChildren();
+    if (step.action === "finish" && !busy) {
+      const exportButton = el("button", "demo-tour-action", "Export STL");
+      exportButton.type = "button";
+      exportButton.id = "demo-tour-export";
+      exportButton.addEventListener("click", () => {
+        press("#file-menu", "File ▾");
+        press("#file-export-stl", "Export STL");
+      });
+      const fresh = el("button", "demo-tour-action", "Start my own design");
+      fresh.type = "button";
+      fresh.id = "demo-tour-fresh";
+      fresh.addEventListener("click", () => {
+        end();
+        press("#file-menu", "File ▾");
+        press("#start-fresh", "New");
+      });
+      const again = el("button", "demo-tour-action", "Watch again");
+      again.type = "button";
+      again.id = "demo-tour-again";
+      again.addEventListener("click", () => go(0));
+      extra.append(exportButton, fresh, again);
+    }
+  }
+
+  /** Moves the marker to step `step`'s place by the playback buttons, one press (and rebuild) at a time. */
+  async function markerTo(step: DemoStep) {
+    for (let presses = 0; presses < 80; presses++) {
+      const { labels, marker } = timelineOf(host.project());
+      const target = placeOf(step, labels);
+      const button = buttonToward(marker, target, labels.length);
+      if (button === null) return;
+      press(`#timeline [data-button="${button}"]`, "The timeline's playback button");
+      await rebuilt();
+    }
+    throw new Error("The timeline's marker didn't reach its place");
+  }
+
+  /** Step 11's edit: the pattern's count typed as 6 in its own Edit feature panel, and OK. */
+  async function sixArmsOn() {
+    const { ids, labels } = timelineOf(host.project());
+    const id = ids[labels.indexOf("Four arms")];
+    const item = document.querySelector<HTMLElement>(`#timeline [data-item="${id}"]`);
+    if (!item) throw new Error("The pattern isn't on the timeline");
+    const r = item.getBoundingClientRect();
+    item.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 4, clientY: r.top + 4 }));
+    await until(() => (document.getElementById("row-menu") as HTMLDialogElement | null)?.open === true || document.getElementById("row-menu-edit") !== null, "The pattern's menu", 5000);
+    press("#row-menu-edit", "Edit feature");
+    await until(() => document.getElementById("pattern-count3") !== null && !(document.getElementById("pattern-panel")?.hidden ?? true), "The pattern's panel", 5000);
+    const count = document.getElementById("pattern-count3") as HTMLInputElement;
+    await sleep(500); // seen before it changes
+    count.value = "6";
+    count.dispatchEvent(new Event("input", { bubbles: true }));
+    count.dispatchEvent(new Event("change", { bubbles: true }));
+    await sleep(700);
+    await until(() => !(document.getElementById("pattern-ok") as HTMLButtonElement | null)?.disabled, "The pattern's preview", 10_000);
+    press("#pattern-ok", "OK");
+    await rebuilt();
+    sixArms = true;
+  }
+
+  /** Puts the four arms back with Undo, when step 11 changed them. */
+  async function sixArmsOff() {
+    if (!sixArms) return;
+    sixArms = false;
+    host.showPage("design");
+    await until(() => document.body.dataset.activeWorkspace === "design", "Design", 5000);
+    press("#undo", "Undo");
+    await rebuilt();
+  }
+
+  /** Step 12: TestLab with the study the design came with, and Run. */
+  async function runTest(mine: number) {
+    host.showPage("simulate");
+    await until(() => document.body.dataset.activeWorkspace === "simulate", "TestLab", 10_000);
+    // On a phone the set-up is numbered steps: Run lives in its own.
+    const runStep = document.querySelector<HTMLElement>('[data-testlab="step-run"]');
+    if (runStep && document.querySelector('.testlab-steps > li[data-step="run"]')?.getAttribute("data-open") !== "true") runStep.click();
+    await until(() => document.querySelector('button[data-testlab="run"]') !== null, "TestLab's Run", 10_000);
+    if (mine !== ticket) return;
+    if (document.querySelector(".testlab-results") === null) press('button[data-testlab="run"]', "Run");
+    await until(() => document.querySelector(".testlab-results") !== null || /^Not run|^Stopped/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), "The bend test", 120_000);
+    if (document.querySelector(".testlab-results") === null) throw new Error(document.querySelector(".testlab-page-status")?.textContent ?? "The test didn't run");
+  }
+
+  /** Shows step `to`: undoes step 11's edit when leaving it, moves the marker, glides the camera, does its action. */
+  async function go(to: number) {
+    if (to < 0 || to >= DEMO_STEPS.length || busy) return;
+    const mine = ++ticket;
+    at = to;
+    busy = true;
+    show("Building…");
+    try {
+      const step = DEMO_STEPS[to];
+      if (step.action !== "six-arms") await sixArmsOff();
+      if (step.action !== "testlab") {
+        host.showPage("design");
+        await until(() => document.body.dataset.activeWorkspace === "design", "Design", 5000);
+      }
+      if (step.action !== "testlab") await markerTo(step);
+      if (mine !== ticket) return;
+      host.viewport.glideToView?.(step.view, GLIDE_MS) ?? host.viewport.setView(step.view);
+      if (step.action === "six-arms" && !sixArms) await sixArmsOn();
+      if (step.action === "testlab") await runTest(mine);
+      if (step.action === "six-arms" || step.action === "testlab") host.viewport.glideToView?.(step.view, GLIDE_MS);
+      if (mine !== ticket) return;
+      busy = false;
+      show();
+      if (playing) void rest(mine);
+    } catch (e) {
+      if (mine !== ticket) return;
+      busy = false;
+      playing = false;
+      show(`${e instanceof Error ? e.message : String(e)}. Press Next or Back to go on.`);
+    }
+  }
+
+  /** Play: rests on the step, then the next one, until the last or a press. */
+  async function rest(mine: number) {
+    await sleep(PLAY_REST_MS);
+    if (mine !== ticket || !playing || ended || busy) return;
+    if (at < DEMO_STEPS.length - 1) void go(at + 1);
+    else ((playing = false), show());
+  }
+
+  /** Starts the tour at step `from` (the card, keys, its place). */
+  function play(from = 0) {
+    if (ended) {
+      ended = false;
+      card = makeCard();
+      document.body.append(card);
+      document.body.classList.add("demo-tour-on");
+      document.addEventListener("keydown", onKey, true);
+      addEventListener("resize", place);
+    }
+    place();
+    void go(from);
+  }
+
+  /** The offer, once the demo is open: Watch the tour, or look round alone. */
+  function offer() {
+    host.openDemo();
+    const c = el("section", "demo-tour-card demo-tour-offer");
+    c.id = "demo-tour-offer";
+    c.setAttribute("role", "dialog");
+    c.setAttribute("aria-label", "Watch the tour");
+    const title = el("h2", "demo-tour-title", "A racing drone frame, built in SpindleLabs");
+    const caption = el("p", "demo-tour-caption", "Watch it being built step by step, changed with one number, and stress tested. About two minutes.");
+    const buttons = el("div", "demo-tour-buttons");
+    const watch = el("button", "demo-tour-next", "Watch the tour");
+    watch.type = "button";
+    watch.id = "demo-tour-watch";
+    const alone = el("button", "demo-tour-back", "Look around myself");
+    alone.type = "button";
+    alone.id = "demo-tour-alone";
+    buttons.append(alone, watch);
+    c.append(title, caption, buttons);
+    document.body.append(c);
+    document.body.classList.add("demo-tour-on");
+    card = c;
+    place();
+    addEventListener("resize", place);
+    const gone = () => {
+      c.remove();
+      card = null;
+      document.body.classList.remove("demo-tour-on");
+      removeEventListener("resize", place);
+      document.removeEventListener("keydown", escape, true);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), gone());
+    };
+    document.addEventListener("keydown", escape, true);
+    alone.addEventListener("click", gone);
+    watch.addEventListener("click", () => (gone(), play(0)));
+    watch.focus();
+  }
+
+  return { offer, play, end, state: () => ({ at, busy, playing, ended }) };
+}
