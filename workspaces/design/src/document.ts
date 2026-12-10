@@ -282,7 +282,7 @@ export type Marker = string;
 
 export interface DesignDocument {
   /** Version of this part of the project file (see docs/project-format.md). */
-  version: 30;
+  version: 31;
   /** The number the next new id gets. Ids are never reused, even after a delete (docs/document-model.md, section 2). */
   nextId: number;
   profiles: ReadyProfile[];
@@ -311,6 +311,11 @@ export interface DesignDocument {
   hidden?: string[];
   /** The origin's planes shown by their eyes ("origin-xy"…, in ORIGIN_PLANES' order), hidden at first as in Fusion; left out when none shows. */
   shownPlanes?: string[];
+  /**
+   * Each body's own colour (step 66b, version 31), by its body id, as "#rrggbb" in lower case (body-colour.ts
+   * `setBodyColour`); a body not listed shows the app's grey. Left out when no body has one.
+   */
+  colours?: Record<string, string>;
 }
 
 /** Whether `id` has its own eye shut (U0f3): a solid feature's body or a sketch built as ever, but not drawn, picked or exported as a whole; an axis or a folder hidden. */
@@ -856,10 +861,24 @@ export function numberBodies(doc: DesignDocument): DesignDocument {
   // Which build is asked only when a body needs a number (the browser asks for the numbers on every draw of a 5,000-item timeline).
   const building = missing.length === 0 ? null : buildingItems(doc);
   const fresh = building === null ? [] : [...missing.filter((f) => building.has(f)), ...missing.filter((f) => !building.has(f))].map((f) => bodyIdOf(f.id));
-  if (fresh.length === 0 && kept.length === old.length && doc.bodies !== undefined && doc.nextBody !== undefined) return doc;
+  if (fresh.length === 0 && kept.length === old.length && doc.bodies !== undefined && doc.nextBody !== undefined) return colouredOnly(doc);
   let next = Math.max(doc.nextBody ?? 1, ...kept.map((b) => b.number + 1));
   const bodies = [...kept, ...fresh.map((id) => ({ id, number: next++ }))];
-  return { ...doc, bodies, nextBody: countedBodies(next) };
+  return colouredOnly({ ...doc, bodies, nextBody: countedBodies(next) });
+}
+
+/**
+ * The document with a colour (step 66b) only for bodies it numbers: a body whose number goes (its item deleted, or no
+ * longer making a body of its own, as an extrude made a Cut) takes its colour with it, so the file still opens.
+ */
+function colouredOnly(doc: DesignDocument): DesignDocument {
+  if (doc.colours === undefined) return doc;
+  const numbered = new Set((doc.bodies ?? []).map((b) => b.id));
+  const ids = Object.keys(doc.colours);
+  if (ids.every((id) => numbered.has(id))) return doc;
+  const { colours, ...rest } = doc;
+  const left = Object.fromEntries(Object.entries(colours).filter(([id]) => numbered.has(id)));
+  return Object.keys(left).length === 0 ? rest : { ...rest, colours: left };
 }
 
 /**
@@ -2102,6 +2121,11 @@ export function migrateDesignV29(d: Record<string, unknown>): Record<string, unk
   return { ...d, sketches, version: 30 };
 }
 
+/** Whether version 30 data gives a body a colour, which version 31 brought. */
+function hasVersion31Fields(d: Record<string, unknown>): boolean {
+  return Object.hasOwn(d, "colours");
+}
+
 /** Whether version 29 data has a face sketch marked `unbased`, which only version 30 marks. */
 function hasVersion30Fields(d: Record<string, unknown>): boolean {
   return Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && isRecord(s.face) && Object.hasOwn(s.face, "unbased"));
@@ -2308,8 +2332,11 @@ function checkMore(more: unknown, f: Feature, i: number, byId: ReadonlyMap<strin
   }
 }
 
+/** A body's colour as a file holds it (version 31): "#" and six lower-case hex digits. */
+export const COLOUR_SHAPE = /^#[0-9a-f]{6}$/;
+
 /** The Design data version this SpindleLabs writes; readDesignDocument upgrades older data to it. */
-export const DESIGN_VERSION = 30;
+export const DESIGN_VERSION = 31;
 
 export function readDesignDocument(data: unknown): DesignDocument {
   if (!isRecord(data)) throw new Error("Design data is missing");
@@ -2415,10 +2442,13 @@ export function readDesignDocument(data: unknown): DesignDocument {
   // Version 30 (SL #759 item 4): a body extruded from a sketch the rebuild places starts its frame from that sketch's,
   // so a face sketch's `body` holds it; one from before is marked (`unbased`, `migrateDesignV29`), carried as before.
   if (v29.version === 29 && hasVersion30Fields(v29)) throw new Error(`Design data says version ${shown(given)} but has a sketch marked as drawn before version 30, which only version 30 marks`);
-  const d = (v29.version === 29 ? migrateDesignV29(v29) : v29) as Partial<DesignDocument>;
+  const v30 = v29.version === 29 ? migrateDesignV29(v29) : v29;
+  // Version 31 (step 66b) gives bodies their own colours, which no version 30 reader shows; other version 30 data is read as it is.
+  if (v30.version === 30 && hasVersion31Fields(v30)) throw new Error(`Design data says version ${shown(given)} but gives a body a colour, which version 31 brought`);
+  const d = (v30.version === 30 ? { ...v30, version: 31 } : v30) as Partial<DesignDocument>;
   // Text quoted, so "5" (text) never reads as the 5 it is not (app sweep, finding 25).
   // A whole number above DESIGN_VERSION is from a newer SpindleLabs (kept by the unsaved-changes journal for it); anything else is wrong.
-  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29 or 30)`);
+  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30 or 31)`);
   // An empty timeline is an empty design (24f4: everything deleted), shown with no body.
   if (!Array.isArray(d.profiles) || !Array.isArray(d.timeline?.features)) throw new Error("Design data has no timeline");
   if (!Array.isArray(d.sketches)) throw new Error("Design data has no sketches list");
@@ -2534,6 +2564,15 @@ export function readDesignDocument(data: unknown): DesignDocument {
       if (typeof id !== "string" || !((at && (isSketchItem(at.item) || isConstructItem(at.item))) || EYE_ROWS.includes(id) || isBodyOf(d, byId, id))) throw new Error(`Design data hides ${shown(id)}, which is not a body (by its body id), a sketch or construction in the timeline, an origin axis or a folder`);
       if (once.has(id)) throw new Error(`Design data hides ${id} twice`);
       once.add(id);
+    }
+  }
+  // Each body's own colour (version 31): a body of the design by its body id, as "#rrggbb" in lower case.
+  if (Object.hasOwn(d, "colours")) {
+    const colours: unknown = (d as { colours?: unknown }).colours;
+    if (!isRecord(colours) || Object.keys(colours).length === 0) throw new Error("Design data's colours are not an object of body ids (left out when no body has one)");
+    for (const [id, colour] of Object.entries(colours)) {
+      if (!isBodyOf(d, byId, id)) throw new Error(`Design data colours ${shown(id)}, which is not a body of the design (by its body id)`);
+      if (typeof colour !== "string" || !COLOUR_SHAPE.test(colour)) throw new Error(`Design data colours ${id} ${typeof colour === "string" ? JSON.stringify(colour) : shown(colour)}, not a colour written "#rrggbb" in lower case`);
     }
   }
   // The origin's planes shown by their eyes: each one of them, once.

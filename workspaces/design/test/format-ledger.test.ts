@@ -74,9 +74,11 @@ export function propertyNames(source: string, name: string): string[] {
 // Design data version 30 (SL #759 item 4): a body extruded from a sketch the rebuild places starts its own frame from
 // that sketch's, so a face sketch's `body` on it holds it; one drawn before is marked `unbased` as it is read, so it is
 // carried as before until a rebuild writes its frame by today's rule; a version 29 reader would carry a new one wrong.
-const LEDGER_VERSION = 30;
+// Design data version 31 (step 66b): a body may have its own colour (`colours`, by body id, "#rrggbb" in lower case),
+// which a version 30 reader would drop on its next save.
+const LEDGER_VERSION = 31;
 const LEDGER: { file: string; type: string; names: string[] }[] = [
-  { file: "workspaces/design/src/document.ts", type: "DesignDocument", names: ["version", "nextId", "profiles", "sketches", "timeline", "kept", "bodies", "nextBody", "hidden", "shownPlanes"] },
+  { file: "workspaces/design/src/document.ts", type: "DesignDocument", names: ["version", "nextId", "profiles", "sketches", "timeline", "kept", "bodies", "nextBody", "hidden", "shownPlanes", "colours"] },
   { file: "workspaces/design/src/document.ts", type: "Sketch", names: ["id", "points", "curves", "constraints", "face", "drawn", "pins", "projected"] },
   { file: "workspaces/design/src/document.ts", type: "KeptShape", names: ["points", "curves", "placement"] },
   { file: "workspaces/design/src/document.ts", type: "SketchLineCurve", names: ["id", "kind", "start", "end", "construction"] },

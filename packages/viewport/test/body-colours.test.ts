@@ -109,3 +109,31 @@ test("over a colour map a selected face shows as a pale patch: each of its verti
   assert.deepEqual([...mapColourArray(mesh, map, { body: false, faces: [], edges: [] }, new Float32Array(18))], [...map]);
   assert.equal(map[9], Math.fround(0.2));
 });
+
+test("a face's own colour (Design step 66b) stands in for the grey, under the overlays and the selection, worked by hand", () => {
+  // Two faces, one triangle each, three vertices each: face 0 coloured red, face 1 left grey.
+  const mesh = { positions: new Array(18).fill(0), indices: [0, 1, 2, 3, 4, 5], triangle_faces: [0, 1] };
+  const red: Rgb = [1, 0, 0];
+  const out = new Float32Array(18);
+  faceColourArray(mesh, [], NO_HIGHLIGHT, null, out, [red, null]);
+  // Red is its own linear value (1, 0, 0); face 1 keeps the base grey.
+  assert.deepEqual([...out.slice(0, 9)], [1, 0, 0, 1, 0, 0, 1, 0, 0]);
+  assert.deepEqual([...out.slice(9, 12)], [...linearOf(BASE_COLOUR)].map((v) => Math.fround(v)));
+  // Selected (face 0): the selection tint mixes from red, not from grey.
+  const picked: ViewportHighlight = { ...NO_HIGHLIGHT, faces: [0] };
+  faceColourArray(mesh, [], picked, null, out, [red, null]);
+  assert.deepEqual([...out.slice(0, 3)], [...linearOf(tint(red, SELECTION_COLOUR, faceMixes([0, 1], picked, null)[0]))].map((v) => Math.fround(v)));
+  assert.notDeepEqual([...out.slice(0, 3)], [...linearOf(tint(BASE_COLOUR, SELECTION_COLOUR, faceMixes([0, 1], picked, null)[0]))].map((v) => Math.fround(v)));
+  // An overlay on face 0 wins over its own colour.
+  const overlay: AnalysisOverlay = { id: "o", label: "check", marks: [{ target: { face: 0 }, severity: "warning" }] };
+  const shown = triangleColours([0, 1], [overlay])[0];
+  assert.ok(shown);
+  faceColourArray(mesh, [overlay], NO_HIGHLIGHT, null, out, [red, null]);
+  assert.deepEqual([...out.slice(0, 3)], [...linearOf(shown)].map((v) => Math.fround(v)));
+  // A list too short for the mesh (from a stale scene) leaves every face grey rather than colouring the wrong ones.
+  faceColourArray(mesh, [], NO_HIGHLIGHT, null, out, [red]);
+  assert.deepEqual([...out.slice(0, 3)], [...linearOf(BASE_COLOUR)].map((v) => Math.fround(v)));
+  // No list, or an empty one: grey too.
+  faceColourArray(mesh, [], NO_HIGHLIGHT, null, out, null);
+  assert.deepEqual([...out.slice(0, 3)], [...linearOf(BASE_COLOUR)].map((v) => Math.fround(v)));
+});
