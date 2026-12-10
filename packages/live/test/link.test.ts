@@ -1,0 +1,452 @@
+// The link (LV1c), case by case with hand-worked timings and answers: envelopes, the outbox (busy, lost answers,
+// sync-needed), pointers, the pen's heartbeat, presence, moving topic, ending, catching up page by page.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { envelopeFrom, pieceFrom, refusalWords, POINTER_GAP_MS, RETRY_FIRST_MS, RETRY_MAX_MS, type LinkNotice } from "../src/link.ts";
+import { encodeMessage, type ChunkMessage, type LiveMessage } from "../src/messages.ts";
+import { STEP_ANSWERS } from "@fission/account";
+import { LIVE_LIMITS } from "../src/rules.ts";
+import { H0, H1, H2, ME, OTHER, S, THIRD, TOPIC, lost, makeLink, ok, settle, step } from "./link-script.ts";
+
+const env = (seq: number, message: string, extra: Record<string, unknown> = {}) => ({ session: S, seq, part: 0, of: 1, author: OTHER, at: 1234, message, ...extra });
+const chunk = (seq: number, part: number, of: number, text = "x"): ChunkMessage => ({ type: "chunk", session: S, seq, part, of, hash: H2, text });
+const sent = (seq: number, part = 0, at = 0) => ok({ status: "sent", seq, part, at });
+
+test("a step envelope: the server's author and time replace the browser's", () => {
+  // The step's own text says author ME at 0; the envelope (the server) says OTHER at 1234: the envelope is the truth.
+  const e = envelopeFrom(S, env(3, encodeMessage(step(3))));
+  assert.ok(e && "piece" in e);
+  assert.equal(e.piece.type, "step");
+  assert.equal((e.piece as { author: string }).author, OTHER);
+  assert.equal((e.piece as { at: number }).at, 1234);
+  assert.deepEqual((e.piece as { diff: unknown }).diff, [{ path: ["a"], set: 3 }]);
+});
+
+test("a step envelope that doesn't match is refused whole", () => {
+  const text = encodeMessage(step(3));
+  assert.equal(envelopeFrom(S, env(4, text)), null, "seq differs from the message's");
+  assert.equal(envelopeFrom(S, env(3, text, { part: 1, of: 2 })), null, "a step is part 0 of 1");
+  assert.equal(envelopeFrom(S, env(3, text, { session: OTHER })), null, "another session");
+  assert.equal(envelopeFrom(S, env(3, text, { extra: 1 })), null, "a key too many");
+  const missing: Record<string, unknown> = env(3, text);
+  delete missing.at;
+  assert.equal(envelopeFrom(S, missing), null, "a key missing");
+  assert.equal(envelopeFrom(S, env(3, text, { author: "Ben" })), null, "author not an id");
+  assert.equal(envelopeFrom(S, env(3, text, { at: -1 })), null, "time below 0");
+  assert.equal(envelopeFrom(S, env(3, text.replace('"seq":3', '"seq":3,"x":1'))), null, "the message fails its own checks");
+  assert.equal(envelopeFrom(S, env(3, 42 as unknown as string)), null, "message not text");
+  assert.equal(envelopeFrom(S, [env(3, text)]), null, "not an object");
+  assert.equal(envelopeFrom(S, env(3, encodeMessage({ type: "pointer", session: S, user: OTHER, x: 0, y: 0, z: 0 }))), null, "not a step or chunk");
+});
+
+test("a chunk envelope must agree on seq, part and of; past the limit of pieces it's refused", () => {
+  const text = encodeMessage(chunk(5, 1, 3));
+  const good = envelopeFrom(S, env(5, text, { part: 1, of: 3 }));
+  assert.ok(good && "piece" in good && good.piece.type === "chunk");
+  assert.equal(envelopeFrom(S, env(5, text, { part: 2, of: 3 })), null);
+  assert.equal(envelopeFrom(S, env(5, text, { part: 1, of: 4 })), null);
+  assert.equal(envelopeFrom(S, env(5, text, { part: 3, of: 3 })), null, "part must be below of");
+  assert.equal(envelopeFrom(S, env(5, text, { part: 1, of: LIVE_LIMITS.chunksMax + 1 })), null);
+  assert.ok(pieceFrom(S, 5, 1, 3, OTHER, 1, text));
+});
+
+test("an envelope too big to broadcast says fetch; anything else in its place is refused", () => {
+  const f = { session: S, seq: 7, part: 0, of: 1, author: OTHER, at: 9, fetch: true };
+  assert.deepEqual(envelopeFrom(S, f), { fetch: { seq: 7, part: 0, of: 1 } });
+  assert.equal(envelopeFrom(S, { ...f, fetch: false }), null);
+  assert.equal(envelopeFrom(S, { ...f, fetch: "yes" }), null);
+  assert.equal(envelopeFrom(S, { ...f, message: "{}" }), null, "both fetch and message");
+});
+
+test("a fetch envelope is read back with live_since and passed on as if broadcast", async () => {
+  const { link, calls, socket } = makeLink();
+  socket.joinAll();
+  const got: LiveMessage[] = [];
+  link.on((m) => got.push(m));
+  calls.answer("since", ok({ status: "ok", lastSeq: 7, steps: [{ seq: 7, part: 0, of: 1, author: OTHER, at: 77, message: encodeMessage(step(7)) }], next: null }));
+  socket.ch(":steps").hear("step", { session: S, seq: 7, part: 0, of: 1, author: OTHER, at: 9, fetch: true });
+  await settle();
+  assert.deepEqual(calls.of("since")[0].args, [S, 7, 0]);
+  assert.equal(got.length, 1);
+  assert.equal((got[0] as { author: string; at: number }).author, OTHER);
+  assert.equal((got[0] as { at: number }).at, 77, "the stored row's time");
+});
+
+test("status: open only while both channels are joined", () => {
+  const { link, socket } = makeLink();
+  const seen: string[] = [];
+  link.onStatus((s) => seen.push(s));
+  assert.equal(link.status(), "connecting");
+  socket.ch(":steps").state("joined");
+  assert.equal(link.status(), "connecting");
+  socket.ch(":air").state("joined");
+  assert.equal(link.status(), "open");
+  socket.ch(":air").state("joining");
+  assert.equal(link.status(), "connecting");
+  socket.ch(":air").state("joined");
+  assert.deepEqual(seen, ["open", "connecting", "open"]);
+  // The air channel says who we are on each join.
+  assert.deepEqual(socket.ch(":air").tracked, [
+    { user: ME, name: "Ben", kernel: "k1" },
+    { user: ME, name: "Ben", kernel: "k1" },
+  ]);
+  assert.equal(socket.ch(":air").topic, `live:${TOPIC}:air`);
+  assert.equal(socket.ch(":air").presenceKey, ME);
+  assert.equal(socket.ch(":steps").topic, `live:${TOPIC}:steps`);
+  assert.equal(socket.ch(":steps").presenceKey, null);
+});
+
+test("busy: the same step is tried again after 250, 500, 1000 ms, then sent once", async () => {
+  const { link, calls, clock } = makeLink();
+  const notes: LinkNotice[] = [];
+  link.onNotice((n) => notes.push(n));
+  const busy = ok({ status: "busy" });
+  calls.answer("sendStep", busy, busy, busy, sent(1, 0, 42), sent(2));
+  link.post([step(1), step(2)]);
+  await settle();
+  // Tries at 0; then waits 250 (0.25 s), 500 and 1000: tries at 250, 750, 1750 (the fourth answered "sent"); step 2
+  // goes straight after, at 1750.
+  const at: number[] = [clock.now()];
+  for (const t of [249, 1, 499, 1, 999, 1]) {
+    const before = calls.of("sendStep").length;
+    await clock.advance(t);
+    if (calls.of("sendStep").length > before) at.push(clock.now());
+  }
+  assert.deepEqual(at, [0, 250, 750, 1750]);
+  assert.equal(calls.of("sendStep").length, 5);
+  assert.deepEqual(calls.of("sendStep").map((c) => c.args[1]), [1, 1, 1, 1, 2]);
+  assert.deepEqual(notes, [
+    { kind: "sent", seq: 1, part: 0, at: 42, copy: false },
+    { kind: "sent", seq: 2, part: 0, at: 0, copy: false },
+  ]);
+  assert.equal(link.waiting(), 0);
+});
+
+test("the wait after busy doubles up to RETRY_MAX_MS and starts afresh after a send", async () => {
+  const { link, calls, clock } = makeLink();
+  const busy = ok({ status: "busy" });
+  calls.answer("sendStep", ...Array(8).fill(busy), sent(1), busy, sent(2));
+  link.post([step(1), step(2)]);
+  const at: number[] = [0];
+  for (let i = 0; i < 40_000; i += 10) {
+    const before = calls.of("sendStep").length;
+    await clock.advance(10);
+    for (let k = before; k < calls.of("sendStep").length; k++) at.push(clock.now());
+  }
+  const gaps = at.slice(1).map((t, i) => t - at[i]);
+  // Eight busy answers for step 1 (tries at 0, 250, 750, 1750, 3750, 7750, 11750, 15750): waits 250, 500, 1000,
+  // 2000, then the cap 4000 each time; sent at 19750. Step 2 goes in the same moment (0); busy; the wait starts
+  // afresh at 250.
+  assert.deepEqual(gaps, [250, 500, 1000, 2000, RETRY_MAX_MS, RETRY_MAX_MS, RETRY_MAX_MS, RETRY_MAX_MS, 0, RETRY_FIRST_MS]);
+});
+
+test("an answer lost on the way back, then bad-seq: the step is read back and counted once", async () => {
+  const { link, calls, clock } = makeLink();
+  const notes: LinkNotice[] = [];
+  link.onNotice((n) => notes.push(n));
+  const text = encodeMessage(step(4));
+  calls.answer("sendStep", lost, ok({ status: "bad-seq" }));
+  calls.answer("since", ok({ status: "ok", lastSeq: 4, steps: [{ seq: 4, part: 0, of: 1, author: ME, at: 400, message: text }], next: null }));
+  link.post([step(4)]);
+  await clock.advance(RETRY_FIRST_MS);
+  assert.deepEqual(calls.of("since")[0].args, [S, 4, 0]);
+  assert.deepEqual(notes, [{ kind: "sent", seq: 4, part: 0, at: 400, copy: false }]);
+});
+
+test("an answer lost, then bad-seq, and the server holds a different step 4: refused with plain words", async () => {
+  const { link, calls, clock } = makeLink();
+  const notes: LinkNotice[] = [];
+  link.onNotice((n) => notes.push(n));
+  calls.answer("sendStep", lost, ok({ status: "bad-seq" }));
+  calls.answer("since", ok({ status: "ok", lastSeq: 4, steps: [{ seq: 4, part: 0, of: 1, author: OTHER, at: 400, message: encodeMessage(step(4, { label: "Theirs" })) }], next: null }));
+  link.post([step(4), step(5)]);
+  await clock.advance(RETRY_FIRST_MS);
+  assert.deepEqual(notes, [{ kind: "refused", seq: 4, status: "bad-seq", words: refusalWords("bad-seq") }]);
+  assert.equal(link.waiting(), 0, "what was waiting behind it is dropped");
+});
+
+test("bad-seq without a lost answer is refused at once (nothing read back)", async () => {
+  const { link, calls } = makeLink();
+  const notes: LinkNotice[] = [];
+  link.onNotice((n) => notes.push(n));
+  calls.answer("sendStep", ok({ status: "bad-seq" }));
+  link.post([step(4)]);
+  await settle();
+  assert.equal(calls.of("since").length, 0);
+  assert.equal(notes[0].kind, "refused");
+});
+
+test("a chunk sent again after a lost answer and refused bad-part is held already", async () => {
+  const { link, calls, clock } = makeLink();
+  const notes: LinkNotice[] = [];
+  link.onNotice((n) => notes.push(n));
+  calls.answer("sendStep", sent(6, 0), lost, ok({ status: "bad-part" }), sent(6, 2));
+  link.post([chunk(6, 0, 3), chunk(6, 1, 3), chunk(6, 2, 3)]);
+  await clock.advance(RETRY_FIRST_MS);
+  assert.deepEqual(notes.map((n) => n.kind === "sent" && `${n.seq}/${n.part}`), ["6/0", "6/1", "6/2"]);
+  assert.equal(calls.of("since").length, 0, "a half-sent change can't be read back");
+});
+
+test("sync-needed pauses the outbox until a fresh copy is sent first", async () => {
+  const { link, calls } = makeLink();
+  const notes: LinkNotice[] = [];
+  link.onNotice((n) => notes.push(n));
+  calls.answer("sendStep", ok({ status: "sync-needed" }));
+  link.post([step(9), step(10)]);
+  await settle();
+  assert.deepEqual(notes, [{ kind: "sync-needed", seq: 9 }]);
+  assert.equal(calls.of("sendStep").length, 1, "nothing else is sent while paused");
+  link.post([step(11)]);
+  await settle();
+  assert.equal(calls.of("sendStep").length, 1);
+  calls.answer("sendStep", sent(8, 0), sent(8, 1), sent(9), sent(10), sent(11));
+  link.resend([chunk(8, 0, 2), chunk(8, 1, 2)]);
+  await settle();
+  assert.deepEqual(calls.of("sendStep").slice(1).map((c) => c.args[1]), [8, 8, 9, 10, 11]);
+  assert.deepEqual(notes.slice(1).map((n) => n.kind === "sent" && `${n.copy ? "copy " : ""}${n.seq}/${n.part}`), ["copy 8/0", "copy 8/1", "9/0", "10/0", "11/0"]);
+});
+
+test("sync-needed again for the same piece after a fresh copy: refused as too big, not asked for ever", async () => {
+  const { link, calls } = makeLink();
+  const notes: LinkNotice[] = [];
+  link.onNotice((n) => notes.push(n));
+  const need = ok({ status: "sync-needed" });
+  calls.answer("sendStep", need, sent(8), need);
+  link.post([chunk(9, 0, 2)]);
+  await settle();
+  link.resend([chunk(8, 0, 1)]);
+  await settle();
+  assert.deepEqual(notes.map((n) => n.kind), ["sync-needed", "sent", "refused"]);
+  assert.equal((notes[2] as { status: string }).status, "too-big");
+});
+
+test("pointers: at most one per POINTER_GAP_MS, the latest winning; 0.9x the gap waits, 1.1x goes at once", async () => {
+  const { link, socket, clock } = makeLink();
+  socket.joinAll();
+  const air = socket.ch(":air");
+  const p = (x: number): LiveMessage => ({ type: "pointer", session: S, user: ME, x, y: 0, z: 0 });
+  link.send(p(1)); // the first goes at once (t = 0)
+  await clock.advance(0);
+  for (let x = 2; x <= 20; x++) {
+    link.send(p(x)); // 19 more within 100 ms: only the last is sent, at 125
+    await clock.advance(5);
+  }
+  await clock.advance(POINTER_GAP_MS);
+  assert.deepEqual(air.sent.map((s) => s.payload.x), [1, 20]);
+  // Last sent at 125. 0.9x the gap later (112.5 -> 237): held until 250. 1.1x after that one (250 + 137 = 387): at once.
+  await clock.advance(237 - clock.now());
+  link.send(p(30));
+  await clock.advance(0);
+  assert.equal(air.sent.length, 2, "0.9x the gap: still waiting");
+  await clock.advance(250 - clock.now());
+  assert.equal(air.sent.length, 3, "sent at exactly the gap");
+  await clock.advance(Math.ceil(250 + 1.1 * POINTER_GAP_MS) - clock.now());
+  link.send(p(40));
+  await clock.advance(0);
+  assert.equal(air.sent.length, 4, "1.1x the gap: at once");
+  assert.equal(air.sent.every((s) => s.event === "air"), true);
+});
+
+test("pointers are dropped while not connected, and pending ones go when the link drops", async () => {
+  const { link, socket, clock } = makeLink();
+  const p = (x: number): LiveMessage => ({ type: "pointer", session: S, user: ME, x, y: 0, z: 0 });
+  link.send(p(1));
+  await clock.advance(500);
+  assert.equal(socket.ch(":air").sent.length, 0);
+  socket.joinAll();
+  link.send(p(2));
+  await clock.advance(0);
+  link.send(p(3)); // waits for the gap
+  socket.ch(":air").state("joining"); // dropped: the waiting pointer goes
+  socket.ch(":air").state("joined");
+  await clock.advance(1_000);
+  assert.deepEqual(socket.ch(":air").sent.map((s) => s.payload.x), [2]);
+});
+
+test("look, hello and bye go at once; steps and pens never go on air", async () => {
+  const { link, socket } = makeLink();
+  socket.joinAll();
+  link.send({ type: "look", session: S, user: ME, x: 1, y: 2, z: 3, size: 10 });
+  link.send(step(1));
+  link.send({ type: "pen", session: S, rev: 2, holder: ME, since: 0, asks: [] });
+  assert.deepEqual(socket.ch(":air").sent.map((s) => s.payload.type), ["look"]);
+});
+
+test("pen: a newer rev wins, an older or equal one is ignored; holding starts a heartbeat every 5 s", async () => {
+  const { link, calls, socket, clock } = makeLink();
+  socket.joinAll();
+  const pens: number[] = [];
+  link.on((m) => m.type === "pen" && pens.push(m.rev));
+  const pen = (rev: number, holder: string | null) => ({ type: "pen", session: S, rev, holder, since: 0, asks: [] });
+  socket.ch(":steps").hear("pen", pen(3, ME));
+  socket.ch(":steps").hear("pen", pen(2, OTHER)); // late: ignored
+  socket.ch(":steps").hear("pen", pen(3, OTHER)); // same rev: ignored
+  assert.deepEqual(pens, [3]);
+  assert.equal(link.pen()?.holder, ME);
+  calls.answer("pen", ok({ status: "ok", pen: { rev: 3, holder: ME, since: 0, asks: [] } }), ok({ status: "ok", pen: { rev: 3, holder: ME, since: 0, asks: [] } }));
+  await clock.advance(LIVE_LIMITS.heartbeatMs - 1);
+  assert.equal(calls.of("pen").length, 0, "not before 5 s");
+  await clock.advance(1);
+  await clock.advance(LIVE_LIMITS.heartbeatMs);
+  assert.deepEqual(calls.of("pen").map((c) => c.args[1]), ["touch", "touch"]);
+  socket.ch(":steps").hear("pen", pen(4, OTHER)); // handed over: the heartbeat stops
+  await clock.advance(20_000);
+  assert.equal(calls.of("pen").length, 2);
+  assert.deepEqual(pens, [3, 4]);
+});
+
+test("a heartbeat that learns the pen moved stops; a penCall's answer is taken like a broadcast", async () => {
+  const { link, calls, socket, clock } = makeLink();
+  socket.joinAll();
+  calls.answer("pen", ok({ status: "ok", pen: { rev: 5, holder: ME, since: 0, asks: [] } }));
+  const r = await link.penCall("take");
+  assert.equal(r.kind, "ok");
+  assert.equal(link.pen()?.rev, 5);
+  calls.answer("pen", ok({ status: "ok", pen: { rev: 6, holder: OTHER, since: 0, asks: [] } }));
+  await clock.advance(LIVE_LIMITS.heartbeatMs);
+  assert.equal(link.pen()?.holder, OTHER);
+  await clock.advance(30_000);
+  assert.equal(calls.of("pen").length, 2);
+});
+
+test("presence: newcomers come as hello, leavers as bye; air from someone not here is dropped", async () => {
+  const { link, socket } = makeLink();
+  socket.joinAll();
+  const got: string[] = [];
+  link.on((m) => got.push(`${m.type} ${"user" in m ? m.user.slice(-1) : ""}${m.type === "pointer" ? ` ${m.x}` : ""}`));
+  const meta = (user: string, name: string) => [{ user, name, kernel: "k1" }];
+  const air = socket.ch(":air");
+  air.presence({ [ME]: meta(ME, "Ben"), [OTHER]: meta(OTHER, "Sam") });
+  air.hear("air", { type: "pointer", session: S, user: OTHER, x: 5, y: 0, z: 0 });
+  air.hear("air", { type: "pointer", session: S, user: THIRD, x: 6, y: 0, z: 0 }); // not here
+  air.hear("air", { type: "pointer", session: S, user: ME, x: 7, y: 0, z: 0 }); // our own
+  air.hear("air", { type: "pointer", session: S, user: OTHER, x: 5, y: 0, z: 0, extra: 1 }); // fails its checks
+  air.hear("air", { type: "hello", session: S, user: OTHER, name: "Spoof", kernel: "k1" }); // who is here comes from presence
+  air.presence({ [ME]: meta(ME, "Ben"), [THIRD]: meta(THIRD, "Ana"), [OTHER + "x"]: meta(OTHER, "Bad key") });
+  assert.deepEqual(got, ["hello 1", "pointer 1 5", "hello 2", "bye 1"]);
+  assert.deepEqual(link.people().map((p) => p.name).sort(), ["Ana", "Ben"]);
+});
+
+test("moved: the link follows the session to its new topic; if it was us, it ends as removed", async () => {
+  const { link, calls, socket } = makeLink();
+  socket.joinAll();
+  const notes: LinkNotice[] = [];
+  link.onNotice((n) => notes.push(n));
+  const NEW = "f".repeat(32);
+  calls.answer("state", ok({ status: "ok", topic: NEW }));
+  socket.ch(":steps").hear("moved", { session: S });
+  await settle();
+  assert.equal(link.status(), "connecting");
+  assert.equal(socket.ch(":steps").topic, `live:${NEW}:steps`);
+  assert.equal(socket.channels.filter((c) => c.left).length, 2, "the old channels are left");
+  socket.joinAll();
+  assert.equal(link.status(), "open");
+  calls.answer("state", ok({ status: "not-member" }));
+  socket.ch(":steps").hear("moved", { session: S });
+  await settle();
+  assert.equal(link.status(), "closed");
+  assert.equal(link.ended(), "removed");
+  assert.deepEqual(notes.map((n) => n.kind), ["members", "ended"]);
+});
+
+test("ended: closed for good, nothing more is passed on, the socket closes", async () => {
+  const { link, socket } = makeLink();
+  socket.joinAll();
+  const got: LiveMessage[] = [];
+  link.on((m) => got.push(m));
+  socket.ch(":steps").hear("ended", { session: S });
+  assert.equal(link.status(), "closed");
+  assert.equal(link.ended(), "ended");
+  assert.ok(socket.closed);
+  socket.ch(":steps").hear("step", env(1, encodeMessage(step(1))));
+  socket.ch(":steps").state("joined");
+  assert.equal(got.length, 0);
+  assert.equal(link.status(), "closed");
+  link.post([step(1)]);
+  assert.equal(link.waiting(), 0);
+});
+
+test("synced is a head; members a notice; anything malformed is counted, not acted on", () => {
+  const { link, socket } = makeLink();
+  socket.joinAll();
+  const heads: number[] = [];
+  const notes: string[] = [];
+  link.onHead((s) => heads.push(s));
+  link.onNotice((n) => notes.push(n.kind));
+  const steps = socket.ch(":steps");
+  steps.hear("synced", { session: S, seq: 12 });
+  steps.hear("synced", { session: S, seq: -1 });
+  steps.hear("synced", { session: OTHER, seq: 13 });
+  steps.hear("members", { session: S });
+  steps.hear("members", { session: S, who: ME });
+  steps.hear("pen", { type: "pen", session: S, rev: 0, holder: null, since: 0, asks: [] });
+  steps.hear("ended", { session: OTHER });
+  assert.deepEqual(heads, [12]);
+  assert.deepEqual(notes, ["members"]);
+  assert.equal(link.refused, 5);
+  assert.equal(link.status(), "open");
+});
+
+test("catch-up reads every page; status sync fetches the copy, then the steps after it", async () => {
+  const { link, calls } = makeLink();
+  const row = (seq: number, part = 0, of = 1) => ({ seq, part, of, author: OTHER, at: seq, message: of === 1 ? encodeMessage(step(seq)) : encodeMessage(chunk(seq, part, of)) });
+  // Steps after 3: a page with 4 and the first half of big change 5, then the second half and 6.
+  calls.answer(
+    "since",
+    ok({ status: "ok", lastSeq: 6, steps: [row(4), row(5, 0, 2)], next: { seq: 5, part: 1 } }),
+    ok({ status: "ok", lastSeq: 6, steps: [row(5, 1, 2), row(6)], next: null }),
+  );
+  const r = await link.catchUp(3);
+  assert.deepEqual(calls.of("since").map((c) => c.args.slice(1)), [[4, 0], [5, 1]]);
+  assert.equal(r?.lastSeq, 6);
+  assert.deepEqual(r?.messages.map((m) => `${m.type} ${(m as { seq: number }).seq}`), ["step 4", "chunk 5", "chunk 5", "step 6"]);
+  // Older than the copy: the copy (two pages), then the steps after it.
+  const copyPart = (part: number) => ({ part, message: encodeMessage({ ...chunk(10, part, 2), hash: H1 }) });
+  calls.answer("since", ok({ status: "sync", lastSeq: 11, syncSeq: 10 }), ok({ status: "ok", lastSeq: 11, steps: [row(11)], next: null }));
+  calls.answer("sync", ok({ status: "ok", seq: 10, hash: H1, of: 2, parts: [copyPart(0)], next: 1 }), ok({ status: "ok", seq: 10, hash: H1, of: 2, parts: [copyPart(1)], next: null }));
+  const s = await link.catchUp(1);
+  assert.deepEqual(calls.of("sync").map((c) => c.args[1]), [0, 1]);
+  assert.deepEqual(calls.of("since").slice(2).map((c) => c.args.slice(1)), [[2, 0], [11, 0]]);
+  assert.deepEqual(s?.messages.map((m) => `${m.type} ${(m as { seq: number }).seq}`), ["chunk 10", "chunk 10", "step 11"]);
+  assert.equal(s?.lastSeq, 11);
+});
+
+test("a copy replaced while being read is read again from the start; no answer gives null", async () => {
+  const { link, calls } = makeLink();
+  const part = (seq: number, hash: string, p: number) => ({ part: p, message: encodeMessage({ ...chunk(seq, p, 2), hash }) });
+  calls.answer(
+    "sync",
+    ok({ status: "ok", seq: 10, hash: H1, of: 2, parts: [part(10, H1, 0)], next: 1 }),
+    ok({ status: "ok", seq: 12, hash: H2, of: 2, parts: [part(12, H2, 1)], next: null }), // a newer copy meanwhile
+    ok({ status: "ok", seq: 12, hash: H2, of: 2, parts: [part(12, H2, 0), part(12, H2, 1)], next: null }),
+  );
+  calls.answer("since", ok({ status: "ok", lastSeq: 12, steps: [], next: null }));
+  const r = await link.fullSync();
+  assert.deepEqual(r?.messages.map((m) => (m as ChunkMessage).hash), [H2, H2]);
+  calls.answer("sync", lost);
+  assert.equal(await link.fullSync(), null);
+  calls.answer("sync", ok({ status: "none" }));
+  assert.equal(await link.fullSync(), null, "no copy yet");
+  calls.answer("sync", ok({ status: "ok", seq: 10, hash: H1, of: 2, parts: [{ part: 0, message: encodeMessage({ ...chunk(9, 0, 2), hash: H1 }) }], next: 1 }));
+  assert.equal(await link.fullSync(), null, "a part that isn't the copy's is refused");
+  assert.equal(link.refused, 1);
+});
+
+test("an answer that ends the session (gone) closes the link", async () => {
+  const { link, calls } = makeLink();
+  calls.answer("since", ok({ status: "gone" }));
+  assert.equal(await link.catchUp(0), null);
+  assert.equal(link.ended(), "gone");
+});
+
+test("refusalWords: every refusal live_step can give has its own plain words", () => {
+  const shown = STEP_ANSWERS.filter((s) => s !== "sent" && s !== "busy" && s !== "sync-needed");
+  const words = shown.map(refusalWords);
+  for (const [i, w] of words.entries()) {
+    assert.notEqual(w, refusalWords("never-heard-of"), `${shown[i]} falls back to the default`);
+    assert.match(w, /^[A-Z].*\.$/, "a sentence");
+    assert.doesNotMatch(w, /seq|holder|sync-needed|bad-/, "no code words");
+  }
+  assert.equal(new Set(words).size, words.length);
+  void H0;
+});
