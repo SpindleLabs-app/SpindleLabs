@@ -38,5 +38,6 @@ test("every number's source is said, with the document it came from", () => {
     for (const l of lines) assert.match(l, /\(.{10,}\)\.$/, `${m.id}: ${l}`);
   }
   assert.match(sourceLines(mech("petg"))[3], /Assumed from printed PLA \(0\.35\) and ABS/);
-  assert.deepEqual(testMaterials().map((m) => m.name), ["PLA", "PETG", "ABS", "Aluminium 6061-T6", "Steel (A36 structural)"]);
+  assert.deepEqual(testMaterials().slice(0, 5).map((m) => m.name), ["PLA", "PETG", "ABS", "Aluminium 6061-T6", "Steel (A36 structural)"]);
+  assert.equal(testMaterials().length, 23, "the five starters and the 18 common materials (10 Dec 2026)");
 });

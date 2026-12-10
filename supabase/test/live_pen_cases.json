@@ -1,0 +1,1843 @@
+{
+  "limits": {
+    "heartbeatMs": 5000,
+    "releaseMs": 15000,
+    "idleOfferMs": 60000,
+    "stepBytes": 204800,
+    "chunkTextBytes": 196608,
+    "chunkOverheadBytes": 8192,
+    "chunksMax": 342,
+    "airBytes": 1024,
+    "penBytes": 8192,
+    "membersMax": 32,
+    "stepsPerSecond": 10,
+    "stepsPerHour": 2000,
+    "pointersPerSecond": 8,
+    "pointersDropAbove": 20,
+    "labelChars": 200,
+    "nameChars": 60
+  },
+  "cases": [
+    {
+      "name": "holder sends step 1 first: accepted, seen and stepped now",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000500,
+      "action": {
+        "kind": "step",
+        "who": "ann",
+        "seq": 1
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000500,
+          "stepAt": 1000500,
+          "asks": [],
+          "lastSeq": 1
+        }
+      }
+    },
+    {
+      "name": "holder sends step 4 after 3: accepted",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 3
+      },
+      "now": 1000010,
+      "action": {
+        "kind": "step",
+        "who": "ann",
+        "seq": 4
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000010,
+          "stepAt": 1000010,
+          "asks": [],
+          "lastSeq": 4
+        }
+      }
+    },
+    {
+      "name": "holder skips a number (5 after 3): refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 3
+      },
+      "now": 1000010,
+      "action": {
+        "kind": "step",
+        "who": "ann",
+        "seq": 5
+      },
+      "after": {
+        "ok": false,
+        "why": "bad-seq",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 3
+        }
+      }
+    },
+    {
+      "name": "holder repeats a number (3 after 3): refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 3
+      },
+      "now": 1000010,
+      "action": {
+        "kind": "step",
+        "who": "ann",
+        "seq": 3
+      },
+      "after": {
+        "ok": false,
+        "why": "bad-seq",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 3
+        }
+      }
+    },
+    {
+      "name": "holder sends step 0 first: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000010,
+      "action": {
+        "kind": "step",
+        "who": "ann",
+        "seq": 0
+      },
+      "after": {
+        "ok": false,
+        "why": "bad-seq",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "member without the pen sends the next step: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 3
+      },
+      "now": 1000010,
+      "action": {
+        "kind": "step",
+        "who": "bob",
+        "seq": 4
+      },
+      "after": {
+        "ok": false,
+        "why": "not-holder",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 3
+        }
+      }
+    },
+    {
+      "name": "outsider sends a step: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000010,
+      "action": {
+        "kind": "step",
+        "who": "dan",
+        "seq": 1
+      },
+      "after": {
+        "ok": false,
+        "why": "not-member",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "step when nobody holds the pen: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": null,
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000010,
+      "action": {
+        "kind": "step",
+        "who": "ann",
+        "seq": 1
+      },
+      "after": {
+        "ok": false,
+        "why": "not-holder",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": null,
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "holder's step at exactly releaseMs since last heard: still holds, accepted",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1015000,
+      "action": {
+        "kind": "step",
+        "who": "ann",
+        "seq": 1
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1015000,
+          "stepAt": 1015000,
+          "asks": [],
+          "lastSeq": 1
+        }
+      }
+    },
+    {
+      "name": "holder's step 1 ms past releaseMs: the pen lapsed first, refused and let go",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1015001,
+      "action": {
+        "kind": "step",
+        "who": "ann",
+        "seq": 1
+      },
+      "after": {
+        "ok": false,
+        "why": "not-holder",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": null,
+          "since": 1015001,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "holder's heartbeat moves seenAt only",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 1000000,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1005000,
+      "action": {
+        "kind": "touch",
+        "who": "ann"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1005000,
+          "stepAt": 1000000,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "heartbeat from someone else changes nothing",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1005000,
+      "action": {
+        "kind": "touch",
+        "who": "bob"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "heartbeat from an outsider: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1005000,
+      "action": {
+        "kind": "touch",
+        "who": "dan"
+      },
+      "after": {
+        "ok": false,
+        "why": "not-member",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "holder's heartbeat 1 ms too late: lapsed, the heartbeat is from someone without the pen",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1015001,
+      "action": {
+        "kind": "touch",
+        "who": "ann"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": null,
+          "since": 1015001,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "bob asks while ann holds: bob joins the asks",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000100,
+      "action": {
+        "kind": "ask",
+        "who": "bob"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [
+            "bob"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "cat asks after bob: asks keep their order",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [
+          "bob"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1000100,
+      "action": {
+        "kind": "ask",
+        "who": "cat"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [
+            "bob",
+            "cat"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "bob asks twice: no second place",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [
+          "bob",
+          "cat"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1000100,
+      "action": {
+        "kind": "ask",
+        "who": "bob"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [
+            "bob",
+            "cat"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "holder asks: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000100,
+      "action": {
+        "kind": "ask",
+        "who": "ann"
+      },
+      "after": {
+        "ok": false,
+        "why": "already-holder",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "outsider asks: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000100,
+      "action": {
+        "kind": "ask",
+        "who": "dan"
+      },
+      "after": {
+        "ok": false,
+        "why": "not-member",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "bob asks for a free pen: gets it at once",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": null,
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [
+          "cat",
+          "bob"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1000100,
+      "action": {
+        "kind": "ask",
+        "who": "bob"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "bob",
+          "since": 1000100,
+          "seenAt": 1000100,
+          "stepAt": 0,
+          "asks": [
+            "cat"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "bob asks 1 ms after ann's pen lapsed: lapsed pen is free, bob gets it",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1015001,
+      "action": {
+        "kind": "ask",
+        "who": "bob"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "bob",
+          "since": 1015001,
+          "seenAt": 1015001,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "bob cancels his ask",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [
+          "bob",
+          "cat"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1000100,
+      "action": {
+        "kind": "cancel",
+        "who": "bob"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [
+            "cat"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "cancel with no ask open changes nothing",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [
+          "cat"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1000100,
+      "action": {
+        "kind": "cancel",
+        "who": "bob"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [
+            "cat"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "outsider cancels: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000100,
+      "action": {
+        "kind": "cancel",
+        "who": "dan"
+      },
+      "after": {
+        "ok": false,
+        "why": "not-member",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "ann gives to bob who asked: bob holds, his ask goes, cat's stays",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 1000050,
+        "asks": [
+          "bob",
+          "cat"
+        ],
+        "lastSeq": 2
+      },
+      "now": 1000200,
+      "action": {
+        "kind": "give",
+        "who": "ann",
+        "to": "bob"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "bob",
+          "since": 1000200,
+          "seenAt": 1000200,
+          "stepAt": 1000050,
+          "asks": [
+            "cat"
+          ],
+          "lastSeq": 2
+        }
+      }
+    },
+    {
+      "name": "ann gives to cat who didn't ask: allowed",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [
+          "bob"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1000200,
+      "action": {
+        "kind": "give",
+        "who": "ann",
+        "to": "cat"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "cat",
+          "since": 1000200,
+          "seenAt": 1000200,
+          "stepAt": 0,
+          "asks": [
+            "bob"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "bob without the pen gives it to cat: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000200,
+      "action": {
+        "kind": "give",
+        "who": "bob",
+        "to": "cat"
+      },
+      "after": {
+        "ok": false,
+        "why": "not-holder",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "ann gives to an outsider: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000200,
+      "action": {
+        "kind": "give",
+        "who": "ann",
+        "to": "dan"
+      },
+      "after": {
+        "ok": false,
+        "why": "bad-receiver",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "ann gives to herself: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000200,
+      "action": {
+        "kind": "give",
+        "who": "ann",
+        "to": "ann"
+      },
+      "after": {
+        "ok": false,
+        "why": "bad-receiver",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "ann gives 1 ms after her pen lapsed: refused, let go",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1015001,
+      "action": {
+        "kind": "give",
+        "who": "ann",
+        "to": "bob"
+      },
+      "after": {
+        "ok": false,
+        "why": "not-holder",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": null,
+          "since": 1015001,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "holder lets go: nobody holds, asks stay",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [
+          "cat"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1000300,
+      "action": {
+        "kind": "release",
+        "who": "ann"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": null,
+          "since": 1000300,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [
+            "cat"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "bob without the pen lets go: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000300,
+      "action": {
+        "kind": "release",
+        "who": "bob"
+      },
+      "after": {
+        "ok": false,
+        "why": "not-holder",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "owner takes back from bob at once",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "bob",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 1000010,
+        "asks": [
+          "ann",
+          "cat"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1000020,
+      "action": {
+        "kind": "take",
+        "who": "ann"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000020,
+          "seenAt": 1000020,
+          "stepAt": 1000010,
+          "asks": [
+            "cat"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "owner takes while holding: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000020,
+      "action": {
+        "kind": "take",
+        "who": "ann"
+      },
+      "after": {
+        "ok": false,
+        "why": "already-holder",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "bob asked, ann's last step exactly idleOfferMs ago (seen since): bob takes",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1056000,
+        "stepAt": 1001000,
+        "asks": [
+          "bob"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1061000,
+      "action": {
+        "kind": "take",
+        "who": "bob"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "bob",
+          "since": 1061000,
+          "seenAt": 1061000,
+          "stepAt": 1001000,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "bob asked, ann's last step 1 ms short of idleOfferMs: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1056000,
+        "stepAt": 1001000,
+        "asks": [
+          "bob"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1060999,
+      "action": {
+        "kind": "take",
+        "who": "bob"
+      },
+      "after": {
+        "ok": false,
+        "why": "holder-busy",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1056000,
+          "stepAt": 1001000,
+          "asks": [
+            "bob"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "bob asked, ann got the pen idleOfferMs ago and never stepped: bob takes",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1059000,
+        "stepAt": 0,
+        "asks": [
+          "bob"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1060000,
+      "action": {
+        "kind": "take",
+        "who": "bob"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "bob",
+          "since": 1060000,
+          "seenAt": 1060000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "ann got the pen after her last step; idle counts from getting it: refused 1 ms short",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1005000,
+        "seenAt": 1060000,
+        "stepAt": 1000000,
+        "asks": [
+          "bob"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1064999,
+      "action": {
+        "kind": "take",
+        "who": "bob"
+      },
+      "after": {
+        "ok": false,
+        "why": "holder-busy",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1005000,
+          "seenAt": 1060000,
+          "stepAt": 1000000,
+          "asks": [
+            "bob"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "cat didn't ask, ann idle for long: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1069000,
+        "stepAt": 0,
+        "asks": [
+          "bob"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1070000,
+      "action": {
+        "kind": "take",
+        "who": "cat"
+      },
+      "after": {
+        "ok": false,
+        "why": "holder-busy",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "ann",
+          "since": 1000000,
+          "seenAt": 1069000,
+          "stepAt": 0,
+          "asks": [
+            "bob"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "cat takes a free pen without asking: allowed",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": null,
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [
+          "bob"
+        ],
+        "lastSeq": 0
+      },
+      "now": 1000050,
+      "action": {
+        "kind": "take",
+        "who": "cat"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "cat",
+          "since": 1000050,
+          "seenAt": 1000050,
+          "stepAt": 0,
+          "asks": [
+            "bob"
+          ],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "outsider takes a free pen: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": null,
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1000050,
+      "action": {
+        "kind": "take",
+        "who": "dan"
+      },
+      "after": {
+        "ok": false,
+        "why": "not-member",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": null,
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "cat takes 1 ms after ann's pen lapsed: free, cat gets it",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "ann",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 0
+      },
+      "now": 1015001,
+      "action": {
+        "kind": "take",
+        "who": "cat"
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "cat",
+          "since": 1015001,
+          "seenAt": 1015001,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 0
+        }
+      }
+    },
+    {
+      "name": "bob, given the pen after step 7, sends 8: accepted",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "bob",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 7
+      },
+      "now": 1000040,
+      "action": {
+        "kind": "step",
+        "who": "bob",
+        "seq": 8
+      },
+      "after": {
+        "ok": true,
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "bob",
+          "since": 1000000,
+          "seenAt": 1000040,
+          "stepAt": 1000040,
+          "asks": [],
+          "lastSeq": 8
+        }
+      }
+    },
+    {
+      "name": "ann, who just lost the pen to bob, sends 8: refused",
+      "before": {
+        "owner": "ann",
+        "members": [
+          "ann",
+          "bob",
+          "cat"
+        ],
+        "holder": "bob",
+        "since": 1000000,
+        "seenAt": 1000000,
+        "stepAt": 0,
+        "asks": [],
+        "lastSeq": 7
+      },
+      "now": 1000040,
+      "action": {
+        "kind": "step",
+        "who": "ann",
+        "seq": 8
+      },
+      "after": {
+        "ok": false,
+        "why": "not-holder",
+        "state": {
+          "owner": "ann",
+          "members": [
+            "ann",
+            "bob",
+            "cat"
+          ],
+          "holder": "bob",
+          "since": 1000000,
+          "seenAt": 1000000,
+          "stepAt": 0,
+          "asks": [],
+          "lastSeq": 7
+        }
+      }
+    }
+  ]
+}

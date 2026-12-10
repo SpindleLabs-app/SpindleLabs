@@ -10,6 +10,7 @@
 import { MM_PER_INCH, NewerFormatError, materialLibrary, type BodyReference, type StableId } from "@fission/core";
 import { HEAT_ID_KINDS, heatFaces, newCooler, newHeater, newHeatStudy, newHeld, newOthers, readHeatParts, removeHeatGroup, setHeatMaterial, type HeatStudy } from "./heat-study.ts";
 import { aimFaces, aimRefusal, aimWords, readAim, wrapAround, type Aim } from "./aim.ts";
+import { materialVersionRefusal } from "./materials.ts";
 import { isObject, isRef, readFaces, toggled, type HeldFace } from "./picks.ts";
 
 export type { HeldFace } from "./picks.ts";
@@ -160,7 +161,7 @@ export const isStress = (s: TestStudy): s is Study => s.kind === "static";
 
 /** What the project keeps for TestLab (project.workspaces.simulate). */
 export interface TestLabData {
-  version: 7;
+  version: 8;
   /** Stress and heat studies in one list, in the order they were made. */
   studies: TestStudy[];
   /** The next number for an id (study-n, fixture-n, load-n, held-n, heater-n, cooler-n), never reused. */
@@ -174,14 +175,16 @@ export interface TestLabData {
  * cooling on every other face (`Cooler.others`) and four more fluids (closed box, windy, fan heatsink, oil); version 4
  * reads unchanged; 6: H5c, more load units (kN, lbf, lb, MPa, bar, psi) and a load aimed along an edge, square to a
  * face or at an angle (aim.ts); version 5 reads unchanged; 7: H5j, a stress study's load cases (`Study.cases`,
- * `Load.case`); version 6 reads unchanged (one case).
+ * `Load.case`); version 6 reads unchanged (one case); 8: the common materials (core's `MORE_MATERIALS`: twelve more
+ * filaments, five metals and acrylic, 10 Dec 2026) may be a study's; version 7 reads unchanged, and a study of an
+ * older version made of one of them is refused (`materialVersionRefusal`), since no SpindleLabs that wrote it had them.
  */
-export const TESTLAB_VERSION = 7;
+export const TESTLAB_VERSION = 8;
 
 /** The biggest amount a box takes, in its kind's own unit (`amountRefusal`): 1,000,000 N (about 100 tonnes hanging), 1,000,000 kg or 1,000,000 kPa (1 GPa). */
 export const MAX_AMOUNT = 1_000_000;
 
-export const emptyTestLab = (): TestLabData => ({ version: 7, studies: [], nextId: 1 });
+export const emptyTestLab = (): TestLabData => ({ version: 8, studies: [], nextId: 1 });
 
 /** Every kind of id TestLab's counter gives. */
 const ID_KINDS = ["study", "fixture", "load", "case", ...HEAT_ID_KINDS] as const;
@@ -260,12 +263,14 @@ export function readTestLab(data: unknown): TestLabData {
     if ((data.version as number) >= 2) {
       if (s.material !== null && typeof s.material !== "string") throw new Error(`${where}'s material is not a material's name`);
       if (typeof s.material === "string" && materialLibrary().get(s.material)?.mechanical === undefined) throw new Error(`${where} is made of ${s.material}, which is not in this SpindleLabs's materials library`);
+      const older = typeof s.material === "string" ? materialVersionRefusal(s.material, data.version as number) : null;
+      if (older !== null) throw new Error(`${where}: ${older}`);
       material = s.material as string | null;
     }
     const joined = (data.version as number) >= 3 ? readJoined(s.joined, body, where) : null;
     return { id, name: s.name, kind: "static", body, material, fixtures, loads, mesh: s.mesh as MeshSize, ...(joined !== null ? { joined } : {}), ...(cases !== null ? { cases } : {}) };
   });
-  return { version: 7, studies, nextId: data.nextId };
+  return { version: 8, studies, nextId: data.nextId };
 }
 
 /** A stress study's load cases as version 7 keeps them, checked: none (absent), or two or more, each with its own id and a name no other case has. */

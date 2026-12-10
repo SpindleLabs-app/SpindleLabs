@@ -1,20 +1,20 @@
 // SL #524 items 3 and 4 (app bug hunt 2026-11-11), Fusion's way: Ctrl (Cmd on a Mac) adds a Bodies row to the selection
-// as Shift does, and with Select a click on a dimension's number picks the dimension. The browser's side is checked in
+// (Shift adds a range since 2026-12-10), and with Select a click on a dimension's number picks the dimension. The browser's side is checked in
 // apps/fission/e2e/fusion-picks.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addsToSelection } from "../src/select-keys.ts";
+import { clickKind } from "../src/select-keys.ts";
 import { labelPicks } from "../src/sketch-select.ts";
 import { partDocument, type Sketch } from "../src/document.ts";
 import { addSketch, drawCircle, drawLine } from "../src/sketch.ts";
 
-test("item 3: Shift, Ctrl or Cmd adds; a plain click, or Alt alone, replaces", () => {
+test("item 3: Ctrl or Cmd adds or takes out, Shift adds a range (Ben, 2026-12-10; select-all.test.ts); a plain click, or Alt alone, replaces", () => {
   const keys = (shiftKey: boolean, ctrlKey: boolean, metaKey: boolean) => ({ shiftKey, ctrlKey, metaKey });
-  assert.equal(addsToSelection(keys(false, false, false)), false);
-  assert.equal(addsToSelection(keys(true, false, false)), true);
-  assert.equal(addsToSelection(keys(false, true, false)), true, "Ctrl adds (it replaced the selection)");
-  assert.equal(addsToSelection(keys(false, false, true)), true, "Cmd adds");
-  assert.equal(addsToSelection({ ...keys(false, false, false), altKey: true } as never), false);
+  assert.equal(clickKind(keys(false, false, false)), "only");
+  assert.equal(clickKind(keys(true, false, false)), "range");
+  assert.equal(clickKind(keys(false, true, false)), "toggle", "Ctrl adds (it replaced the selection)");
+  assert.equal(clickKind(keys(false, false, true)), "toggle", "Cmd adds");
+  assert.equal(clickKind({ ...keys(false, false, false), altKey: true } as never), "only");
 });
 
 /** A sketch with a line dimensioned (constraint-1) and a circle with a diameter (constraint-2). */

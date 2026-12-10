@@ -3,10 +3,53 @@
 // the numbers TestLab will use and where every number came from, so nobody
 // has to trust a figure they can't check.
 
-import { materialLibrary, weakerWay, type Material, type Mechanical } from "@fission/core";
+import { STARTER_MATERIALS, materialLibrary, weakerWay, type Material, type Mechanical } from "@fission/core";
 
 /** The materials a study can be made of: those in the library with mechanical numbers, in the library's order. */
 export const testMaterials = (): Material[] => materialLibrary().all().filter((m) => m.mechanical !== undefined);
+
+/** The materials TestLab's data before version 8 could name: the five starters (T2). The common ones came with 8. */
+export const VERSION_7_MATERIALS: readonly string[] = STARTER_MATERIALS.map((m) => m.id);
+
+/**
+ * Why a study in TestLab data of `version` can't be made of `id`, in words, or null when it can: a material that came
+ * with version 8 in an older file is one no SpindleLabs that wrote that file had, so the file is not one it wrote.
+ */
+export function materialVersionRefusal(id: string, version: number): string | null {
+  return version < 8 && !VERSION_7_MATERIALS.includes(id) ? `it is made of ${id}, which TestLab's data version ${version} never held` : null;
+}
+
+/** The groups a material choice lists them under, in this order. */
+export const MATERIAL_GROUPS = ["3D printing filaments", "Metals", "Plastic sheet"] as const;
+export type MaterialGroup = (typeof MATERIAL_GROUPS)[number];
+
+/** A material's group in a choice: printed plastics, metals (they yield), and the rest (acrylic sheet). */
+export function materialGroupOf(m: Mechanical): MaterialGroup {
+  return m.printed ? "3D printing filaments" : m.strengthKind === "yield" ? "Metals" : "Plastic sheet";
+}
+
+/**
+ * A material choice's options, grouped (`MATERIAL_GROUPS` order, each group in the library's order) so a long list
+ * reads at a glance; a group with none of `materials` is left out (a heat choice has no printed ones but the starters).
+ */
+export function groupedOptions(doc: Document, materials: readonly { id: string; name: string }[], chosen: string | null): HTMLOptGroupElement[] {
+  const out: HTMLOptGroupElement[] = [];
+  for (const g of MATERIAL_GROUPS) {
+    const group = doc.createElement("optgroup");
+    group.label = g;
+    for (const m of materials) {
+      const mech = materialLibrary().get(m.id)?.mechanical;
+      if (mech === undefined || materialGroupOf(mech) !== g) continue;
+      const o = doc.createElement("option");
+      o.value = m.id;
+      o.textContent = m.name;
+      o.selected = m.id === chosen;
+      group.append(o);
+    }
+    if (group.children.length > 0) out.push(group);
+  }
+  return out;
+}
 
 /** Pascals as megapascals in words: whole MPa from 100, else three significant figures ("35 MPa", "1,880 MPa", "68,900 MPa"). */
 export function mpaWords(pa: number): string {

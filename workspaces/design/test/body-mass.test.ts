@@ -113,7 +113,9 @@ test("the material picked is kept in the browser, PLA when nothing usable is kep
 
 test("every material offered has a density and says where it came from", () => {
   const all = massMaterials();
-  assert.deepEqual(all.map((m) => m.id), ["pla", "petg", "abs", "aluminium-6061", "steel-a36"]);
+  // The five starters first, then the 18 common materials (core MORE_MATERIALS, 10 Dec 2026): every one has a density.
+  assert.deepEqual(all.slice(0, 5).map((m) => m.id), ["pla", "petg", "abs", "aluminium-6061", "steel-a36"]);
+  assert.equal(all.length, 23);
   for (const m of all) assert.ok(m.mechanical!.density > 0, m.id);
   assert.equal(densityWords(material("pla")).startsWith("PLA: 1.24 g/cm³ (Density 1.24 g/cm³, ISO 1183; "), true, densityWords(material("pla")));
 });
@@ -134,7 +136,8 @@ test("Body facts: the mass row follows the body, the material picked and the uni
   const { p, $, doc } = panelIn(win);
   const choice = $<HTMLSelectElement>("mass-material");
   assert.equal(choice.value, "pla");
-  assert.deepEqual([...choice.options].map((o) => o.textContent), ["PLA", "PETG", "ABS", "Aluminium 6061-T6", "Steel (A36 structural)"]);
+  assert.deepEqual([...choice.options].slice(0, 5).map((o) => o.textContent), ["PLA", "PETG", "ABS", "Aluminium 6061-T6", "Steel (A36 structural)"]);
+  assert.equal(choice.options.length, 23, "the common materials too (10 Dec 2026)");
   // A 20 mm cube: 8000 mm³, worked above: 9.92 g of PLA.
   const cube: BodyView = { ...boxView(20, 20, 20), volume: 8000, area: 2400, errors: [] } as BodyView;
   p.showBody(cube, "Body 1");
