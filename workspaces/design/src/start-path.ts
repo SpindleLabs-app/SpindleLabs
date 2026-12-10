@@ -1,0 +1,380 @@
+// "Start here" (Ben, 2026-12-10: get a first visitor to DO something at once): a first visit's blank design shows a
+// short path of three steps, the whole loop every part is made with, each ticking itself as the person does it:
+// 1. Sketch a shape (a closed outline in a sketch), 2. Extrude it (a sketch's extrude built), 3. Export it (Export
+// STL, 3MF or OBJ saved a file, or Slice for printing opened). The step now names the one button to press, offers it,
+// and lights that button where it sits (a ring on the toolbar's own button, `data-start-ring`).
+//
+// The ticks are `pathProgress`, a pure function of the design and two facts the workspace reports (the kernel last
+// said the sketch's outline is closed; an export saved a file), and the words are `pathWords`, a pure function of the
+// progress and the tool open: both worked out by hand in test/start-path.test.ts.
+//
+// Who sees it (`pathOffered`): a browser that had never been here when the page loaded (landing-init.js's `fresh`),
+// opened at the plain address (or ?welcome), not the landing page's robot arm pick; once offered it stays on in this
+// browser (SettingsStore, "startPath": "on") until all three are done ("done") or ✕ ("closed"), both for good.
+// While it shows, the empty design's centred card (start-hint.ts) stays away: one start at a time.
+//
+// Where: over the top of the 3D view between the Browser and the view cube, never over the bottom bar (the view
+// controls, Undo and Redo, the timeline) or the Properties pill; at phone width a one-line strip under the cube that
+// opens on a tap. Styles: src/styles/start-path.css. Browser check: apps/fission/e2e/start-path.mjs.
+
+import { SettingsStore, type SettingsStorage } from "@fission/ui";
+import type { DesignDocument } from "./document.ts";
+import { isSketchExtrude } from "./document.ts";
+
+export type PathStep = "sketch" | "extrude" | "export";
+export const PATH_STEPS: readonly PathStep[] = ["sketch", "extrude", "export"];
+export const PATH_NAMES: Readonly<Record<PathStep, string>> = { sketch: "Sketch a shape", extrude: "Extrude it", export: "Export it" };
+export const PATH_TITLE = "Start here";
+
+/** What the workspace has seen that the design alone doesn't say. */
+export interface PathFacts {
+  /** The kernel's last answer for the sketch being drawn: one closed outline, or closed regions to extrude. */
+  closedSeen: boolean;
+  /** An export saved a file (STL, 3MF, OBJ), or Slice for printing opened, since a body was built. */
+  exported: boolean;
+  /** The timeline items the last rebuild failed. */
+  failed: ReadonlySet<string>;
+}
+
+export interface PathProgress {
+  done: Readonly<Record<PathStep, boolean>>;
+  /** The first step not done; null once all three are. */
+  current: PathStep | null;
+}
+
+/**
+ * Which steps are done. Extruded: a sketch's extrude in the timeline, not suppressed and not failed. Sketched: that,
+ * or the kernel said the outline drawn is closed while the design still has a sketch. Exported: an export since, with
+ * the extrude still there. Each step needs the ones before it, so the ticks always run from the first.
+ */
+export function pathProgress(doc: DesignDocument, facts: PathFacts): PathProgress {
+  const extruded = doc.timeline.features.some((f) => isSketchExtrude(f) && !f.suppressed && !facts.failed.has(f.id));
+  const sketched = extruded || (facts.closedSeen && doc.sketches.length > 0);
+  const exported = extruded && facts.exported;
+  const done = { sketch: sketched, extrude: extruded, export: exported };
+  return { done, current: PATH_STEPS.find((s) => !done[s]) ?? null };
+}
+
+/** The tool open now, as far as the path cares. */
+/** "other": any other tool open (Move, Combine, Measure…): the words are as with none, the card keeps out of its bar. */
+export type PathTool = "none" | "plane" | "sketch" | "extrude" | "other";
+
+export interface PathAction {
+  id: "sketch" | "extrude" | "export" | "slice" | "close";
+  label: string;
+}
+
+export interface PathWords {
+  /** One line: what to do now. */
+  how: string;
+  /** The buttons it offers, the first the main one. */
+  actions: PathAction[];
+  /** The page's own control to light (a RING name), or null. */
+  ring: RingName | null;
+}
+
+/**
+ * The page's own buttons the path lights, by name: the toolbar's (workspace.ts `toolbar`), the Extrude panel's OK, the
+ * phone's bar over the view (phone-float.ts, drawn again as its tool changes). The ring is the page root's
+ * `data-start-ring` (the name) and a rule per name in styles/start-path.css, so a button drawn again is still lit.
+ */
+export const RING = { sketch: "#create-sketch", extrude: "#extrude", extrudeOk: "#extrude-ok", finish: "#float-finish", export: "#tool-export_stl" } as const;
+export type RingName = keyof typeof RING;
+
+/**
+ * What the path says and offers for this progress with this tool open. `narrow`: phone width, where Extrude's OK is the
+ * bar over the view's Finish Extrude (phone-float.ts) and its panel is a closed sheet.
+ */
+export function pathWords(progress: PathProgress, tool: PathTool, narrow = false): PathWords {
+  switch (progress.current) {
+    case "sketch":
+      if (tool === "plane") return { how: "Pick a plane to draw on: XY is the ground.", actions: [], ring: null };
+      return tool === "sketch"
+        ? { how: "Draw a closed outline: a rectangle, a circle, or lines that end where they started.", actions: [], ring: null }
+        : { how: "Press Create sketch, pick a plane, then draw a closed outline on it.", actions: [{ id: "sketch", label: "Create sketch" }], ring: "sketch" };
+    case "extrude":
+      if (tool === "extrude") return narrow ? { how: "Drag the arrow to give it a height, then press Finish Extrude.", actions: [], ring: "finish" } : { how: "Drag the arrow or type a height, then press OK.", actions: [], ring: "extrudeOk" };
+      return { how: tool === "sketch" ? "Your outline is closed. Press Extrude to make it a solid." : "Press Extrude and give your sketch a height.", actions: [{ id: "extrude", label: "Extrude" }], ring: "extrude" };
+    case "export":
+      return { how: "Save it as a file for your slicer, or slice it for printing here.", actions: [{ id: "export", label: "Export STL" }, { id: "slice", label: "Slice it" }], ring: "export" };
+    default:
+      return { how: "Sketch, extrude, export: every part is made that way. You've done all three.", actions: [{ id: "close", label: "Close" }], ring: null };
+  }
+}
+
+/** The path's state in this browser. "": never offered here. */
+export type PathRecord = "" | "on" | "done" | "closed";
+export const PATH_KEY = "startPath";
+/** Whether the kernel said the last sketch was closed, kept so a reload between Finish sketch and Extrude keeps the tick. */
+export const PATH_SKETCHED_KEY = "startPathSketched";
+
+/** Where a page load stands, read by `pathOffered`. */
+export interface PathVisit {
+  /** No SpindleLabs key in this browser's storage when the page loaded (landing-init.js `fresh`). */
+  fresh: boolean;
+  /** The address's ?… part ("" for none). */
+  search: string;
+  /** The landing page's pick still waiting for the app ("example": the robot arm goes in). */
+  pending: string | null;
+}
+
+/**
+ * Whether the path shows on this page: on in this browser already, or offered for the first time on a fresh browser's
+ * plain address (or ?welcome) when the landing page's pick isn't the robot arm. Done or closed: never again.
+ */
+export function pathOffered(record: PathRecord, visit: PathVisit): boolean {
+  if (record === "on") return true;
+  if (record !== "") return false;
+  return visit.fresh && (visit.search === "" || visit.search === "?welcome") && visit.pending !== "example";
+}
+
+/** The page's visit as landing-init.js left it; a page without it (a test, an old build) is no fresh visit. */
+export function pageVisit(win: Window | null): PathVisit {
+  const landing = (win as unknown as { spindleLanding?: { fresh?: boolean; pending?: string | null } } | null)?.spindleLanding;
+  return { fresh: landing?.fresh === true, search: win?.location.search ?? "", pending: landing?.pending ?? null };
+}
+
+export interface StartPathActions {
+  sketch(): void;
+  extrude(): void;
+  export(): void;
+  slice(): void;
+}
+
+export interface StartPath {
+  readonly element: HTMLElement;
+  /** Shows it for this design (undefined: Design asleep, or no design yet) with this tool open. */
+  update(doc: DesignDocument | undefined, tool: PathTool, failed: ReadonlySet<string>): void;
+  /** The kernel's answer for the sketch being drawn. */
+  outline(closed: boolean): void;
+  /** An export saved a file, or Slice opened. */
+  exported(): void;
+  /** Whether it is on screen now (the start card stays away while it is). */
+  readonly showing: boolean;
+}
+
+/** How long the finished path stays before it goes by itself, in ms. */
+export const DONE_MS = 15_000;
+
+/**
+ * The path in `host` (the 3D view). `storage` is this browser's (null: none, nothing remembered); `visit` where this
+ * page load stands; `waitLanding` calls back once the landing page is gone (at once when it isn't showing).
+ */
+export function startPath(host: HTMLElement, actions: StartPathActions, storage: SettingsStorage | null, visit: PathVisit, waitLanding: (ready: () => void) => void = (ready) => ready(), changed: (showing: boolean, closed: boolean) => void = () => {}): StartPath {
+  const doc = host.ownerDocument;
+  const settings = new SettingsStore(storage);
+  const record = () => settings.get<string>(PATH_KEY, "") as PathRecord;
+  let offered = false;
+  let landingGone = false;
+  let closedSeen: boolean = settings.get<boolean>(PATH_SKETCHED_KEY, false);
+  let exported = false;
+  let doneAt: number | null = null;
+  let doneTimer: ReturnType<typeof setTimeout> | null = null;
+  let last: { doc: DesignDocument | undefined; tool: PathTool; failed: ReadonlySet<string> } = { doc: undefined, tool: "none", failed: new Set() };
+
+  const el = doc.createElement("section");
+  el.className = "start-path";
+  el.id = "start-path";
+  el.setAttribute("aria-label", PATH_TITLE);
+  el.hidden = true;
+  // Folded at phone width (a one-line strip); open elsewhere. The head is the button that folds and opens it.
+  const narrow = () => doc.defaultView?.matchMedia?.("(max-width: 640px)").matches ?? false;
+  el.dataset.open = narrow() ? "false" : "true";
+  /** The step and tool the card was last folded or opened for (at phone width it follows them, `draw`). */
+  let foldedFor = "";
+  const head = doc.createElement("button");
+  head.type = "button";
+  head.id = "start-path-toggle";
+  head.className = "start-path-head";
+  const kicker = doc.createElement("span");
+  kicker.className = "start-path-kicker";
+  kicker.textContent = PATH_TITLE;
+  const count = doc.createElement("span");
+  count.className = "start-path-count";
+  count.id = "start-path-count";
+  const now = doc.createElement("span");
+  now.className = "start-path-now";
+  const chevron = doc.createElement("span");
+  chevron.className = "start-path-chevron";
+  chevron.setAttribute("aria-hidden", "true");
+  head.append(kicker, count, now, chevron);
+  const close = doc.createElement("button");
+  close.type = "button";
+  close.id = "start-path-close";
+  close.className = "start-path-close";
+  close.textContent = "✕";
+  close.setAttribute("aria-label", "Close Start here for good");
+  close.title = "Close Start here for good";
+  const body = doc.createElement("div");
+  body.className = "start-path-body";
+  body.id = "start-path-body";
+  head.setAttribute("aria-controls", body.id);
+  const list = doc.createElement("ol");
+  list.className = "start-path-steps";
+  const items = new Map<PathStep, HTMLLIElement>();
+  PATH_STEPS.forEach((step, i) => {
+    const li = doc.createElement("li");
+    li.dataset.step = step;
+    const dot = doc.createElement("span");
+    dot.className = "start-path-dot";
+    dot.setAttribute("aria-hidden", "true");
+    dot.dataset.n = String(i + 1);
+    const name = doc.createElement("span");
+    name.className = "start-path-name";
+    name.textContent = PATH_NAMES[step];
+    li.append(dot, name);
+    items.set(step, li);
+    list.append(li);
+  });
+  const how = doc.createElement("p");
+  how.className = "start-path-how";
+  how.id = "start-path-how";
+  how.setAttribute("aria-live", "polite");
+  const row = doc.createElement("div");
+  row.className = "start-path-actions";
+  body.append(list, how, row);
+  // The step's main button on the folded line (phone width, CSS), so a folded card still offers it.
+  const quick = doc.createElement("button");
+  quick.type = "button";
+  quick.id = "start-path-quick";
+  quick.className = "start-path-quick";
+  quick.hidden = true;
+  let quickRun: (() => void) | null = null;
+  quick.addEventListener("click", () => quickRun?.());
+  el.append(head, quick, close, body);
+  host.append(el);
+
+  const run: Record<PathAction["id"], () => void> = { sketch: actions.sketch, extrude: actions.extrude, export: actions.export, slice: actions.slice, close: () => finish("done") };
+  const root = doc.documentElement;
+  /** Lights the button named (RING), or none. */
+  const light = (name: RingName | null) => {
+    const on = name !== null && !el.hidden ? name : null;
+    if (on === null) delete root.dataset.startRing;
+    else root.dataset.startRing = on;
+  };
+  let drawn = "";
+
+  let wasShowing = false;
+  /** Tells the workspace when it comes or goes (the start card shows in its place), and whether ✕ put it away. */
+  const tell = (showing: boolean) => {
+    if (showing === wasShowing) return;
+    wasShowing = showing;
+    changed(showing, record() === "closed");
+  };
+
+  function draw() {
+    const d = last.doc;
+    const showing = offered && landingGone && d !== undefined && (record() === "on" || doneAt !== null);
+    el.hidden = !showing;
+    tell(showing);
+    if (!showing) return light(null);
+    const progress = pathProgress(d, { closedSeen, exported, failed: last.failed });
+    if (progress.current === null && doneAt === null) {
+      // All three done: remembered at once, so a reload never offers it again; this page shows the last word a while.
+      settings.set(PATH_KEY, "done");
+      doneAt = Date.now();
+      doneTimer = setTimeout(() => finish("done"), DONE_MS);
+    }
+    const phone = narrow();
+    const words = pathWords(progress, last.tool, phone);
+    el.dataset.tool = last.tool;
+    // At phone width the card opens when the step now has a button to offer and no tool is open, and folds to its one
+    // line while a sketch or Extrude is worked on (the view is small), the step's button beside its name (`quick`); a
+    // tap on its head still opens or folds it until the next change.
+    const fold = `${progress.current}/${last.tool}`;
+    if (phone && fold !== foldedFor) el.dataset.open = words.actions.length > 0 && (last.tool === "none" || last.tool === "other") ? "true" : "false";
+    foldedFor = fold;
+    const n = progress.current === null ? 3 : PATH_STEPS.indexOf(progress.current) + 1;
+    el.dataset.current = progress.current ?? "done";
+    count.textContent = progress.current === null ? "Done" : `${n} of 3`;
+    now.textContent = progress.current === null ? "You made a part" : PATH_NAMES[progress.current];
+    head.title = el.dataset.open === "true" ? "Fold Start here" : "Open Start here";
+    head.setAttribute("aria-expanded", el.dataset.open ?? "true");
+    for (const [step, li] of items) {
+      // "ticked" is the one word a done step is marked with (the browser check's deliberate break changes it).
+      li.dataset.state = progress.done[step] ? "ticked" : step === progress.current ? "now" : "later";
+      if (step === progress.current) li.setAttribute("aria-current", "step");
+      else li.removeAttribute("aria-current");
+    }
+    how.textContent = words.how;
+    const key = JSON.stringify(words.actions);
+    if (key !== drawn) {
+      drawn = key;
+      row.replaceChildren(
+        ...words.actions.map((a, i) => {
+          const b = doc.createElement("button");
+          b.type = "button";
+          b.id = `start-path-${a.id}`;
+          b.textContent = a.label;
+          if (i === 0) b.className = "start-path-main";
+          b.addEventListener("click", () => run[a.id]());
+          return b;
+        }),
+      );
+    }
+    const main = words.actions[0];
+    quick.hidden = main === undefined;
+    quick.textContent = main?.label ?? "";
+    quickRun = main ? run[main.id] : null;
+    el.dataset.quick = main ? "true" : "false";
+    light(words.ring);
+  }
+
+  function finish(as: "done" | "closed") {
+    if (doneTimer !== null) clearTimeout(doneTimer);
+    doneTimer = null;
+    settings.set(PATH_KEY, as);
+    doneAt = null;
+    offered = false;
+    draw();
+  }
+
+  head.addEventListener("click", () => {
+    el.dataset.open = el.dataset.open === "true" ? "false" : "true";
+    draw();
+  });
+  close.addEventListener("click", () => finish(record() === "done" ? "done" : "closed"));
+
+  waitLanding(() => {
+    landingGone = true;
+    // Asked once the landing page has gone: its robot arm pick is known by then.
+    const live = { ...visit, pending: visit.pending ?? pageVisit(doc.defaultView).pending };
+    if (pathOffered(record(), live)) {
+      offered = true;
+      if (record() === "") settings.set(PATH_KEY, "on");
+    }
+    draw();
+  });
+
+  return {
+    element: el,
+    update(d, tool, failed) {
+      last = { doc: d, tool, failed };
+      draw();
+    },
+    outline(closed) {
+      if (closed === closedSeen) return;
+      closedSeen = closed;
+      if (offered) settings.set(PATH_SKETCHED_KEY, closed);
+      draw();
+    },
+    exported() {
+      // Only an export of what the path made counts: one before the extrude (an inserted preset's) ticks nothing later.
+      if (last.doc === undefined || exported || !pathProgress(last.doc, { closedSeen, exported: false, failed: last.failed }).done.extrude) return;
+      exported = true;
+      draw();
+    },
+    get showing() {
+      return !el.hidden;
+    },
+  };
+}
+
+/** Calls `ready` once the landing page (public/landing-init.js) is gone: at once when it isn't showing. */
+export function afterLanding(win: Window | null): (ready: () => void) => void {
+  return (ready) => {
+    const landing = (win as unknown as { spindleLanding?: { on(): boolean } } | null)?.spindleLanding;
+    if (!win || !landing?.on()) return ready();
+    win.addEventListener("spindle-landing-closed", () => ready(), { once: true });
+  };
+}

@@ -139,3 +139,12 @@ test("its pictures are the app's own screenshots, each with words for a screen r
   assert.match(imgs[0], /fetchpriority="high"/, "the first picture first");
   for (const img of imgs.slice(1)) assert.match(img, /loading="lazy"/, "the rest when scrolled to");
 });
+
+test("fresh (read by Start here, workspaces/design start-path.ts): no SpindleLabs key when the page loaded, whatever the address", () => {
+  assert.equal(run().api.fresh, true);
+  assert.equal(run({ search: "?demo" }).api.fresh, true, "the address doesn't change what the browser holds (start-path.ts asks for a plain one)");
+  assert.equal(run({ keys: ["other-site-key"] }).api.fresh, true, "keys that aren't SpindleLabs' don't count");
+  for (const keys of [["spindle-landed"], ["spindlelabs-settings"], ["other", "spindle.account.designs/x"]]) assert.equal(run({ keys }).api.fresh, false, keys.join());
+  assert.equal(run({ storage: false }).api.fresh, false, "storage off: nothing could remember it was offered");
+  assert.equal(run({ framed: true }).api.fresh, true, "set before the frame's refusal returns");
+});

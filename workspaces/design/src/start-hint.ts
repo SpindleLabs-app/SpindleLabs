@@ -30,6 +30,8 @@ export interface StartHint {
   /** Shows or hides it for this design. */
   update(doc: DesignDocument | undefined, sketching: boolean): void;
   readonly closed: boolean;
+  /** Closes it as ✕ does (Start here's ✕, start-path.ts: one ✕ puts every start prompt away). */
+  close(): void;
 }
 
 /** Closed by ✕ in this page: a hint the user put away stays away across Undo, switching and Start fresh. */
@@ -80,6 +82,10 @@ export function startHint(host: HTMLElement, actions: StartHintActions, memory: 
     },
     get closed() {
       return memory.closed;
+    },
+    close() {
+      memory.closed = true;
+      api.update(last.doc, last.sketching);
     },
   };
   close.addEventListener("click", () => {
