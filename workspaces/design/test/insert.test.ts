@@ -48,9 +48,9 @@ test("at the marker: put in just after it, and the marker moves onto it", () => 
   assert.equal(after.timeline.marker, "feature-3");
 });
 
-test("the menu: every shape under Presets in the command's order, then Community, off and saying why", () => {
+test("the menu: every shape under Presets in the command's order, then the example models, then Community, off and saying why", () => {
   const ran: string[] = [];
-  const [presets, community] = insertSections((k) => ran.push(k));
+  const [presets, examples, community] = insertSections((k) => ran.push(k), (e) => ran.push(`example ${e.id}`));
   assert.equal(presets.heading, "Presets");
   assert.deepEqual(presets.items.map((i) => [i.id, i.label, i.data?.shape]), [
     ["insert-box", "Box", "box"],
@@ -65,6 +65,13 @@ test("the menu: every shape under Presets in the command's order, then Community
   assert.equal(presets.items[0].title, "Add a box as a new body");
   presets.items[4].run();
   assert.deepEqual(ran, ["plate"]);
+  assert.equal(examples.heading, "Example models");
+  assert.deepEqual(examples.items.map((i) => [i.id, i.label, i.data?.example]), [
+    ["insert-example-robot-arm", "Robot arm", "robot-arm"],
+    ["insert-example-drone", "Racing drone frame", "drone"],
+  ]);
+  examples.items[0].run();
+  assert.deepEqual(ran, ["plate", "example robot-arm"]);
   assert.equal(community.heading, "From Community");
   assert.equal(community.items.length, 1);
   assert.equal(community.items[0].off, COMMUNITY_OFF, "a placeholder never pretends to work");
