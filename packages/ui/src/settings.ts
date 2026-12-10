@@ -114,6 +114,14 @@ export interface SettingsParts {
   /** The stored mouse preset and the way to change it (U2d); the Mouse row and its table show only when both are given. */
   mouse?: MousePreset;
   onMouse?: (preset: MousePreset) => void;
+  /**
+   * Whether anonymous counting is on (usage-counts.ts, Ben 2026-12-10) and the way to change it; the Privacy card's
+   * tick shows only when both are given (the shell gives them only when the build has the account service).
+   */
+  counts?: boolean;
+  onCounts?: (on: boolean) => void;
+  /** Opens Feedback (feedback.ts); the About card's row shows only when given. */
+  onFeedback?: () => void;
   /** Opens Report a bug (bug-report.ts); the About card's row shows only when given. */
   onReportBug?: () => void;
   /** Opens What's new (whats-new.ts), the public list of changes; the About card's row shows only when given. */
@@ -254,6 +262,17 @@ export function fillSettings(dialog: HTMLDialogElement, parts: SettingsParts): v
       card.append(row);
     } else if (s.id === "privacy") {
       card.append(el("p", undefined, "Your projects are kept in this browser and are never sent to us. An account is optional and never needed to design, slice or save; signing in sends only what the privacy page lists. The optional AI assistant sends only what you ask it, and only once you turn it on."));
+      if (parts.counts !== undefined && parts.onCounts) {
+        const row = el("label", "settings-row settings-counts");
+        const box = el("input");
+        box.type = "checkbox";
+        box.id = "settings-counts";
+        box.checked = parts.counts;
+        const onCounts = parts.onCounts;
+        box.addEventListener("change", () => onCounts(box.checked));
+        row.append(el("span", undefined, "Count my visits anonymously (only totals like \u201cone more visit today\u201d: no cookies, nothing about you)"), box);
+        card.append(row);
+      }
     } else if (s.id === "about") {
       card.append(el("p", undefined, parts.version ? `SpindleLabs, ${parts.version}` : "SpindleLabs"));
       if (parts.onWhatsNew) {
@@ -267,6 +286,18 @@ export function fillSettings(dialog: HTMLDialogElement, parts: SettingsParts): v
           parts.onWhatsNew?.();
         });
         row.append(el("span", undefined, "What's new"), show);
+        card.append(row);
+      }
+      if (parts.onFeedback) {
+        const row = el("div", "settings-row");
+        const send = el("button", "settings-action", "Send feedback");
+        send.type = "button";
+        send.id = "settings-feedback";
+        send.addEventListener("click", () => {
+          dialog.close();
+          parts.onFeedback?.();
+        });
+        row.append(el("span", undefined, "An idea, or something you like?"), send);
         card.append(row);
       }
       if (parts.onReportBug) {

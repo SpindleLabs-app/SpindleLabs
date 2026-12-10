@@ -10,7 +10,7 @@ export const CONTACTED = [
   { name: "Hugging Face", hosts: ["huggingface.co"], why: "the in-browser AI model's files, downloaded once when the person chooses it" },
   { name: "Anthropic", hosts: ["api.anthropic.com"], why: "the AI assistant, only with the person's own key and after showing what is sent" },
   { name: "OpenAI", hosts: ["api.openai.com"], why: "the AI assistant, only with the person's own key and after showing what is sent" },
-  { name: "Supabase", hosts: ["supabase.co"], why: "Report a bug's service, only when the person presses Send (signed in or not)" },
+  { name: "Supabase", hosts: ["supabase.co"], why: "Report a bug's and Feedback's service, only when the person presses Send (signed in or not); and the anonymous daily counts (Counting visits), unless turned off" },
   { name: "Ollama", hosts: ["localhost", "127.0.0.1"], why: "the AI assistant on the person's own computer, or one they name" },
 ];
 

@@ -100,6 +100,8 @@ export const ICONS = {
   ai: [tone("M10 4 11.75 9.25 17 11 11.75 12.75 10 18 8.25 12.75 3 11 8.25 9.25Z"), line("M10 4 11.75 9.25 17 11 11.75 12.75 10 18 8.25 12.75 3 11 8.25 9.25ZM18 3V7M16 5H20")],
   // One person: the account button (optional sign-in).
   account: [tone("M6 20A6 6 0 0 1 18 20Z"), line("M9 8A3 3 0 1 0 15 8A3 3 0 1 0 9 8ZM6 20A6 6 0 0 1 18 20")],
+  // A speech bubble with two lines of words (Feedback, Ben 2026-12-10): its tail at the lower left.
+  feedback: [tone("M4 5H20V16H10L6 20V16H4Z"), line("M4 5H20V16H10L6 20V16H4ZM8 9H16M8 12H13")],
   community: [tone("M3 20A6 6 0 0 1 15 20Z"), line("M6 9A3 3 0 1 0 12 9A3 3 0 1 0 6 9ZM3 20A6 6 0 0 1 15 20M15 6.5A2.5 2.5 0 1 1 15 11.5M17 14.5A5 5 0 0 1 21 19.5")],
   // The browser's rows.
   body: [tone("M12 3.5 20 7.5V16.5L12 20.5 4 16.5V7.5Z"), line("M12 3.5 20 7.5V16.5L12 20.5 4 16.5V7.5ZM4 7.5 12 11.5 20 7.5M12 11.5V20.5")],
