@@ -1,0 +1,23 @@
+/* TestLab H5j2: every load case's verdict, worst first, above the shown case's result (cases-run.ts
+   `caseVerdictsSection`): a button a case, its band's colour on the left as the results card has, the shown one
+   pressed. Tokens only; ":not(#none)" lifts a rule over the base layout's "#workspace button". */
+.testlab-case-verdicts { flex: 1 1 100%; margin: var(--look-space-1, 6px) 0; }
+.testlab-case-verdicts h3 { margin: 0 0 4px; font-size: 13px; }
+.testlab-case-verdicts .testlab-case-verdicts-words { margin: 0 0 4px; font-size: 12px; color: var(--text-dim); }
+.testlab-case-verdicts[data-stale="true"] .testlab-case-verdicts-words { color: var(--warn); }
+.testlab-case-verdicts .testlab-case-verdicts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.testlab-case-verdicts .testlab-case-verdict:not(#none) {
+  width: 100%; min-height: 32px; padding: 4px 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px;
+  text-align: left; white-space: normal; overflow-wrap: anywhere; border-left: 4px solid var(--look-edge);
+}
+.testlab-case-verdicts .testlab-case-verdict[aria-pressed="true"]:not(#none) { border-color: var(--accent); border-left-width: 4px; font-weight: 600; }
+.testlab-case-verdicts .testlab-case-verdict[data-band="safe"]:not(#none) { border-left-color: var(--ok); }
+.testlab-case-verdicts .testlab-case-verdict[data-band="close"]:not(#none) { border-left-color: var(--warn); }
+.testlab-case-verdicts .testlab-case-verdict[data-band="fails"]:not(#none) { border-left-color: var(--danger); }
+.testlab-case-verdicts .testlab-case-verdict-name { flex: 1 1 auto; min-width: 0; }
+.testlab-case-verdicts .testlab-case-verdict-factor { font-size: 12px; color: var(--text-dim); }
+.testlab-case-verdicts .testlab-case-verdict[data-band="none"] .testlab-case-verdict-word { color: var(--text-dim); }
+/* Phone width: buttons big enough for a finger. */
+@media (max-width: 640px) {
+  .testlab-case-verdicts .testlab-case-verdict:not(#none) { min-height: 44px; }
+}

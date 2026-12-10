@@ -20,7 +20,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel } from "./start.mjs";
-import { stepsFollow } from "./testlab-step.mjs";
+import { setStored, stepsFollow } from "./testlab-step.mjs";
 
 const PORT = 4642;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -104,11 +104,6 @@ async function opened(width) {
 const press = async (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 const inBrowser = async (page, tap) => tap && openPanel(page, "browser", tap);
 const inProperties = async (page, tap) => tap && openPanel(page, "properties", tap);
-const typeIn = async (page, sel, value, tap) => {
-  await inProperties(page, tap);
-  await page.fill(sel, value);
-  await page.press(sel, "Enter");
-};
 const fitsWidth = async (page, width, what) => {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(wide <= width, `${what}: the page is ${wide} px wide`);
@@ -147,7 +142,9 @@ async function heatJoined(width) {
   await page.waitForTimeout(200);
   await at(page, [10, 5, 0], tap);
   await until(page, () => document.querySelector("fieldset[data-kind=held] li")?.textContent?.startsWith("Bottom face of Body 1"), null, "Body 1's bottom held");
-  await typeIn(page, "fieldset[data-kind=held] input[name=temperature]", "80", tap);
+  // Stored, not only typed: the join check can redraw the panel between the keys and Enter (it read 20 °C once in CI).
+  await inProperties(page, tap);
+  await setStored(page, "fieldset[data-kind=held] input[name=temperature]", "80");
   await inProperties(page, tap);
   await press(page, "[data-testlab=add-cooler]", tap);
   if (tap) await page.waitForTimeout(300);
