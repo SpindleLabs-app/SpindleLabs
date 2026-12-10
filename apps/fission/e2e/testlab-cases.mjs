@@ -7,10 +7,12 @@
 // - 1280: each case Run on the real kernel and its test file exported: the file's project holds the study as run (that
 //   case's loads alone, no cases) and its loads as sent are that case's; the same mesh each time, and the solver is
 //   linear, so Case 3's displacement at every point is Case 1's plus Case 2's to within 1e-6 of the biggest (the plan's
-//   linearity test), and Case 1 shown again is "Not run yet" (a result is the case's it was run for).
+//   linearity test), and Case 1 shown again shows its own result again (H5j2: results are kept by case).
+// - H5j2 Run all cases (both widths): one press runs every case on the real kernel; the list of every case's verdict is
+//   worst first (lowest safety factor first), the worst shown and pressed; a tap on another shows its own result.
 // - Remove this case on Both at once, then on Case 1: one case, Case 2's load the study's only one, no case buttons.
 // - Nothing in the panel runs off its side; on a phone the case buttons fit a finger (44 px) and the bottom bar is clear.
-// Screenshots: E2E_SHOTS=<dir> saves testlab-cases-{two,result}-{1280,375}.png.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-cases-{two,result,all}-{1280,375}.png.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
@@ -77,6 +79,7 @@ const press = async (page, sel, tap) => {
 };
 const heading = (page) => page.evaluate(() => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent);
 const cases = (page) => page.evaluate(() => [...document.querySelectorAll(".testlab-case")].map((b) => `${b.textContent}${b.getAttribute("aria-pressed") === "true" ? "*" : ""}`));
+const verdictOrder = (page) => page.evaluate(() => [...document.querySelectorAll(".testlab-case-verdict-name")].map((e) => e.textContent));
 const loadWords = (page) => page.evaluate(() => [...document.querySelectorAll(".testlab-page-load .testlab-page-words")].map((p) => p.textContent));
 
 /** Adds a 10 N load on the top of the case shown, pushing `direction`. */
@@ -98,7 +101,7 @@ async function fits(page, what) {
   const r = await page.evaluate(() => {
     const panel = document.querySelector("section[aria-label='TestLab study']");
     const p = panel.getBoundingClientRect();
-    const small = innerWidth < 640 ? [...document.querySelectorAll(".testlab-cases button, .testlab-cases input, [data-testlab=add-case]")].filter((e) => e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().height < 44).map((e) => e.textContent || e.className) : [];
+    const small = innerWidth < 640 ? [...document.querySelectorAll(".testlab-cases button, .testlab-cases input, [data-testlab=add-case], [data-testlab=run-all], .testlab-case-verdict")].filter((e) => e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().height < 44).map((e) => e.textContent || e.className) : [];
     return { spill: panel.scrollWidth - panel.clientWidth, left: p.left, right: p.right, width: innerWidth, wide: document.documentElement.scrollWidth, small };
   });
   assert.ok(r.spill <= 0 && r.left >= 0 && r.right <= r.width && r.wide <= r.width, `${what}: the panel fits: ${JSON.stringify(r)}`);
@@ -206,10 +209,31 @@ async function loadCases(width) {
     let worst = 0;
     for (let k = 0; k < both.displacement.length; k++) worst = Math.max(worst, Math.abs(both.displacement[k] - a.displacement[k] - b.displacement[k]));
     assert.ok(both.maxDisplacement > 0 && worst <= 1e-6 * both.maxDisplacement, `superposition off by ${worst} mm of ${both.maxDisplacement} mm`);
-    // Back to Case 1: its result was Case 1's own Run; a case shown again is not run yet (nothing is kept by case).
+    // Back to Case 1: its own result again (H5j2), with no new run.
     await press(page, ".testlab-case >> nth=0", tap);
-    assert.equal(await state(page), "Not run yet.");
+    assert.equal(await state(page), "Up to date with the design.");
+    const row = await page.evaluate(() => [...document.querySelectorAll(".testlab-case-verdict")].find((b) => b.querySelector(".testlab-case-verdict-name").textContent === "Case 1")?.querySelector(".testlab-case-verdict-factor")?.textContent);
+    assert.equal(`Safety factor ${await page.locator(".testlab-results-factor-value").textContent()}`, row);
+    // The list has all three, worst first.
+    assert.deepEqual(await verdictOrder(page), [...files.entries()].sort((x, y) => (x[1].answer.safetyFactor ?? Infinity) - (y[1].answer.safetyFactor ?? Infinity) || x[0] - y[0]).map(([i]) => ["Case 1", "Case 2", "Both at once"][i]));
   }
+
+  // H5j2: Run all cases, one press, on the real kernel: every case worked out, the list worst first, the worst shown.
+  await press(page, "[data-testlab=run-all]", tap);
+  await until(page, () => document.querySelector("[data-testlab=cancel]") === null && document.querySelectorAll(".testlab-case-verdict[data-band]:not([data-band=none])").length === 3, null, "every case run", 300000);
+  assert.equal(await status(page), "");
+  const order = await page.evaluate(() => [...document.querySelectorAll(".testlab-case-verdict")].map((b) => ({ name: b.querySelector(".testlab-case-verdict-name").textContent, factor: b.querySelector(".testlab-case-verdict-factor").textContent, pressed: b.getAttribute("aria-pressed") })));
+  const numberOf = (f) => (f === "Safety factor none" ? Infinity : f === "Safety factor over 1,000" ? 1000.5 : Number(f.replace("Safety factor ", "").replace(/,/g, "")));
+  for (let i = 1; i < order.length; i++) assert.ok(numberOf(order[i - 1].factor) <= numberOf(order[i].factor), `worst first: ${JSON.stringify(order)}`);
+  assert.equal(order[0].pressed, "true");
+  assert.equal(await heading(page), `Study 1, ${order[0].name}: static stress`);
+  assert.equal(await state(page), "Up to date with the design.");
+  await shot(page, "all", width);
+  await fits(page, "every case run");
+  // A tap on the last shows its own result, no run.
+  await press(page, ".testlab-case-verdict >> nth=2", tap);
+  await until(page, (n) => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === `Study 1, ${n}: static stress`, order[2].name, "the last case shown");
+  assert.equal(`Safety factor ${await page.locator(".testlab-results-factor-value").textContent()}`, order[2].factor);
 
   // Remove this case on Both at once: Case 1 is shown next; removed too, Case 2 is the one case left, its load the
   // study's only one, and no case buttons.
