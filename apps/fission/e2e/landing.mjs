@@ -75,6 +75,21 @@ async function startsDesign(page, tap, what) {
   assert.equal(await shown(page), false, `${what}: a reload opens the app`);
 }
 
+/** The arm drawn live (public/landing-arm.js): its canvas in, its picture faded out under it. */
+async function armLive(page, what) {
+  await page.waitForFunction(() => document.getElementById("landing-arm")?.classList.contains("landing-arm-live"), null, { timeout: 30000 }).catch(() => assert.fail(`${what}: the arm never drew`));
+  await page.waitForTimeout(800); // its fade
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#landing-arm img")).opacity), "0", `${what}: the picture gone under it`);
+}
+/** The arm's stage as a picture. */
+const stage = (page) => page.locator("#landing-arm").screenshot();
+/** Within a story (18 s): it comes apart, then goes back together. */
+async function armStory(page, what) {
+  const apart = (want, ms) => page.waitForFunction((w) => document.getElementById("landing-arm")?.dataset.apart === w, want, { timeout: ms });
+  await apart("true", 20000).catch(() => assert.fail(`${what}: the arm never came apart`));
+  await apart("false", 12000).catch(() => assert.fail(`${what}: the arm never went back together`));
+}
+
 let failed = 0;
 async function check(name, fn) {
   if (!chosen(name)) return;
@@ -163,13 +178,84 @@ try {
     }
   });
 
-  await check("deliberate breaks: without its click listener Start does nothing, and without its key guard ? reaches the app; both caught", async () => {
+  await check("the robot arm behind the picks: drawn live, comes apart and back together, pauses, moves gently under reduced motion, never over the picks, gone with the page (1280 and 375 px)", async () => {
+    for (const [width, height, tap] of [[1280, 800, false], [375, 812, true]]) {
+      const what = `${width} px`;
+      const page = await firstVisit(width, height, tap);
+      try {
+        await page.goto(url);
+        await armLive(page, what);
+        // Nothing of the arm's stage over a pick (it sits beside them wide, above them narrow); every pick still a link that works.
+        const over = await page.evaluate(() => {
+          const stage = document.querySelector(".landing-figure").getBoundingClientRect();
+          return [...document.querySelectorAll("#landing .landing-action")].filter((a) => {
+            const r = a.getBoundingClientRect();
+            return !(r.right <= stage.left || r.left >= stage.right || r.bottom <= stage.top || r.top >= stage.bottom);
+          }).length;
+        });
+        assert.equal(over, 0, `${what}: the arm's stage covers no pick`);
+        await armStory(page, what);
+        // Paused: the picture holds still; played again, it moves.
+        await press(page, "#landing-arm-pause", tap);
+        assert.equal(await page.getAttribute("#landing-arm-pause", "aria-pressed"), "true");
+        await page.waitForTimeout(300); // a frame already asked for may still land
+        const held = await stage(page);
+        await page.waitForTimeout(1200);
+        assert.ok(held.equals(await stage(page)), `${what}: paused, the arm holds still`);
+        await press(page, "#landing-arm-pause", tap);
+        assert.equal(await page.getAttribute("#landing-arm-pause", "aria-label"), "Pause the robot arm's animation");
+        await page.waitForTimeout(600);
+        assert.ok(!held.equals(await stage(page)), `${what}: played again, it moves`);
+        if (shots) await page.screenshot({ path: `${shots}/landing-arm-${width}.png` });
+        // Start: the page goes, and the arm's drawing with it (its WebGL memory back to the app).
+        await press(page, "#landing .landing-action-main", tap);
+        await page.waitForFunction(() => !document.documentElement.classList.contains("landing"), null, { timeout: 3000 });
+        assert.equal(await page.locator(".landing-arm-canvas").count(), 0, `${what}: the arm's canvas gone with the page`);
+      } finally {
+        await page.context().close();
+      }
+    }
+    // Reduced motion: it still moves (the home screen's lesson), gently: through a whole story it never comes apart.
+    const context = await browser.newContext({ landing: true, viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    listenErrors(page, errors);
+    try {
+      await page.goto(url);
+      await armLive(page, "reduced motion");
+      const before = await stage(page);
+      for (let t = 0; t < 19; t += 1) {
+        assert.equal(await page.getAttribute("#landing-arm", "data-apart"), "false", `reduced motion: still together at ${t} s`);
+        await page.waitForTimeout(1000);
+      }
+      assert.ok(!before.equals(await stage(page)), "reduced motion: it still turns");
+    } finally {
+      await context.close();
+    }
+  });
+
+  await check("deliberate breaks: without its click listener Start does nothing, without its key guard ? reaches the app, and an arm that never comes apart; all three caught", async () => {
     const deaf = await firstVisit(1280, 800, false, (js) => js.replace('document.addEventListener(\n    "click"', 'document.addEventListener(\n    "click-off"'));
     try {
       await deaf.goto(url);
       await assert.rejects(startsDesign(deaf, false, "broken"), /still there after Start/);
     } finally {
       await deaf.context().close();
+    }
+    // The arm's story broken so it never comes apart: the story check must fail.
+    const stuck = await firstVisit(1280, 800, false);
+    await stuck.context().route("**/landing-arm.js", async (route) => {
+      const response = await route.fetch();
+      const text = await response.text();
+      const body = text.replace("if (s < 8.5) return { apart: ease((s - 6) / 2.5), light: -1 };", "if (s < 8.5) return { apart: 0, light: -1 };").replace("if (s < 12) return { apart: 1, light: -1 };", "if (s < 12) return { apart: 0, light: -1 };").replace("if (s < 14.5) return { apart: 1 - ease((s - 12) / 2.5), light: -1 };", "if (s < 14.5) return { apart: 0, light: -1 };");
+      assert.ok(body !== text, "the break changed the arm");
+      await route.fulfill({ response, body });
+    });
+    try {
+      await stuck.goto(url);
+      await armLive(stuck, "broken");
+      await assert.rejects(armStory(stuck, "broken"), /never came apart/);
+    } finally {
+      await stuck.context().close();
     }
     const leaky = await firstVisit(1280, 800, false, (js) => js.replace("if (landing.on()) e.stopImmediatePropagation();", ""));
     try {
