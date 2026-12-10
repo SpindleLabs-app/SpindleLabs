@@ -425,12 +425,14 @@ function showPage(page: Page) {
     showPlaceholder($("properties"), communityPage);
   }
   markTab(page);
-  // The Community page is all its words: at phone width they fill the view instead of waiting in the shut Properties
-  // sheet over Design's box (SL #522 item 4, styles/placeholder-page.css). Only Community: a workspace still marked
-  // "placeholder" (Laser, TestLab…) mounts a real page of its own, which the words' sheet would cover.
-  document.body.classList.toggle("placeholder-page", !workspace);
-  // A page that is only its words (Community, and every workspace not built yet) is one centred page on wide screens (styles/placeholder-centred.css).
-  document.body.classList.toggle("placeholder-centred", !!$("properties").querySelector(":scope > .placeholder"));
+  // A page that is only its words (Community, and every workspace not built yet) is one centred page on wide screens
+  // (styles/placeholder-centred.css), and at phone width its words fill the view instead of waiting in the shut
+  // Properties sheet over Design's box (SL #522 item 4, styles/placeholder-page.css; the workspaces not built yet since
+  // the UI review of 2026-12-10, item 4). A workspace whose page its switch turns on (Laser, TestLab… in ?all) mounts a
+  // real page, not `.placeholder`, so it keeps its sheet.
+  const wordsOnly = !!$("properties").querySelector(":scope > .placeholder");
+  document.body.classList.toggle("placeholder-page", !workspace || wordsOnly);
+  document.body.classList.toggle("placeholder-centred", wordsOnly);
   $("community").setAttribute("aria-pressed", String(page === "community"));
   document.body.dataset.activeWorkspace = page; // read by the e2e test
   current = page;
@@ -2030,7 +2032,24 @@ async function start() {
 // open, ctx.project is the empty one the app starts with.
 const started = start();
 if (tabs) void started.then(() => tabs.restore());
-if (home) void started.then(() => home.show());
+if (home && !previews().demo) void started.then(() => home.show());
+// ?demo (Ben, 2026-12-10): the showpiece drone frame opened and its tour offered (demo-tour.ts), loaded only when asked.
+if (previews().demo)
+  void started.then(async () => {
+    const [{ demoTour, DEMO_FILE }, { default: text }] = await Promise.all([import("./demo-tour.ts"), import("./demo/drone.spindle?raw")]);
+    const tour = demoTour({
+      project: () => ctx.project,
+      viewport: ctx.viewport,
+      openDemo: () => {
+        openProject(text, DEMO_FILE);
+        location.hash = "#design";
+      },
+      showPage: (page) => {
+        if (location.hash !== `#${page}`) location.hash = `#${page}`;
+      },
+    });
+    tour.offer();
+  });
 appLoaded(started.then(shownOnScreen), ctx.kernel); // index.html's skeleton goes once the project is shown and the kernel has answered
 ctx.kernel.call("kernel_version").then((v) => {
   $("version").textContent = `kernel v${v}`;

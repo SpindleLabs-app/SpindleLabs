@@ -1,0 +1,1319 @@
+{
+  "formatVersion": 2,
+  "links": [],
+  "materials": [],
+  "name": "Racing drone frame",
+  "units": {
+    "length": "mm"
+  },
+  "workspaces": {
+    "design": {
+      "bodies": [
+        {
+          "id": "body:feature-18",
+          "number": 1
+        },
+        {
+          "id": "body:feature-32",
+          "number": 2
+        },
+        {
+          "id": "body:feature-119",
+          "number": 3
+        }
+      ],
+      "nextBody": 4,
+      "nextId": 123,
+      "profiles": [],
+      "sketches": [
+        {
+          "constraints": [],
+          "curves": [
+            {
+              "end": "point-3",
+              "id": "line-4",
+              "kind": "line",
+              "start": "point-2"
+            },
+            {
+              "end": "point-5",
+              "id": "line-6",
+              "kind": "line",
+              "start": "point-3"
+            },
+            {
+              "end": "point-7",
+              "id": "line-8",
+              "kind": "line",
+              "start": "point-5"
+            },
+            {
+              "end": "point-9",
+              "id": "line-10",
+              "kind": "line",
+              "start": "point-7"
+            },
+            {
+              "end": "point-11",
+              "id": "line-12",
+              "kind": "line",
+              "start": "point-9"
+            },
+            {
+              "end": "point-13",
+              "id": "line-14",
+              "kind": "line",
+              "start": "point-11"
+            },
+            {
+              "end": "point-15",
+              "id": "line-16",
+              "kind": "line",
+              "start": "point-13"
+            },
+            {
+              "end": "point-2",
+              "id": "line-17",
+              "kind": "line",
+              "start": "point-15"
+            }
+          ],
+          "id": "sketch-1",
+          "points": [
+            {
+              "id": "point-2",
+              "x": 34,
+              "y": 0
+            },
+            {
+              "id": "point-3",
+              "x": 24.041630560342618,
+              "y": 24.041630560342615
+            },
+            {
+              "id": "point-5",
+              "x": 0,
+              "y": 34
+            },
+            {
+              "id": "point-7",
+              "x": -24.041630560342615,
+              "y": 24.041630560342618
+            },
+            {
+              "id": "point-9",
+              "x": -34,
+              "y": 0
+            },
+            {
+              "id": "point-11",
+              "x": -24.04163056034262,
+              "y": -24.041630560342615
+            },
+            {
+              "id": "point-13",
+              "x": 0,
+              "y": -34
+            },
+            {
+              "id": "point-15",
+              "x": 24.04163056034261,
+              "y": -24.04163056034262
+            }
+          ]
+        },
+        {
+          "constraints": [],
+          "curves": [
+            {
+              "end": "point-21",
+              "id": "line-22",
+              "kind": "line",
+              "start": "point-20"
+            },
+            {
+              "end": "point-24",
+              "id": "line-25",
+              "kind": "line",
+              "start": "point-23"
+            },
+            {
+              "end": "point-27",
+              "id": "line-28",
+              "kind": "line",
+              "start": "point-26"
+            },
+            {
+              "end": "point-30",
+              "id": "line-31",
+              "kind": "line",
+              "start": "point-29"
+            }
+          ],
+          "id": "sketch-19",
+          "points": [
+            {
+              "id": "point-20",
+              "x": 5.656854249492381,
+              "y": -5.656854249492381
+            },
+            {
+              "id": "point-21",
+              "x": 82.02438661763952,
+              "y": 70.71067811865476
+            },
+            {
+              "id": "point-23",
+              "x": 82.02438661763952,
+              "y": 70.71067811865476
+            },
+            {
+              "id": "point-24",
+              "x": 70.71067811865476,
+              "y": 82.02438661763952
+            },
+            {
+              "id": "point-26",
+              "x": 70.71067811865476,
+              "y": 82.02438661763952
+            },
+            {
+              "id": "point-27",
+              "x": -5.656854249492381,
+              "y": 5.656854249492381
+            },
+            {
+              "id": "point-29",
+              "x": -5.656854249492381,
+              "y": 5.656854249492381
+            },
+            {
+              "id": "point-30",
+              "x": 5.656854249492381,
+              "y": -5.656854249492381
+            }
+          ]
+        },
+        {
+          "constraints": [],
+          "curves": [
+            {
+              "end": "point-35",
+              "id": "line-36",
+              "kind": "line",
+              "start": "point-34"
+            },
+            {
+              "end": "point-37",
+              "id": "line-38",
+              "kind": "line",
+              "start": "point-35"
+            },
+            {
+              "end": "point-39",
+              "id": "line-40",
+              "kind": "line",
+              "start": "point-37"
+            },
+            {
+              "end": "point-41",
+              "id": "line-42",
+              "kind": "line",
+              "start": "point-39"
+            },
+            {
+              "end": "point-43",
+              "id": "line-44",
+              "kind": "line",
+              "start": "point-41"
+            },
+            {
+              "end": "point-45",
+              "id": "line-46",
+              "kind": "line",
+              "start": "point-43"
+            },
+            {
+              "end": "point-47",
+              "id": "line-48",
+              "kind": "line",
+              "start": "point-45"
+            },
+            {
+              "end": "point-49",
+              "id": "line-50",
+              "kind": "line",
+              "start": "point-47"
+            },
+            {
+              "end": "point-51",
+              "id": "line-52",
+              "kind": "line",
+              "start": "point-49"
+            },
+            {
+              "end": "point-53",
+              "id": "line-54",
+              "kind": "line",
+              "start": "point-51"
+            },
+            {
+              "end": "point-55",
+              "id": "line-56",
+              "kind": "line",
+              "start": "point-53"
+            },
+            {
+              "end": "point-34",
+              "id": "line-57",
+              "kind": "line",
+              "start": "point-55"
+            }
+          ],
+          "id": "sketch-33",
+          "points": [
+            {
+              "id": "point-34",
+              "x": 94.19595949289332,
+              "y": 79.19595949289332
+            },
+            {
+              "id": "point-35",
+              "x": 92.1863405496599,
+              "y": 86.69595949289332
+            },
+            {
+              "id": "point-37",
+              "x": 86.69595949289332,
+              "y": 92.1863405496599
+            },
+            {
+              "id": "point-39",
+              "x": 79.19595949289332,
+              "y": 94.19595949289332
+            },
+            {
+              "id": "point-41",
+              "x": 71.69595949289332,
+              "y": 92.1863405496599
+            },
+            {
+              "id": "point-43",
+              "x": 66.20557843612674,
+              "y": 86.69595949289332
+            },
+            {
+              "id": "point-45",
+              "x": 64.19595949289332,
+              "y": 79.19595949289332
+            },
+            {
+              "id": "point-47",
+              "x": 66.20557843612674,
+              "y": 71.69595949289332
+            },
+            {
+              "id": "point-49",
+              "x": 71.69595949289331,
+              "y": 66.20557843612674
+            },
+            {
+              "id": "point-51",
+              "x": 79.19595949289332,
+              "y": 64.19595949289332
+            },
+            {
+              "id": "point-53",
+              "x": 86.69595949289332,
+              "y": 66.20557843612674
+            },
+            {
+              "id": "point-55",
+              "x": 92.1863405496599,
+              "y": 71.69595949289331
+            }
+          ]
+        },
+        {
+          "constraints": [
+            {
+              "a": "point-61",
+              "b": "point-63",
+              "id": "constraint-72",
+              "kind": "horizontal"
+            },
+            {
+              "a": "point-67",
+              "b": "point-69",
+              "id": "constraint-73",
+              "kind": "horizontal"
+            }
+          ],
+          "curves": [
+            {
+              "end": "point-61",
+              "id": "line-62",
+              "kind": "line",
+              "start": "point-60"
+            },
+            {
+              "end": "point-63",
+              "id": "line-64",
+              "kind": "line",
+              "start": "point-61"
+            },
+            {
+              "end": "point-65",
+              "id": "line-66",
+              "kind": "line",
+              "start": "point-63"
+            },
+            {
+              "end": "point-67",
+              "id": "line-68",
+              "kind": "line",
+              "start": "point-65"
+            },
+            {
+              "end": "point-69",
+              "id": "line-70",
+              "kind": "line",
+              "start": "point-67"
+            },
+            {
+              "end": "point-60",
+              "id": "line-71",
+              "kind": "line",
+              "start": "point-69"
+            }
+          ],
+          "id": "sketch-59",
+          "points": [
+            {
+              "id": "point-60",
+              "x": 83.19595949289332,
+              "y": 79.19595949289332
+            },
+            {
+              "id": "point-61",
+              "x": 81.19595949289332,
+              "y": 82.66006110803107
+            },
+            {
+              "id": "point-63",
+              "x": 77.19595949289332,
+              "y": 82.66006110803107
+            },
+            {
+              "id": "point-65",
+              "x": 75.19595949289332,
+              "y": 79.19595949289332
+            },
+            {
+              "id": "point-67",
+              "x": 77.19595949289332,
+              "y": 75.73185787775557
+            },
+            {
+              "id": "point-69",
+              "x": 81.19595949289332,
+              "y": 75.73185787775557
+            }
+          ]
+        },
+        {
+          "constraints": [],
+          "curves": [
+            {
+              "end": "point-77",
+              "id": "line-78",
+              "kind": "line",
+              "start": "point-76"
+            },
+            {
+              "end": "point-80",
+              "id": "line-81",
+              "kind": "line",
+              "start": "point-79"
+            },
+            {
+              "end": "point-83",
+              "id": "line-84",
+              "kind": "line",
+              "start": "point-82"
+            },
+            {
+              "end": "point-86",
+              "id": "line-87",
+              "kind": "line",
+              "start": "point-85"
+            }
+          ],
+          "id": "sketch-75",
+          "points": [
+            {
+              "id": "point-76",
+              "x": 28.284271247461902,
+              "y": 28.284271247461902
+            },
+            {
+              "id": "point-77",
+              "x": 47.02260094890541,
+              "y": 40.65863991822649
+            },
+            {
+              "id": "point-79",
+              "x": 47.02260094890541,
+              "y": 40.65863991822649
+            },
+            {
+              "id": "point-80",
+              "x": 59.396969619669996,
+              "y": 59.396969619669996
+            },
+            {
+              "id": "point-82",
+              "x": 59.396969619669996,
+              "y": 59.396969619669996
+            },
+            {
+              "id": "point-83",
+              "x": 40.65863991822649,
+              "y": 47.02260094890541
+            },
+            {
+              "id": "point-85",
+              "x": 40.65863991822649,
+              "y": 47.02260094890541
+            },
+            {
+              "id": "point-86",
+              "x": 28.284271247461902,
+              "y": 28.284271247461902
+            }
+          ]
+        },
+        {
+          "constraints": [],
+          "curves": [
+            {
+              "end": "point-93",
+              "id": "line-94",
+              "kind": "line",
+              "start": "point-92"
+            },
+            {
+              "end": "point-96",
+              "id": "line-97",
+              "kind": "line",
+              "start": "point-95"
+            },
+            {
+              "end": "point-99",
+              "id": "line-100",
+              "kind": "line",
+              "start": "point-98"
+            },
+            {
+              "end": "point-102",
+              "id": "line-103",
+              "kind": "line",
+              "start": "point-101"
+            }
+          ],
+          "id": "sketch-91",
+          "points": [
+            {
+              "id": "point-92",
+              "x": -18,
+              "y": -16
+            },
+            {
+              "id": "point-93",
+              "x": 18,
+              "y": -16
+            },
+            {
+              "id": "point-95",
+              "x": 18,
+              "y": -16
+            },
+            {
+              "id": "point-96",
+              "x": 18,
+              "y": -12
+            },
+            {
+              "id": "point-98",
+              "x": 18,
+              "y": -12
+            },
+            {
+              "id": "point-99",
+              "x": -18,
+              "y": -12
+            },
+            {
+              "id": "point-101",
+              "x": -18,
+              "y": -12
+            },
+            {
+              "id": "point-102",
+              "x": -18,
+              "y": -16
+            }
+          ]
+        },
+        {
+          "constraints": [],
+          "curves": [
+            {
+              "end": "point-107",
+              "id": "line-108",
+              "kind": "line",
+              "start": "point-106"
+            },
+            {
+              "end": "point-110",
+              "id": "line-111",
+              "kind": "line",
+              "start": "point-109"
+            },
+            {
+              "end": "point-113",
+              "id": "line-114",
+              "kind": "line",
+              "start": "point-112"
+            },
+            {
+              "end": "point-116",
+              "id": "line-117",
+              "kind": "line",
+              "start": "point-115"
+            }
+          ],
+          "id": "sketch-105",
+          "points": [
+            {
+              "id": "point-106",
+              "x": -18,
+              "y": 12
+            },
+            {
+              "id": "point-107",
+              "x": 18,
+              "y": 12
+            },
+            {
+              "id": "point-109",
+              "x": 18,
+              "y": 12
+            },
+            {
+              "id": "point-110",
+              "x": 18,
+              "y": 16
+            },
+            {
+              "id": "point-112",
+              "x": 18,
+              "y": 16
+            },
+            {
+              "id": "point-113",
+              "x": -18,
+              "y": 16
+            },
+            {
+              "id": "point-115",
+              "x": -18,
+              "y": 16
+            },
+            {
+              "id": "point-116",
+              "x": -18,
+              "y": 12
+            }
+          ]
+        }
+      ],
+      "timeline": {
+        "features": [
+          {
+            "dependsOn": [],
+            "id": "sketch-1",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 1 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-1",
+                "label": "Plate sketch",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-1"
+            ],
+            "id": "feature-18",
+            "intent": {
+              "parameters": {
+                "distance": 5,
+                "sketch": "sketch-1"
+              },
+              "summary": "Extrude Plate sketch by 5 mm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-1",
+                  "label": "Plate sketch",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-18",
+                "label": "Centre plate",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [],
+            "id": "sketch-19",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 2 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-19",
+                "label": "Arm sketch",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-19"
+            ],
+            "id": "feature-32",
+            "intent": {
+              "parameters": {
+                "distance": 5,
+                "sketch": "sketch-19"
+              },
+              "summary": "Extrude Arm sketch by 5 mm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-19",
+                  "label": "Arm sketch",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-32",
+                "label": "Arm",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [],
+            "id": "sketch-33",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 3 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-33",
+                "label": "Pad sketch",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-33",
+              "feature-32"
+            ],
+            "id": "feature-58",
+            "intent": {
+              "parameters": {
+                "bodies": [
+                  "body:feature-32"
+                ],
+                "distance": 8,
+                "operation": "join",
+                "sketch": "sketch-33"
+              },
+              "summary": "Extrude Pad sketch by 8 mm, joined to Arm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-33",
+                  "label": "Pad sketch",
+                  "workspace": "design"
+                },
+                {
+                  "id": "feature-32",
+                  "label": "Arm",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-58",
+                "label": "Motor pad",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [],
+            "id": "sketch-59",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 4 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-59",
+                "label": "Shaft sketch",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-59",
+              "feature-32"
+            ],
+            "id": "feature-74",
+            "intent": {
+              "parameters": {
+                "bodies": [
+                  "body:feature-32"
+                ],
+                "distance": 8,
+                "operation": "cut",
+                "sketch": "sketch-59"
+              },
+              "summary": "Extrude Shaft sketch by 8 mm, cut from Arm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-59",
+                  "label": "Shaft sketch",
+                  "workspace": "design"
+                },
+                {
+                  "id": "feature-32",
+                  "label": "Arm",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-74",
+                "label": "Shaft hole",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [],
+            "id": "sketch-75",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 5 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-75",
+                "label": "Pocket sketch",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-75",
+              "feature-32"
+            ],
+            "id": "feature-88",
+            "intent": {
+              "parameters": {
+                "bodies": [
+                  "body:feature-32"
+                ],
+                "distance": 5,
+                "operation": "cut",
+                "sketch": "sketch-75"
+              },
+              "summary": "Extrude Pocket sketch by 5 mm, cut from Arm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-75",
+                  "label": "Pocket sketch",
+                  "workspace": "design"
+                },
+                {
+                  "id": "feature-32",
+                  "label": "Arm",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-88",
+                "label": "Lightening pocket",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "feature-32"
+            ],
+            "id": "feature-89",
+            "intent": {
+              "parameters": {
+                "angle": 360,
+                "axis": "Z",
+                "bodies": [
+                  "body:feature-32"
+                ],
+                "centre": [
+                  0,
+                  0,
+                  0
+                ],
+                "count": 4,
+                "join": true,
+                "kind": "circular"
+              },
+              "summary": "4 of Arm round the Z axis, joined",
+              "type": "pattern"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "feature-32",
+                  "label": "Arm",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-89",
+                "label": "Four arms",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "feature-18",
+              "feature-32"
+            ],
+            "id": "feature-90",
+            "intent": {
+              "parameters": {
+                "keepTools": false,
+                "operation": "join",
+                "target": "body:feature-18",
+                "tools": [
+                  "body:feature-32"
+                ]
+              },
+              "summary": "Join Arm to Centre plate",
+              "type": "combine"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "feature-18",
+                  "label": "Centre plate",
+                  "workspace": "design"
+                },
+                {
+                  "id": "feature-32",
+                  "label": "Arm",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-90",
+                "label": "Join arms to plate",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [],
+            "id": "sketch-91",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 6 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-91",
+                "label": "Front strap sketch",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-91",
+              "feature-18"
+            ],
+            "id": "feature-104",
+            "intent": {
+              "parameters": {
+                "bodies": [
+                  "body:feature-18"
+                ],
+                "distance": 5,
+                "operation": "cut",
+                "sketch": "sketch-91"
+              },
+              "summary": "Extrude Front strap sketch by 5 mm, cut from Centre plate",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-91",
+                  "label": "Front strap sketch",
+                  "workspace": "design"
+                },
+                {
+                  "id": "feature-18",
+                  "label": "Centre plate",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-104",
+                "label": "Front strap slot",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [],
+            "id": "sketch-105",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 7 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-105",
+                "label": "Back strap sketch",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-105",
+              "feature-18"
+            ],
+            "id": "feature-118",
+            "intent": {
+              "parameters": {
+                "bodies": [
+                  "body:feature-18"
+                ],
+                "distance": 5,
+                "operation": "cut",
+                "sketch": "sketch-105"
+              },
+              "summary": "Extrude Back strap sketch by 5 mm, cut from Centre plate",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-105",
+                  "label": "Back strap sketch",
+                  "workspace": "design"
+                },
+                {
+                  "id": "feature-18",
+                  "label": "Centre plate",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-118",
+                "label": "Back strap slot",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [],
+            "id": "feature-119",
+            "intent": {
+              "parameters": {
+                "depth": 30,
+                "height": 16,
+                "width": 44
+              },
+              "summary": "Box: 44 × 30 × 16 mm",
+              "type": "box"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "feature-119",
+                "label": "Canopy",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "feature-119"
+            ],
+            "id": "feature-120",
+            "intent": {
+              "parameters": {
+                "body": "body:feature-119",
+                "distance": 6,
+                "edges": [
+                  "design:face%3Afeature-119%2Fleft%2Bface%3Afeature-119%2Ftop",
+                  "design:face%3Afeature-119%2Fright%2Bface%3Afeature-119%2Ftop"
+                ],
+                "flip": false
+              },
+              "summary": "Chamfer 2 edges of Canopy, 6 mm",
+              "type": "chamfer"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "feature-119",
+                  "label": "Canopy",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-120",
+                "label": "Canopy chamfer",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "feature-119"
+            ],
+            "id": "feature-121",
+            "intent": {
+              "parameters": {
+                "body": "body:feature-119",
+                "faces": [
+                  "face:feature-119/bottom"
+                ],
+                "thickness": 1.6
+              },
+              "summary": "Shell Canopy, 1.6 mm walls, 1 face open",
+              "type": "shell"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "feature-119",
+                  "label": "Canopy",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-121",
+                "label": "Hollow canopy",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "feature-119"
+            ],
+            "id": "feature-122",
+            "intent": {
+              "parameters": {
+                "bodies": [
+                  "body:feature-119"
+                ],
+                "pivotX": 0,
+                "pivotY": 0,
+                "pivotZ": 0,
+                "turnX": 0,
+                "turnY": 0,
+                "turnZ": 0,
+                "x": -22,
+                "y": -15,
+                "z": 5
+              },
+              "summary": "Move Canopy by (-22, -15, 5) mm",
+              "type": "move"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "feature-119",
+                  "label": "Canopy",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-122",
+                "label": "Seat canopy",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          }
+        ]
+      },
+      "version": 30
+    },
+    "simulate": {
+      "nextId": 4,
+      "studies": [
+        {
+          "body": {
+            "label": "Body 1",
+            "ref": {
+              "id": "body:feature-18",
+              "kind": "body"
+            }
+          },
+          "fixtures": [
+            {
+              "faces": [
+                {
+                  "label": "Side of line-100 face",
+                  "ref": {
+                    "id": "face:feature-104/side:line-100",
+                    "kind": "face"
+                  }
+                },
+                {
+                  "label": "Side of line-94 face",
+                  "ref": {
+                    "id": "face:feature-104/side:line-94",
+                    "kind": "face"
+                  }
+                },
+                {
+                  "label": "Side of line-108 face",
+                  "ref": {
+                    "id": "face:feature-118/side:line-108",
+                    "kind": "face"
+                  }
+                },
+                {
+                  "label": "Side of line-114 face",
+                  "ref": {
+                    "id": "face:feature-118/side:line-114",
+                    "kind": "face"
+                  }
+                }
+              ],
+              "id": "fixture-2"
+            }
+          ],
+          "id": "study-1",
+          "kind": "static",
+          "loads": [
+            {
+              "amount": 4,
+              "direction": "up",
+              "faces": [
+                {
+                  "label": "End face",
+                  "ref": {
+                    "id": "face:feature-58/end",
+                    "kind": "face"
+                  }
+                }
+              ],
+              "id": "load-3",
+              "unit": "N"
+            }
+          ],
+          "material": "petg",
+          "mesh": "normal",
+          "name": "Motor at full power"
+        }
+      ],
+      "version": 6
+    }
+  }
+}

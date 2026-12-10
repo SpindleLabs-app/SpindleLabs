@@ -18,6 +18,7 @@ export interface PaneCamera {
   lookAtFace?(face: number): Framing | null;
   /** Turns this view's camera to a place on the body shown (TestLab's heat card, face-look.ts placeLook). */
   lookAtPlace?(point: readonly number[]): Framing | null;
+  glideToView?(name: ViewName, ms?: number): Framing | null;
   showImage(image: ImageRep | null): void;
   clearImage(): void;
   leaveNavTool(): boolean;
@@ -74,6 +75,7 @@ export function paneViewports(scene: SharedViewport): (view: PaneCamera) => Shar
       lookAt: (plane: Plane, side?: 1 | -1) => view.lookAt(plane, side),
       ...(view.lookAtFace ? { lookAtFace: (face: number) => view.lookAtFace!(face) } : {}),
       ...(view.lookAtPlace ? { lookAtPlace: (point: readonly number[]) => view.lookAtPlace!(point) } : {}),
+      ...(view.glideToView ? { glideToView: (name: ViewName, ms?: number) => view.glideToView!(name, ms) } : {}),
       leaveNavTool: () => view.leaveNavTool(),
       editedScreenPoints: () => scene.editedScreenPoints(),
       sketchScreenPoint: (at: SketchXY) => scene.sketchScreenPoint(at),
