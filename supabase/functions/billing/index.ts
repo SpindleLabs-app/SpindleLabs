@@ -3,8 +3,9 @@
 // Supabase dashboard's editor as it is. Deploy it with "Verify JWT" OFF: Stripe's
 // webhook carries no Supabase token, so every route checks who is calling itself.
 //
-//   POST /billing/checkout        signed in: a Stripe Checkout page for Pro, monthly or yearly
-//   POST /billing/portal          signed in: Stripe's page to change or cancel Pro
+//   POST /billing/checkout        signed in: a Stripe Checkout page for Pro (monthly or yearly)
+//                                 or Supporter (A$5 a month, unlocks nothing: a badge and thanks)
+//   POST /billing/portal          signed in: Stripe's page to change or cancel Pro or Supporter
 //   POST /billing/delete-account  signed in: deletes the Stripe customer (ending any
 //                                 subscription at once), then the account
 //   POST /billing/webhook         Stripe only (signed): keeps public.plans in step with Stripe
@@ -14,7 +15,7 @@
 //
 // Secrets (Supabase dashboard > Edge Functions > Secrets; never in the code or the chat):
 //   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY,
-//   STRIPE_COUPON_FIRST_YEAR. Supabase itself provides SUPABASE_URL, SUPABASE_ANON_KEY
+//   STRIPE_COUPON_FIRST_YEAR, STRIPE_PRICE_SUPPORTER (unset: Supporter answers not-set-up). Supabase itself provides SUPABASE_URL, SUPABASE_ANON_KEY
 //   and SUPABASE_SERVICE_ROLE_KEY.
 // Tested in node by packages/account/test/billing.test.ts against a fake Stripe and Supabase.
 
@@ -27,10 +28,25 @@ export const APP_ORIGINS = ["https://spindlelabs.app", "https://www.spindlelabs.
 export const STRIPE_VERSION = "2024-06-20";
 /** How old a webhook's signed time may be, in seconds (Stripe's own default). */
 export const SIGNATURE_TOLERANCE_S = 300;
-/** Stripe's subscription statuses that keep Pro (the database maps them the same way). */
+/** Stripe's subscription statuses that keep a paid plan, Pro or Supporter (the database maps them the same way). */
 export const PRO_STATUSES = ["active", "trialing", "past_due"];
 /** Stripe's statuses of a subscription that was never paid: the first try's card was never confirmed. */
 export const NEVER_PAID_STATUSES = ["incomplete", "incomplete_expired"];
+
+/** The paid plans a subscription can be. */
+export type PaidPlan = "pro" | "supporter";
+
+/**
+ * Which plan a Stripe subscription pays for, read from its prices: Supporter when one of its items is the
+ * Supporter price, otherwise Pro (every subscription before Supporter existed was Pro, and Pro's prices may grow:
+ * the loyalty pricing gives it many). With no Supporter price set, everything is Pro, as before.
+ */
+export function planOf(sub: unknown, supporterPrice: string | undefined): PaidPlan {
+  if (!supporterPrice) return "pro";
+  const items = (sub as { items?: { data?: unknown } } | null)?.items?.data;
+  if (!Array.isArray(items)) return "pro";
+  return items.some((i: { price?: { id?: unknown } } | null) => i?.price?.id === supporterPrice) ? "supporter" : "pro";
+}
 
 const enc = new TextEncoder();
 
@@ -157,20 +173,24 @@ export function billing(deps: Deps) {
     if (!who) return reply(req, 401, { error: "signed-out" });
     const body = await req.json().catch(() => ({}));
     const yearly = body?.plan === "yearly";
-    if (body?.plan !== "monthly" && !yearly) return reply(req, 400, { error: "plan" });
-    const price = yearly ? env.STRIPE_PRICE_YEARLY : env.STRIPE_PRICE_MONTHLY;
+    const supporter = body?.plan === "supporter";
+    if (body?.plan !== "monthly" && !yearly && !supporter) return reply(req, 400, { error: "plan" });
+    const want: PaidPlan = supporter ? "supporter" : "pro";
+    const price = supporter ? env.STRIPE_PRICE_SUPPORTER : yearly ? env.STRIPE_PRICE_YEARLY : env.STRIPE_PRICE_MONTHLY;
     if (!price || (yearly && !env.STRIPE_COUPON_FIRST_YEAR)) return reply(req, 503, { error: "not-set-up" });
     const customer = await customerFor(who);
     if (!customer) return reply(req, 502, { error: "unavailable" });
-    // Never a second subscription: someone already paying manages it in the portal instead.
+    // Never a second subscription, Pro or Supporter: someone already paying manages it in the portal instead. (Stripe
+    // also refuses two live subscriptions in different currencies for one customer, and Supporter is A$, Pro US$.)
     const current = await stripe("GET", `subscriptions?customer=${encodeURIComponent(customer)}&status=all&limit=100`);
     if (!Array.isArray(current?.data)) return reply(req, 502, { error: "unavailable" });
-    const statuses: unknown[] = current.data.map((s: { status?: unknown }) => s?.status);
-    if (statuses.some((s) => typeof s === "string" && PRO_STATUSES.includes(s))) return reply(req, 409, { error: "already-pro" });
-    // The first-year coupon only while this customer never had a subscription that got past its first payment (one
-    // ended, cancelled or paid monthly counts; a first try whose card was never confirmed doesn't). More than a page
-    // of subscriptions counts as having had one.
-    const firstYear = current.has_more !== true && statuses.every((s) => typeof s === "string" && NEVER_PAID_STATUSES.includes(s));
+    const subs: { status?: unknown }[] = current.data;
+    const paying = subs.find((s) => typeof s?.status === "string" && PRO_STATUSES.includes(s.status));
+    if (paying) return reply(req, 409, { error: planOf(paying, env.STRIPE_PRICE_SUPPORTER) === "supporter" ? "already-supporter" : "already-pro" });
+    // The first-year coupon only while this customer never had a Pro subscription that got past its first payment
+    // (one ended, cancelled or paid monthly counts; a first try whose card was never confirmed doesn't; a Supporter
+    // subscription doesn't). More than a page of subscriptions counts as having had one.
+    const firstYear = current.has_more !== true && subs.every((s) => planOf(s, env.STRIPE_PRICE_SUPPORTER) === "supporter" || (typeof s?.status === "string" && NEVER_PAID_STATUSES.includes(s.status)));
     const back = returnAddress(body?.returnTo, origins);
     const form: Record<string, string> = {
       mode: "subscription",
@@ -179,6 +199,7 @@ export function billing(deps: Deps) {
       "line_items[0][price]": price,
       "line_items[0][quantity]": "1",
       "subscription_data[metadata][user_id]": who.id,
+      "subscription_data[metadata][plan]": want,
       success_url: `${back}?checkout=done`,
       cancel_url: `${back}?checkout=cancelled`,
     };
@@ -226,8 +247,9 @@ export function billing(deps: Deps) {
   /**
    * Reads the subscription back from Stripe (never trusting the event's copy, which may be stale or out of order),
    * then sets the plan from all of its customer's subscriptions, not this one alone: a customer with one that keeps
-   * Pro stays Pro (the one ending last), whatever a dead one's late event says (an abandoned first try expiring a
-   * day after a second checkout was paid).
+   * a paid plan keeps it (the one ending last), whatever a dead one's late event says (an abandoned first try
+   * expiring a day after a second checkout was paid). Which plan, Pro or Supporter, comes from that subscription's
+   * price, never from metadata a dashboard edit could change.
    */
   async function sync(subscriptionId: string): Promise<boolean> {
     const sub = await stripe("GET", `subscriptions/${encodeURIComponent(subscriptionId)}`);
@@ -236,12 +258,12 @@ export function billing(deps: Deps) {
     const all = await stripe("GET", `subscriptions?customer=${encodeURIComponent(sub.customer)}&status=all&limit=100`);
     if (!Array.isArray(all?.data)) return false;
     type Sub = { id: string; status: string; current_period_end?: unknown; cancel_at_period_end?: unknown; livemode?: unknown };
-    const pro = (all.data as Sub[])
+    const paid = (all.data as Sub[])
       .filter((s) => typeof s?.id === "string" && typeof s.status === "string" && PRO_STATUSES.includes(s.status) && (s.livemode !== true || liveAllowed))
       .sort((a, b) => (typeof b.current_period_end === "number" ? b.current_period_end : 0) - (typeof a.current_period_end === "number" ? a.current_period_end : 0));
-    const best: Sub = pro[0] ?? (sub as Sub);
+    const best: Sub = paid[0] ?? (sub as Sub);
     const end = typeof best.current_period_end === "number" ? new Date(best.current_period_end * 1000).toISOString() : null;
-    const known = await rpc("set_plan_from_stripe", { p_customer: sub.customer, p_subscription: best.id, p_status: best.status, p_renews_at: end, p_cancels: best.cancel_at_period_end === true });
+    const known = await rpc("set_paid_plan_from_stripe", { p_customer: sub.customer, p_subscription: best.id, p_status: best.status, p_renews_at: end, p_cancels: best.cancel_at_period_end === true, p_plan: planOf(best, env.STRIPE_PRICE_SUPPORTER) });
     if (known === undefined) return false;
     // A subscription whose person no longer has an account: end it so it is never charged again.
     if (known === false && PRO_STATUSES.includes(sub.status)) return (await stripe("DELETE", `subscriptions/${encodeURIComponent(sub.id)}`)) !== null;
