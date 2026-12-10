@@ -12,7 +12,7 @@
 // bolts in the floor) are kept as separate bodies on purpose, ready for per-body colours (step 66).
 // Node-only, like node-kernel.ts.
 
-import type { KernelCalls, SketchRegion } from "@fission/core";
+import { emptyProject, projectToJson, type KernelCalls, type SketchRegion } from "@fission/core";
 import { Builder, deg, hull, inside, lerp, polar, type P2, type Pen } from "./robot-builder.ts";
 
 /** Key points of the arm in the XZ plane (x across, z up, mm); the arm's links lie in y. */
@@ -436,4 +436,10 @@ export async function robotDesign(kernel: KernelCalls): Promise<{ builder: Build
   groups["Joint labels J1-J6 (white)"] = [...labels, ...j6];
 
   return { builder: b, groups };
+}
+
+/** The project file shipped as Insert ▾'s Robot arm (workspaces/design/src/samples/robot-arm.spindle). */
+export async function robotProject(b: Builder): Promise<string> {
+  const project = emptyProject("Six-axis robot arm");
+  return projectToJson({ ...project, workspaces: { ...project.workspaces, design: b.doc } });
 }
