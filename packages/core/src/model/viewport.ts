@@ -400,6 +400,8 @@ export interface SharedViewport {
    * Returns what it framed; null, camera untouched, with no vertex there. Absent on a stand-in view.
    */
   lookAtPlace?(point: readonly number[]): Framing | null;
+  /** The named view, framed as setView frames it, glided to over `ms` (default about half a second) instead of jumped to; at once under reduced motion. Absent on a stand-in view. */
+  glideToView?(name: ViewName, ms?: number): Framing | null;
   /** Escape on the view bar (U7b): Pan or Zoom lit goes back to Orbit, true; Orbit lit, nothing changes, false. Absent on a stand-in view. */
   leaveNavTool?(): boolean;
   /** The edited sketch's points on screen (pixels from the view's top left), so a box can keep clear of them. */
