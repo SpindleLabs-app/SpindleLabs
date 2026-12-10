@@ -14,6 +14,7 @@
 import { fileNotice } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
 import "./frame-guard.ts";
+import { finishLandingPicks } from "./landing.ts";
 import "@fission/ui/theme.css";
 // Every feature's own styles (src/styles/<feature>.css in packages/ui and the
 // workspaces), loaded without a list, so two features never edit one file.
@@ -2091,3 +2092,6 @@ ctx.kernel.call("kernel_version").then((v) => {
 
 // Offline mode: the service worker keeps this build for use with no connection, and offers a new one when it ships.
 startOffline();
+
+// The landing page's robot arm pick, once the page closes (landing.ts; public/landing-init.js has the page).
+finishLandingPicks();

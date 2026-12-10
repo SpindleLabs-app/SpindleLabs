@@ -24,8 +24,136 @@
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <meta name="theme-color" content="#0f141c" />
     <script src="./theme-init.js"></script><!-- the theme, before the first paint -->
+    <script src="./landing-init.js"></script><!-- the landing page on a plain first visit, and its links, before the first paint (index.html #landing) -->
+    <script src="./landing-arm.js" defer></script><!-- the landing page's live robot arm, only while the page shows -->
+    <link rel="stylesheet" href="/src/styles/landing.css" />
   </head>
   <body class="phone-short phone-sheet tiny-window">
+    <!-- The landing page (Ben, 2026-12-10): shown only on a plain first visit (public/landing-init.js), over the app, which loads behind it. Its one job is a first click: start a design, watch the tour, open the robot arm. Gate and links public/landing-init.js, the robot arm pick src/landing.ts, styles src/styles/landing.css, words held to e2e/public-claims.mjs by e2e/landing.test.mjs. -->
+    <div id="landing" class="landing-page" role="region" aria-labelledby="landing-title">
+      <header class="landing-nav">
+        <a class="landing-brand" href="#design" data-landing="start" aria-label="SpindleLabs, open the app">
+          <svg class="landing-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 10v12L16 29 4 22V10z" /><path class="landing-mark-cut" d="M4 10l12 7 12-7M16 17v12" /></svg>
+          <span>SpindleLabs</span>
+        </a>
+        <nav class="landing-links" aria-label="SpindleLabs">
+          <a href="./?guide">How it works</a>
+          <a class="landing-open" href="#design" data-landing="start">Open the app</a>
+        </nav>
+      </header>
+
+      <section class="landing-hero">
+        <div class="landing-intro">
+          <p class="landing-eyebrow">Free CAD for 3D printing</p>
+          <h1 id="landing-title">CAD that opens in a browser tab.</h1>
+          <p class="landing-lede">Sketch it, pull it into 3D, change any number later and the rest follows. Nothing to install, no account.</p>
+          <ol class="landing-actions" aria-label="Pick a place to start">
+            <li>
+              <a class="landing-action landing-action-main" href="#design" data-landing="start">
+                <span class="landing-action-name">Start a blank design</span>
+                <span class="landing-action-note">Draw on a grid, then extrude it into a solid.</span>
+                <svg class="landing-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
+              </a>
+            </li>
+            <li>
+              <a class="landing-action" href="./?demo" data-landing="tour">
+                <span class="landing-action-name">Watch a drone frame being built</span>
+                <span class="landing-action-note">Twelve steps, about two minutes, rebuilt live as you watch.</span>
+                <svg class="landing-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
+              </a>
+            </li>
+            <li>
+              <a class="landing-action" href="#design" data-landing="example">
+                <span class="landing-action-name">Open the robot arm</span>
+                <span class="landing-action-note">91 bodies, every step kept in the timeline. Take it apart.</span>
+                <svg class="landing-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
+              </a>
+            </li>
+            <li>
+              <span class="landing-action landing-action-soon" aria-disabled="true">
+                <span class="landing-action-name">Community models</span>
+                <span class="landing-action-note">Coming soon: designs people share, ready to open and change.</span>
+                <span class="landing-soon">Soon</span>
+              </span>
+            </li>
+          </ol>
+          <p class="landing-works">Runs on school laptops, Chromebooks and phones.</p>
+        </div>
+        <figure class="landing-figure">
+          <div class="landing-view" id="landing-arm" data-mesh="./landing/arm.bin">
+            <img src="./landing/robot-arm.webp" srcset="./landing/robot-arm-600.webp 600w, ./landing/robot-arm.webp 1000w" sizes="(max-width: 900px) 92vw, 640px" width="1000" height="950" alt="A six-axis robot arm modelled in SpindleLabs: a bolted round base, two long arm links with round joint covers, and a two-finger gripper" fetchpriority="high" />
+          </div>
+          <figcaption><span>Six-axis robot arm</span><span>91 bodies</span><span>Modelled in SpindleLabs</span></figcaption>
+        </figure>
+        <button type="button" class="landing-arm-pause" id="landing-arm-pause" aria-pressed="false" aria-label="Pause the robot arm's animation" title="Pause the robot arm's animation" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="landing-arm-pause-bars" d="M5 3.5v9M11 3.5v9" /><path class="landing-arm-play" d="M5 3.5v9l8-4.5z" /></svg></button>
+      </section>
+
+      <dl class="landing-specs" aria-label="What it is built on">
+        <div><dt>Geometry kernel</dt><dd>Our own, exact</dd></div>
+        <div><dt>Working range</dt><dd>1&nbsp;µm to 1&nbsp;km</dd></div>
+        <div><dt>Tolerance</dt><dd>10&nbsp;nm</dd></div>
+        <div><dt>Runs in</dt><dd>Your browser</dd></div>
+      </dl>
+
+      <section class="landing-row" aria-labelledby="landing-steps">
+        <div class="landing-copy">
+          <h2 id="landing-steps">Every step stays editable.</h2>
+          <p>Each sketch and extrude is kept in a timeline. Change the arm count of this drone frame from 4 to 6 and every hole, pocket and pad rebuilds to match.</p>
+          <a class="landing-inline" href="./?demo" data-landing="tour">Watch it rebuild</a>
+        </div>
+        <img class="landing-shot" src="./landing/drone-six-arms.webp" width="1160" height="753" loading="lazy" alt="SpindleLabs editing a drone frame's pattern: the count set to 6, the frame rebuilt with six arms, the timeline of steps along the bottom" />
+      </section>
+
+      <section class="landing-row landing-row-flip" aria-labelledby="landing-print">
+        <div class="landing-copy">
+          <h2 id="landing-print">From sketch to print file in one tab.</h2>
+          <p>Export STL, 3MF or OBJ, or slice it right here and download the print file. The slicer is new, so check its first files in your printer's own software.</p>
+          <a class="landing-inline" href="#design" data-landing="start">Start a design</a>
+        </div>
+        <img class="landing-shot" src="./landing/slice.webp" width="1160" height="705" loading="lazy" alt="SliceLab with the drone frame on the print plate and the print settings beside it" />
+      </section>
+
+      <section class="landing-status" aria-labelledby="landing-status-title">
+        <h2 id="landing-status-title">Where it is today</h2>
+        <div class="landing-status-cols">
+          <div>
+            <h3>Works now</h3>
+            <ul>
+              <li>Sketches with constraints and typed dimensions</li>
+              <li>Extrude to add, cut or intersect</li>
+              <li>Move, rotate, scale, mirror, construction planes</li>
+              <li>A timeline you can go back and change</li>
+              <li>Print check, measure, STL, 3MF and OBJ export</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Being built</h3>
+            <ul>
+              <li>Joining and cutting round shapes</li>
+              <li>Rounded edges</li>
+              <li>Export for other CAD programs</li>
+              <li>Strength testing and laser cutting</li>
+            </ul>
+          </div>
+        </div>
+        <p class="landing-status-note">Anything it can't do yet says so in plain words, instead of failing quietly.</p>
+      </section>
+
+      <section class="landing-end">
+        <h2>Try it now. It takes one click.</h2>
+        <div class="landing-end-actions">
+          <a class="landing-button landing-button-main" href="#design" data-landing="start">Start a blank design</a>
+          <a class="landing-button" href="./?demo" data-landing="tour">Watch the tour</a>
+        </div>
+      </section>
+
+      <footer class="landing-foot">
+        <span>SpindleLabs</span>
+        <a href="./privacy.html">Privacy</a>
+        <a href="https://github.com/SpindleLabs-app/SpindleLabs">Source code</a>
+        <a href="./third-party-licences.txt">Licences</a>
+      </footer>
+    </div>
     <header id="topbar">
       <h1 class="save-mark">SpindleLabs <span id="version"></span></h1>
       <div id="file-bar" class="app-bar app-bar-file" role="group" aria-label="File"><!-- File ▾ goes first (src/main.ts, @fission/ui file-menu.ts) -->
