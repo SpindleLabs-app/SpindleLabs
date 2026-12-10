@@ -1,6 +1,6 @@
 /* The landing page (index.html #landing, src/landing.ts): shown only while the root has the class `landing`
-   (public/landing-init.js), over the app, which keeps loading behind it, hidden. Its own colours, in step with the
-   app's dark and light themes, so it paints right before the app's styles arrive. */
+   (public/landing-init.js), over the app, which keeps loading behind it, hidden. Colours are the app's tokens, so
+   the light theme follows on its own; this file is linked in <head> with theme.css, so both are there at first paint. */
 
 #landing { display: none; }
 
@@ -8,18 +8,21 @@ html.landing, html.landing body { overflow: hidden; }
 html.landing body > :not(#landing) { visibility: hidden; }
 
 html.landing #landing {
-  --l-page: #0b0f15;
-  --l-raise: #121823;
-  --l-text: #e8ebf0;
-  --l-body: #b9c1cd;
-  --l-muted: #8592a5;
-  --l-line: rgba(255, 255, 255, 0.09);
-  --l-line-strong: rgba(255, 255, 255, 0.16);
-  --l-accent: #4aa8ff;
-  --l-accent-ink: #04101d;
-  --l-accent-soft: rgba(74, 168, 255, 0.55);
-  --l-view-top: #1d2432;
-  --l-view-bottom: #10141c;
+  /* The app's own colour tokens (packages/ui theme.css, which also gives their light values). */
+  --l-page: var(--page);
+  --l-raise: var(--surface);
+  --l-text: var(--text);
+  --l-body: var(--text-b9c3d1);
+  --l-muted: var(--text-8b95a3);
+  --l-line: var(--shade-white-009);
+  --l-line-strong: var(--fill-white-016);
+  --l-accent: var(--accent-bright);
+  --l-accent-ink: var(--on-accent);
+  --l-accent-link: var(--accent-text);
+  --l-accent-soft: var(--shade-74-168-255-035);
+  --l-view-top: var(--fill-1b2331);
+  --l-view-bottom: var(--fill-101216);
+  --l-mark: var(--line-9aa3ad);
   --l-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
   display: block;
   position: fixed;
@@ -35,21 +38,9 @@ html.landing #landing {
   text-rendering: optimizeLegibility;
 }
 
-html.landing[data-theme="light"] #landing {
-  --l-page: #f4f6f9;
-  --l-raise: #ffffff;
-  --l-text: #10141b;
-  --l-body: #364150;
-  --l-muted: #5d6879;
-  --l-line: rgba(16, 20, 27, 0.1);
-  --l-line-strong: rgba(16, 20, 27, 0.2);
-  --l-accent: #0063bf;
-  --l-accent-ink: #ffffff;
-  --l-accent-soft: rgba(0, 99, 191, 0.5);
-}
 
 #landing a { color: inherit; text-decoration: none; }
-#landing a:focus-visible { outline: 2px solid var(--l-accent); outline-offset: 3px; border-radius: 6px; }
+#landing a:focus-visible { outline: 2px solid var(--l-accent-link); outline-offset: 3px; border-radius: 6px; }
 #landing h1, #landing h2, #landing h3 { color: var(--l-text); margin: 0; font-weight: 650; letter-spacing: -0.015em; }
 #landing p { margin: 0; }
 
@@ -65,7 +56,7 @@ html.landing[data-theme="light"] #landing {
 .landing-nav { display: flex; align-items: center; justify-content: space-between; height: 64px; border-bottom: 1px solid var(--l-line); }
 .landing-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--l-text) !important; font-weight: 650; font-size: 17px; letter-spacing: -0.01em; }
 .landing-mark { width: 22px; height: 22px; }
-.landing-mark path { fill: #9aa7b8; stroke: var(--l-page); stroke-width: 1.6; stroke-linejoin: round; }
+.landing-mark path { fill: var(--l-mark); stroke: var(--l-page); stroke-width: 1.6; stroke-linejoin: round; }
 .landing-mark .landing-mark-cut { fill: none; }
 .landing-links { display: flex; align-items: center; gap: 8px; font-size: 14.5px; }
 .landing-links a { padding: 8px 12px; border-radius: 8px; color: var(--l-body); }
@@ -135,7 +126,7 @@ html.landing[data-theme="light"] #landing {
 .landing-row-flip .landing-copy { order: 2; }
 .landing-row h2 { font-size: clamp(1.5rem, 1.1rem + 1.2vw, 2rem); line-height: 1.15; }
 .landing-row p { margin-top: 14px !important; max-width: 42ch; }
-.landing-inline { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; color: var(--l-accent) !important; font-weight: 600; }
+.landing-inline { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; color: var(--l-accent-link) !important; font-weight: 600; }
 .landing-inline::after { content: "→"; transition: transform 120ms ease; }
 .landing-inline:hover::after { transform: translateX(3px); }
 .landing-shot { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--l-line); }
