@@ -1539,11 +1539,12 @@ let browserSettings: SettingsStore | null = null;
 const settings = () => (browserSettings ??= new SettingsStore(local));
 // Counting visits (Ben, 2026-12-10; @fission/ui usage-counts.ts): anonymous daily totals in the account service, only
 // in a build that has it, off when the person unticks it (Settings > Privacy) or the browser sends GPC or Do Not Track.
-// Started here, early, so a count fired by any module (the landing page's, a saved export's) is heard. A browser
-// driven by a program (navigator.webdriver: the browser checks, crawlers that admit it) counts nothing, unless a
-// browser check names a fake service first (e2e/feedback.mjs).
+// Started here, early, so a count fired by any module (the landing page's, a saved export's) is heard. Only the live
+// builds count (they turn the test hooks off: pages.yml and the mirror's deploy); a test build counts only to a fake
+// service a browser check names first (e2e/feedback.mjs), since some checks pretend not to be driven. A browser driven
+// by a program (navigator.webdriver: crawlers that admit it) counts nothing.
 const countService = __TEST_HOOKS__ ? (window as { __countService?: { url: string; anonKey: string } }).__countService : undefined;
-if (__ACCOUNTS__ && (countService || !navigator.webdriver)) startCounts(window, countService ?? __ACCOUNTS__, () => settings().get(COUNTS_KEY, "on"));
+if (__ACCOUNTS__ && (countService || (!__TEST_HOOKS__ && !navigator.webdriver))) startCounts(window, countService ?? __ACCOUNTS__, () => settings().get(COUNTS_KEY, "on"));
 // The theme (U1b, U2a): the page already wears it (public/theme-init.js ran before the first paint); this keeps it in step with the Settings choice and the device.
 // The browser checks switch the tooltips off (e2e/browser.mjs) so code that reads a title under the mouse sees it; e2e/tooltip.mjs keeps them on. The live build has no such switch.
 if (!(__TEST_HOOKS__ && (window as unknown as { __noTooltips?: boolean }).__noTooltips)) startTooltips(document);

@@ -1,0 +1,8 @@
+/* The top bar's Feedback button (index.html #feedback-open): from 641 to 1279 px it shows its icon only (its word stays
+   its name for screen readers, and its title says it), since the bar has no room for one more word beside Sign in
+   (e2e/account.mjs, 761 to 1100 px). From 641 to 899 px even the icon has no room there: Feedback is then in
+   Settings, About. Under 641 px it is a row of the Menu, with its word. */
+@media (min-width: 641px) and (max-width: 1279px) {
+  .feedback-open .tool-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (min-width: 641px) and (max-width: 899px) { .feedback-open { display: none; } }
