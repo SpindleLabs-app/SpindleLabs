@@ -9,6 +9,7 @@ import { extrudeSketch } from "../src/extrude.ts";
 import { renameItem } from "../src/timeline-edits.ts";
 import { COUNTED, EXAMPLES, exampleDesign, exampleStep, insertedDesign } from "../src/samples.ts";
 import { freshDesign } from "../src/start-fresh.ts";
+import { setBodyColour } from "../src/body-colour.ts";
 
 /** A small example: Sketch 1 (a triangle) and Box 1's name taken by its extrude, sketch hidden as the app hides it. */
 function smallExample(): DesignDocument {
@@ -95,4 +96,24 @@ test("hand-worked: which words are ids that move, plain, inside names and percen
   assert.equal(shifted("prefeature-3"), "prefeature-3");
   assert.equal(shifted("Sketch 6 on the XY plane"), "Sketch 6 on the XY plane");
   assert.equal(shifted("origin-xy"), "origin-xy");
+});
+
+test("an example's colours come with it, under its moved ids; the open design's own colours stay (step 66b)", () => {
+  // The box (feature-1, counter 2) coloured red; the example's extrude coloured orange under its own id.
+  const box = setBodyColour(insertPreset(freshDesign(), "box", 40, 30, 20).doc, "body:feature-1", "#d7263d");
+  const ex = smallExample();
+  const exBody = `body:${ex.timeline.features.at(-1)!.id}`;
+  const painted = setBodyColour(ex, exBody, "#f28c28");
+  const { doc, ids } = insertedDesign(box, painted);
+  // Every example id moves on by the box's counter less 1 (1), so the extrude's body is its id moved.
+  const movedBody = `body:${ids.at(-1)}`;
+  assert.notEqual(movedBody, exBody);
+  assert.deepEqual(doc.colours, { "body:feature-1": "#d7263d", [movedBody]: "#f28c28" });
+  // Uncoloured on both sides: no colours field at all.
+  assert.equal(Object.hasOwn(insertedDesign(insertPreset(freshDesign(), "box", 40, 30, 20).doc, ex).doc, "colours"), false);
+  // The shipped robot arm, inserted beside a box: every one of its 91 bodies keeps a colour.
+  const robot = exampleDesign(readFileSync(new URL("../src/samples/robot-arm.spindle", import.meta.url), "utf8"));
+  const beside = insertedDesign(insertPreset(freshDesign(), "box", 40, 30, 20).doc, robot).doc;
+  assert.equal(Object.keys(beside.colours ?? {}).length, Object.keys(robot.colours ?? {}).length);
+  assert.equal(Object.keys(robot.colours ?? {}).length, 91);
 });
