@@ -1,0 +1,64 @@
+{
+  "model": "ball-pocket",
+  "what": "A 40 × 40 × 20 block (the ready-made box) with a round pocket 4 deep in its top: a ready-made ball ⌀20 moved to centre (20, 20, 26), 6 above the top, and cut away. The pocket is a spherical cap; its rim is where the top's plane meets the ball (38).",
+  "from": "38",
+  "recipe": [
+    {
+      "do": "Start a new part with its ready-made box 40 × 40 × 20 from the origin: Body 1.",
+      "makes": "feature-1"
+    },
+    {
+      "do": "Add a ready-made sphere ⌀20: Body 2, resting on the floor with its centre at (0, 0, 10).",
+      "makes": "feature-2"
+    },
+    {
+      "do": "Move Body 2 by (20, 20, 16): its centre to (20, 20, 26), its lowest point at z = 16, 4 into the block's top.",
+      "makes": "feature-3"
+    },
+    {
+      "do": "Combine: target Body 1, tool Body 2, Cut, Keep tools off.",
+      "makes": "feature-4"
+    }
+  ],
+  "bodies": [
+    {
+      "body": "Body 1",
+      "item": "feature-4",
+      "volume": {
+        "is": "40*40*20 - pi*4^2*(3*10 - 4)/3",
+        "why": "the block's 32000 less the cap of height h = 4 of a ball R 10, πh²(3R − h)/3 = π·16·26/3: 32000 − 416π/3"
+      },
+      "area": {
+        "is": "2*(40*40 + 40*20 + 40*20) - pi*(10^2 - 6^2) + 2*pi*10*4",
+        "why": "the block's 6400; the top loses the disc where its plane meets the ball, 6 under the centre, r² = 10² − 6² = 64; the cap is the zone 2πRh = 80π: 6400 − 64π + 80π = 6400 + 16π"
+      },
+      "topology": {
+        "faces": 7,
+        "edges": 13,
+        "vertices": 9,
+        "why": "the block's 6 faces and the cap, one sphere face (wholly below the ball's equator, so no seam edge crosses it; its lowest pole inside it is no vertex); the block's 12 edges and the rim, one closed circle with one vertex; 8 corners and the rim's. Loops: the top 2, the rest 1: 8. V − E + F − (L − F) = 9 − 13 + 7 − (8 − 7) = 2 = 2(1 shell)"
+      },
+      "box": {
+        "is": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            40,
+            40,
+            20
+          ]
+        ],
+        "why": "the block's; the pocket is inside it"
+      },
+      "tolerance": {
+        "is": "1e-5",
+        "why": "LINEAR (10 nm): the rim is the top's plane meeting the ball, an exact circle (r 8 round (20, 20) at z = 20), so nothing measures past LINEAR"
+      }
+    }
+  ],
+  "sketches": [],
+  "pins": []
+}

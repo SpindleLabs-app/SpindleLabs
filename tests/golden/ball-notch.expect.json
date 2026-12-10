@@ -1,0 +1,64 @@
+{
+  "model": "ball-notch",
+  "what": "A 40 × 30 × 20 block (the ready-made box) with a quarter ball taken out of the middle of the edge where its top meets its end x = 40: a ready-made ball ⌀16 moved to centre (40, 15, 20), on that edge, and cut away. The ball's equator lies in the top's plane and a half great circle through its lowest pole in the end's: the round end a ball-nose cutter leaves where a slot runs off a part (38).",
+  "from": "38",
+  "recipe": [
+    {
+      "do": "Start a new part with its ready-made box 40 × 30 × 20 from the origin: Body 1.",
+      "makes": "feature-1"
+    },
+    {
+      "do": "Add a ready-made sphere ⌀16: Body 2, resting on the floor with its centre at (0, 0, 8).",
+      "makes": "feature-2"
+    },
+    {
+      "do": "Move Body 2 by (40, 15, 12): its centre to (40, 15, 20), the middle of the block's top edge at x = 40.",
+      "makes": "feature-3"
+    },
+    {
+      "do": "Combine: target Body 1, tool Body 2, Cut, Keep tools off.",
+      "makes": "feature-4"
+    }
+  ],
+  "bodies": [
+    {
+      "body": "Body 1",
+      "item": "feature-4",
+      "volume": {
+        "is": "40*30*20 - (4/3*pi*8^3)/4",
+        "why": "the block's 24000 less a quarter of the ball, (4/3)π·512/4: 24000 − 512π/3"
+      },
+      "area": {
+        "is": "2*(40*30 + 40*20 + 30*20)",
+        "why": "the block's 5200: the top and the end each lose a half disc π·64/2 = 32π, and the quarter sphere adds πR² = 64π, so the area is unchanged"
+      },
+      "topology": {
+        "faces": 7,
+        "edges": 15,
+        "vertices": 10,
+        "why": "the block's 6 faces and the quarter sphere, one face; the block's 12 edges, the one under the ball cut in two (y 0 to 7 and 23 to 30), 13, and the two half circles, one in the top and one in the end: 15; 8 corners and the two where the half circles meet that edge, (40, 7, 20) and (40, 23, 20): 10. One loop each: V − E + F = 10 − 15 + 7 = 2 = 2(1 shell)"
+      },
+      "box": {
+        "is": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            40,
+            30,
+            20
+          ]
+        ],
+        "why": "the block's; the notch is inside it"
+      },
+      "tolerance": {
+        "is": "1e-5",
+        "why": "LINEAR (10 nm): both half circles are planes through the ball's centre meeting it, exact great circles, so nothing measures past LINEAR"
+      }
+    }
+  ],
+  "sketches": [],
+  "pins": []
+}
