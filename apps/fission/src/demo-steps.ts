@@ -132,6 +132,14 @@ export function timelineOf(project: Pick<Project, "workspaces">): { ids: string[
   return { ids, labels, marker };
 }
 
+/** The count at the start of the summary of the item named `label` ("6 of Arm round the Z axis" → 6); null with no such item or number. */
+export function patternCountOf(project: Pick<Project, "workspaces">, label: string): number | null {
+  const design = project.workspaces.design as { timeline?: { features?: { intent?: { summary?: string }; provenance?: { self?: { label?: string } } }[] } } | undefined;
+  const item = (design?.timeline?.features ?? []).find((f) => f.provenance?.self?.label === label);
+  const n = /^(\d+) /.exec(item?.intent?.summary ?? "");
+  return n ? Number(n[1]) : null;
+}
+
 /** Where step `step` puts the marker in a timeline with these item names; throws for a name it doesn't have. */
 export function placeOf(step: Pick<DemoStep, "upto">, labels: readonly string[]): number {
   if (step.upto === "start") return 0;

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { buttonToward, countWords, DEMO_STEPS, placeOf, timelineOf } from "../src/demo-steps.ts";
+import { buttonToward, countWords, DEMO_STEPS, patternCountOf, placeOf, timelineOf } from "../src/demo-steps.ts";
 
 const shipped = JSON.parse(readFileSync(new URL("../src/demo/drone.spindle", import.meta.url), "utf8"));
 
@@ -58,4 +58,17 @@ test("the captions are plain words: no other company's product names and nothing
     assert.doesNotMatch(s.caption, /Fusion|SolidWorks|Onshape|LightBurn|Bambu|fillet|round the edge/i, s.title);
     assert.ok(s.caption.length <= 330, `${s.title}: a short caption (${s.caption.length})`);
   }
+});
+
+test("hand-worked: the pattern's count read from its summary", () => {
+  // The shipped frame's pattern says "4 of Arm round the Z axis, joined": its first number is 4.
+  assert.equal(patternCountOf(shipped, "Four arms"), 4);
+  const six = structuredClone(shipped);
+  const f = six.workspaces.design.timeline.features.find((x) => x.provenance.self.label === "Four arms");
+  f.intent.summary = "6 of Arm round the Z axis, joined";
+  assert.equal(patternCountOf(six, "Four arms"), 6);
+  // No such item, or a summary not starting with a number: null, never a guess.
+  assert.equal(patternCountOf(shipped, "Five arms"), null);
+  f.intent.summary = "Arm round the Z axis";
+  assert.equal(patternCountOf(six, "Four arms"), null);
 });

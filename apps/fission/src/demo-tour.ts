@@ -10,7 +10,7 @@
 // the card sits over the top of the 3D view, never over its bottom bars or the timeline; Escape or × ends the tour.
 
 import type { Project, SharedViewport } from "@fission/core";
-import { buttonToward, countWords, DEMO_STEPS, placeOf, timelineOf, type DemoStep } from "./demo-steps.ts";
+import { buttonToward, countWords, DEMO_STEPS, patternCountOf, placeOf, timelineOf, type DemoStep } from "./demo-steps.ts";
 import "./styles/demo-tour.css";
 
 /** The file name the demo's project opens under. */
@@ -235,8 +235,10 @@ export function demoTour(host: TourHost) {
     await sleep(700);
     await until(() => !(document.getElementById("pattern-ok") as HTMLButtonElement | null)?.disabled, "The pattern's preview", 10_000);
     press("#pattern-ok", "OK");
-    await rebuilt();
+    // OK waits for the kernel's check before the edit lands: wait for the edit itself, then its rebuild.
+    await until(() => armCount() === 6 && (document.getElementById("pattern-panel")?.hidden ?? true) !== false, "The six arms", REBUILD_WAIT_MS);
     sixArms = true;
+    await rebuilt();
   }
 
   /** Puts the four arms back with Undo, when step 11 changed them. */
@@ -246,7 +248,13 @@ export function demoTour(host: TourHost) {
     host.showPage("design");
     await until(() => document.body.dataset.activeWorkspace === "design", "Design", 5000);
     press("#undo", "Undo");
+    await until(() => armCount() === 4, "The four arms back", REBUILD_WAIT_MS);
     await rebuilt();
+  }
+
+  /** How many arms the pattern's item makes now, from its summary's first number (null when it isn't there). */
+  function armCount(): number | null {
+    return patternCountOf(host.project(), "Four arms");
   }
 
   /** Step 12: TestLab with the study the design came with, and Run. */

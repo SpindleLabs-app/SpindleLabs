@@ -47,3 +47,15 @@ test("blocked storage: the switch lasts only while the address has it", () => {
   assert.deepEqual(readPreviews("", broken), { all: false, community: false });
   assert.deepEqual(readPreviews("?community", null), { all: false, community: true });
 });
+
+test("?demo: this load only, and it turns ?all on for the tab", () => {
+  const s = store();
+  // Worked from the rule: ?demo gives demo and everything ?all gives, and ?all is kept for the tab.
+  assert.deepEqual(readPreviews("?demo", s), { all: true, community: true, demo: true });
+  assert.equal(s.m.get(PREVIEW_ALL_KEY), "on");
+  // A reload without it: no tour (it is never remembered), but ?all stays on as the tab remembers it.
+  assert.deepEqual(readPreviews("", s), { all: true, community: true });
+  assert.deepEqual(readPreviews("", store(), "#design?demo"), { all: true, community: true, demo: true }); // after the "#" too
+  assert.deepEqual(readPreviews("?demo=off", store()), { all: false, community: false }); // off is off
+  assert.deepEqual(readPreviews("?demonstrate", store()), { all: false, community: false }); // a different word
+});

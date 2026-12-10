@@ -13,7 +13,7 @@
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
   color: var(--text-body);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--look-shadow-2);
   backdrop-filter: blur(6px);
   font-size: 14px;
   line-height: 1.45;
