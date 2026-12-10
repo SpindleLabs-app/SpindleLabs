@@ -82,6 +82,8 @@ import { BodyCache, builtPieceFaces, followedDoc, keptUnsettled, missesMessage, 
 import { droppedNote, followedNote, highlightOf, panelFocus, panelPart, selectionRows, survivors } from "./selection.ts";
 import { measureView } from "./measure-view.ts";
 import { bodyOf, findInScene, joinBodies, sceneHit, shownBodies, shownReference, type Scene, type ShownBody } from "./scene.ts";
+import { colourOf, colourStep, faceColours, setBodyColour, type DrawnBody } from "./body-colour.ts";
+import { colourRow } from "./body-colour-row.ts";
 import { bodyReference, readProfileReference } from "./references.ts";
 import { addConstructSketch, addFaceSketch, addSketch, askOutline, outlineSourceOf, pinNewPoints, planeOf, projectEdges, setCircleFit, SKETCH_STEPS, sketchCurves, sketchItem, sketchPlane, sketchSide } from "./sketch.ts";
 import { fitPicker } from "./fit-tag.ts";
@@ -602,6 +604,9 @@ let designToken = "0";
 function mount(ctx: WorkspaceContext): MountedWorkspace {
   const panel = propertiesPanel(ctx.properties);
   const { inputs } = panel;
+  // The Body section's Colour row (step 66b): a pick is one undo step "Colour Body 3"; a drag across the custom picker is one.
+  let colourRun = 0;
+  const colours = colourRow(ctx.properties.querySelector<HTMLElement>("#body-colour-term")!, ctx.properties.querySelector<HTMLElement>("#body-colour")!, (body, colour, running) => colourBody(body, colour, running));
   let shape: PartKind = "box";
   const held = ctx.project.workspaces.design as DesignDocument | undefined;
   /** A document the project holds that this panel did not make (an opened file): shown as it is, and framed. */
@@ -871,6 +876,25 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     void update(hide ? TIMELINE_STEPS.hide(n.label) : TIMELINE_STEPS.show(n.label), undefined, hideRow(doc, id, hide));
   }
 
+  /**
+   * Colours body `body` (step 66b), or takes its colour off (null), as one undo step named by its Body row; a run of
+   * picks from the custom picker (`running`) merges into one step. A body no longer in the design changes nothing.
+   */
+  function colourBody(body: string, colour: string | null, running: boolean) {
+    const doc = designDoc();
+    let next: DesignDocument;
+    try {
+      next = setBodyColour(doc, body, colour);
+    } catch {
+      return; // the body went (deleted or undone) between showing the row and the pick
+    }
+    if (next === doc) return;
+    const place = bodyNumbers(doc).get(body);
+    // One key per run: a drag's picks and the change ending it share it, and the next pick starts another.
+    void update(colourStep(place === undefined ? "body" : `Body ${place}`), `colour:${body}:${colourRun}`, next);
+    if (!running) colourRun += 1;
+  }
+
   /** The browser's Body 1 row: a click selects the body, Shift adds or takes it out. */
   function selectRow(ref: GeometryReference, shift: boolean) {
     // A new Move picks its bodies one click at a time, as Fusion's selection box does (35e2b).
@@ -912,6 +936,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // The part failed: the numbers it last built, marked out of date (markStale, "Out of date: these numbers are for the last part that built").
     else if (focus && partShown?.feature === focus.feature.id && focus.feature === partFeature(doc)) panel.showBody(partShown.view, `Body ${partShown.place}`);
     else panel.showNoBody(); // a body that did not build, or a design with no body (24f4)
+    // Its colour (step 66b) only for a body shown now: a failed part's old numbers have no body to colour.
+    colours.show(focus?.body ? { body: focus.body.body, name: `Body ${focus.body.place}`, colour: colourOf(doc, focus.body.body) } : null);
     // Verbs, not apps: whatever the registry offers for this selection, from any workspace.
     const verbs = ctx.actions.actionsFor(targetsOf(items, doc, failedNow));
     // A verb pressed while an OK is checked runs on the selection as the OK leaves it, as when pressed slowly (SL #764 item 6).
@@ -3838,7 +3864,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function bodyMesh(scene: Scene) {
     // A sketch being edited sees the bodies at its own place in the timeline (#540 item 1): drawn there too.
     const at = mode.kind === "edit" ? (sceneFor(mode.tool.sketch, scene) ?? scene) : scene;
-    return explodeSpread === null ? editMesh(at) : explodedMesh(at, explodeSpread);
+    return explodeSpread === null ? editMesh(at) : { mesh: explodedMesh(at, explodeSpread), bodies: at.bodies };
   }
 
   /**
@@ -3846,8 +3872,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * "lo x y z hi x y z" (read by the e2e test: the view's pixels never hold still, so they can't say where the bodies are).
    */
   function showBodies(scene: Scene) {
-    const mesh = bodyMesh(scene);
+    const { mesh, bodies } = bodyMesh(scene);
     viewport.showBody(mesh);
+    // Each body in its own colour (step 66b), face by face as drawn.
+    viewport.showFaceColours?.(faceColours(bodies, designDoc()));
     const lo = [Infinity, Infinity, Infinity];
     const hi = [-Infinity, -Infinity, -Infinity];
     const p = mesh.positions;
@@ -5169,15 +5197,28 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * sketch and would hide the regions (Fusion rolls the timeline back to before it while it is edited); the whole
    * scene otherwise.
    */
-  function editMesh(scene: Scene) {
+  /** The bodies' mesh as drawn while a tool previews, and the bodies drawn in it in order (each body's colour goes on its faces, step 66b). */
+  function editMesh(scene: Scene): { mesh: DisplayMesh; bodies: readonly DrawnBody[] } {
     // An edited Pattern's own copies (61c) put out of the way while its new ones are previewed.
-    if (patternHides !== null && scene.bodies.some((b) => bodyItem(b.body) === patternHides)) return joinBodies(scene.bodies.filter((b) => bodyItem(b.body) !== patternHides)).mesh;
+    if (patternHides !== null && scene.bodies.some((b) => bodyItem(b.body) === patternHides)) {
+      const bodies = scene.bodies.filter((b) => bodyItem(b.body) !== patternHides);
+      return { mesh: joinBodies(bodies).mesh, bodies };
+    }
     // The Chamfer's cut before OK (44a-app3): its body drawn as the kernel chamfers it.
-    if (chamferDrawn !== null) return previewedMesh(scene, chamferDrawn.body, chamferDrawn.view);
+    if (chamferDrawn !== null) {
+      const c = chamferDrawn;
+      const swapped = scene.bodies.some((b) => b.body === c.body);
+      return { mesh: previewedMesh(scene, c.body, c.view), bodies: swapped ? scene.bodies.map((b) => (b.body === c.body ? { body: b.body, view: c.view } : b)) : scene.bodies };
+    }
     // The Shell's hollow before OK (35h2c-app2): its body (an edited Shell's every body) drawn as the kernel hollows it.
-    if (shellDrawn !== null) return drawnShell(scene, shellDrawn.replaced, shellDrawn.preview).scene.mesh;
+    if (shellDrawn !== null) {
+      const drawn = drawnShell(scene, shellDrawn.replaced, shellDrawn.preview).scene;
+      return { mesh: drawn.mesh, bodies: drawn.bodies };
+    }
     const hidden = editRegions === null ? null : bodyIdOf(editRegions.id);
-    return hidden === null || !scene.bodies.some((b) => b.body === hidden) ? scene.mesh : joinBodies(scene.bodies.filter((b) => b.body !== hidden)).mesh;
+    if (hidden === null || !scene.bodies.some((b) => b.body === hidden)) return { mesh: scene.mesh, bodies: scene.bodies };
+    const bodies = scene.bodies.filter((b) => b.body !== hidden);
+    return { mesh: joinBodies(bodies).mesh, bodies };
   }
 
   /** The regions Edit feature offers, drawn in the view with the chosen one, the edited body put out of the way; read by the tests from the panel. */
@@ -5397,6 +5438,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const v = moveBox.shown && "values" in read && previewable(read.values) ? read.values : null;
     const id = moveBox.editing;
     viewport.showBody(v === null ? lastScene.mesh : id === null ? movedMesh(lastScene, moveBodies, v) : editedMoveMesh(lastScene, designDoc(), resultsNow, id, v, moveBodies));
+    viewport.showFaceColours?.(faceColours(lastScene.bodies, designDoc())); // a Move's preview keeps every face where it was in the list
     showMoveHandles();
   }
 
