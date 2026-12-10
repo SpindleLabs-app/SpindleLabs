@@ -156,3 +156,17 @@ test("Settings > About has Send feedback only when given; it closes Settings and
   assert.equal(opened, 1);
   assert.equal(dialog.open, false);
 });
+
+test("counts the landing page fired before the listener existed are counted once each, after the visit", () => {
+  const window = new Window({ url: "https://spindlelabs.app/" });
+  const { f, calls } = recorder();
+  (window as unknown as { fetch: typeof fetch }).fetch = f;
+  (window as unknown as { spindleLanding: unknown }).spindleLanding = { counted: ["landing-shown", "landing-start", "landing-shown", "nope"] };
+  startCounts(window as unknown as Window, SERVICE, () => undefined);
+  assert.deepEqual(calls.map((c) => JSON.parse(String(c.init.body)).p_event), ["visit", "landing-shown", "landing-start"]);
+  const other = new Window({ url: "https://spindlelabs.app/" });
+  (other as unknown as { fetch: typeof fetch }).fetch = f;
+  (other as unknown as { spindleLanding: unknown }).spindleLanding = { counted: "landing-shown" };
+  startCounts(other as unknown as Window, SERVICE, () => "off");
+  assert.equal(calls.length, 3, "nothing while off, and a non-array is ignored");
+});

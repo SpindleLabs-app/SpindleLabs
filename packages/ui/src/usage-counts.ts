@@ -106,6 +106,10 @@ export function startCounts(win: Window, service: { url: string; anonKey: string
   const count = makeCounter(service, () => countingAllowed(setting(), win.navigator as PrivacySignals, win as unknown as { doNotTrack?: unknown }), win.fetch.bind(win));
   win.addEventListener(COUNT_EVENT, (e) => count((e as CustomEvent).detail));
   count("visit");
+  // Counts fired before this listener existed (the landing page's classic script in <head>, public/landing-init.js,
+  // keeps each name it fired in window.spindleLanding.counted): each counted now, the once-a-page rule dropping repeats.
+  const early = (win as unknown as { spindleLanding?: { counted?: unknown } }).spindleLanding?.counted;
+  if (Array.isArray(early)) for (const name of early.slice(0, 50)) count(name);
   return count;
 }
 
