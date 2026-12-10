@@ -891,8 +891,13 @@ function colouredOnly(doc: DesignDocument): DesignDocument {
  * faces as its item made it) is remembered with a piece numbered now,
  * and with a numbered piece that has none yet (one numbered by a version 12
  * file); a piece's remembered faces never change after (hunt 11-06).
+ * A piece numbered now takes the colour (step 66b3) of the body `sources`
+ * says it came from (rebuild.ts `builtPieceSources`: the target it split
+ * from, the body a Pattern copied), followed on through a source numbered
+ * in this same call; none where that body has none. From then on the
+ * colour is the piece's own, so a piece greyed is never coloured again.
  */
-export function numberPieces(doc: DesignDocument, pieces: readonly string[], faces: ReadonlyMap<string, readonly string[]> = new Map()): DesignDocument {
+export function numberPieces(doc: DesignDocument, pieces: readonly string[], faces: ReadonlyMap<string, readonly string[]> = new Map(), sources: ReadonlyMap<string, string> = new Map()): DesignDocument {
   const numbered = numberBodies(doc);
   const have = new Set(numbered.bodies!.map((b) => b.id));
   const combines = new Map(doc.timeline.features.filter(makesPieces).map((f) => [f.id, f] as const));
@@ -907,7 +912,37 @@ export function numberPieces(doc: DesignDocument, pieces: readonly string[], fac
   if (fresh.length === 0 && !changed) return numbered;
   let next = numbered.nextBody!;
   const bodies = [...(changed ? filled : numbered.bodies!), ...fresh.map((id) => ({ id, number: next++, ...facesOf(id) }))];
-  return { ...numbered, bodies, nextBody: countedBodies(next) };
+  return carriedColours({ ...numbered, bodies, nextBody: countedBodies(next) }, fresh, sources);
+}
+
+/**
+ * `doc` with each of `fresh` (pieces just numbered, in order) coloured as
+ * the body `sources` names for it (step 66b3): a source itself fresh and
+ * not coloured yet is followed on to its own source; a loop, or a source
+ * with no colour, leaves the piece with none (the app's grey).
+ */
+function carriedColours(doc: DesignDocument, fresh: readonly string[], sources: ReadonlyMap<string, string>): DesignDocument {
+  const colours: Record<string, string> = { ...doc.colours };
+  const waiting = new Set(fresh);
+  // A piece still waiting has no colour yet (it is fresh), so the walk goes on through it; a loop ends it with none.
+  const colourFor = (id: string): string | undefined => {
+    const seen = new Set<string>();
+    let s = sources.get(id);
+    while (s !== undefined && waiting.has(s) && !seen.has(s)) {
+      seen.add(s);
+      s = sources.get(s);
+    }
+    return s !== undefined && Object.hasOwn(colours, s) ? colours[s] : undefined;
+  };
+  let any = false;
+  for (const id of fresh) {
+    const c = colourFor(id);
+    waiting.delete(id);
+    if (c === undefined) continue;
+    colours[id] = c;
+    any = true;
+  }
+  return any ? { ...doc, colours } : doc;
 }
 
 /** Each body's number by its id, numbered as `numberBodies` would. */

@@ -124,6 +124,8 @@ export type FeatureResult =
       takes?: string[];
       /** A Combine's or an operation extrude's pieces (35f1) by id, each with the shown names of its faces as the item made them: what the data remembers a piece by when it is first numbered (hunt 11-06). */
       pieceFaces?: Record<string, string[]>;
+      /** Each new body the item made (a piece, an Extrude Join's own body, a Pattern's copy) by id, with the body it came from: what it takes its colour from when first numbered (step 66b3, `builtPieceSources`). */
+      pieceSources?: Record<string, string>;
       /** An item whose numbered pieces no longer have the faces they were numbered with, so a piece number may now be another piece (hunt 11-06): why, and those pieces' ids. */
       pieces?: { message: string; renumbered: string[] };
       /** A Move some of whose bodies are no longer there (SL #506 item 4): it moves the rest, and says which it can't and why; their body ids. */
@@ -1404,7 +1406,7 @@ export function followedDoc(doc: DesignDocument, build: TimelineBuild): DesignDo
     return takes.length > 0 ? [[f, takes] as const] : [];
   });
   if (takers.length === 0) return followed;
-  let next = numberPieces(followed, Object.keys(build.bodies));
+  let next = numberPieces(followed, Object.keys(build.bodies), new Map(), builtPieceSources(build));
   for (const [f, takes] of takers) next = changedMove(next, f.id, moveValues(f), [...movedBodies(f), ...takes]);
   return next;
 }
@@ -1916,7 +1918,9 @@ async function patternRun(doc: DesignDocument, f: Feature, done: Record<string, 
   if (!values.join) {
     const ids = copyIds(f.id, sources.length, motions.length);
     made.flatMap((m) => m.copies).forEach((c, k) => (bodies[ids[k]] = { feature: f.id, ...c }));
-    return { status: "built", bodies: ids };
+    // Each copy with the body it copies (step 66b3), each body's copies in turn as `copyIds` numbers them.
+    const pieceSources = Object.fromEntries(made.flatMap((m) => m.copies.map(() => m.source)).map((source, k) => [ids[k], source] as const));
+    return { status: "built", bodies: ids, pieceSources };
   }
   // Join: each body's copies are tools of one Join of it, under ids of their own until the Join numbers what is left.
   const temp = made.map((m, i) => m.copies.map((_, k) => `${bodyIdOf(f.id)}#copy:${i + 1}:${k + 1}`));
@@ -2087,6 +2091,7 @@ async function shellRun(doc: DesignDocument, f: Feature, done: Record<string, Fe
   const built = new Map<BodyHandle, BuiltBody>([[b.handle, b], [SHELL_INSIDE, b]]);
   const seen = new Map([[b.handle, { built: b, view: target.view }], [SHELL_INSIDE, { built: b, view: target.view }]]);
   const pieceFaces: Record<string, string[]> = {};
+  const pieceSources: Record<string, string> = {};
   const kept: string[] = [];
   for (const nb of named.bodies) {
     const at = out.bodies.indexOf(nb.handle);
@@ -2103,13 +2108,16 @@ async function shellRun(doc: DesignDocument, f: Feature, done: Record<string, Fe
       ...(reversed && { reversed }),
       ...(piece ? { by: f.id, from: s.body } : { ...(b.by !== undefined && { by: b.by }), ...(b.from !== undefined && { from: b.from }) }),
     };
-    if (piece) pieceFaces[nb.id] = shownFaces(nb.faces);
+    if (piece) {
+      pieceFaces[nb.id] = shownFaces(nb.faces);
+      pieceSources[nb.id] = s.body;
+    }
     kept.push(nb.id);
   }
   // By the numbers the browser shows them with ("Body 5"); a remembered piece always has one.
   const shown = named.renumbered.map((id) => `Body ${doc.bodies!.find((x) => x.id === id)!.number}`);
   const warn = shown.length === 0 ? {} : { pieces: { renumbered: named.renumbered, message: `${label}'s pieces changed since they were numbered, so ${shown.join(" and ")} may now be ${shown.length === 1 ? "another piece" : "other pieces"}: check the items that use ${shown.length === 1 ? "it" : "them"}, then edit ${label} to keep its pieces as they are now` } };
-  return { status: "built", bodies: kept, holds: [b.handle], shelled: { open, bodies: [...out.bodies] }, ...(Object.keys(pieceFaces).length > 0 ? { pieceFaces } : {}), ...warn };
+  return { status: "built", bodies: kept, holds: [b.handle], shelled: { open, bodies: [...out.bodies] }, ...(Object.keys(pieceFaces).length > 0 ? { pieceFaces, pieceSources } : {}), ...warn };
 }
 
 /** The origin's planes, axes and point as the kernel takes them: the planes facing as the sketch planes do (sketch.ts `planeOf`). */
@@ -2440,13 +2448,16 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
   Object.assign(bodies, work);
   const kept = ids.filter((id) => id in work);
   const faces = Object.fromEntries(Object.entries(pieceFaces).filter(([id]) => id in work));
+  // Each body of its own it made (a piece, an Extrude Join's own body), with the target it came from (step 66b3): only
+  // those carry `from` here, as every body a boolean leaves is written afresh above.
+  const sources = Object.fromEntries(kept.flatMap((id) => (work[id].from !== undefined ? [[id, work[id].from] as const] : [])));
   // By the numbers the browser shows them with ("Body 5"); a remembered piece always has one.
   const shown = renumbered.map((id) => `Body ${doc.bodies!.find((b) => b.id === id)!.number}`);
   const warn = shown.length === 0 ? {} : { pieces: { renumbered, message: `${label}'s pieces changed since they were numbered, so ${shown.join(" and ")} may now be ${shown.length === 1 ? "another piece" : "other pieces"}: check the items that use ${shown.length === 1 ? "it" : "them"}, then edit ${label} to keep its pieces as they are now` } };
   // A Combine Join of bodies that don't meet keeps them as separate bodies with no warning (Ben's Fusion answer F2); an
   // Extrude Join that reaches nothing still warns (#521).
   const missing = misses.length === 0 || operation === "intersect" || (operation === "join" && !isOperationExtrude(f)) ? {} : { misses: { list: misses, operation, message: missesMessage(doc, f, misses, operation) } };
-  return { status: "built", bodies: kept, holds, ...(Object.keys(faces).length > 0 ? { pieceFaces: faces } : {}), ...warn, ...missing };
+  return { status: "built", bodies: kept, holds, ...(Object.keys(faces).length > 0 ? { pieceFaces: faces } : {}), ...(Object.keys(sources).length > 0 ? { pieceSources: sources } : {}), ...warn, ...missing };
 }
 
 /**
@@ -2846,4 +2857,19 @@ export function patternJoinWords(message: string): string {
     .replace(/tool (\d+): the parts only touch/, "copy $1 only touches the rest")
     .replace(/tool (\d+): /, "copy $1: ")
     .replace(/\[(-?[\d.e+-]+), (-?[\d.e+-]+), (-?[\d.e+-]+)\]/g, (_m, x: string, y: string, z: string) => `[${round(x)}, ${round(y)}, ${round(z)}]`);
+}
+
+/**
+ * `doc` as the workspace takes it in once `build` (a rebuild of it) is
+ * done: points followed and Moves holding their new pieces (`followedDoc`),
+ * then each piece the build made numbered, with its faces remembered and
+ * the colour of the body it came from (step 66b3).
+ */
+export function takenInDoc(doc: DesignDocument, build: TimelineBuild): DesignDocument {
+  return numberPieces(followedDoc(doc, build), Object.keys(build.bodies), builtPieceFaces(build), builtPieceSources(build));
+}
+
+/** Each new body the build made (`pieceSources`), by id, with the body it came from, whose colour it starts in (step 66b3). */
+export function builtPieceSources(build: Pick<TimelineBuild, "results">): Map<string, string> {
+  return new Map(Object.values(build.results).flatMap((r) => (r.status === "built" && r.pieceSources ? Object.entries(r.pieceSources) : [])));
 }
