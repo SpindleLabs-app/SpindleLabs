@@ -425,12 +425,14 @@ function showPage(page: Page) {
     showPlaceholder($("properties"), communityPage);
   }
   markTab(page);
-  // The Community page is all its words: at phone width they fill the view instead of waiting in the shut Properties
-  // sheet over Design's box (SL #522 item 4, styles/placeholder-page.css). Only Community: a workspace still marked
-  // "placeholder" (Laser, TestLab…) mounts a real page of its own, which the words' sheet would cover.
-  document.body.classList.toggle("placeholder-page", !workspace);
-  // A page that is only its words (Community, and every workspace not built yet) is one centred page on wide screens (styles/placeholder-centred.css).
-  document.body.classList.toggle("placeholder-centred", !!$("properties").querySelector(":scope > .placeholder"));
+  // A page that is only its words (Community, and every workspace not built yet) is one centred page on wide screens
+  // (styles/placeholder-centred.css), and at phone width its words fill the view instead of waiting in the shut
+  // Properties sheet over Design's box (SL #522 item 4, styles/placeholder-page.css; the workspaces not built yet since
+  // the UI review of 2026-12-10, item 4). A workspace whose page its switch turns on (Laser, TestLab… in ?all) mounts a
+  // real page, not `.placeholder`, so it keeps its sheet.
+  const wordsOnly = !!$("properties").querySelector(":scope > .placeholder");
+  document.body.classList.toggle("placeholder-page", !workspace || wordsOnly);
+  document.body.classList.toggle("placeholder-centred", wordsOnly);
   $("community").setAttribute("aria-pressed", String(page === "community"));
   document.body.dataset.activeWorkspace = page; // read by the e2e test
   current = page;

@@ -990,7 +990,8 @@ try {
       await page.waitForFunction((want) => document.body.dataset.activeWorkspace === want, id);
       assert.equal(await page.textContent(".placeholder h2"), title);
       assert.match(await page.textContent(".placeholder .coming-soon"), /^Expected (early |mid |late )?20\d\d$/);
-      assert.match(await page.textContent(".placeholder .starts-after"), /^Work starts after CAD step \d+/);
+      assert.equal(await page.$(".placeholder .starts-after"), null, "no roadmap step numbers on the page");
+      assert.doesNotMatch(await page.textContent(".placeholder"), /CAD step/);
       assert.equal(await page.$eval("body", (b) => b.dataset.activeWorkspace), id);
       assert.equal(new URL(page.url()).hash, `#${id}`);
       await page.screenshot({ path: `e2e/workspace-${id}.png` });

@@ -1,5 +1,7 @@
-// The page a workspace shows until it is built: what it will do, when work
-// on it starts, and when it is expected (e.g. "Expected late 2027"). It shows plans, never fake results.
+// The page a workspace shows until it is built: what it will do and when it
+// is expected (e.g. "Expected late 2027"). It shows plans, never fake results.
+// When work starts (`startsAfter`) is the roadmap's note for us, not shown: step numbers mean nothing to a person using
+// the app, and an old one reads as a promise missed (UI review 2026-12-10, item 12).
 
 export interface PlaceholderInfo {
   title: string;
@@ -8,7 +10,7 @@ export interface PlaceholderInfo {
   summary: string;
   /** What the workspace will do, one line each. */
   plans: string[];
-  /** When work starts, e.g. "after CAD step 25 (the timeline)". */
+  /** When work starts, e.g. "after CAD step 25 (the timeline)": kept for the roadmap, never shown. */
   startsAfter: string;
   /** Extra sections, e.g. the marketplace inside Slice. */
   sections?: { title: string; summary: string; plans: string[] }[];
@@ -31,6 +33,5 @@ export function showPlaceholder(panel: HTMLElement, info: PlaceholderInfo): void
       <h3>What it will do</h3>
       ${list(info.plans)}
       ${sections}
-      <p class="starts-after">Work starts ${escape(info.startsAfter)}.</p>
     </div>`;
 }

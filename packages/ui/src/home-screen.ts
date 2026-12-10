@@ -287,6 +287,8 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   function paintList() {
     const shown = filterRows(rows, search.value, filter.value === "" ? null : filter.value);
     items.replaceChildren(...shown.map(rowFor));
+    // Nothing kept: no search box to search nothing (UI review 2026-12-10, item 14). It comes back with the first project.
+    find.hidden = rows.length === 0;
     backdrop.redraw();
     if (!status.classList.contains("bad")) say(rows.length === 0 ? HOME_NO_PROJECTS : shown.length === 0 ? HOME_NO_MATCH : "");
   }
