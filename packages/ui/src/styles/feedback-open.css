@@ -1,8 +1,9 @@
-/* The top bar's Feedback button (index.html #feedback-open): from 641 to 1279 px it shows its icon only (its word stays
-   its name for screen readers, and its title says it), since the bar has no room for one more word beside Sign in
-   (e2e/account.mjs, 761 to 1100 px). From 641 to 899 px even the icon has no room there: Feedback is then in
-   Settings, About. Under 641 px it is a row of the Menu, with its word. */
+/* The top bar's Feedback button (apps/fission/index.html). From 641 to 1279 px
+   the bar has no room for it beside Sign in and the Lab name in CI's wider
+   fonts ("Saving…" ran under DESIGNLAB ▾ at 761 and 1060 px, e2e/account.mjs),
+   so it shows only from 1280 px; Settings > About keeps "Send feedback" at
+   every width, and under 641 px it sits in the Menu with the others.
+   :not(#none) twice outranks app-bar.css's button.with-icon:not(#none). */
 @media (min-width: 641px) and (max-width: 1279px) {
-  .feedback-open .tool-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .feedback-open:not(#none):not(#none) { display: none; }
 }
-@media (min-width: 641px) and (max-width: 899px) { .feedback-open { display: none; } }

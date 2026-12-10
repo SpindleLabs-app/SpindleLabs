@@ -126,6 +126,29 @@ try {
     });
   }
 
+  // 641 to 1279 px: no room in the top bar beside Sign in (feedback-open.css), so Settings > About has it.
+  for (const width of [761, 1060, 1279]) {
+    await check(`${width} px: the top bar's Feedback button is hidden and Settings > About still opens the form`, async () => {
+      const { page } = await fresh(width, 800, false);
+      try {
+        assert.equal(await page.isVisible("#feedback-open"), false, "hidden in the bar");
+        await page.click("#settings-open");
+        await page.click("#settings-feedback");
+        assert.equal(await page.evaluate(() => document.getElementById("feedback").open), true, "the form opens");
+      } finally {
+        await page.context().close();
+      }
+    });
+  }
+  await check("1280 px: the top bar shows the Feedback button", async () => {
+    const { page } = await fresh(1280, 800, false);
+    try {
+      assert.equal(await page.isVisible("#feedback-open"), true);
+    } finally {
+      await page.context().close();
+    }
+  });
+
   await check("counting: one visit, the first body once, an STL export; no sign-in, no cookie; unticking in Settings stops it", async () => {
     const { page, counts, events } = await fresh(1280, 800, false);
     try {
