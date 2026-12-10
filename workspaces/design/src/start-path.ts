@@ -75,11 +75,12 @@ export interface PathWords {
 
 /**
  * The page's own buttons the path lights, by name: the toolbar's (workspace.ts `toolbar`), the Extrude panel's OK, the
- * phone's bar over the view (phone-float.ts, drawn again as its tool changes). The ring is the page root's
- * `data-start-ring` (the name) and a rule per name in styles/start-path.css, so a button drawn again is still lit.
+ * phone's bar over the view (phone-float.ts, drawn again as its tool changes). A lit button carries RING_CLASS.
  */
 export const RING = { sketch: "#create-sketch", extrude: "#extrude", extrudeOk: "#extrude-ok", finish: "#float-finish", export: "#tool-export_stl" } as const;
 export type RingName = keyof typeof RING;
+/** The class a lit button carries (styles/start-ring.css). */
+export const RING_CLASS = "start-ring";
 
 /**
  * What the path says and offers for this progress with this tool open. `narrow`: phone width, where Extrude's OK is the
@@ -245,12 +246,42 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
   host.append(el);
 
   const run: Record<PathAction["id"], () => void> = { sketch: actions.sketch, extrude: actions.extrude, export: actions.export, slice: actions.slice, close: () => finish("done") };
-  const root = doc.documentElement;
-  /** Lights the button named (RING), or none. */
+  /** The button lit now, and the RING name it was found by. */
+  let lit: Element | null = null;
+  let litName: RingName | null = null;
+  let watch: number | null = null;
+  const win = doc.defaultView;
+  /** The first of the name's buttons on screen now. */
+  const find = (name: RingName) => [...doc.querySelectorAll(RING[name])].find((e) => e.getClientRects().length > 0) ?? null;
+  const ring = (target: Element | null) => {
+    if (target === lit) return;
+    lit?.classList.remove(RING_CLASS);
+    lit = target;
+    lit?.classList.add(RING_CLASS);
+  };
+  /**
+   * Lights the button named (RING), or none (styles/start-ring.css). The bar over the view on a phone draws its buttons
+   * again as its tool changes, and comes a moment after it: while a ring is wanted it is looked for again four times a
+   * second, so the button on screen is the one lit.
+   */
   const light = (name: RingName | null) => {
-    const on = name !== null && !el.hidden ? name : null;
-    if (on === null) delete root.dataset.startRing;
-    else root.dataset.startRing = on;
+    const wanted = name !== null && !el.hidden ? name : null;
+    litName = wanted;
+    ring(wanted === null ? null : find(wanted));
+    if (wanted === null && watch !== null) {
+      win?.clearInterval(watch);
+      watch = null;
+    } else if (wanted !== null && watch === null && win) {
+      watch = win.setInterval(() => {
+        // Put away (Design unmounted, the card hidden): the look ends with it.
+        if (litName === null || !el.isConnected || el.hidden) {
+          win.clearInterval(watch!);
+          watch = null;
+          return ring(null);
+        }
+        if (lit === null || !lit.isConnected || lit.getClientRects().length === 0) ring(find(litName));
+      }, 250);
+    }
   };
   let drawn = "";
 

@@ -10,7 +10,7 @@ import { partDocument } from "../src/document.ts";
 import { extrudeSketch } from "../src/extrude.ts";
 import { addSketch } from "../src/sketch.ts";
 import { freshDesign } from "../src/start-fresh.ts";
-import { DONE_MS, PATH_KEY, PATH_SKETCHED_KEY, PATH_STEPS, pathOffered, pathProgress, pathWords, RING, startPath, type PathFacts, type PathProgress, type PathTool } from "../src/start-path.ts";
+import { DONE_MS, PATH_KEY, PATH_SKETCHED_KEY, PATH_STEPS, pathOffered, pathProgress, pathWords, RING_CLASS, startPath, type PathFacts, type PathProgress, type PathTool } from "../src/start-path.ts";
 
 const none: ReadonlySet<string> = new Set();
 const facts = (f: Partial<PathFacts> = {}): PathFacts => ({ closedSeen: false, exported: false, failed: none, ...f });
@@ -186,7 +186,13 @@ function made(store = storage(), visit = { fresh: true, search: "", pending: nul
   );
   const $ = (id: string) => doc.getElementById(id) as HTMLElement;
   const states = () => [...path.element.querySelectorAll("li")].map((li) => (li as HTMLElement).dataset.state).join(",");
-  const ringed = () => (doc.documentElement.dataset.startRing ? doc.querySelector(RING[doc.documentElement.dataset.startRing as keyof typeof RING])?.id ?? "" : "");
+  const ringed = () => [...doc.querySelectorAll(`.${RING_CLASS}`)].map((e) => e.id).join(",");
+  // Closing the window takes the card out first, as Design's unmount does, so its ring's look ends.
+  const close = window.close.bind(window);
+  window.close = () => {
+    path.element.remove();
+    close();
+  };
   return { window, doc, path, ran, told, store, $, states, ringed, landingGone: () => ready!() };
 }
 
@@ -337,5 +343,22 @@ test("the card at phone width: folded to one line while a tool is worked on, the
   assert.equal(t.path.element.dataset.open, "true");
   t.path.update(sketched(false).doc, "sketch", none);
   assert.equal(t.path.element.dataset.open, "true");
+  t.window.close();
+});
+
+test("the card: a lit button drawn again (the phone's bar over the view) is lit again within a moment", async () => {
+  const t = made();
+  t.landingGone();
+  t.path.update(sketched(false).doc, "sketch", none);
+  t.path.outline(true);
+  assert.equal(t.ringed(), "extrude");
+  const old = t.$("extrude");
+  const fresh = t.doc.createElement("button");
+  fresh.id = "extrude";
+  old.replaceWith(fresh);
+  assert.equal(t.ringed(), "", "the old one went with its ring");
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(t.ringed(), "extrude");
+  assert.equal(fresh.classList.contains("start-ring"), true, "the new one");
   t.window.close();
 });

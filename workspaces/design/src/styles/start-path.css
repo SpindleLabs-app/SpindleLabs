@@ -3,7 +3,7 @@
    centred in that band, a row of numbered steps joined by a line that fills as they tick, one line of what to do now,
    and the button for it. Phone width: a one-line strip under the cube (top 112 px, as the start card's), opened by a
    tap. Never over the bottom bar (view controls, Undo, Redo, timeline): checked by e2e/start-path.mjs. Every selector
-   starts with .start-path or [data-start-ring]; ":not(#none)" lifts a rule over the base layout's "#workspace button". */
+   starts with .start-path; ":not(#none)" lifts a rule over the base layout's "#workspace button". The ring on the button to press is start-ring.css. */
 .start-path { position: absolute; z-index: 3; top: 12px; left: 264px; width: min(500px, calc(100% - 376px)); min-width: 300px; box-sizing: border-box; padding: 6px 6px 14px; container: start-path / inline-size; background: var(--look-float); color: var(--text); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); animation: start-path-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .start-path[hidden] { display: none; }
 @keyframes start-path-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
@@ -11,7 +11,7 @@
 /* Out of the way of what shows over the top of the view while it is open: the export badge, the exploded view's bar,
    Move's hint (each centred at top 12 px). At phone width a tool's bar moves it instead (below). */
 @media (min-width: 641px) {
-  #viewport:has(.solid-badge:not([hidden]), .explode-bar:not([hidden]), .move-panel-hint:not([hidden])) .start-path:not(#none) { top: 128px; }
+  .start-path:is(#viewport:has(.solid-badge:not([hidden]), .explode-bar:not([hidden]), .move-panel-hint:not([hidden])) > *):not(#none) { top: 128px; }
 }
 
 /* The head: "Start here", where you are, and a chevron that folds the card to this one line. */
@@ -59,12 +59,8 @@
 .start-path .start-path-actions > button:not(#none) { min-height: 34px; padding: 6px 16px; background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
 .start-path .start-path-actions > button.start-path-main:not(#none) { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); font-weight: 600; box-shadow: var(--look-primary-glow); }
 
-/* The one button the step now needs, where it sits (toolbar, Extrude panel, the phone's bar over the view): a ring
-   that breathes. The page root names it (start-path.ts RING), so a button drawn again is lit as well. */
-:root[data-start-ring="sketch"] #create-sketch:not(#none), :root[data-start-ring="extrude"] #extrude:not(#none), :root[data-start-ring="extrudeOk"] #extrude-ok:not(#none), :root[data-start-ring="finish"] #float-finish:not(#none), :root[data-start-ring="export"] #tool-export_stl:not(#none) { outline: 2px solid var(--look-accent); outline-offset: 2px; border-radius: var(--look-radius-s); animation: start-path-ring 1.8s ease-in-out infinite; }
-@keyframes start-path-ring { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--look-accent) 0%, transparent); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--look-accent) 28%, transparent); } }
 @media (prefers-reduced-motion: reduce) {
-  .start-path, .start-path li[data-state="ticked"] .start-path-dot, :root[data-start-ring="sketch"] #create-sketch:not(#none), :root[data-start-ring="extrude"] #extrude:not(#none), :root[data-start-ring="extrudeOk"] #extrude-ok:not(#none), :root[data-start-ring="finish"] #float-finish:not(#none), :root[data-start-ring="export"] #tool-export_stl:not(#none) { animation: none; }
+  .start-path, .start-path li[data-state="ticked"] .start-path-dot { animation: none; }
 }
 
 /* A short wide view (a phone held sideways, a small laptop window): the same band, folded by its head when wanted. */
@@ -86,7 +82,7 @@
   /* The folded line keeps its kicker and count; the step's name gives way to its button. */
   .start-path[data-open="false"][data-quick="true"] .start-path-now { display: none; }
   /* The export badge sits where the card does (top 112 px, solid-badge.css): the card goes under it. */
-  #viewport:has(.solid-badge:not([hidden])) .start-path:not(#none) { top: 200px; }
+  .start-path:is(#viewport:has(.solid-badge:not([hidden])) > *):not(#none) { top: 200px; }
 }
 @media (max-width: 640px) {
   /* A tool open: under the bar over the view (the plane choice, Finish Sketch, Finish Extrude; phone-float.ts). */

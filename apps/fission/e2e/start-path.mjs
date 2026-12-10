@@ -51,14 +51,8 @@ const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 const until = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, arg, { timeout }).catch(() => assert.fail(`${what}: timed out`));
 const states = (page) => page.$$eval("#start-path li", (ls) => ls.map((l) => l.dataset.state).join(","));
 const ticked = (page, want, what) => until(page, (w) => [...document.querySelectorAll("#start-path li")].map((l) => l.dataset.state).join(",") === w, want, `${what}: steps ${want}`, 20000);
-/** The page's buttons Start here lights, by the name the page root holds (start-path.ts RING). */
-const RING = { sketch: "create-sketch", extrude: "extrude", extrudeOk: "extrude-ok", finish: "float-finish", export: "tool-export_stl" };
-/** The button lit now: named by the page root, on screen, and drawn with its ring (start-path.css); "" for none. */
-const ringed = (page) =>
-  page.evaluate((ids) => {
-    const b = document.getElementById(ids[document.documentElement.dataset.startRing] ?? "");
-    return b && b.getClientRects().length > 0 && getComputedStyle(b).outlineStyle === "solid" ? b.id : "";
-  }, RING);
+/** The buttons lit now (start-path.ts RING_CLASS), on screen and drawn with their ring (start-ring.css), by id. */
+const ringed = (page) => page.evaluate(() => [...document.querySelectorAll(".start-ring")].filter((b) => b.getClientRects().length > 0 && getComputedStyle(b).outlineStyle === "solid").map((b) => b.id).join(","));
 const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("spindlelabs-settings") ?? "{}").startPath ?? "");
 
 /** What Start here must never cover, where it is on screen now. */
@@ -127,7 +121,8 @@ async function follows(page, width, tap) {
   if (tap) assert.equal(await page.getAttribute("#start-path", "data-open"), "false", "folded while sketching");
   await press(page, tap ? "#start-path-quick" : "#start-path-extrude", tap);
   await until(page, () => document.getElementById("start-path")?.dataset.tool === "extrude", null, "Extrude open");
-  await until(page, ([id, name]) => document.documentElement.dataset.startRing === name && getComputedStyle(document.getElementById(id)).outlineStyle === "solid", tap ? [RING.finish, "finish"] : [RING.extrudeOk, "extrudeOk"], "its OK lit");
+  await until(page, (id) => document.getElementById(id)?.classList.contains("start-ring") && getComputedStyle(document.getElementById(id)).outlineStyle === "solid", tap ? "float-finish" : "extrude-ok", "its OK lit");
+  assert.equal(await ringed(page), tap ? "float-finish" : "extrude-ok", "and only it");
   await clear(page, `${what}, Extrude open`);
   if (tap) await openPanel(page, "properties", true);
   await page.fill("#extrude-distance", "10");
