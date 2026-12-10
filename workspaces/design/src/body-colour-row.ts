@@ -41,16 +41,16 @@ export function colourRow(term: HTMLElement, cell: HTMLElement, onPick: ColourPi
   cell.classList.add("body-colour");
   cell.replaceChildren();
   const group = doc.createElement("div");
-  group.className = "body-colour-swatches";
+  group.className = "colour-swatches";
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Body colour");
   let shown: ColourShown | null = null;
   const swatch = (name: string, hex: string | null) => {
     const b = doc.createElement("button");
     b.type = "button";
-    b.className = "body-colour-swatch";
+    b.className = "colour-swatch";
     b.dataset.colour = hex ?? "";
-    b.style.setProperty("--swatch", hex ?? BODY_GREY);
+    b.style.background = hex ?? BODY_GREY;
     b.title = name;
     b.setAttribute("aria-label", name);
     b.addEventListener("click", () => {
@@ -60,8 +60,10 @@ export function colourRow(term: HTMLElement, cell: HTMLElement, onPick: ColourPi
   };
   const swatches = [swatch("Grey (no colour)", null), ...PALETTE.map((p) => swatch(p.name, p.hex))];
   const custom = doc.createElement("label");
-  custom.className = "body-colour-custom";
+  custom.className = "colour-custom";
   custom.title = CUSTOM_TITLE;
+  // A wheel of the palette's colours says "any colour" (set here: the style files hold no raw colour).
+  custom.style.background = `conic-gradient(${[...PALETTE.slice(3, 10), PALETTE[3]].map((p) => p.hex).join(", ")})`;
   const picker = doc.createElement("input");
   picker.type = "color";
   picker.id = "body-colour-custom";
@@ -77,10 +79,10 @@ export function colourRow(term: HTMLElement, cell: HTMLElement, onPick: ColourPi
     if (shown && hex !== null) onPick(shown.body, hex, false);
   });
   const words = doc.createElement("span");
-  words.className = "body-colour-words";
+  words.className = "colour-words";
   words.id = "body-colour-words"; // read by the e2e test
   const note = doc.createElement("span");
-  note.className = "body-colour-note";
+  note.className = "colour-note";
   note.textContent = EXPORT_NOTE;
   group.append(...swatches, custom);
   cell.append(group, words, note);

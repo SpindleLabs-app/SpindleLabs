@@ -202,7 +202,7 @@ test("a real version 1 file (saved by the SpindleLabs before 21b) opens as versi
   assert.deepEqual(partOf(doc), { shape: "l-bracket", sizes: { width: 40, depth: 30, height: 20 } });
   // Saved, it is version 6; opened and saved again, byte-identical.
   const saved = projectToJson(p);
-  assert.equal(JSON.parse(saved).workspaces.design.version, 30);
+  assert.equal(JSON.parse(saved).workspaces.design.version, 31);
   assert.equal(projectToJson(projectFromJson(saved, DESIGN)), saved);
 });
 

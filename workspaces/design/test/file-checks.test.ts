@@ -32,14 +32,14 @@ test("hand-worked: a box the user names 'Feature 1 (box)' keeps that name after 
 test("the version tells old from new: the same data says version 3 and is renamed, says version 4, 5, 6 or 7 and is not", () => {
   // The break that shows the check reads the version: one word changed in an otherwise identical file.
   const doc = partDocument("box", 40, 30, 20);
-  assert.equal(doc.version, 30);
+  assert.equal(doc.version, 31);
   const r = renameItem(doc, "feature-1", "Feature 1 (box)");
   assert.ok("doc" in r);
   const data = JSON.parse(JSON.stringify(r.doc));
   // Older data has no bodies' numbers (version 5 brought them, 35e): the same data without them.
   const { bodies: _, nextBody: __, ...older } = data;
   assert.equal(label(readDesignDocument({ ...older, version: 3 })), "Box 1");
-  assert.equal(readDesignDocument({ ...older, version: 3 }).version, 30);
+  assert.equal(readDesignDocument({ ...older, version: 3 }).version, 31);
   assert.equal(label(readDesignDocument({ ...older, version: 4 })), "Feature 1 (box)");
   assert.equal(label(readDesignDocument(data)), "Feature 1 (box)");
   assert.equal(label(readDesignDocument({ ...data, version: 5 })), "Feature 1 (box)");

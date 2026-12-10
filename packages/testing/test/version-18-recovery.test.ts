@@ -38,7 +38,7 @@ test("a version 18 Design project opens, read up to version 30", async () => {
   const store = projectStore(kv, DESIGN);
   await store.save("p", part(18, 5), new Date(1000));
   const opened = await store.open("p");
-  assert.equal((opened.workspaces.design as { version: number }).version, 30);
+  assert.equal((opened.workspaces.design as { version: number }).version, 31);
   assert.equal(nextIdOf(opened), 5);
 });
 

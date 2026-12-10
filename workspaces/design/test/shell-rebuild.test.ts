@@ -199,7 +199,7 @@ test("the Shell's data: written as version 27, read back the same; every part ch
   const old = { ...JSON.parse(JSON.stringify(doc)), version: 26 };
   assert.throws(() => readDesignDocument(old), /Design data says version 26 but has a Shell, which version 27 brought/);
   // Version 26 data with no Shell reads as it is.
-  assert.equal(readDesignDocument({ ...JSON.parse(JSON.stringify(d0)), version: 26 }).version, 30);
+  assert.equal(readDesignDocument({ ...JSON.parse(JSON.stringify(d0)), version: 26 }).version, 31);
 });
 
 test("the wall thickness's limits, 1 um and 1 km, at 0.9 x and 1.1 x: inside allowed, outside refused by insertShell and by the reader", () => {

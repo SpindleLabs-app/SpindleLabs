@@ -32,7 +32,7 @@ export const PALETTE: readonly PaletteColour[] = [
   { name: "Silver", hex: "#c4c8cc" },
   { name: "Red", hex: "#d7263d" },
   { name: "Orange", hex: "#f28c28" },
-  { name: "Yellow", hex: "#f5c518" },
+  { name: "Yellow", hex: "#f6cf16" },
   { name: "Green", hex: "#2e9e4f" },
   { name: "Blue", hex: "#2f6fdb" },
   { name: "Purple", hex: "#7b4fc9" },
