@@ -29,4 +29,10 @@ export function toggled(faces: readonly HeldFace[], face: HeldFace): HeldFace[] 
 }
 
 /** The faces without the one of this stable name. */
+/**
+ * Where a group or load sits, in words to follow what it does: " on 1 face", " on 3 faces", and ", no face picked yet" when it has none
+ * (UI review 2026-12-10 R3e: "10 N down on 0 faces" read like a fault).
+ */
+export const onFaces = (n: number): string => (n === 0 ? ", no face picked yet" : ` on ${n.toLocaleString("en")} ${n === 1 ? "face" : "faces"}`);
+
 export const without = (faces: readonly HeldFace[], id: string): HeldFace[] => faces.filter((f) => f.ref.id !== id);

@@ -17,7 +17,7 @@
 // with the numbers in the panel (results.ts), and a curved part or any other
 // refusal is said in the kernel's words. Results stay in memory: a set-up
 // change takes them away, a design edit marks them out of date.
-// Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases), src/styles/testlab-case-verdicts.css (H5j2 every case worst first), src/styles/testlab-view-done.css (UI review R3a Done over the view).
+// Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases), src/styles/testlab-case-verdicts.css (H5j2 every case worst first), src/styles/testlab-view-done.css (UI review R3a Done over the view), src/styles/testlab-bodies.css (R3d Body to test).
 
 import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
@@ -33,7 +33,7 @@ import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPla
 import { heatTestOf, othersIndices, othersProblems } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
 import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
-import { groupedOptions, materialWords, sourceLines, testMaterials } from "./materials.ts";
+import { groupedOptions, layerWords, materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
 import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
 import { aimArrows, loadArrows } from "./load-arrows.ts";
@@ -432,7 +432,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
 
   // The bodies, in the browser.
-  const list = el("section", "testlab-page");
+  const list = el("section", "testlab-page testlab-bodies");
   list.setAttribute("aria-label", "Body to test");
   const bodiesHeading = el("h2", undefined, "Body to test");
   const bodies = el("ul", "testlab-page-bodies");
@@ -675,14 +675,20 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       draw();
     });
     box.append(choice);
-    const m = materials.find((x) => x.id === s.material)?.mechanical;
-    if (m) {
+    const chosen = materials.find((x) => x.id === s.material);
+    const m = chosen?.mechanical;
+    if (chosen && m) {
+      // UI review R3f: the numbers in one line; which way a print's are, the material's notes and their sources fold
+      // away under "More about", so the material never pushes Held here down off a phone's sheet.
       box.append(el("p", "testlab-page-words", materialWords(m)));
-      for (const n of m.notes) box.append(el("p", "testlab-page-words", n));
-      const sources = el("details", "testlab-page-sources");
-      sources.append(el("summary", undefined, "Where these numbers come from"));
-      for (const line of sourceLines(m)) sources.append(el("p", undefined, line));
-      box.append(sources);
+      const more = el("details", "testlab-page-sources testlab-page-more");
+      more.append(el("summary", undefined, `More about ${chosen.name}`));
+      const layers = layerWords(m);
+      if (layers !== null) more.append(el("p", undefined, layers));
+      for (const n of m.notes) more.append(el("p", undefined, n));
+      more.append(el("p", "testlab-page-source-head", "Where these numbers come from:"));
+      for (const line of sourceLines(m)) more.append(el("p", "testlab-page-source", line));
+      box.append(more);
     }
     return box;
   };
@@ -1449,6 +1455,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       }
       bodies.append(li);
     }
+    // UI review R3d: one body, already the one tested, leaves nothing to choose ("Testing Body 1 from Design." says which):
+    // the list leaves the browser card, which is then empty, so theme.css hides the card and a phone's Browser pill.
+    const only = listed.length === 1 ? listed[0] : null;
+    if (only !== null && only.ref !== undefined && joined.size === 0 && s?.body?.ref.id === only.ref.id) list.remove();
+    else if (live && list.parentNode !== ctx.browser) ctx.browser.append(list);
     drawJoin(s);
   };
 

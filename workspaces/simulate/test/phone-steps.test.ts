@@ -34,7 +34,7 @@ test("each closed step's line, by hand", () => {
   assert.equal(heldSummary(2), "2 faces held");
   assert.equal(heldSummary(1200), "1,200 faces held");
   assert.equal(pushedSummary([]), "No load yet");
-  assert.equal(pushedSummary([0]), "1 load on 0 faces");
+  assert.equal(pushedSummary([0]), "1 load, no face picked yet");
   assert.equal(pushedSummary([1]), "1 load on 1 face");
   assert.equal(pushedSummary([2, 1]), "2 loads on 3 faces");
   assert.equal(heatSummary(0, 0, 0), "Nothing yet");

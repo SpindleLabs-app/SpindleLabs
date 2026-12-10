@@ -64,9 +64,16 @@ export function mpaWords(pa: number): string {
 export function materialWords(m: Mechanical): string {
   const weak = weakerWay(m);
   const strength = m.strengthKind === "yield" ? "yield strength" : "breaking strength";
-  const both = `Stiffness ${mpaWords(weak.stiffness)}, ${strength} ${mpaWords(weak.strength)}, ${(m.density / 1000).toLocaleString("en", { maximumFractionDigits: 3 })} g/cm³.`;
-  if (!m.printed) return both;
-  return `${both} These are the weaker numbers, across the layers (along them: ${mpaWords(m.stiffness.alongLayers)} and ${mpaWords(m.strength.alongLayers)}), used until TestLab knows which way the part is printed.`;
+  return `Stiffness ${mpaWords(weak.stiffness)}, ${strength} ${mpaWords(weak.strength)}, ${(m.density / 1000).toLocaleString("en", { maximumFractionDigits: 3 })} g/cm³.`;
+}
+
+/**
+ * For a printed material, which way its numbers are (UI review R3f: said under "More about", so the panel's own line
+ * stays short): the weaker way, across the layers, with the other way beside it; null for one that is the same every way.
+ */
+export function layerWords(m: Mechanical): string | null {
+  if (!m.printed) return null;
+  return `These are the weaker numbers, across the layers (along them: ${mpaWords(m.stiffness.alongLayers)} and ${mpaWords(m.strength.alongLayers)}), used until TestLab knows which way the part is printed.`;
 }
 
 /** Each number's source, one line each: "Stiffness: <what the document says> (<document>)". */

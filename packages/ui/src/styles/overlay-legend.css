@@ -1,0 +1,13 @@
+/* The view's overlay legend: the list of what is marked on the view, over it, 112 px down (moved here from theme.css). */
+.overlay-legend { position: absolute; top: 112px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); box-sizing: border-box; margin: 0; padding: 6px 10px; list-style: none; background: var(--fill-15-20-28-085); color: var(--warn); border-radius: var(--look-radius-s); font-size: 13px; }
+.overlay-legend li[data-severity="error"] { color: var(--danger); }
+.overlay-legend li[data-severity="info"] { color: var(--text-info); }
+
+/*
+ * The legend reads as a key (UI review 2026-12-10 R3c): its entries side by side, each after a swatch in
+ * its own colour (the colour its faces are marked in), so "Held here" and "Load 1" no longer read as labels floating over
+ * the part, stacked on one another. Where it sits is the rule above (TestLab's hint goes under it on a phone).
+ */
+.overlay-legend:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 12px; }
+.overlay-legend li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.overlay-legend li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: currentColor; }

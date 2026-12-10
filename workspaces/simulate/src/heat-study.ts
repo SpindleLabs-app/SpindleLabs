@@ -13,7 +13,7 @@
 import { materialLibrary, thermalProblems, type BodyReference, type TemperatureUnit } from "@fission/core";
 import { setTemperatureWords } from "./temperatures.ts";
 import { materialVersionRefusal } from "./materials.ts";
-import { isObject, readFaces, toggled, without, type HeldFace } from "./picks.ts";
+import { isObject, onFaces, readFaces, toggled, without, type HeldFace } from "./picks.ts";
 
 /** The coldest anything can be, °C: the kernel refuses a held face or a fluid below it. */
 export const ABSOLUTE_ZERO = -273.15;
@@ -160,16 +160,15 @@ export function fluidWords(fluid: Fluid, own?: number): string {
   return `${p.name}, ${figure(p.coefficient)} W/(m²·K) (${p.name.toLowerCase()} is usually ${figure(p.low)} to ${figure(p.high)}; the low end, so the part never comes out too cool)`;
 }
 
-const facesWords = (faces: readonly HeldFace[]): string => (faces.length === 1 ? "1 face" : `${faces.length} faces`);
 
 /** A held group in words, its temperature in `unit` (H5c2): "Held at 80 °C on 2 faces", "Held at 176 °F on 2 faces". */
 export function heldWords(g: HeldAt, unit: TemperatureUnit = "C"): string {
-  return `Held at ${setTemperatureWords(g.temperature, unit)} on ${facesWords(g.faces)}`;
+  return `Held at ${setTemperatureWords(g.temperature, unit)}${onFaces(g.faces.length)}`;
 }
 
 /** A heated group in words: "5 W on 1 face", "2,000 W/m² on 3 faces". */
 export function heaterWords(h: Heater): string {
-  return `${figure(h.amount)} ${h.unit} on ${facesWords(h.faces)}`;
+  return `${figure(h.amount)} ${h.unit}${onFaces(h.faces.length)}`;
 }
 
 /**
@@ -178,8 +177,8 @@ export function heaterWords(h: Heater): string {
  */
 export function coolerWords(c: Cooler, count?: number, unit: TemperatureUnit = "C"): string {
   const name = c.fluid === "own" ? "A fluid" : FLUIDS[c.fluid].name;
-  const on = c.others ? `every other face${count === undefined ? "" : ` (${count} now)`}` : facesWords(c.faces);
-  return `${name} at ${setTemperatureWords(c.temperature, unit)} (${figure(filmCoefficient(c))} W/(m²·K)) on ${on}`;
+  const on = c.others ? ` on every other face${count === undefined ? "" : ` (${count} now)`}` : onFaces(c.faces.length);
+  return `${name} at ${setTemperatureWords(c.temperature, unit)} (${figure(filmCoefficient(c))} W/(m²·K))${on}`;
 }
 
 /** What a group on every other face means, said beside it. */
