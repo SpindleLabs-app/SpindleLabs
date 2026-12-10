@@ -147,9 +147,14 @@ export function clashes(views: Record<string, BodyView>, depth: number): { a: st
   return out;
 }
 
+/** The bodies among `ids` with no colour in `colours` (the design's, step 66b). */
+export function uncoloured(colours: Readonly<Record<string, string>> | undefined, ids: readonly string[]): string[] {
+  return ids.filter((id) => colours?.[id] === undefined);
+}
+
 /**
  * Every check of the built arm: each item built, each body's mesh closed with its volume agreeing with the kernel's,
- * the hand-worked volumes, and no body pushed into another. The failures (empty when all pass) and what was checked.
+ * the hand-worked volumes, no body pushed into another, and every body coloured. The failures (empty when all pass) and what was checked.
  */
 export async function checkRobot(b: Builder): Promise<{ failures: string[]; lines: string[] }> {
   const failures: string[] = [];
@@ -215,6 +220,11 @@ export async function checkRobot(b: Builder): Promise<{ failures: string[]; line
   const hits = clashes(views as Record<string, BodyView>, 0.5);
   for (const h of hits) fail(`${label(h.a)} reaches ${h.deepest.toFixed(2)} mm into ${label(h.b)} at ${h.at.map((x) => x.toFixed(0)).join(", ")}`);
   if (hits.length === 0) lines.push("no body pushed into another");
+
+  // 5. Every body shown has a colour of its own (step 66b), so none is left a new body's grey.
+  const bare = uncoloured(b.doc.colours, Object.keys(views));
+  for (const id of bare) fail(`${label(id)} has no colour`);
+  if (bare.length === 0) lines.push("every body coloured");
 
   lines.push(`joined ${b.joined.length} times; kept separate by the kernel's refusal: ${b.separate.length === 0 ? "none" : "\n  " + b.separate.join("\n  ")}`);
   return { failures, lines };

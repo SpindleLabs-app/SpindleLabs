@@ -24,6 +24,7 @@ import { insertChamfer } from "../../../workspaces/design/src/chamfer.ts";
 import { insertShell } from "../../../workspaces/design/src/shell.ts";
 import { insertMove, NO_MOVE } from "../../../workspaces/design/src/move.ts";
 import { renameItem } from "../../../workspaces/design/src/timeline-edits.ts";
+import { PALETTE, setBodyColour } from "../../../workspaces/design/src/body-colour.ts";
 import { BodyCache, rebuildTimeline } from "../../../workspaces/design/src/rebuild.ts";
 import { designNames } from "../../../workspaces/design/src/boolean-names.ts";
 import { namedBody } from "../../../workspaces/design/src/built-body.ts";
@@ -120,6 +121,9 @@ function sketchAndExtrude(doc: DesignDocument, sketchName: string, name: string,
   return { doc: d, id: e.id };
 }
 
+/** The drone's two colours, the palette's own. */
+export const DRONE_COLOURS = Object.fromEntries(PALETTE.filter((p) => p.name === "Black" || p.name === "Orange").map((p) => [p.name, p.hex])) as Record<"Black" | "Orange", string>;
+
 /** The design document of the frame with `arms` arms (the shipped one has DRONE.arms). */
 export function droneDesign(arms: number = DRONE.arms, chamferEdges: readonly string[] = []): { doc: DesignDocument; ids: Record<keyof typeof DRONE_NAMES, string> } {
   const D = DRONE;
@@ -174,6 +178,8 @@ export function droneDesign(arms: number = DRONE.arms, chamferEdges: readonly st
     doc = named(m.doc, m.id, DRONE_NAMES.lift);
     ids.lift = m.id;
   }
+  // Colours (step 66b): a carbon-black frame (the arm too, seen alone while the tour's marker is before the Combine) and an orange canopy.
+  for (const [id, colour] of [[ids.plate, "Black"], [ids.arm, "Black"], [ids.canopy, "Orange"]] as const) doc = setBodyColour(doc, `body:${id}`, DRONE_COLOURS[colour]);
   return { doc, ids };
 }
 

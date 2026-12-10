@@ -1,0 +1,113 @@
+// The landing page's gate and links (Ben, 2026-12-10: "the goal is just to get them to do something"). A classic
+// script in <head>, like theme-init.js, so it runs before the first paint and before the app's bundle has loaded:
+// index.html holds the page itself (#landing, readable with no script and by search engines), styles/landing.css
+// draws it, src/landing.ts (in the app's bundle) finishes the robot arm pick once the app is there.
+//
+// Gate: the page shows only on a plain first visit: the address has no ?… and no #… (every link and switch, ?demo,
+// ?all, #design…, opens the app as before), the app isn't opened from its installed icon or inside a frame (src/frame-guard.ts's refusal shows there), and this browser has never
+// picked anything here (LANDED in localStorage; a SpindleLabs key the app wrote counts too). ?welcome shows it on
+// purpose. With storage turned off: the app, since a page that can't remember would come back on every visit.
+//
+// Links: every [data-landing] link is one pick. "start": the page goes and the app is there (it kept loading
+// behind). "tour": the link itself (./?demo). "example": the page goes and the robot arm is put in (src/landing.ts).
+// A pick is remembered and counted: window "spindle-count" events (the counting thread's counts.ts) and, for a
+// counter that starts later, the same names in `spindleLanding.counted`. While the page shows, no key reaches the
+// app's shortcuts behind it (the page's own links still work by keyboard, since their default actions run).
+(function () {
+  var LANDED = "spindle-landed";
+  var PICKS = { start: "landing-start", tour: "landing-tour", example: "landing-example" };
+  var root = document.documentElement;
+
+  function landingWanted(search, hash, keys, standalone) {
+    if (search === "?welcome") return true;
+    if (search !== "" || hash !== "" || standalone || keys === null) return false;
+    for (var i = 0; i < keys.length; i++) if (keys[i] === LANDED || /^spindle/.test(keys[i])) return false;
+    return true;
+  }
+
+  var store = null;
+  var keys = null;
+  try {
+    store = window.localStorage;
+    keys = [];
+    for (var i = 0; i < store.length; i++) keys.push(store.key(i));
+  } catch (e) {
+    store = null;
+    keys = null;
+  }
+  var standalone = false;
+  try {
+    standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  } catch (e) {
+    // No matchMedia: a browser tab.
+  }
+  var framed = true;
+  try {
+    framed = window.top !== window.self;
+  } catch (e) {
+    // Another site's frame: framed (src/frame-guard.ts refuses it).
+  }
+
+  var landing = {
+    LANDED: LANDED,
+    PICKS: PICKS,
+    wanted: landingWanted,
+    /** Every count sent, in order, for a counter that starts after the page did. */
+    counted: [],
+    /** The pick that still needs the app ("example"), taken by src/landing.ts. */
+    pending: null,
+    on: function () {
+      return root.classList.contains("landing");
+    },
+    close: function () {
+      if (!root.classList.contains("landing")) return;
+      root.classList.remove("landing");
+      var active = document.activeElement;
+      if (active && active.closest && active.closest("#landing")) active.blur();
+      window.dispatchEvent(new Event("resize"));
+      window.dispatchEvent(new CustomEvent("spindle-landing-closed", { detail: landing.pending }));
+    },
+  };
+  window.spindleLanding = landing;
+
+  function count(what) {
+    landing.counted.push(what);
+    try {
+      window.dispatchEvent(new CustomEvent("spindle-count", { detail: what }));
+    } catch (e) {
+      // A listener's mistake never stops the pick.
+    }
+  }
+
+  if (framed || !landingWanted(window.location.search, window.location.hash, keys, standalone)) return;
+  root.classList.add("landing");
+  count("landing-shown");
+
+  window.addEventListener(
+    "keydown",
+    function (e) {
+      if (landing.on()) e.stopImmediatePropagation();
+    },
+    true,
+  );
+  document.addEventListener(
+    "click",
+    function (e) {
+      if (!landing.on() || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var link = e.target && e.target.closest ? e.target.closest("#landing a[data-landing]") : null;
+      var pick = link ? link.getAttribute("data-landing") : null;
+      if (!pick || !Object.prototype.hasOwnProperty.call(PICKS, pick)) return;
+      try {
+        if (store) store.setItem(LANDED, new Date().toISOString().slice(0, 10));
+      } catch (err) {
+        // Full or refused: the pick still goes ahead.
+      }
+      count(PICKS[pick]);
+      if (pick === "tour") return; // the link: ./?demo
+      e.preventDefault();
+      if (pick === "example") landing.pending = "example";
+      landing.close();
+    },
+    true,
+  );
+})();
