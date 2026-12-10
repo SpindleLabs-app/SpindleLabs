@@ -44,7 +44,7 @@ export const SOAK_PLANTS = {
   "redo-does-nothing": {
     what: "Redo says it redid the step but puts nothing back",
     expect: "Undos and",
-    edits: [{ file: "packages/core/src/model/history.ts", find: "      go(index + 1);", replace: "      index++;" }],
+    edits: [{ file: "packages/core/src/model/history.ts", find: "      go(index + 1, { kind: \"redo\", label: entries[index + 1].label });", replace: "      index++;" }],
   },
   "open-drops-move-height": {
     what: "opening a file reads every Move as lifting 0 (the Move's words still say how far)",
