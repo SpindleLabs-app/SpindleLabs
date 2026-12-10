@@ -154,6 +154,23 @@ async function setUpStudy(page, tap) {
   await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "5 kg hanging (49.0 N) down on 1 face", null, "the load in words");
   // T2: what it is made of, asked once; PLA across its layers: the lower of 2160 and 2370 MPa, and 35 MPa (the maker's sheet).
   assert.match(await status(page), /Choose what the part is made of\./);
+  // The common materials (10 Dec 2026): 23 in three groups; one chosen shows its own numbers, wholly on screen.
+  await page.selectOption(".testlab-page select[name=material]", "pa6-cf"); // on a phone this opens Made of first
+  const groups = await page.locator(".testlab-page select[name=material] optgroup").evaluateAll((gs) => gs.map((g) => [g.label, g.children.length]));
+  assert.deepEqual(groups, [["3D printing filaments", 15], ["Metals", 7], ["Plastic sheet", 1]]);
+  // PA6-CF across the layers: min(2170, 2240) = 2,170 MPa and 48 MPa (its maker's sheet); 1.09 g/cm³.
+  await until(page, () => /Stiffness 2,170 MPa, breaking strength 48 MPa, 1\.09 g\/cm³\./.test(document.querySelector(".testlab-page-material")?.textContent ?? ""), null, "PA6-CF's numbers");
+  const made = page.locator(".testlab-page-material").last();
+  await made.scrollIntoViewIfNeeded();
+  const spill = await made.evaluate((d) => {
+    const b = d.getBoundingClientRect();
+    return { left: b.left, right: b.right, width: innerWidth, spill: d.scrollWidth - d.clientWidth };
+  });
+  assert.ok(spill.left >= 0 && spill.right <= spill.width && spill.spill <= 0, `Made of on screen: ${JSON.stringify(spill)}`);
+  // The longest name in the choice never widens the page (it did, to 1,335 px at 1280, before the choice's width: 100%).
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(wide <= page.viewportSize().width, `the page is ${wide} px wide with every material in the choice`);
+  if (shots) await page.screenshot({ path: `${shots}/testlab-material-${page.viewportSize().width}.png` });
   await page.selectOption(".testlab-page select[name=material]", "pla");
   await until(page, () => /Stiffness 2,160 MPa, breaking strength 35 MPa, 1\.24 g\/cm³\./.test(document.querySelector(".testlab-page-material")?.textContent ?? ""), null, "PLA's numbers");
   assert.doesNotMatch(await status(page), /Choose what the part is made of/);
@@ -354,6 +371,11 @@ async function suggestions(page, shot) {
   assert.deepEqual(ids, ["material", "layers", "load"]);
   const text = await box.textContent();
   assert.doesNotMatch(text, /\b(fillets?|round(ed|ing)?|thick(er|en)|more material|change of shape|hold it differently|change the hold)\b/i, "no change of shape or hold offered");
+  // A printed part is offered at most three other filaments, never a metal (10 Dec 2026): for PLA (35 MPa across),
+  // PC (56), PA6-CF (48) and PAHT-CF (47), strongest first.
+  const offered = await box.locator("[data-suggest=material] p").textContent();
+  assert.match(offered, /^PC \(polycarbonate\): about [\d.,]+; PA6-CF \(nylon, carbon fibre\): about [\d.,]+; PAHT-CF \(nylon, carbon fibre\): about [\d.,]+\. /);
+  assert.doesNotMatch(offered, /Aluminium|Steel|Brass|Copper/);
   const factor = Number((await page.locator(".testlab-results-factor-value").textContent()).replace(/,/g, ""));
   const words = await box.locator("[data-suggest=load] p").textContent();
   const kg = Number(words.match(/keep the load to about ([\d,.]+) kg\./)[1].replace(/,/g, ""));

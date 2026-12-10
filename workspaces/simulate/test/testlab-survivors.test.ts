@@ -172,7 +172,7 @@ test("stronger materials come strongest first, at most three, the gain from the 
   // than PETG too but past the three; the metals are not filaments.
   const r = resultOf({ ...crease(-Math.PI / 2), safetyFactor: 0.5 }, petg, setUp);
   const m = suggestionsOf(r).find((x) => x.id === "material")!;
-  assert.match(m.words, /^PC \(polycarbonate\): about 1\.22; PA6-CF \(nylon, carbon fibre\): about 1\.04; PAHT-CF \(high-temperature nylon, carbon fibre\): about 1\.02\. /);
+  assert.match(m.words, /^PC \(polycarbonate\): about 1\.22; PA6-CF \(nylon, carbon fibre\): about 1\.04; PAHT-CF \(nylon, carbon fibre\): about 1\.02\. /);
   assert.doesNotMatch(m.words, /Tough|ABS|Aluminium|Steel/);
   assert.equal(m.gain, "about 1.22 (now 0.5)");
   assert.equal(MOST_MATERIALS, 3);

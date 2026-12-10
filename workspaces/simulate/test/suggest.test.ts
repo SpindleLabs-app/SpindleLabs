@@ -91,7 +91,7 @@ test("hand-worked: Ben's 9,800 N PLA run gets every suggestion, with the numbers
   // PAHT-CF 47, 0.182 × 47 / 35 = 0.2444, about 0.244. PLA Tough (39) is stronger too but fourth; the metals are
   // never offered for a print, and ABS (32) and PETG (23) are weaker than PLA.
   assert.equal(by("material").gain, "about 0.291 (now 0.182)");
-  assert.match(by("material").words, /^PC \(polycarbonate\): about 0\.291; PA6-CF \(nylon, carbon fibre\): about 0\.25; PAHT-CF \(high-temperature nylon, carbon fibre\): about 0\.244\. /);
+  assert.match(by("material").words, /^PC \(polycarbonate\): about 0\.291; PA6-CF \(nylon, carbon fibre\): about 0\.25; PAHT-CF \(nylon, carbon fibre\): about 0\.244\. /);
   assert.doesNotMatch(by("material").words, /ABS|PETG|Tough|Aluminium|Steel/);
   // Along PLA's layers 39 MPa against 35 across: at most 0.182 × 39 / 35 = 0.20280, 0.203.
   assert.equal(by("layers").gain, "up to 0.203 (now 0.182)");

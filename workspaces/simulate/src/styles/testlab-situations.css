@@ -18,6 +18,7 @@
 .testlab-situations.testlab-situations-guide .testlab-situations-guide-answer > p { flex: 1 1 100%; margin: 0; }
 .testlab-situations.testlab-situations-guide .testlab-situations-guide-answer input { width: 7em; min-height: 32px; }
 .testlab-situations.testlab-situations-guide .testlab-situations-guide-answer select { min-height: 32px; max-width: 100%; }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-answer select[name="guide-material"] { width: 100%; } /* a long material name never widens the panel */
 .testlab-situations.testlab-situations-guide .testlab-situations-guide-howbig { font-size: 12px; color: var(--text-dim); }
 .testlab-situations.testlab-situations-guide .testlab-situations-guide-rooms { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px; }
 .testlab-situations.testlab-situations-guide .testlab-situations-guide-rooms button[aria-pressed="true"]:not(#none) { border-color: var(--accent); }

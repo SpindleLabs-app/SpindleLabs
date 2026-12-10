@@ -512,7 +512,7 @@ export const MORE_MATERIALS: readonly Material[] = deepFreeze([
   }),
   printedFromSheet({
     id: "paht-cf",
-    name: "PAHT-CF (high-temperature nylon, carbon fibre)",
+    name: "PAHT-CF (nylon, carbon fibre)",
     plastic: "PAHT-CF",
     version: "V3.0",
     density: 1.06,
@@ -521,7 +521,7 @@ export const MORE_MATERIALS: readonly Material[] = deepFreeze([
     tensileStrength: [92, 47],
     stiffnessSays: "Young's modulus 3860 ± 230 MPa (X-Y) and 2180 ± 130 MPa (Z), ISO 527; bending modulus 4230 ± 210 MPa (X-Y) and 1820 ± 170 MPa (Z), ISO 178",
     strengthSays: "Tensile strength 92 ± 7 MPa (X-Y) and 47 ± 5 MPa (Z), ISO 527, dry",
-    notes: [DRY_NYLON],
+    notes: [DRY_NYLON, "A nylon made for heat: its sheet gives a heat deflection temperature of 194 °C at 0.45 MPa (ISO 75)."],
   }),
   {
     id: "aluminium-7075",
