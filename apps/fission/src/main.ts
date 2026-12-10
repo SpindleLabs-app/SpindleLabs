@@ -13,6 +13,7 @@
 // First, before any module that starts work: a framed page stops here (audit S10).
 import { fileNotice } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
+import { pageLiveSwitch } from "./live-switch.ts";
 import "./frame-guard.ts";
 import { finishLandingPicks } from "./landing.ts";
 import "@fission/ui/theme.css";
@@ -952,6 +953,7 @@ const fileParts: FileMenuParts = {
   ...(__ACCOUNTS__ ? { myDesigns: { id: "file-my-designs", label: "My designs…", title: "My designs: the designs kept in your account, to open on any device you sign in on", run: () => void accountHooks?.showDesigns() } } : {}),
   ...(__ACCOUNTS__ && pageShareSwitch().on ? { share: { id: "file-share", label: "Share…", title: "Share: make a link to a frozen copy of this design that anyone can open (this feature is still being checked)", run: () => void accountHooks?.share() } } : {}),
   ...(__ACCOUNTS__ && pageShareSwitch().on ? { publish: { id: "file-publish", label: "Publish to the library…", title: "Publish to the library: put a copy of this design in the public library, with a licence, for anyone to find (this feature is still being checked)", run: () => void accountHooks?.publish() } } : {}),
+  ...(__ACCOUNTS__ && pageLiveSwitch().on ? { live: { id: "file-live", label: "Design live with others…", title: "Design live with others: start a live session and send its link; everyone in it sees each change as it's made (still being tested)", run: () => void accountHooks?.live() } } : {}),
   versions: { id: "file-versions", label: "Earlier versions…", title: "Earlier versions: how this project was earlier, kept in this browser as you work, to restore (Undo takes it back)", run: () => void versions.show() },
   printLog: { id: "file-print-log", label: "Print log…", title: "Print log: the print files you saved from Slice for printing, to note how each one printed", run: () => printLog.show() },
   save: { id: "file-save", label: "Save", title: SAVE_TITLE, key: fileKey("Mod+S"), run: () => void save() },
@@ -1690,6 +1692,10 @@ if (__ACCOUNTS__)
           await okLanded();
           openProject(text, "");
         },
+      }, {
+        // Live design (LV1e, ?live): the open design's name and this page's kernel release.
+        designName: () => (ctx.project ? ctx.project.name || "Untitled" : null),
+        kernel: () => ($("version").textContent ?? "").replace(/^kernel v/, "") || "unknown",
       })) ?? null;
   });
 // Undo and Redo (step 20b): the top bar's buttons and the keys above. Each

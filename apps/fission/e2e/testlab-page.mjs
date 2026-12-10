@@ -33,7 +33,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, chooseShape, closePanels, startWithBox } from "./start.mjs";
-import { openStep, stepsFollow } from "./testlab-step.mjs";
+import { openStep, setStored, stepsFollow } from "./testlab-step.mjs";
 import { pinProperties } from "./properties.mjs";
 
 const PORT = 4637;
@@ -698,9 +698,9 @@ try {
       await startWithBox(page, tap);
       await toTestLab(page);
       await setUpStudy(page, tap);
-      await page.fill(".testlab-page input[name=amount]", "10");
-      await page.press(".testlab-page input[name=amount]", "Enter");
-      await page.selectOption(".testlab-page select[name=unit]", "lbf");
+      // Each stored before the next (a redraw between the keys and Enter threw the typing away once in CI at 375 px).
+      await setStored(page, ".testlab-page input[name=amount]", "10");
+      await setStored(page, ".testlab-page select[name=unit]", "lbf");
       // 10 lbf = 10 × 4.4482216152605 = 44.48 N; the 5 kg bag of flour weighs 49.03 N, and 44.48 is 0.91 of it.
       await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "10 lbf (44.5 N) down on 1 face", null, "the load in lbf");
       assert.match(await page.locator(".testlab-aim-size summary").textContent(), /^How big is that\? About the weight of a 5 kg bag of flour\.$/);

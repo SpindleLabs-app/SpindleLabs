@@ -21,6 +21,7 @@
     "@fission/community": "*",
     "@fission/storage": "*",
     "@fission/account": "*",
+    "@fission/live": "*",
     "@fission/open-format": "*",
     "@fission/ai": "*",
     "@fission/design": "*",
