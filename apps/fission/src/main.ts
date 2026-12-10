@@ -20,7 +20,7 @@ import "@fission/ui/theme.css";
 import.meta.glob(["../../../packages/ui/src/styles/*.css", "../../../packages/print/src/styles/*.css", "../../../workspaces/*/src/styles/*.css"], { eager: true });
 import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, projectFromJson, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
 import { ProjectGone, shellTabs, type ShellTabs } from "./design-tabs.ts";
-import { historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, bugReportDialog, bugReportEndpoint, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, keepTypingVisible, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, keepTypingVisible, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
@@ -1537,6 +1537,13 @@ settingsDialog.setAttribute("aria-labelledby", "settings-title");
 document.body.append(settingsDialog);
 let browserSettings: SettingsStore | null = null;
 const settings = () => (browserSettings ??= new SettingsStore(local));
+// Counting visits (Ben, 2026-12-10; @fission/ui usage-counts.ts): anonymous daily totals in the account service, only
+// in a build that has it, off when the person unticks it (Settings > Privacy) or the browser sends GPC or Do Not Track.
+// Started here, early, so a count fired by any module (the landing page's, a saved export's) is heard. A browser
+// driven by a program (navigator.webdriver: the browser checks, crawlers that admit it) counts nothing, unless a
+// browser check names a fake service first (e2e/feedback.mjs).
+const countService = __TEST_HOOKS__ ? (window as { __countService?: { url: string; anonKey: string } }).__countService : undefined;
+if (__ACCOUNTS__ && (countService || !navigator.webdriver)) startCounts(window, countService ?? __ACCOUNTS__, () => settings().get(COUNTS_KEY, "on"));
 // The theme (U1b, U2a): the page already wears it (public/theme-init.js ran before the first paint); this keeps it in step with the Settings choice and the device.
 // The browser checks switch the tooltips off (e2e/browser.mjs) so code that reads a title under the mouse sees it; e2e/tooltip.mjs keeps them on. The live build has no such switch.
 if (!(__TEST_HOOKS__ && (window as unknown as { __noTooltips?: boolean }).__noTooltips)) startTooltips(document);
@@ -1573,7 +1580,7 @@ function backFromWhatsNew() {
   document.getElementById("settings-whats-new")?.focus();
 }
 function fillSettingsNow(backToSettings: () => void) {
-  fillSettings(settingsDialog, { version: $("version").textContent ?? "", onShortcuts: () => showShortcuts(backToSettings), onWhatsNew: () => showWhatsNew(backFromWhatsNew), theme: readThemeChoice(settings()), onTheme: chooseTheme, custom: readCustom(settings()), onCustom: (c) => applyCustom(document, settings(), c).notes, unit: readUnitChoice(settings()), onUnit: chooseUnit, ...(heatShown() ? { temperature: readTemperatureChoice(settings()), onTemperature: chooseTemperature } : {}), onReportBug: () => bugReport.show(), mouse: readMouseChoice(settings()), onMouse: chooseMouse, grid: readGridSize(settings()), onGrid: designDefaults.setGrid, snap: readGridSnap(settings()), onSnap: designDefaults.setSnap, onAiSettings: showAiSettings, ...(home ? { motion: motionChoiceOf(settings().get(HOME_MOTION_KEY, "system")), onMotion: (choice: MotionChoice) => settings().set(HOME_MOTION_KEY, choice) } : {}) });
+  fillSettings(settingsDialog, { version: $("version").textContent ?? "", onShortcuts: () => showShortcuts(backToSettings), onWhatsNew: () => showWhatsNew(backFromWhatsNew), theme: readThemeChoice(settings()), onTheme: chooseTheme, custom: readCustom(settings()), onCustom: (c) => applyCustom(document, settings(), c).notes, unit: readUnitChoice(settings()), onUnit: chooseUnit, ...(heatShown() ? { temperature: readTemperatureChoice(settings()), onTemperature: chooseTemperature } : {}), onReportBug: () => bugReport.show(), onFeedback: () => feedback.show(), ...(__ACCOUNTS__ ? { counts: (settings().get(COUNTS_KEY, "on") as string) !== "off", onCounts: (on: boolean) => settings().set(COUNTS_KEY, on ? "on" : "off") } : {}), mouse: readMouseChoice(settings()), onMouse: chooseMouse, grid: readGridSize(settings()), onGrid: designDefaults.setGrid, snap: readGridSnap(settings()), onSnap: designDefaults.setSnap, onAiSettings: showAiSettings, ...(home ? { motion: motionChoiceOf(settings().get(HOME_MOTION_KEY, "system")), onMotion: (choice: MotionChoice) => settings().set(HOME_MOTION_KEY, choice) } : {}) });
 }
 // Report a bug (Ben, 2026-11-04, easier 2026-11-11; @fission/ui bug-report.ts): from Settings > About, one optional
 // box and the open design attached (ticked by default), sent to the report service when there is one, else a filled-in
@@ -1597,6 +1604,30 @@ const bugReport = bugReportDialog(document, {
   },
   // On SpindleLabs' own pages, the report service; a browser test may name a fake one before the page loads.
   endpoint: bugReportEndpoint(location.origin, (window as { __bugReportService?: string }).__bugReportService),
+});
+// Feedback (Ben, 2026-12-10, launch; @fission/ui feedback.ts): the top bar's Feedback button and Settings > About. A
+// message, an optional reply address and an optional picture of the 3D view (shown before it goes), sent privately to
+// the same service as Report a bug; never the design.
+const feedback = feedbackDialog(document, {
+  facts: () => ({ appVersion: __APP_VERSION__ ?? "unknown", kernelVersion: ($("version").textContent ?? "").replace(/^kernel v/, "") || "not started", browser: navigator.userAgent, screen: `${innerWidth} × ${innerHeight}`, workspace: current }),
+  picture: async () => {
+    const png = await viewer.picture().catch(() => null);
+    return png ? shrinkPicture(document, png) : null;
+  },
+  endpoint: bugReportEndpoint(location.origin, (window as { __bugReportService?: string }).__bugReportService),
+  onBug: () => bugReport.show(),
+  open: (url) => void window.open(url, "_blank", "noopener"),
+  onSent: () => countUsage(window, "feedback-sent"),
+});
+$("feedback-open").addEventListener("click", () => feedback.show());
+// The first body a person makes in a page (counting, usage-counts.ts): the design going from no bodies to some by an
+// edit they can undo, not by a file opened. Read after each change and each amend (a body is numbered once built).
+let bodiesSeen = -1;
+const bodiesNow = () => (ctx.project.workspaces.design as { bodies?: unknown[] } | undefined)?.bodies?.length ?? 0;
+ctx.history.onChange(() => {
+  const now = bodiesNow();
+  if (bodiesSeen >= 0 && firstBodyMade(bodiesSeen, now, ctx.history.canUndo())) countUsage(window, "first-body");
+  bodiesSeen = now;
 });
 settingsDialog.addEventListener("click", (e) => {
   if (e.target === settingsDialog) settingsDialog.close(); // the backdrop belongs to the dialog element
@@ -1817,6 +1848,7 @@ ctx.history.onChange(historyUi.refresh);
 // AI, Guide and Community, small at the bar's right (styles/app-bar.css).
 withIcon($("assistant-toggle"), "ai", 16);
 withIcon($("guide-open"), "guide", 16);
+withIcon($("feedback-open"), "feedback", 16);
 withIcon($("community"), "community", 16);
 withIcon($("settings-open"), "settings", 16);
 /** The panel opened last of Files, Properties and the AI panel: the one sheet kept when the window narrows to a phone's. */

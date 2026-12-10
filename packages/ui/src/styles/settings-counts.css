@@ -1,0 +1,4 @@
+/* Settings > Privacy's counting tick (settings.ts, usage-counts.ts): the words take the room, the box stays small. */
+.settings-counts span { flex: 1; text-align: left; font-size: 13px; }
+.settings-counts input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--look-accent); }
+@media (max-width: 640px) { .settings-counts { min-height: var(--look-target-touch); } }

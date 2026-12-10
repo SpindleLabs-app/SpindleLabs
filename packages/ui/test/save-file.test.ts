@@ -270,3 +270,21 @@ test("bytes given as a function are made once the file's name is known: the pick
   assert.deepEqual(driven.downloads, ["Plate.spindle"]);
   assert.deepEqual(asked, ["Bracket.spindle", "Kept.spindle", "Plate.spindle"], "asked once per save, after the name");
 });
+
+test("a saved STL fires the export count; a project, a cancel or a failure fires none (usage-counts.ts)", async () => {
+  const seen: string[] = [];
+  const written: string[] = [];
+  let pick: any = async () => handle("Part.stl", written);
+  const { doc } = page({ picker: async (o) => pick(o) });
+  doc.defaultView!.addEventListener("spindle-count", (e) => seen.push((e as CustomEvent).detail));
+  await saveFile(doc, { suggestedName: "Part", kind: STL_KIND, bytes: "S" });
+  pick = async () => handle("Part.spindle", written);
+  await saveFile(doc, { suggestedName: "Part", kind: PROJECT_KIND, bytes: "P" });
+  pick = async () => {
+    throw Object.assign(new Error("no"), { name: "AbortError" });
+  };
+  await saveFile(doc, { suggestedName: "Part", kind: STL_KIND, bytes: "S" });
+  pick = async () => handle("Bad.stl", written, true);
+  await saveFile(doc, { suggestedName: "Part", kind: STL_KIND, bytes: "S" });
+  assert.deepEqual(seen, ["export-stl"]);
+});
