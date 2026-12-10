@@ -22,6 +22,10 @@ EC2_MIRRORS = MIRRORS.replace("azure.archive.ubuntu.com", "us-east-2.ec2.archive
 SOURCES = "Types: deb\nURIs: mirror+file:/etc/apt/apt-mirrors.txt\nSuites: noble noble-updates noble-backports\nComponents: main universe restricted multiverse\n"
 # An older image (ubuntu-22.04) named the mirror here instead.
 OLD_SOURCES_LIST = "deb http://azure.archive.ubuntu.com/ubuntu/ jammy main restricted\n"
+# The ubuntu-26.04 image 20261207.23 (2026-12-10): no ubuntu.sources, no mirror list, an empty sources.list, only
+# Microsoft's own source.
+MICROSOFT_LIST = "deb [arch=amd64,armhf,arm64] https://packages.microsoft.com/ubuntu/26.04/prod resolute main\n"
+OS_RELEASE_2604 = 'PRETTY_NAME="Ubuntu 26.04 LTS"\nNAME="Ubuntu"\nVERSION_ID="26.04"\nVERSION_CODENAME=resolute\nID=ubuntu\nUBUNTU_CODENAME=resolute\n'
 
 
 def fake(bin_dir, name, body):
@@ -32,18 +36,32 @@ def fake(bin_dir, name, body):
 
 
 class InstallBrowser(unittest.TestCase):
-    def run_script(self, plan, env=None, browser="firefox", mirrors=MIRRORS, old_sources=OLD_SOURCES_LIST):
+    def run_script(self, plan, env=None, browser="firefox", mirrors=MIRRORS, old_sources=OLD_SOURCES_LIST, sources=SOURCES,
+                   extra_lists=None, os_release=OS_RELEASE_2604, keyring=True):
         """Runs the script with `npx` following `plan` (one entry per call: an exit code, or "sleep N" which
-        sleeps N seconds then exits 0 if not killed first). Returns (exit code, stderr, apt dir contents, npx calls)."""
+        sleeps N seconds then exits 0 if not killed first). `mirrors` or `sources` None leaves that file out;
+        `extra_lists` adds files to sources.list.d. Returns (exit code, stderr, apt dir contents, npx calls)."""
         with tempfile.TemporaryDirectory() as d:
             bins, apt = os.path.join(d, "bin"), os.path.join(d, "apt")
             os.makedirs(bins)
             os.makedirs(os.path.join(apt, "apt.conf.d"))
             os.makedirs(os.path.join(apt, "sources.list.d"))
-            with open(os.path.join(apt, "apt-mirrors.txt"), "w") as f:
-                f.write(mirrors)
-            with open(os.path.join(apt, "sources.list.d", "ubuntu.sources"), "w") as f:
-                f.write(SOURCES)
+            if mirrors is not None:
+                with open(os.path.join(apt, "apt-mirrors.txt"), "w") as f:
+                    f.write(mirrors)
+            if sources is not None:
+                with open(os.path.join(apt, "sources.list.d", "ubuntu.sources"), "w") as f:
+                    f.write(sources)
+            for name, text in (extra_lists or {}).items():
+                with open(os.path.join(apt, "sources.list.d", name), "w") as f:
+                    f.write(text)
+            self.os_release = os.path.join(d, "os-release")
+            with open(self.os_release, "w") as f:
+                f.write(os_release)
+            self.keyring = os.path.join(d, "ubuntu-archive-keyring.gpg")
+            if keyring:
+                with open(self.keyring, "wb") as f:
+                    f.write(b"key")
             with open(os.path.join(apt, "sources.list"), "w") as f:
                 f.write(old_sources)
             plan_file, log = os.path.join(d, "plan"), os.path.join(d, "npx.log")
@@ -63,7 +81,8 @@ class InstallBrowser(unittest.TestCase):
             )
             self.apt_cache = os.path.join(d, "apt-cache")
             self.cache_listing = None
-            run_env = {**os.environ, "PATH": bins + os.pathsep + os.environ["PATH"], "APT_DIR": apt, "RETRY_SLEEP": "0", "MIRROR_PROBE": "true"}
+            run_env = {**os.environ, "PATH": bins + os.pathsep + os.environ["PATH"], "APT_DIR": apt, "RETRY_SLEEP": "0", "MIRROR_PROBE": "true",
+                       "OS_RELEASE": self.os_release, "UBUNTU_KEYRING": self.keyring}
             run_env.update({k: v.replace("{cache}", self.apt_cache) for k, v in (env or {}).items()})
             started = time.monotonic()
             p = subprocess.run([SCRIPT, browser], env=run_env, capture_output=True, text=True, timeout=120)
@@ -205,6 +224,62 @@ class InstallBrowser(unittest.TestCase):
         self.assertNotIn("apt.conf.d/81-cache", files)
         self.assertIsNone(self.cache_listing)
 
+
+    # 2026-12-10: the ubuntu-26.04 image 20261207.23 had only Microsoft's source, so apt found none of the browser's
+    # packages ("Unable to locate package fonts-unifont", "libsecret-1-0 is not available") and all three tries failed.
+    def no_ubuntu_source(self, plan, **kw):
+        return self.run_script(plan, mirrors=None, sources=None, old_sources="", extra_lists={"microsoft-prod.list": MICROSOFT_LIST}, **kw)
+
+    def test_an_image_with_no_ubuntu_source_gets_archive_ubuntu_com_for_its_own_release(self):
+        code, err, files, calls = self.no_ubuntu_source(["0", "0"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("apt has no Ubuntu source; adding archive.ubuntu.com for resolute", err)
+        # Hand-written: the deb822 file apt needs for 26.04, the release's own suites on archive.ubuntu.com and its
+        # security suite on security.ubuntu.com, both checked against Ubuntu's archive key.
+        key = self.keyring
+        self.assertEqual(files["sources.list.d/ubuntu-archive.sources"],
+                         "Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: resolute resolute-updates resolute-backports\n"
+                         "Components: main universe restricted multiverse\nSigned-By: " + key + "\n\n"
+                         "Types: deb\nURIs: http://security.ubuntu.com/ubuntu/\nSuites: resolute-security\n"
+                         "Components: main universe restricted multiverse\nSigned-By: " + key + "\n")
+        self.assertEqual(files["sources.list.d/microsoft-prod.list"], MICROSOFT_LIST, "Microsoft's source is kept")
+        self.assertEqual(calls, ["npx playwright install-deps firefox", "npx playwright install firefox"])
+
+    def test_without_the_archive_keyring_the_added_source_is_left_to_apts_trusted_keys(self):
+        code, err, files, calls = self.no_ubuntu_source(["0", "0"], keyring=False)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("Signed-By", files["sources.list.d/ubuntu-archive.sources"])
+        self.assertIn("Suites: resolute-security\n", files["sources.list.d/ubuntu-archive.sources"])
+
+    def test_with_no_codename_nothing_is_added(self):
+        code, err, files, calls = self.no_ubuntu_source(["0", "0"], os_release='NAME="Ubuntu"\n')
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("sources.list.d/ubuntu-archive.sources", files)
+        self.assertIn("names no codename", err)
+
+    def test_the_added_source_moves_to_the_fallback_mirror_on_try_3(self):
+        code, err, files, calls = self.no_ubuntu_source(["1", "1", "0", "0"])
+        self.assertEqual(code, 0, err)
+        added = files["sources.list.d/ubuntu-archive.sources"]
+        self.assertNotIn("ubuntu.com", added)
+        self.assertEqual(added.count("URIs: http://mirrors.edge.kernel.org/ubuntu/\n"), 2)
+
+    def test_an_image_with_an_ubuntu_source_gets_nothing_added(self):
+        # Each way an image names Ubuntu: the 24.04 mirror list, an old sources.list, a plain deb822 file. Microsoft's
+        # source alongside doesn't count as one, and a commented-out Ubuntu line doesn't either.
+        cases = [
+            dict(old_sources=""),
+            dict(sources=None, mirrors=None),
+            dict(sources="Types: deb\nURIs: http://archive.ubuntu.com/ubuntu\nSuites: resolute\n", mirrors=None, old_sources=""),
+        ]
+        for kw in cases:
+            with self.subTest(**{k: bool(v) for k, v in kw.items()}):
+                code, err, files, calls = self.run_script(["0", "0"], extra_lists={"microsoft-prod.list": MICROSOFT_LIST}, **kw)
+                self.assertEqual(code, 0, err)
+                self.assertNotIn("sources.list.d/ubuntu-archive.sources", files)
+        code, err, files, calls = self.run_script(["0", "0"], sources=None, mirrors=None,
+                                                  old_sources="# deb http://archive.ubuntu.com/ubuntu/ resolute main\n")
+        self.assertIn("sources.list.d/ubuntu-archive.sources", files, "a commented-out line is no source")
 
 if __name__ == "__main__":
     unittest.main()
