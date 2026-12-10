@@ -80,7 +80,10 @@
   .start-path .start-path-actions > button:not(#none) { min-height: 44px; flex: 1 1 auto; }
   .start-path[data-open="false"][data-quick="true"] .start-path-quick:not(#none):not([hidden]) { display: block; position: absolute; top: 4px; right: 52px; min-height: 44px; padding: 0 16px; background: var(--look-primary-fill); border: 1px solid transparent; border-radius: var(--look-radius-pill); color: var(--look-on-accent); font: inherit; font-size: 14px; font-weight: 600; box-shadow: var(--look-primary-glow); cursor: pointer; }
   /* The folded line keeps its kicker and count; the step's name gives way to its button. */
-  .start-path[data-open="false"][data-quick="true"] .start-path-now { display: none; }
+  .start-path[data-open="false"][data-quick="true"] .start-path-now, .start-path[data-open="false"][data-quick="true"] .start-path-count { display: none; }
+  /* Its chevron stays beside the kicker, clear of the button (it sat under it). */
+  .start-path[data-open="false"][data-quick="true"] .start-path-chevron { margin-left: 2px; }
+  .start-path[data-open="false"][data-quick="true"] .start-path-quick:not(#none):not([hidden]) { padding: 0 14px; }
   /* The export badge sits where the card does (top 112 px, solid-badge.css): the card goes under it. */
   .start-path:is(#viewport:has(.solid-badge:not([hidden])) > *):not(#none) { top: 200px; }
 }
