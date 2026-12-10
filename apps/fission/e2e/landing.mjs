@@ -3,13 +3,13 @@
 // at 1280 px (mouse) and 375 px (taps), keys pressed on it never reach the app's shortcuts, each pick is counted and
 // remembered (a reload opens the app), and nothing spills sideways. "Start a blank design" leaves the empty design
 // with its start card; "Watch a drone frame being built" is the ?demo tour; "Open the robot arm" puts the 91-body arm
-// into the blank design through Insert ▾ as one undo step. Every other address (?demo, ?all, #design) opens the app as
+// into the blank design through Insert ▾ as one undo step (its 272 items). Every other address (?demo, ?all, #design) opens the app as
 // before, and ?welcome shows the page again. Deliberate breaks: the page's click listener taken out (Start then does
 // nothing and the check must fail), and the key guard taken out (a key reaches the app and the check must fail).
 // Screenshots to E2E_SHOTS. Port 4898.
 import assert from "node:assert/strict";
 import { preview } from "vite";
-import { chosen, launch, listenErrors, untilBodies } from "./browser.mjs";
+import { chosen, launch, listenErrors } from "./browser.mjs";
 
 const server = await preview({ preview: { port: 4898, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4898/";
@@ -132,9 +132,13 @@ try {
       await page.goto(url);
       await page.click("#landing a[data-landing=example]");
       assert.equal(await shown(page), false);
-      await untilBodies(page, 91, "the robot arm's 91 bodies", 120000);
+      // The arm's 272 timeline items in the empty design, one undo step named for it (e2e/example-models.mjs checks
+      // the arm itself: every item built, its 91 bodies).
+      await page.waitForFunction(() => document.querySelectorAll("#timeline li[data-item]").length === 272, null, { timeout: 120000 });
       assert.deepEqual(await counted(page), ["landing-shown", "landing-example"]);
-      assert.match(await page.getAttribute("#undo", "title"), /Insert Robot arm/);
+      assert.equal(await page.getAttribute("#undo", "title").then((t) => t?.startsWith("Undo Insert Robot arm")), true, "one undo step named for it");
+      await page.waitForFunction(() => document.querySelector("#viewport")?.dataset.rebuilding === "false", null, { timeout: 120000 });
+      assert.equal(await page.$$eval('#browser .tree-row[data-node^="body-"]', (rows) => rows.length), 91, "its 91 bodies");
       if (shots) await page.screenshot({ path: `${shots}/landing-robot-arm-1280.png` });
     } finally {
       await page.context().close();

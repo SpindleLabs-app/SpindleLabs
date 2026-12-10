@@ -4,7 +4,7 @@
 // draws it, src/landing.ts (in the app's bundle) finishes the robot arm pick once the app is there.
 //
 // Gate: the page shows only on a plain first visit: the address has no ?… and no #… (every link and switch, ?demo,
-// ?all, #design…, opens the app as before), the app isn't opened from its installed icon, and this browser has never
+// ?all, #design…, opens the app as before), the app isn't opened from its installed icon or inside a frame (src/frame-guard.ts's refusal shows there), and this browser has never
 // picked anything here (LANDED in localStorage; a SpindleLabs key the app wrote counts too). ?welcome shows it on
 // purpose. With storage turned off: the app, since a page that can't remember would come back on every visit.
 //
@@ -41,6 +41,12 @@
   } catch (e) {
     // No matchMedia: a browser tab.
   }
+  var framed = true;
+  try {
+    framed = window.top !== window.self;
+  } catch (e) {
+    // Another site's frame: framed (src/frame-guard.ts refuses it).
+  }
 
   var landing = {
     LANDED: LANDED,
@@ -73,7 +79,7 @@
     }
   }
 
-  if (!landingWanted(window.location.search, window.location.hash, keys, standalone)) return;
+  if (framed || !landingWanted(window.location.search, window.location.hash, keys, standalone)) return;
   root.classList.add("landing");
   count("landing-shown");
 

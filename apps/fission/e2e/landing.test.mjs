@@ -12,7 +12,7 @@ const HTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const INIT = readFileSync(new URL("../public/landing-init.js", import.meta.url), "utf8");
 
 /** Runs landing-init.js on a made-up page; what it decided and the counts it sent. */
-function run({ search = "", hash = "", keys = [], standalone = false, storage = true } = {}) {
+function run({ search = "", hash = "", keys = [], standalone = false, storage = true, framed = false } = {}) {
   const classes = new Set();
   const sent = [];
   const listeners = [];
@@ -28,6 +28,13 @@ function run({ search = "", hash = "", keys = [], standalone = false, storage = 
     location: { search, hash },
     matchMedia: () => ({ matches: standalone }),
     navigator: {},
+    get top() {
+      if (framed === "other-site") throw new Error("SecurityError");
+      return framed ? {} : window;
+    },
+    get self() {
+      return window;
+    },
     addEventListener: (type) => listeners.push(type),
     dispatchEvent: (e) => sent.push(e.detail),
   };
@@ -65,13 +72,16 @@ test("every link and switch opens the app as before: any ?… or #…", () => {
   }
 });
 
-test("a browser that has been here, the installed app, and storage turned off: the app", () => {
+test("a browser that has been here, the installed app, a frame, and storage turned off: the app", () => {
   assert.equal(run({ keys: ["spindle-landed"] }).shown, false);
   assert.equal(run({ keys: ["spindlelabs-settings"] }).shown, false, "the app's own settings");
   assert.equal(run({ keys: ["spindle.account.designs/x"] }).shown, false);
   assert.equal(run({ keys: ["other-site-key", "fission.ai.key:x"] }).shown, true, "keys that aren't SpindleLabs' don't count");
   assert.equal(run({ standalone: true }).shown, false);
   assert.equal(run({ storage: false }).shown, false);
+  assert.equal(run({ framed: true }).shown, false, "in a frame: frame-guard.ts's refusal, not the page");
+  assert.equal(run({ framed: "other-site" }).shown, false, "in another site's frame");
+  assert.equal(run({ search: "?welcome", framed: true }).shown, false, "not even ?welcome in a frame");
 });
 
 test("?welcome shows it on purpose, even to a browser that has been here", () => {
