@@ -27,5 +27,5 @@
 .sketch .sketch-snap-more { margin: 6px 0; }
 .sketch .sketch-snap-more > summary { cursor: pointer; color: var(--text-soft); font-size: 13px; }
 @media (max-width: 700px) {
-  .sketch .sketch-snap-more > summary { min-height: 44px; display: flex; align-items: center; }
+  .sketch .sketch-snap-more > summary { padding: 12px 0; } /* 44 px to tap, still a list item so its ▸ shows */
 }

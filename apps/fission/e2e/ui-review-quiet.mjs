@@ -4,6 +4,7 @@
 //   show at rest, go while Create sketch's panel is open (selection-quiet.css), and come back after Escape.
 // - The sketch panel: the snapping help is folded under "How points snap" (closed, its words still in the page), and
 //   opens with a click; "Snap to grid"'s box sits at the start of its line, beside its words.
+//   The Grid box is in the app's own font with equal-width figures, not monospace.
 // - LaserLab (?laser): the empty bed has its own words and no "Open a PNG or JPEG to start" over it (image-empty.css).
 // With BREAK=1 the selection-quiet class is taken off first (the deliberate break): the first check fails.
 // Screenshots go to E2E_SHOTS when set.
@@ -83,6 +84,9 @@ await check("1280: the snapping help folds under How points snap; Snap to grid's
     return { atStart: ir.left - lr.left <= 5 /* the box's own 3-4 px margin; stretched it sat ~80 px in */, narrow: ir.width <= 30 };
   });
   assert.deepEqual(box, { atStart: true, narrow: true }, "the tick box at its line's start");
+  // The number boxes in the app's own font, not monospace (theme.css "label input"), figures of equal width.
+  const font = await page.$eval("#sketch-grid", (i) => [getComputedStyle(i).fontFamily, getComputedStyle(i).fontVariantNumeric, getComputedStyle(document.body).fontFamily]);
+  assert.deepEqual(font, [font[2], "tabular-nums", font[2]], "the Grid box in the body's font");
   await page.click(".sketch-snap-more > summary");
   assert.equal(await page.isVisible("#sketch-snap-help"), true, "a click opens the snapping help");
   if (shots) await page.screenshot({ path: `${shots}/quiet-sketch-1280.png` });
