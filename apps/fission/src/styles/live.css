@@ -50,23 +50,24 @@
 .live-panel .live-ask { display: grid; grid-template-columns: 1fr 1fr; gap: var(--look-space-2); padding: var(--look-space-3); background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); animation: live-in 150ms ease-out; }
 .live-panel .live-ask-words { grid-column: 1 / -1; margin: 0; font-size: 13px; line-height: 1.45; }
 .live-panel .live-foot { display: flex; justify-content: flex-end; }
-.live-panel .live-button:not(#none) { font: inherit; font-size: 14px; min-height: var(--look-target); padding: 0 var(--look-space-4); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); cursor: pointer; transition: background 120ms, border-color 120ms, color 120ms; }
+.live-panel .live-button:not(#none) { font: inherit; font-size: 14px; min-height: var(--look-target); padding: 0 var(--look-space-4); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); cursor: pointer; transition: border-color 120ms, color 120ms; }
 .live-panel .live-button:not(#none):hover:not(:disabled) { border-color: var(--look-accent); color: var(--look-accent-text); }
 .live-panel .live-button:disabled { opacity: 0.6; cursor: default; }
 .live-panel .live-primary:not(#none) { color: var(--look-on-accent); background: var(--look-primary-fill); border-color: transparent; box-shadow: var(--look-primary-glow); font-weight: 600; }
 .live-panel .live-primary:not(#none):hover:not(:disabled) { color: var(--look-on-accent); border-color: transparent; }
 .live-panel #live-start { justify-self: start; }
-.live-panel .live-done:not(#none) { color: var(--white); background: var(--ok); box-shadow: none; }
+.live-panel .live-done { animation: live-pop 220ms ease-out; }
+@keyframes live-pop { 40% { transform: scale(1.05); } }
 .live-panel .live-danger:not(#none) { color: var(--danger); border-color: var(--danger); background: transparent; }
 .live-panel .live-danger:not(#none):hover:not(:disabled) { color: var(--danger); border-color: var(--danger); background: var(--look-active-fill); }
 .live-panel .live-remove:not(#none) { min-height: 32px; padding: 0 var(--look-space-3); font-size: 13px; }
 .live-panel .live-status { margin: 0; padding: 0 var(--look-space-4) var(--look-space-4); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 @keyframes live-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
-/* Phone width: the row sits under the view cube on the right (the panel toggles take the top left), and the panel
-   is a sheet from the bottom with 44 px targets. */
+/* Phone width: the row sits beside the view cube's lower half, ending at its left edge (the panel toggles take the top
+   left, the start card the band below the cube), and the panel is a sheet from the bottom with 44 px targets. */
 @media (max-width: 640px) {
-  .live-people { left: auto; right: var(--look-space-2); top: 112px; transform: none; }
+  .live-people { left: auto; right: 112px; top: 56px; transform: none; }
   .live-panel { width: 100vw; max-width: 100vw; margin: auto 0 0; max-height: 85dvh; border-radius: var(--look-radius-l) var(--look-radius-l) 0 0; border-width: 1px 0 0; }
   .live-panel[open] { animation-name: live-sheet; }
   .live-panel .live-button:not(#none), .live-panel .live-link, .live-panel .live-remove:not(#none) { min-height: var(--look-target-touch); }
@@ -75,6 +76,6 @@
 }
 @keyframes live-sheet { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .live-people, .live-arrive, .live-has-pen .live-pen-badge, .live-panel[open], .live-panel .live-ask { animation: none; }
+  .live-people, .live-arrive, .live-has-pen .live-pen-badge, .live-panel[open], .live-panel .live-ask, .live-panel .live-done { animation: none; }
   .live-people[data-dot] .live-dot { animation: none; }
 }

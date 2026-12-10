@@ -66,7 +66,7 @@ class Link {
 }
 
 /** A session over scripted calls (each answered by the test through `answer`) with a manual timer. */
-function rig({ design = true } = {}) {
+function rig({ design = true, preset = null } = {}) {
   const asked = [];
   const waiting = [];
   const call = (name) => (...args) => {
@@ -84,6 +84,7 @@ function rig({ design = true } = {}) {
     calls,
     connect: (o) => {
       const l = new Link(o);
+      if (preset) l.penNow = { type: "pen", session: S, ...preset };
       links.push(l);
       return l;
     },
@@ -601,6 +602,225 @@ test("without a Design hook a session still shows its people", async () => {
   assert.equal(r.s.view().people[0].pen, false);
 });
 
+test("every word said, by hand (they are what people read)", () => {
+  assert.deepEqual(START_WORDS, {
+    off: "Live design isn't switched on for your account yet.",
+    held: "Your account can't start live sessions right now.",
+    bad: "This design couldn't be shared live. Give it a name and try again.",
+    full: "You already have 3 live sessions open, the most at once. Stop one to start another.",
+    daily: "You've started 30 live sessions today, the most a day allows. Try again tomorrow.",
+  });
+  assert.deepEqual(JOIN_WORDS, {
+    gone: "This live session has ended, or the link isn't complete.",
+    removed: "You were removed from this session.",
+    full: "This live session is full (32 people). Ask its owner to make room.",
+    off: "Live design isn't switched on for your account yet.",
+    held: "Your account can't join live sessions right now.",
+  });
+  assert.deepEqual(ENDED_WORDS, {
+    left: null,
+    ended: "This live session has ended.",
+    gone: "This live session has ended.",
+    removed: "You were removed from this session.",
+    off: "Live design was switched off for your account.",
+  });
+  assert.deepEqual(NETWORK_WORDS, {
+    offline: "Couldn't reach SpindleLabs. Check your internet connection and try again.",
+    unavailable: "The live service is having trouble right now. Please try again in a moment.",
+    rejected: "The live service didn't accept that. Please sign in again and retry.",
+    malformed: "The live service gave an answer SpindleLabs didn't understand. Please try again later.",
+    storage: "This browser wouldn't keep your sign-in (private browsing, or site storage turned off).",
+  });
+  assert.equal(SIGNED_OUT_WORDS, "You're signed out. Sign in again to design live with others.");
+  assert.equal(SIGNED_OUT_LEFT_WORDS, "You signed out, so you left the live session.");
+  assert.equal(STOP_FIRST_WORDS, "You started this session, so it ends when you leave. Stop it for everyone instead.");
+  assert.equal(NOT_OWNER_WORDS, "Only the person who started this session can do that.");
+  assert.equal(REMOVE_REFUSED_WORDS, "That person couldn't be removed. They may have left already.");
+  assert.equal(MEMBERS_READ_MS, 250);
+});
+
+test("initials across tabs and new lines; one listener taken off hears nothing more", async () => {
+  assert.equal(initials("Ada\tByron\nLovelace"), "AL");
+  assert.equal(initials("\n Sam \t"), "S");
+  const r = rig();
+  const heard = [];
+  const off = r.s.onChange((v) => heard.push(v.phase));
+  void r.s.start("A");
+  off();
+  void r.s.join(TOKEN);
+  r.s.signedOut();
+  assert.deepEqual(heard, ["starting"]);
+});
+
+test("joining shows as joining until answered", async () => {
+  const r = rig();
+  void r.s.join(TOKEN);
+  assert.equal(r.s.view().phase, "joining");
+  assert.equal(r.views.at(-1).phase, "joining");
+});
+
+test("busy: a second Stop, Leave or Remove while one is on its way asks nothing; busy shows while it is", async () => {
+  const r = await started();
+  const p = r.s.stop();
+  assert.equal(r.s.view().busy, true);
+  await r.s.stop();
+  await r.s.remove(SAM);
+  assert.deepEqual(r.asked.filter((a) => ["stop", "remove"].includes(a[0])).map((a) => a[0]), ["stop"]);
+  await r.answer("stop", { kind: "failed", reason: "offline" });
+  await p;
+  assert.equal(r.s.view().busy, false, "back once answered");
+  const q = await started();
+  const pr = q.s.remove(SAM);
+  await q.s.remove(KIM);
+  await q.s.stop();
+  assert.deepEqual(q.asked.filter((a) => ["stop", "remove"].includes(a[0])).map((a) => a[0]), ["remove"]);
+  await q.answer("remove", { kind: "failed", reason: "offline" });
+  await pr;
+  assert.equal(q.s.view().words, NETWORK_WORDS.offline);
+  assert.equal(q.s.view().busy, false);
+  assert.equal(q.s.view().phase, "on");
+});
+
+test("answers to stop, leave or remove after the session ended are dropped", async () => {
+  for (const [act, name, value] of [["leave", "leave", ok({ status: "owner" })], ["remove", "remove", ok({ status: "bad" })]]) {
+    const r = act === "leave" ? await joined() : await started();
+    const p = act === "leave" ? r.s.leave() : r.s.remove(SAM);
+    r.links[0].notice({ kind: "ended", reason: "ended" });
+    await r.answer(name, value);
+    await p;
+    assert.equal(r.s.view().words, ENDED_WORDS.ended, act);
+    assert.equal(r.s.view().busy, false);
+  }
+});
+
+test("other notices (sent, sync-needed) change nothing here", async () => {
+  const r = await started();
+  const n = r.views.length;
+  r.links[0].notice({ kind: "sent", seq: 1, part: 0, at: 0, copy: false });
+  r.links[0].notice({ kind: "sync-needed", seq: 2 });
+  assert.equal(r.views.length, n);
+  assert.equal(r.s.view().words, null);
+});
+
+test("after the session ends, nothing it left behind acts: a follower's late word, a people read due, the old link", async () => {
+  const r = await joined();
+  r.links[0].notice({ kind: "members" });
+  const follow = r.hook.follows[0];
+  r.links[0].notice({ kind: "ended", reason: "ended" });
+  const n = r.views.length;
+  follow({ state: "catching-up" });
+  r.links[0].hello(KIM);
+  r.links[0].open();
+  r.links[0].penTo(9, SAM);
+  await r.fire();
+  assert.equal(r.views.length, n, "nothing told");
+  assert.ok(!r.asked.slice(2).some((a) => a[0] === "state"), "no people read for a session that ended");
+  assert.equal(r.hook.active, null);
+});
+
+test("a people read due after leaving and joining again reads nothing for the old session", async () => {
+  const r = await started();
+  r.links[0].notice({ kind: "members" });
+  await r.fire(); // read on its way
+  const p = r.s.stop();
+  await r.answer("stop", ok({ status: "stopped" }));
+  await p;
+  const n = r.views.length;
+  const log = r.hook.log.length;
+  await r.answer("state", state({ members: [[ME, "A", 0, 1], [SAM, "S", 1, 2]], rev: 5, holder: SAM }));
+  assert.equal(r.s.view().phase, "off");
+  assert.deepEqual(r.s.view().people, []);
+  assert.equal(r.views.length, n, "nothing told");
+  assert.equal(r.hook.log.length, log, "the design hook untouched");
+});
+
+test("a hello from someone not yet known reads the people after 250 ms; from someone known, it only shows them", async () => {
+  const r = await started();
+  const l = r.links[0];
+  let n = r.views.length;
+  l.hello(SAM);
+  assert.equal(r.views.length, n + 1, "told once");
+  assert.equal(r.timers.length, 1);
+  assert.equal(r.timers[0].ms, MEMBERS_READ_MS);
+  await r.fire();
+  await r.answer("state", state({ members: [[ME, "Ada", 0, 1], [SAM, "Sam", 1, 2], [KIM, "Kim", 2, 3]] }));
+  n = r.views.length;
+  l.hello(KIM);
+  assert.equal(r.timers.length, 0, "Kim is known: no read");
+  assert.equal(r.views.length, n + 1);
+  assert.deepEqual(r.s.view().people.map((p) => p.id), [ME, SAM, KIM]);
+  n = r.views.length;
+  l.bye(KIM);
+  assert.equal(r.timers.length, 0, "a bye never reads");
+  assert.equal(r.views.length, n + 1);
+  n = r.views.length;
+  for (const ls of l.ls.m) ls({ type: "step", session: S, seq: 1 });
+  assert.equal(r.views.length, n, "other messages tell nothing");
+  assert.equal(r.timers.length, 0);
+});
+
+test("a bye from a stranger reads nothing", async () => {
+  const r = await started();
+  r.links[0].bye(KIM);
+  assert.equal(r.timers.length, 0);
+});
+
+test("a pen the link already knows when it connects is used at once", async () => {
+  const r = rig({ preset: { rev: 4, holder: SAM, since: 0, asks: [] } });
+  const p = r.s.join(TOKEN);
+  await r.answer("join", ok({ status: "joined", session: S, topic: TOPIC, me: ME }));
+  await r.answer("state", state({ members: [[ME, "Ada", 0, 1], [SAM, "Sam", 1, 2]], rev: 2, holder: ME, owner: SAM }));
+  await p;
+  r.links[0].hello(SAM);
+  assert.deepEqual(r.s.view().people.map((x) => x.pen), [false, true], "rev 4 beats the state's rev 2");
+  assert.deepEqual(r.hook.log, [["follow", 0]], "followed from the start, never held");
+});
+
+test("each change tells exactly once: a new pen, and a read that brings one", async () => {
+  const r = await started();
+  const l = r.links[0];
+  l.hello(SAM);
+  await r.fire();
+  await r.answer("state", state({ members: [[ME, "Ada", 0, 1], [SAM, "Sam", 1, 2]] }));
+  let n = r.views.length;
+  l.penTo(2, SAM);
+  assert.equal(r.views.length, n + 1);
+  n = r.views.length;
+  l.notice({ kind: "members" });
+  await r.fire();
+  await r.answer("state", state({ members: [[ME, "Ada", 0, 1], [SAM, "Sam", 1, 2]], rev: 3, holder: ME }));
+  assert.equal(r.views.length, n + 1);
+  assert.deepEqual(r.s.view().people.map((x) => x.pen), [true, false]);
+});
+
+test("people who joined at the same moment are shown by id, whatever order they come in", async () => {
+  const ids = [id(9), id(4), id(7), id(5)];
+  const r = await started();
+  for (const who of ids) r.links[0].hello(who);
+  r.links[0].notice({ kind: "members" });
+  await r.fire();
+  await r.answer("state", state({ members: [[ME, "Ada", 0, 1], ...ids.map((i, k) => [i, `P${k}`, k, 7])] }));
+  assert.deepEqual(r.s.view().people.map((p) => p.id), [ME, id(4), id(5), id(7), id(9)]);
+});
+
+test("a stale start that was refused or failed is not stopped (there is nothing to stop)", async () => {
+  for (const answer of [ok({ status: "full" }), { kind: "failed", reason: "offline" }]) {
+    const r = rig();
+    const p = r.s.start("B");
+    r.s.signedOut();
+    await r.answer("start", answer);
+    await p;
+    assert.ok(!r.asked.some((a) => a[0] === "stop"));
+    assert.equal(r.s.view().words, SIGNED_OUT_LEFT_WORDS);
+  }
+});
+
+test("a session with no Design hook ends cleanly", async () => {
+  const r = await joined({ design: false });
+  r.links[0].notice({ kind: "ended", reason: "ended" });
+  assert.equal(r.s.view().phase, "off");
+});
+
 // ---- seeded random sessions against a plain model ----
 
 function rng(seed) {
@@ -681,6 +901,8 @@ test(`${SEEDS} seeded sessions: the view always matches a plain model of who is 
       }
       const v = r.s.view();
       const at = `seed ${seed} step ${step}: ${trace.join(", ")}`;
+      // What the page drew last (it draws only what it is told) is what is true now.
+      assert.deepEqual(r.views.at(-1), v, `${at}: the last view told`);
       if (ended) {
         assert.equal(v.phase, "off", at);
         assert.equal(r.hook.active, null, at);

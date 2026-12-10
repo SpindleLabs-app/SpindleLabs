@@ -232,8 +232,9 @@ export class LiveSession<L extends SessionLink> {
 
   /** Leaves (anyone but the starter, who stops it instead). */
   async leave(): Promise<void> {
-    const j = this.now;
-    if (!j || this.phase !== "on" || this.busy) return;
+    // On means in a session: `now` is set.
+    if (this.phase !== "on" || this.busy) return;
+    const j = this.now!;
     if (this.role === "owner") return this.say(STOP_FIRST_WORDS);
     this.setBusy(true);
     const r = await this.deps.calls.leave(j.session);
@@ -247,8 +248,8 @@ export class LiveSession<L extends SessionLink> {
 
   /** Stops the session for everyone (its starter only). */
   async stop(): Promise<void> {
-    const j = this.now;
-    if (!j || this.phase !== "on" || this.busy) return;
+    if (this.phase !== "on" || this.busy) return;
+    const j = this.now!;
     if (this.role !== "owner") return this.say(NOT_OWNER_WORDS);
     this.setBusy(true);
     const r = await this.deps.calls.stop(j.session);
@@ -261,8 +262,9 @@ export class LiveSession<L extends SessionLink> {
 
   /** Takes someone out of the session (its starter only); they can't come back with the same link. */
   async remove(member: string): Promise<void> {
-    const j = this.now;
-    if (!j || this.phase !== "on" || this.busy || member === j.me) return;
+    if (this.phase !== "on" || this.busy) return;
+    const j = this.now!;
+    if (member === j.me) return;
     if (this.role !== "owner") return this.say(NOT_OWNER_WORDS);
     this.setBusy(true);
     const r = await this.deps.calls.remove(j.session, member);
@@ -408,8 +410,8 @@ export class LiveSession<L extends SessionLink> {
 
   /** Out of the session: the link closed (unless it closed itself), the design let go, the token forgotten. */
   private end(words: string | null, closeLink = true) {
-    const j = this.now;
-    if (!j) return;
+    // Only ever called in a session (every caller checks `now` first).
+    const j = this.now!;
     this.now = null;
     this.gen++;
     for (const u of j.unhook) u();

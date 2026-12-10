@@ -11,7 +11,7 @@ import { LiveLink, realtimeSocket } from "@fission/live";
 import { livePanel, livePeople } from "@fission/ui";
 import { showNotice, hideNotice } from "./app-notice.ts";
 import { type DesignLive, LiveSession } from "./live-session.ts";
-import { forgetToken, joinAddress, keepToken, pageLiveSwitch, withoutToken } from "./live-switch.ts";
+import { forgetToken, joinAddress, keepToken, keptToken, pageLiveSwitch, tokenIn, withoutToken } from "./live-switch.ts";
 import "./styles/live.css";
 
 export interface LiveHost {
@@ -25,6 +25,7 @@ export interface LiveHost {
 
 export const SIGN_IN_TO_START = "Sign in to design live with others. The people you invite sign in too.";
 export const SIGN_IN_TO_JOIN = "You were invited to design live. Sign in with Google to join; your own designs stay as they are.";
+export const ALREADY_IN = "You're already in a live session. Leave it first, then open the new link again.";
 export const NOTHING_YET = "There's nothing to share yet. Make something first, then start a live session.";
 
 /** Starts live design on this page; gives what File > "Design live with others…" runs. Null when the switch is off. */
@@ -101,6 +102,22 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
     // Signed out on a reload with a remembered token: the sign-in dialog isn't pushed again; signing in joins.
   }
 
+  // A link opened in a tab already on this page only changes the fragment (no reload): it joins the same way. Read from
+  // the event, since the shell may already have put the workspace's name back in the fragment.
+  addEventListener("hashchange", (e) => {
+    const token = tokenIn(new URL(e.newURL).hash);
+    if (token === null) return;
+    const clean = withoutToken(location.href);
+    if (clean) history.replaceState(history.state, "", clean);
+    if (session.view().phase !== "off") {
+      showNotice("live", ALREADY_IN, { label: "OK", title: "Hide this message", press: () => hideNotice("live") });
+      return;
+    }
+    keepToken(tab, token);
+    if (client.state().kind === "signed-in") void session.join(token);
+    else signInWords(SIGN_IN_TO_JOIN);
+  });
+
   return {
     /** File > "Design live with others…": the panel, or Sign in when signed out. */
     show(): void {
@@ -109,8 +126,12 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
     },
     /** Signed in meanwhile (another tab, or the dialog): join a link that was waiting. */
     signedIn(): void {
-      const t = pageLiveSwitch().token;
+      const t = keptToken(tab);
       if (t && session.view().phase === "off") void session.join(t);
+    },
+    /** Signed out (here, in another tab, or the session lost): out of the session, saying so. */
+    signedOut(): void {
+      session.signedOut();
     },
     get on(): boolean {
       return wasOn;

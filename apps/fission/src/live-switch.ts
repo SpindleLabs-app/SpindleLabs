@@ -60,6 +60,16 @@ export function forgetToken(tab: Tab | null): void {
   }
 }
 
+/** The session token this tab keeps, or null. */
+export function keptToken(tab: Tab | null): string | null {
+  try {
+    const t = tab?.getItem(LIVE_TOKEN_KEY) ?? null;
+    return t !== null && TOKEN.test(t) ? t : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Remembers the session this tab is in, so a reload rejoins it. */
 export function keepToken(tab: Tab | null, token: string): void {
   if (!TOKEN.test(token)) return;
@@ -78,8 +88,9 @@ export function withoutToken(href: string): string | null {
   const url = new URL(href);
   if (tokenIn(url.hash) === null) return null;
   url.hash = "";
-  if (!url.searchParams.has(LIVE_SWITCH)) url.searchParams.set(LIVE_SWITCH, "");
-  return url.href.replace(/\?live=(?=&|$)/, "?live").replace(/&live=(?=&|$)/, "&live");
+  // The query text is left exactly as typed (URLSearchParams would turn `?all` into `?all=`); the switch is added once.
+  if (!url.searchParams.has(LIVE_SWITCH)) url.search = url.search ? `${url.search}&${LIVE_SWITCH}` : `?${LIVE_SWITCH}`;
+  return url.href;
 }
 
 function tabStore(): Tab | null {
@@ -90,8 +101,16 @@ function tabStore(): Tab | null {
   }
 }
 
-/** The same, read from this page (?all turns it on). */
+let read: { on: boolean; token: string | null; fresh: boolean; tab: Tab | null } | null = null;
+
+/**
+ * The same, read from this page (?all turns it on) once per page load, the first time anything asks: the shell asks
+ * while it builds File ▾, before it puts the workspace's name in the fragment (#design), so a link's token is caught.
+ */
 export function pageLiveSwitch(): { on: boolean; token: string | null; fresh: boolean; tab: Tab | null } {
-  const tab = tabStore();
-  return { ...liveSwitch(location.search, location.hash, tab, previews().all), tab };
+  if (read === null) {
+    const tab = tabStore();
+    read = { ...liveSwitch(location.search, location.hash, tab, previews().all), tab };
+  }
+  return read;
 }

@@ -50,6 +50,8 @@ export const SUPPORTER_PRICE = "A$5 a month";
 
 /** The print log's sign-out and account-deletion step (startAccounts sets it; the account dialog calls it). */
 let printLogForget: ((user: string, deleted: boolean) => void) | null = null;
+/** Signed out (here, in another tab, or the session lost): out of any live design session. Set once live design loads. */
+let liveSignedOut: (() => void) | null = null;
 
 /** This browser's localStorage, or null where it is blocked. */
 function localStorageOrNull(): Storage | null {
@@ -106,6 +108,7 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
     // Whichever request found it (designs, settings, sharing): the button stops showing the name, and the page says so.
     sessionLost: (user) => {
       lost = true;
+      liveSignedOut?.();
       void designs?.away(user); // projects made from now on are asked about at the next sign-in (#628 item 5)
       say?.();
     },
@@ -179,12 +182,15 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   // Live design (LV1e): only with ?live (or ?all), loaded only then; a join link waiting in the tab joins now.
   // Loaded beside the rest, never holding it up.
   const live = liveHost && pageLiveSwitch().on ? import("./live.ts").then((m) => m.startLive(client, service, liveHost, (w) => ui.open(w))) : Promise.resolve(null);
+  void live.then((l) => {
+    if (l) liveSignedOut = () => l.signedOut();
+  });
   // A sharing link in the address opens as a frozen copy, signed in or not.
   if (shares && switched.id) void shares.openLink(switched.id);
   // Another tab signing in or out shows here too.
   addEventListener("storage", (e) => {
     if (e.key === SESSION_KEY || e.key === null) ui.render();
-    if ((e.key === SESSION_KEY || e.key === null) && client.state().kind === "signed-in") void live.then((l) => l?.signedIn());
+    if (e.key === SESSION_KEY || e.key === null) void live.then((l) => (client.state().kind === "signed-in" ? l?.signedIn() : l?.signedOut()));
   });
   return {
     saved: () => designs?.saved(),
@@ -307,6 +313,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
         printLogForget?.(state.user.id, false);
         // The projects here now are noted, so one made before this person signs in here again is asked about first.
         void designs?.away(state.user.id);
+        liveSignedOut?.();
         const result = await client.signOut();
         // Signed out on this device either way: nothing here can use the old session any more.
         const why = { offline: "couldn't be reached", unavailable: "is having trouble right now", rejected: "didn't accept the request" };

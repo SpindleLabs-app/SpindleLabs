@@ -218,10 +218,7 @@ export function livePanel(doc: Document, parts: LivePanelParts) {
       asking = null;
       copyNote = null;
       render(view);
-      if (!dialog.open) {
-        if (typeof dialog.showModal === "function") dialog.showModal();
-        else dialog.setAttribute("open", "");
-      }
+      if (!dialog.open) dialog.showModal();
       (view.phase === "off" ? startButton : view.link ? copyButton : close).focus();
     },
     close: finish,
