@@ -85,6 +85,7 @@ export function demoTour(host: TourHost) {
   };
 
   function end() {
+    if (sixArms) closePattern();
     ended = true;
     playing = false;
     ticket++;
@@ -216,8 +217,8 @@ export function demoTour(host: TourHost) {
     throw new Error("The timeline's marker didn't reach its place");
   }
 
-  /** Step 11's edit: the pattern's count typed as 6 in its own Edit feature panel, and OK. */
-  async function sixArmsOn() {
+  /** Opens the pattern's own Edit feature panel from its timeline item, as a right-click and Edit feature do. */
+  async function openPattern() {
     const { ids, labels } = timelineOf(host.project());
     const id = ids[labels.indexOf("Four arms")];
     const item = document.querySelector<HTMLElement>(`#timeline [data-item="${id}"]`);
@@ -226,7 +227,22 @@ export function demoTour(host: TourHost) {
     item.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 4, clientY: r.top + 4 }));
     await until(() => (document.getElementById("row-menu") as HTMLDialogElement | null)?.open === true || document.getElementById("row-menu-edit") !== null, "The pattern's menu", 5000);
     press("#row-menu-edit", "Edit feature");
-    await until(() => document.getElementById("pattern-count3") !== null && !(document.getElementById("pattern-panel")?.hidden ?? true), "The pattern's panel", 5000);
+    await until(() => patternOpen(), "The pattern's panel", 5000);
+  }
+
+  /** The pattern's Edit feature panel is on screen. */
+  function patternOpen(): boolean {
+    return document.getElementById("pattern-count3") !== null && (document.getElementById("pattern-panel")?.hidden ?? true) === false;
+  }
+
+  /** Closes the pattern's panel with its Cancel (step 11 leaves it open to show the 6), changing nothing. */
+  function closePattern() {
+    if (patternOpen()) document.getElementById("pattern-cancel")?.click();
+  }
+
+  /** Step 11's edit: the pattern's count typed as 6 in its own Edit feature panel, and OK; then the panel opened again so the 6 stays in view until the step is left. */
+  async function sixArmsOn() {
+    await openPattern();
     const count = document.getElementById("pattern-count3") as HTMLInputElement;
     await sleep(500); // seen before it changes
     count.value = "6";
@@ -239,6 +255,8 @@ export function demoTour(host: TourHost) {
     await until(() => armCount() === 6 && (document.getElementById("pattern-panel")?.hidden ?? true) !== false, "The six arms", REBUILD_WAIT_MS);
     sixArms = true;
     await rebuilt();
+    // OK closes the panel and Properties takes its place; open it again so the 6 stays on screen (Ben, 10 Dec).
+    await openPattern();
   }
 
   /** Puts the four arms back with Undo, when step 11 changed them. */
@@ -247,6 +265,9 @@ export function demoTour(host: TourHost) {
     sixArms = false;
     host.showPage("design");
     await until(() => document.body.dataset.activeWorkspace === "design", "Design", 5000);
+    // With a tool open, Undo only cancels the tool: close the panel first, then Undo takes the 6 back.
+    closePattern();
+    await until(() => !patternOpen(), "The pattern's panel closed", 5000);
     press("#undo", "Undo");
     await until(() => armCount() === 4, "The four arms back", REBUILD_WAIT_MS);
     await rebuilt();

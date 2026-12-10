@@ -168,9 +168,12 @@ async function fresh(base, width = 1280, phone = false) {
   await context.route("https://checkout.stripe.com/**", (route) => {
     const back = new URL(svc.checkouts.at(-1).returnTo);
     back.searchParams.set("checkout", svc.payment === "cancel" ? "cancelled" : "done");
-    if (svc.payment !== "cancel") setTimeout(() => (svc.plan = { plan: "pro", renews_at: "2026-12-05T00:00:00Z", cancels_at_period_end: false }), 1500);
+    const bought = svc.checkouts.at(-1).plan === "supporter" ? "supporter" : "pro";
+    if (svc.payment !== "cancel") setTimeout(() => (svc.plan = { plan: bought, renews_at: "2026-12-05T00:00:00Z", cancels_at_period_end: false }), 1500);
     return route.fulfill({ status: 302, headers: { location: back.href } });
   });
+  // Stripe's own page to manage or cancel, faked as an empty page.
+  await context.route("https://billing.stripe.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Stripe portal</title>" }));
   const page = await context.newPage();
   page.on("request", (r) => {
     const u = new URL(r.url());
@@ -448,6 +451,60 @@ try {
     await context.close();
   });
 
+  await check("switch on: Supporter in test mode: the offer says nothing is locked, pays through Stripe's page, comes back with the badge and thanks, and hides Pro", async () => {
+    const { page, svc, context } = await fresh(ON_URL);
+    await page.locator("#account-open").waitFor();
+    await page.click("#account-open");
+    await page.click("#account .account-google");
+    await page.waitForFunction(() => document.getElementById("account-open")?.textContent === "Ada");
+    await page.click("#account-open");
+    await page.locator("#account .account-support-go").waitFor();
+    const offer = await page.locator("#account .account-support").textContent();
+    assert.match(offer, /^Support SpindleLabsTest modeA\$5 a month helps pay for SpindleLabs\. Nothing is locked, everything stays free.*no real money is taken/);
+    assert.equal(await page.locator("#account .account-supporter-badge").count(), 0, "no Supporter badge before paying");
+    assert.equal(await page.locator("#account .account-support-go").textContent(), "Become a supporter: A$5 a month");
+    assert.equal(await page.locator("#account .account-upgrade").count(), 2, "Pro's offer is still there beside it");
+    if (shots) await page.screenshot({ path: `${shots}/account-support-1280.png` });
+    await page.click("#account .account-support-go");
+    await page.waitForSelector("#account[open] .account-note");
+    assert.deepEqual(svc.checkouts, [{ plan: "supporter", returnTo: ON_URL }]);
+    assert.match(await page.locator("#account .account-note").textContent(), /^Thanks! Stripe took the test payment\. Your plan shows here/);
+    await page.locator("#account .account-supporter-badge", { hasText: /^Supporter$/ }).waitFor({ timeout: 10000 });
+    const plan = await page.locator("#account .account-plan").textContent();
+    assert.match(plan, /Thank you for supporting SpindleLabs!/);
+    assert.match(plan, /A\$5 a month, renews on .*2026/);
+    assert.equal(await page.locator("#account .account-pro-badge").count(), 0, "a supporter is never shown as Pro");
+    assert.equal(await page.locator("#account .account-upgrade, #account .account-support-go").count(), 0, "no second subscription offered");
+    assert.equal(await page.locator("#account-open.account-is-supporter").count(), 1);
+    assert.equal(await page.locator("#account-open.account-is-pro").count(), 0);
+    if (shots) await page.screenshot({ path: `${shots}/account-supporter-1280.png` });
+    // Cancelled in Stripe's page: still a supporter to the end of the month, and says it won't renew.
+    svc.plan = { ...svc.plan, cancels_at_period_end: true };
+    await page.click("#account .account-plan-action:has-text('Manage or cancel support')");
+    await page.waitForURL(/billing\.stripe\.com/);
+    await page.goto(ON_URL);
+    await page.locator("#account-open").waitFor();
+    await page.click("#account-open");
+    await page.locator("#account .account-plan", { hasText: /Your support ends on .*2026\. It won't renew\./ }).waitFor({ timeout: 10000 });
+    await context.close();
+  });
+
+  await check("switch on: the Supporter offer fits at 375 px", async () => {
+    const { page, context } = await fresh(ON_URL, 375, true);
+    await page.locator("#account-open").waitFor({ state: "attached" });
+    await page.tap("#menu-toggle");
+    await page.tap("#account-open");
+    await page.tap("#account .account-google");
+    await page.waitForFunction(() => document.getElementById("account-open")?.textContent === "Ada");
+    await page.evaluate(() => document.getElementById("account-open").click());
+    await page.locator("#account .account-support-go").waitFor();
+    const go = await page.locator("#account .account-support-go").boundingBox();
+    assert.ok(go.height >= 44 && go.x >= 0 && go.x + go.width <= 375, JSON.stringify(go));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
+    if (shots) await page.screenshot({ path: `${shots}/account-support-375.png` });
+    await context.close();
+  });
+
   await check("switch on: a cancelled checkout says nothing was charged; payments not set up yet says so; 375 px fits", async () => {
     const { page, svc, context } = await fresh(ON_URL, 375, true);
     await page.locator("#account-open").waitFor({ state: "attached" });
@@ -483,7 +540,7 @@ try {
       await page.waitForFunction(() => document.getElementById("account-open")?.textContent === "Ada");
       await page.click("#account-open");
       await page.click("#account .account-danger");
-      assert.match(await page.locator("#account .account-body").textContent(), /If you have Pro, it is cancelled at Stripe first/);
+      assert.match(await page.locator("#account .account-body").textContent(), /If you have Pro or are a supporter, that is cancelled at Stripe first/);
       await page.click("#account .account-yours .account-danger");
       await page.waitForFunction(() => document.getElementById("account-open")?.textContent === "Sign in");
       assert.equal(svc.profile, undefined);

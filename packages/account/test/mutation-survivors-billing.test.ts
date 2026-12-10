@@ -73,6 +73,7 @@ test("the plan is read from one row: its plan, renewal date or none, and whether
   assert.deepEqual(s.calls, ["GET plans?select=plan,renews_at,cancels_at_period_end"]);
   assert.deepEqual(await stub(() => assert.fail(), () => ok([{ plan: "free", renews_at: null, cancels_at_period_end: true }])).data.plan(), { kind: "ok", value: { plan: "free", renewsAt: null, cancels: true } });
   assert.deepEqual(await stub(() => assert.fail(), () => ok([{ ...row, plan: "team" }])).data.plan(), { kind: "ok", value: { plan: "team", renewsAt: row.renews_at, cancels: false } });
+  assert.deepEqual(await stub(() => assert.fail(), () => ok([{ ...row, plan: "supporter" }])).data.plan(), { kind: "ok", value: { plan: "supporter", renewsAt: row.renews_at, cancels: false } });
   assert.deepEqual(await stub(() => assert.fail(), () => ({ kind: "failed", reason: "offline" })).data.plan(), { kind: "failed", reason: "offline" });
 });
 
@@ -85,6 +86,7 @@ test("a plan answer that isn't exactly one well-formed row is malformed", async 
     [row, row],
     [null],
     [{ ...row, plan: "gold" }],
+    [{ ...row, plan: "Supporter" }],
     [{ ...row, plan: undefined }],
     [{ ...row, renews_at: 5 }],
     [{ ...row, renews_at: undefined }],

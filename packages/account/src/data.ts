@@ -122,12 +122,12 @@ export function accountData(client: AuthClient, store?: SmallStore) {
       return { kind: "ok", value: { plan: row.plan, renewsAt: row.renews_at, cancels: row.cancels_at_period_end } };
     },
 
-    /** The address of Stripe's checkout page for Pro, monthly or yearly, returning to `returnTo` afterwards. */
-    checkout(which: "monthly" | "yearly", returnTo: string): Promise<DataResult<string>> {
+    /** The address of Stripe's checkout page for Pro (monthly or yearly) or Supporter, returning to `returnTo` afterwards. */
+    checkout(which: "monthly" | "yearly" | "supporter", returnTo: string): Promise<DataResult<string>> {
       return stripePage("billing/checkout", { plan: which, returnTo }, "https://checkout.stripe.com/");
     },
 
-    /** The address of Stripe's page to change or cancel Pro. */
+    /** The address of Stripe's page to change or cancel Pro or Supporter. */
     manage(returnTo: string): Promise<DataResult<string>> {
       return stripePage("billing/portal", { returnTo }, "https://billing.stripe.com/");
     },
@@ -142,7 +142,7 @@ export function accountData(client: AuthClient, store?: SmallStore) {
   }
 }
 
-const PLANS = ["free", "pro", "team"] as const;
+const PLANS = ["free", "supporter", "pro", "team"] as const;
 export type Plan = { readonly plan: (typeof PLANS)[number]; readonly renewsAt: string | null; readonly cancels: boolean };
 
 export type AccountData = ReturnType<typeof accountData>;
