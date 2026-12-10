@@ -17,7 +17,13 @@ test("leaveQuestion: nothing asked out of a session; the starter is asked to sto
   assert.match(member.words, /copy of the shared design stays/);
   // Still joining is in a session already: the design coming would land over the one opened.
   assert.equal(leaveQuestion({ phase: "joining", role: null }).yes, "Leave and open");
-  for (const q of [owner, member]) assert.equal(q.no, "Stay");
+  for (const q of [owner, member]) {
+    assert.equal(q.no, "Stay");
+    assert.equal(q.noTitle, "Stay in the live session; nothing else is opened");
+  }
+  // Each button's tooltip says what it does, in full.
+  assert.equal(owner.yesTitle, "Stop the live session for everyone, then open the other design");
+  assert.equal(member.yesTitle, "Leave the live session, then open the other design");
 });
 
 test("leaveFirst: nothing to ask goes ahead; Stay opens nothing and leaves nothing; yes leaves, then opens only once out", async () => {
@@ -49,7 +55,15 @@ test("reportPayload: names the step, both fingerprints, the release and the time
   assert.equal(p.title, "Live design: a step drawn differently, loaded afresh (kernel 0.33.102)");
   for (const line of ["- step: 7", "- outcome: resynced", `- holder's fingerprint: ${"a".repeat(64)}`, `- this computer's: ${"b".repeat(64)}`, "- kernel: 0.33.102", "- app: 0.40.1", "- browser: TestBrowser/1", "- at: 2026-12-11T02:00:00.000Z"])
     assert.ok(p.body.split("\n").includes(line), line);
+  // The body as a whole: two sentences, a blank line, then the facts (the issue reads as a list).
+  assert.deepEqual(p.body.split("\n").slice(0, 4), [
+    "Sent by the app, not a person: two computers in a live session drew the same design text differently.",
+    "The whole design was loaded afresh, which settles it unless a second report follows for the same step.",
+    "",
+    "- session: 0f0e0d0c-0b0a-4908-8706-050403020100",
+  ]);
   const again = reportPayload(report("after-resync"), { app: "0.40.1", browser: "TestBrowser/1" });
+  assert.equal(again.body.split("\n")[1], "It still differed after the whole design was loaded afresh, so it looks like a kernel difference between two machines: worth a kernel-results issue.");
   assert.match(again.title, /even after a fresh load/);
   assert.match(again.body, /kernel-results issue/);
 });
