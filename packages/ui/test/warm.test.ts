@@ -175,3 +175,21 @@ test("seeded random switching matches a model: one instance per workspace, awake
     }
   }
 });
+
+test("entries: every mounted workspace, awake or asleep, with its pane, in the order mounted; gone once forgotten", () => {
+  const { pool } = logged();
+  assert.deepEqual(pool.entries(), []);
+  pool.show("main", "design"); // #1
+  pool.show("split", "image"); // #2
+  pool.show("main", "slice"); // #3; Design sleeps in main
+  // Worked out: three mounts in that order, Design kept asleep in main beside Slice.
+  assert.deepEqual(pool.entries(), [
+    { id: "design", pane: "main", instance: 1 },
+    { id: "image", pane: "split", instance: 2 },
+    { id: "slice", pane: "main", instance: 3 },
+  ]);
+  pool.forget("image");
+  assert.deepEqual(pool.entries().map((e) => e.id), ["design", "slice"]);
+  pool.forgetAll();
+  assert.deepEqual(pool.entries(), []);
+});
