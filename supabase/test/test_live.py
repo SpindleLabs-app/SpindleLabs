@@ -30,6 +30,9 @@ NAMES = {v: k for k, v in USERS.items()}
 CASES_FILE = os.path.join(HERE, "live_pen_cases.json")
 SHARED_CASES = os.path.join(HERE, "..", "..", "packages", "live", "rules-cases.json")
 LIVE_SQL = [p for p in MIGRATIONS if p.endswith("_live.sql")][0]
+# The first migration and its follow-ups (20261211010000_live_big_change.sql replaces live_step): a break is made in
+# whichever of them holds the code, so it is the version that runs.
+LIVE_FILES = [p for p in MIGRATIONS if re.search(r"_live(_[a-z_]+)?\.sql$", os.path.basename(p))]
 
 
 def q(text):
@@ -105,7 +108,7 @@ class Model:
 
 
 class LiveBase(unittest.TestCase):
-    live_sql = None  # a test class may load a broken copy of the migration (deliberate breaks)
+    live_sql = None  # a test class may load broken copies of the live migrations, {path: text} (deliberate breaks)
 
     @classmethod
     def setUpClass(cls):
@@ -120,8 +123,8 @@ class LiveBase(unittest.TestCase):
         for path in [os.path.join(HERE, "auth_stub.sql"), *MIGRATIONS]:
             with open(path, encoding="utf-8") as f:
                 text = f.read()
-            if path == LIVE_SQL and self.live_sql is not None:
-                text = self.live_sql
+            if self.live_sql is not None and path in self.live_sql:
+                text = self.live_sql[path]
             ok, out = self.pg.psql(text)
             self.assertTrue(ok, f"{os.path.basename(path)} failed to load: {out}")
         for name, uid in USERS.items():
@@ -625,13 +628,32 @@ class Steps(LiveBase):
 
     def test_twenty_megabytes_of_steps_since_the_copy_needs_a_new_copy(self):
         self.session()
-        text = step_text(self.sid, 1)
-        self.owner(f"insert into live_steps (session_id, seq, part, \"of\", kind, author, message) values ('{self.sid}', 99, 0, 1, 'step', '{self.mids['ann']}', repeat('x', {20_971_520 - len(text)}));")
-        self.assertEqual(self.step(ANN, 1, text)["status"], "sent", "exactly 20 MB")
+        # Step 1 is already in, as a big change of one piece: exactly 20 MB with step 2's text.
+        text = step_text(self.sid, 2)
+        self.owner(f"insert into live_steps (session_id, seq, part, \"of\", kind, author, message) values ('{self.sid}', 1, 0, 1, 'chunk', '{self.mids['ann']}', repeat('x', {20_971_520 - len(text)}));")
+        self.owner(f"update live_sessions set last_seq = 1 where id = '{self.sid}';")
+        self.assertEqual(self.step(ANN, 2, text)["status"], "sent", "exactly 20 MB")
         self.owner("delete from live_usage where true;")
-        self.assertEqual(self.step(ANN, 2, step_text(self.sid, 2))["status"], "sync-needed")
-        self.assertEqual(self.step(ANN, 1, chunk_text(self.sid, 1, 0, 1, "{}", "ef" * 32))["status"], "sent")
-        self.assertEqual(self.step(ANN, 2, step_text(self.sid, 2))["status"], "sent")
+        self.assertEqual(self.step(ANN, 3, step_text(self.sid, 3))["status"], "sync-needed", "one byte over")
+        self.assertEqual(self.step(ANN, 2, chunk_text(self.sid, 2, 0, 1, "{}", "ef" * 32))["status"], "sent")
+        self.assertEqual(self.step(ANN, 3, step_text(self.sid, 3))["status"], "sent")
+
+    def test_a_big_change_over_twenty_megabytes_still_goes(self):
+        # Found by LV1c's seeded sessions: the change's own half-sent pieces counted toward the 20 MB, and a fresh copy
+        # can't let them go (they belong to the next step), so the holder was told "sync-needed" for ever.
+        self.session()
+        self.assertEqual(self.step(ANN, 1, step_text(self.sid, 1))["status"], "sent")
+        # 110 pieces of change 2 already in: 110 x 196,608 bytes = 21,626,880, past 20 MB (20,971,520).
+        self.owner(f"insert into live_steps (session_id, seq, part, \"of\", kind, author, message) select '{self.sid}', 2, g, 112, 'chunk', '{self.mids['ann']}', repeat('x', 196608) from generate_series(0, 109) g;")
+        self.owner("delete from live_usage where true;")
+        self.assertEqual(self.step(ANN, 2, chunk_text(self.sid, 2, 110, 112))["status"], "sent")
+        self.assertEqual(self.step(ANN, 2, chunk_text(self.sid, 2, 111, 112))["status"], "sent")
+        self.assertEqual(self.call(BOB, "live_state", q(self.sid) + "::uuid")["last_seq"], 2, "the whole change counts")
+        # Now it is a whole step: past 20 MB the next step needs a copy, and after the copy it goes.
+        self.owner("delete from live_usage where true;")
+        self.assertEqual(self.step(ANN, 3, step_text(self.sid, 3))["status"], "sync-needed")
+        self.assertEqual(self.step(ANN, 2, chunk_text(self.sid, 2, 0, 1, "{}", "ef" * 32))["status"], "sent")
+        self.assertEqual(self.step(ANN, 3, step_text(self.sid, 3))["status"], "sent")
 
 
 class Pen(LiveBase):
@@ -747,10 +769,15 @@ class SafeAndClosed(LiveBase):
 
 
 def broken(find, replace):
-    with open(LIVE_SQL, encoding="utf-8") as f:
-        text = f.read()
-    assert text.count(find) >= 1, find
-    return text.replace(find, replace)
+    """Every live migration with `find` replaced; at least one must hold it (the last one holding it is what runs)."""
+    out, found = {}, 0
+    for path in LIVE_FILES:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        found += text.count(find)
+        out[path] = text.replace(find, replace)
+    assert found >= 1, find
+    return out
 
 
 class DeliberateBreaks(unittest.TestCase):
@@ -778,6 +805,17 @@ class DeliberateBreaks(unittest.TestCase):
                     cls.tearDownClass()
                 failed = len(result.failures) + len(result.errors)
                 self.assertGreater(failed, 0, f"breaking '{name}' went unnoticed")
+
+    def test_counting_half_sent_pieces_again_fails_the_big_change_case(self):
+        find = "where session_id = s.id and seq <= s.last_seq) + bytes > 20971520 then"
+        cls = type("BrokenSteps", (Steps,), {"live_sql": broken(find, "where session_id = s.id) + bytes > 20971520 then")})
+        result = unittest.TestResult()
+        cls.setUpClass()
+        try:
+            cls("test_a_big_change_over_twenty_megabytes_still_goes").run(result)
+        finally:
+            cls.tearDownClass()
+        self.assertGreater(len(result.failures) + len(result.errors), 0, "the old 20 MB rule went unnoticed")
 
 
 if __name__ == "__main__":
