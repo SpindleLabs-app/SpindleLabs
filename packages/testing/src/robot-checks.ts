@@ -1,0 +1,146 @@
+// Independent checks of the robot arm's bodies, on top of the kernel's own validation at every step: each display
+// mesh closed and consistently wound, its enclosed volume agreeing with the kernel's exact volume, Euler's count
+// sensible, hand-worked volumes for parts simple enough to work by hand, and no body pushed into another.
+import type { BodyView } from "@fission/core";
+
+type V3 = [number, number, number];
+
+/** Every undirected mesh edge used by exactly two triangles, once each way round. */
+export function closedMesh(m: BodyView["mesh"]): string | null {
+  // Welded by position: the display mesh repeats a vertex where faces meet (each face its own normals).
+  const key = (i: number) => `${m.positions[3 * i].toFixed(4)},${m.positions[3 * i + 1].toFixed(4)},${m.positions[3 * i + 2].toFixed(4)}`;
+  const weld = new Map<string, number>();
+  const id = (i: number) => {
+    const k = key(i);
+    if (!weld.has(k)) weld.set(k, weld.size);
+    return weld.get(k)!;
+  };
+  const count = new Map<string, number>();
+  for (let t = 0; t < m.indices.length; t += 3) {
+    const v = [id(m.indices[t]), id(m.indices[t + 1]), id(m.indices[t + 2])];
+    for (let k = 0; k < 3; k++) {
+      const a = v[k];
+      const b = v[(k + 1) % 3];
+      if (a === b) return "a triangle with two corners at one point";
+      const e = `${a}>${b}`;
+      count.set(e, (count.get(e) ?? 0) + 1);
+    }
+  }
+  for (const [e, n] of count) {
+    const [a, b] = e.split(">");
+    if (n !== 1) return `edge ${e} used ${n} times one way`;
+    if (count.get(`${b}>${a}`) !== 1) return `edge ${e} has no twin the other way`;
+  }
+  return null;
+}
+
+/** The volume a closed mesh encloses (divergence theorem over its triangles). */
+export function meshVolume(m: BodyView["mesh"]): number {
+  let v = 0;
+  const p = (i: number): V3 => [m.positions[3 * i], m.positions[3 * i + 1], m.positions[3 * i + 2]];
+  for (let t = 0; t < m.indices.length; t += 3) {
+    const [a, b, c] = [p(m.indices[t]), p(m.indices[t + 1]), p(m.indices[t + 2])];
+    v += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  }
+  return v / 6;
+}
+
+/** Whether point q is inside the closed mesh (a ray along a skew direction, counting crossings). */
+function insideMesh(q: V3, tris: Float64Array): boolean {
+  const d: V3 = [0.5773, 0.5774, 0.5775];
+  let n = 0;
+  for (let t = 0; t < tris.length; t += 9) {
+    // Möller–Trumbore.
+    const e1 = [tris[t + 3] - tris[t], tris[t + 4] - tris[t + 1], tris[t + 5] - tris[t + 2]];
+    const e2 = [tris[t + 6] - tris[t], tris[t + 7] - tris[t + 1], tris[t + 8] - tris[t + 2]];
+    const h = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]];
+    const a = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+    if (Math.abs(a) < 1e-12) continue;
+    const f = 1 / a;
+    const s = [q[0] - tris[t], q[1] - tris[t + 1], q[2] - tris[t + 2]];
+    const u = f * (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]);
+    if (u < 0 || u > 1) continue;
+    const qq = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]];
+    const v = f * (d[0] * qq[0] + d[1] * qq[1] + d[2] * qq[2]);
+    if (v < 0 || u + v > 1) continue;
+    if (f * (e2[0] * qq[0] + e2[1] * qq[1] + e2[2] * qq[2]) > 0) n++;
+  }
+  return n % 2 === 1;
+}
+
+/** Distance from q to the nearest triangle (its plane distance clamped through the corners; an upper bound is enough here). */
+function nearest(q: V3, tris: Float64Array): number {
+  let best = Infinity;
+  for (let t = 0; t < tris.length; t += 9) {
+    const a: V3 = [tris[t], tris[t + 1], tris[t + 2]];
+    const b: V3 = [tris[t + 3], tris[t + 4], tris[t + 5]];
+    const c: V3 = [tris[t + 6], tris[t + 7], tris[t + 8]];
+    best = Math.min(best, pointTriangle(q, a, b, c));
+  }
+  return best;
+}
+
+function pointTriangle(p: V3, a: V3, b: V3, c: V3): number {
+  // Ericson, Real-Time Collision Detection 5.1.5, closest point on a triangle.
+  const sub = (x: V3, y: V3): V3 => [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
+  const dot = (x: V3, y: V3) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+  const at = (x: V3) => Math.hypot(...sub(p, x));
+  const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
+  const d1 = dot(ab, ap), d2 = dot(ac, ap);
+  if (d1 <= 0 && d2 <= 0) return at(a);
+  const bp = sub(p, b);
+  const d3 = dot(ab, bp), d4 = dot(ac, bp);
+  if (d3 >= 0 && d4 <= d3) return at(b);
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) { const v = d1 / (d1 - d3); return at([a[0] + v * ab[0], a[1] + v * ab[1], a[2] + v * ab[2]]); }
+  const cp = sub(p, c);
+  const d5 = dot(ab, cp), d6 = dot(ac, cp);
+  if (d6 >= 0 && d5 <= d6) return at(c);
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6); return at([a[0] + w * ac[0], a[1] + w * ac[1], a[2] + w * ac[2]]); }
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / (d4 - d3 + (d5 - d6)); return at([b[0] + w * (c[0] - b[0]), b[1] + w * (c[1] - b[1]), b[2] + w * (c[2] - b[2])]); }
+  const denom = 1 / (va + vb + vc);
+  const v = vb * denom, w = vc * denom;
+  return at([a[0] + ab[0] * v + ac[0] * w, a[1] + ab[1] * v + ac[1] * w, a[2] + ab[2] * v + ac[2] * w]);
+}
+
+const triangles = (m: BodyView["mesh"]) => {
+  const out = new Float64Array(m.indices.length * 3);
+  for (let i = 0; i < m.indices.length; i++) for (let k = 0; k < 3; k++) out[3 * i + k] = m.positions[3 * m.indices[i] + k];
+  return out;
+};
+
+/**
+ * Pairs of bodies where one's mesh corners or triangle middles lie inside the other deeper than `depth` mm: a body
+ * pushed into another. Sampled, so a clash that hides no sample point would be missed.
+ */
+export function clashes(views: Record<string, BodyView>, depth: number): { a: string; b: string; deepest: number; at: V3 }[] {
+  const ids = Object.keys(views);
+  const tris = Object.fromEntries(ids.map((id) => [id, triangles(views[id].mesh)]));
+  const out: { a: string; b: string; deepest: number; at: V3 }[] = [];
+  const overlap = (x: BodyView, y: BodyView) => [0, 1, 2].every((k) => x.bounds[0][k] < y.bounds[1][k] - depth && y.bounds[0][k] < x.bounds[1][k] - depth);
+  for (const a of ids) for (const b of ids) {
+    if (a === b || !overlap(views[a], views[b])) continue;
+    const ta = tris[a];
+    const [lo, hi] = views[b].bounds;
+    let deepest = 0;
+    let at: V3 = [0, 0, 0];
+    const samples: V3[] = [];
+    for (let t = 0; t < ta.length; t += 9) {
+      samples.push([ta[t], ta[t + 1], ta[t + 2]]);
+      samples.push([(ta[t] + ta[t + 3] + ta[t + 6]) / 3, (ta[t + 1] + ta[t + 4] + ta[t + 7]) / 3, (ta[t + 2] + ta[t + 5] + ta[t + 8]) / 3]);
+    }
+    for (const q of samples) {
+      if (![0, 1, 2].every((k) => q[k] > lo[k] + depth && q[k] < hi[k] - depth)) continue;
+      if (!insideMesh(q, tris[b])) continue;
+      const d = nearest(q, tris[b]);
+      if (d > deepest) {
+        deepest = d;
+        at = q;
+      }
+    }
+    if (deepest > depth) out.push({ a, b, deepest, at });
+  }
+  return out;
+}
