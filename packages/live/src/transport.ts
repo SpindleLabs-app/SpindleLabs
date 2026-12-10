@@ -46,7 +46,6 @@ export interface FakeNetworkOptions {
 
 interface Pending {
   at: number;
-  order: number;
   run: () => void;
 }
 
@@ -58,7 +57,6 @@ export class FakeNetwork {
   minDelayMs: number;
   maxDelayMs: number;
   private clock = 0;
-  private order = 0;
   private queue: Pending[] = [];
   private endpoints = new Map<string, FakeTransport>();
   /** Messages a receiver's checks refused (should stay 0 unless a test sends bad text). */
@@ -86,7 +84,7 @@ export class FakeNetwork {
 
   /** Runs `run` at `at` (clock milliseconds). Ties run in the order scheduled. */
   schedule(at: number, run: () => void) {
-    this.queue.push({ at: Math.max(at, this.clock), order: this.order++, run });
+    this.queue.push({ at: Math.max(at, this.clock), run });
   }
 
   /** A delivery time for one message, or null when it is lost. */
@@ -125,9 +123,7 @@ export class FakeNetwork {
     const t = this.endpoints.get(name);
     if (!t || t.status() !== "open") return;
     t.setStatus("connecting");
-    this.schedule(this.clock + ms, () => {
-      if (t.status() === "connecting") t.setStatus("open");
-    });
+    this.schedule(this.clock + ms, () => t.setStatus("open")); // (a closed endpoint stays closed: setStatus)
   }
 
   /** Moves the clock on by `ms`, running everything due on the way, in time order. */
@@ -138,7 +134,8 @@ export class FakeNetwork {
       for (let i = 0; i < this.queue.length; i++) {
         const q = this.queue[i];
         if (q.at > end) continue;
-        if (best < 0 || q.at < this.queue[best].at || (q.at === this.queue[best].at && q.order < this.queue[best].order)) best = i;
+        // The queue is in the order things were scheduled, so the first of equal times is the earliest scheduled.
+        if (best < 0 || q.at < this.queue[best].at) best = i;
       }
       if (best < 0) break;
       const [q] = this.queue.splice(best, 1);
@@ -174,7 +171,7 @@ export class FakeTransport implements Transport {
   }
 
   send(message: LiveMessage) {
-    if (this.state !== "open") return;
+    // (The network carries nothing from an endpoint that isn't open.)
     this.network.broadcast(this.name, encodeMessage(message));
   }
 
@@ -199,7 +196,7 @@ export class FakeTransport implements Transport {
 
   /** Used by FakeNetwork: text arriving. */
   receive(text: string) {
-    if (this.state !== "open") return;
+    // (Only called by the network, which delivers only to an open endpoint.)
     const parsed = parseMessage(text);
     if (!parsed.ok) {
       this.network.refused++;

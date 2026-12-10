@@ -21,7 +21,7 @@
 
 import type { ChunkMessage, LiveMessage, StepMessage } from "./messages.ts";
 
-/** Timeouts (each `gap-timeout` event) a gap may last before the viewer asks for the whole project. */
+/** Catch-ups asked for one gap (the first and the retries) before the viewer asks for the whole project instead. */
 export const CATCH_UP_TRIES = 3;
 /** Most steps kept waiting; further ones are dropped and fetched again by a catch-up. */
 export const BUFFER_MAX = 2_000;
@@ -48,10 +48,12 @@ export interface ViewerState {
   buffer: StepMessage[];
   /** The step handed to the caller to apply, waiting for its hash. */
   applying: StepMessage | null;
-  /** The catch-up asked for (steps after `after`) and how many timeouts it has lasted, or null. */
-  asked: { after: number; tries: number } | null;
+  /** The catch-up asked for (steps after `after`), how many times it was asked, and whether since the last timeout, or null. */
+  asked: { after: number; tries: number; fresh: boolean } | null;
   /** True when what we have can't be trusted: no step is applied until a whole project is loaded. */
   wantSync: boolean;
+  /** The whole project was asked for since the last timeout (so the next timeout doesn't ask again yet). */
+  syncFresh: boolean;
   /** Whole-project chunks being collected, or null. */
   assembly: Assembly | null;
 }
@@ -67,7 +69,7 @@ export type ViewerEvent =
   | { kind: "catch-up-reply"; after: number; messages: LiveMessage[] }
   /** Word that the session has reached step `seq` (a heartbeat, the pen); asks for the steps if we're behind. */
   | { kind: "head"; seq: number }
-  /** A while passed with no progress. */
+  /** Sent by the caller at a steady beat (about every second). Anything asked before the previous beat and still missing is asked again. */
   | { kind: "gap-timeout" };
 
 export type ViewerAction =
@@ -86,13 +88,13 @@ export type ViewerStatus = "live" | "catching-up" | "syncing";
 
 /** A viewer that has nothing yet: asks for the whole project. */
 export function viewerJoin(): ViewerResult {
-  const state: ViewerState = { haveSeq: 0, haveHash: null, buffer: [], applying: null, asked: null, wantSync: true, assembly: null };
+  const state: ViewerState = { haveSeq: 0, haveHash: null, buffer: [], applying: null, asked: null, wantSync: true, syncFresh: true, assembly: null };
   return { state, actions: [{ kind: "ask-full-sync" }] };
 }
 
 /** A viewer that already has the project as it stood after step `seq` (text hash `hash`). */
 export function viewerFrom(seq: number, hash: string): ViewerState {
-  return { haveSeq: seq, haveHash: hash, buffer: [], applying: null, asked: null, wantSync: false, assembly: null };
+  return { haveSeq: seq, haveHash: hash, buffer: [], applying: null, asked: null, wantSync: false, syncFresh: false, assembly: null };
 }
 
 export function viewerStatus(state: ViewerState): ViewerStatus {
@@ -116,54 +118,58 @@ export function viewerStep(state: ViewerState, event: ViewerEvent): ViewerResult
       piece(s, event.chunk);
       break;
     case "catch-up-reply": {
-      const before = s.haveSeq;
       for (const m of event.messages) {
         if (m.type === "step") take(s, m);
         else if (m.type === "chunk") piece(s, m);
       }
-      // The server has nothing more after what we have, yet later steps are waiting: the missing ones are gone.
+      // The answer to our ask brought neither the step we need nor a whole project, yet later steps are waiting:
+      // the missing ones are gone (or older than the server's copy).
       const answersUs = s.asked !== null && event.after === s.asked.after;
-      const brought = s.buffer.some((b) => b.seq === nextSeq(s)) || s.assembly !== null || s.haveSeq > before;
-      if (answersUs && !brought && hasGap(s)) startSync(s, actions);
+      if (answersUs && s.assembly === null && hasGap(s)) startSync(s, actions);
       break;
     }
     case "applied":
       if (!s.applying || s.applying.seq !== event.seq) break; // an old answer
-      if (event.hash !== null && event.hash === s.applying.result) {
+      if (event.hash === s.applying.result) {
         s.haveSeq = s.applying.seq;
         s.haveHash = event.hash;
         s.applying = null;
-        if (s.asked && s.haveSeq > s.asked.after) s.asked = null;
+        s.asked = null; // progress: a gap still left is asked about afresh from here
       } else startSync(s, actions);
       break;
     case "loaded": {
       const a = s.assembly;
       if (!a || !a.loading || a.seq !== event.seq) break;
       s.assembly = null;
-      if (event.hash !== null && event.hash === a.hash) {
-        if (s.wantSync || a.seq > s.haveSeq) {
-          s.haveSeq = a.seq;
-          s.haveHash = a.hash;
-          s.wantSync = false;
-          s.buffer = s.buffer.filter((b) => b.seq > a.seq);
-          if (s.asked && s.haveSeq > s.asked.after) s.asked = null;
-        }
+      // The caller now has this text (a load is only handed out when it is wanted: while syncing, or newer than ours).
+      if (event.hash === a.hash) {
+        s.haveSeq = a.seq;
+        s.haveHash = a.hash;
+        s.wantSync = false;
+        s.asked = null; // steps kept from before it are dropped by pump
       } else startSync(s, actions);
       break;
     }
     case "head":
-      if (event.seq >= nextSeq(s) && !s.wantSync && !s.asked && !s.buffer.some((b) => b.seq === nextSeq(s)) && !s.applying) {
-        s.asked = { after: s.haveSeq, tries: 0 };
-        actions.push({ kind: "ask-since", after: s.haveSeq });
+      // (At rest the step we need is never waiting in the buffer: pump would have handed it out.)
+      if (event.seq >= nextSeq(s) && !s.wantSync && !s.asked && !s.applying) {
+        askSince(s, actions);
       }
       break;
     case "gap-timeout":
       if (s.wantSync) {
-        if (!s.assembly?.loading && !s.assembly?.ready) actions.push({ kind: "ask-full-sync" });
+        if (s.syncFresh) s.syncFresh = false;
+        else if (!s.assembly?.ready) {
+          s.syncFresh = true;
+          actions.push({ kind: "ask-full-sync" });
+        }
       } else if (s.asked) {
-        s.asked = { after: s.haveSeq, tries: s.asked.tries + 1 };
-        if (s.asked.tries >= CATCH_UP_TRIES) startSync(s, actions);
-        else actions.push({ kind: "ask-since", after: s.haveSeq });
+        if (s.asked.fresh) s.asked = { ...s.asked, fresh: false };
+        else if (s.asked.tries >= CATCH_UP_TRIES) startSync(s, actions);
+        else {
+          s.asked = { after: s.haveSeq, tries: s.asked.tries + 1, fresh: true };
+          actions.push({ kind: "ask-since", after: s.haveSeq });
+        }
       }
       break;
   }
@@ -178,8 +184,7 @@ function hasGap(s: ViewerState): boolean {
 
 /** Keeps a step that arrived (once, in seq order) unless we already have it. */
 function take(s: ViewerState, step: StepMessage) {
-  if (step.seq < nextSeq(s) && !s.wantSync) return;
-  if (s.applying?.seq === step.seq) return;
+  if (step.seq < nextSeq(s) && !s.wantSync) return; // already had, or being applied now
   const at = s.buffer.findIndex((b) => b.seq >= step.seq);
   if (at >= 0 && s.buffer[at].seq === step.seq) return;
   if (s.buffer.length >= BUFFER_MAX) return; // fetched again by a catch-up
@@ -203,8 +208,14 @@ function piece(s: ViewerState, c: ChunkMessage) {
 }
 
 /** What we have can't be trusted: drop what's in hand and ask for the whole project. */
+function askSince(s: ViewerState, actions: ViewerAction[]) {
+  s.asked = { after: s.haveSeq, tries: 1, fresh: true };
+  actions.push({ kind: "ask-since", after: s.haveSeq });
+}
+
 function startSync(s: ViewerState, actions: ViewerAction[]) {
   s.wantSync = true;
+  s.syncFresh = true;
   s.applying = null;
   s.asked = null;
   // A whole project already collected stays: loading it is the sync we want.
@@ -216,16 +227,14 @@ function startSync(s: ViewerState, actions: ViewerAction[]) {
 function pump(s: ViewerState, actions: ViewerAction[]) {
   if (s.applying || s.assembly?.loading) return;
   const a = s.assembly;
-  if (a?.ready) {
-    if (!s.wantSync && a.seq <= s.haveSeq) {
-      s.assembly = null; // steps already took us past it
-    } else {
-      let text = "";
-      for (let i = 0; i < a.of; i++) text += a.parts[i];
-      s.assembly = { ...a, loading: true };
-      actions.push({ kind: "load", seq: a.seq, text, hash: a.hash });
-      return;
-    }
+  if (a && !s.wantSync && a.seq <= s.haveSeq) {
+    s.assembly = null; // steps already took us past it, complete or not
+  } else if (a?.ready) {
+    let text = "";
+    for (let i = 0; i < a.of; i++) text += a.parts[i];
+    s.assembly = { ...a, loading: true };
+    actions.push({ kind: "load", seq: a.seq, text, hash: a.hash });
+    return;
   }
   if (s.wantSync) return;
   while (s.buffer.length > 0 && s.buffer[0].seq <= s.haveSeq) s.buffer.shift();
@@ -240,8 +249,6 @@ function pump(s: ViewerState, actions: ViewerAction[]) {
     actions.push({ kind: "apply", step: next });
     return;
   }
-  if (next && !s.asked && !(s.assembly && s.assembly.seq >= s.haveSeq + 1)) {
-    s.asked = { after: s.haveSeq, tries: 0 };
-    actions.push({ kind: "ask-since", after: s.haveSeq });
-  }
+  // A whole project on its way (newer than ours, as pump just made sure) fills the gap: don't ask.
+  if (next && !s.asked && !s.assembly) askSince(s, actions);
 }

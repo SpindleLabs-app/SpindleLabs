@@ -15,7 +15,8 @@ export function cutText(text: string, maxBytes: number = LIVE_LIMITS.chunkTextBy
   let bytes = 0;
   for (let i = 0; i < text.length; ) {
     const c = text.charCodeAt(i);
-    const pair = c >= 0xd800 && c <= 0xdbff && i + 1 < text.length && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00;
+    // (Past the end charCodeAt is NaN, and NaN & 0xfc00 is 0: a high surrogate last is alone.)
+    const pair = c >= 0xd800 && c <= 0xdbff && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00;
     const width = pair ? 2 : 1;
     const size = c < 0x80 ? 1 : c < 0x800 ? 2 : pair ? 4 : 3;
     if (bytes + size > maxBytes) {

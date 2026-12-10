@@ -156,3 +156,80 @@ test("200 seeded mangled messages: parse never throws, and what it accepts encod
     if (p.ok) assert.deepEqual(JSON.parse(encodeMessage(p.message)), JSON.parse(mangled));
   }
 });
+
+// ---- Edges (each makes one check in messages.ts matter) ----
+
+test("the exact reason is given", () => {
+  assert.deepEqual(parseMessage("nope"), { ok: false, why: "not JSON" });
+  const less: Record<string, unknown> = { ...step };
+  delete less.seq;
+  assert.deepEqual(roundTrip(less), { ok: false, why: "missing seq" });
+  assert.deepEqual(roundTrip({ ...step, extra: 1 }), { ok: false, why: "unknown field extra" });
+  assert.deepEqual(roundTrip({ type: "nope" }), { ok: false, why: "unknown type" });
+  assert.deepEqual(roundTrip({ ...GOOD[5], user: "x" }), { ok: false, why: "bad user" });
+});
+
+test("values of the wrong type are refused, never read as text, and never throw", () => {
+  const wrong: [LiveMessage, Record<string, unknown>][] = [
+    [step, { type: ["step"] }], [step, { session: [S] }], [step, { base: [H1] }], [step, { label: ["Extrude 1"] }], [step, { kernel: ["k1"] }], [step, { seq: [3] }], [step, { seq: true }],
+    [GOOD[4], { kernel: ["k1"] }], [GOOD[4], { name: { length: 3 } }], [step, { diff: [null] }], [step, { diff: [["path", "set"]] }], [step, { diff: [5] }],
+  ];
+  for (const [m, change] of wrong) {
+    const v = { ...m, ...change };
+    assert.equal(roundTrip(v).ok, false, JSON.stringify(change));
+  }
+  assert.equal(roundTrip({ ...step, label: "x" }).ok, true, "a one-letter label is fine");
+});
+
+test("limits are inclusive: 32 asking, a 256-part path, a 4096-character key, index 2^31-1, a nested value up to the depth left", () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `${String(i).padStart(8, "0")}-0000-4000-8000-000000000000`);
+  assert.equal(roundTrip({ ...GOOD[2], holder: null, asks: ids(32) }).ok, true);
+  assert.equal(roundTrip({ ...GOOD[2], holder: null, asks: ids(33) }).ok, false);
+  assert.equal(roundTrip({ ...step, diff: [{ path: Array.from({ length: 256 }, () => 0), set: 1 }] }).ok, true);
+  assert.equal(roundTrip({ ...step, diff: [{ path: ["k".repeat(4096)], set: 1 }] }).ok, true);
+  assert.equal(roundTrip({ ...step, diff: [{ path: ["a", 2 ** 31 - 1], set: 1 }] }).ok, true);
+  assert.equal(roundTrip({ ...step, diff: [{ path: ["a", 2 ** 31], set: 1 }] }).ok, false);
+  // The path and the value share the nesting limit of 256: a 200-part path leaves 56 for the value.
+  const nest = (n: number): unknown => (n <= 1 ? [] : [nest(n - 1)]);
+  const path = Array.from({ length: 200 }, () => 0);
+  assert.equal(roundTrip({ ...step, diff: [{ path, set: nest(56) }] }).ok, true);
+  assert.equal(roundTrip({ ...step, diff: [{ path, set: nest(57) }] }).ok, false);
+});
+
+test("every kind of JSON value may be set; a too-big number is found anywhere inside", () => {
+  const value = { a: null, b: "text", c: true, d: false, e: [1, { f: [null, "x", { g: 2 }] }] };
+  assert.equal(roundTrip({ ...step, diff: [{ path: ["v"], set: value }] }).ok, true);
+  for (const inner of ['{"a":[1e400]}', '[{"a":1e400}]', '{"a":{"b":{"c":1e400}}}']) {
+    const t = JSON.stringify({ ...step, diff: [{ path: ["v"], set: "@" }] }).replace('"@"', inner);
+    assert.deepEqual(parseMessage(t), { ok: false, why: "bad value" }, inner);
+  }
+  // Only encodeMessage can meet a value JSON has no word for: refused, not sent as nothing.
+  assert.throws(() => encodeMessage({ ...step, diff: [{ path: ["v"], set: undefined as unknown as null }] }), /bad value/);
+  assert.throws(() => encodeMessage({ ...step, diff: [{ path: ["v"], set: { f: () => 1 } as unknown as null }] }), /bad value/);
+});
+
+test("ids must be the whole text, not a part of it", () => {
+  for (const bad of ["x" + S, S + "x", ` ${S}`, `${S}\n`]) assert.equal(roundTrip({ ...step, session: bad }).ok, false, JSON.stringify(bad));
+});
+
+test("encodeMessage sends a step of exactly stepBytes", () => {
+  const t = sized(step, LIVE_LIMITS.stepBytes);
+  assert.equal(encodeMessage(JSON.parse(t)), t);
+});
+
+test("utf8Bytes at the byte-size boundaries, lone and paired surrogates, a high one last", () => {
+  for (const t of ["\x7f", "\x80", "߿", "ࠀ", "퟿", "𐀀", "􏿿", "\ud800", "\udbff", "\udc00", "", "a\ud800", "\udc00\ud800x", "\ud800𐀀"])
+    assert.equal(utf8Bytes(t), new TextEncoder().encode(t).length, JSON.stringify(t));
+});
+
+test("text longer than any limit is refused as too big without being read (even when it isn't JSON)", () => {
+  assert.deepEqual(parseMessage("x".repeat(LIVE_LIMITS.stepBytes + 1)), { ok: false, why: "too big" });
+  assert.deepEqual(parseMessage("x".repeat(LIVE_LIMITS.stepBytes)), { ok: false, why: "not JSON" });
+});
+
+test("nested objects share the nesting limit as lists do", () => {
+  const nest = (n: number): unknown => (n <= 1 ? {} : { k: nest(n - 1) });
+  const path = Array.from({ length: 200 }, () => 0);
+  assert.equal(roundTrip({ ...step, diff: [{ path, set: nest(56) }] }).ok, true);
+  assert.equal(roundTrip({ ...step, diff: [{ path, set: nest(57) }] }).ok, false);
+});

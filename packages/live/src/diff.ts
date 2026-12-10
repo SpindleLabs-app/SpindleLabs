@@ -83,9 +83,9 @@ export function applyOps(root: Json, ops: readonly Op[]): Json {
     for (let i = 0; i < path.length - 1; i++) parent = child(parent, path[i], path, i);
     const last = path[path.length - 1];
     if (Array.isArray(parent)) {
-      if (typeof last !== "number" || !Number.isInteger(last) || last < 0 || last >= parent.length) throw new ApplyError(`no item ${String(last)} at ${where(path, path.length - 1)}`);
+      const i = itemIndex(parent, last, path, path.length - 1);
       if ("remove" in op) throw new ApplyError(`can't remove a list item at ${where(path, path.length)}`);
-      parent[last] = op.set;
+      parent[i] = op.set;
     } else if (isObject(parent)) {
       if (typeof last !== "string") throw new ApplyError(`${where(path, path.length - 1)} is not a list`);
       if ("remove" in op) {
@@ -98,15 +98,18 @@ export function applyOps(root: Json, ops: readonly Op[]): Json {
 }
 
 function child(parent: Json, key: string | number, path: Path, i: number): Json {
-  if (Array.isArray(parent)) {
-    if (typeof key !== "number" || !Number.isInteger(key) || key < 0 || key >= parent.length) throw new ApplyError(`no item ${String(key)} at ${where(path, i)}`);
-    return parent[key];
-  }
+  if (Array.isArray(parent)) return parent[itemIndex(parent, key, path, i)];
   if (isObject(parent)) {
     if (typeof key !== "string" || !Object.hasOwn(parent, key)) throw new ApplyError(`no ${String(key)} at ${where(path, i)}`);
     return parent[key];
   }
   throw new ApplyError(`${where(path, i)} holds no values`);
+}
+
+/** `key` as an index of an item `list` has, or ApplyError. */
+function itemIndex(list: Json[], key: string | number, path: Path, i: number): number {
+  if (!Number.isInteger(key) || (key as number) < 0 || (key as number) >= list.length) throw new ApplyError(`no item ${String(key)} at ${where(path, i)}`);
+  return key as number;
 }
 
 /** The first `n` parts of a path, as the messages say it: "project.workspaces.design[3]". */

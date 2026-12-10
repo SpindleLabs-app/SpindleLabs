@@ -120,18 +120,19 @@ const NESTING = 256;
 /** Longest object key in a diff path, in characters. */
 const KEY_CHARS = 4096;
 
+const BYTE_LIMITS: Record<LiveMessage["type"], number> = {
+  step: LIVE_LIMITS.stepBytes,
+  chunk: LIVE_LIMITS.chunkTextBytes + LIVE_LIMITS.chunkOverheadBytes,
+  pen: LIVE_LIMITS.penBytes,
+  hello: LIVE_LIMITS.airBytes,
+  bye: LIVE_LIMITS.airBytes,
+  pointer: LIVE_LIMITS.airBytes,
+  look: LIVE_LIMITS.airBytes,
+};
+
 /** The byte limit of each kind of message. */
 export function byteLimit(type: LiveMessage["type"]): number {
-  switch (type) {
-    case "step":
-      return LIVE_LIMITS.stepBytes;
-    case "chunk":
-      return LIVE_LIMITS.chunkTextBytes + LIVE_LIMITS.chunkOverheadBytes;
-    case "pen":
-      return LIVE_LIMITS.penBytes;
-    default:
-      return LIVE_LIMITS.airBytes;
-  }
+  return BYTE_LIMITS[type];
 }
 
 /** UTF-8 bytes of `text`, counted without encoding it. */
@@ -141,7 +142,8 @@ export function utf8Bytes(text: string): number {
     const c = text.charCodeAt(i);
     if (c < 0x80) n += 1;
     else if (c < 0x800) n += 2;
-    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+    else if (c >= 0xd800 && c <= 0xdbff && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+      // a pair (past the end charCodeAt is NaN, and NaN & 0xfc00 is 0, so a high surrogate last is alone)
       n += 4;
       i++;
     } else n += 3; // a lone surrogate is written as U+FFFD, 3 bytes
@@ -149,7 +151,7 @@ export function utf8Bytes(text: string): number {
   return n;
 }
 
-const LARGEST = Math.max(LIVE_LIMITS.stepBytes, LIVE_LIMITS.chunkTextBytes + LIVE_LIMITS.chunkOverheadBytes, LIVE_LIMITS.penBytes, LIVE_LIMITS.airBytes);
+const LARGEST = Math.max(...Object.values(BYTE_LIMITS));
 
 /** Reads one message's JSON text and checks it whole. Never throws. */
 export function parseMessage(text: string): Parsed {
@@ -178,7 +180,7 @@ export function encodeMessage(message: LiveMessage): string {
 }
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
-const wholeIn = (x: unknown, lo: number, hi: number): x is number => typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi;
+const wholeIn = (x: unknown, lo: number, hi: number): x is number => Number.isInteger(x) && (x as number) >= lo && (x as number) <= hi;
 const uuid = (x: unknown): x is string => typeof x === "string" && UUID.test(x);
 const hash = (x: unknown): x is string => typeof x === "string" && HASH_PATTERN.test(x);
 const words = (x: unknown, max: number): x is string => typeof x === "string" && x.length >= 1 && x.length <= max && !CONTROL.test(x) && x.trim() === x;
@@ -196,9 +198,9 @@ const FIELDS: Record<LiveMessage["type"], readonly string[]> = {
 /** Why `value` is not a live message we accept, or null when it is. */
 export function problem(value: unknown): string | null {
   if (!isRecord(value)) return "not an object";
-  const type = value.type;
-  if (typeof type !== "string" || !Object.hasOwn(FIELDS, type)) return "unknown type";
-  const fields = FIELDS[type as LiveMessage["type"]];
+  if (typeof value.type !== "string" || !Object.hasOwn(FIELDS, value.type)) return "unknown type";
+  const type = value.type as LiveMessage["type"];
+  const fields = FIELDS[type];
   for (const k of Object.keys(value)) if (!fields.includes(k)) return `unknown field ${k}`;
   for (const k of fields) if (!Object.hasOwn(value, k)) return `missing ${k}`;
   if (!uuid(value.session)) return "bad session";
@@ -228,7 +230,7 @@ export function problem(value: unknown): string | null {
       if (!wholeIn(v.since, 0, Number.MAX_SAFE_INTEGER)) return "bad since";
       const asks = v.asks;
       if (!Array.isArray(asks) || asks.length > LIVE_LIMITS.membersMax || !asks.every(uuid)) return "bad asks";
-      if (new Set(asks).size !== asks.length || (v.holder !== null && asks.includes(v.holder))) return "bad asks";
+      if (new Set(asks).size !== asks.length || (asks as unknown[]).includes(v.holder)) return "bad asks";
       return null;
     }
     case "hello":
@@ -245,7 +247,6 @@ export function problem(value: unknown): string | null {
       if (type === "look" && !wholeIn(v.size, 1, AIR_COORD_MAX)) return "bad size";
       return null;
   }
-  return "unknown type";
 }
 
 /** Why `diff` is not a list of ops diffProject could have written, or null. */
@@ -263,7 +264,8 @@ function diffProblem(diff: unknown): string | null {
     for (const p of path as Path) {
       if (typeof p === "string" ? p.length > KEY_CHARS : !wholeIn(p, 0, 2 ** 31 - 1)) return "bad path";
     }
-    if (Object.hasOwn(op, "remove") && (path.length === 0 || typeof path[path.length - 1] !== "string")) return "bad op";
+    // A removal names an object key (an empty path has no last part, so it is refused too).
+    if (Object.hasOwn(op, "remove") && typeof path[path.length - 1] !== "string") return "bad op";
     if (Object.hasOwn(op, "set") && !valueOk(op.set as Json, NESTING - path.length)) return "bad value";
   }
   return null;
@@ -281,8 +283,7 @@ function valueOk(x: unknown, depth: number): boolean {
     }
     if (typeof v !== "object") return false;
     if (d > depth) return false;
-    if (Array.isArray(v)) for (const item of v) stack.push([item, d + 1]);
-    else for (const k of Object.keys(v)) stack.push([(v as Record<string, unknown>)[k], d + 1]);
+    for (const item of Object.values(v)) stack.push([item, d + 1]); // a list's items or an object's values
   }
   return true;
 }

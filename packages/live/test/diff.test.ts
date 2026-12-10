@@ -58,23 +58,44 @@ test("inherited names (toString, constructor) are not found on a plain object", 
   assert.deepEqual(diffProject({}, JSON.parse('{"constructor":1}')), [{ path: ["constructor"], set: 1 }]);
 });
 
-test("ops diffProject never writes are refused with ApplyError", () => {
-  const bad: [Json, Op][] = [
-    [{ a: [1, 2] }, { path: ["a", 2], set: 0 }], // past the end
-    [{ a: [1, 2] }, { path: ["a", -1], set: 0 }],
-    [{ a: [1, 2] }, { path: ["a", 0.5], set: 0 }],
-    [{ a: [1, 2] }, { path: ["a", "0"], set: 0 }], // a key on a list
-    [{ a: [1, 2] }, { path: ["a", 0], remove: true }], // lists shrink only by a whole set
-    [{ a: { b: 1 } }, { path: ["a", 0], set: 0 }], // an index on an object
-    [{ a: { b: 1 } }, { path: ["a", "c"], remove: true }], // nothing there
-    [{ a: { b: 1 } }, { path: ["x", "b"], set: 0 }], // no parent
-    [{ a: 5 }, { path: ["a", "b"], set: 0 }], // a number holds nothing
-    [{ a: 5 }, { path: ["a", "b", "c"], set: 0 }],
-    [{ a: [[1]] }, { path: ["a", 3, 0], set: 0 }],
-    [{ a: [[1]] }, { path: ["a", "k", 0], set: 0 }],
-    [{ a: 1 }, { path: [], remove: true }],
+test("ops diffProject never writes are refused with ApplyError, saying where", () => {
+  const bad: [Json, Op, string][] = [
+    [{ a: [1, 2] }, { path: ["a", 2], set: 0 }, "no item 2 at project.a"], // past the end
+    [{ a: [1, 2] }, { path: ["a", -1], set: 0 }, "no item -1 at project.a"],
+    [{ a: [1, 2] }, { path: ["a", 0.5], set: 0 }, "no item 0.5 at project.a"],
+    [{ a: [1, 2] }, { path: ["a", "0"], set: 0 }, "no item 0 at project.a"], // a key on a list
+    [{ a: [1, 2] }, { path: ["a", 0], remove: true }, "can't remove a list item at project.a[0]"], // lists shrink only by a whole set
+    [{ a: { b: 1 } }, { path: ["a", 0], set: 0 }, "project.a is not a list"], // an index on an object
+    [{ a: { b: 1 } }, { path: ["a", "c"], remove: true }, "nothing to remove at project.a.c"],
+    [{ a: { b: 1 } }, { path: ["x", "b"], set: 0 }, "no x at project"], // no parent
+    [{ a: 5 }, { path: ["a", "b"], set: 0 }, "project.a holds no values"],
+    [{ a: 5 }, { path: ["a", "b", "c"], set: 0 }, "project.a holds no values"],
+    [{ a: [[1]] }, { path: ["a", 1, 0], set: 0 }, "no item 1 at project.a"], // exactly the length
+    [{ a: [[1]] }, { path: ["a", -1, 0], set: 0 }, "no item -1 at project.a"],
+    [{ a: [[1]] }, { path: ["a", 0.5, 0], set: 0 }, "no item 0.5 at project.a"],
+    [{ a: [[1]] }, { path: ["a", "k", 0], set: 0 }, "no item k at project.a"],
+    [{ a: { "0": { x: 1 } } }, { path: ["a", 0, "x"], set: 0 }, "no 0 at project.a"], // a number never names an object key
+    [{ a: [{ b: [7] }] }, { path: ["a", 0, "b", 3], set: 0 }, "no item 3 at project.a[0].b"],
+    [{ a: 1 }, { path: [], remove: true }, "can't remove the whole project"],
   ];
-  for (const [root, op] of bad) assert.throws(() => applyOps(clone(root), [op]), ApplyError, JSON.stringify(op));
+  for (const [root, op, words] of bad) assert.throws(() => applyOps(clone(root), [op]), (e: unknown) => e instanceof ApplyError && e.message === words, JSON.stringify(op));
+});
+
+test("a key added by one step can be removed by the next (it is a normal own key)", () => {
+  const p = applyOps({ a: {} }, [{ path: ["a", "__proto__"], set: 1 }, { path: ["a", "n"], set: 2 }]);
+  applyOps(p, [{ path: ["a", "__proto__"], remove: true }, { path: ["a", "n"], remove: true }]);
+  assert.deepEqual(p, { a: {} });
+  assert.deepEqual(Object.keys((p as { a: object }).a), []);
+  // A key put by applyOps can be changed by plain assignment later (the app edits the project it holds).
+  const q = applyOps({ a: {} }, [{ path: ["a", "k"], set: 1 }]) as { a: { k: number } };
+  q.a.k = 2;
+  assert.equal(q.a.k, 2);
+  assert.deepEqual(Object.keys(q.a), ["k"]);
+});
+
+test("ops come in sorted key order whatever order the keys were made in", () => {
+  assert.deepEqual(diffProject({ b: 1, a: 1 }, { b: 2, a: 2 }), [{ path: ["a"], set: 2 }, { path: ["b"], set: 2 }]);
+  assert.deepEqual(diffProject({ z: 1, y: 1 }, { x: 1 }), [{ path: ["y"], remove: true }, { path: ["z"], remove: true }, { path: ["x"], set: 1 }]);
 });
 
 test("jsonEqual: key order ignored, everything else counts", () => {

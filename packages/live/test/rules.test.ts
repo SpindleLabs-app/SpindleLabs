@@ -153,3 +153,12 @@ test("mayTakeIdle says yes exactly when take would succeed for an asker who isn'
     assert.equal(mayTakeIdle(s, "bob", now), take.ok && !lapsed, `seed ${seed}`);
   }
 });
+
+test("mayTakeIdle is about taking from someone: never for a free pen, never for the holder", () => {
+  const free: PenState = { owner: "ann", members: ["ann", "bob"], holder: null, since: 0, seenAt: 0, stepAt: 0, asks: ["bob"], lastSeq: 0 };
+  assert.equal(mayTakeIdle(free, "bob", 100_000), false);
+  // A state where the holder is also asking can't come from penAction; mayTakeIdle still says no.
+  const odd: PenState = { ...free, holder: "bob", seenAt: 99_000 };
+  assert.equal(mayTakeIdle(odd, "bob", 100_000), false);
+  assert.equal(mayTakeIdle({ ...odd, holder: "ann" }, "bob", 100_000), true);
+});

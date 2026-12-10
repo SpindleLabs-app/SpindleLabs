@@ -19,7 +19,7 @@ test("hand-worked cuts at 4 bytes", () => {
   assert.deepEqual(cutText("a\u{1F600}b", 4), ["a", "\u{1F600}", "b"]);
   // A lone surrogate counts 3 (written as U+FFFD).
   assert.deepEqual(cutText("\ud800ab", 4), ["\ud800a", "b"]);
-  assert.throws(() => cutText("x", 3));
+  assert.throws(() => cutText("x", 3), /at least one character/);
 });
 
 test("300 seeded texts: pieces join to the text, each within the limit, none starts with a low surrogate", () => {
@@ -57,4 +57,32 @@ test("toChunks: numbered pieces of the full limit that pass the message checks",
 
 test("chunksMax covers the largest project a file may be (64 MB)", () => {
   assert.equal(LIVE_LIMITS.chunksMax, Math.ceil((64 * 1024 * 1024) / LIVE_LIMITS.chunkTextBytes));
+});
+
+/** A second cut, written plainly: walk the text by code points (for...of keeps a pair together, a lone surrogate alone), sized by TextEncoder. */
+function plainCut(text: string, max: number): string[] {
+  const out: string[] = [];
+  let piece = "";
+  for (const ch of text) {
+    if (new TextEncoder().encode(piece + ch).length > max) {
+      out.push(piece);
+      piece = "";
+    }
+    piece += ch;
+  }
+  out.push(piece);
+  return out;
+}
+
+test("500 seeded texts of characters at every size boundary cut exactly as a plainly written second cut", () => {
+  // 1/2 bytes at 0x7f/0x80, 2/3 at 0x7ff/0x800, the surrogate range's edges, pairs, lone highs and lows, a high at the very end.
+  const chars = ["\x7f", "\x80", "\u07ff", "\u0800", "\ud7ff", "\ud800\udc00", "\udbff\udfff", "\ud800", "\udbff", "\udc00", "\udfff", "\ue000", "\uffff"];
+  const r = seededRandom(17);
+  for (let i = 0; i < 500; i++) {
+    let t = "";
+    for (let j = 0, n = Math.floor(r() * 30); j < n; j++) t += chars[Math.floor(r() * chars.length)];
+    if (r() < 0.3) t += "\ud800"; // a high surrogate last
+    const max = 4 + Math.floor(r() * 9);
+    assert.deepEqual(cutText(t, max), plainCut(t, max), JSON.stringify([t, max]));
+  }
 });
