@@ -23,6 +23,8 @@ interface Session {
   viewer: LiveApp;
   statuses: DesignFollowStatus[];
   reports: FingerprintReport[];
+  /** Each report with the two pages' texts as it was made (to say, on a failure, which drawing was off). */
+  seen: { report: FingerprintReport; viewer: string; holder: string }[];
   takenBack: () => number;
   /** Runs the network and both pages until `done` holds (or fails after `ms` of network time). */
   until(done: () => boolean, what: string, ms?: number): Promise<void>;
@@ -43,9 +45,10 @@ async function session(start: DesignDocument, o: { seed?: number; loss?: number;
   const viewerLink = new LiveLink({ session: SESSION, topic: live.topic, me: VIEWER, name: "Ben", kernel: o.viewerKernel ?? "test-kernel", socket: live.socket("viewer", VIEWER), calls: live.calls("viewer", VIEWER), clock });
   const statuses: DesignFollowStatus[] = [];
   const reports: FingerprintReport[] = [];
+  const seen: Session["seen"] = [];
   let takenBack = 0;
   const holding = designLive(designApp(holder.shell), { clock, onRefused: (w) => assert.fail(`refused: ${w}`) });
-  const following = designLive(designApp(viewer.shell), { clock, onReport: (r) => reports.push(r), onTakenBack: () => takenBack++ });
+  const following = designLive(designApp(viewer.shell), { clock, onReport: (r) => (reports.push(r), seen.push({ report: r, viewer: viewer.text(), holder: holder.text() })), onTakenBack: () => takenBack++ });
   const stopHold = holding.hold(holderLink);
   const stopFollow = following.follow(viewerLink, (s) => statuses.push(s));
   const until = async (done: () => boolean, what: string, ms = 120_000) => {
@@ -64,6 +67,7 @@ async function session(start: DesignDocument, o: { seed?: number; loss?: number;
     viewer,
     statuses,
     reports,
+    seen,
     takenBack: () => takenBack,
     until,
     caughtUp: () => until(() => holderLink.waiting() === 0 && viewer.text() === holder.text() && statuses.at(-1)?.state !== "syncing" && statuses.at(-1)?.state !== "catching-up", "the viewer to catch up"),
@@ -245,6 +249,28 @@ async function randomEdit(a: LiveApp, r: () => number) {
   await a.settle();
 }
 
+/**
+ * What a fingerprint report means, for a failure's words: the design the viewer drew, built again on a page of its
+ * own from nothing, matches the holder's fingerprint (the viewer's drawing was off), the viewer's (the holder's was),
+ * or neither; and whether the two pages held the same design as it was made.
+ */
+async function explain(seen: Session["seen"]): Promise<string> {
+  const lines: string[] = [];
+  for (const { report, viewer, holder } of seen) {
+    const design = JSON.parse(viewer).workspaces.design as DesignDocument;
+    const page = await liveApp(design);
+    try {
+      await page.settle();
+      const fresh = await fingerprint(page);
+      const which = fresh === report.theirs ? "the holder's (the viewer drew it otherwise)" : fresh === report.ours ? "the viewer's (the holder drew it otherwise)" : "neither";
+      lines.push(`step ${report.seq} ${report.outcome}: built afresh it matches ${which}; same design on both pages then: ${viewer === holder}; design ${JSON.stringify(design.timeline.features.map((f) => f.provenance.self.label))}`);
+    } finally {
+      page.close();
+    }
+  }
+  return lines.join("\n");
+}
+
 const SEEDS = Number(process.env.LIVE_DESIGN_SEEDS ?? 12);
 
 test(`seeded sessions (${SEEDS}): random edits over a lossy network, the viewer always ends exactly where the holder is`, async () => {
@@ -263,7 +289,7 @@ test(`seeded sessions (${SEEDS}): random edits over a lossy network, the viewer 
       await s.caughtUp();
       assert.equal(s.viewer.text(), s.holder.text(), `seed ${seed}: the texts differ`);
       assert.equal(await fingerprint(s.viewer), await fingerprint(s.holder), `seed ${seed}: the solids differ`);
-      assert.deepEqual(s.reports, [], `seed ${seed}: fingerprint reports`);
+      if (s.seen.length > 0) assert.fail(`seed ${seed}: fingerprint reports\n${await explain(s.seen)}`);
       assert.equal(s.takenBack(), 0, `seed ${seed}`);
     } finally {
       s.close();
