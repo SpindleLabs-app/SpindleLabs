@@ -24,8 +24,8 @@ export const POINTER_APPEAR_MS = 150;
 
 /** A place in mm as the whole tenths of a millimetre a pointer or look carries; null for a number that isn't finite or is beyond AIR_COORD_MAX. */
 export function toTenths(mm: number): number | null {
-  if (!Number.isFinite(mm)) return null;
   const t = Math.round(mm * 10);
+  // NaN and ±Infinity fail the comparison below too (NaN compares false), so they come out null.
   // Math.round(-0.04) is -0, which JSON writes as 0 anyway; keep it a plain 0.
   return Math.abs(t) <= AIR_COORD_MAX ? t + 0 : null;
 }
@@ -52,7 +52,7 @@ export function pointerOpacity(sinceMoved: number, sinceAppeared: number): numbe
 
 /** The share of the gap an ease closes in `dt` ms (0 for none or a clock going back). */
 export function easeShare(dt: number): number {
-  return dt > 0 ? 1 - Math.exp(-dt / POINTER_EASE_MS) : 0;
+  return 1 - Math.exp(-Math.max(0, dt) / POINTER_EASE_MS);
 }
 
 /** One pointer as drawn this frame. */
@@ -122,7 +122,7 @@ export class PointerTracks {
         continue;
       }
       const opacity = pointerOpacity(now - t.movedAt, now - t.appearedAt);
-      for (let k = 0; k < 3; k++) t.shown[k] += (t.target[k] - t.shown[k]) * share;
+      t.shown = t.shown.map((s, k) => s + (t.target[k] - s) * share) as Point;
       out.push({ user, at: [t.shown[0], t.shown[1], t.shown[2]], opacity });
     }
     return out;

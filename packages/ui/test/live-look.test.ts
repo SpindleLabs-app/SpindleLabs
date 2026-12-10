@@ -43,7 +43,10 @@ test("the pointer layer: one element per person, placed by transform, in their c
   assert.equal(a.style.opacity, "1.000");
   assert.equal(b.style.opacity, "0.500");
   assert.equal(a.querySelector(".live-pointer-arrow") !== null, true);
-  assert.equal(a.querySelector(".live-pointer-name")!.textContent, "Na");
+  const nameText = a.querySelector(".live-pointer-name")!.firstChild;
+  assert.equal(nameText!.textContent, "Na");
+  l.draw([ptr("a", { x: 12.345, y: -3.04, colour: 5 }), ptr("b", { opacity: 0.5 })]);
+  assert.equal(a.querySelector(".live-pointer-name")!.firstChild, nameText, "the same name is not written again each frame");
   // Moved, renamed, hidden by the model: the same element, faint, marked.
   l.draw([ptr("a", { x: 1, y: 2, name: "Ada", hidden: true, opacity: 0.5 })]);
   assert.equal(els().length, 1);
@@ -91,6 +94,7 @@ function rig() {
 test("Show: there only with someone else in an on session; a press shows and says so for a moment", () => {
   const { c, said, live, fire } = rig();
   assert.equal(c.show.id, "live-show");
+  assert.equal(c.show.className, "live-show");
   assert.equal(c.show.type, "button");
   assert.equal(c.show.getAttribute("aria-label"), SHOW_LABEL);
   assert.equal(c.show.title, SHOW_LABEL);
@@ -120,6 +124,9 @@ test("Show: there only with someone else in an on session; a press shows and say
 test("the chip: a look offers Back, an ask offers Look, each pressed once; it goes by itself after 5 s", () => {
   const { c, said, live, fire, act, words } = rig();
   assert.equal(c.chip.id, "live-look");
+  assert.equal(c.chip.className, "live-look");
+  assert.equal(act.type, "button");
+  assert.equal(act.className, "live-look-act");
   assert.equal(c.chip.getAttribute("role"), "status");
   assert.equal(c.chip.hidden, true);
   assert.equal(c.kind, null);
@@ -168,6 +175,12 @@ test("the chip: a look offers Back, an ask offers Look, each pressed once; it go
 test("the chip waits while the pointer rests on it, and its 5 s start again when it leaves", () => {
   const { d, c, live, fire } = rig();
   const Ev = d.defaultView!.Event;
+  const thrown: unknown[] = [];
+  d.defaultView!.addEventListener("error", (e) => thrown.push((e as ErrorEvent).error ?? e));
+  // The pointer resting on a chip never shown (no timer yet) is no fault.
+  c.chip.dispatchEvent(new Ev("pointerenter"));
+  c.chip.dispatchEvent(new Ev("pointerleave"));
+  assert.deepEqual(thrown, []);
   c.looked("Sam");
   c.chip.dispatchEvent(new Ev("pointerenter"));
   assert.equal(live().length, 0);

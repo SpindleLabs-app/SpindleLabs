@@ -75,7 +75,8 @@ export function reducedMotion(win: { matchMedia?: (query: string) => { matches: 
  * finite, a size not above 0, or a zero direction.
  */
 export function lookPose(toward: readonly number[], up: readonly number[], point: readonly number[], size: number, fovDeg: number, aspect: number): GlidePose | null {
-  if (point.length !== 3 || toward.length !== 3 || ![...point, ...toward, size].every(Number.isFinite) || !(size > 0)) return null;
+  if (point.length !== 3 || ![...point, ...toward, size].every(Number.isFinite) || !(size > 0)) return null;
+  // A direction of fewer than three numbers has a length that is NaN (a missing one is undefined), so it is refused below.
   const l = Math.hypot(toward[0], toward[1], toward[2]);
   if (!(l > 0)) return null;
   const dist = fitDistance(size / 2, fovDeg, aspect);

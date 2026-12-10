@@ -51,7 +51,9 @@ test("pointerAt makes a message parseMessage takes, and inMm reads it back", () 
   assert.deepEqual(inMm(m!), [12.3, -5, 0.1]);
   assert.equal(pointerAt(S, U, [1, 2]), null);
   assert.equal(pointerAt(S, U, [1, 2, 3, 4]), null);
+  assert.equal(pointerAt(S, U, [NaN, 2, 3]), null);
   assert.equal(pointerAt(S, U, [1, NaN, 3]), null);
+  assert.equal(pointerAt(S, U, [1e9, 2, 3]), null);
   assert.equal(pointerAt(S, U, [1, 2, 1e9]), null);
 });
 
@@ -149,6 +151,18 @@ test("a pointer heard again just before it fades out keeps gliding from where it
   const [p] = t.step(nearlyGone + POINTER_EASE_MS);
   close(p.at[0], 60 * (1 - 1 / Math.E));
   assert.equal(p.opacity, 1);
+});
+
+test("a move along one axis only is a move: x, y or z alone changing restarts the still time", () => {
+  for (const k of [0, 1, 2]) {
+    const t = new PointerTracks();
+    t.heard("a", [0, 0, 0], 0);
+    const to = [0, 0, 0];
+    to[k] = 5;
+    t.heard("a", to, 2900); // moved just before it would fade
+    const [p] = t.step(2900 + POINTER_STILL_MS);
+    assert.equal(p.opacity, 1, `axis ${k}: moved at 2,900 ms, still full 3 s later`);
+  }
 });
 
 test("gone and clear take pointers away at once; places that are not three finite numbers are ignored", () => {

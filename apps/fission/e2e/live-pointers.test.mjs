@@ -6,7 +6,7 @@
 // Look to someone dragging their view; the session ending takes it all away.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { livePointers, SHOW_GAP_MS, SOMEONE } from "../src/live-pointers.ts";
+import { browserClock, livePointers, SHOW_GAP_MS, SOMEONE } from "../src/live-pointers.ts";
 import { POINTER_EASE_MS, POINTER_FADE_MS, POINTER_STILL_MS } from "@fission/live";
 
 const { Window } = await import("happy-dom");
@@ -17,14 +17,17 @@ const SAM = id(2);
 const KIM = id(3);
 const onView = (people = [[ME, "Ada", 0, true], [SAM, "Sam", 5, false]]) => ({ phase: "on", people: people.map(([i, name, colour, me]) => ({ id: i, name, colour, me })) });
 
-function rig() {
+function rig({ withCanvas = true } = {}) {
   const win = new Window();
   const doc = win.document;
+  const errors = [];
+  win.addEventListener("error", (e) => errors.push(e.error ?? e.message));
   const element = doc.createElement("div");
   element.id = "viewport";
   const canvas = doc.createElement("canvas");
   const cube = doc.createElement("div");
-  element.append(canvas, cube);
+  if (withCanvas) element.append(canvas, cube);
+  else element.append(cube);
   doc.body.append(element);
   const calls = [];
   let pose = { position: [0, -100, 0], target: [0, 0, 0], up: [0, 0, 1] };
@@ -32,7 +35,8 @@ function rig() {
     element,
     hit: [1.234, -5, 0.06],
     pointOnBody: (x, y) => (calls.push(`point ${x},${y}`), view.hit),
-    whereOnScreen: (p) => ({ x: p[0] * 2, y: p[1] * 2, hidden: p[2] < 0 }),
+    // Off the view (behind the camera) beyond x = 1,000 mm.
+    whereOnScreen: (p) => (p[0] > 1000 ? null : { x: p[0] * 2, y: p[1] * 2, hidden: p[2] < 0 }),
     lookNow: () => view.now,
     now: { point: [10.04, -20, 3.33], size: 42.06 },
     glideToPoint: (p, size) => (calls.push(`glide ${p.join(",")} ${size}`), (pose = { position: [p[0], p[1] - size, p[2]], target: [...p], up: [0, 0, 1] })),
@@ -75,8 +79,19 @@ function rig() {
   const fire = (ms) => {
     for (const t of timers.filter((t) => !t.cancelled && t.ms === ms)) (t.cancelled = true, t.run());
   };
-  return { win, doc, element, canvas, view, calls, p, link, sent, hear, move, tick, pending, drawn, fire, setNow: (t) => (now = t), get listening() { return listener !== null; } };
+  return { errors, cube, win, doc, element, canvas, view, calls, p, link, sent, hear, move, tick, pending, drawn, fire, setNow: (t) => (now = t), get listening() { return listener !== null; } };
 }
+
+test("the words, by hand", () => {
+  assert.equal(SOMEONE, "Someone");
+  assert.equal(SHOW_GAP_MS, 1000);
+});
+
+test("with no canvas yet the layer goes at the end of the view", () => {
+  const r = rig({ withCanvas: false });
+  assert.equal(r.element.lastElementChild === r.p.layer || r.cube.nextElementSibling === r.p.layer, true);
+  assert.equal(r.p.layer.parentElement, r.element);
+});
 
 test("the layer sits just after the canvas; the Show button and chip are the caller's to place", () => {
   const r = rig();
@@ -133,6 +148,78 @@ test("our pointer: nothing alone; with someone here, once a frame, the newest pl
   r.p.render({ phase: "off", people: [] });
   r.tick(96);
   assert.equal(r.sent.length, 3);
+  assert.deepEqual(r.errors, []);
+});
+
+test("our pointer: nothing scheduled alone; one frame for several fingers; nobody left or the link gone by the frame, nothing sent", () => {
+  const r = rig();
+  const stop = r.p.attach(r.link, { session: S, me: ME });
+  r.p.render(onView([[ME, "Ada", 0, true]]));
+  r.tick(1);
+  r.move(5, 6);
+  r.element.dispatchEvent(new r.win.PointerEvent("pointerdown", { clientX: 3, clientY: 4, pointerType: "touch", bubbles: true }));
+  assert.equal(r.pending(), 0, "alone: no frame asked for");
+  r.p.render(onView());
+  r.tick(2);
+  for (const [x, y] of [[1, 1], [2, 2]]) r.element.dispatchEvent(new r.win.PointerEvent("pointerdown", { clientX: x, clientY: y, pointerType: "touch", bubbles: true }));
+  assert.equal(r.pending(), 1, "two fingers down in one frame: one frame");
+  r.tick(3);
+  assert.equal(r.sent.length, 1);
+  assert.equal(r.calls.at(-1), "point 2,2");
+  // Sam leaves before the frame: nothing sent.
+  r.move(7, 7);
+  r.p.render(onView([[ME, "Ada", 0, true]]));
+  r.tick(4);
+  assert.equal(r.sent.length, 1);
+  // The link let go before the frame: nothing sent, and nothing breaks.
+  r.p.render(onView());
+  r.tick(5);
+  r.move(8, 8);
+  stop();
+  r.tick(6);
+  assert.equal(r.sent.length, 1);
+  assert.deepEqual(r.errors, []);
+});
+
+test("a press is seen even when something inside the view stops it going further", () => {
+  const r = rig();
+  r.p.attach(r.link, { session: S, me: ME });
+  r.p.render(onView());
+  r.cube.addEventListener("pointerdown", (e) => e.stopPropagation());
+  r.cube.dispatchEvent(new r.win.PointerEvent("pointerdown", { pointerType: "mouse", bubbles: true }));
+  r.hear({ type: "look", session: S, user: SAM, x: 0, y: 0, z: 0, size: 10 });
+  assert.deepEqual(r.calls, [], "held: not moved");
+  assert.equal(r.p.chip.dataset.kind, "asked");
+});
+
+test("once taken off the page, presses are no longer heard", () => {
+  const r = rig();
+  r.p.attach(r.link, { session: S, me: ME });
+  r.p.render(onView());
+  r.p.dispose();
+  r.element.dispatchEvent(new r.win.PointerEvent("pointerdown", { pointerType: "mouse", bubbles: true }));
+  r.hear({ type: "look", session: S, user: SAM, x: 0, y: 0, z: 0, size: 10 });
+  assert.deepEqual(r.calls, ["glide 0,0,0 1"]);
+});
+
+test("messages other than pointers, byes and looks move nothing; a pointer off the view is not drawn", () => {
+  const r = rig();
+  r.p.attach(r.link, { session: S, me: ME });
+  r.p.render(onView());
+  r.hear({ type: "hello", session: S, user: SAM, name: "Sam", kernel: "1" });
+  r.hear({ type: "pen", session: S, rev: 2, holder: SAM, user: SAM });
+  assert.deepEqual(r.calls, []);
+  assert.equal(r.p.chip.hidden, true);
+  // Off the view: not drawn, and nothing breaks; the layer's own place is taken off.
+  r.p.layer.getBoundingClientRect = () => ({ left: 10, top: 20, right: 0, bottom: 0, width: 0, height: 0, x: 10, y: 20 });
+  r.setNow(0);
+  r.hear({ type: "pointer", session: S, user: SAM, x: 20000, y: 0, z: 0 });
+  r.tick(500);
+  assert.deepEqual(r.drawn(), []);
+  r.hear({ type: "pointer", session: S, user: SAM, x: 100, y: 200, z: 0 });
+  r.tick(1500); // eased there long since (1,000 ms is about 17 time constants) and not yet still for 3 s
+  assert.deepEqual(r.drawn().map((d) => d.t), ["translate3d(10.0px, 20.0px, 0)"], "(20, 40) on the screen less the layer's (10, 20)");
+  assert.deepEqual(r.errors, []);
 });
 
 test("everyone else's pointers: eased, drawn in their colour with their name; unknown people left out; frames only while shown", () => {
@@ -169,6 +256,10 @@ test("everyone else's pointers: eased, drawn in their colour with their name; un
   r.tick(440);
   assert.deepEqual(r.drawn(), []);
   assert.equal(r.pending(), 0, "frames stop with no pointer left");
+  // Two pointers heard before a frame ask for one frame.
+  r.hear({ type: "pointer", session: S, user: KIM, x: 1, y: 1, z: 1 });
+  r.hear({ type: "pointer", session: S, user: KIM, x: 2, y: 1, z: 1 });
+  assert.equal(r.pending(), 1);
   // A still pointer fades and frames stop once it has gone.
   r.hear({ type: "pointer", session: S, user: KIM, x: 5, y: 5, z: 5 });
   let t = 500;
@@ -200,9 +291,12 @@ test("Show sends what this view looks at, once a second at most, and only with s
   r.setNow(9000);
   r.view.now = null; // the view shows an image
   r.p.showButton.click();
-  r.view.now = { point: [1e9, 0, 0], size: 1 }; // can't be said
-  r.p.showButton.click();
+  for (const point of [[1e9, 0, 0], [0, 1e9, 0], [0, 0, 1e9]]) {
+    r.view.now = { point, size: 1 }; // can't be said
+    r.p.showButton.click();
+  }
   assert.equal(r.sent.length, 2);
+  assert.deepEqual(r.errors, [], "a view with nothing to show is no fault");
   r.view.now = { point: [0, 0, 0], size: 1e12 }; // too big: the largest a look can say
   r.p.showButton.click();
   assert.equal(r.sent[2].size, 20_000_000);
@@ -279,4 +373,45 @@ test("attach's own stop lets go of that link only", () => {
   assert.equal(sent2.length, 1);
   assert.equal(r.listening, false);
   void second;
+});
+
+test("the session shown again with the same people keeps their pointers where they are", () => {
+  const r = rig();
+  r.p.attach(r.link, { session: S, me: ME });
+  r.p.render(onView());
+  r.setNow(0);
+  r.hear({ type: "pointer", session: S, user: SAM, x: 100, y: 200, z: 0 });
+  r.tick(200);
+  r.p.render(onView()); // the pen moved, someone's name came in: the same people
+  r.tick(250);
+  assert.deepEqual(r.drawn().map((d) => d.id), [SAM]);
+});
+
+test("the browser's clock: the page's time, animation frames and timers, each cancelled by what it gives back", () => {
+  const was = { raf: globalThis.requestAnimationFrame, caf: globalThis.cancelAnimationFrame };
+  const log = [];
+  globalThis.requestAnimationFrame = (run) => (log.push("raf"), run(16), 7);
+  globalThis.cancelAnimationFrame = (id) => log.push(`caf ${id}`);
+  try {
+    const a = performance.now();
+    const t = browserClock.now();
+    assert.ok(t >= a && t <= performance.now());
+    let ran = 0;
+    const cancel = browserClock.frame(() => ran++);
+    assert.equal(ran, 1);
+    cancel();
+    assert.deepEqual(log, ["raf", "caf 7"]);
+  } finally {
+    globalThis.requestAnimationFrame = was.raf;
+    globalThis.cancelAnimationFrame = was.caf;
+  }
+});
+
+test("the browser's clock: a timer runs after its time unless cancelled", async () => {
+  let ran = 0;
+  browserClock.later(1, () => ran++);
+  const cancel = browserClock.later(1, () => (ran += 10));
+  cancel();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(ran, 1);
 });

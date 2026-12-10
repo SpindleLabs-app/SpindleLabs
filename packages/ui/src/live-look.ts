@@ -166,12 +166,7 @@ export function lookControls(doc: Document, parts: LookParts) {
     chip.dataset.kind = k;
     words.textContent = k === "looked" ? lookedWords(name) : askedWords(name);
     act.textContent = k === "looked" ? BACK_LABEL : LOOK_LABEL;
-    // Shown again (a second look): the animation runs again, so the change is seen.
-    if (!chip.hidden) {
-      chip.classList.remove("live-look-in");
-      void chip.offsetWidth;
-    }
-    chip.classList.add("live-look-in");
+    chip.classList.add("live-look-in"); // drops in when it appears; a second look only changes its words
     chip.hidden = false;
     time();
   }
