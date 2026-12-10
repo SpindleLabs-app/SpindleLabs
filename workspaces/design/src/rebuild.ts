@@ -2448,8 +2448,9 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
   Object.assign(bodies, work);
   const kept = ids.filter((id) => id in work);
   const faces = Object.fromEntries(Object.entries(pieceFaces).filter(([id]) => id in work));
-  // Each body of its own it made (a piece, an Extrude Join's own body), with the target it came from (step 66b3).
-  const sources = Object.fromEntries(kept.flatMap((id) => (bodyItem(id) === f.id && work[id].from !== undefined ? [[id, work[id].from] as const] : [])));
+  // Each body of its own it made (a piece, an Extrude Join's own body), with the target it came from (step 66b3): only
+  // those carry `from` here, as every body a boolean leaves is written afresh above.
+  const sources = Object.fromEntries(kept.flatMap((id) => (work[id].from !== undefined ? [[id, work[id].from] as const] : [])));
   // By the numbers the browser shows them with ("Body 5"); a remembered piece always has one.
   const shown = renumbered.map((id) => `Body ${doc.bodies!.find((b) => b.id === id)!.number}`);
   const warn = shown.length === 0 ? {} : { pieces: { renumbered, message: `${label}'s pieces changed since they were numbered, so ${shown.join(" and ")} may now be ${shown.length === 1 ? "another piece" : "other pieces"}: check the items that use ${shown.length === 1 ? "it" : "them"}, then edit ${label} to keep its pieces as they are now` } };

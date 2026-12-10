@@ -924,13 +924,15 @@ export function numberPieces(doc: DesignDocument, pieces: readonly string[], fac
 function carriedColours(doc: DesignDocument, fresh: readonly string[], sources: ReadonlyMap<string, string>): DesignDocument {
   const colours: Record<string, string> = { ...doc.colours };
   const waiting = new Set(fresh);
+  // A piece still waiting has no colour yet (it is fresh), so the walk goes on through it; a loop ends it with none.
   const colourFor = (id: string): string | undefined => {
-    const seen = new Set([id]);
-    for (let s = sources.get(id); s !== undefined && !seen.has(s); s = sources.get(s)) {
-      if (Object.hasOwn(colours, s) || !waiting.has(s)) return Object.hasOwn(colours, s) ? colours[s] : undefined;
+    const seen = new Set<string>();
+    let s = sources.get(id);
+    while (s !== undefined && waiting.has(s) && !seen.has(s)) {
       seen.add(s);
+      s = sources.get(s);
     }
-    return undefined;
+    return s !== undefined && Object.hasOwn(colours, s) ? colours[s] : undefined;
   };
   let any = false;
   for (const id of fresh) {

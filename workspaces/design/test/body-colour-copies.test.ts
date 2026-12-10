@@ -22,7 +22,7 @@ import { extrudeSketch } from "../src/extrude.ts";
 import { deleteItem } from "../src/timeline-edits.ts";
 import { colourOf, PALETTE, setBodyColour } from "../src/body-colour.ts";
 import { namedBody } from "../src/built-body.ts";
-import { BodyCache, rebuildTimeline, takenInDoc } from "../src/rebuild.ts";
+import { BodyCache, builtPieceSources, rebuildTimeline, takenInDoc } from "../src/rebuild.ts";
 
 const kernel = nodeKernel();
 const SEEDS = Number(process.env.COPY_COLOUR_SEED);
@@ -125,6 +125,29 @@ test("hand-worked: a red bar cut in two by a blue slot tool: the far piece is re
   const grey = await taken(setBodyColour(setBodyColour(t.doc, piece, null), bar, GREEN));
   assert.equal(colourOf(grey.doc, piece), null);
   assert.equal(colourOf(grey.doc, bar), GREEN);
+});
+
+test("each item names only the bodies it made as the ones they came from: a Cut of a piece, the tool kept", async () => {
+  // Combine 1 cuts the bar (its far end piece 1); Combine 2 cuts that piece with a second slot at x 60..70, the tool
+  // kept: the piece keeps its id and the tool its own, so Combine 2 names only its new piece, from Combine 1's piece.
+  let d = partDocument("box", 100, 20, 10);
+  const bar = `body:${d.timeline.features[0].id}`;
+  const t1 = insertPreset(d, "box", 10, 40, 20);
+  d = insertMove(t1.doc, [`body:${t1.id}`], { ...NO_MOVE, x: 30, y: -10, z: -5 }).doc;
+  const c1 = insertCombine(d, bar, [`body:${t1.id}`], "cut");
+  const p1 = `body:${c1.id}/piece:1`;
+  d = (await taken(c1.doc)).doc;
+  const t2 = insertPreset(d, "box", 10, 40, 20);
+  d = insertMove(t2.doc, [`body:${t2.id}`], { ...NO_MOVE, x: 60, y: -10, z: -5 }).doc;
+  const c2 = insertCombine(d, p1, [`body:${t2.id}`], "cut", true);
+  const cache = new BodyCache(kernel);
+  const build = await rebuildTimeline(c2.doc, cache, kernel);
+  await cache.close();
+  const r1 = build.results[c1.id];
+  const r2 = build.results[c2.id];
+  assert.deepEqual(r1.status === "built" && r1.pieceSources, { [p1]: bar });
+  assert.deepEqual(r2.status === "built" && r2.pieceSources, { [`body:${c2.id}/piece:1`]: p1 });
+  assert.deepEqual(Object.fromEntries(builtPieceSources(build)), { [p1]: bar, [`body:${c2.id}/piece:1`]: p1 });
 });
 
 test("a grey bar's pieces are grey, and a Join of bodies that don't meet keeps the tool's own colour on the tool", async () => {
@@ -244,6 +267,8 @@ test("hand-worked: numberPieces colours a fresh piece from its source, through a
   const n = numberPieces(red, [q1, q2], new Map(), sources);
   assert.equal(colourOf(n, q1), RED);
   assert.equal(colourOf(n, q2), RED, "through q1, fresh in the same numbering");
+  // Handed in the other order, q2 first: its source q1 is not coloured yet, so it is followed on to p1.
+  assert.deepEqual(numberPieces(red, [q2, q1], new Map(), sources).colours, { [box]: RED, [p1]: RED, [q1]: RED, [q2]: RED });
   const greyQ1 = setBodyColour(n, q1, null);
   assert.equal(numberPieces(greyQ1, [q1, q2], new Map(), sources), greyQ1, "both numbered: nothing changes");
   // A source naming itself, or a loop, is no colour and no hang.
