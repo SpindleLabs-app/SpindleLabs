@@ -153,7 +153,7 @@ export function stepLabel(changes: readonly DesignChange[], previous: string): s
 }
 
 /** The name to show for member `id`: as present now, else as the session lists them, else "Someone". */
-function nameOf(link: DesignLink, members: Map<string, string>, id: string): string {
+function nameOf(link: DesignLink, members: Map<string, string | null>, id: string): string {
   const here = link.people().find((p) => p.user === id);
   return here?.name || members.get(id) || "Someone";
 }
@@ -179,7 +179,11 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
   const hash = options.hash ?? sha256;
   /** The session text we hold (after step `seq`), as followed or as sent and kept by the server. */
   let live: { session: string; seq: number; text: string } | null = null;
-  const members = new Map<string, string>();
+  /** Names as the session lists them (null: none given), for steps by someone who isn't here now. */
+  const members = new Map<string, string | null>();
+  const learn = (s: DesignServerState | null) => {
+    if (s) for (const m of s.members) members.set(m.id, m.name);
+  };
 
   function hold(link: DesignLink): () => void {
     let stopped = false;
@@ -209,7 +213,7 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
         clock.after(READ_AGAIN_MS, () => void start(copy));
         return;
       }
-      for (const m of state.members) if (m.name) members.set(m.id, m.name);
+      learn(state);
       const { text } = await app.drawn();
       // We followed up to the last step: carry on from it (any change since goes as a step).
       const carry = !copy && state.syncSeq !== null && live?.session === link.session && live.seq === state.lastSeq ? live.text : null;
@@ -280,8 +284,7 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
 
     const stops = [
       app.onChange((c) => {
-        if (c.kind === "fence") return;
-        changes.push(c);
+        changes.push(c); // a fence names nothing and changes nothing: it sends nothing
         void send();
       }),
       link.onNotice((n) => {
@@ -332,9 +335,7 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
       show(follower!.status());
     };
 
-    void link.serverState().then((s) => {
-      for (const m of s ? s.members : []) if (m.name) members.set(m.id, m.name);
-    });
+    void link.serverState().then(learn);
 
     function check(step: StepMessage, fp: string | null) {
       if (stopped || fp === null || watchOnly || step.fp === NO_FINGERPRINT || live!.seq !== step.seq || fp === step.fp) return;

@@ -40,7 +40,9 @@ class Page implements DesignApp {
   text = () => text(this.doc);
   textOf = (j: Json) => text(j);
   onChange = (l: (c: DesignChange) => void) => this.history.onChange(() => l(this.history.lastChange()));
+  drawnCalls = 0;
   async drawn() {
+    this.drawnCalls++;
     while (this.gate) await this.gate;
     return { text: this.text(), fp: fpOf(this.text()) };
   }
@@ -50,7 +52,10 @@ class Page implements DesignApp {
     return this.plant ? this.plant(t, fresh) : fpOf(t);
   }
   record = (label: string) => void this.history.record(label);
+  /** While set, opening waits for it. */
+  openGate: Promise<void> | null = null;
   async open(t: string) {
+    while (this.openGate) await this.openGate;
     this.doc = JSON.parse(t);
     this.opened.push(t);
     this.history.reset();
@@ -124,8 +129,11 @@ class Link implements DesignLink {
     this.ns.add(l);
     return () => this.ns.delete(l);
   }
+  /** While set, reading the session waits for it. */
+  stateGate: Promise<void> | null = null;
   async serverState() {
     this.stateReads++;
+    while (this.stateGate) await this.stateGate;
     return this.state;
   }
   emit(m: LiveMessage) {
@@ -138,6 +146,24 @@ class Link implements DesignLink {
   stepsPosted(): StepMessage[] {
     return this.posted.flat().filter((m): m is StepMessage => m.type === "step");
   }
+}
+
+/** A gate: `wait` holds whoever awaits it until `open()`. */
+function gate() {
+  let open!: () => void;
+  const wait = new Promise<void>((r) => (open = r));
+  return { wait, open };
+}
+
+/** A hash that waits while `held.wait` is set (SHA-256 under way), for stopping or changing things meanwhile. */
+function slowHash() {
+  const held: { wait: Promise<void> | null; calls: number } = { wait: null, calls: 0 };
+  const hash = async (t: string) => {
+    held.calls++;
+    while (held.wait) await held.wait;
+    return hashOf(t);
+  };
+  return { held, hash };
 }
 
 /** A step from the holder (OTHER) turning text `a` into text `b`. */
@@ -605,4 +631,503 @@ test("follow after holding in the same session: carries on from the text the ser
   link.emit(stepFrom(2, t1, t2));
   await settle();
   assert.equal(page.text(), t2);
+});
+
+// ---- edges: no options, nothing read yet, stops and refusals while work is under way ----
+
+test("hold: a design drawn with no solids goes with the all-zero fingerprint; with no pen read yet, turn 1", async () => {
+  const page = new Page(P(0));
+  page.drawn = async () => ({ text: page.text(), fp: null });
+  const link = new Link();
+  link.penNow = null;
+  designLive(page, { clock: new ManualClock() }).hold(link);
+  await settle();
+  page.edit(1);
+  await settle();
+  const [s1] = link.stepsPosted();
+  assert.equal(NO_FINGERPRINT, "0000000000000000000000000000000000000000000000000000000000000000");
+  assert.deepEqual([s1.fp, s1.turn], [NO_FINGERPRINT, 1]);
+});
+
+test("hold: an edit made while the step before is hashed goes as a step of its own, named after itself", async () => {
+  const page = new Page(P(0));
+  const link = new Link();
+  const { held, hash } = slowHash();
+  designLive(page, { clock: new ManualClock(), hash }).hold(link);
+  await settle();
+  const before = page.drawnCalls;
+  const g = gate();
+  held.wait = g.wait;
+  page.edit(1, "A");
+  await settle();
+  page.edit(2, "B");
+  await settle();
+  held.wait = null;
+  g.open();
+  await settle();
+  assert.deepEqual(link.stepsPosted().map((s) => [s.seq, s.label, s.result]), [[1, "A", hashOf(text(P(1)))], [2, "B", hashOf(text(P(2)))]]);
+  assert.equal(page.drawnCalls - before, 2, "drawn read once per step");
+});
+
+test("hold: stopped while the session is read, the design drawn, a step or a resend hashed: nothing goes", async () => {
+  // While the session is read.
+  {
+    const page = new Page(P(0));
+    const link = new Link();
+    const g = gate();
+    link.stateGate = g.wait;
+    const stop = designLive(page, { clock: new ManualClock() }).hold(link);
+    await settle();
+    stop();
+    link.stateGate = null;
+    g.open();
+    await settle();
+    assert.deepEqual([link.copies, link.posted], [[], []]);
+  }
+  // While the design is drawn.
+  {
+    const page = new Page(P(0));
+    const link = new Link();
+    const g = gate();
+    page.gate = g.wait;
+    const stop = designLive(page, { clock: new ManualClock() }).hold(link);
+    await settle();
+    stop();
+    page.gate = null;
+    g.open();
+    await settle();
+    assert.deepEqual([link.copies, link.posted], [[], []]);
+  }
+  // While a step is hashed.
+  {
+    const page = new Page(P(0));
+    const link = new Link();
+    const { held, hash } = slowHash();
+    const stop = designLive(page, { clock: new ManualClock(), hash }).hold(link);
+    await settle();
+    const g = gate();
+    held.wait = g.wait;
+    page.edit(1);
+    await settle();
+    stop();
+    held.wait = null;
+    g.open();
+    await settle();
+    assert.deepEqual([link.copies.length, link.posted], [1, []]);
+  }
+  // While a resend is hashed.
+  {
+    const page = new Page(P(0));
+    const link = new Link();
+    const { held, hash } = slowHash();
+    const stop = designLive(page, { clock: new ManualClock(), hash }).hold(link);
+    await settle();
+    page.edit(1);
+    await settle();
+    const g = gate();
+    held.wait = g.wait;
+    link.notice({ kind: "sync-needed", seq: 1 });
+    await settle();
+    stop();
+    held.wait = null;
+    g.open();
+    await settle();
+    assert.deepEqual(link.resent, []);
+  }
+});
+
+test("hold: a refusal while the start or a step is under way: only the fresh start counts (no onRefused given)", async () => {
+  // While the first start draws the design: one copy, at the server's step after the refusal.
+  {
+    const page = new Page(P(0));
+    const link = new Link();
+    const g = gate();
+    page.gate = g.wait;
+    designLive(page, { clock: new ManualClock() }).hold(link);
+    await settle();
+    link.state = { lastSeq: 4, syncSeq: 0, members: [] };
+    link.notice({ kind: "refused", seq: 0, status: "not-holder", words: "Someone else has the pen now." });
+    page.gate = null;
+    g.open();
+    await settle();
+    const t0 = text(P(0));
+    assert.deepEqual(link.copies, [toChunks(S, 4, t0, hashOf(t0))]);
+    assert.deepEqual(link.posted, []);
+  }
+  // While a step is hashed: that step is dropped; the copy has the edit; the next step follows the copy.
+  {
+    const page = new Page(P(0));
+    const link = new Link();
+    const { held, hash } = slowHash();
+    designLive(page, { clock: new ManualClock(), hash }).hold(link);
+    await settle();
+    const g = gate();
+    held.wait = g.wait;
+    page.edit(1);
+    await settle();
+    link.state = { lastSeq: 4, syncSeq: 0, members: [] };
+    link.notice({ kind: "refused", seq: 1, status: "not-holder", words: "No." });
+    held.wait = null;
+    g.open();
+    await settle();
+    const t1 = text(P(1));
+    assert.deepEqual(link.posted, []);
+    assert.deepEqual(link.copies.at(-1), toChunks(S, 4, t1, hashOf(t1)));
+    page.edit(2);
+    await settle();
+    assert.deepEqual(link.stepsPosted().map((s) => [s.seq, s.base]), [[5, hashOf(t1)]]);
+  }
+});
+
+test("hold: carries on from the followed text only on a plain start, with a copy on the server, in the same session", async () => {
+  const t0 = text(P(0));
+  /** A page whose session text after step 0 is held (sent as the copy and kept). */
+  async function heldAt0() {
+    const page = new Page(P(0));
+    const link = new Link();
+    const live = designLive(page, { clock: new ManualClock() });
+    const stop = live.hold(link);
+    await settle();
+    link.notice({ kind: "sent", seq: 0, part: 0, at: 0, copy: true });
+    assert.deepEqual(live.held(), { session: S, seq: 0, text: t0 });
+    link.state = { lastSeq: 0, syncSeq: 0, members: [] };
+    return { page, link, live, stop };
+  }
+  // Refused: a fresh copy even though the followed text is the server's last.
+  {
+    const { link } = await heldAt0();
+    link.notice({ kind: "refused", seq: 1, status: "not-holder", words: "No." });
+    await settle();
+    assert.deepEqual(link.copies, [toChunks(S, 0, t0, hashOf(t0)), toChunks(S, 0, t0, hashOf(t0))]);
+  }
+  // The server has no copy (it lost it): ours is the copy.
+  {
+    const { link, live, stop } = await heldAt0();
+    stop();
+    link.state = { lastSeq: 0, syncSeq: null, members: [] };
+    live.hold(link);
+    await settle();
+    assert.equal(link.copies.length, 2);
+  }
+  // The server is past the step we hold: our design goes as a big change after its last.
+  {
+    const { link, live, stop } = await heldAt0();
+    stop();
+    link.state = { lastSeq: 3, syncSeq: 0, members: [] };
+    live.hold(link);
+    await settle();
+    assert.deepEqual(link.posted, [toChunks(S, 4, t0, hashOf(t0))]);
+  }
+  // Another session at the same step: our design goes as a big change there.
+  {
+    const { link, live, stop } = await heldAt0();
+    stop();
+    const other = "dddddddd-0000-4000-8000-000000000004";
+    link.session = other;
+    live.hold(link);
+    await settle();
+    assert.equal(link.copies.length, 1);
+    assert.deepEqual(link.posted, [toChunks(other, 1, t0, hashOf(t0))]);
+  }
+});
+
+test("hold: a sent notice for a step never sent changes nothing; step n's text stays once n is kept", async () => {
+  const page = new Page(P(0));
+  const link = new Link();
+  const live = designLive(page, { clock: new ManualClock() });
+  live.hold(link);
+  await settle();
+  page.edit(1);
+  await settle();
+  link.notice({ kind: "sent", seq: 0, part: 0, at: 0, copy: true });
+  link.notice({ kind: "sent", seq: 1, part: 0, at: 0, copy: false });
+  link.notice({ kind: "sync-needed", seq: 2 });
+  await settle();
+  const t1 = text(P(1));
+  assert.deepEqual(link.resent, [toChunks(S, 1, t1, hashOf(t1))]);
+  link.notice({ kind: "sent", seq: 7, part: 0, at: 0, copy: false });
+  assert.deepEqual(live.held(), { session: S, seq: 1, text: t1 });
+});
+
+test("hold: people joining neither restarts nor stops; the session ending stops without a restart", async () => {
+  const page = new Page(P(0));
+  const link = new Link();
+  designLive(page, { clock: new ManualClock() }).hold(link);
+  await settle();
+  link.notice({ kind: "members" });
+  await settle();
+  assert.deepEqual([link.stateReads, link.copies.length], [1, 1]);
+  page.edit(1);
+  await settle();
+  assert.equal(link.stepsPosted().length, 1);
+  link.notice({ kind: "ended", reason: "ended" });
+  page.edit(2);
+  await settle();
+  assert.deepEqual([link.stateReads, link.copies.length, link.stepsPosted().length], [1, 1, 1]);
+});
+
+test("follow: names come from the session's list (also when others are here); none listed or given: Someone", async () => {
+  const link = new Link();
+  const X = "eeeeeeee-0000-4000-8000-000000000005";
+  link.state = { lastSeq: 0, syncSeq: 0, members: [{ id: OTHER, name: "Ana" }, { id: X, name: null }] };
+  const t0 = text(P(0));
+  link.copy = { seq: 0, text: t0 };
+  const v = viewer(link);
+  await settle();
+  link.here = [{ type: "hello", session: S, user: ME, name: "Kim", kernel: "k1" }];
+  const t1 = text(P(1));
+  const t2 = text(P(2));
+  link.emit(stepFrom(1, t0, t1));
+  link.emit(stepFrom(2, t1, t2, { author: X }));
+  await settle();
+  assert.deepEqual(v.page.history.steps().map((s) => s.label), ["", "Ana: Edit 1", "Someone: Edit 2"]);
+});
+
+test("follow: names learnt while holding stay when the session can't be read on following", async () => {
+  const page = new Page(P(0));
+  const link = new Link();
+  const live = designLive(page, { clock: new ManualClock() });
+  const stop = live.hold(link);
+  await settle();
+  link.notice({ kind: "sent", seq: 0, part: 0, at: 0, copy: true });
+  stop();
+  link.state = null;
+  link.penNow = { type: "pen", session: S, rev: 4, holder: OTHER, since: 0, asks: [] };
+  live.follow(link, () => undefined);
+  await settle();
+  const t0 = text(P(0));
+  link.emit(stepFrom(1, t0, text(P(1))));
+  await settle();
+  assert.equal(page.history.steps().at(-1)!.label, "Ana: Edit 1");
+});
+
+test("follow: with no now or onReport given, a differing fingerprint still loads afresh; the report's time is the clock's", async () => {
+  for (const withReport of [false, true]) {
+    const link = new Link();
+    const t0 = text(P(0));
+    link.copy = { seq: 0, text: t0 };
+    const page = new Page(P(-1));
+    const reports: FingerprintReport[] = [];
+    const live = designLive(page, { clock: new ManualClock(), ...(withReport ? { onReport: (r: FingerprintReport) => reports.push(r) } : {}) });
+    live.follow(link, () => undefined);
+    await settle();
+    page.plant = () => "e".repeat(64);
+    const t1 = text(P(1));
+    link.copy = { seq: 1, text: t1 };
+    const from = Date.now();
+    link.emit(stepFrom(1, t0, t1));
+    await settle();
+    assert.deepEqual(page.puts.map((p) => p.fresh), [false, true]);
+    if (withReport) {
+      assert.equal(reports.length, 2);
+      for (const r of reports) assert.ok(r.at >= from && r.at <= Date.now(), `${r.at}`);
+    }
+  }
+});
+
+test("follow: a whole design loaded after a fresh one is not fresh; with no pen read it is Someone's", async () => {
+  const link = new Link();
+  const t0 = text(P(0));
+  link.copy = { seq: 0, text: t0 };
+  const v = viewer(link);
+  await settle();
+  v.page.plant = () => "e".repeat(64);
+  const t1 = text(P(1));
+  link.copy = { seq: 1, text: t1 };
+  link.emit(stepFrom(1, t0, t1));
+  await settle();
+  v.page.plant = null;
+  // A wrong result: the whole design again (at step 2), not fresh this time.
+  const t2 = text(P(2));
+  link.copy = { seq: 2, text: t2 };
+  link.penNow = null;
+  link.emit(stepFrom(2, t1, t2, { result: "f".repeat(64) }));
+  await settle();
+  assert.deepEqual(v.page.puts.map((p) => [p.text, p.fresh]), [[t1, false], [t1, true], [t2, false]]);
+  assert.equal(v.page.history.steps().at(-1)!.label, "Someone: Whole design");
+});
+
+test("follow: stopped while the design is hashed, opened or a step hashed: nothing put, no fence left", async () => {
+  // While joining's copy is hashed.
+  {
+    const link = new Link();
+    link.copy = { seq: 0, text: text(P(0)) };
+    const { held, hash } = slowHash();
+    const g = gate();
+    held.wait = g.wait;
+    const page = new Page(P(-1));
+    const stop = designLive(page, { clock: new ManualClock(), hash }).follow(link, () => undefined);
+    await settle();
+    stop();
+    held.wait = null;
+    g.open();
+    await settle();
+    assert.deepEqual([page.opened, page.puts], [[], []]);
+  }
+  // While it opens.
+  {
+    const link = new Link();
+    link.copy = { seq: 0, text: text(P(0)) };
+    const page = new Page(P(-1));
+    const g = gate();
+    page.openGate = g.wait;
+    const stop = designLive(page, { clock: new ManualClock() }).follow(link, () => undefined);
+    await settle();
+    stop();
+    page.openGate = null;
+    g.open();
+    await settle();
+    page.edit(5);
+    assert.equal(page.history.canUndo(), true, "no fence left behind");
+  }
+  // While a step is hashed.
+  {
+    const link = new Link();
+    const t0 = text(P(0));
+    link.copy = { seq: 0, text: t0 };
+    const { held, hash } = slowHash();
+    const page = new Page(P(-1));
+    const stop = designLive(page, { clock: new ManualClock(), hash }).follow(link, () => undefined);
+    await settle();
+    const g = gate();
+    held.wait = g.wait;
+    link.emit(stepFrom(1, t0, text(P(1))));
+    await settle();
+    stop();
+    held.wait = null;
+    g.open();
+    await settle();
+    assert.deepEqual([page.text(), page.puts], [t0, []]);
+  }
+  // At once, before anything was read.
+  {
+    const link = new Link();
+    const stop = designLive(new Page(P(-1)), { clock: new ManualClock() }).follow(link, () => undefined);
+    stop();
+    await settle();
+  }
+});
+
+test("follow from a text held in another session: the whole design is loaded and opened", async () => {
+  const page = new Page(P(0));
+  const link = new Link();
+  const live = designLive(page, { clock: new ManualClock() });
+  const stop = live.hold(link);
+  await settle();
+  link.notice({ kind: "sent", seq: 0, part: 0, at: 0, copy: true });
+  stop();
+  const other = "dddddddd-0000-4000-8000-000000000004";
+  link.session = other;
+  const t5 = text(P(5));
+  link.copy = { seq: 0, text: t5 };
+  link.penNow = { type: "pen", session: other, rev: 4, holder: OTHER, since: 0, asks: [] };
+  live.follow(link, () => undefined);
+  await settle();
+  assert.equal(link.syncs, 1);
+  assert.deepEqual(page.opened, [t5]);
+});
+
+test("follow from a held text: stopped while it is hashed leaves no fence; a later whole design is put, not opened", async () => {
+  async function heldAt1(hash?: (t: string) => Promise<string>) {
+    const page = new Page(P(0));
+    const link = new Link();
+    const live = designLive(page, { clock: new ManualClock(), hash });
+    const stop = live.hold(link);
+    await settle();
+    page.edit(1);
+    await settle();
+    link.notice({ kind: "sent", seq: 1, part: 0, at: 0, copy: false });
+    stop();
+    link.penNow = { type: "pen", session: S, rev: 4, holder: OTHER, since: 0, asks: [] };
+    return { page, link, live };
+  }
+  {
+    const { held, hash } = slowHash();
+    const { page, link, live } = await heldAt1(hash);
+    const g = gate();
+    held.wait = g.wait;
+    const statuses: DesignFollowStatus[] = [];
+    const stop = live.follow(link, (st) => statuses.push(st));
+    await settle();
+    stop();
+    held.wait = null;
+    g.open();
+    await settle();
+    assert.deepEqual(statuses, [], "no follower started");
+    page.edit(9);
+    assert.equal(page.history.canUndo(), true);
+    // Nothing follows the session any more.
+    link.emit(stepFrom(2, text(P(1)), text(P(2))));
+    await settle();
+    assert.equal(page.text(), text(P(9)));
+  }
+  {
+    const { page, link, live } = await heldAt1();
+    live.follow(link, () => undefined);
+    await settle();
+    const t1 = text(P(1));
+    const t2 = text(P(2));
+    link.copy = { seq: 2, text: t2 };
+    link.emit(stepFrom(2, t1, t2, { result: "f".repeat(64) }));
+    await settle();
+    assert.deepEqual(page.opened, []);
+    assert.deepEqual(page.puts, [{ text: t2, fresh: false }]);
+  }
+});
+
+test("follow: watch only is said once; others' messages without a release and a hello with no pen read change nothing", async () => {
+  const link = new Link();
+  link.copy = { seq: 0, text: text(P(0)) };
+  link.penNow = null;
+  const v = viewer(link);
+  await settle();
+  link.emit({ type: "hello", session: S, user: OTHER, name: "Ana", kernel: "k2" });
+  link.penNow = { type: "pen", session: S, rev: 2, holder: OTHER, since: 0, asks: [] };
+  link.emit({ type: "pointer", session: S, user: OTHER, x: 0, y: 0, z: 0 });
+  assert.deepEqual(v.statuses.at(-1), { state: "live" });
+  link.emit({ type: "hello", session: S, user: OTHER, name: "Ana", kernel: "k2" });
+  link.emit({ type: "hello", session: S, user: OTHER, name: "Ana", kernel: "k2" });
+  assert.equal(v.statuses.filter((s) => s.state === "watch-only").length, 1);
+});
+
+test("follow: a change taken back is put back as it was drawn (not fresh), also with no onTakenBack given", async () => {
+  const link = new Link();
+  const t0 = text(P(0));
+  link.copy = { seq: 0, text: t0 };
+  const page = new Page(P(-1));
+  designLive(page, { clock: new ManualClock() }).follow(link, () => undefined);
+  await settle();
+  page.edit(77);
+  await settle();
+  assert.equal(page.text(), t0);
+  assert.deepEqual(page.puts, [{ text: t0, fresh: false }]);
+});
+
+test("hold: stopped while the session can't be read: it isn't read again", async () => {
+  const page = new Page(P(0));
+  const link = new Link();
+  link.state = null;
+  const g = gate();
+  link.stateGate = g.wait;
+  const clock = new ManualClock();
+  const stop = designLive(page, { clock }).hold(link);
+  await settle();
+  stop();
+  link.stateGate = null;
+  g.open();
+  await settle();
+  await clock.advance(READ_AGAIN_MS * 3);
+  await settle();
+  assert.equal(link.stateReads, 1);
+});
+
+test("hold: a first step made only of an amend (a default filled in) is called Edit", async () => {
+  const page = new Page(P(0));
+  const link = new Link();
+  designLive(page, { clock: new ManualClock() }).hold(link);
+  await settle();
+  page.doc = P(1);
+  page.amend();
+  await settle();
+  assert.deepEqual(link.stepsPosted().map((s) => [s.seq, s.label]), [[1, "Edit"]]);
 });
