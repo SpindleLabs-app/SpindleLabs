@@ -6,20 +6,20 @@ Read with the root CLAUDE.md (top rules, general testing rules, git workflow). w
 
 - One npm workspace at the repo root, one lockfile. Packages are TypeScript source with `exports` pointing at `src/index.ts`, no build step between them; imports inside a package name their `.ts` files so Node's test runner can load them; every package has `test/*.test.ts`, run by `npm test` at the root.
 - Each package, workspace and the app keeps its own contents list (which file does what) in its own CLAUDE.md, so threads working in different folders never edit the same lines; add a line there when you add a file:
-  - `packages/core` (document model, kernel bridge), `packages/viewport` (the one shared viewport), `packages/print` (print check, build area, overhang and cost words, shared by Design and Slice), `packages/ui` (shared UI kit), `packages/testing` (boundary test, journeys), `packages/ai` (the optional assistant), `packages/storage` (projects in the browser), `packages/account` (optional sign-in; never needed for CAD or slicing), `packages/community` (placeholder), `packages/open-format` (dependency-free reference reader, writer and validator of the draft open package format, docs/open-format/spec.md; the app does not use it yet), `packages/jobqueue` (the school makerspace job queue's rules, docs/progress/queue.md; no page yet).
-  - `workspaces/design` (the CAD workspace), `workspaces/image` (the Image workspace), `workspaces/simulate` (TestLab, behind `?testlab`); `workspaces/render`, `manufacture`, `laser`, `slice`, `circuit`, `vector`, `layout`: placeholders (a placeholder gets its own CLAUDE.md when work on it starts).
+  - `packages/core` (document model, kernel bridge), `packages/viewport` (the one shared viewport), `packages/print` (print check, build area, overhang and cost words, shared by Design and Slice), `packages/ui` (shared UI kit), `packages/testing` (boundary test, journeys), `packages/ai` (the optional assistant), `packages/storage` (projects in the browser), `packages/account` (optional sign-in; never needed for CAD or slicing), `packages/community` (placeholder), `packages/open-format` (dependency-free reference reader, writer and validator of the draft open package format, docs/open-format/spec.md; the app uses it only to strip a shared copy), `packages/jobqueue` (the school makerspace job queue's rules, docs/progress/queue.md; no page yet), `packages/mcp` (a local MCP server for AI clients, beta; not part of the app).
+  - `workspaces/design` (the CAD workspace), `workspaces/image` (the Image workspace), `workspaces/simulate` (TestLab, behind `?testlab`), `workspaces/laser` (behind `?laser`), `workspaces/slice` (SliceLab, its page on with no switch); `workspaces/render`, `manufacture`, `circuit`, `vector`, `layout`: placeholders (a placeholder gets its own CLAUDE.md when work on it starts).
   - `apps/fission` (the app shell and browser tests).
 
 ## Commands
 
 - Install (repo root): `npm install`
-- Build the app: `cd apps/fission && npm run build` 
+- Build the app: `cd apps/fission && npm run build`
 - Dev server: `cd apps/fission && npm run dev`
 - Unit tests of every package and workspace: `npm test` (repo root)
 - A seeded test that drives a happy-dom page for thousands of redraws yields to the event loop between seeds (`await` a `setImmediate`, as `releaseDom` in workspaces/design/test/timeline-bar-session.ts): happy-dom caches every querySelector result in a WeakRef, and a WeakRef's target lives until the current task ends, so a long synchronous test keeps every old DOM alive (two Design files reached 2 GB and died). Design's `npm test` caps the heap at 2 GB so a repeat fails on every machine.
 - Type-check every package, including ones the app does not import yet: `npm run typecheck` (repo root, after a build)
 - Browser smoke test: `cd apps/fission && npm run build && npm run e2e`
-- "Zero exports" journeys on the real kernel: `npm run journeys` (repo root, after a build)
+- "Zero exports" journeys on the real kernel: `npm run journeys` (repo root, after a build; packages/testing and training/)
 
 ## Ecosystem: one project, many workspaces
 

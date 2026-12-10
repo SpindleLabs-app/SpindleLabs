@@ -2,7 +2,7 @@
 
 Contents of `packages/open-format` (`@fission/open-format`): the reference reader, writer and validator of the open SpindleLabs package format, draft 0.1 (`docs/open-format/spec.md`). The rules are in packages/CLAUDE.md and the root CLAUDE.md. Keep this list current when you add or change a file here.
 
-A self-contained reference for anyone to read: no npm dependencies (not even `@fission/core`), only web-standard APIs present in Node 22 and browsers (`Uint8Array`, `TextDecoder` with `fatal`, `crypto.subtle.digest`, `CompressionStream`/`DecompressionStream('deflate-raw')`). Not used by the app yet (phase 0 of the spec's migration plan).
+A self-contained reference for anyone to read: no npm dependencies (not even `@fission/core`), only web-standard APIs present in Node 22 and browsers (`Uint8Array`, `TextDecoder` with `fatal`, `crypto.subtle.digest`, `CompressionStream`/`DecompressionStream('deflate-raw')`). The app uses it only for sharing (`stripForShare` in apps/fission `src/share-text.ts`, community C2c); projects are still saved as plain JSON (phase 0 of the spec's migration plan).
 
 - `src/errors.ts`: `FormatError` with a stable `code` for every refusal rule (`ERROR_CODES`, one per rule, commented), and the `Warning` codes for optional parts dropped while reading (`WARNING_CODES`). Callers decide by `code`, never by the message.
 - `src/crc32.ts`: CRC-32 as zip uses it (table-driven).

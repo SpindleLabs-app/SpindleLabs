@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { repoFile } from "./repo-file.ts";
 
-const { addressHeaders, bugReport, ipv6Prefix, quiet, senderAddress, MAX_DESIGN_BYTES, MAX_BODY_CHARS, MAX_TITLE_CHARS } = (await import(repoFile("supabase/functions/bug-report/index.ts").href)) as typeof import("../../../supabase/functions/bug-report/index.ts");
+const { addressHeaders, bugReport, ipv6Prefix, pictureBytes, quiet, senderAddress, MAX_DESIGN_BYTES, MAX_BODY_CHARS, MAX_PICTURE_BYTES, MAX_TITLE_CHARS } = (await import(repoFile("supabase/functions/bug-report/index.ts").href)) as typeof import("../../../supabase/functions/bug-report/index.ts");
 
 const APP = "https://spindlelabs.app";
 const IP = "203.0.113.7";
@@ -204,4 +204,60 @@ test("C4: the design line is always the issue's first line, and the person's wor
   const { handle, calls } = world();
   await handle(post(report()));
   assert.ok(JSON.parse(calls.at(-1)!.body).body.includes("It went @​ben"));
+});
+
+// Feedback (2026-12-10): a PNG picture of the 3D view rides on the same route, stored beside designs.
+// The PNG signature 89 50 4E 47 0D 0A 1A 0A in base64: 100010 010101 000001 001110 | 010001 110000 110100 001010 |
+// 000110 100000 1010(00): "iVBO" "Rw0K" "Ggo=" — worked by hand from the 6-bit groups.
+const PNG8 = "iVBORw0KGgo=";
+const pngOf = (n: number) => { const b = new Uint8Array(n); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); return Buffer.from(b).toString("base64"); };
+
+test("hand-worked: feedback with a picture stores it under feedback/, links it in the function's own lines, and says it was kept", async () => {
+  assert.equal(pngOf(8), PNG8);
+  const { handle, calls } = world();
+  const res = await handle(post(report({ title: "Feedback (Idea): more colours", kind: "feedback", picture: { name: "view.png", base64: PNG8 } })));
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { issue: 42, picture: true });
+  // The limit counts the picture's 8 bytes.
+  assert.deepEqual(JSON.parse(calls[0].body), { p_sender: SENDER, p_bytes: 8 });
+  assert.equal(calls[1].url, "https://api.github.com/repos/SpindleLabs-app/bug-reports/contents/feedback/2026-11-11/k3y-view.png");
+  assert.equal(JSON.parse(calls[1].body).content, PNG8, "stored as sent, not encoded twice");
+  const issue = JSON.parse(calls[2].body);
+  assert.ok(issue.body.startsWith("Design file: none\nPicture: [view.png](https://github.com/x/blob/main/f)\n"), issue.body);
+});
+
+test("a picture that is not a PNG, not base64, badly named or over the limit is refused before anything is asked or stored", async () => {
+  const bad = [
+    { name: "view.png", base64: Buffer.from("GIF89a..").toString("base64") },
+    { name: "view.png", base64: "iVBO Rw0K" },
+    { name: "view.png", base64: "" },
+    { name: "../view.png", base64: PNG8 },
+    { name: "view.svg", base64: PNG8 },
+    { name: "view.png", base64: 7 },
+    { name: "view.png", base64: pngOf(Math.ceil(MAX_PICTURE_BYTES * 1.1)) },
+  ];
+  for (const picture of bad) {
+    const { handle, calls } = world();
+    const res = await handle(post(report({ picture })));
+    assert.ok(res.status === 400 || res.status === 413, `${JSON.stringify(picture).slice(0, 60)} answered ${res.status}`);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test("a picture at 0.9x of the limit goes; one byte over the limit does not", async () => {
+  const { handle } = world();
+  assert.equal((await handle(post(report({ picture: { name: "view.png", base64: pngOf(Math.floor(MAX_PICTURE_BYTES * 0.9)) } })))).status, 200);
+  assert.ok(pictureBytes(pngOf(MAX_PICTURE_BYTES)), "exactly the limit is fine");
+  assert.equal(pictureBytes(pngOf(MAX_PICTURE_BYTES + 1)), null);
+});
+
+test("a report with no picture answers as before (no picture key), so the app can tell an old service from a new one", async () => {
+  const { handle } = world();
+  assert.deepEqual(await (await handle(post(report({ picture: null })))).json(), { issue: 42 });
+});
+
+test("a picture that GitHub won't store files nothing", async () => {
+  const { handle, calls } = world({ github: "down" });
+  assert.equal((await handle(post(report({ picture: { name: "view.png", base64: PNG8 } })))).status, 502);
+  assert.ok(!calls.some((c) => c.url.endsWith("/issues")));
 });
