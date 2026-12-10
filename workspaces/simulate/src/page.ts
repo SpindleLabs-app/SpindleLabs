@@ -17,7 +17,7 @@
 // with the numbers in the panel (results.ts), and a curved part or any other
 // refusal is said in the kernel's words. Results stay in memory: a set-up
 // change takes them away, a design edit marks them out of date.
-// Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases).
+// Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases), src/styles/testlab-case-verdicts.css (H5j2 every case worst first).
 
 import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
@@ -45,6 +45,7 @@ import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationD
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
 import { answerProblem, directionOf, STAGE_WORDS, stressTestOf } from "./run.ts";
+import { allCasesProblems, caseStage, caseVerdictsSection, partWords, sentence, worstCase, type CaseVerdict } from "./cases-run.ts";
 import { asRun, fileFaces, keptProject, type HeatRunRecord, type PartRecord, type RunRecord } from "./test-file.ts";
 import {
   addHeatGroup,
@@ -227,7 +228,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   /** The last Run's result for the study as set up now, in memory only; null when there is none. */
   let result: Result | null = null;
   /** H4h: the last Check the mesh, kept with the result it checked (shown only while that result is). */
-  let meshCheck: { of: Result; outcome: MeshCheck | { refused: string }; fine: Result | null } | null = null;
+  type KeptCheck = { of: Result; outcome: MeshCheck | { refused: string }; fine: Result | null } | null;
+  let meshCheck: KeptCheck = null;
+  /**
+   * H5j2: the results of the load cases not shown (by case id), each with its Check the mesh and Fine choice, kept while
+   * another case is shown; in memory only, and dropped with `result` by any change to the set-up (`store`).
+   */
+  const kept = new Map<string, { result: Result; meshCheck: KeptCheck; fineShownFor: Result | null }>();
+  const dropKept = () => kept.clear();
   /**
    * H4j: the Run's result whose check's Fine run is shown in its place (Show Fine's result), or null for the Run's own.
    * Kept by the result it was for, so a new Run shows its own result.
@@ -345,6 +353,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     else {
       ran = false;
       result = null;
+      kept.clear(); // every case shares the holds and material, so any change can change any case's answer
     }
     ctx.projectChanged(label);
   };
@@ -701,7 +710,10 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     }
     const run = button("Run", "run", () => void runStudy());
     run.disabled = s === null || s.body === null || running !== null;
-    if (!running) return { words, run: [stateLine, run] };
+    // H5j2: a stress study with load cases runs them all too, one after another.
+    const all = kind() !== "heat" && stressStudy()?.cases !== undefined ? [button("Run all cases", "run-all", () => void runAllCases())] : [];
+    for (const b of all) b.disabled = run.disabled;
+    if (!running) return { words, run: [stateLine, run, ...all] };
     progress.textContent = running.stage;
     return {
       words,
@@ -1032,7 +1044,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         const steps: PhoneStep[] = [
           { id: "made", summary: madeSummary(testMaterials().find((m) => m.id === s.material)?.name ?? null), done: s.material !== null, body: () => [materialSection(s)] },
           { id: "held", summary: heldSummary(heldFaces), done: heldFaces > 0, body: () => [heldSection(s)] },
-          { id: "pushed", summary: pushedSummary(s.loads.map((l) => l.faces.length)), done: s.loads.length > 0 && s.loads.every((l) => l.faces.length > 0), body: () => [loadsSection(s)] },
+          { id: "pushed", summary: pushedSummary(s.loads.map((l) => l.faces.length), caseName() === null ? null : { shown: caseName()!, count: stressStudy()?.cases?.length ?? 0 }), done: s.loads.length > 0 && s.loads.every((l) => l.faces.length > 0), body: () => [loadsSection(s)] },
           { id: "mesh", summary: meshSummary(s.mesh), done: true, body: () => [meshSection(s)] },
           { id: "run", summary: runSummary(problems, ran), done: ran && stateLine.dataset.stale !== "true", body: () => status.run },
         ];
@@ -1091,12 +1103,29 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /** H5j: the shown load case changed: what Run checked and its result were the other case's, and picking ends. */
   const showCase = (id: string) => {
-    if (id === shownCase) return;
+    const full = stressStudy();
+    const was = full === null ? null : (shownCaseOf(full, shownCase)?.id ?? null);
+    if (id === was) return;
+    // H5j2: the case shown is put by with its result and check, and the case now shown brings back its own.
+    if (was !== null && result !== null) kept.set(was, { result, meshCheck: checkNow(), fineShownFor });
+    const back = kept.get(id) ?? null;
+    kept.delete(id);
     shownCase = id;
     picking = null;
-    ran = false;
-    result = null;
+    result = back?.result ?? null;
+    meshCheck = back?.meshCheck ?? null;
+    fineShownFor = back?.fineShownFor ?? null;
+    ran = back !== null; // drawState takes it back if the design changed since
+    probes = null;
     note = "";
+  };
+
+  /** H5j2: every load case of the stress study with its kept result (the shown one's is the Run's own, not Fine's), in the study's order. */
+  const caseVerdicts = (): CaseVerdict[] => {
+    const full = stressStudy();
+    if (full === null || full.cases === undefined) return [];
+    const shown = shownCaseOf(full, shownCase)?.id ?? null;
+    return full.cases.map((c) => ({ id: c.id, name: c.name, result: c.id === shown ? result : (kept.get(c.id)?.result ?? null) }));
   };
 
   /**
@@ -1148,7 +1177,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       void show(false);
     });
     box.append(
-      el("p", "testlab-cases-words", `Load cases: each is run on its own with the same holds. Run tests the case shown, ${shown.name}.`),
+      el("p", "testlab-cases-words", `Load cases: each is run on its own with the same holds. Run tests the case shown, ${shown.name}; Run all cases tests every one.`),
       list,
       name,
       said,
@@ -1159,6 +1188,23 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /** The stress result's section and its readings, or the note under the set-up when none is shown (after the status). */
   const stressResultParts = (s: Study | null): HTMLElement[] => {
+    // H5j2: every case's verdict, worst first, once any case has an answer; a tap shows that case.
+    const cases = caseVerdicts();
+    const full = stressStudy();
+    const verdicts =
+      s === null || full === null || !cases.some((c) => c.result !== null)
+        ? []
+        : [
+            caseVerdictsSection(doc, cases, shownCaseOf(full, shownCase)!.id, staleNow(), (id) => {
+              if (running) return;
+              showCase(id);
+              draw();
+              void show(false);
+            }),
+          ];
+    return [...verdicts, ...resultParts(s)];
+  };
+  const resultParts = (s: Study | null): HTMLElement[] => {
     const shown = shownResult();
     if (result && shown && s !== null) {
       const made = checkNow();
@@ -1904,6 +1950,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const mechanical = material?.mechanical;
     if (!material || !mechanical) return; // readyProblems asks for a material; the library's materials all have numbers
     const asked = JSON.stringify(s);
+    // H5j2: this Run marks the study up to date, so the other cases' answers kept from before the design changed go.
+    if (staleNow()) dropKept();
     picking = null;
     result = null;
     note = "";
@@ -1965,6 +2013,134 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     draw();
     // The answer is below the set-up: brought into the panel's view (not in every DOM).
     if (got) ctx.properties.querySelector<HTMLElement>(".testlab-results")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  };
+
+  /**
+   * Run all cases (H5j2): every load case of the stress study tested by the kernel in turn on one lent body (or one
+   * joined part), each answer checked as Run's is, with the progress line naming the case and Cancel stopping between
+   * cases (and the test under way). Nothing runs until every case is ready. The answers are kept by case; the worst is
+   * shown. A refusal or Cancel part way keeps the cases already worked out; a set-up changed meanwhile keeps none.
+   */
+  const runAllCases = async () => {
+    if (running || kind() === "heat") return;
+    await show(false);
+    const full = stressStudy();
+    if (!live || full === null || full.body === null || full.cases === undefined) return;
+    const shownNow = study();
+    const problems = refused !== null ? [refused] : allCasesProblems(full, [...group.missing, ...(shownNow === null ? [] : joinProblems(shownNow)), ...(now?.lost ?? [])]);
+    if (problems.length > 0) {
+      note = "Not run: fix what is said below first.";
+      draw();
+      // Each case's problems, not only the shown one's: said in the status (the panel shows the shown case's own).
+      const list = panel.querySelector(".testlab-page-status");
+      if (list) {
+        const ul = doc.createElement("ul");
+        ul.className = "testlab-page-problems";
+        problems.forEach((p, i) => {
+          const li = doc.createElement("li");
+          li.textContent = p;
+          ul.append(...(i > 0 ? [" "] : []), li);
+        });
+        list.querySelector(".testlab-page-problems")?.remove();
+        list.append(" ", ul);
+      }
+      return;
+    }
+    const material = materialLibrary().get(full.material!);
+    const mechanical = material?.mechanical;
+    if (!material || !mechanical) return; // readyProblems asks for a material; the library's materials all have numbers
+    const asked = JSON.stringify(full);
+    const cases = full.cases;
+    // Answers kept from before the design changed are not this design's: none is kept beside the new ones.
+    if (staleNow()) dropKept();
+    picking = null;
+    note = "";
+    let named = "";
+    const run = (running = { stage: GETTING_READY, cancelled: false });
+    const stopListening = ctx.kernel.onTestProgress?.((stage) => {
+      if (!running) return;
+      running.stage = `${named}${STAGE_WORDS[stage]}`;
+      progress.textContent = running.stage;
+    });
+    draw();
+    const got = new Map<string, Result>();
+    let said = "";
+    const tested = group.bodies.length > 1 ? group.bodies : null;
+    const label = tested ? `${listWords(tested.map((b) => b.label))}, joined` : null;
+    type Out = { refused: string } | { stopped: true } | { done: true };
+    try {
+      const test = async (lent: LentBody, on: StudyNow): Promise<Out> => {
+        // Lent once for every case's faces: what is lost is the whole study's, said before anything runs.
+        if (on.lost.length > 0) return { refused: on.lost.join(" ") };
+        // One test file record for the part (its STEP and faces), each case's file holding that case as run.
+        const part = await partRecord(full, lent);
+        for (const [i, c] of cases.entries()) {
+          if (run.cancelled) return { stopped: true };
+          const s = caseStudy(full, c.id);
+          named = caseStage(c.name, i, cases.length);
+          run.stage = `${named}${GETTING_READY}`;
+          progress.textContent = run.stage;
+          const sent = stressTestOf(s, on, mechanical);
+          if ("refused" in sent) return { refused: `${c.name}: ${sent.refused}` };
+          let answer: StressTestResult;
+          try {
+            answer = await ctx.kernel.call("stress_test", lent.handle, sent);
+          } catch (e) {
+            if (run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED)) return { stopped: true };
+            return { refused: `${c.name}: ${e instanceof KernelError ? kernelRefusalWords(e.message, s.mesh) : e instanceof Error ? e.message : String(e)}` };
+          }
+          // Cancel pressed while this case worked, and the kernel finished it anyway: it is not kept (Cancel wins).
+          if (run.cancelled) return { stopped: true };
+          const wrong = answerProblem(answer, sent.strength);
+          if (wrong !== null) return { refused: `${c.name}: ${wrong}` };
+          const record = part && { ...asRun(part, s), material: { id: material.id, name: material.name, mechanical }, sent: structuredClone(sent) };
+          const shownAs = label !== null ? { ...s, body: { ref: s.body!.ref, label } } : s;
+          got.set(c.id, resultOf(answer, { name: material.name, mechanical }, setUpOf(shownAs), record));
+        }
+        return { done: true };
+      };
+      const out: Out = tested
+        ? await withJoined(ctx.representations, ctx.kernel, ctx.project, full, tested, test)
+        : await ctx.representations.withBody(GEOMETRY_OWNER, ctx.project, full.body.ref, studyFaces(full).map((f) => f.ref), (lent) => test(lent, studyOn(full, lent.faces)));
+      if ("stopped" in out || run.cancelled) said = `Stopped: ${partWords(got.size, cases.length)}`;
+      else if ("refused" in out) said = `Not run: ${sentence(out.refused)} ${partWords(got.size, cases.length)}`;
+    } catch (e) {
+      said =
+        run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED)
+          ? `Stopped: ${partWords(got.size, cases.length)}`
+          : `Not run: ${sentence(e instanceof Error ? e.message : String(e))} ${partWords(got.size, cases.length)}`;
+    } finally {
+      stopListening?.();
+      running = null;
+    }
+    if (!live) return;
+    const same = stressStudy();
+    if (same === null || JSON.stringify(same) !== asked) {
+      note = "The set-up changed while it ran, so that run's answers are not shown: press Run all cases again.";
+      draw();
+      return;
+    }
+    if (got.size > 0) {
+      // The cases worked out replace what was kept for them; the worst is shown (the shown one's put by first).
+      const shownId = shownCaseOf(same, shownCase)!.id;
+      if (result !== null && !got.has(shownId)) kept.set(shownId, { result, meshCheck: checkNow(), fineShownFor });
+      for (const [id, r] of got) kept.set(id, { result: r, meshCheck: null, fineShownFor: null });
+      result = null;
+      const worst = worstCase(cases.map((c) => ({ id: c.id, name: c.name, result: kept.get(c.id)?.result ?? null })))!;
+      const back = kept.get(worst.id)!;
+      kept.delete(worst.id);
+      shownCase = worst.id;
+      result = back.result;
+      meshCheck = back.meshCheck;
+      fineShownFor = back.fineShownFor;
+      ran = true;
+      probes = null;
+      if (got.size === cases.length && ctx.graph.has(studyNode(same.id))) ctx.graph.markFresh(studyNode(same.id));
+    }
+    note = said;
+    draw();
+    await show(false);
+    if (got.size > 0) ctx.properties.querySelector<HTMLElement>(".testlab-case-verdicts")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   };
 
   /**

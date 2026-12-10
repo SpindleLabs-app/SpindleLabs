@@ -430,3 +430,53 @@ test("every expectation is one some solid could have: inside its box, and no mor
       assert.ok(A ** 3 >= 36 * Math.PI * V * V, `${at}: area ${A} is too small for volume ${V}`);
     }
 });
+
+test("the step 37 and 38 models' answers equal their slices and surfaces integrated numerically, and a wrong answer is told apart", () => {
+  const all = allExpects();
+  const answer = (model: string) => {
+    const e = all.find((x) => x.model === model)!;
+    return { volume: evaluate(e.bodies[0].volume.is), area: evaluate(e.bodies[0].area.is) };
+  };
+  // Simpson over z of each slice's area: a rectangle less discs (a drill r over its depth, a ball's circle √(R² − (z − c)²)), never a cap formula.
+  const simpson = (f: (z: number) => number, lo: number, hi: number, n = 20000) => {
+    const h = (hi - lo) / n;
+    let sum = f(lo) + f(hi);
+    for (let i = 1; i < n; i++) sum += f(lo + i * h) * (i % 2 ? 4 : 2);
+    return (sum * h) / 3;
+  };
+  const disc = (r: number) => Math.PI * r * r;
+  const ballDisc = (R: number, c: number) => (z: number) => disc(Math.sqrt(Math.max(0, R * R - (z - c) ** 2)));
+  const sliced: Record<string, number> = {
+    "drilled-plate": simpson(() => 60 * 40 - disc(4), 0, 2) + simpson(() => 60 * 40 - disc(4) - disc(3), 2, 6),
+    counterbore: simpson(() => 40 * 30 - disc(3), 0, 11) + simpson(() => 40 * 30 - disc(5), 11, 15),
+    "ball-pocket": simpson(() => 40 * 40, 0, 16) + simpson((z) => 40 * 40 - ballDisc(10, 26)(z), 16, 20),
+    "ball-notch": simpson(() => 40 * 30, 0, 12) + simpson((z) => 40 * 30 - ballDisc(8, 20)(z) / 2, 12, 20),
+  };
+  for (const [model, v] of Object.entries(sliced)) assert.ok(Math.abs(answer(model).volume - v) <= 1e-9 * v, `${model}: ${answer(model).volume} vs sliced ${v}`);
+  // The sphere faces' areas by R² sin φ dφ dθ over the part of the ball the block keeps out (midpoint rule, φ from the top pole), each added to the flat faces' areas worked from the slices' outlines.
+  const sphereArea = (R: number, keep: (x: number, y: number, z: number) => boolean, n = 2000) => {
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const phi = ((i + 0.5) * Math.PI) / n;
+      for (let j = 0; j < 2 * n; j++) {
+        const theta = ((j + 0.5) * Math.PI) / n;
+        if (keep(Math.sin(phi) * Math.cos(theta), Math.sin(phi) * Math.sin(theta), Math.cos(phi))) sum += Math.sin(phi);
+      }
+    }
+    return (sum * R * R * Math.PI * Math.PI) / (n * n);
+  };
+  // The pocket: its cap below z = 20, 6 under the centre (z/R ≤ −0.6); the block's 6400 less the top's disc r 8.
+  const pocket = 6400 - disc(8) + sphereArea(10, (_x, _y, z) => z <= -0.6);
+  assert.ok(Math.abs(answer("ball-pocket").area - pocket) <= 1e-4 * pocket, `ball-pocket: ${answer("ball-pocket").area} vs ${pocket}`);
+  // The notch: the quarter with x ≤ 0 and z ≤ 0 round the centre; the block's 5200 less two half discs r 8.
+  const notch = 5200 - disc(8) + sphereArea(8, (x, _y, z) => x <= 0 && z <= 0);
+  assert.ok(Math.abs(answer("ball-notch").area - notch) <= 1e-4 * notch, `ball-notch: ${answer("ball-notch").area} vs ${notch}`);
+  // Told apart: two slips a hand might make, the cap with the rim's depth under the centre (6) in place of its height h = 4, and the notch worked as an eighth.
+  const capWrong = 40 * 40 * 20 - (Math.PI * 6 ** 2 * (3 * 10 - 6)) / 3;
+  assert.ok(Math.abs(capWrong - sliced["ball-pocket"]) > 1e-3 * sliced["ball-pocket"]);
+  const eighth = 40 * 30 * 20 - (4 / 3) * Math.PI * 8 ** 3 / 8;
+  assert.ok(Math.abs(eighth - sliced["ball-notch"]) > 1e-3 * sliced["ball-notch"]);
+  // And the midpoint area rule, given a half ball, is 2πR² to its 1e-4 (it is not the check that passes anything).
+  assert.ok(Math.abs(sphereArea(8, (_x, _y, z) => z <= 0) - 2 * Math.PI * 64) <= 1e-4 * 2 * Math.PI * 64);
+  assert.ok(Math.abs(sphereArea(8, (_x, _y, z) => z <= 0) - 2.01 * Math.PI * 64) > 1e-4 * 2 * Math.PI * 64);
+});

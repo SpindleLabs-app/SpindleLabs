@@ -1,0 +1,117 @@
+{
+  "model": "drilled-plate",
+  "what": "A 60 × 40 × 6 plate (the ready-made box) with two holes drilled from its top: r 4 round (15, 20) right through, and r 3 round (45, 20) blind, 4 deep. Each is a circle sketched on the top, extruded down as a new body and cut away. The through hole's ends lie on the top and bottom (36a); the blind hole has a flat floor, a disc face of its own; both walls are plane–cylinder crossings (37).",
+  "from": "37",
+  "recipe": [
+    {
+      "do": "Start a new part with its ready-made box 60 × 40 × 6 from the origin: Body 1.",
+      "makes": "feature-1"
+    },
+    {
+      "do": "Create Sketch on the box's top face (z = 6).",
+      "makes": "sketch-2"
+    },
+    {
+      "do": "Circle tool: click the centre (15, 20), then (19, 20) for r 4 (point 3, circle 4). The top's corners and edge middles (30, 0), (30, 40), (0, 20), (60, 20) are elsewhere, so nothing is pinned."
+    },
+    {
+      "do": "Extrude the sketch 6, flipped (down, z 6 to 0): Body 2, the through drill.",
+      "makes": "feature-5"
+    },
+    {
+      "do": "Combine: target Body 1, tool Body 2, Cut, Keep tools off.",
+      "makes": "feature-6"
+    },
+    {
+      "do": "Create Sketch on the box's top face, which has the first hole in it now.",
+      "makes": "sketch-7"
+    },
+    {
+      "do": "Circle tool: click the centre (45, 20), then (48, 20) for r 3 (point 8, circle 9). The first hole offers its centre (15, 20) and its circles' vertices, none here."
+    },
+    {
+      "do": "Extrude the sketch 4, flipped (down, z 6 to 2): Body 3, the blind drill, ending 2 above the bottom.",
+      "makes": "feature-10"
+    },
+    {
+      "do": "Combine: target Body 1, tool Body 3, Cut, Keep tools off.",
+      "makes": "feature-11"
+    }
+  ],
+  "bodies": [
+    {
+      "body": "Body 1",
+      "item": "feature-11",
+      "volume": {
+        "is": "60*40*6 - pi*4^2*6 - pi*3^2*4",
+        "why": "the plate's 14400 less the through hole πr²H = π·16·6 = 96π and the blind hole π·9·4 = 36π: 14400 − 132π"
+      },
+      "area": {
+        "is": "2*(60*40 + 60*6 + 40*6) - 2*pi*4^2 + 2*pi*4*6 - pi*3^2 + 2*pi*3*4 + pi*3^2",
+        "why": "the plate's 6000; the through hole takes a disc π·16 from the top and the bottom and adds its wall, 2π·4 round by 6; the blind hole takes π·9 from the top and adds its wall, 2π·3 round by 4, and its floor, π·9 again: 6000 + 40π"
+      },
+      "topology": {
+        "faces": 9,
+        "edges": 16,
+        "vertices": 12,
+        "why": "the plate's 6 faces, the two walls (each a drill's side: a cylinder with no seam edge, kernel/CLAUDE.md, Conventions) and the blind hole's floor (its drill's far cap); the plate's 12 edges and four circles, each one closed edge with one vertex (the through hole's top and bottom, the blind hole's top and floor); 8 corners and those 4. Loops: the top 3, the bottom 2, the four sides 1 each, the walls 2 each, the floor 1: 14. V − E + F − (L − F) = 12 − 16 + 9 − (14 − 9) = 0 = 2(1 shell − 1 hole through): the blind hole goes through nothing"
+      },
+      "box": {
+        "is": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            60,
+            40,
+            6
+          ]
+        ],
+        "why": "the plate's; both holes are inside it"
+      },
+      "tolerance": {
+        "is": "1e-5",
+        "why": "LINEAR (10 nm): every circle is where a plane square to its cylinder's axis meets it, an exact circle (B0 decision 4), so nothing measures past LINEAR"
+      }
+    }
+  ],
+  "sketches": [
+    {
+      "sketch": "sketch-2",
+      "face": "face:feature-1/top",
+      "plane": {
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "point": [
+          0,
+          0,
+          6
+        ],
+        "why": "the box's top at z = 6, facing up"
+      }
+    },
+    {
+      "sketch": "sketch-7",
+      "face": "face:feature-1/top",
+      "plane": {
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "point": [
+          0,
+          0,
+          6
+        ],
+        "why": "the box's top at z = 6, one face with the first hole in it, keeping its name (34a rule 2)"
+      }
+    }
+  ],
+  "pins": []
+}

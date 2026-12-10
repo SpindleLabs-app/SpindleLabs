@@ -11,3 +11,6 @@ export { parseMessage, encodeMessage, problem, byteLimit, utf8Bytes, AIR_COORD_M
 export { cutText, toChunks } from "./chunks.ts";
 export { viewerJoin, viewerFrom, viewerStep, viewerStatus, CATCH_UP_TRIES, BUFFER_MAX, type ViewerState, type ViewerEvent, type ViewerAction, type ViewerResult, type ViewerStatus, type Assembly } from "./viewer.ts";
 export { FakeNetwork, FakeTransport, seededRandom, type Transport, type TransportStatus, type FakeNetworkOptions } from "./transport.ts";
+export { LiveLink, envelopeFrom, pieceFrom, penMessageFrom, refusalWords, realClock, POINTER_GAP_MS, RETRY_FIRST_MS, RETRY_MAX_MS, MAX_PAGES, COPY_TRIES, type LiveCalls, type Clock, type ChannelState, type LiveChannel, type LiveSocket, type LinkOptions, type EndReason, type LinkNotice, type CatchUp } from "./link.ts";
+export { Follower, BEAT_MS, QUIET_CHECK_MS, type FollowLink, type FollowPage, type FollowOptions } from "./follow.ts";
+export { realtimeSocket, realtimeUrl, presenceOf, type RealtimeSocketOptions } from "./realtime.ts";
