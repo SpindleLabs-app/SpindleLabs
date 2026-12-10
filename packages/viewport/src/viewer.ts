@@ -155,7 +155,7 @@ export class ViewportView {
   /** A sketch point pressed on (47d3): which (editing.grab), where the press was, whether it has moved past a click yet. */
   private pointDrag: { id: number; grab: number; start: { x: number; y: number }; moved: boolean; touch: boolean } | null = null;
   /** The camera gliding to a face (lookAtFace): from, to, and when it started (ms); any press, wheel or other framing stops it. */
-  private glide: { from: GlidePose; to: GlidePose; start: number } | null = null;
+  private glide: { from: GlidePose; to: GlidePose; start: number; ms?: number } | null = null;
 
   constructor(host: ViewHost, container: HTMLElement) {
     this.host = host;
@@ -1309,6 +1309,20 @@ export class ViewportView {
     return framing;
   }
 
+  /**
+   * The named view (as setView: the body framed from there), glided to over `ms` (the ?demo tour: about 0.8 s, eased in
+   * and out) instead of jumped to; at once under reduced motion. A press or wheel on the view stops it, as every glide.
+   */
+  glideToView(name: ViewName, ms = GLIDE_MS): Framing | null {
+    if (this.image) return null;
+    const framing = this.host.fitFraming();
+    if (!(framing.radius > 0)) return null;
+    const to = viewBasis(name, framing, this.camera.fov, this.camera.aspect);
+    if (reducedMotion(window)) this.place(to.position, to.target, to.up);
+    else this.glide = { from: this.cameraPose(), to, start: performance.now(), ms };
+    return framing;
+  }
+
   /** Look At (SF2): square onto the plane from `side` of it (26d), its y axis (or −y from below) up, framing the body and the edited sketch (planeViewBasis); null while this view shows an image. */
   lookAt(plane: Plane, side: 1 | -1 = 1): Framing | null {
     if (this.image) return null;
@@ -1377,7 +1391,7 @@ export class ViewportView {
   private stepGlide() {
     const glide = this.glide;
     if (glide === null) return;
-    const t = (performance.now() - glide.start) / GLIDE_MS;
+    const t = (performance.now() - glide.start) / (glide.ms ?? GLIDE_MS);
     const at = glidePose(glide.from, glide.to, t);
     this.place(at.position, at.target, at.up); // place stops a glide: put it back until it arrives
     this.glide = t < 1 ? glide : null;
