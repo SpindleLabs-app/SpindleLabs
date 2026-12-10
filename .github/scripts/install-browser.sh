@@ -46,7 +46,18 @@
 # the browsers need; at most the extra fonts are missing, and a browser that
 # then cannot start or a golden image that differs fails the test loudly.
 #
-# APT_DIR (default /etc/apt) and RETRY_SLEEP (default 15 s between tries) are
+# If apt has no Ubuntu source at all (on 2026-12-10 the ubuntu-26.04 image
+# 20261207.23 shipped only packages.microsoft.com, so every try failed in
+# seconds with "Unable to locate package"), the script first writes
+# sources.list.d/ubuntu-archive.sources: archive.ubuntu.com for the release's
+# own, -updates and -backports suites and security.ubuntu.com for -security,
+# the codename read from /etc/os-release, signed by the ubuntu-archive
+# keyring (left to apt's trusted keys if the image lacks that file). An image
+# that names any Ubuntu host or a mirror list is left as it is. The tries'
+# mirror switches then apply to that file like any other.
+#
+# APT_DIR (default /etc/apt), OS_RELEASE (default /etc/os-release),
+# UBUNTU_KEYRING and RETRY_SLEEP (default 15 s between tries) are
 # for test_install_browser.py, which runs this script against a copy of a
 # runner's apt files with fake sudo, npx and dpkg programs.
 #
@@ -63,6 +74,24 @@ mirror_probe=${MIRROR_PROBE:-getent hosts}
 
 printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nDPkg::Lock::Timeout "120";\n' \
   | sudo tee "$apt_dir/apt.conf.d/80-retries" > /dev/null
+
+# An image with no Ubuntu source gets one (see the top): a line, not a comment, naming an ubuntu.com/ubuntu host or
+# apt's mirror list counts as one.
+os_release=${OS_RELEASE:-/etc/os-release}
+ubuntu_keyring=${UBUNTU_KEYRING:-/usr/share/keyrings/ubuntu-archive-keyring.gpg}
+if ! cat "$apt_dir/sources.list" "$apt_dir"/sources.list.d/*.list "$apt_dir"/sources.list.d/*.sources 2>/dev/null \
+  | grep -Eq '^[^#]*(ubuntu\.com/ubuntu|mirror\+file:)'; then
+  codename=$(. "$os_release" 2>/dev/null; echo "${VERSION_CODENAME:-${UBUNTU_CODENAME:-}}")
+  if [ -z "$codename" ]; then
+    echo "install-browser: apt has no Ubuntu source and $os_release names no codename; leaving apt as it is" >&2
+  else
+    signed_by=
+    [ -f "$ubuntu_keyring" ] && signed_by="Signed-By: $ubuntu_keyring\n"
+    echo "install-browser: apt has no Ubuntu source; adding archive.ubuntu.com for $codename" >&2
+    printf "Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: %s %s-updates %s-backports\nComponents: main universe restricted multiverse\n${signed_by}\nTypes: deb\nURIs: http://security.ubuntu.com/ubuntu/\nSuites: %s-security\nComponents: main universe restricted multiverse\n${signed_by}" \
+      "$codename" "$codename" "$codename" "$codename" | sudo tee "$apt_dir/sources.list.d/ubuntu-archive.sources" > /dev/null
+  fi
+fi
 
 apt_cache=${APT_CACHE:-}
 if [ -n "$apt_cache" ]; then
