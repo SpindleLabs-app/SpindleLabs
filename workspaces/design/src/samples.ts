@@ -85,6 +85,8 @@ export function insertedDesign(doc: DesignDocument, example: DesignDocument): { 
     sketches: [...doc.sketches, ...moved.sketches],
     timeline,
     ...(doc.kept || moved.kept ? { kept: { ...doc.kept, ...moved.kept } } : {}),
+    // Colours (step 66b): the example's under its moved ids, beside the design's own (no id is in both).
+    ...(doc.colours || moved.colours ? { colours: { ...doc.colours, ...moved.colours } } : {}),
     bodies,
     nextBody,
   };

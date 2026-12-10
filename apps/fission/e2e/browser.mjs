@@ -163,19 +163,21 @@ function underTestCSP(browser) {
   const newContext = browser.newContext.bind(browser);
   const newPage = browser.newPage.bind(browser);
   browser.newContext = async (options = {}) => {
-    const { tooltips, ...rest } = options;
+    const { tooltips, landing, ...rest } = options;
     options = rest;
     const context = await newContext({ bypassCSP: true, serviceWorkers: "block", colorScheme: "dark", ...options });
     if (context && !tooltips) await noTooltips(context);
+    if (context && !landing) await pastLanding(context);
     if (context && options.bypassCSP !== false && STRIP_META_CSP) await stripMetaCSP(context);
     if (context) await slowKernel(context);
     return context;
   };
   browser.newPage = async (options = {}) => {
-    const { tooltips, ...rest } = options;
+    const { tooltips, landing, ...rest } = options;
     options = rest;
     const page = await newPage({ bypassCSP: true, serviceWorkers: "block", colorScheme: "dark", ...options });
     if (!tooltips) await noTooltips(page.context());
+    if (!landing) await pastLanding(page.context());
     if (options.bypassCSP !== false && STRIP_META_CSP) await stripMetaCSP(page.context());
     await slowKernel(page.context());
     return page;
@@ -193,6 +195,24 @@ async function noTooltips(context) {
   if (quiet.has(context)) return;
   quiet.add(context);
   await context.addInitScript(() => (window.__noTooltips = true));
+}
+
+/**
+ * The landing page (index.html #landing, public/landing-init.js) shows on a plain first visit, over the app, and most
+ * checks open the plain address in a fresh browser. So every context starts as a browser that has been here before
+ * (the landing's own LANDED key), unless given `landing: true`: e2e/landing.mjs asks for the first visit.
+ */
+const landed = new WeakSet();
+async function pastLanding(context) {
+  if (landed.has(context)) return;
+  landed.add(context);
+  await context.addInitScript(() => {
+    try {
+      if (!localStorage.getItem("spindle-landed")) localStorage.setItem("spindle-landed", "e2e");
+    } catch {
+      // Storage refused (a check's own init script): the gate shows the app anyway.
+    }
+  });
 }
 
 const STRIP_META_CSP = browserName === "webkit";

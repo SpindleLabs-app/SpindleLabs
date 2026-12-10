@@ -14,6 +14,8 @@
 
 import { emptyProject, projectToJson, type KernelCalls, type SketchRegion } from "@fission/core";
 import { Builder, deg, hull, inside, lerp, polar, type P2, type Pen } from "./robot-builder.ts";
+import { PALETTE, setBodyColour } from "../../../workspaces/design/src/body-colour.ts";
+import type { DesignDocument } from "../../../workspaces/design/src/document.ts";
 
 /** Key points of the arm in the XZ plane (x across, z up, mm); the arm's links lie in y. */
 export const ARM = {
@@ -30,6 +32,39 @@ export const ARM = {
   /** The gripper's tilt below level, degrees. */
   gripperTilt: 60,
 } as const;
+
+// --- colours (step 66b): each group's name ends with its colour in brackets ---
+
+const paletteHex = (name: string): string => {
+  const hit = PALETTE.find((p) => p.name === name);
+  if (!hit) throw new Error(`no ${name} in the palette`);
+  return hit.hex;
+};
+/** The colour each group's bracketed word stands for: the palette's own, steel its Silver, and grey a dark graphite set apart from a new body's grey. */
+export const GROUP_COLOURS: Readonly<Record<string, string>> = {
+  black: paletteHex("Black"),
+  orange: paletteHex("Orange"),
+  yellow: paletteHex("Yellow"),
+  white: paletteHex("White"),
+  red: paletteHex("Red"),
+  steel: paletteHex("Silver"),
+  grey: "#5f6670",
+};
+
+/** A group's colour from the word in brackets at the end of its name ("Plinth (black)"); refused when there is none or it is unknown. */
+export function groupColour(group: string): string {
+  const word = /\((\w+)\)$/.exec(group)?.[1];
+  const hex = word === undefined ? undefined : GROUP_COLOURS[word];
+  if (hex === undefined) throw new Error(`group "${group}" names no known colour`);
+  return hex;
+}
+
+/** The design with every group's bodies given the group's colour, through Design's own Colour edit (refused for an id that is no body). */
+export function paintGroups(doc: DesignDocument, groups: Readonly<Record<string, readonly string[]>>): DesignDocument {
+  let d = doc;
+  for (const [group, ids] of Object.entries(groups)) for (const id of ids) d = setBodyColour(d, id, groupColour(group));
+  return d;
+}
 
 // --- a block font for the sign, on a 5 × 7 grid: each letter an outline and its holes ---
 type Glyph = { outer: P2[]; holes?: P2[][] };
@@ -434,6 +469,7 @@ export async function robotDesign(kernel: KernelCalls): Promise<{ builder: Build
   groups["Fingers (steel)"] = [finger, finger2];
   groups["Air cylinder (steel)"] = air;
   groups["Joint labels J1-J6 (white)"] = [...labels, ...j6];
+  b.doc = paintGroups(b.doc, groups);
 
   return { builder: b, groups };
 }

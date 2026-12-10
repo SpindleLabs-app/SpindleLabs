@@ -1,0 +1,20 @@
+// The live site on Cloudflare: an assets-only Worker (no code of ours runs, and
+// requests for static files are free and unlimited). pages.yml's cloudflare job
+// deploys the same built folder GitHub Pages gets. Read by
+// .github/scripts/test_cloudflare.py.
+{
+  "name": "spindlelabs",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../../apps/fission/dist",
+    // Serve each file at its own name only. The default turns /index.html and
+    // /privacy.html into redirects, and the offline worker would keep a
+    // redirected answer, which a browser refuses for a page load.
+    "html_handling": "none",
+    // A missing file is a plain 404, never index.html: an old tab asking for
+    // last build's chunk must not be handed a page and keep it for a year.
+    "not_found_handling": "none"
+  },
+  "workers_dev": true,
+  "preview_urls": false
+}

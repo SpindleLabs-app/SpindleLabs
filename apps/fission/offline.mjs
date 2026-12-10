@@ -35,10 +35,11 @@ export function filesIn(dir) {
 
 /**
  * Files of the build the service worker never keeps: CNAME names the custom
- * domain for GitHub Pages, which reads it and need not serve it, and one
- * file the server doesn't give stops the whole install.
+ * domain for GitHub Pages, which reads it and need not serve it, and
+ * _headers and _redirects are Cloudflare's rules, which it reads and never
+ * serves; one file the server doesn't give stops the whole install.
  */
-const NEVER_KEPT = new Set(["CNAME"]);
+const NEVER_KEPT = new Set(["CNAME", "_headers", "_redirects"]);
 
 /**
  * The build's version and the files to keep. `files` maps each path to

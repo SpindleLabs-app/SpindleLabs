@@ -54,8 +54,9 @@ function startServer() {
     site.log.push(path);
     if (site.hook?.(path, res)) return;
     // GitHub Pages reads CNAME (the custom domain) and may not serve it as a
-    // file; one missing file stops an install, so this server never serves it.
-    if (path === "/CNAME") {
+    // file, and Cloudflare reads _headers and _redirects and never serves
+    // them; one missing file stops an install, so this server serves none.
+    if (path === "/CNAME" || path === "/_headers" || path === "/_redirects") {
       res.writeHead(404);
       return res.end();
     }

@@ -1,0 +1,222 @@
+/* The landing page (index.html #landing, src/landing.ts): shown only while the root has the class `landing`
+   (public/landing-init.js), over the app, which keeps loading behind it, hidden. Colours are the app's tokens, so
+   the light theme follows on its own; this file is linked in <head> with theme.css, so both are there at first paint. */
+
+#landing { display: none; }
+
+html.landing, html.landing body { overflow: hidden; }
+html.landing body > :not(#landing) { visibility: hidden; }
+
+html.landing #landing {
+  /* The app's own colour tokens (packages/ui theme.css, which also gives their light values). */
+  --l-page: var(--page);
+  --l-raise: var(--surface);
+  --l-text: var(--text);
+  --l-body: var(--text-b9c3d1);
+  --l-muted: var(--text-8b95a3);
+  --l-line: var(--shade-white-009);
+  --l-line-strong: var(--fill-white-016);
+  --l-accent: var(--accent-bright);
+  --l-accent-ink: var(--on-accent);
+  --l-accent-link: var(--accent-text);
+  --l-accent-soft: var(--shade-74-168-255-035);
+  --l-view-top: var(--fill-1b2331);
+  --l-view-bottom: var(--fill-101216);
+  --l-mark: var(--line-9aa3ad);
+  --l-arm: var(--l-body);
+  --l-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--l-page);
+  color: var(--l-body);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+
+#landing a { color: inherit; text-decoration: none; }
+#landing a:focus-visible { outline: 2px solid var(--l-accent-link); outline-offset: 3px; border-radius: 6px; }
+#landing h1, #landing h2, #landing h3 { color: var(--l-text); margin: 0; font-weight: 650; letter-spacing: -0.015em; }
+#landing p { margin: 0; }
+
+/* The nav: the mark, How it works, Open the app. */
+.landing-nav,
+.landing-hero,
+.landing-specs,
+.landing-row,
+.landing-status,
+.landing-end,
+.landing-foot { width: min(1160px, calc(100% - 48px)); margin-inline: auto; box-sizing: border-box; }
+
+.landing-nav { display: flex; align-items: center; justify-content: space-between; height: 64px; border-bottom: 1px solid var(--l-line); }
+.landing-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--l-text) !important; font-weight: 650; font-size: 17px; letter-spacing: -0.01em; }
+.landing-mark { width: 22px; height: 22px; }
+.landing-mark path { fill: var(--l-mark); stroke: var(--l-page); stroke-width: 1.6; stroke-linejoin: round; }
+.landing-mark .landing-mark-cut { fill: none; }
+.landing-links { display: flex; align-items: center; gap: 8px; font-size: 14.5px; }
+.landing-links a { padding: 8px 12px; border-radius: 8px; color: var(--l-body); }
+.landing-links a:hover { color: var(--l-text); }
+.landing-links .landing-open { border: 1px solid var(--l-line-strong); color: var(--l-text); }
+.landing-links .landing-open:hover { border-color: var(--l-accent); }
+
+/* The hero: words and the three actions on the left, the robot arm on the right. */
+.landing-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); gap: 56px; align-items: center; padding: 52px 0 56px; }
+.landing-eyebrow { font: 500 12.5px/1 var(--l-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--l-muted); margin-bottom: 18px !important; }
+.landing-hero h1 { font-size: clamp(2.15rem, 1.2rem + 3vw, 3.5rem); line-height: 1.04; letter-spacing: -0.03em; font-weight: 680; max-width: 13ch; }
+.landing-lede { font-size: 17.5px; line-height: 1.55; margin-top: 18px !important; max-width: 40ch; }
+
+.landing-actions { list-style: none; margin: 30px 0 0; padding: 0; display: grid; gap: 10px; max-width: 520px; }
+.landing-action {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  column-gap: 16px;
+  align-items: center;
+  min-height: 68px;
+  padding: 12px 18px;
+  box-sizing: border-box;
+  border: 1px solid var(--l-line-strong);
+  border-radius: 10px;
+  background: var(--l-raise);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.landing-action:hover { border-color: var(--l-accent-soft); }
+.landing-action-name { grid-column: 1; color: var(--l-text); font-weight: 600; font-size: 16.5px; line-height: 1.3; }
+.landing-action-note { grid-column: 1; color: var(--l-muted); font-size: 14px; line-height: 1.4; margin-top: 2px; }
+.landing-arrow { grid-column: 2; grid-row: 1 / span 2; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; color: var(--l-muted); transition: transform 120ms ease; }
+.landing-action:hover .landing-arrow { transform: translateX(3px); color: var(--l-text); }
+.landing-action-main { background: var(--l-accent); border-color: var(--l-accent); }
+.landing-action-main:hover { border-color: var(--l-accent); filter: brightness(1.06); }
+.landing-action-main .landing-action-name,
+.landing-action-main .landing-action-note,
+.landing-action-main .landing-arrow { color: var(--l-accent-ink); }
+.landing-action-main .landing-action-note { opacity: 0.78; }
+.landing-action[aria-busy="true"] { cursor: progress; }
+.landing-action[aria-busy="true"] .landing-arrow { opacity: 0.4; }
+.landing-works { margin-top: 16px !important; font-size: 14px; color: var(--l-muted); }
+
+/* The robot arm (public/landing-arm.js): live behind the hero's right half, no frame, bleeding to the window's edge
+   so its parts have room to come apart; a soft glow and a faded drawing grid under it. Its picture shows first and
+   fades out under the first frame drawn (.landing-arm-live); with no WebGL the picture stays. */
+.landing-hero { position: relative; }
+.landing-intro { position: relative; z-index: 1; }
+.landing-figure { position: relative; margin: 0; align-self: stretch; min-height: 560px; }
+.landing-view { position: absolute; inset: -56px calc(-1 * max(24px, (100vw - 1160px) / 2)) -40px -64px; pointer-events: none; }
+.landing-view::before { content: ""; position: absolute; inset: 0; background: radial-gradient(48% 46% at 50% 58%, var(--l-accent-soft), transparent 72%); opacity: 0.55; }
+.landing-view::after { content: ""; position: absolute; inset: 0; background-image: linear-gradient(var(--l-line) 1px, transparent 1px), linear-gradient(90deg, var(--l-line) 1px, transparent 1px); background-size: 40px 40px; -webkit-mask-image: radial-gradient(52% 40% at 50% 78%, var(--l-page) 0%, transparent 100%); mask-image: radial-gradient(52% 40% at 50% 78%, var(--l-page) 0%, transparent 100%); }
+.landing-view img { position: absolute; z-index: 1; left: 50%; top: 50%; width: min(560px, 80%); height: auto; transform: translate(-50%, -50%); transition: opacity 600ms ease; }
+.landing-arm-canvas { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 700ms ease; }
+.landing-arm-live .landing-arm-canvas { opacity: 1; }
+.landing-arm-live img { opacity: 0; }
+.landing-arm-pause { position: absolute; z-index: 2; right: 0; bottom: 56px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 1px solid var(--l-line-strong); border-radius: 50%; background: var(--l-raise); color: var(--l-body); cursor: pointer; pointer-events: auto; }
+.landing-arm-pause[hidden] { display: none; }
+.landing-arm-pause:hover { color: var(--l-text); border-color: var(--l-accent-soft); }
+.landing-arm-pause:focus-visible { outline: 2px solid var(--l-accent-link); outline-offset: 3px; }
+.landing-arm-pause svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.landing-arm-pause .landing-arm-play { display: none; fill: currentColor; }
+.landing-arm-pause[aria-pressed="true"] .landing-arm-play { display: inline; }
+.landing-arm-pause[aria-pressed="true"] .landing-arm-pause-bars { display: none; }
+.landing-figure figcaption { position: absolute; z-index: 2; left: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font: 12.5px/1.4 var(--l-mono); color: var(--l-muted); }
+.landing-figure figcaption span + span::before { content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 14px 2px -4px; border-radius: 50%; background: var(--l-line-strong); }
+
+/* Community models: shown, greyed, until sharing opens. */
+.landing-action-soon { border-style: dashed; background: transparent; cursor: not-allowed; }
+.landing-action-soon .landing-action-name, .landing-action-soon .landing-action-note { color: var(--l-muted); }
+.landing-soon { grid-column: 2; grid-row: 1 / span 2; padding: 3px 9px; border: 1px solid var(--l-line-strong); border-radius: 999px; font: 500 11.5px/1.4 var(--l-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--l-muted); }
+
+/* The kernel's facts, as a drawing's title block: hairline cells, labels small, values in monospace. */
+.landing-specs { display: grid; grid-template-columns: repeat(4, 1fr); margin-block: 0; padding: 0; border-top: 1px solid var(--l-line); border-bottom: 1px solid var(--l-line); }
+.landing-specs > div { padding: 18px 20px; border-left: 1px solid var(--l-line); }
+.landing-specs > div:first-child { border-left: 0; padding-left: 0; }
+.landing-specs dt { font-size: 13px; color: var(--l-muted); }
+.landing-specs dd { margin: 4px 0 0; font: 500 15px/1.4 var(--l-mono); color: var(--l-text); }
+
+/* Two rows, each a real screenshot beside two sentences. */
+.landing-row { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 56px; align-items: center; padding: 88px 0 0; }
+.landing-row-flip { grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); }
+.landing-row-flip .landing-copy { order: 2; }
+.landing-row h2 { font-size: clamp(1.5rem, 1.1rem + 1.2vw, 2rem); line-height: 1.15; }
+.landing-row p { margin-top: 14px !important; max-width: 42ch; }
+.landing-inline { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; color: var(--l-accent-link) !important; font-weight: 600; }
+.landing-inline::after { content: "→"; transition: transform 120ms ease; }
+.landing-inline:hover::after { transform: translateX(3px); }
+.landing-shot { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--l-line); }
+
+/* What works and what doesn't yet, said plainly. */
+.landing-status { padding: 96px 0 0; }
+.landing-status h2 { font-size: clamp(1.5rem, 1.1rem + 1.2vw, 2rem); }
+.landing-status-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-top: 24px; border-top: 1px solid var(--l-line); }
+.landing-status-cols > div { padding: 22px 24px 4px 0; }
+.landing-status-cols > div + div { border-left: 1px solid var(--l-line); padding-left: 24px; }
+.landing-status h3 { font: 500 12.5px/1 var(--l-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--l-muted); }
+.landing-status ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.landing-status li { position: relative; padding-left: 20px; }
+.landing-status li::before { content: ""; position: absolute; left: 2px; top: 0.72em; width: 8px; height: 1px; background: var(--l-text); }
+.landing-status-cols > div + div li::before { background: var(--l-muted); }
+.landing-status-note { margin-top: 22px !important; color: var(--l-muted); font-size: 14.5px; }
+
+/* The last call to act, and the foot. */
+.landing-end { margin-top: 96px; padding: 48px 0; border-top: 1px solid var(--l-line); display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.landing-end h2 { font-size: clamp(1.4rem, 1rem + 1.2vw, 1.9rem); }
+.landing-end-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.landing-button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border-radius: 10px; border: 1px solid var(--l-line-strong); color: var(--l-text) !important; font-weight: 600; }
+.landing-button:hover { border-color: var(--l-accent-soft); }
+.landing-button-main { background: var(--l-accent); border-color: var(--l-accent); color: var(--l-accent-ink) !important; }
+.landing-button-main:hover { border-color: var(--l-accent); filter: brightness(1.06); }
+.landing-foot { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 22px 0 32px; border-top: 1px solid var(--l-line); font-size: 13.5px; color: var(--l-muted); }
+.landing-foot span { color: var(--l-body); margin-right: auto; }
+.landing-foot a:hover { color: var(--l-text); }
+
+@media (max-width: 900px) {
+  .landing-hero { grid-template-columns: 1fr; gap: 36px; padding-top: 32px; }
+  /* Narrow: the arm on a stage over the words, short enough that the picks stay in the first screen. */
+  .landing-figure { order: -1; min-height: 0; height: 230px; margin-bottom: -28px; }
+  .landing-view { inset: -12px calc((100% - 100vw) / 2) 0; }
+  .landing-view img { width: auto; height: 100%; }
+  .landing-figure figcaption { display: none; }
+  .landing-arm-pause { top: 32px; right: 0; bottom: auto; }
+  .landing-specs { grid-template-columns: 1fr 1fr; }
+  .landing-specs > div:nth-child(3) { border-left: 0; padding-left: 0; }
+  .landing-specs > div:nth-child(n + 3) { border-top: 1px solid var(--l-line); }
+  .landing-row { grid-template-columns: 1fr; gap: 24px; padding-top: 64px; }
+  .landing-row-flip { grid-template-columns: 1fr; }
+  .landing-row-flip .landing-copy { order: 0; }
+  .landing-status { padding-top: 72px; }
+}
+
+@media (max-width: 560px) {
+  .landing-nav,
+  .landing-hero,
+  .landing-specs,
+  .landing-row,
+  .landing-status,
+  .landing-end,
+  .landing-foot { width: calc(100% - 40px); }
+  .landing-nav { height: 56px; }
+  .landing-links a:not(.landing-open) { display: none; }
+  .landing-hero { padding-top: 20px; gap: 24px; }
+  /* A shorter stage on a phone, so the picks stay in the first screen with room to spare for wider fonts (CI's wrapped one more line than ours). */
+  .landing-figure { height: 168px; margin-bottom: -16px; }
+  .landing-eyebrow { margin-bottom: 14px !important; }
+  .landing-lede { font-size: 16.5px; }
+  .landing-actions { margin-top: 20px; gap: 8px; }
+  .landing-action { padding: 12px 16px; }
+  .landing-specs > div { padding: 14px 12px; }
+  .landing-specs > div:nth-child(odd) { padding-left: 0; }
+  .landing-specs dd { font-size: 14px; }
+  .landing-status-cols { grid-template-columns: 1fr; }
+  .landing-status-cols > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--l-line); margin-top: 18px; }
+  .landing-end { margin-top: 72px; padding: 36px 0; }
+  .landing-end-actions, .landing-button { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #landing *, #landing *::after { transition: none !important; }
+}
