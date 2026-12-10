@@ -36,7 +36,7 @@ import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
 import { closePanels, openPanel, pressUntil, startWithBox } from "./start.mjs";
-import { openStep, stepsFollow } from "./testlab-step.mjs";
+import { openStep, scrollToShow, stepsFollow } from "./testlab-step.mjs";
 
 const PORT = 4641;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -215,7 +215,7 @@ for (const width of [1280, 375]) {
     const lines = await page.locator("#viewport .overlay-legend li").evaluateAll((lis) => lis.map((li) => [li.textContent, li.dataset.severity]));
     assert.deepEqual(lines, [["● Red dot: hottest", "error"], ["● Violet dot: coldest", "info"]]);
     await openPanel(page, "properties", tap);
-    await page.locator(".testlab-heat-card").scrollIntoViewIfNeeded();
+    await scrollToShow(page, ".testlab-heat-card");
     if (shots) {
       await page.screenshot({ path: `${shots}/testlab-heat-result-${width}.png` });
       await page.locator(".testlab-heat-card").screenshot({ path: `${shots}/testlab-heat-card-${width}.png` });
@@ -263,7 +263,7 @@ for (const width of [1280, 375]) {
     assert.match(await page.locator(".testlab-heat-results .testlab-results-how").textContent(), /A fine mesh of [\d,]+ tetrahedra \(ten points each\) with [\d,]+ points, about 4\.99 mm apart/);
     await openPanel(page, "properties", tap);
     await openStep(page, "mesh"); // on a phone, the set-up's steps (H5g3)
-    await page.locator(".testlab-heat-mesh").scrollIntoViewIfNeeded();
+    await scrollToShow(page, ".testlab-heat-mesh");
     if (shots) await page.screenshot({ path: `${shots}/testlab-heat-mesh-${width}.png` });
     await fits(page, "fine result");
     // H4k, Check the mesh after the Fine run: only Normal is solved (10 mm). Heat flowing straight up is a straight line
@@ -276,7 +276,7 @@ for (const width of [1280, 375]) {
     assert.match(checked[1], /^Hottest: 80 °C on Normal, 80 °C on Fine \(no change\): settled\.$/);
     assert.match(checked[2], /^Coldest: 58\.7 °C on Normal, 58\.7 °C on Fine \((no change|less than a millionth of the 60 °C span)\): settled\.$/);
     assert.match(checked[3], /^Heat moved: 0\.232 W on Normal, 0\.232 W on Fine \((no change|less than a millionth)\): settled\.$/);
-    await page.locator(".testlab-heat-results .testlab-meshcheck").scrollIntoViewIfNeeded();
+    await scrollToShow(page, ".testlab-heat-results .testlab-meshcheck");
     if (shots) {
       await page.screenshot({ path: `${shots}/testlab-heat-check-${width}.png` });
       await page.locator(".testlab-heat-results .testlab-meshcheck").screenshot({ path: `${shots}/testlab-heat-check-box-${width}.png` });
@@ -301,7 +301,7 @@ for (const width of [1280, 375]) {
     const fineLines = await page.locator(".testlab-heat-results .testlab-meshcheck-lines li").allTextContents();
     assert.equal(fineLines.at(-1), "The result above is Fine's run from this check, not the run you made: Back to your run shows yours again.");
     assert.equal(await page.locator(".testlab-heat-results [data-testlab=show-fine]").textContent(), "Back to your run");
-    await page.locator(".testlab-heat-card").scrollIntoViewIfNeeded();
+    await scrollToShow(page, ".testlab-heat-card");
     if (shots) {
       await page.screenshot({ path: `${shots}/testlab-heat-fine-${width}.png` });
       await page.locator(".testlab-heat-results").screenshot({ path: `${shots}/testlab-heat-fine-card-${width}.png` });
@@ -339,7 +339,7 @@ for (const width of [1280, 375]) {
       const coldest = Number((await shown("coldest")).replace("−", "-").replace(" °C", ""));
       const hottest = Number((await shown("hottest")).replace(" °C", ""));
       assert.ok(coldest < 20 || hottest > 80, `shown as worked out: ${coldest} to ${hottest} °C`);
-      await warning.scrollIntoViewIfNeeded();
+      await scrollToShow(page, ".testlab-heat-outside");
       if (shots) await page.screenshot({ path: `${shots}/testlab-heat-warning-${width}.png` });
       await fitsInside(page, ".testlab-heat-outside", "the stray warning");
       // H4l: Check the mesh on the straying run: a line says which runs go past the temperatures set and by how much.
@@ -357,7 +357,7 @@ for (const width of [1280, 375]) {
       assert.match(line, /Cooling 1 changes the temperature across a layer about 0\.0182 mm thin, and Fine's points, about 4\.99 mm apart, are 274 times that: a mesh clears it only once its points are about 0\.182 mm apart\.$/);
       const moved = strayed.find((l) => l.startsWith("Heat moved:"));
       assert.match(moved, /not settled\. Where Cooling 1's faces meet a face held or cooled at another temperature, .* aren't to be trusted on either mesh\./);
-      await page.locator(".testlab-heat-results .testlab-meshcheck").scrollIntoViewIfNeeded();
+      await scrollToShow(page, ".testlab-heat-results .testlab-meshcheck");
       if (shots) {
         await page.screenshot({ path: `${shots}/testlab-heat-stray-${width}.png` });
         await page.locator(".testlab-heat-results .testlab-meshcheck").screenshot({ path: `${shots}/testlab-heat-stray-box-${width}.png` });
@@ -401,7 +401,7 @@ for (const width of [1280, 375]) for (const thin of TOO_THIN) {
     const said = await status(page);
     assert.match(said, thin.said);
     assert.doesNotMatch(said, /mesh size|thicker/i);
-    await page.locator(".testlab-page-status").scrollIntoViewIfNeeded();
+    await scrollToShow(page, ".testlab-page-status");
     if (shots) await page.screenshot({ path: `${shots}/testlab-heat-${thin.shot}-${width}.png` });
     await fitsInside(page, ".testlab-page-status", "the refusal");
     await fits(page, "the refusal");
@@ -446,7 +446,7 @@ for (const width of [1280, 375]) {
     await page.selectOption("fieldset[data-others=true] select[name=room]", "room");
     await page.selectOption("fieldset[data-others=true] select[name=fluid]", "still-air");
     await until(page, () => /^Still air at 20 °C \(5 W\/\(m²·K\)\) on every other face \(5 now\)/.test(document.querySelector("fieldset[data-others=true] .testlab-page-words")?.textContent ?? ""), null, "back to still air at 20 °C");
-    await page.locator("fieldset[data-others=true]").scrollIntoViewIfNeeded();
+    await scrollToShow(page, "fieldset[data-others=true]");
     if (shots) await page.screenshot({ path: `${shots}/testlab-heat-others-setup-${width}.png` });
     await fitsInside(page, "fieldset[data-others=true]", "the every-other-face box");
     await fits(page, "every other face set up");
@@ -461,7 +461,7 @@ for (const width of [1280, 375]) {
     assert.equal(watts(setUp[7]), q, "what the hold puts in, the air takes away");
     assert.ok(q > 0.2323 && q < 1.2, `${q} W between 0.2323 and 1.2 W`);
     await openPanel(page, "properties", tap);
-    await page.locator(".testlab-heat-card").scrollIntoViewIfNeeded();
+    await scrollToShow(page, ".testlab-heat-card");
     if (shots) await page.locator(".testlab-heat-card").screenshot({ path: `${shots}/testlab-heat-others-card-${width}.png` });
     await fits(page, "every other face's result");
     await context.close();
@@ -504,7 +504,7 @@ for (const width of [1280, 375]) {
     // The view's dots say it too, and the page says no bare °C anywhere (a quoted source keeps its °C with the °F after it).
     const words = await page.evaluate(() => document.querySelector("section[aria-label='TestLab study']").textContent + [...document.querySelectorAll("#viewport .overlay-legend li")].map((li) => li.textContent + (li.title ?? "")).join(""));
     assert.deepEqual([...words.matchAll(/.{0,30}°C(?! \([^)]*°F\))(?!\/).{0,10}/g)].map((m) => m[0]), [], "no bare °C on the page");
-    await page.locator(".testlab-heat-card").scrollIntoViewIfNeeded();
+    await scrollToShow(page, ".testlab-heat-card");
     if (shots) {
       await page.screenshot({ path: `${shots}/testlab-heat-fahrenheit-${width}.png` });
       await page.locator(".testlab-heat-card").screenshot({ path: `${shots}/testlab-heat-fahrenheit-card-${width}.png` });

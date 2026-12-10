@@ -26,11 +26,11 @@ export async function openStep(page, id) {
 const STEP_OF = [
   [/name=["']?(heat-)?material\b|testlab-page-material/, ["made"]],
   [/pick-held|testlab-page-held/, ["held"]],
-  [/add-load|pick-load|remove-load|testlab-page-load|add-case|show-case|case-name|remove-case|testlab-case|name=["']?direction\b|aim-|name=["']?(around|up)\b/, ["pushed"]],
+  [/add-load|pick-load|remove-load|testlab-page-load|add-case|show-case|case-name|remove-case|testlab-case(?!-verdict)|name=["']?direction\b|aim-|name=["']?(around|up)\b/, ["pushed"]],
   [/add-held|add-heater|add-cooler|add-others|pick-heat|remove-heat|testlab-heat-group|testlab-heat-add|data-kind=|data-others=|name=["']?(fluid|room|coefficient|temperature)\b|testlab-warm/, ["heat"]],
   [/name=["']?(amount|unit)\b/, ["pushed", "heat"]],
   [/name=["']?(heat-)?mesh\b|testlab-page-mesh|testlab-heat-mesh/, ["mesh"]],
-  [/data-testlab=["']?(run|cancel)["'\]]|testlab-page-state|testlab-page-progress/, ["run"]],
+  [/data-testlab=["']?(run|run-all|cancel)["'\]]|testlab-page-state|testlab-page-progress/, ["run"]],
 ];
 
 /** Opens the step `selector`'s control is in, when the page shows steps; nothing for anything else. */
@@ -58,4 +58,52 @@ export function stepsFollow(page) {
     };
   }
   return page;
+}
+
+/**
+ * Brings the first `selector` on the page into view, done in one step inside the page, so a panel redrawn meanwhile
+ * (TestLab redraws its panel after each look-up) can't leave it holding an element taken off the page, as Playwright's
+ * locator.scrollIntoViewIfNeeded can ("Element is not attached to the DOM"). Waits for one to be there first.
+ */
+export async function scrollToShow(page, selector, timeout = 15000) {
+  await page.waitForFunction((sel) => document.querySelector(sel) !== null, selector, { timeout });
+  await page.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: "nearest" }), selector);
+  // A redraw between the two steps puts a fresh copy in the same place; one more pass settles on that one.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+  await page.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: "nearest" }), selector);
+}
+
+/**
+ * Types `value` in the box `selector` (Enter) or picks it in the list `selector`, and waits until TestLab has STORED it:
+ * a store redraws the panel, so the box is a fresh one (not the one marked before acting) showing `value`. A redraw
+ * from something else (a join check, a look-up) landing between the keys and Enter throws the typing away; then it is
+ * done again, up to three times. A box already showing `value` is left as it is (the same value stores nothing).
+ */
+export async function setStored(page, selector, value, { tries = 3, timeout = 4000 } = {}) {
+  await openStepOf(page, selector);
+  await page.waitForFunction((sel) => document.querySelector(sel) !== null, selector, { timeout: 15000 });
+  // Already shown (and so stored, a box showing the data): nothing to do, and typing it would store nothing to wait on.
+  if ((await page.evaluate((sel) => document.querySelector(sel).value, selector)) === value) return;
+  for (let i = 1; ; i++) {
+    await page.waitForFunction((sel) => document.querySelector(sel) !== null, selector, { timeout: 15000 });
+    await page.evaluate((sel) => document.querySelector(sel).setAttribute("data-e2e-before", ""), selector);
+    const tag = await page.evaluate((sel) => document.querySelector(sel).tagName, selector);
+    try {
+      if (tag === "SELECT") await page.selectOption(selector, value, { timeout: 2000 });
+      else {
+        await page.fill(selector, value, { timeout: 2000 });
+        await page.press(selector, "Enter", { timeout: 2000 });
+      }
+    } catch (e) {
+      if (i >= tries) throw e; // the box went away under the action: once more on the fresh one
+    }
+    const stored = await page
+      .waitForFunction(([sel, v]) => {
+        const e = document.querySelector(sel);
+        return e !== null && !e.hasAttribute("data-e2e-before") && e.value === v;
+      }, [selector, value], { timeout })
+      .then(() => true, () => false);
+    if (stored) return;
+    if (i >= tries) throw new Error(`${selector}: ${value} was never stored (${tries} tries)`);
+  }
 }
