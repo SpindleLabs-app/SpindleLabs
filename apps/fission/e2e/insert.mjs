@@ -121,8 +121,8 @@ try {
       try {
         await press(page, "#insert", tap);
         // Presets in the command's order, then Community, off and saying why.
-        assert.deepEqual(await page.$$eval("#insert-menu .menu-button-heading", (hs) => hs.map((h) => h.textContent)), ["Presets", "From Community"]);
-        assert.deepEqual(await page.$$eval("#insert-menu [role=menuitem]", (bs) => bs.map((b) => b.textContent)), ["Box", "Cylinder", "Sphere", "L-bracket", "Plate", "Slot", "Star", "Community models"]);
+        assert.deepEqual(await page.$$eval("#insert-menu .menu-button-heading", (hs) => hs.map((h) => h.textContent)), ["Presets", "Example models", "From Community"]);
+        assert.deepEqual(await page.$$eval("#insert-menu [role=menuitem]", (bs) => bs.map((b) => b.textContent)), ["Box", "Cylinder", "Sphere", "L-bracket", "Plate", "Slot", "Star", "Robot arm", "Racing drone frame", "Community models"]);
         assert.equal(await page.getAttribute("#insert-community", "aria-disabled"), "true");
         assert.match(await page.getAttribute("#insert-community", "title"), /Community isn't built yet/);
         // Forced: Playwright waits for an aria-disabled item to be enabled; a person can still press it.
@@ -254,17 +254,21 @@ try {
     });
   }
 
-  await check("the menu by keyboard: ArrowDown opens it on Box, End goes to Star past the off Community item, Enter inserts; a press outside closes it", async () => {
+  await check("the menu by keyboard: ArrowDown opens it on Box, End goes to the last example past the off Community item, Enter on Star inserts it; a press outside closes it", async () => {
     const page = await fresh(1280, false);
     try {
       await page.focus("#insert");
       await page.keyboard.press("ArrowDown");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "insert-box");
       await page.keyboard.press("End");
-      assert.equal(await page.evaluate(() => document.activeElement?.id), "insert-star", "the off item is skipped");
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "insert-example-drone", "the off item is skipped");
       await page.keyboard.press("ArrowDown");
       assert.equal(await page.evaluate(() => document.activeElement?.id), "insert-box", "and the list wraps");
       await page.keyboard.press("ArrowUp");
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "insert-example-drone", "and wraps back up");
+      await page.keyboard.press("ArrowUp");
+      await page.keyboard.press("ArrowUp");
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "insert-star", "up past both examples to Star");
       await page.keyboard.press("Enter");
       await until(page, () => document.querySelector("#viewport").dataset.shape === "star", null, "a star inserted");
       assert.equal(await undoTitle(page), "Undo Insert Star (Ctrl+Z)");

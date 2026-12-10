@@ -25,6 +25,7 @@
     <meta name="theme-color" content="#0f141c" />
     <script src="./theme-init.js"></script><!-- the theme, before the first paint -->
     <script src="./landing-init.js"></script><!-- the landing page on a plain first visit, and its links, before the first paint (index.html #landing) -->
+    <script src="./landing-arm.js" defer></script><!-- the landing page's live robot arm, only while the page shows -->
     <link rel="stylesheet" href="/src/styles/landing.css" />
   </head>
   <body class="phone-short phone-sheet tiny-window">
@@ -68,16 +69,23 @@
                 <svg class="landing-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
               </a>
             </li>
+            <li>
+              <span class="landing-action landing-action-soon" aria-disabled="true">
+                <span class="landing-action-name">Community models</span>
+                <span class="landing-action-note">Coming soon: designs people share, ready to open and change.</span>
+                <span class="landing-soon">Soon</span>
+              </span>
+            </li>
           </ol>
           <p class="landing-works">Runs on school laptops, Chromebooks and phones.</p>
         </div>
         <figure class="landing-figure">
-          <div class="landing-view">
-            <img src="./landing/robot-arm.webp" srcset="./landing/robot-arm-600.webp 600w, ./landing/robot-arm.webp 1000w" sizes="(max-width: 760px) 92vw, 560px" width="1000" height="950" alt="A six-axis robot arm modelled in SpindleLabs: a bolted round base, two long arm links with round joint covers, and a two-finger gripper" fetchpriority="high" />
-            <span class="landing-tick landing-tick-tl" aria-hidden="true"></span><span class="landing-tick landing-tick-tr" aria-hidden="true"></span><span class="landing-tick landing-tick-bl" aria-hidden="true"></span><span class="landing-tick landing-tick-br" aria-hidden="true"></span>
+          <div class="landing-view" id="landing-arm" data-mesh="./landing/arm.bin">
+            <img src="./landing/robot-arm.webp" srcset="./landing/robot-arm-600.webp 600w, ./landing/robot-arm.webp 1000w" sizes="(max-width: 900px) 92vw, 640px" width="1000" height="950" alt="A six-axis robot arm modelled in SpindleLabs: a bolted round base, two long arm links with round joint covers, and a two-finger gripper" fetchpriority="high" />
           </div>
           <figcaption><span>Six-axis robot arm</span><span>91 bodies</span><span>Modelled in SpindleLabs</span></figcaption>
         </figure>
+        <button type="button" class="landing-arm-pause" id="landing-arm-pause" aria-pressed="false" aria-label="Pause the robot arm's animation" title="Pause the robot arm's animation" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="landing-arm-pause-bars" d="M5 3.5v9M11 3.5v9" /><path class="landing-arm-play" d="M5 3.5v9l8-4.5z" /></svg></button>
       </section>
 
       <dl class="landing-specs" aria-label="What it is built on">
