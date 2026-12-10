@@ -198,9 +198,10 @@ export class LiveLink implements Transport {
   private readonly calls: LiveCalls;
   private readonly clock: Clock;
 
-  private steps: LiveChannel | null = null;
-  private air: LiveChannel | null = null;
-  private joined = { steps: false, air: false };
+  // (Set by join(), in the constructor and on each move.)
+  private steps!: LiveChannel;
+  private air!: LiveChannel;
+  private joined!: { steps: boolean; air: boolean };
   private state: TransportStatus = "connecting";
   private endReason: EndReason | null = null;
 
@@ -252,7 +253,7 @@ export class LiveLink implements Transport {
     }
     if (message.type !== "look" && message.type !== "hello" && message.type !== "bye") return;
     const payload = this.airPayload(message);
-    if (payload && this.state === "open") this.air?.send("air", payload);
+    if (payload && this.state === "open") this.air.send("air", payload);
   }
 
   on(listener: (m: LiveMessage) => void): () => void {
@@ -310,11 +311,7 @@ export class LiveLink implements Transport {
   /** Asks the server to change the pen; the answer's pen is taken if it is newer. Gives the call's answer. */
   async penCall(action: "ask" | "cancel" | "give" | "take" | "release", to: string | null = null) {
     const r = await this.calls.pen(this.session, action, to);
-    if (r.kind === "ok") {
-      if (r.value.pen) this.takePen(penOf(this.session, r.value.pen));
-      const why = ENDING[r.value.status];
-      if (why) this.end(why);
-    }
+    this.penAnswer(r);
     return r;
   }
 
@@ -344,7 +341,8 @@ export class LiveLink implements Transport {
       this.pump();
       return;
     }
-    this.outbox.unshift(...pieces);
+    // In front of everything waiting; a piece already out stays first, as its answer is still to come.
+    this.outbox.splice(this.sending && !this.stopRetry ? 1 : 0, 0, ...pieces);
     if (this.syncAsk) this.syncAsk.resent = true;
     this.paused = false;
     this.pump();
@@ -352,8 +350,14 @@ export class LiveLink implements Transport {
 
   /** Drops everything waiting to be sent (after a refusal, the holder starts again from a fresh copy). */
   clearOutbox() {
+    if (this.stopRetry) {
+      // Waiting to try again: nothing is out, so the waiting piece goes too.
+      this.stopRetry();
+      this.stopRetry = null;
+      this.sending = false;
+    }
     if (!this.sending) this.outbox = [];
-    else this.outbox.splice(1);
+    else this.outbox.splice(1); // its answer is still to come
     this.paused = false;
   }
 
@@ -444,10 +448,8 @@ export class LiveLink implements Transport {
     this.stopRetry = null;
     this.dropPointer();
     this.outbox = [];
-    this.steps?.leave();
-    this.air?.leave();
-    this.steps = null;
-    this.air = null;
+    this.steps.leave();
+    this.air.leave();
     this.socket.close();
     this.setStatus("closed");
     this.notice({ kind: "ended", reason });
@@ -511,8 +513,8 @@ export class LiveLink implements Transport {
         }
         if (v.topic !== this.topic) {
           this.topic = v.topic;
-          this.steps?.leave();
-          this.air?.leave();
+          this.steps.leave();
+          this.air.leave();
           this.setStatus("connecting");
           this.join();
         }
@@ -572,7 +574,7 @@ export class LiveLink implements Transport {
       const payload = this.airPayload(m);
       if (!payload) return;
       this.pointerAt = this.clock.now();
-      this.air?.send("air", payload);
+      this.air.send("air", payload);
     });
   }
 
@@ -583,29 +585,30 @@ export class LiveLink implements Transport {
   }
 
   private takePen(p: PenMessage) {
-    if (this.penNow && p.rev <= this.penNow.rev) return;
+    if (this.isClosed() || (this.penNow && p.rev <= this.penNow.rev)) return;
     this.penNow = p;
     this.emit(p);
-    const mine = p.holder === this.me;
-    if (mine && !this.stopBeat && this.state !== "closed") this.beat();
-    else if (!mine && this.stopBeat) {
+    if (p.holder === this.me) {
+      if (!this.stopBeat) this.beat();
+    } else if (this.stopBeat) {
       this.stopBeat();
       this.stopBeat = null;
     }
   }
 
-  /** The holder's heartbeat: a touch every heartbeatMs while the pen is ours. */
+  /** A live_pen answer: its pen (if newer) is taken; an answer that ends the session ends the link. */
+  private penAnswer(r: Awaited<ReturnType<LiveCalls["pen"]>>) {
+    if (r.kind !== "ok") return;
+    if (r.value.pen) this.takePen(penOf(this.session, r.value.pen));
+    const why = ENDING[r.value.status];
+    if (why) this.end(why);
+  }
+
+  /** The holder's heartbeat: a touch every heartbeatMs while the pen is ours (stopped when it moves, or on closing). */
   private beat() {
     this.stopBeat = this.clock.after(LIVE_LIMITS.heartbeatMs, () => {
-      this.stopBeat = null;
-      if (this.state === "closed" || this.penNow?.holder !== this.me) return;
       this.beat();
-      void this.calls.pen(this.session, "touch").then((r) => {
-        if (r.kind !== "ok") return;
-        if (r.value.pen) this.takePen(penOf(this.session, r.value.pen));
-        const why = ENDING[r.value.status];
-        if (why) this.end(why);
-      });
+      void this.calls.pen(this.session, "touch").then((r) => this.penAnswer(r));
     });
   }
 
@@ -681,7 +684,7 @@ export class LiveLink implements Transport {
       this.stopRetry = null;
       if (this.isClosed()) return;
       if (this.outbox[0] !== o) {
-        // Cleared meanwhile.
+        // Something went in front meanwhile (a copy after resend): send that first.
         this.sending = false;
         this.pump();
         return;
@@ -694,7 +697,6 @@ export class LiveLink implements Transport {
   private async readSince(fromSeq: number): Promise<CatchUp | "sync" | null> {
     let seq = fromSeq;
     let part = 0;
-    let lastSeq = fromSeq - 1;
     const messages: LiveMessage[] = [];
     for (let page = 0; page < MAX_PAGES; page++) {
       const r = await this.calls.since(this.session, seq, part);
@@ -706,12 +708,11 @@ export class LiveLink implements Transport {
         if (why) this.end(why);
         return null;
       }
-      lastSeq = a.lastSeq;
       for (const row of a.steps) {
         const piece = this.fromStored(row);
         if (piece) messages.push(piece);
       }
-      if (!a.next) return { lastSeq, messages };
+      if (!a.next) return { lastSeq: a.lastSeq, messages };
       seq = a.next.seq;
       part = a.next.part;
     }
