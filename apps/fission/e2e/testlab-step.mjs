@@ -72,3 +72,38 @@ export async function scrollToShow(page, selector, timeout = 15000) {
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
   await page.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: "nearest" }), selector);
 }
+
+/**
+ * Types `value` in the box `selector` (Enter) or picks it in the list `selector`, and waits until TestLab has STORED it:
+ * a store redraws the panel, so the box is a fresh one (not the one marked before acting) showing `value`. A redraw
+ * from something else (a join check, a look-up) landing between the keys and Enter throws the typing away; then it is
+ * done again, up to three times. A box already showing `value` is left as it is (the same value stores nothing).
+ */
+export async function setStored(page, selector, value, { tries = 3, timeout = 4000 } = {}) {
+  await openStepOf(page, selector);
+  await page.waitForFunction((sel) => document.querySelector(sel) !== null, selector, { timeout: 15000 });
+  // Already shown (and so stored, a box showing the data): nothing to do, and typing it would store nothing to wait on.
+  if ((await page.evaluate((sel) => document.querySelector(sel).value, selector)) === value) return;
+  for (let i = 1; ; i++) {
+    await page.waitForFunction((sel) => document.querySelector(sel) !== null, selector, { timeout: 15000 });
+    await page.evaluate((sel) => document.querySelector(sel).setAttribute("data-e2e-before", ""), selector);
+    const tag = await page.evaluate((sel) => document.querySelector(sel).tagName, selector);
+    try {
+      if (tag === "SELECT") await page.selectOption(selector, value, { timeout: 2000 });
+      else {
+        await page.fill(selector, value, { timeout: 2000 });
+        await page.press(selector, "Enter", { timeout: 2000 });
+      }
+    } catch (e) {
+      if (i >= tries) throw e; // the box went away under the action: once more on the fresh one
+    }
+    const stored = await page
+      .waitForFunction(([sel, v]) => {
+        const e = document.querySelector(sel);
+        return e !== null && !e.hasAttribute("data-e2e-before") && e.value === v;
+      }, [selector, value], { timeout })
+      .then(() => true, () => false);
+    if (stored) return;
+    if (i >= tries) throw new Error(`${selector}: ${value} was never stored (${tries} tries)`);
+  }
+}
