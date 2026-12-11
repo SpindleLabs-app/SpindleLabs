@@ -2,7 +2,7 @@
 // Until the sketcher (steps 21–33) it builds primitives and ready-made
 // outlines; every other workspace will refer to its bodies, faces and edges.
 
-import { KernelError, chordLabel, parseChord, summaryInUnit, wordsInUnit, latestOnly, NO_HIGHLIGHT, ORIGIN_AT_FIRST, type AnalysisOverlay, type OriginPlane, type BodyHandle, type BodySpec, type ChamferSize, type MoveKind, type BodyView, type ExtrudeArrow, type OfferedProfile, type PickWants, type SketchPointer, type SketchXY, type Command, type Feature, type Framing, type Plane, type GeometryReference, type MountedWorkspace, type Selected, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, type HistoryStep, withWorkspaceDocument, type DisplayMesh } from "@fission/core";
+import { KernelError, chordLabel, parseChord, summaryInUnit, wordsInUnit, latestOnly, NO_HIGHLIGHT, ORIGIN_AT_FIRST, type AnalysisOverlay, type OriginPlane, type BodyHandle, type BodySpec, type ChamferSize, type MoveKind, type BodyView, type ExtrudeArrow, type OfferedProfile, type PickWants, type SketchPointer, type SketchXY, type Command, type Feature, type Framing, type Plane, type GeometryReference, type MountedWorkspace, type Selected, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, type HistoryStep, withWorkspaceDocument, type DisplayMesh, type Motion } from "@fission/core";
 import { needsRefit, snapDistance } from "@fission/viewport";
 import type { ShapeKind } from "./profiles.ts";
 import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-fingerprint.ts";
@@ -38,8 +38,10 @@ import { cutAt, editPreviewInput, pickableView, previewChamfer, previewedMesh } 
 import { chamferArrow, refusedEdges, snapChamfer, wedgeMesh } from "./chamfer-arrow.ts";
 import { patternShown } from "./pattern-flag.ts";
 import { patternPanel } from "./pattern-panel.ts";
-import { copiesMesh, editPreviewOff, patternHintWords, readPatternBoxes, refusalWords, startSpacing } from "./pattern-tool.ts";
+import { overlapChecks, overlapWords, touchingOffsets, turnSpan, type OverlapFound } from "./pattern-overlap.ts";
+import { copiesMesh, editPreview, JOINED_NOTE, patternHintWords, readPatternBoxes, refusalWords, somePreviewed, startSpacing, type PreviewBody } from "./pattern-tool.ts";
 import { changedPattern, editablePattern, insertPattern, PATTERN_STEP, patternCopyMakers, patternProblem, patternRequest, turnAxes, turnAxisItem, turnAxisProblem } from "./pattern.ts";
+import type { PatternValues } from "./pattern-values.ts";
 import { constructShown } from "./construct-flag.ts";
 import { constructView } from "./construct-view.ts";
 import { KIND_GROUPS, kindTitle } from "./construct-tool.ts";
@@ -1688,7 +1690,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** What the last rebuild made of each item (built, failed, greyed…): an edited Move's preview starts from it (35e2c). */
   /** #505: why each failed item failed, in the rebuild's words (its title, card, Properties and Edit panel). */
   let reasonsNow: ReadonlyMap<string, string> = new Map();
-  let resultsNow: Readonly<Record<string, { status: string; holds?: readonly number[]; pieces?: { renumbered: readonly string[] }; chamfered?: { edges: readonly number[]; body: number } }>> = {};
+  let resultsNow: Readonly<Record<string, { status: string; holds?: readonly number[]; pieces?: { renumbered: readonly string[] }; chamfered?: { edges: readonly number[]; body: number }; patterned?: { from: readonly number[] } }>> = {};
   /** Each built body's handle in the kernel's store, by body id, from the last rebuild: Measure (35e2l2) asks the kernel about them. */
   let handlesNow: Readonly<Record<string, BodyHandle>> = {};
   /** Every body the last rebuild built, by body id (step 44a-app2: a Chamfer's picked edges are named over them, as its rebuild names them). */
@@ -4967,7 +4969,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // new one is open), then repeated in a row, a grid or round an axis; the copies previewed see-through as the kernel
   // places them, OK records a Pattern at the marker. Edit feature on a Pattern changes its values and Join, its bodies stay.
   const patternBox = patternPanel(ctx.properties, {
-    changed: () => (patternBox.showError(""), void refreshPatternPreview()),
+    changed: () => (patternBox.showError(""), schedulePatternPreview()),
     ok: () => void holdAsked(finishPattern()), // held like Combine's OK: an Undo pressed while the kernel checks waits (#503)
     cancel: () => (okChecks.clear(), leavePattern()),
   });
@@ -4977,6 +4979,17 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let patternOpenings = 0;
   /** The edited Pattern whose own copies are put out of the way while its new ones are previewed (`editMesh`), or null. */
   let patternHides: string | null = null;
+  /** An edited joined Pattern's bodies drawn as it copies them, in place of the bodies joined with its old copies (`editMesh`), or null. */
+  let patternSwap: ReadonlyMap<string, BodyView> | null = null;
+  /** An edited Pattern's bodies as it copies them (`editPreview`), asked of the kernel once per opening. */
+  let patternHeld: { opened: number; from: string; views: Promise<BodyView[]> } | null = null;
+  /** Typing waits this long after the last key before the preview is worked out again, so a fast typist's every key isn't drawn. */
+  const PATTERN_TYPING_MS = 120;
+  let patternTimer: ReturnType<typeof setTimeout> | null = null;
+  function schedulePatternPreview() {
+    if (patternTimer !== null) clearTimeout(patternTimer);
+    patternTimer = setTimeout(() => ((patternTimer = null), void refreshPatternPreview()), PATTERN_TYPING_MS);
+  }
   /** Whether the copies are drawn (Extrude's see-through preview, with clicks still picking bodies). */
   let patternShowing = false;
   /** The kernel's motions for the preview, the latest ask only (a late answer to older values never draws over newer ones). */
@@ -5008,10 +5021,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /**
    * The preview asked again for the bodies and boxes as they are now: values `patternProblem` refuses say why (red)
    * before the kernel is asked, with no copies drawn; else the kernel's motions (`pattern_motions`) place a see-through
-   * copy of each body's shown mesh (`copiesMesh`); a kernel refusal says which value in the pattern's own words. An
-   * edited Pattern previews from its bodies as shown only while they are as it copies them (`editPreviewOff`).
+   * copy of each body (`copiesMesh`, at most `PREVIEW_POINTS`); a kernel refusal says which value in the pattern's own
+   * words. A new Pattern copies its bodies as shown; an edited one the bodies as the rebuild held them just before it
+   * (`editPreview`), its own copies put out of the way and, joined with nothing after it, its bodies drawn as they were
+   * before its copies were joined in. Join is never drawn done: the copies are drawn unjoined, and the panel says so.
    */
   async function refreshPatternPreview() {
+    if (patternTimer !== null) clearTimeout(patternTimer), (patternTimer = null);
+    const overlapAsked = ++patternOverlapAsks; // an overlap check under way for older values says nothing
+    patternBox.showOverlap("");
     if (!patternBox.shown || lastScene === null) return drawPatternCopies(null);
     // A new Pattern's spacings follow its bodies and directions until typed in, so the copies start side by side and apart.
     if (patternBox.editing === null) {
@@ -5027,17 +5045,29 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const at = editing === null ? insertAt(doc) : doc.timeline.features.findIndex((f) => f.id === editing);
     const axisProblem = values.kind === "circular" ? turnAxisProblem(doc, values.axis, at) : null;
     const problem = patternProblem(values) ?? (axisProblem === null ? null : `${axisProblem.charAt(0).toUpperCase()}${axisProblem.slice(1)}.`);
-    const off = editing === null ? null : editPreviewOff(designDoc(), editing, resultsNow);
-    const hides = editing !== null && off === null ? editing : null;
+    const plan = editing === null ? null : editPreview(doc, editing, resultsNow);
+    const held = plan !== null && "from" in plan ? plan : null;
+    const hides = editing !== null && held !== null ? editing : null;
     if (hides !== patternHides) (patternHides = hides), showBodies(lastScene);
     if (problem !== null) return drawPatternCopies(null), patternBox.showPreview(null, problem, true);
-    if (off !== null) return drawPatternCopies(null), patternBox.showPreview(null, off);
+    if (plan !== null && "off" in plan) return drawPatternCopies(null), patternBox.showPreview(null, plan.off);
     if (patternBodies.length === 0) return drawPatternCopies(null), patternBox.showPreview(null);
     const opened = patternOpenings;
     const scene = lastScene;
     const bodiesAsked = [...patternBodies];
     let got: Awaited<ReturnType<typeof patternAsk>>;
+    let drawn: readonly PreviewBody[];
+    let sources: { body: string; handle: BodyHandle; view: BodyView }[];
     try {
+      // The bodies it copies, by the same ids, as the rebuild held them (an edited one), else as shown.
+      const views = held === null ? null : await heldPatternViews(opened, held.from);
+      drawn = views === null ? scene.bodies : bodiesAsked.map((body, k) => ({ body, view: views[k] }));
+      sources = views !== null && held !== null ? bodiesAsked.map((body, k) => ({ body, handle: held.from[k], view: views[k] })) : bodiesAsked.flatMap((body) => {
+        const b = scene.bodies.find((x) => x.body === body);
+        const handle = handlesNow[body];
+        return b === undefined || handle === undefined ? [] : [{ body, handle, view: b.view }];
+      });
+      if (patternOpenings === opened && held !== null) swapPatternBodies(held.swap && views !== null ? new Map(bodiesAsked.map((b, k) => [b, views[k]] as const)) : null);
       got = await patternAsk(patternRequest(values, axisItem === undefined ? undefined : constructOf(axisItem).answer));
     } catch (e) {
       if (patternOpenings !== opened || !patternBox.shown) return;
@@ -5045,9 +5075,84 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       return drawPatternCopies(null), patternBox.showPreview(null, refusalWords(e.inputs), true);
     }
     if (!got.current || patternOpenings !== opened || !patternBox.shown || lastScene !== scene) return;
-    const mesh = copiesMesh(scene, bodiesAsked, got.value);
-    drawPatternCopies(mesh);
-    patternBox.showPreview(mesh === null ? null : got.value.length * bodiesAsked.filter((b) => scene.bodies.some((x) => x.body === b)).length);
+    const made = copiesMesh(drawn, bodiesAsked, got.value);
+    drawPatternCopies(made?.mesh ?? null);
+    const all = got.value.length * bodiesAsked.filter((b) => drawn.some((x) => x.body === b)).length;
+    const notes = [held?.note ?? (values.join ? JOINED_NOTE : ""), made !== null && made.copies < all ? somePreviewed(made.copies, all) : ""].filter((w) => w !== "");
+    patternBox.showPreview(made === null ? null : made.copies, notes.join(" "));
+    if (made !== null) {
+      patternBox.showOverlap("checking");
+      setTimeout(() => void patternOverlap(overlapAsked, values, sources, got.value), PATTERN_OVERLAP_MS);
+    }
+  }
+
+  /** Each preview drawn counted: an overlap check for an older one says nothing. */
+  let patternOverlapAsks = 0;
+  /** How long a drawn preview stays before its overlap check starts, so typing never queues kernel work. */
+  const PATTERN_OVERLAP_MS = 250;
+  /** A body with more faces than this is not measured (each check measures every face against every face): said as unchecked, never as clear. */
+  const PATTERN_OVERLAP_FACES = 400;
+  /**
+   * Whether the preview's copies touch each other (pattern-overlap.ts): for each body, the offsets its box can't rule
+   * out (at most MAX_EXACT, nearest first) measured exactly by the kernel (`body_measure` between the body and itself
+   * moved), touching within the body's own tolerance. Calm words under the preview, or nothing; never a refusal.
+   */
+  async function patternOverlap(asked: number, values: PatternValues, sources: readonly { body: string; handle: BodyHandle; view: BodyView }[], motions: readonly Motion[]) {
+    const current = () => asked === patternOverlapAsks && patternBox.shown;
+    if (!current()) return;
+    const found: OverlapFound[] = [];
+    let unchecked = 0;
+    try {
+      for (const s of sources) {
+        if (!current()) return;
+        const tolerance = s.view.tolerance;
+        const { checks, more } = overlapChecks(values, s.view.bounds, motions, tolerance);
+        unchecked += more;
+        if (checks.length > 0 && s.view.faces > PATTERN_OVERLAP_FACES) {
+          unchecked += checks.length;
+          continue;
+        }
+        const distanceTo = (m: Motion) =>
+          bodies.using(async () => {
+            if (!current()) return null;
+            // Moved for this one question and freed at once, so typing many values never piles bodies up in the kernel.
+            const moved = await kernel.call("body_move", s.handle, [m]);
+            try {
+              return (await kernel.call("body_measure", { body: s.handle }, { body: moved })).distance?.distance ?? null;
+            } finally {
+              void kernel.call("body_free", moved).catch(() => {});
+            }
+          }).catch(() => null); // a body the kernel can't measure yet: unchecked, never said apart or touching
+        const got = await touchingOffsets(checks, tolerance, distanceTo);
+        unchecked += got.unchecked;
+        const first = motions[0];
+        const span = values.kind === "circular" && first !== undefined && "turn" in first ? turnSpan(s.view.bounds, first.turn.pivot, first.turn.axis, tolerance) : undefined;
+        found.push({ name: patternLabel(s.body), touching: got.touching, box: s.view.bounds, tolerance, ...(span === undefined ? {} : { span }) });
+      }
+    } catch {
+      unchecked++;
+    }
+    if (!current()) return;
+    const words = overlapWords(values, found);
+    patternBox.showOverlap(words !== "" ? "touch" : unchecked > 0 ? "unchecked" : "clear", words, values.join);
+  }
+
+  /** An edited Pattern's bodies as it copies them (`from`, the rebuild's handles), asked once per opening while the handles are the same. */
+  function heldPatternViews(opened: number, from: readonly number[]): Promise<BodyView[]> {
+    const key = from.join(" ");
+    if (patternHeld === null || patternHeld.opened !== opened || patternHeld.from !== key) {
+      const views = bodies.using(() => Promise.all(from.map((h) => bodies.view(h))));
+      patternHeld = { opened, from: key, views };
+      views.catch(() => (patternHeld?.views === views ? (patternHeld = null) : undefined)); // asked again next time
+    }
+    return patternHeld.views;
+  }
+
+  /** An edited joined Pattern's bodies drawn as `swap` has them (null: as built), redrawn when that changes. */
+  function swapPatternBodies(swap: ReadonlyMap<string, BodyView> | null) {
+    if (swap === null && patternSwap === null) return;
+    patternSwap = swap;
+    if (shown && lastScene) showBodies(lastScene);
   }
 
   /**
@@ -5115,8 +5220,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     patternBox.hide();
     patternBodies = [];
     drawPatternCopies(null);
-    if (patternHides !== null) {
+    if (patternTimer !== null) clearTimeout(patternTimer), (patternTimer = null);
+    patternHeld = null;
+    if (patternHides !== null || patternSwap !== null) {
       patternHides = null;
+      patternSwap = null;
       if (lastScene) showBodies(lastScene);
     }
     showPatternHint();
@@ -5375,9 +5483,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   /** The bodies' mesh as drawn while a tool previews, and the bodies drawn in it in order (each body's colour goes on its faces, step 66b). */
   function editMesh(scene: Scene): { mesh: DisplayMesh; bodies: readonly DrawnBody[] } {
-    // An edited Pattern's own copies (61c) put out of the way while its new ones are previewed.
-    if (patternHides !== null && scene.bodies.some((b) => bodyItem(b.body) === patternHides)) {
-      const bodies = scene.bodies.filter((b) => bodyItem(b.body) !== patternHides);
+    // An edited Pattern's own copies (61c) put out of the way while its new ones are previewed, and a joined one's
+    // bodies drawn as it copies them, not joined with its old copies.
+    const swap = patternSwap;
+    if ((patternHides !== null && scene.bodies.some((b) => bodyItem(b.body) === patternHides)) || (swap !== null && scene.bodies.some((b) => swap.has(b.body)))) {
+      const bodies = scene.bodies.filter((b) => bodyItem(b.body) !== patternHides).map((b) => (swap?.has(b.body) ? { ...b, view: swap.get(b.body)! } : b));
       return { mesh: joinBodies(bodies).mesh, bodies };
     }
     // The Chamfer's cut before OK (44a-app3): its body drawn as the kernel chamfers it.

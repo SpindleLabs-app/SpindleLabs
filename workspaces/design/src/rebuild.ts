@@ -121,6 +121,12 @@ export type FeatureResult =
       chamfered?: { edges: number[]; body: BodyHandle };
       /** A Shell's (35h2c): the kernel's faces it opened on the body it holds, for the tool's preview of a new thickness on the same body. */
       shelled?: { open: number[]; bodies: BodyHandle[] };
+      /**
+       * A Pattern's: each of its bodies as it was just before the Pattern copied it, in the order the Pattern lists them
+       * (also in `holds`, so they are kept), for Edit feature's preview of new values on the bodies it really copies:
+       * a joined Pattern's body is drawn joined with its copies, and an item after it may change or use it up.
+       */
+      patterned?: { from: BodyHandle[] };
       /** A Move's (SL #583 item 2): the pieces it moved that it doesn't hold yet, new pieces of a body it holds; `followedDoc` adds them to it. */
       takes?: string[];
       /** A Combine's or an operation extrude's pieces (35f1) by id, each with the shown names of its faces as the item made them: what the data remembers a piece by when it is first numbered (hunt 11-06). */
@@ -155,8 +161,10 @@ export type FeatureResult =
       touches?: KernelTouch[];
       /** A Combine whose result would be too thin (36d, the kernel's "thin-result"): where, in the world, for the same overlay. */
       thin?: KernelThin[];
-      /** A Combine refused: the bodies it made for a body picked twice (equal bodies), kept so the next rebuild needn't build them again. */
+      /** A Combine refused: the bodies it made for a body picked twice (equal bodies), kept so the next rebuild needn't build them again; a Pattern refused, the bodies it would copy (`patterned`). */
       holds?: BodyHandle[];
+      /** A Pattern refused after its bodies were found: they, as it would copy them, for Edit feature's preview (the built result's `patterned`). */
+      patterned?: { from: BodyHandle[] };
     }
 
 /**
@@ -1892,6 +1900,15 @@ async function patternRun(doc: DesignDocument, f: Feature, done: Record<string, 
     if (r.status !== "built") return { status: "failed", cause: "failed-input", input: maker, message: `${nameOf(maker)} is not built, so ${label} can't copy it` };
     if (bodies[body] === undefined) return { status: "failed", cause: "failed-input", input: maker, message: `${label} can't copy ${what}: an earlier Combine or extrude used it up or left no such piece` };
   }
+  // Its bodies as it copies them, held with whatever it answers, so Edit feature previews new values on them (`patterned`).
+  const from = sources.map((b) => bodies[b].handle);
+  const answer = await patternBuilt(f, sources, done, bodies, cache, doc, label, nameOf);
+  if (answer.status !== "built" && answer.status !== "failed") return answer;
+  return { ...answer, holds: [...from, ...(answer.holds ?? [])], patterned: { from } };
+}
+
+/** `patternRun` once its bodies are found: the copies made, kept as bodies of their own or joined. */
+async function patternBuilt(f: Feature, sources: string[], done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, doc: DesignDocument, label: string, nameOf: (id: string) => string): Promise<FeatureResult> {
   const values = patternValuesOf(f.intent.parameters);
   // 59a3b: round a construction axis, as the rebuild answered it (held at its last answer too); greyed with it above,
   // failed in words when it is deleted or not built.
