@@ -90,6 +90,8 @@ export interface AccountHooks {
   publish(): void;
   /** File > Design live with others… (only with the ?live switch on): the live panel, or Sign in when signed out. */
   live(): void;
+  /** Before another design takes the open one's place: true at once out of a live session; in one, asks to leave first (live.ts `leaveFirst`). */
+  leaveLiveFirst(): Promise<boolean>;
 }
 
 export async function startAccounts(service: { url: string; anonKey: string }, host?: DesignsHost, settingsHost?: SettingsHost, shareHost?: ShareHost, liveHost?: LiveHost): Promise<AccountHooks | undefined> {
@@ -181,7 +183,11 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   void printLog.now();
   // Live design (LV1e): only with ?live (or ?all), loaded only then; a join link waiting in the tab joins now.
   // Loaded beside the rest, never holding it up.
-  const live = liveHost && pageLiveSwitch().on ? import("./live.ts").then((m) => m.startLive(client, service, liveHost, (w) => ui.open(w))) : Promise.resolve(null);
+  // It waits for the kernel's release (`ready`), which a session needs to build steps and tells the others.
+  const live =
+    liveHost && pageLiveSwitch().on
+      ? Promise.all([import("./live.ts"), liveHost.ready?.catch(() => {})]).then(([m]) => m.startLive(client, service, liveHost, (w) => ui.open(w)))
+      : Promise.resolve(null);
   void live.then((l) => {
     if (l) liveSignedOut = () => l.signedOut();
   });
@@ -201,6 +207,7 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
     share: () => shares?.show(),
     publish: () => library?.publish(),
     live: () => void live.then((l) => l?.show()),
+    leaveLiveFirst: () => live.then((l) => (l ? l.leaveFirst() : true)),
     versionsOf: async (localId) => (designs ? designs.versionsOf(localId) : null),
     versionText: async (localId, at) => {
       if (!designs) throw new Error("This build keeps no versions in an account.");
