@@ -48,7 +48,7 @@ export const MONKEY_PLANTS = {
   "redo-does-nothing": {
     what: "Redo says it redid the step but puts nothing back",
     expect: "undo then redo gives the same file",
-    edits: [{ file: "packages/core/src/model/history.ts", find: "      go(index + 1);", replace: "      index++;" }],
+    edits: [{ file: "packages/core/src/model/history.ts", find: "      go(index + 1, { kind: \"redo\", label: entries[index + 1].label });", replace: "      index++;" }],
   },
   "escape-keeps-delete-ask": {
     what: "Escape no longer closes the delete-ask box",

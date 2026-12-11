@@ -14,3 +14,5 @@ export { FakeNetwork, FakeTransport, seededRandom, type Transport, type Transpor
 export { LiveLink, envelopeFrom, pieceFrom, penMessageFrom, refusalWords, realClock, POINTER_GAP_MS, RETRY_FIRST_MS, RETRY_MAX_MS, MAX_PAGES, COPY_TRIES, type LiveCalls, type Clock, type ChannelState, type LiveChannel, type LiveSocket, type LinkOptions, type EndReason, type LinkNotice, type CatchUp } from "./link.ts";
 export { Follower, BEAT_MS, QUIET_CHECK_MS, type FollowLink, type FollowPage, type FollowOptions } from "./follow.ts";
 export { realtimeSocket, realtimeUrl, presenceOf, type RealtimeSocketOptions } from "./realtime.ts";
+export { designLive, stepLabel, NO_FINGERPRINT, READ_AGAIN_MS, type DesignApp, type DesignChange, type DesignFollowStatus, type DesignLink, type DesignLiveOptions, type DesignServerState, type FingerprintReport } from "./design.ts";
+export { designApp, DRAWN_TRIES, type LiveShell } from "./design-app.ts";

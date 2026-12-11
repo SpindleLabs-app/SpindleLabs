@@ -181,6 +181,16 @@ export interface MountedWorkspace {
   openTool?(): { name: string; cancel(): void } | null;
   /** Its entries in the top bar's File ▾ (U0f2a), read each time the menu opens so an entry's off state is current. Leave out when it has none. */
   fileEntries?(): FileEntries;
+  /**
+   * The project was replaced from outside (live design, LV1d: a step the pen holder made): show it in place, as the
+   * person left things (camera, selection, open panels and built bodies where they still hold), recording nothing.
+   * `fresh`: build everything again from nothing. Settles once drawn, with the fingerprint of the solids drawn (SHA-256
+   * of their display meshes in build order), or null when a newer change overtook it or nothing of it is drawn. Leave
+   * out to be mounted afresh instead.
+   */
+  follow?(fresh: boolean): Promise<string | null>;
+  /** Once what is drawn is the project as it is now (its rebuilds done): the fingerprint of the solids drawn, or null. */
+  fingerprint?(): Promise<string | null>;
   /** Gone for good (a project opened, its pane closed): stops listening if awake, and empties every slot it filled. */
   unmount(): void;
   /**

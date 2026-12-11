@@ -5,6 +5,7 @@
 import { KernelError, chordLabel, parseChord, summaryInUnit, wordsInUnit, latestOnly, NO_HIGHLIGHT, ORIGIN_AT_FIRST, type AnalysisOverlay, type OriginPlane, type BodyHandle, type BodySpec, type ChamferSize, type MoveKind, type BodyView, type ExtrudeArrow, type OfferedProfile, type PickWants, type SketchPointer, type SketchXY, type Command, type Feature, type Framing, type Plane, type GeometryReference, type MountedWorkspace, type Selected, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, type HistoryStep, withWorkspaceDocument, type DisplayMesh } from "@fission/core";
 import { needsRefit, snapDistance } from "@fission/viewport";
 import type { ShapeKind } from "./profiles.ts";
+import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-fingerprint.ts";
 import { bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, bodyNumbers, combineBodies, EYE_FOLDERS, CHAMFER_MAX, isChamferItem, isShellItem, shellOf, isCombineItem, extrudeOperation, insertAt, isHidden, isMoveItem, isOperationExtrude, isPiece, isSketchExtrude, isSketchItem, ORIGIN_AXES, ORIGIN_PLANES as EYE_PLANES, builds, counted, ownShape, originDrawn, partFeature, partOf, readDesignDocument, shapeOf, withPartAt, SKETCH_PLANES, type ChamferSizing, type DesignDocument, type MoveParam, type PartKind, isPatternItem } from "./document.ts";
 import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, previewSpec, setExtrudeDistance, setExtrudeOperation, setExtrudeSymmetric, setExtrudeThrough, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
 import { extrudePanel } from "./extrude-panel.ts";
@@ -1048,6 +1049,42 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   async function builtNow(): Promise<boolean> {
     while (showsRunning > 0) await new Promise<void>((done) => showsDone.push(done));
     return !putAway && designDoc() === builtFor;
+  }
+  /**
+   * Designs put in place from outside (live design, LV1d: a step the pen holder made, `follow`): shown as they come,
+   * never taken in here (the holder sent them settled; `follow` also drops anything we were settling), and the camera
+   * stays where the person left it.
+   */
+  const fromOutside = new WeakSet<DesignDocument>();
+  /** The solid fingerprint of what is drawn, once it is the design as it is now; null when it isn't (put away, overtaken). */
+  async function drawnFingerprint(): Promise<string | null> {
+    // A change just made may not have started its rebuild yet: give it a moment before calling the drawing current.
+    for (let tries = 0; tries < FINGERPRINT_TRIES; tries++) {
+      if (await builtNow()) return lastScene ? liveFingerprint(lastScene) : null;
+      if (putAway) return null;
+      await new Promise((done) => setTimeout(done, FINGERPRINT_WAIT_MS));
+    }
+    return null;
+  }
+  /** `follow`: the project was replaced from outside; the design it holds shown in place, from nothing when `fresh`. */
+  async function followOutside(fresh: boolean): Promise<string | null> {
+    const doc = ctx.project.workspaces.design as DesignDocument | undefined;
+    if (!doc || putAway) return null;
+    fromOutside.add(doc);
+    unsettled = null; // anything we were settling was ours, and the holder's design replaces it
+    if (fresh) {
+      // Every body built again from nothing (its fingerprint differed from the holder's): never under a rebuild running.
+      while (showsRunning > 0) await new Promise<void>((done) => showsDone.push(done));
+      if (designDoc() !== doc || putAway) return null;
+      await bodies.clear();
+      if (designDoc() !== doc || putAway) return null;
+    }
+    // The size boxes show the body they showed if it is still there, else the last one, as an opened design's do.
+    const part = doc.timeline.features.find((f) => f.id === boxesPart) ?? partFeature(doc);
+    if (part) showPartSizes(doc, part);
+    keepCamera = true;
+    await show(doc, shape);
+    return designDoc() === doc ? drawnFingerprint() : null;
   }
   /**
    * True when `verb` (an export) may read the design: no tool is open (`exportWaits`) and the design is built as it is
@@ -2114,7 +2151,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       // followed them already, so this takes in a file opened with its points elsewhere (or an edit whose settling
       // failed). Not while an undo or redo is putting a snapshot back (it was taken in when that step was made), nor
       // once the design has changed again.
-      const taken = value.followed !== doc && designDoc() === doc && !ctx.history.restoring();
+      const taken = value.followed !== doc && designDoc() === doc && !ctx.history.restoring() && !fromOutside.has(doc);
       if (taken) takeIn(doc, value.followed);
       // The rows were drawn before the rebuild said what failed: a failed item has no Body row. Nor had a Combine's new
       // piece its number then (numberPieces, in what was just taken in): 35f4, Fusion check F2's Body 3 had no row.
@@ -2144,7 +2181,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (failure === undefined) {
         const newPart = kind !== framedKind && !keepCamera;
         keepCamera = false;
-        if (!empty && (newPart || needsRefit(framed, viewport.bodyFraming()))) {
+        // A design put in place from outside (live design) never moves the camera: the person looks where they chose.
+        if (!empty && !fromOutside.has(doc) && (newPart || needsRefit(framed, viewport.bodyFraming()))) {
           // A new part is framed from the home view; a part that outgrew the view keeps the angle the person looks
           // from, as the Fit button does (SL #819 D-10: a person working in Top was spun round).
           framed = newPart || viewport.fitKeepAngle === undefined ? viewport.fit() : viewport.fitKeepAngle();
@@ -6242,6 +6280,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       () => {},
       () => {},
     ),
+    follow: followOutside,
+    fingerprint: drawnFingerprint,
     sleep,
     run,
     check: aiCheck,
