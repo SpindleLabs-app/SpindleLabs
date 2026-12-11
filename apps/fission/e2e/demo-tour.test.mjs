@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { buttonToward, countWords, DEMO_STEPS, patternCountOf, placeOf, timelineOf } from "../src/demo-steps.ts";
+import { buttonToward, countWords, DEMO_STEPS, patternCountOf, placeOf, TEST_DONE, TEST_OPENING, testWaitWords, timelineOf } from "../src/demo-steps.ts";
 
 const shipped = JSON.parse(readFileSync(new URL("../src/demo/drone.spindle", import.meta.url), "utf8"));
 
@@ -71,4 +71,17 @@ test("hand-worked: the pattern's count read from its summary", () => {
   assert.equal(patternCountOf(shipped, "Five arms"), null);
   f.intent.summary = "Arm round the Z axis";
   assert.equal(patternCountOf(six, "Four arms"), null);
+});
+
+test("hand-worked: step 12's words while the stress test runs and once it is done (website bug hunt 2026-12-11)", () => {
+  assert.equal(TEST_OPENING, "Opening TestLab…");
+  assert.equal(testWaitWords("Solving…", 12.9), "Running the stress test: Solving… 12 s so far.");
+  assert.equal(testWaitWords("Making the mesh…", 0.4), "Running the stress test: Making the mesh… 0 s so far.");
+  assert.equal(testWaitWords("", 3), "Running the stress test: Starting… 3 s so far.", "before TestLab names a stage");
+  assert.equal(testWaitWords("Solving…", -1), "Running the stress test: Solving… 0 s so far.", "never a negative time");
+  assert.match(TEST_DONE, /^Done\. Red is where the stress is highest/);
+  assert.match(TEST_DONE, /Press Next to finish\.$/);
+  // The step's caption stays honest about the real solver and the coarse mesh.
+  const twelve = DEMO_STEPS.find((s) => s.action === "testlab");
+  assert.match(twelve.caption, /real solver on a coarse mesh, not an animation/);
 });
