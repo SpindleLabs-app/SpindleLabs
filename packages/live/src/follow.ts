@@ -106,6 +106,14 @@ export class Follower {
     return () => this.statusListeners.delete(listener);
   }
 
+  /**
+   * Loads the whole design again although every hash matched (LV1d: the solid fingerprint after a rebuild differs
+   * from the holder's). The page's next `load` is the answer; nothing more is asked while one is on its way.
+   */
+  resync() {
+    this.push({ kind: "distrust" });
+  }
+
   /** Stops following (the link is the caller's to close): its beats stop, and answers still on their way are dropped. */
   close() {
     this.closed = true;

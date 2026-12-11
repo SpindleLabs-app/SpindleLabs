@@ -4,12 +4,14 @@
 // once when signed in, or opens the sign-in dialog first and joins on the way back (the token waits in the tab's
 // storage, live-switch.ts). The people row (live-people.ts) floats at the top of the 3D view only during a session.
 // The session's requests and rules are live-session.ts's; the design itself (sending and following steps) is the
-// Design hook's (LV1d), passed in as `design`.
+// Design hook's (live-design.ts, LV1d2), made from the shell's parts (`shell`) the first time a session needs it. Another
+// design opened during a session asks first (`leaveFirst`): leave (or stop) and open, or stay.
 
 import { type AuthClient, liveApi } from "@fission/account";
-import { LiveLink, realtimeSocket } from "@fission/live";
+import { LiveLink, type LiveShell, realtimeSocket } from "@fission/live";
 import { livePanel, livePeople } from "@fission/ui";
 import { showNotice, hideNotice } from "./app-notice.ts";
+import { leaveFirst, leaveQuestion, liveDesign, reportSender, TAKEN_BACK_MS, TAKEN_BACK_WORDS } from "./live-design.ts";
 import { type DesignLive, LiveSession } from "./live-session.ts";
 import { livePointers, type PointerView } from "./live-pointers.ts";
 import { forgetToken, joinAddress, keepToken, keptToken, pageLiveSwitch, tokenIn, withoutToken } from "./live-switch.ts";
@@ -20,7 +22,16 @@ export interface LiveHost {
   designName(): string | null;
   /** The kernel release this page runs (presence shows it; a different one can only watch). */
   kernel(): string;
-  /** The Design hook (LV1d live-design.ts); absent until it lands, when a session shows people but no steps. */
+  /** Settles once the kernel has said its release (`kernel()` is right from then on); live starts after it. */
+  ready?: Promise<unknown>;
+  /** The shell's parts live design works on (main.ts); read the first time a session holds or follows. */
+  shell?: () => LiveShell;
+  /**
+   * Where a fingerprint that differed between two computers goes, quietly (the bug-report service, as Report a bug),
+   * at most once per session and outcome, and only while `allowed` (the person's anonymous counts setting is on).
+   */
+  reports?: { send(payload: { title: string; body: string; design: null }): Promise<unknown>; allowed(): boolean; facts(): { app: string; browser: string } };
+  /** A Design hook of its own in place of the one made from `shell` (tests). Neither: a session shows people but no steps. */
   design?: DesignLive<LiveLink>;
   /** The 3D view, for everyone's pointers and "look here" (LV1f live-pointers.ts); absent, a session has neither. */
   view?: PointerView;
@@ -40,6 +51,24 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
   const clean = withoutToken(location.href);
   if (clean) history.replaceState(history.state, "", clean);
   const calls = liveApi(client);
+  const shell = host.shell;
+  const reports = host.reports;
+  const report = reports ? reportSender((p) => reports.send(p), () => reports.allowed(), () => reports.facts()) : null;
+  const design: DesignLive<LiveLink> | undefined =
+    host.design ??
+    (shell
+      ? liveDesign(shell, {
+          onRefused: (words) => showNotice("live", words, { label: "OK", title: "Hide this message", press: () => hideNotice("live") }),
+          // A change made here without the pen was put back at once: said for a moment, then gone by itself.
+          onTakenBack: () => {
+            showNotice("live-pen", TAKEN_BACK_WORDS, { label: "OK", title: "Hide this message", press: () => hideNotice("live-pen") });
+            clearTimeout(penHint);
+            penHint = setTimeout(() => hideNotice("live-pen"), TAKEN_BACK_MS);
+          },
+          onReport: (r) => void report?.(r),
+        })
+      : undefined);
+  let penHint: ReturnType<typeof setTimeout> | undefined;
   const socket = () =>
     realtimeSocket({
       url: service.url,
@@ -57,7 +86,7 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
       pointers?.attach(link, o);
       return link;
     },
-    design: host.design,
+    design,
     keep: (token) => (token ? keepToken(tab, token) : forgetToken(tab)),
     address: (token) => joinAddress(location.origin + location.pathname, token),
     later: (ms, run) => {
@@ -145,6 +174,27 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
     },
     get on(): boolean {
       return wasOn;
+    },
+    /**
+     * Before another design takes the shared one's place (File > Open, New, Projects, My designs, a tab, a shared copy):
+     * out of a session, true at once; in one, asks in the page's notice to leave (or stop, for the starter) and open, or
+     * stay. True once out; false on Stay, a refused leave (said on the panel's words), or the question taken away.
+     */
+    leaveFirst(): Promise<boolean> {
+      return leaveFirst(
+        leaveQuestion(session.view()),
+        (q) =>
+          new Promise<boolean>((answer) =>
+            showNotice("live-leave", q.words, { label: q.yes, title: q.yesTitle, press: () => (hideNotice("live-leave"), answer(true)) }, { label: q.no, title: q.noTitle, press: () => (hideNotice("live-leave"), answer(false)) }, () => answer(false)),
+          ),
+        async () => {
+          if (session.view().role === "owner") await session.stop();
+          else await session.leave();
+          const words = session.view().words;
+          if (session.view().phase !== "off" && words) showNotice("live", words, { label: "OK", title: "Hide this message", press: () => hideNotice("live") });
+        },
+        () => session.view().phase === "off",
+      );
     },
   };
 }

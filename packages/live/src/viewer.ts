@@ -70,7 +70,12 @@ export type ViewerEvent =
   /** Word that the session has reached step `seq` (a heartbeat, the pen); asks for the steps if we're behind. */
   | { kind: "head"; seq: number }
   /** Sent by the caller at a steady beat (about every second). Anything asked before the previous beat and still missing is asked again. */
-  | { kind: "gap-timeout" };
+  | { kind: "gap-timeout" }
+  /**
+   * The caller no longer trusts what it holds though the text hash matched (LV1d: its rebuild's solid fingerprint
+   * differs from the holder's): drop what is in hand and load the whole project. Nothing while a sync is wanted already.
+   */
+  | { kind: "distrust" };
 
 export type ViewerAction =
   | { kind: "apply"; step: StepMessage }
@@ -155,6 +160,9 @@ export function viewerStep(state: ViewerState, event: ViewerEvent): ViewerResult
       if (event.seq >= nextSeq(s) && !s.wantSync && !s.asked && !s.applying) {
         askSince(s, actions);
       }
+      break;
+    case "distrust":
+      if (!s.wantSync) startSync(s, actions);
       break;
     case "gap-timeout":
       if (s.wantSync) {
