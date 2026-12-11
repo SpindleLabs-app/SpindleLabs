@@ -61,6 +61,18 @@ export const workspacesIn = (rows: readonly HomeRow[]): string[] => [...new Set(
 /** The project the card offers: the most recently used one that can be read (rows come most recent first). */
 export const carryOnRow = (rows: readonly HomeRow[]): HomeRow | null => rows.find((r) => !r.problem) ?? null;
 
+/**
+ * The list's rows: `filterRows`, less the open project while the card shows it and nothing is searched or filtered, so it
+ * is listed once (clutter audit 2026-12-11: the card and a row both said "Carry on"). Its row adds nothing then (the open
+ * project gets no Rename or Delete); a card project that isn't open keeps its row for those, and a search finds the open one.
+ */
+export function listedRows(rows: readonly HomeRow[], query: string, workspace: string | null): HomeRow[] {
+  const shown = filterRows(rows, query, workspace);
+  const carry = carryOnRow(rows);
+  if (query.trim() !== "" || workspace !== null || carry === null || !carry.open) return shown;
+  return shown.filter((r) => r !== carry);
+}
+
 export const HOME_NO_PROJECTS = "Nothing is kept in this browser yet. Start a new project, or open a file.";
 export const HOME_NO_MATCH = "No project matches. Clear the search or the workspace filter.";
 export const MAX_NAME = 100;
@@ -285,12 +297,16 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   const modifiedOf = (id: string) => kept.find((p) => p.id === id)?.modified ?? null;
 
   function paintList() {
-    const shown = filterRows(rows, search.value, filter.value === "" ? null : filter.value);
+    const query = search.value;
+    const workspace = filter.value === "" ? null : filter.value;
+    const shown = listedRows(rows, query, workspace);
     items.replaceChildren(...shown.map(rowFor));
     // Nothing kept: no search box to search nothing (UI review 2026-12-10, item 14). It comes back with the first project.
     find.hidden = rows.length === 0;
     backdrop.redraw();
-    if (!status.classList.contains("bad")) say(rows.length === 0 ? HOME_NO_PROJECTS : shown.length === 0 ? HOME_NO_MATCH : "");
+    // "No project matches" only for a search or filter that found nothing: an empty list because the one project is on the card says nothing.
+    const missed = filterRows(rows, query, workspace).length === 0;
+    if (!status.classList.contains("bad")) say(rows.length === 0 ? HOME_NO_PROJECTS : missed ? HOME_NO_MATCH : "");
   }
 
   function paintFilter() {

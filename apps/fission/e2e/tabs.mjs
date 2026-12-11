@@ -379,8 +379,10 @@ if (!WITH_TABS) {
       assert.deepEqual((await tabsOf(page)).map((t) => [t.name, t.on]), [["saved", true]], "after a reload: the one tab");
       if (home) {
         await chooseFile(page, "file-home", touch);
-        await until(page, () => !document.getElementById("home").hidden && document.querySelectorAll("#home-items .home-row").length > 0, null, "the home screen");
-        assert.deepEqual(await page.$$eval("#home-items .home-row .home-row-name", (n) => n.map((x) => x.textContent)), ["saved"], "only the opened file is kept, no empty Untitled beside it");
+        await until(page, () => !document.getElementById("home").hidden && !document.getElementById("home-card").hidden, null, "the home screen");
+        // The open file is on the card and listed nowhere else (clutter audit 2026-12-11); no empty Untitled beside it.
+        assert.equal(await page.textContent("#home-card .home-card-name"), "saved");
+        assert.deepEqual(await page.$$eval("#home-items .home-row .home-row-name", (n) => n.map((x) => x.textContent)), [], "only the opened file is kept, no empty Untitled beside it");
       }
       await context.close();
     });
@@ -1000,7 +1002,7 @@ if (!WITH_TABS) {
     await saved(page);
     const b = await keyOf(page);
     await chooseFile(page, "file-home");
-    await until(page, () => !document.getElementById("home").hidden && document.querySelectorAll("#home-items .home-row").length > 1, null, "the home screen");
+    await until(page, (k) => !document.getElementById("home").hidden && document.querySelector(`#home-items .home-row[data-id="${k}"]`) !== null, a, "the home screen");
     await page.locator(`#home-items .home-row[data-id="${a}"] .home-rename`).click();
     await page.fill(".home-rename-box", "Gear");
     await page.click(".home-rename-ok");
@@ -1015,7 +1017,7 @@ if (!WITH_TABS) {
     const w2 = await window2(context);
     if ((await keyOf(w2)) !== b) await goTo(w2, b); // Home renames only a project not open in its window
     await chooseFile(w2, "file-home");
-    await until(w2, () => !document.getElementById("home").hidden && document.querySelectorAll("#home-items .home-row").length > 1, null, "window 2's home screen");
+    await until(w2, (k) => !document.getElementById("home").hidden && document.querySelector(`#home-items .home-row[data-id="${k}"]`) !== null, a, "window 2's home screen");
     await w2.locator(`#home-items .home-row[data-id="${a}"] .home-rename`).click();
     await w2.fill(".home-rename-box", "Cog");
     await w2.click(".home-rename-ok");
