@@ -29,7 +29,7 @@ export { createHistory, MERGE_MS, UNDO_LIMIT, type HistoryOptions, type HistoryS
 export type { AimArrow, AimPointer, BuildAreaShown, CornerView, ExtrudeArrow, ExtrudePointer, ExtrudeShow, Framing, MoveHandle, MoveHandlesShow, MoveKind, MovePointer, OfferedProfile, OriginPlane, OriginShown, PickWants, SharedViewport, SketchDrawing, SketchPointer, SketchXY, ViewName, ViewPin, ViewportHighlight, ViewportPick } from "./model/viewport.ts";
 export { NO_HIGHLIGHT, ORIGIN_AT_FIRST } from "./model/viewport.ts";
 export type { AnalysisOverlay, OverlayMark, OverlayPlace, OverlaySeverity, OverlayTarget } from "./model/overlay.ts";
-export { overlayPlaces, SEVERITY_COLOURS, triangleColours, worstSeverity } from "./model/overlay.ts";
+export { overlayPlaces, SEVERITY_COLOURS, triangleColours, worstSeverity, legendSwatch } from "./model/overlay.ts";
 export type { BodyFaces, BodyLender, Converter, DataRep, Delivery, FaceFinder, FaceFound, ImageRep, LeftOut, LeftOutOf, LentBody, ListedObject, Lister, MeshRep, OutlineRep, Plane, Producer, Producible, Representation, RepresentationKind, RepresentationOf, SolidRep } from "./model/representation.ts";
 export type { Cost, GraphNode, Staleness } from "./model/graph.ts";
 export { DependencyGraph } from "./model/graph.ts";

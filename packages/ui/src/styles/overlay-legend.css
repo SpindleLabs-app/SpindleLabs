@@ -11,3 +11,4 @@
 .overlay-legend:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 12px; }
 .overlay-legend li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .overlay-legend li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: currentColor; }
+.overlay-legend li[data-swatch="dot"]::before { border-radius: 50%; }
