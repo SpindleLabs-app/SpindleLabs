@@ -1510,6 +1510,13 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * it (join.ts `withJoined`, nothing tested), so "they don't touch" or a face lost inside the join is said while
    * setting up, before Run. Run checks again on the part it tests.
    */
+  /** Whether the latest look-up (show) is under way. */
+  let lookingUp = false;
+  /** The panel's data-looking-up: there while a look-up or a join check is under way (each draws the panel at its end). */
+  const markLookingUp = () => {
+    if (lookingUp || (joinCheck !== null && !joinCheck.done)) panel.dataset.lookingUp = "true";
+    else delete panel.dataset.lookingUp;
+  };
   const checkJoin = (s: TestStudy) => {
     if (group.bodies.length < 2) return;
     const key = joinKey(s);
@@ -1528,6 +1535,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       .finally(() => {
         mine.done = true;
         if (live && joinCheck === mine) draw();
+        markLookingUp();
       });
   };
 
@@ -1653,9 +1661,24 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     void show(false);
   };
 
-  /** Looks the study up on the design now and draws it; `frame` frames the body when it is a new one on screen. */
+  /**
+   * Looks the study up on the design now and draws it; `frame` frames the body when it is a new one on screen. While the
+   * latest look-up (or a join check, checkJoin) is under way the panel says so (data-looking-up), since its end draws the
+   * panel again: whatever was drawn meanwhile (a step opened, a box) is put in afresh then, so a browser check waits for
+   * the mark to go before it holds on to anything in the panel.
+   */
   const show = async (frame: boolean) => {
     const mine = ++reading;
+    lookingUp = true;
+    markLookingUp();
+    try {
+      await lookUp(mine, frame);
+    } finally {
+      if (mine === reading) lookingUp = false; // a newer look-up under way still says so
+      markLookingUp();
+    }
+  };
+  const lookUp = async (mine: number, frame: boolean) => {
     listed = ctx.representations.objectsOf(BODIES_LISTER, ctx.project);
     let s = current();
     // Already set up (integration rule): a project whose design has one body tests it without being asked.
