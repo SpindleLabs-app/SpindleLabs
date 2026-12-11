@@ -508,12 +508,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /**
    * The results card's face names (Ben, 19 Nov): a tap turns the view square onto that face, framed round it (the shared
-   * viewport's lookAtFace, gliding there), and lights it for FACE_FLASH_MS; a phone's Properties sheet goes away so the
-   * face can be seen. A face the design no longer has says why instead (faceWhyNot).
+   * viewport's lookAtFace, gliding there), and lights it for FACE_FLASH_MS. A phone's Properties sheet stays open: the
+   * view frames the face in the room above it (UI review R2b). A face the design no longer has says why instead (faceWhyNot).
    */
   const showFace = (face: number) => {
     if (!awake) return;
-    conceal();
     if (flash !== null) clearTimeout(flash);
     ctx.viewport.showSelection({ body: false, faces: [face], edges: [] });
     if (!ctx.viewport.lookAtFace?.(face)) ctx.viewport.fitSelection();
@@ -553,25 +552,23 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /**
    * The heat card's Show buttons (H4f): the view turns to the red (hottest) or violet (coldest) dot, seen from outside
-   * there (the shared viewport's lookAtPlace, gliding); a phone's Properties sheet goes away so the dot can be seen. A
-   * view with no lookAtPlace (a stand-in) frames the whole part instead.
+   * there (the shared viewport's lookAtPlace, gliding), framed above a phone's sheet, which stays open (R2b). A view with
+   * no lookAtPlace (a stand-in) frames the whole part instead.
    */
   const showHeatPlace = (which: "hottest" | "coldest") => {
     const r = shownHeat();
     if (!awake || r === null || viewShows !== r) return;
-    conceal();
     if (!ctx.viewport.lookAtPlace?.(heatPlace(r, which))) ctx.viewport.fit();
   };
 
   /**
    * The away line's Show button (H4j): the view turns to the amber dot, the spot drawn where the bent part shown has it
-   * (the shared viewport's lookAtPlace, gliding); a phone's Properties sheet goes away so the dot can be seen. A view
-   * with no lookAtPlace frames the whole part instead.
+   * (the shared viewport's lookAtPlace, gliding), framed above a phone's sheet, which stays open (R2b). A view with no
+   * lookAtPlace frames the whole part instead.
    */
   const showAwaySpot = (at: [number, number, number]) => {
     const r = shownResult();
     if (!awake || r === null || viewShows !== r) return;
-    conceal();
     if (!ctx.viewport.lookAtPlace?.(drawnAt(r, at))) ctx.viewport.fit();
   };
 
