@@ -4,7 +4,7 @@
 // C1/D5); the tab's own session token is rejoined after a reload; anything else in the fragment is not a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrival, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, LIVE_INVITE_KEY, LIVE_TAB_KEY, LIVE_TOKEN_KEY, liveSwitch, tokenIn, withoutToken } from "../src/live-switch.ts";
+import { arrival, withEarlyLink, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, LIVE_INVITE_KEY, LIVE_TAB_KEY, LIVE_TOKEN_KEY, liveSwitch, tokenIn, withoutToken } from "../src/live-switch.ts";
 
 const T = "0123456789abcdef".repeat(4);
 const U = "fedcba9876543210".repeat(4);
@@ -219,4 +219,111 @@ test("blocked tab storage on the page: on from the address alone", async () => {
     g.window = saved.window;
     g.location = saved.location;
   }
+});
+
+// LV2c: a join link opened in this tab (only the fragment changes, no reload) after the page read the switch but before
+// live started (live waits for the kernel's release) used to be missed. It is now seen, kept as an invite, taken out of
+// the address, and handed to live's start, which asks about it like any other link: never joined without a press.
+const page = (search = "?live", hash = "") => {
+  const g = globalThis;
+  const saved = { window: g.window, location: g.location, history: g.history, addEventListener: g.addEventListener, removeEventListener: g.removeEventListener };
+  const items = new Map();
+  const heard = new Set();
+  const replaced = [];
+  g.window = { sessionStorage: { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => void items.set(k, v), removeItem: (k) => void items.delete(k) } };
+  g.location = { search, hash, href: `https://spindlelabs.app/${search}${hash}` };
+  g.history = { state: { s: 1 }, replaceState: (state, _t, href) => replaced.push({ state, href }) };
+  g.addEventListener = (type, f) => type === "hashchange" && heard.add(f);
+  g.removeEventListener = (type, f) => type === "hashchange" && heard.delete(f);
+  /** Opens the fragment `h`; `shown` is what the address says by the time a listener runs (the shell may have rewritten it). */
+  const open = (h, shown = h) => {
+    const href = `https://spindlelabs.app/${search}${h}`;
+    g.location = { search, hash: shown, href: `https://spindlelabs.app/${search}${shown}` };
+    for (const f of [...heard]) f({ newURL: href });
+  };
+  const restore = () => Object.assign(g, saved);
+  return { items, heard, replaced, open, restore };
+};
+
+test("a link opened in this tab before live starts is kept as an invite, out of the address, and handed to live's start once", async () => {
+  const p = page();
+  try {
+    const m = await import(`../src/live-switch.ts?early=${Date.now()}`);
+    const s = m.pageLiveSwitch();
+    assert.equal(s.invite, null);
+    assert.equal(p.heard.size, 1, "the page listens for a link from the moment it reads the switch");
+    p.open("#design");
+    assert.equal(p.items.has(LIVE_INVITE_KEY), false, "a fragment that isn't a link is ignored");
+    assert.equal(p.replaced.length, 0);
+    p.open(`#live=${T}`);
+    assert.equal(p.items.get(LIVE_INVITE_KEY), T, "kept for the tab (signing in comes back without a fragment)");
+    assert.equal(p.items.has(LIVE_TOKEN_KEY), false, "never made the tab's session: only Join does that");
+    assert.deepEqual(p.replaced, [{ state: { s: 1 }, href: "https://spindlelabs.app/?live" }], "the token is taken out of the address, history state kept");
+    p.open(`#live=${U}`, "#design");
+    assert.equal(p.items.get(LIVE_INVITE_KEY), U, "the last link opened is the one asked about, read from the event");
+    assert.equal(p.replaced.length, 1, "the shell had already put its own fragment back: nothing to take out");
+    p.open("#design");
+    assert.equal(p.items.get(LIVE_INVITE_KEY), U, "the shell's own fragment afterwards doesn't forget the link");
+    assert.equal(m.takeEarlyLink(), U);
+    assert.equal(p.heard.size, 0, "live's start takes over: the early listener is gone, so a later link is asked about once");
+    assert.equal(m.takeEarlyLink(), null, "handed over only once");
+    p.open(`#live=${T}`);
+    assert.equal(p.items.get(LIVE_INVITE_KEY), U, "after the hand-over only live's own listener reads links");
+  } finally {
+    p.restore();
+  }
+});
+
+test("a link to the session this tab is already in is no invite, early or not", async () => {
+  const p = page();
+  p.items.set(LIVE_TAB_KEY, "1");
+  p.items.set(LIVE_TOKEN_KEY, T);
+  try {
+    const m = await import(`../src/live-switch.ts?own=${Date.now()}`);
+    assert.equal(m.pageLiveSwitch().token, T);
+    p.open(`#live=${T}`);
+    assert.equal(p.items.has(LIVE_INVITE_KEY), false);
+    assert.equal(p.replaced.length, 1, "still taken out of the address");
+    p.open(`#live=${U}`);
+    p.open("#design");
+    assert.equal(m.takeEarlyLink(), U, "another session's link is an invite; the shell's fragment after it changes nothing");
+  } finally {
+    p.restore();
+  }
+});
+
+test("with the switch off the page doesn't listen (a link with ?live loads a new page anyway)", async () => {
+  const p = page("", "");
+  try {
+    const m = await import(`../src/live-switch.ts?off=${Date.now()}`);
+    assert.equal(m.pageLiveSwitch().on, false);
+    assert.equal(p.heard.size, 0);
+    assert.equal(m.takeEarlyLink(), null);
+  } finally {
+    p.restore();
+  }
+});
+
+test("blocked storage: an early link is still handed to live's start for this page", async () => {
+  const p = page();
+  globalThis.window = { get sessionStorage() { throw new Error("blocked"); } };
+  try {
+    const m = await import(`../src/live-switch.ts?earlyblocked=${Date.now()}`);
+    assert.equal(m.pageLiveSwitch().on, true);
+    p.open(`#live=${T}`);
+    assert.equal(m.takeEarlyLink(), T);
+  } finally {
+    p.restore();
+  }
+});
+
+test("live's start asks about an early link exactly as about a link the page opened with", () => {
+  const s = { on: true, token: U, invite: null, fresh: false, tab: null };
+  assert.equal(withEarlyLink(s, null), s, "no early link: unchanged");
+  const w = withEarlyLink(s, T);
+  assert.deepEqual(w, { on: true, token: U, invite: T, fresh: true, tab: null });
+  assert.equal(arrival(w, true), "ask", "signed in: Join their session?");
+  assert.equal(arrival(w, false), "sign-in", "signed out: the sign-in dialog once");
+  const opened = { on: true, token: null, invite: U, fresh: true, tab: null };
+  assert.deepEqual(withEarlyLink(opened, T), { on: true, token: null, invite: T, fresh: true, tab: null }, "the later link wins");
 });
