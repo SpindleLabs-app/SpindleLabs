@@ -42,7 +42,7 @@ async function check(name, fn) {
 }
 const until = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, arg, { timeout }).catch(() => assert.fail(`${what}: timed out`));
 const saved = (page) => until(page, () => document.querySelector("#save-status").dataset.state === "saved", null, "Saved");
-const homeShown = (page) => until(page, () => { const h = document.getElementById("home"); return h && !h.hidden && document.querySelectorAll("#home-items .home-row, #home-status:not(:empty)").length > 0; }, null, "the home screen");
+const homeShown = (page) => until(page, () => { const h = document.getElementById("home"); return h && !h.hidden && document.querySelectorAll("#home-items .home-row, #home-status:not(:empty), #home-card:not([hidden]) .home-card-name").length > 0; }, null, "the home screen");
 const homeGone = (page) => until(page, () => document.getElementById("home")?.hidden === true, null, "the home screen going");
 const names = (page) => page.$$eval("#home-items .home-row-name", (n) => n.map((x) => x.textContent));
 const volume = (page, want) => until(page, (w) => document.querySelector("#volume")?.textContent === w, want, `the volume ${want}`);
@@ -103,8 +103,10 @@ if (!WITH_HOME) {
     const { context, page } = await withThree();
     await reload(page);
     assert.match(await page.textContent("#home-card"), /Carry on with\s*Gear Box/);
-    assert.deepEqual(await names(page), ["Gear Box", "Bracket", "Untitled"]);
-    assert.equal(await page.$$eval("#home-items .home-chip", (c) => c.filter((x) => x.textContent === "DesignLab").length), 3);
+    // Gear Box is open and on the card, so the list doesn't repeat it (clutter audit 2026-12-11: listed twice).
+    assert.deepEqual(await names(page), ["Bracket", "Untitled"]);
+    assert.equal(await page.$$eval("#home .home-card-name, #home .home-row-name", (n) => n.filter((x) => x.textContent === "Gear Box").length), 1, "Gear Box once on the screen");
+    assert.equal(await page.$$eval("#home-items .home-chip", (c) => c.filter((x) => x.textContent === "DesignLab").length), 2);
     assert.equal(await page.evaluate(() => document.activeElement?.id), "home-carry-on", "keyboard focus starts on the card");
     for (let i = 0; i < 25; i++) {
       await page.keyboard.press("Tab");
@@ -113,6 +115,8 @@ if (!WITH_HOME) {
     assert.equal(await page.isVisible("#home-search"), true, "the search box is back with projects kept");
     await page.fill("#home-search", "brack");
     assert.deepEqual(await names(page), ["Bracket"]);
+    await page.fill("#home-search", "gear");
+    assert.deepEqual(await names(page), ["Gear Box"], "a search finds the open project too");
     await page.fill("#home-search", "zzz");
     assert.match(await page.textContent("#home-status"), /No project matches/);
     await page.fill("#home-search", "");
@@ -127,8 +131,13 @@ if (!WITH_HOME) {
   await check("Open, Rename (refusal in words), Delete (asks first) and the open project's missing buttons", async () => {
     const { context, page } = await withThree();
     await reload(page);
+    // The open project is on the card, not in the list; found by a search, its row has no Rename or Delete.
+    assert.equal(await page.$('#home-items .home-row[data-open="true"]'), null);
+    await page.fill("#home-search", "gear");
+    await until(page, () => document.querySelector('#home-items .home-row[data-open="true"]') !== null, null, "Gear Box found");
     assert.equal(await page.$('#home-items .home-row[data-open="true"] .home-rename'), null);
     assert.equal(await page.$('#home-items .home-row[data-open="true"] .home-delete'), null);
+    await page.fill("#home-search", "");
     // Rename "Untitled" to "Lid"; an empty name is refused.
     const row = (n) => page.locator("#home-items .home-row", { has: page.locator(".home-row-name", { hasText: new RegExp(`^${n}$`) }) });
     await row("Untitled").locator(".home-rename").click();
@@ -140,6 +149,8 @@ if (!WITH_HOME) {
     await page.click(".home-rename-ok");
     await until(page, () => [...document.querySelectorAll(".home-row-name")].some((n) => n.textContent === "Lid"), null, "Lid");
     await reload(page);
+    // Renamed, Lid was used last, so the card offers it; it isn't open, so its row stays for Rename and Delete, and Gear Box (open, off the card) is listed again.
+    assert.match(await page.textContent("#home-card"), /Carry on with\s*Lid/);
     assert.deepEqual((await names(page)).sort(), ["Bracket", "Gear Box", "Lid"]);
     // Delete: Keep it keeps, Delete removes for good.
     await row("Bracket").locator(".home-delete").click();

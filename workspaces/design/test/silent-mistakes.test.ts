@@ -31,7 +31,7 @@ test("hand-worked: a shape with a click not yet a point of the sketch is unfinis
   // A circle's centre down: the circle is lost unless its rim is clicked.
   const circle = clickAt(s.doc, tool("circle"), [5, 5]).tool;
   assert.equal(unfinishedWords(circle, "Extrude"), "The circle isn't finished: click a point on the circle to finish it, or press Extrude again to go on without it.");
-  assert.equal(unfinishedWords(circle, "Finish sketch"), "The circle isn't finished: click a point on the circle to finish it, or press Finish sketch again to go on without it.");
+  assert.equal(unfinishedWords(circle, "Finish Sketch"), "The circle isn't finished: click a point on the circle to finish it, or press Finish Sketch again to go on without it.");
   const rect = clickAt(s.doc, tool("rectangle"), [0, 0]).tool;
   assert.match(unfinishedWords(rect, "Extrude")!, /^The rectangle isn't finished: click its opposite corner/);
   // A line's start alone is only where a line would begin; once a line is drawn the chain carries on from a point the

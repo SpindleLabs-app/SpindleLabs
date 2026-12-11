@@ -368,8 +368,8 @@ test("hints, the unfinished-shape words, the preview and the clicks drawn while 
   assert.equal(hintOf(f.tool), "Place first centre");
   const one = clicks(f.doc, f.tool, [[0, 0]]).tool;
   assert.equal(hintOf(one), "Place second centre");
-  assert.equal(unfinishedWords(one, "Finish sketch"), "The slot isn't finished: click its second centre, then a point on its side to finish it, or press Finish sketch again to go on without it.");
-  assert.equal(unfinishedWords(f.tool, "Finish sketch"), null, "nothing clicked: nothing lost");
+  assert.equal(unfinishedWords(one, "Finish Sketch"), "The slot isn't finished: click its second centre, then a point on its side to finish it, or press Finish Sketch again to go on without it.");
+  assert.equal(unfinishedWords(f.tool, "Finish Sketch"), null, "nothing clicked: nothing lost");
   // The preview: the centre line until the second centre is down, then the whole slot (2 lines, 2 half circles of 32
   // segments each, the centre line).
   assert.deepEqual(previewSegments(f.doc, one, [20, 0]), [[[0, 0], [20, 0]]]);

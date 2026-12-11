@@ -107,11 +107,11 @@ function click(m, at) {
  */
 async function finishSketch(page, m, where) {
   const unfinished = m.pending !== null && m.tool !== "line";
-  await page.click("#sketch-finish");
+  await page.click("#finish-sketch");
   if (unfinished) {
     await page.waitForFunction(() => /isn't finished/.test(document.getElementById("sketch-grid-error")?.textContent ?? ""), null, { timeout: 10000 }).catch(() => assert.fail(`${where}: no word on the unfinished ${m.tool}`));
     assert.equal(await page.evaluate(() => document.querySelector("#viewport").dataset.sketching), "true", `${where}: the first press finished with a ${m.tool} half drawn`);
-    await page.click("#sketch-finish");
+    await page.click("#finish-sketch");
   }
   m.pending = null;
 }

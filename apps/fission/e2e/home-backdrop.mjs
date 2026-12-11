@@ -95,7 +95,7 @@ async function turnsFor(page, ms, turnSeconds, frameMs) {
   const want = ((frames * frameMs) / 1000 / turnSeconds) * Math.PI * 2;
   assert.ok(Math.abs(b.yaw - a.yaw - want) < 1e-4, `turned ${(b.yaw - a.yaw).toFixed(5)} rad in ${frames} frames, ${want.toFixed(5)} worked by hand`);
 }
-const homeShown = (page) => until(page, () => { const h = document.getElementById("home"); return h && !h.hidden && document.querySelectorAll("#home-items .home-row, #home-status:not(:empty)").length > 0; }, null, "the home screen");
+const homeShown = (page) => until(page, () => { const h = document.getElementById("home"); return h && !h.hidden && document.querySelectorAll("#home-items .home-row, #home-status:not(:empty), #home-card:not([hidden]) .home-card-name").length > 0; }, null, "the home screen");
 /** Waits for the picture to be marked ready (the list painted, the design here). */
 const ready = (page) => until(page, () => document.querySelector("#home .home-backdrop")?.dataset.ready === "yes", null, "the picture ready", 8000);
 const mode = (page) => page.$eval("#home .home-backdrop", (c) => c.dataset.backdrop);

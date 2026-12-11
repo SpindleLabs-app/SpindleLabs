@@ -238,7 +238,7 @@ await check("Finish Sketch on the toolbar: back to modelling at the home view, n
   }
 });
 
-await check("the panel's Finish sketch goes home too; Cancel at the plane prompt leaves the camera where it was", async () => {
+await check("Finish Sketch goes home from another view too, and the panel has no second Finish; Cancel at the plane prompt leaves the camera where it was", async () => {
   const page = await fresh();
   try {
     await page.click("[data-view=right]");
@@ -251,10 +251,11 @@ await check("the panel's Finish sketch goes home too; Cancel at the plane prompt
     await page.click("#create-sketch");
     await pickPlane(page, "XY", false);
     await sketching(page, true);
-    await page.click("#sketch-finish");
+    assert.equal(await page.locator("#sketch-panel #sketch-finish").count(), 0, "one Finish: the toolbar's (clutter audit 2026-12-11)");
+    await page.click("#finish-sketch");
     await sketching(page, false);
     await settle(page);
-    closeTo((await camera(page)).position, HOME_POSITION, 2e-3, "the panel's Finish sketch");
+    closeTo((await camera(page)).position, HOME_POSITION, 2e-3, "Finish Sketch");
   } finally {
     await page.context().close();
   }

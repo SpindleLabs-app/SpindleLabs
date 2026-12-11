@@ -87,7 +87,7 @@ test("a circle's centre still waiting, then Finish Sketch: once the centre lands
   assert.equal(a.sketching(), true);
   await a.release();
   assert.equal(a.sketching(), true, "the circle isn't finished: still open");
-  assert.equal(a.$("#sketch-grid-error")!.textContent, "The circle isn't finished: click a point on the circle to finish it, or press Finish sketch again to go on without it.");
+  assert.equal(a.$("#sketch-grid-error")!.textContent, "The circle isn't finished: click a point on the circle to finish it, or press Finish Sketch again to go on without it.");
   a.$("#finish-sketch")!.click();
   await a.settle();
   assert.equal(a.sketching(), false, "the second press goes on without it");

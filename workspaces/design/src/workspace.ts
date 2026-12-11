@@ -2273,7 +2273,6 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     cancel: () => leaveSketch(),
     grid: (typed) => void setGrid(typed),
     gridSnap: (on) => setGridSnap(on),
-    finish: () => finishSketch(),
     extrude: () => startExtrude(),
     lookAt: () => lookAtSketch(),
   });
@@ -2300,7 +2299,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** The tool whose unfinished shape Extrude or Finish sketch last warned of: pressed again with it unchanged, it goes on (`unfinishedWords`). */
   let warnedUnfinished: SketchTool | null = null;
   /** True when `verb` must wait: the tool has a shape half drawn that it would drop, and this is the first press since. */
-  function holdUnfinished(verb: "Extrude" | "Finish sketch"): boolean {
+  function holdUnfinished(verb: "Extrude" | "Finish Sketch"): boolean {
     if (mode.kind !== "edit") return false;
     // A click still waiting for the kernel may finish the shape, or start one: asked again once it has landed.
     if (waiting > 0) {
@@ -2789,7 +2788,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // A click still waiting for the kernel is drawn first, then the sketch closes (`holdUnfinished` asks again once it has
     // landed): closed at once, the click's turn came for a sketch no longer open and it was dropped (a slow phone tapping fast
     // lost its last circle; found in 27b).
-    if (holdUnfinished("Finish sketch")) return;
+    if (holdUnfinished("Finish Sketch")) return;
     leaveSketch();
     viewport.setView("home");
   }

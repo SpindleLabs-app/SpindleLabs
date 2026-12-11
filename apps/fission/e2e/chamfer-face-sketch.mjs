@@ -125,7 +125,7 @@ try {
         assert.ok(dot(view, OUT) > 1 - 1e-5, `looking along ${view}, not ${OUT}`);
         if (shots) await page.screenshot({ path: `${shots}/chamfer-face-sketch-${width}.png` });
         await closePanels(page, tap);
-        await press(page, tap ? "#float-finish" : "#sketch-finish", tap);
+        await press(page, tap ? "#float-finish" : "#finish-sketch", tap);
         await until(page, () => document.querySelector("#viewport").dataset.sketching === "false", null, "sketch finished");
         await items(page, 3);
         await rebuilt(page);
