@@ -75,7 +75,7 @@ test("which words: from the inputs' face types and the faces named, never anythi
   // A face index past the body's faces (none such) is no round face either.
   assert.equal(refusedRound([box, rod], [{ body: 0, face: 0 }, { body: 1, face: 9 }]), null);
   // More than one tool: the kernel names each face by its body's place in the call (0 the target, k tool k) through
-  // every tool (body_boolean.rs `refused`), so the named faces' own types tell them apart as with one tool.
+  // every tool), so the named faces' own types tell them apart as with one tool.
   assert.equal(refusedRound([box, rod, rod], [{ body: 0, face: 4 }, { body: 1, face: 2 }]), "flat-side-on");
   assert.equal(refusedRound([box, rod, rod], [{ body: 1, face: 2 }, { body: 2, face: 2 }]), "round-pair");
   assert.equal(refusedRound([box, box, rod], [{ body: 1, face: 0 }, { body: 0, face: 3 }]), null);

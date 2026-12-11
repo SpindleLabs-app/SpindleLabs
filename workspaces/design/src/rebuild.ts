@@ -2384,7 +2384,7 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
         const types = e.kind !== "invalid-input" ? [] : await Promise.all(pending.map(async (x) => (await cache.view(x.handle)).face_types));
         const who = refusedRound(types, e.inputs.flatMap((x) => (x.input === "face" ? [{ body: x.body, face: x.face }] : [])));
         // The bodies the refusal names, by their place in the call (0 the target, k tool k, as the kernel names them
-        // through every tool: body_boolean.rs `refused`), so a Combine of many tools says which ones (Ben's robot arm,
+        // through every tool), so a Combine of many tools says which ones (Ben's robot arm,
         // 2026-12-11: 90 tools and "Combine one tool at a time to see which").
         // Only bodies told apart in words are named (an extrude's own prisms are all said as the extrude); only a
         // Combine's are handed on, for its panel to offer leaving a tool out.
