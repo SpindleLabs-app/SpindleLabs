@@ -127,6 +127,8 @@ async function device(user, address, { phone = false } = {}) {
   });
   await context.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => live.bridge(ws));
   const page = await context.newPage();
+  // SLOW_PHONE=8: the phone's CPU slowed 8 times (as a busy CI runner), which brought back the Kim flake before ready() waited for live.
+  if (process.env.SLOW_PHONE && phone) { const cdp = await context.newCDPSession(page); await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.SLOW_PHONE) }); }
   page.on("pageerror", (e) => errors.push(`${user.name}: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(`${user.name}: ${m.text()}`));
   await page.goto(URL_ + address);
@@ -148,6 +150,10 @@ async function ready(x) {
   await signIn(x);
   await x.page.goto(URL_ + "?live&test-hooks");
   await until(x.page, (n) => document.getElementById("account-open")?.textContent === n && !!window.fissionTest, first(x.user), "signed in, with hooks");
+  // Live starts only once the kernel has said its release (LV1d2), and a link opened in this tab before then is missed
+  // (handover LV2b item 3, to be fixed with SL #996's Join ask). On a slow runner the kernel took longer than the steps
+  // before the link (merge queue run 48770907484: "Kim sees the session's box: timed out"): wait for live's row first.
+  await until(x.page, () => document.getElementById("live-people") !== null, undefined, "live started", 60000);
 }
 const volume = (page) => page.textContent("#volume");
 const untilVolume = (page, text, what) => until(page, (t) => document.querySelector("#volume")?.textContent === t, text, `${what} (${text})`);
