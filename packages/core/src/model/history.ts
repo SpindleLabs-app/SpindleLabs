@@ -101,6 +101,11 @@ export interface History {
   /** Called once after every change to what can be undone or redone; returns an unsubscribe. */
   onChange(listener: () => void): () => void;
   /**
+   * What the last change that `onChange` was called for was (live design, LV1d: the words a step is sent with, and
+   * telling a change someone made from a default filled in). Read it inside the listener: the next change replaces it.
+   */
+  lastChange(): HistoryChange;
+  /**
    * Holds `work`, a step the person already asked for that records when the kernel answers (an OK it still checks),
    * until it settles either way; returns it. Undo or Redo pressed meanwhile waits (`whenIdle`, main.ts), so it takes
    * back that step, not the one before (clumsy hunt 2026-11-04: the step was lost, and the one before it undone).
@@ -153,6 +158,21 @@ export interface History {
   /** Settles once no held work runs, including work held while waiting; at once when none does. */
   whenIdle(): Promise<void>;
 }
+
+/**
+ * One change to the history (`History.lastChange`). `label` is the step's name: the step recorded (merged into the
+ * one before it, or a whole `step`), the step Undo took back or Redo did again, or the step a jump landed on ("" for
+ * the start). `start`: started afresh (made, `reset`, `load`); `amend`: the present step changed by no one's action
+ * (`amend`, `amendStep`); `fence`: a fence put up or taken down (the project did not change).
+ */
+export type HistoryChange =
+  | { kind: "start" }
+  | { kind: "record"; label: string; merged: boolean }
+  | { kind: "amend" }
+  | { kind: "undo"; label: string }
+  | { kind: "redo"; label: string }
+  | { kind: "jump"; label: string; back: boolean }
+  | { kind: "fence" };
 
 /** One step of a history, as `History.present` names it (opaque). */
 export type HistoryStep = object;
@@ -243,7 +263,9 @@ export function createHistory(options: HistoryOptions): History {
   const asked = new Set<Promise<unknown>>();
   let calledOff = 0;
   const listeners = new Set<() => void>();
-  const changed = () => {
+  let last: HistoryChange = { kind: "start" };
+  const changed = (change: HistoryChange) => {
+    last = change;
     for (const l of [...listeners]) l();
   };
   const busyListeners = new Set<() => void>();
@@ -259,7 +281,7 @@ export function createHistory(options: HistoryOptions): History {
   start();
 
   /** Restores entries[to] and moves there; on a failed restore nothing moves. */
-  const go = (to: number) => {
+  const go = (to: number, change: HistoryChange) => {
     restoring = true;
     try {
       options.restore(entries[to].snapshot);
@@ -268,7 +290,7 @@ export function createHistory(options: HistoryOptions): History {
     }
     index = to;
     lastWasRecord = false;
-    changed();
+    changed(change);
   };
 
   const api: History = {
@@ -283,6 +305,7 @@ export function createHistory(options: HistoryOptions): History {
       const t = now();
       const top = entries[index];
       entries.length = index + 1; // nothing to redo after a new step
+      let merged = true;
       if (lastWasRecord && index > 0 && mergeKey !== undefined && top.mergeKey === mergeKey && t - top.at >= 0 && t - top.at < mergeMs) {
         if (snapshot === entries[index - 1].snapshot) {
           // Folded back to where the step started: the step is gone.
@@ -300,28 +323,30 @@ export function createHistory(options: HistoryOptions): History {
           index--;
         }
         lastWasRecord = true;
+        merged = false;
       }
-      changed();
+      changed({ kind: "record", label, merged });
       return true;
     },
     steps: () => entries.map((e, i) => ({ label: e.label, at: e.at, state: i < index ? "done" : i === index ? "current" : "undone" })),
     jumpTo(step) {
       refuseInStep("jump back");
       if (!Number.isInteger(step) || step < floor() || step >= entries.length || step === index || !reachable(step)) return null;
-      go(step);
-      return entries[step].label;
+      const label = entries[step].label;
+      go(step, { kind: "jump", label, back: step < index });
+      return label;
     },
     undo() {
       refuseInStep("undo");
       if (!api.canUndo()) return null;
       const label = entries[index].label;
-      go(index - 1);
+      go(index - 1, { kind: "undo", label });
       return label;
     },
     redo() {
       refuseInStep("redo");
       if (!api.canRedo()) return null;
-      go(index + 1);
+      go(index + 1, { kind: "redo", label: entries[index + 1].label });
       return entries[index].label;
     },
     save: () => ({ kept: entries.map(({ snapshot, label, mergeKey, at }) => ({ snapshot, label, mergeKey, at })), index }),
@@ -340,13 +365,13 @@ export function createHistory(options: HistoryOptions): History {
       }
       if (entries.length > limit + 1) entries.length = limit + 1;
       lastWasRecord = false;
-      changed();
+      changed({ kind: "start" });
       return true;
     },
     reset() {
       refuseInStep("start the history afresh");
       start();
-      changed();
+      changed({ kind: "start" });
     },
     amend(keepMerging = false) {
       if (restoring || grouping > 0) return false;
@@ -358,7 +383,7 @@ export function createHistory(options: HistoryOptions): History {
         index--;
         lastWasRecord = false;
       } else if (!keepMerging) lastWasRecord = false;
-      changed();
+      changed({ kind: "amend" });
       return true;
     },
     step(label, run) {
@@ -400,21 +425,22 @@ export function createHistory(options: HistoryOptions): History {
         index--;
       }
       lastWasRecord = false;
-      changed();
+      changed({ kind: "record", label, merged: false });
       return result;
     },
     fence() {
       const mine = { floor: entries[index].id, outside: new Set(entries.slice(index + 1).map((e) => e.id)) };
       fenced = mine;
       lastWasRecord = false;
-      changed();
+      changed({ kind: "fence" });
       return () => {
         if (fenced !== mine) return; // replaced, or ended by reset or load
         fenced = null;
-        changed();
+        changed({ kind: "fence" });
       };
     },
     restoring: () => restoring,
+    lastChange: () => last,
     onChange(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -450,7 +476,7 @@ export function createHistory(options: HistoryOptions): History {
         if (at === index) lastWasRecord = false;
         if (at <= index) index--;
       } else entries[at] = { ...entries[at], snapshot };
-      changed();
+      changed({ kind: "amend" });
       return true;
     },
     asking(question) {

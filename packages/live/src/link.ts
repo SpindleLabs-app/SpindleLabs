@@ -303,6 +303,24 @@ export class LiveLink implements Transport {
     return [...this.here.values()];
   }
 
+  /**
+   * The session as the server has it now (live_state): its last step, the step of its copy (null: none yet) and who
+   * is in it. Its pen is taken as any newer pen is (so a holder that has heard nothing else starts its heartbeat).
+   * Null when it can't be read now; a session that has gone ends the link.
+   */
+  async serverState(): Promise<{ lastSeq: number; syncSeq: number | null; members: { id: string; name: string | null }[] } | null> {
+    const r = await this.calls.state(this.session);
+    if (r.kind !== "ok") return null;
+    const a = r.value;
+    if (a.status !== "ok") {
+      const why = ENDING[a.status];
+      if (why) this.end(why);
+      return null;
+    }
+    this.takePen(penOf(this.session, a.pen));
+    return { lastSeq: a.lastSeq, syncSeq: a.syncSeq, members: a.members.map((m) => ({ id: m.id, name: m.name })) };
+  }
+
   /** Steps and chunks waiting to be sent (or being sent). */
   waiting(): number {
     return this.outbox.length;

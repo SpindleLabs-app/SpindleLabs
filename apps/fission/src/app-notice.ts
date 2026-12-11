@@ -6,9 +6,17 @@ import "./styles/app-update.css";
 
 export type NoticeButton = { label: string; title: string; press: () => void };
 
-/** Shows the notice `kind` with `words` and its button (and a quieter second one, such as Not now), in place of any other. */
-export function showNotice(kind: string, words: string, button: NoticeButton, other?: NoticeButton) {
+/** The notice on screen's `gone`: told when it is taken away or replaced with neither button pressed. */
+let goneHook: (() => void) | null = null;
+
+/**
+ * Shows the notice `kind` with `words` and its button (and a quieter second one, such as Not now), in place of any other.
+ * `gone` is told if it goes (hidden, or another notice in its place) with neither button pressed: a question that
+ * someone waits on is answered "no" then, never left waiting.
+ */
+export function showNotice(kind: string, words: string, button: NoticeButton, other?: NoticeButton, gone?: () => void) {
   hideNotice();
+  goneHook = gone ?? null;
   const box = Object.assign(document.createElement("div"), { id: "app-update", className: "app-update" });
   box.setAttribute("role", "status");
   box.dataset.kind = kind;
@@ -16,6 +24,7 @@ export function showNotice(kind: string, words: string, button: NoticeButton, ot
   const press = Object.assign(document.createElement("button"), { type: "button", id: "app-update-reload", textContent: button.label });
   press.title = button.title;
   press.addEventListener("click", () => {
+    goneHook = null;
     press.disabled = true;
     const second = document.getElementById("app-update-other") as HTMLButtonElement | null;
     if (second) second.disabled = true;
@@ -26,6 +35,7 @@ export function showNotice(kind: string, words: string, button: NoticeButton, ot
     const second = Object.assign(document.createElement("button"), { type: "button", id: "app-update-other", className: "quiet", textContent: other.label });
     second.title = other.title;
     second.addEventListener("click", () => {
+      goneHook = null;
       press.disabled = second.disabled = true;
       other.press();
     });
@@ -37,5 +47,9 @@ export function showNotice(kind: string, words: string, button: NoticeButton, ot
 /** Takes the notice away: any, or only the notice `kind`. */
 export function hideNotice(kind?: string) {
   const box = document.getElementById("app-update");
-  if (box && (kind === undefined || box.dataset.kind === kind)) box.remove();
+  if (!box || (kind !== undefined && box.dataset.kind !== kind)) return;
+  box.remove();
+  const gone = goneHook;
+  goneHook = null;
+  gone?.();
 }

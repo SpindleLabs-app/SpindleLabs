@@ -400,3 +400,35 @@ test("while a step is being applied, a chunk of what we already have is not coll
   assert.equal(s.applying?.seq, 4);
   assert.equal(s.assembly, null);
 });
+
+test("distrust (LV1d: the solid fingerprint differs): the whole project is asked for, then the waiting steps carry on", () => {
+  // Have 3, live. Distrust -> want a sync, ask the whole project, status syncing. Step 5 arrives -> kept (no apply
+  // while syncing). The copy at 4 arrives -> load 4. Loaded with h(4) -> have 4, then step 5 applied from the buffer.
+  const r = run(viewerFrom(3, h(3)), [{ kind: "distrust" }, st(5), { kind: "chunk", chunk: chunk(4, 0, 1, "four") }]);
+  assert.deepEqual(r.acts, [[{ kind: "ask-full-sync" }], [], [{ kind: "load", seq: 4, text: "four", hash: h(4) }]]);
+  assert.equal(viewerStatus(viewerStep(viewerFrom(3, h(3)), { kind: "distrust" }).state), "syncing");
+  const after = run(r.state, [{ kind: "loaded", seq: 4, hash: h(4) }, applied(5)]);
+  assert.deepEqual(after.acts, [[apply(5)], []]);
+  assert.equal(after.state.haveSeq, 5);
+  assert.equal(viewerStatus(after.state), "live");
+});
+
+test("distrust while a step is in hand drops it: its late answer changes nothing", () => {
+  // Have 3. Step 4 -> apply 4. Distrust -> applying dropped, ask whole project. Applied 4 (late) -> ignored: still 3, syncing.
+  const r = run(viewerFrom(3, h(3)), [st(4), { kind: "distrust" }, applied(4)]);
+  assert.deepEqual(r.acts, [[apply(4)], [{ kind: "ask-full-sync" }], []]);
+  assert.equal(r.state.applying, null);
+  assert.equal(r.state.haveSeq, 3);
+  assert.equal(r.state.wantSync, true);
+});
+
+test("distrust while a sync is already wanted asks nothing more (the beat repeats the ask)", () => {
+  // Joining (sync wanted, asked) -> distrust -> no action, state unchanged.
+  const j = viewerJoin();
+  const r = viewerStep(j.state, { kind: "distrust" });
+  assert.deepEqual(r.actions, []);
+  assert.deepEqual(r.state, j.state);
+  // And a second distrust after the first: only the first asks.
+  const twice = run(viewerFrom(3, h(3)), [{ kind: "distrust" }, { kind: "distrust" }]);
+  assert.deepEqual(twice.acts, [[{ kind: "ask-full-sync" }], []]);
+});

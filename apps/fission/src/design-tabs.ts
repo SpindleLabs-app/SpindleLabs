@@ -52,6 +52,14 @@ export class ProjectGone extends Error {
   }
 }
 
+/** A switch the person called off: asked to leave a live session first, they stayed (nothing changed, nothing to say). */
+export class StayedLive extends Error {
+  constructor() {
+    super("stayed in the live session");
+    this.name = "StayedLive";
+  }
+}
+
 export interface ShellTabsParts {
   /** The tab strip goes after this element (the top bar). */
   after: HTMLElement;
@@ -187,6 +195,10 @@ export function shellTabs(doc: Document, parts: ShellTabsParts): ShellTabs {
       }
       expected = null;
       parts.preselect(before); // the page on screen stays as it was (tabs hunt B1)
+      if (e instanceof StayedLive) {
+        strip.render(state); // the tab on screen stays chosen, and nothing is said: the person chose to stay
+        return "failed";
+      }
       if (tab && e instanceof ProjectGone) {
         drop(tab.key);
         parts.report(`${tabName(tab.name)} is no longer in this browser (deleted here or in another window), so its tab is closed.`);

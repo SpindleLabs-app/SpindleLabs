@@ -13,6 +13,7 @@
 // First, before any module that starts work: a framed page stops here (audit S10).
 import { fileNotice } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
+import { pageLiveSwitch } from "./live-switch.ts";
 import "./frame-guard.ts";
 import { finishLandingPicks } from "./landing.ts";
 import "@fission/ui/theme.css";
@@ -20,8 +21,9 @@ import "@fission/ui/theme.css";
 // workspaces), loaded without a list, so two features never edit one file.
 import.meta.glob(["../../../packages/ui/src/styles/*.css", "../../../packages/print/src/styles/*.css", "../../../workspaces/*/src/styles/*.css"], { eager: true });
 import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, projectFromJson, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
-import { ProjectGone, shellTabs, type ShellTabs } from "./design-tabs.ts";
-import { historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, keepTypingVisible, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { ProjectGone, shellTabs, StayedLive, type ShellTabs } from "./design-tabs.ts";
+import type { LiveShell } from "@fission/live";
+import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, keepTypingVisible, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
@@ -93,6 +95,7 @@ representations.registerImporter({
     // with changes (it was gone without a question, export hunt 2026-11-12, #644 item 2). A file that can't be read
     // is refused first, in its own words, so no one is asked about an Open that won't happen.
     await okLanded();
+    if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
     if (!canKeep && ctx.history.canUndo()) {
       projectFromJson(bytes, workspaces);
       if (!window.confirm(`Open "${name}" in place of your design? This browser can't keep projects, so the design on screen is saved nowhere: Cancel, then use Save to keep it as a file first.`)) return;
@@ -308,6 +311,9 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
         return ctx.changeNotes;
       },
       camera: () => viewer.main.cameraPose(),
+      // Live design's checks (e2e/live-design.mjs): the project as text, and the drawn bodies' fingerprint (SHA-256).
+      projectText: () => projectToJson(ctx.project),
+      fingerprint: () => pool.entries().find((e) => e.id === "design")?.instance.view.fingerprint?.() ?? null,
       // The main view's clipping range, and putting a pose back as a design tab does (e2e/long-part.mjs).
       clip: () => viewer.main.clipRange(),
       restoreCamera: (pose: Parameters<typeof viewer.main.restorePose>[0]) => viewer.main.restorePose(pose),
@@ -952,6 +958,7 @@ const fileParts: FileMenuParts = {
   ...(__ACCOUNTS__ ? { myDesigns: { id: "file-my-designs", label: "My designs…", title: "My designs: the designs kept in your account, to open on any device you sign in on", run: () => void accountHooks?.showDesigns() } } : {}),
   ...(__ACCOUNTS__ && pageShareSwitch().on ? { share: { id: "file-share", label: "Share…", title: "Share: make a link to a frozen copy of this design that anyone can open (this feature is still being checked)", run: () => void accountHooks?.share() } } : {}),
   ...(__ACCOUNTS__ && pageShareSwitch().on ? { publish: { id: "file-publish", label: "Publish to the library…", title: "Publish to the library: put a copy of this design in the public library, with a licence, for anyone to find (this feature is still being checked)", run: () => void accountHooks?.publish() } } : {}),
+  ...(__ACCOUNTS__ && pageLiveSwitch().on ? { live: { id: "file-live", label: "Design live with others…", title: "Design live with others: start a live session and send its link; everyone in it sees each change as it's made (still being tested)", run: () => void accountHooks?.live() } } : {}),
   versions: { id: "file-versions", label: "Earlier versions…", title: "Earlier versions: how this project was earlier, kept in this browser as you work, to restore (Undo takes it back)", run: () => void versions.show() },
   printLog: { id: "file-print-log", label: "Print log…", title: "Print log: the print files you saved from Slice for printing, to note how each one printed", run: () => printLog.show() },
   save: { id: "file-save", label: "Save", title: SAVE_TITLE, key: fileKey("Mod+S"), run: () => void save() },
@@ -1102,6 +1109,7 @@ const inTime = <T>(asked: Promise<T>) =>
 async function openStored(id: string) {
   await started;
   await okLanded();
+  if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
   // The last project's own last saves first (the tab just left): read before they land, the project's save time would
   // be older than the state the store then holds, and every save of it refused as "changed in another tab" (#627 item 9).
   await lastWrites;
@@ -1194,6 +1202,7 @@ async function startNewProject(keepNow = false) {
   // An OK still being checked lands in the project left behind first, as Open waits (app bug hunt 2026-11-18, E-3:
   // the home screen's New project dropped it without a word).
   await okLanded();
+  if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
   openings++; // a project still opening is never kept or counted as reopened
   endOffer();
   guard.finished();
@@ -1221,9 +1230,13 @@ const tabs: ShellTabs | null = !DESIGN_TABS
         const listed = (await inTime(store.list())).find((s) => s.id === id);
         // Deleted here or in another window (tabs hunt B3, C2): said as such, and its tab closed, not a raw store error.
         if (listed === undefined && keptEntry(local, id) === null) throw new ProjectGone(id);
+        if (!(await leaveLiveFirst())) throw new StayedLive(); // the tab on screen stays chosen
         return openStored(id);
       },
-      start: () => startNewProject(true),
+      start: async () => {
+        if (!(await leaveLiveFirst())) throw new StayedLive();
+        return startNewProject(true);
+      },
       idle: () => ctx.history.whenIdle(),
       preselect: (id) => {
         if (split?.id !== id && pages.includes(id)) current = id as Page; // the next project shows in the workspace its tab was in
@@ -1634,6 +1647,49 @@ ctx.history.onChange(() => {
 settingsDialog.addEventListener("click", (e) => {
   if (e.target === settingsDialog) settingsDialog.close(); // the backdrop belongs to the dialog element
 });
+/** The kernel's release, once it has started (the top bar shows it; live design waits for it). */
+const kernelVersion = ctx.kernel.call("kernel_version") as Promise<string>;
+/**
+ * Before another design takes the open one's place: true at once unless in a live session, where it asks to leave (or
+ * stop) first (live.ts `leaveFirst`). Every way in calls it: Open's files, Projects, My designs, New, a tab, a shared copy.
+ */
+const leaveLiveFirst = (): Promise<boolean> => accountHooks?.leaveLiveFirst() ?? Promise.resolve(true);
+/**
+ * The shell's side of live design (LV1d2, packages/live `LiveShell`): steps from the person with the pen are put in
+ * place (the project swapped, each mounted workspace asked to follow it, keeping the camera, selection and panels; one
+ * that can't is mounted afresh), and a whole design arriving opens like a file opened (the design left is kept here).
+ * The followed design is kept in this browser like any open project, so nothing seen is lost if the link drops.
+ */
+function liveShell(): LiveShell {
+  return {
+    kernel: ($("version").textContent ?? "").replace(/^kernel v/, "") || "unknown",
+    history: ctx.history,
+    project: () => ctx.project,
+    setProject(project) {
+      ctx.project = project;
+      autosave?.changed();
+      tabs?.sync();
+    },
+    read: (text) => projectFromJson(text, workspaces),
+    mounted: () =>
+      pool.entries().map(({ id, pane, instance }) => ({
+        workspace: instance.view,
+        forget() {
+          const shown = pool.showing(pane) === id;
+          pool.forget(id);
+          if (!shown) return; // mounted afresh when next shown
+          if (pane === "main") show(current);
+          else mountSplit(id);
+        },
+      })),
+    design: () => pool.entries().find((e) => e.id === "design")?.instance.view ?? null,
+    async open(text) {
+      await okLanded();
+      openProject(text, "");
+      await shownOnScreen();
+    },
+  };
+}
 // My designs' hooks, once the account code has started (pictureOfView and accountHooks are near the top).
 if (__ACCOUNTS__)
   void import("./account.ts").then(async (m) => {
@@ -1688,7 +1744,21 @@ if (__ACCOUNTS__)
         openText: async (text) => {
           await started;
           await okLanded();
+          if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
           openProject(text, "");
+        },
+      }, {
+        // Live design (LV1e, ?live): the open design's name and this page's kernel release; started once the kernel has
+        // said its release. LV1d2: the shell's parts the Design hook works on, and where a fingerprint report goes.
+        designName: () => (ctx.project ? ctx.project.name || "Untitled" : null),
+        kernel: () => ($("version").textContent ?? "").replace(/^kernel v/, "") || "unknown",
+        view: viewer, // pointers and "look here" (LV1f)
+        ready: kernelVersion,
+        shell: liveShell,
+        reports: {
+          send: (payload) => sendBugReport(bugReportEndpoint(location.origin, (window as { __bugReportService?: string }).__bugReportService), payload),
+          allowed: () => bugReportEndpoint(location.origin, (window as { __bugReportService?: string }).__bugReportService) !== "" && (settings().get(COUNTS_KEY, "on") as string) !== "off",
+          facts: () => ({ app: __APP_VERSION__ ?? "unknown", browser: navigator.userAgent }),
         },
       })) ?? null;
   });
@@ -2087,7 +2157,7 @@ if (previews().demo)
     tour.offer();
   });
 appLoaded(started.then(shownOnScreen), ctx.kernel); // index.html's skeleton goes once the project is shown and the kernel has answered
-ctx.kernel.call("kernel_version").then((v) => {
+kernelVersion.then((v) => {
   $("version").textContent = `kernel v${v}`;
   $("version").parentElement!.title = `SpindleLabs, kernel v${v}`; // where the version shows when the bar has no room for it
 }, () => {}); // a kernel that didn't start says so where the part would be (Design's error line), not as an uncaught error

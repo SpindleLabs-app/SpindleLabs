@@ -1,0 +1,98 @@
+/* Start here (start-path.ts, Ben 2026-12-10): a first visit's three steps, sketch, extrude, export, over the top of
+   the 3D view. Wide: a floating card between the Browser (left, 8 + 240 px) and the view cube (right, 8 + 96 px),
+   centred in that band, a row of numbered steps joined by a line that fills as they tick, one line of what to do now,
+   and the button for it. Phone width: a one-line strip under the cube (top 112 px, as the start card's), opened by a
+   tap. Never over the bottom bar (view controls, Undo, Redo, timeline): checked by e2e/start-path.mjs. Every selector
+   starts with .start-path; ":not(#none)" lifts a rule over the base layout's "#workspace button". The ring on the button to press is start-ring.css. */
+.start-path { position: absolute; z-index: 3; top: 12px; left: 264px; width: min(500px, calc(100% - 376px)); min-width: 300px; box-sizing: border-box; padding: 6px 6px 14px; container: start-path / inline-size; background: var(--look-float); color: var(--text); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); animation: start-path-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.start-path[hidden] { display: none; }
+@keyframes start-path-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* Out of the way of what shows over the top of the view while it is open: the export badge, the exploded view's bar,
+   Move's hint (each centred at top 12 px). At phone width a tool's bar moves it instead (below). */
+@media (min-width: 641px) {
+  .start-path:is(#viewport:has(.solid-badge:not([hidden]), .explode-bar:not([hidden]), .move-panel-hint:not([hidden])) > *):not(#none) { top: 128px; }
+}
+
+/* The head: "Start here", where you are, and a chevron that folds the card to this one line. */
+.start-path .start-path-head:not(#none) { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 4px 44px 4px 10px; background: none; border: 1px solid transparent; border-radius: var(--look-radius-m); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.start-path .start-path-head:not(#none):hover, .start-path .start-path-head:not(#none):focus-visible { background: var(--fill-263142); }
+.start-path .start-path-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--look-accent-text); }
+.start-path .start-path-count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+.start-path .start-path-now { display: none; font-size: 14px; font-weight: 600; }
+.start-path .start-path-chevron { margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--text-dim); border-bottom: 2px solid var(--text-dim); transform: translateY(2px) rotate(-135deg); transition: transform 160ms ease; }
+.start-path[data-open="false"] .start-path-chevron { transform: translateY(-2px) rotate(45deg); }
+.start-path[data-open="false"] { padding-bottom: 6px; }
+.start-path[data-open="false"] .start-path-now { display: inline; }
+.start-path[data-open="false"] .start-path-body { display: none; }
+/* The step's button on the folded line (left of ✕), at phone width only (below). */
+.start-path .start-path-quick:not(#none) { display: none; }
+.start-path .start-path-close:not(#none) { position: absolute; top: 7px; right: 7px; width: 34px; height: 34px; padding: 0; background: none; border: 1px solid transparent; border-radius: var(--look-radius-pill); color: var(--text-dim); font-size: 13px; line-height: 1; cursor: pointer; }
+.start-path .start-path-close:not(#none):hover, .start-path .start-path-close:not(#none):focus-visible { color: var(--text); background: var(--fill-263142); border-color: var(--line-strong); }
+
+.start-path .start-path-body { padding: 8px 14px 0; }
+/* The steps: numbered dots joined by a line; a ticked dot turns green with a tick, the step now is lit. */
+.start-path .start-path-steps { display: flex; margin: 0; padding: 0; list-style: none; gap: 0; }
+.start-path .start-path-steps > li { position: relative; display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; padding-right: 30px; font-size: 13px; color: var(--text-dim); white-space: nowrap; }
+.start-path .start-path-steps > li:last-child { flex: 0 0 auto; padding-right: 0; }
+/* The line to the next step, filled once this one is ticked. */
+.start-path .start-path-steps > li:not(:last-child)::after { content: ""; position: absolute; right: 8px; top: 50%; width: 14px; height: 2px; border-radius: 1px; background: var(--line-strong); transition: background-color 300ms ease; }
+.start-path .start-path-steps > li[data-state="ticked"]:not(:last-child)::after { background: var(--ok); }
+.start-path .start-path-dot { position: relative; flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line-strong); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-dim); transition: background-color 240ms ease, border-color 240ms ease, color 240ms ease; }
+.start-path .start-path-dot::before { content: attr(data-n); }
+.start-path .start-path-name { overflow: hidden; text-overflow: ellipsis; }
+.start-path li[data-state="now"] { color: var(--text); font-weight: 600; }
+.start-path li[data-state="now"] .start-path-dot { border-color: var(--look-accent); color: var(--look-accent-text); box-shadow: var(--look-glow); }
+.start-path li[data-state="ticked"] { color: var(--text); }
+.start-path li[data-state="ticked"] .start-path-dot { background: var(--ok); border-color: var(--ok); color: var(--look-on-accent); animation: start-path-tick 420ms cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.start-path li[data-state="ticked"] .start-path-dot::before { content: "✓"; font-size: 13px; }
+@keyframes start-path-tick { from { transform: scale(0.6); } to { transform: scale(1); } }
+/* A narrow card (a tablet's band between Browser and cube): only the step now keeps its name. */
+@container start-path (max-width: 430px) {
+  .start-path .start-path-steps > li:not([data-state="now"]) .start-path-name { display: none; }
+  .start-path .start-path-steps > li:not([data-state="now"]) { flex: 0 0 auto; }
+}
+
+.start-path .start-path-how { margin: 12px 0 0; font-size: 13.5px; line-height: 1.45; color: var(--text); max-width: 46ch; }
+.start-path .start-path-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.start-path .start-path-actions:empty { display: none; }
+.start-path .start-path-actions > button:not(#none) { min-height: 34px; padding: 6px 16px; background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
+.start-path .start-path-actions > button.start-path-main:not(#none) { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); font-weight: 600; box-shadow: var(--look-primary-glow); }
+
+@media (prefers-reduced-motion: reduce) {
+  .start-path, .start-path li[data-state="ticked"] .start-path-dot { animation: none; }
+}
+
+/* A short wide view (a phone held sideways, a small laptop window): the same band, folded by its head when wanted. */
+@media (min-width: 641px) and (max-height: 500px) {
+  .start-path { top: 8px; }
+  .start-path .start-path-how { margin-top: 8px; }
+  .start-path .start-path-actions { margin-top: 8px; }
+}
+/* Phone width: under the view cube (8 + 96 px) and the Browser and Properties pills, across the view, a strip of one
+   line until tapped; full-size targets. Sideways (a short view) there is no room under the cube: under the pills and
+   left of the cube instead, as the start card does. */
+@media (max-width: 640px) {
+  .start-path:not(#none) { top: 112px; left: 8px; right: 8px; width: auto; min-width: 0; margin: 0; padding: 4px 4px 12px; }
+  .start-path .start-path-head:not(#none) { min-height: 44px; }
+  .start-path .start-path-close:not(#none) { width: 44px; height: 44px; top: 4px; right: 4px; }
+  .start-path .start-path-body { padding: 6px 10px 0; }
+  .start-path .start-path-actions > button:not(#none) { min-height: 44px; flex: 1 1 auto; }
+  /* A softer glow on a phone (Ben 2026-12-11: the full one was too much on a small screen). */
+  .start-path .start-path-actions > button.start-path-main:not(#none) { box-shadow: 0 1px 0 var(--shade-white-025) inset, 0 2px 6px var(--shade-74-168-255-016); }
+  .start-path[data-open="false"][data-quick="true"] .start-path-quick:not(#none):not([hidden]) { display: block; position: absolute; top: 4px; right: 52px; min-height: 44px; padding: 0 16px; background: var(--look-primary-fill); border: 1px solid transparent; border-radius: var(--look-radius-pill); color: var(--look-on-accent); font: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 1px 0 var(--shade-white-025) inset, 0 2px 6px var(--shade-74-168-255-016); cursor: pointer; }
+  /* The folded line keeps its kicker and count; the step's name gives way to its button. */
+  .start-path[data-open="false"][data-quick="true"] .start-path-now, .start-path[data-open="false"][data-quick="true"] .start-path-count { display: none; }
+  /* Its chevron stays beside the kicker, clear of the button (it sat under it). */
+  .start-path[data-open="false"][data-quick="true"] .start-path-chevron { margin-left: 2px; }
+  .start-path[data-open="false"][data-quick="true"] .start-path-quick:not(#none):not([hidden]) { padding: 0 14px; }
+  /* The export badge sits where the card does (top 112 px, solid-badge.css): the card goes under it. */
+  .start-path:is(#viewport:has(.solid-badge:not([hidden])) > *):not(#none) { top: 200px; }
+}
+@media (max-width: 640px) {
+  /* A tool open: under the bar over the view (the plane choice, Finish Sketch, Finish Extrude; phone-float.ts). */
+  .start-path:not([data-tool="none"]):not(#none) { top: 248px; }
+}
+@media (max-width: 640px) and (max-height: 480px) {
+  .start-path:not(#none) { top: 56px; right: 112px; }
+}

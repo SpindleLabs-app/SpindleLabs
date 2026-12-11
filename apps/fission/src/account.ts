@@ -15,6 +15,8 @@ import { startLibrary } from "./library.ts";
 import { pageFriendsSwitch } from "./friends-switch.ts";
 import { type FriendsDialog, friendsDialog } from "./friends.ts";
 import { type ShareHost, startShares } from "./share.ts";
+import type { LiveHost } from "./live.ts";
+import { pageLiveSwitch } from "./live-switch.ts";
 import { type Settings, type SettingsHost, startSettings } from "./settings-sync.ts";
 import { startPrintLogSync } from "./print-log-sync.ts";
 import { type PreviewGate, previewGate, PREVIEW_SIGN_IN_WORDS } from "./preview-gate.ts";
@@ -48,6 +50,8 @@ export const SUPPORTER_PRICE = "A$5 a month";
 
 /** The print log's sign-out and account-deletion step (startAccounts sets it; the account dialog calls it). */
 let printLogForget: ((user: string, deleted: boolean) => void) | null = null;
+/** Signed out (here, in another tab, or the session lost): out of any live design session. Set once live design loads. */
+let liveSignedOut: (() => void) | null = null;
 
 /** This browser's localStorage, or null where it is blocked. */
 function localStorageOrNull(): Storage | null {
@@ -84,9 +88,13 @@ export interface AccountHooks {
   share(): void;
   /** File > Publish to the library… (only with the ?share switch on): the Publish dialog, or Sign in when signed out. */
   publish(): void;
+  /** File > Design live with others… (only with the ?live switch on): the live panel, or Sign in when signed out. */
+  live(): void;
+  /** Before another design takes the open one's place: true at once out of a live session; in one, asks to leave first (live.ts `leaveFirst`). */
+  leaveLiveFirst(): Promise<boolean>;
 }
 
-export async function startAccounts(service: { url: string; anonKey: string }, host?: DesignsHost, settingsHost?: SettingsHost, shareHost?: ShareHost): Promise<AccountHooks | undefined> {
+export async function startAccounts(service: { url: string; anonKey: string }, host?: DesignsHost, settingsHost?: SettingsHost, shareHost?: ShareHost, liveHost?: LiveHost): Promise<AccountHooks | undefined> {
   const redirectTo = location.origin + location.pathname;
   const checked = checkConfig({ ...service, redirectTo });
   if (!checked.ok) return; // a build with broken settings simply has no sign-in
@@ -102,6 +110,7 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
     // Whichever request found it (designs, settings, sharing): the button stops showing the name, and the page says so.
     sessionLost: (user) => {
       lost = true;
+      liveSignedOut?.();
       void designs?.away(user); // projects made from now on are asked about at the next sign-in (#628 item 5)
       say?.();
     },
@@ -172,11 +181,22 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   // Settings that follow you: the account's are brought here and this browser's sent, signed in now or from before.
   void settings?.now();
   void printLog.now();
+  // Live design (LV1e): only with ?live (or ?all), loaded only then; a join link waiting in the tab joins now.
+  // Loaded beside the rest, never holding it up.
+  // It waits for the kernel's release (`ready`), which a session needs to build steps and tells the others.
+  const live =
+    liveHost && pageLiveSwitch().on
+      ? Promise.all([import("./live.ts"), liveHost.ready?.catch(() => {})]).then(([m]) => m.startLive(client, service, liveHost, (w) => ui.open(w)))
+      : Promise.resolve(null);
+  void live.then((l) => {
+    if (l) liveSignedOut = () => l.signedOut();
+  });
   // A sharing link in the address opens as a frozen copy, signed in or not.
   if (shares && switched.id) void shares.openLink(switched.id);
   // Another tab signing in or out shows here too.
   addEventListener("storage", (e) => {
     if (e.key === SESSION_KEY || e.key === null) ui.render();
+    if (e.key === SESSION_KEY || e.key === null) void live.then((l) => (client.state().kind === "signed-in" ? l?.signedIn() : l?.signedOut()));
   });
   return {
     saved: () => designs?.saved(),
@@ -186,6 +206,8 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
     },
     share: () => shares?.show(),
     publish: () => library?.publish(),
+    live: () => void live.then((l) => l?.show()),
+    leaveLiveFirst: () => live.then((l) => (l ? l.leaveFirst() : true)),
     versionsOf: async (localId) => (designs ? designs.versionsOf(localId) : null),
     versionText: async (localId, at) => {
       if (!designs) throw new Error("This build keeps no versions in an account.");
@@ -298,6 +320,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
         printLogForget?.(state.user.id, false);
         // The projects here now are noted, so one made before this person signs in here again is asked about first.
         void designs?.away(state.user.id);
+        liveSignedOut?.();
         const result = await client.signOut();
         // Signed out on this device either way: nothing here can use the old session any more.
         const why = { offline: "couldn't be reached", unavailable: "is having trouble right now", rejected: "didn't accept the request" };
