@@ -30,7 +30,8 @@
 #       tag), and checks REF out, printing
 #       nothing: actions/checkout prints the commit's subject and, with
 #       fetch-depth 0, every kernel branch and tag name. KERNEL_READ goes
-#       in a header for the fetch only, never into DIR/.git; SPARSE (paths)
+#       in a header for the fetch only, never into DIR/.git; SPARSE (paths,
+#       or "oracle": its folder and the files its checkout.txt lists)
 #       limits the checkout; with HEAD_SHA set, fails unless HEAD_SHA is
 #       REF or REF's second parent (REF a pull request's merge commit);
 #       KERNEL_SOURCE: another repo, for the tests
@@ -209,15 +210,34 @@ checkout)
   # Only a SPARSE checkout (the oracle's scripts) takes depth 1.
   depth=""
   [ -n "${SPARSE:-}" ] && depth="--depth 1"
+  # SPARSE=oracle: the OpenCascade oracle's folder, and then each other kernel
+  # file it reads, as its own prototypes/oracle/checkout.txt lists them (the
+  # oracle began reading one of the kernel's constants files on 4 Dec, and every
+  # oracle run crashed on import for a week: SL #939, #943). The list is the
+  # kernel's, so this public file names none of its files. Exact paths, not a
+  # cone: a cone brings every file beside a listed one too.
+  sparse=${SPARSE:-}
+  [ "$sparse" = oracle ] && sparse="/prototypes/oracle/"
   auth=()
   [ -z "${KERNEL_SOURCE:-}" ] && auth=(-c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$KERNEL_READ" | base64 -w0)")
   {
     git init -q "$dir" &&
       git -C "$dir" "${auth[@]}" fetch -q --no-tags $depth "${KERNEL_SOURCE:-https://github.com/SpindleLabs-app/kernel.git}" "$ref" $also &&
       git -C "$dir" update-ref refs/heads/tested "$(git -C "$dir" rev-parse FETCH_HEAD)" &&
-      { [ -z "${SPARSE:-}" ] || git -C "$dir" sparse-checkout set $SPARSE; } &&
+      { [ -z "${SPARSE:-}" ] || git -C "$dir" sparse-checkout set --no-cone $sparse; } &&
       git -C "$dir" checkout -q tested
   } >/dev/null 2>&1 || { echo "could not check out the kernel"; exit 1; }
+  if [ "${SPARSE:-}" = oracle ] && [ -f "$dir/prototypes/oracle/checkout.txt" ]; then
+    # One repository path a line ("#" lines are notes): letters, digits, ".", "_", "-" and "/", no "..".
+    more=()
+    while IFS= read -r line || [ -n "$line" ]; do
+      line=${line%$'\r'}
+      [[ -z $line || $line == \#* ]] && continue
+      [[ $line =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && $line != *..* ]] || { echo "bad line in the oracle's checkout list"; exit 1; }
+      more+=("/$line")
+    done <"$dir/prototypes/oracle/checkout.txt"
+    [ ${#more[@]} -eq 0 ] || git -C "$dir" sparse-checkout add "${more[@]}" >/dev/null 2>&1 || { echo "could not check out the oracle's files"; exit 1; }
+  fi
   # With HEAD_SHA set (kernel-ci.yml), the statuses' commit must be the one
   # tested: REF itself (main) or the head of the pull request whose merge
   # REF is (its second parent), so a run can't mark an untested commit green.

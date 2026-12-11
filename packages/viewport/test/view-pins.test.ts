@@ -115,7 +115,11 @@ test("a pane passes its pins to the viewer (one layer for the scene), and a view
   const pane = paneViewports(scene({ showPins: (p: readonly ViewPin[]) => void got.push(p) }))(view);
   pane.showPins?.([a]);
   pane.showPins?.([]);
-  assert.deepEqual(got, [[a], []]);
+  // Compared by identity, never deepEqual: a pin holds its page element, and a failing deepEqual printed the whole
+  // page round it, which took a mutation run's test process past 13 GB and shut the nightly's runner down (#199).
+  assert.equal(got.length, 2);
+  assert.ok(got[0].length === 1 && got[0][0] === a, "the pin itself");
+  assert.equal(got[1].length, 0);
   assert.doesNotThrow(() => paneViewports(scene({}))(view).showPins?.([a]));
 });
 
