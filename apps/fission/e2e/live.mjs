@@ -5,10 +5,12 @@
 //   - ?live signed out: File > Design live with others… asks to sign in;
 //   - Ada starts a session: the panel shows the link, Copy link copies it, the people row appears with her pen;
 //   - Sam opens the link signed out: asked to sign in once, the token taken out of the address; back from signing in
-//     he is in with one tap and nothing else, sees Ada and himself; Ada's row shows Sam within a moment;
+//     he is asked "Join or Not now" and is in nowhere until he presses Join (the address alone never joins anyone:
+//     security hunt 2026-12-11 C1), then sees Ada and himself; Ada's row shows Sam within a moment;
 //   - a reload keeps Ada in as the starter (her link again);
 //   - Ada removes Sam (asked once, in place): Sam is told in plain words and his row goes; his link is refused after;
-//   - Kim joins, Ada stops it for everyone: Kim is told it ended; both rows go;
+//   - Kim, signed in, opens the link: Not now leaves her out (Ada never sees her, a reload asks nothing); opened again,
+//     Join; Ada stops it for everyone: Kim is told it ended; both rows go;
 //   - a refusal to start (the testers gate) is said on the panel; ?all turns the switch on;
 //   - 375 px with touch: 44 px targets, the row under the view cube clear of the toolbar and the bottom bar, the panel
 //     a sheet from the bottom, nothing scrolls sideways.
@@ -146,6 +148,16 @@ async function signIn(x, alreadyOpen = false) {
   await x.page.waitForTimeout(300);
   if (await x.page.evaluate(() => document.getElementById("my-designs")?.open)) await x.page.click("#my-designs-close");
 }
+/** The "Join or Not now" question a link asks (no row yet: not joined), answered with `button` (Join, or Not now). */
+async function answerInvite(x, button = "Join") {
+  await until(x.page, () => document.querySelector('#app-update[data-kind="live-invite"]') !== null, undefined, "asked to join");
+  assert.match(await x.page.textContent("#app-update"), /You were invited to design live with someone\. Join their session\?/);
+  assert.equal(await x.page.textContent("#app-update-reload"), "Join");
+  assert.equal(await x.page.textContent("#app-update-other"), "Not now");
+  assert.equal(await row(x.page), null, "not in any session before the press");
+  const sel = button === "Join" ? "#app-update-reload" : "#app-update-other";
+  await (x.phone ? x.page.tap(sel) : x.page.click(sel));
+}
 /** File > Design live with others… */
 async function openLive(page, tap = false) {
   await (tap ? page.tap("#file-menu") : page.click("#file-menu"));
@@ -225,16 +237,22 @@ try {
   sam = await device(USERS.sam, link.slice(URL_.length), { video: true });
   sam.phone = false;
 
-  await check("Sam opens the link signed out: asked to sign in once, the token out of the address; then in with one tap", async () => {
+  await check("Sam opens the link signed out: asked to sign in once, the token out of the address; then asked, and in only on Join", async () => {
     await until(sam.page, () => document.getElementById("account")?.open, undefined, "sign-in dialog");
     assert.match(await sam.page.textContent("#account"), /You were invited to design live/);
     assert.doesNotMatch(sam.page.url(), /live=[0-9a-f]/, "the token is out of the address");
     assert.equal(new URL(sam.page.url()).search, "?live", "the switch stays");
     if (shots) await sam.page.screenshot({ path: `${shots}/live-join-sign-in-1280.png` });
-    const t0 = Date.now();
     await signIn(sam, true);
+    // Signed in, he is asked first; Ada sees nobody new meanwhile.
+    await until(sam.page, () => document.querySelector('#app-update[data-kind="live-invite"]') !== null, undefined, "asked to join");
+    await sam.page.waitForTimeout(500);
+    await rowIs(ada.page, ["AM"], "Ada still alone before Sam presses Join");
+    if (shots) await sam.page.screenshot({ path: `${shots}/live-join-ask-1280.png` });
+    const t0 = Date.now();
+    await answerInvite(sam);
     await rowIs(sam.page, ["AM", "SH"], "Sam's row");
-    console.log(`  joined ${Date.now() - t0} ms after the sign-in tap (fake service, same machine)`);
+    console.log(`  joined ${Date.now() - t0} ms after the Join tap (fake service, same machine)`);
     assert.deepEqual((await row(sam.page)).pen, ["AM"]);
     await rowIs(ada.page, ["AM", "SH"], "Ada sees Sam");
     if (shots) {
@@ -279,7 +297,8 @@ try {
     await ada.page.click("#live-close");
     await sam.page.click('#app-update[data-kind="live"] button');
     assert.equal(await notice(sam.page), "", "the notice gone");
-    await sam.page.goto(link); // the same page with a new fragment: no reload, joined in place
+    await sam.page.goto(link); // the same page with a new fragment: no reload, asked in place
+    await answerInvite(sam);
     await until(sam.page, () => /You were removed from this session\./.test(document.querySelector('#app-update[data-kind="live"]')?.textContent ?? ""), undefined, "refused again");
     assert.equal(await row(sam.page), null);
   });
@@ -287,8 +306,24 @@ try {
   const kim = await device(USERS.kim, "?live");
   await signIn(kim);
 
-  await check("Kim joins by the link, Ada stops it for everyone: Kim is told it ended; both rows go", async () => {
+  await check("Kim opens the link signed in: Not now leaves her out, a reload asks nothing; opened again, Join", async () => {
     await kim.page.goto(link);
+    await answerInvite(kim, "Not now");
+    assert.equal(await kim.page.locator('#app-update[data-kind="live-invite"]').count(), 0, "the question gone");
+    await kim.page.waitForTimeout(800);
+    assert.equal(await row(kim.page), null, "Kim in no session");
+    await rowIs(ada.page, ["AM"], "Ada never sees Kim");
+    await kim.page.reload();
+    await until(kim.page, (n) => document.getElementById("account-open")?.textContent === n, first(kim.user), "still signed in");
+    await kim.page.waitForTimeout(800);
+    assert.equal(await kim.page.locator('#app-update[data-kind="live-invite"]').count(), 0, "nothing asked after a reload");
+    assert.equal(await row(kim.page), null, "and nothing joined");
+    await kim.page.goto(link);
+    await answerInvite(kim);
+    await rowIs(kim.page, ["AM", "K"], "Kim in");
+  });
+
+  await check("Kim in by the link, Ada stops it for everyone: Kim is told it ended; both rows go", async () => {
     await rowIs(kim.page, ["AM", "K"], "Kim in");
     await rowIs(ada.page, ["AM", "K"], "Ada sees Kim");
     await ada.page.click("#live-people-open");
@@ -316,6 +351,7 @@ try {
     assert.notEqual(again, link, "the new session's link");
     await ada.page.click("#live-close");
     await kim.page.goto(again);
+    await answerInvite(kim);
     await rowIs(kim.page, ["AM", "K"], "Kim in again");
     await rowIs(ada.page, ["AM", "K"], "Ada sees Kim again");
     await kim.page.click("#account-open");

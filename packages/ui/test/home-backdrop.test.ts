@@ -1,7 +1,7 @@
 // The home screen's living background (home-backdrop.ts): the pure parts worked out by hand, then the canvas in a DOM.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clipUnder, faceFrame, faceMix, facesViewer, fitSurface, groupFaces, LIGHT, NEUTRAL_SURFACES, Occluder, OCCLUDE_BIAS, prismSurface, surfaceVolume, toneOf, triangulate, visibleRuns, type Surface } from "../src/home-backdrop.ts";
+import { clipUnder, faceFrame, faceMix, facesViewer, fitSurface, groupFaces, LIGHT, MAX_SIMPLIFIED, NEUTRAL_SURFACES, Occluder, OCCLUDE_BIAS, prismSurface, surfaceVolume, toneOf, triangulate, visibleRuns, type Surface } from "../src/home-backdrop.ts";
 import { pushWords, extentOf, EXTRUDE_IN, EXTRUDE_OUT, extrudeAmount, hslOf, linksOf, placeShape, shadesOf, SPARK_SPEED, stepSpark, topFace, fitShape, flash, FLASH_AT, OPEN_AT, openingAt, floorOf, FRAME_MS, homeBackdrop, lowEnd, luminance, makeTraces, MAX_ALPHA, NEUTRAL_SHAPE, project, rgbOf, depthCue, seeded, sizeWords, growthAt, growthLife, grownPath, GROW_SPEED, GROW_HOLD, GROW_FADE, makeMotes, moteAt, MOTE_LOW, MOTE_HIGH, NEUTRAL_SHAPES, prismEdges, QUALITY, WARM_FRAMES, SLOW_WINDOW, median, STORY_SECONDS, storyPhase, buildAt, BUILD_END, UNBUILD_AT, rippleAt, RIPPLE_REACH, glowOf, cornerOf, sphereGap, reachOf, CAMERA, dolly, DOLLY, DOLLY_SECONDS, ABOVE, BELOW } from "../src/home-backdrop.ts";
 import { GENTLE_FPS, gentleGrowthAt, GENTLE_FADE_IN, GENTLE_TURN, GENTLE_DRIFT, TURN_SECONDS, partFade, PART_FADE, pauseAt, STILL_AT, motionChoiceOf, MOTION_CHOICES, type MotionChoice } from "../src/home-backdrop.ts";
 
@@ -20,10 +20,17 @@ test("fitShape refuses what cannot be drawn and cuts big shapes to the cap", () 
   assert.equal(fitShape([1, 1, 1, 1, 1, 1]), null); // every point the same
   assert.equal(fitShape([0, 0, 0, NaN, 0, 0]), null);
   assert.equal(fitShape([0, 0, 0, 1, 0, 0, 5])!.length, 6); // a stray number past the last pair is ignored
-  const big = Array.from({ length: 3000 * 6 }, (_, i) => (i % 7) + (i % 3));
-  const cut = fitShape(big, 1500)!;
-  assert.ok(cut.length / 6 <= 1500 && cut.length / 6 >= 1000); // every 2nd of 3000 = 1500
-  assert.equal(cut.length / 6, 1500);
+  // A circle of 3,000 segments (radius 1) past a cap of 1,500: straightened, not cut to every 2nd segment (which left a
+  // dashed ring: Ben, 2026-12-11), so it is still one closed ring, every kept point on the circle.
+  const ring = Array.from({ length: 3000 }, (_, k) => {
+    const [a, b] = [(k / 3000) * Math.PI * 2, ((k + 1) / 3000) * Math.PI * 2];
+    return [Math.cos(a), Math.sin(a), 0, Math.cos(b), Math.sin(b), 0];
+  }).flat();
+  const cut = fitShape(ring, 1500)!;
+  const segs = cut.length / 6;
+  assert.ok(segs <= 1500 && segs >= 12, `${segs} segments`);
+  for (let i = 0; i < cut.length; i += 3) near(Math.hypot(cut[i], cut[i + 1]), 1, 1e-6);
+  for (let s = 0; s < segs; s++) near(Math.hypot(cut[s * 6 + 3] - cut[((s + 1) % segs) * 6], cut[s * 6 + 4] - cut[((s + 1) % segs) * 6 + 1]), 0, 1e-6); // each ends where the next starts
 });
 
 test("the neutral cube is 12 edges, each of length 2, all corners at ±1", () => {
@@ -737,9 +744,32 @@ test("hand-worked: faces are moved and scaled exactly as the lines are, and bad 
   assert.equal(fitSurface({ positions: tri.positions, indices: [0, 1, 1.5] }, lines), null);
   assert.equal(fitSurface({ positions: [0, 0, NaN, 10, 0, 0, 10, 0, 4], indices: [0, 1, 2] }, lines), null);
   assert.equal(fitSurface({ positions: tri.positions, indices: [] }, lines), null);
-  const many = { positions: tri.positions, indices: Array.from({ length: 3 * 11 }, (_, i) => i % 3) };
-  assert.equal(fitSurface(many, lines, 10), null); // 11 triangles past a cap of 10
-  assert.ok(fitSurface(many, lines, 11));
+  // Past the cap the triangles are merged down (home-detail.test.ts); past MAX_SIMPLIFIED, lines only.
+  const flat = { positions: [0, 0, 0, 5, 0, 0, 10, 0, 0, 10, 0, 2, 10, 0, 4, 5, 0, 4, 0, 0, 4, 0, 0, 2, 5, 0, 2], indices: [8, 0, 1, 8, 1, 2, 8, 2, 3, 8, 3, 4, 8, 4, 5, 8, 5, 6, 8, 6, 7, 8, 7, 0] };
+  assert.equal(fitSurface(flat, lines, 8)!.indices.length / 3, 8, "at the cap: as it is");
+  const two = fitSurface(flat, lines, 2)!;
+  assert.equal(two.indices.length / 3, 2, "8 triangles of one flat face merged to 2");
+  assert.deepEqual(new Set([...two.positions].map((v) => Math.round(v * 1e6) / 1e6)), new Set([-1, 0, -0.4, 1, 0.4]), "only its corners left");
+  // A ball of 2,048 triangles cannot be drawn in 8 without moving corners far off it (an octahedron's faces are 0.42 of the
+  // radius inside): lines only, never a lumpy body over its own edges.
+  const ball: number[] = [];
+  const ballTris: number[] = [];
+  const [rings, around] = [32, 32];
+  for (let i = 0; i <= rings; i++)
+    for (let j = 0; j <= around; j++) {
+      const [th, ph] = [(i / rings) * Math.PI, (j / around) * Math.PI * 2];
+      ball.push(5 + 5 * Math.sin(th) * Math.cos(ph), 5 * Math.sin(th) * Math.sin(ph), 2 + 5 * Math.cos(th));
+    }
+  for (let i = 0; i < rings; i++)
+    for (let j = 0; j < around; j++) {
+      const [a, b, c, d] = [i * (around + 1) + j, (i + 1) * (around + 1) + j, (i + 1) * (around + 1) + j + 1, i * (around + 1) + j + 1];
+      ballTris.push(a, b, c, a, c, d);
+    }
+  const ballLines = [0, -5, -3, 10, 5, 7];
+  assert.ok(fitSurface({ positions: ball, indices: ballTris }, ballLines, 1500), "merged to 1,500: kept");
+  assert.equal(fitSurface({ positions: ball, indices: ballTris }, ballLines, 8), null, "merged to 8: too far off");
+  const huge = { positions: tri.positions, indices: Array.from({ length: 3 * (MAX_SIMPLIFIED + 1) }, (_, i) => i % 3) };
+  assert.equal(fitSurface(huge, lines), null, "too many to merge: lines only");
 });
 
 test("hand-worked: a face cut at the build plane keeps the part under it", () => {

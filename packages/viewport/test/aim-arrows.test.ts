@@ -144,4 +144,8 @@ test("the pane hands the arrows and their listener to the scene", () => {
   assert.deepEqual(seen[0].arrows, arrows);
   seen[0].onAim!({ id: "a", direction: [1, 0, 0], done: true });
   assert.deepEqual(heard, [{ id: "a", direction: [1, 0, 0], done: true }]);
+  // A scene without arrows (a test's stand-in, a viewport made before H5c3) is passed over, as for the pins
+  // (nightly survivor on the optional call, #219).
+  const bare = paneViewports({} as unknown as SharedViewport)({ element: {} as HTMLElement } as never);
+  assert.doesNotThrow(() => bare.showAimArrows!(arrows, null));
 });

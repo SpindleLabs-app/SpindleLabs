@@ -12,7 +12,13 @@ is a deliberate edit of both.
 Each action is pinned to the same commit in every workflow, so one copy
 can't be updated and the others forgotten. The one exception is
 dtolnay/rust-toolchain, whose branches are the toolchain it installs: one
-commit for each branch used (stable, nightly)."""
+commit for each branch used (stable, nightly).
+
+The same goes for anything else a job runs from the internet: a container
+image is named by its sha256 digest, never a tag, and nothing downloaded is
+piped straight into a shell (`curl ... | sh`), whose script whoever serves
+it can change between two runs (security hunt 2026-12-11, H5: ai-eval.yml
+installed Ollama that way)."""
 
 import glob
 import os
@@ -37,6 +43,23 @@ def problem(ref, rest):
     if not COMMENT.match(rest):
         return f"{ref} has no comment naming the tag or branch its commit was taken from"
     return None
+
+
+IMAGE = re.compile(r"^\s*(?:-\s+)?image:\s*(\S+)")
+DIGEST = re.compile(r"^[a-z0-9./_-]+(?::[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}$")
+PIPED = re.compile(r"\b(?:curl|wget)\b[^|#]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b")
+
+
+def unpinned_downloads(text):
+    """Lines of a workflow that run an image by tag or pipe a download into a shell."""
+    found = []
+    for number, line in enumerate(text.split("\n"), 1):
+        image = IMAGE.match(line)
+        if image and not DIGEST.match(image.group(1).strip("'\"")):
+            found.append(f"{number}: image {image.group(1)} is not pinned by digest")
+        if PIPED.search(line):
+            found.append(f"{number}: a download piped into a shell")
+    return found
 
 
 def uses_lines():
@@ -75,7 +98,34 @@ class CheckerTest(unittest.TestCase):
         self.assertIn("no comment", problem(f"actions/checkout@{self.SHA}", " #"))
 
 
+class DownloadCheckerTest(unittest.TestCase):
+    DIGEST = "ollama/ollama@sha256:" + "d7" * 32
+
+    def test_a_pinned_image_passes(self):
+        self.assertEqual(unpinned_downloads(f"    services:\n      o:\n        image: {self.DIGEST}\n"), [])
+        self.assertEqual(unpinned_downloads(f"        image: 'ollama/ollama:0.40.22@sha256:{'0' * 64}'\n"), [])
+        self.assertEqual(unpinned_downloads("        run: curl -fsS http://localhost:11434/api/tags > /dev/null\n"), [])
+        self.assertEqual(unpinned_downloads("        run: curl -fsS x -d @- | grep -q success\n"), [])
+
+    def test_a_tagged_image_fails(self):
+        for image in ["ollama/ollama", "ollama/ollama:latest", "ollama/ollama:0.40.22", "ollama/ollama@sha256:abc",
+                      "ollama/ollama@sha512:" + "0" * 64]:
+            self.assertEqual(unpinned_downloads(f"        image: {image}\n"), [f"1: image {image} is not pinned by digest"], image)
+
+    def test_a_download_into_a_shell_fails(self):
+        for line in ["curl -fsSL https://ollama.com/install.sh | sh", "curl -fsSL x|bash", "wget -qO- x | sudo sh",
+                     "          curl https://sh.rustup.rs -sSf | sh -s -- -y", "curl -L x | zsh"]:
+            self.assertEqual(unpinned_downloads(line), ["1: a download piped into a shell"], line)
+
+
 class WorkflowsTest(unittest.TestCase):
+    def test_no_tagged_image_or_download_into_a_shell(self):
+        bad = []
+        for path in sorted(glob.glob(os.path.join(WORKFLOWS, "*.yml"))):
+            with open(path) as f:
+                bad += [f"{os.path.basename(path)}:{p}" for p in unpinned_downloads(f.read())]
+        self.assertEqual(bad, [])
+
     def test_every_action_is_pinned(self):
         lines = list(uses_lines())
         self.assertGreater(len(lines), 50)  # the pattern still finds them all

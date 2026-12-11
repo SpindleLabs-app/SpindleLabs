@@ -24,6 +24,8 @@
 // - Fold (Ben, 2026-11-16): the screen fades away but for Pause and Fold, which stay put; the design glides to the middle;
 //   Tab reaches only the icons; Pause still works; the same icon, a press on the picture or Escape brings it back; 1280 px
 //   with a mouse and 375 px with taps.
+// - A big build (the robot arm, Ben 2026-12-11): painted solid, its edges whole, turning about its base on a turntable
+//   that fits it, at 1280 px dark and 375 px light.
 // Screenshots (SHOTS=<dir>) at 1280 and 375 px in both themes; STL=<file> opens that STL as the project shown (its
 // triangles painted, its sharp edges drawn).
 import assert from "node:assert/strict";
@@ -573,6 +575,36 @@ await check("without ?all there is no home screen, so no background", async () =
       await context.close();
     });
   }
+}
+
+// A big build (Ben, 2026-12-11: the robot arm "looks a bit funny"): Insert ▾ > Robot arm (27,151 edge pieces, 51,528
+// triangles) kept and reopened under the screen. Its edges come down to the 1,500 cap whole (not every n-th piece), its
+// triangles are merged down and painted solid (before, past 4,000 nothing was painted: a see-through scatter of dots),
+// and it turns about its base on a turntable that fits the base (before, 1.25 radii about its box's middle).
+for (const [width, scheme] of [[1280, "dark"], [375, "light"]]) {
+  await check(`${width} px ${scheme}: a big build (the robot arm) is painted solid, its edges whole, on a turntable that fits its base`, async () => {
+    const { context, page } = await newPage({ width, scheme });
+    await homeShown(page);
+    await page.click("#home-close");
+    await page.locator("#start-hint").waitFor();
+    await page.click("#insert");
+    await page.click("#insert-example-robot-arm");
+    await until(page, () => document.querySelectorAll("#timeline li[data-item]").length === 272, null, "the arm's 272 items", 120000);
+    await until(page, () => document.querySelector("#viewport")?.dataset.rebuilding === "false", null, "the arm built", 180000);
+    await until(page, () => document.querySelector("#save-status").dataset.state === "saved", null, "Saved", 120000);
+    await page.waitForTimeout(400);
+    await page.reload();
+    await homeShown(page);
+    await until(page, () => /^project \d+$/.test(document.querySelector("#home .home-backdrop")?.dataset.shape ?? ""), null, "the arm's shape", 180000);
+    const facts = await page.$eval("#home .home-backdrop", (c) => ({ segs: Number(c.dataset.shape.split(" ")[1]), faces: Number(c.dataset.faces), turntable: Number(c.dataset.turntable) }));
+    assert.ok(facts.segs > 1000 && facts.segs <= 1500, `edges brought to the cap: ${facts.segs}`);
+    assert.ok(facts.faces > 500, `painted solid: ${facts.faces} flat faces`);
+    assert.ok(facts.turntable >= 0.45 && facts.turntable < 0.9, `a turntable that fits the base: ${facts.turntable}`);
+    assert.equal(await page.evaluate(() => document.getElementById("home").scrollWidth <= window.innerWidth), true);
+    for (const id of ["home-title", "home-guide", "home-motion", "home-fold"]) await readable(page, id);
+    if (shots) await page.screenshot({ path: `${shots}/home-robot-arm-${width}-${scheme}.png` });
+    await context.close();
+  });
 }
 
 await browser.close();

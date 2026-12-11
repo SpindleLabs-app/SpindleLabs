@@ -35,12 +35,13 @@ export const TARGET = 2;
  */
 export const SHARP_TURN = (10 * Math.PI) / 180;
 
-/** One suggestion: what to do, why, and the safety factor it gives where that was worked out (null: no number). */
+/** One suggestion: what to do, why, and the safety factor it gives (each kind left works one out; the hold and shape
+ * suggestions, which had none, were removed with the patent rule). */
 export interface Suggestion {
   id: "material" | "layers" | "load";
   title: string;
   words: string;
-  gain: string | null;
+  gain: string;
 }
 
 type Vec = [number, number, number];
@@ -187,7 +188,7 @@ export function suggestSection(doc: Document, r: Result): HTMLElement | null {
     li.dataset.suggest = s.id;
     const head = el("div", "testlab-suggest-head");
     head.append(el("strong", undefined, s.title));
-    if (s.gain !== null) head.append(el("span", "testlab-suggest-gain", `Safety factor ${s.gain}`));
+    head.append(el("span", "testlab-suggest-gain", `Safety factor ${s.gain}`));
     li.append(head, el("p", undefined, s.words));
     ol.append(li);
   }
