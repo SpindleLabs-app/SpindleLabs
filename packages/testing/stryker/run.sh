@@ -23,6 +23,12 @@ targets=("$@")
 [ ${#targets[@]} -gt 0 ] || targets=(core design storage account model svg viewport ai naming combine print slice kernel testlab)
 for t in "${targets[@]}"; do
   [ -n "${dirs[$t]:-}" ] || { echo "unknown target $t (core, design, storage, account, model, svg, viewport, ai, naming, combine, print, slice, kernel or testlab)"; exit 2; }
-  (cd "$root/${dirs[$t]}" && "$tools/node_modules/.bin/stryker" run "$here/$t.json" --concurrency "${STRYKER_CONCURRENCY:-4}" | grep -v '^\s*$' | tail -12)
+  # A target whose tests need a lot of memory caps its own concurrency (its "concurrency" in <target>.json): testlab's
+  # take up to 3.5 GB a process, and four at once ran the hosted runner (16 GB) out of memory, so it shut down
+  # mid-run with no report (issue #199, 5 to 10 Dec). STRYKER_CONCURRENCY still lowers it further.
+  cap=$(node -p "require('$here/$t.json').concurrency ?? ''")
+  want=${STRYKER_CONCURRENCY:-4}
+  [ -n "$cap" ] && [ "$cap" -lt "$want" ] && want=$cap
+  (cd "$root/${dirs[$t]}" && "$tools/node_modules/.bin/stryker" run "$here/$t.json" --concurrency "$want" | grep -v '^\s*$' | tail -12)
 done
 node "$here/check.mjs" "${targets[@]}"

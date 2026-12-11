@@ -309,7 +309,7 @@ JOB_DIRS = {
     "journeys": ("journeys",), "golden": ("golden",), "golden-step": ("golden",), "monkey": ("monkey",), "ts-mutants": ("ts-mutants-",),
     "project": ("fuzz-project",), "sessions": ("fuzz-sessions",), "sessions-oracle": ("fuzz-sessions-oracle",), "timeline": ("fuzz-timeline",), "stack": ("fuzz-stack",),
     "test": ("endless-a-",), "test-second-leg": ("endless-b-",), "mutants": ("mutants-",), "plants": ("plants-",),
-    "stl": ("fuzz-stl",), "kernel": ("fuzz-kernel-",), "seeds": ("seeds",),
+    "stl": ("fuzz-stl",), "kernel": ("fuzz-kernel-",), "seeds": ("seeds",), "app-plants": ("app-plants",),
 }
 
 
@@ -362,6 +362,45 @@ def plant_kinds(text):
     return found
 
 
+# The ts-mutants matrix in nightly.yml (a test keeps the two the same): every leg runs whenever the job does.
+TS_MUTANT_TARGETS = ("core", "design", "storage", "account", "model", "svg", "viewport", "ai", "naming", "combine", "print",
+                     "slice", "kernel", "testlab")
+
+
+# The app-plants job's three reports (nightly.yml), each step's output in full: the planted model bugs
+# (packages/testing/planted/run.ts), the monkey's plants (e2e/monkey-plants.mjs) and the soak's
+# (e2e/soak-plants.mjs). Each prints a last line saying whether all were caught; a report without
+# one stopped first (a crash, a time limit, the runner shut down).
+APP_PLANT_REPORTS = {
+    "planted.txt": ("planted model bugs", r"^(all \d+ caught as recorded|\d+ of \d+ not caught as recorded)$"),
+    "monkey.txt": ("the monkey's planted bugs", r"^plants: (all \d+ caught|\d+ of \d+ missed)$"),
+    "soak.txt": ("the soak's planted bugs", r"^(PASS|FAIL) soak plants: \d+ of \d+ caught$"),
+}
+
+
+def app_plant_kinds(name, text):
+    """Kinds from one app-plants report (issue #908: the job went red and was filed with nothing more
+    specific, though its log named the plant every time): one per plant not caught as recorded, named
+    by the plant, and one when the report has no last line. Returns (kinds, finished)."""
+    what, done = APP_PLANT_REPORTS[name]
+    found = []
+    for line in text.splitlines():
+        m = None
+        if name == "planted.txt":
+            m = re.match(r"^WRONG\s+([\w-]+): (.*)$", line)
+        elif name == "monkey.txt":
+            m = re.match(r"^([\w-]+): (MISSED in \d+ seeds.*)$", line)
+        elif name == "soak.txt":
+            m = re.match(r"^MISSED ([\w-]+) (.*)$", line)
+        if m:
+            found.append((f"check app plants: {what}: {m.group(1)} not caught as recorded", line[:300]))
+    finished = re.search(done, text, re.M) is not None
+    if not finished:
+        tail = [l for l in text.splitlines() if l.strip()][-3:]
+        found.append((f"check app plants: {what} stopped before saying whether all were caught", "\n".join(tail) or "(no output)"))
+    return found, finished
+
+
 def check_kinds(reports, jobs, explained_dirs, present_dirs=()):
     """Kinds for failures without a failure folder. reports: {path in the
     incoming folder: text} for journeys/report.txt, journeys/soak.json,
@@ -400,6 +439,11 @@ def check_kinds(reports, jobs, explained_dirs, present_dirs=()):
             # check.mjs prints "<target>: N survivors, all explained: true" only at the end of a leg that passed.
             if not per_file and re.search(r"^[a-z]+: \d+ survivors, all explained: true$", text, re.M):
                 clean_dirs.add(top)
+            elif not per_file and not re.search(r"^[a-z]+: \d+ survivors, all explained: (true|false)$", text, re.M):
+                # Stryker stopped before check.mjs ran: the leg's last lines say why (issue #199).
+                tail = [l for l in text.splitlines() if l.strip()][-3:]
+                found.append((f"check TypeScript mutants: the {top[len('ts-mutants-'):]} leg stopped before its report",
+                              "\n".join(tail) or "(no output: Stryker stopped before its first line)"))
         elif path == "journeys/soak.json":
             # The long-session soak runs in the journeys job: each problem it judged is a kind, so a soak failure on a
             # night with a journey FAIL is filed too (it was hidden by it, weak-spot hunt 10-29).
@@ -420,6 +464,8 @@ def check_kinds(reports, jobs, explained_dirs, present_dirs=()):
             found += plant_kinds(text)
             if not found and re.search(r"^\d+ plants run, 0 problems$", text, re.M):
                 clean_dirs.add(top)
+        elif top == "app-plants" and path.split("/")[-1] in APP_PLANT_REPORTS:
+            found += app_plant_kinds(path.split("/")[-1], text)[0]
         elif path == "seeds/seeds.txt":
             found += seed_kinds(text)
             if not found and re.search(r"^\w+ PASS$", text, re.M):
@@ -432,6 +478,15 @@ def check_kinds(reports, jobs, explained_dirs, present_dirs=()):
         if found:
             dirs_with_kinds.add(top)
             kinds += found
+    if jobs.get("ts-mutants") == "failure" and present_dirs:
+        # A leg whose runner shut down (out of memory: testlab's four test processes at 3.5 GB each, issue #199) uploads
+        # nothing, and a sibling leg's kind hid it: the job was "explained" and the dead leg never filed.
+        for target in TS_MUTANT_TARGETS:
+            if f"ts-mutants-{target}" not in present_dirs:
+                dirs_with_kinds.add(f"ts-mutants-{target}")
+                kinds.append((f"check TypeScript mutants: the {target} leg left no report",
+                              f"ts-mutants ({target}): no ts-mutants-{target} folder came in; its runner shut down (most "
+                              "often out of memory) or the job ran out of time before its upload; its log says which"))
     for job, result in sorted(jobs.items()):
         # Not "cancelled": a run stopped or replaced by a newer one cancels every job, and isn't a failure to file.
         if result != "failure":
@@ -467,6 +522,8 @@ def read_checks(incoming):
             names = ["plants.txt"]
         elif run == "seeds":
             names = ["seeds.txt"]
+        elif run == "app-plants":
+            names = sorted(APP_PLANT_REPORTS)
         names = names + ["job-status.txt"]
         for f in names:
             p = os.path.join(d, f)

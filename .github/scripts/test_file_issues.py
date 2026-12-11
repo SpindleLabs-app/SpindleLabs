@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from file_issues import MARK, MAX_NEW, OVERFLOW, boolean_kinds, cap, check_kinds, devious_kinds, fuzz_kinds, gather, golden_kinds, harness_kinds, judge_kinds, key, kinds_of, oracle_kinds, far_off, FAR, plan, read_checks, read_folders, texts, MAX_EXAMPLE  # noqa: E402
+from file_issues import TS_MUTANT_TARGETS, MARK, MAX_NEW, OVERFLOW, boolean_kinds, cap, check_kinds, devious_kinds, fuzz_kinds, gather, golden_kinds, harness_kinds, judge_kinds, key, kinds_of, oracle_kinds, far_off, FAR, plan, read_checks, read_folders, texts, MAX_EXAMPLE  # noqa: E402
 
 # Lines copied from real reports on the test-results branch.
 ROTATE_A = ("  seed 0x12849982fbf1: step 3 (Rotate { target: 1, pivot: [0.0, 0.0, 0.0], axis: [1.0, 0.0, 0.0], "
@@ -572,7 +572,9 @@ class Checks(unittest.TestCase):
     def test_issue_199_legs_that_passed_are_not_silent(self):
         # The 2026-10-30 night (run 41118705351): the design and viewport legs found survivors, the six others
         # finished clean and still uploaded their folders. Issue #199 was reopened, calling the clean legs silent.
-        clean = {f"ts-mutants-{t}/{t}.txt": f"{t}: 10 survivors, all explained: true\n" for t in ["ai", "core", "model", "naming", "storage", "svg"]}
+        # (The matrix had eight legs then; every leg the matrix has now is here, so none is missing: see
+        # AppPlantsAndDeadLegs for a leg that left no folder.)
+        clean = {f"ts-mutants-{t}/{t}.txt": f"{t}: 10 survivors, all explained: true\n" for t in TS_MUTANT_TARGETS if t not in ("design", "viewport")}
         reports = {**clean,
                    "ts-mutants-design/design.txt": "design: 48 survivors, all explained: false\n"
                    "UNEXPLAINED survivor at workspaces/design/src/document.ts:518: ArrayDeclaration\n1 problem(s): kill each survivor\n",
@@ -585,11 +587,13 @@ class Checks(unittest.TestCase):
         self.assertEqual(kinds, ["check TypeScript mutants: survivors no test kills in workspaces/design/src/document.ts",
                                  "check TypeScript mutants: survivors no test kills in packages/viewport/src/pane.ts"])
         red = "check the ts-mutants job failed with nothing more specific reported"
-        # A leg that crashed before its summary (an empty report, or none at all) is still silent and filed.
-        for crashed in [{"ts-mutants-core/core.txt": ""}, {}]:
-            got = check_kinds({**reports, **crashed} if crashed else {k: v for k, v in reports.items() if "core" not in k},
-                              {"ts-mutants": "failure"}, set(), present)
-            self.assertEqual(got[-1], (red, "job ts-mutants: failure (no kind from ts-mutants-core)"))
+        # A leg that crashed before its summary is still filed: an empty report says it stopped (11 Dec, it was the
+        # vague "nothing more specific" before), and a folder with no report at all is the job's own red.
+        got = check_kinds({**reports, "ts-mutants-core/core.txt": ""}, {"ts-mutants": "failure"}, set(), present)
+        self.assertIn("check TypeScript mutants: the core leg stopped before its report", [k for k, _ in got])
+        self.assertNotIn(red, [k for k, _ in got])
+        got = check_kinds({k: v for k, v in reports.items() if "core" not in k}, {"ts-mutants": "failure"}, set(), present)
+        self.assertEqual(got[-1], (red, "job ts-mutants: failure (no kind from ts-mutants-core)"))
         # A clean summary must be the leg's own: "all explained: false" with no survivor lines is not clean.
         odd = {**reports, "ts-mutants-core/core.txt": "core: 10 survivors, all explained: false\n"}
         self.assertEqual(check_kinds(odd, {"ts-mutants": "failure"}, set(), present)[-1][0], red)
@@ -846,6 +850,94 @@ class Cap(unittest.TestCase):
         self.assertEqual(len([a for a in actions if a[0] == "comment"]), 5)
         self.assertNotIn(OVERFLOW, after)
 
+
+
+class AppPlantsAndDeadLegs(unittest.TestCase):
+    """Issues #908 and #199: a red app-plants job, and a ts-mutants leg whose runner shut down, were filed as
+    "failed with nothing more specific" though the log named the plant, or not filed at all."""
+
+    # Lines copied from the 4, 8 and 10 Dec nights' logs (runs 47359940172, 48088150121, 48574775486).
+    PLANTED = ("share 6/7\nunplanted timeline: passes\ncaught build-suppressed: the rebuild differs from the model\n"
+               "       reorder-past-shaper: not caught by the timeline check\nWRONG  reorder-past-shaper: NOT CAUGHT\n"
+               "WRONG  combine-op-ignored: the rebuild differs from the model (recorded: outcome differs from the model)\n"
+               "2 of 15 not caught as recorded\n")
+    MONKEY = ("plants: bar-forgets-suppressed, sketch-extrudes-fail\n"
+              "sketch-extrudes-fail: caught by \"failed items match the file\" (seed 1, action 82): Extrude Sketch 2 is marked failed\n"
+              "bar-forgets-suppressed: MISSED in 6 seeds (the timeline bar draws a suppressed item as if it were built)\n"
+              "plants: 1 of 2 missed\n")
+    SOAK = "soak plants: workspace-node-kept\ncaught workspace-node-kept (every workspace put to sleep keeps a removed element alive):\n  FAIL nodes keeps growing: 1931 by cycle 2\nPASS soak plants: 1 of 1 caught\n"
+
+    def reports(self, **over):
+        r = {"app-plants/planted.txt": self.PLANTED, "app-plants/monkey.txt": self.MONKEY, "app-plants/soak.txt": self.SOAK}
+        r.update({f"app-plants/{k}.txt": v for k, v in over.items()})
+        return {k: v for k, v in r.items() if v is not None}
+
+    def test_each_plant_not_caught_is_its_own_kind(self):
+        kinds = check_kinds(self.reports(), {"app-plants": "failure"}, set(), ["app-plants"])
+        # By hand: two WRONG lines in the planted report, one MISSED line in the monkey's, none in the soak's (its
+        # "FAIL nodes keeps growing" is the check that caught the plant, not a miss). The job is explained by them.
+        self.assertEqual([k for k, _ in kinds], [
+            "check app plants: the monkey's planted bugs: bar-forgets-suppressed not caught as recorded",
+            "check app plants: planted model bugs: reorder-past-shaper not caught as recorded",
+            "check app plants: planted model bugs: combine-op-ignored not caught as recorded",
+        ])
+        self.assertIn("MISSED in 6 seeds", kinds[0][1])
+        self.assertIn("recorded: outcome differs", kinds[2][1])
+
+    def test_a_soak_plant_missed_is_a_kind(self):
+        soak = "soak plants: open-drops-move-height\nMISSED open-drops-move-height (a moved body's height): the soak passed\nFAIL soak plants: 0 of 1 caught\n"
+        clean = "plants: body-row-off-by-one\nbody-row-off-by-one: caught by \"x\" (seed 3, action 9): y\nplants: all 1 caught\n"
+        kinds = check_kinds(self.reports(soak=soak, monkey=clean, planted="all 15 caught as recorded\n"), {"app-plants": "failure"}, set(), ["app-plants"])
+        self.assertEqual([k for k, _ in kinds], ["check app plants: the soak's planted bugs: open-drops-move-height not caught as recorded"])
+
+    def test_a_report_without_its_last_line_stopped_first(self):
+        kinds = check_kinds(self.reports(monkey="plants: a, b\n"), {"app-plants": "failure"}, set(), ["app-plants"])
+        self.assertIn(("check app plants: the monkey's planted bugs stopped before saying whether all were caught", "plants: a, b"), kinds)
+
+    def test_all_caught_files_nothing_but_a_red_job_still_shows(self):
+        clean = {"planted": "all 16 caught as recorded\n", "monkey": "plants: all 2 caught\n", "soak": "PASS soak plants: 1 of 1 caught\n"}
+        self.assertEqual(check_kinds(self.reports(**clean), {"app-plants": "success"}, set(), ["app-plants"]), [])
+        # Red with every report clean (the build failed after, say): the job itself is filed, as before.
+        self.assertEqual([k for k, _ in check_kinds(self.reports(**clean), {"app-plants": "failure"}, set(), ["app-plants"])],
+                         ["check the app-plants job failed with nothing more specific reported"])
+
+    def test_app_plants_reports_are_read(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "app-plants"))
+            for name, text in (("planted.txt", "a\n"), ("monkey.txt", "b\n"), ("soak.txt", "c\n"), ("other.txt", "d\n")):
+                with open(os.path.join(d, "app-plants", name), "w") as f:
+                    f.write(text)
+            reports, _ = read_checks(d)
+            self.assertEqual(reports, {"app-plants/monkey.txt": "b\n", "app-plants/planted.txt": "a\n", "app-plants/soak.txt": "c\n"})
+
+    def test_a_leg_with_no_folder_is_filed_beside_a_sibling_with_a_kind(self):
+        # 10 Dec night: viewport's and testlab's runners shut down (no upload), while model, ai, kernel and design
+        # filed survivors. Before, the job counted as explained and the two dead legs were never filed.
+        present = [f"ts-mutants-{t}" for t in TS_MUTANT_TARGETS if t not in ("viewport", "testlab")]
+        text = "UNEXPLAINED survivor at packages/ai/src/hosted.ts:114: x\nai: 25 survivors, all explained: false\n"
+        reports = {f"{d}/{d[len('ts-mutants-'):]}.txt": f"{d[len('ts-mutants-'):]}: 3 survivors, all explained: true\n" for d in present}
+        reports["ts-mutants-ai/ai.txt"] = text
+        kinds = [k for k, _ in check_kinds(reports, {"ts-mutants": "failure"}, set(), present)]
+        self.assertEqual(kinds, ["check TypeScript mutants: survivors no test kills in packages/ai/src/hosted.ts",
+                                 "check TypeScript mutants: the viewport leg left no report",
+                                 "check TypeScript mutants: the testlab leg left no report"])
+        # A green job, or a run without ts-mutants: nothing about missing legs.
+        self.assertEqual(check_kinds({}, {"ts-mutants": "success"}, set(), ["journeys"]), [])
+        self.assertEqual(check_kinds({}, {"sessions": "success"}, set(), ["fuzz-sessions"]), [])
+
+    def test_a_leg_that_stopped_before_check_says_so(self):
+        text = " suggest.ts |  93.29 |   93.29 |      260 |         4 |\n"
+        self.assertEqual(check_kinds({"ts-mutants-testlab/testlab.txt": text}, {}, set()),
+                         [("check TypeScript mutants: the testlab leg stopped before its report", text.rstrip("\n"))])
+        self.assertEqual([k for k, _ in check_kinds({"ts-mutants-testlab/testlab.txt": ""}, {}, set())],
+                         ["check TypeScript mutants: the testlab leg stopped before its report"])
+
+    def test_the_targets_are_the_nightly_matrix(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        text = open(os.path.join(here, "..", "workflows", "nightly.yml")).read()
+        block = text[text.index("\n  ts-mutants:"):]
+        line = next(l for l in block.splitlines() if l.strip().startswith("target: ["))
+        self.assertEqual(tuple(t.strip() for t in line.split("[", 1)[1].rstrip("]").split(",")), TS_MUTANT_TARGETS)
 
 if __name__ == "__main__":
     unittest.main()
