@@ -5,7 +5,7 @@ export type { BodyHandle, BodySpec, BooleanOp, BooleanResult, ChamferResult, Cha
 export { PREVIEW_ALL, PREVIEW_ALL_KEY, PREVIEW_COMMUNITY, PREVIEW_COMMUNITY_KEY, previews, readPreviews, setPreviews, type Previews } from "./preview.ts";
 // DRAFT model interfaces (see each file).
 export type { HeatLimits, Material, MaterialLibrary, Mechanical, Source, Thermal } from "./model/material.ts";
-export { materialLibrary, mechanicalProblems, thermalProblems, MIN_CONDUCTIVITY, MAX_CONDUCTIVITY, weakerWay, printedStiffness, STARTER_MATERIALS, PSI } from "./model/material.ts";
+export { materialLibrary, mechanicalProblems, thermalProblems, MIN_CONDUCTIVITY, MAX_CONDUCTIVITY, weakerWay, printedStiffness, STARTER_MATERIALS, MORE_MATERIALS, PSI, LB_PER_CUBIC_INCH, BTU_CONDUCTIVITY } from "./model/material.ts";
 export type { HumanConfirmation, Job, Machine, MachineKind, MachineLibrary } from "./model/machines.ts";
 export { machineLibrary } from "./model/machines.ts";
 export type { SearchHit } from "./model/search.ts";
@@ -25,7 +25,7 @@ export type { BodyReference, EdgeReference, FaceReference, GeometryReference, Ou
 export { resolveReference } from "./model/references.ts";
 export type { History, Selection } from "./model/session.ts";
 export { createSelection, historyNotBuilt } from "./model/session.ts";
-export { createHistory, MERGE_MS, UNDO_LIMIT, type HistoryOptions, type HistoryStep, type HistoryStepInfo, type SavedHistory } from "./model/history.ts";
+export { createHistory, MERGE_MS, UNDO_LIMIT, type HistoryChange, type HistoryOptions, type HistoryStep, type HistoryStepInfo, type SavedHistory } from "./model/history.ts";
 export type { AimArrow, AimPointer, BuildAreaShown, CornerView, ExtrudeArrow, ExtrudePointer, ExtrudeShow, Framing, MoveHandle, MoveHandlesShow, MoveKind, MovePointer, OfferedProfile, OriginPlane, OriginShown, PickWants, SharedViewport, SketchDrawing, SketchPointer, SketchXY, ViewName, ViewPin, ViewportHighlight, ViewportPick } from "./model/viewport.ts";
 export { NO_HIGHLIGHT, ORIGIN_AT_FIRST } from "./model/viewport.ts";
 export type { AnalysisOverlay, OverlayMark, OverlayPlace, OverlaySeverity, OverlayTarget } from "./model/overlay.ts";

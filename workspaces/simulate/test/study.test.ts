@@ -137,7 +137,7 @@ test("the reader: nothing yet is an empty TestLab; a saved study reads back as w
 
 test("the reader refuses each broken rule in words, and data from a newer SpindleLabs as newer", () => {
   const good = () => JSON.parse(JSON.stringify(bracket()));
-  assert.throws(() => readTestLab({ ...good(), version: 8 }), (e: unknown) => e instanceof NewerFormatError && /version 8, from a newer SpindleLabs/.test(e.message));
+  assert.throws(() => readTestLab({ ...good(), version: 9 }), (e: unknown) => e instanceof NewerFormatError && /version 9, from a newer SpindleLabs/.test(e.message));
   const breaks: [string, (d: any) => void, RegExp][] = [
     ["not an object", (d) => Object.assign(d, { studies: 3 }), /studies are not a list/],
     ["version 0", (d) => (d.version = 0), /not one SpindleLabs ever wrote/],
@@ -189,7 +189,7 @@ test("H4g: a stress study's mesh: Coarse, Normal or Fine, one change; kept throu
 
 test("a study's material: set by the library's id, one change; version 1 data (from before materials) reads as not chosen", () => {
   const data = bracket();
-  assert.equal(data.version, 7);
+  assert.equal(data.version, 8);
   assert.equal(data.studies[0].material, "pla");
   const steel = setMaterial(data, "study-1", "steel-a36");
   assert.equal(steel.studies[0].material, "steel-a36");
@@ -201,7 +201,7 @@ test("a study's material: set by the library's id, one change; version 1 data (f
   v1.version = 1;
   delete v1.studies[0].material;
   const read = readTestLab(v1);
-  assert.equal(read.version, 7);
+  assert.equal(read.version, 8);
   assert.equal(read.studies[0].material, null);
   assert.deepEqual(readyProblems(read.studies[0], []), ["Choose what the part is made of."]);
   // A version 1 file with a material key is read as version 1 says: the key is not one version 1 had, so it is not taken.

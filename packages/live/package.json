@@ -1,0 +1,17 @@
+{
+  "name": "@fission/live",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@fission/account": "*",
+    "@fission/core": "*",
+    "@supabase/realtime-js": "2.120.0"
+  }
+}

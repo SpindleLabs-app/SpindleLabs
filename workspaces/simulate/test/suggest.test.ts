@@ -86,11 +86,13 @@ test("hand-worked: Ben's 9,800 N PLA run gets every suggestion, with the numbers
   );
   const by = (id: string) => s.find((x) => x.id === id)!;
   // Stress doesn't depend on the stiffness here, so SF scales with the strength. PLA across the layers: 35 MPa.
-  // Aluminium 6061-T6: 0.182 × 276 / 35 = 1.4352, about 1.44. Steel: 0.182 × 248.21 / 35 = 1.2907, about 1.29.
-  // ABS (32) and PETG (23) are weaker than PLA's 35, so they are not offered.
-  assert.equal(by("material").gain, "about 1.44 (now 0.182)");
-  assert.match(by("material").words, /^Aluminium 6061-T6: about 1\.44; Steel \(A36 structural\): about 1\.29\. /);
-  assert.doesNotMatch(by("material").words, /ABS|PETG/);
+  // A printed part is offered only other filaments (at most three, strongest first), by their strength across the
+  // layers: PC 56 MPa, 0.182 × 56 / 35 = 0.2912, about 0.291; PA6-CF 48, 0.182 × 48 / 35 = 0.2496, about 0.25;
+  // PAHT-CF 47, 0.182 × 47 / 35 = 0.2444, about 0.244. PLA Tough (39) is stronger too but fourth; the metals are
+  // never offered for a print, and ABS (32) and PETG (23) are weaker than PLA.
+  assert.equal(by("material").gain, "about 0.291 (now 0.182)");
+  assert.match(by("material").words, /^PC \(polycarbonate\): about 0\.291; PA6-CF \(nylon, carbon fibre\): about 0\.25; PAHT-CF \(nylon, carbon fibre\): about 0\.244\. /);
+  assert.doesNotMatch(by("material").words, /ABS|PETG|Tough|Aluminium|Steel/);
   // Along PLA's layers 39 MPa against 35 across: at most 0.182 × 39 / 35 = 0.20280, 0.203.
   assert.equal(by("layers").gain, "up to 0.203 (now 0.182)");
   assert.match(by("layers").words, /across the layers \(35 MPa\)\. Along the layers it is 39 MPa/);
@@ -103,13 +105,15 @@ test("hand-worked: a safe steel part is offered only what helps, with nothing op
   const safe = { ...crease(-Math.PI / 2), safetyFactor: 23 };
   const r = resultOf(safe, steel, { ...bens, loads: [load({ amount: 1000 })] });
   const s = suggestionsOf(r);
-  // A metal (no layers), already safe (no load cut).
-  // Aluminium: 23 × 276 / 248.21 = 25.575, about 25.6. Every plastic is weaker than steel.
+  // A metal (no layers), already safe (no load cut). Only other stock that isn't printed is offered, stronger than
+  // A36's 248.21 MPa: 7075-T6 23 × 430 / 248.2113 = 39.845, about 39.8; 6061-T6 23 × 276 / 248.2113 = 25.575, about
+  // 25.6. 304 (205), 5052 (180), brass (124), acrylic (71) and copper (68.9) are weaker.
   assert.deepEqual(
     s.map((x) => x.id),
     ["material"],
   );
-  assert.equal(s[0].gain, "about 25.6 (now 23)");
+  assert.equal(s[0].gain, "about 39.8 (now 23)");
+  assert.match(s[0].words, /^Aluminium 7075-T6: about 39\.8; Aluminium 6061-T6: about 25\.6\. /);
   const doc = new Window().document as unknown as Document;
   const box = suggestSection(doc, r)!;
   assert.equal((box as HTMLDetailsElement).open, false, "closed when it holds with room to spare");
@@ -141,13 +145,13 @@ test("the results section carries the suggestions under the card, each gain only
   assert.equal(items.length, 3);
   assert.ok(box.querySelector(".testlab-results-card")!.compareDocumentPosition(box.querySelector(".testlab-suggest")!) & 4, "after the card");
   const gains = items.map((li) => li.querySelector(".testlab-suggest-gain")?.textContent ?? null);
-  assert.deepEqual(gains, ["Safety factor about 1.44 (now 0.182)", "Safety factor up to 0.203 (now 0.182)", "Safety factor 2 (now 0.182)"]);
+  assert.deepEqual(gains, ["Safety factor about 0.291 (now 0.182)", "Safety factor up to 0.203 (now 0.182)", "Safety factor 2 (now 0.182)"]);
 });
 
 test("hand-worked: a safe aluminium part has nothing to suggest, so no section", () => {
-  // Aluminium 6061-T6 (276 MPa) is the strongest in the library, a metal has no layers, and SF 23 is safe: nothing
-  // helps, and the box isn't shown at all (it used to be kept open by "thicker").
-  const aluminium = { name: "Aluminium 6061-T6", mechanical: materialLibrary().get("aluminium-6061")!.mechanical! };
+  // Aluminium 7075-T6 (430 MPa) is the strongest metal in the library, a metal has no layers, and SF 23 is safe:
+  // nothing helps, and the box isn't shown at all (it used to be kept open by "thicker").
+  const aluminium = { name: "Aluminium 7075-T6", mechanical: materialLibrary().get("aluminium-7075")!.mechanical! };
   const r = resultOf({ ...crease(Math.PI / 2, [5, 0, 0], true), safetyFactor: 23 }, aluminium, bens);
   assert.deepEqual(suggestionsOf(r), []);
   assert.equal(suggestSection(new Window().document as unknown as Document, r), null);

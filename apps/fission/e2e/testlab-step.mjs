@@ -1,6 +1,7 @@
 // TestLab H5g3: on a phone the set-up is numbered steps, one open at a time (workspaces/simulate/src/phone-steps.ts).
 // openStep opens a step by tapping its heading, as a person would, when the page shows steps (a phone's width) and that
-// step isn't open; a no-op on a wide screen, where the set-up is one page. Steps: made, held, pushed, heat, mesh, run.
+// step isn't open, and is back once TestLab has no look-up under way (settled), so the step's boxes it finds stay on
+// the page; a no-op on a wide screen, where the set-up is one page. Steps: made, held, pushed, heat, mesh, run.
 // stepsFollow makes page.tap, click, fill, press, selectOption, check, uncheck and inputValue open the step a set-up control
 // lives in first (as start.mjs's sheetsClearFor opens the sheet), so a long phone check need not name the step before
 // each press. Only the set-up's own controls are steps'; the status and the result are under the steps, always shown,
@@ -12,11 +13,22 @@ export async function openStep(page, id) {
     const li = document.querySelector(`.testlab-steps > li[data-step="${step}"]`);
     return li === null ? (document.querySelector(".testlab-steps") === null ? "none" : "missing") : li.dataset.open;
   }, id);
-  if (shown === "none" || shown === "true") return;
+  if (shown === "none") return;
+  if (shown === "true") return settled(page); // open already: a look-up still under way would draw its boxes afresh
   if (shown === "missing") throw new Error(`no step "${id}" in the TestLab set-up`);
   await openPanel(page, "properties", true);
   await page.tap(`[data-testlab="step-${id}"]`);
   await page.waitForFunction((step) => document.querySelector(`.testlab-steps > li[data-step="${step}"]`)?.dataset.open === "true", id, { timeout: 5000 });
+  await settled(page);
+}
+
+/**
+ * Waits until TestLab has no look-up under way (its panel's data-looking-up gone). A heading, a pick or an edit draws
+ * the panel at once and then looks the study up on the design, whose end draws the panel afresh: a box taken before
+ * that is off the page after it ("Element is not attached to the DOM"). Each look-up's end clears the mark or draws.
+ */
+export async function settled(page, timeout = 60000) {
+  await page.waitForFunction(() => document.querySelector("section[aria-label='TestLab study']")?.dataset.lookingUp !== "true", null, { timeout });
 }
 
 /**
@@ -26,11 +38,11 @@ export async function openStep(page, id) {
 const STEP_OF = [
   [/name=["']?(heat-)?material\b|testlab-page-material/, ["made"]],
   [/pick-held|testlab-page-held/, ["held"]],
-  [/add-load|pick-load|remove-load|testlab-page-load|add-case|show-case|case-name|remove-case|testlab-case|name=["']?direction\b|aim-|name=["']?(around|up)\b/, ["pushed"]],
+  [/add-load|pick-load|remove-load|testlab-page-load|add-case|show-case|case-name|remove-case|testlab-case(?!-verdict)|name=["']?direction\b|aim-|name=["']?(around|up)\b/, ["pushed"]],
   [/add-held|add-heater|add-cooler|add-others|pick-heat|remove-heat|testlab-heat-group|testlab-heat-add|data-kind=|data-others=|name=["']?(fluid|room|coefficient|temperature)\b|testlab-warm/, ["heat"]],
   [/name=["']?(amount|unit)\b/, ["pushed", "heat"]],
   [/name=["']?(heat-)?mesh\b|testlab-page-mesh|testlab-heat-mesh/, ["mesh"]],
-  [/data-testlab=["']?(run|cancel)["'\]]|testlab-page-state|testlab-page-progress/, ["run"]],
+  [/data-testlab=["']?(run|run-all|cancel)["'\]]|testlab-page-state|testlab-page-progress/, ["run"]],
 ];
 
 /** Opens the step `selector`'s control is in, when the page shows steps; nothing for anything else. */
@@ -58,4 +70,52 @@ export function stepsFollow(page) {
     };
   }
   return page;
+}
+
+/**
+ * Brings the first `selector` on the page into view, done in one step inside the page, so a panel redrawn meanwhile
+ * (TestLab redraws its panel after each look-up) can't leave it holding an element taken off the page, as Playwright's
+ * locator.scrollIntoViewIfNeeded can ("Element is not attached to the DOM"). Waits for one to be there first.
+ */
+export async function scrollToShow(page, selector, timeout = 15000) {
+  await page.waitForFunction((sel) => document.querySelector(sel) !== null, selector, { timeout });
+  await page.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: "nearest" }), selector);
+  // A redraw between the two steps puts a fresh copy in the same place; one more pass settles on that one.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+  await page.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: "nearest" }), selector);
+}
+
+/**
+ * Types `value` in the box `selector` (Enter) or picks it in the list `selector`, and waits until TestLab has STORED it:
+ * a store redraws the panel, so the box is a fresh one (not the one marked before acting) showing `value`. A redraw
+ * from something else (a join check, a look-up) landing between the keys and Enter throws the typing away; then it is
+ * done again, up to three times. A box already showing `value` is left as it is (the same value stores nothing).
+ */
+export async function setStored(page, selector, value, { tries = 3, timeout = 4000 } = {}) {
+  await openStepOf(page, selector);
+  await page.waitForFunction((sel) => document.querySelector(sel) !== null, selector, { timeout: 15000 });
+  // Already shown (and so stored, a box showing the data): nothing to do, and typing it would store nothing to wait on.
+  if ((await page.evaluate((sel) => document.querySelector(sel).value, selector)) === value) return;
+  for (let i = 1; ; i++) {
+    await page.waitForFunction((sel) => document.querySelector(sel) !== null, selector, { timeout: 15000 });
+    await page.evaluate((sel) => document.querySelector(sel).setAttribute("data-e2e-before", ""), selector);
+    const tag = await page.evaluate((sel) => document.querySelector(sel).tagName, selector);
+    try {
+      if (tag === "SELECT") await page.selectOption(selector, value, { timeout: 2000 });
+      else {
+        await page.fill(selector, value, { timeout: 2000 });
+        await page.press(selector, "Enter", { timeout: 2000 });
+      }
+    } catch (e) {
+      if (i >= tries) throw e; // the box went away under the action: once more on the fresh one
+    }
+    const stored = await page
+      .waitForFunction(([sel, v]) => {
+        const e = document.querySelector(sel);
+        return e !== null && !e.hasAttribute("data-e2e-before") && e.value === v;
+      }, [selector, value], { timeout })
+      .then(() => true, () => false);
+    if (stored) return;
+    if (i >= tries) throw new Error(`${selector}: ${value} was never stored (${tries} tries)`);
+  }
 }

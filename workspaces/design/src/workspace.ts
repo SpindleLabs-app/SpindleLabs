@@ -5,6 +5,7 @@
 import { KernelError, chordLabel, parseChord, summaryInUnit, wordsInUnit, latestOnly, NO_HIGHLIGHT, ORIGIN_AT_FIRST, type AnalysisOverlay, type OriginPlane, type BodyHandle, type BodySpec, type ChamferSize, type MoveKind, type BodyView, type ExtrudeArrow, type OfferedProfile, type PickWants, type SketchPointer, type SketchXY, type Command, type Feature, type Framing, type Plane, type GeometryReference, type MountedWorkspace, type Selected, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, type HistoryStep, withWorkspaceDocument, type DisplayMesh } from "@fission/core";
 import { needsRefit, snapDistance } from "@fission/viewport";
 import type { ShapeKind } from "./profiles.ts";
+import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-fingerprint.ts";
 import { bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, bodyNumbers, combineBodies, EYE_FOLDERS, CHAMFER_MAX, isChamferItem, isShellItem, shellOf, isCombineItem, extrudeOperation, insertAt, isHidden, isMoveItem, isOperationExtrude, isPiece, isSketchExtrude, isSketchItem, ORIGIN_AXES, ORIGIN_PLANES as EYE_PLANES, builds, counted, ownShape, originDrawn, partFeature, partOf, readDesignDocument, shapeOf, withPartAt, SKETCH_PLANES, type ChamferSizing, type DesignDocument, type MoveParam, type PartKind, isPatternItem } from "./document.ts";
 import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, previewSpec, setExtrudeDistance, setExtrudeOperation, setExtrudeSymmetric, setExtrudeThrough, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
 import { extrudePanel } from "./extrude-panel.ts";
@@ -83,7 +84,7 @@ import { BodyCache, keptUnsettled, missesMessage, placedOnBodies, rebuildTimelin
 import { droppedNote, followedNote, highlightOf, panelFocus, panelPart, selectionRows, survivors } from "./selection.ts";
 import { measureView } from "./measure-view.ts";
 import { bodyOf, findInScene, joinBodies, sceneHit, shownBodies, shownReference, type Scene, type ShownBody } from "./scene.ts";
-import { colourOf, colourStep, faceColours, setBodyColour, type DrawnBody } from "./body-colour.ts";
+import { colourOf, colourStep, faceColours, type DrawnBody } from "./body-colour.ts";
 import { colourRow } from "./body-colour-row.ts";
 import { bodyReference, readProfileReference } from "./references.ts";
 import { addConstructSketch, addFaceSketch, addSketch, askOutline, outlineSourceOf, pinNewPoints, planeOf, projectEdges, setCircleFit, SKETCH_STEPS, sketchCurves, sketchItem, sketchPlane, sketchSide } from "./sketch.ts";
@@ -104,7 +105,9 @@ import { clickAt, CONSTRAINT_MARK_PIXELS, curveCount, hoverTool, DEFAULT_GRID_SN
 import { sketchPanel } from "./sketch-panel.ts";
 import { sketchToolbar } from "./sketch-toolbar.ts";
 import { PICK_PIXELS, deleteCurves, deleteStep, labelPicks, pickCurve, selectStatus, stillPicked } from "./sketch-select.ts";
-import { addsToSelection } from "./select-keys.ts";
+import { clickKind, type ClickKind } from "./select-keys.ts";
+import { bodiesName, colourBodies, deleteBodiesQuestion, deleteItems, deleteManyTarget, hideBodies, selectedBodies } from "./many-bodies.ts";
+import { allBodies, clickedSelection, liveAnchor, NO_BODY_TO_SELECT, SELECT_ALL_LABEL, selectAllTitle } from "./select-all.ts";
 import { changeDimensionTool, clickConstraint, constraintPickAt, constraintStep, dimensionLine, isConstraintTool, selectAt } from "./constraint-tool.ts";
 import { addConstraint, changeDimension, type NewConstraint } from "./constraints.ts";
 import { toggleConstruction } from "./construction.ts";
@@ -469,7 +472,9 @@ function lightRows(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<s
 /**
  * Fills the browser slot with the document's tree: groups fold (native
  * details/summary). A row for selectable geometry (Body 1, a profile) is a button
- * that selects it (Shift adds or takes out); the others are plain rows
+ * that selects it (Ctrl or Cmd adds or takes out, Shift adds the rows from
+ * the last one clicked: `onSelect` gets the list's rows), and the Bodies
+ * folder's All selects every body (`onSelectAll`); the others are plain rows
  * until features (step 24) and origin planes (step 21) can be selected.
  * A sketch's row in the Sketches group opens its menu (Delete, 24e4) on a
  * right-click, or from its ⋯ button for touch and the keyboard; a
@@ -478,7 +483,7 @@ function lightRows(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<s
  * Timeline rows select nothing. Rebuilt on every edit and after every
  * rebuild that changes `failed`; folding is kept by id.
  */
-function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<string>, onSelect: (ref: GeometryReference, shift: boolean) => void, onMenu: (node: string, at: { x: number; y: number }) => void, onOpen: (node: string) => void, onEye: (node: string) => void, buildAreaShown = false) {
+function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<string>, onSelect: (ref: GeometryReference, kind: ClickKind, rows: readonly GeometryReference[]) => void, onMenu: (node: string, at: { x: number; y: number }) => void, onOpen: (node: string) => void, onEye: (node: string) => void, onSelectAll: () => void, buildAreaShown = false) {
   // Rows with the timeline's item menu (24f3): every Timeline row by its item's id, and each sketch's row in Sketches.
   const items = new Set(doc.timeline.features.map((f) => f.id));
   const refOf = rowReferences(doc, failed);
@@ -507,6 +512,11 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
   const list = (nodes: BrowserNode[]) => {
     const ul = document.createElement("ul");
     ul.className = "tree";
+    // What this list's rows select, top to bottom: a Shift-click adds the ones between (select-all.ts).
+    const rows = nodes.flatMap((n) => {
+      const ref = n.children ? null : refOf(n.id);
+      return ref === null ? [] : [ref];
+    });
     for (const n of nodes) {
       const li = document.createElement("li");
       if (n.children) {
@@ -522,6 +532,8 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
         // A folder's eye (Ben, 2026-10-29): shut, nothing in it is drawn; its press doesn't fold the folder.
         const shut = eyeOf(n);
         if (shut) summary.prepend(shut);
+        // The Bodies folder's All (Ben, 2026-12-10): selects every body its rows can select; a button, so a phone has it too.
+        if (n.id === "bodies") summary.append(selectAllButton(document, onSelectAll));
         details.append(summary, list(n.children));
         li.append(details);
       } else {
@@ -536,7 +548,7 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
         row.dataset.label = n.label;
         row.dataset.tip = row.title;
         row.dataset.node = n.id;
-        if (ref) row.addEventListener("click", (e) => onSelect(ref, addsToSelection(e as MouseEvent))); // Shift, Ctrl or Cmd adds (SL #524)
+        if (ref) row.addEventListener("click", (e) => onSelect(ref, clickKind(e as MouseEvent), rows)); // Ctrl or Cmd toggles (SL #524), Shift adds a range (Ben, 2026-12-10)
         if (items.has(n.id) || n.id.startsWith("sketches/") || n.id.startsWith(CONSTRUCTION_ROW) || n.id.startsWith("body-")) {
           row.addEventListener("dblclick", () => onOpen(n.id));
           // The row's menu: a right-click at the pointer, or the ⋯ button under itself.
@@ -588,6 +600,22 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
   title.textContent = "Browser";
   fold.append(title, list(browserTree(doc, failed, buildAreaShown, currentUnit(document))));
   slot.replaceChildren(fold);
+}
+
+/** The Bodies folder's All button (select-all.ts): in its title, a press that selects and never folds the folder. */
+function selectAllButton(document: Document, onSelectAll: () => void): HTMLButtonElement {
+  const all = document.createElement("button");
+  all.type = "button";
+  all.className = "select-all-bodies";
+  all.textContent = SELECT_ALL_LABEL;
+  const words = selectAllTitle(chordLabel(parseChord("Mod+A"), /Mac|iPhone|iPad/.test(document.defaultView?.navigator.platform ?? "")));
+  all.title = words;
+  all.setAttribute("aria-label", words);
+  all.addEventListener("click", (e) => {
+    e.preventDefault(); // in the folder's summary: the press is the button's, not the fold's
+    onSelectAll();
+  });
+  return all;
 }
 
 /** A warning from the rebuild (24d2's kept shape; 26e's lost plane and lost source): its item, the Timeline rows it marks, the sketch it is about, its words, and whether it is a lost plane. */
@@ -762,7 +790,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Draws the browser for `doc` with the last rebuild's failed items (no Body row for them). */
   function drawBrowser(doc: DesignDocument) {
     rowsFailed = failedNow;
-    browser(ctx.browser, doc, failedNow, selectRow, openRowMenu, (node) => openItem(itemOfRow(node)), toggleHidden, buildAreaOn);
+    browser(ctx.browser, doc, failedNow, selectRow, openRowMenu, (node) => openItem(itemOfRow(node)), toggleHidden, () => void selectAllBodies(), buildAreaOn);
     showBuildAreaWords();
     afterBrowser();
   }
@@ -895,6 +923,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const id = eyeId(doc, node, failedNow);
     if (n?.hidden === undefined || id === null) return;
     const hide = !n.hidden;
+    // A selected body's eye (or the view menu's Hide on it) with two or more bodies selected hides them all, one undo
+    // step (many-bodies.ts, 2026-12-10).
+    const many = selectedBodies(ctx.selection.items);
+    if (hide && many.length >= 2 && many.includes(id)) {
+      ctx.selection.clear();
+      void update(TIMELINE_STEPS.hide(bodiesName(many.length, n.label)), undefined, hideBodies(doc, many, true));
+      return;
+    }
     if (hide) ctx.selection.clear();
     void update(hide ? TIMELINE_STEPS.hide(n.label) : TIMELINE_STEPS.show(n.label), undefined, hideRow(doc, id, hide));
   }
@@ -903,26 +939,45 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * Colours body `body` (step 66b), or takes its colour off (null), as one undo step named by its Body row; a run of
    * picks from the custom picker (`running`) merges into one step. A body no longer in the design changes nothing.
    */
-  function colourBody(body: string, colour: string | null, running: boolean) {
+  function colourBody(bodies: readonly string[], colour: string | null, running: boolean) {
     const doc = designDoc();
-    let next: DesignDocument;
-    try {
-      next = setBodyColour(doc, body, colour);
-    } catch {
-      return; // the body went (deleted or undone) between showing the row and the pick
-    }
+    // Every body picked (two or more selected: all of them, many-bodies.ts); one gone (deleted or undone) between showing the row and the pick is passed over.
+    const next = colourBodies(doc, bodies, colour);
     if (next === doc) return;
-    const place = bodyNumbers(doc).get(body);
+    const place = bodies.length === 1 ? bodyNumbers(doc).get(bodies[0]) : undefined;
     // One key per run: a drag's picks and the change ending it share it, and the next pick starts another.
-    void update(colourStep(place === undefined ? "body" : `Body ${place}`), `colour:${body}:${colourRun}`, next);
+    void update(colourStep(bodiesName(bodies.length, place === undefined ? "body" : `Body ${place}`)), `colour:${bodies.join(",")}:${colourRun}`, next);
     if (!running) colourRun += 1;
   }
 
-  /** The browser's Body 1 row: a click selects the body, Shift adds or takes it out. */
-  function selectRow(ref: GeometryReference, shift: boolean) {
+  /** Where a Shift-click on a browser row starts its range: the row last clicked without Shift (select-all.ts), while the selection is still `rowLeft`, what the rows' clicks left. */
+  let rowAnchor: GeometryReference | null = null;
+  let rowLeft: readonly GeometryReference[] | null = null;
+  /** A browser row clicked: a plain click selects only it, Ctrl or Cmd adds or takes it out, Shift adds the rows from the last one clicked (`rows`: its list's). */
+  function selectRow(ref: GeometryReference, kind: ClickKind, rows: readonly GeometryReference[]) {
     // A new Move picks its bodies one click at a time, as Fusion's selection box does (35e2b).
-    if (shift || (picksBodies() && ref.kind === "body")) ctx.selection.toggle(ref);
-    else ctx.selection.set([ref]);
+    const how = kind === "only" && picksBodies() && ref.kind === "body" ? "toggle" : kind;
+    const next = clickedSelection(ctx.selection.items, ref, how, rows, liveAnchor(rowAnchor, rowLeft, ctx.selection.items));
+    rowAnchor = next.anchor;
+    ctx.selection.set((rowLeft = next.items));
+  }
+
+  /**
+   * Select all bodies (Ctrl+A, the Bodies folder's All; Ben, 2026-12-10): every body the Bodies list can select, in its
+   * order, in place of the selection. Outside a sketch; with a tool open, only one that picks bodies (Move, Rotate, a new
+   * Combine or Pattern) takes them, and any other says to finish it first, in its own panel. False when nothing was done.
+   */
+  function selectAllBodies(): boolean {
+    if (!picksBodies() && exportWaits("Select all")) return false;
+    const doc = designDoc();
+    const bodies = allBodies(doc, failedNow);
+    if (bodies.length === 0) {
+      panel.showActionNote(NO_BODY_TO_SELECT, true, true);
+      return false;
+    }
+    rowAnchor = bodies[0];
+    ctx.selection.set((rowLeft = bodies));
+    return true;
   }
 
   /** The properties' fold (U0b), made once the tool boxes are in the panel; a selection drawn before then folds nothing. */
@@ -960,7 +1015,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     else if (focus && partShown?.feature === focus.feature.id && focus.feature === partFeature(doc)) panel.showBody(partShown.view, `Body ${partShown.place}`);
     else panel.showNoBody(); // a body that did not build, or a design with no body (24f4)
     // Its colour (step 66b) only for a body shown now: a failed part's old numbers have no body to colour.
-    colours.show(focus?.body ? { body: focus.body.body, name: `Body ${focus.body.place}`, colour: colourOf(doc, focus.body.body) } : null);
+    // Two or more bodies shown and selected: the row colours them all (many-bodies.ts), "Mixed" when they differ.
+    const many = selectedBodies(items).filter((b) => lastScene?.bodies.some((x) => x.body === b));
+    if (many.length >= 2) {
+      const first = colourOf(doc, many[0]);
+      colours.show({ body: many[0], bodies: many, name: bodiesName(many.length, ""), colour: first, mixed: many.some((b) => colourOf(doc, b) !== first) });
+    } else colours.show(focus?.body ? { body: focus.body.body, name: `Body ${focus.body.place}`, colour: colourOf(doc, focus.body.body) } : null);
     // Verbs, not apps: whatever the registry offers for this selection, from any workspace.
     const verbs = ctx.actions.actionsFor(targetsOf(items, doc, failedNow));
     // A verb pressed while an OK is checked runs on the selection as the OK leaves it, as when pressed slowly (SL #764 item 6).
@@ -1012,6 +1072,42 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   async function builtNow(): Promise<boolean> {
     while (showsRunning > 0) await new Promise<void>((done) => showsDone.push(done));
     return !putAway && designDoc() === builtFor;
+  }
+  /**
+   * Designs put in place from outside (live design, LV1d: a step the pen holder made, `follow`): shown as they come,
+   * never taken in here (the holder sent them settled; `follow` also drops anything we were settling), and the camera
+   * stays where the person left it.
+   */
+  const fromOutside = new WeakSet<DesignDocument>();
+  /** The solid fingerprint of what is drawn, once it is the design as it is now; null when it isn't (put away, overtaken). */
+  async function drawnFingerprint(): Promise<string | null> {
+    // A change just made may not have started its rebuild yet: give it a moment before calling the drawing current.
+    for (let tries = 0; tries < FINGERPRINT_TRIES; tries++) {
+      if (await builtNow()) return lastScene ? liveFingerprint(lastScene) : null;
+      if (putAway) return null;
+      await new Promise((done) => setTimeout(done, FINGERPRINT_WAIT_MS));
+    }
+    return null;
+  }
+  /** `follow`: the project was replaced from outside; the design it holds shown in place, from nothing when `fresh`. */
+  async function followOutside(fresh: boolean): Promise<string | null> {
+    const doc = ctx.project.workspaces.design as DesignDocument | undefined;
+    if (!doc || putAway) return null;
+    fromOutside.add(doc);
+    unsettled = null; // anything we were settling was ours, and the holder's design replaces it
+    if (fresh) {
+      // Every body built again from nothing (its fingerprint differed from the holder's): never under a rebuild running.
+      while (showsRunning > 0) await new Promise<void>((done) => showsDone.push(done));
+      if (designDoc() !== doc || putAway) return null;
+      await bodies.clear();
+      if (designDoc() !== doc || putAway) return null;
+    }
+    // The size boxes show the body they showed if it is still there, else the last one, as an opened design's do.
+    const part = doc.timeline.features.find((f) => f.id === boxesPart) ?? partFeature(doc);
+    if (part) showPartSizes(doc, part);
+    keepCamera = true;
+    await show(doc, shape);
+    return designDoc() === doc ? drawnFingerprint() : null;
   }
   /**
    * True when `verb` (an export) may read the design: no tool is open (`exportWaits`) and the design is built as it is
@@ -1779,7 +1875,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const shows = row === undefined ? [] : showEntries(doc, row, failedNow).map((e) => ({ ...e, run: () => showFrom(e.action as "show-only" | "show-all", row) }));
     // Ben 2026-11-11 (#507): with Combine switched off, a Combine already in the file builds but can't be edited: Edit is greyed out, saying why.
     const switchedOff = (e: MenuEntry): MenuEntry => (e.action === "edit" && isCombineItem(item) && !combineShown() ? { ...e, off: COMBINE_OFF } : e.action === "edit" && isChamferItem(item) && !chamferShown() ? { ...e, off: CHAMFER_OFF } : e.action === "edit" && isPatternItem(item) && !patternShown() ? { ...e, off: PATTERN_OFF } : e.action === "edit" && isShellItem(item) && !shellShown() ? { ...e, off: SHELL_OFF } : e);
-    const entries = [...shows, ...menuEntries(doc, id, editing).map(switchedOff).map((e) => ({ ...e, run: () => afterOk(() => void chooseEntry(menuHost, id, e.action, editingId()).catch((err) => panel.showError(err instanceof Error ? err.message : String(err)))) }))];
+    // A Body row's Delete with it among two or more bodies selected deletes them all, asked once (many-bodies.ts).
+    const many = row === undefined ? null : deleteManyTarget(doc, ctx.selection.items, id, failedNow);
+    const entries = [...shows, ...menuEntries(doc, id, editing).map(switchedOff).map((e) => ({ ...e, run: () => afterOk(() => (e.action === "delete" && many !== null && e.off === null ? deleteBodies(selectedBodies(ctx.selection.items).length, many) : void chooseEntry(menuHost, id, e.action, editingId()).catch((err) => panel.showError(err instanceof Error ? err.message : String(err))))) }))];
     menuAt = at;
     deleting.menu(itemName(item), at, entries);
   }
@@ -1799,6 +1897,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!ctx.selection.items.some((r) => r.kind === target.item.kind && r.id === target.item.id)) ctx.selection.set([target.item]);
     const editing = editingId();
     const fail = (err: unknown) => panel.showError(err instanceof Error ? err.message : String(err));
+    // Its Delete with two or more bodies selected deletes them all, asked once (many-bodies.ts); its Hide hides them all (toggleHidden).
+    const many = deleteManyTarget(doc, ctx.selection.items, target.feature, failedNow);
     const entries = viewMenuEntries(doc, target.feature, editing, target.row, failedNow).map((e) => ({
       ...e,
       run:
@@ -1806,7 +1906,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
           ? () => toggleHidden(target.row)
           : e.action === "show-only" || e.action === "show-all"
             ? () => showFrom(e.action as "show-only" | "show-all", target.row)
-            : () => afterOk(() => void chooseEntry(menuHost, target.feature, e.action as MenuEntry["action"], editing).catch(fail)),
+            : e.action === "delete" && many !== null && e.off === null
+              ? () => afterOk(() => deleteBodies(selectedBodies(ctx.selection.items).length, many))
+              : () => afterOk(() => void chooseEntry(menuHost, target.feature, e.action as MenuEntry["action"], editing).catch(fail)),
     }));
     menuAt = at;
     deleting.menu(itemName(item), at, entries);
@@ -1828,11 +1930,31 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const barItem = on instanceof HTMLElement ? on.closest<HTMLElement>("[data-item]") : null;
     const row = on instanceof HTMLElement && ctx.browser.contains(on) ? on.closest<HTMLElement>("[data-node], [data-more]") : null;
     const focus = barItem?.dataset.item !== undefined ? { item: barItem.dataset.item } : row ? { node: row.dataset.node ?? row.dataset.more! } : null;
+    // Two or more bodies selected, and the focus on none of anything else: one Delete of them all, asked once (many-bodies.ts).
+    const items = deleteManyTarget(doc, ctx.selection.items, focus === null ? undefined : focus.item !== undefined ? focus.item : rowItem(focus.node!, doc, failedNow), failedNow);
+    if (items !== null) return deleteBodies(selectedBodies(ctx.selection.items).length, items), true;
     const target = deleteKeyTarget(doc, lastScene, ctx.selection.items, focus, failedNow);
     if (target === null) return false;
     const editing = editingId();
     void chooseEntry(menuHost, target, "delete", editing).catch((err) => panel.showError(err instanceof Error ? err.message : String(err)));
     return true;
+  }
+
+  /**
+   * Deletes `items`, the items of `count` selected bodies (many-bodies.ts), as one undo step "Delete 3 bodies", after
+   * one question with the count, as the row menu's Delete does for one: planned on the bodies drawn (kept shapes
+   * settled), held in the undo history meanwhile, and nothing recorded when the design changed while it was asked.
+   */
+  function deleteBodies(count: number, items: readonly string[]) {
+    const before = designDoc();
+    const planned = (async () => {
+      const next = await settleKept(kernel, before, deleteItems(before, items), bodies);
+      if (designDoc() !== before) return;
+      menuHost.ask(deleteBodiesQuestion(before, count, items), () => {
+        if (designDoc() === before) menuHost.record(TIMELINE_STEPS.delete(bodiesName(count, "")), next);
+      });
+    })();
+    void menuHost.hold!(planned).catch((err) => panel.showError(err instanceof Error ? err.message : String(err)));
   }
 
   /**
@@ -2053,7 +2175,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       // followed them already, so this takes in a file opened with its points elsewhere (or an edit whose settling
       // failed). Not while an undo or redo is putting a snapshot back (it was taken in when that step was made), nor
       // once the design has changed again.
-      const taken = value.followed !== doc && designDoc() === doc && !ctx.history.restoring();
+      const taken = value.followed !== doc && designDoc() === doc && !ctx.history.restoring() && !fromOutside.has(doc);
       if (taken) takeIn(doc, value.followed);
       // The rows were drawn before the rebuild said what failed: a failed item has no Body row. Nor had a Combine's new
       // piece its number then (numberPieces, in what was just taken in): 35f4, Fusion check F2's Body 3 had no row.
@@ -2083,7 +2205,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (failure === undefined) {
         const newPart = kind !== framedKind && !keepCamera;
         keepCamera = false;
-        if (!empty && (newPart || needsRefit(framed, viewport.bodyFraming()))) {
+        // A design put in place from outside (live design) never moves the camera: the person looks where they chose.
+        if (!empty && !fromOutside.has(doc) && (newPart || needsRefit(framed, viewport.bodyFraming()))) {
           // A new part is framed from the home view; a part that outgrew the view keeps the angle the person looks
           // from, as the Fit button does (SL #819 D-10: a person working in Top was spun round).
           framed = newPart || viewport.fitKeepAngle === undefined ? viewport.fit() : viewport.fitKeepAngle();
@@ -6184,6 +6307,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       () => {},
       () => {},
     ),
+    follow: followOutside,
+    fingerprint: drawnFingerprint,
     sleep,
     run,
     check: aiCheck,
@@ -6221,6 +6346,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       // Ctrl+D duplicates the picked bodies; Ctrl+C copies them (with no profile picked) and Ctrl+V pastes a Duplicate
       // of each, outside a sketch (missing basics: Fusion's keys); the pasted copies open in Move as Duplicate's do.
       if (id === "duplicate-bodies") return mode.kind === "none" && duplicateOff() === null ? (void duplicateBodies(), true) : false;
+      // Ctrl+A selects every body (select-all.ts) outside a sketch; in a sketch the key does what it would. Taken even when
+      // it says why it selects nothing, so the page's words are never all highlighted instead.
+      if (id === "select-all-bodies") return mode.kind === "edit" ? false : (selectAllBodies(), true);
       if (id === "copy-svg" && mode.kind === "none" && designShortcut(id, ctx.selection.items) === null) {
         const picked = pickedBodies(ctx.selection.items, lastScene);
         const data = (e as ClipboardEvent | undefined)?.clipboardData;

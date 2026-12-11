@@ -160,6 +160,11 @@ function bodyMesh(n: number): DisplayMesh {
   return { positions, normals: positions.map((_, k) => (k % 3 === 2 ? 1 : 0)), indices, triangle_faces: faces, edge_lines: [], edge_line_edges: [] };
 }
 
+/** While set, each look-up the stand-in Design answers waits for its own release, in order (held open by a test). */
+let heldLookUps: (() => void)[] | null = null;
+/** How many bodies the stand-in Design lists (Body 1, Body 2). */
+let listedBodies = 1;
+
 function context(width: number, shared?: { project: ReturnType<typeof emptyProject>; graph: DependencyGraph; steps: string[] }) {
   const win = new Window({ width, height: 667 });
   const doc = win.document as unknown as Document;
@@ -180,8 +185,11 @@ function context(width: number, shared?: { project: ReturnType<typeof emptyProje
     clearOverlay: () => {},
   };
   const registry = new RepresentationRegistry();
-  registry.registerLister("design", () => [{ type: "design.feature", id: "feature-1", label: "Body 1", ref: { kind: "body", id: "body:feature-1" as StableId } as BodyReference }]);
+  registry.registerLister("design", () =>
+    [1, 2].slice(0, listedBodies).map((n) => ({ type: "design.feature", id: `feature-${n}`, label: `Body ${n}`, ref: { kind: "body", id: `body:feature-${n}` as StableId } as BodyReference })),
+  );
   registry.registerFaceFinder("design", async (_project, body, refs) => {
+    if (heldLookUps !== null) await new Promise<void>((r) => heldLookUps!.push(r)); // a test looking at the page meanwhile
     const faces = IDS.map((n) => ({ kind: "face", id: `${body.id}/${n}` as StableId }) as FaceReference);
     const found = refs.map((r): FaceFound => {
       const i = faces.findIndex((f) => f.id === r.id);
@@ -376,5 +384,86 @@ test("a wide screen: no steps, the set-up as one page as before; turned to a pho
   c.win.happyDOM.setViewport({ width: 1024, height: 667 });
   await c.settle();
   assert.equal(c.q(".testlab-steps"), null);
+  page.unmount();
+});
+
+test("a phone: the panel says when a look-up is under way, whose end draws it again (data-looking-up, for browser checks)", async () => {
+  const { c, page } = await mounted(375);
+  const panel = c.ctx.properties.querySelector("section[aria-label='TestLab study']") as unknown as HTMLElement;
+  assert.equal(panel.dataset.lookingUp, undefined, "settled after mounting");
+  await c.click("[data-testlab=situation-skip]");
+  await c.choose("select[name=material]", "pla");
+  assert.equal(panel.dataset.lookingUp, undefined);
+  // Hold the stand-in Design's answers: a step's heading draws the step at once, then looks the study up again.
+  const held: (() => void)[] = (heldLookUps = []);
+  try {
+    await c.click("[data-testlab=step-mesh]");
+    assert.equal(c.open(), "mesh", "the step is open before the look-up ends");
+    assert.equal(held.length, 1);
+    assert.equal(panel.dataset.lookingUp, "true", "and the panel says a look-up is under way");
+    // More look-ups while the first is under way (another heading, then back): the earlier ones ending leave the mark.
+    await c.click("[data-testlab=step-run]");
+    await c.click("[data-testlab=step-mesh]");
+    assert.equal(held.length, 3);
+    const before = c.q("select[name=mesh]")!;
+    assert.ok(before !== null);
+    held[0]();
+    held[1]();
+    await c.settle();
+    assert.equal(panel.dataset.lookingUp, "true", "the latest is still under way");
+    assert.equal(panel.contains(before), true, "a look-up overtaken draws nothing");
+    held[2]();
+    await c.settle();
+    assert.equal(panel.dataset.lookingUp, undefined, "gone once the latest has drawn");
+    // Its end drew the panel again: the box drawn while it was under way is off the page, a fresh one in its place.
+    assert.equal(panel.contains(before), false);
+    const after = c.q("select[name=mesh]")!;
+    assert.ok(after !== null && after !== before);
+    // Nothing more is due: the box now stays.
+    await c.settle();
+    assert.equal(panel.contains(after), true);
+    assert.equal(held.length, 3, "no look-up since");
+  } finally {
+    heldLookUps = null;
+    for (const r of held) r();
+  }
+  page.unmount();
+});
+
+test("the panel says so while a join check is under way too (its end draws the panel again)", async () => {
+  listedBodies = 2;
+  const lent: (() => void)[] = [];
+  const { c, page } = await mounted(1024);
+  const panel = c.ctx.properties.querySelector("section[aria-label='TestLab study']") as unknown as HTMLElement;
+  try {
+    // Two bodies: Body 1 chosen from the list, then joined with all.
+    const radio = c.ctx.browser.querySelector("input[name=testlab-body]") as unknown as HTMLInputElement;
+    radio.checked = true;
+    radio.dispatchEvent(new c.win.Event("change") as unknown as Event);
+    await c.settle();
+    if (c.q("[data-testlab=situation-skip]") !== null) await c.click("[data-testlab=situation-skip]");
+    assert.equal(panel.dataset.lookingUp, undefined);
+    // The stand-in Design lends no body until let go, then refuses: the join check waits on it.
+    c.ctx.representations.registerBodyLender("design", () => new Promise((_, no) => lent.push(() => no(new Error("held for the test")))));
+    // The join box is with the list of bodies (the browser), not the panel.
+    const inList = <T,>(sel: string) => c.ctx.browser.querySelector(sel) as unknown as T;
+    inList<HTMLButtonElement>("[data-testlab=join]").click();
+    await c.settle();
+    const all = inList<HTMLInputElement>("input[name=join-all]");
+    all.checked = true;
+    all.dispatchEvent(new c.win.Event("change") as unknown as Event);
+    await c.settle();
+    inList<HTMLButtonElement>("[data-testlab=join-ok]").click();
+    await c.settle();
+    assert.equal(lent.length, 1, "the join check has asked for the first body");
+    assert.equal(panel.dataset.lookingUp, "true", "and the panel says so");
+    lent[0]();
+    await c.settle();
+    assert.equal(panel.dataset.lookingUp, undefined, "gone once the check has drawn");
+    assert.match(c.ctx.properties.textContent ?? "", /held for the test/, "its end drew what it found");
+  } finally {
+    listedBodies = 1;
+    for (const r of lent) r();
+  }
   page.unmount();
 });

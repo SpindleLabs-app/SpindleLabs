@@ -1,0 +1,8 @@
+/* The Bodies folder's All button (select-all.ts): small, at the end of the
+   folder's title, in the title's own colour; a finger's 44 px on a touch
+   screen, as the row eyes are (browser-fold.css). */
+.select-all-bodies:not(#none) { float: right; margin: -3px 0 -3px 6px; padding: 0 6px; font-size: 11px; line-height: 18px; text-transform: none; letter-spacing: 0; background: none; border: 1px solid var(--line-strong); border-radius: var(--look-radius-s); color: var(--text-b5bbc4); cursor: pointer; pointer-events: auto; }
+.select-all-bodies:not(#none):hover, .select-all-bodies:not(#none):focus-visible { border-color: var(--look-accent); color: var(--text); }
+@media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) {
+  .select-all-bodies:not(#none) { min-height: 44px; min-width: 44px; margin-block: -12px; }
+}

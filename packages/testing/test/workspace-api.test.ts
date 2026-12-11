@@ -479,8 +479,12 @@ test("Design draws the selection, selects Body 1 from the browser, and stops dra
   assert.deepEqual(lit(), ["feature-1", "body-1"]);
   assert.deepEqual(listed(), ["Body 1 · solid body:feature-1"]);
   assert.equal((ctx.properties.querySelector("#selection-empty") as HTMLElement).hidden, true);
-  // Shift on the row takes the body out again; a face pick unlights the row.
-  row.dispatchEvent(new (ctx.browser.ownerDocument.defaultView as unknown as typeof globalThis).MouseEvent("click", { shiftKey: true }));
+  // Shift on the row adds the rows from the last one clicked (itself): it stays (Ben, 2026-12-10, select-all.ts).
+  const Click = (ctx.browser.ownerDocument.defaultView as unknown as typeof globalThis).MouseEvent;
+  row.dispatchEvent(new Click("click", { shiftKey: true }));
+  assert.deepEqual(ctx.selection.items.map((r) => r.id), ["body:feature-1"]);
+  // Ctrl on the row takes the body out again; a face pick unlights the row.
+  row.dispatchEvent(new Click("click", { ctrlKey: true }));
   assert.deepEqual(ctx.selection.items, []);
   row.click();
   ctx.viewport.onPick!({ face: 2, shift: false });
@@ -637,7 +641,7 @@ test("Design's eye hides Body 1 and shows it again, one undo step each, and a hi
   const rows = [...ctx.browser.querySelectorAll<HTMLElement>(".tree-row, .tree summary")];
   const firstBesidesEye = (r: HTMLElement) => [...r.children].find((c) => !c.matches(".browser-row-eye"));
   assert.deepEqual(rows.filter((r) => firstBesidesEye(r)?.matches("svg.browser-row-icon") !== true).map((r) => r.textContent), []);
-  assert.deepEqual(rows.filter((r) => r.firstElementChild?.matches(".browser-row-eye")).map((r) => r.textContent), ["Sketches", "Bodies", "Origin"], "only the folders' titles hold an eye");
+  assert.deepEqual(rows.filter((r) => r.firstElementChild?.matches(".browser-row-eye")).map((r) => r.textContent), ["Sketches", "BodiesSelect all", "Origin"], "only the folders' titles hold an eye (Bodies' also its Select all button)");
   assert.equal(bodyRow().textContent, "Body 1");
   // Body 1 selected, then hidden: the selection goes, the row is dimmed and selects nothing, nothing is drawn.
   bodyRow().click();

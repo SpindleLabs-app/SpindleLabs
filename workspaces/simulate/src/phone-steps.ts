@@ -57,10 +57,11 @@ export const madeSummary = (name: string | null): string => name ?? "Not chosen 
 export const heldSummary = (faces: number): string => (faces === 0 ? "No face held yet" : `${plural(faces, "face")} held`);
 
 /** "What pushes"'s line: the loads and the faces they push on (each face counted once a load). */
-export const pushedSummary = (loads: readonly number[]): string => {
-  if (loads.length === 0) return "No load yet";
+export const pushedSummary = (loads: readonly number[], cases: { shown: string; count: number } | null = null): string => {
   const faces = loads.reduce((a, b) => a + b, 0);
-  return `${plural(loads.length, "load")} on ${plural(faces, "face")}`;
+  const these = loads.length === 0 ? "No load yet" : `${plural(loads.length, "load")} on ${plural(faces, "face")}`;
+  // H5j2: with load cases, the loads are the shown case's: named, with how many cases there are.
+  return cases === null ? these : `${cases.shown}: ${loads.length === 0 ? "no load yet" : these} (${plural(cases.count, "load case")})`;
 };
 
 /** "Heat in and out"'s line: the groups of each kind, "every other face" counted as one cooling. */
