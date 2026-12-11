@@ -2,14 +2,18 @@
 // summary of SpindleLabs for AI tools, served at https://spindlelabs.app/llms.txt.
 // It must keep the proposal's shape and stay honest about what the public app
 // does: only the workspaces DESIGN ▾ lists (src/listed-workspaces.ts) are
-// described as working, unreleased tools appear only under "Not built yet",
+// described as working, unreleased tools appear only under "Not built yet" or
+// "In preview" (built, behind a switch, not for everyone: 2026-12-11, after an AI
+// read the guided tour's tools as released and the menus' greyed ones as built),
 // no prices, and no other company's product names (packages/CLAUDE.md).
 // Run by `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PUBLIC_WORKSPACES } from "../src/listed-workspaces.ts";
+import { existsSync } from "node:fs";
 import { UNRELEASED, PRICE, OTHER_PRODUCTS } from "./public-claims.mjs";
+import { COMING_SOON } from "../../../workspaces/design/src/coming-soon.ts";
 
 const FILE = readFileSync(new URL("../public/llms.txt", import.meta.url), "utf8");
 
@@ -62,14 +66,72 @@ test("only the workspaces the public app lists are described as working", () => 
   }
 });
 
-test("unreleased tools are named only under Not built yet", () => {
-  const not = section(FILE, "Not built yet");
-  assert.ok(not);
-  const rest = FILE.replace(not, "");
+/** The problems with where unreleased tools are named, in words: each listed under Not built yet, and never outside
+ * Not built yet and In preview. */
+export function unreleasedProblems(text) {
+  const not = section(text, "Not built yet");
+  const preview = section(text, "In preview") ?? "";
+  if (!not) return ["no Not built yet"];
+  const rest = text.replace(not, "").replace(preview, "");
+  const out = [];
   for (const word of UNRELEASED) {
-    assert.match(not, word, `${word} should be listed as not built`);
-    assert.doesNotMatch(rest, word, `${word} is mentioned outside Not built yet`);
+    if (!word.test(not)) out.push(`${word} not listed under Not built yet`);
+    if (word.test(rest)) out.push(`${word} named outside Not built yet and In preview`);
   }
+  return out;
+}
+
+/** The tools In preview names and the switch each is behind (a file that exists while it is unreleased). */
+export const PREVIEW_SWITCHES = {
+  Combine: "workspaces/design/src/combine-flag.ts",
+  Pattern: "workspaces/design/src/pattern-flag.ts",
+  Shell: "workspaces/design/src/shell-flag.ts",
+  Chamfer: "workspaces/design/src/chamfer-flag.ts",
+  "construction planes": "workspaces/design/src/construct-flag.ts",
+  TestLab: "workspaces/simulate/src/flag.ts",
+};
+const ROOT = new URL("../../../", import.meta.url);
+
+/** The problems with In preview, in words: it says these aren't for everyone, it names only tools still behind their
+ * switch, TestLab is described there and only there, and no greyed menu tool is claimed under What works today. */
+export function previewProblems(text, switchExists = (f) => existsSync(new URL(f, ROOT))) {
+  const out = [];
+  const preview = section(text, "In preview");
+  if (!preview) return ["no In preview"];
+  if (!/not switched on for everyone/.test(preview)) out.push("In preview doesn't say these aren't for everyone");
+  if (!/describe them as previews, not as released/.test(preview)) out.push("In preview doesn't ask for them to be described as previews");
+  for (const [tool, file] of Object.entries(PREVIEW_SWITCHES)) {
+    if (!preview.includes(tool)) out.push(`${tool} missing from In preview`);
+    else if (!switchExists(file)) out.push(`${tool} is no longer behind a switch (${file}): move it to What works today`);
+  }
+  if (!/labelled an estimate/.test(preview)) out.push("TestLab's results not called estimates");
+  if (text.replace(preview, "").includes("TestLab")) out.push("TestLab named outside In preview");
+  const works = section(text, "What works today") ?? "";
+  for (const t of COMING_SOON) if (new RegExp(`\\b${t.label}s?\\b`, "i").test(works)) out.push(`${t.label} is greyed as coming soon in the menus but under What works today`);
+  if (!/greyed out with when they are expected/.test(text)) out.push("doesn't say the greyed menu items aren't built");
+  return out;
+}
+
+test("unreleased tools are named only under Not built yet and In preview", () => {
+  assert.deepEqual(unreleasedProblems(FILE), []);
+});
+
+test("In preview is honest: not for everyone, only tools still behind a switch, TestLab there alone, greyed tools not claimed", () => {
+  assert.deepEqual(previewProblems(FILE), []);
+});
+
+test("the preview checks can fail: each break is named", () => {
+  const preview = section(FILE, "In preview");
+  const works = section(FILE, "What works today");
+  assert.match(unreleasedProblems(FILE.replace(works, works + "- Fillet any edge.\n")).join(), /named outside/);
+  assert.match(unreleasedProblems(FILE.replace(/revolve, /, "")).join(), /revolve.*not listed/);
+  assert.match(previewProblems(FILE.replace("not switched on for everyone", "switched on")).join(), /aren't for everyone/);
+  assert.match(previewProblems(FILE.replace("Shell (", "Hollow (")).join(), /Shell missing/);
+  assert.match(previewProblems(FILE, (f) => !f.includes("shell-flag")).join(), /Shell is no longer behind a switch/);
+  assert.match(previewProblems(FILE.replace(works, works + "- TestLab for strength.\n")).join(), /TestLab named outside/);
+  assert.match(previewProblems(FILE.replace("Mirror; a timeline", "Mirror; construction planes; a timeline")).join(), /Construction plane is greyed/);
+  assert.match(previewProblems(FILE.replace("labelled an estimate", "labelled")).join(), /estimates/);
+  assert.match(previewProblems(FILE.replace("greyed out with when they are expected", "greyed out")).join(), /greyed menu items/);
 });
 
 test("no prices and no other company's product names", () => {
@@ -80,7 +142,7 @@ test("no prices and no other company's product names", () => {
 test("the honesty checks can fail: a claimed workspace, a leaked tool, a price, a product name", () => {
   const works = section(FILE, "What works today");
   assert.ok(section(FILE.replace(works, works + "- LaserLab cuts sheets.\n"), "What works today").includes("LaserLab"));
-  assert.match(FILE.replace("Measure, body facts", "Fillet, Measure, body facts").replace(section(FILE, "Not built yet"), ""), UNRELEASED[1]);
+  assert.match(FILE.replace("Measure, body facts", "Fillet, Measure, body facts").replace(section(FILE, "Not built yet"), "").replace(section(FILE, "In preview"), ""), UNRELEASED[1]);
   assert.match(FILE + "\nPro is US$9 a month.\n", PRICE);
   assert.match(FILE.replace("Millimetres or inches", "Works like Fusion, in millimetres or inches"), OTHER_PRODUCTS);
 });

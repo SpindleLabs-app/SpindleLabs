@@ -1132,7 +1132,8 @@ function testing(): GuideScene {
   );
 }
 
-export const WORKSPACES = Object.values(WORKSPACE_NAMES);
+// VideoLab is left out until it is announced (docs/progress/video.md): the guide keeps its ten.
+export const WORKSPACES = Object.entries(WORKSPACE_NAMES).filter(([id]) => id !== "video").map(([, name]) => name);
 /** Where workspace tile i of n sits round the ring: the angle in degrees, DesignLab at 0. */
 export function tileAngle(i: number, n: number): number {
   return (360 * i) / n;

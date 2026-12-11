@@ -13,6 +13,7 @@
 // src/styles/home-screen.css.
 import { formatLength, fromMm, type Unit } from "@fission/core";
 import { currentUnit } from "./unit-choice.ts";
+import { decimate, simplifyLines, standOnFoot, TURNTABLE_MAX } from "./home-detail.ts";
 
 /** The cube shown when the project has no shape to show: 12 edges, as pairs of x y z points, half-size 1. */
 export const NEUTRAL_SHAPE: readonly number[] = (() => {
@@ -191,20 +192,21 @@ export const NEUTRAL_SURFACES: readonly Surface[] = [
   joinSurfaces(prismSurface([[0, 0], [2.4, 0], [2.4, 1.8], [0, 1.8]], 0, 0.6), prismSurface([[0, 0], [1.2, 0], [1.2, 1.8], [0, 1.8]], 0.6, 1.3)),
 ];
 
-/** The most triangles shaded; a bigger body is drawn as lines only. */
+/** The most triangles shaded; a bigger body is first brought down to this many (`decimate`). */
 export const MAX_TRIANGLES = 4000;
 
 /**
  * A surface moved and scaled exactly as `fitShape` moves and scales `lines` (so the two stay together), as numbers ready
- * to draw. Null when there are no lines to fit to, a corner number is out of range, a number is not finite, or there
- * are more than `max` triangles. Pure.
+ * to draw, with at most `max` triangles (a bigger surface merged down with `decimate`). Null when there are no lines to
+ * fit to, a corner number is out of range, a number is not finite, there are more than MAX_SIMPLIFIED triangles, or
+ * merging cannot keep the corners within SIMPLIFIED_ERROR. Pure.
  */
 export function fitSurface(surface: Surface | null | undefined, lines: ArrayLike<number> | null | undefined, max = MAX_TRIANGLES): { positions: Float32Array; indices: Uint32Array } | null {
   const box = boxOf(lines);
   if (!surface || !box) return null;
   const count = Math.floor(surface.positions.length / 3);
   const tris = Math.floor(surface.indices.length / 3);
-  if (tris === 0 || tris > max) return null;
+  if (tris === 0 || tris > MAX_SIMPLIFIED) return null;
   const positions = new Float32Array(count * 3);
   for (let i = 0; i < count * 3; i++) {
     const v = surface.positions[i];
@@ -217,8 +219,16 @@ export function fitSurface(surface: Surface | null | undefined, lines: ArrayLike
     if (!Number.isInteger(n) || n < 0 || n >= count) return null;
     indices[i] = n;
   }
-  return { positions, indices };
+  if (tris <= max) return { positions, indices };
+  // A big build (Ben, 2026-12-11: the robot arm): its triangles merged down to the cap, unless that moves a corner far
+  // enough to hide the edges drawn on it (then lines only, as before).
+  const fewer = decimate({ positions, indices }, max);
+  return fewer && fewer.error <= SIMPLIFIED_ERROR ? { positions: fewer.positions, indices: fewer.indices } : null;
 }
+/** The most triangles brought down to MAX_TRIANGLES (a bigger body is drawn as lines only: merging would take too long). */
+export const MAX_SIMPLIFIED = 150_000;
+/** How far (shape radii) merging may move a corner off its faces: half OCCLUDE_BIAS, so edges on a face still show. */
+export const SIMPLIFIED_ERROR = 0.015;
 
 /** The middle and half-size (the largest of the three) of the box round some lines; null when nothing can be fitted. Pure. */
 function boxOf(lines: ArrayLike<number> | null | undefined): { mid: number[]; radius: number } | null {
@@ -638,19 +648,18 @@ export const PITCH = 0.5;
 export const CAMERA = 7; // far enough to read as a CAD part, near enough for depth
 
 /**
- * The edges (pairs of x y z points) centred on their box's middle and scaled so the farthest point from it is 1, cut to
- * at most `max` segments by keeping every n-th. Null when there is nothing to draw: no segment, a bad number, or every
+ * The edges (pairs of x y z points) centred on their box's middle and scaled so the farthest point from it is 1, brought
+ * down to at most `max` segments by `simplifyLines` (whole edges straightened, then the shortest left out; Ben,
+ * 2026-12-11: keeping every n-th segment broke a big build's curves into dots). Null when there is nothing to draw: no segment, a bad number, or every
  * point the same.
  */
 export function fitShape(lines: ArrayLike<number> | null | undefined, max = MAX_SEGMENTS): Float32Array | null {
   const box = boxOf(lines);
   if (!box || !lines) return null;
   const count = Math.floor(lines.length / 6);
-  const step = Math.max(1, Math.ceil(count / max));
-  const kept = Math.ceil(count / step);
-  const out = new Float32Array(kept * 6);
-  for (let n = 0; n < kept; n++) for (let j = 0; j < 6; j++) out[n * 6 + j] = (lines[n * step * 6 + j] - box.mid[j % 3]) / box.radius;
-  return out;
+  const out = new Float32Array(count * 6);
+  for (let i = 0; i < count * 6; i++) out[i] = (lines[i] - box.mid[i % 3]) / box.radius;
+  return count <= max ? out : simplifyLines(out, max);
 }
 
 export interface Projected {
@@ -1386,6 +1395,8 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
   let corners: [number, number, number][] = [];
   /** How far the picture reaches above and below its middle, measured for this shape. */
   let reach: Reach = { above: ABOVE, below: BELOW };
+  /** The turntable's radius (shape radii): it fits what the shape stands on. */
+  let turntable = TURNTABLE_MAX;
   /**
    * The facts the picture needs about the shape: the top face's height and the middle of its corners (for the extrude and
    * its handle), its lowest and highest points (for the build), the ripples' corners and its reach.
@@ -1413,7 +1424,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
       if (top.length > 0 && Math.abs(shape[i + 2] - topZ) < 1e-3) points.push({ z: shape[i + 2] + EXTRUDE_OUT, rho });
     }
     if (top.length > 0) points.push({ z: topZ + EXTRUDE_OUT + 0.22, rho: Math.hypot(topMid[0], topMid[1]) });
-    points.push({ z: floorZ - 0.08, rho: 1.25 }, { z: ceilZ, rho: 1.25 });
+    points.push({ z: floorZ - 0.08, rho: turntable }, { z: ceilZ, rho: turntable });
     reach = reachOf(points);
     topGroups = groups.normals.map((n, g) => top.length > 0 && n[2] > 0.999 && Math.abs(groups.offsets[g] - topZ) < 1e-3);
   }
@@ -1456,14 +1467,17 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     use(fitted ?? neutrals[k], fitted ? fitSurface(surface, lines) : neutralFaces[k]);
     canvas.dataset.shape = fitted ? `project ${fitted.length / 6}` : "neutral"; // what the browser check reads
     canvas.dataset.faces = String(groups.tris.length); // flat faces painted (0: lines only)
+    canvas.dataset.turntable = turntable.toFixed(2); // the turntable's radius, shape radii (it fits the foot)
     return true;
   }
   /** The project's fitted edges, or null when there is none (the simple parts are shown in turn). */
   let project3: Float32Array | null = null;
   /** Shows `next` (with its faces, or none) from here on: the facts about it worked out once. */
   function use(next: Float32Array, nextFaces: { positions: Float32Array; indices: Uint32Array } | null) {
-    shape = next;
-    faces = nextFaces;
+    const stood = standOnFoot(next, nextFaces); // turning about what it stands on, on a turntable that fits it
+    shape = stood.shape;
+    faces = stood.faces;
+    turntable = stood.turntable;
     groups = faces ? groupFaces(faces.positions, faces.indices) : { tris: [], normals: [], offsets: [] };
     links = linksOf(shape);
     top = topFace(shape);
@@ -1703,7 +1717,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     for (const m of placed) if (m.depth >= 0) drawMote(m);
     // A soft pool of light on the turntable.
     const base = at(0, 0, floor);
-    const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, 1.3 * scale);
+    const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, (turntable + 0.05) * scale);
     pool.addColorStop(0, `rgba(${rgb.join(",")},1)`);
     pool.addColorStop(1, `rgba(${rgb.join(",")},0)`);
     ctx.save();
@@ -1712,20 +1726,20 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
     ctx.globalAlpha = (glow ? 0.1 : 0.06) * (1 + 0.5 * lift);
     ctx.fillStyle = pool;
     ctx.beginPath();
-    ctx.arc(0, 0, 1.3 * scale, 0, Math.PI * 2);
+    ctx.arc(0, 0, (turntable + 0.05) * scale, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     ctx.fillStyle = ink;
     // The turntable: one ring with a tick every 5°, longer every 30°, turning with the shape.
     ctx.lineWidth = 1;
     ctx.globalAlpha = 0.14;
-    const ringFoot = ring(at, 1.25, floor);
+    const ringFoot = ring(at, turntable, floor);
     ctx.beginPath();
     for (let k = 0; k < 72; k++) {
       const a = (k / 72) * Math.PI * 2;
-      const inner = k % 6 === 0 ? 1.13 : 1.2;
+      const inner = turntable - (k % 6 === 0 ? 0.12 : 0.05);
       const p = at(Math.cos(a) * inner, Math.sin(a) * inner, floor);
-      const q = at(Math.cos(a) * 1.25, Math.sin(a) * 1.25, floor);
+      const q = at(Math.cos(a) * turntable, Math.sin(a) * turntable, floor);
       ctx.moveTo(p.x, p.y);
       ctx.lineTo(q.x, q.y);
     }
@@ -1775,7 +1789,7 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
       // A shape with lines only (no faces to slice): the plane shown as a glowing level ring with a soft disc.
       const edge = Math.min(1, built / 0.05, (1 - built) / 0.05); // fades in off the floor and out at the top
       const mid = at(0, 0, planeZ);
-      const disc = ctx.createRadialGradient(0, 0, 0, 0, 0, 1.25 * scale);
+      const disc = ctx.createRadialGradient(0, 0, 0, 0, 0, turntable * scale);
       disc.addColorStop(0, blues[1].replace(")", " / 0.5)"));
       disc.addColorStop(1, blues[1].replace(")", " / 0)"));
       ctx.save();
@@ -1784,13 +1798,13 @@ export function homeBackdrop(canvas: HTMLCanvasElement, env: Env = { win: window
       ctx.globalAlpha = (glow ? 0.16 : 0.1) * edge;
       ctx.fillStyle = disc;
       ctx.beginPath();
-      ctx.arc(0, 0, 1.25 * scale, 0, Math.PI * 2);
+      ctx.arc(0, 0, turntable * scale, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       ctx.strokeStyle = blues[3];
       ctx.globalAlpha = 0.26 * edge;
       ctx.lineWidth = 1.1;
-      ring(at, 1.25, planeZ);
+      ring(at, turntable, planeZ);
       ctx.strokeStyle = ink;
       ctx.fillStyle = ink;
     }

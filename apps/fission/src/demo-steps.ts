@@ -105,7 +105,7 @@ export const DEMO_STEPS: readonly DemoStep[] = [
   },
   {
     title: "12. Will it hold?",
-    caption: "TestLab holds the frame by its battery straps and pulls up 4 N on one motor pad, a small racing motor at full power, in PETG plastic. The colours show the stress, red highest, and the bend is drawn exaggerated so you can see it. Worked out by the real solver, not an animation.",
+    caption: "TestLab holds the frame by its battery straps and pulls up 4 N on one motor pad, a small racing motor at full power, in PETG plastic. The colours show the stress, red highest, and the bend is drawn exaggerated so you can see it. Worked out by the real solver, not an animation, so it takes a little while.",
     upto: "end",
     view: "top-front-right",
     action: "testlab",
@@ -165,4 +165,16 @@ export function countWords(at: number): string {
   if (at <= 0) return "Tour";
   if (at >= last) return "The end";
   return `Step ${at} of ${last - 1}`;
+}
+
+/** Step 12's words while TestLab opens. */
+export const TEST_OPENING = "Opening TestLab…";
+/** Step 12's words once the result is in: what to look at, and what next. */
+export const TEST_DONE = "Done. Red is where the stress is highest, near the held straps, and the bend is drawn bigger than it really is so you can see it. The result card says whether it holds. Press Next to finish.";
+
+/** Step 12's words while the test runs: TestLab's own stage ("Solving…") and the whole seconds so far. */
+export function testWaitWords(stage: string, seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const what = stage === "" ? "Starting…" : stage;
+  return `Running the stress test: ${what} ${s} s so far.`;
 }

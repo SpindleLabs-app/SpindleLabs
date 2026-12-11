@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSelection, RepresentationRegistry, type Outline, type WorkspaceContext } from "@fission/core";
-import { emptyBedNote, flatScene, laserWorkspace, layOut, layoutWords, mountLaserPage, OUTLINES_LISTER, pairWords, readLaserData, readParts, setLaserShown, sheetSvg, type PartsRelation, type Relate, type SaveText } from "../src/index.ts";
+import { emptyBedNote, flatScene, laserWorkspace, layOut, LEFT_EACH, LEFT_NAMED, leftWords, listMm, layoutWords, mountLaserPage, OUTLINES_LISTER, pairWords, readLaserData, readParts, setLaserShown, sheetSvg, type PartsRelation, type Relate, type SaveText } from "../src/index.ts";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { partsRelation } from "../src/overlap.ts";
 
@@ -80,6 +80,74 @@ test("the words: nothing offered, parts on the bed, and each left off with why",
   assert.equal(layoutWords({ placed: [], left: [] }, 0), "Nothing to cut yet: draw a closed sketch in DesignLab and it appears here.");
   const one = layOut([{ id: "a", label: "Sketch 1", outline: rect(10, 10) }, { id: "b", label: "Sketch 2", outline: rect(500, 10) }], { width: 100, height: 100 }, 5);
   assert.equal(layoutWords(one, 2), "1 part on the bed. Sketch 2 is left off: it is 500 × 10 mm, bigger than the bed (100 × 100 mm, 5 mm in from each edge).");
+});
+
+test("hand-worked: many parts left off are grouped by why, a few keep a sentence each (website bug hunt 2026-12-11)", () => {
+  assert.equal(LEFT_EACH, 3);
+  const big = (n: number) => ({ id: `b${n}`, label: `Big ${n}`, why: "it is 500 × 10 mm, bigger than the bed (100 × 100 mm, 5 mm in from each edge)" });
+  const full = (n: number) => ({ id: `f${n}`, label: `Full ${n}`, why: "there is no room left on the bed: make the bed bigger, or turn off another part" });
+  const odd = { id: "o", label: "Odd", why: "its outline can't be read" };
+  // 3 (the most kept one by one): each its own sentence, as before.
+  assert.deepEqual(leftWords([big(1), full(1), odd]), [
+    "Big 1 is left off: it is 500 × 10 mm, bigger than the bed (100 × 100 mm, 5 mm in from each edge).",
+    "Full 1 is left off: there is no room left on the bed: make the bed bigger, or turn off another part.",
+    "Odd is left off: its outline can't be read.",
+  ]);
+  // 4 (one past): a count, the too-big ones named, the no-room ones named, any other with its own why.
+  assert.deepEqual(leftWords([big(1), full(1), big(2), odd]), [
+    "4 parts are left off.",
+    "Too big for the bed: Big 1, Big 2.",
+    "No room left on the bed (make the bed bigger, or turn off another part): Full 1.",
+    "Odd is left off: its outline can't be read.",
+  ]);
+  // Only one kind: no empty group sentence.
+  assert.deepEqual(leftWords([full(1), full(2), full(3), full(4)]), ["4 parts are left off.", "No room left on the bed (make the bed bigger, or turn off another part): Full 1, Full 2, Full 3, Full 4."]);
+  // A group names LEFT_NAMED (6) and counts the rest: 6 named exactly, 7 gives "and 1 more".
+  assert.equal(LEFT_NAMED, 6);
+  const bigs = (n: number) => Array.from({ length: n }, (_, k) => big(k + 1));
+  assert.deepEqual(leftWords(bigs(6)), ["6 parts are left off.", "Too big for the bed: Big 1, Big 2, Big 3, Big 4, Big 5, Big 6."]);
+  assert.deepEqual(leftWords(bigs(7)), ["7 parts are left off.", "Too big for the bed: Big 1, Big 2, Big 3, Big 4, Big 5, Big 6 and 1 more."]);
+  assert.deepEqual(leftWords([...bigs(8), full(1)]), ["9 parts are left off.", "Too big for the bed: Big 1, Big 2, Big 3, Big 4, Big 5, Big 6 and 2 more.", "No room left on the bed (make the bed bigger, or turn off another part): Full 1."]);
+  assert.deepEqual(leftWords([]), []);
+  // Through layOut, on a real 100 × 100 bed with 5 mm gaps: five 500 mm parts are too big, one 10 mm part fits.
+  const parts = [{ id: "a", label: "Sketch 1", outline: rect(10, 10) }, ...[2, 3, 4, 5, 6].map((n) => ({ id: `p${n}`, label: `Sketch ${n}`, outline: rect(500, 10) }))];
+  assert.equal(layoutWords(layOut(parts, { width: 100, height: 100 }, 5), 6), "1 part on the bed. 5 parts are left off. Too big for the bed: Sketch 2, Sketch 3, Sketch 4, Sketch 5, Sketch 6.");
+  // Seeded: whatever the mix, every part left off is named exactly once and the count is right.
+  let seed = 7; // a small LCG, so the mixes are the same every run
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let i = 0; i < 300; i++) {
+    const n = Math.floor(rnd() * 20);
+    const ls = Array.from({ length: n }, (_, k) => [big, full, () => ({ ...odd, id: `o${k}`, label: `Odd ${k}` })][Math.floor(rnd() * 3)](k));
+    const said = leftWords(ls);
+    const text = said.join(" ");
+    if (n <= LEFT_EACH) {
+      assert.equal(said.length, n);
+      for (const [k, l] of ls.entries()) assert.ok(said[k].startsWith(`${l.label} is left off: `), said[k]);
+      continue;
+    }
+    assert.equal(said[0], `${n} parts are left off.`);
+    // Each group: its first LEFT_NAMED named in order, the rest counted; every other part its own sentence.
+    for (const [kind, head] of [["Big", "Too big for the bed: "], ["Full", "No room left on the bed (make the bed bigger, or turn off another part): "]] as const) {
+      const group = ls.filter((l) => l.label.startsWith(kind + " "));
+      const line = said.find((w) => w.startsWith(head));
+      if (group.length === 0) {
+        assert.equal(line, undefined, text);
+        continue;
+      }
+      const more = group.length > LEFT_NAMED ? ` and ${group.length - LEFT_NAMED} more` : "";
+      assert.equal(line, `${head}${group.slice(0, LEFT_NAMED).map((l) => l.label).join(", ")}${more}.`);
+    }
+    const odds = ls.filter((l) => l.label.startsWith("Odd "));
+    assert.deepEqual(said.filter((w) => w.startsWith("Odd ")), odds.map((l) => `${l.label} is left off: its outline can't be read.`));
+  }
+});
+
+test("hand-worked: a part's size in the list is to 0.01 mm", () => {
+  assert.equal(listMm(87.68124), "87.68");
+  assert.equal(listMm(6.928203), "6.93");
+  assert.equal(listMm(40), "40");
+  assert.equal(listMm(0.004), "0");
+  assert.equal(listMm(50.8068), "50.81");
 });
 
 function mount(save?: SaveText, laser?: unknown, relate?: Relate, realKernel?: unknown, listedFirst: typeof objects = objects) {

@@ -61,6 +61,9 @@
     counted: [],
     /** The pick that still needs the app ("example"), taken by src/landing.ts. */
     pending: null,
+    /** The pick made on this page ("start", "tour", "example"), kept after src/landing.ts takes `pending`: Design's Start
+     * here path reads it once the page has gone (workspaces/design start-path.ts), when `pending` may be taken already. */
+    picked: null,
     on: function () {
       return root.classList.contains("landing");
     },
@@ -108,6 +111,7 @@
         // Full or refused: the pick still goes ahead.
       }
       count(PICKS[pick]);
+      landing.picked = pick;
       if (pick === "tour") return; // the link: ./?demo
       e.preventDefault();
       if (pick === "example") landing.pending = "example";

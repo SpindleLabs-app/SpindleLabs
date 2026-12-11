@@ -14,7 +14,7 @@ test("hand-worked: the public app lists Design and Slice, nothing else (not Imag
   assert.deepEqual(listedWorkspaces(TEN, false).map((w) => w.id), ["design", "slice"]);
 });
 
-test("the switch lists all ten in the app's order, a copy (the list given is never changed)", () => {
+test("the switch lists all it is given in the app's order, a copy (the list given is never changed)", () => {
   const listed = listedWorkspaces(TEN, true);
   assert.deepEqual(listed.map((w) => w.id), TEN.map((w) => w.id));
   assert.notEqual(listed, TEN);

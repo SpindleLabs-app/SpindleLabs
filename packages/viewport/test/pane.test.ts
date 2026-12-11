@@ -259,6 +259,35 @@ test("looking at a place (TestLab's heat card) turns only the pane's own view; a
   assert.deepEqual(calls, ["left.lookAtPlace 1,2,3"]);
 });
 
+test("gliding to a standard view (the demo tour) turns only the pane's own view, at its pace; a view without it offers none", () => {
+  // Nightly survivors (11 Dec run by hand): the pane's glide was never called in a test.
+  const { scene, calls } = fakeScene();
+  const pane = paneViewports(scene);
+  const framed: Framing = { centre: [4, 5, 6], radius: 7 };
+  const left = pane({ ...fakeView("left", calls), glideToView: (name, ms) => (calls.push(`left.glideToView ${name} ${ms}`), framed) });
+  const right = pane(fakeView("right", calls));
+  assert.deepEqual(left.glideToView?.("top", 450), framed);
+  assert.deepEqual(left.glideToView?.("front"), framed);
+  assert.equal(right.glideToView, undefined);
+  assert.deepEqual(calls, ["left.glideToView top 450", "left.glideToView front undefined"]);
+});
+
+test("each face's own colour reaches the one viewer, from either pane; a viewer without face colours is passed over", () => {
+  // Nightly survivors (11 Dec run by hand): the pane's face colours (step 66b) were never handed on in a test.
+  const { scene, calls } = fakeScene();
+  const seen: unknown[] = [];
+  const withColours = { ...scene, showFaceColours: (c: readonly (readonly [number, number, number] | null)[] | null) => void seen.push(c) } as SharedViewport;
+  const pane = paneViewports(withColours);
+  const colours = [[1, 0, 0], null] as const;
+  pane(fakeView("left", calls)).showFaceColours?.(colours);
+  pane(fakeView("right", calls)).showFaceColours?.(null);
+  assert.equal(seen.length, 2);
+  assert.ok(seen[0] === colours, "the list itself");
+  assert.equal(seen[1], null);
+  assert.deepEqual(calls, []);
+  assert.doesNotThrow(() => paneViewports(scene)(fakeView("left", calls)).showFaceColours?.(colours));
+});
+
 test("what a click can pick (pickWants) is the pane's whose pick handler is used", () => {
   const { scene } = fakeScene();
   const pane = paneViewports(scene);

@@ -74,10 +74,11 @@ import { circuitWorkspace } from "@fission/circuit";
 import { vectorWorkspace } from "@fission/vector";
 import { imageWorkspace } from "@fission/image";
 import { layoutWorkspace } from "@fission/layout";
+import { videoWorkspace } from "@fission/video";
 import { seeded, type SeededRandom } from "./index.ts";
 
 /** Every workspace's reader, as the app passes them. */
-export const READERS: readonly DataReader[] = [designWorkspace, renderWorkspace, simulateWorkspace, manufactureWorkspace, laserWorkspace, sliceWorkspace, circuitWorkspace, vectorWorkspace, imageWorkspace, layoutWorkspace];
+export const READERS: readonly DataReader[] = [designWorkspace, renderWorkspace, simulateWorkspace, manufactureWorkspace, laserWorkspace, sliceWorkspace, circuitWorkspace, vectorWorkspace, imageWorkspace, layoutWorkspace, videoWorkspace];
 
 const pick = <T>(r: SeededRandom, xs: readonly T[]): T => xs[Math.floor(r.next() * xs.length)];
 const below = (r: SeededRandom, n: number) => Math.floor(r.next() * n);

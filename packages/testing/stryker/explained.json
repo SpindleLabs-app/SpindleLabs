@@ -2989,13 +2989,6 @@
     "why": "stressUnits with a mesh size of exactly 0: it gets through, but every side over 0 cells is Infinity, so the result is capped at STRESS_MOST_UNITS, what the test returns."
   },
   {
-    "file": "packages/core/src/kernel/time-limit.ts",
-    "mutator": "ConditionalExpression",
-    "original": "case \"stress_test\": return stressUnits(sizeOf(a[0] as BodyHandle)?.sides, (a[1] as { size?: number }).size);",
-    "replacement": "case \"stress_test\":",
-    "why": "An emptied stress_test case falls through to heat_test's, and heatUnits is stressUnits for the same box and size (the kernel makes one mesh for both; see heatUnits), so the units are the same. If the heat test is ever timed apart, the hand-worked stress and heat tests in time-limit.test.ts and heat-test-call.test.ts tell them apart."
-  },
-  {
     "file": "packages/print/src/slice-run.ts",
     "mutator": "EqualityOperator",
     "original": "stl.length >= 84",
@@ -6298,13 +6291,6 @@
     "original": "a < b",
     "replacement": "a <= b",
     "why": "a <= b and a < b differ only when a === b, and then both keys are the same text."
-  },
-  {
-    "file": "workspaces/simulate/src/suggest.ts",
-    "mutator": "EqualityOperator",
-    "original": "a < b",
-    "replacement": "a >= b",
-    "why": "Every side is still keyed the same whichever way round its triangle lists it (the larger index first instead of the smaller), so the same triangles pair up; split gives the two ends in the other order, and only p(a) is read for the turn's sign, where n1 · (far − a) = n1 · (far − b) because a and b both lie in the first triangle's plane."
   },
   {
     "file": "workspaces/simulate/src/suggest.ts",

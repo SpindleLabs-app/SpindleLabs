@@ -25,6 +25,7 @@
     "@fission/design": "*",
     "@fission/image": "*",
     "@fission/layout": "*",
+    "@fission/video": "*",
     "@fission/live": "*",
     "@fission/laser": "*",
     "@fission/manufacture": "*",

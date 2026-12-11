@@ -131,8 +131,10 @@ test("Anthropic: key in its header only; the schema is enforced as the one tool 
 // with an error 400; Haiku 5.5, Haiku 4.5, the 4.x Opus/Sonnet models and
 // Opus 5 / Sonnet 5 / Fable 5 still accept it. A model we don't know yet gets
 // "auto", which every model accepts, so a new model can't break the panel.
-const FORCED_OK = ["claude-haiku-5-5", "claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-sonnet-4-6", "claude-opus-4-8", "claude-opus-4-1-20250805", "claude-opus-5", "claude-sonnet-5", "claude-fable-5", "claude-3-5-sonnet-20241022"];
-const FORCED_REFUSED = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1", "claude-mythos-5-2", "claude-opus-6", "claude-haiku-5-55", "claude-sonnet-5-5-20261201"];
+// Opus 4 and Sonnet 4 (May 2025) have no minor number: "claude-opus-4-20250514". A name that only ends in a
+// known one (a gateway's "us.anthropic." prefix, say) is not one we know, and gets "auto" (nightly survivors, #392).
+const FORCED_OK = ["claude-haiku-5-5", "claude-haiku-4-5", "claude-haiku-4-5-20251001", "claude-sonnet-4-6", "claude-opus-4-8", "claude-opus-4-1-20250805", "claude-opus-4-20250514", "claude-sonnet-4-20250514", "claude-opus-5", "claude-sonnet-5", "claude-fable-5", "claude-3-5-sonnet-20241022"];
+const FORCED_REFUSED = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1", "claude-mythos-5-2", "claude-opus-6", "claude-haiku-5-55", "claude-sonnet-5-5-20261201", "us.anthropic.claude-opus-5", "my-claude-haiku-4-5"];
 
 test("Anthropic: the answer tool is forced only on models that accept a forced tool (Sonnet 5.5 / Opus 5.5 refuse it)", () => {
   const r = { system: "S", messages: [], jsonSchema: { type: "object" } };

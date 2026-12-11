@@ -131,8 +131,10 @@ export function pathOffered(record: PathRecord, visit: PathVisit): boolean {
 
 /** The page's visit as landing-init.js left it; a page without it (a test, an old build) is no fresh visit. */
 export function pageVisit(win: Window | null): PathVisit {
-  const landing = (win as unknown as { spindleLanding?: { fresh?: boolean; pending?: string | null } } | null)?.spindleLanding;
-  return { fresh: landing?.fresh === true, search: win?.location.search ?? "", pending: landing?.pending ?? null };
+  const landing = (win as unknown as { spindleLanding?: { fresh?: boolean; pending?: string | null; picked?: string | null } } | null)?.spindleLanding;
+  // `picked` as well: src/landing.ts takes `pending` when the page closes, and its listener can run before the path's,
+  // which then saw no pick and offered itself over the robot arm (website bug hunt 2026-12-11).
+  return { fresh: landing?.fresh === true, search: win?.location.search ?? "", pending: landing?.pending ?? landing?.picked ?? null };
 }
 
 export interface StartPathActions {

@@ -105,8 +105,11 @@ const ops = {
 self.onmessage = async (event: MessageEvent<KernelRequest>) => {
   const { id, op, args } = event.data;
   let reply: KernelResponse;
+  // Timed in here, so a call's build time leaves out its wait in the queue (Design's build times; never sent anywhere).
+  let start = performance.now();
   try {
     await ready;
+    start = performance.now(); // not the wait for the kernel to download and start
     const fn = ops[op] as (...a: unknown[]) => unknown;
     // A slice gets its progress callback after its own arguments (it reports while the call runs).
     const told =
@@ -123,5 +126,6 @@ self.onmessage = async (event: MessageEvent<KernelRequest>) => {
     // A kernel that never downloaded says so, so the client can tell the app (kernel-client.ts, onMissing).
     reply = isTrap(e) ? { id, ok: false, error: kernelFailure(e), stopped: true } : { id, ok: false, error: kernelFailure(e), ...(missing && { missing: true as const }) };
   }
+  reply.ms = performance.now() - start;
   self.postMessage(reply);
 };

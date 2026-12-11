@@ -109,3 +109,37 @@ test("Settings > Design: Snap to grid and the AI row report their changes", () =
   dialog.querySelector<HTMLElement>(".settings-ai button")!.click();
   assert.equal(ai, 1);
 });
+
+test("Show build times (Ben, 2026-12-11): on unless turned off, worn by the page, and its tick in Settings > DesignLab", async () => {
+  const { buildTimesShown, readBuildTimes, BUILD_TIMES_SETTING } = await import("../src/design-defaults.ts");
+  // Nothing stored, damaged, or not a yes/no: on (Ben: "a settings option on by default").
+  for (const stored of [undefined, "{not json", '{"buildTimes":"no"}', '{"buildTimes":0}']) assert.equal(readBuildTimes(new SettingsStore(memory(stored))), true, String(stored));
+  assert.equal(readBuildTimes(new SettingsStore(memory('{"buildTimes":false}'))), false);
+  // A page that never started shows them; one started with them off wears "off" until turned on again.
+  assert.equal(buildTimesShown(page()), true);
+  const doc = page();
+  const storage = memory('{"buildTimes":false,"gridSize":4}');
+  const choose = startDesignDefaults(doc, new SettingsStore(storage));
+  assert.equal(buildTimesShown(doc), false);
+  choose.setBuildTimes(true);
+  assert.equal(buildTimesShown(doc), true);
+  assert.equal(JSON.parse(storage.data.get(SETTINGS_KEY)!)[BUILD_TIMES_SETTING], true);
+  assert.equal(JSON.parse(storage.data.get(SETTINGS_KEY)!).gridSize, 4, "the other settings are kept");
+  choose.setBuildTimes(false);
+  assert.equal(doc.documentElement.dataset.buildTimes, "off");
+  // The tick: in the DesignLab card, as stored, and a change goes to the way given; left out when no way is given.
+  const dialog = doc.createElement("dialog") as HTMLDialogElement;
+  doc.body.append(dialog);
+  const told: boolean[] = [];
+  fillSettings(dialog, { version: "", onShortcuts: () => {}, buildTimes: true, onBuildTimes: (on) => told.push(on) });
+  const box = dialog.querySelector<HTMLInputElement>('[data-section="design"] #settings-build-times')!;
+  assert.ok(box, "in the DesignLab card");
+  assert.equal(box.checked, true);
+  assert.equal(box.closest("label")!.textContent, "Show build times");
+  box.checked = false;
+  box.dispatchEvent(new (doc.defaultView as unknown as typeof globalThis).Event("change"));
+  assert.deepEqual(told, [false]);
+  const bare = doc.createElement("dialog") as HTMLDialogElement;
+  fillSettings(bare, { version: "", onShortcuts: () => {} });
+  assert.equal(bare.querySelector("#settings-build-times"), null);
+});

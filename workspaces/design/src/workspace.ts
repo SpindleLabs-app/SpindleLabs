@@ -53,7 +53,7 @@ import { noteRebuild, registerDesign } from "./representations.ts";
 import { DESIGN_COMMANDS, documentFor, DRAW_OPS, DRAW_STEPS, drawingFor, drawRefused, EXTRUDE_OP, commandDistance, extrudeTarget, RENAME_OP, renameTarget } from "./commands.ts";
 import { buildSpec } from "./spec.ts";
 import { SHAPE_LABELS, toolbarGroups, type ToolButton } from "./toolbar.ts";
-import { currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
+import { buildTimesShown, currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
 import { comingItems, type ComingGroup } from "./coming-soon.ts";
 import { INSERT_SIZES, INSERT_TITLE, inserted, insertSections, insertStep } from "./insert.ts";
 import { exampleDesign, exampleStep, insertedDesign, type ExampleModel } from "./samples.ts";
@@ -80,6 +80,8 @@ import { showAllBodies, showOnlyBody } from "./show-only.ts";
 import { applyChange, pickChange } from "./picking.ts";
 import { DESIGN_SHORTCUTS, designShortcut, sketchToolKey, typedSizeKey } from "./shortcuts.ts";
 import { sketchPlaceScene } from "./sketch-place.ts";
+import { BuildTimes, ItemTiming } from "./build-times.ts";
+import { showBuildTimes, buildTimeTip } from "./build-time-rows.ts";
 import { BodyCache, keptUnsettled, missesMessage, placedOnBodies, rebuildTimeline, settleKept, takenInDoc, SlowItems, tookTooLong, unitedViews, type BuiltBody, type CurveIds, type TimelineBuild } from "./rebuild.ts";
 import { droppedNote, followedNote, highlightOf, panelFocus, panelPart, selectionRows, survivors } from "./selection.ts";
 import { measureView } from "./measure-view.ts";
@@ -1156,6 +1158,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // Settling an edit (26c, 26g) places its face sketches on these bodies too, reusing what is built: a body is never
   // held twice, and the ones a settle builds that no rebuild keeps are freed once it ends (BodyCache.using).
   const bodies = new BodyCache(kernel);
+  /** Each item's build time (build-times.ts, Ben 2026-12-11): shown on its Browser row and card, kept only on this page. */
+  const buildTimes = new BuildTimes();
+  /** How long the last rebuild took in all, shown quietly on the Browser's Timeline folder; null before the first. */
+  let rebuiltMs: number | null = null;
   /** The items that took the kernel too long (35d4): failed with "took too long" and not tried again until Retry on their row. */
   const slow = new SlowItems();
   // A kernel that trapped is replaced by a fresh one (kernel-client.ts): its bodies are gone, so the design is built
@@ -1221,7 +1227,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   async function buildPart(doc: DesignDocument) {
     const feature = partFeature(doc);
-    const build = await rebuildTimeline(doc, bodies, kernel, slow);
+    // Build times: only listened to, so the build is the same without them (build-times.ts).
+    const timing = new ItemTiming(() => performance.now());
+    const started = performance.now();
+    const build = await rebuildTimeline(doc, bodies, kernel, slow, timing);
     // 35d4: a body whose view took too long is failed as its build would be, and not tried again until Retry.
     const drawn = await shownBodies(doc, build, bodies, (id) => {
       const f = doc.timeline.features.find((x) => x.id === id)!;
@@ -1236,6 +1245,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // 35f1: a Combine's numbered piece this rebuild didn't make counts as failed, so no row or STL offers it.
     failedNow = failedIds(doc, build.results, new Set(Object.keys(build.bodies)));
     noteRebuild(doc, failedNow); // what other workspaces are handed (SL #761)
+    buildTimes.record(build, timing.times());
+    rebuiltMs = performance.now() - started;
     builtFor = doc;
     builtBodies = new Set(Object.keys(build.bodies));
     slowNow = new Set(Object.keys(build.results).filter((id) => { const r = build.results[id]; return r.status === "failed" && r.cause === "timed-out"; }));
@@ -1742,6 +1753,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       reasons: reasonsNow,
       picked,
       scene: () => lastScene,
+      buildTime: (id) => buildTimeTip(buildTimes.ms(id)),
       onPick: (id) => {
         picked = picked === id ? null : id;
         showBar(designDoc());
@@ -1802,7 +1814,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       else if (row.title.startsWith("Greyed: ")) row.title = row.dataset.tip ?? "";
       retryOn(row, slowNow.has(id), retry);
     }
+    showTimes();
   }
+  /** The build times on the Browser's Timeline rows and folder, always or only on hover as Settings says. */
+  function showTimes() {
+    showBuildTimes(ctx.browser, (id) => buildTimes.ms(id), rebuiltMs, buildTimesShown(ctx.browser.ownerDocument));
+  }
+  // Settings' Show build times changes what the page wears: drawn again at once.
+  const timesWatch = new (ctx.browser.ownerDocument.defaultView?.MutationObserver ?? MutationObserver)(() => showTimes());
+  timesWatch.observe(ctx.browser.ownerDocument.documentElement, { attributes: true, attributeFilter: ["data-build-times"] });
 
   /** The timeline item of a browser row with a menu: "sketches/<id>" or an item's id. */
   /** The item a row stands for (browser.ts rowItem), or "" for none. */
@@ -6549,6 +6569,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       sleep();
       ctx.properties.removeEventListener("properties-sheet", onPropertiesSheet);
       stopHealing?.();
+      timesWatch.disconnect();
       void bodies.close();
       areaNote.remove();
       viewport.showSketches([]);
