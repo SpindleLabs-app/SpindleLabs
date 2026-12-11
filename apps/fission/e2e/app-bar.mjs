@@ -298,7 +298,7 @@ try {
   }
 
   for (const [width, tap] of [[1280, false], [375, true]]) {
-    // With every workspace listed (?all-workspaces, src/listed-workspaces.ts): ten items, as the menu must still hold; the public app's two are in e2e/workspace-list.mjs.
+    // With every workspace listed (?all-workspaces, src/listed-workspaces.ts): eleven items, as the menu must still hold; the public app's two are in e2e/workspace-list.mjs.
     await check(`${width} px${tap ? ", taps" : ""}: DESIGN ▾ names the page on screen; choosing an item shows that workspace, marks it and renames the button; Escape and a press outside close it`, async () => {
       const page = await fresh(width, tap, "?all-workspaces");
       try {
@@ -307,7 +307,7 @@ try {
         await press(page, "#workspace-menu", tap);
         // At phone width the list is a bottom sheet that scrolls inside itself (U5): a person scrolls an item into view before reading or tapping it.
         const items = await page.$$eval("#workspace-menu-menu [role=menuitem]", (bs) => bs.map((b) => { b.scrollIntoView({ block: "center" }); return b.getBoundingClientRect().toJSON(); }));
-        assert.equal(items.length, 10);
+        assert.equal(items.length, 11);
         for (const r of items) {
           assert.ok(r.left >= 0 && r.right <= width && r.bottom <= (width > 640 ? 800 : 667), `on screen: ${JSON.stringify(r)}`);
           if (tap) assert.ok(r.height >= 44, `44 px to tap: ${r.height}`);
@@ -336,7 +336,8 @@ try {
           await page.keyboard.press("ArrowDown");
           assert.equal(await page.evaluate(() => document.activeElement?.dataset.workspace), "design");
           await page.keyboard.press("End");
-          assert.equal(await page.evaluate(() => document.activeElement?.dataset.workspace), "layout");
+          assert.equal(await page.evaluate(() => document.activeElement?.dataset.workspace), "video");
+          await page.keyboard.press("ArrowUp");
           await page.keyboard.press("ArrowUp");
           await page.keyboard.press("Enter");
           await until(page, () => document.body.dataset.activeWorkspace === "image", null, "Image by keys");

@@ -21,6 +21,7 @@
     "@fission/circuit": "*",
     "@fission/image": "*",
     "@fission/layout": "*",
+    "@fission/video": "*",
     "@fission/laser": "*",
     "@fission/manufacture": "*",
     "@fission/render": "*",

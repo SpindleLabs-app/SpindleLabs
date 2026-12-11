@@ -7,7 +7,7 @@
 // reason why there is nothing to slice, in the file message line). There is
 // no Split, as there is no second workspace to put beside Design. The other
 // workspaces still open by their links (#image), and `?all-workspaces`, the
-// developers' switch, lists all ten as before. A picture dropped or opened
+// developers' switch, lists all eleven as before. A picture dropped or opened
 // is refused in plain words rather than opening the hidden Image. 1280 px with a mouse and
 // 375 px with a finger. Screenshots go to E2E_SHOTS when set. Run with
 // `npm run e2e` (after `npm run build`).
@@ -158,7 +158,7 @@ try {
     await page.context().close();
   });
 
-  await check("?all-workspaces (developers) lists all ten as before, with Split; Slice is the Slice page", async () => {
+  await check("?all-workspaces (developers) lists all eleven as before, with Split; Slice is the Slice page", async () => {
     const page = await fresh(1280, false, "?all-workspaces#design");
     await page.locator("#start-hint").waitFor();
     const late = "Late 2027", later = "2028";
@@ -173,6 +173,7 @@ try {
       ["vector", "VectorLab", late, true],
       ["image", "ImageLab", "", false],
       ["layout", "LayoutLab", later, true],
+      ["video", "VideoLab", "Mid 2027", true],
     ]);
     assert.equal(await page.isVisible("#split-toggle"), true);
     await page.context().close();
@@ -202,6 +203,7 @@ try {
         ["vector", "VectorLab", late, true],
         ["image", "ImageLab", "", false],
         ["layout", "LayoutLab", later, true],
+        ["video", "VideoLab", "Mid 2027", true],
       ]);
       await (touch ? page.tap("#workspace-menu") : page.click("#workspace-menu"));
       await page.locator("#workspace-simulate").waitFor({ state: "visible" });

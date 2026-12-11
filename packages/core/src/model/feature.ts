@@ -92,6 +92,7 @@ export const WORKSPACE_NAMES: Readonly<Record<WorkspaceId, string>> = {
   vector: "VectorLab",
   image: "ImageLab",
   layout: "LayoutLab",
+  video: "VideoLab",
 };
 const workspaceNames = WORKSPACE_NAMES;
 

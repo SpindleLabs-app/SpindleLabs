@@ -54,7 +54,7 @@ const PHONE = { width: 375, height: 667 };
 /** SOAK_SCREEN=wide or phone keeps every cycle at that size (to tell which one a problem needs); the seed still picks the rest. */
 const SCREEN = { wide: WIDE, phone: PHONE }[process.env.SOAK_SCREEN] ?? null;
 /** The workspaces a cycle may visit and come back from. */
-const OTHERS = ["render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout"];
+const OTHERS = ["render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout", "video"];
 
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error", ...(process.env.SOAK_DIST ? { build: { outDir: process.env.SOAK_DIST } } : {}) });
 const browser = await launch();
