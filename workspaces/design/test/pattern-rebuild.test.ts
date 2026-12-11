@@ -15,6 +15,15 @@ import { insertCombine } from "../src/combine.ts";
 import { deleteItem, suppressItem } from "../src/timeline-edits.ts";
 import { BodyCache, patternJoinWords, rebuildTimeline, roundWords, type TimelineBuild } from "../src/rebuild.ts";
 
+/** A Pattern's result without the bodies it holds as it copies them (`patterned`, also in `holds`), checked to be `n` of them. */
+function held<T extends object>(r: T, n: number): T {
+  const { patterned, holds, ...rest } = r as T & { patterned?: { from: number[] }; holds?: number[] };
+  assert.equal(patterned?.from.length ?? 0, n, "the bodies it holds as it copies them");
+  for (const h of patterned?.from ?? []) assert.ok(holds?.includes(h), "each held, so the rebuild keeps it");
+  return rest as T;
+}
+
+
 const kernel = nodeKernel();
 
 async function built(doc: DesignDocument): Promise<{ build: TimelineBuild; cache: BodyCache; view: (body: string) => Promise<BodyView> }> {
@@ -189,7 +198,7 @@ test("refusals: a deleted, suppressed or used-up body; a copy out past model spa
   const far = insertPattern(d0, [body], row({ spacing: 1_000_000, count: 120 }));
   const f = await built(far.doc);
   const r = f.build.results[far.id];
-  assert.deepEqual(r, { status: "failed", cause: "error", message: "Pattern 1 can't be made: result would reach 1.0000001e8 mm from the origin; the limit is 1e8 mm" });
+  assert.deepEqual(held(r, 1), { status: "failed", cause: "error", message: "Pattern 1 can't be made: result would reach 1.0000001e8 mm from the origin; the limit is 1e8 mm" });
   assert.deepEqual(Object.keys(f.build.bodies), [body]);
   await f.cache.close();
 });
@@ -205,7 +214,7 @@ test("Join of a body with a curved face is refused in the Pattern's words while 
     // A kernel that joins them: one body, two discs Ø10 5 mm apart, 10 high: 2 · 250π − the lens (2r²·acos(d/2r) − (d/2)·√(4r² − d²)) · 10.
     const lens = 2 * 25 * Math.acos(5 / 10) - 2.5 * Math.sqrt(100 - 25);
     near((await view("body:feature-1")).volume, (2 * 25 * Math.PI - lens) * 10, "joined discs");
-  } else assert.deepEqual(r, { status: "failed", cause: "error", message: `Pattern 1 can't be made: ${roundWords("round-pair")}` });
+  } else assert.deepEqual(held(r, 1), { status: "failed", cause: "error", message: `Pattern 1 can't be made: ${roundWords("round-pair")}` });
   await cache.close();
 });
 
@@ -220,7 +229,7 @@ test("Join of copies of a ball: crossing copies join (kernel 0.33.102); touching
   // Copies 10 mm apart only touch at a point, which the kernel refuses: said in the Pattern's words, nothing made.
   const touching = insertPattern(partDocument("sphere", 10, 10, 10), ["body:feature-1"], row({ spacing: 10, count: 2, join: true }));
   const apart = await built(touching.doc);
-  assert.deepEqual(apart.build.results[touching.id], { status: "failed", cause: "error", message: `Pattern 1 can't be made: ${CURVED_JOIN}` });
+  assert.deepEqual(held(apart.build.results[touching.id], 1), { status: "failed", cause: "error", message: `Pattern 1 can't be made: ${CURVED_JOIN}` });
   await apart.cache.close();
   // A 20 × 20 × 10 box less a rod r 3 through its middle (4,000 − π·9·10 = 4,000 − 90π), two copies 15 mm along X joined:
   // the copies overlap 5 mm of box (5·20·10 = 1,000, no hole in that strip: the holes are at x 7..13 and 22..28), so

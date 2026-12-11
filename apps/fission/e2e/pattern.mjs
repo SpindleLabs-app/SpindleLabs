@@ -224,6 +224,50 @@ try {
     }
   });
 
+  await check("1280 px: a joined Pattern previews its copies unjoined and says so; Edit feature on it draws the cube as it was before the Join (x 0..10, not the joined 0..20) with the copies see-through", async () => {
+    const page = await fresh(1280, 800, false, "&pattern");
+    const JOINED_NOTE = "The copies are drawn see-through and not joined yet: OK joins them.";
+    const why = () => page.textContent("#pattern-preview-why");
+    const drawnX = () => page.evaluate(() => (document.getElementById("viewport")?.dataset.drawnBox ?? "").split(" ").map(Number));
+    try {
+      await openPattern(page, false);
+      await at(page, TOP);
+      await bodiesSay(page, "Repeating ");
+      await copiesDrawn(page, 2);
+      assert.equal(await page.$eval("#pattern-preview-why", (w) => w.hidden), true, "no note with Join off");
+      await page.locator("#pattern-spacing").fill("5");
+      await page.check("#pattern-join");
+      await until(page, (w) => document.getElementById("pattern-preview-why")?.textContent === w, JOINED_NOTE, "the join note");
+      await copiesDrawn(page, 2);
+      await page.click("#pattern-ok");
+      await closed(page);
+      await rebuilt(page);
+      // The cube and copies at 5 and 10 joined: x 0..20, 2,000 mm³.
+      near(await stl(page, false), 2000, row(3, 5), "joined into one block");
+      const joined = await drawnX();
+      assert.ok(Math.abs(joined[3] - 20) < 1e-3, `drawn joined to x 20: ${joined}`);
+      await closePanels(page, false);
+      await page.click('#timeline [data-item="feature-2"]', { button: "right" });
+      await until(page, () => document.getElementById("row-menu")?.open, null, "Pattern 1's menu");
+      await page.click("#row-menu-edit");
+      await opened(page);
+      await copiesDrawn(page, 2);
+      assert.equal(await why(), JOINED_NOTE);
+      // The block is drawn as the cube the Pattern copies, so the see-through copies aren't hidden inside a block.
+      await until(page, () => Number((document.getElementById("viewport")?.dataset.drawnBox ?? "").split(" ")[3]) < 10.001, null, "the cube drawn as it was before the Join");
+      if (shots) await page.screenshot({ path: `${shots}/pattern-1280-edit-joined.png` });
+      await page.locator("#pattern-count").fill("4");
+      await copiesDrawn(page, 3);
+      await page.click("#pattern-cancel");
+      await closed(page);
+      // Cancel: drawn joined again, nothing recorded.
+      await until(page, () => Math.abs(Number((document.getElementById("viewport")?.dataset.drawnBox ?? "").split(" ")[3]) - 20) < 1e-3, null, "drawn joined again after Cancel");
+      near(await stl(page, false), 2000, row(3, 5), "nothing changed");
+    } finally {
+      await page.context().close();
+    }
+  });
+
   await check("375 px, taps: the cube tapped opens the sheet on the boxes, 4 typed, the bar's Finish Pattern records it: 4,000 mm³ at x 0..55; Cancel from the bar records nothing", async () => {
     const page = await fresh(375, 667, true, "&pattern");
     try {

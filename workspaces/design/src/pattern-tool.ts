@@ -4,8 +4,8 @@
 // as 0, as every tool's typed box does, and an empty angle is a full turn),
 // the spacing a new row starts with (`startSpacing`: the picked bodies'
 // length along the direction and a gap, so the copies start apart), the
-// preview (`copiesMesh`: each picked body's shown mesh put where each of
-// the kernel's motions puts it, no body built), the words over the view
+// preview (`copiesMesh`: each picked body's mesh put where each of the
+// kernel's motions puts it, no body built; `editPreview` for an edited one), the words over the view
 // and the question a Join that adds nothing asks. The item itself is
 // pattern.ts; the rebuild is rebuild.ts `patternRun`.
 
@@ -13,7 +13,6 @@ import type { DisplayMesh, Motion } from "@fission/core";
 import { bodiesChanged } from "./body-uses.ts";
 import type { DesignDocument } from "./document.ts";
 import { FULL_TURN, KERNEL_INPUT_WORDS, PATTERN_AXES, turnAxisItem, type PatternAxis, type PatternValues, type TurnAxis } from "./pattern-values.ts";
-import type { Scene } from "./scene.ts";
 
 type Point = [number, number, number];
 type Box3 = readonly [readonly [number, number, number], readonly [number, number, number]];
@@ -116,23 +115,41 @@ export function motionPoint(p: readonly number[], motion: Motion, vector = false
   return [0, 1, 2].map((k) => v[k] * c + cross[k] * s + axis[k] * dot * (1 - c) + o[k]) as Point;
 }
 
+/** The most points (mesh corners and edge-line ends) the preview draws, so a big body repeated 256 times stays quick on a school laptop. */
+export const PREVIEW_POINTS = 600_000;
+
+/** A body as drawn: its id and its mesh (a scene's `DrawnBody`, or a body as a Pattern copies it). */
+export interface PreviewBody {
+  body: string;
+  view: { mesh: DisplayMesh };
+}
+
 /**
- * The preview's copies as one mesh: each picked body's shown mesh (on
- * `scene`, by body id, in the order picked), once per motion in the
- * kernel's order, its points and edge lines moved and its normals turned.
- * Drawn see-through over the bodies, so a click still picks the bodies under
- * them; null when there is nothing to draw (no body shown, no motion).
+ * The preview's copies as one mesh: each picked body's mesh (from `drawn`,
+ * by body id, in the order picked), once per motion in the kernel's order,
+ * its points and edge lines moved and its normals turned. Drawn see-through
+ * over the bodies, so a click still picks the bodies under them. Copies go
+ * in motion by motion (every body's first copy, then every body's second),
+ * and stop before the one that would pass `maxPoints`: `copies` says how many
+ * were drawn, never more than were made. Null when there is nothing to draw
+ * (no body drawn, no motion).
  */
-export function copiesMesh(scene: Scene, bodies: readonly string[], motions: readonly Motion[]): DisplayMesh | null {
-  const shown = bodies.flatMap((id) => scene.bodies.filter((b) => b.body === id));
+export function copiesMesh(drawn: readonly PreviewBody[], bodies: readonly string[], motions: readonly Motion[], maxPoints = PREVIEW_POINTS): { mesh: DisplayMesh; copies: number } | null {
+  const shown = bodies.flatMap((id) => drawn.filter((b) => b.body === id));
   if (shown.length === 0 || motions.length === 0) return null;
   const out: DisplayMesh = { positions: [], normals: [], indices: [], triangle_faces: [], edge_lines: [], edge_line_edges: [] };
   const moveAll = (list: readonly number[], m: Motion, vector: boolean, into: number[]) => {
     for (let n = 0; n < list.length; n += 3) into.push(...motionPoint(list.slice(n, n + 3), m, vector));
   };
-  for (const b of shown) {
-    const mesh = b.view.mesh;
-    for (const m of motions) {
+  const pointsOf = (mesh: DisplayMesh) => (mesh.positions.length + mesh.edge_lines.length) / 3;
+  let points = 0;
+  let copies = 0;
+  for (const m of motions) {
+    for (const b of shown) {
+      const mesh = b.view.mesh;
+      if (points + pointsOf(mesh) > maxPoints) return copies === 0 ? null : { mesh: out, copies };
+      points += pointsOf(mesh);
+      copies++;
       const first = out.positions.length / 3;
       moveAll(mesh.positions, m, false, out.positions);
       moveAll(mesh.normals, m, true, out.normals);
@@ -142,7 +159,7 @@ export function copiesMesh(scene: Scene, bodies: readonly string[], motions: rea
       out.edge_line_edges.push(...mesh.edge_line_edges);
     }
   }
-  return out;
+  return { mesh: out, copies };
 }
 
 /** The hint over the view while a new Pattern has no body yet. */
@@ -163,25 +180,38 @@ export function refusalWords(inputs: readonly { input: string; name?: string }[]
   return named.length > 0 ? `The kernel can't use ${named[0]}: change it and try again.` : "The kernel can't make this pattern: change it and try again.";
 }
 
-/** Why an edited Pattern shows no preview. */
-export const FAILED_NO_PREVIEW = "No preview while this Pattern has failed: press OK to try the new values.";
-export const JOINED_NO_PREVIEW = "No preview for a joined Pattern: its bodies are drawn joined, so the result shows after OK.";
-export const LATER_CHANGES = "No preview: an item after this Pattern changes its bodies, so the result shows after OK.";
+/** Why an edited Pattern shows no preview: it failed before it found its bodies, so it holds none to copy. */
+export const FAILED_NO_PREVIEW = "No preview while this Pattern can't find its bodies: press OK to try the new values.";
+/** Under a preview with Join on: what is drawn is the copies, not yet joined; the join itself is only worked out by OK. */
+export const JOINED_NOTE = "The copies are drawn see-through and not joined yet: OK joins them.";
+/** Under an edited Pattern's preview when an item after it changes its bodies. */
+export const LATER_NOTE = "Items after this Pattern change its bodies, so the view shows them as they are now: the see-through copies are where this Pattern puts them.";
+/** Under a preview that would draw more than `PREVIEW_POINTS`: how many copies are drawn, of how many. */
+export const somePreviewed = (drawn: number, all: number) => `Showing ${drawn} of ${all} copies to keep the view quick: OK makes all ${all}.`;
 
 /**
- * Why Edit feature on Pattern `id` can't preview its copies from the bodies
- * shown, or null when it can: the view shows its bodies as they are at the
- * end of the timeline, which is how the Pattern copies them only while it
- * built, without Join (Join draws them with their copies joined in), and no
- * built item after it changes them (a Move, a Combine, a Chamfer).
+ * How Edit feature on Pattern `id` previews new values, from the bodies it
+ * copies as the rebuild held them just before it (`patterned`), which are
+ * what the new values copy whatever the view shows now:
+ * its own copies, kept as bodies of their own, are put out of the way (the
+ * see-through new ones take their place);
+ * - `swap` with Join on and nothing after it changing its bodies: each body,
+ *   drawn joined with its old copies, drawn as it was before them;
+ * - `note` what the preview does not show: the joining (Join on), and that
+ *   items after it change its bodies (the view shows them as they are now).
+ * `off` when it holds no bodies (it failed before finding them).
  */
-export function editPreviewOff(doc: DesignDocument, id: string, results: Readonly<Record<string, { status: string }>>): string | null {
+export type EditPreview = { off: string } | { from: number[]; swap: boolean; note: string };
+
+export function editPreview(doc: DesignDocument, id: string, results: Readonly<Record<string, { status: string; patterned?: { from: readonly number[] } }>>): EditPreview {
   const features = doc.timeline.features;
   const at = features.findIndex((f) => f.id === id);
   const f = features[at];
-  if (f === undefined || results[id]?.status !== "built") return FAILED_NO_PREVIEW;
-  if (f.intent.parameters.join === true) return JOINED_NO_PREVIEW;
+  const r = results[id];
+  if (f === undefined || r?.patterned === undefined) return { off: FAILED_NO_PREVIEW };
+  const join = f.intent.parameters.join === true;
   const sources = new Set(f.intent.parameters.bodies as string[]);
   const later = features.slice(at + 1).some((g) => results[g.id]?.status === "built" && bodiesChanged(g).some((b) => sources.has(b)));
-  return later ? LATER_CHANGES : null;
+  const swap = join && !later && r.status === "built";
+  return { from: [...r.patterned.from], swap, note: later ? LATER_NOTE : join ? JOINED_NOTE : "" };
 }
