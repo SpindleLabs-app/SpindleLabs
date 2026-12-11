@@ -144,6 +144,11 @@ const rowIs = (page, faces, what) => until(page, (want) => {
   const el = document.getElementById("live-people");
   return !!el && !el.hidden && el.dataset.dot === "live" && [...el.querySelectorAll(".live-faces > .live-avatar")].map((f) => f.textContent).join(",") === want;
 }, faces.join(","), what);
+/** A link asks "Join or Not now" before joining (security hunt 2026-12-11 C1): Join. */
+async function pressJoin(x) {
+  await until(x.page, () => document.querySelector('#app-update[data-kind="live-invite"]') !== null, undefined, "asked to join");
+  await (x.phone ? x.page.tap("#app-update-reload") : x.page.click("#app-update-reload"));
+}
 /** Starts a session on `x` (its design already has the box) and gives the join link. */
 async function startSession(x) {
   const press = (sel) => (x.phone ? x.page.tap(sel) : x.page.click(sel));
@@ -231,6 +236,7 @@ try {
 
   sam = await device(USERS.sam, "?live&test-hooks" + link.slice(link.indexOf("#")), { video: true });
   await signIn(sam, true);
+  await pressJoin(sam);
   await rowIs(sam.page, ["AM", "SH"], "Sam in");
   await hooksBack(sam);
   await rowIs(sam.page, ["AM", "SH"], "Sam back in after the reload");
@@ -387,6 +393,7 @@ try {
       const phoneLink = await startSession(a);
       const s = await device(USERS.sam, "?live&test-hooks" + phoneLink.slice(phoneLink.indexOf("#")), { phone: true, scheme });
       await signIn(s, true);
+      await pressJoin(s);
       await rowIs(s.page, ["AM", "SH"], "Sam in on a phone");
       await hooksBack(s);
       await rowIs(s.page, ["AM", "SH"], "Sam back in on a phone");
@@ -430,6 +437,7 @@ try {
     const l = await startSession(a);
     const s = await device(USERS.sam, "?live&test-hooks" + l.slice(l.indexOf("#")), { scheme: "light" });
     await signIn(s, true);
+    await pressJoin(s);
     await rowIs(s.page, ["AM", "SH"], "Sam in");
     await hooksBack(s);
     await rowIs(s.page, ["AM", "SH"], "Sam back in");

@@ -416,7 +416,7 @@ test("follow: joining opens the session's design afresh, once, with nothing to u
   assert.deepEqual(v.statuses.at(-1), { state: "live" });
 });
 
-test("follow: a step is put in place and named after its author (present, else listed, else Someone)", async () => {
+test("follow: a step is put in place and named after its author as the session lists them (never as presence claims), else Someone", async () => {
   const link = new Link();
   const t0 = text(P(0));
   link.copy = { seq: 0, text: t0 };
@@ -428,8 +428,8 @@ test("follow: a step is put in place and named after its author (present, else l
   await settle();
   assert.deepEqual(v.page.puts, [{ text: t1, fresh: false }]);
   assert.equal(v.page.text(), t1);
-  // Present as Sam: their present name wins over the session's list (Ana).
-  assert.deepEqual(v.page.history.steps().map((s) => s.label), ["", "Sam: Extrude 1"]);
+  // Present as Sam: presence is chosen by the sending browser (security hunt 2026-12-11 D3), so the session's list (Ana) wins.
+  assert.deepEqual(v.page.history.steps().map((s) => s.label), ["", "Ana: Extrude 1"]);
   link.here = [];
   const t2 = text(P(2));
   link.emit(stepFrom(2, t1, t2, { label: "Box 1" }));
@@ -550,18 +550,21 @@ test("follow: a step from another kernel release: watch only, applied, its finge
   assert.deepEqual(v.reports, []);
 });
 
-test("follow: the pen holder arriving with another kernel release: watch only; someone else's release doesn't matter", async () => {
+test("follow: presence claiming the pen holder with another kernel release changes nothing; the holder's own step does", async () => {
+  // Security hunt 2026-12-11 D3: any member can track presence under the holder's id, so a release said there is no
+  // reason to drop everyone to watch only; the release in the holder's steps (sent only by the pen holder) is.
   const link = new Link();
-  link.copy = { seq: 0, text: text(P(0)) };
+  const t0 = text(P(0));
+  link.copy = { seq: 0, text: t0 };
   link.penNow = { type: "pen", session: S, rev: 2, holder: OTHER, since: 0, asks: [] };
   const v = viewer(link);
   await settle();
   link.emit({ type: "hello", session: S, user: "cccccccc-0000-4000-8000-000000000009", name: "Kim", kernel: "k2" });
+  link.emit({ type: "hello", session: S, user: OTHER, name: "Ana", kernel: "k2" });
   await settle();
   assert.deepEqual(v.statuses.at(-1), { state: "live" });
-  link.emit({ type: "hello", session: S, user: OTHER, name: "Ana", kernel: "k1" });
-  assert.deepEqual(v.statuses.at(-1), { state: "live" });
-  link.emit({ type: "hello", session: S, user: OTHER, name: "Ana", kernel: "k2" });
+  link.emit(stepFrom(1, t0, text(P(1)), { kernel: "k2", fp: "a".repeat(64) }));
+  await settle();
   assert.deepEqual(v.statuses.at(-1), { state: "watch-only", reason: "kernel" });
 });
 
@@ -920,6 +923,24 @@ test("follow: names come from the session's list (also when others are here); no
   assert.deepEqual(v.page.history.steps().map((s) => s.label), ["", "Ana: Edit 1", "Someone: Edit 2"]);
 });
 
+test("follow: someone new arriving reads the session's list again, so their steps carry the listed name, not presence's", async () => {
+  const link = new Link();
+  const K = "dddddddd-0000-4000-8000-000000000007";
+  const t0 = text(P(0));
+  link.copy = { seq: 0, text: t0 };
+  const v = viewer(link);
+  await settle();
+  const reads = link.stateReads;
+  link.state = { lastSeq: 0, syncSeq: 0, members: [{ id: OTHER, name: "Ana" }, { id: K, name: "Kim" }] };
+  link.emit({ type: "hello", session: S, user: K, name: "Ben (owner)", kernel: "k1" });
+  link.emit({ type: "hello", session: S, user: OTHER, name: "Ana", kernel: "k1" });
+  await settle();
+  assert.equal(link.stateReads, reads + 1, "read once, for the one not listed");
+  link.emit(stepFrom(1, t0, text(P(1)), { label: "Box 1", author: K }));
+  await settle();
+  assert.equal(v.page.history.steps().at(-1)!.label, "Kim: Box 1");
+});
+
 test("follow: names learnt while holding stay when the session can't be read on following", async () => {
   const page = new Page(P(0));
   const link = new Link();
@@ -1112,18 +1133,23 @@ test("follow from a held text: stopped while it is hashed leaves no fence; a lat
   }
 });
 
-test("follow: watch only is said once; others' messages without a release and a hello with no pen read change nothing", async () => {
+test("follow: watch only is said once; others' messages without a release and hellos change nothing", async () => {
   const link = new Link();
-  link.copy = { seq: 0, text: text(P(0)) };
+  const t0 = text(P(0));
+  link.copy = { seq: 0, text: t0 };
   link.penNow = null;
   const v = viewer(link);
   await settle();
   link.emit({ type: "hello", session: S, user: OTHER, name: "Ana", kernel: "k2" });
   link.penNow = { type: "pen", session: S, rev: 2, holder: OTHER, since: 0, asks: [] };
   link.emit({ type: "pointer", session: S, user: OTHER, x: 0, y: 0, z: 0 });
+  link.emit({ type: "hello", session: S, user: OTHER, name: "Ana", kernel: "k2" });
   assert.deepEqual(v.statuses.at(-1), { state: "live" });
-  link.emit({ type: "hello", session: S, user: OTHER, name: "Ana", kernel: "k2" });
-  link.emit({ type: "hello", session: S, user: OTHER, name: "Ana", kernel: "k2" });
+  const t1 = text(P(1));
+  const t2 = text(P(2));
+  link.emit(stepFrom(1, t0, t1, { kernel: "k2", fp: "a".repeat(64) }));
+  link.emit(stepFrom(2, t1, t2, { kernel: "k2", fp: "a".repeat(64) }));
+  await settle();
   assert.equal(v.statuses.filter((s) => s.state === "watch-only").length, 1);
 });
 

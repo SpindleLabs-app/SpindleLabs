@@ -1,11 +1,23 @@
-# Response headers on Cloudflare (read by Cloudflare, never served; GitHub
-# Pages ignores it, and the offline worker never keeps it: offline.mjs NEVER_KEPT).
+# Response headers on Cloudflare (read by Cloudflare, never served there; GitHub
+# Pages ignores it and serves it as a plain file while the site is still there,
+# harmless; the offline worker never keeps it: offline.mjs NEVER_KEPT).
 # Checked by .github/scripts/test_cloudflare.py and against a real Cloudflare
 # server (wrangler dev) by hand before each change.
 
+# The security headers a <meta> can't give (security hunt 2026-12-11 E4): no
+# other site may frame the app (index.html's <meta> CSP can't say
+# frame-ancestors; this header CSP adds to it, both apply), a page that opened
+# ours loses its hold on it (so it can't steer the tab to a new address), no
+# camera, microphone, location or payments (fullscreen, the clipboard and
+# USB/serial for machines stay allowed), and HTTPS for a year.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Frame-Options: DENY
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), browsing-topics=()
+  Strict-Transport-Security: max-age=31536000
 
 # Vite names every file in assets/ by its contents, so a file there never
 # changes: browsers keep it a year without asking again.
