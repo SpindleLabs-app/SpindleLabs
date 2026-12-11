@@ -48,8 +48,13 @@
     // Another site's frame: framed (src/frame-guard.ts refuses it).
   }
 
+  var fresh = keys !== null;
+  if (keys) for (var k = 0; k < keys.length; k++) if (/^spindle/.test(keys[k])) fresh = false;
+
   var landing = {
     LANDED: LANDED,
+    /** No SpindleLabs key here when the page loaded: a browser that has never been here (the Start here path offers itself, workspaces/design start-path.ts). */
+    fresh: fresh,
     PICKS: PICKS,
     wanted: landingWanted,
     /** Every count sent, in order, for a counter that starts after the page did. */
