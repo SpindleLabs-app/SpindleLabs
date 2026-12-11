@@ -1,0 +1,42 @@
+{
+ "seed": "11852205810061121319",
+ "check": "the rebuild differs from the model",
+ "issue": "SpindleLabs-app/SpindleLabs#430",
+ "what": "Cut down by hand from the night's 308 steps (run 48253582059): Box 2's copy intersected with Box 2 (kept), Box 2 joined into Box 1, then the copy cut from it; the model named the wall Box 2's right, Design (rightly, rule 2) the copy's.",
+ "steps": [
+  {
+   "op": "add-preset",
+   "kind": "box",
+   "sizes": [
+    24,
+    45,
+    46
+   ]
+  },
+  {
+   "op": "add-duplicate",
+   "pick": 0.99
+  },
+  {
+   "op": "add-combine",
+   "target": 0.99,
+   "tool": 0.6,
+   "operation": "intersect",
+   "keep": true
+  },
+  {
+   "op": "add-combine",
+   "target": 0,
+   "tool": 0,
+   "operation": "join",
+   "keep": false
+  },
+  {
+   "op": "add-combine",
+   "target": 0,
+   "tool": 0.99,
+   "operation": "cut",
+   "keep": false
+  }
+ ]
+}
