@@ -413,13 +413,19 @@ export function safetyWords(factor: number | null, strengthKind: Mechanical["str
   return `It holds with room to spare: the material is ${factorFigure(factor)} times stronger than the biggest ${against}.`;
 }
 
-/** What the progress line says while a stage runs. */
+/** What the progress bar says while a stage runs. */
 export const STAGE_WORDS: Readonly<Record<TestStage, string>> = {
   meshing: "Making the mesh…",
   solving: "Solving…",
   stresses: "Working out the stresses…",
   flux: "Working out the heat flow…",
 };
+
+/** How many steps one test is on the progress bar: getting the part ready, then the kernel's three stages. */
+export const TEST_STEPS = 4;
+
+/** Which step (from 0) each of the kernel's stages is on the progress bar: 0 is getting the part ready, before any. */
+export const STAGE_STEP: Readonly<Record<TestStage, number>> = { meshing: 1, solving: 2, stresses: 3, flux: 3 };
 
 /** Said with every result: it is an estimate, and how it can be off. */
 export const ESTIMATE = "An estimate, not a promise: real prints are weaker across their layers, and the stress at sharp inside corners and held edges reads higher the finer the mesh.";

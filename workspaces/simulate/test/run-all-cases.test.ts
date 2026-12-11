@@ -367,13 +367,18 @@ test("the page: Cancel stops between cases and keeps the ones worked out; a refu
   p.q<HTMLButtonElement>("[data-testlab=run-all]")!.click();
   await p.settle();
   assert.equal(p.kernel.tests.length, 1);
-  assert.match(p.q(".testlab-page-progress")!.textContent!, /^Case 1 \(1 of 3\): /);
+  assert.match(p.q(".testlab-page-progress .progress-bar-words")!.textContent!, /^Case 1 \(1 of 3\): /);
+  // Three cases of 4 steps each: the first case getting ready is step 1 of 12.
+  assert.equal(p.q(".testlab-page-progress [role=progressbar]")!.getAttribute("aria-valuenow"), "0");
   // Run, Run all and the case buttons are off while it works.
   assert.equal(p.q("[data-testlab=run-all]"), null);
   p.kernel.release!();
   await p.settle();
   assert.equal(p.kernel.tests.length, 2);
-  assert.match(p.q(".testlab-page-progress")!.textContent!, /^Case 2 \(2 of 3\): /);
+  assert.match(p.q(".testlab-page-progress .progress-bar-words")!.textContent!, /^Case 2 \(2 of 3\): /);
+  // Case 1's 4 steps done: 4 of 12 = 33 %, case 2 getting ready is step 5 of 12.
+  assert.equal(p.q(".testlab-page-progress [role=progressbar]")!.getAttribute("aria-valuenow"), "33");
+  assert.match(p.q(".testlab-page-progress [role=progressbar]")!.getAttribute("aria-valuetext")!, /^Step 5 of 12: Case 2 \(2 of 3\): /);
   await p.click("[data-testlab=cancel]");
   assert.equal(p.kernel.stopped, 1);
   p.kernel.hold = false;

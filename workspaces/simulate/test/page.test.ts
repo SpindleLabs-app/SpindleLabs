@@ -586,16 +586,33 @@ test("Run: the result drawn bent and coloured by stress, the numbers and the saf
   page.unmount();
 });
 
-test("Run: a progress line and Cancel while it works; Cancel stops the test and shows nothing", async () => {
+/** The Run's progress bar now: its words, and how far its track says it has got (aria-valuenow, %), or null. */
+function bar(c: ReturnType<typeof context>): { words: string; now: string | null; text: string | null } | null {
+  const b = last(c, ".testlab-page-progress");
+  if (!b) return null;
+  const track = b.querySelector(".progress-bar-track")!;
+  return { words: b.querySelector(".progress-bar-words")!.textContent!, now: track.getAttribute("aria-valuenow"), text: track.getAttribute("aria-valuetext") };
+}
+
+test("Run: a progress bar and Cancel while it works, moved on only by real stages; Cancel stops the test and shows nothing", async () => {
   const c = context(1);
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
   const page = await setUp(c);
   c.kernel.hold = true;
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();
-  assert.equal(last(c, ".testlab-page-progress")!.textContent, "Getting the part ready…");
+  // One test is 4 steps (TEST_STEPS): getting ready is step 1 of 4, 0 % done; the kernel's stages are steps 2 to 4.
+  assert.deepEqual(bar(c), { words: "Getting the part ready…", now: "0", text: "Step 1 of 4: Getting the part ready…" });
+  assert.equal(last(c, ".testlab-page-progress [role=progressbar]")?.getAttribute("aria-label"), "How far the test has got");
+  c.kernel.stage!("meshing");
+  assert.deepEqual(bar(c), { words: "Making the mesh…", now: "25", text: "Step 2 of 4: Making the mesh…" });
   c.kernel.stage!("solving");
-  assert.equal(last(c, ".testlab-page-progress")!.textContent, "Solving…");
+  assert.deepEqual(bar(c), { words: "Solving…", now: "50", text: "Step 3 of 4: Solving…" });
+  c.kernel.stage!("stresses");
+  assert.deepEqual(bar(c), { words: "Working out the stresses…", now: "75", text: "Step 4 of 4: Working out the stresses…" });
+  // Nothing moves it on but a stage: a redraw (here a status change) leaves it where it was.
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(bar(c)!.now, "75");
   assert.equal(last(c, "[data-testlab=run]"), null, "no second Run while one works");
   c.click("[data-testlab=cancel]");
   assert.equal(c.kernel.stopped, 1);
@@ -796,9 +813,10 @@ test("Check the mesh (H4h): after a Normal Run only Fine is solved, on one lent 
   c.kernel.hold = true;
   last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
   for (let i = 0; i < 4; i++) await c.settle();
-  assert.equal(last(c, ".testlab-page-progress")!.textContent, "Fine mesh: Getting the part ready…");
+  // After a Normal Run only Fine is run: one test, 4 steps.
+  assert.deepEqual(bar(c), { words: "Fine mesh: Getting the part ready…", now: "0", text: "Step 1 of 4: Fine mesh: Getting the part ready…" });
   c.kernel.stage!("solving");
-  assert.equal(last(c, ".testlab-page-progress")!.textContent, "Fine mesh: Solving…");
+  assert.deepEqual(bar(c), { words: "Fine mesh: Solving…", now: "50", text: "Step 3 of 4: Fine mesh: Solving…" });
   assert.equal(last(c, "[data-testlab=run]"), null, "no Run while the check works");
   assert.equal(last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.disabled, true);
   c.kernel.release!();

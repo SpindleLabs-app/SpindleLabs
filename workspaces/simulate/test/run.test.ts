@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { materialLibrary, type DisplayMesh, type FaceFound, type StableId, type StressTestResult } from "@fission/core";
 import { answerProblem, bentMesh, drawnScale, factorFigure, faceFacts, figure, FLAT_FACE, kernelLoads, MAX_IMBALANCE, MAX_RESIDUAL, safetyBand, safetyWords, scaleColour, stressTestOf, type StudyNow } from "../src/index.ts";
 import { factorWords, resultOf, scaleWords } from "../src/results.ts";
+import { STAGE_STEP, STAGE_WORDS, TEST_STEPS } from "../src/run.ts";
 import type { Load, Study } from "../src/study.ts";
 
 const ref = (id: string) => ({ kind: "face" as const, id: id as StableId });
@@ -333,4 +334,13 @@ test("the safety factor's figure never shows the next band's edge: three figures
   // The badge and the words say that figure.
   assert.equal(factorWords(1.9996), "1.99");
   assert.match(safetyWords(2.0049, "tensile"), /is 2 times stronger/);
+});
+
+test("the progress bar's steps: getting ready, then the kernel's stages in the order it runs them, the last on step 4 of 4", () => {
+  assert.equal(TEST_STEPS, 4);
+  // Stress: meshing, solving, stresses; heat: meshing, solving, flux (fea run.rs and heat_run.rs report them in order).
+  assert.deepEqual((["meshing", "solving", "stresses"] as const).map((s) => STAGE_STEP[s]), [1, 2, 3]);
+  assert.deepEqual((["meshing", "solving", "flux"] as const).map((s) => STAGE_STEP[s]), [1, 2, 3]);
+  for (const [stage, step] of Object.entries(STAGE_STEP)) assert.ok(step > 0 && step < TEST_STEPS, `${stage} on step ${step}`);
+  assert.deepEqual(Object.keys(STAGE_STEP).sort(), Object.keys(STAGE_WORDS).sort(), "every stage has words and a step");
 });
