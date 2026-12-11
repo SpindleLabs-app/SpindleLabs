@@ -28,6 +28,7 @@
     <script src="./landing-arm.js" defer></script><!-- the landing page's live robot arm, only while the page shows -->
     <link rel="stylesheet" href="/src/styles/landing.css" />
     <link rel="stylesheet" href="/src/styles/landing-kernel.css" />
+    <link rel="stylesheet" href="/src/styles/landing-opening.css" />
   </head>
   <body class="phone-short phone-sheet tiny-window">
     <!-- The landing page (Ben, 2026-12-10): shown only on a plain first visit (public/landing-init.js), over the app, which loads behind it. Its one job is a first click: start a design, watch the tour, open the robot arm. Gate and links public/landing-init.js, the robot arm pick src/landing.ts, styles src/styles/landing.css, words held to e2e/public-claims.mjs by e2e/landing.test.mjs. -->
@@ -164,6 +165,12 @@
         <a href="https://github.com/SpindleLabs-app/SpindleLabs">Source code</a>
         <a href="./third-party-licences.txt">Licences</a>
       </footer>
+      <!-- Open the robot arm picked: said at once, and up until the arm is drawn (public/landing-init.js, src/landing.ts, styles/landing-opening.css). -->
+      <div id="landing-opening" class="landing-opening" role="status" aria-live="polite" tabindex="-1" hidden>
+        <p class="landing-opening-name">Opening the robot arm…</p>
+        <p class="landing-opening-step" id="landing-opening-step">Getting the model ready</p>
+        <div class="landing-opening-bar" aria-hidden="true"><span></span></div>
+      </div>
     </div>
     <header id="topbar">
       <h1 class="save-mark">SpindleLabs <span id="version"></span></h1>
