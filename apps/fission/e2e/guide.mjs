@@ -307,11 +307,11 @@ try {
     const headings = await tab.$$eval("h1, h2, h3", (hs) => hs.map((h) => h.textContent));
     await tab.close();
     assert.deepEqual(headings, ["Privacy and terms", "Privacy", "Who we are", "What is kept on your device", "Your account, if you make one", "My designs", "Settings that follow you", "Print log", "Sharing links", "Friends", "Emails", "Payments", "What leaves your device", "Children and students", "Seeing, changing and deleting your data", "Terms of use", "Questions"]);
-    // The words must match the app: the assistant's Remove key button, the providers it offers, and the licences file it links.
+    // The words must match the app: the assistant's Remove key button, the providers it offers (described, never named: Ben 11 Dec 2026), and the licences file it links.
     const words = await (await page.request.get(`${url}privacy.html`)).text();
     const assistant = await import("node:fs").then((fs) => fs.readFileSync(new URL("../src/assistant.ts", import.meta.url), "utf8"));
     assert.match(assistant, />Remove key</);
-    for (const said of ["choose Remove key", "Anthropic, OpenAI", "Ollama", "in-browser model", "no outside analytics company", "Count my visits anonymously", "Global Privacy Control", 'href="third-party-licences.txt"', 'href="kernel-licence.txt"', "spindlelabs.app"]) assert.ok(words.includes(said), said);
+    for (const said of ["choose Remove key", "online AI providers the assistant offers", "AI program you run on your own computer", "in-browser model", "no outside analytics company", "Count my visits anonymously", "Global Privacy Control", 'href="third-party-licences.txt"', 'href="kernel-licence.txt"', "spindlelabs.app"]) assert.ok(words.includes(said), said);
     // The kernel licence the page links is served beside the app, as the release ships it.
     const licence = await page.request.get(`${url}kernel-licence.txt`);
     assert.equal(licence.status(), 200);
