@@ -126,7 +126,14 @@ async function device(user, address, { phone = false, scheme = "dark", video = f
   await page.waitForSelector("#account-open", { state: "attached" });
   return { page, context, svc, user, started };
 }
-const until = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, arg, { timeout }).catch(() => assert.fail(`${what}: timed out`));
+/** What the page shows of live design, said with a timeout so a failure on CI tells why (the row, the panel's words, the notice). */
+const liveState = (page) =>
+  page.evaluate(() => {
+    const el = document.getElementById("live-people");
+    const faces = [...(el?.querySelectorAll(".live-faces > .live-avatar") ?? [])].map((f) => f.textContent);
+    return JSON.stringify({ row: el ? (el.hidden ? "hidden" : `${el.dataset.dot} ${faces.join(",")}`) : "none", panel: document.getElementById("live-status")?.textContent ?? "", notice: document.querySelector("#app-update")?.textContent ?? "" });
+  }).catch((e) => String(e));
+const until = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, arg, { timeout }).catch(async () => assert.fail(`${what}: timed out; the page shows ${await liveState(page)}`));
 const first = (u) => u.name.split(" ")[0];
 async function signIn(x, alreadyOpen = false) {
   const tap = x.phone;
@@ -298,9 +305,15 @@ try {
   await check("Kim signs out while in a session: out of it at once, told why; Ada sees Kim go", async () => {
     await openLive(ada.page);
     await ada.page.click("#live-start");
-    await until(ada.page, () => /^https?:/.test(document.getElementById("live-link")?.value ?? "") || document.getElementById("live-status")?.textContent, undefined, "a new link");
+    // The new session's own link, never the last one's: an old link read here sent Kim to a session already stopped
+    // ("Kim in again: timed out" on CI under load). The panel now empties the field between sessions too.
+    await until(ada.page, (old) => {
+      const v = document.getElementById("live-link")?.value ?? "";
+      return (/^https?:/.test(v) && v !== old) || document.getElementById("live-status")?.textContent;
+    }, link, "a new link");
     assert.equal(await ada.page.textContent("#live-status"), "", "no refusal");
     const again = await ada.page.inputValue("#live-link");
+    assert.notEqual(again, link, "the new session's link");
     await ada.page.click("#live-close");
     await kim.page.goto(again);
     await rowIs(kim.page, ["AM", "K"], "Kim in again");

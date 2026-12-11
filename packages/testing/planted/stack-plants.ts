@@ -45,7 +45,7 @@ export const STACK_PLANTS: Record<string, StackPlant> = {
   },
   "undo-goes-two": {
     what: "undo puts back the state two steps back",
-    edits: [{ file: HISTORY, find: "      go(index - 1);\n      return label;", replace: "      go(Math.max(0, index - 2));\n      return label;" }],
+    edits: [{ file: HISTORY, find: "      go(index - 1, { kind: \"undo\", label });\n      return label;", replace: "      go(Math.max(0, index - 2), { kind: \"undo\", label });\n      return label;" }],
     run: ["stack"],
     caught: "undo and redo after",
   },
