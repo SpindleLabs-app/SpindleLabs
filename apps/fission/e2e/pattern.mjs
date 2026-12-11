@@ -268,6 +268,57 @@ try {
     }
   });
 
+  await check("1280 px: copies that touch are warned about calmly before OK, with a spacing or count that clears them; apart says nothing; Join on makes it a quiet note; OK still records", async () => {
+    const page = await fresh(1280, 800, false, "&pattern");
+    const overlap = (state) => until(page, (w) => document.getElementById("pattern-panel")?.dataset.overlap === w, state, `overlap ${state}`, 20000);
+    const words = () => page.$eval("#pattern-overlap", (p) => (p.hidden ? "" : p.textContent));
+    try {
+      await openPattern(page, false);
+      await at(page, TOP);
+      await bodiesSay(page, "Repeating ");
+      await copiesDrawn(page, 2);
+      // 15 apart (the start): 5 mm gaps, nothing said.
+      await overlap("clear");
+      assert.equal(await words(), "");
+      // 10 apart: the 10 mm cubes meet face to face.
+      await page.locator("#pattern-spacing").fill("10");
+      await overlap("touch");
+      assert.equal(await words(), "Each copy touches or overlaps the next one along X. A spacing of 10.1 mm or more keeps them apart.");
+      assert.equal(await page.$eval("#pattern-overlap", (p) => p.classList.contains("bad") || p.classList.contains("pattern-overlap-joined")), false, "a calm warning, not a refusal");
+      if (shots) await page.screenshot({ path: `${shots}/pattern-1280-overlap-row.png` });
+      await page.locator("#pattern-spacing").fill("10.1");
+      await overlap("clear");
+      // Round Z through (−20, 5, 0): the cube 20..30 out spans 28.07°; 13 round touch, 12 don't (worked in pattern-overlap.test.ts).
+      await page.selectOption("#pattern-kind", "circular");
+      await page.locator("#pattern-centre-x").fill("-20");
+      await page.locator("#pattern-centre-y").fill("5");
+      await page.locator("#pattern-count3").fill("13");
+      await copiesDrawn(page, 12);
+      await overlap("touch");
+      assert.equal(await words(), "Each copy touches or overlaps the next one round the axis. A count of 12 or fewer keeps them apart.");
+      if (shots) await page.screenshot({ path: `${shots}/pattern-1280-overlap-round.png` });
+      await page.check("#pattern-join");
+      await until(page, () => document.getElementById("pattern-overlap")?.textContent.endsWith("With Join on, the copies that meet are joined into one body."), null, "the Join note");
+      assert.equal(await page.$eval("#pattern-overlap", (p) => p.classList.contains("pattern-overlap-joined")), true, "a quiet note with Join on");
+      await page.uncheck("#pattern-join");
+      await page.locator("#pattern-count3").fill("12");
+      await copiesDrawn(page, 11);
+      await overlap("clear");
+      assert.equal(await words(), "");
+      // A warning never stops OK: 13 round, recorded.
+      await page.locator("#pattern-count3").fill("13");
+      await copiesDrawn(page, 12);
+      await overlap("touch");
+      assert.equal(await page.$eval("#pattern-ok", (b) => b.disabled), false);
+      await page.click("#pattern-ok");
+      await closed(page);
+      await rebuilt(page);
+      await items(page, 2);
+    } finally {
+      await page.context().close();
+    }
+  });
+
   await check("375 px, taps: the cube tapped opens the sheet on the boxes, 4 typed, the bar's Finish Pattern records it: 4,000 mm³ at x 0..55; Cancel from the bar records nothing", async () => {
     const page = await fresh(375, 667, true, "&pattern");
     try {

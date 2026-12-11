@@ -2,7 +2,7 @@
 // Until the sketcher (steps 21–33) it builds primitives and ready-made
 // outlines; every other workspace will refer to its bodies, faces and edges.
 
-import { KernelError, chordLabel, parseChord, summaryInUnit, wordsInUnit, latestOnly, NO_HIGHLIGHT, ORIGIN_AT_FIRST, type AnalysisOverlay, type OriginPlane, type BodyHandle, type BodySpec, type ChamferSize, type MoveKind, type BodyView, type ExtrudeArrow, type OfferedProfile, type PickWants, type SketchPointer, type SketchXY, type Command, type Feature, type Framing, type Plane, type GeometryReference, type MountedWorkspace, type Selected, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, type HistoryStep, withWorkspaceDocument, type DisplayMesh } from "@fission/core";
+import { KernelError, chordLabel, parseChord, summaryInUnit, wordsInUnit, latestOnly, NO_HIGHLIGHT, ORIGIN_AT_FIRST, type AnalysisOverlay, type OriginPlane, type BodyHandle, type BodySpec, type ChamferSize, type MoveKind, type BodyView, type ExtrudeArrow, type OfferedProfile, type PickWants, type SketchPointer, type SketchXY, type Command, type Feature, type Framing, type Plane, type GeometryReference, type MountedWorkspace, type Selected, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, type HistoryStep, withWorkspaceDocument, type DisplayMesh, type Motion } from "@fission/core";
 import { needsRefit, snapDistance } from "@fission/viewport";
 import type { ShapeKind } from "./profiles.ts";
 import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-fingerprint.ts";
@@ -38,8 +38,10 @@ import { cutAt, editPreviewInput, pickableView, previewChamfer, previewedMesh } 
 import { chamferArrow, refusedEdges, snapChamfer, wedgeMesh } from "./chamfer-arrow.ts";
 import { patternShown } from "./pattern-flag.ts";
 import { patternPanel } from "./pattern-panel.ts";
+import { overlapChecks, overlapWords, touchingOffsets, turnSpan, type OverlapFound } from "./pattern-overlap.ts";
 import { copiesMesh, editPreview, JOINED_NOTE, patternHintWords, readPatternBoxes, refusalWords, somePreviewed, startSpacing, type PreviewBody } from "./pattern-tool.ts";
 import { changedPattern, editablePattern, insertPattern, PATTERN_STEP, patternCopyMakers, patternProblem, patternRequest, turnAxes, turnAxisItem, turnAxisProblem } from "./pattern.ts";
+import type { PatternValues } from "./pattern-values.ts";
 import { constructShown } from "./construct-flag.ts";
 import { constructView } from "./construct-view.ts";
 import { KIND_GROUPS, kindTitle } from "./construct-tool.ts";
@@ -5000,6 +5002,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   async function refreshPatternPreview() {
     if (patternTimer !== null) clearTimeout(patternTimer), (patternTimer = null);
+    const overlapAsked = ++patternOverlapAsks; // an overlap check under way for older values says nothing
+    patternBox.showOverlap("");
     if (!patternBox.shown || lastScene === null) return drawPatternCopies(null);
     // A new Pattern's spacings follow its bodies and directions until typed in, so the copies start side by side and apart.
     if (patternBox.editing === null) {
@@ -5027,10 +5031,16 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const bodiesAsked = [...patternBodies];
     let got: Awaited<ReturnType<typeof patternAsk>>;
     let drawn: readonly PreviewBody[];
+    let sources: { body: string; handle: BodyHandle; view: BodyView }[];
     try {
       // The bodies it copies, by the same ids, as the rebuild held them (an edited one), else as shown.
       const views = held === null ? null : await heldPatternViews(opened, held.from);
       drawn = views === null ? scene.bodies : bodiesAsked.map((body, k) => ({ body, view: views[k] }));
+      sources = views !== null && held !== null ? bodiesAsked.map((body, k) => ({ body, handle: held.from[k], view: views[k] })) : bodiesAsked.flatMap((body) => {
+        const b = scene.bodies.find((x) => x.body === body);
+        const handle = handlesNow[body];
+        return b === undefined || handle === undefined ? [] : [{ body, handle, view: b.view }];
+      });
       if (patternOpenings === opened && held !== null) swapPatternBodies(held.swap && views !== null ? new Map(bodiesAsked.map((b, k) => [b, views[k]] as const)) : null);
       got = await patternAsk(patternRequest(values, axisItem === undefined ? undefined : constructOf(axisItem).answer));
     } catch (e) {
@@ -5044,6 +5054,61 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const all = got.value.length * bodiesAsked.filter((b) => drawn.some((x) => x.body === b)).length;
     const notes = [held?.note ?? (values.join ? JOINED_NOTE : ""), made !== null && made.copies < all ? somePreviewed(made.copies, all) : ""].filter((w) => w !== "");
     patternBox.showPreview(made === null ? null : made.copies, notes.join(" "));
+    if (made !== null) {
+      patternBox.showOverlap("checking");
+      setTimeout(() => void patternOverlap(overlapAsked, values, sources, got.value), PATTERN_OVERLAP_MS);
+    }
+  }
+
+  /** Each preview drawn counted: an overlap check for an older one says nothing. */
+  let patternOverlapAsks = 0;
+  /** How long a drawn preview stays before its overlap check starts, so typing never queues kernel work. */
+  const PATTERN_OVERLAP_MS = 250;
+  /** A body with more faces than this is not measured (each check measures every face against every face): said as unchecked, never as clear. */
+  const PATTERN_OVERLAP_FACES = 400;
+  /**
+   * Whether the preview's copies touch each other (pattern-overlap.ts): for each body, the offsets its box can't rule
+   * out (at most MAX_EXACT, nearest first) measured exactly by the kernel (`body_measure` between the body and itself
+   * moved), touching within the body's own tolerance. Calm words under the preview, or nothing; never a refusal.
+   */
+  async function patternOverlap(asked: number, values: PatternValues, sources: readonly { body: string; handle: BodyHandle; view: BodyView }[], motions: readonly Motion[]) {
+    const current = () => asked === patternOverlapAsks && patternBox.shown;
+    if (!current()) return;
+    const found: OverlapFound[] = [];
+    let unchecked = 0;
+    try {
+      for (const s of sources) {
+        if (!current()) return;
+        const tolerance = s.view.tolerance;
+        const { checks, more } = overlapChecks(values, s.view.bounds, motions, tolerance);
+        unchecked += more;
+        if (checks.length > 0 && s.view.faces > PATTERN_OVERLAP_FACES) {
+          unchecked += checks.length;
+          continue;
+        }
+        const distanceTo = (m: Motion) =>
+          bodies.using(async () => {
+            if (!current()) return null;
+            // Moved for this one question and freed at once, so typing many values never piles bodies up in the kernel.
+            const moved = await kernel.call("body_move", s.handle, [m]);
+            try {
+              return (await kernel.call("body_measure", { body: s.handle }, { body: moved })).distance?.distance ?? null;
+            } finally {
+              void kernel.call("body_free", moved).catch(() => {});
+            }
+          }).catch(() => null); // a body the kernel can't measure yet: unchecked, never said apart or touching
+        const got = await touchingOffsets(checks, tolerance, distanceTo);
+        unchecked += got.unchecked;
+        const first = motions[0];
+        const span = values.kind === "circular" && first !== undefined && "turn" in first ? turnSpan(s.view.bounds, first.turn.pivot, first.turn.axis, tolerance) : undefined;
+        found.push({ name: patternLabel(s.body), touching: got.touching, box: s.view.bounds, tolerance, ...(span === undefined ? {} : { span }) });
+      }
+    } catch {
+      unchecked++;
+    }
+    if (!current()) return;
+    const words = overlapWords(values, found);
+    patternBox.showOverlap(words !== "" ? "touch" : unchecked > 0 ? "unchecked" : "clear", words, values.join);
   }
 
   /** An edited Pattern's bodies as it copies them (`from`, the rebuild's handles), asked once per opening while the handles are the same. */
