@@ -29,7 +29,7 @@ import { createFlatView, type FlatScene } from "./flat-view.ts";
 import { OP_LOOK, opOf, overlapMatters, readOps, withOp, type LaserOp } from "./ops.ts";
 import { BOX_MARGIN, partsRelation, type PartsRelation } from "./overlap.ts";
 import { cleanMm, flippedOnTheSpot, layOutPlaced, mirrorOutline, normalAngle, offBedWords, overlapCandidates, placementRefusal, readPlacements, turnedOnTheSpot, type LaidLayout, type LaidPart, type Placement } from "./place.ts";
-import { bedRefusal, DEFAULT_BED, DEFAULT_GAP, DEFAULT_THICKNESS, thicknessRefusal, mmWords, outlineBox, outlinePath, sheetSvg, type Bed, type Layout, type SheetPart } from "./sheet.ts";
+import { bedRefusal, DEFAULT_BED, DEFAULT_GAP, DEFAULT_THICKNESS, thicknessRefusal, NO_ROOM, outlineBox, outlinePath, sheetSvg, type Bed, type Layout, type SheetPart } from "./sheet.ts";
 
 /** Design's lister for flat shapes (Design's representations.ts DESIGN_OUTLINES). */
 export const OUTLINES_LISTER = "design:outlines";
@@ -153,6 +153,9 @@ export function pairWords(aLabel: string, bLabel: string, r: PartsRelation): { w
   return { words: `Couldn't check whether ${aLabel} and ${bLabel} overlap: ${r.why ?? "no answer came back"}.`, mark: false };
 }
 
+/** A part's size in the parts list: to 0.01 mm, enough to tell parts apart (the words that refuse a size keep mmWords' 0.0001 mm, where 0.001 mm decides). */
+export const listMm = (v: number) => `${Number(v.toFixed(2))}`;
+
 /** The words under the bed: how many parts are on it, each one left off with why, and (given the bed) each one reaching past its edge and each pair that overlaps or touches. */
 export function layoutWords(layout: Layout, offered: number, bed?: Bed, pairs: readonly PairRelation[] = []): string {
   if (offered === 0) return "Nothing to cut yet: draw a closed sketch in DesignLab and it appears here.";
@@ -160,7 +163,32 @@ export function layoutWords(layout: Layout, offered: number, bed?: Bed, pairs: r
   const on = n === 0 ? "No parts on the bed." : `${n} ${n === 1 ? "part" : "parts"} on the bed.`;
   const off = bed ? layout.placed.flatMap((p) => offBedWords(p, bed) ?? []) : [];
   const meet = pairs.flatMap((p) => pairWords(layout.placed[p.a]?.label ?? "?", layout.placed[p.b]?.label ?? "?", p.relation)?.words ?? []);
-  return [on, ...layout.left.map((l) => `${l.label} is left off: ${l.why}.`), ...off, ...meet].join(" ");
+  return [on, ...leftWords(layout.left), ...off, ...meet].join(" ");
+}
+
+/** Up to this many parts left off, each gets its own sentence with why; more are grouped by why (leftWords). */
+export const LEFT_EACH = 3;
+/** Grouped, each group names this many parts and counts the rest ("and 12 more"); the parts list beside the bed shows every part. */
+export const LEFT_NAMED = 6;
+
+/**
+ * The parts left off the bed, in words. A few: one sentence each, with why. More (a big design on a small bed): one
+ * count, then the parts too big for the bed by name, the parts with no room left by name (the first LEFT_NAMED of each), and any other left off with
+ * its own why (website bug hunt 2026-12-11: the robot arm on a 400 mm bed gave a wall of 44 sentences, each repeating
+ * the bed's size, that filled the panel).
+ */
+export function leftWords(left: Layout["left"]): string[] {
+  if (left.length <= LEFT_EACH) return left.map((l) => `${l.label} is left off: ${l.why}.`);
+  const big = left.filter((l) => /^it is .* bigger than the bed/.test(l.why));
+  const full = left.filter((l) => l.why === NO_ROOM);
+  const other = left.filter((l) => !big.includes(l) && !full.includes(l));
+  const names = (ls: Layout["left"]) => ls.slice(0, LEFT_NAMED).map((l) => l.label).join(", ") + (ls.length > LEFT_NAMED ? ` and ${ls.length - LEFT_NAMED} more` : "");
+  return [
+    `${left.length} parts are left off.`,
+    ...(big.length ? [`Too big for the bed: ${names(big)}.`] : []),
+    ...(full.length ? [`No room left on the bed (make the bed bigger, or turn off another part): ${names(full)}.`] : []),
+    ...other.map((l) => `${l.label} is left off: ${l.why}.`),
+  ];
 }
 
 /** Words for the middle of a bed with nothing on it, a line each; none when a part is on it. */
@@ -429,7 +457,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
           draw(false);
         });
         const b = outlineBox(p.outline);
-        label.append(box, ` ${p.label}, ${mmWords(b.maxX - b.minX)} × ${mmWords(b.maxY - b.minY)} mm`);
+        label.append(box, ` ${p.label}, ${listMm(b.maxX - b.minX)} × ${listMm(b.maxY - b.minY)} mm`);
         // What the beam does to it (L1c): cut unless said.
         const op = doc.createElement("select");
         op.className = "laser-page-op dark-select";

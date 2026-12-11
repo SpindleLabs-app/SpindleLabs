@@ -10,7 +10,7 @@
 // the card sits over the top of the 3D view, never over its bottom bars or the timeline; Escape or × ends the tour.
 
 import type { Project, SharedViewport } from "@fission/core";
-import { buttonToward, countWords, DEMO_STEPS, patternCountOf, placeOf, timelineOf, type DemoStep } from "./demo-steps.ts";
+import { buttonToward, countWords, DEMO_STEPS, patternCountOf, placeOf, TEST_DONE, TEST_OPENING, testWaitWords, timelineOf, type DemoStep } from "./demo-steps.ts";
 import "./styles/demo-tour.css";
 
 /** The file name the demo's project opens under. */
@@ -21,6 +21,8 @@ export const GLIDE_MS = 800;
 export const PLAY_REST_MS = 5500;
 /** The longest one rebuild may take before the tour gives up on a step and says so, in ms. */
 export const REBUILD_WAIT_MS = 30_000;
+/** Step 12 gives up after this many quarter seconds with no stage from TestLab and no result: 15 s. */
+const QUIET_LIMIT = 60;
 
 /** What the tour needs from the shell. */
 export interface TourHost {
@@ -279,18 +281,39 @@ export function demoTour(host: TourHost) {
     return patternCountOf(host.project(), "Four arms");
   }
 
-  /** Step 12: TestLab with the study the design came with, and Run. */
+  /**
+   * Step 12: TestLab with the study the design came with, and Run. The card says what is happening the whole time, where
+   * the eye already is (Ben, website bug hunt 2026-12-11: "Building…" for 15 s and more, and TestLab's own "Solving…" sat
+   * below the fold): TestLab's own stage words and the seconds so far (testWaitWords). It waits as long as TestLab says
+   * it is still working; it gives up only when TestLab has stopped with no result, and says why.
+   */
   async function runTest(mine: number) {
+    show(TEST_OPENING);
     host.showPage("simulate");
-    await until(() => document.body.dataset.activeWorkspace === "simulate", "TestLab", 10_000);
+    await until(() => document.body.dataset.activeWorkspace === "simulate", "TestLab", REBUILD_WAIT_MS);
     // On a phone the set-up is numbered steps: Run lives in its own.
     const runStep = document.querySelector<HTMLElement>('[data-testlab="step-run"]');
     if (runStep && document.querySelector('.testlab-steps > li[data-step="run"]')?.getAttribute("data-open") !== "true") runStep.click();
-    await until(() => document.querySelector('button[data-testlab="run"]') !== null, "TestLab's Run", 10_000);
+    await until(() => document.querySelector('button[data-testlab="run"]') !== null, "TestLab's Run", REBUILD_WAIT_MS);
     if (mine !== ticket) return;
     if (document.querySelector(".testlab-results") === null) press('button[data-testlab="run"]', "Run");
-    await until(() => document.querySelector(".testlab-results") !== null || /^Not run|^Stopped/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), "The bend test", 120_000);
-    if (document.querySelector(".testlab-results") === null) throw new Error(document.querySelector(".testlab-page-status")?.textContent ?? "The test didn't run");
+    const started = performance.now();
+    const stageNow = () => document.querySelector(".testlab-page-progress")?.textContent?.trim() ?? "";
+    let quiet = 0;
+    for (;;) {
+      if (mine !== ticket) return;
+      if (document.querySelector(".testlab-results") !== null) return;
+      const stage = stageNow();
+      // No stage and no result for 15 s: it stopped (TestLab names no stage for the first few seconds after Run, while it
+      // gathers the part; a slow computer takes longer).
+      quiet = stage === "" ? quiet + 1 : 0;
+      if (quiet > QUIET_LIMIT || /^Not run|^Stopped/.test(document.querySelector(".testlab-page-status")?.textContent ?? "")) {
+        const why = document.querySelector(".testlab-page-status")?.textContent?.trim();
+        throw new Error(`The stress test didn't give a result${why ? `: ${why}` : ""}`);
+      }
+      show(testWaitWords(stage, (performance.now() - started) / 1000));
+      await sleep(250);
+    }
   }
 
   /** Shows step `to`: undoes step 11's edit when leaving it, moves the marker, glides the camera, does its action. */
@@ -315,7 +338,7 @@ export function demoTour(host: TourHost) {
       if (step.action === "six-arms" || step.action === "testlab") host.viewport.glideToView?.(step.view, GLIDE_MS);
       if (mine !== ticket) return;
       busy = false;
-      show();
+      show(step.action === "testlab" ? TEST_DONE : "");
       if (playing) void rest(mine);
     } catch (e) {
       if (mine !== ticket) return;

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RepresentationRegistry, type WorkspaceContext } from "@fission/core";
-import { leftOutWords, mountSlicePage, plateFiles, plateMesh, plateWords, printPanel, readPlate, sliceWords, slicePageWorkspace } from "../src/index.ts";
+import { leftOutWords, mountSlicePage, plateFiles, plateMesh, plateWords, previewWords, printPanel, readPlate, sliceWords, slicePageWorkspace } from "../src/index.ts";
 import { PRINT_DEFAULTS, SUPPORT_OPTIONS } from "@fission/print";
 
 const { Window } = await import("happy-dom");
@@ -126,6 +126,20 @@ test("the words of a slice: layers, grams and time as the dialog says them, with
   assert.match(words, /Body 2 floats\.$/);
 });
 
+test("the preview's words: the slice for the heading, the thin-walls warning apart for its own line (website bug hunt 2026-12-11)", () => {
+  const thin = { layers: 155, filamentMm: 11160, filamentG: 33, printTimeS: 3420, unprintedVolume: 1.234, levelNote: "Body 2 floats." };
+  const said = previewWords(thin);
+  assert.match(said.words, /^155 layers, /);
+  assert.match(said.words, /Body 2 floats\.$/);
+  assert.doesNotMatch(said.words, /thinner/);
+  assert.equal(said.warning, "Some walls are thinner than about 0.65 mm, which can't be printed yet, so about 1.23 mm³ of the part won't print: make them at least 0.65 mm thick.");
+  // The two together say all sliceWords says (its words for the panel are unchanged).
+  for (const part of [said.words.replace(" Body 2 floats.", ""), said.warning!, "Body 2 floats."]) assert.ok(sliceWords(thin).includes(part), part);
+  // No warning under 0.005 mm³ (unprintedWords' own line): no key at all.
+  assert.deepEqual(Object.keys(previewWords({ ...thin, unprintedVolume: 0.004 })), ["words"]);
+  assert.equal(previewWords({ ...thin, unprintedVolume: 0.005 }).warning?.startsWith("Some walls"), true);
+});
+
 /** The panel's choice boxes (quality … nozzle), not the presets list that sits above them. */
 const choiceSelect = (doc: Document, id: string) => doc.getElementById(`slice-page-${id}`) as unknown as HTMLSelectElement;
 const choiceSelects = (doc: Document) => [...doc.querySelectorAll("select")].filter((x) => (x as unknown as HTMLElement).id !== "slice-presets-list") as unknown as HTMLSelectElement[];
@@ -236,15 +250,23 @@ test("Slice and download: an empty plate never asks the engine or saves, a faile
 
 test("Preview slices as the download would and hands the preview its G-code and the slice's words; an empty plate never asks, a refusal is said and the buttons work again", async () => {
   const calls: unknown[][] = [];
-  const shown: { gcode: string; words: string }[] = [];
+  const shown: { gcode: string; words: string; warning?: string }[] = [];
   const result = { layers: 12, filamentMm: 1000, filamentG: 3, printTimeS: 600, unprintedVolume: 0, package: new Uint8Array(0), gcode: "G1 X1 ; plain slice" };
-  const { doc, panel } = panelIn(async (...a) => (calls.push(a), result), objects, { openPreview: (gcode, words) => shown.push({ gcode, words }) });
+  const { doc, panel } = panelIn(async (...a) => (calls.push(a), result), objects, { openPreview: (gcode, words, warning) => shown.push({ gcode, words, warning }) });
   await panel.preview();
   // The P1S file is asked first (its own G-code is what plays); this stand-in package holds none, so the plain slice's G-code is used.
   assert.deepEqual(calls.map((c) => c[0]), ["print_file_stl", "slice_stl"]);
   assert.equal(shown.length, 1);
   assert.equal(shown[0].gcode, "G1 X1 ; plain slice");
   assert.match(shown[0].words, /^12 layers, /);
+  assert.equal(shown[0].warning, undefined, "walls all printable: no warning line");
+  // Thin walls: the warning goes to the preview apart from the heading's words.
+  const thinShown: { words: string; warning?: string }[] = [];
+  const thin = panelIn(async () => ({ ...result, unprintedVolume: 2.5 }), objects, { openPreview: (_g, words, warning) => thinShown.push({ words, warning }) });
+  await thin.panel.preview();
+  assert.equal(thinShown.length, 1);
+  assert.doesNotMatch(thinShown[0].words, /thinner/);
+  assert.match(thinShown[0].warning ?? "", /^Some walls are thinner than about 0\.65 mm, .* about 2\.50 mm³ of the part won't print/);
   assert.equal((doc.querySelector("#slice-page-preview") as unknown as HTMLButtonElement).disabled, false);
   const empty = panelIn(async () => (calls.push(["never"]), {}), [], { openPreview: () => shown.push({ gcode: "never", words: "" }) });
   const before = calls.length;
