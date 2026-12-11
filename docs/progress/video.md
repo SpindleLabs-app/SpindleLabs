@@ -2,9 +2,9 @@
 
 Progress file for one workstream (rules: root CLAUDE.md, "Workstreams and where progress lives"). Only threads working on this workstream edit this file. Each item lives in one place: the steps F0–F14 and FT1–FT7 are in the Video section of `docs/roadmap.md`; their substeps, the design decisions behind them and each substep's test plan are here. Tick a substep here when it lands, and tick its step in the roadmap when the last substep does.
 
-Done: nothing yet; the plan was written on the owner's request (2026-10-18) and reordered simple-first on 2026-12-11 (plan v2, "First version" below).
+Done: F0 (2026-12-11). The plan was written on the owner's request (2026-10-18) and reordered simple-first on 2026-12-11 (plan v2, "First version" below).
 
-Next: F0 (the placeholder page and its `?video` switch), from `main`, then the First version order below, one substep per thread, one Video thread at a time.
+Next: F1a (time maths), from `main` once F0 has merged, then the First version order below, one substep at a time, at most one a day (owner, 2026-12-11).
 
 ## How to work on this workstream
 
@@ -31,7 +31,7 @@ Next: F0 (the placeholder page and its `?video` switch), from `main`, then the F
 
 The owner wants a simple, beginner-friendly editor first (one timeline, trim and split, text, transitions, music, export), then the SpindleLabs clips, with the professional tools later. Every decision above still holds; only the order and the first screen change. Behaviour and look are our own: no other editor's name, icons, colours or layout.
 
-- The switch: the page turns on with `?video`, and with `?all` like Laser and TestLab (`pageOn` in `apps/fission/src/main.ts`); Video is never in `PUBLIC_WORKSPACES` until the owner says so.
+- The switch: from F4s (the first real page), the page turns on with `?video`, and with `?all` like Laser and TestLab (`pageOn` in `apps/fission/src/main.ts`); Video is never in `PUBLIC_WORKSPACES` until the owner says so.
 - The simple timeline: one main track where clips sit end to end and a gap closes by itself (a ripple delete by default), overlay tracks above it (pictures, text, picture-in-picture) and audio tracks below. It is the F2 model with a main-track rule added in F2a; roll, slip and slide (F2c) and the source monitor wait.
 - Order (each a substep below): F0, F1a, F1b, F1c, F1e, F2a, F2b, F3a, F3c, F3d, F4s, F11b (first video out), F5a, F9a, F8a, F8b, F10a, F13b, F13c, F13e, F13f, F13g, F13h, then FT7 and a bug hunt (the first version done, behind the switch). Then F1d, F11c, F5b (earlier if F1e shows the school laptop needs proxies), F6, F7, F12, F2c, F2d, F4a–F4d, F10b, F14.
 - No FFmpeg build (ffmpeg.wasm) in the app: its usual builds include GPL encoders, and an LGPL-only build is large and still copyleft. No MPL or other copyleft container library either (decision 3 stands): FFmpeg is only the oracle, outside the app.
@@ -42,7 +42,7 @@ The owner wants a simple, beginner-friendly editor first (one timeline, trim and
 
 ### F0. Placeholder
 
-- [ ] F0. `workspaces/video` (package `@fission/video`), registered in the app shell's workspace list, with a page saying what the workspace will do, when work starts and "Coming soon", DRAFT interfaces that throw "not implemented", and the workspace-API test that every plugin mounts and unmounts cleanly picking it up. Add `docs/progress/video.md` to the root CLAUDE.md list of workstreams in the same PR (shared file: check no open PR touches it). Test plan: the placeholder test that it says it's a placeholder; the switcher e2e shows the new tab at 1280 and 375 px (the tab row still fits, as X8a's tab-padding check requires); `npm test`, `npm run typecheck`, `npm run e2e` green.
+- [x] F0 (2026-12-11). Done as the 11th workspace (`@fission/video`, id `video`, VideoLab, last in the switcher, listed only with `?all-workspaces`, "Expected mid 2027"); the guide's workspace tiles leave it out until it is announced; `docs/progress/video.md` was already in the root CLAUDE.md list. Was: F0. `workspaces/video` (package `@fission/video`), registered in the app shell's workspace list, with a page saying what the workspace will do, when work starts and "Coming soon", DRAFT interfaces that throw "not implemented", and the workspace-API test that every plugin mounts and unmounts cleanly picking it up. Add `docs/progress/video.md` to the root CLAUDE.md list of workstreams in the same PR (shared file: check no open PR touches it). Test plan: the placeholder test that it says it's a placeholder; the switcher e2e shows the new tab at 1280 and 375 px (the tab row still fits, as X8a's tab-padding check requires); `npm test`, `npm run typecheck`, `npm run e2e` green.
 
 ### F1. Time and reading files (pure, Node; may run alongside CAD)
 

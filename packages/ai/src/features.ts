@@ -22,6 +22,7 @@ export const AI_FEATURES: Record<WorkspaceId | "suite", string[]> = {
   vector: ["Tracing", "Cleaning up shapes", "Layout suggestions", "Optional image generation, only with your own API key"],
   image: ["Background removal", "Upscaling", "Smart selection", "Inpainting"],
   layout: ["Layout and alignment suggestions", "Resizing a design for another format", "Writing and shortening text"],
+  video: ["Captions from speech, shown for checking before they are added", "Cutting long pauses, previewed first", "A first cut of a short video about a part, as a timeline you edit"],
   suite: [
     '"What breaks if I change this?" from the dependency graph',
     "Questions about the whole project: total filament, cost, parts",

@@ -49,6 +49,7 @@ import { circuitWorkspace } from "@fission/circuit";
 import { vectorWorkspace } from "@fission/vector";
 import { imageWorkspace } from "@fission/image";
 import { layoutWorkspace } from "@fission/layout";
+import { videoWorkspace } from "@fission/video";
 import { keptSteps } from "./kept-steps.ts";
 import { showNo3d, webglWorks } from "./no-3d.ts";
 import "./styles/no-3d.css";
@@ -71,6 +72,7 @@ const workspaces: WorkspacePlugin[] = [
   vectorWorkspace,
   imageWorkspace,
   layoutWorkspace,
+  videoWorkspace,
 ];
 
 // Whether the ?test-hooks debug surface is built in (vite.config.ts): true in dev and the
