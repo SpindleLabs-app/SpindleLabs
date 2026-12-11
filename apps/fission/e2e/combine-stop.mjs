@@ -21,9 +21,22 @@ const url = "http://localhost:4994/";
 const browser = await launch();
 const shots = process.env.E2E_SHOTS;
 const errors = [];
+const logs = [];
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 const until = (page, fn, arg, what, timeout = 10000) => page.waitForFunction(fn, arg, { timeout }).catch(async () => assert.fail(`${what}: timed out`));
-const rebuilt = (page, timeout = 120000) => page.waitForFunction(() => document.querySelector("#viewport")?.dataset.rebuilding === "false", null, { timeout });
+// On a timeout it says where and what the page showed (a merge-queue run timed out once: run 48885205175).
+const rebuilt = (page, what = "the design built", timeout = 120000) =>
+  page.waitForFunction(() => document.querySelector("#viewport")?.dataset.rebuilding === "false", null, { timeout }).catch(async () => {
+    const seen = await page.evaluate(() => ({
+      rebuilding: document.querySelector("#viewport")?.dataset.rebuilding,
+      items: document.querySelectorAll("#timeline li[data-item]").length,
+      red: document.querySelectorAll("#timeline li[data-item][data-failed]").length,
+      panel: document.getElementById("combine-panel")?.hidden === false,
+      error: document.getElementById("combine-error")?.hidden === false ? document.getElementById("combine-error")?.textContent : null,
+      working: document.getElementById("combine-working")?.hidden === false ? document.getElementById("combine-working-line")?.textContent : null,
+    })).catch((e) => String(e));
+    assert.fail(`${what}: not built in ${timeout / 1000} s; the page showed ${JSON.stringify(seen)}; last console lines: ${logs.slice(-8).join(" / ")}`);
+  });
 const items = (page) => page.$$eval("#timeline li[data-item]", (els) => els.length);
 const red = (page) => page.$$eval("#timeline li[data-item][data-failed]", (rows) => rows.map((r) => r.dataset.item));
 const text = (page, id) => page.$eval(`#${id}`, (e) => (e.hidden ? null : e.textContent));
@@ -46,6 +59,7 @@ async function fresh(width, tap) {
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  page.on("console", (m) => /^(log|info|warning|error)$/.test(m.type()) && !/GL Driver|GPU stall/.test(m.text()) && logs.push(`${m.type()}: ${m.text().slice(0, 200)}`));
   await page.goto(`${url}?combine#design`);
   await page.locator("#start-hint").waitFor();
   return page;
@@ -68,7 +82,7 @@ try {
         await press(page, "#insert", tap);
         await press(page, "#insert-example-robot-arm", tap);
         await page.waitForFunction(() => document.querySelectorAll("#timeline li[data-item]").length === 272, null, { timeout: 60000 });
-        await rebuilt(page);
+        await rebuilt(page, "the robot arm built");
         assert.deepEqual(await red(page), []);
         // Every body selected (the Bodies list's select-all), the first, Body 1, the target: Ben's 91 bodies.
         await page.evaluate(() => document.querySelector(".select-all-bodies")?.click());
@@ -76,8 +90,10 @@ try {
         assert.equal(await text(page, "combine-working"), null, "no working line before OK");
         await press(page, "#combine-ok", tap);
         await until(page, () => document.getElementById("combine-working")?.hidden === false, null, "the working line");
-        assert.equal(await text(page, "combine-working-line"), "Checking the Join of 91 bodies…");
-        assert.equal(await text(page, "combine-cancel"), "Cancel", "Cancel until the seconds show");
+        // Read together (a slow machine may already be past 2 s): Cancel until the seconds show, then Stop.
+        const first = await page.evaluate(() => [document.getElementById("combine-working-line")?.textContent, document.getElementById("combine-cancel")?.textContent]);
+        assert.match(first[0] ?? "", /^Checking the Join of 91 bodies…( \d+ s)?$/);
+        assert.equal(first[1], / \d+ s$/.test(first[0] ?? "") ? "Stop" : "Cancel", `Cancel until the seconds show: ${first.join(" | ")}`);
         assert.equal(await page.$eval("#combine-ok", (b) => b.disabled), true);
         // The seconds so far from 2 s, the slow note from 15 s, the page answering all the while (the kernel works in its worker).
         await until(page, () => / 3 s$/.test(document.getElementById("combine-working-line")?.textContent ?? ""), null, "3 s so far");
@@ -104,7 +120,7 @@ try {
         assert.equal(await page.$eval("#combine-panel", (p) => p.hidden), false, "the panel stays open");
         if (shots) await page.screenshot({ path: `${shots}/combine-stopped-${width}.png` });
         // The design as it was, built again on the fresh kernel: every item, none red, no Combine added.
-        await rebuilt(page);
+        await rebuilt(page, "the design built again after Stop");
         assert.equal(await items(page), 272);
         assert.deepEqual(await red(page), []);
         // Cancel now closes the panel (no check running).
@@ -120,7 +136,7 @@ try {
       try {
         await page.setInputFiles("#open-file", { name: "combine-side-on.spindle", mimeType: "application/json", buffer: readFileSync(new URL("./combine-side-on.spindle", import.meta.url)) });
         await page.waitForFunction(() => document.querySelectorAll("#timeline li[data-item]").length === 5, null, { timeout: 15000 });
-        await rebuilt(page);
+        await rebuilt(page, "the side-on fixture built");
         await page.evaluate(() => document.querySelector(".select-all-bodies")?.click());
         await openCombine(page, tap);
         await press(page, "#combine-ok", tap);
@@ -134,7 +150,7 @@ try {
         await press(page, "#combine-leave-out", tap);
         // Box 1 and Box 2 joined (24000 + 1000), the Rod left as it was: the panel shuts and says what it did.
         await until(page, () => document.getElementById("combine-panel")?.hidden === true, null, "the Join recorded", 30000);
-        await rebuilt(page);
+        await rebuilt(page, "the Join of the rest built");
         assert.equal(await items(page), 6);
         assert.deepEqual(await red(page), []);
         assert.match((await text(page, "combine-done")) ?? "", /Body 2/);
