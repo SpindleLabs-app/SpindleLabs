@@ -27,6 +27,7 @@
 //   1280 and 375 px (testlab-aim-edge-*, testlab-aim-angle-panel-*, testlab-aim-run-*.png).
 // - H5c3: the load's arrow dragged by the mouse at 1280 px and a finger at 375 px, snapped to 15°, the camera still
 //   (testlab-aim-drag-*, testlab-aim-dragged-*.png).
+//   Each dot's legend line has one mark: a round swatch in its colour, no "●" in the words (UI review R3c follow-up).
 // Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h, with H4i's line away from sharp spots) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png, Fine's result shown (H4j) as testlab-meshcheck-fine-{1280,375}.png and testlab-meshcheck-fine-page-{1280,375}.png, and the view turned to the amber dot as testlab-meshcheck-away-{1280,375}.png, and the biggest pull that sets the safety factor (H4q) as testlab-pull-{1280,375}.png.
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -213,11 +214,15 @@ async function shownResult(page) {
 async function dotsExplained(page) {
   const lines = await page.locator("#viewport .overlay-legend li").evaluateAll((lis) => lis.map((li) => {
     const r = li.getBoundingClientRect();
-    return { words: li.textContent, severity: li.dataset.severity, colour: getComputedStyle(li).color, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight };
+    const before = getComputedStyle(li, "::before");
+    return { words: li.textContent, severity: li.dataset.severity, colour: getComputedStyle(li).color, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, swatch: before.content !== "none" ? `${before.borderRadius} ${before.backgroundColor}` : "none" };
   }));
-  assert.deepEqual(lines.map((l) => [l.words, l.severity]), [["● Red dot: biggest stress", "error"], ["● Violet dot: biggest bend", "info"]]);
+  assert.deepEqual(lines.map((l) => [l.words, l.severity]), [["Red dot: biggest stress", "error"], ["Violet dot: biggest bend", "info"]]);
   assert.notEqual(lines[0].colour, lines[1].colour, "each line in its own dot's colour");
   assert.ok(lines.every((l) => l.inside), JSON.stringify(lines));
+  // One mark per line (UI review R3c follow-up): the key's swatch is round like the dot it stands for, in the line's colour,
+  // and the words carry no dot of their own (they once began "● ", which showed as a square then a dot).
+  for (const l of lines) assert.equal(l.swatch, `50% ${l.colour}`, `${l.words}: one round swatch in its own colour ${JSON.stringify(l)}`);
 }
 
 /**
