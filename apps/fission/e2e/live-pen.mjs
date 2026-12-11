@@ -153,12 +153,12 @@ async function ready(x) {
   await until(x.page, (n) => document.getElementById("account-open")?.textContent === n && !!window.fissionTest, first(x.user), "signed in, with hooks");
 }
 /**
- * A link opened in a tab: in at once on main before the security change (SL #996), or asked "Join or Not now"
- * after it, so press Join when asked. Either app passes; the ask itself is checked by live.mjs and live-design.mjs.
+ * A link opened in a tab always asks "Join or Not now" (security hunt 2026-12-11 C1, SL #996), even when it came before
+ * live started (LV2c): no ask is a failure. Join.
  */
-async function joinIfAsked(x) {
-  await until(x.page, () => document.querySelector('#app-update[data-kind="live-invite"]') !== null || document.getElementById("live-people")?.dataset.dot === "live", undefined, "asked to join, or in", 30000);
-  if (await x.page.evaluate(() => document.querySelector('#app-update[data-kind="live-invite"]') !== null)) await (x.phone ? x.page.tap("#app-update-reload") : x.page.click("#app-update-reload"));
+async function pressJoin(x) {
+  await until(x.page, () => document.querySelector('#app-update[data-kind="live-invite"]') !== null, undefined, "asked to join", 30000);
+  await (x.phone ? x.page.tap("#app-update-reload") : x.page.click("#app-update-reload"));
 }
 const volume = (page) => page.textContent("#volume");
 const untilVolume = (page, text, what) => until(page, (t) => document.querySelector("#volume")?.textContent === t, text, `${what} (${text})`);
@@ -245,7 +245,7 @@ try {
     await ready(sam);
     await sam.page.locator("#start-hint").waitFor();
     await sam.page.goto(link.replace("?live#", "?live&test-hooks#"));
-    await joinIfAsked(sam);
+    await pressJoin(sam);
     await untilVolume(sam.page, "24,000 mm³", "Sam sees Ada's box");
     await rowIs(sam.page, ["AM", "SH"], "AM", "Sam's row: Ada has the pen");
     await rowIs(ada.page, ["AM", "SH"], "AM", "Ada sees Sam");
@@ -347,7 +347,7 @@ try {
         // Live starts once the kernel has said its release (LV1d2): a link opened in the same tab before that is missed.
         await until(kim.page, () => !!window.fissionLiveTest, undefined, "live started on Kim's page", 30000);
         await kim.page.goto(link.replace("?live#", "?live&test-hooks#"));
-        await joinIfAsked(kim);
+        await pressJoin(kim);
         await until(kim.page, () => document.getElementById("live-people")?.dataset.dot === "live", undefined, "Kim in", 30000).catch(async (e) => {
           throw new Error(`${e.message}: ${await kim.page.evaluate(() => JSON.stringify({ dot: document.getElementById("live-people")?.dataset.dot, hidden: document.getElementById("live-people")?.hidden, status: document.getElementById("live-status")?.textContent, notice: document.querySelector("#app-update")?.textContent, url: location.href }))}`);
         });
