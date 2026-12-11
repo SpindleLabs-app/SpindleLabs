@@ -2,7 +2,7 @@
    the Timeline folder, and in the timeline card. Dim and small, numbers lined up; a slow one (1 s or more) in the
    warning colour. With Settings' Show build times off they show only on hover, on focus and for the picked row. Each
    rule starts with .build-time, so it styles this feature alone. */
-.build-time { flex: none; margin-left: auto; padding: 0 2px; color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.build-time { flex: none; margin-left: auto; padding: 0 2px; line-height: 1; color: var(--text-dim); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .build-time[data-in="total"] { margin-left: 8px; font-weight: normal; }
 .build-time[data-in="card"] { display: block; margin: 4px 0 0; padding: 0; }
 .build-time[data-slow] { color: var(--warn); }
