@@ -34,6 +34,7 @@
 // asks (Retry on its row) or changes it or anything before it: a call that
 // always runs too long would otherwise stop every fresh kernel in turn.
 
+import type { ItemTiming } from "./build-times.ts";
 import { extrudeSketches, hasMoreProfiles, moreProfiles, profileParts, sameProfile, type ProfileRef } from "./extrude-profiles.ts";
 import { contactGroups, mergedOutline } from "./extrude-merge.ts";
 import { KERNEL_TOOK_TOO_LONG, KernelError, type BodyHandle, type BodySpec, type BodyView, type BooleanOp, type BooleanResult, type ChamferResult, type ChamferSize, type ConstructGiven, type ConstructMake, type ShellResult, SHELL_INSIDE, type Motion, type KernelTouch, type KernelThin, type Feature, type KernelCalls, type KernelInput, type Outline, type Plane, type SketchXY } from "@fission/core";
@@ -768,12 +769,14 @@ export function indexOf(doc: DesignDocument): DocIndex {
  * audit S2). The same curves asked again get the same answer; the kernel's
  * work is the same, only the waiting goes.
  */
-function outlinesAtOnce(kernel: KernelCalls, docs: DesignDocument[]): KernelCalls {
+function outlinesAtOnce(kernel: KernelCalls, docs: DesignDocument[], timing?: ItemTiming): KernelCalls {
   const asked = new Map<string, ReturnType<KernelCalls["call"]>>();
-  const ask = (args: unknown[], op: "sketch_outline" | "sketch_regions" = "sketch_outline") => {
+  /** `item`: the timeline item it is asked ahead for, whose build time it counts in (build-times.ts). */
+  const ask = (args: unknown[], op: "sketch_outline" | "sketch_regions" = "sketch_outline", item?: string) => {
     const key = op + JSON.stringify(args);
     let answer = asked.get(key);
     if (answer === undefined) {
+      if (item !== undefined) timing?.owns(args[0], item);
       answer = (kernel.call as (op: string, ...a: unknown[]) => ReturnType<KernelCalls["call"]>)(op, ...args);
       answer.catch(() => {}); // a refusal is read by whoever asks for it; one nobody asks for is not an error
       asked.set(key, answer);
@@ -786,12 +789,14 @@ function outlinesAtOnce(kernel: KernelCalls, docs: DesignDocument[]): KernelCall
   };
   for (const doc of docs) {
     const { sketches } = indexOf(doc);
-    for (const f of doc.timeline.features.filter(isSketchExtrude).flatMap(profileParts)) {
-      const op = regionOf(f) === undefined ? "sketch_outline" : "sketch_regions";
-      const content = sketches.get(f.intent.parameters.sketch as string);
-      if (content !== undefined) ask(curvesOf(content), op);
-      const kept = keptOf(doc, f);
-      if (kept !== undefined) ask(curvesOf(kept), op);
+    for (const item of doc.timeline.features.filter(isSketchExtrude)) {
+      for (const f of profileParts(item)) {
+        const op = regionOf(f) === undefined ? "sketch_outline" : "sketch_regions";
+        const content = sketches.get(f.intent.parameters.sketch as string);
+        if (content !== undefined) ask(curvesOf(content), op, item.id);
+        const kept = keptOf(doc, f);
+        if (kept !== undefined) ask(curvesOf(kept), op, item.id);
+      }
     }
   }
   return { call: ((op: string, ...args: unknown[]) => (op === "sketch_outline" || op === "sketch_regions" ? ask(args, op) : (kernel.call as (op: string, ...a: unknown[]) => unknown)(op, ...args))) as KernelCalls["call"] };
@@ -1074,12 +1079,18 @@ async function placeOpen(doc: DesignDocument, cache: BodyCache, kernel: KernelCa
  * every body no feature holds. Sketch items build no body; a solid
  * feature's result is its handle or why it has none.
  */
-export async function rebuildTimeline(doc: DesignDocument, cache: BodyCache, calls: KernelCalls, slow?: SlowItems): Promise<TimelineBuild> {
-  return cache.using(async () => {
-    const build = await buildTimeline(doc, cache, calls, slow);
-    await cache.keepOnly(handlesOf(build));
-    return build;
-  });
+export async function rebuildTimeline(doc: DesignDocument, cache: BodyCache, calls: KernelCalls, slow?: SlowItems, timing?: ItemTiming): Promise<TimelineBuild> {
+  // Build times (build-times.ts): only listened to, so what is built is the same with or without them.
+  const stop = timing ? calls.onTimed?.((call) => timing.heard(call)) : undefined;
+  try {
+    return await cache.using(async () => {
+      const build = await buildTimeline(doc, cache, calls, slow, timing);
+      await cache.keepOnly(handlesOf(build));
+      return build;
+    });
+  } finally {
+    stop?.();
+  }
 }
 
 /** The bodies a rebuild holds: each body as built, and those the Moves hold as they were before them. */
@@ -1089,12 +1100,12 @@ const handlesOf = (build: TimelineBuild): BodyHandle[] => [
 ];
 
 /** `rebuildTimeline` without freeing anything: every result, its bodies in `cache` with whatever else is there. */
-async function buildTimeline(doc: DesignDocument, cache: BodyCache, calls: KernelCalls, slow?: SlowItems): Promise<TimelineBuild> {
-  const kernel = outlinesAtOnce(calls, [doc]);
+async function buildTimeline(doc: DesignDocument, cache: BodyCache, calls: KernelCalls, slow?: SlowItems, timing?: ItemTiming): Promise<TimelineBuild> {
+  const kernel = outlinesAtOnce(calls, [doc], timing);
   const index = indexOf(doc);
   // 35d4: an item that took too long is failed below without asking the kernel, so nothing of it is asked ahead either.
   const skipped = new Set(slow ? doc.timeline.features.filter((f) => slow.has(doc, f)) : []);
-  const aheadSlow = bodiesAtOnce(doc, cache, kernel, index, skipped);
+  const aheadSlow = bodiesAtOnce(doc, cache, kernel, index, skipped, timing);
   // No prototype: every id is an entry, even one named like an object's own (results["__proto__"], re-check N1).
   const results: Record<string, FeatureResult> = Object.create(null);
   const bodies: Bodies = Object.create(null);
@@ -1109,9 +1120,14 @@ async function buildTimeline(doc: DesignDocument, cache: BodyCache, calls: Kerne
       slow?.note(doc, f);
       results[f.id] = { status: "failed", cause: "timed-out", message: tookTooLong(f.provenance.self.label) };
     } else {
-      const r = await buildFeature(doc, f, results, bodies, cache, kernel, index);
-      if (r.status === "failed" && r.cause === "timed-out") slow?.note(doc, f);
-      results[f.id] = r;
+      timing?.enter(f.id);
+      try {
+        const r = await buildFeature(doc, f, results, bodies, cache, kernel, index);
+        if (r.status === "failed" && r.cause === "timed-out") slow?.note(doc, f);
+        results[f.id] = r;
+      } finally {
+        timing?.leave();
+      }
     }
     if (marker === f.id) rolled = true;
   }
@@ -1132,7 +1148,7 @@ const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * by the time the loop reaches its item, and asked again would run on the
  * fresh kernel, as long.
  */
-function bodiesAtOnce(doc: DesignDocument, cache: BodyCache, kernel: KernelCalls, index: DocIndex, skipped: ReadonlySet<Feature>): Set<Feature> {
+function bodiesAtOnce(doc: DesignDocument, cache: BodyCache, kernel: KernelCalls, index: DocIndex, skipped: ReadonlySet<Feature>, timing?: ItemTiming): Set<Feature> {
   const slow = new Set<Feature>();
   const building = buildingItems(doc);
   for (const f of doc.timeline.features) {
@@ -1143,9 +1159,14 @@ function bodiesAtOnce(doc: DesignDocument, cache: BodyCache, kernel: KernelCalls
     if (on !== undefined && (isPlacedSketch(on) || follows(index.sketches.get(on.id)))) continue;
     // Through all (version 23): its length is the bodies' before it, known only in the loop.
     if (isThroughParams(f.intent.parameters)) continue;
+    // Each body asked for is put down to its item's build time (build-times.ts), whenever its answer comes.
+    const asked = (spec: BodySpec) => {
+      timing?.owns(spec, f.id);
+      return cache.body(spec);
+    };
     const ask = isSketchExtrude(f)
-      ? extrudeSpec(kernel, doc, f, index, on && originPlacement(on)).then((made) => ("status" in made ? undefined : cache.body(made.spec)))
-      : Promise.resolve().then(() => cache.body(specOf(doc, f)));
+      ? extrudeSpec(kernel, doc, f, index, on && originPlacement(on)).then((made) => ("status" in made ? undefined : asked(made.spec)))
+      : Promise.resolve().then(() => asked(specOf(doc, f)));
     ask.catch((e) => void (timedOut(e) && slow.add(f)));
   }
   return slow;
