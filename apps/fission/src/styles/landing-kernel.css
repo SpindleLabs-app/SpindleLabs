@@ -1,0 +1,20 @@
+/* The landing page's "Its own exact geometry engine" section (index.html .landing-kernel, Ben 2026-12-11): a heading,
+   a plain paragraph beside a quieter technical one, and a link to the README's About the kernel. Uses the landing
+   page's own colours (landing.css --l-*). */
+.landing-kernel { width: min(1160px, calc(100% - 48px)); margin-inline: auto; box-sizing: border-box; padding: 96px 0 0; }
+.landing-kernel h2 { font-size: clamp(1.5rem, 1.1rem + 1.2vw, 2rem); line-height: 1.15; }
+.landing-kernel-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-top: 24px; border-top: 1px solid var(--l-line); }
+.landing-kernel-cols p { padding: 22px 24px 0 0; max-width: 52ch; }
+.landing-kernel-cols p + p { border-left: 1px solid var(--l-line); padding-left: 24px; }
+.landing-kernel-detail { color: var(--l-muted); font-size: 14.5px; }
+
+@media (max-width: 900px) {
+  .landing-kernel { padding-top: 72px; }
+}
+
+@media (max-width: 560px) {
+  .landing-kernel { width: calc(100% - 40px); }
+  .landing-kernel-cols { grid-template-columns: 1fr; }
+  .landing-kernel-cols p { padding-right: 0; }
+  .landing-kernel-cols p + p { border-left: 0; padding-left: 0; border-top: 1px solid var(--l-line); margin-top: 18px !important; padding-top: 18px; }
+}
