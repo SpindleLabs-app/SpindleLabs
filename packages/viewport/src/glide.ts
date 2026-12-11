@@ -2,6 +2,8 @@
 // easing in and out, stopped by any press or wheel on the view, and a jump under reduced motion (the app's animation rule).
 // Pure: the viewer steps it each frame (ViewportView.lookAtFace).
 
+import { fitDistance } from "./views.ts";
+
 type Vec3 = [number, number, number];
 
 /** A camera: where it is, what it looks at, the screen's up. */
@@ -64,4 +66,25 @@ export function glidePose(from: GlidePose, to: GlidePose, t: number): { position
 /** Whether the computer asks for less motion (then the camera jumps); a window with no matchMedia moves. */
 export function reducedMotion(win: { matchMedia?: (query: string) => { matches: boolean } }): boolean {
   return win.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+}
+
+/**
+ * Live design's "look here" (LV1f) as a camera: looking at `point` from unit-or-not `toward` (the direction from the
+ * target to the camera now, kept: never a direction someone else chose), far enough that a ball `size` across just
+ * fills the narrower side of the view (`fitDistance`), with `up` kept. Null for a point, size or direction that is not
+ * finite, a size not above 0, or a zero direction.
+ */
+export function lookPose(toward: readonly number[], up: readonly number[], point: readonly number[], size: number, fovDeg: number, aspect: number): GlidePose | null {
+  if (point.length !== 3 || ![...point, ...toward, size].every(Number.isFinite) || !(size > 0)) return null;
+  // A direction of fewer than three numbers has a length that is NaN (a missing one is undefined), so it is refused below.
+  const l = Math.hypot(toward[0], toward[1], toward[2]);
+  if (!(l > 0)) return null;
+  const dist = fitDistance(size / 2, fovDeg, aspect);
+  const target = [point[0], point[1], point[2]];
+  return { position: target.map((c, k) => c + (toward[k] / l) * dist), target, up: [up[0], up[1], up[2]] };
+}
+
+/** The size a "look here" says for a camera `distance` from what it orbits: the ball that just fills the narrower side of the view (lookPose's inverse). */
+export function lookSize(distance: number, fovDeg: number, aspect: number): number {
+  return (2 * distance) / fitDistance(1, fovDeg, aspect);
 }

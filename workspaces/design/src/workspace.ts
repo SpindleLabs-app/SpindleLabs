@@ -58,6 +58,7 @@ import { comingItems, type ComingGroup } from "./coming-soon.ts";
 import { INSERT_SIZES, INSERT_TITLE, inserted, insertSections, insertStep } from "./insert.ts";
 import { exampleDesign, exampleStep, insertedDesign, type ExampleModel } from "./samples.ts";
 import { startHint } from "./start-hint.ts";
+import { afterLanding, pageVisit, startPath, type PathTool } from "./start-path.ts";
 import { SOLID_OVERLAY, solidBadge } from "./solid-badge.ts";
 import { bodyLabel, CONSTRUCTION_ROW, bodyRows, combineRowTags, browserTree, eyeId, failedIds, rowItem, rowReferences, type BrowserNode } from "./browser.ts";
 import { callOffDrag, editOff, showTimelineBar, timelineBarItems, type MenuEntry } from "./timeline-bar.ts";
@@ -732,7 +733,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let refreshArea = () => {};
   /** File ▾ > Slice for printing (and DESIGN ▾'s Slice with the page off): the Slice page, unless a tool is still open (#639), which it says (SP5b2c). */
   async function sliceAsked() {
-    if (await exportReady("Slice for printing")) ctx.openWorkspace("slice");
+    if (!(await exportReady("Slice for printing"))) return;
+    firstPath.exported(); // Start here's last step: slicing it counts as a file for the printer
+    ctx.openWorkspace("slice");
   }
   const deleting = deleteAsk(ctx.toolbar);
   const renaming = renameBox(ctx.toolbar);
@@ -740,6 +743,21 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let menuAt = { x: 0, y: 0 };
   // An empty design's hint (U0c): its buttons do what the toolbar's and the top bar's do.
   const startCard = startHint(ctx.viewport.element, { sketch: () => startSketch(), insert: () => insertMenu.open(true), open: ctx.openFile });
+  // A first visit's Start here path (start-path.ts, Ben 2026-12-10): sketch, extrude, export, each ticking itself; while
+  // it shows, the card above stays away. Its buttons do what the toolbar's and File ▾'s do.
+  const startWin = ctx.viewport.element.ownerDocument.defaultView;
+  const pathStorage = (() => {
+    try {
+      return startWin?.localStorage ?? null;
+    } catch {
+      return null;
+    }
+  })();
+  const firstPath = startPath(ctx.viewport.element, { sketch: () => startSketch(), extrude: () => startExtrude(), export: () => void run({ op: "export_stl" }), slice: () => void sliceAsked() }, pathStorage, pageVisit(startWin), afterLanding(startWin), (showing, closed) => {
+    if (closed) startCard.close(); // ✕ on Start here puts the card away too, for this page
+    if (!showing) showStart(); // gone: the empty design's card may show in its place
+    else startCard.update(undefined, false);
+  });
   // The export badge (Ben 2026-11-05): what the last Download STL's solid check found, for the design it was made
   // from; ✕ or any edit puts it and its red marks away.
   const solidCard = solidBadge(ctx.viewport.element, () => ctx.viewport.clearOverlay(SOLID_OVERLAY));
@@ -748,7 +766,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * Shows the hint while the design is empty and no sketch is being started, and only while Design is on screen:
    * the card sits in the shared 3D view, so asleep it would float over another workspace (owner's report, 2026-10-28).
    */
-  const showStart = () => startCard.update(shown ? (ctx.project.workspaces.design as DesignDocument | undefined) : undefined, mode.kind !== "none");
+  const showStart = () => {
+    const doc = shown ? (ctx.project.workspaces.design as DesignDocument | undefined) : undefined;
+    const tool: PathTool = mode.kind === "edit" ? "sketch" : mode.kind === "pick" ? "plane" : extrudeBox.shown ? "extrude" : toolToCancel() !== null || moveBox.shown ? "other" : "none";
+    firstPath.update(doc, tool, failedNow);
+    startCard.update(firstPath.showing ? undefined : doc, mode.kind !== "none");
+  };
   const { kernel, viewport } = ctx;
   /** On screen (awake); false while asleep (X7) and after unmount. */
   let shown = true;
@@ -1123,6 +1146,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       solidFor = undefined;
     }
     if (shown) panel.showActionNote([outcome.message, note].filter(Boolean).join(" "), outcome.bad, !outcome.bad);
+    if (verb !== undefined && !outcome.bad) firstPath.exported(); // Start here's last step: a file saved
   }
 
   // The body is built from the part's feature intent (document.ts); an extrude of a sketch asks the kernel for the outline (extrude.ts).
@@ -2853,6 +2877,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     try {
       const { current, value } = await outlineOf(sketch);
       if (current) outlineWords = value === null ? `${n}.` : typeof value === "string" ? `${n}, not closed: ${value}.` : "closed" in value ? `${n}, a closed outline.` : "regions" in value ? `${n}, closed: ${value.regions} ${value.regions === 1 ? "region" : "regions"} to extrude.` : `${n}, not closed: ${value.open}.`;
+      // Start here's first step ticks once the kernel says the outline is closed (one outline, or regions to extrude).
+      if (current) firstPath.outline(value !== null && typeof value !== "string" && ("closed" in value || "regions" in value));
     } catch (e) {
       outlineWords = `${n}: ${e instanceof Error ? e.message : String(e)}`;
     }
@@ -3364,6 +3390,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** A tool's panel opened or closed: the shell's Undo and Redo say what they would do now (`openTool`), once this change is done. */
   function toolsChanged() {
     panel.clearPassingNote(); // a refusal naming a tool that has closed (or another opened) no longer applies
+    showStart(); // the Start here path's words follow the tool open
     queueMicrotask(() => {
       if (!putAway) ctx.toolChanged?.();
     });
@@ -6525,6 +6552,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       constructBox.dispose();
       viewport.clearOverlay(CONSTRUCT_OVERLAY);
       startCard.element.remove();
+      firstPath.element.remove();
       solidCard.element.remove();
       ctx.viewport.clearOverlay(SOLID_OVERLAY); // the card that explained the marks is gone (an Undo mounts Design again)
       if (fold) {

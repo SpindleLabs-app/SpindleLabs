@@ -62,3 +62,14 @@ test("no Open button where the app can't open a file", () => {
   assert.equal($("start-hint-open"), null);
   assert.equal(hint.element.querySelectorAll(".start-hint-actions button").length, 2);
 });
+
+test("close() puts it away as ✕ does (Start here's ✕, start-path.ts)", () => {
+  const { hint, memory } = made();
+  hint.update(freshDesign(), false);
+  assert.equal(hint.element.hidden, false);
+  hint.close();
+  assert.equal(hint.element.hidden, true);
+  assert.equal(memory.closed, true);
+  hint.update(freshDesign(), false);
+  assert.equal(hint.element.hidden, true, "and it stays closed");
+});
