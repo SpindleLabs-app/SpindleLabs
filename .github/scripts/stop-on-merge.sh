@@ -14,10 +14,13 @@
 # for a runner, or another branch's run is waiting and this one has had its
 # hour. It stops the same way, saying why.
 #
-# The private kernel's random testing (kernel-nightly.yml) sets KERNEL_REPO
-# and KERNEL_READ: <branch> is then that repository's, and it has finished once
-# main holds every commit of it (GitHub's compare says identical or behind) or
-# it was deleted; the kernel repository has no pull requests this key can read.
+# The private kernel's random testing (kernel-nightly.yml) sets KERNEL_REPO:
+# <branch> is then that repository's, and this script never asks whether it
+# merged. The kernel repository's own stop-testing.yml cancels the branch's
+# runs when its pull request merges or closes. This script once asked with
+# KERNEL_READ (the kernel's read key), but it runs beside the kernel's own
+# code on the same machine for hours, where that code could read the key
+# (security hunt 2026-12-11, H2 leftover): it holds no kernel key now.
 #
 # On main (kernel-nightly.yml's scheduled run, every job past the first two)
 # only the starved-CI rule applies: the night gives runners back to CI and
@@ -35,16 +38,9 @@ while sleep "${STOP_POLL_SECONDS:-180}"; do
     # branch_testing.py's starved-CI rule can stop it.
     :
   elif [ -n "${KERNEL_REPO:-}" ]; then
-    answer=$(GH_TOKEN="${KERNEL_READ:-}" gh api "repos/$KERNEL_REPO/compare/main...$branch" --jq .status 2>&1)
-    case $answer in
-    identical | behind | *"HTTP 404"*)
-      echo "The kernel branch $branch has merged into main or is gone: random testing stops after the round in progress."
-      touch "$stop_file"
-      exit 0
-      ;;
-    ahead | diverged) ;;
-    *) continue ;;
-    esac
+    # A kernel branch: the kernel repository cancels the run when its pull
+    # request closes (no key here to ask with), so only the rules below apply.
+    :
   else
     # Only pull requests from this repository: a fork's pull request from a
     # branch with the same name must not stop our run.

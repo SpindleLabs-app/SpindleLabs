@@ -63,6 +63,11 @@ const browser = await launch();
 const live = new FakeLiveServer();
 for (const u of Object.values(USERS)) live.testers.add(u.id);
 
+/** A link asks "Join or Not now" before joining (security hunt 2026-12-11 C1): Join. */
+async function pressJoin(x) {
+  await until(x.page, () => document.querySelector('#app-update[data-kind="live-invite"]') !== null, undefined, "asked to join");
+  await (x.phone ? x.page.tap("#app-update-reload") : x.page.click("#app-update-reload"));
+}
 /** The account service for one person: sign-in, their profile, and the live functions (as e2e/live.mjs). */
 function service(user) {
   const svc = { calls: [], codes: new Map(), refresh: new Set(), n: 0 };
@@ -198,9 +203,10 @@ try {
     sam = await device(USERS.sam, "?live&test-hooks");
     await ready(sam);
     await sam.page.locator("#start-hint").waitFor();
-    // The link opened in Sam's tab, signed in: he joins with nothing to press.
-    const t0 = Date.now();
+    // The link opened in Sam's tab, signed in: asked first, he joins on Join.
     await sam.page.goto(link.replace("?live#", "?live&test-hooks#"));
+    const t0 = Date.now();
+    await pressJoin(sam);
     await untilVolume(sam.page, "24,000 mm³", "Sam sees Ada's box");
     await built(sam.page);
     timings.join = Date.now() - t0;
@@ -325,6 +331,7 @@ try {
     try {
       await ready(kim);
       await kim.page.goto(link.replace("?live#", "?live&test-hooks#"));
+      await pressJoin(kim);
       await untilVolume(kim.page, "12,000 mm³", "Kim sees the session's box");
       await built(kim.page);
       assert.equal(await fingerprint(kim.page), await fingerprint(ada.page));

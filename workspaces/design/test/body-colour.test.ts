@@ -106,9 +106,13 @@ test("the reader takes a coloured design and refuses each break of it, and versi
   assert.throws(() => readDesignDocument(with_({ "feature-1": "#ff0000" })), /colours feature-1, which is not a body of the design/);
   assert.throws(() => readDesignDocument(with_({ "body:feature-99": "#ff0000" })), /colours body:feature-99, which is not a body/);
   assert.throws(() => readDesignDocument(with_({ "body:feature-1/piece:1": "#ff0000" })), /not a body of the design/);
-  for (const bad of ["#FF0000", "#f00", "ff0000", "#ff00000", "red", ""])
+  // "x#ff0000": the colour must start the text, not just end it (nightly survivor, #220).
+  for (const bad of ["#FF0000", "#f00", "ff0000", "#ff00000", "red", "", "x#ff0000"])
     assert.throws(() => readDesignDocument(with_({ "body:feature-1": bad })), { message: `Design data colours body:feature-1 ${JSON.stringify(bad)}, not a colour written "#rrggbb" in lower case` });
   assert.throws(() => readDesignDocument(with_({ "body:feature-1": 16711680 })), { message: 'Design data colours body:feature-1 16711680, not a colour written "#rrggbb" in lower case' });
+  // A list holding a colour is no colour, though it reads as "#ff0000" when made text, and is named as a list
+  // (nightly survivors on the typeof checks, #220).
+  assert.throws(() => readDesignDocument(with_({ "body:feature-1": ["#ff0000"] })), { message: 'Design data colours body:feature-1 a list, not a colour written "#rrggbb" in lower case' });
   // Version 30 data never held colours: one that does is refused; without them it opens as 31.
   assert.throws(() => readDesignDocument({ ...good, version: 30 }), { message: "Design data says version 30 but gives a body a colour, which version 31 brought" });
   const { colours: _c, ...plain } = good;
