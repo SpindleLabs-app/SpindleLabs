@@ -50,8 +50,8 @@ async function check(name, fn) {
 Object.assign(process.env, { SPINDLE_ACCOUNTS: "1", SPINDLE_ACCOUNT_URL: SERVICE, SPINDLE_ACCOUNT_KEY: KEY });
 await build({ root, logLevel: "error", build: { outDir: dist, emptyOutDir: true } });
 for (const k of ["SPINDLE_ACCOUNTS", "SPINDLE_ACCOUNT_URL", "SPINDLE_ACCOUNT_KEY"]) delete process.env[k];
-const server = await preview({ root, build: { outDir: dist }, preview: { port: 4937, strictPort: true }, logLevel: "error" });
-const URL_ = "http://localhost:4937/";
+const server = await preview({ root, build: { outDir: dist }, preview: { port: 4938, strictPort: true }, logLevel: "error" });
+const URL_ = "http://localhost:4938/";
 const browser = await launch();
 const live = new FakeLiveServer();
 for (const u of Object.values(USERS)) live.testers.add(u.id);
