@@ -656,12 +656,12 @@ class SecretsOnlyOnMain(unittest.TestCase):
 
     WORKFLOWS = NoNoisyKernelCheckout.WORKFLOWS
     NEEDS = {"KERNEL_READ": "kernel", "KERNEL_SOURCE": "kernel", "KERNEL_STATUS": "kernel", "RESULTS_WRITE": "kernel", "MERGE_QUEUE_TOKEN": "merge",
-             "CLOUDFLARE_API_TOKEN": "cloudflare", "CLOUDFLARE_ACCOUNT_ID": "cloudflare"}
+             "CLOUDFLARE_API_TOKEN": "cloudfare", "CLOUDFLARE_ACCOUNT_ID": "cloudfare"}
     # The one environment whose job runs npm: its token can only publish the live
     # site to Cloudflare (Ben 2026-12-10), which is the job of the one tool it runs,
     # wrangler, installed from its own lock file with no install scripts
     # (test_cloudflare.py); the token is only in the deploy step's env.
-    NPM_OK = {"cloudflare"}
+    NPM_OK = {"cloudfare"}  # the environment's name in the settings, spelled so (Ben 2026-12-11)
     # Secrets that are no key: GitHub's own per-run token.
     PLAIN = {"GITHUB_TOKEN"}
     SECRET = re.compile(r"""secrets\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*['"]([^'"]+)['"]\s*\])""")
@@ -726,10 +726,10 @@ class SecretsOnlyOnMain(unittest.TestCase):
         self.assertEqual(self.problems("w", wf(key.replace("KERNEL_READ", "SOME_NEW_KEY"))), ["w a: uses SOME_NEW_KEY, which this check doesn't know"])
         self.assertEqual(self.problems("w", wf(key.replace("KERNEL_READ", "GITHUB_TOKEN"))), [])
         # Cloudflare's token: its own environment, and wrangler may run beside it; never with a kernel key.
-        cf = "    environment: cloudflare\n    steps:\n      - run: npm ci --ignore-scripts\n      - env:\n          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n        run: npx --no-install wrangler deploy\n"
+        cf = "    environment: cloudfare\n    steps:\n      - run: npm ci --ignore-scripts\n      - env:\n          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n        run: npx --no-install wrangler deploy\n"
         self.assertEqual(self.problems("w", wf(cf)), [])
-        self.assertEqual(self.problems("w", wf(cf.replace("cloudflare\n", "kernel\n", 1))), ["w a: needs environment cloudflare"])
-        self.assertEqual(self.problems("w", wf(cf + "      - env:\n          K: ${{ secrets.KERNEL_READ }}\n")), ["w a: needs environment cloudflare/kernel", "w a: runs npm beside a key"])
+        self.assertEqual(self.problems("w", wf(cf.replace("cloudfare\n", "kernel\n", 1))), ["w a: needs environment cloudfare"])
+        self.assertEqual(self.problems("w", wf(cf + "      - env:\n          K: ${{ secrets.KERNEL_READ }}\n")), ["w a: needs environment cloudfare/kernel", "w a: runs npm beside a key"])
 
 
 class Seal(unittest.TestCase):
