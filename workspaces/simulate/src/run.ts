@@ -121,7 +121,7 @@ export function kernelLoads(load: Load, faces: readonly number[], mesh: Pick<Dis
   return faces.map((face, i) => {
     const share = (total * facts[i].area) / area;
     const n = facts[i].normal;
-    return { faces: [face], force: [-share * n[0], -share * n[1], -share * n[2]] as [number, number, number] };
+    return { faces: [face], force: [-share * n[0] + 0, -share * n[1] + 0, -share * n[2] + 0] as [number, number, number] }; // + 0: no −0 sent
   });
 }
 

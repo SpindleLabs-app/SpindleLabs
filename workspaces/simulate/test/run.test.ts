@@ -60,10 +60,11 @@ test("loads in the kernel's terms: a mass hanging, a pressure, an axis, square i
   assert.deepEqual(kernelLoads(load({ amount: 50, unit: "kPa", direction: "into" }), [0, 1], twoFaces, "Load 1"), [{ faces: [0, 1], pressure: 0.05 }]);
   // 10 N along +Y on both faces: one total.
   assert.deepEqual(kernelLoads(load({ direction: "+y" }), [0, 1], twoFaces, "Load 1"), [{ faces: [0, 1], force: [0, 10, 0] }]);
-  // 80 N square into both: areas 2 and 6 of 8, so 20 N against +Z and 60 N against +X; each face gets 10 N/mm².
+  // 80 N square into both: areas 2 and 6 of 8, so 20 N against +Z and 60 N against +X; each face gets 10 N/mm². Zeros
+  // are +0, never −0 (deepEqual tells them apart).
   assert.deepEqual(kernelLoads(load({ amount: 80, direction: "into" }), [0, 1], twoFaces, "Load 1"), [
-    { faces: [0], force: [-0, -0, -20] },
-    { faces: [1], force: [-60, -0, -0] },
+    { faces: [0], force: [0, 0, -20] },
+    { faces: [1], force: [-60, 0, 0] },
   ]);
   // Square into a face that isn't flat is refused in words.
   const bent: DisplayMesh = { ...twoFaces, triangle_faces: [0, 0] };
