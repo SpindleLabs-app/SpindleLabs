@@ -1,10 +1,30 @@
 # SpindleLabs
 
-Free CAD for 3D printing that runs in a browser tab: [spindlelabs.app](https://spindlelabs.app).
+Free CAD for 3D printing that runs in a browser tab: [spindlelabs.app](https://spindlelabs.app). Nothing to install, no account, and it works on school laptops, Chromebooks and phones.
 
-Sketch with constraints and typed dimensions, extrude the sketch into a solid, and change any number later: every step is kept in a timeline and the model rebuilds to match. Nothing to install and no account needed. Export STL, 3MF or OBJ, or slice for a 3D printer in the same tab.
+Underneath is SpindleLabs' own exact geometry kernel, written from scratch in Rust and compiled to WebAssembly: parts from 1 µm to 1 km, to a 10 nm tolerance, with every result checked before you see it. In its latest measured run, 30,000 random joins, cuts and intersections gave **no wrong solids** (details under [Measured reliability](#measured-reliability)).
 
-This repository is the app, written in TypeScript. The geometry underneath it comes from SpindleLabs' own kernel, described below. A personal project.
+This repository is the app, written in TypeScript. A personal project.
+
+## What you can do today
+
+Open to everyone at spindlelabs.app:
+
+- **DesignLab, parametric part design.** Sketches with lines, arcs, circles and rectangles; constraints (horizontal, vertical, coincident, fixed) and typed dimensions, kept by a solver; Extrude to make a new body, join, cut or intersect, with through-all; Move, Rotate, Scale, Duplicate and Mirror; ready-made shapes (box, cylinder, sphere, slot, plate, L-bracket, star); a timeline where any step can be edited and everything after it rebuilds; undo and redo of the whole project.
+- **Inspecting.** Measure, exact volume, area and mass with materials, an exploded view, and Print check, which colours where supports are needed, walls too thin to print, bridges that may sag and the weakest spot (an estimate).
+- **SliceLab, slicing for 3D printing.** Slice in the browser, preview the print, see its weight, cost and time, and save a ready-to-print file for the Bambu Lab P1S (.gcode.3mf) or plain G-code. You send the file to the printer yourself.
+- **Files.** STL, 3MF and OBJ export, checked to be closed solids; projects saved as .spindle files in the browser, or in your account if you sign in.
+- **An optional AI assistant,** off by default, using the AI provider you choose. It can only run the same commands you can, and shows each change for you to accept.
+
+In preview: built and tested, switched on in the guided tour (the "Watch a drone frame being built" link on the home page) and for testers, and not yet on for everyone:
+
+- **Combine:** join two bodies, cut one from another (a cut that leaves pieces keeps each as its own body), or keep only where they overlap.
+- **Pattern** (a body in rows or round a circle), **Shell** (hollow a body to a set wall thickness), **Chamfer** on straight edges, and **construction planes, axes and points.**
+- **TestLab, strength and heat testing** on the same exact geometry: hold faces, push or pull with forces or weights, pick a material (PLA, PETG, ABS, aluminium or steel), and see stress, bending and a safety factor, or temperatures and heat flow, with several load cases. A mesh check says whether a finer mesh would change the answer. Results are labelled estimates; parts with round faces are refused for now.
+- **LaserLab:** the design's flat shapes laid out on the laser's bed, each part set to cut, score or engrave, overlaps found exactly, saved as SVG or DXF at true size.
+- **An MCP server (beta),** run locally from this repository, so an AI client can open, describe, measure, check, build and save SpindleLabs designs and export STL.
+
+Not built yet: fillets, chamfers on round edges, revolve, sweep, loft, holes, assemblies, drawings, STEP import and export, and sending files straight to a printer or laser. The app's menus show the coming tools greyed out with when they're expected.
 
 ## About the kernel
 
@@ -27,11 +47,18 @@ The technical detail:
 
 ### Not yet
 
-- **Fillets and chamfers.** Next after the curved booleans. A first chamfer on straight edges is built and still being tested.
+- **Fillets, and chamfers on round edges.** Next after the curved booleans. Chamfers on straight edges are built and in preview.
 - **NURBS and freeform surfaces.** Research only for now.
 - **STEP.** No STEP import yet. The app does not export STEP yet either; that comes after the curved booleans. The kernel already writes STEP files internally, so an independent checker can judge its results.
 
 Export today is STL, 3MF and OBJ, meshed from the exact solid.
+
+### Measured reliability
+
+Measured on 11 December 2026 by a test that judges every answer independently of the kernel:
+
+- **30,000 random booleans** (10,000 random pairs of boxes, L-shaped plates, rods and balls, each joined, cut and intersected): 26,556 built correctly (88.5%), 3,443 refused with a reason in words (11.5%), 1 stopped by the kernel's own final check, **0 crashes and 0 wrong solids.** Most refusals are cases still being built (rods crossing at an angle, a rod missing a ball's centre); flat parts built correctly 99.95% of the time.
+- **Nightly random testing, 6 to 11 December:** 3.2 million operations on deliberately extreme inputs (from 1 µm up to parts 100 km from the origin, near touches). OpenCascade checked 6.04 million result bodies and disagreed on 453 (0.0075%); the disagreements examined were OpenCascade's own rounding on parts 50 to 100 km out, or the export refusing an absurd shape, not wrong answers from the kernel.
 
 ### How it's tested
 

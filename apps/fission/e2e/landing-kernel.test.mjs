@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { UNRELEASED, PRICE, OTHER_PRODUCTS } from "./public-claims.mjs";
+import { UNRELEASED, PRICE, OTHER_PRODUCTS, PREVIEW_SWITCHES } from "./public-claims.mjs";
 
 const HTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const README = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
@@ -83,9 +83,19 @@ export function readmeProblems(readme) {
   if (!/has no open-source licence yet, so it is not open source/.test(readme)) out.push("doesn't say it isn't open source");
   const claims = readme.replace(/has no open-source licence yet, so it is not open source/g, "");
   if (/open[- ]source/i.test(claims)) out.push("calls something open source");
+  // Never undersells (Ben, 2026-12-11): every preview tool named as a preview, none under Not built yet, and the
+  // measured reliability up front.
+  const preview = readme.slice(readme.indexOf("In preview:"), readme.indexOf("Not built yet:"));
+  if (!readme.includes("In preview:") || !readme.includes("Not built yet:")) out.push("no In preview or Not built yet");
+  for (const tool of Object.keys(PREVIEW_SWITCHES)) if (!preview.includes(tool)) out.push(`${tool} not listed as a preview`);
+  const notBuilt = readme.slice(readme.indexOf("Not built yet:"), readme.indexOf("\n", readme.indexOf("Not built yet:")));
+  for (const tool of Object.keys(PREVIEW_SWITCHES)) if (new RegExp(`\\b${tool}\\b`, "i").test(notBuilt)) out.push(`${tool} called not built`);
+  if (!/no wrong solids/.test(readme.slice(0, readme.indexOf("## What you can do today")))) out.push("the measured reliability isn't up front");
+  if (!/1 µm to 1 km, to a 10 nm tolerance/.test(readme.slice(0, readme.indexOf("## What you can do today")))) out.push("the range and tolerance aren't up front");
   if (PRICE.test(readme)) out.push("a price");
-  // Whole words here: the README's longer text has "Accuracy", which holds "Cura".
-  if (new RegExp(`\\b(?:${OTHER_PRODUCTS.source})\\b`, "i").test(readme)) out.push("another product's name");
+  // Whole words here: the README's longer text has "Accuracy", which holds "Cura". The one product it may name is the
+  // printer SliceLab makes files for, as the app itself does (Ben, 2026-12-11: public text never undersells).
+  if (new RegExp(`\\b(?:${OTHER_PRODUCTS.source})\\b`, "i").test(readme.replaceAll("Bambu Lab P1S", ""))) out.push("another product's name");
   return out;
 }
 
@@ -124,5 +134,10 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(readmeProblems(README.replace("so it is not open source", "so it is open")).join(), /isn't open source/);
   assert.match(readmeProblems(`${README}\nSpindleLabs is open source.\n`).join(), /calls something open source/);
   assert.match(readmeProblems(`${README}\nLike Onshape, it runs in a browser.\n`).join(), /another product/);
+  assert.match(readmeProblems(`${README}\nIt also slices for the Bambu Lab X1C.\n`).join(), /another product/);
   assert.match(readmeProblems(`${README}\nPro is US$9 a month.\n`).join(), /a price/);
+  assert.match(readmeProblems(README.replace("**LaserLab:**", "**Laser:**")).join(), /LaserLab not listed as a preview/);
+  assert.match(readmeProblems(README.replace("Not built yet: fillets,", "Not built yet: Shell, fillets,")).join(), /Shell called not built/);
+  assert.match(readmeProblems(README.replace("gave **no wrong solids**", "gave good results")).join(), /reliability isn't up front/);
+  assert.match(readmeProblems(README.replace("parts from 1 µm to 1 km, to a 10 nm tolerance", "parts of many sizes")).join(), /range and tolerance/);
 });
