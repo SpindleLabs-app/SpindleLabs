@@ -590,6 +590,43 @@ test("follow: a change made here is taken back at once and leaves no step; Undo 
   assert.deepEqual(v.page.history.steps().map((s) => s.label), ["", "Ana: Edit 1"]);
 });
 
+test("follow: a change is taken back only after whoever recorded it has finished (LV1d2), and looked at again then", async () => {
+  const link = new Link();
+  const t0 = text(P(0));
+  link.copy = { seq: 0, text: t0 };
+  const v = viewer(link);
+  await settle();
+  // Not inside the record: Design draws what it recorded only after its record returns, so the take-back waits.
+  v.page.edit(77);
+  assert.equal(v.page.text(), text(P(77)), "still as recorded until the recording code has finished");
+  assert.equal(v.takenBack(), 0);
+  await settle();
+  assert.equal(v.page.text(), t0);
+  assert.equal(v.takenBack(), 1);
+  // Changed and changed back within the same turn: the design is the session's again by then, so nothing is taken back.
+  v.page.edit(78);
+  v.page.edit(0);
+  await settle();
+  assert.equal(v.page.text(), t0);
+  assert.equal(v.takenBack(), 1, "nothing to take back");
+  // Changed, then the session left within the same turn: the change is ours to keep.
+  v.page.edit(79);
+  v.stop();
+  await settle();
+  assert.equal(v.page.text(), text(P(79)), "kept: no longer following");
+  assert.equal(v.takenBack(), 1);
+});
+
+test("follow: a change made before the session's design has arrived is not taken back (there is nothing to put back)", async () => {
+  const link = new Link(); // no copy yet: the session's design hasn't come
+  const v = viewer(link);
+  v.page.edit(5);
+  await settle();
+  assert.equal(v.takenBack(), 0);
+  assert.equal(v.page.text(), text(P(5)));
+  v.stop();
+});
+
 test("follow: stopping closes the follower and lifts the fence; steps after that are not taken", async () => {
   const link = new Link();
   const t0 = text(P(0));

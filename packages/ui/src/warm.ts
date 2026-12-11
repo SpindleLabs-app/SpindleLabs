@@ -50,6 +50,11 @@ export class WarmPool<Id extends string, Pane extends string, T> {
     return this.warm.get(id)?.pane ?? null;
   }
 
+  /** Every mounted workspace (awake or asleep), in the order mounted: live design asks each to follow a design in place. */
+  entries(): { id: Id; pane: Pane; instance: T }[] {
+    return [...this.warm].map(([id, held]) => ({ id, pane: held.pane, instance: held.instance }));
+  }
+
   /** Shows `id` in `pane`: wakes it if it sleeps there, else mounts it; whatever `pane` showed goes to sleep. */
   show(pane: Pane, id: Id): T {
     if (this.shown.get(pane) === id) return this.warm.get(id)!.instance;

@@ -178,6 +178,28 @@ test("a change made by the viewer is taken back at once, leaving no step behind"
   }
 });
 
+test("a size typed on the viewer's panel is taken back, and the body drawn is the session's, not the typed one (LV1d2 browser check)", async () => {
+  // Design records a typed size (projectChanged) and only then draws the design it made: taken back inside that
+  // record, the session's design was put in place first and the typed one drawn over it (60 wide: 36,000 mm³ shown on a
+  // 40 wide design). Found by apps/fission e2e/live-design.mjs.
+  const s = await session(partDocument("box", 40, 30, 20));
+  try {
+    const before = s.viewer.text();
+    const width = s.viewer.$("#width") as HTMLInputElement;
+    width.value = "60";
+    width.dispatchEvent(new (width.ownerDocument.defaultView as unknown as typeof globalThis).Event("input"));
+    await s.viewer.settle();
+    await s.viewer.settle();
+    assert.equal(s.takenBack(), 1);
+    assert.equal(s.viewer.text(), before);
+    // The box as the session has it: 40 · 30 · 20 = 24,000 mm³ (the typed 60 would be 36,000).
+    assert.ok(Math.abs(meshVolume(s.viewer.mesh()!) - 24_000) < 1e-6, `drawn ${meshVolume(s.viewer.mesh()!)} mm³`);
+    assert.equal(width.value, "40", "the size box shows the session's width");
+  } finally {
+    s.close();
+  }
+});
+
 test("a fingerprint that differs: the whole design is loaded again, building every body afresh; still different is reported once and left", async () => {
   const s = await session(partDocument("box", 40, 30, 20));
   try {
