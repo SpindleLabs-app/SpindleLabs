@@ -1,0 +1,8 @@
+/* The ring Start here puts on the one button the step now needs, where it sits (start-path.ts RING_CLASS: the
+   toolbar's Create sketch, Extrude and STL, the Extrude panel's OK, the phone's Finish Extrude): an accent outline
+   that breathes, still under reduced motion. ":not(#none)" lifts it over the base layout's "#workspace button". */
+.start-ring:not(#none) { outline: 2px solid var(--look-accent); outline-offset: 2px; animation: start-ring 1.8s ease-in-out infinite; }
+@keyframes start-ring { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--look-accent) 0%, transparent); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--look-accent) 28%, transparent); } }
+@media (prefers-reduced-motion: reduce) {
+  .start-ring:not(#none) { animation: none; }
+}
