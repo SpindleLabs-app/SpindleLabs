@@ -349,7 +349,7 @@ export const PLANTS: Record<ModelFault, Plant> = {
   },
   "full-replay": {
     what: "rebuildTimeline empties the body cache first (before its use starts: inside it the cache only frees once the use ends, so a clear there changes nothing), so every body is built again",
-    edits: [{ file: REBUILD, find: "  return cache.using(async () => {\n    const build = await buildTimeline(doc, cache, calls, slow);", replace: "  await cache.clear();\n  return cache.using(async () => {\n    const build = await buildTimeline(doc, cache, calls, slow);" }],
+    edits: [{ file: REBUILD, find: "    return await cache.using(async () => {\n      const build = await buildTimeline(doc, cache, calls, slow, timing);", replace: "    await cache.clear();\n    return await cache.using(async () => {\n      const build = await buildTimeline(doc, cache, calls, slow, timing);" }],
     run: ["timeline"],
     caught: "an edit rebuilt bodies that didn't change",
   },
