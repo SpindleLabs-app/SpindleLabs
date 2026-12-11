@@ -55,6 +55,8 @@ export class FakeLive {
   removed = new Set<string>();
   ended = false;
   sendTimes: number[] = [];
+  /** Display names live_state gives (the server's, from display_names); unset: P0, P1… by joining order. */
+  names = new Map<string, string>();
   /** Who is subscribed to which topic, by endpoint name. */
   private subs = new Map<string, Set<FakeChannel>>();
   readonly log: string[] = [];
@@ -235,7 +237,7 @@ export class FakeLive {
         return {
           status: "ok", session: SESSION, topic: this.topic, design_name: "Bracket", me: member, owner: this.owner, last_seq: this.pen.lastSeq,
           sync_seq: this.copy?.seq ?? null, pen: this.penMessage(),
-          members: this.pen.members.filter((m) => !this.removed.has(m)).map((id, i) => ({ id, name: `P${i}`, colour: i, online: true, joined_at: 0 })),
+          members: this.pen.members.filter((m) => !this.removed.has(m)).map((id, i) => ({ id, name: this.names.get(id) ?? `P${i}`, colour: i, online: true, joined_at: 0 })),
         };
       case "live_pen":
         return this.livePen(member, b.p_action as string, b.p_to as string | null);

@@ -1,10 +1,10 @@
 // The ?live switch and the join link's token (src/live-switch.ts): off unless the address has `?live`, this tab had
-// it, or ?all; a link's `#live=<64 hex>` turns it on, is kept for the tab (the sign-in page comes back without a
-// fragment) and is taken out of the address; a remembered token is used after a reload; anything else in the fragment
-// is not a token.
+// it, or ?all; a link's `#live=<64 hex>` turns it on, is kept for the tab as an invite (the sign-in page comes back
+// without a fragment) and is taken out of the address; an invite is only joined on a press (security hunt 2026-12-11
+// C1/D5); the tab's own session token is rejoined after a reload; anything else in the fragment is not a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { forgetToken, joinAddress, keepToken, keptToken, LIVE_TAB_KEY, LIVE_TOKEN_KEY, liveSwitch, tokenIn, withoutToken } from "../src/live-switch.ts";
+import { arrival, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, LIVE_INVITE_KEY, LIVE_TAB_KEY, LIVE_TOKEN_KEY, liveSwitch, tokenIn, withoutToken } from "../src/live-switch.ts";
 
 const T = "0123456789abcdef".repeat(4);
 const U = "fedcba9876543210".repeat(4);
@@ -25,47 +25,94 @@ test("a token is exactly 64 lowercase hex digits after #live=", () => {
 });
 
 test("off with no switch in a tab that never had it; ?livex or a live= value elsewhere is not it", () => {
-  assert.deepEqual(liveSwitch("", "", tab()), { on: false, token: null, fresh: false });
-  assert.deepEqual(liveSwitch("?lives", "", tab()), { on: false, token: null, fresh: false });
-  assert.deepEqual(liveSwitch("?share", `#share=${T}`, tab()), { on: false, token: null, fresh: false });
+  assert.deepEqual(liveSwitch("", "", tab()), { on: false, token: null, invite: null, fresh: false });
+  assert.deepEqual(liveSwitch("?lives", "", tab()), { on: false, token: null, invite: null, fresh: false });
+  assert.deepEqual(liveSwitch("?share", `#share=${T}`, tab()), { on: false, token: null, invite: null, fresh: false });
 });
 
 test("?live turns it on and is remembered for the tab; ?all turns it on without remembering", () => {
   const t = tab();
-  assert.deepEqual(liveSwitch("?live", "", t), { on: true, token: null, fresh: false });
+  assert.deepEqual(liveSwitch("?live", "", t), { on: true, token: null, invite: null, fresh: false });
   assert.equal(t.items.get(LIVE_TAB_KEY), "1");
-  assert.deepEqual(liveSwitch("", "", t), { on: true, token: null, fresh: false }, "a reload without it");
+  assert.deepEqual(liveSwitch("", "", t), { on: true, token: null, invite: null, fresh: false }, "a reload without it");
   const a = tab();
-  assert.deepEqual(liveSwitch("", "", a, true), { on: true, token: null, fresh: false });
+  assert.deepEqual(liveSwitch("", "", a, true), { on: true, token: null, invite: null, fresh: false });
   assert.equal(a.items.size, 0);
 });
 
-test("a join link turns it on, keeps the token for the tab, and says it is fresh", () => {
+test("a join link turns it on and keeps its token as an invite for the tab (never as the session's token), said fresh", () => {
   const t = tab();
-  assert.deepEqual(liveSwitch("?live", `#live=${T}`, t), { on: true, token: T, fresh: true });
-  assert.equal(t.items.get(LIVE_TOKEN_KEY), T);
-  assert.deepEqual(liveSwitch("", `#live=${T}`, tab()), { on: true, token: T, fresh: true }, "the fragment alone is enough");
-  // Back from the sign-in page (no query, no fragment): the remembered token, not fresh.
-  assert.deepEqual(liveSwitch("", "", t), { on: true, token: T, fresh: false });
+  assert.deepEqual(liveSwitch("?live", `#live=${T}`, t), { on: true, token: null, invite: T, fresh: true });
+  assert.equal(t.items.get(LIVE_INVITE_KEY), T);
+  assert.equal(t.items.has(LIVE_TOKEN_KEY), false, "the address alone never makes this tab a member");
+  assert.deepEqual(liveSwitch("", `#live=${T}`, tab()), { on: true, token: null, invite: T, fresh: true }, "the fragment alone is enough");
+  // Back from the sign-in page (no query, no fragment): the invite is still waiting, not fresh.
+  assert.deepEqual(liveSwitch("", "", t), { on: true, token: null, invite: T, fresh: false });
   // A new link replaces it.
-  assert.deepEqual(liveSwitch("", `#live=${U}`, t), { on: true, token: U, fresh: true });
-  assert.equal(t.items.get(LIVE_TOKEN_KEY), U);
+  assert.deepEqual(liveSwitch("", `#live=${U}`, t), { on: true, token: null, invite: U, fresh: true });
+  assert.equal(t.items.get(LIVE_INVITE_KEY), U);
+});
+
+test("a session this tab joined (Join pressed, or started here) is its token: a reload rejoins it, no invite", () => {
+  const t = tab();
+  t.items.set(LIVE_TAB_KEY, "1");
+  keepToken(t, T);
+  assert.deepEqual(liveSwitch("", "", t), { on: true, token: T, invite: null, fresh: false });
+  // The link of the session we're in, opened again: nothing to ask.
+  assert.deepEqual(liveSwitch("", `#live=${T}`, t), { on: true, token: T, invite: null, fresh: true });
+  assert.equal(t.items.has(LIVE_INVITE_KEY), false);
+  // Another session's link while this tab remembers one: asked about, the remembered one kept until Join.
+  assert.deepEqual(liveSwitch("", `#live=${U}`, t), { on: true, token: T, invite: U, fresh: true });
+});
+
+test("keep and forget the invite; only a real token is an invite", () => {
+  const t = tab();
+  keepInvite(t, T);
+  assert.equal(keptInvite(t), T);
+  keepInvite(t, "short");
+  assert.equal(keptInvite(t), T);
+  forgetInvite(t);
+  assert.equal(keptInvite(t), null);
+  t.items.set(LIVE_INVITE_KEY, "x");
+  assert.equal(keptInvite(t), null);
+  t.items.set(LIVE_TAB_KEY, "1");
+  assert.deepEqual(liveSwitch("", "", t), { on: true, token: null, invite: null, fresh: false }, "a broken invite is ignored");
+  assert.equal(keptInvite(blocked), null);
+  forgetInvite(blocked);
+  keepInvite(blocked, T);
+  forgetInvite(null);
+});
+
+test("on arrival: an invite is asked about (signed in) or sign-in is offered once (fresh, signed out); only the tab's own session joins by itself", () => {
+  // A link just opened, signed in: asked, never joined.
+  assert.equal(arrival({ token: null, invite: T, fresh: true }, true), "ask");
+  // Signed out: the sign-in dialog once for a fresh link, then nothing until signed in.
+  assert.equal(arrival({ token: null, invite: T, fresh: true }, false), "sign-in");
+  assert.equal(arrival({ token: null, invite: T, fresh: false }, false), "wait");
+  // Back from signing in with the invite waiting: asked.
+  assert.equal(arrival({ token: null, invite: T, fresh: false }, true), "ask");
+  // A reload in a session this tab joined: rejoined at once.
+  assert.equal(arrival({ token: T, invite: null, fresh: false }, true), "join");
+  assert.equal(arrival({ token: T, invite: null, fresh: false }, false), "wait");
+  // In one session and a link to another: asked first.
+  assert.equal(arrival({ token: T, invite: U, fresh: true }, true), "ask");
+  assert.equal(arrival({ token: null, invite: null, fresh: false }, true), "wait");
 });
 
 test("a remembered token that isn't one is ignored; with the switch off nothing is said about a token", () => {
   const t = tab();
   t.items.set(LIVE_TAB_KEY, "1");
   t.items.set(LIVE_TOKEN_KEY, "nope");
-  assert.deepEqual(liveSwitch("", "", t), { on: true, token: null, fresh: false });
+  assert.deepEqual(liveSwitch("", "", t), { on: true, token: null, invite: null, fresh: false });
   const off = tab();
   off.items.set(LIVE_TOKEN_KEY, T);
-  assert.deepEqual(liveSwitch("", "", off), { on: false, token: null, fresh: false });
+  assert.deepEqual(liveSwitch("", "", off), { on: false, token: null, invite: null, fresh: false });
 });
 
 test("storage blocked: the switch and the token last only as long as the address has them", () => {
-  assert.deepEqual(liveSwitch("?live", `#live=${T}`, blocked), { on: true, token: T, fresh: true });
-  assert.deepEqual(liveSwitch("", "", blocked), { on: false, token: null, fresh: false });
-  assert.deepEqual(liveSwitch("", "", null, true), { on: true, token: null, fresh: false });
+  assert.deepEqual(liveSwitch("?live", `#live=${T}`, blocked), { on: true, token: null, invite: T, fresh: true });
+  assert.deepEqual(liveSwitch("", "", blocked), { on: false, token: null, invite: null, fresh: false });
+  assert.deepEqual(liveSwitch("", "", null, true), { on: true, token: null, invite: null, fresh: false });
   forgetToken(blocked);
   keepToken(blocked, T);
 });
@@ -119,8 +166,8 @@ test("a remembered token must be exactly a token: anything around it is thrown a
 });
 
 test("with no tab storage at all a link still works for this page only", () => {
-  assert.deepEqual(liveSwitch("?live", `#live=${T}`, null), { on: true, token: T, fresh: true });
-  assert.deepEqual(liveSwitch("", "", null), { on: false, token: null, fresh: false });
+  assert.deepEqual(liveSwitch("?live", `#live=${T}`, null), { on: true, token: null, invite: T, fresh: true });
+  assert.deepEqual(liveSwitch("", "", null), { on: false, token: null, invite: null, fresh: false });
   assert.equal(keptToken(null), null);
   forgetToken(null);
   keepToken(null, T);
@@ -144,10 +191,12 @@ test("the page reads the switch once per load, from the address and its tab", as
     const { pageLiveSwitch } = await import(`../src/live-switch.ts?page=${Date.now()}`);
     const first = pageLiveSwitch();
     assert.equal(first.on, true);
-    assert.equal(first.token, T);
+    assert.equal(first.token, null);
+    assert.equal(first.invite, T);
     assert.equal(first.fresh, true);
     assert.equal(first.tab, g.window.sessionStorage);
-    assert.equal(items.get(LIVE_TOKEN_KEY), T);
+    assert.equal(items.get(LIVE_INVITE_KEY), T);
+    assert.equal(items.has(LIVE_TOKEN_KEY), false);
     g.location = { search: "", hash: "#design" };
     assert.equal(pageLiveSwitch(), first, "the shell rewriting the fragment does not change the answer");
   } finally {

@@ -34,10 +34,11 @@ name: Kernel random testing
 # 4 jobs for `minutes`; the mutation rotation only if asked, and only on main. Branch runs share one
 # queue and give way like this repo's own did (stop-on-merge.sh with
 # KERNEL_REPO, branch_testing.py with TESTING_WORKFLOW): the rounds stop after
-# the round in progress once the kernel branch has merged into main, a CI job
+# the round in progress once a CI job
 # (this repo's or the kernel's) has waited two minutes for a runner, a newer
 # run of the same branch waits, or another branch's run has waited an hour;
-# the kernel repo cancels a branch's runs when its pull request closes. The
+# the kernel repo cancels a branch's runs when its pull request merges or
+# closes (stop-testing.yml). The
 # run's title names the branch, which is how those scripts find it.
 #
 # This log is public: every kernel command runs through kernel_ci.sh run (one
@@ -289,17 +290,16 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q --require-hashes -r "$GITHUB_WORKSPACE/.github/scripts/oracle-requirements.txt" >/dev/null 2>&1
-      # The watcher that stops the rounds when CI wants the runner holds two
-      # read-only keys (the run's token, actions: read, and KERNEL_SOURCE), so
-      # it starts in its own step, before any kernel code runs, and the
-      # rounds' step has no key in its environment (a step's environment
-      # reaches every program the kernel's build starts: security hunt H2).
-      # It keeps running after this step ends, until the job does.
+      # The watcher that stops the rounds when CI wants the runner holds only
+      # the run's own token (actions: read, gone when the job ends), never a
+      # kernel key: it keeps running beside the kernel's code until the job
+      # ends, and that code could read a running program's environment
+      # (security hunt H2, and its leftover 2026-12-11). A merged kernel
+      # branch's run is cancelled by the kernel repo's stop-testing.yml.
       - name: Watch for the runner to be wanted (stop-on-merge.sh)
         env:
           FISSION_ENDLESS_STOP_FILE: ${{ runner.temp }}/stop-random-testing
           GH_TOKEN: ${{ github.token }}
-          KERNEL_READ: ${{ secrets.KERNEL_SOURCE }}
           KERNEL_REPO: SpindleLabs-app/kernel
           TESTING_WORKFLOW: kernel-nightly.yml
         run: |
@@ -366,17 +366,16 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q --require-hashes -r "$GITHUB_WORKSPACE/.github/scripts/oracle-requirements.txt" >/dev/null 2>&1
-      # The watcher that stops the rounds when CI wants the runner holds two
-      # read-only keys (the run's token, actions: read, and KERNEL_SOURCE), so
-      # it starts in its own step, before any kernel code runs, and the
-      # rounds' step has no key in its environment (a step's environment
-      # reaches every program the kernel's build starts: security hunt H2).
-      # It keeps running after this step ends, until the job does.
+      # The watcher that stops the rounds when CI wants the runner holds only
+      # the run's own token (actions: read, gone when the job ends), never a
+      # kernel key: it keeps running beside the kernel's code until the job
+      # ends, and that code could read a running program's environment
+      # (security hunt H2, and its leftover 2026-12-11). A merged kernel
+      # branch's run is cancelled by the kernel repo's stop-testing.yml.
       - name: Watch for the runner to be wanted (stop-on-merge.sh)
         env:
           FISSION_ENDLESS_STOP_FILE: ${{ runner.temp }}/stop-random-testing
           GH_TOKEN: ${{ github.token }}
-          KERNEL_READ: ${{ secrets.KERNEL_SOURCE }}
           KERNEL_REPO: SpindleLabs-app/kernel
           TESTING_WORKFLOW: kernel-nightly.yml
         run: |
