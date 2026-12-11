@@ -4,7 +4,7 @@
 // on, and what the address and the tab's store say about the flag.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { combinePanel, EDIT_NOTE, TARGET_EMPTY, TARGET_EMPTY_TOUCH, TOOLS_EMPTY, TOOLS_EMPTY_TOUCH, type CombineField } from "../src/combine-panel.ts";
+import { combinePanel, EDIT_NOTE, SHOW_TIME_AFTER_MS, SLOW_AFTER_MS, SLOW_WORDS, workingWords, TARGET_EMPTY, TARGET_EMPTY_TOUCH, TOOLS_EMPTY, TOOLS_EMPTY_TOUCH, type CombineField } from "../src/combine-panel.ts";
 import { COMBINE_KEY, readCombineFlag } from "../src/combine-flag.ts";
 
 const { Window } = await import("happy-dom");
@@ -20,6 +20,7 @@ function setup() {
     changed: () => heard.push("changed"),
     ok: () => heard.push("ok"),
     cancel: () => heard.push("cancel"),
+    stop: () => heard.push("stop"),
   });
   const $ = <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
   const pressed = () => ["target", "tools"].filter((w) => $(`combine-${w}`).getAttribute("aria-pressed") === "true");
@@ -210,4 +211,76 @@ test("an edited Combine that failed says why; a new one and a good one say nothi
   assert.equal($("combine-why").hidden, true);
   panel.show({ ...base, id: null });
   assert.equal($("combine-why").hidden, true);
+});
+
+// Robot arm join (Ben, 2026-12-11): 91 bodies took minutes with OK greyed out and no word. While the kernel checks,
+// the panel says what it checks and the time so far, Cancel reads Stop (and stops), and once slow it says so calmly.
+test("the working line's words: what is checked, then the whole seconds from SHOW_TIME_AFTER_MS", () => {
+  assert.equal(SHOW_TIME_AFTER_MS, 2000);
+  assert.equal(SLOW_AFTER_MS, 15000);
+  assert.equal(workingWords("Checking the Join of 91 bodies", 0), "Checking the Join of 91 bodies…");
+  assert.equal(workingWords("Checking the Join of 91 bodies", 1999), "Checking the Join of 91 bodies…");
+  assert.equal(workingWords("Checking the Join of 91 bodies", 2000), "Checking the Join of 91 bodies… 2 s");
+  assert.equal(workingWords("Checking the Join of 91 bodies", 171_999), "Checking the Join of 91 bodies… 171 s");
+});
+
+test("busy: the working line shows, Cancel reads Stop and stops; slow past SLOW_AFTER_MS; idle again it all goes", async () => {
+  const { panel, heard, $ } = setup();
+  panel.show({ id: null, name: "Combine", target: "Body 1", tools: ["Body 2"], operation: "join", keepTools: false });
+  assert.equal($("combine-working").hidden, true);
+  assert.equal($("combine-cancel").textContent, "Cancel");
+  const now = Date.now;
+  let t = 1_000_000;
+  Date.now = () => t;
+  try {
+    panel.busy(true, "Checking the Join of 2 bodies");
+    assert.equal($("combine-working").hidden, false);
+    assert.equal($("combine-working-line").textContent, "Checking the Join of 2 bodies…");
+    assert.equal($("combine-working-slow").hidden, true);
+    assert.equal(($("combine-ok") as HTMLButtonElement).disabled, true);
+    assert.equal($("combine-cancel").textContent, "Stop");
+    $("combine-cancel").click();
+    assert.deepEqual(heard.slice(-1), ["stop"]);
+    // 16 s later the line says the seconds and the slow note shows, in its words.
+    t += 16_000;
+    await new Promise((r) => setTimeout(r, 700));
+    assert.equal($("combine-working-line").textContent, "Checking the Join of 2 bodies… 16 s");
+    assert.equal($("combine-working-slow").hidden, false);
+    assert.equal($("combine-working-slow").textContent, SLOW_WORDS);
+    panel.busy(false);
+    assert.equal($("combine-working").hidden, true);
+    assert.equal($("combine-cancel").textContent, "Cancel");
+    $("combine-cancel").click();
+    assert.deepEqual(heard.slice(-1), ["cancel"]);
+  } finally {
+    Date.now = now;
+    panel.hide();
+  }
+});
+
+test("a refusal's Leave out button: shown with its words, runs once pressed, gone with the words or the panel", () => {
+  const { panel, $ } = setup();
+  panel.show({ id: null, name: "Combine", target: "Body 1", tools: ["Body 2", "Body 3"], operation: "join", keepTools: false });
+  assert.equal($("combine-leave-out").hidden, true);
+  let ran = 0;
+  panel.showError("This Join can't be made: …", { words: "Leave out Body 3 and try again", run: () => ran++ });
+  assert.equal($("combine-leave-out").hidden, false);
+  assert.equal($("combine-leave-out").textContent, "Leave out Body 3 and try again");
+  $("combine-leave-out").click();
+  assert.equal(ran, 1);
+  // Words without an offer, no words, a busy check and a fresh show each take it away.
+  panel.showError("This Join can't be made: …");
+  assert.equal($("combine-leave-out").hidden, true);
+  panel.showError("x", { words: "w", run: () => ran++ });
+  panel.showError("");
+  assert.equal($("combine-leave-out").hidden, true);
+  panel.showError("x", { words: "w", run: () => ran++ });
+  panel.busy(true);
+  assert.equal($("combine-leave-out").hidden, true);
+  panel.busy(false);
+  panel.showError("x", { words: "w", run: () => ran++ });
+  panel.show({ id: null, name: "Combine", target: null, tools: [], operation: "join", keepTools: false });
+  assert.equal($("combine-leave-out").hidden, true);
+  $("combine-leave-out").click();
+  assert.equal(ran, 1, "a hidden offer runs nothing");
 });

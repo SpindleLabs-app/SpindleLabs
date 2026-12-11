@@ -14,7 +14,7 @@
 // focus, so Enter alone records nothing. A later edit that makes a
 // recorded one miss can't ask: its row says so (workspace.ts warningsOf).
 
-import type { KernelCalls } from "@fission/core";
+import { KERNEL_BOOLEAN_STOPPED, KernelError, type KernelCalls } from "@fission/core";
 import { bodyNumbers, type DesignDocument } from "./document.ts";
 import { BodyCache, rebuildTimeline, takenInDoc } from "./rebuild.ts";
 import { listWords, type Miss } from "./misses.ts";
@@ -22,6 +22,8 @@ import { listWords, type Miss } from "./misses.ts";
 /** What OK's check found: the rebuild's refusal, else the tools that change nothing (none: record at once). */
 export interface Checked {
   refused: string | null;
+  /** Refused: the design's bodies the kernel's refusal names (`refusedBodies`), for the panel to offer leaving a tool out. */
+  bodies?: string[];
   misses: Miss[];
   /**
    * The design checked with the pieces its build made numbered (`numberPieces`, with their faces), for OK to record
@@ -65,13 +67,24 @@ export function breaksWords(label: string, names: readonly string[]): AskWords {
   };
 }
 
+/**
+ * `kernel` for a check the person can stop (Combine's Stop, robot arm join 2026-12-11): once `stopped`, every call it
+ * is asked fails at once with KERNEL_BOOLEAN_STOPPED and never reaches the kernel, so a check that was between calls
+ * as Stop was pressed starts no boolean of minutes on the fresh kernel.
+ */
+export function stoppable(kernel: KernelCalls, stopped: () => boolean): KernelCalls {
+  return {
+    call: ((op, ...args) => (stopped() ? Promise.reject(new KernelError({ kind: "internal", inputs: [], message: KERNEL_BOOLEAN_STOPPED })) : kernel.call(op, ...args))) as KernelCalls["call"],
+  };
+}
+
 /** Item `id` built in design `next` on a body store of its own: refused in the rebuild's words, or what it misses and which later steps it breaks against `before`. */
 export async function checkedItem(kernel: KernelCalls, next: DesignDocument, id: string, before: ResultsBefore = {}): Promise<Checked> {
   const cache = new BodyCache(kernel);
   try {
     const build = await rebuildTimeline(next, cache, kernel);
     const r = build.results[id];
-    if (r?.status === "failed") return { refused: r.message, misses: [] };
+    if (r?.status === "failed") return { refused: r.message, misses: [], ...(r.bodies !== undefined ? { bodies: r.bodies } : {}) };
     const breaks = brokenLater(next, id, before, build.results);
     return { refused: null, misses: r?.status === "built" ? (r.misses?.list ?? []) : [], numbered: takenInDoc(next, build), breaks };
   } finally {

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BodySpec } from "../src/kernel/kernel-types.ts";
-import { isTrap, KERNEL_NOT_DOWNLOADED, KERNEL_RESTARTED, KERNEL_SLICE_STOPPED, KERNEL_STOPPED_FOR_ANOTHER, KERNEL_TOOK_TOO_LONG, KernelClient, KernelError, SHELL_INSIDE, UNKNOWN_BODY_WORDS, kernelFailure, latestOnly, type KernelResponse, progressPoster, PROGRESS_EVERY_MS } from "../src/kernel/kernel-client.ts";
+import { isTrap, KERNEL_NOT_DOWNLOADED, KERNEL_RESTARTED, KERNEL_SLICE_STOPPED, KERNEL_BOOLEAN_STOPPED, KERNEL_STOPPED_FOR_ANOTHER, KERNEL_TOOK_TOO_LONG, KernelClient, KernelError, SHELL_INSIDE, UNKNOWN_BODY_WORDS, kernelFailure, latestOnly, type KernelResponse, progressPoster, PROGRESS_EVERY_MS } from "../src/kernel/kernel-client.ts";
 
 /** A promise we resolve by hand, to force replies out of order. */
 function deferred<T>() {
@@ -1097,3 +1097,40 @@ test("the worker's progress poster sends a stage's reports at most every PROGRES
     ],
   );
 });
+
+test("stopping the calls lets the kernel go only while one waits: a boolean fails as stopped, every other call as restarted, the design hears once (robot arm join, 2026-12-11)", () =>
+  withFakeWorker(async (client, old) => {
+    old.ready(1);
+    let heard = 0;
+    client.onRestart(() => heard++);
+    // Nothing waiting: nothing is stopped, the kernel is kept.
+    assert.equal(client.stopCalls(), false);
+    assert.equal(old.terminated, false);
+    // A body being built (the check builds the design first): stopped too, as restarted.
+    const count = client.call("body_count");
+    assert.equal(client.stopCalls(), true);
+    await assert.rejects(count, (e: KernelError) => e.message === KERNEL_RESTARTED);
+    assert.equal(old.terminated, true);
+    assert.equal(heard, 1);
+    old = FakeWorker.last;
+    old.ready(1);
+    // Two bodies built (the kernel's 11 and 12, the app's 1 and 2); a Combine's boolean of them running, a call waiting behind it.
+    const a = client.call("body_build", { box: { width: 10, depth: 10, height: 10 } });
+    old.answer(2, 11);
+    const b = client.call("body_build", CUBE_MOVED);
+    old.answer(3, 12);
+    assert.deepEqual([await a, await b], [1, 2]);
+    const made = FakeWorker.made;
+    const joined = client.call("body_boolean", 1, [2], "union");
+    const view = client.call("body_count");
+    assert.equal(client.stopCalls(), true);
+    await assert.rejects(joined, (e: KernelError) => e instanceof KernelError && e.message === KERNEL_BOOLEAN_STOPPED);
+    await assert.rejects(view, (e: KernelError) => e.message === KERNEL_RESTARTED);
+    assert.equal(old.terminated, true);
+    assert.equal(FakeWorker.made, made + 1);
+    assert.equal(heard, 2);
+    // The fresh kernel is not stopped again with nothing waiting.
+    FakeWorker.last.ready(1);
+    assert.equal(client.stopCalls(), false);
+    assert.equal(FakeWorker.last.terminated, false);
+  }));

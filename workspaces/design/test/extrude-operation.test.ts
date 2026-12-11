@@ -191,7 +191,10 @@ test("a curved body is refused in the same words a Combine of it gets, and stays
   assert.equal(ra.status, "failed");
   assert.equal(rb.status, "failed");
   const words = (r: typeof ra, label: string) => (r.status === "failed" ? r.message.replace(label, "ITEM") : "");
-  assert.equal(words(ra, "Extrude 1"), words(rb, "Combine 1"));
+  // The same words but for the block's number: the Combine's block is Body 2 of the design, the extrude's own prism has
+  // no number until it builds, so it is said by the extrude's name alone (robot arm join, 2026-12-11: bodies named).
+  assert.equal(words(ra, "Extrude 1"), words(rb, "Combine 1").replace("Extrude 1 (Body 2)", "Extrude 1"));
+  assert.match(words(rb, "Combine 1"), /^ITEM can't be made: where Extrude 1 \(Body 2\) and Sphere 1 \(Body 1\) meet, /);
   assert.ok(words(ra, "Extrude 1").length > "ITEM can't be made: ".length);
   assert.deepEqual(Object.keys(a.build.bodies), [body]);
   near(await a.volume(body), (500 * Math.PI) / 3);

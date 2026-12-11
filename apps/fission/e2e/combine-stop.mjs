@@ -1,0 +1,151 @@
+// Browser checks of a long Combine and a refused one (Ben's robot arm, 2026-12-11: Join with all 91 bodies of the
+// example robot arm kept OK greyed out for minutes with no word, then said "Combine 27 can't be made … Combine one
+// tool at a time to see which").
+// - While the kernel checks, the panel says what it checks and the seconds so far, Cancel reads Stop, and past 15 s a
+//   calm note says it is slow; Stop lets the kernel go, says nothing was changed, keeps the panel open and the design
+//   as it was (every item built). On a phone the bar over the view says the same and its Cancel reads Stop.
+// - A refused Join of several tools names the bodies where it is refused (not "one tool at a time"), says "This
+//   Join" (not the item's name, which no row shows yet), and offers to leave the named tool out; pressing it joins the
+//   rest. The file e2e/combine-side-on.spindle: Box 1 40 × 30 × 20, Box 2 10 × 10 × 10 on its top, Rod r 5 standing
+//   with its round side touching Box 1's side x = 40 along a line (the kernel refuses that contact for now, step 41d).
+// At 1280 px with the mouse and at 375 px with taps. Screenshots go to E2E_SHOTS when set. Run with `npm run e2e`
+// (after `npm run build`).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { chosen, launch } from "./browser.mjs";
+import { preview } from "vite";
+import { closePanels } from "./start.mjs";
+
+const server = await preview({ preview: { port: 4994, strictPort: true }, logLevel: "error" });
+const url = "http://localhost:4994/";
+const browser = await launch();
+const shots = process.env.E2E_SHOTS;
+const errors = [];
+const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
+const until = (page, fn, arg, what, timeout = 10000) => page.waitForFunction(fn, arg, { timeout }).catch(async () => assert.fail(`${what}: timed out`));
+const rebuilt = (page, timeout = 120000) => page.waitForFunction(() => document.querySelector("#viewport")?.dataset.rebuilding === "false", null, { timeout });
+const items = (page) => page.$$eval("#timeline li[data-item]", (els) => els.length);
+const red = (page) => page.$$eval("#timeline li[data-item][data-failed]", (rows) => rows.map((r) => r.dataset.item));
+const text = (page, id) => page.$eval(`#${id}`, (e) => (e.hidden ? null : e.textContent));
+
+let failed = 0;
+async function check(name, fn) {
+  if (!chosen(name)) return;
+  try {
+    await fn();
+    console.log(`ok - ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`not ok - ${name}\n  ${e.message.split("\n").join("\n  ")}`);
+  }
+}
+
+async function fresh(width, tap) {
+  const context = await browser.newContext({ viewport: { width, height: width > 640 ? 800 : 667 }, hasTouch: tap, isMobile: tap });
+  const page = await context.newPage();
+  await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto(`${url}?combine#design`);
+  await page.locator("#start-hint").waitFor();
+  return page;
+}
+
+/** Modify ▾ > Combine, on the bodies selected now (the first the target). */
+async function openCombine(page, tap) {
+  await closePanels(page, tap);
+  await press(page, "#modify-menu", tap);
+  await press(page, "#modify-menu-combine", tap);
+  await until(page, () => document.getElementById("combine-panel")?.hidden === false, null, "the Combine panel open");
+}
+
+try {
+  for (const [width, tap] of [[1280, false], [375, true]]) {
+    const at = `${width} px${tap ? ", taps" : ""}`;
+    await check(`${at}: the robot arm joined whole: the working line, seconds, the slow note and Stop, then the design as it was`, async () => {
+      const page = await fresh(width, tap);
+      try {
+        await press(page, "#insert", tap);
+        await press(page, "#insert-example-robot-arm", tap);
+        await page.waitForFunction(() => document.querySelectorAll("#timeline li[data-item]").length === 272, null, { timeout: 60000 });
+        await rebuilt(page);
+        assert.deepEqual(await red(page), []);
+        // Every body selected (the Bodies list's select-all), the first, Body 1, the target: Ben's 91 bodies.
+        await page.evaluate(() => document.querySelector(".select-all-bodies")?.click());
+        await openCombine(page, tap);
+        assert.equal(await text(page, "combine-working"), null, "no working line before OK");
+        await press(page, "#combine-ok", tap);
+        await until(page, () => document.getElementById("combine-working")?.hidden === false, null, "the working line");
+        assert.equal(await text(page, "combine-working-line"), "Checking the Join of 91 bodies…");
+        assert.equal(await text(page, "combine-cancel"), "Stop");
+        assert.equal(await page.$eval("#combine-ok", (b) => b.disabled), true);
+        // The seconds so far from 2 s, the slow note from 15 s, the page answering all the while (the kernel works in its worker).
+        await until(page, () => / 3 s$/.test(document.getElementById("combine-working-line")?.textContent ?? ""), null, "3 s so far");
+        assert.equal(await text(page, "combine-working-slow"), null, "not slow yet");
+        await until(page, () => document.getElementById("combine-working-slow")?.hidden === false, null, "the slow note", 20000);
+        assert.equal(await text(page, "combine-working-slow"), "This is taking a while: a Combine of many bodies can take a few minutes. Stop leaves the design as it was.");
+        if (shots) await page.screenshot({ path: `${shots}/combine-slow-${width}.png` });
+        if (tap) {
+          // On a phone the bar over the view says the working line too, and its Cancel reads Stop and stops.
+          assert.match((await text(page, "float-why")) ?? "", /^Checking the Join of 91 bodies… \d+ s$/);
+          assert.equal(await text(page, "float-cancel"), "Stop");
+          // The seconds count on in place: the bar's Stop stays the same button, so a tap on it is never lost.
+          const stop = await page.$("#float-cancel");
+          const before = await text(page, "float-why");
+          await until(page, (w) => document.getElementById("float-why")?.textContent !== w, before, "the bar's seconds counting");
+          assert.equal(await stop.evaluate((b) => b.isConnected), true, "the same Stop button");
+        }
+        await press(page, tap ? "#float-cancel" : "#combine-cancel", tap);
+        await until(page, () => document.getElementById("combine-error")?.hidden === false, null, "stopped words");
+        assert.equal(await text(page, "combine-error"), "The Combine was stopped, so nothing was changed.");
+        assert.equal(await text(page, "combine-working"), null, "the working line gone");
+        assert.equal(await text(page, "combine-cancel"), "Cancel");
+        assert.equal(await page.$eval("#combine-panel", (p) => p.hidden), false, "the panel stays open");
+        if (shots) await page.screenshot({ path: `${shots}/combine-stopped-${width}.png` });
+        // The design as it was, built again on the fresh kernel: every item, none red, no Combine added.
+        await rebuilt(page);
+        assert.equal(await items(page), 272);
+        assert.deepEqual(await red(page), []);
+        // Cancel now closes the panel (no check running).
+        await press(page, "#combine-cancel", tap);
+        await until(page, () => document.getElementById("combine-panel")?.hidden === true, null, "the panel closed");
+      } finally {
+        await page.context().close();
+      }
+    });
+
+    await check(`${at}: a refused Join of several tools names the bodies, says This Join, and Leave out joins the rest`, async () => {
+      const page = await fresh(width, tap);
+      try {
+        await page.setInputFiles("#open-file", { name: "combine-side-on.spindle", mimeType: "application/json", buffer: readFileSync(new URL("./combine-side-on.spindle", import.meta.url)) });
+        await page.waitForFunction(() => document.querySelectorAll("#timeline li[data-item]").length === 5, null, { timeout: 15000 });
+        await rebuilt(page);
+        await page.evaluate(() => document.querySelector(".select-all-bodies")?.click());
+        await openCombine(page, tap);
+        await press(page, "#combine-ok", tap);
+        await until(page, () => document.getElementById("combine-error")?.hidden === false, null, "the refusal", 30000);
+        assert.equal(
+          await text(page, "combine-error"),
+          "This Join can't be made: where Box 1 (Body 1) and Rod (Body 3) meet, a round face touches a flat face side on, or comes very close to it without crossing it. Move or resize one a little so they cross clearly or stay apart; this case is coming.",
+        );
+        assert.equal(await text(page, "combine-leave-out"), "Leave out Body 3 and try again");
+        if (shots) await page.screenshot({ path: `${shots}/combine-leave-out-${width}.png` });
+        await press(page, "#combine-leave-out", tap);
+        // Box 1 and Box 2 joined (24000 + 1000), the Rod left as it was: the panel shuts and says what it did.
+        await until(page, () => document.getElementById("combine-panel")?.hidden === true, null, "the Join recorded", 30000);
+        await rebuilt(page);
+        assert.equal(await items(page), 6);
+        assert.deepEqual(await red(page), []);
+        assert.match((await text(page, "combine-done")) ?? "", /Body 2/);
+        if (shots) await page.screenshot({ path: `${shots}/combine-left-out-${width}.png` });
+      } finally {
+        await page.context().close();
+      }
+    });
+  }
+  await check("no page errors", async () => assert.deepEqual(errors, []));
+} finally {
+  await browser.close();
+  await new Promise((r) => server.httpServer.close(r));
+}
+if (failed > 0) process.exit(1);

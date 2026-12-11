@@ -57,7 +57,7 @@ import { planeOf, plainOutline, sketchCurves } from "./sketch.ts";
 import { curveWord, readAnswer, shrunk, solvedPoints, solverRequest } from "./constraints.ts";
 import { cornerTurned, HELD_STILL, turnedOver } from "./point-drag.ts";
 import { findRegion, refusalReason, regionCurveIds, regionName, regionNow, regionOutline, regionRef, sameLoop, type RegionRef } from "./regions.ts";
-import { joinsInside, leavesNoFace, mayJoinInside, missedTools, missWords, type Miss } from "./misses.ts";
+import { joinsInside, leavesNoFace, listWords, mayJoinInside, missedTools, missWords, type Miss } from "./misses.ts";
 
 /** Why an extrude's sketch gives it no outline (the model's causes). */
 export type LostCause = "deleted-input" | "open-outline" | "invalid-outline";
@@ -156,6 +156,8 @@ export type FeatureResult =
       thin?: KernelThin[];
       /** A Combine refused: the bodies it made for a body picked twice (equal bodies), kept so the next rebuild needn't build them again. */
       holds?: BodyHandle[];
+      /** A Combine or operation extrude the kernel refused: the design's bodies its refusal names (`refusedBodies`), so the panel can offer to leave a tool out. */
+      bodies?: string[];
     }
 
 /**
@@ -2381,7 +2383,15 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
         // refusal (a step that builds never meshes its inputs for this).
         const types = e.kind !== "invalid-input" ? [] : await Promise.all(pending.map(async (x) => (await cache.view(x.handle)).face_types));
         const who = refusedRound(types, e.inputs.flatMap((x) => (x.input === "face" ? [{ body: x.body, face: x.face }] : [])));
-        return { status: "failed", cause: "error", message: `${label} can't be made: ${who === null ? e.message : roundWords(who)}`, ...(e.touches.length > 0 ? { touches: e.touches } : {}), ...(e.thin.length > 0 ? { thin: e.thin } : {}), ...(made.length > 0 ? { holds: made } : {}) };
+        // The bodies the refusal names, by their place in the call (0 the target, k tool k, as the kernel names them
+        // through every tool: body_boolean.rs `refused`), so a Combine of many tools says which ones (Ben's robot arm,
+        // 2026-12-11: 90 tools and "Combine one tool at a time to see which").
+        // Only bodies told apart in words are named (an extrude's own prisms are all said as the extrude); only a
+        // Combine's are handed on, for its panel to offer leaving a tool out.
+        const named = refusedBodies(e.inputs, pending.map((x) => x.id));
+        const words = [...new Set(named.map((b) => bodyWords(doc, f, b)))];
+        const where = who !== null && words.length >= 2 ? `where ${listWords(words)} meet, ` : "";
+        return { status: "failed", cause: "error", message: `${label} can't be made: ${who === null ? e.message : where + roundWords(who, where !== "")}`, ...(isCombineItem(f) && named.length > 0 ? { bodies: named } : {}), ...(e.touches.length > 0 ? { touches: e.touches } : {}), ...(e.thin.length > 0 ? { thin: e.thin } : {}), ...(made.length > 0 ? { holds: made } : {}) };
       }
       throw e;
     }
@@ -2649,14 +2659,40 @@ export type RoundRefusal = "target" | "tool" | "flat-side-on" | "round-pair" | "
  * the refusal is about: the body changed has a sphere face, a tool body has one, a round face touches a flat one side
  * on or comes too close to it, two round faces meet, or (`round-meets`, when the refusal can't be told apart) either.
  */
-export function roundWords(who: RoundRefusal): string {
+export function roundWords(who: RoundRefusal, named = false): string {
   // Kernel 0.33.102 takes a ball crossing flat faces, a rod through its centre and another ball; other meetings are refused.
   const later = "Cut, Join and Intersect take a ball crossing flat faces, a rod through its centre or another ball for now; the other cases are coming.";
   if (who === "target") return `the body it changes has a sphere face that meets the other body in a way not taken yet. ${later}`;
   if (who === "tool") return `a tool body has a sphere face that meets the other body in a way not taken yet. ${later}`;
   if (who === "flat-side-on") return "a round face touches a flat face side on, or comes very close to it without crossing it. Move or resize one a little so they cross clearly or stay apart; this case is coming.";
   if (who === "round-pair") return "two round faces meet or come very close. Cut, Join and Intersect take round faces meeting flat ones for now; round faces meeting each other are coming.";
-  return "a round face meets another face in a way not taken yet (two round faces meeting, or a round face touching a flat one side on). Combine one tool at a time to see which; this case is coming.";
+  // With the bodies named (`where`), the person needn't Combine one tool at a time to find them.
+  return `a round face meets another face in a way not taken yet (two round faces meeting, or a round face touching a flat one side on). ${named ? "This" : "Combine one tool at a time to see which; this"} case is coming.`;
+}
+
+/**
+ * The design's bodies a kernel refusal names (`inputs`' faces, edges and corners, each by its body's place in the
+ * call: 0 the target, k tool k), as `ids` gives the call's bodies in that order: each once, in the order named.
+ */
+export function refusedBodies(inputs: readonly KernelInput[], ids: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const x of inputs) {
+    if (x.input !== "face" && x.input !== "edge" && x.input !== "vertex") continue;
+    const id = ids[x.body];
+    if (id !== undefined && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/** Body `b` of item `f`'s inputs in words: its item's name and its number as the browser shows it ("Upper arm (Body 66)"). */
+function bodyWords(doc: DesignDocument, f: Feature, b: string): string {
+  const maker = bodyItem(b);
+  // The item's own prisms (an extrude's, numbered or not yet) are the item itself.
+  if (maker === null || maker === f.id) return f.provenance.self.label;
+  const number = bodyNumbers(doc).get(b);
+  const name = f.provenance.from.find((x) => x.id === maker)?.label ?? doc.timeline.features.find((x) => x.id === maker)?.provenance.self.label;
+  if (name === undefined) return number === undefined ? f.provenance.self.label : `Body ${number}`;
+  return number === undefined ? name : `${name} (Body ${number})`;
 }
 
 /**
@@ -2672,7 +2708,6 @@ export function refusedRound(types: readonly (readonly string[])[], faces: reado
   if (has(0, "sphere")) return "target";
   if (types.some((_, k) => k > 0 && has(k, "sphere"))) return "tool";
   if (faces.length !== 2 || !types.some((_, k) => has(k, "cylinder"))) return null;
-  if (types.length !== 2) return "round-meets";
   const [x, y] = faces.map((n) => types[n.body]?.[n.face]);
   if (x === "cylinder" && y === "cylinder") return "round-pair";
   if ((x === "cylinder" && y === "plane") || (x === "plane" && y === "cylinder")) return "flat-side-on";

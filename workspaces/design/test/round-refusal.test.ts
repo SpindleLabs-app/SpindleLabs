@@ -53,6 +53,8 @@ test("the words: what is refused, what works for now, and that it is coming", ()
   assert.equal(roundWords("flat-side-on"), "a round face touches a flat face side on, or comes very close to it without crossing it. Move or resize one a little so they cross clearly or stay apart; this case is coming.");
   assert.equal(roundWords("round-pair"), "two round faces meet or come very close. Cut, Join and Intersect take round faces meeting flat ones for now; round faces meeting each other are coming.");
   assert.match(roundWords("round-meets"), /^a round face meets another face in a way not taken yet .*Combine one tool at a time/);
+  // With the bodies named, it no longer asks for one tool at a time.
+  assert.equal(roundWords("round-meets", true), "a round face meets another face in a way not taken yet (two round faces meeting, or a round face touching a flat one side on). This case is coming.");
 });
 
 test("which words: from the inputs' face types and the faces named, never anything else", () => {
@@ -72,8 +74,11 @@ test("which words: from the inputs' face types and the faces named, never anythi
   assert.equal(refusedRound([box, rod], [{ body: 0, face: 0 }, { body: 1, face: 0 }]), null);
   // A face index past the body's faces (none such) is no round face either.
   assert.equal(refusedRound([box, rod], [{ body: 0, face: 0 }, { body: 1, face: 9 }]), null);
-  // More than one tool: the kernel's "tool" is not one of ours, so it can't be told apart.
-  assert.equal(refusedRound([box, rod, rod], [{ body: 0, face: 4 }, { body: 1, face: 2 }]), "round-meets");
+  // More than one tool: the kernel names each face by its body's place in the call (0 the target, k tool k) through
+  // every tool (body_boolean.rs `refused`), so the named faces' own types tell them apart as with one tool.
+  assert.equal(refusedRound([box, rod, rod], [{ body: 0, face: 4 }, { body: 1, face: 2 }]), "flat-side-on");
+  assert.equal(refusedRound([box, rod, rod], [{ body: 1, face: 2 }, { body: 2, face: 2 }]), "round-pair");
+  assert.equal(refusedRound([box, box, rod], [{ body: 1, face: 0 }, { body: 0, face: 3 }]), null);
   // No round input, one face named, or none: the kernel's own words.
   assert.equal(refusedRound([box, box], [{ body: 0, face: 4 }, { body: 1, face: 2 }]), null);
   assert.equal(refusedRound([box, rod], [{ body: 1, face: 2 }]), null);
@@ -120,7 +125,8 @@ test("hand-worked: a box cut from a cylinder leaves its ends; two rods 5 mm apar
   near(crossing.volumes[box], 24000, "Box 1");
   assert.equal(Object.keys(crossing.volumes).length, 2, "the tool rod used up");
   // Its axis 10 mm along x: the rods touch along a line, side by side, which the kernel still refuses.
-  assert.equal((await rod(30)).said, `Combine 1 can't be made: ${roundWords("round-pair")}`);
+  // Both rods named, by item and by the number the browser shows (robot arm join, 2026-12-11).
+  assert.equal((await rod(30)).said, `Combine 1 can't be made: where Cylinder 1 (Body 2) and Cylinder 2 (Body 3) meet, ${roundWords("round-pair")}`);
 });
 
 test("a Combine with a ball crossing the box's top builds every way round (kernel 0.33.102), worked by hand", async () => {
@@ -178,7 +184,8 @@ test("a hole touching the box's side wall side on: said as a round face touching
   const s = addSketch(box);
   const e = extrudeSketch(drawCircle(s.doc, s.id, [5, 15], 5).doc, s.id, 10, false, undefined, { operation: "cut", bodies: [`body:${box.timeline.features[0].id}`] });
   const { said, volumes } = await outcome(e.doc, e.id);
-  assert.equal(said, `Extrude 1 can't be made: ${roundWords("flat-side-on")}`);
+  // The extrude's own prism has no number yet (it is not a body of the design until it builds): said by its name.
+  assert.equal(said, `Extrude 1 can't be made: where Box 1 (Body 1) and Extrude 1 meet, ${roundWords("flat-side-on")}`);
   near(volumes[`body:${box.timeline.features[0].id}`], 24000, "the box as it was");
 });
 
@@ -191,4 +198,33 @@ test("a refusal between flat-sided boxes keeps its own words, with nothing about
   const { said } = await outcome(c.doc, c.id);
   assert.match(said, /^Combine 1 can't be made: /);
   assert.doesNotMatch(said, /round|sphere/);
+});
+
+test("a Join of several tools names the bodies where a round face touches a flat one side on, and leaves every body as it was (robot arm, 2026-12-11)", async () => {
+  // Box 1 40 × 30 × 20 from the origin; Box 2 10 × 10 × 10 moved to (5, 5, 20), standing on Box 1's top (a flat
+  // contact the kernel joins); a rod r 5, 30 high, moved so its axis is x = 45, y = 15: its round wall touches Box 1's
+  // side x = 40 along a line, side on, which the kernel refuses for now (step 41d). The rod is the second tool.
+  const one = partDocument("box", 40, 30, 20);
+  const cube = insertPreset(one, "box", 10, 10, 10);
+  const onTop = insertMove(cube.doc, [`body:${cube.id}`], { ...NO_MOVE, x: 5, y: 5, z: 20 });
+  const rod = insertPreset(onTop.doc, "cylinder", 10, 10, 30);
+  const beside = insertMove(rod.doc, [`body:${rod.id}`], { ...NO_MOVE, x: 45, y: 15, z: -5 });
+  const box = `body:${one.timeline.features[0].id}`;
+  const c = insertCombine(beside.doc, box, [`body:${cube.id}`, `body:${rod.id}`], "join");
+  const cache = new BodyCache(kernel);
+  try {
+    const build = await rebuildTimeline(c.doc, cache, kernel);
+    const r = build.results[c.id];
+    assert.equal(r.status, "failed");
+    if (r.status !== "failed") return;
+    // Named by the faces the kernel gives, each by its body's place in the call: Box 1 (0) and the rod (tool 2), not the cube.
+    assert.deepEqual(r.bodies, [box, `body:${rod.id}`]);
+    assert.equal(r.message, `Combine 1 can't be made: where Box 1 (Body 1) and Cylinder 1 (Body 3) meet, ${roundWords("flat-side-on")}`);
+    // All or none: every body as it was (24000, 1000 and 750π).
+    near((await cache.view(build.bodies[box].handle)).volume, 24000, "Box 1");
+    near((await cache.view(build.bodies[`body:${cube.id}`].handle)).volume, 1000, "the cube");
+    near((await cache.view(build.bodies[`body:${rod.id}`].handle)).volume, 750 * Math.PI, "the rod");
+  } finally {
+    await cache.close();
+  }
 });
