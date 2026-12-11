@@ -97,14 +97,18 @@ class Watcher(unittest.TestCase):
         self.assertFalse(stopped or made)
 
 class KernelWatcher(unittest.TestCase):
-    """stop-on-merge.sh for the private kernel's branches (KERNEL_REPO set): GitHub's compare of main with the branch."""
+    """stop-on-merge.sh for the private kernel's branches (KERNEL_REPO set). It holds no kernel key
+    (security hunt 2026-12-11, H2 leftover: it runs for hours beside the kernel's own code), so it
+    never asks the kernel repo whether the branch merged: the kernel's stop-testing.yml cancels the
+    run when the pull request closes. Only branch_testing.py's give-way rules stop it."""
 
     def watch(self, gh_body, seconds=1.0, branch="claude/k"):
         with tempfile.TemporaryDirectory() as d:
             fake(d, "gh", gh_body)
             stop = os.path.join(d, "stop")
             env = dict(os.environ, PATH=d + os.pathsep + os.environ["PATH"], STOP_POLL_SECONDS="0.05", GITHUB_REPOSITORY="o/r",
-                       KERNEL_REPO="o/k", KERNEL_READ="key")
+                       KERNEL_REPO="o/k")
+            env.pop("KERNEL_READ", None)
             try:
                 out = subprocess.run(["bash", WATCHER, branch, stop], env=env, capture_output=True, text=True, timeout=seconds)
                 stopped = True
@@ -112,27 +116,39 @@ class KernelWatcher(unittest.TestCase):
                 out, stopped = e, False
             return stopped, os.path.exists(stop), out
 
-    def test_merged_or_deleted_stops(self):
-        # "behind": main has every commit of the branch and more (merged); "identical": nothing of its own
-        # left; a 404: the branch is gone. branch_testing.py's lookups (`gh api repos/o/r/...`) fail here.
-        for answer in ("echo behind", "echo identical", "echo 'gh: Not Found (HTTP 404)' >&2; exit 1"):
-            stopped, made, out = self.watch(f'case "$2" in repos/o/k/*) {answer};; *) exit 1;; esac\n')
-            self.assertTrue(stopped and made, answer)
-            self.assertIn("has merged into main or is gone", out.stdout)
-
-    def test_unmerged_or_a_failed_lookup_keeps_testing(self):
-        # "ahead"/"diverged": the branch has commits main lacks; a 500 or no answer: ask again later.
-        for answer in ("echo ahead", "echo diverged", "echo 'HTTP 500' >&2; exit 1", "true"):
-            stopped, made, _ = self.watch(f'case "$2" in repos/o/k/*) {answer};; *) exit 1;; esac\n')
-            self.assertFalse(stopped or made, answer)
-
-    def test_it_asks_with_the_kernel_key_about_this_branch(self):
+    def test_it_never_asks_the_kernel_repo(self):
+        # Before 2026-12-11 "behind", "identical" or a 404 from the kernel's compare stopped the run.
+        # Now nothing about the kernel repo is asked, whatever it would answer.
         with tempfile.TemporaryDirectory() as log:
-            args = os.path.join(log, "args")
-            stopped, _, _ = self.watch(f'[ "$1" = api ] && [ "$2" != "${{2#repos/o/k}}" ] && {{ echo "$GH_TOKEN $*" >{args}; echo behind; exit 0; }}; exit 1\n')
-            self.assertTrue(stopped)
-            with open(args) as f:
-                self.assertEqual(f.read().strip(), "key api repos/o/k/compare/main...claude/k --jq .status")
+            asked = os.path.join(log, "asked")
+            for answer in ("echo behind", "echo identical", "echo 'gh: Not Found (HTTP 404)' >&2; exit 1"):
+                stopped, made, _ = self.watch(f'case "$*" in *repos/o/k*) echo "$*" >>{asked}; {answer};; *) exit 1;; esac\n')
+                self.assertFalse(stopped or made, answer)
+            self.assertFalse(os.path.exists(asked))
+
+    def test_it_never_looks_for_a_pull_request_here(self):
+        # A kernel branch has no pull request in this repo: a same-named one here (MERGED) must not stop it.
+        stopped, made, _ = self.watch('[ "$1" = pr ] && { echo MERGED; exit 0; }; exit 1\n')
+        self.assertFalse(stopped or made)
+
+    def test_a_starved_ci_job_still_stops_a_branch(self):
+        runs = '{"workflow_runs":[{"id":5,"status":"in_progress","event":"pull_request","head_branch":"claude/y","head_repository":{"full_name":"o/r"}}]}'
+        jobs = '{"jobs":[{"name":"kernel","status":"queued","created_at":"2020-01-01T00:00:00Z"}]}'
+        body = (f'case "$*" in *nightly.yml*) echo \'{{"workflow_runs":[]}}\';; '
+                f'*ci.yml*) echo \'{runs}\';; *runs/5/jobs*) echo \'{jobs}\';; *) exit 1;; esac\n')
+        stopped, made, out = self.watch(body, seconds=5)
+        self.assertTrue(stopped and made, out)
+        self.assertIn('Random testing on claude/k stops after the round in progress: CI job "kernel" has waited', out.stdout)
+
+    def test_the_workflow_hands_the_watcher_no_secret(self):
+        with open(os.path.join(os.path.dirname(HERE), "workflows", "kernel-nightly.yml")) as f:
+            steps = f.read().split("\n      - ")
+        watchers = [st for st in steps if st.startswith("name: Watch for the runner to be wanted")]
+        self.assertEqual(len(watchers), 2)  # one per leg
+        for st in watchers:
+            self.assertIn("nohup .github/scripts/stop-on-merge.sh", st)
+            self.assertNotIn("secrets.", st)
+            self.assertNotIn("KERNEL_READ", st)
 
     def test_tonights_run_on_main_stops_only_for_starved_ci(self):
         # main...main is "identical", which would stop a branch's run at once; on main it is never asked.
