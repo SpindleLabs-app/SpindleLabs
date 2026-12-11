@@ -10,6 +10,7 @@ import { emptyProject, projectToJson } from "@fission/core";
 import { designApp, designLive, FakeNetwork, LiveLink, NO_FINGERPRINT, type DesignFollowStatus, type FingerprintReport } from "@fission/live";
 import { FakeLive, SESSION } from "../../live/test/fake-live.ts";
 import { liveApp, type LiveApp } from "./live-app.ts";
+import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS } from "../../../workspaces/design/src/live-fingerprint.ts";
 import { meshVolume } from "./design-app.ts";
 import { seeded } from "../src/index.ts";
 
@@ -28,7 +29,7 @@ interface Session {
   takenBack: () => number;
   /** Runs the network and both pages until `done` holds (or fails after `ms` of network time). */
   until(done: () => boolean, what: string, ms?: number): Promise<void>;
-  /** Until the viewer holds the holder's last text, live, with nothing waiting to be sent. */
+  /** Until the viewer holds the holder's last text, live, with nothing waiting to be sent or still being worked out. */
   caughtUp(): Promise<void>;
   close(): void;
 }
@@ -47,7 +48,33 @@ async function session(start: DesignDocument, o: { seed?: number; loss?: number;
   const reports: FingerprintReport[] = [];
   const seen: Session["seen"] = [];
   let takenBack = 0;
-  const holding = designLive(designApp(holder.shell), { clock, onRefused: (w) => assert.fail(`refused: ${w}`) });
+  // Whether the holder has nothing left to send: no look at its drawing under way, and no change it found still
+  // unposted. The link's `waiting` alone misses a step being worked out (its fingerprint, its hashes): an Undo and a
+  // Redo meanwhile can make both pages' texts match for a moment, and the check passed with a step still to come
+  // (seen under load, 2026-12-11).
+  const holderApp = designApp(holder.shell);
+  let looking = 0;
+  let unposted = false;
+  let lastLook: string | null = null;
+  let sentText: string | null = null;
+  const look = holderApp.drawn;
+  holderApp.drawn = async () => {
+    looking++;
+    try {
+      const r = await look();
+      lastLook = r.text;
+      if (r.text !== sentText) unposted = true;
+      return r;
+    } finally {
+      looking--;
+    }
+  };
+  for (const k of ["post", "postCopy"] as const) {
+    const send = holderLink[k].bind(holderLink) as (m: never) => void;
+    Object.assign(holderLink, { [k]: (m: never) => ((sentText = lastLook), (unposted = false), send(m)) });
+  }
+  const holderIdle = () => looking === 0 && !unposted;
+  const holding = designLive(holderApp, { clock, onRefused: (w) => assert.fail(`refused: ${w}`) });
   const following = designLive(designApp(viewer.shell), { clock, onReport: (r) => (reports.push(r), seen.push({ report: r, viewer: viewer.text(), holder: holder.text() })), onTakenBack: () => takenBack++ });
   const stopHold = holding.hold(holderLink);
   const stopFollow = following.follow(viewerLink, (s) => statuses.push(s));
@@ -70,7 +97,7 @@ async function session(start: DesignDocument, o: { seed?: number; loss?: number;
     seen,
     takenBack: () => takenBack,
     until,
-    caughtUp: () => until(() => holderLink.waiting() === 0 && viewer.text() === holder.text() && statuses.at(-1)?.state !== "syncing" && statuses.at(-1)?.state !== "catching-up", "the viewer to catch up"),
+    caughtUp: () => until(() => holderIdle() && holderLink.waiting() === 0 && viewer.text() === holder.text() && statuses.at(-1)?.state !== "syncing" && statuses.at(-1)?.state !== "catching-up", "the viewer to catch up"),
     close() {
       stopHold();
       stopFollow();
@@ -308,6 +335,10 @@ test(`seeded sessions (${SEEDS}): random edits over a lossy network, the viewer 
         if (r() < 0.5) await s.until(() => true, "a moment", 10);
         else for (let t = 0; t < 1 + Math.floor(r() * 30); t++) (s.net.advance(10), await s.viewer.settle());
       }
+      // A last edit to a size no random edit makes, so the holder's final text was never held before: an Undo and a
+      // Redo can bring back an earlier text, and the viewer, still at that earlier step, looked caught up with the
+      // steps between still to come (seen under load, 2026-12-11: it then went back to them after the check).
+      await run(s.holder, { op: "set_part", shape: "box", width: 12.345 + seed / 1000 });
       await s.caughtUp();
       assert.equal(s.viewer.text(), s.holder.text(), `seed ${seed}: the texts differ`);
       assert.equal(await fingerprint(s.viewer), await fingerprint(s.holder), `seed ${seed}: the solids differ`);
@@ -330,6 +361,57 @@ test("Design's fingerprint: the same design built twice gives the same one; a di
     assert.notEqual(fa, fc);
   } finally {
     for (const x of [a, b, c]) x.close();
+  }
+});
+
+test("Design's fingerprint: the design changed while its solids are hashed gives the new design's, never the old one's", async () => {
+  // A busy CI runner (seeds 7 and 11 of the seeded sessions): an Undo landed while the hash was worked out, and the
+  // holder sent the fingerprint of the design it had just left with the text of the one it now held.
+  const a = await liveApp(partDocument("box", 40, 30, 20));
+  const wide = await liveApp(partDocument("box", 70, 30, 20));
+  const digest = crypto.subtle.digest;
+  try {
+    const old = await fingerprint(a);
+    let edited = false;
+    crypto.subtle.digest = async function (this: SubtleCrypto, ...args: Parameters<SubtleCrypto["digest"]>) {
+      const r = await digest.apply(this, args);
+      if (!edited) {
+        edited = true;
+        void a.view().run!({ op: "set_part", shape: "box", width: 70 } as never); // the person goes on meanwhile, its rebuild not yet begun
+      }
+      return r;
+    } as SubtleCrypto["digest"];
+    const fp = await fingerprint(a);
+    crypto.subtle.digest = digest;
+    assert.ok(edited, "the change came while the hash was worked out");
+    await a.settle();
+    assert.notEqual(fp, old, "not the fingerprint of the design it left");
+    assert.equal(fp, await fingerprint(wide), "the fingerprint of the design it holds now: 70 wide");
+  } finally {
+    crypto.subtle.digest = digest;
+    a.close();
+    wide.close();
+  }
+});
+
+test("Design's fingerprint: none for a design not drawn as it is (a sketch drawn in, not yet built), after FINGERPRINT_TRIES looks; none at once once put away", async () => {
+  const a = await liveApp(partDocument("box", 40, 30, 20));
+  const timer = globalThis.setTimeout;
+  let looks = 0;
+  try {
+    await run(a, { op: "create_sketch", on: "XY" });
+    await run(a, { op: "draw_rectangle", width: 5, height: 5, x: 0, y: 0 });
+    // Each look that finds the drawing behind waits FINGERPRINT_WAIT_MS before the next: counted, not timed.
+    globalThis.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => (ms === FINGERPRINT_WAIT_MS && looks++, timer(fn, ms, ...rest))) as typeof setTimeout;
+    assert.equal(await fingerprint(a), null);
+    assert.equal(looks, FINGERPRINT_TRIES);
+    looks = 0;
+    a.view().unmount();
+    assert.equal(await fingerprint(a), null);
+    assert.equal(looks, 0, "put away: no look waited for");
+  } finally {
+    globalThis.setTimeout = timer;
+    a.close();
   }
 });
 

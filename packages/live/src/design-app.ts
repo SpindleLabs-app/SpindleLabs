@@ -29,6 +29,12 @@ export interface LiveShell {
 
 export function designApp(shell: LiveShell): DesignApp {
   const text = () => projectToJson(shell.project());
+  /** The project object and the design in it, as they are now (a change replaces one or the other, never edits it). */
+  const held = () => {
+    const project = shell.project();
+    return { project, design: project.workspaces.design };
+  };
+  const sameHeld = (a: ReturnType<typeof held>, b: ReturnType<typeof held>) => a.project === b.project && a.design === b.design;
   return {
     kernel: shell.kernel,
     text,
@@ -36,13 +42,17 @@ export function designApp(shell: LiveShell): DesignApp {
     onChange: (listener) => shell.history.onChange(() => listener(shell.history.lastChange())),
     async drawn() {
       // The fingerprint is of the design as drawn; a change made while it was worked out (the person typing on) is read
-      // again, so the text and the fingerprint always belong together.
+      // again, so the text and the fingerprint always belong together. The same text is not enough: an Undo and a Redo
+      // meanwhile put back the same text as a new project, and the fingerprint may be of the design drawn in between
+      // (seen on a busy CI runner, 2026-12-11). So the project and its design must be the very same objects too.
       for (let tries = 0; ; tries++) {
         const before = text();
+        const was = held();
         const design = shell.design();
         const fp = design?.fingerprint ? await design.fingerprint() : null;
         const after = text();
-        if (after === before || tries + 1 >= DRAWN_TRIES) return { text: after, fp: after === before ? fp : null };
+        const same = after === before && sameHeld(was, held());
+        if (same || tries + 1 >= DRAWN_TRIES) return { text: after, fp: same ? fp : null };
       }
     },
     put(next, fresh) {

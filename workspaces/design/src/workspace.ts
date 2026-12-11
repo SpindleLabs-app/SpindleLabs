@@ -1083,7 +1083,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   async function drawnFingerprint(): Promise<string | null> {
     // A change just made may not have started its rebuild yet: give it a moment before calling the drawing current.
     for (let tries = 0; tries < FINGERPRINT_TRIES; tries++) {
-      if (await builtNow()) return lastScene ? liveFingerprint(lastScene) : null;
+      if (await builtNow()) {
+        // The hash takes a moment (crypto.subtle): a change landing meanwhile (an Undo, the person typing on) means this
+        // is the fingerprint of a design no longer held, so it is worked out again for the new one (CI flake, 2026-12-11).
+        const doc = designDoc();
+        const fp = lastScene ? await liveFingerprint(lastScene) : null;
+        if (designDoc() === doc) return fp;
+        continue;
+      }
       if (putAway) return null;
       await new Promise((done) => setTimeout(done, FINGERPRINT_WAIT_MS));
     }
