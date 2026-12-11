@@ -16,6 +16,10 @@ hits it, so the rules that matter are checked here:
 - only assets/ (named by content) is kept a year; nothing else gets a
   Cache-Control rule, so index.html and the workers keep Cloudflare's
   "max-age=0, must-revalidate";
+- every page carries the security headers a <meta> can't give (security hunt
+  2026-12-11 E4): no framing by another site (CSP frame-ancestors 'none' and
+  X-Frame-Options DENY), a cross-origin opener cut off (so a page that opened
+  ours can't steer it), camera, microphone and location refused, HTTPS kept;
 - no code of ours runs there (no "main"), and wrangler is pinned exactly by
   its own lock file, which the deploy installs with npm ci --ignore-scripts.
 .github/cloudflare/check-site.mjs checks a deployed copy in a real browser."""
@@ -83,7 +87,24 @@ def problems(config, headers, redirects):
         out.append("/assets/* is not kept a year (public, max-age=31536000, immutable)")
     if ("x-content-type-options", "nosniff") not in rules.get("/*", []):
         out.append("/* lacks X-Content-Type-Options: nosniff")
+    every = dict(rules.get("/*", []))
+    for name, value in SECURITY.items():
+        if every.get(name) != value:
+            out.append(f"/* lacks {name}: {value}")
     return out
+
+
+# The security headers every answer carries (hunt 2026-12-11 E4), exactly. The page's own CSP stays in index.html's
+# <meta>; a header CSP adds to it (both apply), so this one only says who may frame the page.
+SECURITY = {
+    "content-security-policy": "frame-ancestors 'none'",
+    "x-frame-options": "DENY",
+    "cross-origin-opener-policy": "same-origin-allow-popups",
+    "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), browsing-topics=()",
+    "strict-transport-security": "max-age=31536000",
+    "referrer-policy": "strict-origin-when-cross-origin",
+}
+SECURITY_LINES = "".join(f"  {k}: {v}\n" for k, v in SECURITY.items())
 
 
 def read(path):
@@ -93,7 +114,7 @@ def read(path):
 
 GOOD = dict(
     config={"name": "s", "assets": {"directory": "../../apps/fission/dist", "html_handling": "none", "not_found_handling": "none"}},
-    headers="/*\n  X-Content-Type-Options: nosniff\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n",
+    headers="/*\n  X-Content-Type-Options: nosniff\n" + SECURITY_LINES + "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n",
     redirects="# c\n/ /index.html 200\n",
 )
 
@@ -126,8 +147,14 @@ class RulesTest(unittest.TestCase):
             broken(headers=GOOD["headers"] + "/index.html\n  Cache-Control: max-age=3600\n"),
             ["_headers sets Cache-Control on /index.html; only /assets/* may (the rest must ask on every load)"],
         )
-        self.assertEqual(broken(headers="/*\n  X-Content-Type-Options: nosniff\n/assets/*\n  Cache-Control: public, max-age=3600\n"), ["/assets/* is not kept a year (public, max-age=31536000, immutable)"])
-        self.assertEqual(broken(headers="/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n"), ["/* lacks X-Content-Type-Options: nosniff"])
+        self.assertEqual(broken(headers="/*\n  X-Content-Type-Options: nosniff\n" + SECURITY_LINES + "/assets/*\n  Cache-Control: public, max-age=3600\n"), ["/assets/* is not kept a year (public, max-age=31536000, immutable)"])
+        self.assertEqual(broken(headers="/*\n" + SECURITY_LINES + "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n"), ["/* lacks X-Content-Type-Options: nosniff"])
+        # Each security header missing, or loosened, is named.
+        for name, value in SECURITY.items():
+            without = "".join(f"  {k}: {v}\n" for k, v in SECURITY.items() if k != name)
+            self.assertEqual(broken(headers="/*\n  X-Content-Type-Options: nosniff\n" + without + "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n"), [f"/* lacks {name}: {value}"])
+        loose = GOOD["headers"].replace("frame-ancestors 'none'", "frame-ancestors *").replace("x-frame-options: DENY", "x-frame-options: SAMEORIGIN")
+        self.assertEqual(broken(headers=loose), ["/* lacks content-security-policy: frame-ancestors 'none'", "/* lacks x-frame-options: DENY"])
         config = dict(GOOD["config"], main="src/index.js")
         self.assertEqual(problems(config, GOOD["headers"], GOOD["redirects"]), ["wrangler.jsonc runs code (main); the site is assets only"])
 

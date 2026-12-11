@@ -20,7 +20,7 @@
 // - Once the design is drawn, its fingerprint is compared with the holder's. A difference loads the whole design
 //   again, building every body afresh, and is reported; a second difference on the same step is reported and left.
 // - A step from another kernel release can't be checked or trusted to build the same: we watch only
-//   ("Reload to join").
+//   ("Reload to join"). The release is read from the holder's steps, never from presence (anyone could claim it there).
 // - The history is fenced at each step taken in, so Undo can't take back the session's steps; a change made here
 //   anyway (only the pen holder changes the design) is taken back at once and `onTakenBack` is called.
 
@@ -152,10 +152,13 @@ export function stepLabel(changes: readonly DesignChange[], previous: string): s
   return previous || "Edit";
 }
 
-/** The name to show for member `id`: as present now, else as the session lists them, else "Someone". */
-function nameOf(link: DesignLink, members: Map<string, string | null>, id: string): string {
-  const here = link.people().find((p) => p.user === id);
-  return here?.name || members.get(id) || "Someone";
+/**
+ * The name to show for member `id`: as the session lists them (the server's live_state), else "Someone". Never the name
+ * presence gives: the sending browser chooses its presence key, so any member could pose as another there (security
+ * hunt 2026-12-11 D3).
+ */
+function nameOf(members: Map<string, string | null>, id: string): string {
+  return members.get(id) || "Someone";
 }
 
 /** Whether a step can go as one message (a bigger one goes as a big change, in chunks). */
@@ -326,6 +329,7 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
     let opened = false;
     let release: () => void = () => undefined;
     let follower: Follower | null = null;
+    let reading = false;
     const stops: (() => void)[] = [];
     const fenceHere = () => void (release = app.fence());
     const show = (s: ViewerStatus) => onStatus(watchOnly ? { state: "watch-only", reason: "kernel" } : { state: s });
@@ -357,7 +361,7 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
         if (stopped || h !== step.result) return h; // a wrong result: the machine loads the whole design
         live = { session: link.session, seq: step.seq, text };
         const drawn = app.put(text, false);
-        app.record(`${nameOf(link, members, step.author)}: ${step.label}`);
+        app.record(`${nameOf(members, step.author)}: ${step.label}`);
         fenceHere();
         void drawn.then((fp) => check(step, fp));
         return h;
@@ -379,7 +383,7 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
         recheck = null;
         if (again) void drawn.then((fp) => check(again, fp));
         const holder = link.pen()?.holder;
-        app.record(`${holder ? nameOf(link, members, holder) : "Someone"}: Whole design`);
+        app.record(`${holder ? nameOf(members, holder) : "Someone"}: Whole design`);
         fenceHere();
         return h;
       },
@@ -395,10 +399,18 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
         fenceHere();
       }
       follower = new Follower({ link, from, page, clock });
+      // Another release is only taken from the holder's own steps (only the pen holder can send one), never from presence:
+      // anyone in the session could claim the holder's id there and drop everyone to watch only (hunt 2026-12-11 D3).
       stops.push(
         follower.onStatus(show),
+        // Someone the list doesn't have yet: read it again (one read at a time), so their steps carry the listed name.
         link.on((m) => {
-          if (m.type === "hello" && m.kernel !== app.kernel && link.pen()?.holder === m.user) watch();
+          if (m.type !== "hello" || members.has(m.user) || reading) return;
+          reading = true;
+          void link.serverState().then((s) => {
+            reading = false;
+            learn(s);
+          });
         }),
       );
       show(follower.status());
