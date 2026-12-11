@@ -1314,7 +1314,7 @@
             }
           ],
           "material": "petg",
-          "mesh": "coarse",
+          "mesh": "normal",
           "name": "Motor at full power"
         }
       ],

@@ -81,7 +81,7 @@ test("hand-worked: step 12's words while the stress test runs and once it is don
   assert.equal(testWaitWords("Solving…", -1), "Running the stress test: Solving… 0 s so far.", "never a negative time");
   assert.match(TEST_DONE, /^Done\. Red is where the stress is highest/);
   assert.match(TEST_DONE, /Press Next to finish\.$/);
-  // The step's caption stays honest about the real solver and the coarse mesh.
+  // The step's caption stays honest: the real solver, and that it takes a while.
   const twelve = DEMO_STEPS.find((s) => s.action === "testlab");
-  assert.match(twelve.caption, /real solver on a coarse mesh, not an animation/);
+  assert.match(twelve.caption, /real solver, not an animation, so it takes a little while/);
 });
