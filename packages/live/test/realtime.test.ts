@@ -170,3 +170,40 @@ test("two LiveLinks through the real library: a step, presence, a pointer, and b
   await until("bye", () => got.some((m) => m.type === "bye"));
   sam.close();
 });
+
+test("closed while a dropped connection waits for its token to come back: it stays closed, nothing left running", async () => {
+  // The library reconnects after a drop by first waiting for a token still being fetched, then connecting. A close in
+  // that wait used to be undone when the token came: the connection opened again and kept its heartbeat going for ever
+  // (a person who had left still held a Realtime connection, and this test process never exited).
+  const server = new FakeRealtimeServer();
+  let slow: Promise<string> | null = null;
+  let release: () => void = () => undefined;
+  const sock = realtimeSocket({
+    url: "https://abcdefghijklmnop.supabase.co",
+    anonKey: "anon-key",
+    accessToken: () => slow ?? Promise.resolve("t"),
+    transport: server.transport(),
+    heartbeatIntervalMs: 40,
+    reconnectAfterMs: () => 20,
+    timeoutMs: 400,
+  });
+  try {
+    const w = watch(sock.open(`live:${TOPIC}:air`, ME));
+    await until("joined", () => w.now() === "joined");
+    // From now on the token is slow: the next heartbeat starts fetching it, and the fetch waits.
+    slow = new Promise<string>((r) => (release = () => r("t")));
+    const asked = server.heard.filter((h) => h.event === "heartbeat").length;
+    await until("a heartbeat", () => server.heard.filter((h) => h.event === "heartbeat").length > asked);
+    server.dropAll();
+    await until("dropped", () => w.now() === "joining");
+    await wait(60); // the library's reconnect (20 ms after the drop) now waits for that token
+    assert.equal(server.sockets.size, 0, "not reconnected yet: it waits for the token");
+    sock.close();
+    release();
+    await wait(300);
+    assert.equal(server.sockets.size, 0, "a connection was opened again after close");
+  } finally {
+    release();
+    sock.close();
+  }
+});

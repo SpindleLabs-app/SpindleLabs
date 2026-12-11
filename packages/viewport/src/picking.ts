@@ -286,7 +286,8 @@ export function tapsAgain(last: FaceTap | null, next: FaceTap): boolean {
  */
 export function facesInDepth(hits: readonly { distance: number; face: number | null }[], tapped: number | null): number[] {
   const out: number[] = tapped === null ? [] : [tapped];
-  const sorted = [...hits].sort((a, b) => a.distance - b.distance || (a.face ?? -1) - (b.face ?? -1));
-  for (const h of sorted) if (h.face !== null && !out.includes(h.face)) out.push(h.face);
+  const onFaces = hits.filter((h): h is { distance: number; face: number } => h.face !== null);
+  const sorted = onFaces.sort((a, b) => a.distance - b.distance || a.face - b.face);
+  for (const h of sorted) if (!out.includes(h.face)) out.push(h.face);
   return out;
 }

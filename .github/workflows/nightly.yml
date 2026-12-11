@@ -259,12 +259,16 @@ jobs:
       - run: npm ci
       - run: npm run build
         working-directory: apps/fission
+      # Each step's output goes in full to app-plants/<step>.txt too, so collect files one issue per plant not
+      # caught (file_issues.py app_plant_kinds; issue #908: the job was filed as "nothing more specific").
       - name: This night's share of the planted bugs
         working-directory: packages/testing
         run: |
+          mkdir -p "$RUNNER_TEMP/app-plants"
+          set -o pipefail
           share="$(( 10#$(date -u +%j) % 7 ))/7"
-          echo "share $share"
-          node --experimental-strip-types --no-warnings planted/run.ts --share "$share"
+          echo "share $share" | tee "$RUNNER_TEMP/app-plants/planted.txt"
+          node --experimental-strip-types --no-warnings planted/run.ts --share "$share" 2>&1 | tee -a "$RUNNER_TEMP/app-plants/planted.txt"
       # The monkey's and the soak's own plants (e2e/monkey-plants.mjs, e2e/soak-plants.mjs: a bug planted in the app,
       # built apart, and the browser check that must catch it), the same seventh a night, so each is hunted once a week
       # (test audit 4 Dec, AE-4: they ran only by hand). Each runs even when an earlier step went red.
@@ -276,11 +280,23 @@ jobs:
       - name: This night's share of the monkey's plants
         if: ${{ !cancelled() }}
         working-directory: apps/fission
-        run: node --experimental-strip-types --no-warnings e2e/monkey-plants.mjs --share "$(( 10#$(date -u +%j) % 7 ))/7"
+        run: |
+          mkdir -p "$RUNNER_TEMP/app-plants"
+          set -o pipefail
+          node --experimental-strip-types --no-warnings e2e/monkey-plants.mjs --share "$(( 10#$(date -u +%j) % 7 ))/7" 2>&1 | tee "$RUNNER_TEMP/app-plants/monkey.txt"
       - name: This night's share of the soak's plants
         if: ${{ !cancelled() }}
         working-directory: apps/fission
-        run: node --experimental-strip-types --no-warnings e2e/soak-plants.mjs --share "$(( 10#$(date -u +%j) % 7 ))/7"
+        run: |
+          mkdir -p "$RUNNER_TEMP/app-plants"
+          set -o pipefail
+          node --experimental-strip-types --no-warnings e2e/soak-plants.mjs --share "$(( 10#$(date -u +%j) % 7 ))/7" 2>&1 | tee "$RUNNER_TEMP/app-plants/soak.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: app-plants
+          path: ${{ runner.temp }}/app-plants/
+          if-no-files-found: ignore
 
   # The golden models (step 28b, packages/testing/golden/nightly.ts): every
   # model in tests/golden that builds today rebuilt in 50 shuffled rounds on
@@ -397,7 +413,7 @@ jobs:
       - name: Check out the kernel's oracle (quietly, the log is public)
         env:
           KERNEL_READ: ${{ secrets.KERNEL_SOURCE }}
-          SPARSE: prototypes/oracle
+          SPARSE: oracle
         run: .github/scripts/kernel_ci.sh checkout k main
       - name: Golden models' STEP files read by OpenCascade
         env:

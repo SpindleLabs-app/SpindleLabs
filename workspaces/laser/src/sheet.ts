@@ -125,6 +125,9 @@ export function moveOutline(outline: Outline, dx: number, dy: number): Outline {
 }
 
 /** A length in words: at most 4 decimals, no trailing zeros. */
+/** Why a part that fits the bed is left off when the rows are full (sheet.ts and place.ts; page.ts groups by it). */
+export const NO_ROOM = "there is no room left on the bed: make the bed bigger, or turn off another part";
+
 export const mmWords = (v: number) => `${Number(v.toFixed(4))}`;
 
 /** Lays the parts on the bed in rows (the file's comment). `bed` and `gap` must pass `bedRefusal`. */
@@ -154,7 +157,7 @@ export function layOut(parts: readonly SheetPart[], bed: Bed, gap: number): Layo
       row = 0;
     }
     if (y + height > bed.height - gap) {
-      left.push({ id: part.id, label: part.label, why: "there is no room left on the bed: make the bed bigger, or turn off another part" });
+      left.push({ id: part.id, label: part.label, why: NO_ROOM });
       continue;
     }
     placed.push({ id: part.id, label: part.label, outline: moveOutline(part.outline, x - box.minX, y - box.minY), x, y, width, height });

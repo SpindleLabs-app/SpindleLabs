@@ -104,7 +104,7 @@ export interface PrintPreview {
 /**
  * Opens the preview of `p` over the page, in `slot`'s document: a modal
  * <dialog> filling the window, its 3D view made by `makeView` in its
- * middle. `words` is what the slice came to (layers, filament); `warning`, when given, is said on a line of its own over
+ * middle. `words` is what the slice came to (layers, filament); `warning`, when given (a slice of earlier choices, walls too thin to print), is said on a line of its own over
  * the time-lapse. It opens
  * showing the finished print; Play starts the time-lapse from the first
  * layer (or carries on from where the scrubber is). Close or Escape close
@@ -127,6 +127,7 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
   head.className = "print-preview-head";
   const heading = el("h2", "print-preview-heading", "Print preview");
   const summary = el("p", "print-preview-words", words);
+  summary.title = words; // whole on hover where a narrow window cuts the line short
   const close = el("button", "print-preview-close", "✕");
   close.type = "button";
   close.setAttribute("aria-label", "Close the preview");
