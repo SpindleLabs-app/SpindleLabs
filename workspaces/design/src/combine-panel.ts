@@ -26,7 +26,7 @@ export interface CombineEvents {
   changed(): void;
   ok(): void;
   cancel(): void;
-  /** Stop pressed while the kernel checks the Combine (Cancel reads Stop then): the check is stopped, the panel stays. */
+  /** Stop pressed while the kernel checks the Combine (Cancel reads Stop once the seconds show): the check is stopped, the panel stays. */
   stop(): void;
 }
 
@@ -73,7 +73,7 @@ export interface CombinePanel {
   showError(message: string, leaveOut?: LeaveOut): void;
   /**
    * OK off while the kernel checks the Combine, so a second press can't record twice; `what` ("Checking the Join of 91
-   * bodies") is said under the buttons with the time so far, and Cancel reads Stop. Past SLOW_AFTER_MS it says so.
+   * bodies") is said under the buttons with the time so far, and from SHOW_TIME_AFTER_MS Cancel reads Stop. Past SLOW_AFTER_MS it says so.
    */
   busy(on: boolean, what?: string): void;
   readonly ready: boolean;
@@ -186,13 +186,14 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
     working.hidden = true;
     slow.hidden = true;
     cancel.textContent = "Cancel";
+    delete cancel.dataset.stop;
   };
   const ok = el("button", "combine-ok", "", "OK");
   ok.type = "button";
   ok.addEventListener("click", () => on.ok());
   const cancel = el("button", "combine-cancel", "", "Cancel");
   cancel.type = "button";
-  cancel.addEventListener("click", () => (ok.dataset.busy === "1" ? on.stop() : on.cancel()));
+  cancel.addEventListener("click", () => (cancel.dataset.stop === "1" ? on.stop() : on.cancel()));
   const buttons = el("div", "", "combine-panel-buttons");
   buttons.append(ok, cancel);
   box.append(title, why, target.button, tools.button, note, opLabel, keepLabel, error, leave, buttons, working);
@@ -271,10 +272,15 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
           const ms = Date.now() - started;
           workingLine.textContent = workingWords(what, ms);
           slow.hidden = ms < SLOW_AFTER_MS;
+          // Cancel stays Cancel (calls the Combine off and shuts the panel, as before) for a quick check; once the
+          // seconds show it reads Stop: the check is let go and the panel stays, to change the bodies.
+          if (ms >= SHOW_TIME_AFTER_MS && cancel.dataset.stop !== "1") {
+            cancel.dataset.stop = "1";
+            cancel.textContent = "Stop";
+          }
         };
         tick();
         working.hidden = false;
-        cancel.textContent = "Stop";
         ticking = (view ?? globalThis).setInterval(tick, 500) as unknown as ReturnType<typeof setInterval>;
       } else delete ok.dataset.busy;
       okState();

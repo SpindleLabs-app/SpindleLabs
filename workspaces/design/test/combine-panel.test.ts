@@ -214,7 +214,7 @@ test("an edited Combine that failed says why; a new one and a good one say nothi
 });
 
 // Robot arm join (Ben, 2026-12-11): 91 bodies took minutes with OK greyed out and no word. While the kernel checks,
-// the panel says what it checks and the time so far, Cancel reads Stop (and stops), and once slow it says so calmly.
+// the panel says what it checks and the time so far, Cancel reads Stop (and stops) once the seconds show, and once slow it says so calmly.
 test("the working line's words: what is checked, then the whole seconds from SHOW_TIME_AFTER_MS", () => {
   assert.equal(SHOW_TIME_AFTER_MS, 2000);
   assert.equal(SLOW_AFTER_MS, 15000);
@@ -224,7 +224,7 @@ test("the working line's words: what is checked, then the whole seconds from SHO
   assert.equal(workingWords("Checking the Join of 91 bodies", 171_999), "Checking the Join of 91 bodies… 171 s");
 });
 
-test("busy: the working line shows, Cancel reads Stop and stops; slow past SLOW_AFTER_MS; idle again it all goes", async () => {
+test("busy: the working line shows, from 2 s Cancel reads Stop and stops; slow past SLOW_AFTER_MS; idle again it all goes", async () => {
   const { panel, heard, $ } = setup();
   panel.show({ id: null, name: "Combine", target: "Body 1", tools: ["Body 2"], operation: "join", keepTools: false });
   assert.equal($("combine-working").hidden, true);
@@ -238,11 +238,19 @@ test("busy: the working line shows, Cancel reads Stop and stops; slow past SLOW_
     assert.equal($("combine-working-line").textContent, "Checking the Join of 2 bodies…");
     assert.equal($("combine-working-slow").hidden, true);
     assert.equal(($("combine-ok") as HTMLButtonElement).disabled, true);
+    // A quick check keeps Cancel as it was: it calls the Combine off (Combine's OK then Cancel at once, as before).
+    assert.equal($("combine-cancel").textContent, "Cancel");
+    $("combine-cancel").click();
+    assert.deepEqual(heard.slice(-1), ["cancel"]);
+    // Once the seconds show (2 s), it reads Stop and stops.
+    t += 2_000;
+    await new Promise((r) => setTimeout(r, 700));
+    assert.equal($("combine-working-line").textContent, "Checking the Join of 2 bodies… 2 s");
     assert.equal($("combine-cancel").textContent, "Stop");
     $("combine-cancel").click();
     assert.deepEqual(heard.slice(-1), ["stop"]);
     // 16 s later the line says the seconds and the slow note shows, in its words.
-    t += 16_000;
+    t += 14_000;
     await new Promise((r) => setTimeout(r, 700));
     assert.equal($("combine-working-line").textContent, "Checking the Join of 2 bodies… 16 s");
     assert.equal($("combine-working-slow").hidden, false);

@@ -1,7 +1,7 @@
 // Browser checks of a long Combine and a refused one (Ben's robot arm, 2026-12-11: Join with all 91 bodies of the
 // example robot arm kept OK greyed out for minutes with no word, then said "Combine 27 can't be made … Combine one
 // tool at a time to see which").
-// - While the kernel checks, the panel says what it checks and the seconds so far, Cancel reads Stop, and past 15 s a
+// - While the kernel checks, the panel says what it checks and the seconds so far, from 2 s Cancel reads Stop, and past 15 s a
 //   calm note says it is slow; Stop lets the kernel go, says nothing was changed, keeps the panel open and the design
 //   as it was (every item built). On a phone the bar over the view says the same and its Cancel reads Stop.
 // - A refused Join of several tools names the bodies where it is refused (not "one tool at a time"), says "This
@@ -77,11 +77,12 @@ try {
         await press(page, "#combine-ok", tap);
         await until(page, () => document.getElementById("combine-working")?.hidden === false, null, "the working line");
         assert.equal(await text(page, "combine-working-line"), "Checking the Join of 91 bodies…");
-        assert.equal(await text(page, "combine-cancel"), "Stop");
+        assert.equal(await text(page, "combine-cancel"), "Cancel", "Cancel until the seconds show");
         assert.equal(await page.$eval("#combine-ok", (b) => b.disabled), true);
         // The seconds so far from 2 s, the slow note from 15 s, the page answering all the while (the kernel works in its worker).
         await until(page, () => / 3 s$/.test(document.getElementById("combine-working-line")?.textContent ?? ""), null, "3 s so far");
         assert.equal(await text(page, "combine-working-slow"), null, "not slow yet");
+        assert.equal(await text(page, "combine-cancel"), "Stop", "Stop once the seconds show");
         await until(page, () => document.getElementById("combine-working-slow")?.hidden === false, null, "the slow note", 20000);
         assert.equal(await text(page, "combine-working-slow"), "This is taking a while: a Combine of many bodies can take a few minutes. Stop leaves the design as it was.");
         if (shots) await page.screenshot({ path: `${shots}/combine-slow-${width}.png` });
