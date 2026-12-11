@@ -12,7 +12,7 @@ Open to everyone at spindlelabs.app:
 
 - **DesignLab, parametric part design.** Sketches with lines, arcs, circles and rectangles; constraints (horizontal, vertical, coincident, fixed) and typed dimensions, kept by a solver; Extrude to make a new body, join, cut or intersect, with through-all; Move, Rotate, Scale, Duplicate and Mirror; ready-made shapes (box, cylinder, sphere, slot, plate, L-bracket, star); a timeline where any step can be edited and everything after it rebuilds; undo and redo of the whole project.
 - **Inspecting.** Measure, exact volume, area and mass with materials, an exploded view, and Print check, which colours where supports are needed, walls too thin to print, bridges that may sag and the weakest spot (an estimate).
-- **SliceLab, slicing for 3D printing.** Slice in the browser, preview the print, see its weight, cost and time, and save a ready-to-print file for the Bambu Lab P1S (.gcode.3mf) or plain G-code. You send the file to the printer yourself.
+- **SliceLab, slicing for 3D printing.** Slice in the browser, preview the print, see its weight, cost and time, and save a ready-to-print file for a supported printer, or plain G-code. You send the file to the printer yourself.
 - **Files.** STL, 3MF and OBJ export, checked to be closed solids; projects saved as .spindle files in the browser, or in your account if you sign in.
 - **An optional AI assistant,** off by default, using the AI provider you choose. It can only run the same commands you can, and shows each change for you to accept.
 

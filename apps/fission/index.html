@@ -28,6 +28,7 @@
     <script src="./landing-arm.js" defer></script><!-- the landing page's live robot arm, only while the page shows -->
     <link rel="stylesheet" href="/src/styles/landing.css" />
     <link rel="stylesheet" href="/src/styles/landing-kernel.css" />
+    <link rel="stylesheet" href="/src/styles/landing-status-preview.css" />
   </head>
   <body class="phone-short phone-sheet tiny-window">
     <!-- The landing page (Ben, 2026-12-10): shown only on a plain first visit (public/landing-init.js), over the app, which loads behind it. Its one job is a first click: start a design, watch the tour, open the robot arm. Gate and links public/landing-init.js, the robot arm pick src/landing.ts, styles src/styles/landing.css, words held to e2e/public-claims.mjs by e2e/landing.test.mjs. -->
@@ -135,6 +136,12 @@
               <li>Move, rotate, scale and mirror</li>
               <li>A timeline you can go back and change</li>
               <li>Print check, measure, STL, 3MF and OBJ export</li>
+            </ul>
+            <h3 class="landing-status-preview">In preview, in the tour</h3>
+            <ul class="landing-status-preview-list">
+              <li>Combine: join, cut or intersect two bodies</li>
+              <li>Pattern, shell, and chamfer on straight edges</li>
+              <li>Construction planes, axes and points</li>
             </ul>
           </div>
           <div>

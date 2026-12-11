@@ -93,9 +93,9 @@ export function readmeProblems(readme) {
   if (!/no wrong solids/.test(readme.slice(0, readme.indexOf("## What you can do today")))) out.push("the measured reliability isn't up front");
   if (!/1 µm to 1 km, to a 10 nm tolerance/.test(readme.slice(0, readme.indexOf("## What you can do today")))) out.push("the range and tolerance aren't up front");
   if (PRICE.test(readme)) out.push("a price");
-  // Whole words here: the README's longer text has "Accuracy", which holds "Cura". The one product it may name is the
-  // printer SliceLab makes files for, as the app itself does (Ben, 2026-12-11: public text never undersells).
-  if (new RegExp(`\\b(?:${OTHER_PRODUCTS.source})\\b`, "i").test(readme.replaceAll("Bambu Lab P1S", ""))) out.push("another product's name");
+  // Whole words here: the README's longer text has "Accuracy", which holds "Cura". No other brand, not even the
+  // printer SliceLab makes files for (Ben, 2026-12-11).
+  if (new RegExp(`\\b(?:${OTHER_PRODUCTS.source})\\b`, "i").test(readme)) out.push("another product's name");
   return out;
 }
 
@@ -134,7 +134,7 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(readmeProblems(README.replace("so it is not open source", "so it is open")).join(), /isn't open source/);
   assert.match(readmeProblems(`${README}\nSpindleLabs is open source.\n`).join(), /calls something open source/);
   assert.match(readmeProblems(`${README}\nLike Onshape, it runs in a browser.\n`).join(), /another product/);
-  assert.match(readmeProblems(`${README}\nIt also slices for the Bambu Lab X1C.\n`).join(), /another product/);
+  assert.match(readmeProblems(`${README}\nIt makes files for the Bambu Lab P1S.\n`).join(), /another product/);
   assert.match(readmeProblems(`${README}\nPro is US$9 a month.\n`).join(), /a price/);
   assert.match(readmeProblems(README.replace("**LaserLab:**", "**Laser:**")).join(), /LaserLab not listed as a preview/);
   assert.match(readmeProblems(README.replace("Not built yet: fillets,", "Not built yet: Shell, fillets,")).join(), /Shell called not built/);
