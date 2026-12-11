@@ -45,6 +45,9 @@ export const SIZES = [
   [820, 600],
 ];
 
+/** The phone size of `SIZES`, the only one `focus` "phone" resizes to. */
+export const PHONE = SIZES[1];
+
 /** Buttons the monkey never presses: the guide and the assistant are tested on their own and the assistant would call out; full screen leaves the test's window. */
 // Sign in with Google leaves the app for Google's own page (accounts, 11-04): the monkey could not come back, and must never press an outside service.
 export const SKIP_TARGETS = new Set(["#guide-open", "#assistant-toggle", 'button[data-view="full-screen"]', "#save", "#file-save", "#open", 'button:text-is("Sign in with Google")']);
@@ -72,17 +75,21 @@ export function nextAction(random, page) {
     wheel: 2,
     key: 12,
     // `focus` "edit" (MONKEY_FOCUS, 25a5): item menus and double-clicks four times as often, for hunts on editing early items.
-    menu: page.rows.length ? (page.focus === "edit" ? 20 : 5) : 0,
+    // "timeline" (the plant hunts, issue sweep 11 Dec): item menus (Suppress, Delete and its ask), file edits that add solids
+    // and suppress items, and leaving every mode (Escape) three or four times as often, for plants in the bar and the ask.
+    menu: page.rows.length ? (page.focus === "edit" || page.focus === "timeline" ? 20 : 5) : 0,
     row: page.rows.length ? 6 : 0,
     // 25a3: a double-click on a bar item or a browser row opens it (Edit Sketch, Edit feature).
     double: page.rows.length ? (page.focus === "edit" ? 16 : 4) : 0,
-    resize: 3,
-    open: page.haveSave ? 6 : 0,
+    // "phone" (the plant hunts): the window goes to phone width more often, and only there, and every mode is left as often
+    // as with "timeline", so a sketch open at phone width meets the check that it has a way out.
+    resize: page.focus === "phone" ? 10 : 3,
+    open: page.haveSave ? (page.focus === "timeline" ? 18 : 6) : 0,
     reload: 1,
     "undo-redo": 7,
     "select-bodies": 4,
     "round-trip": 3,
-    unstick: 4,
+    unstick: page.focus === "timeline" || page.focus === "phone" ? 12 : 4,
     // 35f1d: the hidden Combine tool, through its panel, when the page offers it (two bodies, `?combine`).
     combine: page.combine ? 6 : 0,
   };
@@ -129,9 +136,9 @@ export function nextAction(random, page) {
       return { do: "double", sel: (sketches.length && random() < 0.7 ? pick(random, sketches) : pick(random, page.rows)).sel };
     }
     case "resize":
-      return { do: "resize", size: pick(random, SIZES) };
+      return { do: "resize", size: page.focus === "phone" ? PHONE : pick(random, SIZES) };
     case "open":
-      return { do: "open", edit: pick(random, FILE_EDITS), at: Math.floor(random() * 1000) };
+      return { do: "open", edit: pick(random, page.focus === "timeline" ? TIMELINE_EDITS : FILE_EDITS), at: Math.floor(random() * 1000) };
     case "combine":
       return { do: "combine", a: random(), b: random(), op: pick(random, ["join", "cut", "intersect"]), keep: random() < 0.25, ok: random() < 0.85 };
     default:
@@ -141,6 +148,9 @@ export function nextAction(random, page) {
 
 /** Edits a user could make to a saved file before opening it (24f's timeline edits, ahead of their buttons, and plain damage). */
 export const FILE_EDITS = ["same", "suppress", "suppress", "suppress", "marker", "marker", "marker-start", "no-marker", "swap", "drop", "bad-number", "truncate", "add-solid", "add-solid", "add-solid"];
+
+/** The file edits `focus` "timeline" makes: solids (one in four a sketch and its extrude) to have items, then suppressing and moving the marker. */
+export const TIMELINE_EDITS = ["add-solid", "add-solid", "suppress", "suppress", "marker"];
 
 /**
  * The solids "add-solid" appends: a body of its own each (24d1), as the app
@@ -350,6 +360,43 @@ export function expectedView(design, failed = new Set()) {
  * as written. The text as it is when it is no project with Design data,
  * or one the model can't read (the app refuses those anyway).
  */
+/** JSON with every object's keys sorted, so key order never counts as a change (as monkey.mjs `canonical`). */
+const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v);
+
+/**
+ * Whether `after` (the file saved once `valid` was opened) is `valid` with only numbers added for pieces that first
+ * appeared (issue #944): a Combine's or an operation extrude's piece ("body:<item>/piece:k", its item in the file) is
+ * numbered by the app when the kernel first makes it (section 8, rule 1: given once and stored), which only the kernel
+ * can say, as a suppress edit can make a Combine leave a piece it did not before. The file's own numbers stay as they
+ * were, in their order; each new piece takes the next number, in turn from the file's `nextBody`, which moves on past
+ * them. Anything else that differs is not this.
+ */
+export function newPiecesOnly(valid, after) {
+  let a, b;
+  try {
+    a = JSON.parse(valid);
+    b = JSON.parse(after);
+  } catch {
+    return false;
+  }
+  const x = a?.workspaces?.design;
+  const y = b?.workspaces?.design;
+  if (!x || !y || !Array.isArray(y.bodies)) return false;
+  const old = x.bodies ?? [];
+  const added = y.bodies.slice(old.length);
+  const rest = (file, design, bodies, nextBody) => JSON.stringify(sortKeys({ ...file, workspaces: { ...file.workspaces, design: { ...design, bodies, nextBody } } }));
+  if (rest(a, x, null, null) !== rest(b, y, null, null)) return false;
+  if (JSON.stringify(sortKeys(y.bodies.slice(0, old.length))) !== JSON.stringify(sortKeys(old))) return false;
+  const items = new Set((x.timeline?.features ?? []).filter((f) => f.intent?.type === "combine" || (f.intent?.type === "extrude" && Object.hasOwn(f.intent.parameters ?? {}, "operation"))).map((f) => f.id));
+  const ids = new Set(old.map((o) => o.id));
+  const start = x.nextBody ?? 1;
+  return (
+    added.every((p, k) => items.has(/^body:(.+)\/piece:\d+$/.exec(p.id)?.[1]) && !ids.has(p.id) && p.number === start + k) &&
+    new Set(added.map((p) => p.id)).size === added.length &&
+    (added.length === 0 ? y.nextBody === x.nextBody : y.nextBody === start + added.length)
+  );
+}
+
 export function settledText(text) {
   try {
     const file = JSON.parse(text);
@@ -711,4 +758,18 @@ export async function pressed(locator, landed, timeout = 2000) {
     if (e?.name === "TimeoutError" && (await landed())) return true;
     throw e;
   }
+}
+
+/** Why two reads 150 ms apart are not a settled page: the work it shows still running, and what differed between them. */
+export function unsettled(before, view) {
+  const busy = ["rebuilding", "checking", "held", "opening"].filter((k) => view?.[k]);
+  const flat = (v, at = "", out = {}) => {
+    if (v !== null && typeof v === "object" && !Array.isArray(v)) for (const [k, x] of Object.entries(v)) flat(x, at ? `${at}.${k}` : k, out);
+    else out[at] = JSON.stringify(v);
+    return out;
+  };
+  const a = flat(before ?? {});
+  const b = flat(view ?? {});
+  const moved = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]).map((k) => `${k} ${a[k] ?? "-"} -> ${b[k] ?? "-"}`.slice(0, 200));
+  return [busy.length ? `still ${busy.join(", ")}` : "", moved.length ? `changed: ${moved.join("; ")}` : ""].filter(Boolean).join("; ") || "nothing differed";
 }
