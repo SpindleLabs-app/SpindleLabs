@@ -771,7 +771,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     for (const b of all) b.disabled = run.disabled;
     if (!running) return { words, run: [stateLine, run, ...all] };
     bar.resume(); // back in the page: its clock goes on
-    return { words, run: [stateLine, bar.element] };
+    // While it works the bar stands alone: "Not run yet" or "Up to date" over it said nothing true of the run.
+    return { words, run: [bar.element] };
   };
 
   /** H5g3: whether the screen is a phone's now, where the set-up is shown as numbered steps. */
