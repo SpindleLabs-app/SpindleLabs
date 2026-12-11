@@ -10,7 +10,7 @@ import { partDocument } from "../src/document.ts";
 import { extrudeSketch } from "../src/extrude.ts";
 import { addSketch } from "../src/sketch.ts";
 import { freshDesign } from "../src/start-fresh.ts";
-import { DONE_MS, PATH_KEY, PATH_SKETCHED_KEY, PATH_STEPS, pathOffered, pathProgress, pathWords, RING_CLASS, startPath, type PathFacts, type PathProgress, type PathTool } from "../src/start-path.ts";
+import { DONE_MS, PATH_KEY, PATH_SKETCHED_KEY, PATH_STEPS, pageVisit, pathOffered, pathProgress, pathWords, RING_CLASS, startPath, type PathFacts, type PathProgress, type PathTool } from "../src/start-path.ts";
 
 const none: ReadonlySet<string> = new Set();
 const facts = (f: Partial<PathFacts> = {}): PathFacts => ({ closedSeen: false, exported: false, failed: none, ...f });
@@ -247,6 +247,30 @@ test("the card: offered once the landing page has gone, ticking, lighting the bu
   assert.equal(t.path.showing, false);
   assert.deepEqual(t.told, ["true/false", "false/false"], "gone, not closed: the start card may come back");
   t.window.close();
+});
+
+test("the card after the landing page's robot arm pick: not offered, even once landing.ts has taken the pick (website bug hunt 2026-12-11)", () => {
+  // The real order: Design starts behind the landing page (no pick yet, so the visit says pending: null); the person
+  // picks "Open the robot arm"; the page closes and src/landing.ts takes `pending` (sets it to null) before the path's
+  // own listener runs. landing-init.js keeps the pick in `picked` for this.
+  for (const [pick, shown] of [["example", false], ["start", true]] as const) {
+    const t = made(storage(), { fresh: true, search: "", pending: null });
+    (t.window as unknown as { spindleLanding: unknown }).spindleLanding = { fresh: true, pending: null, picked: pick };
+    try {
+      t.landingGone();
+      t.path.update(freshDesign(), "none", none);
+      assert.equal(t.path.showing, shown, pick);
+      assert.deepEqual(stored(t.store), shown ? { [PATH_KEY]: "on" } : {}, pick);
+    } finally {
+      t.window.close();
+    }
+  }
+  // pageVisit itself: pending first, then the kept pick, then none.
+  const win = (landing: unknown) => ({ location: { search: "" }, spindleLanding: landing }) as unknown as Window;
+  assert.equal(pageVisit(win({ fresh: true, pending: "example", picked: "example" })).pending, "example");
+  assert.equal(pageVisit(win({ fresh: true, pending: null, picked: "example" })).pending, "example");
+  assert.equal(pageVisit(win({ fresh: true, pending: null })).pending, null);
+  assert.equal(pageVisit(null).pending, null);
 });
 
 test("the card: the done card goes by itself after a while", async () => {

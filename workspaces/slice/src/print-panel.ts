@@ -79,6 +79,17 @@ export function sliceWords(done: Parameters<typeof printWords>[0], filament?: Fi
   return [printWords(done, filament), unprintedWords(done), done.levelNote].filter((x) => x).join(" ");
 }
 
+/**
+ * The print preview's words: the slice (layers, filament, time, the levelling note) for its one-line heading, and the
+ * thin-walls warning apart, for the preview's warning line that is never cut short (website bug hunt 2026-12-11, Ben:
+ * "the print preview text runs off the screen": in the heading the warning was the part cut to "…").
+ */
+export function previewWords(done: Parameters<typeof printWords>[0], filament?: FilamentType): { words: string; warning?: string } {
+  const words = [printWords(done, filament), done.levelNote].filter((x) => x).join(" ");
+  const warning = unprintedWords(done);
+  return warning ? { words, warning } : { words };
+}
+
 interface Choice<T> {
   label: string;
   options: readonly { label: string; value: T }[];
@@ -98,7 +109,7 @@ export interface PrintPanelParts {
   /** Saves the print file the way the app saves files (the page passes `saveFile`): where the user picks, or a download. */
   save?(request: { suggestedName: string; kind: { description: string; mime: string; extension: string }; bytes: Uint8Array<ArrayBuffer> }): Promise<{ status: "saved"; name: string } | { status: "cancelled" } | { status: "failed"; message: string }>;
   /** Shows the print preview of a slice: its G-code and the words about it (the page passes the shared preview, over the view). */
-  openPreview?(gcode: string, words: string): void;
+  openPreview?(gcode: string, words: string, warning?: string): void;
   /** Adds a saved print file to the print log; true when it is kept (the page passes `logPrint`). */
   log?(made: PrintMade): boolean;
   /** Makes and saves the printer-fit test piece's print file for the choices (the page passes `testPieceFile` and `saveFile`); saved false when the save box was closed. `alive()` turns false once the panel is closed. */
@@ -549,7 +560,8 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
       const done = file && moves !== null ? { ...file, gcode: moves } : await sliceStls(parts.kernel, files, asSliced());
       if (!live || stopped) return;
       status.textContent = "";
-      parts.openPreview(done.gcode, sliceWords(done, filamentFor(choices.filament, format)));
+      const said = previewWords(done, filamentFor(choices.filament, format));
+      parts.openPreview(done.gcode, said.words, said.warning);
     } catch (e) {
       if (live && !stopped && !(e instanceof SliceDropped)) status.textContent = refusalOf(e);
     } finally {
