@@ -312,6 +312,8 @@ export interface KernelCalls {
    * that call's own now, and only stopTesting stops it. The app's client has it.
    */
   dropEarlyTest?(): void;
+  /** The stage the early test is at while it works and no stress_test waits on it (null before its first stage, or with none working): the demo tour says it. */
+  earlyTestStage?(): TestStage | null;
 }
 
 export class KernelClient implements KernelCalls {
@@ -623,6 +625,10 @@ export class KernelClient implements KernelCalls {
       if (this.early === early) ((this.early = null), this.contents.release(content));
       return false;
     }
+  }
+
+  earlyTestStage(): TestStage | null {
+    return this.early !== null && this.early.done === null ? this.early.stage : null;
   }
 
   dropEarlyTest(): void {

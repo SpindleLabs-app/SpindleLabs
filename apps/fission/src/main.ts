@@ -2155,6 +2155,9 @@ if (previews().demo)
       showPage: (page) => {
         if (location.hash !== `#${page}`) location.hash = `#${page}`;
       },
+      // test-hooks&no-early-test: step 12's test is never started early (its browser check's deliberate break).
+      kernel: __TEST_HOOKS__ && hooks.has("test-hooks") && hooks.has("no-early-test") ? { call: ctx.kernel.call.bind(ctx.kernel) } : ctx.kernel,
+      representations,
     });
     tour.offer();
   });

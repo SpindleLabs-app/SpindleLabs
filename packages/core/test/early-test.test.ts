@@ -279,12 +279,15 @@ test("while the early test works its stages are heard by no one; a Run that join
     const early = startEarly(client, await build(client));
     await tick();
     const id = w.lastOf("stress_test").id;
+    assert.equal(client.earlyTestStage(), null, "no stage yet");
     w.stage(id, "meshing");
     w.stage(id, "solving");
     assert.deepEqual(heard, [], "nothing is said while no one asked");
+    assert.equal(client.earlyTestStage(), "solving", "the stage it is at, for the tour to say");
     const run = client.call("stress_test", await build(client, SPEC, 2), STUDY);
     await tick();
     assert.deepEqual(heard, ["solving"], "the Run hears the stage the test is at, at once");
+    assert.equal(client.earlyTestStage(), null, "the Run's own now");
     assert.equal(w.count("stress_test"), 1, "and waits on it rather than sending its own");
     w.stage(id, "stresses");
     assert.deepEqual(heard, ["solving", "stresses"]);
