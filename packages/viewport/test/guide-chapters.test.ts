@@ -57,8 +57,10 @@ test("anything not built says so in its own words (placeholders never pretend)",
     if (c.status === "planned") assert.match(t, /not built yet/, c.id);
     if (c.status === "partly") assert.match(t, /not built yet|being built/, c.id);
   }
-  // The chapters that are not built today: constraints and booleans.
-  assert.deepEqual(CHAPTERS.filter((c) => c.status === "planned").map((c) => c.id), ["constraints", "booleans"]);
+  // No chapter is wholly unbuilt now (11 Dec 2026: constraints and flat booleans work in the app); the partly built
+  // ones, each saying what is still being built.
+  assert.deepEqual(CHAPTERS.filter((c) => c.status === "planned").map((c) => c.id), []);
+  assert.deepEqual(CHAPTERS.filter((c) => c.status === "partly").map((c) => c.id), ["timeline", "constraints", "curves", "booleans", "workspaces", "assistant"]);
 });
 
 test("the facts the guide states match the kernel's numbers", () => {
