@@ -37,6 +37,8 @@ async function session(start: DesignDocument, o: { seed?: number; loss?: number;
   const net = new FakeNetwork(o.seed ?? 1, { loss: o.loss ?? 0, duplicate: o.duplicate ?? 0, minDelayMs: 1, maxDelayMs: o.maxDelayMs ?? 5 });
   const live = new FakeLive(net);
   const clock = live.clock();
+  // The names the session lists (live_state): history labels come from these, never from presence (hunt 2026-12-11 D3).
+  live.names.set(HOLDER, "Ana").set(VIEWER, "Ben");
   live.start(HOLDER);
   live.join(VIEWER);
   const holder = await liveApp(start);
@@ -119,7 +121,7 @@ test("a step: taken in place (Design not mounted again, camera kept), named afte
     assert.ok(Math.abs(meshVolume(s.viewer.mesh()!) - 30_000) < 1e-6, `volume ${meshVolume(s.viewer.mesh()!)}`);
     assert.equal(s.viewer.view(), mounted, "Design kept warm, not mounted afresh");
     assert.equal(s.viewer.cameraMoves(), moves, "the viewer's camera stays");
-    // The holder's own history says what they did; the viewer's names them as they are present ("Ana").
+    // The holder's own history says what they did; the viewer's names them as the session lists them ("Ana").
     assert.equal(s.holder.shell.history.undoLabel(), "Change shape to Box");
     assert.deepEqual(labels(s.viewer).slice(1), ["Ana: Change shape to Box"]);
     assert.equal(await fingerprint(s.viewer), await fingerprint(s.holder));
