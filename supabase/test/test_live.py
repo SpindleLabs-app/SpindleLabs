@@ -760,7 +760,8 @@ class SafeAndClosed(LiveBase):
         for name, (anon, auth) in rows.items():
             self.assertEqual(anon, "false", name)
             self.assertEqual(auth, "true" if name in browser else "false", name)
-        self.assertEqual(len(rows), 21)
+        # 21, and since the security hunt of 2026-12-11 the four wrapped ones' renamed cores and three guard helpers.
+        self.assertEqual(len(rows), 21 + 4 + 4)
 
     def test_every_security_definer_function_fixes_its_search_path(self):
         out = self.owner("select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosecdef "

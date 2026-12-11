@@ -79,7 +79,8 @@ class DisplayNamesDatabase(unittest.TestCase):
         # "Ben_P.3D" -> "benp3d" -> "benped"; "Zoë-Ann" -> "zoeann"; "Spind1eLabs" -> "splndlelabs" (as "SpindleLabs" itself).
         for name, key in [("Ben_P.3D", "benped"), ("ben p 3d", "benped"), ("Zoë-Ann", "zoeann"), ("Spind1eLabs", "splndlelabs"),
                           ("SpindIeLabs", "splndlelabs")]:
-            ok, out = self.as_role("anon", f"select display_name_key('{name}');")
+            # As the owner: the browser may not call it since the security hunt of 2026-12-11 (test_security_1211.py).
+            ok, out = self.as_role("postgres", f"select display_name_key('{name}');")
             self.assertEqual((ok, out), (True, key), name)
 
     def test_look_alike_letters_cannot_copy_a_name_or_pass_as_spindlelabs(self):

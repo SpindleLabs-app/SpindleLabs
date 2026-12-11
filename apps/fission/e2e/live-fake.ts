@@ -52,6 +52,8 @@ interface Session {
   id: string;
   topic: string;
   token: string;
+  /** Links before a removal: they let back only people already in the session. */
+  oldTokens: string[];
   owner: string;
   ownerUser: string;
   designName: string;
@@ -146,7 +148,7 @@ export class FakeLiveServer {
         if (this.sessions.filter((s) => s.ownerUser === user.id && !s.ended).length >= 3) return { status: "full" };
         const owner: Member = { id: this.uuid(), user: user.id, name: user.name, colour: 0, joinedAt: Date.now() };
         const s: Session = {
-          id: this.uuid(), topic: hex(this.n * 7919, 32), token: hex(this.n * 104729, 64), owner: owner.id, ownerUser: user.id,
+          id: this.uuid(), topic: hex(this.n * 7919, 32), token: hex(this.n * 104729, 64), oldTokens: [], owner: owner.id, ownerUser: user.id,
           designName: String(b.p_design_name), members: [owner], removedUsers: new Set(), penRev: 1, ended: false,
           pen: { owner: owner.id, members: [owner.id], holder: owner.id, since: Date.now(), seenAt: Date.now(), stepAt: 0, asks: [], lastSeq: 0 },
           rows: [], copy: null, incoming: null, sendTimes: [],
@@ -155,7 +157,8 @@ export class FakeLiveServer {
         return { status: "started", session: s.id, topic: s.topic, token: s.token, me: owner.id };
       }
       case "live_join": {
-        const s = this.sessions.find((x) => x.token === b.p_token);
+        // The link now, or one it had before someone was removed: that one lets back only people already in it.
+        const s = this.sessions.find((x) => x.token === b.p_token || (x.oldTokens.includes(b.p_token) && (x.members.some((m) => m.user === user.id) || x.removedUsers.has(user.id))));
         if (!s || s.ended) return { status: "gone" };
         if (s.removedUsers.has(user.id)) return { status: "removed" };
         const already = me(s);
@@ -242,7 +245,10 @@ export class FakeLiveServer {
         // The old topic hears "moved"; everyone still in follows the new one; the removed person's channels can't rejoin.
         this.fromDatabase(s, "moved");
         s.topic = hex(++this.n * 7919, 32);
-        return { status: "removed" };
+        // A new link, as the SQL makes one (security hunt 2026-12-11): the old one lets in nobody new.
+        s.oldTokens.push(s.token);
+        s.token = hex(++this.n * 104729, 64);
+        return { status: "removed", token: s.token };
       }
       case "live_stop": {
         const s = bySession();
