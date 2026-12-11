@@ -12,13 +12,17 @@ MIRRORS = "http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://security.
 
 
 class AptMirror(unittest.TestCase):
-    def run_script(self, ok_host, args=(), mirrors=MIRRORS):
+    def run_script(self, ok_host, args=(), mirrors=MIRRORS, lists=None):
         with tempfile.TemporaryDirectory() as d:
             bins, apt = os.path.join(d, "bin"), os.path.join(d, "apt")
             os.makedirs(bins)
             os.makedirs(os.path.join(apt, "sources.list.d"))
             with open(os.path.join(apt, "apt-mirrors.txt"), "w") as f:
                 f.write(mirrors)
+            for name, body in (lists or {}).items():
+                with open(os.path.join(apt, "sources.list.d", name), "w") as f:
+                    f.write(body)
+            self.listed = lambda: sorted(os.listdir(os.path.join(apt, "sources.list.d")))
             for name, body in (("sudo", 'exec "$@"\n'), ("probe", 'test "$1" = "$PROBE_OK"\n')):
                 path = os.path.join(bins, name)
                 with open(path, "w") as f:
@@ -27,6 +31,8 @@ class AptMirror(unittest.TestCase):
             env = {**os.environ, "PATH": bins + os.pathsep + os.environ["PATH"], "APT_DIR": apt,
                    "MIRROR_PROBE": "probe", "PROBE_OK": ok_host}
             p = subprocess.run([SCRIPT, *args], env=env, capture_output=True, text=True, timeout=60)
+            self.files_after = self.listed()
+            self.off = sorted(os.listdir(os.path.join(apt, "sources-off"))) if os.path.isdir(os.path.join(apt, "sources-off")) else []
             with open(os.path.join(apt, "apt-mirrors.txt")) as f:
                 return p.returncode, p.stderr, f.read()
 
@@ -38,6 +44,17 @@ class AptMirror(unittest.TestCase):
         code, err, mirrors = self.run_script("mirrors.edge.kernel.org")
         self.assertEqual(code, 0, err)
         self.assertEqual(mirrors, "http://mirrors.edge.kernel.org/ubuntu/\tpriority:1\n")
+
+    # 2026-12-12: packages.microsoft.com answered 403 and failed apt-get update on the app's browser installs; the
+    # kernel parts' valgrind and PrusaSlicer step runs the same apt-get update, so it drops that source too.
+    def test_microsofts_source_is_taken_out_before_the_kernel_parts_apt_loop(self):
+        ms = "deb [arch=amd64,armhf,arm64] https://packages.microsoft.com/ubuntu/26.04/prod resolute main\n"
+        code, err, mirrors = self.run_script("archive.ubuntu.com", lists={"microsoft-prod.list": ms, "ubuntu.sources": "Types: deb\n"})
+        self.assertEqual((code, mirrors), (0, MIRRORS))
+        self.assertEqual((self.files_after, self.off), (["ubuntu.sources"], ["microsoft-prod.list"]))
+        # A later switch leaves it out, and never touches a source without Microsoft in it.
+        code, err, mirrors = self.run_script("archive.ubuntu.com", ("switch", "2"), lists={"ubuntu.sources": "Types: deb\n"})
+        self.assertEqual((code, self.files_after, self.off), (0, ["ubuntu.sources"], []))
 
     def test_with_nothing_resolving_it_fails_at_once(self):
         code, err, mirrors = self.run_script("none.example")
