@@ -15,6 +15,8 @@
 #   IN                        downloaded artifacts: fuzz-<target>/ (log.csv, numbers.jsonl, seed-*/)
 #   RUN_URL, COMMIT, BRANCH   what this run tested, written next to every row
 #   GH_TOKEN                  for `gh` (without it file_issues.py only prints)
+#   GH_REPO                   the private tracker issues go to (file_issues.py refuses any other)
+#   RESULTS_REPO              the repository whose test-results branch issues link to (default GH_REPO)
 #   JOBS                      the workflow's `toJSON(needs)`: a red job with no
 #                             failure folder files an issue too
 set -uo pipefail

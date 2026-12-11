@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))
 from file_issues import MARK, MAX_NEW, OVERFLOW, boolean_kinds, cap, check_kinds, devious_kinds, fuzz_kinds, gather, golden_kinds, harness_kinds, judge_kinds, key, kinds_of, oracle_kinds, far_off, FAR, plan, read_checks, read_folders, texts, MAX_EXAMPLE  # noqa: E402
 
 # Lines copied from real reports on the test-results branch.
@@ -672,6 +673,7 @@ class Checks(unittest.TestCase):
             saved = dict(os.environ)
             os.environ.update(RUN_URL="u", COMMIT="c", BRANCH="main", JOBS=json.dumps({"golden": {"result": "failure", "outputs": {}}}))
             os.environ.pop("GH_TOKEN", None)
+            os.environ.pop("GH_REPO", None)
             try:
                 actions = file_issues.run(d, log=lambda line: None)
             finally:
@@ -702,7 +704,7 @@ class Locking(unittest.TestCase):
         saved = file_issues.gh, file_issues.gather, file_issues.read_folders, dict(os.environ)
         file_issues.gh, file_issues.gather = fake_gh, lambda folders, checks=(): {self.K: [("1", "e")]}
         file_issues.read_folders = lambda incoming: []
-        os.environ.update(RUN_URL="u", COMMIT="c", BRANCH="main", GH_TOKEN="t")
+        os.environ.update(RUN_URL="u", COMMIT="c", BRANCH="main", GH_TOKEN="t", GH_REPO="SpindleLabs-app/bug-reports")
         logs = []
         try:
             file_issues.run("unused", log=logs.append)
@@ -782,7 +784,7 @@ class Locking(unittest.TestCase):
         saved = file_issues.gh, file_issues.gather, file_issues.read_folders, dict(os.environ)
         file_issues.gh, file_issues.gather = fake_gh, lambda folders, checks=(): kinds
         file_issues.read_folders = lambda incoming: []
-        os.environ.update(RUN_URL="u", COMMIT="c", BRANCH="main", GH_TOKEN="t")
+        os.environ.update(RUN_URL="u", COMMIT="c", BRANCH="main", GH_TOKEN="t", GH_REPO="SpindleLabs-app/bug-reports")
         logs = []
         try:
             with self.assertRaises(file_issues.FilingFailed) as caught:
@@ -803,6 +805,126 @@ class Locking(unittest.TestCase):
         calls, logs = self.run_with([issue(7, self.K)], lock_fails=True)
         self.assertEqual(calls[-1], ("issue", "lock", "7"))
         self.assertTrue(any("Could not lock #7" in line for line in logs))
+
+class PrivateTracker(unittest.TestCase):
+    """Bot issues go only into a private tracker, never the public app repository (owner, 2026-12-11: sites scrape
+    public issues and show half-triaged bot findings as product failures). Anything half set up fails loudly and files
+    nothing: never a quiet fallback to gh's default, the repository the workflow runs in."""
+    PUBLIC = "SpindleLabs-app/SpindleLabs"
+    BUGS = "SpindleLabs-app/bug-reports"
+
+    def test_the_trackers_are_private_and_the_public_repo_is_not_one(self):
+        import file_issues
+        self.assertIn(self.BUGS, file_issues.PRIVATE_TRACKERS)
+        self.assertNotIn(self.PUBLIC.lower(), [t.lower() for t in file_issues.PRIVATE_TRACKERS])
+
+    def test_each_setting(self):
+        import file_issues
+        t = file_issues.tracker
+        self.assertEqual(t({}), (False, ""), "a local run with neither prints only")
+        self.assertEqual(t({"GH_TOKEN": "x", "GH_REPO": self.BUGS}, dry_run=True), (False, self.BUGS))
+        self.assertEqual(t({"GH_TOKEN": "x", "GH_REPO": self.BUGS}), (True, self.BUGS))
+        self.assertEqual(t({"GH_TOKEN": "x", "GH_REPO": "spindlelabs-app/BUG-REPORTS"}), (True, "spindlelabs-app/BUG-REPORTS"))
+        self.assertEqual(t({"GH_TOKEN": "x", "GH_REPO": "SpindleLabs-app/kernel-results"}), (True, "SpindleLabs-app/kernel-results"))
+        refused = [
+            ({"GH_TOKEN": "x"}, "GH_REPO is not"),  # gh would fall back to the workflow's own (public) repository
+            ({"GH_TOKEN": "x", "GH_REPO": "  "}, "GH_REPO is not"),
+            ({"GH_TOKEN": "x", "GH_REPO": self.PUBLIC}, "not a private tracker"),
+            ({"GH_TOKEN": "x", "GH_REPO": "someone/bug-reports"}, "not a private tracker"),
+            ({"GH_REPO": self.BUGS}, "BUG_REPORTS_WRITE"),  # the secret was never added
+            ({"GH_TOKEN": " ", "GH_REPO": self.BUGS}, "BUG_REPORTS_WRITE"),
+        ]
+        for env, words in refused:
+            with self.assertRaises(file_issues.NoPrivateTracker, msg=env) as caught:
+                t(env)
+            self.assertIn(words, str(caught.exception))
+            self.assertIn("Nothing was filed", str(caught.exception))
+
+    def run_env(self, env, kinds):
+        import file_issues
+        calls = []
+
+        def fake_gh(*args, stdin=None):
+            calls.append(args)
+            return "[]" if args[:2] == ("issue", "list") else "https://github.com/o/r/issues/1\n"
+        saved = file_issues.gh, file_issues.gather, file_issues.read_folders, dict(os.environ)
+        file_issues.gh, file_issues.gather = fake_gh, lambda folders, checks=(): kinds
+        file_issues.read_folders = lambda incoming: []
+        for k in ("GH_TOKEN", "GH_REPO", "RESULTS_REPO"):
+            os.environ.pop(k, None)
+        os.environ.update(RUN_URL="u", COMMIT="c", BRANCH="main", **env)
+        try:
+            return file_issues.run("unused", log=lambda line: None), calls
+        finally:
+            file_issues.gh, file_issues.gather, file_issues.read_folders = saved[:3]
+            os.environ.clear()
+            os.environ.update(saved[3])
+
+    def test_a_token_without_a_tracker_files_nothing_and_fails(self):
+        import file_issues
+        for env in ({"GH_TOKEN": "t"}, {"GH_TOKEN": "t", "GH_REPO": self.PUBLIC}):
+            calls = []
+            with self.assertRaises(file_issues.NoPrivateTracker):
+                _, calls = self.run_env(env, {"kind one": [("1", "e")]})
+            self.assertEqual(calls, [], "no gh call at all")
+
+    def test_a_missing_secret_fails_on_a_clean_night_too(self):
+        import file_issues
+        with self.assertRaises(file_issues.NoPrivateTracker):
+            self.run_env({"GH_REPO": self.BUGS}, {})
+        # Set up, a clean night is quiet and green.
+        self.assertEqual(self.run_env({"GH_TOKEN": "t", "GH_REPO": self.BUGS}, {}), ([], []))
+
+    def test_set_up_it_files_and_links_the_results_repo(self):
+        import file_issues
+        seen = []
+        saved = file_issues.attachments
+        file_issues.attachments = lambda incoming, seed, where, repo: seen.append(repo) or ""
+        try:
+            actions, calls = self.run_env({"GH_TOKEN": "t", "GH_REPO": self.BUGS, "RESULTS_REPO": self.PUBLIC},
+                                          {"kind one": [("1", "e")]})
+            self.assertEqual(seen, [self.PUBLIC], "pictures link the public results branch, not the tracker")
+            seen.clear()
+            self.run_env({"GH_TOKEN": "t", "GH_REPO": "SpindleLabs-app/kernel-results"}, {"kind one": [("1", "e")]})
+            self.assertEqual(seen, ["SpindleLabs-app/kernel-results"], "without RESULTS_REPO: GH_REPO, as before")
+        finally:
+            file_issues.attachments = saved
+        self.assertEqual([a[0] for a in actions], ["create"])
+        self.assertIn(("issue", "lock", "1"), calls)
+
+    def test_the_script_exits_3_and_says_why(self):
+        import subprocess
+        import sys
+        with tempfile.TemporaryDirectory() as d:
+            env = {k: v for k, v in os.environ.items() if k not in ("GH_REPO", "RESULTS_REPO")}
+            env.update(RUN_URL="u", COMMIT="c", BRANCH="main", GH_TOKEN="t", JOBS="{}")
+            out = subprocess.run([sys.executable, os.path.join(HERE, "file_issues.py"), d], env=env,
+                                 capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 3, out.stderr)
+        self.assertIn("GH_REPO is not", out.stderr)
+
+    def test_the_public_workflows_file_into_bug_reports(self):
+        # nightly.yml and fuzz.yml run in the public repository: their collect step files with the bug-reports
+        # token into bug-reports, never with this repository's own token, and holds no issues permission here.
+        for name in ("nightly.yml", "fuzz.yml"):
+            with open(os.path.join(os.path.dirname(HERE), "workflows", name)) as f:
+                text = f.read()
+            step = text[text.index("RUN_URL:", text.index("\n  collect:\n")):]
+            step = step[:step.index("run: |")]
+            self.assertIn("GH_TOKEN: ${{ secrets.BUG_REPORTS_WRITE }}", step, name)
+            self.assertIn("GH_REPO: SpindleLabs-app/bug-reports", step, name)
+            self.assertIn("RESULTS_REPO: ${{ github.repository }}", step, name)
+            self.assertNotIn("github.token", step, name)
+            job = text[text.index("\n  collect:\n"):]
+            self.assertNotIn("issues: write", job[:job.index("steps:")], name)
+
+    def test_collect_results_never_files_without_a_tracker(self):
+        # Its own "new mutation survivors" issue goes through gh too: only with GH_REPO set.
+        with open(os.path.join(HERE, "collect-results.sh")) as f:
+            lines = [line for line in f if "gh issue create" in line]
+        self.assertEqual(len(lines), 1)
+        self.assertIn('[ -n "${GH_REPO:-}" ]', lines[0])
+
 
 class Cap(unittest.TestCase):
     """One run opens at most MAX_NEW issues (2026-10-30: one night opened 104)."""

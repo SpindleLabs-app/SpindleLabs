@@ -27,6 +27,8 @@
 #   RUN_URL, COMMIT, BRANCH   what this run tested, written next to every row
 #   GH_TOKEN        for `gh` (without it no issue is filed; file_issues.py prints
 #                   what it would have done)
+#   GH_REPO         the private tracker issues go to (file_issues.py refuses any other)
+#   RESULTS_REPO    the repository whose test-results branch issues link to (default GH_REPO)
 set -uo pipefail
 : "${IN:?}" "${RUN_URL:?}" "${COMMIT:?}" "${BRANCH:?}"
 MUTANT_SHARDS="${MUTANT_SHARDS:-0}"
@@ -277,6 +279,9 @@ if [ "$new_missed" -gt 0 ]; then
   body="Run: $RUN_URL (commit $short on $BRANCH)"$'\n\n'
   body="$body$new_missed mutant(s) survived in code the mutation rotation had tested before without them (new code, or a test that got weaker):"$'\n'"$(printf '%s\n' "$new_list" | head -50 | sed 's/^/- /')"$'\n\n'"Every survivor is in mutants/missed.txt on the test-results branch."$'\n'
   title="Mutation testing: $new_missed new survivor(s)"
-  if [ -n "${GH_TOKEN:-}" ]; then gh issue create --title "$title" --body "$body"; else printf '%s\n\n%s' "$title" "$body"; fi
+  # Only into the private tracker file_issues.py checked (GH_REPO), never gh's default, this possibly public repository.
+  if [ -n "${GH_TOKEN:-}" ] && [ -n "${GH_REPO:-}" ]; then gh issue create --title "$title" --body "$body"
+  elif [ -n "${GH_TOKEN:-}" ]; then echo "GH_TOKEN without GH_REPO: the mutation survivors issue was not filed."; filing=1
+  else printf '%s\n\n%s' "$title" "$body"; fi
 fi
 [ "$filing" = 0 ] || { echo "Some kinds were not filed (see above)."; exit 1; }
