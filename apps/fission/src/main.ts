@@ -1765,6 +1765,7 @@ if (__ACCOUNTS__)
         // said its release. LV1d2: the shell's parts the Design hook works on, and where a fingerprint report goes.
         designName: () => (ctx.project ? ctx.project.name || "Untitled" : null),
         kernel: () => ($("version").textContent ?? "").replace(/^kernel v/, "") || "unknown",
+        view: viewer, // pointers and "look here" (LV1f)
         ready: kernelVersion,
         shell: liveShell,
         reports: {
