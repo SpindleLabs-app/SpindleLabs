@@ -86,5 +86,6 @@ export const historyNotBuilt: History = {
   working: notBuilt,
   callOff: notBuilt,
   callsOff: notBuilt,
+  lastChange: notBuilt,
   whenIdle: notBuilt,
 };

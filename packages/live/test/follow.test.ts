@@ -336,3 +336,29 @@ test("a look's answer is not taken as the answer to the machine's own catch-up",
   assert.equal(link.syncs, 0, "an empty look is no reason to load the whole design");
   assert.equal(f.status(), "catching-up");
 });
+
+test("resync (LV1d): the whole design is loaded again though every hash matched, once, then steps carry on", async () => {
+  const link = new ScriptLink();
+  const clock = new ManualClock();
+  const { f, text } = follower(link, clock, { seq: 0, hash: Hn(0) });
+  for (let n = 1; n <= 2; n++) link.emit(stepN(n));
+  await settle();
+  assert.equal(f.counts.loaded, 0);
+  link.copyAt = 2;
+  link.last = 2;
+  f.resync();
+  f.resync(); // a second ask while the first is on its way asks nothing more
+  await settle();
+  assert.equal(link.syncs, 1);
+  assert.equal(f.counts.loaded, 1);
+  assert.equal(text(), T(2));
+  assert.equal(f.status(), "live");
+  link.emit(stepN(3));
+  await settle();
+  assert.equal(text(), T(3));
+  // Closed: a resync asks nothing.
+  f.close();
+  f.resync();
+  await settle();
+  assert.equal(link.syncs, 1);
+});

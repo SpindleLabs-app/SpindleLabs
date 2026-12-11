@@ -1,6 +1,7 @@
 // TestLab H5g3: on a phone the set-up is numbered steps, one open at a time (workspaces/simulate/src/phone-steps.ts).
 // openStep opens a step by tapping its heading, as a person would, when the page shows steps (a phone's width) and that
-// step isn't open; a no-op on a wide screen, where the set-up is one page. Steps: made, held, pushed, heat, mesh, run.
+// step isn't open, and is back once TestLab has no look-up under way (settled), so the step's boxes it finds stay on
+// the page; a no-op on a wide screen, where the set-up is one page. Steps: made, held, pushed, heat, mesh, run.
 // stepsFollow makes page.tap, click, fill, press, selectOption, check, uncheck and inputValue open the step a set-up control
 // lives in first (as start.mjs's sheetsClearFor opens the sheet), so a long phone check need not name the step before
 // each press. Only the set-up's own controls are steps'; the status and the result are under the steps, always shown,
@@ -12,11 +13,22 @@ export async function openStep(page, id) {
     const li = document.querySelector(`.testlab-steps > li[data-step="${step}"]`);
     return li === null ? (document.querySelector(".testlab-steps") === null ? "none" : "missing") : li.dataset.open;
   }, id);
-  if (shown === "none" || shown === "true") return;
+  if (shown === "none") return;
+  if (shown === "true") return settled(page); // open already: a look-up still under way would draw its boxes afresh
   if (shown === "missing") throw new Error(`no step "${id}" in the TestLab set-up`);
   await openPanel(page, "properties", true);
   await page.tap(`[data-testlab="step-${id}"]`);
   await page.waitForFunction((step) => document.querySelector(`.testlab-steps > li[data-step="${step}"]`)?.dataset.open === "true", id, { timeout: 5000 });
+  await settled(page);
+}
+
+/**
+ * Waits until TestLab has no look-up under way (its panel's data-looking-up gone). A heading, a pick or an edit draws
+ * the panel at once and then looks the study up on the design, whose end draws the panel afresh: a box taken before
+ * that is off the page after it ("Element is not attached to the DOM"). Each look-up's end clears the mark or draws.
+ */
+export async function settled(page, timeout = 60000) {
+  await page.waitForFunction(() => document.querySelector("section[aria-label='TestLab study']")?.dataset.lookingUp !== "true", null, { timeout });
 }
 
 /**

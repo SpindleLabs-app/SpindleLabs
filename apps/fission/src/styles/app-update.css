@@ -9,3 +9,7 @@
   .app-update:has(button.quiet) { width: calc(100vw - 32px); flex-wrap: wrap; justify-content: flex-end; }
   .app-update:has(button.quiet) span { flex-basis: 100%; }
 }
+/* A finger's buttons: 44 px tall on a touch screen (live design's "Leave and open" / "Stay", LV1d2). */
+@media (pointer: coarse) {
+  .app-update button { min-height: 44px; }
+}
