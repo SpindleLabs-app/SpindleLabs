@@ -201,6 +201,7 @@ try {
   ada = await device(USERS.ada, "?live", { video: true });
   await signIn(ada);
   let link = "";
+  let oldLink = "";
 
   await check("Ada starts a session: the link, Copy link, and the people row with her pen", async () => {
     assert.equal(await row(ada.page), null, "nothing before a session");
@@ -282,12 +283,25 @@ try {
     await sam.page.goto(link); // the same page with a new fragment: no reload, joined in place
     await until(sam.page, () => /You were removed from this session\./.test(document.querySelector('#app-update[data-kind="live"]')?.textContent ?? ""), undefined, "refused again");
     assert.equal(await row(sam.page), null);
+    // The session has a new link now (security hunt 2026-12-11): Ada's panel shows it, and the old one lets in nobody new.
+    await ada.page.click("#live-people-open");
+    const fresh = await ada.page.inputValue("#live-link");
+    assert.notEqual(fresh, link, "a new link after a removal");
+    assert.match(fresh, /#live=[0-9a-f]{64}$/);
+    await ada.page.click("#live-close");
+    oldLink = link;
+    link = fresh;
   });
 
   const kim = await device(USERS.kim, "?live");
   await signIn(kim);
 
   await check("Kim joins by the link, Ada stops it for everyone: Kim is told it ended; both rows go", async () => {
+    // The link from before Sam's removal finds nothing for someone new.
+    await kim.page.goto(oldLink);
+    await until(kim.page, () => /This live session has ended, or the link isn't complete\./.test(document.querySelector('#app-update[data-kind="live"]')?.textContent ?? ""), undefined, "the old link refused");
+    assert.equal(await row(kim.page), null);
+    await kim.page.click('#app-update[data-kind="live"] button');
     await kim.page.goto(link);
     await rowIs(kim.page, ["AM", "K"], "Kim in");
     await rowIs(ada.page, ["AM", "K"], "Ada sees Kim");

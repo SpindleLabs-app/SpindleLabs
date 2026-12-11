@@ -532,6 +532,30 @@ test("remove: the starter removes someone (gone from the people at once, then re
   assert.equal(m.s.view().words, NOT_OWNER_WORDS);
 });
 
+test("remove: a new link from the server is shown and kept for a reload; an older server's answer keeps the link", async () => {
+  const NEW = "c".repeat(64);
+  const r = await started();
+  r.links[0].hello(SAM);
+  r.links[0].notice({ kind: "members" });
+  await r.fire();
+  await r.answer("state", state({ members: [[ME, "Ada", 0, 1], [SAM, "Sam", 1, 2]] }));
+  const p = r.s.remove(SAM);
+  await r.answer("remove", ok({ status: "removed", token: NEW }));
+  await p;
+  assert.equal(r.s.view().link, `https://spindlelabs.app/?live#live=${NEW}`);
+  assert.deepEqual(r.kept, [TOKEN, NEW], "kept so a reload rejoins with the link that still works");
+  const old = await started();
+  old.links[0].hello(SAM);
+  old.links[0].notice({ kind: "members" });
+  await old.fire();
+  await old.answer("state", state({ members: [[ME, "Ada", 0, 1], [SAM, "Sam", 1, 2]] }));
+  const q = old.s.remove(SAM);
+  await old.answer("remove", ok({ status: "removed" }));
+  await q;
+  assert.equal(old.s.view().link, `https://spindlelabs.app/?live#live=${TOKEN}`);
+  assert.deepEqual(old.kept, [TOKEN]);
+});
+
 test("remove answers: not-owner and bad said; gone ends", async () => {
   for (const [status, words, phase] of [["not-owner", NOT_OWNER_WORDS, "on"], ["bad", REMOVE_REFUSED_WORDS, "on"], ["off", REMOVE_REFUSED_WORDS, "on"], ["gone", ENDED_WORDS.gone, "off"]]) {
     const r = await started();

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { repoFile } from "./repo-file.ts";
 
-const { billing, planOf, returnAddress, signatureOk, SIGNATURE_TOLERANCE_S, stripeSignature } = (await import(repoFile("supabase/functions/billing/index.ts").href)) as typeof import("../../../supabase/functions/billing/index.ts");
+const { billing, planOf, pricesOf, returnAddress, signatureOk, SIGNATURE_TOLERANCE_S, stripeSignature } = (await import(repoFile("supabase/functions/billing/index.ts").href)) as typeof import("../../../supabase/functions/billing/index.ts");
 
 const ADA = "11111111-1111-4111-8111-111111111111";
 const WHSEC = "whsec_test_secret";
@@ -36,6 +36,10 @@ function world(envOver: Record<string, string | undefined> = {}) {
     users: new Set([ADA]),
     stripeDown: false,
     calls: [] as string[],
+    files: new Map<string, string[]>(),
+    storageDown: false,
+    storageCalls: [] as string[][],
+    logs: [] as string[],
   };
   let n = 0;
   const json = (status: number, body: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
@@ -79,15 +83,26 @@ function world(envOver: Record<string, string | undefined> = {}) {
     const fn = url.pathname.replace("/rest/v1/rpc/", "");
     const a = JSON.parse(String(init.body ?? "{}"));
     const asServer = h.get("authorization") === "Bearer service";
+    if (url.pathname === "/storage/v1/object/library" && init.method === "DELETE") {
+      // Storage's bulk delete, as the server only.
+      if (h.get("authorization") !== "Bearer service" || h.get("apikey") !== "service" || s.storageDown) return json(s.storageDown ? 500 : 401, {});
+      const names: string[] = a.prefixes;
+      s.storageCalls.push(names);
+      for (const [who, list] of s.files) s.files.set(who, list.filter((f) => !names.includes(f)));
+      return json(200, names.map((name) => ({ name })));
+    }
     if (fn === "delete_my_account") {
       if (h.get("authorization") !== "Bearer ada-token") return json(401, {});
       if (s.billing.has(ADA)) return json(400, { message: "payments linked" });
+      // The database refuses while library files are kept (supabase/test/test_security_1211.py on PostgreSQL).
+      if ((s.files.get(ADA) ?? []).length > 0) return json(400, { message: "library files kept" });
       s.users.delete(ADA);
       s.plans.delete(ADA);
       return json(204, undefined);
     }
     if (!asServer) return json(401, {});
     if (fn === "billing_customer") return json(200, s.billing.get(a.p_user)?.customer ?? null);
+    if (fn === "library_files_of") return json(200, s.files.get(a.p_user) ?? []);
     if (fn === "link_stripe_customer") {
       if (!s.billing.has(a.p_user)) s.billing.set(a.p_user, { customer: a.p_customer });
       return json(200, s.billing.get(a.p_user)!.customer);
@@ -107,7 +122,7 @@ function world(envOver: Record<string, string | undefined> = {}) {
     }
     return json(404, {});
   };
-  const handle = billing({ env, fetch: fakeFetch as typeof fetch, now: () => NOW });
+  const handle = billing({ env, fetch: fakeFetch as typeof fetch, now: () => NOW, log: (line) => s.logs.push(line) });
   const call = (route: string, body: unknown = {}, token: string | null = "ada-token", headers: Record<string, string> = {}) =>
     handle(new Request(`https://db.test/functions/v1/billing/${route}`, { method: "POST", headers: { origin: "https://spindlelabs.app", ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) }));
   async function webhook(event: unknown, at = NOW / 1000, secret = WHSEC) {
@@ -512,16 +527,80 @@ test("deleting a supporter's account ends the subscription at Stripe first", asy
   assert.equal(w.s.users.has(ADA), false);
 });
 
-test("planOf: Supporter only for the Supporter price; anything else, or nothing readable, is Pro", () => {
+test("planOf: Supporter for the Supporter price, Pro for a known Pro price, nothing for anything else", () => {
   const sub = (...ids: string[]) => ({ items: { data: ids.map((id) => ({ price: { id } })) } });
-  assert.equal(planOf(sub("price_S"), "price_S"), "supporter");
-  assert.equal(planOf(sub("price_M", "price_S"), "price_S"), "supporter", "any item at the Supporter price");
-  assert.equal(planOf(sub("price_M"), "price_S"), "pro");
-  assert.equal(planOf(sub("price_S"), undefined), "pro", "no Supporter price set: everything is Pro, as before Supporter");
-  assert.equal(planOf(sub("price_S"), ""), "pro");
-  assert.equal(planOf({}, "price_S"), "pro");
-  assert.equal(planOf(null, "price_S"), "pro");
-  assert.equal(planOf({ items: { data: "x" } }, "price_S"), "pro");
-  assert.equal(planOf({ items: { data: [null, { price: null }] } }, "price_S"), "pro");
-  assert.equal(planOf(sub("price_S_other"), "price_S"), "pro", "a whole id, not a prefix");
+  const prices = pricesOf({ STRIPE_PRICE_MONTHLY: "price_M", STRIPE_PRICE_YEARLY: "price_Y", STRIPE_PRICE_SUPPORTER: "price_S" });
+  assert.deepEqual(prices, { pro: ["price_M", "price_Y"], supporter: "price_S" });
+  assert.equal(planOf(sub("price_S"), prices), "supporter");
+  assert.equal(planOf(sub("price_M", "price_S"), prices), "supporter", "any item at the Supporter price");
+  assert.equal(planOf(sub("price_M"), prices), "pro");
+  assert.equal(planOf(sub("price_Y"), prices), "pro");
+  // Security hunt 2026-12-11 (B3): these all used to be Pro.
+  assert.equal(planOf(sub("price_tip_jar"), prices), null, "another product on the account");
+  assert.equal(planOf(sub("price_S_old"), prices), null, "an old Supporter price after a new one");
+  assert.equal(planOf(sub("price_S"), pricesOf({ STRIPE_PRICE_MONTHLY: "price_M" })), null, "Supporter's secret unset: never Pro");
+  assert.equal(planOf(sub("price_M"), pricesOf({})), null, "no prices set: no plan");
+  assert.equal(planOf(sub("price_S_other"), prices), null, "a whole id, not a prefix");
+  assert.equal(planOf(sub(""), pricesOf({ STRIPE_PRICE_MONTHLY: "", STRIPE_PRICE_SUPPORTER: "" })), null, "an empty secret matches nothing");
+  for (const bad of [{}, null, { items: { data: "x" } }, { items: { data: [null, { price: null }] } }]) assert.equal(planOf(bad, prices), null);
+  // More Pro prices (the loyalty steps) through STRIPE_PRICES_PRO_EXTRA, a comma list.
+  const more = pricesOf({ STRIPE_PRICE_MONTHLY: "price_M", STRIPE_PRICES_PRO_EXTRA: " price_L1, price_L2 ,," });
+  assert.deepEqual(more.pro, ["price_M", "price_L1", "price_L2"]);
+  assert.equal(planOf(sub("price_L2"), more), "pro");
+});
+
+test("a paid subscription to an unknown price gives no plan, is logged, and a known one beside it still counts", async () => {
+  const w = world();
+  await w.call("checkout", { plan: "monthly" });
+  const odd = w.paid("cus_1", "active", "price_tip_jar");
+  assert.equal((await w.webhook({ type: "customer.subscription.created", data: { object: { id: odd.id } } })).status, 200, "acknowledged, so Stripe stops retrying");
+  assert.equal(w.s.plans.get(ADA)?.plan, "free");
+  assert.deepEqual(w.s.logs, [`billing: subscription ${odd.id} has no known price; no plan given`]);
+  const pro = w.paid("cus_1", "active", "price_M");
+  pro.current_period_end = odd.current_period_end - 1; // the unknown one ends later, and still doesn't win
+  await w.webhook({ type: "customer.subscription.created", data: { object: { id: pro.id } } });
+  assert.equal(w.s.plans.get(ADA)?.plan, "pro");
+  await w.webhook({ type: "customer.subscription.updated", data: { object: { id: odd.id } } });
+  assert.equal(w.s.plans.get(ADA)?.plan, "pro", "an event about the unknown one doesn't undo Pro");
+  pro.status = "canceled";
+  await w.webhook({ type: "customer.subscription.deleted", data: { object: { id: pro.id } } });
+  assert.equal(w.s.plans.get(ADA)?.plan, "free", "and when Pro ends, the unknown one doesn't keep it");
+});
+
+test("a Supporter subscription with Supporter's secret unset gives no plan, never Pro", async () => {
+  const w = world();
+  await w.call("checkout", { plan: "supporter" });
+  const sub = w.paid("cus_1", "active", "price_S");
+  const unset = world({ STRIPE_PRICE_SUPPORTER: undefined });
+  unset.s.billing.set(ADA, { customer: "cus_1" });
+  unset.s.subs.set(sub.id, sub);
+  await unset.webhook({ type: "customer.subscription.updated", data: { object: { id: sub.id } } });
+  assert.equal(unset.s.plans.get(ADA)?.plan, "free");
+});
+
+test("deleting the account deletes the person's library files first, as the server, in batches of 1,000", async () => {
+  const w = world();
+  const names = Array.from({ length: 1001 }, (_, i) => `${String(i).padStart(8, "0")}-0000-4000-8000-000000000000.spindle`);
+  w.s.files.set(ADA, names);
+  assert.equal((await w.call("delete-account")).status, 200);
+  assert.deepEqual(w.s.storageCalls.map((c) => c.length), [1000, 1]);
+  assert.deepEqual(w.s.storageCalls.flat(), names);
+  assert.equal(w.s.users.has(ADA), false);
+});
+
+test("if Storage won't delete the files, the account stays and the answer says try again", async () => {
+  const w = world();
+  w.s.files.set(ADA, ["a.spindle"]);
+  w.s.storageDown = true;
+  assert.equal((await w.call("delete-account")).status, 502);
+  assert.equal(w.s.users.has(ADA), true);
+  w.s.storageDown = false;
+  assert.equal((await w.call("delete-account")).status, 200);
+  assert.equal(w.s.users.has(ADA), false);
+});
+
+test("an account with no library files asks Storage nothing", async () => {
+  const w = world();
+  assert.equal((await w.call("delete-account")).status, 200);
+  assert.equal(w.s.storageCalls.length, 0);
 });

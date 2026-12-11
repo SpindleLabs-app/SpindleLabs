@@ -4,20 +4,33 @@ import { readFileSync } from "node:fs";
 import type { PersonReply } from "../src/auth.ts";
 import {
   JOIN_ANSWERS, LEAVE_ANSWERS, LIVE_SERVER_LIMITS, liveApi, liveTokenFrom, PEN_ANSWERS, REMOVE_ANSWERS, START_ANSWERS, STEP_ANSWERS, STOP_ANSWERS,
-  penFrom, sinceFrom, stateFrom, syncFrom,
+  penFrom, removeFrom, sinceFrom, stateFrom, syncFrom,
 } from "../src/live.ts";
 
 import { repoFile } from "./repo-file.ts";
 
-const SQL = readFileSync(repoFile("supabase/migrations/20261210150000_live.sql"), "utf8");
+// The live migration and the ones after it that replace or wrap its functions (wrappers are named like the function;
+// the replaced one is renamed <name>_core and still answers through it).
+const SQL_FILES = ["20261210150000_live.sql", "20261211010000_live_big_change.sql", "20261211120000_security_hunt_fixes.sql"]
+  .map((f) => readFileSync(repoFile(`supabase/migrations/${f}`), "utf8"));
+const SQL = SQL_FILES[0];
 
-/** A function's body in the migration. */
+/** Every definition of a function, oldest first. */
+function bodies(name: string): string[] {
+  const found: string[] = [];
+  for (const sql of SQL_FILES) {
+    for (const m of sql.matchAll(new RegExp(`create (or replace )?function public\\.${name}\\(`, "g"))) found.push(sql.slice(m.index, sql.indexOf("end $$;", m.index)));
+  }
+  assert.ok(found.length > 0, name);
+  return found;
+}
+/** A function's body in the first live migration. */
 function body(name: string): string {
   const start = SQL.indexOf(`create function public.${name}(`);
   assert.ok(start >= 0, name);
   return SQL.slice(start, SQL.indexOf("end $$;", start));
 }
-const statuses = (name: string) => new Set([...body(name).matchAll(/'status', '([a-z-]+)'/g)].map((m) => m[1]));
+const statuses = (name: string) => new Set(bodies(name).flatMap((b) => [...b.matchAll(/'status', '([a-z-]+)'/g)].map((m) => m[1])));
 
 const S = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
 const ME = "1a1a1a1a-1a1a-4a1a-8a1a-1a1a1a1a1a1a";
@@ -147,6 +160,26 @@ test("the copy: pieces in order from where we asked, next only when more is left
   assert.equal(syncFrom({ status: "ok", seq: 2, hash: h, of: 3, parts: [part(0)], next: 2 }, 0), null);
   assert.equal(syncFrom({ status: "ok", seq: 2, hash: "CD".repeat(32), of: 3, parts: [part(0)], next: 1 }, 0), null);
   assert.deepEqual(syncFrom({ status: "none" }, 0), { status: "none" });
+});
+
+test("past the read cap, catching up answers busy (nothing read); the catch-up functions can say it", () => {
+  assert.deepEqual(sinceFrom({ status: "busy" }, 1, 0), { status: "busy" });
+  assert.deepEqual(syncFrom({ status: "busy" }, 0), { status: "busy" });
+  assert.equal(syncFrom({ status: "busy", why: "x" }, 0), null, "nothing more");
+  for (const name of ["live_since", "live_sync"]) assert.ok(statuses(name).has("busy"), name);
+});
+
+test("remove: the new link's token comes back with removed, checked; an older server's plain removed still reads", () => {
+  const tok = "e".repeat(64);
+  assert.deepEqual(removeFrom({ status: "removed", token: tok }), { status: "removed", token: tok });
+  assert.deepEqual(removeFrom({ status: "removed" }), { status: "removed" });
+  assert.deepEqual(removeFrom({ status: "not-owner" }), { status: "not-owner" });
+  assert.equal(removeFrom({ status: "removed", token: "E".repeat(64) }), null);
+  assert.equal(removeFrom({ status: "removed", token: tok.slice(1) }), null);
+  assert.equal(removeFrom({ status: "removed", token: tok, extra: 1 }), null);
+  assert.equal(removeFrom({ status: "not-owner", token: tok }), null, "a token only with removed");
+  assert.equal(removeFrom({ status: "kicked" }), null);
+  assert.match(bodies("live_remove").at(-1)!, /'status', 'removed', 'token', tok/);
 });
 
 test("too big, a wrong token and a bad id never reach the server", async () => {

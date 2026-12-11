@@ -7,7 +7,7 @@
 // presence, the pen and notices. Requests answered after the person moved on (stopped while starting, left while
 // joining) are dropped, and a session started for nobody is stopped again, so nothing lingers on the server.
 
-import type { DataResult, JoinAnswer, LiveState, StartAnswer, StateAnswer } from "@fission/account";
+import type { DataResult, JoinAnswer, LiveState, RemoveAnswer, StartAnswer, StateAnswer } from "@fission/account";
 import type { EndReason, HelloMessage, LinkNotice, LiveMessage, PenMessage, TransportStatus } from "@fission/live";
 
 /** A Design hook's report on following (LV1d live-design.ts); a structural copy so neither file imports the other. */
@@ -38,7 +38,8 @@ export interface SessionCalls {
   join(token: string): Promise<DataResult<JoinAnswer>>;
   state(session: string): Promise<DataResult<StateAnswer>>;
   leave(session: string): Promise<Plain<"left" | "owner" | "not-member" | "gone" | "off">>;
-  remove(session: string, member: string): Promise<Plain<"removed" | "not-owner" | "bad" | "gone" | "off">>;
+  /** "removed" may carry the session's new link's token (the old link no longer lets anyone new in). */
+  remove(session: string, member: string): Promise<DataResult<RemoveAnswer>>;
   stop(session: string): Promise<Plain<"stopped" | "not-owner" | "gone">>;
 }
 
@@ -274,6 +275,11 @@ export class LiveSession<L extends SessionLink> {
     if (r.value.status === "gone") return this.end(ENDED_WORDS.gone);
     if (r.value.status === "not-owner") return this.say(NOT_OWNER_WORDS);
     if (r.value.status !== "removed") return this.say(REMOVE_REFUSED_WORDS);
+    // The session has a new link: show it and keep it for a reload (the old one lets back only people already in).
+    if (r.value.token && j.token !== null) {
+      j.token = r.value.token;
+      this.deps.keep(j.token);
+    }
     // Gone from the people at once; live_state confirms.
     j.state = { ...j.state, members: j.state.members.filter((m) => m.id !== member) };
     this.changed();

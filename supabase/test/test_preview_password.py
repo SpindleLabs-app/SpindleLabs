@@ -198,21 +198,18 @@ class PreviewPassword(unittest.TestCase):
         self.assertEqual(self.enter(PASSWORD, BO), "in")
         self.assertEqual(self.owner(f"select count(*) from preview_password_tries where user_id = '{BO}';"), "0")
 
-    def test_thirty_wrong_tries_an_hour_from_everyone_closes_it_for_everyone_but_those_already_in(self):
+    def test_thirty_people_guessing_wrong_an_hour_closes_it_for_new_people_but_those_already_in(self):
+        # Since the security hunt of 2026-12-11 the everyone-limit counts people, not tries (six guessers used to lock
+        # everyone out); test_security_1211.py has the edges and deleting accounts.
         self.set_pw(PASSWORD)
-        people = [f"5{i:07d}-5555-4555-8555-555555555555" for i in range(7)]
+        people = [f"5{i:07d}-5555-4555-8555-555555555555" for i in range(30)]
         for n, uid in enumerate(people):
             self.owner(f"insert into auth.users (id, email) values ('{uid}', 'p{n}@example.com');")
-        tries = 0
-        for uid in people:
-            for i in range(5):
-                if tries == 29:
-                    break
-                self.assertEqual(self.enter(f"wrong-guess-{i}", uid), "wrong")
-                tries += 1
-        # 29 wrong (0.97x): Ada still gets in.
+        for uid in people[:29]:
+            self.assertEqual(self.enter("wrong-guess", uid), "wrong")
+        # 29 people (0.97x): Ada still gets in.
         self.assertEqual(self.enter(PASSWORD, ADA), "in")
-        self.assertEqual(self.enter("wrong-guess-x", people[-1]), "wrong")  # the 30th
+        self.assertEqual(self.enter("wrong-guess-x", people[-1]), "wrong")  # the 30th person
         self.assertEqual(self.enter(PASSWORD, BO), "busy")
         self.assertEqual(self.sharing_on(BO), "f")
         self.assertEqual(self.enter(PASSWORD, ADA), "already")
@@ -276,7 +273,10 @@ class PreviewPassword(unittest.TestCase):
         oz = json.loads(self.as_role("postgres", "select my_data();", OZ)[1])["preview"]
         self.assertTrue(oz["owner"])
         self.owner(f"delete from auth.users where id in ('{BO}', '{OZ}');")
-        self.assertEqual(self.owner("select count(*) from preview_password_tries;"), "0")
+        # Since the security hunt of 2026-12-11 a wrong try stays its hour after the account goes, by a salted hash
+        # of the address only (so deleting the account gives no fresh tries); the account id goes.
+        self.assertEqual(self.owner("select count(*) from preview_password_tries where user_id is null;"), "1")
+        self.assertEqual(self.owner("select count(*) from preview_password_tries where user_id is not null;"), "0")
         self.assertEqual(self.owner("select count(*) from app_owners;"), "0")
         self.assertEqual(self.access(ADA), "in")
 
