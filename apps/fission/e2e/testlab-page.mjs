@@ -200,7 +200,7 @@ async function shownResult(page) {
   // The results card: the verdict and the set-up as it was run, at a glance.
   assert.equal(await page.locator(".testlab-results-verdict").textContent(), "Holds");
   const setUp = await page.locator(".testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
-  assert.deepEqual(setUp, ["Part", "Body 1", "Made of", "PLA, printed", "Pushed", "5 kg hanging (49.0 N) square into the face on Top face", "Held", "Front face"]);
+  assert.deepEqual(setUp, ["Part", "Body 1", "Made of", "PLA, printed", "Pushed", "5 kg hanging (49.0 N) square into Top face", "Held", "Front face"]);
   assert.match(await page.locator(".testlab-results-limit").textContent(), /^It could take about [\d,]+ kg before it starts to break\.$/);
   await cardInSight(page);
   await dotsExplained(page);
@@ -702,7 +702,7 @@ try {
       await setStored(page, ".testlab-page input[name=amount]", "10");
       await setStored(page, ".testlab-page select[name=unit]", "lbf");
       // 10 lbf = 10 × 4.4482216152605 = 44.48 N; the 5 kg bag of flour weighs 49.03 N, and 44.48 is 0.91 of it.
-      await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "10 lbf (44.5 N) down on 1 face", null, "the load in lbf");
+      await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "10 lbf (44.5 N) square into the face on 1 face", null, "the load in lbf");
       assert.match(await page.locator(".testlab-aim-size summary").textContent(), /^How big is that\? About the weight of a 5 kg bag of flour\.$/);
       await until(page, () => document.querySelector("#viewport")?.dataset.overlayPlaces === "points 0 lines 3", null, "the down arrow drawn");
       await page.selectOption(".testlab-page select[name=direction]", "edge");
