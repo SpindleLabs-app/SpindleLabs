@@ -372,7 +372,8 @@ test("a design edit: the faces found again by name, one taken away said in words
   await c.settle();
   // ABS, the weaker way (across the layers), sent in MPa: stiffness the lower of the tensile and bending moduli across,
   // min(2960, 1590) = 1590 MPa (along: min(3800, 1880) = 1880, higher); strength 32 MPa across (41 along); ratio 0.36.
-  // Held face 1 (the bottom); Load 1's starting 10 N down (−Z) on face 2 (the front).
+  // Held face 1 (the bottom); Load 1's starting 10 N square into face 2 (the front): its triangle faces +Z, so −Z, and
+  // exactly 0 across (never −0).
   assert.equal(c.kernel.tests.length, 1);
   assert.equal(c.kernel.tests[0].test.youngsModulus, 1590);
   assert.equal(c.kernel.tests[0].test.strength, 32);
@@ -585,16 +586,33 @@ test("Run: the result drawn bent and coloured by stress, the numbers and the saf
   page.unmount();
 });
 
-test("Run: a progress line and Cancel while it works; Cancel stops the test and shows nothing", async () => {
+/** The Run's progress bar now: its words, and how far its track says it has got (aria-valuenow, %), or null. */
+function bar(c: ReturnType<typeof context>): { words: string; now: string | null; text: string | null } | null {
+  const b = last(c, ".testlab-page-progress");
+  if (!b) return null;
+  const track = b.querySelector(".progress-bar-track")!;
+  return { words: b.querySelector(".progress-bar-words")!.textContent!, now: track.getAttribute("aria-valuenow"), text: track.getAttribute("aria-valuetext") };
+}
+
+test("Run: a progress bar and Cancel while it works, moved on only by real stages; Cancel stops the test and shows nothing", async () => {
   const c = context(1);
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
   const page = await setUp(c);
   c.kernel.hold = true;
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();
-  assert.equal(last(c, ".testlab-page-progress")!.textContent, "Getting the part ready…");
+  // One test is 4 steps (TEST_STEPS): getting ready is step 1 of 4, 0 % done; the kernel's stages are steps 2 to 4.
+  assert.deepEqual(bar(c), { words: "Getting the part ready…", now: "0", text: "Step 1 of 4: Getting the part ready…" });
+  assert.equal(last(c, ".testlab-page-progress [role=progressbar]")?.getAttribute("aria-label"), "How far the test has got");
+  c.kernel.stage!("meshing");
+  assert.deepEqual(bar(c), { words: "Making the mesh…", now: "25", text: "Step 2 of 4: Making the mesh…" });
   c.kernel.stage!("solving");
-  assert.equal(last(c, ".testlab-page-progress")!.textContent, "Solving…");
+  assert.deepEqual(bar(c), { words: "Solving…", now: "50", text: "Step 3 of 4: Solving…" });
+  c.kernel.stage!("stresses");
+  assert.deepEqual(bar(c), { words: "Working out the stresses…", now: "75", text: "Step 4 of 4: Working out the stresses…" });
+  // Nothing moves it on but a stage: a redraw (here a status change) leaves it where it was.
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(bar(c)!.now, "75");
   assert.equal(last(c, "[data-testlab=run]"), null, "no second Run while one works");
   c.click("[data-testlab=cancel]");
   assert.equal(c.kernel.stopped, 1);
@@ -795,9 +813,10 @@ test("Check the mesh (H4h): after a Normal Run only Fine is solved, on one lent 
   c.kernel.hold = true;
   last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.click();
   for (let i = 0; i < 4; i++) await c.settle();
-  assert.equal(last(c, ".testlab-page-progress")!.textContent, "Fine mesh: Getting the part ready…");
+  // After a Normal Run only Fine is run: one test, 4 steps.
+  assert.deepEqual(bar(c), { words: "Fine mesh: Getting the part ready…", now: "0", text: "Step 1 of 4: Fine mesh: Getting the part ready…" });
   c.kernel.stage!("solving");
-  assert.equal(last(c, ".testlab-page-progress")!.textContent, "Fine mesh: Solving…");
+  assert.deepEqual(bar(c), { words: "Fine mesh: Solving…", now: "50", text: "Step 3 of 4: Fine mesh: Solving…" });
   assert.equal(last(c, "[data-testlab=run]"), null, "no Run while the check works");
   assert.equal(last<HTMLButtonElement>(c, "[data-testlab=check-mesh]")!.disabled, true);
   c.kernel.release!();
@@ -1156,11 +1175,11 @@ test("H5c: a load in lbf aimed along an edge tapped, flipped, then at an angle t
   assert.equal(load().unit, "lbf");
   // 10 lbf = 44.48 N: 0.8 of the 1 litre bottle's 9.81 N is reached, the 5 kg bag's 49.0 N is 0.91 of: about the bag.
   assert.match(c.ctx.properties.textContent!, /How big is that\? About the weight of a 5 kg bag of flour\./);
-  assert.match(c.ctx.properties.textContent!, /10 lbf \(44\.5 N\) down on 1 face/);
+  assert.match(c.ctx.properties.textContent!, /10 lbf \(44\.5 N\) square into the face on 1 face/);
   // Along an edge…: nothing changes until a tap; the view takes edges and says what to tap.
   choose(c, "select[name=direction]", "edge");
   await c.settle();
-  assert.equal(load().direction, "down");
+  assert.equal(load().direction, "into");
   assert.equal(c.viewport.pickWants?.(), "any");
   assert.equal(c.ctx.viewport.element.querySelector("#testlab-view-hint")?.textContent, "Tap a straight edge for Load 1 to push along.");
   // A tap on a face, not an edge: said, still picking.
@@ -1235,7 +1254,7 @@ test("H5c: square to a face tapped; the face lost in an edit is said in words an
     c.click("[data-testlab=aim-cancel]");
     await c.settle();
     assert.equal(c.viewport.pickWants?.(), "faces");
-    assert.equal((c.data().studies[0] as import("../src/study.ts").Study).loads[0].direction, "down");
+    assert.equal((c.data().studies[0] as import("../src/study.ts").Study).loads[0].direction, "into");
     choose(c, "select[name=direction]", "face");
     await c.settle();
     c.viewport.onPick!({ face: 1, shift: false });
@@ -1296,6 +1315,14 @@ test("H5c3: an angle-aimed load's arrow dragged: each move snaps to 15° and is 
   // A named direction: no arrow to drag (the boxes and taps aim those).
   assert.deepEqual(c.viewport.aims.arrows, []);
   assert.equal(c.viewport.aims.onAim, null);
+  // A new load pushes square into its face: at an angle starts from that one way. Face 0's one triangle (0,0,0),
+  // (−4,3,0), (3,4,0) winds to (−4,3,0) × (3,4,0) = (0, 0, −25), so it faces −Z and into it is +Z: around 0, up 90.
+  assert.equal(load().direction, "into");
+  choose(c, "select[name=direction]", "angle");
+  await c.settle();
+  assert.deepEqual(load().direction, { kind: "angle", around: 0, up: 90 });
+  choose(c, "select[name=direction]", "down");
+  await c.settle();
   choose(c, "select[name=direction]", "angle");
   await c.settle();
   // Down as angles: around 0, up −90 (NAMED_ANGLES).

@@ -21,7 +21,8 @@ export const G = 9.80665;
 /** Which way a force pushes, by name: square into the face it is on, or along a world axis ("down" is −Z, the way gravity pulls in Design). */
 export type Direction = "into" | "down" | "up" | "+x" | "-x" | "+y" | "-y";
 
-export const DIRECTIONS: readonly Direction[] = ["down", "into", "up", "+x", "-x", "+y", "-y"];
+/** The named directions in the order offered: square into the face first, the way a new load pushes (Ben, 11 Dec). */
+export const DIRECTIONS: readonly Direction[] = ["into", "down", "up", "+x", "-x", "+y", "-y"];
 
 export const DIRECTION_WORDS: Readonly<Record<Direction, string>> = {
   into: "square into the face",
@@ -512,7 +513,8 @@ export function togglePushed(data: TestLabData, studyId: string, loadId: string,
 }
 
 /**
- * A new load on no faces yet: 10 N down, the starting values a person changes. In a study with load cases (H5j) it goes
+ * A new load on no faces yet: 10 N square into the face it goes on (Ben, 11 Dec: "down" pushed sideways along a side
+ * face), the starting values a person changes. A load already kept keeps the direction it has: each load holds its own. In a study with load cases (H5j) it goes
  * in `caseId`'s case (a page bug, never the user's, throws without one, or for a case the study hasn't).
  */
 export function addLoad(data: TestLabData, studyId: string, caseId?: string): { data: TestLabData; load: Load } {
@@ -520,7 +522,7 @@ export function addLoad(data: TestLabData, studyId: string, caseId?: string): { 
   if (s.cases !== undefined && !s.cases.some((c) => c.id === caseId)) throw new Error(`a load of ${studyId} goes in one of its load cases, not ${String(caseId)}`);
   if (s.cases === undefined && caseId !== undefined) throw new Error(`${studyId} has no load cases`);
   const [id, next] = take(data, "load");
-  const load: Load = { id, faces: [], amount: 10, unit: "N", direction: "down", ...(caseId !== undefined ? { case: caseId } : {}) };
+  const load: Load = { id, faces: [], amount: 10, unit: "N", direction: "into", ...(caseId !== undefined ? { case: caseId } : {}) };
   return { data: withStudy(next, { ...s, loads: [...s.loads, load] }), load };
 }
 

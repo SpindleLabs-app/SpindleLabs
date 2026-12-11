@@ -7,7 +7,7 @@ import type { ViewportPick } from "@fission/core";
 import { AIM_STEP, aimWords, edgeFacesAt, isAim, NAMED_ANGLES, vectorAngles, type Aim } from "./aim.ts";
 import type { StudyNow } from "./faces.ts";
 import { howBigSources, howBigWords } from "./how-big.ts";
-import { directionOf } from "./run.ts";
+import { directionOf, faceFacts, MEET_AT_ANGLE } from "./run.ts";
 import { DIRECTION_WORDS, DIRECTIONS, isPressure, type Direction, type HeldFace, type Load } from "./study.ts";
 
 /** How a direction is picked by a tap: an edge's or a face's. */
@@ -67,17 +67,49 @@ export function aimFromPick(pick: ViewportPick, by: AimBy, now: StudyNow, name: 
   return aim;
 }
 
-/** Where an angle aim starts when chosen: the direction the load pushes now as angles (level towards +X when it has no one direction). */
-export function startAngles(d: Direction | Aim, now: StudyNow | null, name: string): { around: number; up: number } {
-  if (d === "into") return { around: 0, up: 0 };
+/**
+ * The one way "square into the face" pushes on the part now: against the outward normal its faces share, when every
+ * face is found and flat and all of them face the same way (normals within MEET_AT_ANGLE, as an edge's faces must turn
+ * to meet); null when there is no one way (no faces yet, one lost or curved, or faces turned apart).
+ */
+export function intoVector(faces: readonly HeldFace[], now: StudyNow | null): [number, number, number] | null {
+  if (now === null || faces.length === 0) return null;
+  let first: [number, number, number] | null = null;
+  for (const f of faces) {
+    const at = now.found.get(f.ref.id);
+    if (at?.status !== "found") return null;
+    const facts = faceFacts(now.faces.mesh, at.face);
+    if (!facts.flat) return null;
+    const n = facts.normal;
+    if (first === null) first = n;
+    else {
+      const cross = Math.hypot(first[1] * n[2] - first[2] * n[1], first[2] * n[0] - first[0] * n[2], first[0] * n[1] - first[1] * n[0]);
+      if (cross > MEET_AT_ANGLE || first[0] * n[0] + first[1] * n[1] + first[2] * n[2] <= 0) return null;
+    }
+  }
+  return first && [-first[0] + 0, -first[1] + 0, -first[2] + 0];
+}
+
+/** Whole thousandths of a degree: what a person can read and type back. */
+const roundAngles = (a: { around: number; up: number }) => ({ around: Math.round(a.around * 1000) / 1000 + 0, up: Math.round(a.up * 1000) / 1000 + 0 });
+
+/**
+ * Where an angle aim starts when chosen: the direction the load pushes now as angles (level towards +X when it has no
+ * one direction). "Square into the face", every new load's way since 11 Dec, starts from its faces' one inward way.
+ */
+export function startAngles(d: Direction | Aim, now: StudyNow | null, name: string, faces: readonly HeldFace[] = []): { around: number; up: number } {
+  if (d === "into") {
+    const v = intoVector(faces, now);
+    const a = v === null ? null : vectorAngles(v);
+    return a === null ? { around: 0, up: 0 } : roundAngles(a);
+  }
   if (typeof d === "string") return NAMED_ANGLES[d];
   if (d.kind === "angle") return { around: d.around, up: d.up };
   if (now === null) return { around: 0, up: 0 };
   const v = directionOf(d, { mesh: now.faces.mesh, found: now.found }, name);
   const a = "refused" in v ? null : vectorAngles(v);
   if (a === null) return { around: 0, up: 0 };
-  // Whole thousandths of a degree: what a person can read and type back.
-  return { around: Math.round(a.around * 1000) / 1000 + 0, up: Math.round(a.up * 1000) / 1000 + 0 };
+  return roundAngles(a);
 }
 
 /** Under an angle aim's boxes (H5c3): how to aim it by its arrow in the view, or what it needs first. */
@@ -130,7 +162,7 @@ export function aimControls(doc: Document, l: Load, ui: AimUi): { select: HTMLSe
   select.addEventListener("change", () => {
     const v = select.value;
     if ((DIRECTIONS as readonly string[]).includes(v)) return ui.set(v as Direction);
-    if (v === "angle") return ui.set({ kind: "angle", ...startAngles(l.direction, ui.now, name) });
+    if (v === "angle") return ui.set({ kind: "angle", ...startAngles(l.direction, ui.now, name, l.faces) });
     if (v === "edge" || v === "face") {
       select.value = chosen; // the load keeps its direction until a tap gives it a new one
       ui.pick(v);

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { NewerFormatError, type StableId } from "@fission/core";
 import {
   addLoad,
+  DIRECTIONS,
   addStudy,
   amountRefusal,
   chooseBody,
@@ -37,10 +38,21 @@ function bracket(): TestLabData {
   data = toggleHeld(data, study.id, study.fixtures[0].id, face("bottom", "Bottom face"));
   const added = addLoad(data, study.id);
   data = togglePushed(added.data, study.id, added.load.id, face("top", "Top face"));
-  const r = setLoad(data, study.id, added.load.id, { amount: 5, unit: "kg" });
+  const r = setLoad(data, study.id, added.load.id, { amount: 5, unit: "kg", direction: "down" });
   assert.ok("data" in r);
   return setMaterial(r.data, study.id, "pla");
 }
+
+test("a new load starts as 10 N square into its face (Ben, 11 Dec), in a load case too; one kept keeps its own way", () => {
+  const { data, study } = addStudy(emptyTestLab(), body(1));
+  const { load } = addLoad(data, study.id);
+  assert.deepEqual({ amount: load.amount, unit: load.unit, direction: load.direction, faces: load.faces }, { amount: 10, unit: "N", direction: "into", faces: [] });
+  assert.equal(DIRECTIONS[0], "into", "offered first, the way a new load pushes");
+  // A load kept as "down" reads back "down": nothing kept is moved to the new start.
+  const kept = bracket();
+  assert.equal(kept.studies[0].loads[0].direction, "down");
+  assert.equal(readTestLab(JSON.parse(JSON.stringify(kept))).studies[0].loads[0].direction, "down");
+});
 
 test("hand-worked: a mass hanging weighs mass × G; newtons stay as typed; a pressure has no one force", () => {
   // 5 kg × 9.80665 m/s² = 49.03325 N; 0.5 kg × 9.80665 = 4.903325 N.
