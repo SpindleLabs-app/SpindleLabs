@@ -5,6 +5,7 @@
 // word and undo step is the same) and keeps which step is open.
 
 import type { MeshSize } from "./study.ts";
+import { onFaces } from "./picks.ts";
 
 /** The steps a set-up can have, in the order they are shown. */
 export type StepId = "made" | "held" | "pushed" | "heat" | "mesh" | "run";
@@ -59,7 +60,7 @@ export const heldSummary = (faces: number): string => (faces === 0 ? "No face he
 /** "What pushes"'s line: the loads and the faces they push on (each face counted once a load). */
 export const pushedSummary = (loads: readonly number[], cases: { shown: string; count: number } | null = null): string => {
   const faces = loads.reduce((a, b) => a + b, 0);
-  const these = loads.length === 0 ? "No load yet" : `${plural(loads.length, "load")} on ${plural(faces, "face")}`;
+  const these = loads.length === 0 ? "No load yet" : `${plural(loads.length, "load")}${onFaces(faces)}`;
   // H5j2: with load cases, the loads are the shown case's: named, with how many cases there are.
   return cases === null ? these : `${cases.shown}: ${loads.length === 0 ? "no load yet" : these} (${plural(cases.count, "load case")})`;
 };

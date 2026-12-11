@@ -99,6 +99,14 @@ function context() {
     b.click();
     await settle();
   };
+  /** Chooses `value` in the last box `sel` on the panel, as a person's change does. */
+  const set = async (sel: string, value: string) => {
+    const box = [...ctx.properties.querySelectorAll(sel)].at(-1) as unknown as HTMLSelectElement | undefined;
+    if (!box) throw new Error(`no ${sel} on the page`);
+    box.value = value;
+    box.dispatchEvent(new (win as unknown as typeof globalThis).Event("change"));
+    await settle();
+  };
   const tap = async (face: number) => {
     viewport.onPick!({ face, shift: false });
     await settle();
@@ -121,7 +129,7 @@ function context() {
     await settle();
   };
   const rows = () => all<HTMLButtonElement>(".testlab-face-list-pick").map((b) => `${b.getAttribute("aria-pressed") === "true" ? "✓ " : ""}${b.textContent}${b.disabled ? " (off)" : ""}`);
-  return { ctx, q, all, click, tap, choose, openList, rows, settle, steps, concealed, looked, lit, data: () => readTestLab(project.workspaces.simulate) };
+  return { ctx, q, all, click, tap, set, choose, openList, rows, settle, steps, concealed, looked, lit, data: () => readTestLab(project.workspaces.simulate) };
 }
 
 type Page = ReturnType<typeof context>;
@@ -286,6 +294,9 @@ test("the situation guide: a pick step has the list, and choosing from it answer
   for (const c of [tapped, listed]) {
     await c.settle();
     await c.click("[data-testlab=situation-shelf-bracket]");
+    // Step 1 is the material (R3g); step 2 picks the held faces.
+    await c.set("select[name=guide-material]", "pla");
+    await c.click("[data-testlab=guide-next]");
   }
   assert.ok(listed.q(".testlab-situations-guide .testlab-face-list"), "the pick step has the list");
   const before = listed.steps.length;

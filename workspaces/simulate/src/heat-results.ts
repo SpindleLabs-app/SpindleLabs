@@ -189,8 +189,8 @@ export function surfaceAt(r: HeatResult, at: readonly number[]): [number, number
 /** The two dots over the coloured part, each its own legend line in its colour: red at the hottest, violet at the coldest. */
 export function heatOverlays(r: HeatResult, unit: TemperatureUnit): AnalysisOverlay[] {
   return [
-    { id: HOTTEST_OVERLAY, label: "● Red dot: hottest", detail: `The red dot is the hottest place: ${temperatureWords(r.answer.hottest, unit)}.`, marks: [], places: [{ severity: "error", point: surfaceAt(r, r.answer.hottestAt) }] },
-    { id: COLDEST_OVERLAY, label: "● Violet dot: coldest", detail: `The violet dot is the coldest place: ${temperatureWords(r.answer.coldest, unit)}.`, marks: [], places: [{ severity: "info", point: surfaceAt(r, r.answer.coldestAt) }] },
+    { id: HOTTEST_OVERLAY, label: "Red dot: hottest", detail: `The red dot is the hottest place: ${temperatureWords(r.answer.hottest, unit)}.`, marks: [], places: [{ severity: "error", point: surfaceAt(r, r.answer.hottestAt) }] },
+    { id: COLDEST_OVERLAY, label: "Violet dot: coldest", detail: `The violet dot is the coldest place: ${temperatureWords(r.answer.coldest, unit)}.`, marks: [], places: [{ severity: "info", point: surfaceAt(r, r.answer.coldestAt) }] },
   ];
 }
 

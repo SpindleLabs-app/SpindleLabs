@@ -37,11 +37,11 @@ test("by hand: temperatures set and worked out, in °C and °F", () => {
 
 test("by hand: a group's words in °F", () => {
   const g: HeldAt = { id: "held-1", faces: [], temperature: 100 };
-  assert.equal(heldWords(g, "F"), "Held at 212 °F on 0 faces");
-  assert.equal(heldWords(g), "Held at 100 °C on 0 faces");
+  assert.equal(heldWords(g, "F"), "Held at 212 °F, no face picked yet");
+  assert.equal(heldWords(g), "Held at 100 °C, no face picked yet");
   const c: Cooler = { id: "cooler-2", faces: [], temperature: 4, fluid: "still-air" };
   // A fridge's 4 °C: 7.2 + 32 = 39.2 °F.
-  assert.equal(coolerWords(c, undefined, "F"), "Still air at 39.2 °F (5 W/(m²·K)) on 0 faces");
+  assert.equal(coolerWords(c, undefined, "F"), "Still air at 39.2 °F (5 W/(m²·K)), no face picked yet");
 });
 
 test("a change converts by 9/5 alone: a 10 K span is 18 °F of span, never 50", () => {

@@ -239,6 +239,29 @@ function chooseMaterial(c: ReturnType<typeof context>, id: string) {
   select.dispatchEvent(new (c.ctx.properties.ownerDocument.defaultView as unknown as typeof globalThis).Event("change"));
 }
 
+test("R3d: one body, already the one tested, leaves the browser card empty (theme.css hides it); two bodies list both", async () => {
+  const one = context(1);
+  const page = mountTestLabPage(one.ctx);
+  await page.ready;
+  await one.settle();
+  assert.equal(one.data().studies[0].body?.ref.id, "body:feature-1", "the one body tested without asking");
+  assert.equal(one.ctx.browser.childElementCount, 0, "nothing to choose: the card is empty");
+  page.unmount();
+  const two = context(2);
+  const page2 = mountTestLabPage(two.ctx);
+  await page2.ready;
+  await two.settle();
+  assert.equal(two.ctx.browser.querySelectorAll(".testlab-bodies input[type=radio]").length, 2);
+  const radios = [...two.ctx.browser.querySelectorAll<HTMLInputElement>("input[type=radio]")];
+  radios[0].checked = true;
+  radios[0].dispatchEvent(new (two.ctx.browser.ownerDocument.defaultView as unknown as typeof globalThis).Event("change"));
+  await two.settle();
+  await two.settle();
+  assert.equal(two.ctx.browser.querySelectorAll(".testlab-bodies input[type=radio]").length, 2, "one chosen of two: both still offered");
+  page2.unmount();
+  assert.equal(two.ctx.browser.childElementCount, 0, "unmounted: the list is gone and not put back");
+});
+
 test("with two bodies it asks which; picking one makes the study, one undo step", async () => {
   const c = context(2);
   const page = mountTestLabPage(c.ctx);
@@ -426,7 +449,12 @@ test("Made of: asked once, each choice one named undo step, the numbers used and
   // PETG across the layers: min(1540, 1810) = 1540 MPa, 23 MPa; 1.28 g/cm³.
   assert.match(box().textContent!, /Stiffness 1,540 MPa, breaking strength 23 MPa, 1\.28 g\/cm³\./);
   assert.match(box().textContent!, /Poisson's ratio is assumed/);
-  assert.equal(box().querySelectorAll(".testlab-page-sources p").length, 4);
+  assert.equal(box().querySelectorAll(".testlab-page-sources p.testlab-page-source").length, 4);
+  // R3f: the panel's own line is the numbers alone; which way, the notes and sources wait under "More about PETG", shut.
+  assert.equal(box().querySelector(".testlab-page-more summary")?.textContent, "More about PETG");
+  assert.equal(box().querySelector<HTMLDetailsElement>(".testlab-page-more")!.open, false);
+  assert.equal(box().querySelectorAll(":scope > p").length, 1);
+  assert.match(box().querySelector(".testlab-page-more")!.textContent!, /across the layers \(along them: /);
   assert.deepEqual([...select().options].map((o) => o.value), [...printed, ...metals, "acrylic"], "no Choose once chosen");
   assert.equal(select().value, "petg");
   chooseMaterial(c, "aluminium-6061");
