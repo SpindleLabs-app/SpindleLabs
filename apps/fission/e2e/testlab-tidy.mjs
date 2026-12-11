@@ -2,8 +2,8 @@
 // the real kernel, at 1280 px with a mouse and 375 × 667 with taps.
 // - R3d: one body, already the one tested, shows no Body to test card (the browser card is gone, not standing empty);
 //   on a phone no Browser pill opens an empty sheet; with two bodies the list (and pill) is back, each radio button beside its body's name, not in the middle of the row.
-// - R3e: a load added before any face is "10 N down, no face picked yet", never "on 0 faces"; once a face is tapped,
-//   "10 N down on 1 face".
+// - R3e: a load added before any face is "10 N square into the face, no face picked yet", never "on 0 faces"; once a face is tapped,
+//   "10 N square into the face on 1 face".
 // - R3c: the view's legend reads as a key: "Held here" and "Load 1" side by side on one line, each after a swatch in
 //   its own colour (the colour its faces are marked in).
 // - R3f: PLA chosen, Made of shows one line of numbers; which way a print's numbers are, its notes and their sources
@@ -195,14 +195,14 @@ async function setUp(width) {
   await press(page, "[data-testlab=add-load]", tap);
   const words = () => page.evaluate(() => [...document.querySelectorAll(".testlab-page-load .testlab-page-words")].map((p) => p.textContent).find((t) => / N /.test(t)) ?? null);
   await until(page, () => document.querySelector(".testlab-page-load") !== null, null, "Load 1");
-  assert.equal(await words(), "10 N down, no face picked yet");
+  assert.equal(await words(), "10 N square into the face, no face picked yet");
   await page.click('#viewport [data-view="home"]').catch(() => page.tap('#viewport [data-view="home"]'));
   await still(page);
   await hit(page, await spot(page, [20, 10, 10]), tap); // the top's middle
   await until(page, () => [...document.querySelectorAll(".testlab-page-load .testlab-page-faces li span")].some((s) => s.textContent === "Top face"), null, "the top pushed");
   if (tap) await page.tap("[data-testlab=view-done]"); // on a wide screen the next Pick faces to hold ends it
   await openStep(page, "pushed");
-  assert.equal(await words(), "10 N down on 1 face");
+  assert.equal(await words(), "10 N square into the face on 1 face");
 
   // R3b: two faces tapped quickly, 0.3 s then 0.8 s apart: all held.
   await openStep(page, "held");

@@ -101,7 +101,7 @@ test("hand-worked: the box's bottom held and top pushed follow it made 35 high, 
   unit.dispatchEvent(new Event("change"));
   await settle();
   assert.deepEqual(t.steps, ["Test Body 1", "Make it of PLA", "Hold Bottom face", "Add load", "Push Top face with Load 1", "Change Load 1", "Change Load 1"]);
-  assert.match(t.ctx.properties.textContent!, /5 kg hanging \(49\.0 N\) down on 1 face/); // 5 × 9.80665 = 49.03 N
+  assert.match(t.ctx.properties.textContent!, /5 kg hanging \(49\.0 N\) square into the face on 1 face/); // 5 × 9.80665 = 49.03 N; a new load starts square into its face, here the top, so straight down
   t.click("[data-testlab=run]");
   // Since T5b Run really runs the kernel's stress test: waited on until it has answered (no Cancel left), with a result.
   const cancel = () => [...t.ctx.properties.querySelectorAll("[data-testlab=cancel]")].length > 0;

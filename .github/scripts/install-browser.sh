@@ -56,6 +56,12 @@
 # that names any Ubuntu host or a mirror list is left as it is. The tries'
 # mirror switches then apply to that file like any other.
 #
+# Microsoft's own source (packages.microsoft.com) is taken out of apt's list
+# before anything runs, by apt-drop-microsoft.sh: nothing here comes from it,
+# and on 2026-12-12 its 403 Forbidden failed all three tries of SL #1000's and
+# #985's queue runs. An image that had only that source then gets Ubuntu's
+# archive as above.
+#
 # APT_DIR (default /etc/apt), OS_RELEASE (default /etc/os-release),
 # UBUNTU_KEYRING and RETRY_SLEEP (default 15 s between tries) are
 # for test_install_browser.py, which runs this script against a copy of a
@@ -74,6 +80,9 @@ mirror_probe=${MIRROR_PROBE:-getent hosts}
 
 printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nDPkg::Lock::Timeout "120";\n' \
   | sudo tee "$apt_dir/apt.conf.d/80-retries" > /dev/null
+
+# Microsoft's source goes first (see apt-drop-microsoft.sh): its 403s failed every try.
+APT_DIR="$apt_dir" "$(dirname "$0")/apt-drop-microsoft.sh"
 
 # An image with no Ubuntu source gets one (see the top): a line, not a comment, naming an ubuntu.com/ubuntu host or
 # apt's mirror list counts as one.
