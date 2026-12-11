@@ -147,7 +147,7 @@ try {
     await sketchOnXY(page, false, "circle");
     await clickPlane(page, [0, 0], EMPTY_TOP);
     await page.click("#finish-sketch");
-    await until(page, (w) => document.getElementById("sketch-grid-error")?.textContent === w, unfinished("Finish sketch"), "the panel says the circle isn't finished");
+    await until(page, (w) => document.getElementById("sketch-grid-error")?.textContent === w, unfinished("Finish Sketch"), "the panel says the circle isn't finished");
     assert.equal(await page.evaluate(() => document.querySelector("#viewport").dataset.sketching), "true");
     // A click on the rim finishes it and the note goes; then one press finishes the sketch.
     await clickPlane(page, [10, 0], EMPTY_TOP);

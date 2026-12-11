@@ -32,8 +32,8 @@ test("each tool that changes the bodies is named as its panel names it, with how
   assert.equal(said({ combine: { editing: null } }), `Combine is still open: press OK or Cancel first, then Export STL.`);
   assert.equal(said({ combine: { editing: "feature-4" } }), `Edit Combine 1 is still open: press OK or Cancel first, then Export STL.`);
   assert.equal(said({ sketch: { kind: "pick" } }), `Sketch is still open: pick its plane or press Cancel first, then Export STL.`);
-  assert.equal(said({ sketch: { kind: "edit", id: "sketch-5" } }), `Sketch 2 is still open: press Finish sketch first, then Export STL.`);
-  assert.equal(said({ sketch: { kind: "edit", id: null } }), `The sketch is still open: press Finish sketch first, then Export STL.`);
+  assert.equal(said({ sketch: { kind: "edit", id: "sketch-5" } }), `Sketch 2 is still open: press Finish Sketch first, then Export STL.`);
+  assert.equal(said({ sketch: { kind: "edit", id: null } }), `The sketch is still open: press Finish Sketch first, then Export STL.`);
 });
 
 test("the verb is the route's own: Slice for printing and Preview say theirs", () => {

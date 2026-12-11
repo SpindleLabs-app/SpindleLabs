@@ -2786,6 +2786,13 @@
     "why": "latestOnly's tickets counting down instead of up are still all different, and the newest still equals `latest`, so `current` is the same."
   },
   {
+    "file": "packages/core/src/kernel/kernel-client.ts",
+    "mutator": "ConditionalExpression",
+    "original": "this.early === early",
+    "replacement": "true",
+    "why": "startTestEarly's catch (the early test refused or stopped) drops it only if it is still the early test. It is not only after a stop, which comes from dropEarlyTest (this.early already null, so dropping again changes nothing) or a restart that retired every body: a newer startTestEarly then finds its body unknown and returns before it takes a ticket, so the extra drop has nothing to cancel."
+  },
+  {
     "file": "packages/core/src/kernel/time-limit.ts",
     "mutator": "EqualityOperator",
     "original": "at + 84 <= stl.byteLength",

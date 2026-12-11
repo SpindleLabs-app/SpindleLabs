@@ -123,6 +123,13 @@ async function mounted(kind: Situation["kind"], bent = -1) {
   return { c, page };
 }
 
+/** The guide's first step (UI review R3g: material first, as by hand): `material` chosen, then Next. */
+async function madeOf(c: Page, material = "pla") {
+  assert.equal(c.q(".testlab-situations-guide")?.dataset.step, "1");
+  await c.set("select[name=guide-material]", material);
+  await c.click("[data-testlab=guide-next]");
+}
+
 /** Answers the situation through the guide, step by step, as a person would. */
 async function byGuide(c: Page, sit: Situation) {
   const p = PLAN[sit.id];
@@ -225,6 +232,7 @@ test("Cancel half-way stores nothing and paints nothing; the study is offered it
   const before = JSON.stringify(c.ctx.project.workspaces.simulate);
   const steps = c.steps.length;
   await c.click("[data-testlab=situation-shelf-bracket]");
+  await madeOf(c);
   await c.tap("back");
   assert.deepEqual(c.overlays.get(HELD_OVERLAY)?.marks, [{ target: { face: 3 }, severity: "info" }], "the face tapped is painted as held");
   await c.click("[data-testlab=guide-next]");
@@ -243,6 +251,10 @@ test("Cancel half-way stores nothing and paints nothing; the study is offered it
 test("Back keeps every answer; Next waits for a face, and a face tapped for the other role moves with words", async () => {
   const { c, page } = await mounted("static");
   await c.click("[data-testlab=situation-hook]");
+  // Step 1, the material (R3g): Next waits for one.
+  assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-next]")!.disabled, true, "no material yet");
+  assert.match(c.q(".testlab-situations-guide-status")!.textContent!, /Choose a material/);
+  await madeOf(c, "petg");
   assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-next]")!.disabled, true);
   assert.match(c.q(".testlab-situations-guide-status")!.textContent!, /Tap at least one face/);
   assert.equal(c.hint(), "Tap the face or faces fixed to the wall or ceiling. Tap a face again to let it go.");
@@ -258,21 +270,25 @@ test("Back keeps every answer; Next waits for a face, and a face tapped for the 
   assert.match(c.q(".testlab-situations-guide")!.textContent!, /Back face/, "the face kept from before");
   await c.click("[data-testlab=guide-next]");
   await c.set("input[name=guide-amount]", "0");
-  assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-next]")!.disabled, true, "0 kg is refused");
+  assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-finish]")!.disabled, true, "0 kg is refused");
   await c.set("input[name=guide-amount]", "2");
   assert.match(c.q(".testlab-situations-guide")!.textContent!, /How big is that\?|about|bag/i);
-  await c.click("[data-testlab=guide-next]");
-  assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-finish]")!.disabled, true, "no material yet");
+  assert.ok(c.q<HTMLButtonElement>("[data-testlab=guide-finish]"), "the load is the last step now");
+  assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-finish]")!.disabled, false, "every answer given");
+  await c.click("[data-testlab=guide-back]");
+  await c.click("[data-testlab=guide-back]");
+  await c.click("[data-testlab=guide-back]");
+  assert.equal(c.q<HTMLSelectElement>("select[name=guide-material]")!.value, "petg", "Back to step 1 keeps the material");
   page.unmount();
 });
 
-test("while answering, other bodies and Strength/Heat wait: the body list is off and the Strength/Heat choice is hidden", async () => {
+test("while answering, other bodies and Strength/Heat wait: no body to switch to and the Strength/Heat choice is hidden", async () => {
   setHeatShown(true);
   try {
     const { c, page } = await mounted("static");
     await c.click("[data-testlab=situation-shelf]");
-    const radios = [...c.ctx.browser.querySelectorAll("input[type=radio]")] as unknown as HTMLInputElement[];
-    assert.ok(radios.every((r) => r.disabled));
+    // One body, already the one tested: no Body to test list at all (R3d), so nothing to switch to mid-guide.
+    assert.equal(c.ctx.browser.querySelectorAll("input[type=radio]").length, 0);
     assert.equal(c.q("[data-testlab=kind-heat]"), null, "no kind switch inside the guide");
     page.unmount();
   } finally {
@@ -285,6 +301,7 @@ test("heat: the hot faces are painted as a hold while answering; the room button
   try {
     const { c, page } = await mounted("heat");
     await c.click("[data-testlab=situation-on-hot]");
+    await madeOf(c, "aluminium-6061");
     await c.tap("bottom");
     const held = [...c.overlays.keys()].filter((k) => k.startsWith(heatGroupOverlay("")));
     assert.equal(held.length > 0, true, JSON.stringify([...c.overlays.keys()]));
@@ -304,18 +321,19 @@ test("a pull straight away from a face that isn't flat is refused at its step, i
   const { c, page } = await mounted("static", NAMES.indexOf("back"));
   const steps = c.steps.length;
   await c.click("[data-testlab=situation-handle]");
+  await madeOf(c);
   await c.tap("back");
   await c.click("[data-testlab=guide-next]");
   await c.tap("front");
   await c.click("[data-testlab=guide-next]");
   await c.click("[data-testlab=guide-next]");
-  assert.equal(c.q(".testlab-situations-guide")!.dataset.step, "4");
-  await c.click("[data-testlab=guide-next]");
-  assert.equal(c.q(".testlab-situations-guide")!.dataset.step, "4", "held at the way step");
+  assert.equal(c.q(".testlab-situations-guide")!.dataset.step, "5");
+  await c.click("[data-testlab=guide-finish]"); // the way is the last step since R3g
+  assert.equal(c.q(".testlab-situations-guide")!.dataset.step, "5", "held at the way step");
   assert.match(c.q(".testlab-situations-guide-status")!.textContent!, /The pull's direction follows Back face, which isn't flat, so it has no one direction: choose another way\./);
   // A named way goes on.
   await c.set("select[name=guide-way]", "up");
-  await c.click("[data-testlab=guide-next]");
+  assert.doesNotMatch(c.q(".testlab-situations-guide-status")!.textContent!, /isn't flat/, "a named way is taken");
   assert.equal(c.q(".testlab-situations-guide")!.dataset.step, "5");
   assert.equal(c.steps.length, steps, "nothing stored");
   page.unmount();

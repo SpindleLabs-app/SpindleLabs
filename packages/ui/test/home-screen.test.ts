@@ -2,7 +2,7 @@
 // (happy-dom). The real app in Chromium: apps/fission/e2e/home.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { carryOnRow, filterRows, homeRows, homeScreen, SHAPE_WAIT_MS, workspacesIn, type HomeParts, type HomeProject } from "../src/home-screen.ts";
+import { carryOnRow, filterRows, homeRows, homeScreen, listedRows, SHAPE_WAIT_MS, workspacesIn, type HomeParts, type HomeProject } from "../src/home-screen.ts";
 
 const { Window } = await import("happy-dom");
 const NOW = new Date(Date.UTC(2026, 10, 6, 12, 0, 0));
@@ -77,11 +77,17 @@ test("the screen shows the card, the list and the filter; search and filter narr
   await home.show();
   assert.equal(home.shown, true);
   assert.match(q("#home-card").textContent!, /Carry on with.*Gear Box/);
-  assert.deepEqual(names(doc), ["Gear Box", "Bracket", "Lid", "A project whose name can't be read"]);
+  // Gear Box is open and on the card, so the list doesn't repeat it (clutter audit 2026-12-11: listed twice).
+  assert.deepEqual(names(doc), ["Bracket", "Lid", "A project whose name can't be read"]);
   const search = q<HTMLInputElement>("#home-search");
   search.value = "lid";
   search.dispatchEvent(new (doc.defaultView as any).Event("input"));
   assert.deepEqual(names(doc), ["Lid"]);
+  // Searched for by name, the open project is found like any other: a search that answers "No project matches" for it would mislead.
+  search.value = "gear";
+  search.dispatchEvent(new (doc.defaultView as any).Event("input"));
+  assert.deepEqual(names(doc), ["Gear Box"]);
+  assert.equal(q("#home-status").textContent, "");
   search.value = "nothing";
   search.dispatchEvent(new (doc.defaultView as any).Event("input"));
   assert.match(q("#home-status").textContent!, /No project matches/);
@@ -107,6 +113,36 @@ test("the card on the open project just goes back; New, Open file and the guide 
   assert.deepEqual(s.calls, ["new", "choose", "guide"]);
 });
 
+test("the open project is listed once: on the card, not again in the list; a project only on the card that isn't open keeps its row (Rename, Delete)", async () => {
+  // Only the open project, on the card: an empty list says nothing (not "No project matches") and the card still offers it.
+  const only = setup({ list: async () => kept.filter((p) => p.id === "g") });
+  await only.home.show();
+  assert.match(only.q("#home-card").textContent!, /Gear Box/);
+  assert.deepEqual(names(only.doc), []);
+  assert.equal(only.q("#home-status").textContent, "");
+  // Nothing open (a fresh tab): the card offers Gear Box to open, and its row stays for Rename and Delete.
+  const none = setup({ openId: () => null });
+  await none.home.show();
+  assert.match(none.q("#home-carry-on").textContent!, /Open and carry on/);
+  assert.deepEqual(names(none.doc), ["Gear Box", "Bracket", "Lid", "A project whose name can't be read"]);
+  assert.equal(none.doc.querySelector('[data-id="g"] .home-rename') !== null, true, "Gear Box's row keeps Rename");
+  // Bracket open but Gear Box used last: the card is Gear Box's, so Bracket's row stays (open now) and nothing is hidden.
+  const other = setup({ openId: () => "b" });
+  await other.home.show();
+  assert.deepEqual(names(other.doc), ["Gear Box", "Bracket", "Lid", "A project whose name can't be read"]);
+});
+
+test("hand-worked: listedRows drops only the open project the card shows, and only with no search or filter", () => {
+  const rows = homeRows(kept, "g", NOW);
+  // g is most recent and readable, so it is the card's; open, so it leaves the list.
+  assert.deepEqual(listedRows(rows, "", null).map((r) => r.id), ["b", "l", "x"]);
+  assert.deepEqual(listedRows(rows, "gear", null).map((r) => r.id), ["g"]);
+  assert.deepEqual(listedRows(rows, "", "slice").map((r) => r.id), ["g"]);
+  // b open: the card is still g's (most recent), not open, so every row stays.
+  assert.deepEqual(listedRows(homeRows(kept, "b", NOW), "", null).map((r) => r.id), ["g", "b", "l", "x"]);
+  assert.deepEqual(listedRows(homeRows(kept, null, NOW), "", null).map((r) => r.id), ["g", "b", "l", "x"]);
+});
+
 test("Open on another project opens it and closes the screen; a refusal says why and stays", async () => {
   let refuse = false;
   const s = setup({ open: async (id) => (refuse ? Promise.reject(new Error("it can't be read")) : void s.calls.push(`open ${id}`)) });
@@ -124,8 +160,15 @@ test("Open on another project opens it and closes the screen; a refusal says why
 test("Delete asks first and Keep it deletes nothing; the open project and an unreadable one get no Rename or Delete", async () => {
   const s = setup();
   await s.home.show();
+  // The open project leaves the list while on the card; found by a search, its row still has no Rename or Delete.
+  const search = s.q<HTMLInputElement>("#home-search");
+  search.value = "gear";
+  search.dispatchEvent(new (s.doc.defaultView as any).Event("input"));
+  assert.equal(s.doc.querySelector('[data-id="g"] .home-open') !== null, true, "Gear Box found");
   assert.equal(s.doc.querySelector('[data-id="g"] .home-delete'), null);
   assert.equal(s.doc.querySelector('[data-id="g"] .home-rename'), null);
+  search.value = "";
+  search.dispatchEvent(new (s.doc.defaultView as any).Event("input"));
   assert.equal(s.doc.querySelector('[data-id="x"] .home-delete'), null);
   await s.click('[data-id="b"] .home-delete');
   assert.match(s.q('[data-id="b"] .home-row-question').textContent!, /Delete “Bracket” from this browser\? This can't be undone\./);
@@ -134,7 +177,7 @@ test("Delete asks first and Keep it deletes nothing; the open project and an unr
   await s.click('[data-id="b"] .home-delete');
   await s.click('[data-id="b"] .home-delete-sure');
   assert.deepEqual(s.calls, ["remove b"]);
-  assert.deepEqual(names(s.doc), ["Gear Box", "Lid", "A project whose name can't be read"]);
+  assert.deepEqual(names(s.doc), ["Lid", "A project whose name can't be read"]); // Gear Box is on the card
 });
 
 test("Rename saves the typed name; a refusal says why and the old name stays", async () => {

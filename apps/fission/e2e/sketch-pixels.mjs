@@ -232,7 +232,7 @@ try {
       const r = compareImages(want, moved(editing, 2), { channel: CHANNEL, maxPixels: MAX_PIXELS, ignore: ignoreFor(want.width) });
       assert.ok(!r.ok && r.differing > 10 * MAX_PIXELS, `a 2 px move changed only ${r.differing} pixels`);
     });
-    await page.click("#sketch-finish");
+    await page.click("#finish-sketch");
     await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching === "false");
     await page.mouse.move(0, 0);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

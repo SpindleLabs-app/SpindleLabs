@@ -181,6 +181,42 @@ test("our pointer: nothing scheduled alone; one frame for several fingers; nobod
   assert.deepEqual(r.errors, []);
 });
 
+test("our pointer: a mouse leaving the view before its frame sends nothing (a lifted finger still points); back in, it points again", () => {
+  const r = rig();
+  r.p.attach(r.link, { session: S, me: ME });
+  r.p.render(onView());
+  r.tick(0); // the frame the session showing asks for (to take away anyone who left)
+  r.move(5, 6);
+  assert.equal(r.pending(), 1);
+  r.element.dispatchEvent(new r.win.PointerEvent("pointerleave", { clientX: 900, clientY: 6, pointerType: "mouse" }));
+  assert.equal(r.pending(), 0, "the waiting frame is let go");
+  r.tick(1);
+  assert.equal(r.sent.length, 0);
+  assert.equal(r.calls.filter((c) => c.startsWith("point")).length, 0, "the model isn't even asked");
+  // Leaving with nothing waiting is fine too.
+  r.element.dispatchEvent(new r.win.PointerEvent("pointerleave", { pointerType: "mouse" }));
+  // Back over the model: one frame, one pointer, at the newest place.
+  r.move(7, 8);
+  r.move(9, 10);
+  assert.equal(r.pending(), 1);
+  r.tick(2);
+  assert.equal(r.sent.length, 1);
+  assert.equal(r.calls.at(-1), "point 9,10");
+  // A finger lifted straight after a tap "leaves" the view too: its place still goes (a quick tap points).
+  r.element.dispatchEvent(new r.win.PointerEvent("pointerdown", { clientX: 20, clientY: 21, pointerType: "touch", bubbles: true }));
+  r.element.dispatchEvent(new r.win.PointerEvent("pointerleave", { clientX: 20, clientY: 21, pointerType: "touch" }));
+  assert.equal(r.pending(), 1);
+  r.tick(2.5);
+  assert.equal(r.sent.length, 2);
+  assert.equal(r.calls.at(-1), "point 20,21");
+  // Off the body (the view finds no model under the mouse): nothing sent.
+  r.view.hit = null;
+  r.move(11, 12);
+  r.tick(3);
+  assert.equal(r.sent.length, 2);
+  assert.deepEqual(r.errors, []);
+});
+
 test("a press is seen even when something inside the view stops it going further", () => {
   const r = rig();
   r.p.attach(r.link, { session: S, me: ME });
@@ -217,7 +253,7 @@ test("messages other than pointers, byes and looks move nothing; a pointer off t
   r.tick(500);
   assert.deepEqual(r.drawn(), []);
   r.hear({ type: "pointer", session: S, user: SAM, x: 100, y: 200, z: 0 });
-  r.tick(1500); // eased there long since (1,000 ms is about 17 time constants) and not yet still for 3 s
+  r.tick(2500); // eased there long since (2,000 ms is 20 time constants) and not yet still for 3 s
   assert.deepEqual(r.drawn().map((d) => d.t), ["translate3d(10.0px, 20.0px, 0)"], "(20, 40) on the screen less the layer's (10, 20)");
   assert.deepEqual(r.errors, []);
 });
@@ -243,17 +279,17 @@ test("everyone else's pointers: eased, drawn in their colour with their name; un
   assert.equal(r.drawn()[0].t, `translate3d(${(2 * (10 + 10 * k)).toFixed(1)}px, 40.0px, 0)`);
   // Hidden by the model (this fake: z below 0) is drawn faint.
   r.hear({ type: "pointer", session: S, user: KIM, x: 0, y: 0, z: -10 });
-  r.tick(400);
+  r.tick(450); // 175 ms after it was heard: faded in
   const kim = r.drawn().find((d) => d.id === KIM);
   assert.equal(kim.name, "Kim");
   assert.equal(kim.o, (1 * 0.4).toFixed(3), "faint where the model hides it");
   // A bye takes Kim away at once.
   r.hear({ type: "bye", session: S, user: KIM });
-  r.tick(420);
+  r.tick(470);
   assert.deepEqual(r.drawn().map((d) => d.id), [SAM]);
   // Sam leaves the session's people: gone at the next frame.
   r.p.render(onView([[ME, "Ada", 0, true], [KIM, "Kim", 7, false]]));
-  r.tick(440);
+  r.tick(490);
   assert.deepEqual(r.drawn(), []);
   assert.equal(r.pending(), 0, "frames stop with no pointer left");
   // Two pointers heard before a frame ask for one frame.
@@ -264,9 +300,9 @@ test("everyone else's pointers: eased, drawn in their colour with their name; un
   r.hear({ type: "pointer", session: S, user: KIM, x: 5, y: 5, z: 5 });
   let t = 500;
   while (r.pending() && t < 20000) r.tick((t += 50));
-  // Heard at 440 ms (the last frame's time): gone at the first frame from 440 + 3,600 ms.
-  assert.equal(t, 4050, `stopped at ${t}`);
-  assert.equal(440 + POINTER_STILL_MS + POINTER_FADE_MS, 4040);
+  // Heard at 490 ms (the last frame's time): gone at the first frame from 490 + 3,600 ms.
+  assert.equal(t, 4100, `stopped at ${t}`);
+  assert.equal(490 + POINTER_STILL_MS + POINTER_FADE_MS, 4090);
   assert.deepEqual(r.drawn(), []);
 });
 

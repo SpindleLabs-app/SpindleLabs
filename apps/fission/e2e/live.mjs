@@ -213,6 +213,7 @@ try {
   ada = await device(USERS.ada, "?live", { video: true });
   await signIn(ada);
   let link = "";
+  let oldLink = "";
 
   await check("Ada starts a session: the link, Copy link, and the people row with her pen", async () => {
     assert.equal(await row(ada.page), null, "nothing before a session");
@@ -301,10 +302,27 @@ try {
     await answerInvite(sam);
     await until(sam.page, () => /You were removed from this session\./.test(document.querySelector('#app-update[data-kind="live"]')?.textContent ?? ""), undefined, "refused again");
     assert.equal(await row(sam.page), null);
+    // The session has a new link now (security hunt 2026-12-11): Ada's panel shows it, and the old one lets in nobody new.
+    await ada.page.click("#live-people-open");
+    const fresh = await ada.page.inputValue("#live-link");
+    assert.notEqual(fresh, link, "a new link after a removal");
+    assert.match(fresh, /#live=[0-9a-f]{64}$/);
+    await ada.page.click("#live-close");
+    oldLink = link;
+    link = fresh;
   });
 
   const kim = await device(USERS.kim, "?live");
   await signIn(kim);
+
+  await check("Kim opens the old link: asked, then refused (it lets in nobody new since Sam was removed)", async () => {
+    await kim.page.goto(oldLink);
+    await answerInvite(kim);
+    await until(kim.page, () => /This live session has ended, or the link isn't complete\./.test(document.querySelector('#app-update[data-kind="live"]')?.textContent ?? ""), undefined, "the old link refused");
+    assert.equal(await row(kim.page), null);
+    await rowIs(ada.page, ["AM"], "Ada never sees Kim");
+    await kim.page.click('#app-update[data-kind="live"] button');
+  });
 
   await check("Kim opens the link signed in: Not now leaves her out, a reload asks nothing; opened again, Join", async () => {
     await kim.page.goto(link);

@@ -15,7 +15,9 @@ import { fileNotice } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
 import { pageLiveSwitch } from "./live-switch.ts";
 import "./frame-guard.ts";
-import { finishLandingPicks } from "./landing.ts";
+import { finishLandingPicks, loadRobotArm } from "./landing.ts";
+/** The robot arm's file name when the landing page opens it (its project keeps the name inside it). */
+const ROBOT_ARM_FILE = "Six-axis robot arm.spindle";
 import "@fission/ui/theme.css";
 // Every feature's own styles (src/styles/<feature>.css in packages/ui and the
 // workspaces), loaded without a list, so two features never edit one file.
@@ -2108,6 +2110,9 @@ async function start() {
   }
   let opened: string | undefined;
   try {
+    // The landing page's robot arm picked already (public/landing-init.js, src/landing.ts): the arm opens in its place,
+    // so the last project isn't built first only to be put away (the kernel builds one thing at a time).
+    if ((window as { spindleLanding?: { picked?: string | null } }).spindleLanding?.picked === "example") newest = undefined;
     if (newest && (await guard.check(newest))) {
       keepOnFirstChange();
       fileStatus("The last project didn't finish opening on your last visit, so a new one was started. The old one is still kept in this browser: reload the page now, before changing anything, to try it again.");
@@ -2159,6 +2164,9 @@ if (previews().demo)
       showPage: (page) => {
         if (location.hash !== `#${page}`) location.hash = `#${page}`;
       },
+      // test-hooks&no-early-test: step 12's test is never started early (its browser check's deliberate break).
+      kernel: __TEST_HOOKS__ && hooks.has("test-hooks") && hooks.has("no-early-test") ? { call: ctx.kernel.call.bind(ctx.kernel) } : ctx.kernel,
+      representations,
     });
     tour.offer();
   });
@@ -2171,5 +2179,16 @@ kernelVersion.then((v) => {
 // Offline mode: the service worker keeps this build for use with no connection, and offers a new one when it ships.
 startOffline();
 
-// The landing page's robot arm pick, once the page closes (landing.ts; public/landing-init.js has the page).
-finishLandingPicks();
+// The landing page's robot arm pick (landing.ts; public/landing-init.js has the page): opened as its own project, as
+// Open does with a file, once the app has started; the page stays up until the arm is drawn.
+finishLandingPicks({
+  load: loadRobotArm,
+  open: async (text) => {
+    await started;
+    await okLanded();
+    openProject(text, ROBOT_ARM_FILE);
+    if (location.hash !== "#design") location.hash = "#design";
+    await shownOnScreen();
+  },
+  failed: (why) => fileStatus(`The robot arm couldn't be opened (${why}).`),
+});

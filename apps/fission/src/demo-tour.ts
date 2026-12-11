@@ -9,7 +9,9 @@
 // The camera glides between views (about 0.8 s, eased, at once under reduced motion: the viewport's `glideToView`);
 // the card sits over the top of the 3D view, never over its bottom bars or the timeline; Escape or × ends the tour.
 
-import type { Project, SharedViewport } from "@fission/core";
+import type { KernelCalls, Project, RepresentationRegistry, SharedViewport } from "@fission/core";
+import { STAGE_WORDS } from "@fission/simulate";
+import { startDemoTestEarly } from "./demo-early-test.ts";
 import { buttonToward, countWords, DEMO_STEPS, patternCountOf, placeOf, TEST_DONE, TEST_OPENING, testWaitWords, timelineOf, type DemoStep } from "./demo-steps.ts";
 import "./styles/demo-tour.css";
 
@@ -34,25 +36,32 @@ export interface TourHost {
   openDemo(): void;
   /** Shows a workspace by its link (#design, #simulate). */
   showPage(page: "design" | "simulate"): void;
+  /** The app's kernel and representations: step 12's test is started early on them, as TestLab's Run would (demo-early-test.ts). */
+  kernel: KernelCalls;
+  representations: RepresentationRegistry;
 }
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Waits until `ready()` holds, checking each frame; refuses after `ms` with `what`. */
-async function until(ready: () => boolean, what: string, ms = REBUILD_WAIT_MS): Promise<void> {
-  const end = performance.now() + ms;
+/**
+ * Waits until `ready()` holds, checking each frame; refuses after `ms` with `what`. While `excused()` holds the time
+ * doesn't run: the kernel is busy with step 12's test, started early, which a rebuild then waits behind.
+ */
+async function until(ready: () => boolean, what: string, ms = REBUILD_WAIT_MS, excused = () => false): Promise<void> {
+  let end = performance.now() + ms;
   while (!ready()) {
+    if (excused()) end = performance.now() + ms;
     if (performance.now() > end) throw new Error(`${what} took too long`);
     await frame();
   }
 }
 
 /** Waits for Design to finish the rebuild a press started (two frames for it to start, then its view's flag). */
-async function rebuilt(): Promise<void> {
+async function rebuilt(excused?: () => boolean): Promise<void> {
   await frame();
   await frame();
-  await until(() => document.getElementById("viewport")?.dataset.rebuilding !== "true", "The rebuild");
+  await until(() => document.getElementById("viewport")?.dataset.rebuilding !== "true", "The rebuild", REBUILD_WAIT_MS, excused);
 }
 
 /** Presses a control as a person's click does; refuses in words when it isn't there. */
@@ -78,6 +87,65 @@ export function demoTour(host: TourHost) {
   let ended = true;
   let sixArms = false;
   let ticket = 0;
+  /** Step 12's test started early (as step 11 is read): still working, and the watch that drops it if the design is edited. */
+  let earlyWorking = false;
+  let earlyWatch: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * The person starting something of their own while the early test works (an edit waits behind the kernel, so the
+   * design itself changes only once the test is done): typing in any field, a press of a button, link or menu item, or
+   * a key (a shortcut), anywhere but the tour's card and the view's own controls. Only the person's own (trusted)
+   * input: the tour's presses are the page's own clicks. Turning the view round (a drag in the 3D view) is not.
+   */
+  const personActs = (e: Event) => {
+    if (!earlyWorking || !e.isTrusted || !(e.target instanceof Element) || e.target.closest("#demo-tour, #view-controls")) return;
+    if (e.type === "keydown") {
+      const key = (e as KeyboardEvent).key;
+      if (["Shift", "Control", "Alt", "Meta", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) return;
+    } else if (e.type === "click" && !e.target.closest("button, a, [role=menuitem], [role=button], input, select, summary")) return;
+    dropEarly();
+  };
+  const ACTS = ["input", "change", "click", "keydown"] as const;
+
+  /**
+   * Starts step 12's stress test now, on the four-armed frame `fourArms` (the design as step 11 found it), so step 12's
+   * Run finds the answer waiting. The kernel does one call at a time, so it starts only once step 11's six arms are
+   * built, and the design's rebuild for step 12 (Undo) waits behind it. Dropped (the kernel let go, if it still works)
+   * when the design becomes anything but the four arms or step 11's six, or the tour goes to another step or ends.
+   */
+  function startEarly(fourArms: Project) {
+    dropEarly();
+    const words = (p: Project) => JSON.stringify(p.workspaces.design);
+    const allowed = new Set([words(fourArms), words(host.project())]);
+    let seen = host.project().workspaces.design;
+    earlyWatch = setInterval(() => {
+      const now = host.project().workspaces.design;
+      if (now === seen) return;
+      seen = now;
+      if (!allowed.has(JSON.stringify(now))) dropEarly();
+    }, 250);
+    for (const type of ACTS) document.addEventListener(type, personActs, true);
+    earlyWorking = true;
+    const mine = earlyWatch;
+    void startDemoTestEarly(host.kernel, host.representations, fourArms, () => earlyWatch === mine)
+      .catch(() => false)
+      .finally(() => earlyWatch === mine && (earlyWorking = false));
+  }
+
+  /** The early test's stage in TestLab's words ("" before its first). */
+  function stageWords(): string {
+    const stage = host.kernel.earlyTestStage?.() ?? null;
+    return stage === null ? "" : STAGE_WORDS[stage];
+  }
+
+  /** Lets step 12's early test go (see startEarly); one step 12's Run already waits on is the Run's own, and goes on. */
+  function dropEarly() {
+    for (const type of ACTS) document.removeEventListener(type, personActs, true);
+    if (earlyWatch !== null) clearInterval(earlyWatch);
+    earlyWatch = null;
+    earlyWorking = false;
+    host.kernel.dropEarlyTest?.();
+  }
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || ended) return;
@@ -87,6 +155,7 @@ export function demoTour(host: TourHost) {
   };
 
   function end() {
+    dropEarly();
     if (sixArms) closePattern();
     ended = true;
     playing = false;
@@ -273,7 +342,7 @@ export function demoTour(host: TourHost) {
     await until(() => !patternOpen(), "The pattern's panel closed", 5000);
     press("#undo", "Undo");
     await until(() => armCount() === 4, "The four arms back", REBUILD_WAIT_MS);
-    await rebuilt();
+    await rebuilt(() => earlyWorking);
   }
 
   /** How many arms the pattern's item makes now, from its summary's first number (null when it isn't there). */
@@ -287,7 +356,7 @@ export function demoTour(host: TourHost) {
    * below the fold): TestLab's own stage words and the seconds so far (testWaitWords). It waits as long as TestLab says
    * it is still working; it gives up only when TestLab has stopped with no result, and says why.
    */
-  async function runTest(mine: number) {
+  async function runTest(mine: number, since?: number) {
     show(TEST_OPENING);
     host.showPage("simulate");
     await until(() => document.body.dataset.activeWorkspace === "simulate", "TestLab", REBUILD_WAIT_MS);
@@ -297,7 +366,8 @@ export function demoTour(host: TourHost) {
     await until(() => document.querySelector('button[data-testlab="run"]') !== null, "TestLab's Run", REBUILD_WAIT_MS);
     if (mine !== ticket) return;
     if (document.querySelector(".testlab-results") === null) press('button[data-testlab="run"]', "Run");
-    const started = performance.now();
+    // Seconds from Run, or from Next when the test was already under way (started early) and the card counted from there.
+    const started = since ?? performance.now();
     const stageNow = () => document.querySelector(".testlab-page-progress")?.textContent?.trim() ?? "";
     let quiet = 0;
     for (;;) {
@@ -323,9 +393,19 @@ export function demoTour(host: TourHost) {
     at = to;
     busy = true;
     show("Building…");
+    // Step 12's test started early is for step 12 alone.
+    if (DEMO_STEPS[to].action !== "testlab") dropEarly();
     try {
       const step = DEMO_STEPS[to];
-      if (step.action !== "six-arms") await sixArmsOff();
+      // Step 12 with its test already under way (started as step 11 was read): the design's Undo waits behind it, and
+      // the card says the test's own stage and the seconds meanwhile, as it does once TestLab runs.
+      const pressed = performance.now();
+      const saying = step.action === "testlab" && earlyWorking ? setInterval(() => mine === ticket && earlyWorking && show(testWaitWords(stageWords(), (performance.now() - pressed) / 1000)), 250) : null;
+      try {
+        if (step.action !== "six-arms") await sixArmsOff();
+      } finally {
+        if (saying !== null) clearInterval(saying);
+      }
       if (step.action !== "testlab") {
         host.showPage("design");
         await until(() => document.body.dataset.activeWorkspace === "design", "Design", 5000);
@@ -333,8 +413,17 @@ export function demoTour(host: TourHost) {
       if (step.action !== "testlab") await markerTo(step);
       if (mine !== ticket) return;
       host.viewport.glideToView?.(step.view, GLIDE_MS) ?? host.viewport.setView(step.view);
-      if (step.action === "six-arms" && !sixArms) await sixArmsOn();
-      if (step.action === "testlab") await runTest(mine);
+      if (step.action === "six-arms" && !sixArms) {
+        // Design changes the open project in place (its workspaces' data): the four arms are kept as they are now.
+        const now = host.project();
+        const fourArms: Project = { ...now, workspaces: { ...now.workspaces } };
+        await sixArmsOn();
+        if (mine === ticket) startEarly(fourArms);
+      }
+      if (step.action === "testlab") {
+        await runTest(mine, saying !== null ? pressed : undefined);
+        if (mine === ticket) dropEarly(); // used by the Run, or not this design's: either way not kept
+      }
       if (step.action === "six-arms" || step.action === "testlab") host.viewport.glideToView?.(step.view, GLIDE_MS);
       if (mine !== ticket) return;
       busy = false;
@@ -342,6 +431,7 @@ export function demoTour(host: TourHost) {
       if (playing) void rest(mine);
     } catch (e) {
       if (mine !== ticket) return;
+      dropEarly();
       busy = false;
       playing = false;
       show(`${e instanceof Error ? e.message : String(e)}. Press Next or Back to go on.`);

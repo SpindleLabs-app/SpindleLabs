@@ -2,8 +2,9 @@
 // plain first visit opens on it with the app hidden behind and still loading; its three picks sit in the first screen
 // at 1280 px (mouse) and 375 px (taps), keys pressed on it never reach the app's shortcuts, each pick is counted and
 // remembered (a reload opens the app), and nothing spills sideways. "Start a blank design" leaves the empty design
-// with its start card; "Watch a drone frame being built" is the ?demo tour; "Open the robot arm" puts the 91-body arm
-// into the blank design through Insert ▾ as one undo step (its 272 items). Every other address (?demo, ?all, #design) opens the app as
+// with its start card; "Watch a drone frame being built" is the ?demo tour; "Open the robot arm" says so at once and keeps
+// the page up until the 91-body arm (272 items) is drawn, opened as its own project: from ?welcome the design kept here
+// is never seen on the way and never changed (Ben, 2026-12-11). Every other address (?demo, ?all, #design) opens the app as
 // before, and ?welcome shows the page again. Deliberate breaks: the page's click listener taken out (Start then does
 // nothing and the check must fail), and the key guard taken out (a key reaches the app and the check must fail).
 // Screenshots to E2E_SHOTS. Port 4898.
@@ -91,6 +92,67 @@ async function armStory(page, what) {
   await apart("false", 12000).catch(() => assert.fail(`${what}: the arm never went back together`));
 }
 
+/**
+ * Open the robot arm pressed: within a moment the page says the arm is opening (a status, the picks shut off), and it
+ * stays over the app until the arm is drawn; the first look at the app is the arm alone (272 items, built), never
+ * the design that was open behind the page. Every state seen while it opened, in order.
+ */
+async function opensArm(page, tap, what) {
+  await page.waitForFunction(() => document.getElementById("workspace")?.getAttribute("aria-busy") !== "true", null, { timeout: 60000 });
+  await press(page, "#landing a[data-landing=example]", tap);
+  const saying = await page.evaluate(() => {
+    const s = document.getElementById("landing-opening");
+    return s && s.getClientRects().length > 0 && document.documentElement.classList.contains("landing") ? s.textContent.replace(/\s+/g, " ").trim() : null;
+  });
+  assert.match(saying ?? "", /Opening the robot arm/, `${what}: the page says at once that the arm is opening`);
+  assert.equal(await page.getAttribute("#landing", "aria-busy"), "true", `${what}: the page busy`);
+  const seen = [];
+  const end = Date.now() + 120000;
+  for (;;) {
+    const s = await page.evaluate(() => ({
+      landing: document.documentElement.classList.contains("landing"),
+      items: document.querySelectorAll("#timeline li[data-item]").length,
+      rebuilding: document.querySelector("#viewport")?.dataset.rebuilding,
+    }));
+    if (seen.length === 0 || seen.at(-1).landing !== s.landing || seen.at(-1).items !== s.items) seen.push(s);
+    if (!s.landing) {
+      assert.deepEqual(s, { landing: false, items: 272, rebuilding: "false" }, `${what}: the first look at the app is the arm, built (seen: ${JSON.stringify(seen)})`);
+      break;
+    }
+    assert.ok(Date.now() < end, `${what}: the page still up after 2 minutes (seen: ${JSON.stringify(seen)})`);
+    await page.waitForTimeout(40);
+  }
+  assert.equal(await appSeen(page), true, `${what}: the app seen`);
+  assert.equal(await page.evaluate(() => document.querySelectorAll("#timeline li[data-item]").length), 272, `${what}: the arm alone`);
+  return seen;
+}
+
+/** How many timeline items each project kept in this browser holds, smallest first (IndexedDB "fission", store "kv"). */
+const keptSizes = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open("fission");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const all = open.result.transaction("kv").objectStore("kv").getAll();
+          all.onerror = () => reject(all.error);
+          all.onsuccess = () => {
+            const sizes = [];
+            for (const v of all.result) {
+              try {
+                const n = JSON.parse(v)?.workspaces?.design?.timeline?.features?.length;
+                if (typeof n === "number") sizes.push(n);
+              } catch {
+                // not a project
+              }
+            }
+            resolve(sizes.sort((a, b) => a - b));
+          };
+        };
+      }),
+  );
+
 let failed = 0;
 async function check(name, fn) {
   if (!chosen(name)) return;
@@ -142,22 +204,55 @@ try {
     }
   });
 
-  await check("Open the robot arm puts the 91-body arm into the blank design as one undo step", async () => {
+  await check("Open the robot arm on a first visit: the page says it is opening at once and stays until the arm is drawn; the arm opens as its own project (1280 px)", async () => {
     const page = await firstVisit(1280, 800, false);
     try {
       await page.goto(url);
-      await page.click("#landing a[data-landing=example]");
-      assert.equal(await shown(page), false);
-      // The arm's 272 timeline items in the empty design, one undo step named for it (e2e/example-models.mjs checks
-      // the arm itself: every item built, its 91 bodies).
-      await page.waitForFunction(() => document.querySelectorAll("#timeline li[data-item]").length === 272, null, { timeout: 120000 });
+      const seen = await opensArm(page, false, "first visit");
       assert.deepEqual(await counted(page), ["landing-shown", "landing-example"]);
-      assert.equal(await page.getAttribute("#undo", "title").then((t) => t?.startsWith("Undo Insert Robot arm")), true, "one undo step named for it");
-      await page.waitForFunction(() => document.querySelector("#viewport")?.dataset.rebuilding === "false", null, { timeout: 120000 });
+      assert.equal(await page.isDisabled("#undo"), true, "opened, not inserted: nothing to undo");
       assert.equal(await page.$$eval('#browser .tree-row[data-node^="body-"]', (rows) => rows.length), 91, "its 91 bodies");
       if (shots) await page.screenshot({ path: `${shots}/landing-robot-arm-1280.png` });
+      assert.ok(seen.length > 0);
     } finally {
       await page.context().close();
+    }
+  });
+
+  await check("Open the robot arm from ?welcome with a design kept (Ben, 2026-12-11): the last design is never shown and never changed, the arm opens as its own project (375 px, taps)", async () => {
+    // Not firstVisit: its fresh storage on every load would wipe the design kept here (a new context starts empty).
+    const context = await browser.newContext({ landing: true, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    listenErrors(page, errors);
+    try {
+      // A design of the person's, kept and opened last: the drone frame from the tour (20 items).
+      await page.goto(url + "?demo");
+      await page.waitForSelector("#demo-tour-offer", { timeout: 60000 });
+      await page.waitForFunction(() => document.querySelectorAll("#timeline li[data-item]").length === 20, null, { timeout: 60000 });
+      await page.waitForFunction(() => document.querySelector("#viewport")?.dataset.rebuilding === "false", null, { timeout: 60000 });
+      await page.waitForTimeout(1500); // its save
+      await page.goto(url + "?welcome");
+      assert.equal(await shown(page), true, "?welcome: the page");
+      // The app has opened the last design behind the page before the pick.
+      await page.waitForFunction(() => document.querySelectorAll("#timeline li[data-item]").length === 20, null, { timeout: 60000 });
+      await opensArm(page, true, "?welcome");
+      if (shots) await page.screenshot({ path: `${shots}/landing-robot-arm-375.png` });
+      // Both kept in this browser, each as it was: the person's design (20 items) and the arm (272), never one in the other.
+      let sizes = [];
+      for (const end = Date.now() + 20000; Date.now() < end; await page.waitForTimeout(250)) if ((sizes = await keptSizes(page)).length >= 2) break; // the arm's first save
+      assert.deepEqual(sizes, [20, 272], "the last design kept unchanged beside the arm");
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  await check("deliberate break: a page that goes as soon as the arm is picked (the arm then built in sight) is caught", async () => {
+    const quick = await firstVisit(1280, 800, false, (js) => js.replace("landing.opening();\n        return;", "landing.opening();\n        landing.close();\n        return;"));
+    try {
+      await quick.goto(url);
+      await assert.rejects(opensArm(quick, false, "broken"), /says at once that the arm is opening/);
+    } finally {
+      await quick.context().close();
     }
   });
 

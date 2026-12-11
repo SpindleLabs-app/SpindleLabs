@@ -1,0 +1,8 @@
+/*
+ * TestLab's Body to test list (UI review 2026-12-10 R3d). The theme's labels give a box in them the row's width
+ * (flex: 1), which put a radio button in the middle of its row and the body's name at the far end: the radio keeps its
+ * own size, by its name. (With one body, already the one tested, page.ts drawBodies takes the list out of the browser
+ * card, which is then empty: theme.css hides an empty card and, on a phone, its Browser pill.)
+ */
+.testlab-bodies label:has(> input[type="radio"]) { justify-content: flex-start; }
+.testlab-bodies label > input[type="radio"] { flex: none; margin: 0; padding: 0; }

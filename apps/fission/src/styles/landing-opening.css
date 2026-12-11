@@ -1,0 +1,40 @@
+/* The landing page's "Opening the robot arm…" card (index.html #landing-opening; public/landing-init.js shows it the
+   moment the pick is pressed, src/landing.ts closes the page once the arm is drawn). The page stays behind it, dimmed
+   and shut off, so the design that was open in the app is never seen on the way. Uses landing.css's tokens. */
+
+#landing .landing-opening[hidden] { display: none; }
+
+html.landing-opening #landing .landing-actions,
+html.landing-opening #landing .landing-links,
+html.landing-opening #landing .landing-brand { pointer-events: none; }
+html.landing-opening #landing > :not(.landing-opening) { opacity: 0.35; transition: opacity 160ms ease; }
+
+#landing .landing-opening {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  width: min(360px, calc(100vw - 48px));
+  box-sizing: border-box;
+  padding: 22px 24px 24px;
+  border: 1px solid var(--l-line-strong);
+  border-radius: 12px;
+  background: var(--l-raise);
+  box-shadow: var(--look-shadow-2);
+  outline: none;
+}
+#landing .landing-opening-name { color: var(--l-text); font-weight: 650; font-size: 18px; line-height: 1.3; }
+#landing .landing-opening-step { color: var(--l-muted); font-size: 14.5px; line-height: 1.45; margin-top: 4px; }
+
+/* Indeterminate: the arm's build has no count to show, so a band sweeps the track while it works. */
+#landing .landing-opening-bar { position: relative; height: 4px; margin-top: 16px; border-radius: 2px; background: var(--l-line-strong); overflow: hidden; }
+#landing .landing-opening-bar span { position: absolute; inset: 0 auto 0 0; width: 38%; border-radius: 2px; background: var(--l-accent); animation: landing-opening-sweep 1.3s ease-in-out infinite; }
+@keyframes landing-opening-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(270%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Still moving (the home screen's lesson: a still bar reads as stuck), slower and softer. */
+  #landing .landing-opening-bar span { animation-duration: 2.6s; animation-timing-function: linear; opacity: 0.7; }
+}

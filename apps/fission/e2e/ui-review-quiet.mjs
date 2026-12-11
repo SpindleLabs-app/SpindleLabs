@@ -6,12 +6,15 @@
 //   opens with a click; "Snap to grid"'s box sits at the start of its line, beside its words.
 //   The Grid box is in the app's own font with equal-width figures, not monospace.
 // - LaserLab (?laser): the empty bed has its own words and no "Open a PNG or JPEG to start" over it (image-empty.css).
-// With BREAK=1 the selection-quiet class is taken off first (the deliberate break): the first check fails.
+// - LaserLab at 375 px: with the Properties sheet open the bed's "Nothing to cut yet" words go (the sheet says the same,
+//   and on the bed they sat under the lifted Undo row, laser-flat-note.css); with it shut they are back.
+// With BREAK=1 the selection-quiet class is taken off first (the deliberate break): the first check fails. With
+// BREAK=note the bed's words are kept under an open sheet: the LaserLab phone check fails.
 // Screenshots go to E2E_SHOTS when set.
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { chosen, launch, listenErrors } from "./browser.mjs";
-import { openPanel, switchTo } from "./start.mjs";
+import { openPanel, pressUntil, switchTo } from "./start.mjs";
 
 const PORT = 4672;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -37,7 +40,8 @@ async function open(width, height, flags = "") {
   listenErrors(page, errors);
   await page.goto(`http://localhost:${PORT}/?${flags}test-hooks#design`);
   await page.locator("#start-hint").waitFor();
-  if (process.env.BREAK) await page.evaluate(() => document.querySelectorAll(".selection-quiet").forEach((e) => e.classList.remove("selection-quiet")));
+  if (process.env.BREAK === "note") await page.addStyleTag({ content: "#workspace .laser-flat .laser-flat-marks .laser-flat-note:not(#none) { display: inline !important; }" });
+  else if (process.env.BREAK) await page.evaluate(() => document.querySelectorAll(".selection-quiet").forEach((e) => e.classList.remove("selection-quiet")));
   return { page, context, phone };
 }
 /** Opens Properties: the sheet on a phone, the folded card on a wide screen (properties-fold.ts starts it folded). */
@@ -105,6 +109,15 @@ for (const [w, h] of [[1280, 800], [375, 740]]) {
     // The view is the 2D one (image-empty on it) but the prompt is gone; the bed's own words stay.
     assert.deepEqual(seen, { view: true, prompt: "none", words: true });
     if (shots) await page.screenshot({ path: `${shots}/quiet-laser-${w}.png` });
+    if (phone) {
+      // The bed's words: none under the open sheet's lifted Undo row; back once the sheet is shut.
+      const notes = () => page.evaluate(() => [...document.querySelectorAll(".laser-flat text.laser-flat-note")].filter((t) => t.getBoundingClientRect().height > 0).map((t) => t.textContent));
+      await openPanel(page, "properties", true);
+      assert.deepEqual(await notes(), [], "no bed words while the sheet (which says them) is open");
+      if (shots) await page.screenshot({ path: `${shots}/quiet-laser-sheet-${w}.png` });
+      await pressUntil(page, "#properties-toggle", "false", true);
+      assert.deepEqual(await notes(), ["Nothing to cut yet.", "Closed sketches from DesignLab appear here."], "the bed says it with the sheet shut");
+    }
     await context.close();
   });
 }

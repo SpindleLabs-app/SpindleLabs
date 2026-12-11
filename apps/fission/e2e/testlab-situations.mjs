@@ -2,15 +2,16 @@
 // kernel, at 1280 px with a mouse and 375 px with taps.
 // - The 40 × 30 × 20 box (x 0..40, y 0..30, z 0..20) from Design is tested without being asked; its study is empty, so
 //   "What is it for?" is offered with six situations and Set it up myself.
-// - Shelf bracket on a wall: the hint over the view asks for the face screwed to the wall; the front (y = 0) tapped;
-//   Next; the top (z = 20) tapped; Next; 5 kg (the starting number); Next; PLA; Set it up. The usual boxes then hold
+// - Shelf bracket on a wall: PLA first (UI review R3g: the material comes first, as in the set-up by hand); Next; the
+//   hint over the view asks for the face screwed to the wall; the front (y = 0) tapped; Next; the top (z = 20) tapped;
+//   Next; 5 kg (the starting number); Set it up. The usual boxes then hold
 //   exactly that: Front face held, "5 kg hanging (49.0 N) down on 1 face" (5 × 9.80665 = 49.03 N), PLA; Run holds
 //   (testlab-page.mjs works the same set-up by hand: a safety factor near 100).
-// - Heat, Warm part in a room: the top tapped, 2 W, Hot day outdoors (40 °C); PLA; Set it up: Heat 1 on the top at 2 W,
+// - Heat, Warm part in a room: PLA, the top tapped, 2 W, Hot day outdoors (40 °C); Set it up: Heat 1 on the top at 2 W,
 //   every other face in still air at 40 °C; Run gives the card.
 // - Cancel half-way leaves the study empty (What is it for? again). The guide fits the panel and the bottom bars stay
 //   on screen and uncovered at both widths.
-// Screenshots: E2E_SHOTS=<dir> saves testlab-situations-{chooser,guide-pick,guide-load,done,heat-around,heat-done}-{1280,375}.png.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-situations-{chooser,guide-made,guide-pick,guide-load,done,heat-around,heat-done}-{1280,375}.png.
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
@@ -85,6 +86,14 @@ const typeIn = async (page, sel, value, tap) => {
   await page.press(sel, "Enter");
 };
 const shot = async (page, name, width) => shots && (await page.screenshot({ path: `${shots}/testlab-situations-${name}-${width}.png` }));
+/** The guide's first step since R3g: the material chosen, then Next to the first face step. */
+async function madeOf(page, tap, material = "pla") {
+  await step(page, 1);
+  await openPanel(page, "properties", tap);
+  await page.selectOption("select[name=guide-material]", material);
+  await press(page, "[data-testlab=guide-next]", tap);
+  await step(page, 2);
+}
 const step = (page, n) => until(page, (k) => document.querySelector(".testlab-situations-guide")?.dataset.step === k, String(n), `the guide at step ${n}`);
 // H5g2: on a touch screen the hint also says how to reach a face behind.
 const hint = (page, words) => until(page, (w) => { const h = document.querySelector("#testlab-view-hint"); return h !== null && !h.hidden && h.textContent === (matchMedia("(pointer: coarse)").matches ? `${w} Tap the same spot again for the face behind it.` : w); }, words, `the hint "${words}"`);
@@ -127,36 +136,37 @@ async function shelfBracket(width) {
   await shot(page, "chooser", width);
   // Cancel half-way first: nothing kept.
   await press(page, "[data-testlab=situation-shelf-bracket]", tap);
+  await madeOf(page, tap);
   await hint(page, "Tap the face or faces screwed to the wall. Tap a face again to let it go.");
   await at(page, [20, 0, 10], tap);
+  await openPanel(page, "properties", tap);
   await press(page, "[data-testlab=guide-cancel]", tap);
   await until(page, () => document.querySelector(".testlab-situations h3")?.textContent === "What is it for?", null, "offered again after Cancel");
   await openStep(page, "held"); // on a phone, the set-up's steps (H5g3)
   assert.equal(await page.locator(".testlab-page-held li").first().textContent(), "No face yet.");
   // Now through to the end.
   await press(page, "[data-testlab=situation-shelf-bracket]", tap);
+  await shot(page, "guide-made", width);
+  await fits(page, "the guide's first step");
+  await madeOf(page, tap);
   await hint(page, "Tap the face or faces screwed to the wall. Tap a face again to let it go.");
   await at(page, [20, 0, 10], tap); // the front face's middle
   await openPanel(page, "properties", tap);
   await until(page, () => document.querySelector(".testlab-situations-guide .testlab-page-faces li")?.textContent?.startsWith("Front face"), null, "the front tapped");
   await shot(page, "guide-pick", width);
-  await fits(page, "the guide's first step");
+  await fits(page, "the guide's first pick step");
   await press(page, "[data-testlab=guide-next]", tap);
-  await step(page, 2);
+  await step(page, 3);
   await hint(page, "Tap the face the shelf rests on. Tap a face again to let it go.");
   await at(page, [20, 15, 20], tap); // the top's middle
   await openPanel(page, "properties", tap);
   await until(page, () => document.querySelector(".testlab-situations-guide .testlab-page-faces li")?.textContent?.startsWith("Top face"), null, "the top tapped");
   await press(page, "[data-testlab=guide-next]", tap);
-  await step(page, 3);
+  await step(page, 4);
   assert.equal(await page.inputValue("input[name=guide-amount]"), "5");
   assert.equal(await page.inputValue("select[name=guide-unit]"), "kg");
   await shot(page, "guide-load", width);
   await fits(page, "the guide's load step");
-  await press(page, "[data-testlab=guide-next]", tap);
-  await step(page, 4);
-  await openPanel(page, "properties", tap);
-  await page.selectOption("select[name=guide-material]", "pla");
   await press(page, "[data-testlab=guide-finish]", tap);
   await until(page, () => /Set up as "Shelf bracket on a wall"/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "set up");
   // Exactly what a hand set-up shows (on a phone each in its own step, H5g3: set up, the steps open at Run).
@@ -185,23 +195,20 @@ async function warmRoom(width) {
   await until(page, () => document.querySelector("[data-testlab=situation-warm-room]") !== null, null, "the heat situations");
   assert.equal(await page.locator(".testlab-situations-pick").count(), 4);
   await press(page, "[data-testlab=situation-warm-room]", tap);
+  await madeOf(page, tap);
   await hint(page, "Tap the face or faces the heat comes in by. Tap a face again to let it go.");
   await at(page, [20, 15, 20], tap);
   await openPanel(page, "properties", tap);
   await until(page, () => document.querySelector(".testlab-situations-guide .testlab-page-faces li")?.textContent?.startsWith("Top face"), null, "the top tapped");
   await press(page, "[data-testlab=guide-next]", tap);
-  await step(page, 2);
+  await step(page, 3);
   assert.equal(await page.inputValue("input[name=guide-power]"), "2");
   await press(page, "[data-testlab=guide-next]", tap);
-  await step(page, 3);
+  await step(page, 4);
   await press(page, "[data-testlab=guide-room-summer]", tap);
   await until(page, () => document.querySelector("input[name=guide-around]")?.value === "40", null, "40 °C typed by the room");
   await shot(page, "heat-around", width);
   await fits(page, "the heat guide's air step");
-  await press(page, "[data-testlab=guide-next]", tap);
-  await step(page, 4);
-  await openPanel(page, "properties", tap);
-  await page.selectOption("select[name=guide-material]", "pla");
   await press(page, "[data-testlab=guide-finish]", tap);
   await until(page, () => /Set up as "Warm part in a room"/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "set up");
   await openPanel(page, "properties", tap);

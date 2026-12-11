@@ -180,7 +180,8 @@ class DeployTest(unittest.TestCase):
         self.assertIn("npm ci --ignore-scripts", job)
         self.assertIn("npx --no-install wrangler deploy", job)
         self.assertNotIn("npm install", job)
-        self.assertIn("      name: cloudflare\n", job)
+        # The environment holding the keys is named "cloudfare" in the settings (Ben 2026-12-11).
+        self.assertIn("      name: cloudfare\n", job)
 
 
 if __name__ == "__main__":

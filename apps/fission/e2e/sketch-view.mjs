@@ -159,7 +159,7 @@ try {
     assert.equal(await data(page, "sketchAxes"), "x y");
     const faded = await probeSketchView(page, "1280");
     if (shots) await page.screenshot({ path: `${shots}/sketch-view-1280.png` });
-    await page.click("#sketch-finish");
+    await page.click("#finish-sketch");
     await settle(page);
     assert.equal(await data(page, "bodyFaded"), "false");
     assert.equal(await data(page, "sketchAxes"), "", "the sketch's axes go with it");

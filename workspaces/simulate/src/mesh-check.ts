@@ -232,7 +232,7 @@ export const AWAY_OVERLAY = "testlab-meshcheck-away";
 export function awayOverlay(point: [number, number, number]): AnalysisOverlay {
   return {
     id: AWAY_OVERLAY,
-    label: "● Amber dot: away from sharp spots",
+    label: "Amber dot: away from sharp spots",
     detail: "The amber dot is the spot Check the mesh reads away from held faces and sharp inside corners.",
     marks: [],
     places: [{ severity: "warning", point }],

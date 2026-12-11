@@ -1,7 +1,7 @@
 // The sketch tool's panel (step 21c), at the top of the properties: the
 // "Pick a plane" prompt of Create sketch, then while a sketch is edited its
 // name, how to draw with the tool in use (the tools themselves are on the sketch's toolbar since SF3b, sketch-toolbar.ts), the typeable grid size and Snap to grid (SF1, off by default), Look at (SF2), whether the lines close,
-// Finish sketch and Extrude (step 21d). The workspace drives it; the panel
+// and Extrude (step 21d; Finish Sketch is the toolbar's alone since 2026-12-11). The workspace drives it; the panel
 // only shows what it is given and reports clicks. Styles: src/styles/sketch.css.
 
 import { wordsInUnit } from "@fission/core";
@@ -19,7 +19,6 @@ export interface SketchPanelEvents {
   grid(typed: string): void;
   /** Snap to grid ticked (true) or unticked. */
   gridSnap(on: boolean): void;
-  finish(): void;
   /** Extrude this sketch (step 21d): finishes it and opens the Extrude panel. */
   extrude(): void;
   /** Look At: the camera square onto the sketch again (SF2). */
@@ -27,7 +26,7 @@ export interface SketchPanelEvents {
 }
 
 /** Where clicks land, under every tool's help (sketch feel SF1). */
-export const SNAP_HELP = "Points go where you click, and snap to nearby ends, midpoints, centres and body edges, or line up with them, and to the origin and along the red and green axes. Hold Ctrl (Cmd on a Mac) to place a point without snapping, or turn Snap off in the toolbar.";
+export const SNAP_HELP = "Points go where you click, and snap to nearby ends, midpoints, centres and body edges, or line up with them, and to the origin and along the red and green axes. Hold Ctrl (Cmd on a Mac) to place a point without snapping, or turn Shape snap off in the toolbar.";
 
 /** How to draw with each tool, under the tool buttons. */
 export const TOOL_HELP: Record<ToolKind, string> = {
@@ -177,7 +176,8 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
         // click was lost (the Firefox bug pinned in e2e/sketch-tool.mjs since TC4; every engine when a letter was typed).
         gridError,
       );
-      box.querySelector(".sketch-buttons")!.append(button("Finish sketch", "sketch-finish", () => on.finish(), "sketch-finish"), button("Extrude", "sketch-extrude", () => on.extrude(), "sketch-finish"));
+      // Extrude only: Finish Sketch is the toolbar's (and the phone's floating button), so it isn't offered twice (clutter audit 2026-12-11).
+      box.querySelector(".sketch-buttons")!.append(button("Extrude", "sketch-extrude", () => on.extrude(), "sketch-finish"));
       box.hidden = false;
     },
     showGrid(grid) {

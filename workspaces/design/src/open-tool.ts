@@ -53,7 +53,7 @@ export function openTool(open: ToolsOpen, name: (id: string) => string): OpenToo
   if (open.shell) return { tool: "shell", name: open.shell.editing === null ? "Shell" : `Edit ${name(open.shell.editing)}`, finish: OK_OR_CANCEL };
   if (open.pattern) return { tool: "pattern", name: open.pattern.editing === null ? "Pattern" : `Edit ${name(open.pattern.editing)}`, finish: OK_OR_CANCEL };
   if (open.sketch?.kind === "pick") return { tool: "pick", name: "Sketch", finish: "pick its plane or press Cancel" };
-  if (open.sketch?.kind === "edit") return { tool: "sketch", name: open.sketch.id === null ? "The sketch" : name(open.sketch.id), finish: "press Finish sketch" };
+  if (open.sketch?.kind === "edit") return { tool: "sketch", name: open.sketch.id === null ? "The sketch" : name(open.sketch.id), finish: "press Finish Sketch" };
   return null;
 }
 

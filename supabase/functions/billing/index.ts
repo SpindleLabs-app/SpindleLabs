@@ -7,7 +7,7 @@
 //                                 or Supporter (A$5 a month, unlocks nothing: a badge and thanks)
 //   POST /billing/portal          signed in: Stripe's page to change or cancel Pro or Supporter
 //   POST /billing/delete-account  signed in: deletes the Stripe customer (ending any
-//                                 subscription at once), then the account
+//                                 subscription at once), the person's library files, then the account
 //   POST /billing/webhook         Stripe only (signed): keeps public.plans in step with Stripe
 //
 // TEST MODE ONLY until the lawyer's review and the hosting move: a live secret key
@@ -15,12 +15,13 @@
 //
 // Secrets (Supabase dashboard > Edge Functions > Secrets; never in the code or the chat):
 //   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY,
-//   STRIPE_COUPON_FIRST_YEAR, STRIPE_PRICE_SUPPORTER (unset: Supporter answers not-set-up). Supabase itself provides SUPABASE_URL, SUPABASE_ANON_KEY
+//   STRIPE_COUPON_FIRST_YEAR, STRIPE_PRICE_SUPPORTER (unset: Supporter answers not-set-up), STRIPE_PRICES_PRO_EXTRA
+//   (optional: more Pro price ids, comma separated; a price on no list gives no plan). Supabase itself provides SUPABASE_URL, SUPABASE_ANON_KEY
 //   and SUPABASE_SERVICE_ROLE_KEY.
 // Tested in node by packages/account/test/billing.test.ts against a fake Stripe and Supabase.
 
 export type Env = Record<string, string | undefined>;
-export type Deps = { env: Env; fetch: typeof fetch; now: () => number };
+export type Deps = { env: Env; fetch: typeof fetch; now: () => number; log?: (line: string) => void };
 
 /** The addresses the app is served from; a checkout returns only to one of these. */
 export const APP_ORIGINS = ["https://spindlelabs.app", "https://www.spindlelabs.app", "https://spindlelabs-app.github.io"];
@@ -36,16 +37,27 @@ export const NEVER_PAID_STATUSES = ["incomplete", "incomplete_expired"];
 /** The paid plans a subscription can be. */
 export type PaidPlan = "pro" | "supporter";
 
+/** The price ids that pay for each plan: Pro's monthly and yearly (and STRIPE_PRICES_PRO_EXTRA, a comma list, for
+ *  Pro prices added later such as the loyalty steps), and Supporter's. */
+export type Prices = { pro: string[]; supporter: string | undefined };
+export function pricesOf(env: Env): Prices {
+  const pro = [env.STRIPE_PRICE_MONTHLY, env.STRIPE_PRICE_YEARLY, ...(env.STRIPE_PRICES_PRO_EXTRA ?? "").split(",")].map((p) => (p ?? "").trim()).filter(Boolean);
+  return { pro, supporter: env.STRIPE_PRICE_SUPPORTER?.trim() || undefined };
+}
+
 /**
- * Which plan a Stripe subscription pays for, read from its prices: Supporter when one of its items is the
- * Supporter price, otherwise Pro (every subscription before Supporter existed was Pro, and Pro's prices may grow:
- * the loyalty pricing gives it many). With no Supporter price set, everything is Pro, as before.
+ * Which plan a Stripe subscription pays for, read from its prices: Supporter when one of its items is the Supporter
+ * price, Pro when one is a known Pro price, and null for anything else (security hunt 2026-12-11: every price that
+ * wasn't Supporter's used to count as Pro, so a new Supporter price, an unset secret or any other product on the
+ * account would have given Pro). A null plan never grants anything.
  */
-export function planOf(sub: unknown, supporterPrice: string | undefined): PaidPlan {
-  if (!supporterPrice) return "pro";
+export function planOf(sub: unknown, prices: Prices): PaidPlan | null {
   const items = (sub as { items?: { data?: unknown } } | null)?.items?.data;
-  if (!Array.isArray(items)) return "pro";
-  return items.some((i: { price?: { id?: unknown } } | null) => i?.price?.id === supporterPrice) ? "supporter" : "pro";
+  if (!Array.isArray(items)) return null;
+  const ids = items.map((i: { price?: { id?: unknown } } | null) => i?.price?.id).filter((id): id is string => typeof id === "string" && id !== "");
+  if (prices.supporter && ids.includes(prices.supporter)) return "supporter";
+  if (ids.some((id) => prices.pro.includes(id))) return "pro";
+  return null;
 }
 
 const enc = new TextEncoder();
@@ -97,6 +109,7 @@ export function billing(deps: Deps) {
   const { env } = deps;
   const origins = [...APP_ORIGINS, ...(env.EXTRA_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean)];
   const liveAllowed = env.ALLOW_LIVE === "yes";
+  const prices = pricesOf(env);
 
   function cors(req: Request): Record<string, string> {
     const o = req.headers.get("origin");
@@ -186,11 +199,11 @@ export function billing(deps: Deps) {
     if (!Array.isArray(current?.data)) return reply(req, 502, { error: "unavailable" });
     const subs: { status?: unknown }[] = current.data;
     const paying = subs.find((s) => typeof s?.status === "string" && PRO_STATUSES.includes(s.status));
-    if (paying) return reply(req, 409, { error: planOf(paying, env.STRIPE_PRICE_SUPPORTER) === "supporter" ? "already-supporter" : "already-pro" });
+    if (paying) return reply(req, 409, { error: planOf(paying, prices) === "supporter" ? "already-supporter" : "already-pro" });
     // The first-year coupon only while this customer never had a Pro subscription that got past its first payment
     // (one ended, cancelled or paid monthly counts; a first try whose card was never confirmed doesn't; a Supporter
     // subscription doesn't). More than a page of subscriptions counts as having had one.
-    const firstYear = current.has_more !== true && subs.every((s) => planOf(s, env.STRIPE_PRICE_SUPPORTER) === "supporter" || (typeof s?.status === "string" && NEVER_PAID_STATUSES.includes(s.status)));
+    const firstYear = current.has_more !== true && subs.every((s) => planOf(s, prices) === "supporter" || (typeof s?.status === "string" && NEVER_PAID_STATUSES.includes(s.status)));
     const back = returnAddress(body?.returnTo, origins);
     const form: Record<string, string> = {
       mode: "subscription",
@@ -239,6 +252,19 @@ export function billing(deps: Deps) {
       if (!gone) return reply(req, 502, { error: "unavailable" });
       if ((await rpc("forget_billing", { p_user: who.id })) === undefined) return reply(req, 502, { error: "unavailable" });
     }
+    // The person's files in the library bucket go next, through Storage (security hunt 2026-12-11: files have no
+    // foreign key to the account, so they stayed, and the space limits started again for the next account). The
+    // database refuses the deletion while any is left.
+    const files = await rpc("library_files_of", { p_user: who.id });
+    if (!Array.isArray(files) || !files.every((f) => typeof f === "string")) return reply(req, 502, { error: "unavailable" });
+    for (let i = 0; i < files.length; i += 1000) {
+      const gone = await deps.fetch(`${env.SUPABASE_URL}/storage/v1/object/library`, {
+        method: "DELETE",
+        headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY ?? "", authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, "content-type": "application/json" },
+        body: JSON.stringify({ prefixes: files.slice(i, i + 1000) }),
+      }).then((r) => r.ok, () => false);
+      if (!gone) return reply(req, 502, { error: "unavailable" });
+    }
     // The database's own deletion, as the person (the same rule as deleting without payments).
     const done = await rpc("delete_my_account", {}, who.token, env.SUPABASE_ANON_KEY);
     return done === undefined ? reply(req, 502, { error: "unavailable" }) : reply(req, 200, { deleted: true });
@@ -259,11 +285,18 @@ export function billing(deps: Deps) {
     if (!Array.isArray(all?.data)) return false;
     type Sub = { id: string; status: string; current_period_end?: unknown; cancel_at_period_end?: unknown; livemode?: unknown };
     const paid = (all.data as Sub[])
-      .filter((s) => typeof s?.id === "string" && typeof s.status === "string" && PRO_STATUSES.includes(s.status) && (s.livemode !== true || liveAllowed))
+      .filter((s) => typeof s?.id === "string" && typeof s.status === "string" && PRO_STATUSES.includes(s.status) && (s.livemode !== true || liveAllowed) && planOf(s, prices) !== null)
       .sort((a, b) => (typeof b.current_period_end === "number" ? b.current_period_end : 0) - (typeof a.current_period_end === "number" ? a.current_period_end : 0));
     const best: Sub = paid[0] ?? (sub as Sub);
     const end = typeof best.current_period_end === "number" ? new Date(best.current_period_end * 1000).toISOString() : null;
-    const known = await rpc("set_paid_plan_from_stripe", { p_customer: sub.customer, p_subscription: best.id, p_status: best.status, p_renews_at: end, p_cancels: best.cancel_at_period_end === true, p_plan: planOf(best, env.STRIPE_PRICE_SUPPORTER) });
+    const plan = planOf(best, prices);
+    if (plan === null && PRO_STATUSES.includes(best.status)) {
+      // A paid subscription to a price that is neither Pro's nor Supporter's: never a plan. Logged for Ben to look at.
+      deps.log?.(`billing: subscription ${best.id} has no known price; no plan given`);
+      return true;
+    }
+    // Not paid: the plan goes to free whatever it was for ("pro" only fills the argument).
+    const known = await rpc("set_paid_plan_from_stripe", { p_customer: sub.customer, p_subscription: best.id, p_status: best.status, p_renews_at: end, p_cancels: best.cancel_at_period_end === true, p_plan: plan ?? "pro" });
     if (known === undefined) return false;
     // A subscription whose person no longer has an account: end it so it is never charged again.
     if (known === false && PRO_STATUSES.includes(sub.status)) return (await stripe("DELETE", `subscriptions/${encodeURIComponent(sub.id)}`)) !== null;
@@ -311,4 +344,4 @@ export function billing(deps: Deps) {
 
 // In Supabase (Deno) only: serve. Node's tests import billing() without starting anything.
 const deno = (globalThis as { Deno?: { serve(h: (r: Request) => Promise<Response>): void; env: { toObject(): Env } } }).Deno;
-if (deno) deno.serve(billing({ env: deno.env.toObject(), fetch: (i, o) => fetch(i, o), now: () => Date.now() }));
+if (deno) deno.serve(billing({ env: deno.env.toObject(), fetch: (i, o) => fetch(i, o), now: () => Date.now(), log: (line) => console.log(line) }));

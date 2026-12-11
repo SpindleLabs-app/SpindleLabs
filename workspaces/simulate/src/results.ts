@@ -112,7 +112,7 @@ export function resultOverlays(r: Result): AnalysisOverlay[] {
   return [
     {
       id: RESULT_OVERLAY,
-      label: "● Red dot: biggest stress",
+      label: "Red dot: biggest stress",
       detail:
         governingPull(r) === null
           ? "The red dot is where the stress is biggest: where the part would start to break first."
@@ -122,7 +122,7 @@ export function resultOverlays(r: Result): AnalysisOverlay[] {
     },
     {
       id: BEND_OVERLAY,
-      label: "● Violet dot: biggest bend",
+      label: "Violet dot: biggest bend",
       detail: "The violet dot is where the part moves most under the loads.",
       marks: [],
       places: [{ severity: "info", point: drawnAt(r, r.answer.maxDisplacementAt) }],
