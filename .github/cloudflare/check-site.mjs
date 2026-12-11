@@ -11,6 +11,9 @@
 // - the kernel's .wasm comes as application/wasm, kept a year; index.html and the
 //   offline worker are asked about on every load; a missing file is a real 404;
 // - _headers and _redirects are never served;
+// - every page carries the security headers (hunt 2026-12-11 E4; the same list as
+//   .github/scripts/test_cloudflare.py SECURITY): no framing, opener cut off,
+//   camera/microphone/location/payments refused, HTTPS kept;
 // - ?offline installs the offline worker, every file it keeps is in its cache,
 //   and with no network a reload opens the app, the kernel starts, a box is
 //   modelled, and the privacy page opens.
@@ -65,7 +68,19 @@ await check("the host's answers: no redirects, types, caching, 404s, rules files
     const r = await head(path);
     assert.equal(r.status, 404, `/${path} answered ${r.status}`);
   }
-  assert.equal((await head("")).headers.get("x-content-type-options"), "nosniff");
+  const security = {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "content-security-policy": "frame-ancestors 'none'",
+    "x-frame-options": "DENY",
+    "cross-origin-opener-policy": "same-origin-allow-popups",
+    "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), browsing-topics=()",
+    "strict-transport-security": "max-age=31536000",
+  };
+  for (const path of ["", "index.html", "privacy.html", "offline-sw.js"]) {
+    const h = (await head(path)).headers;
+    for (const [name, value] of Object.entries(security)) assert.equal(h.get(name), value, `/${path} ${name}`);
+  }
 });
 
 for (const width of [1280, 375]) {

@@ -76,7 +76,7 @@ jobs:
   # The same built folder, byte for byte (the artifact the deploy job publishes),
   # sent to Cloudflare as an assets-only Worker (.github/cloudflare/wrangler.jsonc;
   # its rules for headers and paths are the build's _headers and _redirects).
-  # Its keys are the cloudflare environment's, which only main may use: an API
+  # Its keys are the cloudfare environment's, which only main may use: an API
   # token that can edit Workers and nothing else, and the account's ID. Until
   # they are set the job says so and deploys nothing. Its one tool, wrangler,
   # is installed from its own lock file with no install scripts.
@@ -84,8 +84,11 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # "cloudfare", spelled as Ben named the environment in the repository's
+    # settings (2026-12-11; deliberate, so the keys stay where they are): an
+    # environment of any other name holds no keys, and the job sends nothing.
     environment:
-      name: cloudflare
+      name: cloudfare
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -115,7 +118,7 @@ jobs:
           WRANGLER_SEND_METRICS: "false"
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::notice::Cloudflare's keys are not set in the cloudflare environment yet, so nothing was sent there."
+            echo "::notice::Cloudflare's keys are not set in the cloudfare environment yet, so nothing was sent there."
             exit 0
           fi
           npx --no-install wrangler deploy

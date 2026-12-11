@@ -39,4 +39,4 @@ export const sliceWorkspace: WorkspacePlugin = {
 };
 
 export { leftOutWords, mountSlicePage, plateMesh, plateWords, readPlate, slicePageWorkspace, type PlateBody } from "./page.ts";
-export { plateFiles, printPanel, sliceWords, type PrintPanel, type PrintPanelParts } from "./print-panel.ts";
+export { plateFiles, previewWords, printPanel, sliceWords, type PrintPanel, type PrintPanelParts } from "./print-panel.ts";

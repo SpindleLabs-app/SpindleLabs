@@ -48,14 +48,22 @@
     // Another site's frame: framed (src/frame-guard.ts refuses it).
   }
 
+  var fresh = keys !== null;
+  if (keys) for (var k = 0; k < keys.length; k++) if (/^spindle/.test(keys[k])) fresh = false;
+
   var landing = {
     LANDED: LANDED,
+    /** No SpindleLabs key here when the page loaded: a browser that has never been here (the Start here path offers itself, workspaces/design start-path.ts). */
+    fresh: fresh,
     PICKS: PICKS,
     wanted: landingWanted,
     /** Every count sent, in order, for a counter that starts after the page did. */
     counted: [],
     /** The pick that still needs the app ("example"), taken by src/landing.ts. */
     pending: null,
+    /** The pick made on this page ("start", "tour", "example"), kept after src/landing.ts takes `pending`: Design's Start
+     * here path reads it once the page has gone (workspaces/design start-path.ts), when `pending` may be taken already. */
+    picked: null,
     on: function () {
       return root.classList.contains("landing");
     },
@@ -103,6 +111,7 @@
         // Full or refused: the pick still goes ahead.
       }
       count(PICKS[pick]);
+      landing.picked = pick;
       if (pick === "tour") return; // the link: ./?demo
       e.preventDefault();
       if (pick === "example") landing.pending = "example";

@@ -1,7 +1,7 @@
 // The privacy page keeps up with the code: every address the app's source names
-// is either a service the page names, or listed as never contacted
-// (outside-services.mjs); and with optional accounts on, the page names the
-// account services too. Run by `npm test`.
+// is either a service the page describes, or listed as never contacted
+// (outside-services.mjs); and with optional accounts on, the page describes the
+// account services too. The page names no people or companies. Run by `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -58,23 +58,45 @@ test("every address in the app's source is a service the privacy page names, or 
   assert.deepEqual(unknown, [], "add each to outside-services.mjs (and, if contacted, to the privacy page)");
 });
 
-test("the privacy page names every service the app can contact", () => {
-  for (const s of CONTACTED) assert.ok(page.includes(s.name), `privacy.html doesn't mention ${s.name} (${s.why})`);
+test("the privacy page describes every service the app can contact, without naming it", () => {
+  for (const s of CONTACTED) {
+    assert.ok(page.includes(s.page), `privacy.html doesn't describe ${s.name} as "${s.page}" (${s.why})`);
+    assert.ok(!page.includes(s.name), `privacy.html names ${s.name}: describe it instead ("${s.page}")`);
+  }
 });
 
-test("with accounts on, the privacy page names the account services; with them off it claims no accounts exist", () => {
+test("with accounts on, the privacy page describes the account services; with them off it claims no accounts exist", () => {
   if (ACCOUNTS) {
-    for (const s of ACCOUNT_SERVICES) assert.ok(page.includes(s.name), `accounts are on but privacy.html doesn't mention ${s.name} (${s.why})`);
+    for (const s of ACCOUNT_SERVICES) {
+      assert.ok(page.includes(s.page), `accounts are on but privacy.html doesn't describe ${s.name} as "${s.page}" (${s.why})`);
+      assert.ok(!page.includes(s.name), `privacy.html names ${s.name}: describe it instead ("${s.page}")`);
+    }
   } else {
     assert.match(page, /no accounts/, "while accounts are off the page says so");
   }
 });
 
-test("the check can fail: a page missing a service, or an unlisted address, is caught", () => {
-  const without = page.replace(/Hugging Face/g, "a model site");
-  assert.equal(CONTACTED.every((s) => without.includes(s.name)), false);
+// Ben, 11 Dec 2026: no people's or companies' names on the page, one contact
+// address, and the countries where data goes stay (Australian Privacy
+// Principle 8 expects overseas disclosure to be stated).
+const NAMES = /\b(Ben|Christopher|Pyvis|Supabase|Google|Stripe|GitHub|Anthropic|OpenAI|Ollama|Hugging Face|Cloudflare|Microsoft|Apple)\b/;
+
+test("the privacy page names no people or companies, gives one contact address, and says where data goes", () => {
+  assert.equal(page.match(NAMES)?.[0], undefined, "privacy.html names a person or company");
+  const emails = [...new Set(page.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g))];
+  assert.deepEqual(emails, ["benpy29@gmail.com"]);
+  assert.match(page, /Sydney, Australia/);
+  assert.ok((page.match(/based in the United States/g) ?? []).length >= 4, "each overseas service says its country");
+});
+
+test("the check can fail: a page naming a service, missing one, naming a person, or an unlisted address, is caught", () => {
+  const without = page.replace(/public AI model library/g, "a model site");
+  assert.equal(CONTACTED.every((s) => without.includes(s.page)), false);
+  assert.equal(CONTACTED.some((s) => `${page} hosted on GitHub`.includes(s.name)), true);
+  assert.equal(NAMES.test(`${page} Write to Ben.`), true);
+  assert.equal(NAMES.test(`${page} Bend the part.`), false); // whole words only
   assert.equal(covered("tracker.example.net", CONTACTED) || NOT_CONTACTED.some((n) => n.host === "tracker.example.net"), false);
-  assert.equal(covered("eu.api.anthropic.com", CONTACTED), true); // a subdomain of a named service counts as that service
+  assert.equal(covered("eu.api.anthropic.com", CONTACTED), true); // a subdomain of a listed service counts as that service
 });
 
 test("the privacy page has no unfilled blanks", () => {

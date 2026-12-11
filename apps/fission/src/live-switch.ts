@@ -3,6 +3,8 @@
 // reloads and the trip to the sign-in page and back); `?all` always turns it on (Ben, 2026-12-10). A join link is
 // `<page>?live#live=<token>`: the token sits in the fragment so it never reaches a server's logs, and is moved into the
 // tab's storage at once (taken out of the address), so it survives the sign-in page, which comes back without a fragment.
+// A link's token is only an invite: the address alone never joins anyone (security hunt 2026-12-11 C1/D5, the same rule
+// as ?offline); it becomes the tab's session token when Join is pressed (live.ts), and only that one rejoins by itself.
 // The server still keeps live design to its testers list: typing the switch only shows the way in.
 
 import { previews } from "@fission/core";
@@ -11,6 +13,8 @@ export const LIVE_SWITCH = "live";
 export const LIVE_TAB_KEY = "spindle.live.on";
 /** The token of the session this tab is in (or was sent to join), until it ends or is left. */
 export const LIVE_TOKEN_KEY = "spindle.live.token";
+/** A link's token waiting for Join or Not now (kept over the trip to the sign-in page and back). */
+export const LIVE_INVITE_KEY = "spindle.live.invite";
 const TOKEN = /^[0-9a-f]{64}$/;
 
 export interface Tab {
@@ -25,30 +29,81 @@ export function tokenIn(hash: string): string | null {
   return m ? m[1] : null;
 }
 
+export interface Switched {
+  on: boolean;
+  /** The session this tab is in (Join was pressed here, or it started here): a reload rejoins it. */
+  token: string | null;
+  /** A link's token waiting to be asked about (never joined without a press), or null. */
+  invite: string | null;
+  /** True when the token came in this address (a link just opened), false when remembered (a reload, back from signing in). */
+  fresh: boolean;
+}
+
+const validToken = (t: string | null | undefined): string | null => (typeof t === "string" && TOKEN.test(t) ? t : null);
+
 /**
- * Whether live design is on (the address has the switch, this tab had it, or `all`), and the session token to join: the
- * address's (which is then remembered for the tab) or the one this tab remembered. `fresh` is true when the token came
- * in this address (a link just opened), false when it was remembered (a reload, or back from signing in).
+ * Whether live design is on (the address has the switch, this tab had it, or `all`), the session token this tab is in,
+ * and the invite a link brought (remembered for the tab until answered). A link to the session the tab is already in is
+ * no invite.
  */
-export function liveSwitch(search: string, hash: string, tab: Tab | null, all = false): { on: boolean; token: string | null; fresh: boolean } {
+export function liveSwitch(search: string, hash: string, tab: Tab | null, all = false): Switched {
   const here = new URLSearchParams(search).has(LIVE_SWITCH);
   const linked = tokenIn(hash);
   let remembered = false;
   let kept: string | null = null;
+  let invite: string | null = linked;
   try {
     if (here || linked) tab?.setItem(LIVE_TAB_KEY, "1");
     else remembered = tab?.getItem(LIVE_TAB_KEY) === "1";
-    if (linked) tab?.setItem(LIVE_TOKEN_KEY, linked);
-    else {
-      const t = tab?.getItem(LIVE_TOKEN_KEY) ?? null;
-      kept = t !== null && TOKEN.test(t) ? t : null;
-    }
+    kept = validToken(tab?.getItem(LIVE_TOKEN_KEY));
+    if (linked !== null && linked === kept) invite = null;
+    if (linked === null) invite = validToken(tab?.getItem(LIVE_INVITE_KEY));
+    if (invite === kept) invite = null;
+    if (invite !== null) tab?.setItem(LIVE_INVITE_KEY, invite);
+    else tab?.removeItem(LIVE_INVITE_KEY);
   } catch {
-    // Storage blocked: the switch and the token last only as long as the address has them.
+    // Storage blocked: the switch and the invite last only as long as the address has them.
   }
   const on = here || linked !== null || remembered || all;
-  if (!on) return { on: false, token: null, fresh: false };
-  return { on, token: linked ?? kept, fresh: linked !== null };
+  if (!on) return { on: false, token: null, invite: null, fresh: false };
+  return { on, token: kept, invite, fresh: linked !== null };
+}
+
+/**
+ * What a page does with what it found: `ask` (Join or Not now) for an invite when signed in, the sign-in dialog once for
+ * a link just opened while signed out, `join` only the tab's own session, else `wait` (signing in decides again).
+ */
+export function arrival(s: Pick<Switched, "token" | "invite" | "fresh">, signedIn: boolean): "ask" | "sign-in" | "join" | "wait" {
+  if (s.invite !== null) return signedIn ? "ask" : s.fresh ? "sign-in" : "wait";
+  return s.token !== null && signedIn ? "join" : "wait";
+}
+
+/** Remembers a link's invite for the tab (until answered). */
+export function keepInvite(tab: Tab | null, token: string): void {
+  if (!TOKEN.test(token)) return;
+  try {
+    tab?.setItem(LIVE_INVITE_KEY, token);
+  } catch {
+    // Storage blocked: the invite lasts for this page only.
+  }
+}
+
+/** The invite this tab keeps, or null. */
+export function keptInvite(tab: Tab | null): string | null {
+  try {
+    return validToken(tab?.getItem(LIVE_INVITE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** Forgets the invite (Join or Not now was pressed). */
+export function forgetInvite(tab: Tab | null): void {
+  try {
+    tab?.removeItem(LIVE_INVITE_KEY);
+  } catch {
+    // Storage blocked: nothing was kept.
+  }
 }
 
 /** Forgets the tab's session token (the session ended, or was left); the switch stays on. */
@@ -101,13 +156,13 @@ function tabStore(): Tab | null {
   }
 }
 
-let read: { on: boolean; token: string | null; fresh: boolean; tab: Tab | null } | null = null;
+let read: (Switched & { tab: Tab | null }) | null = null;
 
 /**
  * The same, read from this page (?all turns it on) once per page load, the first time anything asks: the shell asks
  * while it builds File ▾, before it puts the workspace's name in the fragment (#design), so a link's token is caught.
  */
-export function pageLiveSwitch(): { on: boolean; token: string | null; fresh: boolean; tab: Tab | null } {
+export function pageLiveSwitch(): Switched & { tab: Tab | null } {
   if (read === null) {
     const tab = tabStore();
     read = { ...liveSwitch(location.search, location.hash, tab, previews().all), tab };

@@ -109,6 +109,9 @@ export interface SettingsParts {
   /** Whether new sketches start with Snap to grid on, and the way to change it. */
   snap?: boolean;
   onSnap?: (on: boolean) => void;
+  /** Whether DesignLab shows each timeline row's build time always (design-defaults.ts), and the way to change it; the row shows only when both are given. */
+  buildTimes?: boolean;
+  onBuildTimes?: (on: boolean) => void;
   /** Where the AI assistant's provider settings live: a row with a button that closes Settings and shows them. */
   onAiSettings?: () => void;
   /** The stored mouse preset and the way to change it (U2d); the Mouse row and its table show only when both are given. */
@@ -168,6 +171,18 @@ export function fillSettings(dialog: HTMLDialogElement, parts: SettingsParts): v
     if (s.coming) card.append(el("p", "settings-empty", s.coming));
     if (s.id === "design") {
       if (parts.grid !== undefined && parts.onGrid) showGrid = gridRows(el, card, parts.grid, parts.unit ?? "mm", parts.onGrid, parts.snap ?? false, parts.onSnap);
+      if (parts.buildTimes !== undefined && parts.onBuildTimes) {
+        // Ben, 2026-12-11: how long each item took to build, on its Browser row; off, only on hover and for the picked row.
+        const row = el("label", "settings-row settings-build-times");
+        const box = el("input");
+        box.type = "checkbox";
+        box.id = "settings-build-times";
+        box.checked = parts.buildTimes;
+        const onBuildTimes = parts.onBuildTimes;
+        box.addEventListener("change", () => onBuildTimes(box.checked));
+        row.append(el("span", undefined, "Show build times"), box);
+        card.append(row);
+      }
       if (parts.onAiSettings) {
         const row = el("div", "settings-row settings-ai");
         const open = el("button", "settings-action", "Open");

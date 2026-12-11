@@ -197,8 +197,8 @@ export const PLANTS: Record<ModelFault, Plant> = {
     what: "changing a Combine's operation keeps the old one",
     edits: [{ file: COMBINE, find: "parameters: { ...old.intent.parameters, operation, keepTools }", replace: "parameters: { ...old.intent.parameters, keepTools }" }],
     run: ["timeline"],
-    caught: "outcome differs from the model",
-    why: "Design's summary words change with the operation, so its data changes and the edit counts as done; the model's planted bug leaves its data as it was (no change); from 35e2m (Duplicate drawn too, 2026-11-07, planted/run.ts) the sessions change and the first to meet it fails the edit's outcome check first",
+    caught: "the rebuild differs from the model",
+    why: "Design's summary words change with the operation, so its data changes and the edit counts as done; the model's planted bug leaves its data as it was (no change). From 35e2m (Duplicate drawn too, 2026-11-07) the first session to meet it failed the edit's outcome check first; by 8 Dec (the nightly's share 6/7, and again by hand on 11 Dec) the first one to meet it rebuilds with the old operation and fails the rebuild check before any outcome check: caught either way, the words recorded are the ones seen",
   },
   "combine-refusal-changes": {
     what: "a Combine the kernel refuses still uses its tools up",
@@ -349,7 +349,7 @@ export const PLANTS: Record<ModelFault, Plant> = {
   },
   "full-replay": {
     what: "rebuildTimeline empties the body cache first (before its use starts: inside it the cache only frees once the use ends, so a clear there changes nothing), so every body is built again",
-    edits: [{ file: REBUILD, find: "  return cache.using(async () => {\n    const build = await buildTimeline(doc, cache, calls, slow);", replace: "  await cache.clear();\n  return cache.using(async () => {\n    const build = await buildTimeline(doc, cache, calls, slow);" }],
+    edits: [{ file: REBUILD, find: "    return await cache.using(async () => {\n      const build = await buildTimeline(doc, cache, calls, slow, timing);", replace: "    await cache.clear();\n    return await cache.using(async () => {\n      const build = await buildTimeline(doc, cache, calls, slow, timing);" }],
     run: ["timeline"],
     caught: "an edit rebuilt bodies that didn't change",
   },
@@ -448,6 +448,7 @@ export const PLANTS: Record<ModelFault, Plant> = {
     edits: [{ file: EDITS, find: "  for (const s of shapings(doc.timeline.features)) {", replace: "  for (const s of shapings([])) {" }],
     run: ["timeline"],
     caught: "outcome differs from the model",
+    why: "Design's seeds 1 to 30 stopped reaching it (the nightly's share 6/7 on 8 Dec and by hand on 11 Dec: NOT CAUGHT); seed 62 does at step 83 (a Move, a Copy, then a reorder the model refuses as after-dependent), shrunk to 3 steps in test/regressions/timeline-design/plant-reorder-past-shaper-62.json, which planted/session.ts replays after the seeds (11 Dec)",
   },
   "reorder-past-reader": {
     what: "a reorder lets a Copy or a Combine keeping its tools pass a later item that changes a body it works on (SL #676 item 1)",
@@ -581,7 +582,8 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
     what: "a face sketch doesn't depend on its face's feature, so it can be dragged before it",
     edits: [{ file: SKETCH, find: "{ plane: face.plane }, [face.feature], [{", replace: "{ plane: face.plane }, [], [{" }],
     run: ["naming"],
-    caught: "Fusion answers",
+    caught: "but does not depend on it",
+    why: "Design's reader now refuses a face sketch that doesn't depend on its face's feature, so the first naming test to save and open one fails there (the 7 Dec nightly, share 5/7, and by hand 11 Dec: 48d3's hand-worked case), before the Fusion answers reach the drag",
   },
   "delete-takes-sketch": {
     fault: "delete-takes-sketch",

@@ -7,6 +7,10 @@ import type { SettingsStore } from "./settings.ts";
 
 export const GRID_SIZE_SETTING = "gridSize";
 export const GRID_SNAP_SETTING = "gridSnap";
+/** Settings > DesignLab's "Show build times" (Ben, 2026-12-11): each timeline row's build time shown always, or only on hover and for the picked row. */
+export const BUILD_TIMES_SETTING = "buildTimes";
+/** On unless turned off (Ben: "a settings option on by default"). */
+export const DEFAULT_BUILD_TIMES_ON = true;
 /** What a new sketch starts with when nothing is chosen (the same as Design's DEFAULT_GRID and DEFAULT_GRID_SNAP, tested equal). */
 export const DEFAULT_GRID_MM = 10;
 export const DEFAULT_GRID_SNAP_ON = false;
@@ -25,6 +29,12 @@ export function readGridSize(settings: SettingsStore): number {
 /** The stored default for Snap to grid: off unless ticked. */
 export const readGridSnap = (settings: SettingsStore): boolean => settings.get(GRID_SNAP_SETTING, DEFAULT_GRID_SNAP_ON);
 
+/** The stored choice for Show build times: on unless turned off. */
+export const readBuildTimes = (settings: SettingsStore): boolean => settings.get(BUILD_TIMES_SETTING, DEFAULT_BUILD_TIMES_ON);
+
+/** Whether the page shows build times always: what it wears (`data-build-times`), on when it wears nothing. Design reads it each time it draws them. */
+export const buildTimesShown = (doc: Document): boolean => doc.documentElement.dataset.buildTimes !== "off";
+
 /** What the page wears now; the defaults on a page that has not started them. */
 export function currentDesignDefaults(doc: Document): DesignDefaults {
   const size = Number(doc.documentElement.dataset.gridSize);
@@ -41,11 +51,14 @@ export interface DesignDefaultChoices {
   /** Keeps `mm` as the grid size new sketches start with; returns why it was refused (and keeps the last good size), or null. */
   setGrid(mm: number): string | null;
   setSnap(on: boolean): void;
+  /** Shows build times always (true) or only on hover and for the picked row (false); Design redraws them at once. */
+  setBuildTimes(on: boolean): void;
 }
 
 /** Wear the stored defaults now; returns the ways to choose new ones. */
 export function startDesignDefaults(doc: Document, settings: SettingsStore): DesignDefaultChoices {
   wear(doc, { grid: readGridSize(settings), snap: readGridSnap(settings) });
+  doc.documentElement.dataset.buildTimes = readBuildTimes(settings) ? "on" : "off";
   return {
     setGrid(mm) {
       const why = Number.isFinite(mm) ? lengthLimitRefusal(mm) : "A length must be a number.";
@@ -57,6 +70,10 @@ export function startDesignDefaults(doc: Document, settings: SettingsStore): Des
     setSnap(on) {
       settings.set(GRID_SNAP_SETTING, on);
       wear(doc, { ...currentDesignDefaults(doc), snap: on });
+    },
+    setBuildTimes(on) {
+      settings.set(BUILD_TIMES_SETTING, on);
+      doc.documentElement.dataset.buildTimes = on ? "on" : "off";
     },
   };
 }

@@ -475,10 +475,10 @@ class Checkout(unittest.TestCase):
         self.src = os.path.join(t, "kernel")
         g = lambda *a: git("-c", "user.name=t", "-c", "user.email=t@t", *a, cwd=self.src)
         os.makedirs(os.path.join(self.src, "prototypes", "oracle"))
-        os.makedirs(os.path.join(self.src, "kernel"))
+        os.makedirs(os.path.join(self.src, "kernel", "src"))
         git("init", "-q", "-b", "main", self.src)
         g("config", "uploadpack.allowAnySHA1InWant", "true")
-        for name in ("prototypes/oracle/o.py", "kernel/lib.txt"):
+        for name in ("prototypes/oracle/o.py", "kernel/lib.txt", "kernel/src/widget.rs", "kernel/src/secret.rs"):
             with open(os.path.join(self.src, name), "w") as f:
                 f.write("base\n")
         g("add", "-A"); g("commit", "-qm", "Base")
@@ -535,6 +535,49 @@ class Checkout(unittest.TestCase):
         self.assert_quiet_ok(self.checkout("main", SPARSE="prototypes/oracle"))
         self.assertTrue(os.path.exists(os.path.join(self.dest, "prototypes", "oracle", "o.py")))
         self.assertFalse(os.path.exists(os.path.join(self.dest, "kernel", "lib.txt")))
+
+    def oracle_list(self, text):
+        """Commits prototypes/oracle/checkout.txt on main with TEXT, as the kernel would."""
+        g = lambda *a: git("-c", "user.name=t", "-c", "user.email=t@t", *a, cwd=self.src)
+        with open(os.path.join(self.src, "prototypes", "oracle", "checkout.txt"), "w") as f:
+            f.write(text)
+        g("add", "-A"); g("commit", "-qm", "Oracle list")
+
+    def test_the_oracle_gets_the_files_it_lists_and_no_others(self):
+        # Regression (SL #939, #943): the oracle began reading a kernel constants file, and a checkout of its folder
+        # alone crashed every oracle run on import (6 to 10 Dec). The files beside a listed one stay out: the
+        # oracle's checkout is no copy of the kernel.
+        self.oracle_list("# the oracle reads these too\nkernel/src/widget.rs\r\n\n")
+        self.assert_quiet_ok(self.checkout("main", SPARSE="oracle"))
+        here = lambda *p: os.path.exists(os.path.join(self.dest, *p))
+        self.assertTrue(here("prototypes", "oracle", "o.py"))
+        self.assertTrue(here("kernel", "src", "widget.rs"))
+        self.assertFalse(here("kernel", "src", "secret.rs"))
+        self.assertFalse(here("kernel", "lib.txt"))
+        self.assertEqual(git("rev-parse", "--is-shallow-repository", cwd=self.dest), "true")
+
+    def test_without_a_list_the_oracle_gets_its_folder(self):
+        self.assert_quiet_ok(self.checkout("main", SPARSE="oracle"))
+        self.assertTrue(os.path.exists(os.path.join(self.dest, "prototypes", "oracle", "o.py")))
+        self.assertFalse(os.path.exists(os.path.join(self.dest, "kernel", "src", "widget.rs")))
+
+    def test_a_list_line_reaching_out_is_refused(self):
+        for bad in ("../outside\n", "kernel/../../x\n", "kernel/*\n", "/kernel/src/widget.rs\n", "a b\n"):
+            with self.subTest(bad=bad):
+                self.oracle_list(bad)
+                shutil.rmtree(self.dest, ignore_errors=True)
+                out = self.checkout("main", SPARSE="oracle")
+                self.assertEqual((out.returncode, out.stdout, out.stderr), (1, "bad line in the oracle's checkout list\n", ""))
+
+    def test_every_oracle_checkout_asks_for_the_oracle_set(self):
+        # The workflows name the set, not its paths, so a new file the oracle reads is added in one place.
+        root = os.path.join(os.path.dirname(SCRIPT), "..", "workflows")
+        found = []
+        for name in sorted(os.listdir(root)):
+            for line in open(os.path.join(root, name)):
+                if line.strip().startswith("SPARSE:"):
+                    found.append((name, line.split(":", 1)[1].strip()))
+        self.assertEqual(found, [("fuzz.yml", "oracle"), ("nightly.yml", "oracle")])
 
     def test_a_failed_fetch_says_so_in_words_only(self):
         out = self.checkout("claude/no-such-branch")
@@ -656,12 +699,12 @@ class SecretsOnlyOnMain(unittest.TestCase):
 
     WORKFLOWS = NoNoisyKernelCheckout.WORKFLOWS
     NEEDS = {"KERNEL_READ": "kernel", "KERNEL_SOURCE": "kernel", "KERNEL_STATUS": "kernel", "RESULTS_WRITE": "kernel", "MERGE_QUEUE_TOKEN": "merge",
-             "CLOUDFLARE_API_TOKEN": "cloudflare", "CLOUDFLARE_ACCOUNT_ID": "cloudflare"}
+             "CLOUDFLARE_API_TOKEN": "cloudfare", "CLOUDFLARE_ACCOUNT_ID": "cloudfare"}
     # The one environment whose job runs npm: its token can only publish the live
     # site to Cloudflare (Ben 2026-12-10), which is the job of the one tool it runs,
     # wrangler, installed from its own lock file with no install scripts
     # (test_cloudflare.py); the token is only in the deploy step's env.
-    NPM_OK = {"cloudflare"}
+    NPM_OK = {"cloudfare"}  # the environment's name in the settings, spelled so (Ben 2026-12-11)
     # Secrets that are no key: GitHub's own per-run token.
     PLAIN = {"GITHUB_TOKEN"}
     SECRET = re.compile(r"""secrets\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*['"]([^'"]+)['"]\s*\])""")
@@ -726,10 +769,10 @@ class SecretsOnlyOnMain(unittest.TestCase):
         self.assertEqual(self.problems("w", wf(key.replace("KERNEL_READ", "SOME_NEW_KEY"))), ["w a: uses SOME_NEW_KEY, which this check doesn't know"])
         self.assertEqual(self.problems("w", wf(key.replace("KERNEL_READ", "GITHUB_TOKEN"))), [])
         # Cloudflare's token: its own environment, and wrangler may run beside it; never with a kernel key.
-        cf = "    environment: cloudflare\n    steps:\n      - run: npm ci --ignore-scripts\n      - env:\n          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n        run: npx --no-install wrangler deploy\n"
+        cf = "    environment: cloudfare\n    steps:\n      - run: npm ci --ignore-scripts\n      - env:\n          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n        run: npx --no-install wrangler deploy\n"
         self.assertEqual(self.problems("w", wf(cf)), [])
-        self.assertEqual(self.problems("w", wf(cf.replace("cloudflare\n", "kernel\n", 1))), ["w a: needs environment cloudflare"])
-        self.assertEqual(self.problems("w", wf(cf + "      - env:\n          K: ${{ secrets.KERNEL_READ }}\n")), ["w a: needs environment cloudflare/kernel", "w a: runs npm beside a key"])
+        self.assertEqual(self.problems("w", wf(cf.replace("cloudfare\n", "kernel\n", 1))), ["w a: needs environment cloudfare"])
+        self.assertEqual(self.problems("w", wf(cf + "      - env:\n          K: ${{ secrets.KERNEL_READ }}\n")), ["w a: needs environment cloudfare/kernel", "w a: runs npm beside a key"])
 
 
 class Seal(unittest.TestCase):

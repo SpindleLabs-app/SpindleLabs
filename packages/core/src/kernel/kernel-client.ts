@@ -102,7 +102,17 @@ export type KernelRequest = {
  * A failed reply's `stopped`: the call trapped (`isTrap`), so the worker's kernel can't be trusted with another call.
  * Its `missing`: the kernel's file never downloaded (KERNEL_NOT_DOWNLOADED, after the worker's own tries).
  */
-export type KernelResponse = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: KernelFailure; stopped?: true; missing?: true };
+export type KernelResponse = ({ id: number; ok: true; value: unknown } | { id: number; ok: false; error: KernelFailure; stopped?: true; missing?: true }) & {
+  /** How long the worker spent on the call, in milliseconds, timed inside the worker (so time waiting in the queue is not in it); left out by a worker from before build times. */
+  ms?: number;
+};
+
+/** A call the worker answered and how long it spent on it (`KernelCalls.onTimed`): `args` are the very values it was called with. */
+export interface TimedCall {
+  op: keyof KernelOps;
+  args: readonly unknown[];
+  ms: number;
+}
 
 /**
  * What the worker says once, when its kernel has downloaded and started: from
@@ -264,6 +274,11 @@ export interface KernelCalls {
    */
   onRestart?(listener: () => void): () => void;
   /**
+   * Calls `listener` as each call is answered, before its answer is handed on, with how long the worker spent on it
+   * (Design's build times). Never sent anywhere. Returns the way to stop listening. The app's client has it.
+   */
+  onTimed?(listener: (call: TimedCall) => void): () => void;
+  /**
    * Calls `listener` when the kernel's files didn't download: its worker
    * script or its .wasm (a failing network, or a new build deployed since
    * this page loaded, whose old files are gone). Every call fails until
@@ -302,7 +317,8 @@ export class KernelClient implements KernelCalls {
   private worker!: Worker;
   private nextId = 1;
   /** The calls sent and not yet answered, in the order sent, which is the order the worker answers them; each with its size (time-limit.ts). */
-  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; units: number; op: keyof KernelOps }>();
+  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; units: number; op: keyof KernelOps; args: readonly unknown[] }>();
+  private timedListeners = new Set<(call: TimedCall) => void>();
   /** Set once the worker is gone (its error event): every call fails with it. */
   private failed: KernelError | null = null;
   private restartListeners = new Set<() => void>();
@@ -426,6 +442,7 @@ export class KernelClient implements KernelCalls {
       if (!p) return;
       this.pending.delete(reply.id);
       this.watchHead();
+      if (typeof reply.ms === "number" && Number.isFinite(reply.ms) && reply.ms >= 0) this.told({ op: p.op, args: p.args, ms: reply.ms });
       if (reply.ok) p.resolve(reply.value);
       else p.reject(new KernelError(reply.error));
     };
@@ -521,6 +538,22 @@ export class KernelClient implements KernelCalls {
   onRestart(listener: () => void): () => void {
     this.restartListeners.add(listener);
     return () => void this.restartListeners.delete(listener);
+  }
+
+  onTimed(listener: (call: TimedCall) => void): () => void {
+    this.timedListeners.add(listener);
+    return () => void this.timedListeners.delete(listener);
+  }
+
+  /** Tells the build-time listeners of one answered call; one that throws never stops the answer. */
+  private told(call: TimedCall) {
+    for (const listener of this.timedListeners) {
+      try {
+        listener(call);
+      } catch {
+        // build times are only shown, never needed: the call's answer goes on
+      }
+    }
   }
 
   onTestProgress(listener: (stage: TestStage) => void): () => void {
@@ -692,7 +725,7 @@ export class KernelClient implements KernelCalls {
   private send<K extends keyof KernelOps>(op: K, args: KernelOps[K]["args"], units: number): Promise<unknown> {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, units, op });
+      this.pending.set(id, { resolve, reject, units, op, args });
       this.watchHead();
       this.worker.postMessage({ id, op, args } as KernelRequest);
     });

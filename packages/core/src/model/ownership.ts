@@ -24,7 +24,7 @@ import { workspaceName, type ParameterValue } from "./feature.ts";
 import type { Link } from "./links.ts";
 import type { WorkspaceId } from "./project.ts";
 
-const WORKSPACES: readonly WorkspaceId[] = ["design", "render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout"];
+const WORKSPACES: readonly WorkspaceId[] = ["design", "render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout", "video"];
 
 /** One hand-over of a value, oldest first in `LinkedValue.ownership`. */
 export interface OwnershipChange {

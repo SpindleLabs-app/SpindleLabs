@@ -17,8 +17,9 @@ import { renderWorkspace } from "../../../workspaces/render/src/index.ts";
 import { simulateWorkspace } from "../../../workspaces/simulate/src/index.ts";
 import { slicePageWorkspace, sliceWorkspace } from "../../../workspaces/slice/src/index.ts";
 import { vectorWorkspace } from "../../../workspaces/vector/src/index.ts";
+import { videoWorkspace } from "../../../workspaces/video/src/index.ts";
 
-const plugins = [designWorkspace, renderWorkspace, simulateWorkspace, manufactureWorkspace, laserWorkspace, sliceWorkspace, circuitWorkspace, vectorWorkspace, imageWorkspace, layoutWorkspace];
+const plugins = [designWorkspace, renderWorkspace, simulateWorkspace, manufactureWorkspace, laserWorkspace, sliceWorkspace, circuitWorkspace, vectorWorkspace, imageWorkspace, layoutWorkspace, videoWorkspace];
 
 test("the names Ben chose, written out by hand", () => {
   // Ben's words: DesignLab, SliceLab, TestLab for Simulate; the rest "<X>Lab"
@@ -34,6 +35,7 @@ test("the names Ben chose, written out by hand", () => {
     vector: "VectorLab",
     image: "ImageLab",
     layout: "LayoutLab",
+    video: "VideoLab",
   });
 });
 
@@ -42,7 +44,7 @@ test("the ids saved in projects and links stay as they were", () => {
   // find its workspace's data, so the ids are pinned here by hand.
   assert.deepEqual(
     plugins.map((p) => p.id),
-    ["design", "render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout"],
+    ["design", "render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout", "video"],
   );
 });
 

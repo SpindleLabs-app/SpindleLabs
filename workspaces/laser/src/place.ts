@@ -26,7 +26,7 @@
 // clear of each other settle it at once).
 
 import type { Loop, Outline } from "@fission/core";
-import { mmWords, moveOutline, outlineBox, type Bed, type Layout, type OutlineBox, type PlacedPart, type SheetPart } from "./sheet.ts";
+import { mmWords, moveOutline, NO_ROOM, outlineBox, type Bed, type Layout, type OutlineBox, type PlacedPart, type SheetPart } from "./sheet.ts";
 
 /**
  * Where a hand-placed part sits: mirrored left to right when `flip` (L1b4), then turned `angle` degrees
@@ -245,7 +245,7 @@ export function layOutPlaced(parts: readonly SheetPart[], bed: Bed, gap: number,
         row = 0;
         clear = Infinity;
       }
-      if (y + height > bed.height - gap) return leave(i, "there is no room left on the bed: make the bed bigger, or turn off another part");
+      if (y + height > bed.height - gap) return leave(i, NO_ROOM);
       const blocker = hand.find((h) => within(x, y, width, height, h, gap));
       if (!blocker) break;
       clear = Math.min(clear, blocker.y + blocker.height + gap);

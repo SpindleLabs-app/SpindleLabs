@@ -7,6 +7,8 @@ export { sha256, HASH_PATTERN } from "./hash.ts";
 export { diffProject, applyOps, jsonEqual, ApplyError, type Json, type Op, type Path } from "./diff.ts";
 export { LIVE_LIMITS, PEN_CASES, type PenState, type PenAction, type PenRefusal, type PenResult, type PenCase } from "./rules.ts";
 export { penAction, settle, mayTakeIdle } from "./pen.ts";
+export { penOffer, PEN_WORDS, type PenSight, type PenTap, type PenButton, type PenChip, type PenChipKind, type PenOffer } from "./pen-offer.ts";
+export { PointerTracks, pointerAt, inMm, toTenths, pointerOpacity, easeShare, POINTER_EASE_MS, POINTER_STILL_MS, POINTER_FADE_MS, POINTER_APPEAR_MS, type Point, type ShownPointer } from "./pointers.ts";
 export { parseMessage, encodeMessage, problem, byteLimit, utf8Bytes, AIR_COORD_MAX, type LiveMessage, type StepMessage, type ChunkMessage, type PenMessage, type HelloMessage, type ByeMessage, type PointerMessage, type LookMessage, type Parsed } from "./messages.ts";
 export { cutText, toChunks } from "./chunks.ts";
 export { viewerJoin, viewerFrom, viewerStep, viewerStatus, CATCH_UP_TRIES, BUFFER_MAX, type ViewerState, type ViewerEvent, type ViewerAction, type ViewerResult, type ViewerStatus, type Assembly } from "./viewer.ts";

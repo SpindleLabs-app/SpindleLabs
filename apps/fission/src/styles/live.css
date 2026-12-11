@@ -30,6 +30,62 @@
 @keyframes live-arrive { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: scale(1); } }
 @keyframes live-pulse { 50% { opacity: 0.35; } }
 
+/* ---- Pointers and "look here" (LV1f, src/live-pointers.ts, packages/ui live-look.ts) ---- */
+/* Everyone else's pointer: an arrow in their colour, its tip on the spot, their name beside it. The layer takes no
+   pointer; each pointer is moved by a transform every frame (eased in the app), so nothing here animates position. */
+.live-pointers { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.live-pointer { --live-colour: var(--accent); position: absolute; left: 0; top: 0; will-change: transform, opacity; }
+.live-pointer-arrow { position: absolute; left: -1px; top: -1px; width: 16px; height: 18px; background: var(--live-colour); clip-path: polygon(0 0, 100% 62%, 52% 66%, 30% 100%); filter: drop-shadow(0 0 1px var(--white)) drop-shadow(0 1px 2px var(--fill-5-8-14-06)); }
+.live-pointer-name { position: absolute; left: 13px; top: 15px; max-width: 160px; padding: 2px 8px; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--white); background: var(--live-colour); border-radius: var(--look-radius-pill); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--look-shadow-1); }
+.live-pointer-hidden .live-pointer-name { display: none; }
+
+/* Show: the eye at the end of the people row; a press says "Shown" with a short pop. */
+.live-people .live-show:not(#none) { display: inline-grid; place-items: center; width: var(--look-target); height: var(--look-target); padding: 0; color: var(--text-dim); background: transparent; border: 0; border-radius: var(--look-radius-pill); cursor: pointer; transition: color 120ms, background-color 120ms; }
+.live-people .live-show[hidden]:not(#none) { display: none; }
+.live-people .live-show:not(#none):hover { color: var(--text); background: var(--look-active-fill); }
+.live-show:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 1px; }
+.live-people .live-show.live-shown:not(#none) { color: var(--look-accent-text); animation: live-pop 220ms ease-out; }
+
+/* The look chip: under the people row, who showed what, with Back (or Look); it goes by itself after 5 s. */
+.live-look { position: absolute; top: calc(var(--look-space-2) + var(--look-target) + 14px); left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: var(--look-space-2); max-width: calc(100% - 32px); padding: 3px 3px 3px var(--look-space-3); font-size: 13px; color: var(--text); background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+.live-look[hidden] { display: none; }
+.live-look.live-look-in { animation: live-drop 200ms ease-out; }
+.live-look-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-look .live-look-act:not(#none) { flex: none; min-height: 32px; padding: 0 var(--look-space-3); font: inherit; font-size: 13px; font-weight: 600; color: var(--look-accent-text); background: transparent; border: 1px solid var(--look-accent); border-radius: var(--look-radius-pill); cursor: pointer; }
+.live-look .live-look-act:not(#none):hover { background: var(--look-active-fill); }
+.live-look-act:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 1px; }
+@keyframes live-drop { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translateX(-50%); } }
+
+/* ---- The pen (LV2a, src/live.ts, packages/ui live-pen.ts and live-people.ts' flight) ---- */
+/* The pen button: a pen glyph in the row, before the Show eye; pressed (accent, filled) while asking. */
+.live-people .live-pen:not(#none) { display: inline-grid; place-items: center; width: var(--look-target); height: var(--look-target); padding: 0; color: var(--text-dim); background: transparent; border: 0; border-radius: var(--look-radius-pill); cursor: pointer; transition: color 120ms, background-color 120ms; }
+.live-people .live-pen[hidden]:not(#none) { display: none; }
+.live-people .live-pen:not(#none):hover:not(:disabled) { color: var(--text); background: var(--look-active-fill); }
+.live-people .live-pen[aria-pressed="true"]:not(#none) { color: var(--look-accent-text); background: var(--look-active-fill); }
+.live-people .live-pen:disabled:not(#none) { opacity: 0.6; cursor: default; }
+.live-pen:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 1px; }
+.live-pen, .live-pen-act { -webkit-tap-highlight-color: transparent; } /* the press shows in its own fill, not a grey square */
+.live-pen-glyph { width: 16px; height: 16px; background: currentColor; clip-path: polygon(70% 0, 100% 30%, 35% 95%, 0 100%, 5% 65%); }
+.live-pen[data-action="give"] .live-pen-glyph, .live-pen[data-action="take"] .live-pen-glyph { animation: live-nudge 1.6s ease-in-out 2; }
+/* The pen chip: under the row (the look chip steps down below it while both show), words and one button. */
+.live-pen-chip { --live-chip-top: calc(var(--look-space-2) + var(--look-target) + 14px); position: absolute; top: var(--live-chip-top); left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: var(--look-space-2); max-width: calc(100% - 32px); min-height: 32px; padding: 3px 3px 3px var(--look-space-3); font-size: 13px; color: var(--text); background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); box-shadow: var(--look-top-light), var(--look-shadow-1); }
+.live-pen-chip[hidden] { display: none; }
+.live-pen-chip[data-kind="note"] { padding-right: var(--look-space-3); }
+.live-pen-chip.live-pen-in { animation: live-drop 200ms ease-out; }
+.live-pen-chip[data-kind="asked-me"], .live-pen-chip[data-kind="idle"], .live-pen-chip[data-kind="away"] { border-color: var(--look-accent); }
+.live-pen-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-pen-chip .live-pen-act:not(#none) { flex: none; min-height: 32px; padding: 0 var(--look-space-3); font: inherit; font-size: 13px; font-weight: 600; color: var(--look-on-accent); background: var(--look-primary-fill); border: 1px solid transparent; border-radius: var(--look-radius-pill); cursor: pointer; }
+.live-pen-chip[data-kind="waiting"] .live-pen-act:not(#none) { color: var(--look-accent-text); background: transparent; border-color: var(--look-accent); }
+.live-pen-chip .live-pen-act[hidden]:not(#none) { display: none; }
+.live-pen-chip .live-pen-act:disabled:not(#none) { opacity: 0.6; cursor: default; }
+.live-pen-act:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 1px; }
+.live-pen-chip:not([hidden]) ~ .live-look { top: calc(var(--look-space-2) + var(--look-target) + 14px + 46px); }
+/* The pen flying to its new holder (200 ms); the new holder's own badge waits under it until it lands. */
+.live-pen-fly { position: absolute; z-index: 1; width: 14px; height: 14px; border-radius: 50%; background: var(--look-float-raised); box-shadow: 0 0 0 1.5px var(--live-colour, var(--accent)), var(--look-shadow-1); pointer-events: none; will-change: transform; }
+.live-pen-fly::after { content: ""; position: absolute; inset: 3px; background: var(--text); clip-path: polygon(70% 0, 100% 30%, 35% 95%, 0 100%, 5% 65%); }
+.live-pen-landing .live-pen-badge { visibility: hidden; }
+@keyframes live-nudge { 0%, 70%, 100% { transform: none; } 80% { transform: rotate(-14deg); } 90% { transform: rotate(10deg); } }
+
 /* ---- The live panel ---- */
 .live-panel { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 64px); padding: 0; overflow: hidden; flex-direction: column; background: var(--look-float); color: var(--text-body); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); }
 .live-panel[open] { display: flex; animation: live-rise 200ms ease-out; }
@@ -73,9 +129,19 @@
   .live-panel .live-button:not(#none), .live-panel .live-link, .live-panel .live-remove:not(#none) { min-height: var(--look-target-touch); }
   .live-panel .live-link { font-size: 16px; }
   .live-people-open, .live-reload { min-height: var(--look-target-touch); }
+  .live-people .live-show:not(#none) { width: var(--look-target-touch); height: var(--look-target-touch); }
+  .live-look { left: auto; right: 16px; top: calc(56px + var(--look-target-touch) + 14px); transform: none; max-width: calc(100% - 32px); }
+  .live-look .live-look-act:not(#none) { min-height: var(--look-target-touch); }
+  .live-look.live-look-in { animation-name: live-in; }
+  .live-people .live-pen:not(#none) { width: var(--look-target-touch); height: var(--look-target-touch); }
+  .live-pen-chip { left: auto; right: 16px; top: calc(56px + var(--look-target-touch) + 14px); transform: none; }
+  .live-pen-chip .live-pen-act:not(#none) { min-height: var(--look-target-touch); }
+  .live-pen-chip.live-pen-in { animation-name: live-in; }
+  .live-pen-chip:not([hidden]) ~ .live-look { top: calc(56px + var(--look-target-touch) + 14px + 58px); }
 }
 @keyframes live-sheet { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .live-people, .live-arrive, .live-has-pen .live-pen-badge, .live-panel[open], .live-panel .live-ask, .live-panel .live-done { animation: none; }
+  .live-people, .live-arrive, .live-has-pen .live-pen-badge, .live-panel[open], .live-panel .live-ask, .live-panel .live-done, .live-look.live-look-in, .live-pen-chip.live-pen-in, .live-pen-glyph { animation: none; }
+  .live-people .live-show.live-shown:not(#none) { animation: none; }
   .live-people[data-dot] .live-dot { animation: none; }
 }

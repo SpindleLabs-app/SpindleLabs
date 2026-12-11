@@ -5,7 +5,7 @@
 //   - `?community` shows Share… and Publish to the library… in File ▾ (the server still opens them only to its testers),
 //     and nothing else unreleased;
 //   - `?all` shows every one: Combine in Modify ▾, Share, Publish and Home in File ▾, the home screen, the tabs strip,
-//     Split, all ten workspaces, the Slice page, the Laser page and the TestLab page; remembered for the tab across a
+//     Split, all eleven workspaces, the Slice page, the Laser page and the TestLab page; remembered for the tab across a
 //     reload, and `?all=off` puts it all away again;
 // at 1280 px with a mouse and 375 px with taps. Screenshots go to E2E_SHOTS when set. Run with `npm run e2e` (after
 // `npm run build`); E2E_DIST names another build's folder.
@@ -73,7 +73,7 @@ async function seen(page, tap) {
     home: file.includes("file-home"),
     tabs: (await page.$("#design-tabs")) !== null,
     split: (await page.$("#split-toggle")) !== null,
-    workspaces: workspaces === 10 ? true : workspaces === 2 ? false : `${workspaces} listed`,
+    workspaces: workspaces === 11 ? true : workspaces === 2 ? false : `${workspaces} listed`,
   };
 }
 

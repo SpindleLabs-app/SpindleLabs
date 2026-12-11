@@ -53,11 +53,12 @@ import { noteRebuild, registerDesign } from "./representations.ts";
 import { DESIGN_COMMANDS, documentFor, DRAW_OPS, DRAW_STEPS, drawingFor, drawRefused, EXTRUDE_OP, commandDistance, extrudeTarget, RENAME_OP, renameTarget } from "./commands.ts";
 import { buildSpec } from "./spec.ts";
 import { SHAPE_LABELS, toolbarGroups, type ToolButton } from "./toolbar.ts";
-import { currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
+import { buildTimesShown, currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
 import { comingItems, type ComingGroup } from "./coming-soon.ts";
 import { INSERT_SIZES, INSERT_TITLE, inserted, insertSections, insertStep } from "./insert.ts";
 import { exampleDesign, exampleStep, insertedDesign, type ExampleModel } from "./samples.ts";
 import { startHint } from "./start-hint.ts";
+import { afterLanding, pageVisit, startPath, type PathTool } from "./start-path.ts";
 import { SOLID_OVERLAY, solidBadge } from "./solid-badge.ts";
 import { bodyLabel, CONSTRUCTION_ROW, bodyRows, combineRowTags, browserTree, eyeId, failedIds, rowItem, rowReferences, type BrowserNode } from "./browser.ts";
 import { callOffDrag, editOff, showTimelineBar, timelineBarItems, type MenuEntry } from "./timeline-bar.ts";
@@ -79,6 +80,8 @@ import { showAllBodies, showOnlyBody } from "./show-only.ts";
 import { applyChange, pickChange } from "./picking.ts";
 import { DESIGN_SHORTCUTS, designShortcut, sketchToolKey, typedSizeKey } from "./shortcuts.ts";
 import { sketchPlaceScene } from "./sketch-place.ts";
+import { BuildTimes, ItemTiming } from "./build-times.ts";
+import { showBuildTimes, buildTimeTip } from "./build-time-rows.ts";
 import { BodyCache, keptUnsettled, missesMessage, placedOnBodies, rebuildTimeline, settleKept, takenInDoc, SlowItems, tookTooLong, unitedViews, type BuiltBody, type CurveIds, type TimelineBuild } from "./rebuild.ts";
 import { droppedNote, followedNote, highlightOf, panelFocus, panelPart, selectionRows, survivors } from "./selection.ts";
 import { measureView } from "./measure-view.ts";
@@ -730,7 +733,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let refreshArea = () => {};
   /** File ▾ > Slice for printing (and DESIGN ▾'s Slice with the page off): the Slice page, unless a tool is still open (#639), which it says (SP5b2c). */
   async function sliceAsked() {
-    if (await exportReady("Slice for printing")) ctx.openWorkspace("slice");
+    if (!(await exportReady("Slice for printing"))) return;
+    firstPath.exported(); // Start here's last step: slicing it counts as a file for the printer
+    ctx.openWorkspace("slice");
   }
   const deleting = deleteAsk(ctx.toolbar);
   const renaming = renameBox(ctx.toolbar);
@@ -738,6 +743,21 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let menuAt = { x: 0, y: 0 };
   // An empty design's hint (U0c): its buttons do what the toolbar's and the top bar's do.
   const startCard = startHint(ctx.viewport.element, { sketch: () => startSketch(), insert: () => insertMenu.open(true), open: ctx.openFile });
+  // A first visit's Start here path (start-path.ts, Ben 2026-12-10): sketch, extrude, export, each ticking itself; while
+  // it shows, the card above stays away. Its buttons do what the toolbar's and File ▾'s do.
+  const startWin = ctx.viewport.element.ownerDocument.defaultView;
+  const pathStorage = (() => {
+    try {
+      return startWin?.localStorage ?? null;
+    } catch {
+      return null;
+    }
+  })();
+  const firstPath = startPath(ctx.viewport.element, { sketch: () => startSketch(), extrude: () => startExtrude(), export: () => void run({ op: "export_stl" }), slice: () => void sliceAsked() }, pathStorage, pageVisit(startWin), afterLanding(startWin), (showing, closed) => {
+    if (closed) startCard.close(); // ✕ on Start here puts the card away too, for this page
+    if (!showing) showStart(); // gone: the empty design's card may show in its place
+    else startCard.update(undefined, false);
+  });
   // The export badge (Ben 2026-11-05): what the last Download STL's solid check found, for the design it was made
   // from; ✕ or any edit puts it and its red marks away.
   const solidCard = solidBadge(ctx.viewport.element, () => ctx.viewport.clearOverlay(SOLID_OVERLAY));
@@ -746,7 +766,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * Shows the hint while the design is empty and no sketch is being started, and only while Design is on screen:
    * the card sits in the shared 3D view, so asleep it would float over another workspace (owner's report, 2026-10-28).
    */
-  const showStart = () => startCard.update(shown ? (ctx.project.workspaces.design as DesignDocument | undefined) : undefined, mode.kind !== "none");
+  const showStart = () => {
+    const doc = shown ? (ctx.project.workspaces.design as DesignDocument | undefined) : undefined;
+    const tool: PathTool = mode.kind === "edit" ? "sketch" : mode.kind === "pick" ? "plane" : extrudeBox.shown ? "extrude" : toolToCancel() !== null || moveBox.shown ? "other" : "none";
+    firstPath.update(doc, tool, failedNow);
+    startCard.update(firstPath.showing ? undefined : doc, mode.kind !== "none");
+  };
   const { kernel, viewport } = ctx;
   /** On screen (awake); false while asleep (X7) and after unmount. */
   let shown = true;
@@ -1060,7 +1085,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   async function drawnFingerprint(): Promise<string | null> {
     // A change just made may not have started its rebuild yet: give it a moment before calling the drawing current.
     for (let tries = 0; tries < FINGERPRINT_TRIES; tries++) {
-      if (await builtNow()) return lastScene ? liveFingerprint(lastScene) : null;
+      if (await builtNow()) {
+        // The hash takes a moment (crypto.subtle): a change landing meanwhile (an Undo, the person typing on) means this
+        // is the fingerprint of a design no longer held, so it is worked out again for the new one (CI flake, 2026-12-11).
+        const doc = designDoc();
+        const fp = lastScene ? await liveFingerprint(lastScene) : null;
+        if (designDoc() === doc) return fp;
+        continue;
+      }
       if (putAway) return null;
       await new Promise((done) => setTimeout(done, FINGERPRINT_WAIT_MS));
     }
@@ -1121,6 +1153,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       solidFor = undefined;
     }
     if (shown) panel.showActionNote([outcome.message, note].filter(Boolean).join(" "), outcome.bad, !outcome.bad);
+    if (verb !== undefined && !outcome.bad) firstPath.exported(); // Start here's last step: a file saved
   }
 
   // The body is built from the part's feature intent (document.ts); an extrude of a sketch asks the kernel for the outline (extrude.ts).
@@ -1132,6 +1165,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // Settling an edit (26c, 26g) places its face sketches on these bodies too, reusing what is built: a body is never
   // held twice, and the ones a settle builds that no rebuild keeps are freed once it ends (BodyCache.using).
   const bodies = new BodyCache(kernel);
+  /** Each item's build time (build-times.ts, Ben 2026-12-11): shown on its Browser row and card, kept only on this page. */
+  const buildTimes = new BuildTimes();
+  /** How long the last rebuild took in all, shown quietly on the Browser's Timeline folder; null before the first. */
+  let rebuiltMs: number | null = null;
   /** The items that took the kernel too long (35d4): failed with "took too long" and not tried again until Retry on their row. */
   const slow = new SlowItems();
   // A kernel that trapped is replaced by a fresh one (kernel-client.ts): its bodies are gone, so the design is built
@@ -1196,7 +1233,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   async function buildPart(doc: DesignDocument) {
     const feature = partFeature(doc);
-    const build = await rebuildTimeline(doc, bodies, kernel, slow);
+    // Build times: only listened to, so the build is the same without them (build-times.ts).
+    const timing = new ItemTiming(() => performance.now());
+    const started = performance.now();
+    const build = await rebuildTimeline(doc, bodies, kernel, slow, timing);
     // 35d4: a body whose view took too long is failed as its build would be, and not tried again until Retry.
     const drawn = await shownBodies(doc, build, bodies, (id) => {
       const f = doc.timeline.features.find((x) => x.id === id)!;
@@ -1211,6 +1251,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // 35f1: a Combine's numbered piece this rebuild didn't make counts as failed, so no row or STL offers it.
     failedNow = failedIds(doc, build.results, new Set(Object.keys(build.bodies)));
     noteRebuild(doc, failedNow); // what other workspaces are handed (SL #761)
+    buildTimes.record(build, timing.times());
+    rebuiltMs = performance.now() - started;
     builtFor = doc;
     builtBodies = new Set(Object.keys(build.bodies));
     slowNow = new Set(Object.keys(build.results).filter((id) => { const r = build.results[id]; return r.status === "failed" && r.cause === "timed-out"; }));
@@ -1717,6 +1759,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       reasons: reasonsNow,
       picked,
       scene: () => lastScene,
+      buildTime: (id) => buildTimeTip(buildTimes.ms(id)),
       onPick: (id) => {
         picked = picked === id ? null : id;
         showBar(designDoc());
@@ -1777,7 +1820,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       else if (row.title.startsWith("Greyed: ")) row.title = row.dataset.tip ?? "";
       retryOn(row, slowNow.has(id), retry);
     }
+    showTimes();
   }
+  /** The build times on the Browser's Timeline rows and folder, always or only on hover as Settings says. */
+  function showTimes() {
+    showBuildTimes(ctx.browser, (id) => buildTimes.ms(id), rebuiltMs, buildTimesShown(ctx.browser.ownerDocument));
+  }
+  // Settings' Show build times changes what the page wears: drawn again at once.
+  const timesWatch = new (ctx.browser.ownerDocument.defaultView?.MutationObserver ?? MutationObserver)(() => showTimes());
+  timesWatch.observe(ctx.browser.ownerDocument.documentElement, { attributes: true, attributeFilter: ["data-build-times"] });
 
   /** The timeline item of a browser row with a menu: "sketches/<id>" or an item's id. */
   /** The item a row stands for (browser.ts rowItem), or "" for none. */
@@ -2833,6 +2884,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     try {
       const { current, value } = await outlineOf(sketch);
       if (current) outlineWords = value === null ? `${n}.` : typeof value === "string" ? `${n}, not closed: ${value}.` : "closed" in value ? `${n}, a closed outline.` : "regions" in value ? `${n}, closed: ${value.regions} ${value.regions === 1 ? "region" : "regions"} to extrude.` : `${n}, not closed: ${value.open}.`;
+      // Start here's first step ticks once the kernel says the outline is closed (one outline, or regions to extrude).
+      if (current) firstPath.outline(value !== null && typeof value !== "string" && ("closed" in value || "regions" in value));
     } catch (e) {
       outlineWords = `${n}: ${e instanceof Error ? e.message : String(e)}`;
     }
@@ -3344,6 +3397,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** A tool's panel opened or closed: the shell's Undo and Redo say what they would do now (`openTool`), once this change is done. */
   function toolsChanged() {
     panel.clearPassingNote(); // a refusal naming a tool that has closed (or another opened) no longer applies
+    showStart(); // the Start here path's words follow the tool open
     queueMicrotask(() => {
       if (!putAway) ctx.toolChanged?.();
     });
@@ -6484,6 +6538,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       sleep();
       ctx.properties.removeEventListener("properties-sheet", onPropertiesSheet);
       stopHealing?.();
+      timesWatch.disconnect();
       void bodies.close();
       areaNote.remove();
       viewport.showSketches([]);
@@ -6504,6 +6559,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       constructBox.dispose();
       viewport.clearOverlay(CONSTRUCT_OVERLAY);
       startCard.element.remove();
+      firstPath.element.remove();
       solidCard.element.remove();
       ctx.viewport.clearOverlay(SOLID_OVERLAY); // the card that explained the marks is gone (an Undo mounts Design again)
       if (fold) {

@@ -109,6 +109,15 @@ export class FakeLiveServer {
     this.realtime.fromDatabase(`live:${s.topic}:steps`, "pen", this.pen(s));
   }
 
+  /**
+   * Moves session `i`'s pen times back by `ms`, as if that long had passed since the pen moved and the last step
+   * (e2e/live-pen.mjs: a holder quiet for a minute). With `unheard`, the holder's last heartbeat too (gone that long).
+   */
+  age(i: number, ms: number, { unheard = false } = {}) {
+    const s = this.sessions[i];
+    s.pen = { ...s.pen, since: s.pen.since - ms, stepAt: s.pen.stepAt > 0 ? s.pen.stepAt - ms : 0, seenAt: unheard ? s.pen.seenAt - ms : s.pen.seenAt };
+  }
+
   /** A lapsed holder let go (live_let_lapsed_go), before any call reads the pen. */
   private settlePen(s: Session) {
     const before = s.pen.holder;

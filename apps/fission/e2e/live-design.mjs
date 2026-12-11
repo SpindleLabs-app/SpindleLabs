@@ -63,6 +63,11 @@ const browser = await launch();
 const live = new FakeLiveServer();
 for (const u of Object.values(USERS)) live.testers.add(u.id);
 
+/** A link asks "Join or Not now" before joining (security hunt 2026-12-11 C1): Join. */
+async function pressJoin(x) {
+  await until(x.page, () => document.querySelector('#app-update[data-kind="live-invite"]') !== null, undefined, "asked to join");
+  await (x.phone ? x.page.tap("#app-update-reload") : x.page.click("#app-update-reload"));
+}
 /** The account service for one person: sign-in, their profile, and the live functions (as e2e/live.mjs). */
 function service(user) {
   const svc = { calls: [], codes: new Map(), refresh: new Set(), n: 0 };
@@ -127,6 +132,8 @@ async function device(user, address, { phone = false } = {}) {
   });
   await context.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => live.bridge(ws));
   const page = await context.newPage();
+  // SLOW_PHONE=8: the phone's CPU slowed 8 times (as a busy CI runner), which brought back the Kim flake before ready() waited for live.
+  if (process.env.SLOW_PHONE && phone) { const cdp = await context.newCDPSession(page); await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.SLOW_PHONE) }); }
   page.on("pageerror", (e) => errors.push(`${user.name}: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(`${user.name}: ${m.text()}`));
   await page.goto(URL_ + address);
@@ -148,6 +155,10 @@ async function ready(x) {
   await signIn(x);
   await x.page.goto(URL_ + "?live&test-hooks");
   await until(x.page, (n) => document.getElementById("account-open")?.textContent === n && !!window.fissionTest, first(x.user), "signed in, with hooks");
+  // Live starts only once the kernel has said its release (LV1d2), and a link opened in this tab before then is missed
+  // (handover LV2b item 3, to be fixed with SL #996's Join ask). On a slow runner the kernel took longer than the steps
+  // before the link (merge queue run 48770907484: "Kim sees the session's box: timed out"): wait for live's row first.
+  await until(x.page, () => document.getElementById("live-people") !== null, undefined, "live started", 60000);
 }
 const volume = (page) => page.textContent("#volume");
 const untilVolume = (page, text, what) => until(page, (t) => document.querySelector("#volume")?.textContent === t, text, `${what} (${text})`);
@@ -198,9 +209,10 @@ try {
     sam = await device(USERS.sam, "?live&test-hooks");
     await ready(sam);
     await sam.page.locator("#start-hint").waitFor();
-    // The link opened in Sam's tab, signed in: he joins with nothing to press.
-    const t0 = Date.now();
+    // The link opened in Sam's tab, signed in: asked first, he joins on Join.
     await sam.page.goto(link.replace("?live#", "?live&test-hooks#"));
+    const t0 = Date.now();
+    await pressJoin(sam);
     await untilVolume(sam.page, "24,000 mm³", "Sam sees Ada's box");
     await built(sam.page);
     timings.join = Date.now() - t0;
@@ -325,6 +337,7 @@ try {
     try {
       await ready(kim);
       await kim.page.goto(link.replace("?live#", "?live&test-hooks#"));
+      await pressJoin(kim);
       await untilVolume(kim.page, "12,000 mm³", "Kim sees the session's box");
       await built(kim.page);
       assert.equal(await fingerprint(kim.page), await fingerprint(ada.page));

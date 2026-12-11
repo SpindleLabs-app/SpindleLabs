@@ -13,7 +13,7 @@ import { mountLaserPage, readLaserProjectData } from "./page.ts";
 export { bulgeNumber, CUT_LAYER, sheetDxf } from "./dxf.ts";
 export { LASER_KEY, laserShown, readLaserFlag, setLaserShown } from "./flag.ts";
 export { createFlatView, type FlatPart, type FlatScene, type FlatView, type FlatViewOptions } from "./flat-view.ts";
-export { defaultLaserData, DXF_KIND, emptyBedNote, flatScene, layoutWords, mountLaserPage, OUTLINES_LISTER, pairWords, partsOn, readLaserData, readParts, SVG_KIND, type LaserData, type OfferedPart, type PairRelation, type Relate, type SaveText } from "./page.ts";
+export { defaultLaserData, DXF_KIND, emptyBedNote, flatScene, LEFT_EACH, LEFT_NAMED, leftWords, listMm, layoutWords, mountLaserPage, OUTLINES_LISTER, pairWords, partsOn, readLaserData, readParts, SVG_KIND, type LaserData, type OfferedPart, type PairRelation, type Relate, type SaveText } from "./page.ts";
 export { LASER_DATA_VERSION, readLaserProjectData } from "./page.ts";
 export { DEFAULT_OP, isOp, OP_LOOK, opOf, OPS, overlapMatters, readOps, withOp, type LaserOp } from "./ops.ts";
 export { BOX_MARGIN, CLEARANCE, NUDGE, outlineCurves, partsRelation, type OutlineCurves, type PartsRelation } from "./overlap.ts";
