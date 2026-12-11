@@ -63,12 +63,13 @@ async function opensOnLanding(page, width, height, what) {
   assert.equal(await page.evaluate(() => document.getElementById("shortcuts")?.open ?? false), false, `${what}: ? opened nothing behind the page`);
 }
 
-/** Start: the page goes, the empty design with its start card, counted and remembered; a reload opens the app. */
+/** Start: the page goes, the empty design with its Start here path, counted and remembered; a reload opens the app. */
 async function startsDesign(page, tap, what) {
   await press(page, "#landing .landing-action-main", tap);
   await page.waitForFunction(() => !document.documentElement.classList.contains("landing"), null, { timeout: 3000 }).catch(() => assert.fail(`${what}: the page still there after Start`));
   assert.equal(await appSeen(page), true, `${what}: the app seen`);
-  await page.waitForSelector("text=Start your design", { timeout: 30000 });
+  // A first visit gets the Start here path (start-path.ts) in place of the start card.
+  await page.waitForSelector("#start-path", { timeout: 30000 });
   assert.deepEqual(await counted(page), ["landing-shown", "landing-start"]);
   assert.match((await landed(page)) ?? "", /^\d{4}-\d\d-\d\d$/, `${what}: remembered`);
   await page.reload();

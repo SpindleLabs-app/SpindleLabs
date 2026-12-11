@@ -1,0 +1,128 @@
+// The landing page's "Its own exact geometry engine" section (index.html .landing-kernel) and the README's
+// "About the kernel" it links to (Ben, 2026-12-11: an outside reviewer reading only the public repository couldn't
+// tell an exact kernel sits behind the app). Both are public claims, so their words are held here: the page keeps
+// the landing page's honesty rules (public-claims.mjs: nothing unreleased named, no prices, no other products), the
+// figures both give agree with each other and with the kernel the app ships (wasm/kernel.json's limits), the README
+// says plainly what isn't built and that nothing here is open source, and the link lands on the README's heading.
+// Each rule is a function returning its problems, run on the real files (no problems) and on broken copies (the
+// problem it exists to find), so a rule that can't fail is caught.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { UNRELEASED, PRICE, OTHER_PRODUCTS } from "./public-claims.mjs";
+
+const HTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const README = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
+const KERNEL = JSON.parse(readFileSync(new URL("../../../packages/core/src/kernel/wasm/kernel.json", import.meta.url), "utf8"));
+
+/** The section's markup in a page. */
+const sectionOf = (html) => {
+  const at = html.indexOf('<section class="landing-kernel"');
+  return at < 0 ? "" : html.slice(at, html.indexOf("</section>", at) + "</section>".length);
+};
+const words = (html) => html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+
+/** GitHub's anchor for a heading: lower case, spaces to dashes, punctuation other than dashes dropped. */
+export const anchorOf = (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{N} -]/gu, "").replace(/ /g, "-");
+
+/** The section is on the landing page, after what it does and before Where it is today, with its link to the README. */
+export function placeProblems(html, readme) {
+  const out = [];
+  const s = sectionOf(html);
+  if (!s) return ["no .landing-kernel section"];
+  const page = html.slice(html.indexOf('<div id="landing"'), html.indexOf('<header id="topbar">'));
+  if (!page.includes(s)) out.push("the section is outside the landing page");
+  if (!(page.indexOf(s) > page.indexOf('aria-labelledby="landing-print"') && page.indexOf(s) < page.indexOf('class="landing-status"'))) out.push("not between the print row and Where it is today");
+  const titled = s.match(/aria-labelledby="([\w-]+)"/)?.[1];
+  if (!titled || !new RegExp(`<h2 id="${titled}"`).test(s)) out.push("its heading doesn't name it");
+  const href = s.match(/<a [^>]*href="([^"]+)"/)?.[1] ?? "";
+  const want = "https://github.com/SpindleLabs-app/SpindleLabs#";
+  if (!href.startsWith(want)) out.push(`the link goes to ${href || "nowhere"}`);
+  const headings = [...readme.matchAll(/^#{1,6} (.+)$/gm)].map((m) => anchorOf(m[1]));
+  if (!headings.includes(href.slice(want.length))) out.push(`the README has no heading for #${href.slice(want.length)}`);
+  if (!/landing-kernel\.css/.test(html.slice(0, html.indexOf("<body")))) out.push("its styles aren't linked");
+  return out;
+}
+
+/** The section's words keep the landing page's rules. */
+export function wordProblems(html) {
+  const out = [];
+  const text = words(sectionOf(html));
+  if (PRICE.test(text)) out.push("a price");
+  if (OTHER_PRODUCTS.test(text)) out.push("another product's name");
+  for (const w of UNRELEASED) if (w.test(text)) out.push(`unreleased: ${w}`);
+  if (/open[- ]source/i.test(text)) out.push("open source (no licence is chosen yet)");
+  if (/opencascade/i.test(text)) out.push("the outside checker named on the page");
+  return out;
+}
+
+/** The figures on the page and in the README agree, and with the kernel the app ships. */
+export function figureProblems(html, readme, kernel) {
+  const out = [];
+  const page = words(sectionOf(html)).replace(/ /g, " ");
+  const read = readme.replace(/ /g, " ");
+  // LINEAR and MAX_SIZE in mm: 1e-5 mm is 10 nm, 1e6 mm is 1 km.
+  const nm = Math.round(kernel.limits.LINEAR * 1e6);
+  const km = kernel.limits.MAX_SIZE / 1e6;
+  for (const [what, text] of [["page", page], ["README", read]]) {
+    if (!text.includes(`${nm} nm`)) out.push(`${what}: not the shipped ${nm} nm tolerance`);
+    if (!text.includes(`1 µm to ${km} km`)) out.push(`${what}: not the shipped 1 µm to ${km} km`);
+    if (!/Over 5,000 tests|Over 5,000 automated tests/.test(text)) out.push(`${what}: the test count differs`);
+    for (const w of ["Rust", "WebAssembly", "B-rep"]) if (!text.includes(w)) out.push(`${what}: ${w} missing`);
+  }
+  return out;
+}
+
+/** The README says what isn't built, and that nothing here is open source, plainly. */
+export function readmeProblems(readme) {
+  const out = [];
+  const section = readme.slice(readme.indexOf("## About the kernel"));
+  if (!readme.includes("## About the kernel")) out.push("no About the kernel");
+  const notYet = section.slice(section.indexOf("### Not yet"), section.indexOf("###", section.indexOf("### Not yet") + 3));
+  for (const w of [/Fillets/, /NURBS/, /STEP import/, /does not export STEP yet/]) if (!w.test(notYet)) out.push(`Not yet doesn't say ${w}`);
+  if (!/has no open-source licence yet, so it is not open source/.test(readme)) out.push("doesn't say it isn't open source");
+  const claims = readme.replace(/has no open-source licence yet, so it is not open source/g, "");
+  if (/open[- ]source/i.test(claims)) out.push("calls something open source");
+  if (PRICE.test(readme)) out.push("a price");
+  // Whole words here: the README's longer text has "Accuracy", which holds "Cura".
+  if (new RegExp(`\\b(?:${OTHER_PRODUCTS.source})\\b`, "i").test(readme)) out.push("another product's name");
+  return out;
+}
+
+test("the real page and README: no problems", () => {
+  assert.deepEqual(placeProblems(HTML, README), []);
+  assert.deepEqual(wordProblems(HTML), []);
+  assert.deepEqual(figureProblems(HTML, README, KERNEL), []);
+  assert.deepEqual(readmeProblems(README), []);
+});
+
+test("GitHub's heading anchors, worked by hand", () => {
+  assert.equal(anchorOf("About the kernel"), "about-the-kernel");
+  assert.equal(anchorOf("How it's tested"), "how-its-tested");
+  assert.equal(anchorOf("Why the kernel is private"), "why-the-kernel-is-private");
+});
+
+test("deliberate breaks: each rule finds the fault it is for", () => {
+  const s = sectionOf(HTML);
+  assert.match(placeProblems(HTML.replace(s, ""), README).join(), /no \.landing-kernel section/);
+  assert.match(placeProblems(HTML, README.replace("## About the kernel", "## The kernel")).join(), /no heading for #about-the-kernel/);
+  assert.match(placeProblems(HTML.replace("https://github.com/SpindleLabs-app/SpindleLabs#", "https://example.com/#"), README).join(), /the link goes to/);
+  assert.match(placeProblems(HTML.replace('<link rel="stylesheet" href="/src/styles/landing-kernel.css" />', ""), README).join(), /styles aren't linked/);
+  // Moved to the end of the landing page: out of its place.
+  const moved = HTML.replace(s, "").replace('<section class="landing-end">', `${s}\n<section class="landing-end">`);
+  assert.match(placeProblems(moved, README).join(), /not between/);
+  const said = (phrase) => HTML.replace("is worked out exactly.", `is worked out exactly. ${phrase}`);
+  assert.match(wordProblems(said("Fillets soon.")).join(), /unreleased/);
+  assert.match(wordProblems(said("Free, then US$9.")).join(), /a price/);
+  assert.match(wordProblems(said("Like Fusion.")).join(), /another product/);
+  assert.match(wordProblems(said("It is open source.")).join(), /open source/);
+  assert.match(wordProblems(said("Checked by OpenCascade.")).join(), /outside checker/);
+  assert.match(figureProblems(HTML, README, { limits: { LINEAR: 1e-4, MAX_SIZE: 1e6 } }).join(), /100 nm/);
+  assert.match(figureProblems(HTML, README, { limits: { LINEAR: 1e-5, MAX_SIZE: 1e7 } }).join(), /10 km/);
+  assert.match(figureProblems(HTML.replace("Over 5,000 tests", "Over 9,000 tests"), README, KERNEL).join(), /page: the test count/);
+  assert.match(readmeProblems(README.replace("- **NURBS and freeform surfaces.** Research only for now.\n", "")).join(), /NURBS/);
+  assert.match(readmeProblems(README.replace("so it is not open source", "so it is open")).join(), /isn't open source/);
+  assert.match(readmeProblems(`${README}\nSpindleLabs is open source.\n`).join(), /calls something open source/);
+  assert.match(readmeProblems(`${README}\nLike Onshape, it runs in a browser.\n`).join(), /another product/);
+  assert.match(readmeProblems(`${README}\nPro is US$9 a month.\n`).join(), /a price/);
+});

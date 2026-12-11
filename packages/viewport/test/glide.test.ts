@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ease, glidePose, GLIDE_MS, reducedMotion } from "../src/glide.ts";
+import { ease, glidePose, GLIDE_MS, lookPose, lookSize, reducedMotion } from "../src/glide.ts";
 
 const close = (a: readonly number[], b: readonly number[], eps = 1e-9) => assert.ok(a.every((x, i) => Math.abs(x - b[i]) <= eps), `${a} is not ${b}`);
 
@@ -52,4 +52,49 @@ test("reduced motion: the computer's setting is read, and no matchMedia means mo
   assert.equal(reducedMotion({ matchMedia: (q: string) => ({ matches: q === "(prefers-reduced-motion: reduce)" }) }), true);
   assert.equal(reducedMotion({ matchMedia: () => ({ matches: false }) }), false);
   assert.equal(reducedMotion({}), false);
+});
+
+test("lookPose (live design's look here): kept direction and up, the ball just filling the narrower side", () => {
+  const p = lookPose([0, -2, 0], [0, 0, 1], [10, 20, 30], 20, 90, 1)!;
+  // fov 90: half-angle 45°, radius 10 → 10 / sin 45° from the point, along the kept direction.
+  const d = 10 / Math.sin(Math.PI / 4);
+  assert.deepEqual(p.target, [10, 20, 30]);
+  assert.ok(Math.abs(p.position[0] - 10) < 1e-12 && Math.abs(p.position[1] - (20 - d)) < 1e-12 && Math.abs(p.position[2] - 30) < 1e-12);
+  assert.deepEqual(p.up, [0, 0, 1]);
+  // Taller than wide: the horizontal half-angle is narrower, so further away.
+  const tall = lookPose([0, -1, 0], [0, 0, 1], [0, 0, 0], 20, 90, 0.5)!;
+  const half = Math.atan(Math.tan(Math.PI / 4) * 0.5);
+  assert.ok(Math.abs(-tall.position[1] - 10 / Math.sin(half)) < 1e-9);
+  // Refused: no direction, a size not above 0, numbers that are not finite, a point not of three.
+  assert.equal(lookPose([0, 0, 0], [0, 0, 1], [0, 0, 0], 1, 45, 1), null);
+  assert.equal(lookPose([1, 0, 0], [0, 0, 1], [0, 0, 0], 0, 45, 1), null);
+  assert.equal(lookPose([1, 0, 0], [0, 0, 1], [0, 0, 0], -1, 45, 1), null);
+  assert.equal(lookPose([1, 0, 0], [0, 0, 1], [0, NaN, 0], 1, 45, 1), null);
+  assert.equal(lookPose([1, Infinity, 0], [0, 0, 1], [0, 0, 0], 1, 45, 1), null);
+  assert.equal(lookPose([1, 0, 0], [0, 0, 1], [0, 0, 0], Infinity, 45, 1), null);
+  assert.equal(lookPose([1, 0, 0], [0, 0, 1], [0, 0], 1, 45, 1), null);
+  assert.equal(lookPose([1, 0], [0, 0, 1], [0, 0, 0], 1, 45, 1), null);
+});
+
+test("lookSize is lookPose's inverse: what a look says from one view frames the same on another (seeded)", () => {
+  assert.ok(Math.abs(lookSize(10 / Math.sin(Math.PI / 4), 90, 1) - 20) < 1e-12);
+  let s = 7;
+  const rnd = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let i = 0; i < 500; i++) {
+    const toward = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5];
+    const point = [(rnd() - 0.5) * 2e6, (rnd() - 0.5) * 2e6, (rnd() - 0.5) * 2e6];
+    const size = 10 ** (rnd() * 9 - 3); // 1 µm to 1 km
+    const fov = 20 + rnd() * 70;
+    const aspect = 0.3 + rnd() * 3;
+    const p = lookPose(toward, [0, 0, 1], point, size, fov, aspect);
+    if (!p) continue;
+    const dist = Math.hypot(...[0, 1, 2].map((k) => p.position[k] - p.target[k]));
+    const back = lookSize(dist, fov, aspect);
+    // Rounding: the camera's place carries the point's size, so a tiny ball far out loses a few digits (1e-14 of the point).
+    const far = Math.max(...point.map(Math.abs));
+    assert.ok(Math.abs(back - size) <= size * 1e-9 + 1e-14 * far, `size ${size} back ${back}`);
+    // The camera sits along the direction given.
+    const l = Math.hypot(...toward);
+    for (let k = 0; k < 3; k++) assert.ok(Math.abs((p.position[k] - p.target[k]) / dist - toward[k] / l) < 1e-6 + (1e-14 * far) / dist);
+  }
 });
