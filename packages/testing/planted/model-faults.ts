@@ -448,6 +448,7 @@ export const PLANTS: Record<ModelFault, Plant> = {
     edits: [{ file: EDITS, find: "  for (const s of shapings(doc.timeline.features)) {", replace: "  for (const s of shapings([])) {" }],
     run: ["timeline"],
     caught: "outcome differs from the model",
+    why: "Design's seeds 1 to 30 stopped reaching it (the nightly's share 6/7 on 8 Dec and by hand on 11 Dec: NOT CAUGHT); seed 62 does at step 83 (a Move, a Copy, then a reorder the model refuses as after-dependent), shrunk to 3 steps in test/regressions/timeline-design/plant-reorder-past-shaper-62.json, which planted/session.ts replays after the seeds (11 Dec)",
   },
   "reorder-past-reader": {
     what: "a reorder lets a Copy or a Combine keeping its tools pass a later item that changes a body it works on (SL #676 item 1)",
