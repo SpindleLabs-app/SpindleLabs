@@ -86,7 +86,7 @@ export class BodyContents {
     if (!r) return;
     r.holds--;
     if (r.holds > 0) return;
-    this.byId.delete(id);
+    this.byId.delete(r.id);
     this.byWords.delete(r.words);
     for (const f of r.from) this.release(f);
   }
