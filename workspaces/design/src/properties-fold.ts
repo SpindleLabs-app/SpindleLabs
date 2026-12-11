@@ -52,6 +52,14 @@ export function withReasons(s: FoldState, next: Partial<Pick<FoldReasons, "selec
   return { ...s, selected, tool, dismissed: false, revealed: false };
 }
 
+/**
+ * The state after a tool's box opens while another tool's was already shown (Combine opened over Extrude): the tool
+ * reason stays true, so `withReasons` sees nothing new, but the user has moved on as surely as when the first opened.
+ * The dismissal and any reveal end, so the new tool's boxes are on screen (issue #586: folded over Extrude, Combine's
+ * operation stayed hidden in the folded panel). The pin is the user's and stays.
+ */
+export const toolOpened = (s: FoldState): FoldState => ({ ...s, tool: true, dismissed: false, revealed: false });
+
 /** The state after the user presses the panel's button: a folded panel opens and stays (pinned); an open one folds, whatever held it. */
 export function pressed(s: FoldState, crowded = false): FoldState {
   return panelShown(s, crowded) ? { ...s, pinned: false, revealed: false, dismissed: true } : { ...s, pinned: true, dismissed: false };
@@ -153,7 +161,15 @@ export function propertiesFold(slot: HTMLElement, toolBoxes: readonly HTMLElemen
   const toolShown = () => toolBoxes.some((b) => !b.hidden && !(crowded() && b.id === SKETCH_PANEL_ID && !b.querySelector(".sketch-planes")));
   // The slot's own page's MutationObserver (a test's DOM has its own).
   const Observer = document.defaultView?.MutationObserver ?? MutationObserver;
-  const watch = new Observer(() => set(withReasons(state, { tool: toolShown() })));
+  // The tool boxes shown at the last look: one newly shown while another already was is a tool opening (`toolOpened`).
+  const shownBoxes = () => new Set(toolBoxes.filter((b) => !b.hidden));
+  let lastShown = shownBoxes();
+  const watch = new Observer(() => {
+    const now = shownBoxes();
+    const opened = [...now].some((b) => !lastShown.has(b)) && lastShown.size > 0 && toolShown();
+    lastShown = now;
+    set(opened ? toolOpened(state) : withReasons(state, { tool: toolShown() }));
+  });
   for (const box of toolBoxes) watch.observe(box, { attributes: true, attributeFilter: ["hidden"], childList: true });
   const listeners: ((state: FoldState) => void)[] = [];
   // Turned sideways or upright: the reasons are read again for the new screen.

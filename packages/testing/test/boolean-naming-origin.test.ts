@@ -101,3 +101,24 @@ test("a cut's wall: a name first on one tool face and second on another takes it
   assert.deepEqual(r.bodies.map((b) => `${b.id} ${b.volume}`), ["body:feature-8 1850"]);
   assert.deepEqual(namesOn(r, "body:feature-8", "-y", 5), ["face:x", "face:y", "face:feature-7/back"]);
 });
+
+test("#430 (fuzz seed 11852205810061121319): a cut's wall shows the tool face's names in its order, though the target holds one of them elsewhere", () => {
+  // Box 1 is x 0–40, y 0–30, z 0–20 (made at 0); Box 2 x 0–24, y 0–45, z 0–46 (made at 1); Box 3, Box 2's copy, the
+  // same block with its own names (made at 2). Combine 4 intersects Box 3 with Box 2, keeping Box 2: the same block,
+  // every face lying on both, the target's first, so its x = 24 side is [Box 3's right, Box 2's right]. Combine 5 joins
+  // Box 2 into Box 1, so the target holds Box 2's right name where Box 2 stands out of Box 1 (y 30–45 and z 20–46, x =
+  // 24). Combine 6 cuts Box 3 from it: left x 24–40, y 0–30, z 0–20, 16 × 30 × 20 = 9600. Its x = 24 wall faces −x
+  // and lies on Box 3's x = 24 side turned (no input face faces −x there; Box 2's right in the target faces +x and lies
+  // out of the wall), so it shows that face's list in its order: Box 3's right first, as Design shows it.
+  const r = rebuildBooleans([
+    block("feature-1", [0, 0, 40, 30], [0, 20], boxFaces("feature-1", 0)),
+    block("feature-2", [0, 0, 24, 45], [0, 46], boxFaces("feature-2", 1)),
+    block("feature-3", [0, 0, 24, 45], [0, 46], boxFaces("feature-3", 2)),
+    combine("feature-4", "body:feature-3", ["body:feature-2"], "intersect", true),
+    combine("feature-5", "body:feature-1", ["body:feature-2"], "join"),
+    combine("feature-6", "body:feature-1", ["body:feature-3"], "cut"),
+  ]);
+  assert.deepEqual(r.failed, new Map());
+  assert.deepEqual(r.bodies.map((b) => `${b.id} ${b.volume}`), ["body:feature-1 9600"]);
+  assert.deepEqual(namesOn(r, "body:feature-1", "-x", 24), ["face:feature-3/right", "face:feature-2/right"]);
+});

@@ -50,26 +50,36 @@ export interface FeatureHandle extends Producible {
 const byBody = (document: DesignDocument) => document.timeline.features.some(kernelHeld);
 
 /**
- * Body `body` where the timeline ends it, from one rebuild on a body store
- * of its own: its spec when it has one, and its triangles. A Combine's
- * result has no spec: asked for one, it says so in words, never a wrong
- * body. A body the rebuild doesn't make is refused in words.
+ * Body `body`'s spec where the timeline ends it, from one rebuild on a body
+ * store of its own. A Combine's result has no spec: asked for one, it says
+ * so in words, never a wrong body. A body the rebuild doesn't make is
+ * refused in words. (Its triangles come from `bodyMeshes`.)
  */
-async function bodyNow(kernel: KernelCalls, document: DesignDocument, body: string, want: "spec"): Promise<BodySpec>;
-async function bodyNow(kernel: KernelCalls, document: DesignDocument, body: string, want: "mesh"): Promise<{ positions: number[]; indices: number[] }>;
-async function bodyNow(kernel: KernelCalls, document: DesignDocument, body: string, want: "spec" | "mesh"): Promise<BodySpec | { positions: number[]; indices: number[] }> {
+async function bodyNow(kernel: KernelCalls, document: DesignDocument, body: string): Promise<BodySpec> {
   const cache = new BodyCache(kernel);
   try {
     const build = await rebuildTimeline(document, cache, kernel);
     const built = build.bodies[body];
     if (built === undefined) throw new Error(`${bodyWords(document, body)} is not built`);
-    if (want === "spec") {
-      // Named as the timeline's messages name it, never by its raw id, and not only as a Combine's (a Chamfer, Shell or Pattern too): SL #820.
-      if (built.spec === null) throw new Error(`${bodyWords(document, body)} was shaped by a Combine or another tool, so only the kernel holds it: it is handed over as a mesh, not as an exact solid`);
-      return built.spec;
+    // Named as the timeline's messages name it, never by its raw id, and not only as a Combine's (a Chamfer, Shell or Pattern too): SL #820.
+    if (built.spec === null) throw new Error(`${bodyWords(document, body)} was shaped by a Combine or another tool, so only the kernel holds it: it is handed over as a mesh, not as an exact solid`);
+    return built.spec;
+  } finally {
+    await cache.close();
+  }
+}
+
+/** Every body the timeline ends with, by body id, as triangles, from one rebuild on a body store of its own (issue #487). */
+async function bodyMeshes(kernel: KernelCalls, document: DesignDocument): Promise<Map<string, { positions: number[]; indices: number[] }>> {
+  const cache = new BodyCache(kernel);
+  try {
+    const build = await rebuildTimeline(document, cache, kernel);
+    const meshes = new Map<string, { positions: number[]; indices: number[] }>();
+    for (const [body, built] of Object.entries(build.bodies)) {
+      const { mesh } = await cache.view(built.handle);
+      meshes.set(body, { positions: [...mesh.positions], indices: [...mesh.indices] });
     }
-    const { mesh } = await cache.view(built.handle);
-    return { positions: [...mesh.positions], indices: [...mesh.indices] };
+    return meshes;
   } finally {
     await cache.close();
   }
@@ -210,7 +220,7 @@ export function registerDesign(registry: RepresentationRegistry, kernel: KernelC
   registry.registerProducer("design.sketch", "outline", outlineProducer);
   const spec = (o: Producible) => {
     const { document, body } = o as FeatureHandle;
-    if (body !== undefined) return bodyNow(kernel, document, body, "spec");
+    if (body !== undefined) return bodyNow(kernel, document, body);
     const feature = document.timeline.features.find((f) => f.id === o.id);
     if (!feature) throw new Error(`feature ${o.id} is not in the design`);
     // An extrude of a sketch asks the kernel for the outline, now.
@@ -331,9 +341,27 @@ export function registerDesign(registry: RepresentationRegistry, kernel: KernelC
   };
   registry.registerProducer("design.feature", "data", async (o) => ({ kind: "data", values: { format: "stl", bytes: await stlOf(o) } }));
   registry.registerProducer("design.feature", "solid", async (o) => ({ kind: "solid", spec: await spec(o) }));
+  // Every body's triangles from one rebuild of the design as it stands (issue #487): the Slice page asks for each body on
+  // its plate in turn, and a rebuild each made a plate of 11 bodies cost 11 rebuilds (~15 s), long enough for an Open to
+  // start another read beside it. Kept for the last design asked about only, so an old design's triangles are not held.
+  let lastMeshes: { document: DesignDocument; made: Promise<Map<string, { positions: number[]; indices: number[] }>> } | null = null;
+  const meshOf = async (document: DesignDocument, body: string) => {
+    let made = lastMeshes?.document === document ? lastMeshes.made : undefined;
+    if (!made) {
+      const making = bodyMeshes(kernel, document);
+      made = making;
+      lastMeshes = { document, made: making };
+      making.catch(() => {
+        if (lastMeshes?.made === making) lastMeshes = null; // a failed build is tried again next time
+      });
+    }
+    const mesh = (await made).get(body);
+    if (!mesh) throw new Error(`${bodyWords(document, body)} is not built`);
+    return { positions: [...mesh.positions], indices: [...mesh.indices] };
+  };
   registry.registerProducer("design.feature", "mesh", async (o) => {
     const { document, body } = o as FeatureHandle;
-    if (body !== undefined) return { kind: "mesh", ...(await bodyNow(kernel, document, body, "mesh")) };
+    if (body !== undefined) return { kind: "mesh", ...(await meshOf(document, body)) };
     const view = await buildSpec(kernel, await spec(o));
     return { kind: "mesh", positions: view.mesh.positions, indices: view.mesh.indices };
   });

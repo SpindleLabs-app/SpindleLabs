@@ -1,0 +1,49 @@
+{
+  "seed": 202612050,
+  "note": "Issue #586: at 820 x 600 the Properties card folded by its button while Extrude held it open stayed folded when Combine opened in Extrude's place, so Combine's operation was out of reach (hand-made from CI's 424-action list, seed 202612050).",
+  "failure": {
+    "check": "combine reachable",
+    "message": "Combine's operation is out of reach with its bodies picked"
+  },
+  "actions": [
+    {
+      "do": "open",
+      "edit": "add-solid",
+      "at": 3
+    },
+    {
+      "do": "open",
+      "edit": "add-solid",
+      "at": 6
+    },
+    {
+      "do": "resize",
+      "size": [
+        820,
+        600
+      ]
+    },
+    {
+      "do": "canvas",
+      "x": 0.5,
+      "y": 0.5,
+      "double": false
+    },
+    {
+      "do": "click",
+      "sel": "#extrude"
+    },
+    {
+      "do": "click",
+      "sel": "#properties-handle"
+    },
+    {
+      "do": "combine",
+      "a": 0.8,
+      "b": 0.06,
+      "op": "cut",
+      "keep": false,
+      "ok": true
+    }
+  ]
+}

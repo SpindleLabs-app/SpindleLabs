@@ -51,7 +51,7 @@ import { preview } from "vite";
 import { launch } from "./browser.mjs";
 import { switchTo } from "./start.mjs";
 import { shownNumber, summaryShown, volumeShown } from "./monkey-units.mjs";
-import { documentRules, editFile, editLeaks, expectedView, kernelVerdict, modelVolume, nextAction, pressed, reusedIds, rng, settledText, shrinkFailure, signature } from "./monkey-core.mjs";
+import { documentRules, editFile, editLeaks, expectedView, kernelVerdict, modelVolume, newPiecesOnly, nextAction, unsettled, pressed, reusedIds, rng, settledText, shrinkFailure, signature } from "./monkey-core.mjs";
 
 const PORT = Number(process.env.MONKEY_PORT || 4210);
 const STEPS = Number(process.env.MONKEY_STEPS || 60);
@@ -98,11 +98,16 @@ async function open(browser) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(`uncaught: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && errors.push(`console error: ${m.text()}`));
-  page.on("dialog", (d) => d.dismiss().catch(() => {}));
+  // Every dialog is answered No, Cancel or Stay; the page's own "Leave site?" asks are counted (the reload action's check).
+  const asks = { leave: 0 };
+  page.on("dialog", (d) => {
+    if (d.type() === "beforeunload") asks.leave++;
+    d.dismiss().catch(() => {});
+  });
   await page.goto(url);
   // A new project starts empty (U0c): ready once the kernel has said its version and the start hint shows.
   await page.waitForFunction(() => /kernel v/.test(document.getElementById("version")?.textContent ?? "") && document.querySelector("#start-hint")?.hidden === false, null, { timeout: 20000 });
-  return { context, page, errors, saved: null, savedName: "Untitled.spindle", known: new Set(), design: null, seen: new Set(), combined: new Set(), tried: 0 };
+  return { context, page, errors, asks, saved: null, savedName: "Untitled.spindle", known: new Set(), design: null, seen: new Set(), combined: new Set(), tried: 0 };
 }
 
 /** In the page: what can be clicked, typed into and right-clicked now, each with a selector a replay can find again. */
@@ -167,6 +172,9 @@ function shown() {
     // answers, with nothing on the page marking it meanwhile (issue #650: the bar read before Delete Sketch landed, the
     // file saved after it).
     held: window.fissionTest?.historyBusy?.() === true,
+    // A kept project being read from the store (main.ts `openStored`, File > Projects' Open): nothing on the page shows the
+    // wait, and the page changes when it lands (issue #895: the bar read before, the file saved after).
+    opening: window.fissionTest?.openingStored?.() === true,
     data: { ...(view?.dataset ?? {}) },
     undo: document.getElementById("undo")?.title,
     redo: document.getElementById("redo")?.title,
@@ -198,15 +206,19 @@ async function leaveFullScreen(page) {
 
 async function settle(page) {
   let last = "";
+  let before = null;
+  let view = null;
   const until = Date.now() + 6000;
   while (Date.now() < until) {
     const now = JSON.stringify(await page.evaluate(shown));
-    const view = JSON.parse(now);
-    if (now === last && !view.rebuilding && !view.checking && !view.held) return view;
+    before = view;
+    view = JSON.parse(now);
+    if (now === last && !view.rebuilding && !view.checking && !view.held && !view.opening) return view;
     last = now;
     await page.waitForTimeout(150);
   }
-  fail("settles", "the page was still changing 6 s after the action");
+  // What kept it from settling, so a nightly failure that never replays (#397: timing on CI's runner) still names its cause.
+  fail("settles", `the page was still changing 6 s after the action (${unsettled(before, view)})`);
 }
 
 /** More than Save's double-click time (REPEAT_MS, 500 ms), so each of the monkey's saves is a press of its own. */
@@ -277,6 +289,9 @@ function same(check, before, after) {
   if (canonical(before) !== canonical(after)) fail(check, firstDifference(JSON.parse(before), JSON.parse(after)));
 }
 
+/** A sketch's way out: its Cancel, or Finish Sketch, on screen. */
+const WAY_OUT = "#sketch-cancel:visible, button:visible:has-text('Finish Sketch'), button:visible:has-text('Finish sketch')";
+
 /** The checks after every step. */
 async function check(s) {
   const view = await settle(s.page);
@@ -287,6 +302,10 @@ async function check(s) {
     }
   if (s.errors.length) fail("no errors", s.errors.splice(0).join(" | "));
   if (view.sideways > 1) fail("no sideways scrolling", `the page is ${view.sideways} px wider than the window`);
+  // A sketch open always has a way out on screen, after every action, not only when the monkey happens to leave every
+  // mode (unstick): at 120 steps a seed seldom sketched at phone width and then left, so no-finish-on-phone went
+  // unseen in 40 seeds (nightly 7 Dec).
+  if (view.sketching && !(await s.page.locator(WAY_OUT).count())) fail("never stuck", "a sketch is open with no Cancel or Finish Sketch on screen");
   const text = await save(s);
   const design = JSON.parse(text).workspaces?.design;
   if (!design) fail("save", "the saved file has no Design data");
@@ -431,7 +450,9 @@ async function act(s, a) {
           return null;
         }
       })();
-      if (canonical(after) !== valid && canonical(after) !== canonical(before))
+      // A piece the kernel first makes now (the edit changed what a Combine leaves) is numbered as it appears (issue #944).
+      const opened = valid !== null && newPiecesOnly(settledText(text), after);
+      if (canonical(after) !== valid && canonical(after) !== canonical(before) && !opened)
         fail("open shows the file or keeps the project", `opening a file edited by "${a.edit}" left neither: ${firstDifference(JSON.parse(valid ?? before), JSON.parse(after))}`);
       return true;
     }
@@ -440,6 +461,18 @@ async function act(s, a) {
       await page.waitForTimeout(800); // the store writes after a change; a user closing the tab at once is another matter
       // A file just opened is kept once it has shown (a busy runner took over 800 ms, issue #247): the top bar says Saved then.
       await page.waitForFunction(() => document.getElementById("save-status")?.dataset.state !== "saving", null, { timeout: 20000 }).catch(() => fail("a reload brings the project back", "the top bar still said Saving… 20 s after the last action"));
+      // An OK the kernel still holds, or a question it waits on (a Cut that removes nothing, cut-ask.ts), is not recorded
+      // yet, so leaving would lose it: the page asks first (main.ts askBeforeLeaving, SL #708) and the monkey answers Stay.
+      // page.reload() then waited 30 s for a reload the answer had called off (issue #749, seed 202612091).
+      if (await page.evaluate(() => window.fissionTest.waitingToRecord())) {
+        const asked = s.asks.leave;
+        await page.evaluate(() => location.reload());
+        for (let i = 0; i < 20 && s.asks.leave === asked; i++) await page.waitForTimeout(100);
+        if (s.asks.leave === asked) fail("leaving asks first", "a reload with an OK or a question still unrecorded went without asking");
+        await settle(page);
+        same("staying after the ask keeps the project", before, await save(s));
+        return true;
+      }
       await page.reload(); // to the workspace on screen (its #link), so the timeline may not be there
       // Ready means the last project is open again, not just the kernel: Save before that writes a file without the design (a bug of its own, found by seed 124 under load, reproduced with the CPU slowed 8×).
       // An empty design has no timeline rows to wait for (seed 32 reloaded one and waited forever), only the bar.
@@ -467,6 +500,15 @@ async function act(s, a) {
         same("Undo with a tool open cancels it and changes nothing", before, await save(s));
         const after = await settle(page);
         if (/^Undo: cancel /.test(after.undo ?? "") && after.undo === label) fail("undo cancels the open tool", `after ${label}, the tool is still open`);
+        return true;
+      }
+      // Held work waiting on the person's answer (a Cut that removes nothing asks first; settle has waited out any held
+      // work running by itself): Undo waits for the answer and then takes that step back, or nothing if none is recorded
+      // (History.callOff). So nothing is taken back yet, the press is shown waiting, and Redo has nothing yet (issue #945).
+      if (/^Undo waits for the change still being worked out/.test(label ?? "")) {
+        same("Undo waiting for an answer changes nothing yet", before, await save(s));
+        const after = await page.evaluate(() => ({ waiting: document.getElementById("undo").getAttribute("aria-busy") === "true", asked: document.querySelector("dialog[open]") !== null }));
+        if (!after.waiting && after.asked) fail("undo then redo", `after ${label}, the question is still open but Undo no longer shows it waits`);
         return true;
       }
       const redoable = await page.evaluate(() => !document.getElementById("redo").disabled);
@@ -598,7 +640,7 @@ async function act(s, a) {
         await settle(page);
       }
       if ((await settle(page)).sketching) {
-        const out = page.locator("#sketch-cancel:visible, button:visible:has-text('Finish Sketch'), button:visible:has-text('Finish sketch')").first();
+        const out = page.locator(WAY_OUT).first();
         if (!(await out.count())) fail("never stuck", "a sketch is open with no Cancel or Finish Sketch on screen");
         // Landed: the sketch closed, though Playwright's own wait after the press ran out (issue #398).
         await pressed(out, async () => !(await settle(page)).sketching);
@@ -651,6 +693,14 @@ async function run(browser, { actions, random, steps }) {
     await s.context.close();
   }
 }
+
+/** Box 1 40 × 30 × 20 at the origin and Box 2 a 10 mm cube moved (100, 0, 0): apart, so a Cut of Box 2 from Box 1 asks first (as combine-cut-ask.mjs). */
+const apartBoxes = (() => {
+  const prov = (id, label, from = []) => ({ from, self: { id, label, workspace: "design" } });
+  const box = (n, w, d, h) => ({ dependsOn: [], id: `feature-${n}`, intent: { parameters: { width: w, depth: d, height: h }, summary: `Box: ${w} × ${d} × ${h} mm`, type: "box" }, provenance: prov(`feature-${n}`, `Box ${n}`), suppressed: false });
+  const move = { dependsOn: ["feature-2"], id: "feature-3", intent: { parameters: { pivotX: 0, pivotY: 0, pivotZ: 0, turnX: 0, turnY: 0, turnZ: 0, x: 100, y: 0, z: 0 }, summary: "Move Box 2 by (100, 0, 0) mm", type: "move", bodies: ["body:feature-2"] }, provenance: prov("feature-3", "Move 1", [{ id: "feature-2", label: "Box 2", workspace: "design" }]), suppressed: false };
+  return { formatVersion: 2, links: [], materials: [], name: "apart", units: { length: "mm" }, workspaces: { design: { nextId: 4, profiles: [], sketches: [], version: 4, timeline: { features: [box(1, 40, 30, 20), box(2, 10, 10, 10), move] } } } };
+})();
 
 async function main() {
   const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error", ...(process.env.MONKEY_OUT ? { build: { outDir: process.env.MONKEY_OUT } } : {}) });
@@ -737,6 +787,90 @@ async function main() {
       } catch (e) {
         failed++;
         console.log(`self-test check waits for a planned delete: FAIL: ${e.detail ?? e.message}`);
+      } finally {
+        await s.context.close();
+      }
+    }
+    // And Undo pressed while a question waits for its answer (issue #945, seed 202612070: a Cut that removes nothing asks
+    // first, cut-ask.ts, and the monkey's next action was undo-redo): the press waits for the answer, so nothing is taken
+    // back yet and Redo has nothing to redo. Box 2, a 10 mm cube moved to x 100..110, shares no point with Box 1's 0..40.
+    {
+      const s = await open(browser);
+      try {
+        await openFile(s, JSON.stringify(apartBoxes), "apart.spindle");
+        await s.page.locator('#timeline li[data-item="feature-3"]').waitFor({ timeout: 20000 });
+        await check(s);
+        await act(s, { do: "combine", a: 0, b: 0, op: "cut", keep: false, ok: true });
+        await check(s);
+        if (!(await s.page.evaluate(() => document.getElementById("cut-ask")?.open === true))) throw new Error("the Cut never asked");
+        if (!(await act(s, { do: "undo-redo" }))) throw new Error("Undo was not pressed");
+        await check(s);
+        if (!(await s.page.evaluate(() => document.getElementById("cut-ask")?.open === true))) throw new Error("the question went without an answer");
+        console.log("self-test undo while a question waits: pass");
+      } catch (e) {
+        failed++;
+        console.log(`self-test undo while a question waits: FAIL: ${e.detail ?? e.message}`);
+      } finally {
+        await s.context.close();
+      }
+    }
+    // And Reload while that question waits (issue #749, seed 202612091: a Cut, then a reload): nothing is recorded yet, so
+    // the page asks before leaving (main.ts askBeforeLeaving, SL #708) and the monkey answers Stay, as it answers every
+    // dialog: the project and the question stay as they were. It once waited 30 s for a reload the answer called off.
+    {
+      const s = await open(browser);
+      try {
+        await openFile(s, JSON.stringify(apartBoxes), "apart.spindle");
+        await s.page.locator('#timeline li[data-item="feature-3"]').waitFor({ timeout: 20000 });
+        await check(s);
+        await act(s, { do: "combine", a: 0, b: 0, op: "cut", keep: false, ok: true });
+        await check(s);
+        if (!(await s.page.evaluate(() => document.getElementById("cut-ask")?.open === true))) throw new Error("the Cut never asked");
+        const reloaded = await Promise.race([act(s, { do: "reload" }), new Promise((done) => setTimeout(() => done("late"), 20000))]);
+        if (reloaded === "late") throw new Error("the reload took over 20 s");
+        await check(s);
+        if (!(await s.page.evaluate(() => document.getElementById("cut-ask")?.open === true))) throw new Error("the question went without an answer");
+        console.log("self-test reload while a question waits: pass");
+      } catch (e) {
+        failed++;
+        console.log(`self-test reload while a question waits: FAIL: ${e.detail ?? e.message}`);
+      } finally {
+        await s.context.close();
+      }
+    }
+    // And the check waits for a project kept in this browser while it opens (issue #895: after Projects' Open the bar
+    // was read before the project was read from the store, with nothing on the page marking the wait). Every store read
+    // answers 800 ms late here; settled, the page must show the project opened.
+    {
+      const s = await open(browser);
+      try {
+        await openFile(s, JSON.stringify(apartBoxes), "apart.spindle");
+        await s.page.locator('#timeline li[data-item="feature-3"]').waitFor({ timeout: 20000 });
+        await check(s);
+        await openFile(s, JSON.stringify({ ...apartBoxes, name: "one", workspaces: { design: { ...apartBoxes.workspaces.design, nextId: 2, timeline: { features: apartBoxes.workspaces.design.timeline.features.slice(0, 1) } } } }), "one.spindle");
+        await s.page.waitForFunction(() => document.querySelectorAll("#timeline li[data-item]").length === 1, null, { timeout: 20000 });
+        await check(s);
+        await s.page.click("#file-menu");
+        await s.page.click("#file-projects");
+        const row = s.page.locator("#projects-items .project-row", { has: s.page.locator(".project-row-name", { hasText: /^apart$/ }) });
+        await row.waitFor({ timeout: 20000 });
+        await s.page.evaluate(() => {
+          const get = IDBObjectStore.prototype.get;
+          const on = Object.getOwnPropertyDescriptor(IDBRequest.prototype, "onsuccess");
+          IDBObjectStore.prototype.get = function (...args) {
+            const r = get.apply(this, args);
+            Object.defineProperty(r, "onsuccess", { get: () => on.get.call(r), set: (fn) => on.set.call(r, fn && ((e) => setTimeout(() => fn.call(r, e), 800))) });
+            return r;
+          };
+        });
+        await row.locator(".project-open").click();
+        const items = (await settle(s.page)).items.map((i) => i.id);
+        if (!items.includes("feature-3")) throw new Error(`settled with the bar showing ${items.join(",")}, before the project opened`);
+        await check(s);
+        console.log("self-test check waits for a kept project opening: pass");
+      } catch (e) {
+        failed++;
+        console.log(`self-test check waits for a kept project opening: FAIL: ${e.detail ?? e.message}`);
       } finally {
         await s.context.close();
       }
