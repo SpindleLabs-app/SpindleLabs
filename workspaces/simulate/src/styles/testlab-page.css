@@ -1,5 +1,5 @@
 /* The TestLab page (page.ts): the bodies in the browser, the study in the properties. Colours are tokens only. */
-.testlab-page { padding: var(--look-space-3); color: var(--text-body); }
+.testlab-page { padding: var(--look-space-3); color: var(--text-body); min-width: 0; } /* never wider than its column, whatever a line inside asks (11 Dec: the page scrolled sideways) */
 .testlab-page h2 { margin: 0 0 var(--look-space-2); font-size: 15px; }
 .testlab-page h3 { margin: var(--look-space-3) 0 var(--look-space-1); font-size: 13px; }
 .testlab-page ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }

@@ -10,7 +10,11 @@
 // so the kernel is seconds at it), so the bar can be photographed while the kernel solves.
 // Deliberate breaks (each must turn a check red): BREAK=words hides the bar's track (a line of words again); BREAK=jump
 // reports a later stage before an earlier one. (A new load started down is caught by test/study.test.ts and test/page.test.ts.)
-// Screenshots: E2E_SHOTS=<dir> saves testlab-progress-{solving,done}-{1280,375}-{light,dark}.png.
+// - Ben 11 Dec: the page scrolled sideways under a result that would break: the "Safety factor about 0.715 (now 0.447)"
+//   line of How to make it hold, kept on one line, held the whole panel wider than its column. With a 3,000 N load (so
+//   it would break and the ways to make it hold show), at 1920, 1280 and 375 px the page never scrolls sideways and
+//   neither does the panel. BREAK=nowrap puts the one-line rule back.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-progress-{solving,done}-{1280,375}-{light,dark}.png and testlab-progress-wide-{1920,1280,375}.png.
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { assertNoErrors, launch, listenErrors } from "./browser.mjs";
@@ -80,7 +84,7 @@ const FILE = {
   },
 };
 
-async function newPage(width, theme) {
+async function newPage(width, theme, file = FILE) {
   const tap = width <= 640;
   const context = await browser.newContext({ viewport: { width, height: tap ? 667 : 800 }, hasTouch: tap, isMobile: tap, colorScheme: theme });
   const page = await context.newPage();
@@ -96,6 +100,7 @@ async function newPage(width, theme) {
       const last = window.__bar.at(-1);
       if (state && (!last || last.words !== state.words || last.now !== state.now)) window.__bar.push(state);
       if (b === "words" && bar) bar.querySelector(".progress-bar-row")?.remove();
+      if (b === "nowrap" && !document.querySelector("#break-nowrap")) document.head.append(Object.assign(document.createElement("style"), { id: "break-nowrap", textContent: ".testlab-suggest .testlab-suggest-gain { white-space: nowrap !important; } .testlab-page { min-width: auto !important; }" }));
     };
     addEventListener("DOMContentLoaded", () => new MutationObserver(seen).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["aria-valuenow"] }));
     if (b === "jump") {
@@ -114,7 +119,7 @@ async function newPage(width, theme) {
   listenErrors(page, errors);
   await page.goto(`http://localhost:${PORT}/?testlab&test-hooks#design`);
   await page.locator("#start-hint").waitFor();
-  await page.setInputFiles("#open-file", { name: "progress.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(FILE)) });
+  await page.setInputFiles("#open-file", { name: "progress.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
   await page.waitForFunction(() => document.querySelector("#volume")?.textContent !== "");
   await page.evaluate(() => (location.hash = "#simulate"));
   await until(page, () => document.querySelector("section[aria-label='TestLab study']") !== null, null, "the TestLab page");
@@ -189,6 +194,29 @@ for (const width of [1280, 375]) {
     }
     await context.close();
   }
+}
+
+// A result that would break: 3,000 N on the bar, Normal mesh, so How to make it hold shows its lines.
+const BREAKS = structuredClone(FILE);
+Object.assign(BREAKS.workspaces.simulate.studies[0], { mesh: "normal" });
+BREAKS.workspaces.simulate.studies[0].loads[0].amount = 3000;
+for (const width of [1920, 1280, 375]) {
+  const { context, page, tap } = await newPage(width, "dark", BREAKS);
+  await check(`${width}: a result that would break, with its ways to make it hold, never makes the page or the panel scroll sideways`, async () => {
+    await openStep(page, "run");
+    await openPanel(page, "properties", tap);
+    await (tap ? page.tap("[data-testlab=run]") : page.click("[data-testlab=run]"));
+    await until(page, () => document.querySelector(".testlab-suggest .testlab-suggest-gain") !== null, null, "How to make it hold");
+    await page.waitForTimeout(300);
+    const r = await page.evaluate(() => {
+      const d = document.documentElement;
+      const p = document.querySelector(".testlab-page");
+      return { page: d.scrollWidth - d.clientWidth, body: document.body.scrollWidth - d.clientWidth, panel: p.scrollWidth - p.clientWidth, panelRight: p.getBoundingClientRect().right - innerWidth };
+    });
+    if (shots) await page.screenshot({ path: `${shots}/testlab-progress-wide-${width}.png` });
+    assert.deepEqual({ page: r.page <= 0, body: r.body <= 0, panel: r.panel <= 0, inside: r.panelRight <= 0.5 }, { page: true, body: true, panel: true, inside: true }, JSON.stringify(r));
+  });
+  await context.close();
 }
 
 await check("no page errors", async () => assert.deepEqual(errors, []));
