@@ -335,9 +335,11 @@ try {
       try {
         await kim.page.emulateMedia({ colorScheme: scheme });
         await ready(kim);
+        // Live starts once the kernel has said its release (LV1d2): a link opened in the same tab before that is missed.
+        await until(kim.page, () => !!window.fissionLiveTest, undefined, "live started on Kim's page", 30000);
         await kim.page.goto(link.replace("?live#", "?live&test-hooks#"));
         await until(kim.page, () => document.getElementById("live-people")?.dataset.dot === "live", undefined, "Kim in", 30000).catch(async (e) => {
-          throw new Error(`${e.message}: ${await kim.page.evaluate(() => JSON.stringify({ dot: document.getElementById("live-people")?.dataset.dot, hidden: document.getElementById("live-people")?.hidden, notice: document.querySelector("#app-update")?.textContent, url: location.href }))}`);
+          throw new Error(`${e.message}: ${await kim.page.evaluate(() => JSON.stringify({ dot: document.getElementById("live-people")?.dataset.dot, hidden: document.getElementById("live-people")?.hidden, status: document.getElementById("live-status")?.textContent, notice: document.querySelector("#app-update")?.textContent, url: location.href }))}`);
         });
         await untilPen(kim.page, { button: "Ask Ada for the pen" }, "Kim's button");
         await kim.page.tap("#live-pen");

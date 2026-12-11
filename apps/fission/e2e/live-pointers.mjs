@@ -163,6 +163,8 @@ async function hooksBack(x) {
   await until(x.page, () => !!window.fissionTest, undefined, "test hooks");
   await until(x.page, (n) => document.getElementById("account-open")?.textContent === n, first(x.user), "still signed in");
 }
+/** Since live design follows the design (LV1d2), a joiner gets the starter's box from the session (not their own). */
+const sessionBox = (page) => until(page, () => document.querySelector("#volume")?.textContent === "24,000 mm³", undefined, "the session's box", 30000);
 /** Stops the session `x` started (the fake allows a few at once per person). */
 async function stopSession(x) {
   const press = (sel) => (x.phone ? x.page.tap(sel) : x.page.click(sel));
@@ -211,7 +213,7 @@ try {
   await hooksBack(sam);
   await rowIs(sam.page, ["AM", "SH"], "Sam back in after the reload");
   await rowIs(ada.page, ["AM", "SH"], "Ada sees Sam");
-  await startWithBox(sam.page);
+  await sessionBox(sam.page);
 
   await check("Ada's pointer: Sam sees it in her colour with her name, where her mouse is, gliding, then fading away", async () => {
     await until(ada.page, () => !document.getElementById("live-show").hidden, undefined, "Show there with Sam in");
@@ -343,7 +345,7 @@ try {
       await rowIs(s.page, ["AM", "SH"], "Sam in on a phone");
       await hooksBack(s);
       await rowIs(s.page, ["AM", "SH"], "Sam back in on a phone");
-      await startWithBox(s.page, true);
+      await sessionBox(s.page);
       await until(a.page, () => !document.getElementById("live-show").hidden, undefined, "Show there");
       const show = await a.page.evaluate(() => document.getElementById("live-show").getBoundingClientRect().height);
       assert.ok(show >= 44, `Show ${show} px tall`);
@@ -386,7 +388,7 @@ try {
     await rowIs(s.page, ["AM", "SH"], "Sam in");
     await hooksBack(s);
     await rowIs(s.page, ["AM", "SH"], "Sam back in");
-    await startWithBox(s.page);
+    await sessionBox(s.page);
     await until(a.page, () => !document.getElementById("live-show").hidden, undefined, "Show there");
     const m = await middle(a.page);
     await a.page.mouse.move(m.x + 30, m.y + 10, { steps: 5 });
