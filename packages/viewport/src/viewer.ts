@@ -18,7 +18,7 @@ import { MOUSE_ATTRIBUTE, MOUSE_EVENT, leftDragOf, readMousePreset } from "@fiss
 import { clampZoom, clipRange, cubeDragAngles, FARTHEST_VIEW, NEAREST_VIEW, dragAction, orbitBy, dragZoomFactor, panBy, wheelFactor, zoomAt, type CameraPose, type NavMode, type Vec3 } from "./navigation.ts";
 import { navBar } from "./nav-bar.ts";
 import { faceLook, faceLookPose, placeLook } from "./face-look.ts";
-import { GLIDE_MS, glidePose, reducedMotion, type GlidePose } from "./glide.ts";
+import { GLIDE_MS, glidePose, lookPose, lookSize, reducedMotion, type GlidePose } from "./glide.ts";
 import { ARROW_GRAB_PX, ARROW_PX, arrowDistance, arrowLength } from "./extrude-pick.ts";
 import { ExtrudeLayer } from "./extrude-layer.ts";
 import { gripPoint, handleAxis, handleNear, isRing, MOVE_GRAB_PX, placedLine, placeHandles, ringAngle, turnBetween, type Placed } from "./move-handles.ts";
@@ -36,6 +36,9 @@ import { EDGE_WIDTH_PX, type Rgb } from "./highlight.ts";
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 
 /** Layers 1–31 show one view's image (layer 0 is the body, grid and axes); each view showing an image takes one. */
+/** A live pointer counts as hidden behind the body only when something of it is nearer by more than this share of the distance (a pointer on the surface is never hidden by the surface it is on). */
+export const HIDDEN_SLACK = 1e-3;
+
 const freeImageLayers = Array.from({ length: 31 }, (_, i) => i + 1);
 
 /** What a view needs from the viewer it shows: the one scene, body, selection and picking. */
@@ -1387,6 +1390,80 @@ export class ViewportView {
     return look.framing;
   }
 
+  /**
+   * Live design's "look here" (LV1f): the camera glides to frame a ball `size` mm across round `point`, still looking from
+   * the direction it looks from now (never a direction someone else chose), the screen's up kept; at once under reduced
+   * motion. Null, camera untouched, for a point or size that is not finite and positive, or while this view shows an image.
+   */
+  glideToPoint(point: readonly number[], size: number): Framing | null {
+    if (this.image) return null;
+    const toward = this.camera.position.clone().sub(this.controls.target).toArray();
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).toArray();
+    const to = lookPose(toward, up, point, size, this.camera.fov, this.camera.aspect);
+    if (to === null) return null;
+    this.glideOrPlace(to);
+    return { centre: [point[0], point[1], point[2]], radius: size / 2 };
+  }
+
+  /**
+   * What this view shows now, as a "look here" says it (LV1f): the point the camera orbits and the size of the ball round
+   * it that just fills the narrower side of the view (the inverse of glideToPoint). Null while this view shows an image.
+   */
+  lookNow(): { point: [number, number, number]; size: number } | null {
+    if (this.image) return null;
+    const size = lookSize(this.camera.position.distanceTo(this.controls.target), this.camera.fov, this.camera.aspect);
+    const point = this.controls.target.toArray() as [number, number, number];
+    return [...point, size].every(Number.isFinite) && size > 0 ? { point, size } : null;
+  }
+
+  /** The camera glided back to a pose from `cameraPose()` (live design's "Back" after a look, LV1f); a pose with a number that is not finite is ignored. */
+  glideToPose(pose: CameraPose) {
+    if (this.image || ![...pose.position, ...pose.target, ...pose.up].every(Number.isFinite)) return;
+    this.glideOrPlace(pose);
+  }
+
+  private glideOrPlace(to: GlidePose) {
+    if (reducedMotion(window)) this.place(to.position, to.target, to.up);
+    else this.glide = { from: this.cameraPose(), to, start: performance.now() };
+  }
+
+  /** Whether the camera is gliding now (a glide started by a look, a face looked at, a view on the cube's tour). */
+  gliding(): boolean {
+    return this.glide !== null;
+  }
+
+  /** Where the ray through a point on screen (client pixels) first meets the body shown, in the world, or null (live design's pointer, LV1f). */
+  pointOnBody(clientX: number, clientY: number): [number, number, number] | null {
+    return this.faceHitAt(clientX, clientY)?.point ?? null;
+  }
+
+  /**
+   * A world point on screen in client pixels (live design's pointers, LV1f), and whether the body shown hides it from the
+   * camera (something of it nearer along the line of sight by more than `HIDDEN_SLACK` of the distance). Null behind the
+   * camera, past the far plane, or while this view shows an image.
+   */
+  whereOnScreen(point: readonly number[]): { x: number; y: number; hidden: boolean } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (this.image || rect.width === 0 || rect.height === 0) return null;
+    const p = new THREE.Vector3(point[0], point[1], point[2]);
+    const v = p.clone().project(this.camera);
+    if (!(v.z >= -1 && v.z <= 1)) return null;
+    const at = ndcToClient(v, rect);
+    const faceMesh = this.host.faceMesh();
+    let hidden = false;
+    if (faceMesh) {
+      const eye = this.camera.position.clone();
+      const along = p.clone().sub(eye);
+      const dist = along.length();
+      if (dist > 0) {
+        this.raycaster.set(eye, along.normalize());
+        const hit = firstHit(faceMesh, this.raycaster);
+        hidden = hit !== null && hit.distance < dist * (1 - HIDDEN_SLACK);
+      }
+    }
+    return { x: at.x, y: at.y, hidden };
+  }
+
   /** One frame of a glide: the camera where it is by now, the glide over once it arrives. */
   private stepGlide() {
     const glide = this.glide;
@@ -2246,6 +2323,41 @@ export class Viewer implements SharedViewport {
 
   lookAtPlace(point: readonly number[]): Framing | null {
     return this.main.lookAtPlace(point);
+  }
+
+  /** Live design (LV1f): the main view's camera, to glide back to after a look. */
+  cameraPose(): CameraPose {
+    return this.main.cameraPose();
+  }
+
+  /** Live design's "look here" in the main view (ViewportView.glideToPoint). */
+  glideToPoint(point: readonly number[], size: number): Framing | null {
+    return this.main.glideToPoint(point, size);
+  }
+
+  /** What the main view shows now as a "look here" says it (ViewportView.lookNow). */
+  lookNow(): { point: [number, number, number]; size: number } | null {
+    return this.main.lookNow();
+  }
+
+  /** The main view glided back to a pose from cameraPose (ViewportView.glideToPose). */
+  glideToPose(pose: CameraPose) {
+    this.main.glideToPose(pose);
+  }
+
+  /** Whether the main view's camera is gliding now. */
+  gliding(): boolean {
+    return this.main.gliding();
+  }
+
+  /** Where a point on screen (client pixels) meets the body in the main view, or null (ViewportView.pointOnBody). */
+  pointOnBody(clientX: number, clientY: number): [number, number, number] | null {
+    return this.main.pointOnBody(clientX, clientY);
+  }
+
+  /** A world point on the main view's screen and whether the body hides it (ViewportView.whereOnScreen). */
+  whereOnScreen(point: readonly number[]): { x: number; y: number; hidden: boolean } | null {
+    return this.main.whereOnScreen(point);
   }
 
   /** The edited sketch's points (line ends, placed points) on screen, in the main view's pixels, for keeping a box clear of them. */

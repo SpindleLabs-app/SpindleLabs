@@ -364,6 +364,8 @@ try {
       if (shots) await x.page.screenshot({ path: `${shots}/live-start-375-${scheme}.png` });
       await x.page.tap("#live-start");
       await until(x.page, () => /^http/.test(document.getElementById("live-link")?.value ?? ""), undefined, "link");
+      // Measured once the panel's 200 ms rise has ended: a fast answer read it mid-rise, 4 px low (744, merge queue 11 Dec).
+      await x.page.evaluate(() => Promise.all(document.getElementById("live").getAnimations().map((a) => a.finished)));
       const sheet = await x.page.evaluate(() => {
         const r = document.getElementById("live").getBoundingClientRect();
         const small = [...document.querySelectorAll("#live button:not([hidden]), #live input")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44).map((b) => b.id || b.className);
