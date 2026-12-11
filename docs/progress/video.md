@@ -2,9 +2,9 @@
 
 Progress file for one workstream (rules: root CLAUDE.md, "Workstreams and where progress lives"). Only threads working on this workstream edit this file. Each item lives in one place: the steps F0–F14 and FT1–FT7 are in the Video section of `docs/roadmap.md`; their substeps, the design decisions behind them and each substep's test plan are here. Tick a substep here when it lands, and tick its step in the roadmap when the last substep does.
 
-Done: nothing yet; the plan was written on the owner's request (2026-10-18).
+Done: nothing yet; the plan was written on the owner's request (2026-10-18) and reordered simple-first on 2026-12-11 (plan v2, "First version" below).
 
-Next: F0 (the placeholder page), from `main`. After F0 merges, F1a and then F2a may start alongside the CAD steps (pure code in `workspaces/video/src`, no shared files).
+Next: F0 (the placeholder page and its `?video` switch), from `main`, then the First version order below, one substep per thread, one Video thread at a time.
 
 ## How to work on this workstream
 
@@ -26,6 +26,17 @@ Next: F0 (the placeholder page), from `main`. After F0 merges, F1a and then F2a 
 8. **The audio clock is the master during playback.** Video frames are shown against the audio clock; if the computer is too slow, frames are dropped (and counted), audio never stutters.
 9. **Limits, refused with their own message, never a freeze:** sequences up to 24 hours; frame sizes up to 4096 × 4096 (8K later); frame rates 1 to 240 fps; sample rates 8 to 192 kHz; up to 99 video and 99 audio tracks; up to 20,000 clips per sequence. Each limit gets 0.9×/1.1× boundary tests.
 10. **Codecs.** Which codecs a browser can decode and encode depends on the browser, the computer and its licences (H.264 and HEVC are patent-licensed and missing from some builds, possibly including the Chromium our CI tests with). We never assume: F1e measures it, and the app asks the browser before every import and export. Tests that need H.264 run in a browser that has it (Google Chrome, which the CI machines carry); a test that can't run there is reported as unsupported, never as passed. Royalty-free VP9 and AV1 in WebM are the fixtures every browser test can use.
+
+## First version (plan v2, owner's request 2026-12-11)
+
+The owner wants a simple, beginner-friendly editor first (one timeline, trim and split, text, transitions, music, export), then the SpindleLabs clips, with the professional tools later. Every decision above still holds; only the order and the first screen change. Behaviour and look are our own: no other editor's name, icons, colours or layout.
+
+- The switch: the page turns on with `?video`, and with `?all` like Laser and TestLab (`pageOn` in `apps/fission/src/main.ts`); Video is never in `PUBLIC_WORKSPACES` until the owner says so.
+- The simple timeline: one main track where clips sit end to end and a gap closes by itself (a ripple delete by default), overlay tracks above it (pictures, text, picture-in-picture) and audio tracks below. It is the F2 model with a main-track rule added in F2a; roll, slip and slide (F2c) and the source monitor wait.
+- Order (each a substep below): F0, F1a, F1b, F1c, F1e, F2a, F2b, F3a, F3c, F3d, F4s, F11b (first video out), F5a, F9a, F8a, F8b, F10a, F13b, F13c, F13e, F13f, F13g, F13h, then FT7 and a bug hunt (the first version done, behind the switch). Then F1d, F11c, F5b (earlier if F1e shows the school laptop needs proxies), F6, F7, F12, F2c, F2d, F4a–F4d, F10b, F14.
+- No FFmpeg build (ffmpeg.wasm) in the app: its usual builds include GPL encoders, and an LGPL-only build is large and still copyleft. No MPL or other copyleft container library either (decision 3 stands): FFmpeg is only the oracle, outside the app.
+- Media never leaves the computer and no video goes to the accounts' storage; sharing is an exported file.
+- Free has the whole first version, 1080p export, no watermark and every SpindleLabs clip; the paid plans add 4K export, extra title and transition packs, a saved brand kit and batch export (owner's pricing; `docs/plans` in the kernel repo holds the money side).
 
 ## Steps and substeps
 
@@ -56,6 +67,8 @@ Next: F0 (the placeholder page), from `main`. After F0 merges, F1a and then F2a 
 - [ ] F3d. The frame cache: a memory budget in bytes, least recently used frames dropped first, decoding ahead of the playhead, a fast scrub mode (nearest keyframe first, exact frame when the pointer stops). Test plan: the budget is never exceeded during a seeded random scrub (measured), leak counter zero, the exact frame always arrives when the pointer stops (frame number read back), speeds recorded in `tests/baseline.json` (FT6).
 
 ### F4. The editor screen
+
+- [ ] F4s. The simple editor screen (first version, plan v2): the preview on top, the timeline below (main track, overlays, audio), an import button and drop, play and pause with Space, split at the playhead, trims by dragging a clip's ends, delete, move and duplicate, each edit one undo step; at 1280 px and 375 px; our own look. Test plan: as F4b–F4d for what it has (time ↔ pixel hand-worked at three zooms, every edit checked against the F2 model, screenshots at both widths, the frame number read back after a split and a trim).
 
 - [ ] F4a. Layout and import: bin (top left), source and program monitors (top), timeline (bottom), tools column, at 1280 px and a stacked phone layout at 375 px; import by the toolbar, by drop and paste through the shell's file routing (X6); the bin shows name, length, size and frame rate from `probe`. Test plan: e2e: import a fixture, see it in the bin with its facts; refusal messages shown and wrapped at phone width; focus order; screenshots at 1280 and 375 looked at.
 - [ ] F4b. The timeline panel: drawn on a canvas, only what's visible (virtualised, so 20,000 clips scroll smoothly), zoom (=, −, \ to fit), scroll, the playhead, clips with names, thumbnails and waveforms. Test plan: hand-worked time ↔ pixel at three zoom levels; e2e reads pixels back at the playhead's position; a 20,000-clip sequence scrolls within the performance budget.
@@ -108,6 +121,10 @@ Next: F0 (the placeholder page), from `main`. After F0 merges, F1a and then F2a 
 - [ ] F13b. A Design turntable and camera fly-through: a generated clip whose frames are rendered off screen from the shared viewport along a camera path, deterministic (same design, same frames). Design area PR. Test plan: two renders give identical frame hashes; editing the design marks the clip out of date; a turntable's first and last frames match within the golden tolerance (it loops).
 - [ ] F13c. The build clip: the Design timeline played back feature by feature (each feature's result held for a set time, optionally faded in), a caption with each feature's summary, made from the same rebuild Design already does (steps 24–25). Design area PR. Test plan: the clip has exactly one section per unsuppressed feature in timeline order; a feature added in Design marks the clip out of date and the refreshed clip has one more section; a failing feature shows its warning in the clip, never a silent skip.
 - [ ] F13d. Render animations and turntables (row 35, after Render R3). Test plan: as F13b.
+- [ ] F13e. The print preview as a clip: Slice's layer-by-layer preview played as a time-lapse (travel hidden), the print time as a caption, re-made when the design or the print settings change. Test plan: frame n shows layer ⌊n × layers / frames⌋ (hand-worked for 120 layers in 4 s at 30 fps: one layer a frame); same design and settings give the same frame hashes; a changed layer height marks the clip out of date.
+- [ ] F13f. A TestLab result as a clip: the stress or heat colours sweeping in as the load rises from 0 to the full load, with the result's own legend and the word "estimate". Test plan: the first frame is the unloaded colour everywhere; the last frame's colours equal TestLab's own result image (golden frame); a changed load marks the clip out of date.
+- [ ] F13g. A laser job as a clip: the cut path traced over the sheet in the job's own order and timing, scaled to the clip length. Test plan: hand-worked: a 100 mm square at 10 mm/s takes 40 s of job time; at a 4 s clip, a quarter of the way through one side is drawn at frame 3 of 30 fps; the last frame shows every path.
+- [ ] F13h. A real printer time-lapse beside the preview: the printer's own time-lapse file imported and lined up with F13e layer by layer (side by side or split screen). Test plan: a test file whose frames carry their layer number lines up exactly; a file with fewer frames than layers is stretched by the one rounding rule and says so.
 
 ### F14. Later
 
