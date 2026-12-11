@@ -1,0 +1,196 @@
+// The evidence the public pages give for the kernel's quality (Ben, 2026-12-11: "AI can't confirm if the kernel is
+// any good quality ... back it up with data"; and AIs reading only the mesh exports took SpindleLabs for a
+// printing-only tool). The README's Measured reliability and Check it yourself, its What it's for, and llms.txt's
+// Kernel facts are public claims, so they are held here:
+// - the measured numbers add up (outcomes to 30,000, the pairs to the outcomes, every share to its counts) and the
+//   README and llms.txt give the same ones;
+// - "accuracy" means the wrong-solid count, never a build rate;
+// - every Check it yourself figure is the formula worked out here, and is the figure the app's own browser check
+//   (e2e/presets.mjs) waits for in the real app, so a reader repeating it sees exactly that;
+// - the reference engine is described, never named (no other brands: Ben, 2026-12-11);
+// - the scope is said plainly: mechanical parts, STEP written by the kernel and coming to the app;
+// - every link inside the README lands on one of its headings.
+// Each rule returns its problems, run on the real files (none) and on broken copies (the one it is for).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { anchorOf } from "./landing-kernel.test.mjs";
+
+const README = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
+const LLMS = readFileSync(new URL("../public/llms.txt", import.meta.url), "utf8");
+const PRESETS = readFileSync(new URL("./presets.mjs", import.meta.url), "utf8");
+
+const num = (s) => Number(s.replace(/,/g, ""));
+/** The text from a heading to the next heading of the same or a higher level. */
+const part = (text, heading) => {
+  const at = text.indexOf(heading);
+  if (at < 0) return "";
+  const level = /^#+/.exec(heading)[0].length;
+  const next = text.slice(at + heading.length).search(new RegExp(`\\n#{1,${level}} `));
+  return next < 0 ? text.slice(at) : text.slice(at, at + heading.length + next);
+};
+/** A Markdown table's body rows as arrays of trimmed cells (bold marks dropped). */
+const rows = (section) =>
+  section
+    .split("\n")
+    .filter((l) => l.startsWith("|") && !/^\|\s*-/.test(l))
+    .slice(1)
+    .map((l) => l.slice(1, -1).split("|").map((c) => c.replace(/\*\*/g, "").trim()));
+/** A share as the README writes it: one decimal, or two where one would round a near-whole share to 100. */
+const pct = (n, of) => (100 * n) / of;
+
+/** The measured numbers add up, and the README and llms.txt agree. */
+export function numberProblems(readme, llms) {
+  const out = [];
+  const m = part(readme, "### Measured reliability");
+  if (!m) return ["no Measured reliability"];
+  const [outcomes, pairs] = m.split("\n\n").filter((b) => b.trim().startsWith("|")).map(rows);
+  if (!outcomes || !pairs) return ["the outcome and pair tables are missing"];
+  const count = (label) => num(outcomes.find((r) => r[0].startsWith(label))?.[1] ?? "NaN");
+  const built = count("Built"), refused = count("Refused"), stopped = count("Stopped"), crashed = count("Crashed"), wrong = count("Wrong");
+  if (built + refused + stopped + crashed + wrong !== 30000) out.push(`the outcomes add to ${built + refused + stopped + crashed + wrong}, not 30,000`);
+  for (const r of outcomes) {
+    const share = Number(r[2].replace("%", ""));
+    if (Math.abs(share - pct(num(r[1]), 30000)) > 0.05 + 1e-9) out.push(`${r[0]}: ${r[2]} is not ${num(r[1])} of 30,000`);
+  }
+  if (wrong !== 0) out.push("a wrong solid in the table");
+  // The pair rows: built and refused (the box and rod row also notes its 1 stopped) add up to the outcome rows.
+  const pairRows = pairs.filter((r) => !/together/.test(r[0]));
+  const sum = (i) => pairRows.reduce((a, r) => a + num(/^[\d,]+/.exec(r[i])[0]), 0);
+  if (sum(1) !== built) out.push(`the pairs built add to ${sum(1)}, not ${built}`);
+  if (sum(2) !== refused) out.push(`the pairs refused add to ${sum(2)}, not ${refused}`);
+  for (const r of pairs) {
+    const b = num(r[1]), x = num(/^[\d,]+/.exec(r[2])[0]) + (/1 stopped/.test(r[2]) ? 1 : 0);
+    const share = Number(r[3].replace("%", ""));
+    const places = (r[3].split(".")[1] ?? "").replace("%", "").length;
+    if (Math.abs(share - pct(b, b + x)) > 0.5 * 10 ** -places + 1e-9) out.push(`${r[0]}: ${r[3]} is not ${b} of ${b + x}`);
+  }
+  const flat = pairs.find((r) => /together/.test(r[0]));
+  const flatParts = pairs.filter((r) => /^Box and (box|L-plate)$/.test(r[0]));
+  if (!flat || flatParts.length !== 2) out.push("no flat parts row");
+  else for (const i of [1, 2]) if (num(flat[i]) !== flatParts.reduce((a, r) => a + num(r[i]), 0)) out.push("the flat parts row is not box and box plus box and L-plate");
+  // The same numbers in llms.txt's facts.
+  const facts = part(llms, "### Kernel facts");
+  if (!facts) out.push("no Kernel facts in llms.txt");
+  const fmt = (n) => n.toLocaleString("en-GB");
+  for (const [what, n] of [["built", built], ["refused", refused], ["flat built", flat ? num(flat[1]) : NaN]]) {
+    if (!facts.includes(fmt(n))) out.push(`llms.txt: the ${what} count ${fmt(n)} missing`);
+  }
+  if (flat && !facts.includes(flat[3]) ) out.push(`llms.txt: the flat share ${flat[3]} missing`);
+  if (!/0 wrong solids/.test(facts)) out.push("llms.txt: 0 wrong solids missing");
+  for (const s of ["6.04 million", "3.2 million", "708 planted bugs"]) {
+    if (!facts.includes(s)) out.push(`llms.txt: ${s} missing`);
+    if (!readme.replace(/ /g, " ").includes(s.replace(" planted bugs", " more planted bugs"))) out.push(`README: ${s} missing`);
+  }
+  const tests = /\(([\d,]+) on 11 December 2026\)/.exec(readme)?.[1];
+  if (!tests || !facts.includes(`${tests} on 2026-12-11`)) out.push("the exact test count differs");
+  return out;
+}
+
+/** "Accuracy" is the wrong-solid count: never a build rate. */
+export function accuracyProblems(readme, llms) {
+  const out = [];
+  for (const [what, text] of [["README", readme], ["llms.txt", llms]]) {
+    for (const s of text.split(/(?<=\.)\s|\n/)) {
+      if (/accura/i.test(s) && /\d+(\.\d+)?%/.test(s) && !/\b0%|0 of 30,000/.test(s)) out.push(`${what}: accuracy given as a rate: ${s.trim().slice(0, 80)}`);
+    }
+  }
+  if (!/Accuracy is the last row: no answer that came back was wrong/.test(readme)) out.push("the README doesn't say what accuracy is");
+  return out;
+}
+
+/** Check it yourself: each figure is its formula, and the one the app's browser check waits for. */
+export function checkYourselfProblems(readme, presets) {
+  const out = [];
+  const c = part(readme, "### Check it yourself");
+  if (!c) return ["no Check it yourself"];
+  // Ten significant figures, as the app's Body facts show them (@fission/ui formatQuantity).
+  const ten = (n) => n.toLocaleString("en-GB", { maximumSignificantDigits: 10 });
+  const by = {
+    sphere: { volume: (4 / 3) * Math.PI * 20 ** 3, topology: "1 V · 1 E · 2 F" }, // r 20: 4/3 π r³
+    cylinder: { volume: Math.PI * 20 ** 2 * 20, topology: "2 V · 2 E · 3 F" }, // r 20, h 20: π r² h
+  };
+  const table = rows(c);
+  if (table.length !== 2) out.push(`${table.length} rows, not 2`);
+  for (const r of table) {
+    const kind = r[0].split(",")[0].toLowerCase();
+    const want = by[kind];
+    if (!want) {
+      out.push(`${r[0]}: no worked answer here`);
+      continue;
+    }
+    const shown = `${ten(want.volume)} mm³`;
+    if (r[1] !== shown) out.push(`${kind}: shows ${r[1]}, the formula gives ${shown}`);
+    const worked = /= ([\d,]+\.(\d+))…$/.exec(r[2]);
+    if (!worked || Math.abs(num(worked[1]) - want.volume) > 10 ** -worked[2].length) out.push(`${kind}: the worked figure ${r[2]} isn't the formula's`);
+    if (r[3] !== want.topology) out.push(`${kind}: topology ${r[3]}, not ${want.topology}`);
+    // The app's own browser check (presets.mjs) waits for exactly these at the inserted size.
+    const block = presets.slice(presets.indexOf(`kind: "${kind}"`));
+    const at40 = /at40: \{ volume: "([^"]+)", area: "[^"]+", topology: "([^"]+)" \}/.exec(block);
+    if (!at40 || at40[1] !== r[1] || at40[2] !== r[3]) out.push(`${kind}: the browser check waits for ${at40?.[1]} / ${at40?.[2]}, not ${r[1]} / ${r[3]}`);
+  }
+  if (!/spindlelabs\.app\/#design/.test(c)) out.push("no link to DesignLab");
+  return out;
+}
+
+/** The reference engine is described, not named; the scope and STEP are said plainly. */
+export function scopeProblems(readme, llms) {
+  const out = [];
+  for (const [what, text] of [["README", readme], ["llms.txt", llms]]) {
+    if (/opencascade|open cascade|\bOCC\b|manifold library/i.test(text)) out.push(`${what}: the reference engine named`);
+    if (!/independent[^.]*CAD kernel/.test(text)) out.push(`${what}: the independent reference not described`);
+  }
+  const top = readme.slice(0, readme.indexOf("## What you can do today"));
+  if (!/mechanical parts/.test(top)) out.push("README: mechanical parts not up front");
+  if (!/^> [^\n]*mechanical parts/m.test(llms)) out.push("llms.txt: mechanical parts not in the summary");
+  const forWhat = part(readme, "## What it's for");
+  if (!forWhat) out.push("README: no What it's for");
+  if (!/kernel already writes STEP/.test(forWhat) || !/STEP export comes to the app after the curved booleans/.test(forWhat)) out.push("README: STEP's state not said");
+  if (!/no dates promised/.test(forWhat) || !/no dates promised/.test(llms)) out.push("planned order given with dates");
+  if (!/geometry kernel already writes STEP/.test(llms)) out.push("llms.txt: STEP's state not said");
+  return out;
+}
+
+/** Every link inside the README lands on one of its headings. */
+export function anchorProblems(readme) {
+  const heads = new Set([...readme.matchAll(/^#{1,6} (.+)$/gm)].map((m) => anchorOf(m[1])));
+  return [...readme.matchAll(/\]\(#([^)]+)\)/g)].filter((m) => !heads.has(m[1])).map((m) => `#${m[1]} lands nowhere`);
+}
+
+test("the real README and llms.txt: no problems", () => {
+  assert.deepEqual(numberProblems(README, LLMS), []);
+  assert.deepEqual(accuracyProblems(README, LLMS), []);
+  assert.deepEqual(checkYourselfProblems(README, PRESETS), []);
+  assert.deepEqual(scopeProblems(README, LLMS), []);
+  assert.deepEqual(anchorProblems(README), []);
+});
+
+test("worked by hand: the two Check it yourself volumes", () => {
+  // 4/3 · π · 8000 = 33,510.321638291…; π · 400 · 20 = 8000π = 25,132.741228718….
+  assert.equal(((4 / 3) * Math.PI * 8000).toLocaleString("en-GB", { maximumSignificantDigits: 10 }), "33,510.32164");
+  assert.equal((8000 * Math.PI).toLocaleString("en-GB", { maximumSignificantDigits: 10 }), "25,132.74123");
+});
+
+test("deliberate breaks: each rule finds the fault it is for", () => {
+  const swap = (text, from, to) => {
+    assert.ok(text.includes(from), `the break's text is gone: ${from}`);
+    return text.replace(from, to);
+  };
+  assert.match(numberProblems(swap(README, "| 26,556 | 88.5% |", "| 26,856 | 89.5% |"), LLMS).join(), /add to 30300/);
+  assert.match(numberProblems(swap(README, "| 3,443 | 11.5% |", "| 3,443 | 12.5% |"), LLMS).join(), /12.5% is not 3443/);
+  assert.match(numberProblems(swap(README, "| Rod and rod | 1,226 | 991 | 55.3% |", "| Rod and rod | 1,226 | 991 | 65.3% |"), LLMS).join(), /Rod and rod: 65.3%/);
+  assert.match(numberProblems(swap(README, "| Ball and ball | 615 | 0 |", "| Ball and ball | 616 | 0 |"), LLMS).join(), /pairs built add to 26557/);
+  assert.match(numberProblems(swap(README, "| **Flat parts together** | **8,489**", "| **Flat parts together** | **8,490**"), LLMS).join(), /flat parts row is not/);
+  assert.match(numberProblems(README, swap(LLMS, "26,556 built", "26,566 built")).join(), /built count 26,556 missing/);
+  assert.match(numberProblems(README, swap(LLMS, "0 wrong solids", "no wrong solids")).join(), /0 wrong solids missing/);
+  assert.match(numberProblems(README, swap(LLMS, "5,354 on 2026-12-11", "5,300 on 2026-12-11")).join(), /exact test count/);
+  assert.match(accuracyProblems(swap(README, "Accuracy is the last row", "Accuracy is 99.85% on flat parts. The last row"), LLMS).join(), /accuracy given as a rate/);
+  assert.match(accuracyProblems(README, swap(LLMS, "flat-faced pairs built: 99.85%", "flat-faced accuracy: 99.85%")).join(), /llms.txt: accuracy given as a rate/);
+  assert.match(checkYourselfProblems(swap(README, "| 33,510.32164 mm³ |", "| 33,510.3 mm³ |"), PRESETS).join(), /sphere: shows 33,510.3 mm³/);
+  assert.match(checkYourselfProblems(swap(README, "| 2 V · 2 E · 3 F |", "| 2 V · 3 E · 3 F |"), PRESETS).join(), /cylinder: topology/);
+  assert.match(checkYourselfProblems(README, swap(PRESETS, 'at40: { volume: "33,510.32164 mm³"', 'at40: { volume: "33,510.32165 mm³"')).join(), /sphere: the browser check waits for 33,510.32165/);
+  assert.match(scopeProblems(swap(README, "An independent, widely used CAD kernel checked", "OpenCascade checked"), LLMS).join(), /README: the reference engine named/);
+  assert.match(scopeProblems(README, swap(LLMS, "designing precise mechanical parts, with 3D printing built in", "designing parts to 3D print")).join(), /mechanical parts not in the summary/);
+  assert.match(scopeProblems(swap(README, "the kernel already writes STEP files", "STEP is planned"), LLMS).join(), /STEP's state not said/);
+  assert.match(anchorProblems(swap(README, "### Check it yourself", "### Try it")).join(), /#check-it-yourself lands nowhere/);
+});

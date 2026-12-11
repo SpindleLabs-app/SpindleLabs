@@ -1,8 +1,8 @@
 # SpindleLabs
 
-Free CAD for 3D printing that runs in a browser tab: [spindlelabs.app](https://spindlelabs.app). Nothing to install, no account, and it works on school laptops, Chromebooks and phones.
+Free parametric CAD that runs in a browser tab: [spindlelabs.app](https://spindlelabs.app). It is made for designing precise mechanical parts, with 3D printing built in from sketch to print file. Nothing to install, no account, and it works on school laptops, Chromebooks and phones.
 
-Underneath is SpindleLabs' own exact geometry kernel, written from scratch in Rust and compiled to WebAssembly: parts from 1 µm to 1 km, to a 10 nm tolerance, with every result checked before you see it. In its latest measured run, 30,000 random joins, cuts and intersections gave **no wrong solids** (details under [Measured reliability](#measured-reliability)).
+Underneath is SpindleLabs' own exact B-rep geometry kernel, the same kind of engine professional CAD is built on, written from scratch in Rust and compiled to WebAssembly: parts from 1 µm to 1 km, to a 10 nm tolerance, with every result checked before you see it. In its latest measured run, 30,000 random joins, cuts and intersections gave **no wrong solids** (details under [Measured reliability](#measured-reliability), and [checks anyone can repeat](#check-it-yourself)).
 
 This repository is the app, written in TypeScript. A personal project.
 
@@ -10,10 +10,10 @@ This repository is the app, written in TypeScript. A personal project.
 
 Open to everyone at spindlelabs.app:
 
-- **DesignLab, parametric part design.** Sketches with lines, arcs, circles and rectangles; constraints (horizontal, vertical, coincident, fixed) and typed dimensions, kept by a solver; Extrude to make a new body, join, cut or intersect, with through-all; Move, Rotate, Scale, Duplicate and Mirror; ready-made shapes (box, cylinder, sphere, slot, plate, L-bracket, star); a timeline where any step can be edited and everything after it rebuilds; undo and redo of the whole project.
+- **DesignLab, parametric part design.** Sketches with lines, arcs, circles and rectangles; constraints (horizontal, vertical, coincident, fixed) and typed dimensions, kept by a solver; Extrude to make a new body, join, cut or intersect, with through-all; Move, Rotate, Scale, Duplicate and Mirror; ready-made shapes (box, cylinder, sphere, slot, plate, L-bracket, star); a timeline where any step can be edited and everything after it rebuilds, and a step that can't be built turns red and says why in plain words; undo and redo of the whole project.
 - **Inspecting.** Measure, exact volume, area and mass with materials, an exploded view, and Print check, which colours where supports are needed, walls too thin to print, bridges that may sag and the weakest spot (an estimate).
 - **SliceLab, slicing for 3D printing.** Slice in the browser, preview the print, see its weight, cost and time, and save a ready-to-print file for a supported printer, or plain G-code. You send the file to the printer yourself.
-- **Files.** STL, 3MF and OBJ export, checked to be closed solids; projects saved as .spindle files in the browser, or in your account if you sign in.
+- **Files.** STL, 3MF and OBJ export, meshed from the exact solid and checked to be closed solids; projects saved as .spindle files on your computer, kept in the browser with automatic saves, earlier versions and up to 100 undo steps, and, if you sign in, in your account online so they follow you to another device.
 - **An optional AI assistant,** off by default, using the AI provider you choose. It can only run the same commands you can, and shows each change for you to accept.
 
 In preview: built and tested, switched on in the guided tour (the "Watch a drone frame being built" link on the home page) and for testers, and not yet on for everyone:
@@ -25,6 +25,22 @@ In preview: built and tested, switched on in the guided tour (the "Watch a drone
 - **An MCP server (beta),** run locally from this repository, so an AI client can open, describe, measure, check, build and save SpindleLabs designs and export STL.
 
 Not built yet: fillets, chamfers on round edges, revolve, sweep, loft, holes, assemblies, drawings, STEP import and export, and sending files straight to a printer or laser. The app's menus show the coming tools greyed out with when they're expected.
+
+## What it's for
+
+SpindleLabs is engineering CAD, not a mesh modeller: every part is an exact solid, so a 10 mm hole is a true 10 mm cylinder and volumes, areas and masses are exact (see [Check it yourself](#check-it-yourself)). It is aimed at mechanical parts, such as brackets, plates, enclosures, fixtures, spacers and housings, whether they are 3D printed, laser cut or, later, machined.
+
+Export is STL, 3MF and OBJ today because those are what printers and slicers take; they are meshed from the exact solid at export. STEP, the exchange format other engineering CAD reads, is the next export: the kernel already writes STEP files, which an independent CAD kernel reads back in its testing, and STEP export comes to the app after the curved booleans.
+
+It is young, and for heavy mechanical work it does not replace a full commercial package yet: it has no fillets, assemblies or drawings so far. What is planned, in order, with no dates promised:
+
+1. Curved booleans (in progress: round shapes joined and cut at any angle).
+2. STEP export in the app.
+3. Fillets, and chamfers on round edges (chamfers on straight edges are in preview).
+4. More features: revolve, sweep, loft, holes, and sketch tools.
+5. A beginner-friendly rework of the whole app.
+
+Also planned: STEP import, assemblies, drawings, CNCLab (toolpaths and G-code for CNC machines), sending jobs straight to printers and lasers, and the other workspaces (rendering, circuit boards, vector, image and page layout). TestLab's strength and heat testing, in preview now, grows to round faces.
 
 ## About the kernel
 
@@ -55,21 +71,65 @@ Export today is STL, 3MF and OBJ, meshed from the exact solid.
 
 ### Measured reliability
 
-Measured on 11 December 2026 by a test that judges every answer independently of the kernel:
+Measured on 11 December 2026 by a seeded test that judges every answer without asking the kernel what it should be.
 
-- **30,000 random booleans** (10,000 random pairs of boxes, L-shaped plates, rods and balls, each joined, cut and intersected): 26,556 built correctly (88.5%), 3,443 refused with a reason in words (11.5%), 1 stopped by the kernel's own final check, **0 crashes and 0 wrong solids.** Most refusals are cases still being built (rods crossing at an angle, a rod missing a ball's centre); flat parts built correctly 99.95% of the time.
-- **Nightly random testing, 6 to 11 December:** 3.2 million operations on deliberately extreme inputs (from 1 µm up to parts 100 km from the origin, near touches). OpenCascade checked 6.04 million result bodies and disagreed on 453 (0.0075%); the disagreements examined were OpenCascade's own rounding on parts 50 to 100 km out, or the export refusing an absurd shape, not wrong answers from the kernel.
+**30,000 random booleans:** 10,000 random pairs of boxes, L-shaped plates with a hole, rods and balls (2 to 150 mm, most placed on a 0.5 mm grid so faces lie flush, touch and line up as in real designs), each joined, cut and intersected.
+
+| Outcome | Count | Share |
+| --- | ---: | ---: |
+| Built and passed every check | 26,556 | 88.5% |
+| Refused with a reason in words | 3,443 | 11.5% |
+| Stopped by the kernel's own final check | 1 | 0.003% |
+| Crashed | 0 | 0% |
+| **Wrong solid handed back** | **0** | **0%** |
+
+Accuracy is the last row: no answer that came back was wrong. The first row is how often a result was built, and the refusals are mostly cases still being written (rods crossing at an angle, a rod missing a ball's centre). By pair:
+
+| Pair | Built | Refused | Built share |
+| --- | ---: | ---: | ---: |
+| Box and box | 6,027 | 3 | 99.95% |
+| Box and L-plate | 2,462 | 10 | 99.6% |
+| **Flat parts together** | **8,489** | **13** | **99.85%** |
+| Box and rod | 8,386 | 82 (and 1 stopped) | 99.0% |
+| Ball and box | 4,169 | 34 | 99.2% |
+| Ball and ball | 615 | 0 | 100% |
+| Rod and L-plate | 2,079 | 384 | 84.4% |
+| Ball and L-plate | 779 | 382 | 67.1% |
+| Rod and rod | 1,226 | 991 | 55.3% |
+| Ball and rod | 813 | 1,557 | 34.3% |
+
+How each answer is judged, all independently of the kernel:
+
+1. 120 random points per answer are inside or outside it exactly as the two inputs' own formulas say, checked on the exact solid and, separately, on its export mesh.
+2. Every piece's export mesh and display mesh are closed, not inside out and not crossing themselves.
+3. Every piece's mesh volume is within what the export's 0.01 mm chord allows of its exact volume.
+4. Join + Intersect = A + B and Cut + Intersect = A in exact volume, to one part in a million, with A and B from their own formulas (checked on 8,834 pairs, none off).
+
+The cases come from fixed seeds (21 to 24, 2,500 pairs each), so the same kernel gives the same 30,000 cases and the same numbers every time it is re-run; the next measurement will be compared with this one.
+
+**Nightly random testing, 6 to 11 December:** 3.2 million operations on deliberately extreme inputs (from 1 µm up to parts 100 km from the origin, near touches). An independent, widely used CAD kernel checked 6.04 million result bodies and agreed on 99.99% of them: it disagreed on 453 (0.0075%), and the disagreements examined were its own rounding on parts 50 to 100 km out, or the export refusing an absurd shape, not wrong answers from SpindleLabs' kernel.
+
+### Check it yourself
+
+These need nothing but the app. Open DesignLab at [spindlelabs.app](https://spindlelabs.app/#design), choose Insert, then Sphere or Cylinder, and read the body's Volume and Topology in the properties panel (Inspect, then Body facts, if it is closed). Volumes are shown to ten significant figures.
+
+| Insert | Volume shown | Worked by hand | Topology shown |
+| --- | --- | --- | --- |
+| Sphere, ⌀40 mm | 33,510.32164 mm³ | 4/3 × π × 20³ = 33,510.321638… | 1 V · 1 E · 2 F |
+| Cylinder, ⌀40 × 20 mm | 25,132.74123 mm³ | π × 20² × 20 = 25,132.741228… | 2 V · 2 E · 3 F |
+
+Every figure matches the formula, and the ball is 2 faces and the cylinder 3 (top, bottom and one round side). A mesh-based modeller would show hundreds of triangle faces and a volume off in the third or fourth figure; the STL you export from the same ball holds slightly less, because its flat triangles cut inside the true sphere. Both rows are checked by the app's own browser tests on every change.
 
 ### How it's tested
 
 Accuracy comes before speed on this project, so testing is the larger part of the work.
 
-- **Over 5,000 automated tests** across the kernel, the slicer and the analysis solvers, many of them running hundreds or thousands of seeded cases each.
+- **Over 5,000 automated tests** (5,354 on 11 December 2026) across the kernel, the slicer and the analysis solvers, many of them running hundreds or thousands of seeded cases each.
 - **Hand-worked answers.** Expected values worked out on paper, with the working written beside the test. For example, a 20 × 20 × 10 mm box with a radius 3 mm hole through it is 4000 − 90π = 3717.25666118 mm³, and the lens where two radius 5 mm balls 8 mm apart overlap is 29.3215314335 mm³.
 - **Every tolerance at both sides.** Each limit is tested at 0.9× (must pass) and 1.1× (must be refused).
 - **Seeded random tests against simple, separate models.** Booleans of boxes on a grid are checked against a model built from unit cubes, and holes and balls against separate exact models written apart from the kernel: volume, area, counts and where a result is refused.
-- **An outside judge.** Results are written as STEP and checked by OpenCascade, run only as a separate program that judges them (validity, volume, face and edge counts). No OpenCascade code is in SpindleLabs.
-- **Mutation testing.** On every change, the kernel code that changed is deliberately broken in many small ways, and the tests must catch each break. Over 700 more planted bugs are kept in a list that the checks must keep catching.
+- **An outside judge.** Results are written as STEP and checked by an independent, widely used CAD kernel, run only as a separate program that judges them (validity, volume, face and edge counts). None of its code is in SpindleLabs.
+- **Mutation testing.** On every change, the kernel code that changed is deliberately broken in many small ways, and the tests must catch each break. 708 more planted bugs are kept in a list that the checks must keep catching.
 - **Fuzzing and nightly random runs.** Six fuzz targets feed the kernel random bytes and must never crash it, and the random testing runs every night.
 - **The whole range.** Every length from 1 µm to 1 km is swept, with parts up to 90 km from the origin.
 - **Every bug gets a failing test first,** kept forever. No tolerance is loosened to make a test pass.
