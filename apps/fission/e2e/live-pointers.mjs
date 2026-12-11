@@ -115,6 +115,8 @@ async function device(user, address, { phone = false, scheme = "dark", video = f
   await context.route(`${SERVICE}/**`, svc.handle);
   await context.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => live.bridge(ws));
   const page = await context.newPage();
+  // SLOW=n runs every page's CPU n times slower (Chrome's throttling), to show a check holds on a slow CI machine.
+  if (process.env.SLOW) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.SLOW) });
   const started = Date.now();
   page.on("pageerror", (e) => errors.push(`${user.name}: ${e.message}`));
   page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && errors.push(`${user.name}: ${m.text()}`));
@@ -184,6 +186,25 @@ const pointers = (page) => page.evaluate(() => [...document.querySelectorAll("#l
 }));
 const camera = (page) => page.evaluate(() => window.fissionTest.camera());
 const near = (a, b, eps) => a.every((v, i) => Math.abs(v - b[i]) <= eps);
+/** Records the camera's orbit point every frame from now on (window.__cams), so a glide is judged by what was drawn, not by a moment picked with a timer. */
+const recordCamera = (page) => page.evaluate(() => {
+  window.__cams = [];
+  const rec = () => {
+    window.__cams.push(window.fissionTest.camera().target);
+    if (window.__cams.length < 2000) window.__camFrame = requestAnimationFrame(rec);
+  };
+  rec();
+});
+/** Waits until the camera stays the same over two frames (a zoom or glide over). */
+const settled = (page, what) => until(page, () => new Promise((r) => {
+  const a = JSON.stringify(window.fissionTest.camera());
+  requestAnimationFrame(() => requestAnimationFrame(() => r(JSON.stringify(window.fissionTest.camera()) === a)));
+}), undefined, what);
+/** Waits until the camera's orbit point and place are within `eps` of `pose`'s. */
+const cameraAt = (page, pose, eps, what) => until(page, ([p, e]) => {
+  const c = window.fissionTest.camera();
+  return [0, 1, 2].every((k) => Math.abs(c.target[k] - p.target[k]) <= e && (!p.position || Math.abs(c.position[k] - p.position[k]) <= e));
+}, [pose, eps], what);
 
 let ada = null;
 let sam = null;
@@ -275,23 +296,26 @@ try {
     const m = await middle(ada.page);
     await ada.page.mouse.move(m.x + 60, m.y - 40);
     for (let i = 0; i < 5; i++) await ada.page.mouse.wheel(0, -200);
-    await ada.page.waitForTimeout(400);
+    await settled(ada.page, "Ada's zoom settled");
     const adaCam = await camera(ada.page);
     const samBefore = await camera(sam.page);
     assert.ok(!near(adaCam.target, samBefore.target, 1), "different views to start with");
     const t0 = Date.now();
+    await recordCamera(sam.page);
     await ada.page.click("#live-show");
     assert.equal(await ada.page.getAttribute("#live-show", "aria-label"), "Shown to everyone");
     await until(sam.page, () => document.getElementById("live-look")?.hidden === false, undefined, "Sam's chip");
     assert.equal(await sam.page.textContent("#live-look .live-look-words"), "Ada Maker showed you this");
     assert.equal(await sam.page.textContent("#live-look-act"), "Back");
-    // Gliding, not a jump: part way there a moment in.
-    await sam.page.waitForTimeout(150);
-    const mid = await camera(sam.page);
-    assert.ok(!near(mid.target, adaCam.target, 0.05) && !near(mid.target, samBefore.target, 0.05), "part way at 150 ms");
-    await sam.page.waitForTimeout(600);
+    await cameraAt(sam.page, { target: adaCam.target }, 0.051, "Sam's camera arrives");
+    console.log(`  look seen and glided there in ${Date.now() - t0} ms`);
+    // Gliding, not a jump: frames drawn part way, neither where Sam was nor where Ada looks.
+    const cams = await sam.page.evaluate(() => (cancelAnimationFrame(window.__camFrame), window.__cams));
+    const between = cams.filter((t) => !near(t, samBefore.target, 0.05) && !near(t, adaCam.target, 0.05));
+    console.log(`  ${between.length} frames drawn part way`);
+    assert.ok(between.length >= 2, `${between.length} frames part way: a jump, not a glide`);
+    await settled(sam.page, "Sam's glide over");
     const after = await camera(sam.page);
-    console.log(`  look seen and glided in ${Date.now() - t0} ms`);
     assert.ok(near(after.target, adaCam.target, 0.051), `Sam looks at ${after.target}, Ada at ${adaCam.target}`);
     // From Sam's own direction (not Ada's), at Ada's distance give or take the views' shapes (both 1280 × 800 here).
     const dir = (c) => { const d = c.position.map((p, i) => p - c.target[i]); const l = Math.hypot(...d); return d.map((v) => v / l); };
@@ -303,9 +327,7 @@ try {
       await ada.page.screenshot({ path: `${shots}/look-ada-1280.png` });
     }
     await sam.page.click("#live-look-act");
-    await sam.page.waitForTimeout(700);
-    const back = await camera(sam.page);
-    assert.ok(near(back.target, samBefore.target, 1e-6) && near(back.position, samBefore.position, 1e-6), "back exactly where Sam was");
+    await cameraAt(sam.page, samBefore, 1e-6, "back exactly where Sam was");
     assert.equal(await sam.page.isVisible("#live-look"), false);
   });
 
@@ -319,13 +341,11 @@ try {
     await ada.page.click("#live-show");
     await until(sam.page, () => document.getElementById("live-look")?.dataset.kind === "asked", undefined, "Sam asked");
     assert.equal(await sam.page.textContent("#live-look .live-look-words"), "Ada Maker wants to show you something");
-    await sam.page.waitForTimeout(300);
     assert.ok(near((await camera(sam.page)).target, held.target, 1e-6), "not moved while dragging");
     if (shots) await sam.page.screenshot({ path: `${shots}/look-asked-1280.png` });
     await sam.page.mouse.up();
     await sam.page.click("#live-look-act");
-    await sam.page.waitForTimeout(700);
-    assert.ok(near((await camera(sam.page)).target, (await camera(ada.page)).target, 0.051), "Look glided there");
+    await cameraAt(sam.page, { target: (await camera(ada.page)).target }, 0.051, "Look glided there");
     assert.equal(await sam.page.textContent("#live-look-act"), "Back");
     // The chip goes by itself after 5 s.
     await until(sam.page, () => document.getElementById("live-look")?.hidden, undefined, "chip gone", 7000);
