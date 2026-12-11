@@ -2046,6 +2046,8 @@ $("workspace").addEventListener("properties-conceal", () => {
   $("workspace").addEventListener("pointerdown", (e) => {
     if (!phone.matches || !(e.target instanceof Element) || !e.target.closest("#viewport") || e.target.closest("#phone-float") || e.target.closest("#undo-redo")) return; // the bar over the view ends a tool, which puts the sheet away itself; Undo and Redo leave it open, so the size is seen going back
     for (const slot of ["browser", "properties"]) {
+      // A sheet marked to stay (TestLab's set-up on a phone, UI review R2) stays open while the part is turned or tapped beside.
+      if ($(slot).dataset.sheetStays === "true") continue;
       const toggle = $(`${slot}-toggle`);
       if (toggle.getAttribute("aria-expanded") === "true") toggle.click();
     }
