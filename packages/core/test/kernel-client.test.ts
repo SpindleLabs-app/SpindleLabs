@@ -1097,3 +1097,49 @@ test("the worker's progress poster sends a stage's reports at most every PROGRES
     ],
   );
 });
+
+test("build times (Ben, 2026-12-11): each answer's worker time is told, with its call, before the answer is handed on", () =>
+  withFakeWorker(async (client, worker) => {
+    const heard: { op: string; args: readonly unknown[]; ms: number }[] = [];
+    const order: string[] = [];
+    const stop = client.onTimed((c) => {
+      heard.push(c);
+      order.push(`timed ${c.op}`);
+    });
+    const lines: never[] = [];
+    const built = client.call("sketch_outline", lines, [], []).then(() => order.push("answered sketch_outline"));
+    const count = client.call("body_count");
+    const refused = client.call("kernel_version");
+    worker.reply({ id: 1, ok: true, value: { loops: [] }, ms: 12.5 });
+    await built; // told, then answered
+    // A worker from before build times says no time: nothing is told, the answer comes all the same.
+    worker.reply({ id: 2, ok: true, value: 3 });
+    // A refusal took time too; a time that is not a time (negative, not finite) is not told.
+    worker.reply({ id: 3, ok: false, error: { kind: "internal", inputs: [], message: "no" }, ms: 4 });
+    assert.equal(await count, 3);
+    await assert.rejects(refused);
+    assert.deepEqual(heard.map((c) => [c.op, c.ms]), [["sketch_outline", 12.5], ["kernel_version", 4]]);
+    // The very values it was called with, so the rebuild can tell whose call it was.
+    assert.equal(heard[0].args[0], lines);
+    assert.deepEqual(order.slice(0, 2), ["timed sketch_outline", "answered sketch_outline"]);
+    const late = client.call("body_count");
+    worker.reply({ id: 4, ok: true, value: 1, ms: -1 });
+    await late;
+    const inf = client.call("body_count");
+    worker.reply({ id: 5, ok: true, value: 1, ms: Number.POSITIVE_INFINITY });
+    await inf;
+    assert.equal(heard.length, 2);
+    // A listener that throws never stops an answer; one that stopped listening hears nothing more.
+    const stopBad = client.onTimed(() => {
+      throw new Error("broken listener");
+    });
+    const after = client.call("body_count");
+    worker.reply({ id: 6, ok: true, value: 9, ms: 1 });
+    assert.equal(await after, 9);
+    stopBad();
+    stop();
+    const quiet = client.call("body_count");
+    worker.reply({ id: 7, ok: true, value: 9, ms: 1 });
+    await quiet;
+    assert.equal(heard.length, 3);
+  }));

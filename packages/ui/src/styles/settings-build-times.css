@@ -1,0 +1,4 @@
+/* Settings > DesignLab's Show build times tick (Ben, 2026-12-11), laid out as the Privacy card's tick. */
+.settings-build-times span { flex: 1; text-align: left; }
+.settings-build-times input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--look-accent); }
+@media (max-width: 640px) { .settings-build-times { min-height: var(--look-target-touch); } }

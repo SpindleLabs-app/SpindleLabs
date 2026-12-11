@@ -17,6 +17,9 @@ export const LIVE_COLOURS: readonly string[] = [
   "#767616", "#1f7aa1", "#d4286f", "#268319", "#6b54de", "#a75e20", "#188167", "#c325bc",
 ];
 
+/** How long the pen takes to fly from one person's circle to the next when it changes hands (LV2a), ms. */
+export const PEN_FLIGHT_MS = 200;
+
 /** Most circles shown; the rest are a "+N". */
 export const PEOPLE_SHOWN = 4;
 
@@ -104,6 +107,45 @@ export function livePeople(doc: Document, parts: LivePeopleParts) {
 
   /** Each person's circle, kept by id so only newcomers animate in. */
   const circles = new Map<string, HTMLSpanElement>();
+  /** Who held the pen at the last render (among the circles shown), and how to end a flight still going. */
+  let holderWas: string | null = null;
+  let landing: (() => void) | null = null;
+
+  /**
+   * The pen flies from where the last holder's badge was to the new holder's circle in PEN_FLIGHT_MS, so everyone sees
+   * who has it now (LV2a). Not with reduced motion, and not when either circle isn't on screen: the badge just shows.
+   */
+  function fly(from: DOMRect, to: HTMLSpanElement) {
+    landing?.(); // a flight still going ends at once (ending one already landed changes nothing)
+    const view = doc.defaultView;
+    if (view?.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const box = element.getBoundingClientRect();
+    const end = to.getBoundingClientRect();
+    if (!(from.width > 0) || !(end.width > 0)) return;
+    // The badge's own place: its 14 px circle overhangs the person's circle by 3 px at the lower right.
+    const at = (r: DOMRect) => [r.left - box.left + r.width - 11, r.top - box.top + r.height - 11];
+    const [x0, y0] = at(from);
+    const [x1, y1] = at(end);
+    const pen = make("span", "live-pen-fly");
+    pen.setAttribute("aria-hidden", "true");
+    pen.style.setProperty("--live-colour", to.style.getPropertyValue("--live-colour"));
+    pen.style.left = `${x1}px`;
+    pen.style.top = `${y1}px`;
+    to.classList.add("live-pen-landing");
+    element.append(pen);
+    const done = () => {
+      pen.remove();
+      to.classList.remove("live-pen-landing");
+    };
+    landing = done;
+    if (typeof pen.animate !== "function") return done();
+    const flight = pen.animate(
+      [{ transform: `translate(${x0 - x1}px, ${y0 - y1}px) scale(1)` }, { transform: `translate(${(x0 - x1) / 2}px, ${(y0 - y1) / 2 - 8}px) scale(1.3)`, offset: 0.5 }, { transform: "translate(0, 0) scale(1)" }],
+      { duration: PEN_FLIGHT_MS, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+    );
+    flight.onfinish = done;
+    flight.oncancel = done;
+  }
 
   function circleFor(p: LivePersonView): HTMLSpanElement {
     let c = circles.get(p.id);
@@ -124,6 +166,9 @@ export function livePeople(doc: Document, parts: LivePeopleParts) {
 
   function render(v: LivePeopleView) {
     const on = v.phase === "on";
+    // Where the pen was, read before anything moves.
+    // (The last holder's circle is still there: circles go only further down, and holderWas is always one shown.)
+    const from = holderWas === null ? null : circles.get(holderWas)!.getBoundingClientRect();
     element.hidden = !(on || v.phase === "joining");
     element.dataset.phase = v.phase;
     element.dataset.dot = on ? v.dot : "connecting";
@@ -147,6 +192,9 @@ export function livePeople(doc: Document, parts: LivePeopleParts) {
       if (faces.children[i] !== c) faces.insertBefore(c, faces.children[i] ?? null);
     });
     while (faces.children.length > want.length) faces.lastChild!.remove();
+    const now = on ? (shown.find((p) => p.pen)?.id ?? null) : null;
+    if (now !== holderWas && now !== null && from) fly(from, circles.get(now)!);
+    holderWas = now;
   }
 
   return { element, render };

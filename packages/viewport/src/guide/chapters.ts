@@ -127,9 +127,9 @@ export const CHAPTERS: Chapter[] = [
     title: "The timeline: the recipe, in order",
     status: "partly",
     text: [
-      "Every step you take is a feature, kept in order on the timeline: Sketch 1, Extrude 1 and so on. SpindleLabs already lists and saves them.",
-      "The goal: change an early feature and everything after it replays. That is being built now.",
+      "Every step you take is a feature, kept in order on the timeline: Sketch 1, Extrude 1 and so on. Change an early feature and everything after it replays to match.",
       "The hard part: a later step might put a hole on the top side, but after an edit, which side is the top? Side names that survive a rebuild are topological naming.",
+      "Sides made by sketches, extrudes and flat joins and cuts keep their names today. Names for every side of round shapes are being built.",
     ],
     terms: [
       { term: "feature", meaning: "One step in the timeline: a sketch, an extrude, later a fillet or a hole." },
@@ -156,11 +156,11 @@ export const CHAPTERS: Chapter[] = [
     id: "constraints",
     part: "Using DesignLab",
     title: "Constraints and dimensions",
-    status: "planned",
+    status: "partly",
     text: [
-      "Today a sketch stays where you clicked. Real parts need rules: this line stays level, these two are equal, this gap is 20 mm.",
+      "Real parts need rules: this line stays level, these two points meet, this gap is 20 mm.",
       "Those rules are constraints, and a dimension is a constraint with a number. A solver moves the points until every rule holds, like the wobbly outline here settling into a true rectangle.",
-      "This is not built yet. Its answers will be checked against SolveSpace, another free CAD program.",
+      "Sketches keep horizontal, vertical, coincident and fixed points today, with typed dimensions. More rules, like equal, parallel and tangent, are being built.",
     ],
     terms: [
       { term: "constraint", meaning: "A rule a sketch must keep, like level, the same length or touching." },
@@ -359,10 +359,10 @@ export const CHAPTERS: Chapter[] = [
     id: "booleans",
     part: "Inside the kernel",
     title: "Booleans: join, cut, intersect",
-    status: "planned",
+    status: "partly",
     text: [
       "A boolean combines two solids. Join keeps both. Cut takes one away from the other, which is how a hole is drilled. Intersect keeps only the part they share. Scroll through all three.",
-      "Booleans are the hardest part of any kernel: the two skins must be cut exactly where they cross, and the pieces stitched back into one valid skin. They are not built yet; their design has been reviewed and they follow the timeline work.",
+      "Booleans are the hardest part of any kernel: the two skins must be cut exactly where they cross, and the pieces stitched back into one valid skin. Joins and cuts of flat-sided solids work today, through Extrude. Round shapes are being built: some cases work, and the rest are refused with a reason.",
     ],
     terms: [{ term: "boolean", meaning: "Combining two solids by join, cut or intersect." }],
     scene: "boolean",
@@ -393,8 +393,8 @@ export const CHAPTERS: Chapter[] = [
     title: "One project, ten workspaces",
     status: "partly",
     text: [
-      "DesignLab is where parts are made. Around it sit RenderLab, TestLab, CNCLab, LaserLab, SliceLab, PCBLab, VectorLab, ImageLab and LayoutLab, all reading the same project, so a change in DesignLab shows up everywhere with no exporting.",
-      "DesignLab is real today and ImageLab has its first tools. The other workspaces are placeholders that say so; they are being built one at a time.",
+      "DesignLab is where parts are made. Around it, nine more are planned: RenderLab, TestLab, CNCLab, LaserLab, SliceLab, PCBLab, VectorLab, ImageLab and LayoutLab, all reading the same project, so a change in DesignLab shows up everywhere with no exporting.",
+      "DesignLab and SliceLab are open to everyone today. TestLab, for strength and heat estimates, is built but not open to everyone yet. The other workspaces are placeholders that say so; they are being built one at a time.",
     ],
     terms: [{ term: "workspace", meaning: "One area of the app for one kind of work, like DesignLab or SliceLab; all share the same project." }],
     scene: "workspaces",

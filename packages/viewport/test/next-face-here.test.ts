@@ -116,6 +116,12 @@ test("faces in depth order, each once, the tap's own face first", () => {
   assert.deepEqual(facesInDepth([], null), []);
   // Equal distances keep the lower face first (a tie on an edge between two faces, so the order never flickers).
   assert.deepEqual(facesInDepth([{ distance: 4, face: 8 }, { distance: 4, face: 6 }], null), [6, 8]);
+  // Face 0 is a face like any other, in either order; a hit on no face at the same distance changes nothing
+  // (nightly survivors on the tie's "no face" stand-in, 11 Dec: hits on no face are now left out before sorting).
+  assert.deepEqual(facesInDepth([{ distance: 4, face: 1 }, { distance: 4, face: 0 }], null), [0, 1]);
+  assert.deepEqual(facesInDepth([{ distance: 4, face: 0 }, { distance: 4, face: 1 }], null), [0, 1]);
+  assert.deepEqual(facesInDepth([{ distance: 1, face: 1 }, { distance: 1, face: null }, { distance: 1, face: 0 }], null), [0, 1]);
+  assert.deepEqual(facesInDepth([{ distance: 1, face: null }, { distance: 1, face: 2 }, { distance: 1, face: null }, { distance: 0.5, face: 3 }], 2), [2, 3]);
 });
 
 test("the same spot again: within a finger's double-tap reach and the same view; 0.9 × reach is, 1.1 × is not", () => {

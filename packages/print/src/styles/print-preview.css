@@ -134,7 +134,8 @@
 
 @media (max-width: 640px) {
   /* The slice's words (layers, grams, time) stay on a phone: small, over up to three lines beside the title (slicer hunt 2026-10-31: they were hidden, so a phone never said how long or how much plastic). */
-  .print-preview #print-preview-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; white-space: normal; font-size: 0.68em; line-height: 1.2; }
+  .print-preview #print-preview-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; white-space: normal; font-size: 0.68em; line-height: 1.2; }
+  /* Four lines (website bug hunt 2026-12-11: three cut "plus heating and levelling" short at 375 px); the Show strip moved down to 74 px to stay clear of it. */
 }
 /* A phone held sideways (500 px tall or less) takes the phone's strip too:
    the column card ran under the time-lapse dock there (its last switches,
@@ -146,7 +147,7 @@
   .print-preview #print-preview-close:not(#none) { width: 44px; height: 44px; min-width: 44px; }
   /* The Show card as one row of pills that scrolls sideways. */
   .print-preview #print-preview-show {
-    top: 66px; left: 8px; right: 8px; width: auto; height: 54px; padding: 4px; flex-direction: row; align-items: center; gap: 4px; border-radius: 999px;
+    top: 74px; left: 8px; right: 8px; width: auto; height: 54px; padding: 4px; flex-direction: row; align-items: center; gap: 4px; border-radius: 999px;
     overflow-x: auto; scrollbar-width: none; /* no overscroll-behavior-x: a swipe past its end reaches the page root, which stops Back (ui theme.css) */
   }
   .print-preview #print-preview-show::-webkit-scrollbar { display: none; }

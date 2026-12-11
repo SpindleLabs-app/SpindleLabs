@@ -9,6 +9,7 @@ import { DESIGN_COMMANDS, designWorkspace } from "@fission/design";
 import { imageWorkspace } from "@fission/image";
 import { laserWorkspace } from "@fission/laser";
 import { layoutWorkspace } from "@fission/layout";
+import { videoWorkspace } from "@fission/video";
 import { manufactureWorkspace } from "@fission/manufacture";
 import { renderWorkspace } from "@fission/render";
 import { simulateWorkspace } from "@fission/simulate";
@@ -162,7 +163,7 @@ test("a command without a rule or a recipe stops the generator, naming it", asyn
 });
 
 test("every command of every workspace has a rule and a recipe", () => {
-  const plugins: WorkspacePlugin[] = [designWorkspace, renderWorkspace, simulateWorkspace, manufactureWorkspace, laserWorkspace, sliceWorkspace, circuitWorkspace, vectorWorkspace, imageWorkspace, layoutWorkspace];
+  const plugins: WorkspacePlugin[] = [designWorkspace, renderWorkspace, simulateWorkspace, manufactureWorkspace, laserWorkspace, sliceWorkspace, circuitWorkspace, vectorWorkspace, imageWorkspace, layoutWorkspace, videoWorkspace];
   const ops = plugins.flatMap((p) => p.commands.map((c) => c.op));
   assert.ok(ops.includes("set_part") && ops.includes("export_stl"));
   for (const op of ops) {

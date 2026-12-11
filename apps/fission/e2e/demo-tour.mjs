@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
 import { chosen, launch, listenErrors } from "./browser.mjs";
+import { TEST_DONE } from "../src/demo-steps.ts";
 
 const server = await preview({ preview: { port: 4897, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4897/";
@@ -73,6 +74,27 @@ function stlVolume(bytes) {
 }
 
 let failed = 0;
+/**
+ * Step 12 while it runs (website bug hunt 2026-12-11, Ben: "Building…" for 15 s, TestLab's "Solving…" below the fold):
+ * the card says the stage and the seconds, in sight without scrolling. Polled from the press until the result.
+ */
+async function testRunSaid(page, what) {
+  const end = Date.now() + 180000;
+  let seen = null;
+  for (;;) {
+    const now = await page.evaluate(() => {
+      const card = document.getElementById("demo-tour")?.getBoundingClientRect();
+      return { words: document.getElementById("demo-tour-status")?.textContent ?? "", busy: document.getElementById("demo-tour")?.dataset.busy, inSight: !!card && card.top >= 0 && card.bottom <= innerHeight && card.left >= 0 && card.right <= innerWidth };
+    });
+    if (/^Running the stress test: .+ \d+ s so far\.$/.test(now.words)) seen = seen ?? now;
+    if (now.busy === "false") break;
+    if (Date.now() > end) assert.fail(`${what}: step 12 still running after 180 s (${now.words})`);
+    await page.waitForTimeout(100);
+  }
+  assert.notEqual(seen, null, `${what}: the card said the test's stage and seconds while it ran`);
+  assert.equal(seen.inSight, true, `${what}: the card was in sight without scrolling`);
+}
+
 async function check(name, fn) {
   if (!chosen(name)) return;
   try {
@@ -102,8 +124,9 @@ try {
       const places = [20, 2, 4, 6, 8, 10, 11, 12, 16, 18, 20, 20, 20, 20];
       for (let i = 1; i < 14; i++) {
         await page.click("#demo-tour-next");
+        if (i === 12) await testRunSaid(page, "1280 px");
         await onStep(page, i, 180000);
-        assert.equal(await page.textContent("#demo-tour-status"), "", `step ${i} done with nothing to say`);
+        assert.equal(await page.textContent("#demo-tour-status"), i === 12 ? TEST_DONE : "", `step ${i} done with ${i === 12 ? "what to look at" : "nothing to say"}`);
         if (i < 12 || i === 13) assert.equal(await markerPlace(page), places[i], `step ${i}'s marker`);
         await clearOfBars(page, `step ${i}`);
         if (i === 1) near(mm3(await volume(page)), 2 * Math.SQRT2 * 34 ** 2 * 5, "the octagon plate", 1e-8);
@@ -121,6 +144,9 @@ try {
         if (i === 12 || i === 13) assert.equal(await page.evaluate(() => document.getElementById("pattern-panel")?.hidden !== false), true, `step ${i}: the pattern's panel closed`);
         if (i === 12) {
           assert.equal(await page.evaluate(() => document.body.dataset.activeWorkspace), "simulate");
+          // The stress colours are on the frame: the results give a stress in MPa and the view's key names the biggest stress.
+          assert.match(await page.locator(".testlab-results").first().innerText(), /\d+(\.\d+)? MPa/);
+          assert.match(await page.locator("#viewport .overlay-legend:not([hidden])").first().innerText(), /biggest stress/);
           assert.equal(await page.textContent(".testlab-results-verdict"), "Holds");
           assert.equal((await page.textContent(".testlab-results-factor-value")).trim(), "2.51");
         }
@@ -179,8 +205,9 @@ try {
       await onStep(page, 0);
       for (let i = 1; i < 14; i++) {
         await page.tap("#demo-tour-next");
+        if (i === 12) await testRunSaid(page, "375 px");
         await onStep(page, i, 180000);
-        assert.equal(await page.textContent("#demo-tour-status"), "", `step ${i} done`);
+        assert.equal(await page.textContent("#demo-tour-status"), i === 12 ? TEST_DONE : "", `step ${i} done`);
         await clearOfBars(page, `375 px step ${i}`);
         if (i === 12) assert.equal(await page.textContent(".testlab-results-verdict"), "Holds");
         if (shots && [1, 6, 11, 12, 13].includes(i)) await page.screenshot({ path: `${shots}/demo-${String(i).padStart(2, "0")}-375.png` });

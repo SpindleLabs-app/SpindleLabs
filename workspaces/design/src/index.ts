@@ -38,6 +38,7 @@ export { COPY_SVG, designActions, DOWNLOAD_STL, joinStl, partBody, registerDesig
 export { rounding, snapLabel, snapOnSketch, snapPointer, snapTargets, SNAP_PIXELS, type Rounding, type Snap } from "./snap.ts";
 export { deleteItem, itemName, moveMarker, reorderItem, suppressItem, TIMELINE_STEPS, type ReorderCause, type Reordered } from "./timeline-edits.ts";
 export { deleteAsk, deleteWords, listWords, planDelete, type DeleteAsk, type DeletePlan, type DeleteQuestion } from "./delete-ask.ts";
+export { BuildTimes, buildTimeWords, ItemTiming, type ItemMeasure } from "./build-times.ts";
 export { BodyCache, builtBody, builtPieceFaces, followedDoc, followedSketch, rebuildTimeline, settleKept, type BuiltBody, type CurveIds, type FeatureResult, type KeptWarning, type LostCause, type TimelineBuild } from "./rebuild.ts";
 export { barEdit, timelineBarItems, type BarAction, type BarResult } from "./timeline-bar.ts";
 export { dropState, gapX, type DropState } from "./timeline-reorder.ts";

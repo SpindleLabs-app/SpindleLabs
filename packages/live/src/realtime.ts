@@ -9,6 +9,9 @@
 //   short wait, longer each time; the library itself rejoins a channel after an error or a dropped connection.
 // - Presence: only on the air channel, keyed by our member id; listeners get each key's tracked payloads without the
 //   library's own fields.
+// - Closed means closed: the library reconnects after a drop by first waiting for a token still being fetched, then
+//   connecting, and a close inside that wait would be undone. So once closed, a connection that opens anyway is
+//   closed again at once (the open state callback below).
 
 import { RealtimeClient, REALTIME_SUBSCRIBE_STATES, type RealtimeChannel } from "@supabase/realtime-js";
 import type { ChannelState, LiveChannel, LiveSocket } from "./link.ts";
@@ -65,6 +68,11 @@ export function realtimeSocket(o: RealtimeSocketOptions): LiveSocket {
   const first = o.reopenFirstMs ?? 1_000;
   const most = o.reopenMaxMs ?? 30_000;
   const open = new Set<ChannelHandle>();
+  let closed = false;
+  const stayClosed = () => {
+    if (closed) void client.disconnect();
+  };
+  client.stateChangeCallbacks.open.push(["live-closed", stayClosed]);
   return {
     open(topic, presenceKey) {
       const h = new ChannelHandle(client, ready, topic, presenceKey, first, most, () => open.delete(h));
@@ -72,6 +80,7 @@ export function realtimeSocket(o: RealtimeSocketOptions): LiveSocket {
       return h;
     },
     close() {
+      closed = true;
       for (const h of [...open]) h.leave();
       void client.disconnect();
     },

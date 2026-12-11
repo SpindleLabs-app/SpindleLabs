@@ -17,6 +17,7 @@ export const WORKSPACE_ETA: Readonly<Record<string, Eta>> = {
   circuit: "2028",
   vector: "late 2027",
   layout: "2028",
+  video: "mid 2027",
   community: "late 2027",
 };
 

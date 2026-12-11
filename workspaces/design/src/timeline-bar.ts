@@ -610,6 +610,8 @@ export interface BarWiring {
   onMenu?(id: string, at: { x: number; y: number }): void;
   /** What the view shows now, for the item card's pictures of bodies (timeline-card.ts); none draws no body pictures. */
   scene?(): Scene | null;
+  /** Item `id`'s build time in its card's words ("Built in 12 ms") and whether it is slow, or null (build-times.ts, Ben 2026-12-11). */
+  buildTime?(id: string): { words: string; slow: boolean } | null;
 }
 
 /** How the last press on each bar's items came (a finger shows the picked item's card, having no hover). */
@@ -639,7 +641,7 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
   hideCard(document);
   const card = (li: HTMLElement, i: number) => {
     if (cardsOff(document) || !li.isConnected) return;
-    showCard(li, doc, { feature: doc.timeline.features[i], item: items[i], index: i }, wiring.scene?.() ?? null, wiring.slow);
+    showCard(li, doc, { feature: doc.timeline.features[i], item: items[i], index: i }, wiring.scene?.() ?? null, wiring.slow, wiring.buildTime?.(items[i].id) ?? null);
   };
   const list = document.createElement("ol");
   list.className = "timeline-bar";
