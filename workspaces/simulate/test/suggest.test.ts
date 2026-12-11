@@ -174,7 +174,7 @@ test("patent rule: no suggestion offers a change of shape or of the hold (hand c
   const materials = ["pla", "petg", "abs", "steel-a36", "aluminium-6061"].map((k) => ({ name: k, mechanical: materialLibrary().get(k)!.mechanical! }));
   const words = (r: ReturnType<typeof resultOf>) => {
     const box = suggestSection(doc, r);
-    return [...suggestionsOf(r).flatMap((s) => [s.title, s.words, s.gain ?? ""]), ...(box ? [box.textContent!] : [])];
+    return [...suggestionsOf(r).flatMap((s) => [s.title, s.words, s.gain]), ...(box ? [box.textContent!] : [])];
   };
   // The hand case the old suggestions answered with all three: the red dot on a held, sharp inside corner, PLA, breaks.
   const worst = resultOf(crease(Math.PI / 2, [5, 0, 0], true), pla, bens);

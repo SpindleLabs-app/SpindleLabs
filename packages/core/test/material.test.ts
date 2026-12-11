@@ -270,4 +270,23 @@ test("TestLab H4: heat limits that aren't numbers, at or below absolute zero, or
   assert.deepEqual(thermalProblems(t(-273.14, 160)), []);
   assert.deepEqual(thermalProblems(t(57, Number.NaN)), ["The temperature it melts at must be a number above −273.15 °C."]);
   assert.deepEqual(thermalProblems(t(Infinity, -300)), ["The temperature it softens at must be a number above −273.15 °C.", "The temperature it melts at must be a number above −273.15 °C."]);
+  // Melting exactly at absolute zero is refused too, as softening there is; a hair above passes that check
+  // (here it still softens below absolute zero). Nightly survivor `<=` to `<`, #683.
+  assert.deepEqual(thermalProblems(t(-274, -273.15)), ["The temperature it softens at must be a number above −273.15 °C.", "The temperature it melts at must be a number above −273.15 °C."]);
+  assert.deepEqual(thermalProblems(t(-274, -273.14)), ["The temperature it softens at must be a number above −273.15 °C."]);
+});
+
+test("TestLab H4: a printed plastic's heat limits come from the same maker's sheet as its density and strength", () => {
+  // PLA V2.0, high-flow PETG V1.0 and ABS V2.0: one sheet each gives density, moduli, strength, heat deflection and
+  // melting (nightly survivors: the plastic or version blanked in the limits' document went unseen, #683).
+  const want: Record<string, string> = { pla: "PLA filament", petg: "high-flow PETG filament", abs: "ABS filament" };
+  const versions: Record<string, string> = { pla: "V2.0", petg: "V1.0", abs: "V2.0" };
+  for (const m of STARTER_MATERIALS.filter((m) => m.mechanical?.printed)) {
+    const sheetOf = m.mechanical!.sources.density.document;
+    const l = m.thermal!.limits!;
+    assert.equal(l.softensSource.document, sheetOf, `${m.id}: softening`);
+    assert.equal(l.meltsSource.document, sheetOf, `${m.id}: melting`);
+    assert.ok(sheetOf.includes(`sheet ${versions[m.id]} for a ${want[m.id]}`), `${m.id}: ${sheetOf}`);
+  }
+  assert.deepEqual(STARTER_MATERIALS.filter((m) => m.mechanical?.printed).map((m) => m.id).sort(), ["abs", "petg", "pla"]);
 });
