@@ -9,6 +9,8 @@
 //   and the parts with no room by name, a few each, not one long sentence per part.
 // - "Open the robot arm" on the landing page puts the arm in with no "Start here" card over it (start-path.ts read the
 //   pick after src/landing.ts had already taken it).
+// - The landing page scrolls (wheel, keyboard, its scrollbar dragged) and its links work with ?all on for the tab: the
+//   home screen (on with ?all) opened under it and made the landing page inert (main.ts).
 // - The print preview's thin-walls warning (Ben: "the print preview text runs off the screen") is a whole line of its own
 //   over the time-lapse, not the end of the heading's one line cut to "…"; at 1280 and at 375 px with taps. The slice is
 //   of a 10 mm cube with a 20 × 0.4 × 10 mm fin beside it (swapped in for the plate's file, as slice-print-fixes.mjs
@@ -152,6 +154,49 @@ try {
       await page.context().close();
     }
   });
+
+  for (const width of [1280, 375]) {
+    await check(`${width} px: the landing page with ?all on for the tab scrolls by wheel, keyboard and scrollbar, and its links work`, async () => {
+      const page = await fresh(width, false, "?all", true);
+      try {
+        // ?all is remembered for the tab; the landing page asked for again, as Ben had it.
+        await page.goto(url + "?welcome");
+        await page.waitForSelector("#landing a.landing-action-main", { state: "visible" });
+        await page.waitForFunction(() => document.querySelector("#home") !== null, null, { timeout: 60000 });
+        await page.waitForTimeout(3000); // the app has started behind it (the home screen came up here)
+        assert.equal(await page.$eval("#landing", (l) => l.inert || l.closest("[inert]") !== null), false, "the landing page is not inert");
+        const top = () => page.$eval("#landing", (l) => l.scrollTop);
+        await page.mouse.move(width / 2, 400);
+        await page.mouse.wheel(0, 600);
+        await page.waitForFunction(() => document.getElementById("landing").scrollTop > 0, null, { timeout: 5000 }).catch(() => {});
+        assert.ok((await top()) > 0, "the wheel scrolls it");
+        await page.$eval("#landing", (l) => (l.scrollTop = 0));
+        await page.locator("#landing a.landing-action-main").focus();
+        await page.keyboard.press("End");
+        await page.waitForTimeout(500);
+        // End on a focused link scrolls the page in Chromium; if not, Tab to the last link brings it into view.
+        if ((await top()) === 0) for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
+        assert.ok((await top()) > 0, "the keyboard scrolls it");
+        await page.$eval("#landing", (l) => (l.scrollTop = 0));
+        const bar = await page.$eval("#landing", (l) => l.offsetWidth - l.clientWidth);
+        if (bar > 0) {
+          const x = width - bar / 2;
+          await page.mouse.move(x, 30);
+          await page.mouse.down();
+          await page.mouse.move(x, 300, { steps: 8 });
+          await page.mouse.up();
+          assert.ok((await top()) > 0, "dragging its scrollbar scrolls it");
+        }
+        // Its links still go: Start a blank design shows the app, and no home screen over it.
+        await page.$eval("#landing", (l) => (l.scrollTop = 0));
+        await page.click("#landing a.landing-action-main");
+        await page.waitForFunction(() => !document.documentElement.classList.contains("landing"));
+        assert.equal(await page.$eval("#home", (h) => h.hidden), true, "the pick goes to the design, not the home screen");
+      } finally {
+        await page.context().close();
+      }
+    });
+  }
 
   for (const [width, tap] of [[1280, false], [375, true]]) {
     await check(`${width} px${tap ? ", taps" : ""}: the print preview of walls too thin says so whole, on a line of its own`, async () => {

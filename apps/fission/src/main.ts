@@ -2136,7 +2136,11 @@ async function start() {
 // open, ctx.project is the empty one the app starts with.
 const started = start();
 if (tabs) void started.then(() => tabs.restore());
-if (home && !previews().demo) void started.then(() => home.show());
+// Not under the landing page (public/landing-init.js): its pick says where to go, and the home screen made everything
+// else inert, the landing page too, so it could not be scrolled or clicked (Ben, website bug hunt 2026-12-11, with ?all on
+// for the tab).
+const landingUp = (window as { spindleLanding?: { on(): boolean } }).spindleLanding?.on() === true;
+if (home && !previews().demo && !landingUp) void started.then(() => home.show());
 // ?demo (Ben, 2026-12-10): the showpiece drone frame opened and its tour offered (demo-tour.ts), loaded only when asked.
 if (previews().demo)
   void started.then(async () => {
