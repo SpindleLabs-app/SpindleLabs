@@ -431,21 +431,31 @@ function facesOf(g: Grid, s: Solid, rank: Made, faults: ReadonlySet<BooleanFault
       s.names.get(key(c, d))!.forEach((n, i) => {
         if (i < (place.get(n) ?? Infinity)) place.set(n, i);
       });
-    // The body a name came from (rule 4): the first input whose face, lying where this face lies, carries it; a name
-    // no input face here carries (a cut's wall, from the tool's face turned the other way) by the body holding it
-    // anywhere. Never only the latter: a body holding a copy of another's faces (a kept tool joined in, #431) would
+    // The body a name came from (rule 4): the first input whose face, lying where this face lies, carries it; else the
+    // first whose face turned the other way does (a cut's wall, from the tool's face); a name neither carries by the
+    // body holding it anywhere. Never only the latter: a body holding a copy of another's faces (a kept tool joined in, #431) would
     // put its name first on a face that lies on the other body alone.
     // Its place is then its place in that input face's list (#430: a tool's face lying on the target's, both carrying
     // the target's earlier-made name, must not lift that name over the target's own first name).
-    const fromHere = (n: string): [number, number] | null => {
-      for (const [i, o] of (origins ?? []).entries()) {
-        let at = Infinity;
-        for (const c of patches) {
-          const k = o.names.get(key(c, d))?.indexOf(n) ?? -1;
-          if (k >= 0 && k < at) at = k;
-        }
-        if (at < Infinity) return [i, at];
+    // A cut's wall lies on the tool's face turned the other way (the cell across it, facing back): failing a face facing
+    // this way, a name ranks by that face (#430, fuzz seed 11852205810061121319: Box 2 joined into the target held Box
+    // 2's right name elsewhere, and that lifted it over the first name of the tool's face the wall lies on).
+    const inOrigin = (o: Solid, n: string, turned: boolean): number => {
+      let at = Infinity;
+      for (const c of patches) {
+        const cell = turned ? across(g, c, d) : c;
+        if (cell < 0) continue;
+        const k = o.names.get(key(cell, turned ? opposite(d) : d))?.indexOf(n) ?? -1;
+        if (k >= 0 && k < at) at = k;
       }
+      return at;
+    };
+    const fromHere = (n: string): [number, number] | null => {
+      for (const turned of [false, true])
+        for (const [i, o] of (origins ?? []).entries()) {
+          const at = inOrigin(o, n, turned);
+          if (at < Infinity) return [i, at];
+        }
       return null;
     };
     const sortKey = (n: string) => {

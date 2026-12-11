@@ -152,3 +152,29 @@ test("a design with no Combine hands its bodies over as before: by their item, a
   const { representation } = await r.deliver(o, ["solid"]);
   assert.deepEqual(representation, { kind: "solid", spec: { box: { width: 10, depth: 10, height: 10 } } });
 });
+
+// Issue #487 (nightly monkey 20 Nov, seed 202611201): the Slice page read each body of a design with a Combine from a
+// rebuild of the whole design of its own, one after another, so a plate of 11 bodies took 11 rebuilds (~15 s in the
+// browser), and each Open meanwhile started another such read beside it: the kernel held 51 bodies for 11 rows while they
+// ran. The plate's bodies come from one rebuild: each mesh delivered for the same design is read off the first's.
+test("issue #487: every body of one design is handed over as a mesh from one rebuild, not one rebuild each", async () => {
+  const doc = await split();
+  const ops = new Map<string, number>();
+  const counting = { ...kernel, call: ((op: string, ...args: unknown[]) => {
+    ops.set(op, (ops.get(op) ?? 0) + 1);
+    return (kernel.call as (op: string, ...a: unknown[]) => Promise<unknown>)(op, ...args);
+  }) as typeof kernel.call };
+  // One rebuild of the bar and its two slabs, counted the same way: what the whole plate may cost, besides viewing.
+  const cache = new BodyCache(counting);
+  await rebuildTimeline(doc, cache, counting);
+  await cache.close();
+  const one = new Map(ops);
+  ops.clear();
+  const r = new RepresentationRegistry();
+  registerDesign(r, counting);
+  const listed = r.objectsOf("design", projectWith(doc));
+  assert.equal(listed.length, 3, "three pieces on the plate");
+  for (const o of listed) assert.equal((await r.deliver(o, ["mesh"])).representation.kind, "mesh");
+  for (const [op, n] of one) if (!/view|free|close/.test(op)) assert.equal(ops.get(op) ?? 0, n, `${op}: ${ops.get(op) ?? 0} calls for the plate, ${n} for one rebuild`);
+  assert.equal(await kernel.call("body_count"), 0, "every body built for the plate is freed");
+});

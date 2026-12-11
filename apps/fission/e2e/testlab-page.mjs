@@ -1,7 +1,7 @@
 // Browser check of the TestLab page (Simulate workspace step T1, behind ?testlab), in a real Chromium.
 // - Without ?testlab, #simulate is still the Simulate placeholder: no page.
 // - With ?testlab, the 40 × 30 × 20 box (x 0..40, y 0..30, z 0..20) from Design is tested without being asked: its front
-//   face (y = 0) tapped to hold, a load added and the top (z = 20) tapped, typed 5 kg: "5 kg hanging (49.0 N) down on
+//   face (y = 0) tapped to hold, a load added and the top (z = 20) tapped, typed 5 kg: "5 kg hanging (49.0 N) square into the face on
 //   1 face" (5 × 9.80665), made of PLA with its numbers (T2). Run (T5b) works it out on the kernel: the result section
 //   with its safety factor in the safe band (by hand: the 40 × 20 section 15 mm from the hold, M = 49 · 15 = 735 N·mm,
 //   I = 40 · 20³ / 12 = 26,667 mm⁴, σ = 735 · 10 / 26,667 = 0.28 MPa against PLA's 35, a factor near 100), the part
@@ -156,7 +156,7 @@ async function setUpStudy(page, tap) {
   await page.press(".testlab-page input[name=amount]", "Enter");
   await page.selectOption(".testlab-page select[name=unit]", "kg");
   // 5 kg × 9.80665 m/s² = 49.03 N.
-  await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "5 kg hanging (49.0 N) down on 1 face", null, "the load in words");
+  await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "5 kg hanging (49.0 N) square into the face on 1 face", null, "the load in words");
   // T2: what it is made of, asked once; PLA across its layers: the lower of 2160 and 2370 MPa, and 35 MPa (the maker's sheet).
   assert.match(await status(page), /Choose what the part is made of\./);
   // The common materials (10 Dec 2026): 23 in three groups; one chosen shows its own numbers, wholly on screen.
@@ -205,7 +205,7 @@ async function shownResult(page) {
   // The results card: the verdict and the set-up as it was run, at a glance.
   assert.equal(await page.locator(".testlab-results-verdict").textContent(), "Holds");
   const setUp = await page.locator(".testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
-  assert.deepEqual(setUp, ["Part", "Body 1", "Made of", "PLA, printed", "Pushed", "5 kg hanging (49.0 N) down on Top face", "Held", "Front face"]);
+  assert.deepEqual(setUp, ["Part", "Body 1", "Made of", "PLA, printed", "Pushed", "5 kg hanging (49.0 N) square into Top face", "Held", "Front face"]);
   assert.match(await page.locator(".testlab-results-limit").textContent(), /^It could take about [\d,]+ kg before it starts to break\.$/);
   await cardInSight(page);
   await dotsExplained(page);
@@ -352,7 +352,7 @@ async function breaks(page, tap, shot) {
   await openPanel(page, "properties", tap);
   await page.fill(".testlab-page input[name=amount]", "1000");
   await page.press(".testlab-page input[name=amount]", "Enter");
-  await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "1,000 kg hanging (9,807 N) down on 1 face", null, "1,000 kg in words");
+  await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "1,000 kg hanging (9,807 N) square into the face on 1 face", null, "1,000 kg in words");
   if (tap) await page.tap("[data-testlab=run]");
   else await page.click("[data-testlab=run]");
   await until(page, () => document.querySelector(".testlab-results-verdict") !== null || /^Not run|^Stopped/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "Run's result", 120000);
@@ -714,7 +714,7 @@ try {
       await setStored(page, ".testlab-page input[name=amount]", "10");
       await setStored(page, ".testlab-page select[name=unit]", "lbf");
       // 10 lbf = 10 × 4.4482216152605 = 44.48 N; the 5 kg bag of flour weighs 49.03 N, and 44.48 is 0.91 of it.
-      await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "10 lbf (44.5 N) down on 1 face", null, "the load in lbf");
+      await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "10 lbf (44.5 N) square into the face on 1 face", null, "the load in lbf");
       assert.match(await page.locator(".testlab-aim-size summary").textContent(), /^How big is that\? About the weight of a 5 kg bag of flour\.$/);
       await until(page, () => document.querySelector("#viewport")?.dataset.overlayPlaces === "points 0 lines 3", null, "the down arrow drawn");
       await page.selectOption(".testlab-page select[name=direction]", "edge");

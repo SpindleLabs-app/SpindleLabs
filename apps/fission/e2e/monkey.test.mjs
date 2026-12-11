@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { documentRules, editFile, expectedView, pressed, settledText, kernelVerdict, modelVolume, nextAction, outlineArea, plainOutline, reusedIds, editLeaks, rng, shrink, shrinkFailure, signature, SKIP_TARGETS, weighted } from "./monkey-core.mjs";
+import { documentRules, editFile, expectedView, newPiecesOnly, unsettled, pressed, settledText, kernelVerdict, modelVolume, nextAction, outlineArea, plainOutline, reusedIds, editLeaks, rng, shrink, shrinkFailure, signature, SKIP_TARGETS, weighted } from "./monkey-core.mjs";
 import { MONKEY_PLANTS } from "./monkey-plants.mjs";
 
 /** A box, Sketch 2 on XY, and an extrude of Sketch 2: the smallest file with both kinds of body. */
@@ -469,6 +469,68 @@ test("MONKEY_FOCUS=edit opens item menus and double-clicks about four times as o
   assert.ok(Math.abs(share("edit") - 36 / 133) < 0.02, `with focus ${share("edit")}`);
 });
 
+test("MONKEY_FOCUS=timeline and phone steer the plant hunts (issue sweep 11 Dec)", () => {
+  const page = { prompt: false, targets: [{ sel: "#extrude", hot: true }], inputs: [], rows: [{ sel: "li[data-item=\"sketch-2\"]", sketch: true }], sketching: false, haveSave: true };
+  const draws = (focus) => {
+    const random = rng(7);
+    return Array.from({ length: 4000 }, () => nextAction(random, { ...page, focus }));
+  };
+  const share = (all, keep) => all.filter(keep).length / all.length;
+  // Without focus: menu 5, open 6, unstick 4, resize 3 of 106 (the test above). With "timeline": menu 20, open 18 and
+  // unstick 12 of 106 + 15 + 12 + 8 = 141; "phone": resize 10 and unstick 12 of 106 + 7 + 8 = 121. 2% is three spreads.
+  const plain = draws(undefined);
+  const timeline = draws("timeline");
+  const phone = draws("phone");
+  assert.ok(Math.abs(share(plain, (a) => a.do === "open") - 6 / 106) < 0.02);
+  assert.ok(Math.abs(share(timeline, (a) => a.do === "menu") - 20 / 141) < 0.02, `menu ${share(timeline, (a) => a.do === "menu")}`);
+  assert.ok(Math.abs(share(timeline, (a) => a.do === "open") - 18 / 141) < 0.02, `open ${share(timeline, (a) => a.do === "open")}`);
+  assert.ok(Math.abs(share(timeline, (a) => a.do === "unstick") - 12 / 141) < 0.02);
+  // Its file edits only add solids, suppress and move the marker: suppressing two in five.
+  const edits = timeline.filter((a) => a.do === "open").map((a) => a.edit);
+  assert.ok(edits.every((e) => ["add-solid", "suppress", "marker"].includes(e)), edits.join());
+  assert.ok(Math.abs(edits.filter((e) => e === "suppress").length / edits.length - 2 / 5) < 0.06);
+  assert.ok(Math.abs(share(phone, (a) => a.do === "resize") - 10 / 121) < 0.02, `resize ${share(phone, (a) => a.do === "resize")}`);
+  assert.ok(Math.abs(share(phone, (a) => a.do === "unstick") - 12 / 121) < 0.02);
+  assert.ok(phone.filter((a) => a.do === "resize").every((a) => a.size[0] === 375), "phone resizes only to phone width");
+  assert.ok(plain.some((a) => a.do === "resize" && a.size[0] !== 375), "without focus every size");
+  // The three plants random seeds stopped reaching carry their focus to the hunt.
+  assert.equal(MONKEY_PLANTS["bar-forgets-suppressed"].focus, "timeline");
+  assert.equal(MONKEY_PLANTS["escape-keeps-delete-ask"].focus, "timeline");
+  assert.equal(MONKEY_PLANTS["no-finish-on-phone"].focus, "phone");
+});
+
+test("issue #944: a file opened may gain numbers for Combine pieces that first appear, and nothing else", () => {
+  // Seed 202612071, action 1316: a suppress edit made Combine 12 leave a second piece, which the app numbers when it first
+  // appears (section 8, rule 1: given once, stored), as Body 13 after Bodies 1 to 12, and remembers its faces.
+  const design = (bodies, nextBody) => ({
+    version: 31,
+    nextId: 13,
+    nextBody,
+    bodies,
+    timeline: { features: [
+      { id: "feature-4", dependsOn: [], intent: { type: "sphere", parameters: { diameter: 20 } }, suppressed: false },
+      { id: "feature-7", dependsOn: [], intent: { type: "cylinder", parameters: { diameter: 10, height: 30 } }, suppressed: true },
+      { id: "feature-12", dependsOn: ["feature-4", "feature-7"], intent: { type: "combine", parameters: { target: "body:feature-4", tools: ["body:feature-7"], operation: "cut", keepTools: false } }, suppressed: false },
+    ] },
+  });
+  const file = (d) => JSON.stringify({ formatVersion: 2, workspaces: { design: d } });
+  const old = Array.from({ length: 12 }, (_, k) => ({ id: `body:feature-${k + 1}`, number: k + 1 }));
+  const piece = { faces: ["face:feature-4/upper", "face:feature-7/side", "face:feature-7/top"], id: "body:feature-12/piece:1", number: 13 };
+  const valid = file(design(old, 13));
+  assert.equal(newPiecesOnly(valid, file(design([...old, piece], 14))), true, "the new piece numbered 13, next 14");
+  assert.equal(newPiecesOnly(valid, valid), true, "no piece: the same file");
+  // Anything else is still a difference the check reports.
+  assert.equal(newPiecesOnly(valid, file(design([...old, piece], 13))), false, "the next number not moved on");
+  assert.equal(newPiecesOnly(valid, file(design([...old, { ...piece, number: 12 }], 14))), false, "a number already given");
+  assert.equal(newPiecesOnly(valid, file(design([...old, { ...piece, id: "body:feature-99/piece:1" }], 14))), false, "a piece of no item in the file");
+  assert.equal(newPiecesOnly(valid, file(design([...old, { ...piece, id: "body:feature-12" }], 14))), false, "not a piece");
+  assert.equal(newPiecesOnly(valid, file(design([old[1], old[0], ...old.slice(2), piece], 14))), false, "the file's own numbers moved");
+  const renamed = JSON.parse(file(design([...old, piece], 14)));
+  renamed.workspaces.design.timeline.features[0].suppressed = true;
+  assert.equal(newPiecesOnly(valid, JSON.stringify(renamed)), false, "another change besides the piece");
+  assert.equal(newPiecesOnly(valid, "{"), false, "not JSON");
+});
+
 test("every monkey plant still applies to its file", () => {
   for (const [name, p] of Object.entries(MONKEY_PLANTS))
     for (const e of p.edits) {
@@ -742,4 +804,14 @@ test("a press whose wait ran out counts only when the page shows it landed (#398
   // Any other failure (the element went away) is thrown whatever the page shows.
   const gone = new Error("Element is not attached to the DOM");
   await assert.rejects(pressed(loc(gone), async () => true), /not attached/);
+});
+
+test("issue #397: a page that never settles is reported with the work still running and what changed between the last two reads", () => {
+  const a = { rows: ["body-1 Body 1"], checking: true, rebuilding: false, data: { rebuilding: "false", printCheck: "supports 0" } };
+  const b = { rows: ["body-1 Body 1"], checking: true, rebuilding: false, data: { rebuilding: "false", printCheck: "supports 2" } };
+  assert.equal(unsettled(a, b), 'still checking; changed: data.printCheck "supports 0" -> "supports 2"');
+  assert.equal(unsettled(b, { ...b, checking: false, rows: [] }), 'changed: rows ["body-1 Body 1"] -> []; checking true -> false');
+  assert.equal(unsettled(b, { ...b, checking: false }), "changed: checking true -> false");
+  assert.equal(unsettled({ ...b, checking: false }, { ...b, checking: false, held: true }), "still held; changed: held - -> true");
+  assert.equal(unsettled(null, null), "nothing differed");
 });
