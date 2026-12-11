@@ -213,7 +213,7 @@ for (const width of [1280, 375]) {
     const legend = await page.locator(".testlab-heat-results .testlab-results-legend").textContent();
     assert.equal(legend, "58.7 °C80 °C");
     const lines = await page.locator("#viewport .overlay-legend li").evaluateAll((lis) => lis.map((li) => [li.textContent, li.dataset.severity]));
-    assert.deepEqual(lines, [["● Red dot: hottest", "error"], ["● Violet dot: coldest", "info"]]);
+    assert.deepEqual(lines, [["Red dot: hottest", "error"], ["Violet dot: coldest", "info"]]);
     await openPanel(page, "properties", tap);
     await scrollToShow(page, ".testlab-heat-card");
     if (shots) {

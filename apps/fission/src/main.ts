@@ -15,7 +15,9 @@ import { fileNotice } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
 import { pageLiveSwitch } from "./live-switch.ts";
 import "./frame-guard.ts";
-import { finishLandingPicks } from "./landing.ts";
+import { finishLandingPicks, loadRobotArm } from "./landing.ts";
+/** The robot arm's file name when the landing page opens it (its project keeps the name inside it). */
+const ROBOT_ARM_FILE = "Six-axis robot arm.spindle";
 import "@fission/ui/theme.css";
 // Every feature's own styles (src/styles/<feature>.css in packages/ui and the
 // workspaces), loaded without a list, so two features never edit one file.
@@ -23,7 +25,7 @@ import.meta.glob(["../../../packages/ui/src/styles/*.css", "../../../packages/pr
 import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, projectFromJson, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
 import { ProjectGone, shellTabs, StayedLive, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
-import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, keepTypingVisible, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, keepTypingVisible, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
@@ -49,6 +51,7 @@ import { circuitWorkspace } from "@fission/circuit";
 import { vectorWorkspace } from "@fission/vector";
 import { imageWorkspace } from "@fission/image";
 import { layoutWorkspace } from "@fission/layout";
+import { videoWorkspace } from "@fission/video";
 import { keptSteps } from "./kept-steps.ts";
 import { showNo3d, webglWorks } from "./no-3d.ts";
 import "./styles/no-3d.css";
@@ -71,6 +74,7 @@ const workspaces: WorkspacePlugin[] = [
   vectorWorkspace,
   imageWorkspace,
   layoutWorkspace,
+  videoWorkspace,
 ];
 
 // Whether the ?test-hooks debug surface is built in (vite.config.ts): true in dev and the
@@ -1595,7 +1599,7 @@ function backFromWhatsNew() {
   document.getElementById("settings-whats-new")?.focus();
 }
 function fillSettingsNow(backToSettings: () => void) {
-  fillSettings(settingsDialog, { version: $("version").textContent ?? "", onShortcuts: () => showShortcuts(backToSettings), onWhatsNew: () => showWhatsNew(backFromWhatsNew), theme: readThemeChoice(settings()), onTheme: chooseTheme, custom: readCustom(settings()), onCustom: (c) => applyCustom(document, settings(), c).notes, unit: readUnitChoice(settings()), onUnit: chooseUnit, ...(heatShown() ? { temperature: readTemperatureChoice(settings()), onTemperature: chooseTemperature } : {}), onReportBug: () => bugReport.show(), onFeedback: () => feedback.show(), ...(__ACCOUNTS__ ? { counts: (settings().get(COUNTS_KEY, "on") as string) !== "off", onCounts: (on: boolean) => settings().set(COUNTS_KEY, on ? "on" : "off") } : {}), mouse: readMouseChoice(settings()), onMouse: chooseMouse, grid: readGridSize(settings()), onGrid: designDefaults.setGrid, snap: readGridSnap(settings()), onSnap: designDefaults.setSnap, onAiSettings: showAiSettings, ...(home ? { motion: motionChoiceOf(settings().get(HOME_MOTION_KEY, "system")), onMotion: (choice: MotionChoice) => settings().set(HOME_MOTION_KEY, choice) } : {}) });
+  fillSettings(settingsDialog, { version: $("version").textContent ?? "", onShortcuts: () => showShortcuts(backToSettings), onWhatsNew: () => showWhatsNew(backFromWhatsNew), theme: readThemeChoice(settings()), onTheme: chooseTheme, custom: readCustom(settings()), onCustom: (c) => applyCustom(document, settings(), c).notes, unit: readUnitChoice(settings()), onUnit: chooseUnit, ...(heatShown() ? { temperature: readTemperatureChoice(settings()), onTemperature: chooseTemperature } : {}), onReportBug: () => bugReport.show(), onFeedback: () => feedback.show(), ...(__ACCOUNTS__ ? { counts: (settings().get(COUNTS_KEY, "on") as string) !== "off", onCounts: (on: boolean) => settings().set(COUNTS_KEY, on ? "on" : "off") } : {}), mouse: readMouseChoice(settings()), onMouse: chooseMouse, grid: readGridSize(settings()), onGrid: designDefaults.setGrid, snap: readGridSnap(settings()), onSnap: designDefaults.setSnap, buildTimes: readBuildTimes(settings()), onBuildTimes: designDefaults.setBuildTimes, onAiSettings: showAiSettings, ...(home ? { motion: motionChoiceOf(settings().get(HOME_MOTION_KEY, "system")), onMotion: (choice: MotionChoice) => settings().set(HOME_MOTION_KEY, choice) } : {}) });
 }
 // Report a bug (Ben, 2026-11-04, easier 2026-11-11; @fission/ui bug-report.ts): from Settings > About, one optional
 // box and the open design attached (ticked by default), sent to the report service when there is one, else a filled-in
@@ -2106,6 +2110,9 @@ async function start() {
   }
   let opened: string | undefined;
   try {
+    // The landing page's robot arm picked already (public/landing-init.js, src/landing.ts): the arm opens in its place,
+    // so the last project isn't built first only to be put away (the kernel builds one thing at a time).
+    if ((window as { spindleLanding?: { picked?: string | null } }).spindleLanding?.picked === "example") newest = undefined;
     if (newest && (await guard.check(newest))) {
       keepOnFirstChange();
       fileStatus("The last project didn't finish opening on your last visit, so a new one was started. The old one is still kept in this browser: reload the page now, before changing anything, to try it again.");
@@ -2157,6 +2164,9 @@ if (previews().demo)
       showPage: (page) => {
         if (location.hash !== `#${page}`) location.hash = `#${page}`;
       },
+      // test-hooks&no-early-test: step 12's test is never started early (its browser check's deliberate break).
+      kernel: __TEST_HOOKS__ && hooks.has("test-hooks") && hooks.has("no-early-test") ? { call: ctx.kernel.call.bind(ctx.kernel) } : ctx.kernel,
+      representations,
     });
     tour.offer();
   });
@@ -2169,5 +2179,16 @@ kernelVersion.then((v) => {
 // Offline mode: the service worker keeps this build for use with no connection, and offers a new one when it ships.
 startOffline();
 
-// The landing page's robot arm pick, once the page closes (landing.ts; public/landing-init.js has the page).
-finishLandingPicks();
+// The landing page's robot arm pick (landing.ts; public/landing-init.js has the page): opened as its own project, as
+// Open does with a file, once the app has started; the page stays up until the arm is drawn.
+finishLandingPicks({
+  load: loadRobotArm,
+  open: async (text) => {
+    await started;
+    await okLanded();
+    openProject(text, ROBOT_ARM_FILE);
+    if (location.hash !== "#design") location.hash = "#design";
+    await shownOnScreen();
+  },
+  failed: (why) => fileStatus(`The robot arm couldn't be opened (${why}).`),
+});

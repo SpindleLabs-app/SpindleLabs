@@ -302,7 +302,7 @@ test("the planned specialist models, as the provider list names them", () => {
 test("every workspace and the suite promise at least one AI feature, each a real line, and Manufacture's says it never runs a machine", () => {
   // Kills each list => [] and each line => "". The machine line is the project's rule (the
   // assistant never controls a machine), shown where a user would look for it.
-  const all: (WorkspaceId | "suite")[] = ["design", "render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout", "suite"];
+  const all: (WorkspaceId | "suite")[] = ["design", "render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout", "video", "suite"];
   assert.deepEqual(Object.keys(AI_FEATURES).sort(), [...all].sort());
   for (const w of all) {
     const lines = AI_FEATURES[w];

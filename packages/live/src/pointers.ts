@@ -2,8 +2,8 @@
 // of its own: the page hands in what the link hears and the time of each frame, and gets back where to draw each
 // pointer and how strongly.
 //
-// The feel (the plan's headline rule: calm, smooth): a pointer comes at most 8 times a second (link.ts POINTER_GAP_MS),
-// so drawn as heard it would jump. Instead each drawn pointer eases toward the newest place heard, closing the same share
+// The feel (the plan's headline rule: calm, smooth): a pointer comes at most 4 times a second (link.ts POINTER_GAP_MS,
+// kept low for Supabase's Free plan message count), so drawn as heard it would jump. Instead each drawn pointer eases toward the newest place heard, closing the same share
 // of the gap in the same time whatever the frame rate (an exponential ease with time constant POINTER_EASE_MS), so it
 // glides and never overshoots. A pointer still for POINTER_STILL_MS fades out over POINTER_FADE_MS; one heard again after
 // fading out (or heard for the first time) appears where it is, fading in, rather than gliding from where it was left.
@@ -13,8 +13,11 @@ import { AIR_COORD_MAX, type PointerMessage } from "./messages.ts";
 
 export type Point = [number, number, number];
 
-/** The ease's time constant, ms: after this long a drawn pointer has closed 1 − 1/e (63%) of its gap; after 3× it, 95%. */
-export const POINTER_EASE_MS = 60;
+/**
+ * The ease's time constant, ms: after this long a drawn pointer has closed 1 − 1/e (63%) of its gap; after 3× it, 95%.
+ * A pointer gap (250 ms) closes 92%, so a pointer being swept keeps gliding into the next place rather than waiting.
+ */
+export const POINTER_EASE_MS = 100;
 /** A pointer not moved for this long starts to fade, ms. */
 export const POINTER_STILL_MS = 3000;
 /** How long a still pointer takes to fade out, ms. */

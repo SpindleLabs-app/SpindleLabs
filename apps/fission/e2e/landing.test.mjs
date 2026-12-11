@@ -16,6 +16,13 @@ function run({ search = "", hash = "", keys = [], standalone = false, storage = 
   const classes = new Set();
   const sent = [];
   const listeners = [];
+  const handlers = {};
+  const events = [];
+  const timers = [];
+  const listen = (type, fn) => {
+    listeners.push(type);
+    (handlers[type] ??= []).push(fn);
+  };
   const stored = new Map(keys.map((k) => [k, "x"]));
   const localStorage = {
     get length() {
@@ -35,8 +42,11 @@ function run({ search = "", hash = "", keys = [], standalone = false, storage = 
     get self() {
       return window;
     },
-    addEventListener: (type) => listeners.push(type),
-    dispatchEvent: (e) => sent.push(e.detail),
+    addEventListener: listen,
+    dispatchEvent: (e) => {
+      sent.push(e.detail);
+      events.push({ type: e.type, detail: e.detail });
+    },
   };
   Object.defineProperty(window, "localStorage", {
     get() {
@@ -44,15 +54,32 @@ function run({ search = "", hash = "", keys = [], standalone = false, storage = 
       return localStorage;
     },
   });
-  const document = { documentElement: { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) } }, addEventListener: (type) => listeners.push(type) };
+  const attributes = new Map();
+  const card = { hidden: true, focused: false, focus: () => (card.focused = true) };
+  const page = { setAttribute: (k, v) => attributes.set(k, v), contains: () => false };
+  const document = {
+    documentElement: { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) } },
+    addEventListener: listen,
+    getElementById: (id) => ({ landing: page, "landing-opening": card })[id] ?? null,
+    activeElement: null,
+  };
   class CustomEvent {
     constructor(type, init) {
       this.type = type;
       this.detail = init?.detail;
     }
   }
-  vm.runInNewContext(INIT, { window, document, CustomEvent, Event: CustomEvent, Object, Date });
-  return { shown: classes.has("landing"), sent, listeners, api: window.spindleLanding };
+  const setTimeout = (fn, ms) => timers.push({ fn, ms });
+  vm.runInNewContext(INIT, { window, document, CustomEvent, Event: CustomEvent, Object, Date, setTimeout });
+  /** A plain left click on the page's link for `pick`; whether its default (following the link) was stopped. */
+  const click = (pick) => {
+    let stopped = false;
+    const link = { getAttribute: (k) => (k === "data-landing" ? pick : null) };
+    const target = { closest: (sel) => (sel === "#landing a[data-landing]" ? link : null) };
+    for (const fn of handlers.click ?? []) fn({ button: 0, target, preventDefault: () => (stopped = true) });
+    return stopped;
+  };
+  return { shown: classes.has("landing"), sent, listeners, api: window.spindleLanding, classes, events, timers, card, attributes, click };
 }
 
 test("a plain first visit gets the landing page, counted once, with its click and key listeners", () => {
@@ -202,4 +229,61 @@ test("Community models is shown greyed, not a link, until sharing opens", () => 
   assert.ok(soon, "the greyed card");
   assert.ok(!/href=/.test(soon[0]), "no link in it");
   assert.match(soon[0], /Coming soon/);
+});
+
+test("Open the robot arm (Ben, 2026-12-11): the page stays up saying so at once, until the app has drawn the arm", () => {
+  const r = run({ search: "?welcome", keys: ["spindle-project"] });
+  assert.equal(r.shown, true);
+  assert.equal(r.click("example"), true, "the link's #design not followed");
+  assert.equal(r.classes.has("landing"), true, "the page still up");
+  assert.equal(r.classes.has("landing-opening"), true, "saying the arm is opening");
+  assert.equal(r.card.hidden, false, "its card shown");
+  assert.equal(r.card.focused, true, "and focused, so a screen reader hears it");
+  assert.equal(r.attributes.get("aria-busy"), "true");
+  assert.equal(r.api.pending, "example");
+  assert.equal(r.api.picked, "example");
+  assert.deepEqual(r.events.map((e) => e.type), ["spindle-count", "spindle-count", "spindle-landing-opening"], "counted, then the app told");
+  // A second pick while it opens does nothing: not counted, the page stays.
+  assert.equal(r.click("start"), true);
+  assert.equal(r.classes.has("landing"), true, "Start pressed while opening: still opening");
+  assert.deepEqual([...r.api.counted], ["landing-shown", "landing-example"]);
+  // The app's close (src/landing.ts, once the arm is drawn) takes both classes away.
+  r.api.taken = true;
+  r.api.close();
+  assert.equal(r.classes.has("landing"), false);
+  assert.equal(r.classes.has("landing-opening"), false);
+  assert.equal(r.events.at(-1).type, "spindle-landing-closed");
+});
+
+test("Open the robot arm: an app that never takes the pick (its bundle failed) leaves the page after 45 s; one that took it is left to finish", () => {
+  const never = run({ search: "?welcome" });
+  never.click("example");
+  assert.equal(never.timers.length, 1);
+  assert.equal(never.timers[0].ms, 45000);
+  never.timers[0].fn();
+  assert.equal(never.classes.has("landing"), false, "gone after the wait");
+  const took = run({ search: "?welcome" });
+  took.click("example");
+  took.api.taken = true;
+  took.timers[0].fn();
+  assert.equal(took.classes.has("landing"), true, "the app is on it: the page stays");
+  assert.equal(took.classes.has("landing-opening"), true);
+});
+
+test("Start a blank design still closes the page at once, with no opening card", () => {
+  const r = run();
+  assert.equal(r.click("start"), true);
+  assert.equal(r.classes.has("landing"), false);
+  assert.equal(r.classes.has("landing-opening"), false);
+  assert.equal(r.card.hidden, true);
+  assert.equal(r.timers.length, 0);
+});
+
+test("the opening card is in the page, a status, hidden until the pick", () => {
+  const card = HTML.match(/<div id="landing-opening"[^>]*>/)?.[0] ?? "";
+  assert.match(card, /role="status"/);
+  assert.match(card, /aria-live="polite"/);
+  assert.match(card, / hidden/);
+  assert.match(HTML, /<p class="landing-opening-name">Opening the robot arm…<\/p>/);
+  assert.ok(HTML.indexOf('id="landing-opening"') < HTML.indexOf('<header id="topbar"'), "inside the landing page, before the app");
 });

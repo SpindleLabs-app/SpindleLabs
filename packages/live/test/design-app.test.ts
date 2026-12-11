@@ -84,6 +84,63 @@ test("drawn: the text with Design's fingerprint; read again while the text chang
   assert.equal(n, 3);
 });
 
+test("drawn: an Undo and Redo while the fingerprint is worked out (the same text again, a new design) is read again, never sent with the other design's fingerprint", async () => {
+  // Seen on a busy CI runner (live-design journey, seeds 7 and 11): the text before and after matched, but the
+  // fingerprint was of the design drawn in between, so the viewer was told its drawing was wrong and reloaded.
+  let n = 0;
+  const box: { s?: LiveShell & { set(p: Project): void } } = {};
+  const design = ws({
+    fingerprint: async () => {
+      n++;
+      if (n === 1) {
+        box.s!.set(emptyProject("Undone")); // Undo: another design, drawn, its fingerprint the one given
+        box.s!.set(emptyProject("Live")); // Redo: the same text as before, read afresh as a new project
+        return "b".repeat(64);
+      }
+      return "a".repeat(64);
+    },
+  });
+  box.s = shell({ design }).s;
+  const r = await designApp(box.s).drawn();
+  assert.deepEqual(r, { text: named("Live"), fp: "a".repeat(64) });
+  assert.equal(n, 2);
+});
+
+test("drawn: the design swapped for a new one with the same text (the same project object) is read again too", async () => {
+  let n = 0;
+  const box: { s?: LiveShell & { set(p: Project): void; project(): Project } } = {};
+  const design = ws({
+    fingerprint: async () => {
+      n++;
+      const p = box.s!.project();
+      if (n === 1) p.workspaces.design = { ...(p.workspaces.design as object) }; // takeIn-like: a new design object, the same text
+      return `${n}`.repeat(64);
+    },
+  });
+  box.s = shell({ design }).s;
+  box.s.project().workspaces.design = { made: 1 };
+  const r = await designApp(box.s).drawn();
+  assert.equal(n, 2);
+  assert.equal(r.fp, "2".repeat(64));
+});
+
+test("drawn: the text changed with the project and its design the same objects (another workspace's document replaced) is read again", async () => {
+  let n = 0;
+  const box: { s?: LiveShell & { set(p: Project): void; project(): Project } } = {};
+  const design = ws({
+    fingerprint: async () => {
+      n++;
+      if (n === 1) box.s!.project().workspaces.laser = { cut: 1 }; // the same project object, the same design
+      return `${n}`.repeat(64);
+    },
+  });
+  box.s = shell({ design }).s;
+  box.s.project().workspaces.design = { made: 1 };
+  const r = await designApp(box.s).drawn();
+  assert.equal(n, 2);
+  assert.deepEqual(r, { text: projectToJson(box.s.project()), fp: "2".repeat(64) });
+});
+
 test("drawn: a text that never settles gives up after DRAWN_TRIES with no fingerprint", async () => {
   let n = 0;
   const box: { s?: LiveShell & { set(p: Project): void } } = {};

@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ENDED_WORDS, initials, JOIN_WORDS, LiveSession, MEMBERS_READ_MS, NETWORK_WORDS, NOT_OWNER_WORDS, REMOVE_REFUSED_WORDS, shownName,
+  ENDED_WORDS, firstName, initials, JOIN_WORDS, LiveSession, MEMBERS_READ_MS, NETWORK_WORDS, NOT_OWNER_WORDS, PEN_NOTE_MS, PEN_NOTES, REMOVE_REFUSED_WORDS, shownName,
   SIGNED_OUT_LEFT_WORDS, SIGNED_OUT_WORDS, START_WORDS, STOP_FIRST_WORDS,
 } from "../src/live-session.ts";
 
@@ -40,8 +40,9 @@ function state({ me = ME, owner = ME, members = [[ME, "Ada Lovelace", 0, 1]], re
 
 /** A scripted link: presence, pen, status and notices pushed by the test. */
 class Link {
-  constructor(o) {
+  constructor(o, penCall) {
     this.o = o;
+    this.penCallFn = penCall;
     this.closed = 0;
     this.here = [];
     this.penNow = null;
@@ -54,19 +55,21 @@ class Link {
   status() { return this.st; }
   people() { return this.here.map((user) => ({ type: "hello", session: S, user, name: "x", kernel: "k" })); }
   pen() { return this.penNow; }
+  penCall(action, to) { return this.penCallFn(action, to); }
   close() { this.closed++; }
   // ---- the test's side ----
   open() { this.st = "open"; for (const l of this.ls.s) l("open"); }
   drop() { this.st = "connecting"; for (const l of this.ls.s) l("connecting"); }
   hello(user) { this.here.push(user); for (const l of this.ls.m) l({ type: "hello", session: S, user, name: "x", kernel: "k" }); }
   bye(user) { this.here = this.here.filter((u) => u !== user); for (const l of this.ls.m) l({ type: "bye", session: S, user }); }
-  penTo(rev, holder) { this.penNow = { type: "pen", session: S, rev, holder, since: 0, asks: [] }; for (const l of this.ls.m) l(this.penNow); }
+  penTo(rev, holder, asks = []) { this.penNow = { type: "pen", session: S, rev, holder, since: 0, asks }; for (const l of this.ls.m) l(this.penNow); }
+  step(type = "step") { for (const l of this.ls.m) l({ type, session: S }); }
   notice(n) { for (const l of this.ls.n) l(n); }
   get listeners() { return this.ls.m.size + this.ls.s.size + this.ls.n.size; }
 }
 
 /** A session over scripted calls (each answered by the test through `answer`) with a manual timer. */
-function rig({ design = true, preset = null } = {}) {
+function rig({ design = true, preset = null, clock = false } = {}) {
   const asked = [];
   const waiting = [];
   const call = (name) => (...args) => {
@@ -79,16 +82,30 @@ function rig({ design = true, preset = null } = {}) {
   const links = [];
   const kept = [];
   const timers = [];
+  const time = { t: 1_000_000 };
+  const penTimers = [];
   const hook = { log: [], active: null, follows: [] };
   const deps = {
     calls,
     connect: (o) => {
-      const l = new Link(o);
+      const l = new Link(o, call("pen"));
       if (preset) l.penNow = { type: "pen", session: S, ...preset };
       links.push(l);
       return l;
     },
     keep: (t) => kept.push(t),
+    ...(clock
+      ? {
+          clock: {
+            now: () => time.t,
+            later: (ms, run) => {
+              const t = { at: time.t + ms, run, live: true };
+              penTimers.push(t);
+              return () => (t.live = false);
+            },
+          },
+        }
+      : {}),
     address: (t) => `https://spindlelabs.app/?live#live=${t}`,
     later: (ms, run) => {
       const t = { ms, run, live: true };
@@ -132,7 +149,20 @@ function rig({ design = true, preset = null } = {}) {
     for (const t of due) if (t.live) void t.run();
     await settle();
   };
-  return { s, asked, waiting, answer, links, kept, timers, fire, hook, views };
+  /** Moves the pen's clock on by `ms`, running its timers as they come due. */
+  const advance = (ms) => {
+    const end = time.t + ms;
+    for (;;) {
+      penTimers.sort((a, b) => a.at - b.at);
+      const i = penTimers.findIndex((t) => t.live);
+      if (i < 0 || penTimers[i].at > end) break;
+      const [t] = penTimers.splice(i, 1);
+      time.t = Math.max(time.t, t.at);
+      t.run();
+    }
+    time.t = end;
+  };
+  return { s, asked, waiting, answer, links, kept, timers, fire, hook, views, advance, time, penTimers };
 }
 
 /** A rig with a session we started and are in: Ada holds the pen. */
@@ -173,7 +203,7 @@ test("initials and names as shown, by hand", () => {
 
 test("off at first: nothing to show, nobody asked", () => {
   const r = rig();
-  assert.deepEqual(r.s.view(), { phase: "off", role: null, designName: "", link: null, people: [], dot: "connecting", words: null, busy: false });
+  assert.deepEqual(r.s.view(), { phase: "off", role: null, designName: "", link: null, people: [], dot: "connecting", words: null, busy: false, pen: null, penNote: null, penBusy: false });
   assert.equal(r.asked.length, 0);
 });
 
@@ -530,6 +560,30 @@ test("remove: the starter removes someone (gone from the people at once, then re
   const m = await joined();
   await m.s.remove(ME);
   assert.equal(m.s.view().words, NOT_OWNER_WORDS);
+});
+
+test("remove: a new link from the server is shown and kept for a reload; an older server's answer keeps the link", async () => {
+  const NEW = "c".repeat(64);
+  const r = await started();
+  r.links[0].hello(SAM);
+  r.links[0].notice({ kind: "members" });
+  await r.fire();
+  await r.answer("state", state({ members: [[ME, "Ada", 0, 1], [SAM, "Sam", 1, 2]] }));
+  const p = r.s.remove(SAM);
+  await r.answer("remove", ok({ status: "removed", token: NEW }));
+  await p;
+  assert.equal(r.s.view().link, `https://spindlelabs.app/?live#live=${NEW}`);
+  assert.deepEqual(r.kept, [TOKEN, NEW], "kept so a reload rejoins with the link that still works");
+  const old = await started();
+  old.links[0].hello(SAM);
+  old.links[0].notice({ kind: "members" });
+  await old.fire();
+  await old.answer("state", state({ members: [[ME, "Ada", 0, 1], [SAM, "Sam", 1, 2]] }));
+  const q = old.s.remove(SAM);
+  await old.answer("remove", ok({ status: "removed" }));
+  await q;
+  assert.equal(old.s.view().link, `https://spindlelabs.app/?live#live=${TOKEN}`);
+  assert.deepEqual(old.kept, [TOKEN]);
 });
 
 test("remove answers: not-owner and bad said; gone ends", async () => {
@@ -923,4 +977,292 @@ test(`${SEEDS} seeded sessions: the view always matches a plain model of who is 
       if (l.status() !== "open" && v.dot !== "watch-only") assert.equal(v.dot, "connecting", at);
     }
   }
+});
+
+// ---- the pen (LV2a) ----
+
+const PEN_OK = (holder, asks = [], rev = 9) => ok({ status: "ok", pen: { rev, holder, since: 0, asks } });
+/** Sam in Ada's session with the pen's clock, both here, the link open. */
+async function samWithClock() {
+  const r = await joined({ clock: true });
+  r.links[0].open();
+  r.links[0].hello(ME);
+  return r;
+}
+/** Ada's own session with the pen's clock, Sam here, the link open. */
+async function adaWithClock() {
+  const r = rig({ clock: true });
+  const p = r.s.start("Bracket");
+  await r.answer("start", ok({ status: "started", session: S, topic: TOPIC, token: TOKEN, me: ME }));
+  await r.answer("state", state({ members: [[ME, "Ada Lovelace", 0, 1], [SAM, "Sam Hill", 5, 2], [KIM, "Kim", 9, 3]] }));
+  await p;
+  r.links[0].open();
+  r.links[0].hello(SAM);
+  return r;
+}
+
+test("pen words: first names, and the notes, by hand", () => {
+  assert.equal(firstName("Ada Lovelace"), "Ada");
+  assert.equal(firstName("Sam"), "Sam");
+  assert.equal(PEN_NOTE_MS, 4000);
+  assert.equal(PEN_NOTES.tookBack("Ada"), "Ada took the pen back");
+  assert.equal(PEN_NOTES.took("Kim"), "Kim took the pen");
+  assert.equal(PEN_NOTES.busy("Ada"), "Ada just changed something, so they keep the pen for now");
+  assert.equal(PEN_NOTES.left("Kim"), "Kim has left, so you still have the pen");
+});
+
+test("Sam asks with one tap: the request goes, the button waits, then waiting; a minute with no step and he may take it", async () => {
+  const r = await samWithClock();
+  let v = r.s.view();
+  assert.deepEqual(v.pen.button, { tap: { action: "ask" }, label: "Ask Ada for the pen", pressed: false });
+  assert.equal(v.pen.chip, null);
+  assert.equal(v.penBusy, false);
+  const p = r.s.pen({ action: "ask" });
+  assert.equal(r.s.view().penBusy, true, "the button waits while it goes");
+  void r.s.pen({ action: "ask" }); // a second tap meanwhile is ignored
+  assert.deepEqual(r.asked.filter((a) => a[0] === "pen"), [["pen", "ask", null]]);
+  r.links[0].penTo(2, ME, [SAM]); // the server's broadcast (the link takes the answer's pen too)
+  await r.answer("pen", PEN_OK(ME, [SAM], 2));
+  await p;
+  v = r.s.view();
+  assert.equal(v.penBusy, false);
+  assert.deepEqual(v.pen.button, { tap: { action: "cancel" }, label: "Stop asking for the pen", pressed: true });
+  assert.equal(v.pen.chip.kind, "waiting");
+  assert.equal(v.pen.chip.words, "Asked Ada for the pen");
+  assert.equal(v.penNote, null, "asks moving says nothing");
+  // A step 30 s in starts the minute again (the quiet time is when this browser heard the pen move or a step).
+  r.advance(30_000);
+  r.links[0].step();
+  r.advance(59_999);
+  assert.equal(r.s.view().pen.chip.kind, "waiting");
+  assert.equal(r.views.at(-1).pen.chip.kind, "waiting");
+  r.advance(1);
+  assert.equal(r.views.at(-1).pen.chip.kind, "idle", "told by itself, exactly a minute after the step");
+  assert.equal(r.views.at(-1).pen.chip.words, "Ada hasn't edited for a minute");
+  assert.deepEqual(r.views.at(-1).pen.button.tap, { action: "take" });
+});
+
+test("a take refused because Ada just changed something: said for PEN_NOTE_MS, then gone by itself", async () => {
+  const r = await samWithClock();
+  r.links[0].penTo(2, ME, [SAM]);
+  r.advance(60_000);
+  const p = r.s.pen({ action: "take" });
+  await r.answer("pen", ok({ status: "holder-busy", pen: { rev: 2, holder: ME, since: 0, asks: [SAM] } }));
+  await p;
+  assert.deepEqual(r.views.at(-1).penNote?.words, "Ada just changed something, so they keep the pen for now");
+  r.advance(PEN_NOTE_MS - 1);
+  assert.notEqual(r.views.at(-1).penNote, null);
+  r.advance(1);
+  assert.equal(r.views.at(-1).penNote, null);
+});
+
+test("Ada is asked: Hand over goes with one tap; the pen leaving her by her own hand says nothing, and she can take it back", async () => {
+  const r = await adaWithClock();
+  assert.equal(r.s.view().pen.button, null, "holding, nobody asking: nothing");
+  r.links[0].penTo(2, ME, [SAM, KIM]);
+  let v = r.views.at(-1);
+  assert.deepEqual(v.pen.chip, { kind: "asked-me", words: "Sam and 1 more ask for the pen", act: { tap: { action: "give", to: SAM }, label: "Hand over" } });
+  const p = r.s.pen(v.pen.chip.act.tap);
+  assert.deepEqual(r.asked.at(-1), ["pen", "give", SAM]);
+  r.links[0].penTo(3, SAM, [KIM]);
+  await r.answer("pen", PEN_OK(SAM, [KIM], 3));
+  await p;
+  v = r.views.at(-1);
+  assert.equal(v.penNote, null, "handed over: the pen's flight says it");
+  assert.deepEqual(v.pen.button, { tap: { action: "take" }, label: "Take the pen back", pressed: false });
+  assert.deepEqual(v.people.map((x) => x.pen), [false, true], "Sam has the pen");
+  assert.deepEqual(r.hook.log.slice(-2), [["stop-hold"], ["follow", 0]]);
+});
+
+test("Ada gives to someone who left meanwhile: told she still has it; a failed request says why", async () => {
+  const r = await adaWithClock();
+  r.links[0].penTo(2, ME, [KIM]);
+  let p = r.s.pen({ action: "give", to: KIM });
+  await r.answer("pen", ok({ status: "bad-receiver", pen: { rev: 2, holder: ME, since: 0, asks: [] } }));
+  await p;
+  assert.equal(r.views.at(-1).penNote.words, "Kim has left, so you still have the pen");
+  // The flag is cleared: a later lapse is still said.
+  r.links[0].penTo(3, null);
+  assert.equal(r.views.at(-1).penNote.words, PEN_NOTES.lapsed);
+  p = r.s.pen({ action: "take" });
+  await r.answer("pen", { kind: "failed", reason: "offline" });
+  await p;
+  assert.equal(r.views.at(-1).penNote.words, NETWORK_WORDS.offline);
+  p = r.s.pen({ action: "take" });
+  await r.answer("pen", ok({ status: "bad", pen: null }));
+  await p;
+  assert.equal(r.views.at(-1).penNote.words, NETWORK_WORDS.malformed);
+  // Refusals that only mean the pen had moved on say nothing more.
+  for (const status of ["not-holder", "already-holder", "ok"]) {
+    r.s.clearWords();
+    const before = r.views.at(-1).penNote;
+    p = r.s.pen({ action: "take" });
+    await r.answer("pen", ok({ status, pen: { rev: 3, holder: null, since: 0, asks: [] } }));
+    await p;
+    assert.equal(r.views.at(-1).penNote, before, status);
+  }
+});
+
+test("the pen taken from Sam: the owner's take-back, another's take, a lapse, each said; the pen coming to him too", async () => {
+  const r = await samWithClock();
+  r.links[0].penTo(2, SAM);
+  assert.equal(r.views.at(-1).penNote.words, "You have the pen");
+  r.links[0].penTo(3, ME);
+  assert.equal(r.views.at(-1).penNote.words, "Ada took the pen back");
+  r.links[0].penTo(4, SAM);
+  r.links[0].penTo(5, KIM);
+  assert.equal(r.views.at(-1).penNote.words, "Someone took the pen", "Kim's name isn't known yet");
+  r.links[0].penTo(6, SAM);
+  r.links[0].penTo(7, null);
+  assert.equal(r.views.at(-1).penNote.words, "You were away, so the pen was let go");
+  assert.equal(r.views.at(-1).pen.chip.kind, "free");
+  // Asks moving while Sam holds is no note.
+  r.links[0].penTo(8, SAM);
+  const n = r.views.at(-1).penNote;
+  r.links[0].penTo(9, SAM, [ME]);
+  assert.equal(r.views.at(-1).penNote, n);
+});
+
+test("Sam lets go himself: no note", async () => {
+  const r = await samWithClock();
+  r.links[0].penTo(2, SAM);
+  r.advance(PEN_NOTE_MS);
+  const p = r.s.pen({ action: "release" });
+  r.links[0].penTo(3, null);
+  await r.answer("pen", PEN_OK(null, [], 3));
+  await p;
+  assert.equal(r.views.at(-1).penNote, null);
+});
+
+test("Ada missed from the people here: as if here for releaseMs, then the pen offered as free; back, it's hers again", async () => {
+  const r = await samWithClock();
+  r.links[0].bye(ME);
+  r.advance(15_000);
+  assert.equal(r.views.at(-1).pen.button.tap.action, "ask");
+  r.advance(1);
+  assert.equal(r.views.at(-1).pen.chip.kind, "away", "told by itself");
+  assert.equal(r.views.at(-1).pen.chip.words, "Ada's connection dropped");
+  r.links[0].hello(ME);
+  assert.equal(r.views.at(-1).pen.chip, null);
+  // Our own link down: we can't tell who is here, so nobody is counted away.
+  r.links[0].drop();
+  r.links[0].bye(ME);
+  r.advance(60_000);
+  assert.equal(r.views.at(-1).pen.chip, null);
+  assert.equal(r.penTimers.filter((t) => t.live).length, 0, "nothing waiting");
+});
+
+test("pen taps outside a session do nothing; an answer after leaving is dropped; notes go when the session ends", async () => {
+  const off = rig({ clock: true });
+  await off.s.pen({ action: "ask" });
+  assert.equal(off.asked.length, 0);
+  const r = await samWithClock();
+  r.links[0].penTo(2, SAM);
+  assert.notEqual(r.views.at(-1).penNote, null);
+  const p = r.s.pen({ action: "release" });
+  r.links[0].notice({ kind: "ended", reason: "ended" });
+  assert.equal(r.views.at(-1).penNote, null);
+  assert.equal(r.views.at(-1).pen, null);
+  await r.answer("pen", PEN_OK(null, [], 3));
+  await p;
+  assert.equal(r.views.at(-1).penNote, null);
+  assert.equal(r.views.at(-1).penBusy, false);
+});
+
+test("recheck looks at the offer again while on (the pen's clock moved on), and does nothing off", async () => {
+  const off = rig({ clock: true });
+  off.s.recheck();
+  assert.equal(off.views.length, 0);
+  const r = await samWithClock();
+  const n = r.views.length;
+  r.s.recheck();
+  assert.equal(r.views.length, n + 1);
+});
+
+test("a chunk is the holder at work too; anything else on the link (a pointer, a hello) isn't", async () => {
+  const r = await samWithClock();
+  r.links[0].penTo(2, ME, [SAM]);
+  r.advance(50_000);
+  r.links[0].step("chunk");
+  r.advance(59_999);
+  assert.equal(r.s.view().pen.chip.kind, "waiting");
+  r.links[0].step("pointer");
+  r.links[0].hello(KIM);
+  r.advance(1);
+  assert.equal(r.s.view().pen.chip.kind, "idle");
+});
+
+test("joining while the link already knows a newer pen: no note; a pen move learnt from a read of the people is said", async () => {
+  const r = rig({ clock: true, preset: { rev: 5, holder: SAM, since: 0, asks: [] } });
+  const p = r.s.join(TOKEN);
+  await r.answer("join", ok({ status: "joined", session: S, topic: TOPIC, me: SAM }));
+  await r.answer("state", state({ me: SAM, owner: ME, members: [[ME, "Ada Lovelace", 0, 1], [SAM, "Sam", 5, 2]], holder: ME }));
+  await p;
+  assert.equal(r.s.view().people.find((x) => x.me).pen, true);
+  assert.equal(r.s.view().penNote, null, "joined holding: nothing to say");
+  assert.deepEqual(r.views.map((v) => v.phase), ["joining", "on"], "joining told once, then on once");
+  r.links[0].notice({ kind: "members" });
+  await r.fire();
+  await r.answer("state", state({ me: SAM, owner: ME, members: [[ME, "Ada Lovelace", 0, 1], [SAM, "Sam", 5, 2]], rev: 6, holder: ME }));
+  assert.equal(r.views.at(-1).penNote?.words, "Ada took the pen back");
+});
+
+test("the pen passing between two others says nothing to Sam", async () => {
+  const r = await samWithClock();
+  r.links[0].penTo(2, KIM);
+  r.links[0].penTo(3, null);
+  r.links[0].penTo(4, ME);
+  assert.equal(r.views.at(-1).penNote, null);
+});
+
+test("Sam takes the pen, then it lapses: said (his take isn't a hand-over); a give that failed doesn't hide a later take", async () => {
+  const r = await samWithClock();
+  let p = r.s.pen({ action: "take" });
+  assert.deepEqual(r.asked.at(-1), ["pen", "take", null], "nobody named for a take");
+  r.links[0].penTo(2, SAM);
+  await r.answer("pen", PEN_OK(SAM, [], 2));
+  await p;
+  r.links[0].penTo(3, null);
+  assert.equal(r.views.at(-1).penNote.words, PEN_NOTES.lapsed);
+  r.links[0].penTo(4, SAM, [KIM]);
+  p = r.s.pen({ action: "give", to: KIM });
+  await r.answer("pen", { kind: "failed", reason: "offline" });
+  await p;
+  r.links[0].penTo(5, ME);
+  assert.equal(r.views.at(-1).penNote.words, "Ada took the pen back");
+});
+
+test("each note has a new, larger id, even for the same words", async () => {
+  const r = await samWithClock();
+  r.links[0].penTo(2, SAM);
+  const a = r.views.at(-1).penNote.id;
+  r.links[0].penTo(3, ME);
+  r.links[0].penTo(4, SAM);
+  const b = r.views.at(-1).penNote.id;
+  assert.equal(r.views.at(-1).penNote.words, "You have the pen");
+  assert.ok(b > a, `${b} > ${a}`);
+});
+
+test("someone else here doesn't stand in for the missing holder", async () => {
+  const r = await samWithClock();
+  r.links[0].hello(KIM);
+  r.links[0].bye(ME);
+  r.advance(15_001);
+  assert.equal(r.views.at(-1).pen.chip?.kind, "away");
+});
+
+test("a pen answer after the session ended leaves no note for the next session", async () => {
+  const r = await samWithClock();
+  r.links[0].penTo(2, ME, [SAM]);
+  const p = r.s.pen({ action: "take" });
+  r.links[0].notice({ kind: "ended", reason: "ended" });
+  const told = r.views.length;
+  await r.answer("pen", ok({ status: "holder-busy", pen: { rev: 2, holder: ME, since: 0, asks: [SAM] } }));
+  await p;
+  assert.equal(r.views.length, told, "the late answer tells nothing");
+  const q = r.s.join(TOKEN);
+  await r.answer("join", ok({ status: "joined", session: S, topic: TOPIC, me: SAM }));
+  await r.answer("state", state({ me: SAM, owner: ME, members: [[ME, "Ada Lovelace", 0, 1], [SAM, "Sam", 5, 2]], holder: ME }));
+  await q;
+  assert.equal(r.s.view().penNote, null);
 });

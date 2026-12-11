@@ -83,7 +83,7 @@ class BugReportLimits(unittest.TestCase):
         self.assertFalse(ok, out)
 
     def test_the_limits_are_the_documented_numbers(self):
-        self.assertEqual(json.loads(self.owner("select bug_report_limits();")), {"per_sender_hour": 5, "per_sender_day": 15, "all_day": 200, "design_bytes_day": 100 * 1024 * 1024})
+        self.assertEqual(json.loads(self.owner("select bug_report_limits();")), {"per_sender_hour": 5, "per_sender_day": 15, "all_day": 200, "design_bytes_day": 100 * 1024 * 1024, "bytes_per_sender_day": 20 * 1024 * 1024})
 
     def test_five_an_hour_from_one_sender_then_refused_while_another_still_may(self):
         self.assertEqual([self.allowed(ONE) for _ in range(6)], [True] * 5 + [False])

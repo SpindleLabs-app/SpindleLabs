@@ -66,8 +66,8 @@ export function createMenuRows(): MenuEntry[] {
 
 /** The Snap button's tooltip, on and off. */
 export const SNAP_TITLE = {
-  on: "Snap on: points snap to nearby corners, edges, midpoints and centres, or line up with them. Click to turn it off. Hold Ctrl (Cmd on a Mac) to place one point without snapping.",
-  off: "Snap off: points go exactly where you click. Click to turn it on again.",
+  on: "Shape snap on: points snap to nearby corners, edges, midpoints and centres, or line up with them. Click to turn it off. Hold Ctrl (Cmd on a Mac) to place one point without snapping. Snapping to the grid is separate: Snap to grid in the sketch panel.",
+  off: "Shape snap off: points don't snap to corners, edges or centres. Click to turn it on again. Snapping to the grid is separate: Snap to grid in the sketch panel.",
 } as const;
 
 /** Delete's tooltip while nothing is picked (it is off). */
@@ -335,15 +335,16 @@ export function sketchToolbar(slot: HTMLElement, on: SketchToolbarEvents): Sketc
   });
   finishGroup.append(finish);
 
-  // Snap: a toggle, pressed while snapping is on; its words say which.
+  // Shape snap: a toggle, pressed while snapping to shapes is on; its words say which. Named for what it snaps to, so it
+  // can't be read as the grid's (clutter audit 2026-12-11: "Snap on" beside an unticked Snap to grid).
   const snapGroup = group("sketchbar-snap", "Snapping");
-  const snap = withIcon(button("Snap on", "sketch-snap"), "snap");
+  const snap = withIcon(button("Shape snap on", "sketch-snap"), "snap");
   const snapWord = snap.querySelector(".tool-word")!;
   snap.addEventListener("click", () => on.snap(snap.getAttribute("aria-pressed") !== "true"));
   snapGroup.append(snap);
   const showSnap = (on: boolean) => {
     snap.setAttribute("aria-pressed", String(on));
-    snapWord.textContent = on ? "Snap on" : "Snap off";
+    snapWord.textContent = on ? "Shape snap on" : "Shape snap off";
     snap.title = on ? SNAP_TITLE.on : SNAP_TITLE.off;
   };
   showSnap(true);

@@ -138,12 +138,13 @@ test("every situation writes data the project reader takes back unchanged, and n
   }
 });
 
-test("each kind has its own situations; every situation asks its faces first and its material last", () => {
+test("each kind has its own situations; every situation asks its material first (as the set-up by hand does, UI review R3g), then its faces", () => {
   assert.deepEqual(situationsFor("static").map((s) => s.id), ["shelf-bracket", "hook", "shelf", "handle", "stand", "sideways"]);
   assert.deepEqual(situationsFor("heat").map((s) => s.id), ["warm-room", "on-hot", "fan", "water"]);
   for (const s of SITUATIONS) {
-    assert.equal(s.steps[0].kind, "pick", s.id);
-    assert.equal(s.steps.at(-1)!.kind, "material", s.id);
+    assert.equal(s.steps[0].kind, "material", s.id);
+    assert.equal(s.steps[1].kind, "pick", s.id);
+    assert.equal(s.steps.filter((t) => t.kind === "material").length, 1, s.id);
   }
   assert.throws(() => situationOf("bridge"), /no situation bridge/);
 });
@@ -195,13 +196,17 @@ test("each answer's limit: 0.9× is taken, 1.1× refused in words (amount, watts
 test("Set it up waits for every answer: no face, no material, a pull away from no face, each said at its own step", () => {
   const handle = situationOf("handle");
   const a = startAnswers(handle, null);
-  assert.deepEqual(firstProblem(handle, a), { step: 0, words: "Tap at least one face of the part." });
-  const held = { ...a, faces: { ...a.faces, held: [face("back")] } };
-  assert.deepEqual(firstProblem(handle, held), { step: 1, words: "Tap at least one face of the part." });
+  // Material first since R3g: steps are material 0, held 1, pushed 2, load 3, way 4.
+  assert.deepEqual(firstProblem(handle, a), { step: 0, words: "Choose a material." });
+  const made = { ...a, material: "pla" };
+  assert.deepEqual(firstProblem(handle, made), { step: 1, words: "Tap at least one face of the part." });
+  const held = { ...made, faces: { ...made.faces, held: [face("back")] } };
+  assert.deepEqual(firstProblem(handle, held), { step: 2, words: "Tap at least one face of the part." });
   const pushed = { ...held, faces: { ...held.faces, pushed: [face("front")] } };
-  assert.deepEqual(firstProblem(handle, pushed), { step: 4, words: "Choose a material." });
-  assert.equal(firstProblem(handle, { ...pushed, material: "pla" }), null);
-  const way = handle.steps[3];
+  assert.equal(firstProblem(handle, pushed), null);
+  assert.deepEqual(firstProblem(handle, { ...pushed, material: null }), { step: 0, words: "Choose a material." });
+  const way = handle.steps[4];
+  assert.equal(way.kind, "way");
   assert.equal(stepProblem(way, { ...pushed, faces: { ...pushed.faces, held: [] } }), "Tap the faces held first: the pull is straight away from them.");
   assert.equal(wayDirection("away", []), null);
   assert.equal(wayDirection("-y", []), "-y");

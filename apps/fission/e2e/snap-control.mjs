@@ -6,7 +6,7 @@
 // with their row y = 30 ("horizontal from 0,30": the back corners share it); half a reach from the corner it shows "edge
 // endpoint 40,30", gone while Control is held (pressed and let go with the
 // pointer still), and a click with Control held lands where the pointer
-// is, not on the corner. The Snap button (pressed, "Snap on", at the
+// is, not on the corner. The Snap button (pressed, "Shape snap on", at the
 // start) turns snapping off: nothing shown at the corner and a click lands
 // where the pointer is; pressed again it is back. At 375 px with taps: the
 // Snap button is tapped off and on (44 px tall), and a tap by the corner
@@ -185,13 +185,13 @@ try {
     assert.ok(Math.hypot(p[0] - nearCorner[0], p[1] - nearCorner[1]) <= 2 * mm, `the held click landed at ${p}, the pointer at ${nearCorner}`);
     await page.keyboard.press("Escape");
     await until(page, () => document.querySelector("#viewport").dataset.sketchPoints === "", null, "the chain dropped");
-    // The Snap button: pressed and "Snap on" at the start; clicked, "Snap off", and nothing snaps by the corner.
+    // The Snap button: pressed and "Shape snap on" at the start; clicked, "Shape snap off", and nothing snaps by the corner.
     const snap = page.locator("#sketch-snap");
     assert.equal(await snap.getAttribute("aria-pressed"), "true");
-    assert.equal(await snap.textContent(), "Snap on");
+    assert.equal(await snap.textContent(), "Shape snap on");
     await snap.click();
     assert.equal(await snap.getAttribute("aria-pressed"), "false");
-    assert.equal(await snap.textContent(), "Snap off");
+    assert.equal(await snap.textContent(), "Shape snap off");
     await hover(page, nearCorner);
     await shown(page, "sketchSnap", "");
     await hover(page, [40 + half, 7, 20]);

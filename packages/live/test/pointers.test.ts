@@ -22,8 +22,8 @@ const S = "00000000-0000-4000-8000-000000000001";
 const U = "00000000-0000-4000-8000-0000000000aa";
 const close = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} vs ${b}`);
 
-test("the constants are the plan's: eased in about a tenth of a second, still 3 s then fading", () => {
-  assert.equal(POINTER_EASE_MS, 60);
+test("the constants: eased in about a tenth of a second (pointers come 4 a second), still 3 s then fading", () => {
+  assert.equal(POINTER_EASE_MS, 100);
   assert.equal(POINTER_STILL_MS, 3000);
   assert.equal(POINTER_FADE_MS, 600);
   assert.equal(POINTER_APPEAR_MS, 150);
@@ -75,8 +75,11 @@ test("pointerOpacity: fades in over 150 ms, full until 3 s still, then out over 
 });
 
 test("easeShare: 1 − 1/e after one time constant, none for no time or time going back", () => {
-  close(easeShare(60), 1 - 1 / Math.E);
-  close(easeShare(180), 1 - Math.exp(-3));
+  close(easeShare(100), 1 - 1 / Math.E);
+  close(easeShare(300), 1 - Math.exp(-3));
+  // A whole pointer gap (250 ms, link.ts) closes 1 - e^-2.5 = 91.8% of it: the next place comes before it settles, so a
+  // pointer swept along keeps moving rather than stopping between places.
+  close(easeShare(250), 0.917915, 1e-6);
   assert.equal(easeShare(0), 0);
   assert.equal(easeShare(-10), 0);
   close(easeShare(1e7), 1);
@@ -92,12 +95,12 @@ test("a first pointer appears where it is, fading in, then eases to the next pla
   [p] = t.step(1075);
   close(p.opacity, 0.5);
   t.heard("a", [20, -10, 4], 1100);
-  [p] = t.step(1075 + 60); // one time constant since the last frame
+  [p] = t.step(1075 + 100); // one time constant since the last frame
   const k = 1 - 1 / Math.E;
   close(p.at[0], 10 + 10 * k);
   close(p.at[1], -10 * k);
   close(p.at[2], 4 * k);
-  close(p.opacity, 135 / 150); // still fading in
+  assert.equal(p.opacity, 1); // faded in (175 ms after it appeared)
   assert.equal(t.step(1150)[0].opacity, 1);
 });
 
@@ -109,16 +112,16 @@ test("the ease is the same whatever the frame rate, and never overshoots", () =>
     t.step(0);
     t.heard("u", [100, 50, -20], 0);
   }
-  a.step(90);
-  b.step(30);
-  b.step(45);
-  b.step(90);
-  const [pa] = a.step(90);
-  const [pb] = b.step(90);
+  a.step(150);
+  b.step(50);
+  b.step(75);
+  b.step(150);
+  const [pa] = a.step(150);
+  const [pb] = b.step(150);
   for (let k = 0; k < 3; k++) close(pa.at[k], pb.at[k], 1e-9);
-  close(pa.at[0], 100 * (1 - Math.exp(-1.5)));
+  close(pa.at[0], 100 * (1 - Math.exp(-1.5))); // 150 ms is 1.5 time constants
   // A long gap between frames (a hidden tab) lands on the place, not past it.
-  const [late] = a.step(2000);
+  const [late] = a.step(3000); // 28.5 time constants: within 1e-9 of the place
   [100, 50, -20].forEach((c, k) => close(late.at[k], c, 1e-9));
 });
 
@@ -220,7 +223,7 @@ test("seeded sessions: every pointer drawn matches a plain model of the ease and
             model.delete(u);
             continue;
           }
-          const gap = dt === Infinity ? 0 : Math.exp(-dt / 60);
+          const gap = dt === Infinity ? 0 : Math.exp(-dt / 100);
           m.shown = m.shown.map((s, k) => m.target[k] + (s - m.target[k]) * (dt > 0 ? gap : 1));
           const fadeIn = Math.min(1, Math.max(0, (now - m.appeared) / 150));
           const fadeOut = Math.min(1, Math.max(0, 1 - (still - 3000) / 600));

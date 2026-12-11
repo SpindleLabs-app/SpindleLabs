@@ -57,7 +57,7 @@ async function covers(page, sel) {
     return (w * h) / (a.width * a.height);
   }, sel);
 }
-const WORDS_ONLY = [["render", "RenderLab"], ["manufacture", "CNCLab"], ["circuit", "PCBLab"], ["vector", "VectorLab"], ["layout", "LayoutLab"]];
+const WORDS_ONLY = [["render", "RenderLab"], ["manufacture", "CNCLab"], ["circuit", "PCBLab"], ["vector", "VectorLab"], ["layout", "LayoutLab"], ["video", "VideoLab"]];
 
 try {
   await check("375 px: each workspace not built yet shows its page at once over the view, no Properties pill, no step numbers", async () => {

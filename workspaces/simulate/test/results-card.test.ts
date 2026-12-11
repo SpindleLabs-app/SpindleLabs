@@ -143,10 +143,10 @@ test("the view's dots: one legend line each, in its dot's colour, naming the col
   const r = resultOf(answer(0.182, 192, 8.03), pla, bens);
   const [stress, bend] = resultOverlays(r);
   assert.equal(stress.id, RESULT_OVERLAY);
-  assert.equal(stress.label, "● Red dot: biggest stress");
+  assert.equal(stress.label, "Red dot: biggest stress");
   assert.deepEqual(stress.places!.map((p) => p.severity), ["error"]); // drawn red (core SEVERITY_COLOURS.error), its legend line red too
   assert.equal(bend.id, BEND_OVERLAY);
-  assert.equal(bend.label, "● Violet dot: biggest bend");
+  assert.equal(bend.label, "Violet dot: biggest bend");
   assert.deepEqual(bend.places!.map((p) => p.severity), ["info"]); // drawn violet (SEVERITY_COLOURS.info)
   // The red dot where the kernel says the stress is biggest, (0, 0, 0): the first point, which does not move.
   assert.deepEqual("point" in stress.places![0] && stress.places![0].point, [0, 0, 0]);

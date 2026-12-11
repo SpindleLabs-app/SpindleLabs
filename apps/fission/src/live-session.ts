@@ -7,8 +7,8 @@
 // presence, the pen and notices. Requests answered after the person moved on (stopped while starting, left while
 // joining) are dropped, and a session started for nobody is stopped again, so nothing lingers on the server.
 
-import type { DataResult, JoinAnswer, LiveState, StartAnswer, StateAnswer } from "@fission/account";
-import type { EndReason, HelloMessage, LinkNotice, LiveMessage, PenMessage, TransportStatus } from "@fission/live";
+import type { DataResult, JoinAnswer, LiveState, PenAnswer, RemoveAnswer, StartAnswer, StateAnswer } from "@fission/account";
+import { type EndReason, type HelloMessage, type LinkNotice, type LiveMessage, type PenMessage, type PenOffer, type PenTap, type TransportStatus, penOffer } from "@fission/live";
 
 /** A Design hook's report on following (LV1d live-design.ts); a structural copy so neither file imports the other. */
 export type DesignFollowStatus = { state: "live" | "catching-up" | "syncing" } | { state: "watch-only"; reason: "kernel" };
@@ -21,6 +21,8 @@ export interface SessionLink {
   status(): TransportStatus;
   people(): HelloMessage[];
   pen(): PenMessage | null;
+  /** Asks the server to change the pen (live_pen); the answer's pen is taken by the link as any newer pen is. */
+  penCall(action: PenTap["action"], to?: string | null): Promise<DataResult<PenAnswer>>;
   close(): void;
 }
 
@@ -38,7 +40,8 @@ export interface SessionCalls {
   join(token: string): Promise<DataResult<JoinAnswer>>;
   state(session: string): Promise<DataResult<StateAnswer>>;
   leave(session: string): Promise<Plain<"left" | "owner" | "not-member" | "gone" | "off">>;
-  remove(session: string, member: string): Promise<Plain<"removed" | "not-owner" | "bad" | "gone" | "off">>;
+  /** "removed" may carry the session's new link's token (the old link no longer lets anyone new in). */
+  remove(session: string, member: string): Promise<DataResult<RemoveAnswer>>;
   stop(session: string): Promise<Plain<"stopped" | "not-owner" | "gone">>;
 }
 
@@ -53,6 +56,12 @@ export interface SessionDeps<L extends SessionLink> {
   address(token: string): string;
   /** A timer; gives back how to cancel it. */
   later(ms: number, run: () => void): () => void;
+  /**
+   * The pen's clock (LV2a): this browser's own time, for how long the holder has been quiet or away, and a timer for
+   * when the pen's offer changes by itself or a pen note goes. Absent (tests of other things): Date.now, and the offer
+   * changes only with news.
+   */
+  clock?: { now(): number; later(ms: number, run: () => void): () => void };
 }
 
 export type LivePhase = "off" | "starting" | "joining" | "on";
@@ -84,6 +93,12 @@ export interface LiveView {
   words: string | null;
   /** A request is on its way (Stop, Leave, Remove): their buttons wait. */
   busy: boolean;
+  /** What the pen offers us now (packages/live pen-offer.ts): the people row's pen button and the pen chip. Null when not in a session. */
+  pen: PenOffer | null;
+  /** A short word about the pen (it came to us, someone took it, a request refused), shown for PEN_NOTE_MS. */
+  penNote: { id: number; words: string } | null;
+  /** A pen request is on its way: the pen button and chip wait. */
+  penBusy: boolean;
 }
 
 /** How long after a "members" notice the people are read again (several joining at once make one read). */
@@ -125,6 +140,20 @@ export const STOP_FIRST_WORDS = "You started this session, so it ends when you l
 export const NOT_OWNER_WORDS = "Only the person who started this session can do that.";
 export const REMOVE_REFUSED_WORDS = "That person couldn't be removed. They may have left already.";
 
+/** How long a pen note shows, ms. */
+export const PEN_NOTE_MS = 4000;
+export const PEN_NOTES = {
+  yours: "You have the pen",
+  tookBack: (owner: string) => `${owner} took the pen back`,
+  took: (who: string) => `${who} took the pen`,
+  lapsed: "You were away, so the pen was let go",
+  busy: (holder: string) => `${holder} just changed something, so they keep the pen for now`,
+  left: (who: string) => `${who} has left, so you still have the pen`,
+} as const;
+
+/** The first word of a shown name ("Ada Lovelace": "Ada"), for the pen's short sentences. */
+export const firstName = (name: string) => name.split(" ")[0];
+
 /** Initials for a name: the first letters of its first and last words ("Ada Lovelace": "AL"), one for one word, "?" for none. */
 export function initials(name: string | null): string {
   const words = (name ?? "").trim().split(/\s+/).filter((w) => w.length > 0);
@@ -152,6 +181,16 @@ interface Joined<L> {
   /** The pen as best known: the newest rev of live_state's and the link's. */
   penRev: number;
   penHolder: string | null;
+  penAsks: readonly string[];
+  /** Our clock when we last heard the pen change hands or a step arrive. */
+  quietSince: number;
+  /** Our clock when we first missed the holder from the people here (null while here, or nobody else holds). */
+  awaySince: number | null;
+  /** We gave or let go of the pen ourselves (no note when it leaves us). */
+  myMove: boolean;
+  penBusy: boolean;
+  penNote: { id: number; words: string } | null;
+  cancelNote: (() => void) | null;
   holding: boolean | null;
   stopDesign: (() => void) | null;
   follow: DesignFollowStatus | null;
@@ -167,6 +206,9 @@ export class LiveSession<L extends SessionLink> {
   private now: Joined<L> | null = null;
   private words: string | null = null;
   private busy = false;
+  /** Counts pen notes over every session, so each note has its own id. */
+  private noteId = 0;
+  private cancelOffer: (() => void) | null = null;
   /** Counts up whenever the person moves on: an answer for an older count is stale. */
   private gen = 0;
   private readonly listeners = new Set<(v: LiveView) => void>();
@@ -191,7 +233,15 @@ export class LiveSession<L extends SessionLink> {
       dot: j ? this.dotOf(j) : "connecting",
       words: this.words,
       busy: this.busy,
+      pen: j ? this.offerOf(j) : null,
+      penNote: j?.penNote ?? null,
+      penBusy: j?.penBusy ?? false,
     };
+  }
+
+  /** Looks at the pen's offer again now (the pen's clock was moved on: browser tests). */
+  recheck(): void {
+    if (this.phase === "on") this.changed();
   }
 
   /** Forgets the last words (the panel was closed, or a notice dismissed). */
@@ -274,6 +324,11 @@ export class LiveSession<L extends SessionLink> {
     if (r.value.status === "gone") return this.end(ENDED_WORDS.gone);
     if (r.value.status === "not-owner") return this.say(NOT_OWNER_WORDS);
     if (r.value.status !== "removed") return this.say(REMOVE_REFUSED_WORDS);
+    // The session has a new link: show it and keep it for a reload (the old one lets back only people already in).
+    if (r.value.token && j.token !== null) {
+      j.token = r.value.token;
+      this.deps.keep(j.token);
+    }
     // Gone from the people at once; live_state confirms.
     j.state = { ...j.state, members: j.state.members.filter((m) => m.id !== member) };
     this.changed();
@@ -329,6 +384,7 @@ export class LiveSession<L extends SessionLink> {
     const link = this.deps.connect({ session, topic: state.topic, me, name: shownName(mine?.name ?? null) });
     const j: Joined<L> = {
       session, me, token: owner ? token : null, link, state, penRev: state.pen.rev, penHolder: state.pen.holder,
+      penAsks: state.pen.asks, quietSince: this.clockNow(), awaySince: null, myMove: false, penBusy: false, penNote: null, cancelNote: null,
       holding: null, stopDesign: null, follow: null, unhook: [], cancelRead: null, reading: false,
     };
     this.now = j;
@@ -338,7 +394,9 @@ export class LiveSession<L extends SessionLink> {
     j.unhook.push(
       link.on((m) => {
         if (j !== this.now) return;
-        if (m.type === "pen") return this.penHeard(j, m.rev, m.holder);
+        if (m.type === "pen") return this.penHeard(j, m);
+        // A step (or a piece of a big change) is the holder at work: the idle wait starts again.
+        if (m.type === "step" || m.type === "chunk") return void (j.quietSince = this.clockNow());
         if (m.type === "hello" || m.type === "bye") {
           // Someone new to us: their name and colour come from live_state.
           if (m.type === "hello" && !j.state.members.some((x) => x.id === m.user)) this.readMembers(j, MEMBERS_READ_MS);
@@ -356,17 +414,101 @@ export class LiveSession<L extends SessionLink> {
       }),
     );
     const pen = link.pen();
-    if (pen) this.penHeard(j, pen.rev, pen.holder, false);
+    if (pen) this.penHeard(j, pen, false, true);
     this.design(j);
     this.changed();
   }
 
-  private penHeard(j: Joined<L>, rev: number, holder: string | null, tell = true) {
-    if (rev <= j.penRev) return; // the same pen or an older one arriving late
-    j.penRev = rev;
-    j.penHolder = holder;
+  /** A newer pen: who holds it and who asks. `tell` false while a caller tells once itself; `first` on joining (no note). */
+  private penHeard(j: Joined<L>, pen: { rev: number; holder: string | null; asks: readonly string[] }, tell = true, first = false) {
+    if (pen.rev <= j.penRev) return; // the same pen or an older one arriving late
+    j.penRev = pen.rev;
+    j.penAsks = pen.asks;
+    const was = j.penHolder;
+    j.penHolder = pen.holder;
+    if (was !== pen.holder) {
+      j.quietSince = this.clockNow();
+      j.awaySince = null;
+      if (!first) this.penMoved(j, was, pen.holder);
+    }
     this.design(j);
     if (tell) this.changed();
+  }
+
+  /** The pen changed hands while we watched: a note for us if it came to us, or was taken from us. */
+  private penMoved(j: Joined<L>, was: string | null, now: string | null) {
+    if (now === j.me) return this.note(j, PEN_NOTES.yours);
+    if (was !== j.me) return;
+    const mine = j.myMove;
+    j.myMove = false;
+    if (mine) return; // we handed it over or let go: the pen's flight says it
+    if (now === null) return this.note(j, PEN_NOTES.lapsed);
+    const who = firstName(this.nameOf(j, now));
+    this.note(j, now === j.state.owner ? PEN_NOTES.tookBack(who) : PEN_NOTES.took(who));
+  }
+
+  /** One tap on the pen button or chip: asks the server, and says plainly what it refused. */
+  async pen(tap: PenTap): Promise<void> {
+    if (this.phase !== "on") return;
+    const j = this.now!;
+    if (j.penBusy) return;
+    j.penBusy = true;
+    const to = tap.action === "give" ? tap.to : null;
+    if (tap.action === "give" || tap.action === "release") j.myMove = true;
+    this.changed();
+    const r = await j.link.penCall(tap.action, to);
+    if (j !== this.now) return;
+    j.penBusy = false;
+    if (r.kind !== "ok") {
+      j.myMove = false;
+      this.note(j, failureWords(r));
+    } else if (r.value.status === "holder-busy") this.note(j, PEN_NOTES.busy(firstName(this.nameOf(j, j.penHolder))));
+    else if (r.value.status === "bad-receiver") {
+      j.myMove = false;
+      this.note(j, PEN_NOTES.left(firstName(this.nameOf(j, to))));
+    } else if (r.value.status === "bad") this.note(j, NETWORK_WORDS.malformed);
+    // ok: the pen comes with the answer (or already came); not-holder, already-holder: the pen had moved on and the
+    // answer's pen shows where; gone, off: the link ends the session and says why.
+    this.changed();
+  }
+
+  private nameOf(j: Joined<L>, id: string | null): string {
+    return shownName(j.state.members.find((m) => m.id === id)?.name ?? null);
+  }
+
+  /** A pen note for PEN_NOTE_MS (a new one replaces it); it belongs to this session and goes with it. */
+  private note(j: Joined<L>, words: string) {
+    j.cancelNote?.();
+    j.penNote = { id: ++this.noteId, words };
+    const clock = this.deps.clock;
+    j.cancelNote = clock
+      ? clock.later(PEN_NOTE_MS, () => {
+          j.penNote = null;
+          j.cancelNote = null;
+          this.changed(); // (a session's note timer is cancelled as it ends)
+        })
+      : null;
+  }
+
+  private clockNow(): number {
+    return this.deps.clock ? this.deps.clock.now() : Date.now();
+  }
+
+  /** The holder missed from the people here (only while our own link is open: closed, we can't tell). */
+  private lookForHolder(j: Joined<L>) {
+    // (Kept for anyone, ourselves included; the offer only reads it for someone else holding.)
+    const h = j.penHolder;
+    const missed = j.link.status() === "open" && !j.link.people().some((p) => p.user === h);
+    if (!missed) j.awaySince = null;
+    else if (j.awaySince === null) j.awaySince = this.clockNow();
+  }
+
+  private offerOf(j: Joined<L>): PenOffer {
+    this.lookForHolder(j);
+    return penOffer({
+      me: j.me, owner: j.state.owner, holder: j.penHolder, asks: j.penAsks, quietSince: j.quietSince, awaySince: j.awaySince, now: this.clockNow(),
+      name: (id) => firstName(this.nameOf(j, id)),
+    });
   }
 
   /** Holds while the pen is ours, follows otherwise; swaps only when that changes. */
@@ -403,7 +545,7 @@ export class LiveSession<L extends SessionLink> {
       if (s.kind !== "ok") return; // the people stay as they were; the next notice reads again
       if (s.value.status !== "ok") return this.end(s.value.status === "off" ? ENDED_WORDS.off : s.value.status === "not-member" ? ENDED_WORDS.removed : ENDED_WORDS.gone);
       j.state = s.value;
-      this.penHeard(j, s.value.pen.rev, s.value.pen.holder, false);
+      this.penHeard(j, s.value.pen, false);
       this.changed();
     });
   }
@@ -423,6 +565,7 @@ export class LiveSession<L extends SessionLink> {
     this.role = null;
     this.busy = false;
     this.words = words;
+    j.cancelNote?.();
     this.changed();
   }
 
@@ -444,6 +587,12 @@ export class LiveSession<L extends SessionLink> {
 
   private changed() {
     const v = this.view();
+    // The offer changes by itself (the holder quiet for a minute, or away long enough): looked at again then.
+    this.cancelOffer?.();
+    this.cancelOffer = null;
+    const at = v.pen?.changesAt ?? null;
+    const clock = this.deps.clock;
+    if (at !== null && clock) this.cancelOffer = clock.later(Math.max(0, at - clock.now()), () => ((this.cancelOffer = null), this.changed()));
     for (const l of this.listeners) l(v);
   }
 }

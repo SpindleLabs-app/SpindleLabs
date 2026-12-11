@@ -8,6 +8,8 @@
 //
 // Feedback (2026-12-10) uses the same route: `kind: "feedback"` and an optional PNG picture of the 3D view (at most
 // MAX_PICTURE_BYTES), stored beside designs and linked from the issue; `picture: true` in the answer says it was kept.
+// Since the security hunt of 2026-12-11 a picture comes only with feedback, must be a whole plain PNG (pngOk), and the
+// database caps one sender's designs and pictures at 20 MiB a day (bug_report_allowed).
 //
 // Each report becomes an issue in a PRIVATE GitHub repository (BUG_REPORT_REPO), and
 // its design, when the person left "Include my design" ticked, a file in that
@@ -143,6 +145,105 @@ const NAME = /^[^/\\\u0000-\u001f]{1,120}\.spindle\.json$/;
 const PICTURE_NAME = /^[A-Za-z0-9-]{1,60}\.png$/;
 /** The bytes every PNG starts with. */
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+/** The widest and tallest picture taken, in pixels (a 3D view on the largest screens). */
+export const MAX_PICTURE_SIDE = 8192;
+/**
+ * The chunks a picture may hold: the image's own and the colour and size notes browsers write. Never text chunks
+ * (tEXt, zTXt, iTXt) or unknown ones, so nothing but the image rides along (security hunt 2026-12-11).
+ */
+const PNG_CHUNKS = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "sRGB", "gAMA", "cHRM", "iCCP", "pHYs", "sBIT", "bKGD", "tIME"]);
+/** Channels for each PNG colour type, and the bit depths it allows. */
+const PNG_COLOUR: Record<number, { channels: number; depths: number[] }> = {
+  0: { channels: 1, depths: [1, 2, 4, 8, 16] },
+  2: { channels: 3, depths: [8, 16] },
+  3: { channels: 1, depths: [1, 2, 4, 8] },
+  4: { channels: 2, depths: [8, 16] },
+  6: { channels: 4, depths: [8, 16] },
+};
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+/** CRC-32 (PNG's) of bytes[start, end). */
+export function crc32(bytes: Uint8Array, start = 0, end = bytes.length): number {
+  let c = 0xffffffff;
+  for (let i = start; i < end; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/**
+ * Whether `bytes` is one whole, plain PNG image (security hunt 2026-12-11: the signature alone let any file through
+ * as view.png): the signature; IHDR first (1 to MAX_PICTURE_SIDE pixels each way, a valid colour type and depth, not
+ * interlaced); only PNG_CHUNKS, each with its CRC right; a palette image's PLTE; IDAT chunks one after another whose
+ * zlib data inflates to exactly the image's rows; IEND last, with nothing after it.
+ */
+export async function pngOk(bytes: Uint8Array): Promise<boolean> {
+  if (bytes.length < 8 || !PNG_SIGNATURE.every((b, i) => bytes[i] === b)) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let pos = 8;
+  let width = 0, height = 0, depth = 0, colour = -1;
+  let palette = false, idatDone = false, ended = false;
+  const idat: Uint8Array[] = [];
+  for (let n = 0; !ended; n++) {
+    if (pos + 12 > bytes.length) return false;
+    const len = view.getUint32(pos);
+    if (len > bytes.length - pos - 12) return false;
+    const type = String.fromCharCode(...bytes.subarray(pos + 4, pos + 8));
+    if (!PNG_CHUNKS.has(type)) return false;
+    if (view.getUint32(pos + 8 + len) !== crc32(bytes, pos + 4, pos + 8 + len)) return false;
+    const data = bytes.subarray(pos + 8, pos + 8 + len);
+    if ((n === 0) !== (type === "IHDR")) return false;
+    if (type === "IHDR") {
+      if (len !== 13) return false;
+      width = view.getUint32(pos + 8);
+      height = view.getUint32(pos + 12);
+      depth = data[8];
+      colour = data[9];
+      const c = PNG_COLOUR[colour];
+      if (width < 1 || height < 1 || width > MAX_PICTURE_SIDE || height > MAX_PICTURE_SIDE || !c || !c.depths.includes(depth)) return false;
+      if (data[10] !== 0 || data[11] !== 0 || data[12] !== 0) return false;
+    } else if (type === "PLTE") {
+      if (palette || idat.length > 0 || len === 0 || len % 3 !== 0 || len / 3 > 256) return false;
+      palette = true;
+    } else if (type === "IDAT") {
+      if (idatDone) return false;
+      idat.push(data);
+    } else if (type === "IEND") {
+      if (len !== 0) return false;
+      ended = true;
+    }
+    if (idat.length > 0 && type !== "IDAT") idatDone = true;
+    pos += 12 + len;
+  }
+  if (pos !== bytes.length || idat.length === 0 || (colour === 3 && !palette)) return false;
+  const rowBytes = Math.ceil((width * PNG_COLOUR[colour].channels * depth) / 8);
+  const expected = height * (1 + rowBytes);
+  // Inflate, counting, never keeping the image: stop as soon as it would be longer than the rows.
+  try {
+    const stream = new Blob(idat).stream().pipeThrough(new DecompressionStream("deflate"));
+    const reader = stream.getReader();
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += value.length;
+      if (got > expected) {
+        await reader.cancel().catch(() => {});
+        return false;
+      }
+    }
+    return got === expected;
+  } catch {
+    return false;
+  }
+}
 
 /** The bytes of a picture's base64, or null when it is not base64, empty, over MAX_PICTURE_BYTES or not a PNG. */
 export function pictureBytes(base64: string): Uint8Array | null {
@@ -158,7 +259,7 @@ export function pictureBytes(base64: string): Uint8Array | null {
   return PNG_SIGNATURE.every((b, i) => bytes[i] === b) ? bytes : null;
 }
 
-type Report = { title: string; body: string; design: { name: string; text: string } | null; picture: { name: string; base64: string; bytes: number } | null; feedback: boolean };
+type Report = { title: string; body: string; design: { name: string; text: string } | null; picture: { name: string; base64: string; bytes: number; data: Uint8Array } | null; feedback: boolean };
 
 /** The report in `raw`, or the status and error to answer. */
 function readReport(raw: string): Report | { status: number; error: string } {
@@ -179,10 +280,12 @@ function readReport(raw: string): Report | { status: number; error: string } {
   const p = r.picture as Record<string, unknown> | null | undefined;
   let picture: Report["picture"] = null;
   if (p != null) {
+    // Pictures come only with Feedback (its view of the 3D view); a bug report carries its design instead.
+    if (r.kind !== "feedback") return { status: 400, error: "picture" };
     if (typeof p !== "object" || typeof p.name !== "string" || typeof p.base64 !== "string" || !PICTURE_NAME.test(p.name)) return { status: 400, error: "picture" };
     const bytes = pictureBytes(p.base64);
     if (!bytes) return { status: 413, error: "picture" };
-    picture = { name: p.name, base64: p.base64, bytes: bytes.length };
+    picture = { name: p.name, base64: p.base64, bytes: bytes.length, data: bytes };
   }
   return { title: r.title, body: r.body, design: d == null ? null : { name: d.name as string, text: d.text as string }, picture, feedback: r.kind === "feedback" };
 }
@@ -243,6 +346,7 @@ export function bugReport(deps: Deps) {
     if (raw === null) return reply(req, 413, { error: "too-big" });
     const r = readReport(raw);
     if ("status" in r) return reply(req, r.status, { error: r.error });
+    if (r.picture && !(await pngOk(r.picture.data))) return reply(req, 400, { error: "picture" });
     deps.log?.(addressHeaders(req.headers));
     const sender = hex(await crypto.subtle.digest("SHA-256", enc.encode(`${env.BUG_REPORT_SALT}|${senderAddress(req.headers)}`)));
     const ok = await allowed(sender, (r.design ? enc.encode(r.design.text).length : 0) + (r.picture?.bytes ?? 0));

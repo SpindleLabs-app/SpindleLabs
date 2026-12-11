@@ -46,8 +46,8 @@ const plugins: WorkspacePlugin[] = await Promise.all(
   }),
 );
 
-test("all ten workspaces are plugins with a matching id", () => {
-  assert.deepEqual(plugins.map((p) => p.id).sort(), ["circuit", "design", "image", "laser", "layout", "manufacture", "render", "simulate", "slice", "vector"]);
+test("all eleven workspaces are plugins with a matching id", () => {
+  assert.deepEqual(plugins.map((p) => p.id).sort(), ["circuit", "design", "image", "laser", "layout", "manufacture", "render", "simulate", "slice", "vector", "video"]);
 });
 
 test("placeholders declare no representations; working workspaces produce every kind they declare", () => {

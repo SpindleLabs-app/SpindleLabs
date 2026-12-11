@@ -139,8 +139,8 @@ try {
     await page.click("#create-sketch");
     await pickPlane(page, "XY", false);
     await until(page, () => !!document.getElementById("finish-sketch") && !document.getElementById("finish-sketch").closest("[hidden]"), null, "the sketch opens");
-    await refused(page, downloads, r.fileStl, false, "Sketch 1 is still open: press Finish sketch first, then Export STL.", "sketch-grid-error"); // the sketch's own toolbar has no STL
-    await refused(page, downloads, r.slice, false, "Sketch 1 is still open: press Finish sketch first, then Slice for printing.", "sketch-grid-error");
+    await refused(page, downloads, r.fileStl, false, "Sketch 1 is still open: press Finish Sketch first, then Export STL.", "sketch-grid-error"); // the sketch's own toolbar has no STL
+    await refused(page, downloads, r.slice, false, "Sketch 1 is still open: press Finish Sketch first, then Slice for printing.", "sketch-grid-error");
     await page.click("#finish-sketch");
     await until(page, () => document.getElementById("viewport")?.dataset.rebuilding === "false", null, "the rebuild");
     near(await stlBounds(page, false), [[0, 90], [-20, 30], [0, 20]], "every tool put away: the STL as before");

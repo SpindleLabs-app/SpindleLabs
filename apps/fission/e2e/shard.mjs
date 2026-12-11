@@ -235,6 +235,7 @@ export const SECONDS = {
   "testlab-heat-join.mjs": 16,
   "testlab-situations.mjs": 28,
   "landing.mjs": 104,
+  "build-times.mjs": 150,
 };
 export const UNKNOWN = 30;
 

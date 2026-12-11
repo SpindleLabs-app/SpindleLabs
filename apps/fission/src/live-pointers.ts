@@ -2,8 +2,9 @@
 // shows or runs for someone working alone: the layer is empty and the Show button hidden until someone else is here.
 //
 // - Our pointer: where the mouse (or a finger on the model) meets the body, at most once a frame, sent only while
-//   someone else is here; the link sends at most 8 a second, the newest winning, and drops pointers before anything else
-//   (packages/live link.ts). Quantised to tenths of a millimetre (packages/live pointers.ts).
+//   someone else is here, and nothing once a mouse leaves the view (a place still waiting for its frame is let go); the
+//   link sends at most 4 a second, the newest winning, never the same place twice running, and drops pointers before
+//   anything else (packages/live link.ts). Quantised to tenths of a millimetre (packages/live pointers.ts).
 // - Everyone else's: heard from the link, eased toward each new place every frame (PointerTracks), faded out after 3 s
 //   still, drawn over the 3D view in the person's colour with their name (packages/ui live-look.ts); faint where the
 //   model hides it from this camera. Frames are drawn only while a pointer is shown.
@@ -184,6 +185,18 @@ export function livePointers(doc: Document, view: PointerView, clock: PointerClo
       if (e.pointerType === "touch" && e.buttons === 0) return;
       aim = { x: e.clientX, y: e.clientY };
       if (!stopAim) stopAim = clock.frame(sendAim);
+    },
+    opts,
+  );
+  // The mouse leaving the view: a place still waiting for its frame isn't sent (the pointer fades out for the others).
+  // Not a finger: a lifted finger "leaves" at once, and a quick tap must still point.
+  view.element.addEventListener(
+    "pointerleave",
+    (e) => {
+      if (e.pointerType === "touch") return;
+      aim = null;
+      stopAim?.();
+      stopAim = null;
     },
     opts,
   );

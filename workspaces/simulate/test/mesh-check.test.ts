@@ -278,7 +278,7 @@ test("hand-worked (H4j): which spot the amber dot marks: the one the away line n
   // Nothing far enough on either mesh (size 20 → 40 mm on a 10 mm crease): no dot.
   assert.equal(awaySpotAt(meshCheckOf(answer({ stress: 1, size: 20, inside: true }), answer({ stress: 2, size: 10, inside: true }))), null);
   // The dot: amber (warning), one place, nothing painted on faces.
-  assert.deepEqual(awayOverlay([15, 0, 0]), { id: AWAY_OVERLAY, label: "● Amber dot: away from sharp spots", detail: "The amber dot is the spot Check the mesh reads away from held faces and sharp inside corners.", marks: [], places: [{ severity: "warning", point: [15, 0, 0] }] });
+  assert.deepEqual(awayOverlay([15, 0, 0]), { id: AWAY_OVERLAY, label: "Amber dot: away from sharp spots", detail: "The amber dot is the spot Check the mesh reads away from held faces and sharp inside corners.", marks: [], places: [{ severity: "warning", point: [15, 0, 0] }] });
 });
 
 test("the section (H4j): Show Fine's result and Back to your run, off while busy or out of date; the away line's Show", () => {

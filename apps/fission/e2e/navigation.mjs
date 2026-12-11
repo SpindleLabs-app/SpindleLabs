@@ -362,7 +362,7 @@ await check("Fit and Home after zooming in; Look at turns on in a sketch and loo
     // Within 1e-5: straight down is kept a hair off the pole so the orbit stays defined (orbitSafeOffset).
     closeTo(frame(await camera(page)).forward, [0, 0, -1], 1e-5, "straight down onto the XY plane");
     closeTo(frame(await camera(page)).up, [0, 1, 0], 1e-5, "its y axis up");
-    await page.click("#sketch-finish");
+    await page.click("#finish-sketch");
     await page.waitForFunction(() => document.querySelector("[data-view=look-at]").disabled);
   } finally {
     await page.context().close();
