@@ -33,21 +33,38 @@ jobs:
     env:
       MODELS: ${{ inputs.models || 'qwen2.5:1.5b llama3.2:3b gemma2:2b' }}
       VARIANTS: ${{ inputs.variants || 'app' }}
+    # Ollama runs from its official image, pinned by digest (0.40.22), never
+    # from a script piped into a shell (security hunt H5, bug-reports#5): a
+    # changed install.sh or a hijacked download can't run here unseen.
+    services:
+      ollama:
+        image: ollama/ollama@sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06
+        ports:
+          - 11434:11434
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - run: npm ci
-      - name: Install and start Ollama
+      - name: Wait for Ollama
         run: |
-          curl -fsSL https://ollama.com/install.sh | sh
-          (ollama serve > ollama.log 2>&1 &)
-          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/tags > /dev/null && break; sleep 1; done
+          for i in $(seq 1 60); do curl -sf http://localhost:11434/api/tags > /dev/null && exit 0; sleep 1; done
+          echo "Ollama did not start"; exit 1
       - name: Pull the models
-        run: for m in $MODELS; do ollama pull "$m"; done
+        run: |
+          for m in $MODELS; do
+            jq -n --arg m "$m" '{model: $m, stream: false}' |
+              curl -fsS --max-time 1800 http://localhost:11434/api/pull -d @- | jq -e '.status == "success"' > /dev/null ||
+              { echo "could not pull $m"; exit 1; }
+          done
       - name: Score them
         run: node --experimental-strip-types --no-warnings packages/testing/scripts/ai-eval-ollama.ts ai-eval.json $MODELS
+      - name: Ollama's log
+        if: always()
+        env:
+          OLLAMA_ID: ${{ job.services.ollama.id }}
+        run: docker logs "$OLLAMA_ID" > ollama.log 2>&1 || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
