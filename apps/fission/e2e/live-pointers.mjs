@@ -3,8 +3,9 @@
 // through the page's real @supabase/realtime-js). Each has the same 40 × 30 × 20 mm box on screen (steps are LV1d's).
 //   - alone in a session: no Show button, no pointer layer content, nothing sent on the air topic for a moving mouse;
 //   - Ada's mouse on the box: Sam sees one pointer in Ada's colour with her name, where Ada's mouse is (same window
-//     size, same home view), gliding there through many frames between the 8-a-second sends (no jumps), and gone
+//     size, same home view), gliding there through many frames between the 4-a-second sends (no jumps), and gone
 //     about 3.6 s after Ada stops;
+//   - the Free plan's message count: a still mouse sends nothing, and nor does a mouse moving off the 3D view;
 //   - Ada presses Show: Sam's camera glides to what Ada looks at (the same orbit point to a tenth of a millimetre, from
 //     Sam's own direction), the chip says so, Back glides back to exactly where Sam was;
 //   - Sam dragging his view as Ada shows: his camera stays, the chip offers Look; Look glides there;
@@ -258,10 +259,10 @@ try {
     const lastMove = Date.now();
     const end = { x: m.x - 80 + 160, y: m.y + 20 };
     const span = (Date.now() - t0) / 1000;
-    await ada.page.waitForTimeout(200); // the last pointer (sent up to 125 ms after the last move) reaches the server
+    await ada.page.waitForTimeout(300); // the last pointer (sent up to 250 ms after the last move) reaches the server
     const sends = { length: airHeard("pointer") - sentBefore };
     assert.ok(sends.length >= 3, `${sends.length} sends`);
-    assert.ok(sends.length <= Math.ceil((span + 0.2) * 8) + 1, `at most 8 a second: ${sends.length} in ${span.toFixed(2)} s`);
+    assert.ok(sends.length <= Math.ceil((span + 0.3) * 4) + 1, `at most 4 a second: ${sends.length} in ${span.toFixed(2)} s`);
     await sam.page.waitForTimeout(500); // the last send arrives and the ease settles
     const [p] = await pointers(sam.page);
     assert.ok(p, "Sam sees a pointer");
@@ -291,6 +292,30 @@ try {
     const gone = (Date.now() - still) / 1000;
     console.log(`  faded out ${gone.toFixed(2)} s after Ada stopped`);
     assert.ok(gone >= 2.9 && gone <= 4.6, `gone after ${gone} s`);
+  });
+
+  await check("Free plan: Ada's still mouse sends nothing, and nor does her mouse moving off the 3D view", async () => {
+    const m = await middle(ada.page);
+    await ada.page.mouse.move(m.x - 30, m.y);
+    await ada.page.mouse.move(m.x + 30, m.y, { steps: 6 });
+    await ada.page.waitForTimeout(400); // anything still waiting for its gap goes
+    const before = airHeard("pointer");
+    assert.ok(before > 0);
+    await ada.page.waitForTimeout(1500); // still on the box
+    assert.equal(airHeard("pointer"), before, "a still mouse: nothing");
+    // Off the view (over the page above it) and moving about there for a second: nothing.
+    const top = await ada.page.evaluate(() => document.getElementById("viewport").getBoundingClientRect().top);
+    assert.ok(top >= 20, `the view starts ${top} px down`);
+    await ada.page.mouse.move(m.x + 30, m.y);
+    await ada.page.mouse.move(m.x + 30, top - 10); // one move: the frame waiting for the box's place is let go
+    for (let i = 0; i < 20; i++) {
+      await ada.page.mouse.move(m.x - 100 + i * 10, top - 10);
+      await ada.page.waitForTimeout(50);
+    }
+    await ada.page.waitForTimeout(300);
+    const after = airHeard("pointer") - before;
+    console.log(`  ${after} sends for a still mouse then a second off the view`);
+    assert.ok(after <= 1, `${after} sends (at most the box place the last move on it left waiting)`);
   });
 
   await check("Ada shows: Sam's camera glides to what she looks at, the chip says so, Back glides back exactly", async () => {
