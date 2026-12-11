@@ -220,31 +220,102 @@ test("sync-needed again for the same piece after a fresh copy: refused as too bi
   assert.equal((notes[2] as { status: string }).status, "too-big");
 });
 
-test("pointers: at most one per POINTER_GAP_MS, the latest winning; 0.9x the gap waits, 1.1x goes at once", async () => {
+test("pointers: at most one per POINTER_GAP_MS (4 a second), the latest winning; 0.9x the gap waits, 1.1x goes at once", async () => {
+  assert.equal(POINTER_GAP_MS, 250);
   const { link, socket, clock } = makeLink();
   socket.joinAll();
   const air = socket.ch(":air");
   const p = (x: number): LiveMessage => ({ type: "pointer", session: S, user: ME, x, y: 0, z: 0 });
   link.send(p(1)); // the first goes at once (t = 0)
   await clock.advance(0);
-  for (let x = 2; x <= 20; x++) {
-    link.send(p(x)); // 19 more within 100 ms: only the last is sent, at 125
+  for (let x = 2; x <= 40; x++) {
+    link.send(p(x)); // 39 more within 200 ms: only the last is sent, at 250
     await clock.advance(5);
   }
   await clock.advance(POINTER_GAP_MS);
-  assert.deepEqual(air.sent.map((s) => s.payload.x), [1, 20]);
-  // Last sent at 125. 0.9x the gap later (112.5 -> 237): held until 250. 1.1x after that one (250 + 137 = 387): at once.
-  await clock.advance(237 - clock.now());
-  link.send(p(30));
+  assert.deepEqual(air.sent.map((s) => s.payload.x), [1, 40]);
+  // Last sent at 250. 0.9x the gap later (225 -> 475): held until 500. 1.1x after that one (500 + 275 = 775): at once.
+  await clock.advance(475 - clock.now());
+  link.send(p(50));
   await clock.advance(0);
   assert.equal(air.sent.length, 2, "0.9x the gap: still waiting");
-  await clock.advance(250 - clock.now());
+  await clock.advance(499 - clock.now());
+  assert.equal(air.sent.length, 2, "1 ms before the gap: still waiting");
+  await clock.advance(1);
   assert.equal(air.sent.length, 3, "sent at exactly the gap");
-  await clock.advance(Math.ceil(250 + 1.1 * POINTER_GAP_MS) - clock.now());
-  link.send(p(40));
+  await clock.advance(775 - clock.now());
+  link.send(p(60));
   await clock.advance(0);
   assert.equal(air.sent.length, 4, "1.1x the gap: at once");
   assert.equal(air.sent.every((s) => s.event === "air"), true);
+});
+
+test("pointers: never the same place twice running; a skipped repeat doesn't restart the gap; after a drop it goes again", async () => {
+  const { link, socket, clock } = makeLink();
+  socket.joinAll();
+  const air = socket.ch(":air");
+  const p = (x: number, y = 0, z = 0): LiveMessage => ({ type: "pointer", session: S, user: ME, x, y, z });
+  link.send(p(1, 2, 3)); // t = 0: sent
+  await clock.advance(0);
+  link.send(p(1, 2, 3)); // the same place: nothing, at 250 or ever
+  await clock.advance(1_000);
+  assert.deepEqual(air.sent.map((s) => [s.payload.x, s.payload.y, s.payload.z]), [[1, 2, 3]]);
+  // Moved away and back within one gap: the latest (back where it was) is a repeat of the last sent, so nothing goes.
+  link.send(p(1, 2, 4)); // t = 1000: at once (a different place)
+  await clock.advance(0);
+  link.send(p(1, 2, 5));
+  link.send(p(1, 2, 4));
+  await clock.advance(POINTER_GAP_MS);
+  assert.deepEqual(air.sent.map((s) => s.payload.z), [3, 4]);
+  // Any one of x, y or z changing is a move.
+  for (const [x, y, z] of [[2, 2, 4], [2, 3, 4], [2, 3, 5]]) {
+    link.send(p(x, y, z));
+    await clock.advance(POINTER_GAP_MS);
+  }
+  assert.equal(air.sent.length, 5);
+  // The skipped repeat at 1250 didn't count as a send: a new place right after goes at once.
+  const before = air.sent.length;
+  await clock.advance(POINTER_GAP_MS);
+  link.send(p(2, 3, 5)); // repeat: skipped
+  await clock.advance(0);
+  link.send(p(9, 9, 9)); // a new place, a whole gap after the last real send: at once
+  await clock.advance(0);
+  assert.equal(air.sent.length, before + 1);
+  // The connection dropping and coming back: the same place goes again (the others may have faded it out meanwhile).
+  air.state("joining");
+  air.state("joined");
+  await clock.advance(POINTER_GAP_MS);
+  link.send(p(9, 9, 9));
+  await clock.advance(0);
+  assert.equal(air.sent.length, before + 2);
+  assert.deepEqual(air.sent.at(-1)!.payload, air.sent.at(-2)!.payload);
+});
+
+test("pointer budget: a minute of a mouse sweeping at 60 frames a second sends at most 241 (Free plan: 2M a month)", async () => {
+  const { link, socket, clock } = makeLink();
+  socket.joinAll();
+  const air = socket.ch(":air");
+  // Every frame a new place: the most a person can send.
+  for (let f = 0; f < 3_600; f++) {
+    link.send({ type: "pointer", session: S, user: ME, x: f, y: 0, z: 0 });
+    await clock.advance(1000 / 60);
+  }
+  await clock.advance(POINTER_GAP_MS);
+  const perMinute = air.sent.length;
+  assert.ok(perMinute >= 239 && perMinute <= 241, `${perMinute} in a minute (4 a second is 240, plus the first at once)`);
+  // The last place reached the air: nothing pointed at is lost, only places in between.
+  assert.equal(air.sent.at(-1)!.payload.x, 3_599);
+  // A still mouse (the page sends the same place every frame) costs nothing after the first.
+  const still = air.sent.length;
+  for (let f = 0; f < 3_600; f++) {
+    link.send({ type: "pointer", session: S, user: ME, x: 3_599, y: 0, z: 0 });
+    await clock.advance(1000 / 60);
+  }
+  assert.equal(air.sent.length, still);
+  // Two people pointing nonstop: each message counted once sent and once heard by the other, an hour's worth.
+  const perHour = 2 * 2 * perMinute * 60;
+  assert.ok(perHour <= 58_000, `${perHour} messages an hour`);
+  assert.ok(2_000_000 / perHour >= 34, `the Free plan's month lasts ${(2_000_000 / perHour).toFixed(1)} hours of it`);
 });
 
 test("pointers are dropped while not connected, and pending ones go when the link drops", async () => {
