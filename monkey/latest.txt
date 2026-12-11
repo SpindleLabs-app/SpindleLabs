@@ -1,4 +1,4 @@
-tested commit 4e69cd3 on main, 2026-12-10 20:38 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48574775486)
-Monkey, seeds 202612100-202612101: 2 session(s) of 2000 actions in Chromium; 12 Combines made of 13 tried; 1 FAILED
-seed 202612100: FAIL: settles: the page was still changing 6 s after the action
-seed 202612101: pass (2000 actions)
+tested commit 6d00452 on main, 2026-12-11 20:55 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48808690495)
+Monkey, seeds 202612110-202612111: 2 session(s) of 2000 actions in Chromium; 8 Combines made of 9 tried; 2 FAILED
+seed 202612110: FAIL: failed items match the file: Extrude Sketch 13 by 12 mm, flipped (feature-16) is marked failed, but by its sizes and its sketch's outline it builds
+seed 202612111: FAIL: failed items match the file: Extrude Sketch 2 by 12 mm, flipped (feature-5) is marked failed, but by its sizes and its sketch's outline it builds

@@ -111,3 +111,4 @@
 2026-12-08 19:38,fe69e60,main,seed 1796742051, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1796742051 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
 2026-12-09 19:37,6cbc2d5,main,seed 1796828458, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1796828458 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
 2026-12-10 20:38,4e69cd3,main,seed 1796918527, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1796918527 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
+2026-12-11 20:55,6d00452,main,seed 1797005790, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1797005790 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing

@@ -1,15 +1,17 @@
-New failures this run (kinds of problem no earlier run found): 0
+New failures this run (kinds of problem no earlier run found): 2
+  - check TypeScript mutants: the testlab leg left no report
+  - monkey failed items match the file: Extrude Sketch # by # mm, flipped (feature#) is marked failed, but by its sizes and its sketch's outline it builds
 new-failures.csv has one line per run; kinds-seen.txt lists every kind found so far.
 
-SpindleLabs nightly results (updated 2026-12-10 20:38 UTC)
+SpindleLabs nightly results (updated 2026-12-11 20:55 UTC)
 
 No random-testing rounds are recorded on this branch: the kernel's random testing keeps its
 results privately. The sections below are this repository's own nightly checks.
 
 Latest magic-moment journeys against tests/baseline.json (FLAG: an extra click, the slowest walk more than 15% over the baseline, or more than 15% slower than main's build on the same runner; past twice the baseline or 30% slower than main it fails):
-  tested commit 4e69cd3 on main, 2026-12-10 20:38 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48574775486)
-  OK Design: shape to STL: 4 clicks (baseline 4), slowest 1.19 s = 48.71× the fixed workload (baseline 1.16 s)
-  OK Design: sketch to STL: 8 clicks (baseline 8), slowest 2.08 s = 83.75× the fixed workload (baseline 9.70 s)
+  tested commit 6d00452 on main, 2026-12-11 20:55 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48808690495)
+  FLAG Design: shape to STL: slowest 1.62 s = 38.40× the fixed workload, baseline 1.16 s (40% over, flag above 15%, fail above 100%)
+  OK Design: sketch to STL: 8 clicks (baseline 8), slowest 3.39 s = 80.62× the fixed workload (baseline 9.70 s)
   PENDING Box to laser panels: waits for Laser (L1–L3), X13
   PENDING Logo to everything: waits for Vector (V3), Laser (L1), Render (R1)
   PENDING Enclosure and board: waits for Circuit (E3), Slice (P1)
@@ -18,76 +20,74 @@ Latest magic-moment journeys against tests/baseline.json (FLAG: an extra click, 
 journeys/flags.txt lists every FLAG line so far.
 
 Latest golden models run (tests/golden rebuilt and checked against their hand-worked answers, timed against tests/baseline.json; a failing model files a random-testing issue):
-  tested commit 4e69cd3 on main, 2026-12-10 20:38 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48574775486)
-  seed 1796918527, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1796918527 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
-  box-minus-box: 50 rebuilds, fastest 3.0 ms, slowest 10.6 ms, OK
-  bracket-two-holes: 50 rebuilds, fastest 2.3 ms, slowest 5.1 ms, OK
-  enclosure: 50 rebuilds, fastest 1.8 ms, slowest 7.2 ms, OK
-  f2-gap-join: 50 rebuilds, fastest 2.6 ms, slowest 9.8 ms, OK
-  far-wall-outside: 50 rebuilds, fastest 3.4 ms, slowest 9.5 ms, OK
-  flush-blocks: 50 rebuilds, fastest 3.1 ms, slowest 11.2 ms, OK
-  gear: 50 rebuilds, fastest 12.7 ms, slowest 39.6 ms, OK
-  hollow-box: 50 rebuilds, fastest 3.3 ms, slowest 7.0 ms, OK
-  km-plate: 50 rebuilds, fastest 3.2 ms, slowest 71.1 ms, OK
-  l-bracket: 50 rebuilds, fastest 0.4 ms, slowest 1.0 ms, OK
-  micron-cube-halved: 50 rebuilds, fastest 1.3 ms, slowest 7.0 ms, OK
-  small-cube-halved: 50 rebuilds, fastest 2.5 ms, slowest 6.5 ms, OK
-  stepped-boss: 50 rebuilds, fastest 2.4 ms, slowest 4.7 ms, OK
-  thirty-features: 50 rebuilds, fastest 9.2 ms, slowest 63.6 ms, OK
+  tested commit 6d00452 on main, 2026-12-11 20:55 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48808690495)
+  seed 1797005790, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1797005790 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
+  box-minus-box: 50 rebuilds, fastest 1.9 ms, slowest 60.5 ms, OK
+  bracket-two-holes: 50 rebuilds, fastest 1.5 ms, slowest 2.9 ms, OK
+  enclosure: 50 rebuilds, fastest 1.0 ms, slowest 10.3 ms, OK
+  f2-gap-join: 50 rebuilds, fastest 1.6 ms, slowest 5.7 ms, OK
+  far-wall-outside: 50 rebuilds, fastest 2.2 ms, slowest 7.9 ms, OK
+  flush-blocks: 50 rebuilds, fastest 2.1 ms, slowest 29.1 ms, OK
+  gear: 50 rebuilds, fastest 7.6 ms, slowest 23.7 ms, OK
+  hollow-box: 50 rebuilds, fastest 2.1 ms, slowest 4.9 ms, OK
+  km-plate: 50 rebuilds, fastest 2.1 ms, slowest 5.8 ms, OK
+  l-bracket: 50 rebuilds, fastest 0.3 ms, slowest 1.1 ms, OK
+  micron-cube-halved: 50 rebuilds, fastest 0.9 ms, slowest 11.5 ms, OK
+  small-cube-halved: 50 rebuilds, fastest 1.6 ms, slowest 3.2 ms, OK
+  stepped-boss: 50 rebuilds, fastest 1.5 ms, slowest 3.2 ms, OK
+  thirty-features: 50 rebuilds, fastest 5.2 ms, slowest 23.8 ms, OK
   | metric | baseline | now | change | |
   | app.golden_box_minus_box.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_box_minus_box.relative_time | 0.0499 | 0.0448 | -10.2% |  |
+  | app.golden_box_minus_box.relative_time | 0.0499 | 0.0464 | -7.0% |  |
   | app.golden_bracket_two_holes.kernel_calls | 2 | 2 | +0.0% |  |
-  | app.golden_bracket_two_holes.relative_time | 0.0409 | 0.0349 | -14.7% |  |
+  | app.golden_bracket_two_holes.relative_time | 0.0409 | 0.0333 | -18.6% | better: lower the baseline? |
   | app.golden_enclosure.kernel_calls | 14 | 14 | +0.0% |  |
-  | app.golden_enclosure.relative_time | 0.0284 | 0.0255 | -10.2% |  |
+  | app.golden_enclosure.relative_time | 0.0284 | 0.0208 | -26.8% | better: lower the baseline? |
   | app.golden_f2_gap_join.kernel_calls | 7 | 7 | +0.0% |  |
-  | app.golden_f2_gap_join.relative_time | 0.0453 | 0.0381 | -15.9% | better: lower the baseline? |
+  | app.golden_f2_gap_join.relative_time | 0.0453 | 0.0392 | -13.5% |  |
   | app.golden_far_wall_outside.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_far_wall_outside.relative_time | 0.0547 | 0.0515 | -5.9% |  |
+  | app.golden_far_wall_outside.relative_time | 0.0547 | 0.0553 | +1.1% |  |
   | app.golden_flush_blocks.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_flush_blocks.relative_time | 0.0484 | 0.0467 | -3.5% |  |
+  | app.golden_flush_blocks.relative_time | 0.0484 | 0.0509 | +5.2% |  |
   | app.golden_gear.kernel_calls | 3 | 3 | +0.0% |  |
-  | app.golden_gear.relative_time | 0.1926 | 0.1929 | +0.2% |  |
+  | app.golden_gear.relative_time | 0.1926 | 0.188 | -2.4% |  |
   | app.golden_hollow_box.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_hollow_box.relative_time | 0.0509 | 0.0495 | -2.8% |  |
+  | app.golden_hollow_box.relative_time | 0.0509 | 0.0504 | -1.0% |  |
   | app.golden_km_plate.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_km_plate.relative_time | 0.0502 | 0.0482 | -4.0% |  |
+  | app.golden_km_plate.relative_time | 0.0502 | 0.0503 | +0.2% |  |
   | app.golden_l_bracket.kernel_calls | 3 | 3 | +0.0% |  |
-  | app.golden_l_bracket.relative_time | 0.0065 | 0.0057 | -12.3% |  |
+  | app.golden_l_bracket.relative_time | 0.0065 | 0.0047 | -27.7% | better: lower the baseline? |
   | app.golden_micron_cube_halved.kernel_calls | 7 | 7 | +0.0% |  |
-  | app.golden_micron_cube_halved.relative_time | 0.0208 | 0.0183 | -12.0% |  |
+  | app.golden_micron_cube_halved.relative_time | 0.0208 | 0.0189 | -9.1% |  |
   | app.golden_models.failed_percent | 0 | 0 | - |  |
   | app.golden_small_cube_halved.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_small_cube_halved.relative_time | 0.038 | 0.0375 | -1.3% |  |
+  | app.golden_small_cube_halved.relative_time | 0.038 | 0.0383 | +0.8% |  |
   | app.golden_stepped_boss.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_stepped_boss.relative_time | 0.039 | 0.0352 | -9.7% |  |
+  | app.golden_stepped_boss.relative_time | 0.039 | 0.0324 | -16.9% | better: lower the baseline? |
   | app.golden_thirty_features.kernel_calls | 47 | 47 | +0.0% |  |
-  | app.golden_thirty_features.relative_time | 0.1632 | 0.1391 | -14.8% |  |
-  0 metric(s) failed, 0 flagged, 1 better.
+  | app.golden_thirty_features.relative_time | 0.1632 | 0.1266 | -22.4% | better: lower the baseline? |
+  0 metric(s) failed, 0 flagged, 5 better.
 golden/log.txt has one line per night.
 
 Latest monkey sessions (seeded 2,000-action sessions in the real app, every check after every action; a failing seed files a random-testing issue):
-  tested commit 4e69cd3 on main, 2026-12-10 20:38 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48574775486)
-  Monkey, seeds 202612100-202612101: 2 session(s) of 2000 actions in Chromium; 12 Combines made of 13 tried; 1 FAILED
-  seed 202612100: FAIL: settles: the page was still changing 6 s after the action
-  seed 202612101: pass (2000 actions)
+  tested commit 6d00452 on main, 2026-12-11 20:55 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48808690495)
+  Monkey, seeds 202612110-202612111: 2 session(s) of 2000 actions in Chromium; 8 Combines made of 9 tried; 2 FAILED
+  seed 202612110: FAIL: failed items match the file: Extrude Sketch 13 by 12 mm, flipped (feature-16) is marked failed, but by its sizes and its sketch's outline it builds
+  seed 202612111: FAIL: failed items match the file: Extrude Sketch 2 by 12 mm, flipped (feature-5) is marked failed, but by its sizes and its sketch's outline it builds
 monkey/log.txt has one line per night.
 
 Latest TypeScript mutation run (packages/testing/stryker, survivors must be killed or explained):
-  tested commit 4e69cd3 on main, 2026-12-10 20:38 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48574775486)
-  All files   |  97.11 |   97.11 |      627 |        11 |         19 |        0 |        0 |
+  tested commit 6d00452 on main, 2026-12-11 20:55 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48808690495)
+  All files   |  97.10 |   97.10 |      659 |        11 |         20 |        0 |        0 |
    feature.ts | 100.00 |  100.00 |       23 |         0 |          0 |        0 |        0 |
-   history.ts |  96.30 |   96.30 |      380 |        10 |         15 |        0 |        0 |
+   history.ts |  96.35 |   96.35 |      412 |        10 |         16 |        0 |        0 |
    project.ts |  98.25 |   98.25 |      224 |         1 |          4 |        0 |        0 |
-  core: 19 survivors, all explained: true
-  All files    |  97.39 |   97.39 |     3882 |         3 |        104 |        0 |        0 |
-   document.ts |  97.39 |   97.39 |     3882 |         3 |        104 |        0 |        0 |
-  UNEXPLAINED survivor at workspaces/design/src/document.ts:2371: workspaces/design/src/document.ts | Regex | /^#[0-9a-f]{6}$/ => /#[0-9a-f]{6}$/
-  UNEXPLAINED survivor at workspaces/design/src/document.ts:2610: workspaces/design/src/document.ts | ConditionalExpression | typeof colour !== "string" => false
-  UNEXPLAINED survivor at workspaces/design/src/document.ts:2610: workspaces/design/src/document.ts | ConditionalExpression | typeof colour === "string" => true
-  design: 104 survivors, all explained: false
-  3 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+  UNEXPLAINED survivor at packages/core/src/model/history.ts:336: packages/core/src/model/history.ts | EqualityOperator | step < index => step <= index
+  core: 20 survivors, all explained: false
+  1 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+  All files    |  97.47 |   97.47 |     3885 |         3 |        101 |        0 |        0 |
+   document.ts |  97.47 |   97.47 |     3885 |         3 |        101 |        0 |        0 |
+  design: 101 survivors, all explained: true
   All files     |  92.33 |   92.33 |     1181 |        46 |        102 |        0 |        0 |
    autosave.ts  |  88.32 |   88.32 |      426 |         5 |         57 |        0 |        0 |
    key-value.ts | 100.00 |  100.00 |       13 |         2 |          0 |        0 |        0 |
@@ -105,45 +105,111 @@ Latest TypeScript mutation run (packages/testing/stryker, survivors must be kill
   account: 26 survivors, all explained: true
    links.ts        | 100.00 |  100.00 |       35 |         0 |          0 |        0 |        0 |
    machines.ts     | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
-   material.ts     |  95.81 |   95.81 |      320 |         0 |         14 |        0 |        0 |
+   material.ts     |  89.97 |   89.97 |      664 |         0 |         74 |        0 |        0 |
    ownership.ts    |  99.47 |   99.47 |      186 |         0 |          1 |        0 |        0 |
    parameters.ts   | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
    references.ts   | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
    search.ts       | 100.00 |  100.00 |        2 |         0 |          0 |        0 |        0 |
    session.ts      | 100.00 |  100.00 |       46 |         0 |          0 |        0 |        0 |
    shortcuts.ts    |  96.42 |   96.42 |      323 |         0 |         12 |        0 |        0 |
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:170: packages/core/src/model/material.ts | StringLiteral | "PLA" => ""
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:172: packages/core/src/model/material.ts | StringLiteral | "PLA" => ""
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:170: packages/core/src/model/material.ts | StringLiteral | "V2.0" => ""
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:172: packages/core/src/model/material.ts | StringLiteral | "V2.0" => ""
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:230: packages/core/src/model/material.ts | StringLiteral | "V2.0" => ""
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:232: packages/core/src/model/material.ts | StringLiteral | "V2.0" => ""
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:200: packages/core/src/model/material.ts | StringLiteral | "V1.0" => ""
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:202: packages/core/src/model/material.ts | StringLiteral | "V1.0" => ""
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:200: packages/core/src/model/material.ts | StringLiteral | "high-flow PETG" => ""
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:202: packages/core/src/model/material.ts | StringLiteral | "high-flow PETG" => ""
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:230: packages/core/src/model/material.ts | StringLiteral | "ABS" => ""
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:232: packages/core/src/model/material.ts | StringLiteral | "ABS" => ""
-  UNEXPLAINED survivor at packages/core/src/model/material.ts:332: packages/core/src/model/material.ts | EqualityOperator | l.melts <= ABSOLUTE_ZERO => l.melts < ABSOLUTE_ZERO
-  model: 65 survivors, all explained: false
-  13 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:361: packages/core/src/model/material.ts | ArrayDeclaration | [] => ["Stryker was here"]
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:361: packages/core/src/model/material.ts | StringLiteral | "Poisson's ratio is assumed, not measured for it; it changes the bend only a little." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:380: packages/core/src/model/material.ts | StringLiteral | "PLA Matte" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:392: packages/core/src/model/material.ts | StringLiteral | "PLA Silk" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:405: packages/core/src/model/material.ts | StringLiteral | "PLA Tough" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:417: packages/core/src/model/material.ts | StringLiteral | "PLA-CF (carbon fibre)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:429: packages/core/src/model/material.ts | StringLiteral | "PETG-CF (carbon fibre)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:441: packages/core/src/model/material.ts | StringLiteral | "PET-CF (carbon fibre)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:453: packages/core/src/model/material.ts | StringLiteral | "ASA" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:465: packages/core/src/model/material.ts | StringLiteral | "ABS-GF (glass fibre)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:477: packages/core/src/model/material.ts | StringLiteral | "PC (polycarbonate)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:489: packages/core/src/model/material.ts | StringLiteral | "PA6-CF (nylon, carbon fibre)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:502: packages/core/src/model/material.ts | StringLiteral | "PA6-GF (nylon, glass fibre)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:515: packages/core/src/model/material.ts | StringLiteral | "PAHT-CF (nylon, carbon fibre)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:524: packages/core/src/model/material.ts | StringLiteral | "A nylon made for heat: its sheet gives a heat deflection temperature of 194 °C at 0.45 MPa (ISO 75)." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:528: packages/core/src/model/material.ts | StringLiteral | "Aluminium 7075-T6" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:536: packages/core/src/model/material.ts | ObjectLiteral | { density: { document: "7075 aluminium alloy, its encyclopaedia entry", says: "Density 2.81 g/cm³" }, stiffness: { document: "7075 aluminium alloy, its encyclopaedia entry", says: "Young's modulus 71.7 GPa (10,400 ksi)" }, strength: { document: "7075 aluminium alloy, its encyclopaedia entry, citing ASM's material data sheet", says: "T6: yield strength of at least 430–480 MPa (63,000–69,000 psi); the lower end is used" }, poissonsRatio: { document: "7075 aluminium alloy, its encyclopaedia entry", says: "Poisson's ratio 0.33" }, } => {}
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:542: packages/core/src/model/material.ts | StringLiteral | "Typical values for the T6 temper; the lowest yield strength the source gives is used, so most 7075-T6 is a little stronger." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:546: packages/core/src/model/material.ts | StringLiteral | "Thermal conductivity 130–150 W/m⋅K; the lower end is used" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:547: packages/core/src/model/material.ts | StringLiteral | "The source gives a range; the lower end is used, so heat may really spread a little better than shown." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:550: packages/core/src/model/material.ts | StringLiteral | "7075-T6 aluminum" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:552: packages/core/src/model/material.ts | StringLiteral | "7075-T6 aluminum" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:558: packages/core/src/model/material.ts | StringLiteral | "Aluminium 5052-H32 (sheet)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:566: packages/core/src/model/material.ts | ObjectLiteral | { density: { document: makeItFrom("5052-H32 aluminum"), says: "Density 2.7 g/cm³" }, stiffness: { document: makeItFrom("5052-H32 aluminum"), says: "Elastic (Young's, tensile) modulus 68 GPa" }, strength: { document: makeItFrom("5052-H32 aluminum"), says: "Tensile strength: yield (proof) 180 MPa" }, poissonsRatio: { document: makeItFrom("5052-H32 aluminum"), says: "Poisson's ratio 0.33" }, } => {}
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:567: packages/core/src/model/material.ts | StringLiteral | "5052-H32 aluminum" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:568: packages/core/src/model/material.ts | StringLiteral | "5052-H32 aluminum" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:569: packages/core/src/model/material.ts | StringLiteral | "5052-H32 aluminum" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:570: packages/core/src/model/material.ts | StringLiteral | "5052-H32 aluminum" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:576: packages/core/src/model/material.ts | StringLiteral | "5052-H32 aluminum" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:580: packages/core/src/model/material.ts | StringLiteral | "5052-H32 aluminum" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:582: packages/core/src/model/material.ts | StringLiteral | "5052-H32 aluminum" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:572: packages/core/src/model/material.ts | StringLiteral | "The common bendable sheet aluminium; values for the H32 temper (other tempers are softer or harder)." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:576: packages/core/src/model/material.ts | StringLiteral | "Thermal conductivity 140 W/m-K" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:577: packages/core/src/model/material.ts | StringLiteral | "A typical figure near room temperature, to two figures." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:637: packages/core/src/model/material.ts | StringLiteral | "A typical figure near room temperature, to two figures." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:588: packages/core/src/model/material.ts | StringLiteral | "Stainless steel 304" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:596: packages/core/src/model/material.ts | ObjectLiteral | { density: { document: "SAE 304 stainless steel, its encyclopaedia entry, citing MIL-HDBK-5J (2003)", says: "Density 7,900 kg/m³ (0.286 lb/cu in)" }, stiffness: { document: makeItFrom("AISI 304 (S30400) stainless steel"), says: "Elastic (Young's, tensile) modulus 200 GPa" }, strength: { document: "ASTM A240/A240M, Type 304 plate, sheet and strip, annealed (the standard's minimum)", says: "Minimum yield strength 205 MPa (30 ksi)" }, poissonsRatio: { document: makeItFrom("AISI 304 (S30400) stainless steel"), says: "Poisson's ratio 0.28" }, } => {}
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:598: packages/core/src/model/material.ts | StringLiteral | "AISI 304 (S30400) stainless steel" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:600: packages/core/src/model/material.ts | StringLiteral | "AISI 304 (S30400) stainless steel" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:606: packages/core/src/model/material.ts | StringLiteral | "AISI 304 (S30400) stainless steel" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:610: packages/core/src/model/material.ts | StringLiteral | "AISI 304 (S30400) stainless steel" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:612: packages/core/src/model/material.ts | StringLiteral | "AISI 304 (S30400) stainless steel" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:602: packages/core/src/model/material.ts | StringLiteral | "The yield strength is the standard's minimum for annealed 304; bent or cold-worked 304 is much stronger, so this is the safe side." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:606: packages/core/src/model/material.ts | StringLiteral | "Thermal conductivity 16 W/m-K" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:607: packages/core/src/model/material.ts | StringLiteral | "Stainless steel moves heat about three times worse than plain steel: a hot spot stays hot." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:618: packages/core/src/model/material.ts | StringLiteral | "Brass (C360 free-cutting)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:626: packages/core/src/model/material.ts | ObjectLiteral | { density: { document: "Metal Suppliers Online, C36000 copper alloys material property data sheet", says: "Density 0.307 lb / cu. in." }, stiffness: { document: makeItFrom("UNS C36000 (CW603N) free-cutting brass"), says: "Elastic (Young's, tensile) modulus 100 GPa" }, strength: { document: "Smith Metal Centres, C36000 product datasheet", says: "Yield strength 124 - 310 MPa, dependent on temper; the lowest is used" }, poissonsRatio: { document: makeItFrom("UNS C36000 (CW603N) free-cutting brass"), says: "Poisson's ratio 0.31" }, } => {}
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:628: packages/core/src/model/material.ts | StringLiteral | "UNS C36000 (CW603N) free-cutting brass" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:630: packages/core/src/model/material.ts | StringLiteral | "UNS C36000 (CW603N) free-cutting brass" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:636: packages/core/src/model/material.ts | StringLiteral | "UNS C36000 (CW603N) free-cutting brass" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:640: packages/core/src/model/material.ts | StringLiteral | "UNS C36000 (CW603N) free-cutting brass" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:642: packages/core/src/model/material.ts | StringLiteral | "UNS C36000 (CW603N) free-cutting brass" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:632: packages/core/src/model/material.ts | StringLiteral | "The yield strength is the lowest of its tempers (soft brass); harder bar is up to two and a half times stronger." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:636: packages/core/src/model/material.ts | StringLiteral | "Thermal conductivity 120 W/m-K" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:648: packages/core/src/model/material.ts | StringLiteral | "Copper (C110)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:656: packages/core/src/model/material.ts | ObjectLiteral | { density: { document: "Copper Development Association, alloy C11000", says: "Density 0.322 lb/cu in. at 68 °F" }, stiffness: { document: "Copper Development Association, alloy C11000", says: "Modulus of elasticity in tension 17000 ksi" }, strength: { document: "Copper Development Association, alloy C11000 (rod, annealed OS050 and as hot rolled M20, 1 in)", says: "Yield strength (0.5% extension under load) 10 ksi, typical; the lowest of any temper listed" }, poissonsRatio: { document: "The Engineering ToolBox, Poisson's ratio table", says: "Copper 0.355" }, } => {}
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:662: packages/core/src/model/material.ts | StringLiteral | "The yield strength is soft (annealed) copper's typical figure, the lowest listed; hard-drawn copper is several times stronger." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:666: packages/core/src/model/material.ts | StringLiteral | "Thermal conductivity 226 Btu/sq ft/ft hr/°F at 68 °F" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:667: packages/core/src/model/material.ts | StringLiteral | "Copper moves heat better than any other material in the library, about 2.3 times as well as aluminium 6061." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:667: packages/core/src/model/material.ts | StringLiteral | "No working-temperature limit for it could be read, so a hot answer gets no softening warning (it melts from 1065 °C)." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:672: packages/core/src/model/material.ts | StringLiteral | "Acrylic (cast PMMA sheet)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:680: packages/core/src/model/material.ts | ObjectLiteral | { density: { document: makeItFrom("polymethylmethacrylate (PMMA, acrylic)"), says: "Density 1.2 g/cm³" }, stiffness: { document: makeItFrom("polymethylmethacrylate (PMMA, acrylic)"), says: "Elastic (Young's, tensile) modulus 3.2 GPa" }, strength: { document: makeItFrom("polymethylmethacrylate (PMMA, acrylic)"), says: "Tensile strength: ultimate (UTS) 71 MPa" }, poissonsRatio: { document: "Cantrell et al., Table II, for ABS (cited on ABS)", says: "Assumed 0.37 from ABS (0.36 to 0.38), another stiff glassy plastic: no figure for acrylic could be read" }, } => {}
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:681: packages/core/src/model/material.ts | StringLiteral | "polymethylmethacrylate (PMMA, acrylic)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:682: packages/core/src/model/material.ts | StringLiteral | "polymethylmethacrylate (PMMA, acrylic)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:683: packages/core/src/model/material.ts | StringLiteral | "polymethylmethacrylate (PMMA, acrylic)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:694: packages/core/src/model/material.ts | StringLiteral | "polymethylmethacrylate (PMMA, acrylic)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:698: packages/core/src/model/material.ts | StringLiteral | "polymethylmethacrylate (PMMA, acrylic)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:700: packages/core/src/model/material.ts | StringLiteral | "polymethylmethacrylate (PMMA, acrylic)" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:687: packages/core/src/model/material.ts | StringLiteral | "Acrylic snaps without bending first, and a scratch, a sharp corner or a laser-cut edge can start a crack well below this strength: keep a big safety factor." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:689: packages/core/src/model/material.ts | StringLiteral | "Poisson's ratio is assumed, not measured for acrylic; it changes the bend only a little." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:688: packages/core/src/model/material.ts | StringLiteral | "Strength is where a test bar broke when pulled, not a safe working limit." => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:694: packages/core/src/model/material.ts | StringLiteral | "Thermal conductivity 0.19 W/m-K" => ""
+  UNEXPLAINED survivor at packages/core/src/model/material.ts:695: packages/core/src/model/material.ts | StringLiteral | "Acrylic softens near 100 °C and gives off fumes long before it burns." => ""
+  model: 125 survivors, all explained: false
+  73 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
   All files |  98.21 |   98.21 |      273 |         2 |          5 |        0 |        0 |
    svg.ts   |  98.21 |   98.21 |      273 |         2 |          5 |        0 |        0 |
   svg: 5 survivors, all explained: true
-  viewport: no report (the job stopped before the check)
+  All files       |  96.87 |   96.87 |     1321 |         9 |         43 |        0 |        0 |
+   framing.ts     |  99.09 |   99.09 |      211 |         7 |          2 |        0 |        0 |
+   highlight.ts   | 100.00 |  100.00 |       26 |         0 |          0 |        0 |        0 |
+   image-sheet.ts | 100.00 |  100.00 |       40 |         0 |          0 |        0 |        0 |
+   navigation.ts  | 100.00 |  100.00 |      131 |         0 |          0 |        0 |        0 |
+   pane.ts        |  97.85 |   97.85 |       91 |         0 |          2 |        0 |        0 |
+   picking.ts     |  96.50 |   96.50 |      330 |         1 |         12 |        0 |        0 |
+   sketch-view.ts |  92.92 |   92.92 |      222 |         1 |         17 |        0 |        0 |
+   views.ts       |  96.43 |   96.43 |      270 |         0 |         10 |        0 |        0 |
+  viewport: 43 survivors, all explained: true
    features.ts    | 100.00 |  100.00 |       50 |         0 |          0 |        0 |        0 |
-   hosted.ts      |  98.59 |   98.59 |      488 |         0 |          7 |        0 |        0 |
-   http.ts        |  97.20 |   97.20 |       89 |        15 |          3 |        0 |        0 |
+   hosted.ts      |  98.99 |   98.99 |      490 |         0 |          5 |        0 |        0 |
+   http.ts        |  97.20 |   97.20 |       90 |        14 |          3 |        0 |        0 |
    keys.ts        | 100.00 |  100.00 |       51 |         0 |          0 |        0 |        0 |
    local.ts       |  98.03 |   98.03 |      249 |         0 |          5 |        0 |        0 |
    ollama.ts      |  97.70 |   97.70 |      170 |         0 |          4 |        0 |        0 |
    prompt.ts      | 100.00 |  100.00 |       48 |         0 |          0 |        0 |        0 |
-   providers.ts   |  98.50 |   98.50 |      196 |         1 |          3 |        0 |        0 |
+   providers.ts   |  98.50 |   98.50 |      197 |         0 |          3 |        0 |        0 |
    specialists.ts | 100.00 |  100.00 |       35 |         0 |          0 |        0 |        0 |
-  UNEXPLAINED survivor at packages/ai/src/hosted.ts:114: packages/ai/src/hosted.ts | Regex | /^claude-(3[-.].*|(opus|sonnet|haiku)-4(-\d)?|haiku-5-5|(opus|sonnet|fable|mythos)-5)(-\d{8})?$/ => /claude-(3[-.].*|(opus|sonnet|haiku)-4(-\d)?|haiku-5-5|(opus|sonnet|fable|mythos)-5)(-\d{8})?$/
-  UNEXPLAINED survivor at packages/ai/src/hosted.ts:114: packages/ai/src/hosted.ts | Regex | /^claude-(3[-.].*|(opus|sonnet|haiku)-4(-\d)?|haiku-5-5|(opus|sonnet|fable|mythos)-5)(-\d{8})?$/ => /^claude-(3[-.].*|(opus|sonnet|haiku)-4(-\d)|haiku-5-5|(opus|sonnet|fable|mythos)-5)(-\d{8})?$/
-  ai: 25 survivors, all explained: false
-  2 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+  ai: 23 survivors, all explained: true
   All files                |  89.94 |   89.94 |     1307 |        52 |        152 |        0 |        0 |
    boolean-naming-model.ts |  89.94 |   89.94 |     1307 |        52 |        152 |        0 |        0 |
   naming: 152 survivors, all explained: true
@@ -160,9 +226,7 @@ Latest TypeScript mutation run (packages/testing/stryker, survivors must be kill
   All files          |  97.32 |   97.32 |     1836 |        55 |         52 |        0 |        0 |
    kernel            |  95.96 |   95.96 |      997 |        48 |         44 |        0 |        0 |
    print             |  99.06 |   99.06 |      839 |         7 |          8 |        0 |        0 |
-  explained.json lists a mutant that no longer survives (remove it): packages/core/src/kernel/time-limit.ts | ConditionalExpression | case "stress_test": return stressUnits(sizeOf(a[0] as BodyHandle)?.sides, (a[1] as { size?: number }).size); => case "stress_test":
   kernel: 52 survivors, all explained: true
-  1 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
   testlab: no report (the job stopped before the check)
 
 Fuzzing (the STL reader, the project loader, the sketch-extrude and timeline sessions and the kernel fuzz targets), all runs so far (updated 2026-12-11 16:11 UTC)

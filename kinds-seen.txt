@@ -36,6 +36,7 @@ check TypeScript mutants: survivors no test kills in packages/viewport/src/views
 check TypeScript mutants: survivors no test kills in workspaces/design/src/boolean-names.ts
 check TypeScript mutants: survivors no test kills in workspaces/design/src/document.ts
 check TypeScript mutants: survivors no test kills in workspaces/simulate/src/suggest.ts
+check TypeScript mutants: the testlab leg left no report
 check soak: cycle #: phone, built [{"w":#,"d":#,"h":#,"z":#},{"w":#,"d":#,"h":#,"z":#}]: the STL's volume is #,# mm³, the model's #,# mm³ (STL bounds [[#,#],[#,#]
 check soak: cycle #: phone: Body # (# × # × #) shows a volume of #,# mm³, the model #,# mm³
 check soak: listeners keeps growing: # by cycle #, # at cycle #, # at cycle #
@@ -52,6 +53,7 @@ monkey Bodies group matches the file: rows ["body# Body #"], the file builds ["b
 monkey an edit changes only its item: Undo Edit Box # (Ctrl+Z): its sketches changed
 monkey an edit changes only its item: Undo Edit Sphere # (Ctrl+Z): its sketches changed
 monkey combine reachable: Combine's operation is out of reach with its bodies picked
+monkey failed items match the file: Extrude Sketch # by # mm, flipped (feature#) is marked failed, but by its sizes and its sketch's outline it builds
 monkey no errors: uncaught: Cannot set properties of null (setting 'textContent')
 monkey no kernel body leaks: the kernel holds # bodies, the Bodies group lists #
 monkey no kernel body leaks: the kernel holds # bodies, the Bodies group lists #, and its Moves and Combines keep # bodies as they were

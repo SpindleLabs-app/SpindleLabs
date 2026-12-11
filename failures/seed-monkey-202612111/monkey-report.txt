@@ -1,0 +1,3 @@
+Monkey, seeds 202612110-202612111: 2 session(s) of 2000 actions in Chromium; 8 Combines made of 9 tried; 2 FAILED
+failure: failed items match the file: Extrude Sketch 2 by 12 mm, flipped (feature-5) is marked failed, but by its sizes and its sketch's outline it builds | seed 202612111 at action 1309; replay: cd apps/fission && npm run build && FISSION_SEED=202612111 MONKEY_STEPS=2000 node e2e/monkey.mjs
+actions.json: the shortest list found before shrinking ran out of time, not the shortest there is

@@ -1,0 +1,2 @@
+Golden models' STEP files: oracle crashed before writing its findings (details in kernel-results)
+failure: the oracle: oracle crashed before writing its findings (details in kernel-results)
