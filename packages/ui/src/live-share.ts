@@ -193,7 +193,9 @@ export function livePanel(doc: Document, parts: LivePanelParts) {
     startButton.textContent = v.phase === "starting" ? "Starting…" : v.phase === "joining" ? "Joining…" : START_LABEL;
     startButton.setAttribute("aria-busy", String(v.phase === "starting"));
     linkRow.hidden = linkNote.hidden = !v.link;
-    if (v.link && linkField.value !== v.link) linkField.value = v.link;
+    // Emptied when there is no link (the session ended, or we only joined), so a new session never shows the old one.
+    // The same text again leaves a selection made for copying by hand alone (the HTML rule for setting a value).
+    linkField.value = v.link ?? "";
     hereHeading.textContent = `Here now (${v.people.length})`;
     list.replaceChildren(...v.people.map(row));
     endButton.textContent = v.role === "owner" ? "Stop session" : "Leave session";

@@ -195,6 +195,27 @@ test("the session ending while open goes back to the start with its words", () =
   assert.equal(r.$("#live-ask").hidden, true);
 });
 
+test("an ended session's link is cleared, so the next session's field never shows (or hands a test) the old one", () => {
+  const r = rig();
+  r.p.render(owner());
+  assert.equal(r.$<HTMLInputElement>("#live-link").value, LINK);
+  r.p.render(off);
+  assert.equal(r.$<HTMLInputElement>("#live-link").value, "", "gone with the session");
+  r.p.render({ ...off, phase: "starting" });
+  assert.equal(r.$<HTMLInputElement>("#live-link").value, "", "still empty while the next one starts");
+  const next = `https://spindlelabs.app/?live#live=${"cd".repeat(32)}`;
+  r.p.render(owner({ link: next }));
+  assert.equal(r.$<HTMLInputElement>("#live-link").value, next);
+  r.p.render(member());
+  assert.equal(r.$<HTMLInputElement>("#live-link").value, "", "a member is never given a link");
+  // The same link again (any re-render) leaves the field alone, so a selection made for copying by hand stays.
+  r.p.render(owner({ link: next }));
+  const field = r.$<HTMLInputElement>("#live-link");
+  field.setSelectionRange(3, 9);
+  r.p.render(owner({ link: next, people: [person(1, { me: true, owner: true, pen: true })] }));
+  assert.deepEqual([field.selectionStart, field.selectionEnd], [3, 9]);
+});
+
 test("keys typed in the panel never reach the design's shortcuts", () => {
   const r = rig();
   r.p.render(owner());
