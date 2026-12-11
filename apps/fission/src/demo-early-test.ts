@@ -14,9 +14,10 @@ import { GEOMETRY_OWNER, isStress, readTestLab, stressTestOf, studyFaces, studyO
 /**
  * Starts the stress test TestLab's Run would send for `project`'s study, on the body Design builds for `project`, with
  * its answer kept by the kernel client. Only for a project with one stress study of one load case on one body with a
- * material (the tour's drone): anything else is left to TestLab. True once the answer is kept.
+ * material (the tour's drone): anything else is left to TestLab. `wanted()`: still wanted once the body is built (the
+ * tour may have moved on meanwhile). True once the answer is kept.
  */
-export async function startDemoTestEarly(kernel: KernelCalls, representations: RepresentationRegistry, project: Project): Promise<boolean> {
+export async function startDemoTestEarly(kernel: KernelCalls, representations: RepresentationRegistry, project: Project, wanted: () => boolean): Promise<boolean> {
   if (!kernel.startTestEarly) return false;
   let studies;
   try {
@@ -30,7 +31,7 @@ export async function startDemoTestEarly(kernel: KernelCalls, representations: R
   if (!material) return false;
   return representations.withBody(GEOMETRY_OWNER, project, study.body.ref, studyFaces(study).map((f) => f.ref), async (lent) => {
     const sent = stressTestOf(study, studyOn(study, lent.faces), material);
-    if ("refused" in sent) return false;
+    if ("refused" in sent || !wanted()) return false;
     return kernel.startTestEarly!(lent.handle, sent);
   });
 }

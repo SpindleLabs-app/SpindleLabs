@@ -127,7 +127,7 @@ export function demoTour(host: TourHost) {
     for (const type of ACTS) document.addEventListener(type, personActs, true);
     earlyWorking = true;
     const mine = earlyWatch;
-    void startDemoTestEarly(host.kernel, host.representations, fourArms)
+    void startDemoTestEarly(host.kernel, host.representations, fourArms, () => earlyWatch === mine)
       .catch(() => false)
       .finally(() => earlyWatch === mine && (earlyWorking = false));
   }

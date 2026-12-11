@@ -411,3 +411,308 @@ test("a later early test replaces the one before (stopped if it still works)", (
     w.answer(w.lastOf("stress_test").id, ANSWER);
     await first;
   }));
+
+test("exact words, written out in full: each kind of value has its own mark", () => {
+  const words = exactWords({ b: [1, -0, 0, null, undefined, true, false, "x", 2n, NaN, -Infinity], a: new Uint8Array([1, 2]), "c d": {} });
+  assert.equal(words, '{"a":Uint8Array[1,2],"b":[1,-0,0,n,u,t,f,"x",2n,NaN,-Infinity],"c d":{}}');
+});
+
+test("body contents: the op is part of what a body is made of; a hold on a number nothing has is nothing; one of two handles freed keeps the number", () => {
+  const c = new BodyContents();
+  c.made(1, "build", [], ["spec"]);
+  c.made(2, "build", [], ["spec"]);
+  c.made(3, "one", [1], ["v"]);
+  c.made(4, "two", [1], ["v"]);
+  assert.notEqual(c.of(3), c.of(4));
+  c.keep(999);
+  c.release(999);
+  c.release(undefined);
+  // Numbers 1..23 and two bodies each made from two of them: [1, 23] and [12, 3] must not read alike.
+  const d = new BodyContents();
+  for (let h = 1; h <= 23; h++) d.made(h, "build", [], [h]);
+  d.made(100, "join", [1, 23], []);
+  d.made(101, "join", [12, 3], []);
+  assert.notEqual(d.of(100), d.of(101));
+  const n = c.of(1)!;
+  c.forget(1);
+  c.made(5, "build", [], ["spec"]);
+  assert.equal(c.of(5), n, "handle 2 still holds it");
+});
+
+/** The client's own content numbers, for the tests that look inside. */
+const contentsOf = (client: KernelClient) => (client as unknown as { contents: BodyContents }).contents;
+
+test("a stage with no early test goes to the listeners as before", () =>
+  withFake(async (client) => {
+    const heard: string[] = [];
+    client.onTestProgress((s) => heard.push(s));
+    const run = client.call("stress_test", await build(client), STUDY);
+    await tick();
+    const w = FakeWorker.last;
+    w.stage(w.lastOf("stress_test").id, "meshing");
+    assert.deepEqual(heard, ["meshing"]);
+    w.answer(w.lastOf("stress_test").id, ANSWER);
+    await run;
+  }));
+
+test("a kernel that can't say its version starts nothing early, and is asked again next time", () =>
+  withFake(async (client) => {
+    const w = FakeWorker.last;
+    const body = await build(client);
+    const early = client.startTestEarly(body, STUDY);
+    await tick();
+    w.onmessage?.({ data: { id: w.lastOf("kernel_version").id, ok: false, error: { kind: "internal", inputs: [], message: "no" } } });
+    assert.equal(await early, false);
+    assert.equal(w.count("stress_test"), 0);
+    void client.startTestEarly(body, STUDY);
+    await tick();
+    assert.equal(w.count("kernel_version"), 2, "asked again");
+  }));
+
+/** An early test kept, then the kernel let go (a trap): the fresh worker's version is not asked yet. */
+async function keptThenRestarted(client: KernelClient) {
+  const early = startEarly(client, await build(client));
+  await tick();
+  FakeWorker.last.answer(FakeWorker.last.lastOf("stress_test").id, ANSWER);
+  assert.equal(await early, true);
+  const other = client.call("body_count");
+  FakeWorker.last.trap(FakeWorker.last.lastOf("body_count").id);
+  await assert.rejects(other);
+  return FakeWorker.last;
+}
+
+test("a fresh kernel that can't say its version gets no kept answer: the Run is sent", () =>
+  withFake(async (client) => {
+    const w = await keptThenRestarted(client);
+    const run = client.call("stress_test", await build(client), STUDY);
+    await tick();
+    w.onmessage?.({ data: { id: w.lastOf("kernel_version").id, ok: false, error: { kind: "internal", inputs: [], message: "no" } } });
+    await tick();
+    assert.equal(w.count("stress_test"), 1);
+    w.answer(w.lastOf("stress_test").id, { fresh: true });
+    assert.deepEqual(await run, { fresh: true });
+  }));
+
+test("two Runs while the version is asked: the kept answer goes to one, the other is sent; one dropped meanwhile goes to none", async () => {
+  await withFake(async (client) => {
+    const w = await keptThenRestarted(client);
+    const body = await build(client);
+    const one = client.call("stress_test", body, STUDY);
+    const two = client.call("stress_test", body, STUDY);
+    await tick();
+    w.answer(w.lastOf("kernel_version").id, "0.33.110");
+    await tick();
+    assert.equal(w.count("stress_test"), 1, "one of them sent");
+    w.answer(w.lastOf("stress_test").id, { fresh: true });
+    const got = [await one, await two];
+    assert.ok(got.includes(ANSWER) && got.some((g) => g !== ANSWER), "one kept, one fresh");
+  });
+  await withFake(async (client) => {
+    const w = await keptThenRestarted(client);
+    const run = client.call("stress_test", await build(client), STUDY);
+    await tick();
+    client.dropEarlyTest();
+    w.answer(w.lastOf("kernel_version").id, "0.33.110");
+    await tick();
+    assert.equal(w.count("stress_test"), 1, "sent");
+    w.answer(w.lastOf("stress_test").id, { fresh: true });
+    assert.deepEqual(await run, { fresh: true });
+  });
+});
+
+test("a Run given an answer already in hears no stage; a Run that joins before the first stage hears nothing until one comes; no stage once it is in", () =>
+  withFake(async (client) => {
+    const w = FakeWorker.last;
+    const heard: (string | null)[] = [];
+    client.onTestProgress((s) => heard.push(s));
+    const early = startEarly(client, await build(client));
+    await tick();
+    w.stage(w.lastOf("stress_test").id, "solving");
+    w.answer(w.lastOf("stress_test").id, ANSWER);
+    assert.equal(await early, true);
+    assert.equal(client.earlyTestStage(), null, "in: no stage");
+    assert.equal(await client.call("stress_test", await build(client), STUDY), ANSWER);
+    assert.deepEqual(heard, []);
+    const again = startEarly(client, await build(client));
+    await tick();
+    const run = client.call("stress_test", await build(client), STUDY);
+    await tick();
+    assert.deepEqual(heard, [], "no stage yet: nothing said");
+    w.stage(w.lastOf("stress_test").id, "meshing");
+    assert.deepEqual(heard, ["meshing"]);
+    w.answer(w.lastOf("stress_test").id, ANSWER);
+    assert.equal(await run, ANSWER);
+    assert.equal(await again, true);
+  }));
+
+test("dropped as its answer comes in: nothing kept, and another test under way is never stopped", () =>
+  withFake(async (client) => {
+    const w = FakeWorker.last;
+    const early = startEarly(client, await build(client));
+    await tick();
+    const id = w.lastOf("stress_test").id;
+    const other = client.call("stress_test", await build(client, { box: { width: 1, depth: 1, height: 1 } }), STUDY);
+    await tick();
+    w.answer(id, ANSWER); // in, but not yet seen by the early test
+    client.dropEarlyTest();
+    assert.equal(await early, false, "dropped: not kept");
+    assert.equal(w.terminated, false, "the other test goes on");
+    client.dropEarlyTest();
+    assert.equal(w.terminated, false);
+    w.answer(w.lastOf("stress_test").id, { other: true });
+    assert.deepEqual(await other, { other: true });
+    // And one dropped once its answer is in stops nothing either.
+    const third = startEarly(client, await build(client));
+    await tick();
+    w.answer(w.lastOf("stress_test").id, ANSWER);
+    assert.equal(await third, true);
+    const fourth = client.call("stress_test", await build(client, { box: { width: 2, depth: 1, height: 1 } }), STUDY);
+    await tick();
+    client.dropEarlyTest();
+    assert.equal(w.terminated, false, "a test under way is TestLab's own");
+    w.answer(w.lastOf("stress_test").id, { fourth: true });
+    await fourth;
+  }));
+
+test("freed, another asked for, or dropped, while the version is asked: not started", async () => {
+  await withFake(async (client) => {
+    const w = FakeWorker.last;
+    const body = await build(client);
+    const early = client.startTestEarly(body, STUDY);
+    await tick();
+    const freed = client.call("body_free", body);
+    w.answer(w.lastOf("body_free").id, undefined);
+    await freed;
+    await tick();
+    w.answer(w.lastOf("kernel_version").id, "0.33.110");
+    assert.equal(await early, false);
+    assert.equal(w.count("stress_test"), 0);
+  });
+  await withFake(async (client) => {
+    const w = FakeWorker.last;
+    const body = await build(client);
+    const first = client.startTestEarly(body, STUDY);
+    const second = client.startTestEarly(body, { ...STUDY, size: 4 });
+    await tick();
+    w.answer(w.lastOf("kernel_version").id, "0.33.110");
+    await tick();
+    assert.equal(await first, false, "the later one won");
+    assert.equal(w.count("stress_test"), 1);
+    assert.deepEqual(w.lastOf("stress_test").args[1], { ...STUDY, size: 4 });
+    w.answer(w.lastOf("stress_test").id, ANSWER);
+    assert.equal(await second, true);
+  });
+  await withFake(async (client) => {
+    const w = FakeWorker.last;
+    const early = client.startTestEarly(await build(client), STUDY);
+    await tick();
+    client.dropEarlyTest();
+    w.answer(w.lastOf("kernel_version").id, "0.33.110");
+    assert.equal(await early, false, "dropped while it asked: never started");
+    assert.equal(w.count("stress_test"), 0);
+  });
+});
+
+test("bodies made by booleans, shells, moves and chamfers match only when made the very same way", async () => {
+  type Make = (c: KernelClient, base: number, other: number) => Promise<number>;
+  const answered = async <T,>(p: Promise<T>, op: string, value: unknown): Promise<T> => {
+    await tick();
+    FakeWorker.last.answer(FakeWorker.last.lastOf(op).id, value);
+    return p;
+  };
+  const booleanOf = (op: string, tools: (b: number, o: number) => [number, number[]], piece = 0): Make => async (c, b, o) => {
+    const [target, t] = tools(b, o);
+    const r = await answered(c.call("body_boolean", target, t, op as never), "body_boolean", { bodies: [7, 8], history: [{ faces: [], edges: [] }, { faces: [], edges: [] }] });
+    return r.bodies[piece];
+  };
+  const shellOf = (open: number[], thickness: number, piece = 0): Make => async (c, b) => (await answered(c.call("body_shell", b, open, thickness), "body_shell", { bodies: [7, 8], history: [{ faces: [], edges: [] }, { faces: [], edges: [] }] })).bodies[piece];
+  const moveOf = (by: number): Make => (c, b) => answered(c.call("body_move", b, [{ translate: [by, 0, 0] }] as never), "body_move", 7);
+  const chamferOf = (edges: number[], d: number, flip: boolean): Make => async (c, b) => (await answered(c.call("body_chamfer", b, edges, { distance: d } as never, flip), "body_chamfer", { body: 7, faces: [] })).body;
+  const families: [string, Make, Make[]][] = [
+    ["boolean", booleanOf("union", (b, o) => [b, [o]]), [booleanOf("difference", (b, o) => [b, [o]]), booleanOf("union", (b, o) => [o, [b]]), booleanOf("union", (b, o) => [b, [o]], 1)]],
+    ["shell", shellOf([1], 2), [shellOf([2], 2), shellOf([1], 3), shellOf([1], 2, 1), (c, b, o) => shellOf([1], 2)(c, o, b)]],
+    ["move", moveOf(1), [moveOf(2), (c, b, o) => moveOf(1)(c, o, b)]],
+    ["chamfer", chamferOf([1], 1, false), [chamferOf([2], 1, false), chamferOf([1], 2, false), chamferOf([1], 1, true), (c, b, o) => chamferOf([1], 1, false)(c, o, b)]],
+  ];
+  for (const [what, same, others] of families)
+    for (const other of [same, ...others])
+      await withFake(async (client) => {
+        const w = FakeWorker.last;
+        const a = await build(client, SPEC, 1);
+        const b = await build(client, { box: { width: 1, depth: 1, height: 1 } }, 2);
+        const early = startEarly(client, await same(client, a, b));
+        await tick();
+        w.answer(w.lastOf("stress_test").id, ANSWER);
+        assert.equal(await early, true);
+        const a2 = await build(client, SPEC, 3);
+        const b2 = await build(client, { box: { width: 1, depth: 1, height: 1 } }, 4);
+        const run = client.call("stress_test", await other(client, a2, b2), STUDY);
+        await tick();
+        if (other === same) return assert.equal(await run, ANSWER, `${what}: made the same way`);
+        assert.equal(w.count("stress_test"), 2, `${what}: made another way, sent`);
+        w.answer(w.lastOf("stress_test").id, { fresh: true });
+        await run;
+      });
+});
+
+test("freeing a body, or its kernel let go, lets go of what it was made of", () =>
+  withFake(async (client) => {
+    const w = FakeWorker.last;
+    const a = await build(client);
+    const b = await build(client, { box: { width: 1, depth: 1, height: 1 } }, 2);
+    assert.equal(contentsOf(client).size, 2);
+    const freed = client.call("body_free", a);
+    w.answer(w.lastOf("body_free").id, undefined);
+    await freed;
+    await tick();
+    assert.equal(contentsOf(client).size, 1);
+    // A free that the kernel refuses keeps it.
+    const refused = client.call("body_free", b);
+    w.onmessage?.({ data: { id: w.lastOf("body_free").id, ok: false, error: { kind: "internal", inputs: [], message: "no" } } });
+    await assert.rejects(refused);
+    await tick();
+    assert.equal(contentsOf(client).size, 1);
+    const other = client.call("body_count");
+    w.trap(w.lastOf("body_count").id);
+    await assert.rejects(other);
+    assert.equal(contentsOf(client).size, 0);
+  }));
+
+test("a stage of another test while the early one works goes to the listeners", () =>
+  withFake(async (client) => {
+    const w = FakeWorker.last;
+    const heard: string[] = [];
+    client.onTestProgress((s) => heard.push(s));
+    void startEarly(client, await build(client));
+    await tick();
+    const early = w.lastOf("stress_test").id;
+    const other = client.call("stress_test", await build(client, { box: { width: 1, depth: 1, height: 1 } }), STUDY);
+    await tick();
+    w.stage(w.lastOf("stress_test").id, "meshing");
+    w.stage(early, "solving");
+    assert.deepEqual(heard, ["meshing"], "the other test's stage, not the early one's");
+    w.answer(early, ANSWER);
+    w.answer(w.lastOf("stress_test").id, { other: true });
+    await other;
+  }));
+
+test("an early test asked for while the one before still works: the one before is stopped, the new one starts on the fresh kernel", () =>
+  withFake(async (client) => {
+    const first = startEarly(client, await build(client));
+    await tick();
+    const old = FakeWorker.last;
+    assert.equal(old.count("stress_test"), 1);
+    // The new body is built on the fresh kernel the stop makes: asked for once the old one is let go.
+    client.dropEarlyTest();
+    assert.equal(old.terminated, true);
+    const fresh = FakeWorker.last;
+    const body = await build(client);
+    const second = client.startTestEarly(body, STUDY);
+    assert.equal(await first, false);
+    await tick();
+    fresh.answer(fresh.lastOf("kernel_version").id, "0.33.110");
+    await tick();
+    assert.equal(fresh.count("stress_test"), 1, "the new one started");
+    fresh.answer(fresh.lastOf("stress_test").id, ANSWER);
+    assert.equal(await second, true);
+  }));

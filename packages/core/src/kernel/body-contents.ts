@@ -82,8 +82,7 @@ export class BodyContents {
 
   /** Lets go of a hold taken by `keep` (or by a handle). */
   release(id: number | undefined): void {
-    if (id === undefined) return;
-    const r = this.byId.get(id);
+    const r = this.byId.get(id as number); // undefined finds none
     if (!r) return;
     r.holds--;
     if (r.holds > 0) return;

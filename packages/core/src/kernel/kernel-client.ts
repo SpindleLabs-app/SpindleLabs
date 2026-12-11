@@ -330,6 +330,8 @@ export class KernelClient implements KernelCalls {
   private contents = new BodyContents();
   /** The early test (startTestEarly): what it was asked, on which kernel version, its call, its answer once in, the stage it is at. */
   private early: { content: number; test: string; version: string; id: number; answer: Promise<StressTestResult>; done: StressTestResult | null; stage: TestStage | null; joined: boolean } | null = null;
+  /** Counts the early tests asked for: the last one asked wins. */
+  private earlyTicket = 0;
   /** Each worker's kernel version, asked once (the early test's key). */
   private versions = new WeakMap<Worker, Promise<string>>();
   private missingListeners = new Set<() => void>();
@@ -574,13 +576,14 @@ export class KernelClient implements KernelCalls {
     const early = this.early!;
     const sent = () => this.callNow("stress_test", body, test);
     if (this.contents.of(body) !== early.content || exactWords(test) !== early.test) return sent();
-    let version: string;
+    // The same kernel: this worker's version, asked of it.
+    let same = false;
     try {
-      version = await this.versionNow();
+      same = (await this.versionNow()) === early.version;
     } catch {
-      return sent();
+      // a kernel that can't say its version matches nothing
     }
-    if (this.early !== early || version !== early.version) return sent();
+    if (this.early !== early || !same) return sent();
     this.early = null; // used once
     early.joined = true;
     this.contents.release(early.content);
@@ -596,23 +599,20 @@ export class KernelClient implements KernelCalls {
     if (version === undefined) {
       version = this.callNow("kernel_version");
       this.versions.set(worker, version);
-      version.catch(() => this.versions.get(worker) === version && this.versions.delete(worker));
+      version.catch(() => this.versions.delete(worker)); // asked again next time
     }
     return version;
   }
 
   async startTestEarly(body: BodyHandle, test: StressTest): Promise<boolean> {
     this.dropEarlyTest();
+    const ticket = ++this.earlyTicket;
     const content = this.contents.of(body);
     if (content === undefined || this.failed) return false;
-    let version: string;
-    try {
-      version = await this.versionNow();
-    } catch {
-      return false;
-    }
-    // Freed meanwhile, or another early test asked for meanwhile: this one is not started.
-    if (this.contents.of(body) !== content || this.early !== null) return false;
+    const version = await this.versionNow().catch(() => null);
+    if (version === null) return false;
+    // Dropped, or another early test asked for, meanwhile: this one is not started (one freed meanwhile is refused as unknown).
+    if (ticket !== this.earlyTicket) return false;
     this.contents.keep(content);
     const id = this.nextId;
     const answer = this.callNow("stress_test", body, test);
@@ -622,7 +622,8 @@ export class KernelClient implements KernelCalls {
       early.done = await answer;
       return this.early === early || early.joined;
     } catch {
-      if (this.early === early) ((this.early = null), this.contents.release(content));
+      // Refused, or stopped (the kernel let go: dropped already, or by a trap).
+      if (this.early === early) this.dropEarlyTest();
       return false;
     }
   }
@@ -632,11 +633,12 @@ export class KernelClient implements KernelCalls {
   }
 
   dropEarlyTest(): void {
+    this.earlyTicket++; // one still asking the version is not started
     const early = this.early;
     if (early === null) return;
     this.early = null;
     this.contents.release(early.content);
-    if (early.done === null && this.pending.has(early.id)) this.stopTesting();
+    if (this.pending.has(early.id)) this.stopTesting(); // still working (an answer in is no longer waited on)
   }
 
   private callNow<K extends keyof KernelOps>(op: K, ...args: KernelOps[K]["args"]): Promise<KernelOps[K]["result"]> {
@@ -650,7 +652,7 @@ export class KernelClient implements KernelCalls {
         if (worker === this.worker) {
           this.bodies.set(handle, { worker, body: body as BodyHandle });
           this.sizes.set(handle, builtSize(args[0] as BodySpec));
-          this.contents.made(handle, "body_build", [], args);
+          this.contents.made(handle, op, [], args);
         } else this.retired.add(handle);
         return handle as KernelOps[K]["result"];
       });
@@ -713,7 +715,8 @@ export class KernelClient implements KernelCalls {
     if (unknown !== undefined) return Promise.reject(new KernelError({ kind: "unknown-body", inputs: [], message: UNKNOWN_BODY_WORDS }));
     const worker = this.worker;
     const app = new Map(held.map((h, k) => [h!.body, inputs[k]]));
-    return this.send("body_boolean", [held[0]!.body, held.slice(1).map((h) => h!.body), op], units).then((reply) => this.keepResults(reply as BooleanResult, worker, app, { op: "body_boolean", from: inputs, values: [op] }));
+    const call = "body_boolean";
+    return this.send(call, [held[0]!.body, held.slice(1).map((h) => h!.body), op], units).then((reply) => this.keepResults(reply as BooleanResult, worker, app, { op: call, from: inputs, values: [op] }));
   }
 
   /**
@@ -726,7 +729,8 @@ export class KernelClient implements KernelCalls {
     const held = this.bodies.get(body);
     if (!held) return Promise.reject(new KernelError({ kind: "unknown-body", inputs: [], message: UNKNOWN_BODY_WORDS }));
     const worker = this.worker;
-    return this.send("body_shell", [held.body, open, thickness], units).then((reply) => this.keepResults(reply as ShellResult, worker, new Map([[held.body, body]]), { op: "body_shell", from: [body], values: [open, thickness] }));
+    const call = "body_shell";
+    return this.send(call, [held.body, open, thickness], units).then((reply) => this.keepResults(reply as ShellResult, worker, new Map([[held.body, body]]), { op: call, from: [body], values: [open, thickness] }));
   }
 
   /**
@@ -768,12 +772,13 @@ export class KernelClient implements KernelCalls {
     if (!held) return Promise.reject(new KernelError({ kind: "unknown-body", inputs: [], message: UNKNOWN_BODY_WORDS }));
     const worker = this.worker;
     const size = this.sizes.get(body);
-    return this.send("body_move", [held.body, moves], units).then((reply) => {
+    const call = "body_move";
+    return this.send(call, [held.body, moves], units).then((reply) => {
       const handle = this.nextBody++;
       if (worker === this.worker) {
         this.bodies.set(handle, { worker, body: reply as BodyHandle });
         if (size) this.sizes.set(handle, size);
-        this.contents.made(handle, "body_move", [body], [moves]);
+        this.contents.made(handle, call, [body], [moves]);
       } else this.retired.add(handle);
       return handle;
     });
@@ -787,13 +792,14 @@ export class KernelClient implements KernelCalls {
     const held = this.bodies.get(body);
     if (!held) return Promise.reject(new KernelError({ kind: "unknown-body", inputs: [], message: UNKNOWN_BODY_WORDS }));
     const worker = this.worker;
-    return this.send("body_chamfer", [held.body, edges, size, flip], units).then((reply) => {
+    const call = "body_chamfer";
+    return this.send(call, [held.body, edges, size, flip], units).then((reply) => {
       const { body: kept, faces } = reply as ChamferResult;
       const handle = this.nextBody++;
       if (worker === this.worker) {
         this.bodies.set(handle, { worker, body: kept });
         this.sizes.set(handle, facesSize(faces.length));
-        this.contents.made(handle, "body_chamfer", [body], [edges, size, flip]);
+        this.contents.made(handle, call, [body], [edges, size, flip]);
       } else this.retired.add(handle);
       return { body: handle, faces };
     });
