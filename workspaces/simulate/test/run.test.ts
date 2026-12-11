@@ -338,7 +338,7 @@ test("the safety factor's figure never shows the next band's edge: three figures
 
 test("the progress bar's steps: getting ready, then the kernel's stages in the order it runs them, the last on step 4 of 4", () => {
   assert.equal(TEST_STEPS, 4);
-  // Stress: meshing, solving, stresses; heat: meshing, solving, flux (fea run.rs and heat_run.rs report them in order).
+  // Stress: meshing, solving, stresses; heat: meshing, solving, flux (the kernel reports them in this order).
   assert.deepEqual((["meshing", "solving", "stresses"] as const).map((s) => STAGE_STEP[s]), [1, 2, 3]);
   assert.deepEqual((["meshing", "solving", "flux"] as const).map((s) => STAGE_STEP[s]), [1, 2, 3]);
   for (const [stage, step] of Object.entries(STAGE_STEP)) assert.ok(step > 0 && step < TEST_STEPS, `${stage} on step ${step}`);
