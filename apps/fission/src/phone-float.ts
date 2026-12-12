@@ -41,7 +41,8 @@ export const ENDERS: readonly Ender[] = [
   { kind: "scale", panel: '#move-panel[data-kind="scale"]', ok: "#move-ok", cancel: "#move-cancel", label: "Finish Scale", errors: ["#move-error"], status: null },
   { kind: "move", panel: "#move-panel", ok: "#move-ok", cancel: "#move-cancel", label: "Finish Move", errors: ["#move-error"], status: null },
   // Combine (#504): the sheet opens by itself once a tool is picked and shuts again by a tap on the view; the bar keeps Finish and Cancel in reach.
-  { kind: "combine", panel: "#combine-panel", ok: "#combine-ok", cancel: "#combine-cancel", label: "Finish Combine", errors: ["#combine-error"], status: null },
+  // While the kernel checks a Combine (robot arm join, 2026-12-11), its working line is the bar's words and Cancel reads Stop as the panel's does.
+  { kind: "combine", panel: "#combine-panel", ok: "#combine-ok", cancel: "#combine-cancel", label: "Finish Combine", errors: ["#combine-error"], status: "#combine-working-line" },
   // Chamfer (step 44a-app2): the edges are tapped on the view with the sheet shut, so Finish and Cancel stay in reach here.
   { kind: "chamfer", panel: "#chamfer-panel", ok: "#chamfer-ok", cancel: "#chamfer-cancel", label: "Finish Chamfer", errors: ["#chamfer-error"], status: null },
   // Shell (step 35h2c-app2): the faces are tapped on the view with the sheet shut, so Finish and Cancel stay in reach here.
@@ -125,6 +126,8 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
     return b;
   };
   let last = "";
+  /** The last key with its words left out, while words were shown: a key the same but for them only changes the words. */
+  let lastShape = "";
   let open = false;
   const update = () => {
     const state = floatState(workspace);
@@ -133,9 +136,21 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
     const why = state?.kind === "end" ? floatWhy(workspace, state.ender, okButton?.disabled ?? false) : "";
     // 59a3: the construction planes the panel offers too, each pressed by its own panel button (a plane may be off screen).
     const constructs = state?.kind === "pick" ? [...workspace.querySelectorAll<HTMLButtonElement>(CONSTRUCT_PLANES)].filter(shown) : [];
-    const key = state === null ? "" : state.kind === "pick" ? `pick:${constructs.map((b) => `${b.id}=${b.textContent}`).join(",")}` : `${state.ender.kind}:${okButton?.disabled ? "off" : "on"}:${why}`;
+    // The panel's own Cancel words (Combine's reads Stop while the kernel checks).
+    const cancelWords = (state?.kind === "end" && state.ender.cancel ? workspace.querySelector(state.ender.cancel)?.textContent?.trim() : "") || "Cancel";
+    const key = state === null ? "" : state.kind === "pick" ? `pick:${constructs.map((b) => `${b.id}=${b.textContent}`).join(",")}` : `${state.ender.kind}:${okButton?.disabled ? "off" : "on"}:${why}:${cancelWords}`;
     if (key === last) return;
+    // Only the words changed (a Combine's working line counting its seconds): said in place, so the buttons stay the
+    // same elements and a tap on Stop is never lost to the bar being built again under the finger.
+    const shape = (k: string) => (k.startsWith(`${state?.kind === "end" ? state.ender.kind : ""}:`) ? k.replace(`:${why}:`, "::") : k);
+    const said = bar.querySelector<HTMLElement>("#float-why");
+    if (state?.kind === "end" && why !== "" && said !== null && lastShape !== "" && shape(key) === lastShape) {
+      said.textContent = why;
+      last = key;
+      return;
+    }
     last = key;
+    lastShape = state?.kind === "end" && why !== "" ? shape(key) : "";
     // A tool ended (Finish, OK, Cancel, Escape, Undo): the Properties sheet goes too, so the whole view is back.
     if (state === null && open) closeProperties();
     open = state !== null;
@@ -159,7 +174,7 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
       button.setAttribute("aria-label", next.label); // its name when the narrowest phones show only the icon (phone-float.css)
       bar.append(button);
     }
-    if (state.ender.cancel) bar.append(proxy("float-cancel", "Cancel", state.ender.cancel));
+    if (state.ender.cancel) bar.append(proxy("float-cancel", cancelWords, state.ender.cancel));
     if (why) {
       const words = Object.assign(document.createElement("span"), { id: "float-why", className: "phone-float-words phone-float-why", textContent: why });
       words.setAttribute("role", "status");

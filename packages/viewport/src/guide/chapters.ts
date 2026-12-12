@@ -4,7 +4,9 @@
 // 3D scene drawn behind it (scenes.ts) and the special words it explains;
 // a word is always explained in the first chapter that uses it, and the
 // last chapter lists every word (tests check both). Anything not built yet
-// says so in its own text: the guide never pretends.
+// says so in its own text: the guide never pretends. Beginners first (Ben,
+// 2026-12-12): a card holds only the plain words; the technical side of a
+// chapter is its `detail`, shown with its words under the card's More.
 
 export type SceneId =
   | "hero"
@@ -46,7 +48,12 @@ export interface Chapter {
   title: string;
   /** built: works today; partly: some of it works ("being built" or "not built yet" says which); planned: "not built yet". */
   status: Status;
+  /** The plain words on the card, for someone who has never used CAD. */
   text: string[];
+  /** For the technical: the detail behind the plain words, shown under More with the chapter's words. */
+  detail?: string[];
+  /** A page with the whole story (the More panel ends with it; opens in a new tab). */
+  link?: { text: string; href: string };
   terms: Term[];
   scene: SceneId;
   /** The sky colour behind this chapter's scene. */
@@ -61,7 +68,8 @@ export const CHAPTERS: Chapter[] = [
     status: "built",
     text: [
       "SpindleLabs is a free CAD app for designing real things. You draw a part with exact sizes, and the same project can later be rendered, printed, cut on a laser or milled on a CNC machine.",
-      "This guide goes from what you see on screen down to the maths underneath. Scroll to move through it; the picture follows you. Drag the picture to turn it.",
+      "This guide goes from what you see on screen down to the maths underneath. Scroll or press Next to move through it, and the picture follows. Contents jumps to any chapter.",
+      "Each card keeps to plain words. More, at the bottom of a card, opens the technical side and explains its special words.",
     ],
     terms: [
       { term: "CAD", meaning: "Computer-aided design: drawing real objects on a computer with exact sizes, so they can be made." },
@@ -208,8 +216,8 @@ export const CHAPTERS: Chapter[] = [
     text: [
       "Browsers normally run JavaScript. WebAssembly (WASM) is a second, compact language they run almost as fast as an installed program.",
       "The Rust kernel is compiled into WebAssembly, so it runs inside your browser tab: nothing to install, and no shape is sent to a server.",
-      "The same Rust builds as a normal program for testing, and both give bit-for-bit the same answers, even for sine and cosine, because SpindleLabs does that maths in its own code.",
     ],
+    detail: ["The same Rust builds as a normal program for testing, and both give bit-for-bit the same answers, even for sine and cosine, because SpindleLabs does that maths in its own code."],
     terms: [
       { term: "WebAssembly", meaning: "A compact program format browsers run at near-installed speed; the kernel is compiled into it.", match: /\b(WebAssembly|WASM)\b/i },
       { term: "JavaScript", meaning: "The language every browser runs; the app around the kernel is written in TypeScript, JavaScript with checked types.", match: /\b(JavaScript|TypeScript)\b/i },
@@ -244,8 +252,8 @@ export const CHAPTERS: Chapter[] = [
     text: [
       "Geometry is a B-rep's exact shapes; topology is the connections: which edges go round which face, which faces share an edge.",
       "Each face is bounded by loops, one outside plus one per hole. A loop is a chain of coedges, each a use of an edge in a direction. Every edge is used exactly twice, in opposite directions, like the two halves of a zip.",
-      "The counts must add up too: vertices − edges + faces − holes in faces = 2 − 2 × holes through the part. The bracket: 16 − 24 + 10 − 2 = 0, so one hole through it. Any other count means a broken solid.",
     ],
+    detail: ["The counts must add up too: vertices − edges + faces − holes in faces = 2 − 2 × holes through the part. The bracket: 16 − 24 + 10 − 2 = 0, so one hole through it. Any other count means a broken solid."],
     terms: [
       { term: "topology", meaning: "Which pieces of a B-rep connect to which, ignoring their exact shapes." },
       { term: "coedge", meaning: "One use of an edge by a face, with a direction; each edge has exactly two." },
@@ -276,8 +284,9 @@ export const CHAPTERS: Chapter[] = [
     status: "built",
     text: [
       "Each body keeps its shape in its own small world, plus a placement: one turn and one shift that put it where it sits in your design.",
-      "Moving or turning a part changes only the placement, so the exact shape is never rounded again and again. The turn is stored as a quaternion, four numbers that describe any turn without the gimbal lock that three angles suffer from.",
+      "Moving or turning a part changes only the placement, so the exact shape is never rounded again and again.",
     ],
+    detail: ["The turn is stored as a quaternion, four numbers that describe any turn without the gimbal lock that three angles suffer from."],
     terms: [
       { term: "placement", meaning: "The turn and shift that put a body's shape where it sits, kept apart from the shape itself." },
       { term: "quaternion", meaning: "Four numbers that describe a turn in 3D smoothly, with no angle where it gets stuck." },
@@ -334,9 +343,12 @@ export const CHAPTERS: Chapter[] = [
     title: "Measuring exactly from the skin",
     status: "built",
     text: [
-      "How do you get the volume of a solid you only store the skin of? The divergence theorem: add up, over every face, its area times how far it sits out from a fixed point, along its outward direction, and divide by three.",
-      "A 10 mm cube with a corner at the fixed point: the three faces touching that corner sit 0 away and add nothing. The other three each give 10 × 100, so 3000 ÷ 3 = 1000 mm³, exactly right.",
+      "How do you get the volume of a solid you only store the skin of? A rule called the divergence theorem turns the inside into a sum over the faces.",
       "Curved faces have exact formulas too, so a rod's volume comes out with π in it, not as a guess from triangles.",
+    ],
+    detail: [
+      "Add up, over every face, its area times how far it sits out from a fixed point, along its outward direction, and divide by three.",
+      "A 10 mm cube with a corner at the fixed point: the three faces touching that corner sit 0 away and add nothing. The other three each give 10 × 100, so 3000 ÷ 3 = 1000 mm³, exactly right.",
     ],
     terms: [{ term: "divergence theorem", meaning: "The maths rule that turns a sum over a solid's inside into a sum over its skin; how the kernel gets exact volumes." }],
     scene: "volume",
@@ -349,7 +361,11 @@ export const CHAPTERS: Chapter[] = [
     status: "built",
     text: [
       "A computer number keeps about 16 digits. Take two huge numbers that are almost equal and subtract them, and most of those digits cancel out, leaving mostly rounding.",
-      "Where that can happen, like the volume of a thin part far from the middle, the kernel carries each number as two, a big part plus the tiny error, for about 32 digits; this is called double-double. For yes-or-no questions, like which way a loop turns, it keeps every digit, so the answer is never wrong.",
+      "Where that can happen, like the volume of a thin part far from the middle, the kernel keeps extra digits, so the answer stays right.",
+    ],
+    detail: [
+      "The kernel carries each such number as two, a big part plus the tiny error, for about 32 digits; this is called double-double.",
+      "For yes-or-no questions, like which way a loop turns, it keeps every digit, so the answer is never wrong.",
     ],
     terms: [{ term: "double-double", meaning: "Keeping a number as two ordinary numbers, a value plus its rounding error, for about twice the digits." }],
     scene: "precision",
@@ -371,13 +387,20 @@ export const CHAPTERS: Chapter[] = [
   {
     id: "testing",
     part: "Inside the kernel",
-    title: "How SpindleLabs is tested",
+    title: "How the kernel is built and tested",
     status: "built",
     text: [
-      "Geometry bugs are quiet: a face a ten-thousandth of a millimetre off looks fine until something fails later, so nothing is done until a test checks it.",
-      "Some answers are worked out by hand. Random tests throw thousands of shapes at the kernel, each from a seed so a failure replays. Fuzzing feeds it broken input; OpenCascade, another free kernel, is an oracle for volumes.",
-      "Mutation testing breaks the code on purpose to prove the tests notice.",
+      "SpindleLabs doesn't borrow another program's engine: the kernel was written from scratch for this app. Geometry bugs are quiet, so nothing counts as done until a test checks it.",
+      "In a measured run of 30,000 random joins, cuts and intersects, not one wrong solid came back: most were built, and the rest were refused with a reason.",
+      "Check it yourself: insert a sphere 40 mm across. Its volume reads 33,510.32164 mm³, which is 4/3 × π × 20³.",
     ],
+    detail: [
+      "Over 5,000 automated tests. Some answers are worked out by hand, with the working written beside the test. Every tolerance is tested just inside it (must pass) and just outside (must be refused).",
+      "Random tests throw thousands of shapes at the kernel, each from a seed so a failure replays, and judge the answers with simple models written apart from the kernel.",
+      "An independent, widely used geometry kernel is the oracle: every night it checks results written out as files. Over six nights in December it agreed on 99.99% of about six million result bodies; the disagreements examined were its own rounding on parts far from the origin, not wrong answers from ours.",
+      "Fuzzing feeds the kernel broken input, and it must never crash. Mutation testing breaks the code on purpose to prove the tests notice, with 708 planted bugs they must keep catching.",
+    ],
+    link: { text: "All the numbers, and how each answer is judged", href: "https://github.com/SpindleLabs-app/SpindleLabs#measured-reliability" },
     terms: [
       { term: "seed", meaning: "The starting number of a random test; the same seed always makes the same test, so failures replay." },
       { term: "fuzzing", meaning: "Feeding a program huge amounts of strange or broken input to find crashes." },
@@ -406,7 +429,7 @@ export const CHAPTERS: Chapter[] = [
     title: "The optional AI assistant",
     status: "partly",
     text: [
-      "The assistant is off unless you turn it on, and you choose what runs it: Chrome's built-in model, one downloaded into the browser, Ollama on your computer, or your own key for an AI company.",
+      "The assistant is off unless you turn it on, and you choose what runs it: a model built into your browser, one downloaded into the browser, one running on your own computer, or your own key for an AI company.",
       "It can only use the same commands you can. It shows a preview of what would change; you accept or reject, and an accepted change is one undo step. It never controls a printer, laser or CNC machine. Today it can start sketches, draw circles, rectangles and lines to size, extrude and rename steps; more is being built.",
     ],
     terms: [{ term: "preview", meaning: "A see-through picture of what a change would do, before anything changes." }],
