@@ -19,6 +19,7 @@ import { register } from "node:module";
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
 
 /**
  * The files to run, in order: each name as given, and "dir/*.test.ts" as
@@ -34,7 +35,34 @@ export function testFiles(names) {
   });
 }
 
+/**
+ * Stops this process, by SIGKILL, once it holds more than `mb` MB (resident), checked every 50 ms from a worker
+ * thread, so a test stuck in one long synchronous call is still stopped. Saying so on stderr first. A mutant that
+ * runs away with memory then ends as killed (exit by signal) instead of taking the machine: a failing assertion on a
+ * happy-dom element printed the whole page, past 11 GB in 20 s, outside the JavaScript heap, so --max-old-space-size
+ * never stopped it, and two at once shut the 16 GB runner down (bug-reports#13). Off when `mb` is not a positive number.
+ */
+export function watchMemory(mb) {
+  const limit = Number(mb);
+  if (!(limit > 0)) return null;
+  const worker = new Worker(
+    `const { workerData } = require("node:worker_threads");
+     const { writeSync } = require("node:fs");
+     setInterval(() => {
+       const held = process.memoryUsage.rss();
+       if (held > workerData * 1048576) {
+         writeSync(2, "stopped: the tests held " + Math.round(held / 1048576) + " MB, over this target's " + workerData + " MB a process\\n");
+         process.kill(process.pid, "SIGKILL");
+       }
+     }, 50);`,
+    { eval: true, workerData: limit },
+  );
+  worker.unref();
+  return worker;
+}
+
 export default async function runTests(names) {
+  watchMemory(process.env.STRYKER_MEMORY_MB);
   register(new URL("./bail.mjs", import.meta.url));
   // Each file's tests join node:test's one queue as it loads and run in that order.
   for (const f of testFiles(names)) await import(pathToFileURL(resolve(f)).href);

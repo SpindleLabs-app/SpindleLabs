@@ -134,7 +134,8 @@ test("hand-worked: several loads are cut as a multiple; a metal past yield says 
 test("nothing stressed: no suggestions and no section", () => {
   const r = resultOf({ ...crease(0), safetyFactor: null, maxVonMises: 0 }, pla, bens);
   assert.deepEqual(suggestionsOf(r), []);
-  assert.equal(suggestSection(new Window().document as unknown as Document, r), null);
+  // By identity, not assert.equal: a failing equal prints the whole happy-dom page the element sits in, gigabytes (bug-reports#13).
+  assert.ok(suggestSection(new Window().document as unknown as Document, r) === null, "no section");
 });
 
 test("the results section carries the suggestions under the card, each gain only where one was worked out", () => {
@@ -154,7 +155,8 @@ test("hand-worked: a safe aluminium part has nothing to suggest, so no section",
   const aluminium = { name: "Aluminium 7075-T6", mechanical: materialLibrary().get("aluminium-7075")!.mechanical! };
   const r = resultOf({ ...crease(Math.PI / 2, [5, 0, 0], true), safetyFactor: 23 }, aluminium, bens);
   assert.deepEqual(suggestionsOf(r), []);
-  assert.equal(suggestSection(new Window().document as unknown as Document, r), null);
+  // By identity, not assert.equal: a failing equal prints the whole happy-dom page the element sits in, gigabytes (bug-reports#13).
+  assert.ok(suggestSection(new Window().document as unknown as Document, r) === null, "no section");
 });
 
 /** mulberry32: the seeded random numbers of the patent-rule test. */
