@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { CHAPTERS, PLAY_SPEED, blendAt, cameraDistance, chapterAt, chapterForKey, glideAt, glideDuration, glossary, playStep, restingScroll, stageLayout, termPattern, type Chapter } from "../src/guide/chapters.ts";
 import { SCENE_IDS } from "../src/guide/scenes.ts";
 
-const words = (c: Chapter) => [c.title, ...c.text].join(" ");
+// Everything a chapter says: its card, and its technical side under More (where some of its words are explained).
+const words = (c: Chapter) => [c.title, ...c.text, ...(c.detail ?? [])].join(" ");
 
 test("every chapter has an id of its own, a title, words, a known scene and a sky colour", () => {
   assert.equal(new Set(CHAPTERS.map((c) => c.id)).size, CHAPTERS.length);
@@ -43,12 +44,29 @@ test("a word used before its chapter is caught (the check can fail)", () => {
   assert.ok(!termPattern({ term: "edge", meaning: "" }).test("hedge"));
 });
 
-test("plain words: no sentence over 45 words, no chapter card over 140 words", () => {
+test("plain words: no sentence over 45 words, no chapter card over 140 words, the technical side under 160", () => {
   for (const c of CHAPTERS) {
     const all = c.text.join(" ");
     assert.ok(all.split(/\s+/).length <= 140, `${c.id} is too long to read on a card`);
-    for (const s of all.split(/(?<=[.!?])\s+/)) assert.ok(s.split(/\s+/).length <= 45, `${c.id}: "${s}" is a long sentence`);
+    assert.ok((c.detail ?? []).join(" ").split(/\s+/).length <= 160, `${c.id}'s technical side is too long for its panel`);
+    for (const s of [...c.text, ...(c.detail ?? [])].join(" ").split(/(?<=[.!?])\s+/)) assert.ok(s.split(/\s+/).length <= 45, `${c.id}: "${s}" is a long sentence`);
   }
+});
+
+test("beginners first: the kernel's cards are shorter than before, the detail moved under More, and no other program is named", () => {
+  // Ben, 2026-12-12: the guide read as clunky. The heavier maths moved off the cards (by hand: these five chapters
+  // each had a technical paragraph on the card before; each now keeps it in detail).
+  for (const id of ["wasm", "coedges", "placement", "precision", "volume", "testing"]) assert.ok((CHAPTERS.find((c) => c.id === id)?.detail?.length ?? 0) > 0, `${id} has no technical side`);
+  assert.doesNotMatch(CHAPTERS.find((c) => c.id === "coedges")!.text.join(" "), /16 − 24/, "the counting formula belongs under More");
+  assert.doesNotMatch(CHAPTERS.find((c) => c.id === "precision")!.text.join(" "), /double-double/);
+  // No other CAD program, kernel or app brand by name (the reference kernel stays "independent, widely used").
+  const all = CHAPTERS.map(words).join(" ");
+  for (const brand of [/OpenCascade|Open CASCADE|OCCT/i, /Ollama/, /Chrome/, /Fusion/, /Onshape/, /SolidWorks/i]) assert.doesNotMatch(all, brand);
+});
+
+test("a chapter's link goes to a real https page, and only the testing chapter has one", () => {
+  assert.deepEqual(CHAPTERS.filter((c) => c.link).map((c) => c.id), ["testing"]);
+  for (const c of CHAPTERS) if (c.link) assert.match(c.link.href, /^https:\/\/github\.com\/SpindleLabs-app\/SpindleLabs#[a-z-]+$/);
 });
 
 test("anything not built says so in its own words (placeholders never pretend)", () => {
@@ -71,6 +89,21 @@ test("the facts the guide states match the kernel's numbers", () => {
   // The bracket's counts (checked against its B-rep in guide-scenes.test.ts).
   assert.match(all, /10 faces .* 24 edges and 16 vertices/);
   assert.match(all, /16 − 24 \+ 10 − 2 = 0/);
+});
+
+test("How the kernel is built and tested states the measured facts (README, Measured reliability, 11 Dec 2026)", () => {
+  const t = CHAPTERS.find((c) => c.id === "testing")!;
+  assert.equal(t.title, "How the kernel is built and tested");
+  const all = words(t);
+  // 30,000 random booleans, 0 wrong solids handed back (README's table: 26,556 built + 3,443 refused + 1 stopped).
+  assert.match(all, /30,000 random joins, cuts and intersects, not one wrong solid came back/);
+  // The sphere check anyone can repeat: 4/3 × π × 20³ = 33,510.321638… mm³, shown to ten significant figures.
+  assert.ok(Math.abs((4 / 3) * Math.PI * 20 ** 3 - 33510.32164) < 5e-6);
+  assert.match(all, /33,510\.32164 mm³, which is 4\/3 × π × 20³/);
+  assert.match(all, /Over 5,000 automated tests/);
+  assert.match(all, /99\.99% of about six million result bodies/);
+  assert.match(all, /708 planted bugs/);
+  assert.equal(t.link?.href, "https://github.com/SpindleLabs-app/SpindleLabs#measured-reliability");
 });
 
 test("the glossary holds every term once, A to Z, and the last chapter shows it", () => {

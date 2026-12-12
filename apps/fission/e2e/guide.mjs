@@ -89,6 +89,40 @@ async function fresh({ width = 1280, height = 800, touch = false, reducedMotion 
   return page;
 }
 
+/** The shown chapter's card, and its More panel opened and closed again: where each sits and what it says. */
+async function cardSides(page) {
+  return page.evaluate(async () => {
+          const card = document.querySelector(".guide-chapter[data-active] .guide-card");
+          const b = card.getBoundingClientRect();
+          const front = { top: b.top, bottom: b.bottom, height: b.height, inner: card.scrollHeight - card.clientHeight, overflow: getComputedStyle(card).overflowY };
+          const open = card.querySelector(".guide-more-open");
+          if (!open) return [front];
+          open.click();
+          const panel = document.querySelector(".guide-more");
+          const p = panel.getBoundingClientRect();
+          const nav = [...document.querySelectorAll(".guide-nav button, .guide-bar .guide-close")].map((n) => n.getBoundingClientRect());
+          const under = nav.some((n) => n.bottom > p.top && n.top < p.bottom && n.right > p.left && n.left < p.right);
+          const more = { panel: true, top: p.top, bottom: p.bottom, left: p.left, right: p.right, sideways: panel.scrollWidth - panel.clientWidth, title: panel.querySelector("h2")?.textContent, chapter: card.querySelector("h2").textContent, expanded: open.getAttribute("aria-expanded"), under };
+          panel.querySelector(".guide-panel-close").click();
+          return [front, { ...more, closed: panel.hidden, expandedAfter: open.getAttribute("aria-expanded") }];
+        });
+}
+
+/** What is wrong with a card and its More panel (cardSides) on a width × height screen, one line each. */
+function sideProblems(id, [card, more], width, height) {
+  const problems = [];
+  if (card.inner > 0) problems.push(`${id}: ${card.inner} px hidden inside the card (overflow ${card.overflow})`);
+  if (card.top < 0 || card.bottom > height) problems.push(`${id}: the card runs off the screen (${Math.round(card.top)}–${Math.round(card.bottom)} of ${height})`);
+  if (more) {
+    if (more.top < 0 || more.bottom > height || more.left < 0 || more.right > width) problems.push(`${id} More: off the screen ${JSON.stringify(more)}`);
+    if (more.sideways > 0) problems.push(`${id} More: scrolls sideways`);
+    if (more.under) problems.push(`${id} More: covers the guide's buttons`);
+    if (more.title !== more.chapter) problems.push(`${id} More: shows ${more.title}`);
+    if (more.expanded !== "true" || more.expandedAfter !== "false" || !more.closed) problems.push(`${id} More: open and closed state wrong ${JSON.stringify(more)}`);
+  }
+  return problems;
+}
+
 let failed = false;
 // GUIDE_ONLY=<regex> runs just the checks whose names match (the reduced-motion one is timing-sensitive, so run it alone when the machine is busy).
 const only = process.env.GUIDE_ONLY ? new RegExp(process.env.GUIDE_ONLY) : null;
@@ -269,6 +303,73 @@ try {
     await page.click("#guide-open");
     await page.waitForSelector("dialog.guide[data-frames]");
     assert.equal(await chapter(page), "mesh");
+  });
+
+  await check("?guide=<chapter> opens it at that chapter; an unknown chapter opens at the start", async () => {
+    const page = await fresh({ query: "?guide=testing", reducedMotion: "reduce" });
+    await page.waitForSelector("dialog.guide[open][data-frames]");
+    assert.equal(await chapter(page), "testing");
+    const card = await page.$eval('.guide-chapter[data-id="testing"] .guide-card', (c) => c.getBoundingClientRect().toJSON());
+    assert.ok(card.top >= 0 && card.bottom <= 800, `its card is on screen ${JSON.stringify(card)}`);
+    const other = await fresh({ query: "?guide=no-such-chapter" });
+    await other.waitForSelector("dialog.guide[open][data-frames]");
+    assert.equal(await chapter(other), "welcome");
+  });
+
+  for (const [width, height, touch] of [
+    [1280, 800, false],
+    [375, 667, true],
+  ]) {
+    await check(`${width} px: Contents lists every chapter under its part, marks the one shown, and a pick goes there and closes it`, async () => {
+      const page = await fresh({ width, height, touch, reducedMotion: "reduce", query: "?guide" });
+      await page.waitForSelector("dialog.guide[data-frames]");
+      const ids = await chapters(page);
+      await (touch ? page.tap(".guide-contents-open") : page.click(".guide-contents-open"));
+      const list = await page.evaluate(() => {
+        const c = document.querySelector(".guide-contents");
+        const b = c.getBoundingClientRect();
+        return {
+          parts: [...c.querySelectorAll("h3")].map((h) => h.textContent),
+          names: [...c.querySelectorAll("button[data-index]")].map((x) => x.querySelector(".guide-contents-name").textContent),
+          current: c.querySelector("button[aria-current]")?.dataset.index,
+          expanded: document.querySelector(".guide-contents-open").getAttribute("aria-expanded"),
+          box: { top: b.top, bottom: b.bottom, left: b.left, right: b.right },
+          sideways: c.scrollWidth - c.clientWidth,
+          focused: c.contains(document.activeElement),
+        };
+      });
+      assert.deepEqual(list.parts, ["Using DesignLab", "Inside the kernel", "Around the kernel", "Words"]);
+      assert.equal(list.names.length, ids.length);
+      assert.equal(list.names[ids.indexOf("testing")], "How the kernel is built and tested");
+      assert.equal(list.current, "0");
+      assert.equal(list.expanded, "true");
+      assert.ok(list.focused, "focus moved into Contents");
+      assert.ok(list.box.top >= 0 && list.box.bottom <= height && list.box.left >= 0 && list.box.right <= width && list.sideways <= 0, `Contents on screen ${JSON.stringify(list)}`);
+      if (process.env.GUIDE_SHOTS) await page.screenshot({ path: `${process.env.GUIDE_SHOTS}/guide-contents-${width}.png` });
+      const pick = page.locator(`.guide-contents button[data-index="${ids.indexOf("brep")}"]`);
+      await (touch ? pick.tap() : pick.click());
+      await waitChapter(page, "brep");
+      assert.equal(await page.isVisible(".guide-contents"), false, "a pick closes Contents");
+      assert.equal(await page.getAttribute(".guide-contents-open", "aria-expanded"), "false");
+    });
+  }
+
+  await check("More follows the chapter while it stays open; Escape closes it first, then the guide", async () => {
+    const page = await fresh({ reducedMotion: "reduce", query: "?guide=coedges" });
+    await page.waitForSelector("dialog.guide[data-frames]");
+    await page.click('.guide-chapter[data-id="coedges"] .guide-more-open');
+    assert.equal(await page.textContent(".guide-more h2"), "Topology: what touches what");
+    assert.match(await page.textContent(".guide-more"), /16 − 24 \+ 10 − 2 = 0/);
+    await page.click(".guide-next");
+    await waitChapter(page, "curves");
+    assert.equal(await page.textContent(".guide-more h2"), "Exact curves and surfaces", "More follows the chapter");
+    assert.equal(await page.isVisible(".guide-labels"), true);
+    assert.equal(await page.$eval(".guide-labels", (l) => getComputedStyle(l).opacity), "0", "the scene's labels wait under an open panel");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.isVisible(".guide-more"), false);
+    assert.ok(await page.$("dialog.guide[open]"), "Escape closed only More");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector("dialog.guide"));
   });
 
   await check("Licences beside Close opens the third-party notices in a new tab: every shipped package, with its licence text", async () => {
@@ -522,7 +623,7 @@ try {
   });
 
   for (const [width, height] of [[1280, 800], [1280, 720], [375, 667], [375, 740]]) {
-    await check(`${width}×${height}: every chapter's card fits on screen with no scroll bar of its own, both sides of it`, async () => {
+    await check(`${width}×${height}: every chapter's card fits on screen with no scroll bar of its own, and its More panel fits beside or under the buttons`, async () => {
       const page = await fresh({ width, height, reducedMotion: "reduce", query: "?guide" });
       await page.waitForSelector("dialog.guide[data-frames]");
       const ids = await chapters(page);
@@ -531,32 +632,7 @@ try {
         if (ids[i] === "words") continue; // the full word list is a page of its own that scrolls with the guide
         await page.evaluate((y) => (document.querySelector(".guide-scroll").scrollTop = y), await restOf(page, i));
         await waitChapter(page, ids[i]);
-        const sides = await page.evaluate(async () => {
-          const card = document.querySelector(".guide-chapter[data-active] .guide-card");
-          const look = () => {
-            const b = card.getBoundingClientRect();
-            const shown = card.querySelector(`.guide-face[data-face="${card.dataset.face === "words" ? "words" : "text"}"]`);
-            const fb = shown?.getBoundingClientRect();
-            return { top: b.top, bottom: b.bottom, height: b.height, inner: card.scrollHeight - card.clientHeight, overflow: getComputedStyle(card).overflowY, face: fb ? { top: fb.top, bottom: fb.bottom } : null };
-          };
-          const front = look();
-          const flip = card.querySelector('.guide-face[data-face="text"] .guide-flip');
-          if (!flip) return [front];
-          flip.click();
-          const back = look();
-          const words = getComputedStyle(card.querySelector('.guide-face[data-face="words"]')).visibility;
-          const text = getComputedStyle(card.querySelector('.guide-face[data-face="text"]')).visibility;
-          card.querySelector('.guide-face[data-face="words"] .guide-flip').click();
-          return [front, { ...back, words, text }];
-        });
-        sides.forEach((side, k) => {
-          const name = `${ids[i]}${k ? " (words side)" : ""}`;
-          if (side.inner > 0) problems.push(`${name}: ${side.inner} px hidden inside the card (overflow ${side.overflow})`);
-          if (side.top < 0 || side.bottom > height) problems.push(`${name}: the card runs off the screen (${Math.round(side.top)}–${Math.round(side.bottom)} of ${height})`);
-          if (side.face && (side.face.top < side.top || side.face.bottom > side.bottom + 0.5)) problems.push(`${name}: its words spill out of the card`);
-          if (k && (side.words !== "visible" || side.text !== "hidden")) problems.push(`${name}: turning it over shows ${side.words === "visible" ? "both sides" : "the wrong side"}`);
-          if (k && Math.abs(side.height - sides[0].height) > 0.5) problems.push(`${name}: the card changed size when turned over (${sides[0].height} → ${side.height})`);
-        });
+        problems.push(...sideProblems(ids[i], await cardSides(page), width, height));
       }
       assert.deepEqual(problems, []);
       if (width === 1280 && height === 800 || width === 375 && height === 667) {
@@ -568,6 +644,14 @@ try {
       }
     });
   }
+
+  await check("deliberate break: More's sheet moved up over the guide's buttons at 375 px, and the fit check reports it", async () => {
+    const page = await fresh({ width: 375, height: 667, reducedMotion: "reduce", query: "?guide=brep" });
+    await page.waitForSelector("dialog.guide[data-frames]");
+    await waitChapter(page, "brep");
+    await page.addStyleTag({ content: ".guide-panels .guide-more { top: 40px !important; }" });
+    assert.match(sideProblems("brep", await cardSides(page), 375, 667).join("\n"), /covers the guide's buttons/);
+  });
 
   await check("one scene fades into the next: frame by frame, no jump; partway through both are on screen", async () => {
     const page = await fresh({ clock: true, query: "?guide" });
