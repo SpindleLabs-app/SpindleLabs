@@ -8,7 +8,10 @@ name: Kernel fuzzing
 # OpenCascade (with a planted flipped face that must be caught in every body).
 #
 # Nightly at 23:10 UTC, after the kernel's random testing
-# (kernel-nightly.yml, collected by about 22:50); "Run workflow" tests one
+# (kernel-nightly.yml, collected by about 22:50): the night clock
+# (kernel-night-clock.yml) starts it with `night`, because GitHub started the
+# cron 12 to 13 hours late or not at all (10-12 Dec 2026); the cron stays as
+# a spare that skips at the gate once the night is taken; "Run workflow" tests one
 # kernel branch (`ref`) for `minutes`.
 #
 # This log is public: every kernel command runs through kernel_ci.sh run (one
@@ -35,13 +38,17 @@ name: Kernel fuzzing
 #     kernel-results in one push and adds them to test-results.
 # A job that was itself compromised can still lie about its own files and
 # result; it can't reach a writing key or another job's files.
-run-name: ${{ github.event_name == 'schedule' && 'Kernel fuzzing, nightly' || format('Kernel fuzzing on {0}', inputs.ref) }}
+run-name: ${{ (github.event_name == 'schedule' || inputs.night) && 'Kernel fuzzing, nightly' || format('Kernel fuzzing on {0}', inputs.ref) }}
 
 on:
   schedule:
     - cron: "10 23 * * *"
   workflow_dispatch:
     inputs:
+      night:
+        description: "Tonight's fuzzing of main (kernel-night-clock.yml starts it at 7:10am Perth)"
+        type: boolean
+        default: false
       ref:
         description: "Kernel branch to fuzz"
         default: "main"
@@ -52,11 +59,11 @@ on:
 permissions: {}
 
 concurrency:
-  group: kernel-fuzzing-${{ github.event_name == 'schedule' && 'nightly' || inputs.ref }}
+  group: kernel-fuzzing-${{ (github.event_name == 'schedule' || inputs.night) && 'nightly' || inputs.ref }}
   cancel-in-progress: false
 
 env:
-  REF: ${{ github.event_name == 'schedule' && 'main' || inputs.ref }}
+  REF: ${{ (github.event_name == 'schedule' || inputs.night) && 'main' || inputs.ref }}
   MINUTES: ${{ inputs.minutes || '45' }}
 
 jobs:
@@ -70,17 +77,33 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/scripts
           persist-credentials: false
-      - env:
+      # nightly_gate.py: a night (the night clock's, kernel-night-clock.yml,
+      # from 23:10 UTC; or the cron's, a spare GitHub starts hours late) goes
+      # only from main, within 12 hours of 23:10 UTC, and only if no earlier
+      # run took this fuzzing night. A run by hand always goes.
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHT: ${{ (github.event_name == 'schedule' || inputs.night) && 'true' || 'false' }}
+        run: |
+          if [ "$NIGHT" != true ]; then echo "a run by hand"; echo "go=true" >>"$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "a night tests main only"; echo "go=false" >>"$GITHUB_OUTPUT"; exit 0; fi
+          python3 .github/scripts/nightly_gate.py gate kernel-fuzz.yml
+      - if: steps.gate.outputs.go == 'true'
+        env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/branch_testing.py wait-idle 10800
 
   plan:
     needs: idle
+    if: needs.idle.outputs.go == 'true'
     runs-on: ubuntu-latest
     environment: kernel
     timeout-minutes: 5
