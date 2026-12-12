@@ -371,6 +371,89 @@ test("a phone: the heat set-up as four numbered steps", async () => {
   }
 });
 
+test("R2c: on a phone every way picking starts leaves the sheet open; the view's Done shows only once the sheet is shut by hand", async () => {
+  // Ben, 12 Dec: the sheet stays open while faces are tapped (the view frames the part above it, R2b). Each way picking
+  // starts is counted: Pick faces to hold, Add load, a load's direction by a face or edge, a situation's pick steps, and
+  // for heat Add a hold / Add cooling / a group's Pick faces. None may ask the shell to put the sheet away.
+  setHeatShown(true);
+  try {
+    const { c, page } = await mounted(375);
+    const conceals: string[] = [];
+    let reveals = 0;
+    c.ctx.properties.addEventListener("properties-conceal", () => void conceals.push(c.q("[aria-pressed=true]")?.dataset.testlab ?? "?"));
+    c.ctx.properties.addEventListener("properties-reveal", () => void reveals++);
+    const done = () => c.viewport.element.querySelector("[data-testlab=view-done]") as unknown as HTMLButtonElement;
+    /** The shell's sheet opened or shut (main.ts tells the slot so, "properties-sheet"). */
+    const sheet = async (open: boolean) => {
+      c.ctx.properties.dispatchEvent(new c.win.CustomEvent("properties-sheet", { detail: { open } }) as unknown as Event);
+      await c.settle();
+    };
+    // A situation whose first steps tap faces: picking with no sheet put away, no Done in the view (the sheet's Next is in sight).
+    const sit = situationOf("stand");
+    await c.click("[data-testlab=situation-stand]");
+    for (const [i, step] of sit.steps.entries()) {
+      if (step.kind === "pick") {
+        assert.equal(c.picking(), true, `situation step ${i} taps faces`);
+        assert.equal(done().hidden, true, "the sheet is open: its own Next is in sight");
+        await c.tap(step.role === "held" ? 4 : 0);
+      }
+      if (step.kind === "material") await c.choose("select[name=guide-material]", "pla");
+      if (i < sit.steps.length - 1) await c.click("[data-testlab=guide-next]");
+    }
+    await c.click("[data-testlab=guide-finish]");
+    assert.deepEqual(conceals, [], "a situation's pick steps");
+    // Pick faces to hold: picking, the sheet open, no Done chip.
+    await c.click("[data-testlab=step-held]");
+    await c.click("[data-testlab=pick-held]");
+    assert.equal(c.picking(), true);
+    assert.equal(done().hidden, true, "the step's own Done picking is in the open sheet");
+    // The sheet shut by hand while picking: Done shows; opened again: it goes.
+    await sheet(false);
+    assert.equal(done().hidden, false, "the sheet's Done picking is out of sight, so the view has one");
+    await sheet(true);
+    assert.equal(done().hidden, true);
+    // Shut again, Done ends picking and asks for the sheet back, the face kept.
+    await c.tap(5);
+    await sheet(false);
+    const before = reveals;
+    done().click();
+    await c.settle();
+    assert.equal(c.picking(), false, "Done ends picking");
+    assert.equal(reveals, before + 1, "and asks the shell for the sheet back");
+    const held = c.study();
+    assert.ok(held.kind === "static");
+    assert.deepEqual(held.fixtures[0].faces.map((f) => f.label), ["Bottom face", "Back face"], "the situation's face and the one tapped, kept");
+    await sheet(true);
+    // Add load, then the load's direction picked by a face.
+    await c.click("[data-testlab=step-pushed]");
+    await c.click("[data-testlab=add-load]");
+    assert.equal(c.picking(), true, "Add load picks its faces");
+    await c.tap(2);
+    await c.click("[data-testlab=pick-load]");
+    await c.choose("select[name=direction]", "face");
+    assert.ok(c.q("[data-testlab=aim-cancel]") !== null, "a direction picked by a face waits for a tap");
+    await c.click("[data-testlab=aim-cancel]");
+    // Heat: Add a hold and Add cooling start picking; a group's Pick faces too.
+    await c.click("[data-testlab=kind-heat]");
+    if (c.q("[data-testlab=situation-skip]")) await c.click("[data-testlab=situation-skip]");
+    await c.click("[data-testlab=step-heat]");
+    await c.click("[data-testlab=add-held]");
+    assert.equal(c.picking(), true);
+    await c.tap(0);
+    await c.click("[data-testlab=add-cooler]");
+    assert.equal(c.picking(), true);
+    await c.click("[data-testlab=step-heat]"); // its heading: picking ends, the step closes
+    await c.click("[data-testlab=step-heat]");
+    assert.equal(c.picking(), false);
+    await c.click("[data-testlab=pick-heat]"); // the hold's Pick faces
+    assert.equal(c.picking(), true);
+    assert.deepEqual(conceals, [], "no way of picking puts the sheet away");
+    page.unmount();
+  } finally {
+    setHeatShown(false);
+  }
+});
+
 test("a wide screen: no steps, the set-up as one page as before; turned to a phone's width, steps", async () => {
   const { c, page } = await mounted(1024);
   await c.click("[data-testlab=situation-skip]");

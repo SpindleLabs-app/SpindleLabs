@@ -258,7 +258,7 @@ test("Back keeps every answer; Next waits for a face, and a face tapped for the 
   assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-next]")!.disabled, true);
   assert.match(c.q(".testlab-situations-guide-status")!.textContent!, /Tap at least one face/);
   assert.equal(c.hint(), "Tap the face or faces fixed to the wall or ceiling. Tap a face again to let it go.");
-  assert.ok(c.concealed.length > 0, "a phone's sheet goes away for the taps");
+  assert.equal(c.concealed.length, 0, "a phone's sheet stays open for the taps: the part is framed above it (UI review R2c)");
   await c.tap("back");
   await c.click("[data-testlab=guide-next]");
   await c.tap("back"); // the held face, now as the face the weight hangs from
