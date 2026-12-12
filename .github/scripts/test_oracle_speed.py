@@ -19,14 +19,14 @@ def pins(text):
 
 class OracleSpeed(unittest.TestCase):
     def test_gmpy2_is_pinned_wherever_mpmath_is(self):
-        with open(os.path.join(HERE, "oracle-requirements.txt")) as f:
+        with open(os.path.join(HERE, "judges", "oracle.pins")) as f:
             got = pins(f.read())
         self.assertIn("mpmath", got)
         self.assertIn("gmpy2", got)
 
     def test_a_file_without_it_is_told_apart(self):
         # The planted break: the same file with gmpy2's line taken out.
-        with open(os.path.join(HERE, "oracle-requirements.txt")) as f:
+        with open(os.path.join(HERE, "judges", "oracle.pins")) as f:
             text = "\n".join(l for l in f.read().splitlines() if not l.startswith("gmpy2=="))
         self.assertNotIn("gmpy2", pins(text))
         self.assertIn("mpmath", pins(text))

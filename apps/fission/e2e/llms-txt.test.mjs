@@ -97,7 +97,8 @@ export function previewProblems(text, read = readRoot) {
     else if (!stillPreview(file, read)) out.push(`${tool} is no longer behind a switch (${file.file ?? file}): move it to What works today`);
   }
   if (!/labelled an estimate/.test(preview)) out.push("TestLab's results not called estimates");
-  if (text.replace(preview, "").includes("TestLab")) out.push("TestLab named outside In preview");
+  // The summary may name it as "TestLab, in preview" (Ben, 2026-12-12: the workflow built in is what SpindleLabs is).
+  if (text.replace(preview, "").replaceAll("TestLab, in preview", "").includes("TestLab")) out.push("TestLab named outside In preview");
   const works = section(text, "What works today") ?? "";
   for (const t of COMING_SOON) if (new RegExp(`\\b${t.label}s?\\b`, "i").test(works)) out.push(`${t.label} is greyed as coming soon in the menus but under What works today`);
   if (!/greyed out with when they are expected/.test(text)) out.push("doesn't say the greyed menu items aren't built");
@@ -122,6 +123,7 @@ test("the preview checks can fail: each break is named", () => {
   assert.match(previewProblems(FILE, (f) => (f.includes("shell-flag") ? null : readRoot(f))).join(), /Shell is no longer behind a switch/);
   assert.match(previewProblems(FILE, (f) => (f.includes("mcp") ? "name: spindlelabs" : readRoot(f))).join(), /MCP server is no longer behind a switch/);
   assert.match(previewProblems(FILE.replace(works, works + "- TestLab for strength.\n")).join(), /TestLab named outside/);
+  assert.match(previewProblems(FILE.replace("(TestLab, in preview)", "(TestLab)")).join(), /TestLab named outside/);
   assert.match(previewProblems(FILE.replace("Mirror; a timeline", "Mirror; construction planes; a timeline")).join(), /Construction plane is greyed/);
   assert.match(previewProblems(FILE.replace("labelled an estimate", "labelled")).join(), /estimates/);
   assert.match(previewProblems(FILE.replace("greyed out with when they are expected", "greyed out")).join(), /greyed menu items/);

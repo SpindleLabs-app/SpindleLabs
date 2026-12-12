@@ -1,7 +1,11 @@
+# TEST ONLY. The outside judges that check the kernel's answers in CI. Nothing
+# here is in the app or the kernel, linked, bundled or shipped: the kernel is
+# our own, written from scratch in Rust. These are .pins files, not
+# requirements*.txt, so dependency indexes don't list them as the app's own.
 # The OpenCascade oracle's Python packages, and Manifold (manifold3d, the
 # second outside judge), pinned to exact files (the jobs that install them
 # hold the engine's keys, so a changed upload on PyPI must not run there):
-# pip install --require-hashes -r .github/scripts/oracle-requirements.txt
+# pip install --require-hashes -r .github/scripts/judges/oracle.pins
 # Python 3.12 on the x86-64 Linux runners. To update: pip download the
 # packages for that platform and replace each version and sha256 here.
 # gmpy2: the fast arithmetic mpmath uses by itself when it is installed;
