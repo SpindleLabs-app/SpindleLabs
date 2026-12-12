@@ -707,6 +707,11 @@ class SecretsOnlyOnMain(unittest.TestCase):
     NPM_OK = {"cloudfare"}  # the environment's name in the settings, spelled so (Ben 2026-12-11)
     # Secrets that are no key: GitHub's own per-run token.
     PLAIN = {"GITHUB_TOKEN"}
+    # Secrets with no environment, as plain repository secrets (so a branch's random-testing run can still collect),
+    # that still never sit beside npm: BUG_REPORTS_WRITE (2026-12-11) only files the bot's issues in the private
+    # bug-reports tracker (a fine-grained token, Issues on that repository alone; it can't read the kernel or the
+    # reports' designs, which are files, not issues). Only the random-testing collect jobs name it.
+    NO_ENVIRONMENT = {"BUG_REPORTS_WRITE": {("fuzz.yml", "collect"), ("nightly.yml", "collect")}}
     SECRET = re.compile(r"""secrets\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*['"]([^'"]+)['"]\s*\])""")
 
     @classmethod
@@ -724,8 +729,13 @@ class SecretsOnlyOnMain(unittest.TestCase):
             if re.search(r"(?m)^\s*secrets:\s*inherit\b", code):
                 out.append(f"{name} {job}: passes every secret on (secrets: inherit)")
             named = self.secrets(code)
-            for unknown in sorted(named - set(self.NEEDS) - self.PLAIN):
+            for unknown in sorted(named - set(self.NEEDS) - self.PLAIN - set(self.NO_ENVIRONMENT)):
                 out.append(f"{name} {job}: uses {unknown}, which this check doesn't know")
+            for secret in sorted(named & set(self.NO_ENVIRONMENT)):
+                if (name, job) not in self.NO_ENVIRONMENT[secret]:
+                    out.append(f"{name} {job}: uses {secret}, which only {sorted(self.NO_ENVIRONMENT[secret])} may")
+                elif re.search(r"(?<![\w-])(npm (ci|install|run|exec)|npx|yarn|pnpm|node)(?![\w-])", code):
+                    out.append(f"{name} {job}: runs npm beside {secret}")
             used = {env for secret, env in self.NEEDS.items() if secret in named}
             if not used:
                 continue
@@ -768,6 +778,13 @@ class SecretsOnlyOnMain(unittest.TestCase):
         self.assertEqual(self.problems("w", wf("    environment:\n      name: kernel\n" + key)), [], "the mapping form names it too")
         self.assertEqual(self.problems("w", wf(key.replace("KERNEL_READ", "SOME_NEW_KEY"))), ["w a: uses SOME_NEW_KEY, which this check doesn't know"])
         self.assertEqual(self.problems("w", wf(key.replace("KERNEL_READ", "GITHUB_TOKEN"))), [])
+        # The bug-reports token: no environment, only in the random-testing collect jobs, never beside npm.
+        bugs = "    steps:\n      - env:\n          T: ${{ secrets.BUG_REPORTS_WRITE }}\n"
+        collect = "on: push\njobs:\n  collect:\n    runs-on: x\n" + bugs
+        self.assertEqual(self.problems("nightly.yml", collect), [])
+        self.assertEqual(self.problems("other.yml", collect), ["other.yml collect: uses BUG_REPORTS_WRITE, which only [('fuzz.yml', 'collect'), ('nightly.yml', 'collect')] may"])
+        self.assertEqual(self.problems("nightly.yml", wf(bugs)), ["nightly.yml a: uses BUG_REPORTS_WRITE, which only [('fuzz.yml', 'collect'), ('nightly.yml', 'collect')] may"])
+        self.assertEqual(self.problems("fuzz.yml", collect + "      - run: npm ci\n"), ["fuzz.yml collect: runs npm beside BUG_REPORTS_WRITE"])
         # Cloudflare's token: its own environment, and wrangler may run beside it; never with a kernel key.
         cf = "    environment: cloudfare\n    steps:\n      - run: npm ci --ignore-scripts\n      - env:\n          T: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n        run: npx --no-install wrangler deploy\n"
         self.assertEqual(self.problems("w", wf(cf)), [])

@@ -48,8 +48,8 @@ TRIGGERS = {
 # `permissions:`, which every job without its own inherits.
 WRITES = {
     ("auto-merge.yml", ""): {"contents", "pull-requests", "issues", "actions"},
-    ("fuzz.yml", "collect"): {"contents", "issues"},
-    ("nightly.yml", "collect"): {"contents", "issues"},
+    ("fuzz.yml", "collect"): {"contents"},  # issues go to the private tracker with its own token (2026-12-11)
+    ("nightly.yml", "collect"): {"contents"},  # issues go to the private tracker with its own token (2026-12-11)
     ("kernel-night-clock.yml", "clock"): {"actions"},
     ("kernel-nightly.yml", "keys"): {"issues"},
     ("pages.yml", "deploy"): {"pages", "id-token"},
