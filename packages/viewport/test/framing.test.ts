@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LOOK_AT_EMPTY_RADIUS, lookAtFraming, needsRefit, partFraming, pointsInPlane, faceFraming, LOOK_AT_FACE_MARGIN, pieceCount, selectionFraming } from "../src/framing.ts";
+import { EMPTY_PLATE_MM, LOOK_AT_EMPTY_RADIUS, framingOrPlate, lookAtFraming, needsRefit, partFraming, pointsInPlane, faceFraming, LOOK_AT_FACE_MARGIN, pieceCount, selectionFraming } from "../src/framing.ts";
 
 test("camera re-frames when the body stops fitting or becomes a speck", () => {
   const at = (x: number, y: number, z: number, radius: number) => ({ centre: [x, y, z] as [number, number, number], radius });
@@ -146,4 +146,31 @@ test("hand-worked: pieces of a mesh, and a scene with other bodies keeps all of 
   const face = [[10, 10, 100], [40, 10, 100], [40, 50, 100], [10, 50, 100]];
   assert.ok(Math.abs(faceFraming(face, [], whole, [0, 0, 100], 1).radius - 27.5) < 1e-12);
   assert.deepEqual(faceFraming(face, [], whole, [0, 0, 100], 2), whole);
+});
+
+test("hand-worked: with nothing to frame, Home, Fit and the standard views frame the P1S's plate (Ben, 2026-12-12)", () => {
+  // The P1S's plate is 256 × 256 mm. Flat on the floor round the origin, its box is (−128, −128, 0) to (128, 128, 0):
+  // the sphere round it has its centre at the origin and half the diagonal as radius, √(256² + 256²) / 2 = 128√2 ≈ 181.02 mm.
+  assert.equal(EMPTY_PLATE_MM, 256);
+  const empty = framingOrPlate(partFraming([]));
+  assert.deepEqual(empty.centre, [0, 0, 0]);
+  assert.ok(Math.abs(empty.radius - 128 * Math.SQRT2) < 1e-9, `radius ${empty.radius}`);
+  assert.ok(Math.abs(empty.radius - 181.019) < 1e-3);
+  // One point (a lone sketch point at (5, 6, 7)) has nothing to size by either: the plate's sphere, round that point.
+  const point = framingOrPlate(partFraming([[5, 6, 7]]));
+  assert.deepEqual(point.centre, [5, 6, 7]);
+  assert.ok(Math.abs(point.radius - 128 * Math.SQRT2) < 1e-9);
+  // Anything with a size frames itself, never the plate: the 40 × 30 × 20 box, radius √2900 / 2 ≈ 26.9 mm, and a hair-thin
+  // 1 µm part (radius 0.5 µm) are kept as they are, so a tiny part still fills the view.
+  const box = partFraming([[0, 0, 0], [40, 30, 20]]);
+  assert.deepEqual(framingOrPlate(box), box);
+  const hair = partFraming([[0, 0, 0], [0.001, 0, 0]]);
+  assert.deepEqual(framingOrPlate(hair), hair);
+  // A framing that is not a number (radius NaN) is nothing to frame too: the plate, not a NaN camera.
+  assert.ok(Math.abs(framingOrPlate({ centre: [0, 0, 0], radius: Number.NaN }).radius - 128 * Math.SQRT2) < 1e-9);
+  // The input is not changed, and the centre is a copy (the camera code moves its own).
+  const zero = partFraming([]);
+  const out = framingOrPlate(zero);
+  assert.notEqual(out.centre, zero.centre);
+  assert.equal(zero.radius, 0);
 });

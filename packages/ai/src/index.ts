@@ -13,4 +13,4 @@ export { acceptCommands, AI_LABEL, proposeAction, type AIAction, type ParameterC
 export { CANNOT_RULE, CUBE_RULE, EXPLAIN_RULE, ONLY_ASKED_RULE, RADIUS_RULE, systemPrompt, UNIT_RULE } from "./prompt.ts";
 export { buildContext, type AIContext, type ContextOptions } from "./context.ts";
 export { loadSpecialist, SPECIALISTS, type SpecialistInfo, type SpecialistModel, type SpecialistTask } from "./specialists.ts";
-export { AI_FEATURES } from "./features.ts";
+export { AI_FEATURES, AI_TODAY } from "./features.ts";

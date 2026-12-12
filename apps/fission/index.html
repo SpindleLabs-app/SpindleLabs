@@ -5,20 +5,20 @@
     <!-- Content Security Policy (audit S10): scripts only from this site (and WebAssembly), no plugins, no <base> or form tricks. connect-src stays open: the AI assistant talks to an address the user types. frame-ancestors can't be set here; src/frame-guard.ts refuses frames instead. -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' http: https: ws: wss: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SpindleLabs: free CAD in your browser for 3D printing</title>
+    <title>SpindleLabs: exact browser CAD with the workflow built in</title>
     <!-- What search engines, link previews and AI tools show for the home page: only what works in the public app today, no prices, no other products (e2e/meta-tags.test.mjs, as public/llms.txt). -->
-    <meta name="description" content="Free parametric CAD in your browser, made for 3D printing. Nothing to install, no sign-up, works on school laptops and phones. Sketch to print file in one app." />
+    <meta name="description" content="Free, exact parametric CAD in your browser, with slicing built in and laser cutting and strength testing in preview. No exporting between apps, no install." />
     <link rel="canonical" href="https://spindlelabs.app/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="SpindleLabs" />
     <meta property="og:url" content="https://spindlelabs.app/" />
-    <meta property="og:title" content="SpindleLabs: free CAD in your browser for 3D printing" />
-    <meta property="og:description" content="Free parametric CAD in your browser, made for 3D printing. Nothing to install, no sign-up, works on school laptops and phones. Sketch to print file in one app." />
+    <meta property="og:title" content="SpindleLabs: exact browser CAD with the workflow built in" />
+    <meta property="og:description" content="Free, exact parametric CAD in your browser, with slicing built in and laser cutting and strength testing in preview. No exporting between apps, no install." />
     <meta property="og:image" content="https://spindlelabs.app/icon-512.png" />
     <meta property="og:image:alt" content="The SpindleLabs logo" />
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="SpindleLabs: free CAD in your browser for 3D printing" />
-    <meta name="twitter:description" content="Free parametric CAD in your browser, made for 3D printing. Nothing to install, no sign-up, works on school laptops and phones. Sketch to print file in one app." />
+    <meta name="twitter:title" content="SpindleLabs: exact browser CAD with the workflow built in" />
+    <meta name="twitter:description" content="Free, exact parametric CAD in your browser, with slicing built in and laser cutting and strength testing in preview. No exporting between apps, no install." />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <!-- The manifest link (installable app) is added by the build only when offline mode is on (offline.config.mjs). -->
     <link rel="apple-touch-icon" href="./icon-192.png" />
@@ -47,7 +47,7 @@
 
       <section class="landing-hero">
         <div class="landing-intro">
-          <p class="landing-eyebrow">Free CAD for 3D printing</p>
+          <p class="landing-eyebrow">Free, exact CAD with the workflow built in</p>
           <h1 id="landing-title">CAD that opens in a browser tab.</h1>
           <p class="landing-lede">Sketch it, pull it into 3D, change any number later and the rest follows. Nothing to install, no account.</p>
           <ol class="landing-actions" aria-label="Pick a place to start">

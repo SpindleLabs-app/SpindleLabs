@@ -70,10 +70,10 @@ REQUIRED_CHECKS = ("kernel", "app", "e2e", "mutants-in-diff", "baseline")
 # ci.yml's matrix jobs whose shares ("e2e (2/3)", "mutants-shard (0)") a
 # required job gathers (e2e, mutants-in-diff; app, over "app (design)" and "app (rest)").
 SHARDS = ("e2e", "mutants-shard", "app")
-# ci.yml's jobs that run only on some heads (pull requests that change the
-# app) and, when they ran, gate the merge like a required one: a head
-# without them is not untested.
-GATES_WHEN_RUN = ("phone",)
+# ci.yml's jobs that run only on some heads (phone: pull requests that change the
+# app; accounts database: any head that is not docs only) and, when they ran,
+# gate the merge like a required one: a head without them is not untested.
+GATES_WHEN_RUN = ("phone", "accounts database")
 PASSING = ("success", "skipped", "neutral")
 # ci.yml's browser check in a quick run (only while main requires the merge
 # queue): a head with it had only the quick checks.

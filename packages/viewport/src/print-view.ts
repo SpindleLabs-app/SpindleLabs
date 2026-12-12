@@ -21,6 +21,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { momentAt, type Playback, type PrintKind } from "@fission/core";
+import { EMPTY_PLATE_MM } from "./framing.ts";
 
 /** Each kind's colour, as slicers colour them: warm walls, cooler infill, green supports. */
 export const KIND_COLOURS: Record<PrintKind, number> = {
@@ -34,7 +35,7 @@ export const KIND_COLOURS: Record<PrintKind, number> = {
 };
 
 /** The plate's size (mm): a Bambu Lab P1S's 256 × 256. */
-export const PLATE_MM = 256;
+export const PLATE_MM = EMPTY_PLATE_MM;
 
 export interface PrintView {
   readonly element: HTMLCanvasElement;

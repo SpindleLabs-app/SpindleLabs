@@ -30,6 +30,7 @@ async function fresh(width, height, touch, o = {}) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, acceptDownloads: true });
   const page = await context.newPage();
   const counts = [];
+  const presence = [];
   const reports = [];
   const outside = [];
   page.on("request", (r) => {
@@ -41,6 +42,11 @@ async function fresh(width, height, touch, o = {}) {
     const body = JSON.parse(req.postData() ?? "{}");
     if (req.url().endsWith("/rest/v1/rpc/count_event")) {
       counts.push({ event: body.p_event, headers: req.headers() });
+      return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
+    }
+    // The anonymous "open now" count (admin dashboard), to the same service.
+    if (req.url().endsWith("/rest/v1/rpc/count_presence")) {
+      presence.push({ body, headers: req.headers() });
       return route.fulfill({ status: 204, headers: { "access-control-allow-origin": "*" } });
     }
     reports.push(body);
@@ -59,7 +65,7 @@ async function fresh(width, height, touch, o = {}) {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.goto(url + "#design");
   await page.waitForSelector("#feedback-open", { state: "attached" });
-  return { page, counts, reports, outside, events: () => counts.map((c) => c.event) };
+  return { page, counts, presence, reports, outside, events: () => counts.map((c) => c.event) };
 }
 async function check(name, fn) {
   try {
@@ -150,7 +156,7 @@ try {
   });
 
   await check("counting: one visit, the first body once, an STL export; no sign-in, no cookie; unticking in Settings stops it", async () => {
-    const { page, counts, events } = await fresh(1280, 800, false);
+    const { page, counts, presence, events } = await fresh(1280, 800, false);
     try {
       await until(page, () => true, null, "loaded");
       await settle(800);
@@ -167,7 +173,9 @@ try {
       assert.match(download.suggestedFilename(), /\.stl$/);
       await settle(800);
       assert.deepEqual(events(), ["visit", "first-body", "export-stl"]);
-      for (const c of counts) {
+      assert.equal(presence.length, 1, "one open-now count for the open tab");
+      assert.deepEqual(presence[0].body, {}, "the open-now count carries nothing");
+      for (const c of [...counts, ...presence]) {
         assert.equal(c.headers.authorization, undefined, "never the sign-in");
         assert.equal(c.headers.cookie, undefined, "no cookie");
         assert.equal(c.headers.apikey, "sb_publishable_test");
@@ -186,17 +194,19 @@ try {
       await page.waitForSelector("#feedback-open", { state: "attached" });
       await settle(800);
       assert.deepEqual(events(), ["visit", "first-body", "export-stl"], "still off after a reload");
+      assert.equal(presence.length, 1, "no open-now count once turned off, even after a reload");
     } finally {
       await page.context().close();
     }
   });
 
   await check("counting: a browser sending Global Privacy Control is never counted", async () => {
-    const { page, events } = await fresh(1280, 800, false, { gpc: true });
+    const { page, presence, events } = await fresh(1280, 800, false, { gpc: true });
     try {
       await insertPreset(page, "box");
       await settle(800);
       assert.deepEqual(events(), []);
+      assert.deepEqual(presence, [], "no open-now count either");
     } finally {
       await page.context().close();
     }
