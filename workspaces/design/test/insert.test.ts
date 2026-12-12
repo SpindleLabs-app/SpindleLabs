@@ -68,10 +68,12 @@ test("the menu: every shape under Presets in the command's order, then the examp
   assert.equal(examples.heading, "Example models");
   assert.deepEqual(examples.items.map((i) => [i.id, i.label, i.data?.example]), [
     ["insert-example-robot-arm", "Robot arm", "robot-arm"],
+    ["insert-example-gingerbread-house", "Gingerbread house", "gingerbread-house"],
     ["insert-example-drone", "Racing drone frame", "drone"],
   ]);
   examples.items[0].run();
-  assert.deepEqual(ran, ["plate", "example robot-arm"]);
+  examples.items[1].run();
+  assert.deepEqual(ran, ["plate", "example robot-arm", "example gingerbread-house"]);
   assert.equal(community.heading, "From Community");
   assert.equal(community.items.length, 1);
   assert.equal(community.items[0].off, COMMUNITY_OFF, "a placeholder never pretends to work");

@@ -77,10 +77,11 @@ test("inserted twice, no id or name is used twice (the check fails on a shift of
   assert.notEqual(new Set(naive).size, naive.length);
 });
 
-test("the list: the robot arm and the drone, each with a step name, each file read as a design", async () => {
-  assert.deepEqual(EXAMPLES.map((e) => e.id), ["robot-arm", "drone"]);
+test("the list: the robot arm, the gingerbread house and the drone, each with a step name, each file read as a design", async () => {
+  assert.deepEqual(EXAMPLES.map((e) => e.id), ["robot-arm", "gingerbread-house", "drone"]);
   assert.equal(exampleStep(EXAMPLES[0]), "Insert Robot arm");
-  for (const [e, file] of [[EXAMPLES[0], "../src/samples/robot-arm.spindle"], [EXAMPLES[1], "../../../apps/fission/src/demo/drone.spindle"]] as const) {
+  assert.equal(exampleStep(EXAMPLES[1]), "Insert Gingerbread house");
+  for (const [e, file] of [[EXAMPLES[0], "../src/samples/robot-arm.spindle"], [EXAMPLES[1], "../src/samples/gingerbread-house.spindle"], [EXAMPLES[2], "../../../apps/fission/src/demo/drone.spindle"]] as const) {
     const d = exampleDesign(readFileSync(new URL(file, import.meta.url), "utf8"));
     assert.ok(d.timeline.features.length > 10, e.label);
   }
@@ -116,4 +117,8 @@ test("an example's colours come with it, under its moved ids; the open design's 
   const beside = insertedDesign(insertPreset(freshDesign(), "box", 40, 30, 20).doc, robot).doc;
   assert.equal(Object.keys(beside.colours ?? {}).length, Object.keys(robot.colours ?? {}).length);
   assert.equal(Object.keys(robot.colours ?? {}).length, 91);
+  // And the gingerbread house's 207.
+  const house = exampleDesign(readFileSync(new URL("../src/samples/gingerbread-house.spindle", import.meta.url), "utf8"));
+  const houseBeside = insertedDesign(insertPreset(freshDesign(), "box", 40, 30, 20).doc, house).doc;
+  assert.equal(Object.keys(houseBeside.colours ?? {}).length, 207);
 });
