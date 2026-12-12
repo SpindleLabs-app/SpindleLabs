@@ -10,7 +10,8 @@
 //   button: "Sam asks for the pen" (Hand over), "Asked Ada for the pen" (Stop asking), "Ada hasn't edited for a minute"
 //   (Take the pen), "Ada's connection dropped" (Take the pen). A short note ("You have the pen", "Ada took the pen
 //   back") takes its place for a few seconds, with no button. Never a pop-up, never a sound; it waits while a request
-//   is on its way.
+//   is on its way. The asker's name is highlighted, and pressing it shows their email beside the words, pressing again
+//   hides it (Ben, 12 Dec); with no email known it is highlighted only.
 // Styles: apps/fission styles/live.css.
 
 /** A pen request, as the app's live session takes it (packages/live PenTap). */
@@ -21,10 +22,12 @@ export interface LivePenView {
   phase: "off" | "starting" | "joining" | "on";
   pen: {
     button: { tap: PenTapView; label: string; pressed: boolean } | null;
-    chip: { kind: string; words: string; act: { tap: PenTapView; label: string } | null } | null;
+    chip: { kind: string; words: string; act: { tap: PenTapView; label: string } | null; who?: { id: string; name: string } } | null;
   } | null;
   penNote: { id: number; words: string } | null;
   penBusy: boolean;
+  /** The people here, for the named person's email (null: not known). */
+  people?: readonly { id: string; email: string | null }[];
 }
 
 export interface PenParts {
@@ -51,11 +54,16 @@ export function penControls(doc: Document, parts: PenParts) {
   chip.hidden = true;
   const words = doc.createElement("span");
   words.className = "live-pen-words";
+  const email = doc.createElement("span");
+  email.className = "live-pen-email";
+  email.hidden = true;
   const act = doc.createElement("button");
   act.type = "button";
   act.className = "live-pen-act";
   act.id = "live-pen-act";
-  chip.append(words, act);
+  chip.append(words, email, act);
+  /** Whose email is open (their member id), or null. */
+  let emailOf: string | null = null;
 
   let buttonTap: PenTapView | null = null;
   let chipTap: PenTapView | null = null;
@@ -67,6 +75,11 @@ export function penControls(doc: Document, parts: PenParts) {
   act.addEventListener("click", () => {
     if (chipTap && !act.disabled) parts.tap(chipTap);
   });
+
+  function showEmail(address: string | null) {
+    email.hidden = emailOf === null || address === null;
+    email.textContent = email.hidden ? "" : (address ?? "");
+  }
 
   function render(v: LivePenView) {
     const offer = v.phase === "on" ? v.pen : null;
@@ -88,12 +101,36 @@ export function penControls(doc: Document, parts: PenParts) {
     if (!say) {
       delete chip.dataset.kind;
       shown = null;
+      emailOf = null;
+      showEmail(null);
       return;
     }
     act.hidden = !say.act;
     if (say.act) act.textContent = say.act.label;
     chip.dataset.kind = say.kind;
-    words.textContent = say.words;
+    const who = "who" in say && say.who && say.words.startsWith(say.who.name) ? say.who : null;
+    const address = who ? (v.people?.find((p) => p.id === who.id)?.email ?? null) : null;
+    if (!who || !address || emailOf !== who.id) emailOf = null;
+    if (!who) words.textContent = say.words;
+    else {
+      // The name first, highlighted: a button showing their email when there is one, else only highlighted.
+      const name = doc.createElement(address ? "button" : "span");
+      name.className = "live-pen-who";
+      name.textContent = who.name;
+      if (address) {
+        const b = name as HTMLButtonElement;
+        b.type = "button";
+        b.title = `Show ${who.name}'s email`;
+        b.setAttribute("aria-expanded", String(emailOf === who.id));
+        b.addEventListener("click", () => {
+          emailOf = emailOf === who.id ? null : who.id;
+          b.setAttribute("aria-expanded", String(emailOf === who.id));
+          showEmail(address);
+        });
+      }
+      words.replaceChildren(name, doc.createTextNode(say.words.slice(who.name.length)));
+    }
+    showEmail(address);
     // Drops in when it appears or says something new; the same words again (a re-render) don't move it.
     if (say.key !== shown) {
       chip.classList.remove("live-pen-in");

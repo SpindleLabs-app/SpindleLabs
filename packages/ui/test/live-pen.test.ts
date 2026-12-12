@@ -109,6 +109,49 @@ test("the chip: the offer's words and one button; a note takes its place with no
   assert.deepEqual(errors, []);
 });
 
+test("the asker's name is highlighted; pressing it shows their email, again hides it; no email: highlighted, not pressable (Ben, 12 Dec)", () => {
+  const { p, taps, errors } = rig();
+  const words = p.chip.querySelector(".live-pen-words") as HTMLElement;
+  const email = p.chip.querySelector(".live-pen-email") as HTMLElement;
+  const chip = { kind: "asked-me", words: "Chris and 1 more ask for the pen", act: { tap: give, label: "Hand over" }, who: { id: "s", name: "Chris" } };
+  const people = [{ id: "s", email: "chris@example.com" }, { id: "a", email: "ada@example.com" }];
+  p.render(view({ pen: { button: null, chip }, people }));
+  const who = words.querySelector("button.live-pen-who") as HTMLButtonElement;
+  assert.ok(who, "the name is a button");
+  assert.equal(who.textContent, "Chris");
+  assert.equal(words.textContent, "Chris and 1 more ask for the pen", "the words read as before");
+  assert.equal(who.getAttribute("aria-expanded"), "false");
+  assert.equal(who.title, "Show Chris's email");
+  assert.equal(email.hidden, true);
+  who.click();
+  assert.equal(email.hidden, false);
+  assert.equal(email.textContent, "chris@example.com");
+  assert.equal(who.getAttribute("aria-expanded"), "true");
+  assert.deepEqual(taps, [], "pressing the name hands nothing over");
+  // A re-render (same asker) keeps it open; pressing again hides it.
+  p.render(view({ pen: { button: null, chip }, people }));
+  assert.equal(email.hidden, false);
+  (words.querySelector("button.live-pen-who") as HTMLButtonElement).click();
+  assert.equal(email.hidden, true);
+  // Open, then a different asker: closed again, their own email when pressed.
+  (words.querySelector("button.live-pen-who") as HTMLButtonElement).click();
+  p.render(view({ pen: { button: null, chip: { ...chip, words: "Ada asks for the pen", who: { id: "a", name: "Ada" } } }, people }));
+  assert.equal(email.hidden, true);
+  (words.querySelector("button.live-pen-who") as HTMLButtonElement).click();
+  assert.equal(email.textContent, "ada@example.com");
+  // No email known (an older server): the name highlighted but not a button; nothing to show.
+  p.render(view({ pen: { button: null, chip }, people: [{ id: "s", email: null }] }));
+  assert.equal(words.querySelector("button"), null);
+  assert.equal(words.querySelector(".live-pen-who")?.textContent, "Chris");
+  assert.equal(email.hidden, true);
+  // A note or a chip with nobody named: plain words, the email hidden.
+  p.render(view({ pen: { button: null, chip }, people, penNote: { id: 2, words: "You have the pen" } }));
+  assert.equal(words.querySelector(".live-pen-who"), null);
+  assert.equal(words.textContent, "You have the pen");
+  assert.equal(email.hidden, true);
+  assert.deepEqual(errors, []);
+});
+
 test("the chip drops in for something new only: a re-render with the same words doesn't start it again; a new note does", () => {
   const { p } = rig();
   // The animation starts afresh: the class is off while the layout is read in between (a real browser restarts it then).

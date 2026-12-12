@@ -92,7 +92,7 @@ function service(user) {
       if (what === "profiles?select=email_opt_in") return json(route, 200, [{ email_opt_in: false }]);
       if (what === "profiles?select=keep_designs") return json(route, 200, [{ keep_designs: false }]);
       const fn = /^rpc\/(live_[a-z]+)$/.exec(what);
-      if (fn) return json(route, 200, live.rpc({ id: user.id, name: user.name }, fn[1], body));
+      if (fn) return json(route, 200, live.rpc({ id: user.id, name: user.name, email: user.email ?? null }, fn[1], body));
       return json(route, 404, {});
     }
     const issue = () => {
@@ -269,6 +269,18 @@ try {
     timings.ask = Date.now() - t0;
     await untilPen(sam.page, { button: "Stop asking for the pen (pressed)", chip: "waiting: Asked Ada for the pen [Stop asking]" }, "Sam waiting");
     assert.equal(await ada.page.evaluate(() => document.querySelectorAll("dialog[open]").length), 0, "no pop-up");
+    // Sam's name is highlighted; pressing it shows his email, pressing again hides it (Ben, 12 Dec).
+    assert.equal(await ada.page.textContent("#live-pen-chip button.live-pen-who"), "Sam");
+    assert.equal(await ada.page.isVisible("#live-pen-chip .live-pen-email"), false);
+    await ada.page.click("#live-pen-chip button.live-pen-who");
+    await until(ada.page, () => document.querySelector("#live-pen-chip .live-pen-email")?.textContent === "sam@example.com", undefined, "Sam's email shown");
+    assert.equal(await ada.page.isVisible("#live-pen-chip .live-pen-email"), true);
+    assert.equal(await ada.page.isVisible("#live-pen-act"), true, "Hand over still there");
+    if (shots) await ada.page.screenshot({ path: `${shots}/pen-asked-email-ada-1280.png` });
+    await ada.page.click("#live-pen-chip button.live-pen-who");
+    assert.equal(await ada.page.isVisible("#live-pen-chip .live-pen-email"), false);
+    // The people row names Sam (his own name, not "Someone").
+    assert.equal(await ada.page.evaluate(() => [...document.querySelectorAll("#live-people .live-faces > .live-avatar")].map((f) => f.textContent).join(",")), "AM,SH");
     if (shots) {
       await ada.page.screenshot({ path: `${shots}/pen-asked-ada-1280.png` });
       await sam.page.screenshot({ path: `${shots}/pen-waiting-sam-1280.png` });

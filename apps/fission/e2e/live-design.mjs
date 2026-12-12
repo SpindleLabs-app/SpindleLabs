@@ -95,7 +95,7 @@ function service(user) {
       if (what === "profiles?select=email_opt_in") return json(route, 200, [{ email_opt_in: false }]);
       if (what === "profiles?select=keep_designs") return json(route, 200, [{ keep_designs: false }]);
       const fn = /^rpc\/(live_[a-z]+)$/.exec(what);
-      if (fn) return json(route, 200, live.rpc({ id: user.id, name: user.name }, fn[1], body));
+      if (fn) return json(route, 200, live.rpc({ id: user.id, name: user.name, email: user.email ?? null }, fn[1], body));
       return json(route, 404, {});
     }
     const issue = () => {
@@ -417,6 +417,40 @@ try {
       await untilVolume(lee.page, "12,000 mm³", "Lee sees the session's box");
       await built(lee.page);
       assert.equal(await fingerprint(lee.page), await fingerprint(ada.page));
+    } finally {
+      await lee.context.close();
+    }
+  });
+
+  await check("Ada inserts the robot arm (a big change, ~600 KB): it reaches Lee as a big change, drawn the same (live, 12 Dec)", async () => {
+    // Ben's test, 12 Dec: the robot arm never reached the other person. Its chunks, cut at 192 KB of text, came to
+    // ~220 KB as messages (quotes are written \\" inside them), over the 200 KB limit, and sending stopped unsaid.
+    const lee = await device(USERS.lee, "?live&test-hooks");
+    try {
+      await linkBeforeLive(lee, link);
+      await pressJoin(lee);
+      await untilVolume(lee.page, "12,000 mm³", "Lee sees the session's box");
+      await built(lee.page);
+      const s = live.sessions[0];
+      const before = live.lastSeq(0);
+      const items = (page) => page.evaluate(() => document.querySelectorAll("#timeline li[data-item]").length);
+      await ada.page.click("#insert");
+      await ada.page.click("#insert-example-robot-arm");
+      await until(ada.page, () => document.querySelectorAll("#timeline li[data-item]").length > 200, undefined, "Ada's arm inserted", 60000);
+      await built(ada.page);
+      await until(lee.page, () => document.querySelectorAll("#timeline li[data-item]").length > 200, undefined, "Lee sees the arm", 90000);
+      await built(lee.page);
+      assert.equal(await items(lee.page), await items(ada.page), "the same timeline");
+      assert.equal(await text(lee.page), await text(ada.page));
+      assert.equal(await fingerprint(lee.page), await fingerprint(ada.page));
+      // Kept as one big change: several chunks under the next number (the fake keeps rows as the SQL's live_steps).
+      const kept = s.rows.filter((r) => r.seq > before);
+      assert.ok(kept.length > 1 && kept.every((r) => r.of === kept.length && JSON.parse(r.message).type === "chunk"), `a big change in chunks (${kept.length} kept)`);
+      assert.equal(await ada.page.evaluate(() => document.querySelector('#app-update[data-kind="live"]')?.textContent ?? ""), "", "nothing refused");
+      if (shots) {
+        await ada.page.screenshot({ path: `${shots}/live-design-robot-arm-ada-1280.png` });
+        await lee.page.screenshot({ path: `${shots}/live-design-robot-arm-lee-1280.png` });
+      }
     } finally {
       await lee.context.close();
     }

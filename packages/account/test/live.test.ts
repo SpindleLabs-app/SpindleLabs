@@ -160,10 +160,29 @@ test("hand-worked: a whole state is read, every field renamed, nothing else let 
   assert.equal(stateFrom(state({ pen: pen({ asks: ["3c3c3c3c-3c3c-4c3c-8c3c-3c3c3c3c3c3c"] }) })), null);
   assert.equal(stateFrom(state({ members: [state().members[0], { ...state().members[1], colour: 0 }] })), null);
   assert.equal(stateFrom(state({ me: BOB.replace("2b", "4d") })), null, "I am one of the members");
+  // Members without an email (a server before 20261212200000_live_names.sql) read email null.
+  assert.deepEqual(v.members.map((m) => m.email), [null, null]);
   assert.equal(stateFrom(state({ sync_seq: 5 })), null, "the copy can't be ahead of the last step");
   assert.equal(stateFrom(state({ topic: TOPIC.toUpperCase() })), null);
   assert.deepEqual(stateFrom({ status: "not-member" }), { status: "not-member" });
   assert.equal(stateFrom({ status: "not-member", topic: TOPIC }), null);
+});
+
+test("members' emails (20261212200000_live_names.sql): read when every member has one, a string or null, at most 254", () => {
+  const withEmail = (a: unknown, b: unknown) => state({ members: [{ ...state().members[0], email: a }, { ...state().members[1], email: b }] });
+  const v = stateFrom(withEmail("ann@example.com", null));
+  assert.ok(v && v.status === "ok");
+  assert.deepEqual(v.members.map((m) => [m.name, m.email]), [[null, "ann@example.com"], ["Bob Smith", null]]);
+  // 254 characters is the longest an address may be; 255 refused, as are other kinds.
+  const at = (n: number) => "a".repeat(n - "@b.co".length) + "@b.co";
+  assert.ok(stateFrom(withEmail(at(254), null)));
+  assert.equal(stateFrom(withEmail(at(255), null)), null);
+  assert.equal(stateFrom(withEmail(5, null)), null);
+  // Control or direction-changing characters could spoof what is shown: refused.
+  assert.equal(stateFrom(withEmail("a\u202e@b.co", null)), null);
+  assert.equal(stateFrom(withEmail("a\n@b.co", null)), null);
+  // One member with and one without: the server sends all or none, so a mix is refused.
+  assert.equal(stateFrom(state({ members: [{ ...state().members[0], email: "a@b.co" }, state().members[1]] })), null);
 });
 
 test("the pen's shape at its edges", () => {
