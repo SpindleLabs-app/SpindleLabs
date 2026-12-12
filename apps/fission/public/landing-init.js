@@ -9,13 +9,16 @@
 // purpose. With storage turned off: the app, since a page that can't remember would come back on every visit.
 //
 // Links: every [data-landing] link is one pick. "start": the page goes and the app is there (it kept loading
-// behind). "tour": the link itself (./?demo). "example": the page goes and the robot arm is put in (src/landing.ts).
+// behind). "tour": the link itself (./?demo). "example": the page says the robot arm is opening and stays until
+// src/landing.ts has opened and drawn it as its own project, then goes.
 // A pick is remembered and counted: window "spindle-count" events (the counting thread's counts.ts) and, for a
 // counter that starts later, the same names in `spindleLanding.counted`. While the page shows, no key reaches the
 // app's shortcuts behind it (the page's own links still work by keyboard, since their default actions run).
 (function () {
   var LANDED = "spindle-landed";
   var PICKS = { start: "landing-start", tour: "landing-tour", example: "landing-example" };
+  /** How long the robot arm's opening card waits for the app to take the pick before the page goes anyway. */
+  var OPENING_GIVE_UP_MS = 45000;
   var root = document.documentElement;
 
   function landingWanted(search, hash, keys, standalone) {
@@ -61,6 +64,8 @@
     counted: [],
     /** The pick that still needs the app ("example"), taken by src/landing.ts. */
     pending: null,
+    /** Set by src/landing.ts once it has started on the pending pick. */
+    taken: false,
     /** The pick made on this page ("start", "tour", "example"), kept after src/landing.ts takes `pending`: Design's Start
      * here path reads it once the page has gone (workspaces/design start-path.ts), when `pending` may be taken already. */
     picked: null,
@@ -70,10 +75,30 @@
     close: function () {
       if (!root.classList.contains("landing")) return;
       root.classList.remove("landing");
+      root.classList.remove("landing-opening");
       var active = document.activeElement;
       if (active && active.closest && active.closest("#landing")) active.blur();
       window.dispatchEvent(new Event("resize"));
       window.dispatchEvent(new CustomEvent("spindle-landing-closed", { detail: landing.pending }));
+    },
+    /**
+     * The robot arm picked: the page stays up, saying the arm is opening (#landing-opening), with its picks shut off,
+     * until src/landing.ts has drawn it and closes the page. If the app never takes the pick (its bundle failed to
+     * load), the page goes after OPENING_GIVE_UP_MS so it never ends on a card that waits for nothing.
+     */
+    opening: function () {
+      root.classList.add("landing-opening");
+      var page = document.getElementById ? document.getElementById("landing") : null;
+      if (page) page.setAttribute("aria-busy", "true");
+      var card = document.getElementById ? document.getElementById("landing-opening") : null;
+      if (card) {
+        card.hidden = false;
+        if (card.focus) card.focus();
+      }
+      window.dispatchEvent(new CustomEvent("spindle-landing-opening", { detail: landing.pending }));
+      setTimeout(function () {
+        if (!landing.taken) landing.close();
+      }, OPENING_GIVE_UP_MS);
     },
   };
   window.spindleLanding = landing;
@@ -105,6 +130,10 @@
       var link = e.target && e.target.closest ? e.target.closest("#landing a[data-landing]") : null;
       var pick = link ? link.getAttribute("data-landing") : null;
       if (!pick || !Object.prototype.hasOwnProperty.call(PICKS, pick)) return;
+      if (root.classList.contains("landing-opening")) {
+        e.preventDefault(); // the arm already opening: one pick only
+        return;
+      }
       try {
         if (store) store.setItem(LANDED, new Date().toISOString().slice(0, 10));
       } catch (err) {
@@ -114,7 +143,11 @@
       landing.picked = pick;
       if (pick === "tour") return; // the link: ./?demo
       e.preventDefault();
-      if (pick === "example") landing.pending = "example";
+      if (pick === "example") {
+        landing.pending = "example";
+        landing.opening();
+        return;
+      }
       landing.close();
     },
     true,

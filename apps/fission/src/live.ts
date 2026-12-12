@@ -10,13 +10,15 @@
 
 import { type AuthClient, liveApi } from "@fission/account";
 import { LiveLink, type LiveShell, realtimeSocket } from "@fission/live";
-import { livePanel, livePeople } from "@fission/ui";
+import { livePanel, livePenControls, livePeople } from "@fission/ui";
 import { showNotice, hideNotice } from "./app-notice.ts";
 import { leaveFirst, leaveQuestion, liveDesign, reportSender, TAKEN_BACK_MS, TAKEN_BACK_WORDS } from "./live-design.ts";
 import { type DesignLive, LiveSession } from "./live-session.ts";
 import { livePointers, type PointerView } from "./live-pointers.ts";
-import { arrival, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, pageLiveSwitch, tokenIn, withoutToken } from "./live-switch.ts";
+import { arrival, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, pageLiveSwitch, takeEarlyLink, tokenIn, withEarlyLink, withoutToken } from "./live-switch.ts";
 import "./styles/live.css";
+
+declare const __TEST_HOOKS__: boolean;
 
 export interface LiveHost {
   /** The open design's name, or null when there is no design yet. */
@@ -46,7 +48,8 @@ export const NOTHING_YET = "There's nothing to share yet. Make something first, 
 
 /** Starts live design on this page; gives what File > "Design live with others…" runs. Null when the switch is off. */
 export function startLive(client: AuthClient, service: { url: string; anonKey: string }, host: LiveHost, signInWords: (words: string) => void) {
-  const switched = pageLiveSwitch();
+  // A link opened in this tab while live waited for the kernel is asked about now, like one the page opened with (LV2c).
+  const switched = withEarlyLink(pageLiveSwitch(), takeEarlyLink());
   if (!switched.on) return null;
   const tab = switched.tab;
   // The token goes from the address into the tab's storage at once, so it isn't left on screen or in the history.
@@ -81,6 +84,8 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
       },
     });
   const pointers = host.view ? livePointers(document, host.view) : null;
+  /** How far the pen's clock was moved on (browser tests only, below). */
+  let skipped = 0;
   const session = new LiveSession<LiveLink>({
     calls,
     connect: (o) => {
@@ -94,6 +99,14 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
     later: (ms, run) => {
       const t = setTimeout(run, ms);
       return () => clearTimeout(t);
+    },
+    // The pen's own clock (LV2a): this browser's time, never the server's, for how long the holder has been quiet.
+    clock: {
+      now: () => performance.now() + skipped,
+      later: (ms, run) => {
+        const t = setTimeout(run, ms);
+        return () => clearTimeout(t);
+      },
     },
   });
   const panel = livePanel(document, {
@@ -114,11 +127,29 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
   const people = livePeople(document, { open: () => panel.show(), reload: () => location.reload() });
   (document.getElementById("viewport") ?? document.body).append(people.element);
   if (pointers) (people.element.append(pointers.showButton), people.element.after(pointers.chip));
+  // The pen (LV2a): its button in the row before the Show eye, its chip right under the row (the look chip below it).
+  const pen = livePenControls(document, { tap: (t) => void session.pen(t) });
+  people.element.insertBefore(pen.button, pointers?.showButton ?? null);
+  people.element.after(pen.chip);
+
+  // Browser tests only (?test-hooks, never in the live build): move the pen's clock on, as if that long had passed
+  // (e2e/live-pen.mjs: a minute of quiet, a holder gone for 15 s).
+  if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks")) {
+    Object.assign(window, {
+      fissionLiveTest: {
+        skip: (ms: number) => {
+          skipped += ms;
+          session.recheck();
+        },
+      },
+    });
+  }
 
   let wasOn = false;
   session.onChange((v) => {
     panel.render(v);
     people.render(v);
+    pen.render(v);
     pointers?.render(v);
     // Out of a session with something to say (it ended, or a link couldn't be joined) and the panel closed: the
     // page's notice says it, with one button.

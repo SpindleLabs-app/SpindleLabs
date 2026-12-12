@@ -118,7 +118,7 @@ async function joinAndRun(width) {
   await press(page, "[data-testlab=join-ok]", tap);
   await until(page, () => document.querySelector(".testlab-page-body")?.textContent === "Joined for this test: Body 1 and Body 2. The design isn't changed.", null, "the joined words");
   assert.equal(await page.locator(".testlab-page-bodies li[data-joined=true]").count(), 2);
-  // Body 1's front held, Body 2's top pushed (10 N down, the starting load), steel.
+  // Body 1's front held, Body 2's top pushed (10 N square into it, the starting load: down), steel.
   await inProperties(page, tap);
   await page.selectOption(".testlab-page select[name=material]", "steel-a36");
   await press(page, "[data-testlab=pick-held]", tap);

@@ -14,7 +14,9 @@
 // Run after `npm run build`, from apps/fission:
 //   node --experimental-strip-types --no-warnings e2e/monkey-plants.mjs [plant…]
 // MONKEY_PLANT_SEEDS (default 6; a plant's own `seeds` raises it for that
-// plant) and MONKEY_STEPS (default 120) bound each hunt. `--share K/N` in
+// plant) and MONKEY_STEPS (default 120) bound each hunt. A plant's `focus`
+// (MONKEY_FOCUS, monkey-core.mjs nextAction) steers its hunt to the part of
+// the app its bug is in, for a plant random seeds seldom reach. `--share K/N` in
 // place of names hunts every N-th plant from the K-th (planted/run.ts
 // `shareOf`), so the nightly job (nightly.yml `app-plants`, test audit 4 Dec
 // AE-4) checks each plant once every N nights.
@@ -36,6 +38,9 @@ export const MONKEY_PLANTS = {
   "bar-forgets-suppressed": {
     what: "the timeline bar draws a suppressed item as if it were built",
     expect: "timeline bar matches the file",
+    // Missed in 6 seeds (nightly 10 Dec): at 120 steps a seed seldom has an item and then suppresses it. With `focus`
+    // "timeline" the hunt adds solids and suppresses items through file edits and item menus far more often.
+    focus: "timeline",
     edits: [{ file: "workspaces/design/src/timeline-bar.ts", find: '    if (item.suppressed) li.dataset.suppressed = "true";', replace: "" }],
   },
   "bodies-ignore-builds": {
@@ -53,14 +58,21 @@ export const MONKEY_PLANTS = {
   "escape-keeps-delete-ask": {
     what: "Escape no longer closes the delete-ask box",
     expect: "never stuck",
+    // Missed in 6 seeds (nightly 6 Dec): the ask needs a sketch an extrude uses, its menu's Delete, then Escape before a
+    // click answers it. `focus` "timeline" adds sketch extrudes, opens item menus and leaves every mode more often.
+    focus: "timeline",
     edits: [{ file: "workspaces/design/src/delete-ask.ts", find: "        e.preventDefault();\n        shut(d);", replace: "        e.preventDefault();" }],
   },
   "no-finish-on-phone": {
     what: "at phone width the sketch has no Finish Sketch on screen",
     expect: "never stuck",
     // Missed in seeds 1-6 on main and with 25a3's double-clicks; with them the first seed to catch it at 120 steps is 29 (1-40 hunted 2026-10-19).
+    // Missed in 40 (nightly 7 Dec): dead since the phone's tool bar (phone-float.ts, 10-28) put its own Finish Sketch over the
+    // view, so the sketch still had a way out. It hides that bar's Finish and Cancel too while a sketch is open; the monkey
+    // checks the way out after every action, and `focus` "phone" goes to phone width more often (and only there).
     seeds: 40,
-    edits: [{ file: SKETCHBAR, find: ".sketchbar.sketchbar-finish:not(#none) { margin-left: auto; }", replace: ".sketchbar.sketchbar-finish:not(#none) { margin-left: auto; }\n@media (max-width: 640px) { #finish-sketch, .sketch .sketch-finish, #sketch-cancel { display: none !important; } }" }],
+    focus: "phone",
+    edits: [{ file: SKETCHBAR, find: ".sketchbar.sketchbar-finish:not(#none) { margin-left: auto; }", replace: ".sketchbar.sketchbar-finish:not(#none) { margin-left: auto; }\n@media (max-width: 640px) { #finish-sketch, .sketch .sketch-finish, #sketch-cancel, body:has(#viewport[data-sketching=\"true\"]) :is(#float-finish, #float-cancel) { display: none !important; } }" }],
   },
   "body-row-off-by-one": {
     what: "a Bodies row selects the next body",
@@ -124,9 +136,9 @@ function restore(before) {
 /** Builds the app as it is into `outDir` (vite only). */
 const build = (outDir) => execFileSync("npx", ["vite", "build", "--logLevel", "error", "--emptyOutDir", "--outDir", outDir], { cwd: app, stdio: "inherit" });
 /** One monkey seed on the build in `outDir`: the failing check, or null. */
-function hunt(outDir, port, seed) {
+function hunt(outDir, port, seed, focus) {
   return new Promise((done) => {
-    const env = { ...process.env, FISSION_SEED: String(seed), MONKEY_SHRINK: "0", MONKEY_STEPS: process.env.MONKEY_STEPS || "120", MONKEY_NO_REGRESSIONS: "1", MONKEY_OUT: outDir, MONKEY_PORT: String(port) };
+    const env = { ...process.env, FISSION_SEED: String(seed), MONKEY_SHRINK: "0", MONKEY_STEPS: process.env.MONKEY_STEPS || "120", MONKEY_NO_REGRESSIONS: "1", MONKEY_OUT: outDir, MONKEY_PORT: String(port), ...(focus && { MONKEY_FOCUS: focus }) };
     let out = "";
     const child = spawn("node", ["e2e/monkey.mjs"], { cwd: app, env });
     child.stdout.on("data", (d) => (out += d));
@@ -165,7 +177,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         const p = plants[name];
         let row = { name, what: p.what, expect: p.expect, caught: null };
         for (let seed = 1; seed <= Math.max(seeds, p.seeds ?? 0) && !row.caught; seed++) {
-          const found = await hunt(join(base, name), 4230 + w, seed);
+          const found = await hunt(join(base, name), 4230 + w, seed, p.focus);
           if (found) row = { ...row, ...found };
         }
         rows.push(row);

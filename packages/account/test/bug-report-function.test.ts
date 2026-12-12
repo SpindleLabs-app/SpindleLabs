@@ -4,9 +4,10 @@
 // bug_report_allowed with whatever the test says.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import zlib from "node:zlib";
 import { repoFile } from "./repo-file.ts";
 
-const { addressHeaders, bugReport, ipv6Prefix, pictureBytes, quiet, senderAddress, MAX_DESIGN_BYTES, MAX_BODY_CHARS, MAX_PICTURE_BYTES, MAX_TITLE_CHARS } = (await import(repoFile("supabase/functions/bug-report/index.ts").href)) as typeof import("../../../supabase/functions/bug-report/index.ts");
+const { addressHeaders, bugReport, crc32, ipv6Prefix, pictureBytes, pngOk, quiet, senderAddress, MAX_DESIGN_BYTES, MAX_BODY_CHARS, MAX_PICTURE_BYTES, MAX_TITLE_CHARS } = (await import(repoFile("supabase/functions/bug-report/index.ts").href)) as typeof import("../../../supabase/functions/bug-report/index.ts");
 
 const APP = "https://spindlelabs.app";
 const IP = "203.0.113.7";
@@ -210,43 +211,136 @@ test("C4: the design line is always the issue's first line, and the person's wor
 // The PNG signature 89 50 4E 47 0D 0A 1A 0A in base64: 100010 010101 000001 001110 | 010001 110000 110100 001010 |
 // 000110 100000 1010(00): "iVBO" "Rw0K" "Ggo=" — worked by hand from the 6-bit groups.
 const PNG8 = "iVBORw0KGgo=";
+/** n bytes starting with the PNG signature, zeros after: only for pictureBytes' size limit (not a whole PNG). */
 const pngOf = (n: number) => { const b = new Uint8Array(n); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); return Buffer.from(b).toString("base64"); };
+// A 1x1 RGBA PNG as image tools write it (IHDR, one IDAT, IEND; 70 bytes), from outside this code: its IDAT is
+// zlib "78 da 63 64 60 f8 5f 0f 00 02 87 01 80", which inflates to one row of 5 bytes (filter 0, then R G B A).
+const PNG1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+/** A PNG chunk: length, type, data and its CRC (zlib's own CRC-32, a separate implementation from the function's). */
+function chunk(type: string, data: Uint8Array = new Uint8Array(0), crc?: number): Buffer {
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(data.length, 0);
+  head.write(type, 4, "latin1");
+  const tail = Buffer.alloc(4);
+  tail.writeUInt32BE(crc ?? zlib.crc32(Buffer.concat([head.subarray(4), data])) >>> 0, 0);
+  return Buffer.concat([head, data, tail]);
+}
+function ihdr(w: number, h: number, depth = 8, colour = 6, interlace = 0): Buffer {
+  const d = Buffer.alloc(13);
+  d.writeUInt32BE(w, 0);
+  d.writeUInt32BE(h, 4);
+  d.set([depth, colour, 0, 0, interlace], 8);
+  return chunk("IHDR", d);
+}
+const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+/** A w x h RGBA PNG of random pixels, stored without compression (level 0) so its size is known; `o` breaks it. */
+function png(w: number, h: number, o: { rows?: number; before?: Buffer[]; after?: Buffer; idatCrc?: number; header?: Buffer } = {}): Buffer {
+  const rows = o.rows ?? h;
+  const raw = Buffer.alloc(rows * (1 + w * 4));
+  for (let i = 0; i < raw.length; i++) raw[i] = i % (1 + w * 4) === 0 ? 0 : (i * 2654435761) >>> 24;
+  const idat = zlib.deflateSync(raw, { level: 0 });
+  return Buffer.concat([SIGNATURE, o.header ?? ihdr(w, h), ...(o.before ?? []), chunk("IDAT", idat, o.idatCrc), chunk("IEND"), o.after ?? Buffer.alloc(0)]);
+}
+const b64 = (b: Buffer) => b.toString("base64");
+const feedback = (picture: unknown) => report({ title: "Feedback (Idea): more colours", kind: "feedback", picture });
 
 test("hand-worked: feedback with a picture stores it under feedback/, links it in the function's own lines, and says it was kept", async () => {
   assert.equal(pngOf(8), PNG8);
+  assert.equal(Buffer.from(PNG1X1, "base64").length, 70);
+  assert.equal(crc32(Buffer.from("IEND", "latin1")), 0xae426082, "every PNG ends with IEND's CRC AE 42 60 82");
   const { handle, calls } = world();
-  const res = await handle(post(report({ title: "Feedback (Idea): more colours", kind: "feedback", picture: { name: "view.png", base64: PNG8 } })));
+  const res = await handle(post(feedback({ name: "view.png", base64: PNG1X1 })));
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { issue: 42, picture: true });
-  // The limit counts the picture's 8 bytes.
-  assert.deepEqual(JSON.parse(calls[0].body), { p_sender: SENDER, p_bytes: 8 });
+  // The limit counts the picture's 70 bytes.
+  assert.deepEqual(JSON.parse(calls[0].body), { p_sender: SENDER, p_bytes: 70 });
   assert.equal(calls[1].url, "https://api.github.com/repos/SpindleLabs-app/bug-reports/contents/feedback/2026-11-11/k3y-view.png");
-  assert.equal(JSON.parse(calls[1].body).content, PNG8, "stored as sent, not encoded twice");
+  assert.equal(JSON.parse(calls[1].body).content, PNG1X1, "stored as sent, not encoded twice");
   const issue = JSON.parse(calls[2].body);
   assert.ok(issue.body.startsWith("Design file: none\nPicture: [view.png](https://github.com/x/blob/main/f)\n"), issue.body);
 });
 
-test("a picture that is not a PNG, not base64, badly named or over the limit is refused before anything is asked or stored", async () => {
+test("the PNG check takes whole plain images in every colour type and depth", async () => {
+  assert.ok(await pngOk(Buffer.from(PNG1X1, "base64")));
+  assert.ok(await pngOk(png(3, 2)));
+  assert.ok(await pngOk(png(8192, 1)), "the widest");
+  // Grey 1-bit 9 wide: ceil(9 / 8) = 2 bytes a row, plus the filter byte.
+  const grey = zlib.deflateSync(Buffer.from([0, 0xff, 0x80, 0, 0x00, 0x00]));
+  assert.ok(await pngOk(Buffer.concat([SIGNATURE, ihdr(9, 2, 1, 0), chunk("IDAT", grey), chunk("IEND")])));
+  const plte = chunk("PLTE", Buffer.from([0, 0, 0, 255, 255, 255]));
+  const indexed = zlib.deflateSync(Buffer.from([0, 1, 0, 0]));
+  assert.ok(await pngOk(Buffer.concat([SIGNATURE, ihdr(3, 1, 8, 3), plte, chunk("IDAT", indexed), chunk("IEND")])));
+  // Browsers' colour and size notes are fine; IDAT may come in several chunks.
+  const two = zlib.deflateSync(Buffer.from([0, 1, 2, 3, 4]));
+  assert.ok(await pngOk(Buffer.concat([SIGNATURE, ihdr(1, 1), chunk("sRGB", Buffer.from([0])), chunk("pHYs", Buffer.alloc(9)), chunk("IDAT", two.subarray(0, 4)), chunk("IDAT", two.subarray(4)), chunk("IEND")])));
+});
+
+test("the PNG check refuses anything else: a file behind the signature, text chunks, bad CRCs, wrong sizes, extra bytes", async () => {
+  const html = Buffer.concat([SIGNATURE, Buffer.from("<html><script>alert(document.domain)</script>")]);
+  const text = chunk("tEXt", Buffer.from("Comment\0<script>x</script>"));
+  const plte = chunk("PLTE", Buffer.from([0, 0, 0]));
+  const cases: [string, Buffer][] = [
+    ["the signature then HTML (the hunt's proof)", html],
+    ["a tEXt chunk", png(2, 2, { before: [text] })],
+    ["an unknown chunk", png(2, 2, { before: [chunk("zzZZ", Buffer.from("x"))] })],
+    ["a wrong IDAT CRC", png(2, 2, { idatCrc: 0 })],
+    ["bytes after IEND", png(2, 2, { after: Buffer.from("<html>") })],
+    ["one row short", png(2, 2, { rows: 1 })],
+    ["one row too many", png(2, 2, { rows: 3 })],
+    ["0 wide", png(2, 2, { header: ihdr(0, 2) })],
+    ["8193 wide", png(2, 2, { header: ihdr(8193, 2) })],
+    ["interlaced", png(2, 2, { header: ihdr(2, 2, 8, 6, 1) })],
+    ["RGB at 4 bits", png(2, 2, { header: ihdr(2, 2, 4, 2) })],
+    ["colour type 5", png(2, 2, { header: ihdr(2, 2, 8, 5) })],
+    ["a palette image without PLTE", Buffer.concat([SIGNATURE, ihdr(1, 1, 8, 3), chunk("IDAT", zlib.deflateSync(Buffer.from([0, 0]))), chunk("IEND")])],
+    ["PLTE after IDAT", Buffer.concat([SIGNATURE, ihdr(1, 1, 8, 3), chunk("IDAT", zlib.deflateSync(Buffer.from([0, 0]))), plte, chunk("IEND")])],
+    ["IDAT chunks apart", Buffer.concat([SIGNATURE, ihdr(1, 1), chunk("IDAT", zlib.deflateSync(Buffer.from([0, 1, 2, 3, 4])).subarray(0, 4)), chunk("sRGB", Buffer.from([0])), chunk("IDAT", zlib.deflateSync(Buffer.from([0, 1, 2, 3, 4])).subarray(4)), chunk("IEND")])],
+    ["no IDAT", Buffer.concat([SIGNATURE, ihdr(1, 1), chunk("IEND")])],
+    ["no IEND", Buffer.concat([SIGNATURE, ihdr(1, 1), chunk("IDAT", zlib.deflateSync(Buffer.from([0, 1, 2, 3, 4])))])],
+    ["IHDR not first", Buffer.concat([SIGNATURE, chunk("sRGB", Buffer.from([0])), ihdr(1, 1), chunk("IDAT", zlib.deflateSync(Buffer.from([0, 1, 2, 3, 4]))), chunk("IEND")])],
+    ["IDAT not zlib", Buffer.concat([SIGNATURE, ihdr(1, 1), chunk("IDAT", Buffer.from("<html>")), chunk("IEND")])],
+    ["a chunk longer than the file", Buffer.concat([SIGNATURE, ihdr(1, 1), Buffer.from([0x7f, 0xff, 0xff, 0xff]), Buffer.from("IDAT")])],
+  ];
+  for (const [why, bytes] of cases) {
+    assert.equal(await pngOk(bytes), false, why);
+    const { handle, calls } = world();
+    const res = await handle(post(feedback({ name: "view.png", base64: b64(bytes) })));
+    assert.equal(res.status, 400, why);
+    assert.equal(calls.length, 0, `${why}: nothing asked or stored`);
+  }
+});
+
+test("a picture that is not a PNG, not base64, badly named, over the limit or on a plain bug report is refused before anything is asked or stored", async () => {
   const bad = [
     { name: "view.png", base64: Buffer.from("GIF89a..").toString("base64") },
     { name: "view.png", base64: "iVBO Rw0K" },
     { name: "view.png", base64: "" },
-    { name: "../view.png", base64: PNG8 },
-    { name: "view.svg", base64: PNG8 },
+    { name: "../view.png", base64: PNG1X1 },
+    { name: "view.svg", base64: PNG1X1 },
     { name: "view.png", base64: 7 },
     { name: "view.png", base64: pngOf(Math.ceil(MAX_PICTURE_BYTES * 1.1)) },
   ];
   for (const picture of bad) {
     const { handle, calls } = world();
-    const res = await handle(post(report({ picture })));
+    const res = await handle(post(feedback(picture)));
     assert.ok(res.status === 400 || res.status === 413, `${JSON.stringify(picture).slice(0, 60)} answered ${res.status}`);
     assert.equal(calls.length, 0);
   }
+  // A whole PNG, but on a bug report (no kind): pictures come only with feedback.
+  const { handle, calls } = world();
+  const res = await handle(post(report({ picture: { name: "view.png", base64: PNG1X1 } })));
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { error: "picture" });
+  assert.equal(calls.length, 0);
 });
 
 test("a picture at 0.9x of the limit goes; one byte over the limit does not", async () => {
+  // 593 x 593 RGBA stored: 593 x (1 + 2372) = 1,407,189 bytes of rows, plus zlib and chunk framing (0.896x).
+  const big = png(593, 593);
+  assert.ok(big.length > 0.89 * MAX_PICTURE_BYTES && big.length < 0.9 * MAX_PICTURE_BYTES, String(big.length));
   const { handle } = world();
-  assert.equal((await handle(post(report({ picture: { name: "view.png", base64: pngOf(Math.floor(MAX_PICTURE_BYTES * 0.9)) } })))).status, 200);
+  assert.equal((await handle(post(feedback({ name: "view.png", base64: b64(big) })))).status, 200);
   assert.ok(pictureBytes(pngOf(MAX_PICTURE_BYTES)), "exactly the limit is fine");
   assert.equal(pictureBytes(pngOf(MAX_PICTURE_BYTES + 1)), null);
 });
@@ -258,6 +352,6 @@ test("a report with no picture answers as before (no picture key), so the app ca
 
 test("a picture that GitHub won't store files nothing", async () => {
   const { handle, calls } = world({ github: "down" });
-  assert.equal((await handle(post(report({ picture: { name: "view.png", base64: PNG8 } })))).status, 502);
+  assert.equal((await handle(post(feedback({ name: "view.png", base64: PNG1X1 })))).status, 502);
   assert.ok(!calls.some((c) => c.url.endsWith("/issues")));
 });

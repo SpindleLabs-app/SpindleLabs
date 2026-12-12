@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { overlayPlaces, SEVERITY_COLOURS, triangleColours, worstSeverity, type AnalysisOverlay } from "../src/model/overlay.ts";
+import { overlayPlaces, SEVERITY_COLOURS, triangleColours, worstSeverity, legendSwatch, type AnalysisOverlay } from "../src/model/overlay.ts";
 
 const { warning, error, info } = SEVERITY_COLOURS;
 
@@ -65,4 +65,19 @@ test("an overlay's worst severity, for its legend line: places count as marks do
   assert.equal(worstSeverity({ id: "a", label: "A", marks: [face("error"), face("info")] }), "error");
   assert.equal(worstSeverity({ id: "a", label: "A", marks: [face("info")] }), "info");
   assert.equal(worstSeverity({ id: "a", label: "A", marks: [] }), "warning");
+});
+
+test("an overlay's legend swatch: round only for an overlay that is nothing but dots", () => {
+  const face = { target: { face: 0 }, severity: "info" } as const;
+  const dot = { severity: "error", point: [0, 0, 0] } as const;
+  const line = { severity: "error", from: [0, 0, 0], to: [1, 0, 0] } as const;
+  // TestLab's red dot: no marked face, one point -> round.
+  assert.equal(legendSwatch({ id: "a", label: "A", marks: [], places: [dot] }), "dot");
+  assert.equal(legendSwatch({ id: "a", label: "A", marks: [], places: [dot, dot] }), "dot");
+  // A marked face, a line, a face with a dot, or nothing at all is a patch.
+  assert.equal(legendSwatch({ id: "a", label: "A", marks: [face] }), "patch");
+  assert.equal(legendSwatch({ id: "a", label: "A", marks: [], places: [dot, line] }), "patch");
+  assert.equal(legendSwatch({ id: "a", label: "A", marks: [face], places: [dot] }), "patch");
+  assert.equal(legendSwatch({ id: "a", label: "A", marks: [] }), "patch");
+  assert.equal(legendSwatch({ id: "a", label: "A", marks: [], places: [] }), "patch");
 });

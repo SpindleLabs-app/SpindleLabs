@@ -12,16 +12,16 @@
 // Run (T5b) checks the set-up against the design as it is now, then has the
 // kernel test the body Design builds now (core's `withBody`): the faces and
 // the handle come from one rebuild, so a face index is the kernel's own. A
-// progress line and Cancel show while it works; the answer is checked
+// progress bar and Cancel show while it works; the answer is checked
 // (run.ts `answerProblem`) before it is drawn, bent and coloured in the view
 // with the numbers in the panel (results.ts), and a curved part or any other
 // refusal is said in the kernel's words. Results stay in memory: a set-up
 // change takes them away, a design edit marks them out of date.
-// Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases), src/styles/testlab-case-verdicts.css (H5j2 every case worst first), src/styles/testlab-view-done.css (UI review R3a Done over the view).
+// Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases), src/styles/testlab-case-verdicts.css (H5j2 every case worst first), src/styles/testlab-view-done.css (UI review R3a Done over the view), src/styles/testlab-bodies.css (R3d Body to test).
 
 import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
-import { currentTemperatureUnit, TEMPERATURE_EVENT } from "@fission/ui";
+import { currentTemperatureUnit, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
 import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { heatShown } from "./flag.ts";
 import { HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
@@ -33,7 +33,7 @@ import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPla
 import { heatTestOf, othersIndices, othersProblems } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
 import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
-import { groupedOptions, materialWords, sourceLines, testMaterials } from "./materials.ts";
+import { groupedOptions, layerWords, materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
 import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
 import { aimArrows, loadArrows } from "./load-arrows.ts";
@@ -44,7 +44,7 @@ import { firstOpen, HEAT_STEPS, heatSummary, heldSummary, madeSummary, meshSumma
 import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
-import { answerProblem, directionOf, STAGE_WORDS, stressTestOf } from "./run.ts";
+import { answerProblem, directionOf, STAGE_STEP, STAGE_WORDS, stressTestOf, TEST_STEPS } from "./run.ts";
 import { allCasesProblems, caseStage, caseVerdictsSection, partWords, sentence, worstCase, type CaseVerdict } from "./cases-run.ts";
 import { asRun, fileFaces, keptProject, type HeatRunRecord, type PartRecord, type RunRecord } from "./test-file.ts";
 import {
@@ -93,7 +93,7 @@ export const BODIES_LISTER = "design";
 /** What the panel says after Cancel. */
 export const STOPPED = "Stopped: nothing was worked out.";
 
-/** What the progress line says before the kernel's first stage. */
+/** What the progress bar says before the kernel's first stage. */
 export const GETTING_READY = "Getting the part ready…";
 
 /** The overlay ids the page paints: the held faces, and one per load. */
@@ -223,8 +223,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   let framedBody: string | null = null;
   /** Whether Run checked the study, as it is now, against the design on screen since this mount (a remount starts not run: nothing is saved). */
   let ran = false;
-  /** A Run under way: what the progress line says. */
-  let running: { stage: string; cancelled: boolean } | null = null;
+  /**
+   * A Run under way (11 Dec: shown as a progress bar): what it says now (`stage`, after `named`, the case or mesh it is
+   * on), which of the TEST_STEPS steps of one test is running (`step`), and which test (`at`) of `runs` (a check of the
+   * mesh runs up to two, Run all cases one a case).
+   */
+  let running: { stage: string; named: string; step: number; at: number; runs: number; cancelled: boolean } | null = null;
   /** The last Run's result for the study as set up now, in memory only; null when there is none. */
   let result: Result | null = null;
   /** H4h: the last Check the mesh, kept with the result it checked (shown only while that result is). */
@@ -432,7 +436,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
 
   // The bodies, in the browser.
-  const list = el("section", "testlab-page");
+  const list = el("section", "testlab-page testlab-bodies");
   list.setAttribute("aria-label", "Body to test");
   const bodiesHeading = el("h2", undefined, "Body to test");
   const bodies = el("ul", "testlab-page-bodies");
@@ -675,14 +679,20 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       draw();
     });
     box.append(choice);
-    const m = materials.find((x) => x.id === s.material)?.mechanical;
-    if (m) {
+    const chosen = materials.find((x) => x.id === s.material);
+    const m = chosen?.mechanical;
+    if (chosen && m) {
+      // UI review R3f: the numbers in one line; which way a print's are, the material's notes and their sources fold
+      // away under "More about", so the material never pushes Held here down off a phone's sheet.
       box.append(el("p", "testlab-page-words", materialWords(m)));
-      for (const n of m.notes) box.append(el("p", "testlab-page-words", n));
-      const sources = el("details", "testlab-page-sources");
-      sources.append(el("summary", undefined, "Where these numbers come from"));
-      for (const line of sourceLines(m)) sources.append(el("p", undefined, line));
-      box.append(sources);
+      const more = el("details", "testlab-page-sources testlab-page-more");
+      more.append(el("summary", undefined, `More about ${chosen.name}`));
+      const layers = layerWords(m);
+      if (layers !== null) more.append(el("p", undefined, layers));
+      for (const n of m.notes) more.append(el("p", undefined, n));
+      more.append(el("p", "testlab-page-source-head", "Where these numbers come from:"));
+      for (const line of sourceLines(m)) more.append(el("p", "testlab-page-source", line));
+      box.append(more);
     }
     return box;
   };
@@ -760,19 +770,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const all = kind() !== "heat" && stressStudy()?.cases !== undefined ? [button("Run all cases", "run-all", () => void runAllCases())] : [];
     for (const b of all) b.disabled = run.disabled;
     if (!running) return { words, run: [stateLine, run, ...all] };
-    progress.textContent = running.stage;
-    return {
-      words,
-      run: [
-        stateLine,
-        progress,
-        button("Cancel", "cancel", () => {
-          if (!running) return;
-          running.cancelled = true;
-          ctx.kernel.stopTesting?.(); // the kernel let go if the test is under way; else it is never sent
-        }),
-      ],
-    };
+    bar.resume(); // back in the page: its clock goes on
+    // While it works the bar stands alone: "Not run yet" or "Up to date" over it said nothing true of the run.
+    return { words, run: [bar.element] };
   };
 
   /** H5g3: whether the screen is a phone's now, where the set-up is shown as numbered steps. */
@@ -1277,9 +1277,53 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     return [el("p", "testlab-page-note", "A simulation: real prints are weaker across their layers.")];
   };
 
-  /** The progress line while a Run works. */
-  const progress = el("p", "testlab-page-progress");
-  progress.setAttribute("role", "status");
+  /**
+   * The progress bar while a Run works (11 Dec, Ben: a bar, not words with "…"; packages/ui progress-bar.ts, shared
+   * with Design's long operations): honest steps, never a timer. Each test is TEST_STEPS steps (getting the part ready,
+   * then the kernel's own reports: making the mesh, solving, working out the stresses or heat flow); a Run of several
+   * tests (Run all cases, Check the mesh) has as many steps again for each. The step running shimmers in its place, the
+   * time it has taken shows from 2 s, and Cancel sits beside it.
+   */
+  const bar = progressBar(doc, {
+    label: "How far the test has got",
+    className: "testlab-page-progress",
+    cancel: {
+      data: { testlab: "cancel" },
+      onCancel: () => {
+        if (!running) return;
+        running.cancelled = true;
+        ctx.kernel.stopTesting?.(); // the kernel let go if the test is under way; else it is never sent
+      },
+    },
+  });
+  const showRun = () => {
+    if (running) bar.steps(running.runs * TEST_STEPS, running.at * TEST_STEPS + running.step, running.stage);
+  };
+  /** A Run of `runs` tests starts: the bar from nothing, getting the part ready. */
+  const beginRun = (runs = 1) => {
+    const r = { stage: GETTING_READY, named: "", step: 0, at: 0, runs: Math.max(1, runs), cancelled: false };
+    running = r;
+    bar.start(GETTING_READY);
+    showRun();
+    return r;
+  };
+  /** Test `at` (from 0) of the Run starts, named (its case or mesh) in `named`. */
+  const nextRun = (r: NonNullable<typeof running>, at: number, named: string) => {
+    Object.assign(r, { at, named, step: 0, stage: `${named}${GETTING_READY}` });
+    if (running === r) showRun();
+  };
+  /** The kernel's own stage reports move the bar on; the function returned stops listening. */
+  const listenRun = () =>
+    ctx.kernel.onTestProgress?.((stage) => {
+      if (!running) return;
+      running.step = STAGE_STEP[stage];
+      running.stage = `${running.named}${STAGE_WORDS[stage]}`;
+      showRun();
+    });
+  const endRun = () => {
+    running = null;
+    bar.stop();
+  };
 
   /** Whether the study is out of date with the design (the graph's mark), redrawn alone when the graph changes so typing is never cut off. */
   const stateLine = el("p", "testlab-page-state");
@@ -1449,6 +1493,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       }
       bodies.append(li);
     }
+    // UI review R3d: one body, already the one tested, leaves nothing to choose ("Testing Body 1 from Design." says which):
+    // the list leaves the browser card, which is then empty, so theme.css hides the card and a phone's Browser pill.
+    const only = listed.length === 1 ? listed[0] : null;
+    if (only !== null && only.ref !== undefined && joined.size === 0 && s?.body?.ref.id === only.ref.id) list.remove();
+    else if (live && list.parentNode !== ctx.browser) ctx.browser.append(list);
     drawJoin(s);
   };
 
@@ -1777,7 +1826,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /**
    * Run (T5b): the set-up checked against the design now, then tested by the kernel on the body Design builds now,
-   * with a progress line and Cancel. The answer is checked before it is shown; a refusal is said in words. A Run whose
+   * with a progress bar and Cancel. The answer is checked before it is shown; a refusal is said in words. A Run whose
    * set-up changed while it worked (an edit here) shows nothing: its answer was for the set-up before.
    */
   /**
@@ -1820,7 +1869,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /**
    * A heat Run (H4c): the set-up checked against the design now, then the kernel's heat test on the body Design builds
-   * now, with the progress line and Cancel as for stress. The answer is checked (heat-results.ts `heatAnswerProblem`:
+   * now, with the progress bar and Cancel as for stress. The answer is checked (heat-results.ts `heatAnswerProblem`:
    * the heat books balance) before it is shown; a refusal is said in words; a set-up changed meanwhile shows nothing.
    */
   const runHeat = async () => {
@@ -1840,12 +1889,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     picking = null;
     heatResult = null;
     note = "";
-    const run = (running = { stage: GETTING_READY, cancelled: false });
-    const stopListening = ctx.kernel.onTestProgress?.((stage) => {
-      if (!running) return;
-      running.stage = STAGE_WORDS[stage];
-      progress.textContent = running.stage;
-    });
+    const run = beginRun();
+    const stopListening = listenRun();
     draw();
     let said: string;
     let got: HeatResult | null = null;
@@ -1879,7 +1924,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       said = run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED) ? STOPPED : `Not run: ${e instanceof KernelError ? kernelRefusalWords(e.message, s.mesh) : e instanceof Error ? e.message : String(e)}`;
     } finally {
       stopListening?.();
-      running = null;
+      endRun();
     }
     if (!live) return;
     const same = heatStudy();
@@ -1899,7 +1944,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /**
    * Check the mesh for a heat Run (H4k, heat-check.ts): the result's set-up solved on the Normal and the Fine mesh, one
-   * body lent for both, with the progress line and Cancel as for Run. The Run's own answer stands for its mesh when it
+   * body lent for both, with the progress bar and Cancel as for Run. The Run's own answer stands for its mesh when it
    * was Normal or Fine, so only the other is solved; after a Coarse run both are. Every answer is checked as Run's is
    * (`heatAnswerProblem`); a refusal is said in the section. The check is kept with the result it checked and dropped
    * with it; one that finishes after the set-up or the result changed is not shown.
@@ -1917,13 +1962,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const asked = JSON.stringify(s);
     const had: HeatStudy["mesh"] = r.setUp.mesh ?? "normal";
     const need: ("normal" | "fine")[] = had === "normal" ? ["fine"] : had === "fine" ? ["normal"] : ["normal", "fine"];
-    let named = "";
-    const run = (running = { stage: GETTING_READY, cancelled: false });
-    const stopListening = ctx.kernel.onTestProgress?.((stage) => {
-      if (!running) return;
-      running.stage = `${named}${STAGE_WORDS[stage]}`;
-      progress.textContent = running.stage;
-    });
+    const run = beginRun(need.length);
+    const stopListening = listenRun();
     picking = null;
     note = "";
     draw();
@@ -1941,9 +1981,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           base = sent;
           if (m === "fine") fineSent = sent;
           if (run.cancelled) return { stopped: true };
-          named = m === "fine" ? "Fine mesh: " : "Normal mesh: ";
-          run.stage = `${named}${GETTING_READY}`;
-          progress.textContent = run.stage;
+          nextRun(run, need.indexOf(m), m === "fine" ? "Fine mesh: " : "Normal mesh: ");
           let answer: HeatTestResult;
           try {
             answer = await ctx.kernel.call("heat_test", lent.handle, sent);
@@ -1973,7 +2011,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       else outcome = { refused: `Not checked: ${e instanceof Error ? e.message : String(e)}` };
     } finally {
       stopListening?.();
-      running = null;
+      endRun();
     }
     if (!live) return;
     const same = heatStudy();
@@ -2008,12 +2046,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     picking = null;
     result = null;
     note = "";
-    const run = (running = { stage: GETTING_READY, cancelled: false });
-    const stopListening = ctx.kernel.onTestProgress?.((stage) => {
-      if (!running) return;
-      running.stage = STAGE_WORDS[stage];
-      progress.textContent = running.stage;
-    });
+    const run = beginRun();
+    const stopListening = listenRun();
     draw();
     let said: string;
     let got: Result | null = null;
@@ -2048,7 +2082,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       said = run.cancelled || (e instanceof KernelError && e.message === KERNEL_TEST_STOPPED) ? STOPPED : `Not run: ${e instanceof KernelError ? kernelRefusalWords(e.message, s.mesh) : e instanceof Error ? e.message : String(e)}`;
     } finally {
       stopListening?.();
-      running = null;
+      endRun();
     }
     if (!live) return;
     const same = study();
@@ -2070,7 +2104,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /**
    * Run all cases (H5j2): every load case of the stress study tested by the kernel in turn on one lent body (or one
-   * joined part), each answer checked as Run's is, with the progress line naming the case and Cancel stopping between
+   * joined part), each answer checked as Run's is, with the progress bar naming the case and Cancel stopping between
    * cases (and the test under way). Nothing runs until every case is ready. The answers are kept by case; the worst is
    * shown. A refusal or Cancel part way keeps the cases already worked out; a set-up changed meanwhile keeps none.
    */
@@ -2108,13 +2142,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (staleNow()) dropKept();
     picking = null;
     note = "";
-    let named = "";
-    const run = (running = { stage: GETTING_READY, cancelled: false });
-    const stopListening = ctx.kernel.onTestProgress?.((stage) => {
-      if (!running) return;
-      running.stage = `${named}${STAGE_WORDS[stage]}`;
-      progress.textContent = running.stage;
-    });
+    const run = beginRun(cases.length);
+    const stopListening = listenRun();
     draw();
     const got = new Map<string, Result>();
     let said = "";
@@ -2130,9 +2159,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         for (const [i, c] of cases.entries()) {
           if (run.cancelled) return { stopped: true };
           const s = caseStudy(full, c.id);
-          named = caseStage(c.name, i, cases.length);
-          run.stage = `${named}${GETTING_READY}`;
-          progress.textContent = run.stage;
+          nextRun(run, i, caseStage(c.name, i, cases.length));
           const sent = stressTestOf(s, on, mechanical);
           if ("refused" in sent) return { refused: `${c.name}: ${sent.refused}` };
           let answer: StressTestResult;
@@ -2164,7 +2191,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           : `Not run: ${sentence(e instanceof Error ? e.message : String(e))} ${partWords(got.size, cases.length)}`;
     } finally {
       stopListening?.();
-      running = null;
+      endRun();
     }
     if (!live) return;
     const same = stressStudy();
@@ -2198,7 +2225,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /**
    * Check the mesh (H4h, mesh-check.ts): the shown result's set-up solved on the Normal and the Fine mesh, one body lent
-   * for both, with the progress line and Cancel as for Run. The Run's own answer stands for its mesh when it was Normal
+   * for both, with the progress bar and Cancel as for Run. The Run's own answer stands for its mesh when it was Normal
    * or Fine, so only the other is solved; after a Coarse run both are. Every answer is checked as Run's is; a refusal is
    * said in the section. The check is kept with the result it checked and dropped with it; one that finishes after the
    * set-up or the result changed is not shown.
@@ -2219,13 +2246,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const asked = JSON.stringify(s);
     const had: MeshSize = r.setUp.mesh ?? "normal";
     const need: ("normal" | "fine")[] = had === "normal" ? ["fine"] : had === "fine" ? ["normal"] : ["normal", "fine"];
-    let named = "";
-    const run = (running = { stage: GETTING_READY, cancelled: false });
-    const stopListening = ctx.kernel.onTestProgress?.((stage) => {
-      if (!running) return;
-      running.stage = `${named}${STAGE_WORDS[stage]}`;
-      progress.textContent = running.stage;
-    });
+    const run = beginRun(need.length);
+    const stopListening = listenRun();
     picking = null;
     note = "";
     draw();
@@ -2243,9 +2265,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           const sent = stressTestOf({ ...s, mesh: m }, on, mechanical);
           if ("refused" in sent) return sent;
           if (run.cancelled) return { stopped: true };
-          named = m === "fine" ? "Fine mesh: " : "Normal mesh: ";
-          run.stage = `${named}${GETTING_READY}`;
-          progress.textContent = run.stage;
+          nextRun(run, need.indexOf(m), m === "fine" ? "Fine mesh: " : "Normal mesh: ");
           let answer: StressTestResult;
           try {
             answer = await ctx.kernel.call("stress_test", lent.handle, sent);
@@ -2276,7 +2296,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       else outcome = { refused: `Not checked: ${e instanceof Error ? e.message : String(e)}` };
     } finally {
       stopListening?.();
-      running = null;
+      endRun();
     }
     if (!live) return;
     const same = study();

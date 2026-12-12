@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { materialLibrary, type DisplayMesh, type FaceFound, type StableId, type StressTestResult } from "@fission/core";
 import { answerProblem, bentMesh, drawnScale, factorFigure, faceFacts, figure, FLAT_FACE, kernelLoads, MAX_IMBALANCE, MAX_RESIDUAL, safetyBand, safetyWords, scaleColour, stressTestOf, type StudyNow } from "../src/index.ts";
 import { factorWords, resultOf, scaleWords } from "../src/results.ts";
+import { STAGE_STEP, STAGE_WORDS, TEST_STEPS } from "../src/run.ts";
 import type { Load, Study } from "../src/study.ts";
 
 const ref = (id: string) => ({ kind: "face" as const, id: id as StableId });
@@ -60,10 +61,11 @@ test("loads in the kernel's terms: a mass hanging, a pressure, an axis, square i
   assert.deepEqual(kernelLoads(load({ amount: 50, unit: "kPa", direction: "into" }), [0, 1], twoFaces, "Load 1"), [{ faces: [0, 1], pressure: 0.05 }]);
   // 10 N along +Y on both faces: one total.
   assert.deepEqual(kernelLoads(load({ direction: "+y" }), [0, 1], twoFaces, "Load 1"), [{ faces: [0, 1], force: [0, 10, 0] }]);
-  // 80 N square into both: areas 2 and 6 of 8, so 20 N against +Z and 60 N against +X; each face gets 10 N/mm².
+  // 80 N square into both: areas 2 and 6 of 8, so 20 N against +Z and 60 N against +X; each face gets 10 N/mm². Zeros
+  // are +0, never −0 (deepEqual tells them apart).
   assert.deepEqual(kernelLoads(load({ amount: 80, direction: "into" }), [0, 1], twoFaces, "Load 1"), [
-    { faces: [0], force: [-0, -0, -20] },
-    { faces: [1], force: [-60, -0, -0] },
+    { faces: [0], force: [0, 0, -20] },
+    { faces: [1], force: [-60, 0, 0] },
   ]);
   // Square into a face that isn't flat is refused in words.
   const bent: DisplayMesh = { ...twoFaces, triangle_faces: [0, 0] };
@@ -332,4 +334,13 @@ test("the safety factor's figure never shows the next band's edge: three figures
   // The badge and the words say that figure.
   assert.equal(factorWords(1.9996), "1.99");
   assert.match(safetyWords(2.0049, "tensile"), /is 2 times stronger/);
+});
+
+test("the progress bar's steps: getting ready, then the kernel's stages in the order it runs them, the last on step 4 of 4", () => {
+  assert.equal(TEST_STEPS, 4);
+  // Stress: meshing, solving, stresses; heat: meshing, solving, flux (the kernel reports them in this order).
+  assert.deepEqual((["meshing", "solving", "stresses"] as const).map((s) => STAGE_STEP[s]), [1, 2, 3]);
+  assert.deepEqual((["meshing", "solving", "flux"] as const).map((s) => STAGE_STEP[s]), [1, 2, 3]);
+  for (const [stage, step] of Object.entries(STAGE_STEP)) assert.ok(step > 0 && step < TEST_STEPS, `${stage} on step ${step}`);
+  assert.deepEqual(Object.keys(STAGE_STEP).sort(), Object.keys(STAGE_WORDS).sort(), "every stage has words and a step");
 });

@@ -509,7 +509,7 @@ export function cardElement(doc: Document): HTMLElement {
  * bar), inside the window. `scene` is what the view shows now, for a solid
  * item's picture; `slow` the items that took the kernel too long.
  */
-export function showCard(anchor: HTMLElement, doc: DesignDocument, at: CardItem, scene: Scene | null, slow?: ReadonlySet<string>): HTMLElement {
+export function showCard(anchor: HTMLElement, doc: DesignDocument, at: CardItem, scene: Scene | null, slow?: ReadonlySet<string>, time?: { words: string; slow: boolean } | null): HTMLElement {
   const page = anchor.ownerDocument;
   const card = cardElement(page);
   const facts = cardFacts(doc, at.feature, at.item, at.index, slow, currentUnit(page));
@@ -580,6 +580,15 @@ export function showCard(anchor: HTMLElement, doc: DesignDocument, at: CardItem,
     s.dataset.tone = facts.status.tone;
     s.textContent = facts.status.words;
     card.append(s);
+  }
+  // Its build time (Ben, 2026-12-11; build-times.ts), last and quiet: "Built in 12 ms", marked when slow.
+  if (time) {
+    const t = page.createElement("div");
+    t.className = "build-time";
+    t.dataset.in = "card";
+    if (time.slow) t.dataset.slow = "true";
+    t.textContent = time.words;
+    card.append(t);
   }
   card.hidden = false;
   placeCard(card, anchor);

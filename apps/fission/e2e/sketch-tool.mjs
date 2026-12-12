@@ -232,7 +232,7 @@ try {
     await at(page, [20, 20], TOP);
     await points(page, "5,2.5 12.5,0 20,20");
     assert.equal(await data(page, "sketchLines"), "1", "Escape ended the chain: no line to (20, 20)");
-    await page.click("#sketch-finish");
+    await page.click("#finish-sketch");
     assert.equal(await page.isVisible("#sketch-panel"), false);
     assert.equal(await data(page, "sketching"), "false");
     assert.equal(await data(page, "sketchLines"), "1", "the sketch stays drawn");
@@ -270,9 +270,12 @@ try {
     await until(page, () => document.querySelector("#viewport").dataset.sketching === "true", null, "sketching");
     for (const p of [[0, 0], [30, 0], [30, 20], [0, 0]]) await at(page, p, TOP, true);
     await status(page, "3 lines, a closed outline.");
-    await openPanel(page, "properties"); // its Finish sketch button is in the Properties sheet
-    const finish = await page.locator("#sketch-finish").boundingBox();
-    assert.ok(finish.height >= 44, `Finish is ${finish.height} px tall, at least 44 to tap`);
+    // Finish is the bar's over the view, not a second one in the Properties sheet (clutter audit 2026-12-11).
+    const finish = await page.locator("#float-finish").boundingBox();
+    assert.ok(finish && finish.height >= 44, `Finish is ${finish?.height} px tall, at least 44 to tap`);
+    await openPanel(page, "properties");
+    assert.equal(await page.locator("#sketch-finish").count(), 0, "no Finish sketch in the Properties sheet");
+    assert.equal(await page.isVisible("#sketch-extrude"), true, "Extrude still there");
     await closePanels(page);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 375), "no sideways scrolling");
     if (shots) await page.screenshot({ path: `${shots}/sketch-draw-375.png`, fullPage: true });

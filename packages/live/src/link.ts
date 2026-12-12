@@ -12,14 +12,15 @@
 // - Steps are sent with live_step in order, one at a time. "busy" (the server's rate cap) never loses a step: it waits
 //   and tries again, longer each time. An answer lost on the way (we can't know if the step was kept) is settled by
 //   reading the step back. "sync-needed" pauses sending until the holder posts a fresh copy (resend).
-// - Pointers go at most 8 a second, the latest one winning; they are the first thing dropped, never steps.
+// - Pointers go at most 4 a second, the latest one winning, and never twice in a row to the same place (the Free plan
+//   counts every message once per person hearing it); they are the first thing dropped, never steps.
 // - While we hold the pen, a heartbeat (live_pen touch) keeps it every LIVE_LIMITS.heartbeatMs.
 //
 // No page and no Realtime library here: the socket is an interface (realtime.ts wraps @supabase/realtime-js), so every
 // path is tested in node with a seeded fake (test/fake-live.ts).
 
 import type { LiveApi, LivePen, StoredStep } from "@fission/account";
-import { encodeMessage, parseMessage, type ChunkMessage, type HelloMessage, type LiveMessage, type PenMessage, type StepMessage } from "./messages.ts";
+import { encodeMessage, parseMessage, type ChunkMessage, type HelloMessage, type LiveMessage, type PenMessage, type PointerMessage, type StepMessage } from "./messages.ts";
 import { LIVE_LIMITS } from "./rules.ts";
 import type { Transport, TransportStatus } from "./transport.ts";
 
@@ -90,8 +91,12 @@ export type LinkNotice =
   | { kind: "members" }
   | { kind: "ended"; reason: EndReason };
 
-/** At least this long between two pointers (8 a second). */
-export const POINTER_GAP_MS = 125;
+/**
+ * At least this long between two pointers (4 a second). Supabase's Free plan allows 2 million Realtime messages a month,
+ * each one counted once for every person hearing it: two people pointing nonstop at 4 a second is about 58,000 an hour
+ * (each of the 2 senders' 14,400 sent plus 14,400 heard), so the month lasts about 35 hours of nonstop pointing.
+ */
+export const POINTER_GAP_MS = 250;
 /** The first wait after "busy" or a lost answer; doubles each time up to RETRY_MAX_MS. */
 export const RETRY_FIRST_MS = 250;
 export const RETRY_MAX_MS = 4_000;
@@ -222,8 +227,11 @@ export class LiveLink implements Transport {
   /** The piece the server last asked a fresh copy for, and whether a copy was sent since. */
   private syncAsk: { seq: number; part: number; resent: boolean } | null = null;
 
-  private pointer: LiveMessage | null = null;
+  /** The newest pointer waiting for its gap (set only alongside a timer that sends it; a drop clears both). */
+  private pointer: PointerMessage | null = null;
   private pointerAt = -Infinity;
+  /** The place of the last pointer sent on this connection (whole tenths of a mm), so a repeat isn't sent. */
+  private pointerSent: string | null = null;
   private stopPointer: (() => void) | null = null;
 
   /** Pieces from the server that failed their checks (stays 0 unless something is wrong). */
@@ -589,15 +597,20 @@ export class LiveLink implements Transport {
       const m = this.pointer;
       this.pointer = null;
       if (!m || this.state !== "open") return;
+      // The same place as the last one sent tells nobody anything: not sent, and the gap isn't restarted.
+      const place = `${m.x},${m.y},${m.z}`;
+      if (place === this.pointerSent) return;
       const payload = this.airPayload(m);
       if (!payload) return;
       this.pointerAt = this.clock.now();
+      this.pointerSent = place;
       this.air.send("air", payload);
     });
   }
 
   private dropPointer() {
     this.pointer = null;
+    this.pointerSent = null; // after a drop, the next one goes even to the same place (it may have faded out meanwhile)
     this.stopPointer?.();
     this.stopPointer = null;
   }

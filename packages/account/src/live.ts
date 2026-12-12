@@ -96,10 +96,13 @@ export type StepAnswer = { status: "sent"; seq: number; part: number; at: number
 export type SinceAnswer =
   | { status: "ok"; lastSeq: number; steps: StoredStep[]; next: { seq: number; part: number } | null }
   | { status: "sync"; lastSeq: number; syncSeq: number | null }
-  | { status: "gone" | "not-member" | "bad" | "off" };
+  | { status: "gone" | "not-member" | "bad" | "off" | "busy" };
 export type SyncAnswer =
   | { status: "ok"; seq: number; hash: string; of: number; parts: { part: number; message: string }[]; next: number | null }
-  | { status: "none" | "gone" | "not-member" | "bad" | "off" };
+  | { status: "none" | "gone" | "not-member" | "bad" | "off" | "busy" };
+/** live_remove's answer: "removed" carries the session's new join link's token (the old link lets back only people
+ *  already in the session; security hunt 2026-12-11). A server from before that answers without it. */
+export type RemoveAnswer = { status: "removed"; token?: string } | { status: Exclude<Of<typeof REMOVE_ANSWERS>, "removed"> };
 
 export function penFrom(v: unknown, session?: string): Pen | null {
   if (!isObj(v) || !keys(v, ["type", "session", "rev", "holder", "since", "asks"]) || v.type !== "pen") return null;
@@ -146,7 +149,8 @@ function storedFrom(v: unknown): StoredStep | null {
 
 export function sinceFrom(v: unknown, fromSeq: number, fromPart: number): SinceAnswer | null {
   if (!isObj(v)) return null;
-  if (v.status === "gone" || v.status === "not-member" || v.status === "bad" || v.status === "off") return keys(v, ["status"]) ? { status: v.status } : null;
+  // "busy": past the person's read cap for the hour or day; nothing was read, ask again later.
+  if (v.status === "gone" || v.status === "not-member" || v.status === "bad" || v.status === "off" || v.status === "busy") return keys(v, ["status"]) ? { status: v.status } : null;
   if (v.status === "sync") {
     if (!keys(v, ["status", "last_seq", "sync_seq"]) || !isWhole(v.last_seq) || !(v.sync_seq === null || isWhole(v.sync_seq))) return null;
     return { status: "sync", lastSeq: v.last_seq, syncSeq: v.sync_seq };
@@ -169,9 +173,15 @@ export function sinceFrom(v: unknown, fromSeq: number, fromPart: number): SinceA
   return { status: "ok", lastSeq: v.last_seq, steps: ss, next };
 }
 
+export function removeFrom(v: unknown): RemoveAnswer | null {
+  if (!isObj(v) || !oneOf(REMOVE_ANSWERS, v.status)) return null;
+  if (v.status === "removed" && "token" in v) return keys(v, ["status", "token"]) && typeof v.token === "string" && TOKEN.test(v.token) ? { status: "removed", token: v.token } : null;
+  return keys(v, ["status"]) ? ({ status: v.status } as RemoveAnswer) : null;
+}
+
 export function syncFrom(v: unknown, fromPart: number): SyncAnswer | null {
   if (!isObj(v)) return null;
-  if (oneOf(["none", "gone", "not-member", "bad", "off"] as const, v.status)) return keys(v, ["status"]) ? { status: v.status } : null;
+  if (oneOf(["none", "gone", "not-member", "bad", "off", "busy"] as const, v.status)) return keys(v, ["status"]) ? { status: v.status } : null;
   if (v.status !== "ok" || !keys(v, ["status", "seq", "hash", "of", "parts", "next"])) return null;
   if (!isWhole(v.seq) || typeof v.hash !== "string" || !HASH.test(v.hash) || !isWhole(v.of, 1, LIVE_SERVER_LIMITS.chunksMax) || !Array.isArray(v.parts)) return null;
   const of = v.of;
@@ -278,10 +288,10 @@ export function liveApi(client: Pick<AuthClient, "asPerson">) {
       return ask("live_leave", { p_session: session }, plain(LEAVE_ANSWERS));
     },
 
-    remove(session: string, member: string): Promise<DataResult<{ status: Of<typeof REMOVE_ANSWERS> }>> {
+    remove(session: string, member: string): Promise<DataResult<RemoveAnswer>> {
       if (!isUuid(session)) return Promise.resolve(ok({ status: "gone" }));
       if (!isUuid(member)) return Promise.resolve(ok({ status: "bad" }));
-      return ask("live_remove", { p_session: session, p_member: member }, plain(REMOVE_ANSWERS));
+      return ask("live_remove", { p_session: session, p_member: member }, removeFrom);
     },
 
     stop(session: string): Promise<DataResult<{ status: Of<typeof STOP_ANSWERS> }>> {

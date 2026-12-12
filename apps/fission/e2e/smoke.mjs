@@ -985,7 +985,7 @@ try {
     const radius = await page.$eval("#viewport", (el) => el.dataset.framedRadius);
     const before = await pixel(0.5, 0.5);
     // Each opened by its link: none is listed in the public app, and Slice is the Slice page, not a placeholder (src/listed-workspaces.ts).
-    for (const [id, title] of [["render", "RenderLab"], ["simulate", "TestLab"], ["manufacture", "CNCLab"], ["laser", "LaserLab"], ["circuit", "PCBLab"], ["vector", "VectorLab"], ["layout", "LayoutLab"]]) {
+    for (const [id, title] of [["render", "RenderLab"], ["simulate", "TestLab"], ["manufacture", "CNCLab"], ["laser", "LaserLab"], ["circuit", "PCBLab"], ["vector", "VectorLab"], ["layout", "LayoutLab"], ["video", "VideoLab"]]) {
       await page.evaluate((hash) => (location.hash = hash), `#${id}`);
       await page.waitForFunction((want) => document.body.dataset.activeWorkspace === want, id);
       assert.equal(await page.textContent(".placeholder h2"), title);
@@ -1717,7 +1717,7 @@ try {
       assert.equal(await wide.isVisible("#split-toggle"), false, "Close split stands in for Split");
       assert.equal(await wide.$eval("#split-viewport", (el) => el.dataset.image), "none", "Image's empty 2D view in the second pane");
       // The choice offers every workspace but Design, Image chosen.
-      assert.deepEqual(await wide.$$eval("#split-choice option", (os) => os.map((o) => o.value)), ["render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout"]);
+      assert.deepEqual(await wide.$$eval("#split-choice option", (os) => os.map((o) => o.value)), ["render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout", "video"]);
       assert.equal(await wide.$eval("#split-choice", (s) => s.value), "image");
 
       // Choosing the second pane's workspace in the switcher swaps the panes:
@@ -1839,7 +1839,7 @@ try {
       await wide.click("#workspace-menu");
       const titles = Object.fromEntries(await wide.$$eval("#workspace-menu-menu [data-workspace]", (items) => items.map((t) => [t.dataset.workspace, t.querySelector(".menu-button-name").textContent.trim()])));
       await wide.keyboard.press("Escape");
-      const placeholders = ["render", "simulate", "manufacture", "laser", "circuit", "vector", "layout"];
+      const placeholders = ["render", "simulate", "manufacture", "laser", "circuit", "vector", "layout", "video"];
 
       /** What the layout checks read, in page pixels. */
       const measure = () =>

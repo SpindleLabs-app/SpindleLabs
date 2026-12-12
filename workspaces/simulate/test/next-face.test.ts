@@ -95,6 +95,14 @@ function context() {
     b.click();
     await settle();
   };
+  /** Chooses `value` in the last box `sel` on the panel, as a person's change does. */
+  const set = async (sel: string, value: string) => {
+    const box = [...ctx.properties.querySelectorAll(sel)].at(-1) as unknown as HTMLSelectElement | undefined;
+    if (!box) throw new Error(`no ${sel} on the page`);
+    box.value = value;
+    box.dispatchEvent(new (win as unknown as typeof globalThis).Event("change"));
+    await settle();
+  };
   /** A tap on face `face`; `under` set: on the same spot as the tap before, these faces under the finger. */
   const tap = async (face: number | null, under?: number[], double = false) => {
     viewport.onPick!({ face, shift: false, ...(under ? { under } : {}), ...(double ? { double: true as const } : {}) });
@@ -102,7 +110,7 @@ function context() {
   };
   const hint = () => (viewport.element.querySelector("#testlab-view-hint") as unknown as HTMLElement).textContent;
   const study = () => readTestLab(project.workspaces.simulate).studies[0] as TestStudy;
-  return { ctx, q, click, tap, hint, settle, steps, study };
+  return { ctx, q, click, tap, set, hint, settle, steps, study };
 }
 
 async function mounted(kind: "static" | "heat") {
@@ -241,7 +249,9 @@ test("the guide: a same-spot tap swaps the role's face; a double-tap is still ig
   const page = mountTestLabPage(c.ctx);
   await page.ready;
   await c.settle();
-  await c.click("[data-testlab=situation-shelf-bracket]"); // step 1 picks the held faces
+  await c.click("[data-testlab=situation-shelf-bracket]");
+  await c.set("select[name=guide-material]", "pla"); // step 1, the material (R3g)
+  await c.click("[data-testlab=guide-next]"); // step 2 picks the held faces
   const chips = () => [...c.ctx.properties.querySelectorAll(".testlab-situations-guide .testlab-page-faces li")].map((x) => x.textContent ?? "");
   await c.tap(1);
   assert.equal(chips().filter((x) => x.includes("Side face")).length, 1);

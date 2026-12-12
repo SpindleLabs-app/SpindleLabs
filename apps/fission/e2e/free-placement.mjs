@@ -133,9 +133,9 @@ const previewEnd = async (page) => {
  * pointer at `deg`°, `r` px is on the plane.
  */
 async function zoomedFromStart(page, dy) {
-  // Snap off in the toolbar, as Ben had it: nothing lines up.
+  // Shape snap off in the toolbar, as Ben had it: nothing lines up.
   await page.click("#sketch-snap");
-  await until(page, () => document.querySelector("#sketch-snap")?.textContent.includes("Snap off"), null, "Snap off");
+  await until(page, () => document.querySelector("#sketch-snap")?.textContent.includes("Shape snap off"), null, "Shape snap off");
   const box = await page.locator("#viewport canvas").boundingBox();
   const s = screenPoint(box, [3.7, 2.3, 0], TOP);
   const sx = Math.round(s.x);

@@ -1,0 +1,9 @@
+/*
+ * UI review 2026-12-10 (item 3): on a phone with the Properties sheet open, the bed's "Nothing to cut yet" words sat
+ * in the strip of bed left above the sheet, under the lifted Undo/Redo/History row. The sheet says the same thing
+ * ("Nothing to cut yet: draw a closed sketch in DesignLab and it appears here."), so the bed's copy goes while the sheet
+ * is open; with it shut, the bed says it as before.
+ */
+@media (max-width: 640px) {
+  .laser-flat-note:is(#workspace[data-properties="open"] .laser-flat .laser-flat-marks .laser-flat-note) { display: none; }
+}

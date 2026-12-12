@@ -173,8 +173,8 @@ test("an opened workspace's data is saved again and can be replaced or dropped",
 // ---- feature.ts ----
 
 test("every workspace's name as people read it", () => {
-  const ids = ["design", "render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout"] as const;
-  assert.deepEqual(ids.map(workspaceName), ["DesignLab", "RenderLab", "TestLab", "CNCLab", "LaserLab", "SliceLab", "PCBLab", "VectorLab", "ImageLab", "LayoutLab"]);
+  const ids = ["design", "render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout", "video"] as const;
+  assert.deepEqual(ids.map(workspaceName), ["DesignLab", "RenderLab", "TestLab", "CNCLab", "LaserLab", "SliceLab", "PCBLab", "VectorLab", "ImageLab", "LayoutLab", "VideoLab"]);
 });
 
 test("provenance from one origin has no 'applied to'; from three, the later two are joined by ', then '", () => {

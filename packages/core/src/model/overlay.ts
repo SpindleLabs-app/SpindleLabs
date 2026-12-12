@@ -67,6 +67,16 @@ export const SEVERITY_COLOURS: Record<OverlaySeverity, [number, number, number]>
 
 const rank: Record<OverlaySeverity, number> = { info: 0, warning: 1, error: 2 };
 
+/**
+ * The swatch before an overlay's legend line (UI review R3c): "dot" when the overlay is only dots in the view (no marked
+ * face, no line), so its key is round like what it stands for (TestLab's red and violet dots); else "patch", a rounded
+ * square like a coloured face.
+ */
+export function legendSwatch(overlay: AnalysisOverlay): "dot" | "patch" {
+  const places = overlay.places ?? [];
+  return overlay.marks.length === 0 && places.length > 0 && places.every((p) => "point" in p) ? "dot" : "patch";
+}
+
 /** The most severe of an overlay's marks and places (its legend line's colour); "warning" when it has none. */
 export function worstSeverity(overlay: AnalysisOverlay): OverlaySeverity {
   const all = [...overlay.marks, ...(overlay.places ?? [])].map((m) => m.severity);

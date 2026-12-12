@@ -75,7 +75,7 @@ await check("a sketch's plane is a tinted sheet, from above and from below; Fini
     await settled(page);
     seen[where] = await canvasImage(page);
   }
-  await page.click("#sketch-finish");
+  await page.click("#finish-sketch");
   await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching !== "true");
   // Back to the two views with the sketch finished: the same cameras, no plane.
   for (const where of ["below", "above"]) {

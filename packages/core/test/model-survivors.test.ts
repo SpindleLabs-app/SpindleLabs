@@ -91,9 +91,9 @@ test("asking a frozen copy for what its link shows says it is not a live link", 
 
 // ---------- ownership.ts ----------
 
-test("every one of the ten workspaces can own a linked value", () => {
+test("every one of the eleven workspaces can own a linked value", () => {
   // Kills each workspace name in WORKSPACES => "".
-  const all: WorkspaceId[] = ["design", "render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout"];
+  const all: WorkspaceId[] = ["design", "render", "simulate", "manufacture", "laser", "slice", "circuit", "vector", "image", "layout", "video"];
   for (const w of all) assert.equal(linkedValue("v", "V", 1, "mm", w).owner, w);
 });
 

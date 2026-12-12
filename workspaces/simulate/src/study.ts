@@ -11,7 +11,7 @@ import { MM_PER_INCH, NewerFormatError, materialLibrary, type BodyReference, typ
 import { HEAT_ID_KINDS, heatFaces, newCooler, newHeater, newHeatStudy, newHeld, newOthers, readHeatParts, removeHeatGroup, setHeatMaterial, type HeatStudy } from "./heat-study.ts";
 import { aimFaces, aimRefusal, aimWords, readAim, wrapAround, type Aim } from "./aim.ts";
 import { materialVersionRefusal } from "./materials.ts";
-import { isObject, isRef, readFaces, toggled, type HeldFace } from "./picks.ts";
+import { isObject, isRef, onFaces, readFaces, toggled, type HeldFace } from "./picks.ts";
 
 export type { HeldFace } from "./picks.ts";
 
@@ -21,7 +21,8 @@ export const G = 9.80665;
 /** Which way a force pushes, by name: square into the face it is on, or along a world axis ("down" is −Z, the way gravity pulls in Design). */
 export type Direction = "into" | "down" | "up" | "+x" | "-x" | "+y" | "-y";
 
-export const DIRECTIONS: readonly Direction[] = ["down", "into", "up", "+x", "-x", "+y", "-y"];
+/** The named directions in the order offered: square into the face first, the way a new load pushes (Ben, 11 Dec). */
+export const DIRECTIONS: readonly Direction[] = ["into", "down", "up", "+x", "-x", "+y", "-y"];
 
 export const DIRECTION_WORDS: Readonly<Record<Direction, string>> = {
   into: "square into the face",
@@ -369,9 +370,9 @@ export function newtonWords(n: number): string {
 
 /** What a load does, in words: "5 kg hanging (49.0 N) down on 1 face". */
 export function loadWords(load: Load): string {
-  const faces = load.faces.length === 1 ? "1 face" : `${load.faces.length} faces`;
-  if (isPressure(load.unit)) return `${amountWords(load)} pressure, square into ${faces}`;
-  return `${amountWords(load)} ${directionWords(load.direction)} on ${faces}`;
+  const n = load.faces.length;
+  if (isPressure(load.unit)) return `${amountWords(load)} pressure${n === 0 ? onFaces(0) : `, square into ${n.toLocaleString("en")} ${n === 1 ? "face" : "faces"}`}`;
+  return `${amountWords(load)} ${directionWords(load.direction)}${onFaces(n)}`;
 }
 
 const take = (data: TestLabData, kind: (typeof ID_KINDS)[number]): [string, TestLabData] => [`${kind}-${data.nextId}`, { ...data, nextId: data.nextId + 1 }];
@@ -512,7 +513,8 @@ export function togglePushed(data: TestLabData, studyId: string, loadId: string,
 }
 
 /**
- * A new load on no faces yet: 10 N down, the starting values a person changes. In a study with load cases (H5j) it goes
+ * A new load on no faces yet: 10 N square into the face it goes on (Ben, 11 Dec: "down" pushed sideways along a side
+ * face), the starting values a person changes. A load already kept keeps the direction it has: each load holds its own. In a study with load cases (H5j) it goes
  * in `caseId`'s case (a page bug, never the user's, throws without one, or for a case the study hasn't).
  */
 export function addLoad(data: TestLabData, studyId: string, caseId?: string): { data: TestLabData; load: Load } {
@@ -520,7 +522,7 @@ export function addLoad(data: TestLabData, studyId: string, caseId?: string): { 
   if (s.cases !== undefined && !s.cases.some((c) => c.id === caseId)) throw new Error(`a load of ${studyId} goes in one of its load cases, not ${String(caseId)}`);
   if (s.cases === undefined && caseId !== undefined) throw new Error(`${studyId} has no load cases`);
   const [id, next] = take(data, "load");
-  const load: Load = { id, faces: [], amount: 10, unit: "N", direction: "down", ...(caseId !== undefined ? { case: caseId } : {}) };
+  const load: Load = { id, faces: [], amount: 10, unit: "N", direction: "into", ...(caseId !== undefined ? { case: caseId } : {}) };
   return { data: withStudy(next, { ...s, loads: [...s.loads, load] }), load };
 }
 
