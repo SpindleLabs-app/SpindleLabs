@@ -59,7 +59,7 @@ test("hand-worked: each printed filament's numbers from its maker's sheet, in SI
     assert.ok(s.density.says.includes(`Density ${(density / 1000).toFixed(2)} g/cm³`), `${id}: ${s.density.says}`);
     for (const f of [along, across]) assert.ok(s.stiffness.says.includes(`${f} ±`), `${id}: stiffness says ${f}`);
     assert.ok(s.strength.says.includes(`${sAlong} ±`) && s.strength.says.includes(`${sAcross} ±`), `${id}: ${s.strength.says}`);
-    assert.match(s.stiffness.document, /Maker's technical data sheet V\d\.0 for a .+ filament \(printed test bars, 100% infill\)/, id);
+    assert.match(s.stiffness.document, /Maker's technical data sheet V\d\.0 for an? .+ filament \(printed test bars, 100% infill\)/, id);
     assert.match(s.poissonsRatio.says, /^Assumed from printed PLA/, `${id}: Poisson's ratio said to be assumed`);
   }
   assert.deepEqual(Object.keys(want), MORE_MATERIALS.filter((m) => m.mechanical!.printed).map((m) => m.id), "every printed one worked");

@@ -1,0 +1,1182 @@
+[
+  {
+    "id": "pla",
+    "name": "PLA",
+    "mechanical": {
+      "density": 1240,
+      "stiffness": {
+        "alongLayers": 2680000000,
+        "acrossLayers": 2160000000
+      },
+      "strength": {
+        "alongLayers": 39000000,
+        "acrossLayers": 35000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.35,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V2.0 for a PLA filament (printed test bars, 100% infill)",
+          "says": "Density 1.24 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V2.0 for a PLA filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 2680 ± 130 MPa (X-Y) and 2160 ± 90 MPa (Z), ISO 527; bending modulus 2750 ± 60 MPa (X-Y) and 2370 ± 50 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V2.0 for a PLA filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 39 ± 2 MPa (X-Y) and 35 ± 3 MPa (Z), ISO 527"
+        },
+        "poissonsRatio": {
+          "document": "Sabik, Rucka, Andrzejewska and Wojtczak, Tensile failure study of 3D printed PLA using DIC technique and FEM analysis, Mechanics of Materials 175 (2022) 104506",
+          "says": "Poisson's ratio 0.349 ± 0.009, printed PLA pulled along the raster"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit."
+      ]
+    },
+    "thermal": {
+      "conductivity": 0.182,
+      "source": {
+        "document": "Tychanicz-Kwiecień, Grosicki and Markowicz, Experimental Investigation of Thermal Conductivity of Selected 3D-Printed Materials, Materials 18 (2025) 3950, Table 5 (guarded heat flow, ASTM E1530, 100% infill)",
+        "says": "PLA 0.182 W/(m·K) at 22.12 °C (0.202 at 49.84 °C)"
+      },
+      "notes": [
+        "Measured on a disc printed solid (100% infill); a part with less infill holds air and moves heat much worse.",
+        "Printed plastics soften well below where they melt (PLA at about 55 °C), so a hot answer may mean the part sags."
+      ],
+      "limits": {
+        "softens": 57,
+        "softensSource": {
+          "document": "Maker's technical data sheet V2.0 for a PLA filament (printed test bars, 100% infill)",
+          "says": "Heat deflection temperature 57 °C at 0.45 MPa, ISO 75"
+        },
+        "melts": 160,
+        "meltsSource": {
+          "document": "Maker's technical data sheet V2.0 for a PLA filament (printed test bars, 100% infill)",
+          "says": "Melting temperature 160 °C, DSC at 10 °C/min"
+        }
+      }
+    }
+  },
+  {
+    "id": "petg",
+    "name": "PETG",
+    "mechanical": {
+      "density": 1280,
+      "stiffness": {
+        "alongLayers": 1810000000,
+        "acrossLayers": 1540000000
+      },
+      "strength": {
+        "alongLayers": 34000000,
+        "acrossLayers": 23000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V1.0 for a high-flow PETG filament (printed test bars, 100% infill)",
+          "says": "Density 1.28 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V1.0 for a high-flow PETG filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 1810 ± 190 MPa (X-Y) and 1540 ± 130 MPa (Z), ISO 527; bending modulus 2050 ± 120 MPa (X-Y) and 1810 ± 140 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V1.0 for a high-flow PETG filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 34 ± 4 MPa (X-Y) and 23 ± 4 MPa (Z), ISO 527"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed PETG was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Poisson's ratio is assumed, not measured for PETG; it changes the bend only a little."
+      ]
+    },
+    "thermal": {
+      "conductivity": 0.198,
+      "source": {
+        "document": "Tychanicz-Kwiecień, Grosicki and Markowicz, Experimental Investigation of Thermal Conductivity of Selected 3D-Printed Materials, Materials 18 (2025) 3950, Table 5 (guarded heat flow, ASTM E1530, 100% infill)",
+        "says": "PET-G 0.198 W/(m·K) at 22.36 °C (0.211 at 50.05 °C)"
+      },
+      "notes": [
+        "Measured on a disc printed solid (100% infill); a part with less infill holds air and moves heat much worse.",
+        "Printed plastics soften well below where they melt (PLA at about 55 °C), so a hot answer may mean the part sags."
+      ],
+      "limits": {
+        "softens": 69,
+        "softensSource": {
+          "document": "Maker's technical data sheet V1.0 for a high-flow PETG filament (printed test bars, 100% infill)",
+          "says": "Heat deflection temperature 69 °C at 0.45 MPa, ISO 75"
+        },
+        "melts": 214,
+        "meltsSource": {
+          "document": "Maker's technical data sheet V1.0 for a high-flow PETG filament (printed test bars, 100% infill)",
+          "says": "Melting temperature 214 °C, DSC at 10 °C/min"
+        }
+      }
+    }
+  },
+  {
+    "id": "abs",
+    "name": "ABS",
+    "mechanical": {
+      "density": 1050,
+      "stiffness": {
+        "alongLayers": 1880000000,
+        "acrossLayers": 1590000000
+      },
+      "strength": {
+        "alongLayers": 41000000,
+        "acrossLayers": 32000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V2.0 for an ABS filament (printed test bars, 100% infill)",
+          "says": "Density 1.05 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V2.0 for an ABS filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 3800 ± 190 MPa (X-Y) and 2960 ± 110 MPa (Z), ISO 527; bending modulus 1880 ± 110 MPa (X-Y) and 1590 ± 100 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V2.0 for an ABS filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 41 ± 1 MPa (X-Y) and 32 ± 2 MPa (Z), ISO 527"
+        },
+        "poissonsRatio": {
+          "document": "Cantrell et al., Experimental characterization of the mechanical properties of 3D-printed ABS and polycarbonate parts (University of Florida), Table II",
+          "says": "Poisson's ratio 0.36 to 0.38 for printed ABS in every orientation tested"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "The sheet's pulling stiffness is twice its bending stiffness, so the lower, bending figure is used."
+      ]
+    },
+    "thermal": {
+      "conductivity": 0.172,
+      "source": {
+        "document": "Tychanicz-Kwiecień, Grosicki and Markowicz, Experimental Investigation of Thermal Conductivity of Selected 3D-Printed Materials, Materials 18 (2025) 3950, Table 5 (guarded heat flow, ASTM E1530, 100% infill)",
+        "says": "ABS 0.172 W/(m·K) at 22.03 °C (0.184 at 49.76 °C)"
+      },
+      "notes": [
+        "Measured on a disc printed solid (100% infill); a part with less infill holds air and moves heat much worse.",
+        "Printed plastics soften well below where they melt (PLA at about 55 °C), so a hot answer may mean the part sags."
+      ],
+      "limits": {
+        "softens": 87,
+        "softensSource": {
+          "document": "Maker's technical data sheet V2.0 for an ABS filament (printed test bars, 100% infill)",
+          "says": "Heat deflection temperature 87 °C at 0.45 MPa, ISO 75"
+        },
+        "melts": 200,
+        "meltsSource": {
+          "document": "Maker's technical data sheet V2.0 for an ABS filament (printed test bars, 100% infill)",
+          "says": "Melting temperature 200 °C, DSC at 10 °C/min"
+        }
+      }
+    }
+  },
+  {
+    "id": "aluminium-6061",
+    "name": "Aluminium 6061-T6",
+    "mechanical": {
+      "density": 2700,
+      "stiffness": {
+        "alongLayers": 68900000000,
+        "acrossLayers": 68900000000
+      },
+      "strength": {
+        "alongLayers": 276000000,
+        "acrossLayers": 276000000
+      },
+      "strengthKind": "yield",
+      "poissonsRatio": 0.33,
+      "printed": false,
+      "sources": {
+        "density": {
+          "document": "Metal supplier's data sheet for aluminium 6061-T6 / 6061-T651",
+          "says": "Density 2.7 g/cc"
+        },
+        "stiffness": {
+          "document": "Metal supplier's data sheet for aluminium 6061-T6 / 6061-T651",
+          "says": "Modulus of elasticity 68.9 GPa"
+        },
+        "strength": {
+          "document": "Metal supplier's data sheet for aluminium 6061-T6 / 6061-T651",
+          "says": "Tensile yield strength 276 MPa"
+        },
+        "poissonsRatio": {
+          "document": "Metal supplier's data sheet for aluminium 6061-T6 / 6061-T651",
+          "says": "Poisson's ratio 0.33"
+        }
+      },
+      "notes": [
+        "Typical values for the T6 temper; other tempers are much softer."
+      ]
+    },
+    "thermal": {
+      "conductivity": 167,
+      "source": {
+        "document": "Engineers Edge, Properties of Metals table (handbook values)",
+        "says": "Aluminum, 6061, Temper-T6: 167.0 W/m-C"
+      },
+      "notes": [
+        "A handbook figure near room temperature; NIST's fit to measured 6061-T6 gives about 155 W/(m·K) at 300 K, so answers can be off by several percent."
+      ],
+      "limits": {
+        "softens": 170,
+        "softensSource": {
+          "document": "MakeItFrom, 6061-T6 aluminum",
+          "says": "Maximum temperature, mechanical: 170 °C"
+        },
+        "melts": 582,
+        "meltsSource": {
+          "document": "Metal supplier's data sheet for aluminium 6061-T6 / 6061-T651",
+          "says": "Solidus 582 °C (melting point 582 - 652 °C)"
+        }
+      }
+    }
+  },
+  {
+    "id": "steel-a36",
+    "name": "Steel (A36 structural)",
+    "mechanical": {
+      "density": 7800,
+      "stiffness": {
+        "alongLayers": 199947961501.88248,
+        "acrossLayers": 199947961501.88248
+      },
+      "strength": {
+        "alongLayers": 248211262.554061,
+        "acrossLayers": 248211262.554061
+      },
+      "strengthKind": "yield",
+      "poissonsRatio": 0.26,
+      "printed": false,
+      "sources": {
+        "density": {
+          "document": "ASTM A36 structural steel, as summarised in its encyclopaedia entry",
+          "says": "Density 7.8 g/cm³"
+        },
+        "stiffness": {
+          "document": "ASTM A36 structural steel, as summarised in its encyclopaedia entry",
+          "says": "Young's modulus 29,000 ksi (200 GPa)"
+        },
+        "strength": {
+          "document": "ASTM A36 (the standard's minimum for plates, bars and shapes under 8 in thick)",
+          "says": "Minimum yield strength 36 ksi (250 MPa)"
+        },
+        "poissonsRatio": {
+          "document": "ASTM A36 structural steel, as summarised in its encyclopaedia entry",
+          "says": "Poisson's ratio 0.26"
+        }
+      },
+      "notes": [
+        "The yield strength is the standard's minimum, so real A36 is usually a little stronger."
+      ]
+    },
+    "thermal": {
+      "conductivity": 50,
+      "source": {
+        "document": "MakeItFrom, ASTM A36 (SS400, S275) structural carbon steel",
+        "says": "Thermal conductivity 50 W/m-K"
+      },
+      "notes": [
+        "A typical figure: A36 is made to a strength, not a make-up, so its conductivity varies a little from mill to mill."
+      ],
+      "limits": {
+        "softens": 400,
+        "softensSource": {
+          "document": "MakeItFrom, ASTM A36 (SS400, S275) structural carbon steel",
+          "says": "Maximum temperature, mechanical: 400 °C"
+        },
+        "melts": 1420,
+        "meltsSource": {
+          "document": "MakeItFrom, ASTM A36 (SS400, S275) structural carbon steel",
+          "says": "Melting onset (solidus) 1420 °C"
+        }
+      }
+    }
+  },
+  {
+    "id": "pla-matte",
+    "name": "PLA Matte",
+    "mechanical": {
+      "density": 1310,
+      "stiffness": {
+        "alongLayers": 1960000000,
+        "acrossLayers": 1670000000
+      },
+      "strength": {
+        "alongLayers": 32000000,
+        "acrossLayers": 25000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V2.0 for a PLA Matte filament (printed test bars, 100% infill)",
+          "says": "Density 1.31 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V2.0 for a PLA Matte filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 1960 ± 90 MPa (X-Y) and 1670 ± 110 MPa (Z), ISO 527; bending modulus 2360 ± 250 MPa (X-Y) and 2040 ± 330 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V2.0 for a PLA Matte filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 32 ± 3 MPa (X-Y) and 25 ± 2 MPa (Z), ISO 527"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed PLA Matte was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Poisson's ratio is assumed, not measured for it; it changes the bend only a little.",
+        "No thermal conductivity measured on a solid print of it was found, so heat tests don't offer it yet."
+      ]
+    }
+  },
+  {
+    "id": "pla-silk",
+    "name": "PLA Silk",
+    "mechanical": {
+      "density": 1190,
+      "stiffness": {
+        "alongLayers": 2220000000,
+        "acrossLayers": 1390000000
+      },
+      "strength": {
+        "alongLayers": 35000000,
+        "acrossLayers": 18000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V1.0 for a PLA Silk filament (printed test bars, 100% infill)",
+          "says": "Density 1.19 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V1.0 for a PLA Silk filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 2470 ± 230 MPa (X-Y) and 1390 ± 120 MPa (Z), ISO 527; bending modulus 2220 ± 50 MPa (X-Y) and 1880 ± 60 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V1.0 for a PLA Silk filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 35 ± 3 MPa (X-Y) and 18 ± 2 MPa (Z), ISO 527"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed PLA Silk was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Its layers hold together only half as well as along them (18 against 35 MPa): print it so the load runs along the layers.",
+        "Poisson's ratio is assumed, not measured for it; it changes the bend only a little.",
+        "No thermal conductivity measured on a solid print of it was found, so heat tests don't offer it yet."
+      ]
+    }
+  },
+  {
+    "id": "pla-tough",
+    "name": "PLA Tough",
+    "mechanical": {
+      "density": 1260,
+      "stiffness": {
+        "alongLayers": 2330000000,
+        "acrossLayers": 2110000000
+      },
+      "strength": {
+        "alongLayers": 44000000,
+        "acrossLayers": 39000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V1.0 for a PLA Tough filament (printed test bars, 100% infill)",
+          "says": "Density 1.26 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V1.0 for a PLA Tough filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 2330 ± 240 MPa (X-Y) and 2110 ± 170 MPa (Z), ISO 527; bending modulus 2730 ± 170 MPa (X-Y) and 2490 ± 110 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V1.0 for a PLA Tough filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 44 ± 2 MPa (X-Y) and 39 ± 2 MPa (Z), ISO 527"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed PLA Tough was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Poisson's ratio is assumed, not measured for it; it changes the bend only a little.",
+        "No thermal conductivity measured on a solid print of it was found, so heat tests don't offer it yet."
+      ]
+    }
+  },
+  {
+    "id": "pla-cf",
+    "name": "PLA-CF (carbon fibre)",
+    "mechanical": {
+      "density": 1220,
+      "stiffness": {
+        "alongLayers": 2790000000,
+        "acrossLayers": 2160000000
+      },
+      "strength": {
+        "alongLayers": 38000000,
+        "acrossLayers": 26000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V2.0 for a PLA-CF filament (printed test bars, 100% infill)",
+          "says": "Density 1.22 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V2.0 for a PLA-CF filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 2790 ± 120 MPa (X-Y) and 2160 ± 90 MPa (Z), ISO 527; bending modulus 3950 ± 190 MPa (X-Y) and 2260 ± 180 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V2.0 for a PLA-CF filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 38 ± 4 MPa (X-Y) and 26 ± 2 MPa (Z), ISO 527"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed PLA-CF was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Poisson's ratio is assumed, not measured for it; it changes the bend only a little.",
+        "No thermal conductivity measured on a solid print of it was found, so heat tests don't offer it yet."
+      ]
+    }
+  },
+  {
+    "id": "petg-cf",
+    "name": "PETG-CF (carbon fibre)",
+    "mechanical": {
+      "density": 1250,
+      "stiffness": {
+        "alongLayers": 2460000000,
+        "acrossLayers": 1340000000
+      },
+      "strength": {
+        "alongLayers": 35000000,
+        "acrossLayers": 29000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V3.0 for a PETG-CF filament (printed test bars, 100% infill)",
+          "says": "Density 1.25 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V3.0 for a PETG-CF filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 2460 ± 230 MPa (X-Y) and 1340 ± 150 MPa (Z), ISO 527; bending modulus 2910 ± 260 MPa (X-Y) and 1560 ± 180 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V3.0 for a PETG-CF filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 35 ± 5 MPa (X-Y) and 29 ± 4 MPa (Z), ISO 527"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed PETG-CF was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Poisson's ratio is assumed, not measured for it; it changes the bend only a little.",
+        "No thermal conductivity measured on a solid print of it was found, so heat tests don't offer it yet."
+      ]
+    }
+  },
+  {
+    "id": "pet-cf",
+    "name": "PET-CF (carbon fibre)",
+    "mechanical": {
+      "density": 1290,
+      "stiffness": {
+        "alongLayers": 4730000000,
+        "acrossLayers": 2160000000
+      },
+      "strength": {
+        "alongLayers": 74000000,
+        "acrossLayers": 35000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V3.0 for a PET-CF filament (printed test bars, 100% infill)",
+          "says": "Density 1.29 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V3.0 for a PET-CF filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 4730 ± 260 MPa (X-Y) and 2160 ± 170 MPa (Z), ISO 527; bending modulus 5320 ± 270 MPa (X-Y) and 2210 ± 180 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V3.0 for a PET-CF filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 74 ± 6 MPa (X-Y) and 35 ± 5 MPa (Z), ISO 527"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed PET-CF was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Poisson's ratio is assumed, not measured for it; it changes the bend only a little.",
+        "No thermal conductivity measured on a solid print of it was found, so heat tests don't offer it yet."
+      ]
+    }
+  },
+  {
+    "id": "asa",
+    "name": "ASA",
+    "mechanical": {
+      "density": 1050,
+      "stiffness": {
+        "alongLayers": 1920000000,
+        "acrossLayers": 1650000000
+      },
+      "strength": {
+        "alongLayers": 37000000,
+        "acrossLayers": 31000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V3.0 for an ASA filament (printed test bars, 100% infill)",
+          "says": "Density 1.05 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V3.0 for an ASA filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 2450 ± 270 MPa (X-Y) and 2120 ± 260 MPa (Z), ISO 527; bending modulus 1920 ± 130 MPa (X-Y) and 1650 ± 120 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V3.0 for an ASA filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 37 ± 3 MPa (X-Y) and 31 ± 4 MPa (Z), ISO 527"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed ASA was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Poisson's ratio is assumed, not measured for it; it changes the bend only a little.",
+        "No thermal conductivity measured on a solid print of it was found, so heat tests don't offer it yet."
+      ]
+    }
+  },
+  {
+    "id": "abs-gf",
+    "name": "ABS-GF (glass fibre)",
+    "mechanical": {
+      "density": 1080,
+      "stiffness": {
+        "alongLayers": 2860000000,
+        "acrossLayers": 1970000000
+      },
+      "strength": {
+        "alongLayers": 36000000,
+        "acrossLayers": 29000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V1.0 for an ABS-GF filament (printed test bars, 100% infill)",
+          "says": "Density 1.08 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V1.0 for an ABS-GF filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 3160 ± 170 MPa (X-Y) and 2250 ± 130 MPa (Z), ISO 527; bending modulus 2860 ± 130 MPa (X-Y) and 1970 ± 110 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V1.0 for an ABS-GF filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 36 ± 3 MPa (X-Y) and 29 ± 3 MPa (Z), ISO 527"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed ABS-GF was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Poisson's ratio is assumed, not measured for it; it changes the bend only a little.",
+        "No thermal conductivity measured on a solid print of it was found, so heat tests don't offer it yet."
+      ]
+    }
+  },
+  {
+    "id": "pc",
+    "name": "PC (polycarbonate)",
+    "mechanical": {
+      "density": 1200,
+      "stiffness": {
+        "alongLayers": 2110000000,
+        "acrossLayers": 1450000000
+      },
+      "strength": {
+        "alongLayers": 62000000,
+        "acrossLayers": 56000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V2.0 for a PC filament (printed test bars, 100% infill)",
+          "says": "Density 1.20 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V2.0 for a PC filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 2110 ± 40 MPa (X-Y) and 1450 ± 60 MPa (Z), ISO 527; bending modulus 2310 ± 70 MPa (X-Y) and 1620 ± 80 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V2.0 for a PC filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 62 ± 2 MPa (X-Y) and 56 ± 2 MPa (Z), ISO 527"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed PC was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Poisson's ratio is assumed, not measured for it; it changes the bend only a little.",
+        "No thermal conductivity measured on a solid print of it was found, so heat tests don't offer it yet."
+      ]
+    }
+  },
+  {
+    "id": "pa6-cf",
+    "name": "PA6-CF (nylon, carbon fibre)",
+    "mechanical": {
+      "density": 1090,
+      "stiffness": {
+        "alongLayers": 4430000000,
+        "acrossLayers": 2170000000
+      },
+      "strength": {
+        "alongLayers": 102000000,
+        "acrossLayers": 48000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V3.0 for a PA6-CF filament (printed test bars, 100% infill)",
+          "says": "Density 1.09 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V3.0 for a PA6-CF filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 4430 ± 310 MPa (X-Y) and 2170 ± 230 MPa (Z), ISO 527; bending modulus 5460 ± 280 MPa (X-Y) and 2240 ± 220 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V3.0 for a PA6-CF filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 102 ± 7 MPa (X-Y) and 48 ± 6 MPa (Z), ISO 527, bars annealed and dried at 80 °C for 12 h"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed PA6-CF was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Measured on bars dried before testing; nylon takes up water from the air and then bends more and is weaker.",
+        "Poisson's ratio is assumed, not measured for it; it changes the bend only a little.",
+        "No thermal conductivity measured on a solid print of it was found, so heat tests don't offer it yet."
+      ]
+    }
+  },
+  {
+    "id": "pa6-gf",
+    "name": "PA6-GF (nylon, glass fibre)",
+    "mechanical": {
+      "density": 1140,
+      "stiffness": {
+        "alongLayers": 2850000000,
+        "acrossLayers": 1950000000
+      },
+      "strength": {
+        "alongLayers": 75000000,
+        "acrossLayers": 27000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V1.0 for a PA6-GF filament (printed test bars, 100% infill)",
+          "says": "Density 1.14 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V1.0 for a PA6-GF filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 2850 ± 260 MPa (X-Y) and 1950 ± 210 MPa (Z), ISO 527; bending modulus 3670 ± 140 MPa (X-Y) and 2300 ± 120 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V1.0 for a PA6-GF filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 75 ± 6 MPa (X-Y) and 27 ± 5 MPa (Z), ISO 527, bars annealed and dried at 80 °C for 12 h"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed PA6-GF was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Measured on bars dried before testing; nylon takes up water from the air and then bends more and is weaker.",
+        "Across its layers it is little more than a third as strong as along them (27 against 75 MPa): print it so the load runs along the layers.",
+        "Poisson's ratio is assumed, not measured for it; it changes the bend only a little.",
+        "No thermal conductivity measured on a solid print of it was found, so heat tests don't offer it yet."
+      ]
+    }
+  },
+  {
+    "id": "paht-cf",
+    "name": "PAHT-CF (nylon, carbon fibre)",
+    "mechanical": {
+      "density": 1060,
+      "stiffness": {
+        "alongLayers": 3860000000,
+        "acrossLayers": 1820000000
+      },
+      "strength": {
+        "alongLayers": 92000000,
+        "acrossLayers": 47000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.36,
+      "printed": true,
+      "sources": {
+        "density": {
+          "document": "Maker's technical data sheet V3.0 for a PAHT-CF filament (printed test bars, 100% infill)",
+          "says": "Density 1.06 g/cm³, ISO 1183"
+        },
+        "stiffness": {
+          "document": "Maker's technical data sheet V3.0 for a PAHT-CF filament (printed test bars, 100% infill)",
+          "says": "Young's modulus 3860 ± 230 MPa (X-Y) and 2180 ± 130 MPa (Z), ISO 527; bending modulus 4230 ± 210 MPa (X-Y) and 1820 ± 170 MPa (Z), ISO 178"
+        },
+        "strength": {
+          "document": "Maker's technical data sheet V3.0 for a PAHT-CF filament (printed test bars, 100% infill)",
+          "says": "Tensile strength 92 ± 7 MPa (X-Y) and 47 ± 5 MPa (Z), ISO 527, dry"
+        },
+        "poissonsRatio": {
+          "document": "Sabik et al. 2022 for PLA and Cantrell et al., Table II, for ABS (both cited on those materials)",
+          "says": "Assumed from printed PLA (0.35) and ABS (0.36 to 0.38): no measurement for printed PAHT-CF was found"
+        }
+      },
+      "notes": [
+        "Measured on test bars printed solid (100% infill); a part with less infill is weaker and bends more.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Measured on bars dried before testing; nylon takes up water from the air and then bends more and is weaker.",
+        "A nylon made for heat: its sheet gives a heat deflection temperature of 194 °C at 0.45 MPa (ISO 75).",
+        "Poisson's ratio is assumed, not measured for it; it changes the bend only a little.",
+        "No thermal conductivity measured on a solid print of it was found, so heat tests don't offer it yet."
+      ]
+    }
+  },
+  {
+    "id": "aluminium-7075",
+    "name": "Aluminium 7075-T6",
+    "mechanical": {
+      "density": 2810,
+      "stiffness": {
+        "alongLayers": 71700000000,
+        "acrossLayers": 71700000000
+      },
+      "strength": {
+        "alongLayers": 430000000,
+        "acrossLayers": 430000000
+      },
+      "strengthKind": "yield",
+      "poissonsRatio": 0.33,
+      "printed": false,
+      "sources": {
+        "density": {
+          "document": "7075 aluminium alloy, its encyclopaedia entry",
+          "says": "Density 2.81 g/cm³"
+        },
+        "stiffness": {
+          "document": "7075 aluminium alloy, its encyclopaedia entry",
+          "says": "Young's modulus 71.7 GPa (10,400 ksi)"
+        },
+        "strength": {
+          "document": "7075 aluminium alloy, its encyclopaedia entry, citing ASM's material data sheet",
+          "says": "T6: yield strength of at least 430–480 MPa (63,000–69,000 psi); the lower end is used"
+        },
+        "poissonsRatio": {
+          "document": "7075 aluminium alloy, its encyclopaedia entry",
+          "says": "Poisson's ratio 0.33"
+        }
+      },
+      "notes": [
+        "Typical values for the T6 temper; the lowest yield strength the source gives is used, so most 7075-T6 is a little stronger."
+      ]
+    },
+    "thermal": {
+      "conductivity": 130,
+      "source": {
+        "document": "7075 aluminium alloy, its encyclopaedia entry",
+        "says": "Thermal conductivity 130–150 W/m⋅K; the lower end is used"
+      },
+      "notes": [
+        "The source gives a range; the lower end is used, so heat may really spread a little better than shown."
+      ],
+      "limits": {
+        "softens": 200,
+        "softensSource": {
+          "document": "MakeItFrom, 7075-T6 aluminum",
+          "says": "Maximum temperature, mechanical: 200 °C"
+        },
+        "melts": 480,
+        "meltsSource": {
+          "document": "MakeItFrom, 7075-T6 aluminum",
+          "says": "Melting onset (solidus) 480 °C"
+        }
+      }
+    }
+  },
+  {
+    "id": "aluminium-5052",
+    "name": "Aluminium 5052-H32 (sheet)",
+    "mechanical": {
+      "density": 2700,
+      "stiffness": {
+        "alongLayers": 68000000000,
+        "acrossLayers": 68000000000
+      },
+      "strength": {
+        "alongLayers": 180000000,
+        "acrossLayers": 180000000
+      },
+      "strengthKind": "yield",
+      "poissonsRatio": 0.33,
+      "printed": false,
+      "sources": {
+        "density": {
+          "document": "MakeItFrom, 5052-H32 aluminum",
+          "says": "Density 2.7 g/cm³"
+        },
+        "stiffness": {
+          "document": "MakeItFrom, 5052-H32 aluminum",
+          "says": "Elastic (Young's, tensile) modulus 68 GPa"
+        },
+        "strength": {
+          "document": "MakeItFrom, 5052-H32 aluminum",
+          "says": "Tensile strength: yield (proof) 180 MPa"
+        },
+        "poissonsRatio": {
+          "document": "MakeItFrom, 5052-H32 aluminum",
+          "says": "Poisson's ratio 0.33"
+        }
+      },
+      "notes": [
+        "The common bendable sheet aluminium; values for the H32 temper (other tempers are softer or harder)."
+      ]
+    },
+    "thermal": {
+      "conductivity": 140,
+      "source": {
+        "document": "MakeItFrom, 5052-H32 aluminum",
+        "says": "Thermal conductivity 140 W/m-K"
+      },
+      "notes": [
+        "A typical figure near room temperature, to two figures."
+      ],
+      "limits": {
+        "softens": 190,
+        "softensSource": {
+          "document": "MakeItFrom, 5052-H32 aluminum",
+          "says": "Maximum temperature, mechanical: 190 °C"
+        },
+        "melts": 610,
+        "meltsSource": {
+          "document": "MakeItFrom, 5052-H32 aluminum",
+          "says": "Melting onset (solidus) 610 °C"
+        }
+      }
+    }
+  },
+  {
+    "id": "stainless-304",
+    "name": "Stainless steel 304",
+    "mechanical": {
+      "density": 7900,
+      "stiffness": {
+        "alongLayers": 200000000000,
+        "acrossLayers": 200000000000
+      },
+      "strength": {
+        "alongLayers": 205000000,
+        "acrossLayers": 205000000
+      },
+      "strengthKind": "yield",
+      "poissonsRatio": 0.28,
+      "printed": false,
+      "sources": {
+        "density": {
+          "document": "SAE 304 stainless steel, its encyclopaedia entry, citing MIL-HDBK-5J (2003)",
+          "says": "Density 7,900 kg/m³ (0.286 lb/cu in)"
+        },
+        "stiffness": {
+          "document": "MakeItFrom, AISI 304 (S30400) stainless steel",
+          "says": "Elastic (Young's, tensile) modulus 200 GPa"
+        },
+        "strength": {
+          "document": "ASTM A240/A240M, Type 304 plate, sheet and strip, annealed (the standard's minimum)",
+          "says": "Minimum yield strength 205 MPa (30 ksi)"
+        },
+        "poissonsRatio": {
+          "document": "MakeItFrom, AISI 304 (S30400) stainless steel",
+          "says": "Poisson's ratio 0.28"
+        }
+      },
+      "notes": [
+        "The yield strength is the standard's minimum for annealed 304; bent or cold-worked 304 is much stronger, so this is the safe side."
+      ]
+    },
+    "thermal": {
+      "conductivity": 16,
+      "source": {
+        "document": "MakeItFrom, AISI 304 (S30400) stainless steel",
+        "says": "Thermal conductivity 16 W/m-K"
+      },
+      "notes": [
+        "Stainless steel moves heat about three times worse than plain steel: a hot spot stays hot."
+      ],
+      "limits": {
+        "softens": 710,
+        "softensSource": {
+          "document": "MakeItFrom, AISI 304 (S30400) stainless steel",
+          "says": "Maximum temperature, mechanical: 710 °C"
+        },
+        "melts": 1400,
+        "meltsSource": {
+          "document": "MakeItFrom, AISI 304 (S30400) stainless steel",
+          "says": "Melting onset (solidus) 1400 °C"
+        }
+      }
+    }
+  },
+  {
+    "id": "brass-c360",
+    "name": "Brass (C360 free-cutting)",
+    "mechanical": {
+      "density": 8497.73074603236,
+      "stiffness": {
+        "alongLayers": 100000000000,
+        "acrossLayers": 100000000000
+      },
+      "strength": {
+        "alongLayers": 124000000,
+        "acrossLayers": 124000000
+      },
+      "strengthKind": "yield",
+      "poissonsRatio": 0.31,
+      "printed": false,
+      "sources": {
+        "density": {
+          "document": "Metal Suppliers Online, C36000 copper alloys material property data sheet",
+          "says": "Density 0.307 lb / cu. in."
+        },
+        "stiffness": {
+          "document": "MakeItFrom, UNS C36000 (CW603N) free-cutting brass",
+          "says": "Elastic (Young's, tensile) modulus 100 GPa"
+        },
+        "strength": {
+          "document": "Smith Metal Centres, C36000 product datasheet",
+          "says": "Yield strength 124 - 310 MPa, dependent on temper; the lowest is used"
+        },
+        "poissonsRatio": {
+          "document": "MakeItFrom, UNS C36000 (CW603N) free-cutting brass",
+          "says": "Poisson's ratio 0.31"
+        }
+      },
+      "notes": [
+        "The yield strength is the lowest of its tempers (soft brass); harder bar is up to two and a half times stronger."
+      ]
+    },
+    "thermal": {
+      "conductivity": 120,
+      "source": {
+        "document": "MakeItFrom, UNS C36000 (CW603N) free-cutting brass",
+        "says": "Thermal conductivity 120 W/m-K"
+      },
+      "notes": [
+        "A typical figure near room temperature, to two figures."
+      ],
+      "limits": {
+        "softens": 120,
+        "softensSource": {
+          "document": "MakeItFrom, UNS C36000 (CW603N) free-cutting brass",
+          "says": "Maximum temperature, mechanical: 120 °C"
+        },
+        "melts": 890,
+        "meltsSource": {
+          "document": "MakeItFrom, UNS C36000 (CW603N) free-cutting brass",
+          "says": "Melting onset (solidus) 890 °C"
+        }
+      }
+    }
+  },
+  {
+    "id": "copper-c110",
+    "name": "Copper (C110)",
+    "mechanical": {
+      "density": 8912.929316685406,
+      "stiffness": {
+        "alongLayers": 117210873983.86214,
+        "acrossLayers": 117210873983.86214
+      },
+      "strength": {
+        "alongLayers": 68947572.93168361,
+        "acrossLayers": 68947572.93168361
+      },
+      "strengthKind": "yield",
+      "poissonsRatio": 0.355,
+      "printed": false,
+      "sources": {
+        "density": {
+          "document": "Copper Development Association, alloy C11000",
+          "says": "Density 0.322 lb/cu in. at 68 °F"
+        },
+        "stiffness": {
+          "document": "Copper Development Association, alloy C11000",
+          "says": "Modulus of elasticity in tension 17000 ksi"
+        },
+        "strength": {
+          "document": "Copper Development Association, alloy C11000 (rod, annealed OS050 and as hot rolled M20, 1 in)",
+          "says": "Yield strength (0.5% extension under load) 10 ksi, typical; the lowest of any temper listed"
+        },
+        "poissonsRatio": {
+          "document": "The Engineering ToolBox, Poisson's ratio table",
+          "says": "Copper 0.355"
+        }
+      },
+      "notes": [
+        "The yield strength is soft (annealed) copper's typical figure, the lowest listed; hard-drawn copper is several times stronger."
+      ]
+    },
+    "thermal": {
+      "conductivity": 391.14603459993435,
+      "source": {
+        "document": "Copper Development Association, alloy C11000",
+        "says": "Thermal conductivity 226 Btu/sq ft/ft hr/°F at 68 °F"
+      },
+      "notes": [
+        "Copper moves heat better than any other material in the library, about 2.3 times as well as aluminium 6061.",
+        "No working-temperature limit for it could be read, so a hot answer gets no softening warning (it melts from 1065 °C)."
+      ]
+    }
+  },
+  {
+    "id": "acrylic",
+    "name": "Acrylic (cast PMMA sheet)",
+    "mechanical": {
+      "density": 1200,
+      "stiffness": {
+        "alongLayers": 3200000000,
+        "acrossLayers": 3200000000
+      },
+      "strength": {
+        "alongLayers": 71000000,
+        "acrossLayers": 71000000
+      },
+      "strengthKind": "tensile",
+      "poissonsRatio": 0.37,
+      "printed": false,
+      "sources": {
+        "density": {
+          "document": "MakeItFrom, polymethylmethacrylate (PMMA, acrylic)",
+          "says": "Density 1.2 g/cm³"
+        },
+        "stiffness": {
+          "document": "MakeItFrom, polymethylmethacrylate (PMMA, acrylic)",
+          "says": "Elastic (Young's, tensile) modulus 3.2 GPa"
+        },
+        "strength": {
+          "document": "MakeItFrom, polymethylmethacrylate (PMMA, acrylic)",
+          "says": "Tensile strength: ultimate (UTS) 71 MPa"
+        },
+        "poissonsRatio": {
+          "document": "Cantrell et al., Table II, for ABS (cited on ABS)",
+          "says": "Assumed 0.37 from ABS (0.36 to 0.38), another stiff glassy plastic: no figure for acrylic could be read"
+        }
+      },
+      "notes": [
+        "Acrylic snaps without bending first, and a scratch, a sharp corner or a laser-cut edge can start a crack well below this strength: keep a big safety factor.",
+        "Strength is where a test bar broke when pulled, not a safe working limit.",
+        "Poisson's ratio is assumed, not measured for acrylic; it changes the bend only a little."
+      ]
+    },
+    "thermal": {
+      "conductivity": 0.19,
+      "source": {
+        "document": "MakeItFrom, polymethylmethacrylate (PMMA, acrylic)",
+        "says": "Thermal conductivity 0.19 W/m-K"
+      },
+      "notes": [
+        "Acrylic softens near 100 °C and gives off fumes long before it burns."
+      ],
+      "limits": {
+        "softens": 96,
+        "softensSource": {
+          "document": "MakeItFrom, polymethylmethacrylate (PMMA, acrylic)",
+          "says": "Heat deflection temperature at 1.82 MPa: 96 °C (the heavier load: the lighter load's figure isn't given)"
+        },
+        "melts": 180,
+        "meltsSource": {
+          "document": "MakeItFrom, polymethylmethacrylate (PMMA, acrylic)",
+          "says": "Melting onset (solidus) 180 °C"
+        }
+      }
+    }
+  }
+]

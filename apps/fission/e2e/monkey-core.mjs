@@ -424,7 +424,9 @@ export function settledText(text) {
  * extrude fails" passed): a new body of one profile, by 0.01 mm to 100 m,
  * of a sketch on an origin plane with nothing pinned to a body, whose
  * curves are one circle (radius 0.01 mm to 100 m) or one simple loop of
- * lines (`plainOutline`). Anything else about a sketch extrude is not judged.
+ * lines (`plainOutline`). A distance of 0.0001 mm or less (a negative one
+ * too: the app records Flip instead) or over 10 km fails, as a box's sizes.
+ * Anything else about a sketch extrude is not judged.
  */
 export function kernelVerdict(f, design) {
   const p = f.intent.parameters;
@@ -436,6 +438,11 @@ export function kernelVerdict(f, design) {
   }
   if (f.intent.type !== "extrude" || !Object.hasOwn(p, "sketch")) return null;
   if (typeof p.distance !== "number" || !Number.isFinite(p.distance) || p.distance === 0) return "fails";
+  // The file's distance goes to the kernel as it is (rebuild.ts placedSpec), which takes 0.001 mm to 1,000,000 mm: the
+  // app records a distance typed negative as a positive one and Flip (extrudeSketch), so a negative one in a file fails,
+  // flipped or not (issue bug-reports#12: the model had a file's -1 going "the other way"). Judged ten times past the
+  // limits, as a box's sizes; through all makes its own length (throughDistance), so it is not judged here.
+  if (!Object.hasOwn(p, "through") && (p.distance <= 1e-4 || p.distance > 1e7)) return "fails";
   if (design === undefined || Math.abs(p.distance) < 0.01 || Math.abs(p.distance) > 1e5) return null;
   // One profile, a new body, by its distance: no Join, Cut or Intersect, no other profiles, no region of several, not through all.
   if (["operation", "more", "region", "through"].some((k) => Object.hasOwn(p, k))) return null;

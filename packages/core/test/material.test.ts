@@ -99,10 +99,10 @@ test("the starter materials can't be changed by whoever reads them", () => {
 test("each starter material shows its name and, for every number, the document it came from and what that document says", () => {
   // Written out from the documents themselves (not read back from the code): the three plastics cite the maker's
   // sheet for their filament (PLA and ABS sheet V2.0, high-flow PETG V1.0), printed bars at 100% infill.
-  const sheet = (plastic: string, version: string) => `Maker's technical data sheet ${version} for a ${plastic} filament (printed test bars, 100% infill)`;
+  const sheet = (plastic: string, version: string, article = "a") => `Maker's technical data sheet ${version} for ${article} ${plastic} filament (printed test bars, 100% infill)`;
   const pla = sheet("PLA", "V2.0");
   const petg = sheet("high-flow PETG", "V1.0");
-  const abs = sheet("ABS", "V2.0");
+  const abs = sheet("ABS", "V2.0", "an");
   const alu = "Metal supplier's data sheet for aluminium 6061-T6 / 6061-T651";
   const a36 = "ASTM A36 structural steel, as summarised in its encyclopaedia entry";
   assert.equal(pla, "Maker's technical data sheet V2.0 for a PLA filament (printed test bars, 100% infill)");
@@ -279,14 +279,14 @@ test("TestLab H4: heat limits that aren't numbers, at or below absolute zero, or
 test("TestLab H4: a printed plastic's heat limits come from the same maker's sheet as its density and strength", () => {
   // PLA V2.0, high-flow PETG V1.0 and ABS V2.0: one sheet each gives density, moduli, strength, heat deflection and
   // melting (nightly survivors: the plastic or version blanked in the limits' document went unseen, #683).
-  const want: Record<string, string> = { pla: "PLA filament", petg: "high-flow PETG filament", abs: "ABS filament" };
+  const want: Record<string, string> = { pla: "a PLA filament", petg: "a high-flow PETG filament", abs: "an ABS filament" };
   const versions: Record<string, string> = { pla: "V2.0", petg: "V1.0", abs: "V2.0" };
   for (const m of STARTER_MATERIALS.filter((m) => m.mechanical?.printed)) {
     const sheetOf = m.mechanical!.sources.density.document;
     const l = m.thermal!.limits!;
     assert.equal(l.softensSource.document, sheetOf, `${m.id}: softening`);
     assert.equal(l.meltsSource.document, sheetOf, `${m.id}: melting`);
-    assert.ok(sheetOf.includes(`sheet ${versions[m.id]} for a ${want[m.id]}`), `${m.id}: ${sheetOf}`);
+    assert.ok(sheetOf.includes(`sheet ${versions[m.id]} for ${want[m.id]}`), `${m.id}: ${sheetOf}`);
   }
   assert.deepEqual(STARTER_MATERIALS.filter((m) => m.mechanical?.printed).map((m) => m.id).sort(), ["abs", "petg", "pla"]);
 });

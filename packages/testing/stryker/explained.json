@@ -56,6 +56,13 @@
     "why": "load's cut to the limit: at exactly limit + 1 entries the mutant sets the length to limit + 1, the length it already has."
   },
   {
+    "file": "packages/core/src/model/history.ts",
+    "mutator": "EqualityOperator",
+    "original": "step < index",
+    "replacement": "step <= index",
+    "why": "jumpTo's back flag: the line before returns null when step === index, so go is only reached with step != index, where < and <= agree."
+  },
+  {
     "file": "packages/core/src/model/project.ts",
     "mutator": "ConditionalExpression",
     "original": "typeof v !== \"number\"",
