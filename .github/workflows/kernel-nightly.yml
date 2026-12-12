@@ -289,7 +289,7 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
-      - run: pip install -q --require-hashes -r "$GITHUB_WORKSPACE/.github/scripts/oracle-requirements.txt" >/dev/null 2>&1
+      - run: pip install -q --require-hashes -r "$GITHUB_WORKSPACE/.github/scripts/judges/oracle.pins" >/dev/null 2>&1
       # The watcher that stops the rounds when CI wants the runner holds only
       # the run's own token (actions: read, gone when the job ends), never a
       # kernel key: it keeps running beside the kernel's code until the job
@@ -365,7 +365,7 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
-      - run: pip install -q --require-hashes -r "$GITHUB_WORKSPACE/.github/scripts/oracle-requirements.txt" >/dev/null 2>&1
+      - run: pip install -q --require-hashes -r "$GITHUB_WORKSPACE/.github/scripts/judges/oracle.pins" >/dev/null 2>&1
       # The watcher that stops the rounds when CI wants the runner holds only
       # the run's own token (actions: read, gone when the job ends), never a
       # kernel key: it keeps running beside the kernel's code until the job

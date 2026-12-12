@@ -18,6 +18,7 @@
 import {
   AIError,
   AI_FEATURES,
+  AI_TODAY,
   askForCommands,
   browserKeyStore,
   chooseModel,
@@ -434,7 +435,8 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
             : "";
     const features = workspace === "community" ? [] : AI_FEATURES[workspace];
     const title = workspaceTitle;
-    $("ai-features").innerHTML = `${features.length ? `<h3>Planned in ${escape(title)}</h3>${list(features)}` : ""}<h3>Planned across the project</h3>${list(AI_FEATURES.suite)}`;
+    const today = workspace === "community" ? [] : (AI_TODAY[workspace] ?? []).map((t) => t.line);
+    $("ai-features").innerHTML = `${today.length ? `<h3>Works today in ${escape(title)}</h3>${list(today)}` : ""}${features.length ? `<h3>Planned in ${escape(title)}</h3>${list(features)}` : ""}<h3>Planned across the project</h3>${list(AI_FEATURES.suite)}`;
   }
   let workspaceTitle = "DesignLab";
   addEventListener("online", () => render());
