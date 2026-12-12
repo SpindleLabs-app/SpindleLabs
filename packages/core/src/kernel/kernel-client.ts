@@ -187,6 +187,9 @@ export const KERNEL_SLICE_STOPPED = "The slice was stopped.";
 /** What a stress test answers when the user stopped it (stopTesting): its kernel was let go, and nothing was worked out. */
 export const KERNEL_TEST_STOPPED = "The test was stopped.";
 
+/** What a boolean answers when the user stopped it (stopCalls, a Combine's Stop): its kernel was let go, and nothing was changed. */
+export const KERNEL_BOOLEAN_STOPPED = "The Combine was stopped, so nothing was changed.";
+
 /** What every other call sent to that kernel answers: it was never done, and the app builds again on the fresh kernel. */
 export const KERNEL_STOPPED_FOR_ANOTHER = "The geometry kernel was started again, because a call before this one took too long.";
 
@@ -310,6 +313,14 @@ export interface KernelCalls {
    * with KERNEL_RESTARTED, and the listeners of onRestart hear of it. True if a test was stopped. The app's client has it.
    */
   stopTesting?(): boolean;
+  /**
+   * Stops every call sent and not yet answered, as Combine's Stop does (a join of many bodies kept the kernel busy for
+   * minutes: Ben's robot arm, 2026-12-11), the way stopSlicing stops a slice: the kernel is let go and a fresh one
+   * started. A boolean fails with KERNEL_BOOLEAN_STOPPED, every other call with KERNEL_RESTARTED, and the listeners of
+   * onRestart hear of it (the design is built again). True if a call was stopped; with none waiting, the kernel is
+   * kept. The app's client has it.
+   */
+  stopCalls?(): boolean;
   /**
    * The demo tour's early stress test (2026-12-11): starts the stress test `test` on `body` now, before anyone asks for
    * it, and keeps its answer for the next stress_test that sends the very same test (every value the same) on a body
@@ -545,6 +556,12 @@ export class KernelClient implements KernelCalls {
     aside?.close(KERNEL_TEST_STOPPED);
     if (this.failed || ![...this.pending.values()].some((p) => isTest(p.op))) return aside !== null;
     this.restart(KERNEL_RESTARTED, undefined, { calls: isTest, words: KERNEL_TEST_STOPPED });
+    return true;
+  }
+
+  stopCalls(): boolean {
+    if (this.failed || this.pending.size === 0) return false;
+    this.restart(KERNEL_RESTARTED, undefined, { calls: (op) => op === "body_boolean", words: KERNEL_BOOLEAN_STOPPED });
     return true;
   }
 

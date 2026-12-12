@@ -1,8 +1,8 @@
 # SpindleLabs
 
-Free parametric CAD that runs in a browser tab: [spindlelabs.app](https://spindlelabs.app). It is made for designing precise mechanical parts, with 3D printing built in from sketch to print file. Nothing to install, no account, and it works on school laptops, Chromebooks and phones.
+Free, exact parametric CAD that runs in a browser tab: [spindlelabs.app](https://spindlelabs.app). It is engineering CAD for precise mechanical parts, with the rest of the workflow built in around the same exact model: slicing for 3D printing, laser cutting and strength and heat testing (laser cutting and testing are in preview), with CNC to come. A part goes from sketch to print file, laser file or test result without exporting, losing accuracy or moving between programs. Nothing to install, no account, and it works on school laptops, Chromebooks and phones.
 
-Underneath is SpindleLabs' own exact B-rep geometry kernel, the same kind of engine professional CAD is built on, written from scratch in Rust and compiled to WebAssembly: parts from 1 µm to 1 km, to a 10 nm tolerance, with every result checked before you see it. In its latest measured run, 30,000 random joins, cuts and intersections gave **no wrong solids** (details under [Measured reliability](#measured-reliability), and [checks anyone can repeat](#check-it-yourself)).
+Underneath is SpindleLabs' own exact B-rep geometry kernel, the same kind of engine professional CAD is built on, written from scratch in Rust and compiled to WebAssembly, with no third-party CAD kernel inside: parts from 1 µm to 1 km, to a 10 nm tolerance, with every result checked before you see it. In its latest measured run, 30,000 random joins, cuts and intersections gave **no wrong solids** (details under [Measured reliability](#measured-reliability), and [checks anyone can repeat](#check-it-yourself)).
 
 This repository is the app, written in TypeScript. A personal project.
 
@@ -28,7 +28,7 @@ Not built yet: fillets, chamfers on round edges, revolve, sweep, loft, holes, as
 
 ## What it's for
 
-SpindleLabs is engineering CAD, not a mesh modeller: every part is an exact solid, so a 10 mm hole is a true 10 mm cylinder and volumes, areas and masses are exact (see [Check it yourself](#check-it-yourself)). It is aimed at mechanical parts, such as brackets, plates, enclosures, fixtures, spacers and housings, whether they are 3D printed, laser cut or, later, machined.
+SpindleLabs is engineering CAD, not a mesh modeller: every part is an exact solid, so a 10 mm hole is a true 10 mm cylinder and volumes, areas and masses are exact (see [Check it yourself](#check-it-yourself)). It is aimed at mechanical parts, such as brackets, plates, enclosures, fixtures, spacers and housings, whether they are 3D printed, laser cut or, later, machined. SliceLab, LaserLab and TestLab (and later CNCLab) work on the same exact model as the design, so nothing is exported between programs and no accuracy is lost on the way.
 
 Export is STL, 3MF and OBJ today because those are what printers and slicers take; they are meshed from the exact solid at export. STEP, the exchange format other engineering CAD reads, is the next export: the kernel already writes STEP files, which an independent CAD kernel reads back in its testing, and STEP export comes to the app after the curved booleans.
 
@@ -44,7 +44,7 @@ Also planned: STEP import, assemblies, drawings, CNCLab (toolpaths and G-code fo
 
 ## About the kernel
 
-SpindleLabs does not wrap an existing CAD kernel. Its geometry comes from its own exact B-rep kernel, written from scratch in Rust and compiled to WebAssembly. All modelling runs in your browser, on your own device; no server touches your geometry.
+The geometry kernel is our own, written from scratch in Rust; it uses no third-party CAD kernel. An independent kernel is used only in testing, to judge our answers. It is an exact B-rep kernel, compiled to WebAssembly. All modelling runs in your browser, on your own device; no server touches your geometry.
 
 In plain words: a shape is kept as exact faces and edges, not as a mesh of triangles, so a hole is a true cylinder and a volume is worked out exactly. When the kernel can't build something properly, it refuses and says why in words, rather than handing back a broken or slightly wrong solid.
 

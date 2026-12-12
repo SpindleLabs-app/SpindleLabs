@@ -15,6 +15,9 @@ export const COPY_LABEL = "Copy link";
 export const COPIED_LABEL = "Copied";
 export const COPY_FAILED_WORDS = "Your browser wouldn't copy it. Select the link and copy it yourself.";
 export const STOP_QUESTION = "Stop the live session for everyone? Nobody can join with its link again.";
+/** Under "Here now (1)" when nobody else is in the session (LV2d): what to do next, in plain words. */
+export const ALONE_OWNER = "Just you so far. Copy the link and send it to someone to design together.";
+export const ALONE_MEMBER = "Nobody else is here right now.";
 export const removeQuestion = (name: string) => `Remove ${name}? They can't join again with this link.`;
 /** How long "Copied" shows before the button says Copy link again. */
 export const COPIED_MS = 1600;
@@ -69,6 +72,7 @@ export function livePanel(doc: Document, parts: LivePanelParts) {
   const hereHeading = el("h3", { id: "live-here", className: "live-heading" });
   const list = el("ul", { id: "live-list", className: "live-list" });
   list.setAttribute("aria-labelledby", "live-here");
+  const alone = el("p", { id: "live-alone", className: "live-note live-alone" });
   const foot = el("div", { className: "live-foot" });
   const endButton = el("button", { type: "button", id: "live-end", className: "live-button live-danger" });
   const ask = el("div", { id: "live-ask", className: "live-ask", hidden: true });
@@ -77,7 +81,7 @@ export function livePanel(doc: Document, parts: LivePanelParts) {
   const askNo = el("button", { type: "button", id: "live-ask-no", className: "live-button", textContent: "Keep" });
   ask.append(askWords, askYes, askNo);
   foot.append(endButton);
-  during.append(linkRow, linkNote, hereHeading, list, ask, foot);
+  during.append(linkRow, linkNote, hereHeading, list, alone, ask, foot);
 
   const status = el("p", { id: "live-status", className: "live-status" });
   status.setAttribute("role", "status");
@@ -198,6 +202,9 @@ export function livePanel(doc: Document, parts: LivePanelParts) {
     linkField.value = v.link ?? "";
     hereHeading.textContent = `Here now (${v.people.length})`;
     list.replaceChildren(...v.people.map(row));
+    alone.hidden = !(on && v.people.length === 1 && v.people[0].me);
+    // "Copy the link" only beside a link to copy (the starter's).
+    alone.textContent = v.link ? ALONE_OWNER : ALONE_MEMBER;
     endButton.textContent = v.role === "owner" ? "Stop session" : "Leave session";
     endButton.disabled = v.busy;
     endButton.hidden = asking !== null;

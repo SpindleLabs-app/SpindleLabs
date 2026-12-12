@@ -1,0 +1,10 @@
+none
+
+- The guide reworked for beginners first (Ben, 2026-12-12: it read as clunky): each card keeps to plain words, and a More button opens the chapter's technical side and its special words in a panel that follows the chapter while open; a Contents button lists every chapter by part and jumps to one; chapters scroll in two screens instead of 2.4; Escape closes a panel before the guide. The heavier maths moved under More (WebAssembly's bit-for-bit answers, the face-count formula, quaternions, double-double, the volume worked example). The testing chapter is now How the kernel is built and tested, with the measured facts from the README (30,000 random booleans with no wrong solid, over 5,000 tests, 99.99% agreement with an independent kernel over six nights, 708 planted bugs, the sphere anyone can check) and a link to the README's numbers; the guide no longer names other programs.
+- The landing page's How it's built and tested opens that chapter in place over the page (?guide=testing in a new tab), and How it works opens the guide in place too; a small GitHub mark joins the landing page's top links, on phones too.
+- Tests: guide-chapters.test.ts (the testing chapter's facts worked by hand, detail moved off the cards, no brand names, the link), landing-kernel.test.mjs (the link opens a real chapter whose link lands on a README heading, five breaks), guide.mjs (?guide=<chapter>, Contents at 1280 and 375 px, More following the chapter and Escape order, every More panel on screen and clear of the buttons at four sizes, with a break), landing-kernel.mjs (the link opens the guide in place at 1280 and 375 px, Escape twice returns, the GitHub mark, with a break).
+
+public:
+- The guide is easier to find your way around: plain words first, with More on each card for the technical side, and a Contents list to jump to any chapter.
+- "How it's built and tested" on the home page now opens the guide's new chapter on how the geometry engine is built and tested, with its measured results.
+- A small GitHub link on the home page.

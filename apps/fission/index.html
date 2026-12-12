@@ -5,20 +5,20 @@
     <!-- Content Security Policy (audit S10): scripts only from this site (and WebAssembly), no plugins, no <base> or form tricks. connect-src stays open: the AI assistant talks to an address the user types. frame-ancestors can't be set here; src/frame-guard.ts refuses frames instead. -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' http: https: ws: wss: blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SpindleLabs: free CAD in your browser for 3D printing</title>
+    <title>SpindleLabs: exact browser CAD with the workflow built in</title>
     <!-- What search engines, link previews and AI tools show for the home page: only what works in the public app today, no prices, no other products (e2e/meta-tags.test.mjs, as public/llms.txt). -->
-    <meta name="description" content="Free parametric CAD in your browser, made for 3D printing. Nothing to install, no sign-up, works on school laptops and phones. Sketch to print file in one app." />
+    <meta name="description" content="Free, exact parametric CAD in your browser, with slicing built in and laser cutting and strength testing in preview. No exporting between apps, no install." />
     <link rel="canonical" href="https://spindlelabs.app/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="SpindleLabs" />
     <meta property="og:url" content="https://spindlelabs.app/" />
-    <meta property="og:title" content="SpindleLabs: free CAD in your browser for 3D printing" />
-    <meta property="og:description" content="Free parametric CAD in your browser, made for 3D printing. Nothing to install, no sign-up, works on school laptops and phones. Sketch to print file in one app." />
+    <meta property="og:title" content="SpindleLabs: exact browser CAD with the workflow built in" />
+    <meta property="og:description" content="Free, exact parametric CAD in your browser, with slicing built in and laser cutting and strength testing in preview. No exporting between apps, no install." />
     <meta property="og:image" content="https://spindlelabs.app/icon-512.png" />
     <meta property="og:image:alt" content="The SpindleLabs logo" />
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="SpindleLabs: free CAD in your browser for 3D printing" />
-    <meta name="twitter:description" content="Free parametric CAD in your browser, made for 3D printing. Nothing to install, no sign-up, works on school laptops and phones. Sketch to print file in one app." />
+    <meta name="twitter:title" content="SpindleLabs: exact browser CAD with the workflow built in" />
+    <meta name="twitter:description" content="Free, exact parametric CAD in your browser, with slicing built in and laser cutting and strength testing in preview. No exporting between apps, no install." />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <!-- The manifest link (installable app) is added by the build only when offline mode is on (offline.config.mjs). -->
     <link rel="apple-touch-icon" href="./icon-192.png" />
@@ -30,6 +30,7 @@
     <link rel="stylesheet" href="/src/styles/landing-kernel.css" />
     <link rel="stylesheet" href="/src/styles/landing-status-preview.css" />
     <link rel="stylesheet" href="/src/styles/landing-opening.css" />
+    <link rel="stylesheet" href="/src/styles/landing-github.css" />
   </head>
   <body class="phone-short phone-sheet tiny-window">
     <!-- The landing page (Ben, 2026-12-10): shown only on a plain first visit (public/landing-init.js), over the app, which loads behind it. Its one job is a first click: start a design, watch the tour, open the robot arm. Gate and links public/landing-init.js, the robot arm pick src/landing.ts, styles src/styles/landing.css, words held to e2e/public-claims.mjs by e2e/landing.test.mjs. -->
@@ -40,14 +41,15 @@
           <span>SpindleLabs</span>
         </a>
         <nav class="landing-links" aria-label="SpindleLabs">
-          <a href="./?guide">How it works</a>
+          <a href="./?guide" data-guide="">How it works</a>
+          <a class="landing-github" href="https://github.com/SpindleLabs-app/SpindleLabs" aria-label="SpindleLabs on GitHub" title="SpindleLabs on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" /></svg></a>
           <a class="landing-open" href="#design" data-landing="start">Open the app</a>
         </nav>
       </header>
 
       <section class="landing-hero">
         <div class="landing-intro">
-          <p class="landing-eyebrow">Free CAD for 3D printing</p>
+          <p class="landing-eyebrow">Free, exact CAD with the workflow built in</p>
           <h1 id="landing-title">CAD that opens in a browser tab.</h1>
           <p class="landing-lede">Sketch it, pull it into 3D, change any number later and the rest follows. Nothing to install, no account.</p>
           <ol class="landing-actions" aria-label="Pick a place to start">
@@ -116,14 +118,14 @@
         <img class="landing-shot" src="./landing/slice.webp" width="1160" height="705" loading="lazy" alt="SliceLab with the drone frame on the print plate and the print settings beside it" />
       </section>
 
-      <!-- What the app is built on, plainly first, then the detail (Ben, 2026-12-11): every claim checked against the kernel's own records, the full story in the README's About the kernel. Styles src/styles/landing-kernel.css, words held by e2e/landing-kernel.test.mjs. -->
+      <!-- What the app is built on, plainly first, then the detail (Ben, 2026-12-11): every claim checked against the kernel's own records; its link opens the guide's "How the kernel is built and tested" in place (src/guide-button.ts), which links on to the README's numbers. Styles src/styles/landing-kernel.css, words held by e2e/landing-kernel.test.mjs. -->
       <section class="landing-kernel" aria-labelledby="landing-kernel-title">
         <h2 id="landing-kernel-title">Its own exact geometry engine.</h2>
         <div class="landing-kernel-cols">
           <p>SpindleLabs doesn't borrow another program's engine. Its own, written from scratch, keeps every face and edge as exact maths, so a hole is a true circle and a volume is worked out exactly. When it can't build something properly, it stops and says why, instead of handing you a broken part.</p>
           <p class="landing-kernel-detail">For the technical: an exact B-rep kernel in Rust, compiled to WebAssembly, so all the geometry runs on your own device. Parts from 1&nbsp;µm to 1&nbsp;km, to a 10&nbsp;nm tolerance. Over 5,000 tests: answers worked out by hand, seeded random tests against simple separate models, planted bugs the tests must catch, fuzzing, and an independent geometry checker judging its results.</p>
         </div>
-        <a class="landing-inline" href="https://github.com/SpindleLabs-app/SpindleLabs#about-the-kernel">How it's built and tested</a>
+        <a class="landing-inline" href="./?guide=testing" data-guide="testing">How it's built and tested</a>
       </section>
 
       <section class="landing-status" aria-labelledby="landing-status-title">

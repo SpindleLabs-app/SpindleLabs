@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { COUNT_EVENT, COUNTED, countingAllowed, countUsage, firstBodyMade, makeCounter, savedFileEvent, startCounts } from "../src/usage-counts.ts";
+import { COUNT_EVENT, COUNTED, countingAllowed, countUsage, firstBodyMade, makeCounter, makePresence, PRESENCE_SLOT_MS, savedFileEvent, startCounts, startPresence } from "../src/usage-counts.ts";
 
 const { Window } = await import("happy-dom");
 const SERVICE = { url: "https://db.example", anonKey: "sb_publishable_test" };
@@ -169,4 +169,68 @@ test("counts the landing page fired before the listener existed are counted once
   (other as unknown as { spindleLanding: unknown }).spindleLanding = { counted: "landing-shown" };
   startCounts(other as unknown as Window, SERVICE, () => "off");
   assert.equal(calls.length, 3, "nothing while off, and a non-array is ignored");
+});
+
+test("presence, hand-worked: one POST to count_presence per five-minute slot, with nothing in it but {}", () => {
+  const { f, calls } = recorder();
+  let now = 7 * PRESENCE_SLOT_MS + 1000; // a second into slot 7
+  let visible = true;
+  let allowed = true;
+  const tick = makePresence(SERVICE, () => allowed, () => visible, () => now, f);
+  assert.equal(tick(), true);
+  now += PRESENCE_SLOT_MS - 1001; // the slot's last millisecond: still slot 7
+  assert.equal(tick(), false);
+  now += 1; // slot 8
+  assert.equal(tick(), true);
+  assert.equal(calls.length, 2);
+  for (const c of calls) {
+    assert.equal(c.url, "https://db.example/rest/v1/rpc/count_presence");
+    assert.equal(c.init.method, "POST");
+    assert.equal(c.init.body, "{}");
+    assert.equal(c.init.credentials, "omit");
+    assert.deepEqual(c.init.headers, { apikey: SERVICE.anonKey, "content-type": "application/json" });
+  }
+  // Hidden or not allowed: nothing, and the slot is still sent once it is visible and allowed again.
+  now += PRESENCE_SLOT_MS;
+  visible = false;
+  assert.equal(tick(), false);
+  visible = true;
+  allowed = false;
+  assert.equal(tick(), false);
+  allowed = true;
+  assert.equal(tick(), true);
+  assert.equal(calls.length, 3);
+});
+
+test("presence, seeded: over 200 random ticks, exactly one send per slot that had a visible, allowed tick", () => {
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  const { f, calls } = recorder();
+  let now = 0;
+  let visible = true;
+  let allowed = true;
+  const tick = makePresence(SERVICE, () => allowed, () => visible, () => now, f);
+  const model = new Set<number>();
+  for (let i = 0; i < 200; i++) {
+    now += Math.floor(rnd() * 4 * 60_000);
+    visible = rnd() < 0.7;
+    allowed = rnd() < 0.85;
+    tick();
+    if (visible && allowed) model.add(Math.floor(now / PRESENCE_SLOT_MS));
+  }
+  assert.equal(calls.length, model.size);
+});
+
+test("startPresence sends at once when visible and allowed; off in Settings, GPC or hidden, nothing", () => {
+  for (const [setting, gpc, hidden, sends] of [[undefined, false, false, 1], ["off", false, false, 0], [undefined, true, false, 0], [undefined, false, true, 0]] as const) {
+    const window = new Window({ url: "https://spindlelabs.app/" });
+    const { f, calls } = recorder();
+    (window as unknown as { fetch: typeof fetch }).fetch = f;
+    if (gpc) Object.defineProperty(window.navigator, "globalPrivacyControl", { value: true });
+    if (hidden) Object.defineProperty(window.document, "visibilityState", { value: "hidden" });
+    startPresence(window as unknown as Window, SERVICE, () => setting);
+    assert.equal(calls.filter((c) => c.url.endsWith("count_presence")).length, sends, `${setting} ${gpc} ${hidden}`);
+    window.happyDOM.abort();
+    window.close();
+  }
 });

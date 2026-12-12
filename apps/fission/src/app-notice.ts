@@ -3,8 +3,18 @@
 // kernel lost to an update or the network (kernel-lost.ts) use it; one is
 // shown at a time, the newest. Styles: styles/app-update.css.
 import "./styles/app-update.css";
+import { BOTTOM_BAR, noticeBottom } from "./notice-place.ts";
 
 export type NoticeButton = { label: string; title: string; press: () => void };
+
+/** Puts the notice on screen just above the bottom bar (LV2d: it used to cover the view's controls at 375 and 1280 px). */
+function place() {
+  const box = document.getElementById("app-update");
+  if (!box) return;
+  const at = noticeBottom(window.innerHeight, [...document.querySelectorAll(BOTTOM_BAR)].map((e) => e.getBoundingClientRect()));
+  box.style.bottom = at === null ? "" : `${at}px`;
+}
+let placing = false;
 
 /** The notice on screen's `gone`: told when it is taken away or replaced with neither button pressed. */
 let goneHook: (() => void) | null = null;
@@ -42,6 +52,11 @@ export function showNotice(kind: string, words: string, button: NoticeButton, ot
     box.append(second);
   }
   document.body.append(box);
+  place();
+  if (!placing) {
+    placing = true;
+    addEventListener("resize", place);
+  }
 }
 
 /** Takes the notice away: any, or only the notice `kind`. */

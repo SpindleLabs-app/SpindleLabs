@@ -98,7 +98,7 @@ export const PROVIDERS: readonly ProviderInfo[] = [
     description: "Connects to Ollama running on your own computer. Nothing leaves your machine.",
     notes: [
       "Install Ollama and pull a model, e.g. `ollama pull llama3.2`.",
-      "Browsers may only talk to Ollama if it allows this page: start it with OLLAMA_ORIGINS set to this site's address (for example OLLAMA_ORIGINS=https://your-fission-address), then restart Ollama.",
+      "Browsers may only talk to Ollama if it allows this page: start it with OLLAMA_ORIGINS set to this site's address (for example OLLAMA_ORIGINS=https://spindlelabs.app), then restart Ollama.",
       "Given the address of another computer, requests go to that computer instead, and the first one is shown to you before it is sent.",
     ],
   },

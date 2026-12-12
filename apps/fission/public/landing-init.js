@@ -119,7 +119,9 @@
   window.addEventListener(
     "keydown",
     function (e) {
-      if (landing.on()) e.stopImmediatePropagation();
+      // The guide, opened over the page (a data-guide link, src/guide-button.ts), keeps its own keys.
+      var inDialog = e.target && e.target.closest ? e.target.closest("dialog[open]") : null;
+      if (landing.on() && !inDialog) e.stopImmediatePropagation();
     },
     true,
   );
