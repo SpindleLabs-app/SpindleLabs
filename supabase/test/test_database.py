@@ -11,6 +11,7 @@ would look checked. Run: python3 -m unittest discover -s supabase/test
 """
 
 import glob
+import hashlib
 import os
 import shutil
 import subprocess
@@ -20,6 +21,9 @@ import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MIGRATIONS = sorted(glob.glob(os.path.join(HERE, "..", "migrations", "*.sql")))
+# Seconds. The server's limit on any one statement, lock wait or idle transaction, and psql's on any one call.
+STATEMENT_TIMEOUT = "60s"
+PSQL_TIMEOUT = 180
 ADA = "11111111-1111-4111-8111-111111111111"
 BO = "22222222-2222-4222-8222-222222222222"
 
@@ -44,15 +48,53 @@ class Cluster:
             shutil.chown(self.dir, "postgres")
         self.data = os.path.join(self.dir, "data")
         self.run(pg_bin("initdb"), "-D", self.data, "-U", "postgres", "-A", "trust", "--no-sync")
-        self.run(pg_bin("pg_ctl"), "-D", self.data, "-l", os.path.join(self.dir, "log"), "-w", "-o", f"-k {self.dir} -c listen_addresses='' -c fsync=off", "start")
+        # No statement, lock wait or open transaction lasts past these (the longest a test means is a 1.5 s pg_sleep
+        # and a load of every migration, under a second): one stuck on a lock fails with PostgreSQL's own error,
+        # naming it, instead of holding the job until CI's timeout cuts it off with no word of which test it was. A
+        # test may still set its own, shorter, statement_timeout.
+        limits = f"-c statement_timeout={STATEMENT_TIMEOUT} -c lock_timeout={STATEMENT_TIMEOUT} -c idle_in_transaction_session_timeout={STATEMENT_TIMEOUT}"
+        self.run(pg_bin("pg_ctl"), "-D", self.data, "-l", os.path.join(self.dir, "log"), "-w", "-t", "60", "-o", f"-k {self.dir} -c listen_addresses='' -c fsync=off {limits}", "start")
+        self.templates = {}
 
     def run(self, *args, input=None):
-        return subprocess.run([*self.user, *args], input=input, capture_output=True, text=True, check=True)
+        return subprocess.run([*self.user, *args], input=input, capture_output=True, text=True, check=True, timeout=PSQL_TIMEOUT)
 
     def psql(self, sql, db="accounts"):
-        """Runs `sql` as the owner (postgres); returns (ok, output)."""
-        p = subprocess.run([*self.user, pg_bin("psql"), "-h", self.dir, "-U", "postgres", "-d", db, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1"], input=sql, capture_output=True, text=True)
+        """Runs `sql` as the owner (postgres); returns (ok, output). A psql that has not finished in PSQL_TIMEOUT
+        (the server's limits above should end any statement long before) fails the test rather than wait for ever."""
+        p = subprocess.run([*self.user, pg_bin("psql"), "-h", self.dir, "-U", "postgres", "-d", db, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1"], input=sql, capture_output=True, text=True, timeout=PSQL_TIMEOUT)
         return p.returncode == 0, (p.stdout if p.returncode == 0 else p.stderr).strip()
+
+    def fresh(self, sources=None):
+        """Makes `accounts` a fresh database holding `sources` ([(name, sql)], loaded in order; by default
+        auth_stub.sql then every migration): (True, "") or (False, "<name> failed to load: <error>").
+
+        The first call for a given list loads it into a template database; later calls copy that template
+        (CREATE DATABASE ... TEMPLATE, a file copy), which gives the same database as loading the files again, in
+        a fraction of the time: loading every migration for each of 400-odd tests was most of the CI job. A list
+        with different text (a test's deliberately broken migration) gets a template of its own."""
+        if sources is None:
+            sources = []
+            for path in [os.path.join(HERE, "auth_stub.sql"), *MIGRATIONS]:
+                with open(path, encoding="utf-8") as f:
+                    sources.append((os.path.basename(path), f.read()))
+        key = hashlib.sha256("\0".join(f"{name}\0{sql}" for name, sql in sources).encode()).hexdigest()
+        template = self.templates.get(key)
+        if template is None:
+            template = f"template_{len(self.templates)}"
+            self.psql(f"drop database if exists {template} with (force); create database {template};", db="postgres")
+            for name, sql in sources:
+                ok, out = self.psql(sql, db=template)
+                if not ok:
+                    self.psql(f"drop database if exists {template} with (force);", db="postgres")
+                    return False, f"{name} failed to load: {out}"
+            self.templates[key] = template
+        # FORCE ends any session a failed test left behind, which would otherwise keep the old database (and the
+        # copy would fail).
+        ok, out = self.psql("drop database if exists accounts with (force);", db="postgres")
+        if ok:
+            ok, out = self.psql(f"create database accounts template {template};", db="postgres")
+        return ok, "" if ok else f"a fresh copy of the migrated database failed: {out}"
 
     def start_as(self, role, sql, uid=None, db="accounts"):
         """Starts `sql` in one transaction as `role` (signed in as `uid`) and returns at once: a Popen whose
@@ -95,10 +137,8 @@ class AccountsDatabase(unittest.TestCase):
 
     def setUp(self):
         # A fresh database for each test, so no test depends on another's rows.
-        self.pg.psql("drop database if exists accounts; create database accounts;", db="postgres")
-        for path in [os.path.join(HERE, "auth_stub.sql"), *MIGRATIONS]:
-            ok, out = self.pg.psql(open(path, encoding="utf-8").read())
-            self.assertTrue(ok, f"{os.path.basename(path)} failed to load: {out}")
+        ok, out = self.pg.fresh()
+        self.assertTrue(ok, out)
         for uid, email in [(ADA, "ada@example.com"), (BO, "bo@example.com")]:
             self.owner(f"insert into auth.users (id, email) values ('{uid}', '{email}');")
 
