@@ -39,7 +39,7 @@ export interface SessionCalls {
   start(designName: string): Promise<DataResult<StartAnswer>>;
   join(token: string): Promise<DataResult<JoinAnswer>>;
   state(session: string): Promise<DataResult<StateAnswer>>;
-  leave(session: string): Promise<Plain<"left" | "owner" | "not-member" | "gone" | "off">>;
+  leave(session: string): Promise<Plain<"left" | "owner" | "not-member" | "gone" | "off" | "other-tab">>;
   /** "removed" may carry the session's new link's token (the old link no longer lets anyone new in). */
   remove(session: string, member: string): Promise<DataResult<RemoveAnswer>>;
   stop(session: string): Promise<Plain<"stopped" | "not-owner" | "gone">>;
@@ -120,12 +120,15 @@ export const JOIN_WORDS: Readonly<Record<Exclude<JoinAnswer["status"], "joined" 
   off: "Live design isn't switched on for your account yet.",
   held: "Your account can't join live sessions right now.",
 };
+/** The same account joined from another tab or browser: that page has the session now, this one leaves it. */
+export const OTHER_TAB_WORDS = "You opened this live session in another tab or browser, so it closed here. Carry on there.";
 export const ENDED_WORDS: Readonly<Record<EndReason, string | null>> & Readonly<Record<Exclude<EndReason, "left">, string>> = {
   left: null,
   ended: "This live session has ended.",
   gone: "This live session has ended.",
   removed: "You were removed from this session.",
   off: "Live design was switched off for your account.",
+  "other-tab": OTHER_TAB_WORDS,
 };
 export const NETWORK_WORDS: Readonly<Record<"offline" | "unavailable" | "rejected" | "malformed" | "storage", string>> = {
   offline: "Couldn't reach SpindleLabs. Check your internet connection and try again.",
@@ -139,6 +142,14 @@ export const SIGNED_OUT_LEFT_WORDS = "You signed out, so you left the live sessi
 export const STOP_FIRST_WORDS = "You started this session, so it ends when you leave. Stop it for everyone instead.";
 export const NOT_OWNER_WORDS = "Only the person who started this session can do that.";
 export const REMOVE_REFUSED_WORDS = "That person couldn't be removed. They may have left already.";
+
+/**
+ * While we ask for the pen, how often the pen is read again (live_state), ms. A hand-over's broadcast can be lost (a
+ * dropped connection, or, as on 12 Dec 2026, a broadcast the link couldn't read): without this an asker who was given
+ * the pen would wait for ever, and the server would let it go once our missing heartbeat ran past 15 s. 3 s keeps a
+ * lost hand-over well inside that, at one small read every 3 s only while asking.
+ */
+export const PEN_ASK_CHECK_MS = 3000;
 
 /** How long a pen note shows, ms. */
 export const PEN_NOTE_MS = 4000;
@@ -197,6 +208,10 @@ interface Joined<L> {
   unhook: (() => void)[];
   cancelRead: (() => void) | null;
   reading: boolean;
+  /** The next pen read while we ask (PEN_ASK_CHECK_MS), or null. */
+  cancelAskCheck: (() => void) | null;
+  /** The link has been open at least once (a later reopen reads the pen and people again). */
+  wasOpen: boolean;
 }
 
 export class LiveSession<L extends SessionLink> {
@@ -292,6 +307,8 @@ export class LiveSession<L extends SessionLink> {
     this.setBusy(false);
     if (r.kind !== "ok") return this.say(failureWords(r));
     if (r.value.status === "owner") return this.say(STOP_FIRST_WORDS);
+    // Another tab of ours has the session: we're out here, and it stays in there.
+    if (r.value.status === "other-tab") return this.end(OTHER_TAB_WORDS);
     // left, not-member, gone, off: we're out either way.
     this.end(null);
   }
@@ -376,7 +393,7 @@ export class LiveSession<L extends SessionLink> {
     if (s.kind !== "ok") return this.fail(failureWords(s));
     if (s.value.status !== "ok") {
       this.deps.keep(null);
-      return this.fail(s.value.status === "off" ? ENDED_WORDS.off : ENDED_WORDS.gone);
+      return this.fail(s.value.status === "off" ? ENDED_WORDS.off : s.value.status === "other-tab" ? OTHER_TAB_WORDS : ENDED_WORDS.gone);
     }
     const state = s.value;
     const mine = state.members.find((m) => m.id === me);
@@ -385,7 +402,7 @@ export class LiveSession<L extends SessionLink> {
     const j: Joined<L> = {
       session, me, token: owner ? token : null, link, state, penRev: state.pen.rev, penHolder: state.pen.holder,
       penAsks: state.pen.asks, quietSince: this.clockNow(), awaySince: null, myMove: false, penBusy: false, penNote: null, cancelNote: null,
-      holding: null, stopDesign: null, follow: null, unhook: [], cancelRead: null, reading: false,
+      holding: null, stopDesign: null, follow: null, unhook: [], cancelRead: null, reading: false, cancelAskCheck: null, wasOpen: false,
     };
     this.now = j;
     this.phase = "on";
@@ -403,8 +420,14 @@ export class LiveSession<L extends SessionLink> {
           this.changed();
         }
       }),
-      link.onStatus(() => {
-        if (j === this.now) this.changed();
+      link.onStatus((st) => {
+        if (j !== this.now) return;
+        if (st === "open") {
+          // Opened again after a drop: broadcasts sent meanwhile (the pen, people) never came, so read them.
+          if (j.wasOpen) this.readMembers(j, 0);
+          j.wasOpen = true;
+        }
+        this.changed();
       }),
       link.onNotice((n) => {
         if (j !== this.now) return;
@@ -543,7 +566,10 @@ export class LiveSession<L extends SessionLink> {
       j.reading = false;
       if (j !== this.now) return;
       if (s.kind !== "ok") return; // the people stay as they were; the next notice reads again
-      if (s.value.status !== "ok") return this.end(s.value.status === "off" ? ENDED_WORDS.off : s.value.status === "not-member" ? ENDED_WORDS.removed : ENDED_WORDS.gone);
+      if (s.value.status !== "ok") {
+        const why = s.value.status === "off" ? "off" : s.value.status === "not-member" ? "removed" : s.value.status === "other-tab" ? "other-tab" : "gone";
+        return this.end(ENDED_WORDS[why]);
+      }
       j.state = s.value;
       this.penHeard(j, s.value.pen, false);
       this.changed();
@@ -558,6 +584,7 @@ export class LiveSession<L extends SessionLink> {
     this.gen++;
     for (const u of j.unhook) u();
     j.cancelRead?.();
+    j.cancelAskCheck?.();
     j.stopDesign?.();
     if (closeLink) j.link.close();
     this.deps.keep(null);
@@ -585,7 +612,24 @@ export class LiveSession<L extends SessionLink> {
     return "live";
   }
 
+  /** While we ask for the pen (and don't hold it), the pen is read again every PEN_ASK_CHECK_MS; otherwise not. */
+  private askCheck(j: Joined<L>) {
+    const clock = this.deps.clock;
+    const asking = j.penHolder !== j.me && j.penAsks.includes(j.me);
+    if (!asking || !clock) {
+      j.cancelAskCheck?.();
+      j.cancelAskCheck = null;
+      return;
+    }
+    if (j.cancelAskCheck) return;
+    j.cancelAskCheck = clock.later(PEN_ASK_CHECK_MS, () => {
+      j.cancelAskCheck = null;
+      if (j === this.now) this.readMembers(j, 0);
+    });
+  }
+
   private changed() {
+    if (this.now) this.askCheck(this.now);
     const v = this.view();
     // The offer changes by itself (the holder quiet for a minute, or away long enough): looked at again then.
     this.cancelOffer?.();

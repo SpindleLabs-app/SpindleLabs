@@ -31,9 +31,11 @@ export const LIVE_SERVER_LIMITS = {
 export const START_ANSWERS = ["started", "off", "held", "bad", "full", "daily"] as const;
 export const JOIN_ANSWERS = ["joined", "already", "gone", "removed", "full", "off", "held"] as const;
 export const PEN_ACTIONS = ["ask", "cancel", "give", "take", "release", "touch"] as const;
-export const PEN_ANSWERS = ["ok", "not-member", "not-holder", "already-holder", "bad-receiver", "holder-busy", "bad", "gone", "off"] as const;
-export const STEP_ANSWERS = ["sent", "not-member", "not-holder", "bad-seq", "bad-part", "too-big", "bad", "busy", "sync-needed", "gone", "off"] as const;
-export const LEAVE_ANSWERS = ["left", "owner", "not-member", "gone", "off"] as const;
+// "other-tab" (20261212180000_live_one_tab.sql): this person joined the session from another tab or browser since, and
+// that page has it now; answered only to calls that carry this page's tab id.
+export const PEN_ANSWERS = ["ok", "not-member", "not-holder", "already-holder", "bad-receiver", "holder-busy", "bad", "gone", "off", "other-tab"] as const;
+export const STEP_ANSWERS = ["sent", "not-member", "not-holder", "bad-seq", "bad-part", "too-big", "bad", "busy", "sync-needed", "gone", "off", "other-tab"] as const;
+export const LEAVE_ANSWERS = ["left", "owner", "not-member", "gone", "off", "other-tab"] as const;
 export const REMOVE_ANSWERS = ["removed", "not-owner", "bad", "gone", "off"] as const;
 export const STOP_ANSWERS = ["stopped", "not-owner", "gone"] as const;
 
@@ -90,7 +92,7 @@ export interface StoredStep {
 
 export type StartAnswer = { status: "started"; session: string; topic: string; token: string; me: string } | { status: Exclude<Of<typeof START_ANSWERS>, "started"> };
 export type JoinAnswer = { status: "joined" | "already"; session: string; topic: string; me: string } | { status: Exclude<Of<typeof JOIN_ANSWERS>, "joined" | "already"> };
-export type StateAnswer = ({ status: "ok" } & LiveState) | { status: "gone" | "not-member" | "off" };
+export type StateAnswer = ({ status: "ok" } & LiveState) | { status: "gone" | "not-member" | "off" | "other-tab" };
 export type PenAnswer = { status: Of<typeof PEN_ANSWERS>; pen: Pen | null };
 export type StepAnswer = { status: "sent"; seq: number; part: number; at: number } | { status: Exclude<Of<typeof STEP_ANSWERS>, "sent"> };
 export type SinceAnswer =
@@ -123,7 +125,7 @@ function memberFrom(v: unknown): Member | null {
 
 export function stateFrom(v: unknown): StateAnswer | null {
   if (!isObj(v)) return null;
-  if (v.status === "gone" || v.status === "not-member" || v.status === "off") return keys(v, ["status"]) ? { status: v.status } : null;
+  if (v.status === "gone" || v.status === "not-member" || v.status === "off" || v.status === "other-tab") return keys(v, ["status"]) ? { status: v.status } : null;
   if (v.status !== "ok" || !keys(v, ["status", "session", "topic", "design_name", "me", "owner", "last_seq", "sync_seq", "pen", "members"])) return null;
   if (!isUuid(v.session) || typeof v.topic !== "string" || !TOPIC.test(v.topic) || typeof v.design_name !== "string") return null;
   if (v.design_name.length < 1 || v.design_name.length > LIVE_SERVER_LIMITS.nameChars || !isUuid(v.me) || !isUuid(v.owner)) return null;
@@ -202,7 +204,14 @@ export function syncFrom(v: unknown, fromPart: number): SyncAnswer | null {
 const malformed = { kind: "failed", reason: "malformed" } as const;
 const ok = <T>(value: T): DataResult<T> => ({ kind: "ok", value });
 
-export function liveApi(client: Pick<AuthClient, "asPerson">) {
+/**
+ * `tab`: this page's own random id (a UUID, kept for the tab's life), sent with start, join, state, pen, step and
+ * leave so the server lets only the newest page of a person into a session (20261212180000_live_one_tab.sql). Without
+ * one, the calls are the older ones that carry none.
+ */
+export function liveApi(client: Pick<AuthClient, "asPerson">, options: { tab?: string } = {}) {
+  const tab = options.tab !== undefined && isUuid(options.tab) ? options.tab : null;
+  const withTab = (body: Record<string, unknown>) => (tab === null ? body : { ...body, p_tab: tab });
   const ask = async <T>(fn: string, body: Record<string, unknown>, check: (v: unknown) => T | null): Promise<DataResult<T>> => {
     const r = await client.asPerson("POST", `rpc/${fn}`, body);
     if (r.kind !== "ok") return r;
@@ -216,7 +225,7 @@ export function liveApi(client: Pick<AuthClient, "asPerson">) {
     /** Starts a session for the open design; the starter holds the pen and must send the whole project next (sendStep with chunks at seq 0). */
     start(designName: string): Promise<DataResult<StartAnswer>> {
       const name = designName.trim().slice(0, LIVE_SERVER_LIMITS.nameChars) || "Untitled";
-      return ask("live_start", { p_design_name: name }, (v): StartAnswer | null => {
+      return ask("live_start", withTab({ p_design_name: name }), (v): StartAnswer | null => {
         if (!isObj(v)) return null;
         if (v.status === "started") {
           if (!keys(v, ["status", "session", "topic", "token", "me"]) || !isUuid(v.session) || typeof v.topic !== "string" || !TOPIC.test(v.topic)) return null;
@@ -230,7 +239,7 @@ export function liveApi(client: Pick<AuthClient, "asPerson">) {
     /** Joins by the link's token. A token not of the right form never reaches the server: it is "gone" either way. */
     async join(token: string): Promise<DataResult<JoinAnswer>> {
       if (!TOKEN.test(token)) return ok({ status: "gone" });
-      return ask("live_join", { p_token: token }, (v): JoinAnswer | null => {
+      return ask("live_join", withTab({ p_token: token }), (v): JoinAnswer | null => {
         if (!isObj(v)) return null;
         if (v.status === "joined" || v.status === "already") {
           if (!keys(v, ["status", "session", "topic", "me"]) || !isUuid(v.session) || typeof v.topic !== "string" || !TOPIC.test(v.topic) || !isUuid(v.me)) return null;
@@ -242,16 +251,16 @@ export function liveApi(client: Pick<AuthClient, "asPerson">) {
 
     state(session: string): Promise<DataResult<StateAnswer>> {
       if (!isUuid(session)) return Promise.resolve(ok({ status: "gone" }));
-      return ask("live_state", { p_session: session }, stateFrom);
+      return ask("live_state", withTab({ p_session: session }), stateFrom);
     },
 
     /** The pen. `to` (a member id) only for give. The answer carries the pen as it stands after, refused or not. */
     pen(session: string, action: PenAction, to: string | null = null): Promise<DataResult<PenAnswer>> {
       if (!isUuid(session)) return Promise.resolve(ok({ status: "gone", pen: null }));
       if (!oneOf(PEN_ACTIONS, action) || (to !== null && !isUuid(to))) return Promise.resolve(ok({ status: "bad", pen: null }));
-      return ask("live_pen", { p_session: session, p_action: action, p_to: to }, (v): PenAnswer | null => {
+      return ask("live_pen", withTab({ p_session: session, p_action: action, p_to: to }), (v): PenAnswer | null => {
         if (!isObj(v) || !oneOf(PEN_ANSWERS, v.status)) return null;
-        if (v.status === "bad" || v.status === "gone" || v.status === "off") return keys(v, ["status"]) ? { status: v.status, pen: null } : null;
+        if (v.status === "bad" || v.status === "gone" || v.status === "off" || v.status === "other-tab") return keys(v, ["status"]) ? { status: v.status, pen: null } : null;
         const pen = keys(v, ["status", "pen"]) ? penFrom(v.pen, session) : null;
         return pen ? { status: v.status, pen } : null;
       });
@@ -261,7 +270,7 @@ export function liveApi(client: Pick<AuthClient, "asPerson">) {
     sendStep(session: string, seq: number, message: string): Promise<DataResult<StepAnswer>> {
       if (!isUuid(session) || !isWhole(seq)) return Promise.resolve(ok({ status: "bad" }));
       if (new TextEncoder().encode(message).length > LIVE_SERVER_LIMITS.stepBytes) return Promise.resolve(ok({ status: "too-big" }));
-      return ask("live_step", { p_session: session, p_seq: seq, p_message: message }, (v): StepAnswer | null => {
+      return ask("live_step", withTab({ p_session: session, p_seq: seq, p_message: message }), (v): StepAnswer | null => {
         if (!isObj(v)) return null;
         if (v.status === "sent") {
           if (!keys(v, ["status", "seq", "part", "at"]) || v.seq !== seq || !isWhole(v.part, 0, LIVE_SERVER_LIMITS.chunksMax - 1) || !isWhole(v.at)) return null;
@@ -285,7 +294,7 @@ export function liveApi(client: Pick<AuthClient, "asPerson">) {
 
     leave(session: string): Promise<DataResult<{ status: Of<typeof LEAVE_ANSWERS> }>> {
       if (!isUuid(session)) return Promise.resolve(ok({ status: "gone" }));
-      return ask("live_leave", { p_session: session }, plain(LEAVE_ANSWERS));
+      return ask("live_leave", withTab({ p_session: session }), plain(LEAVE_ANSWERS));
     },
 
     remove(session: string, member: string): Promise<DataResult<RemoveAnswer>> {

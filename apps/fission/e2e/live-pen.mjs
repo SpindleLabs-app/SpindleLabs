@@ -376,6 +376,28 @@ try {
     }
   });
 
+  // Ben's two-account check (12 Dec 2026): the same account in a second browser was the same person twice, both pages
+  // sharing one pen. Now the newest page takes over; the first is told in plain words and is out of the session.
+  await check("Sam opens the session in a second browser: that page takes over, the first closes with plain words", async () => {
+    // (Sam's first page went away above: coming back, the tab rejoins its session by itself.)
+    await sam.page.goto(URL_ + "?live&test-hooks");
+    await rowIs(sam.page, ["AM", "SH"], "AM", "Sam back in, Ada has the pen");
+    const sam2 = await device(USERS.sam, "?live&test-hooks");
+    try {
+      await ready(sam2);
+      await sam2.page.locator("#start-hint").waitFor();
+      await sam2.page.goto(link.replace("?live#", "?live&test-hooks#"));
+      await pressJoin(sam2);
+      await until(sam.page, () => /You opened this live session in another tab or browser, so it closed here\. Carry on there\./.test(document.querySelector('#app-update[data-kind="live"]')?.textContent ?? ""), undefined, "the first page told");
+      assert.equal(await sam.page.evaluate(() => document.getElementById("live-people")?.hidden ?? true), true, "the first page's people row is gone");
+      await untilVolume(sam2.page, await volume(ada.page), "the new page follows Ada's design");
+      await rowIs(sam2.page, ["AM", "SH"], "AM", "the new page's row: Sam once, Ada has the pen");
+      await rowIs(ada.page, ["AM", "SH"], "AM", "Ada still sees Sam once");
+    } finally {
+      await sam2.context.close();
+    }
+  });
+
   await check("no page errors and no fingerprint reports all along", async () => {
     assert.deepEqual(reports, []);
     assert.deepEqual(errors, []);

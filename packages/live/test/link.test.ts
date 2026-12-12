@@ -521,3 +521,60 @@ test("refusalWords: every refusal live_step can give has its own plain words", (
   assert.equal(new Set(words).size, words.length);
   void H0;
 });
+
+test("the database's message id: every steps-topic broadcast with realtime.send's `id` is heard as without it", () => {
+  // Supabase's realtime.send puts `"id": <the message's UUID>` into each object payload (seen on the live project,
+  // 12 Dec 2026). Before this was taken off, all five kinds below were refused, so the pen and every step were lost.
+  const { link, socket } = makeLink();
+  socket.joinAll();
+  const id = "7f4ac648-e90e-4053-b2a0-05cd3cef0034";
+  const heard: string[] = [];
+  const notes: LinkNotice[] = [];
+  const heads: number[] = [];
+  link.on((m) => heard.push(`${m.type}:${"seq" in m ? m.seq : (m as { rev: number }).rev}`));
+  link.onNotice((n) => notes.push(n));
+  link.onHead((seq) => heads.push(seq));
+  const steps = socket.ch(":steps");
+  steps.hear("pen", { type: "pen", session: S, rev: 3, holder: OTHER, since: 0, asks: [], id });
+  steps.hear("step", { ...env(1, encodeMessage(step(1))), id });
+  steps.hear("synced", { session: S, seq: 1, id });
+  steps.hear("members", { session: S, id });
+  assert.deepEqual(heard, ["pen:3", "step:1"]);
+  assert.deepEqual(heads, [1]);
+  assert.deepEqual(notes, [{ kind: "members" }]);
+  assert.equal(link.refused, 0);
+  steps.hear("ended", { session: S, id });
+  assert.deepEqual(notes.at(-1), { kind: "ended", reason: "ended" });
+});
+
+test("the database's message id: only a UUID `id` is taken off; any other `id`, or a second extra key, is refused", () => {
+  const { link, socket } = makeLink();
+  socket.joinAll();
+  const steps = socket.ch(":steps");
+  const pen = { type: "pen", session: S, rev: 3, holder: OTHER, since: 0, asks: [] };
+  steps.hear("pen", { ...pen, id: 7 });
+  steps.hear("pen", { ...pen, id: "not-a-uuid" });
+  steps.hear("pen", { ...pen, id: "7F4AC648-E90E-4053-B2A0-05CD3CEF0034" }); // realtime.send's ids are lower case
+  steps.hear("pen", { ...pen, id: "7f4ac648-e90e-4053-b2a0-05cd3cef0034", extra: 1 });
+  steps.hear("synced", { session: S, seq: 1, id: null });
+  assert.equal(link.pen(), null);
+  assert.equal(link.refused, 5);
+});
+
+test("other-tab: a step or a pen call answered other-tab ends the link as other-tab (the newer page has the session)", async () => {
+  const a = makeLink();
+  a.socket.joinAll();
+  const notes: LinkNotice[] = [];
+  a.link.onNotice((n) => notes.push(n));
+  a.calls.answer("sendStep", ok({ status: "other-tab" }));
+  a.link.post([step(1)]);
+  await settle();
+  assert.equal(a.link.ended(), "other-tab");
+  assert.deepEqual(notes.map((n) => n.kind), ["refused", "ended"]);
+  assert.equal((notes[0] as { words: string }).words, "This live session is open in another tab or browser of yours now.");
+  const b = makeLink();
+  b.socket.joinAll();
+  b.calls.answer("pen", ok({ status: "other-tab", pen: null }));
+  await b.link.penCall("ask");
+  assert.equal(b.link.ended(), "other-tab");
+});
