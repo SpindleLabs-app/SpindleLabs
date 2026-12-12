@@ -11,6 +11,9 @@ name: Kernel night clock
 # 2026-11-09), it also keeps daytime runs going back to back between nights
 # (kernel-nightly.yml with day=true, 22:35 to 14:50 UTC), and the app's too
 # (nightly.yml with day=true: the monkey and the golden models), and wakes hourly.
+# It also starts the nightly fuzzers (fuzz.yml and kernel-fuzz.yml with
+# night=true) at 23:10 UTC (7:10am Perth): GitHub started their cron 12 to 13
+# hours late or not at all (10-12 Dec 2026); the cron stays as a spare.
 # The rules are in .github/scripts/nightly_gate.py (clock).
 #
 # The hourly schedule only restarts a clock that stopped (a cancelled run,
@@ -44,4 +47,4 @@ jobs:
       - name: Start tonight's testing when it is due, sleep, start the next clock run
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/nightly_gate.py clock kernel-nightly.yml kernel-night-clock.yml nightly.yml
+        run: python3 .github/scripts/nightly_gate.py clock kernel-nightly.yml kernel-night-clock.yml nightly.yml fuzz.yml kernel-fuzz.yml

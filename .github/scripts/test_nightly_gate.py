@@ -96,6 +96,129 @@ class TookNight(unittest.TestCase):
         self.assertFalse(ng.took_night("nightly.yml", [{"name": "plan", "conclusion": "success"}]))
 
 
+class FuzzNight(unittest.TestCase):
+    """The nightly fuzzers (fuzz.yml, kernel-fuzz.yml): cron alone started them
+    12 to 13 hours late (10 and 11 Dec 2026) or not at all (12 Dec), so the
+    clock starts them at 23:10 UTC (7:10am Perth), once a fuzzing night."""
+
+    def test_the_fuzzing_window_by_hand(self):
+        # A fuzzing night starts at 23:10 UTC and must start within 12 hours:
+        # by 11:10 UTC the next day (7:10pm Perth). From 11:10:01 to 23:09:59
+        # it is too early for the next one.
+        for wf in ng.FUZZ:
+            self.assertEqual(ng.window(at(23, 10), wf), (at(23, 10), at(11, 10, day=9)))
+            self.assertEqual(ng.window(at(3, 0, day=9), wf), (at(23, 10), at(11, 10, day=9)))
+            self.assertEqual(ng.window(at(11, 10, day=9), wf), (at(23, 10), at(11, 10, day=9)))
+            self.assertEqual(ng.window(at(11, 10, 1, day=9), wf), (at(23, 10, day=9), at(11, 10, day=10)))
+            self.assertEqual(ng.window(at(23, 9, 59), wf), (at(23, 10), at(11, 10, day=9)))
+        # The random-testing nights keep theirs.
+        self.assertEqual(ng.window(at(16, 0), "nightly.yml"), ng.window(at(16, 0)))
+
+    def test_owed_only_inside_the_fuzzing_window_and_only_once(self):
+        self.assertFalse(ng.owed(at(23, 9, 59), [], "fuzz.yml"))
+        self.assertTrue(ng.owed(at(23, 10), [], "fuzz.yml"))
+        self.assertTrue(ng.owed(at(11, 10, day=9), [], "kernel-fuzz.yml"))
+        self.assertFalse(ng.owed(at(11, 10, 1, day=9), [], "kernel-fuzz.yml"))
+        self.assertFalse(ng.owed(at(2, 0, day=9), [20], "fuzz.yml"))
+        # 15:00 UTC is the random-testing night's, not the fuzzers'.
+        self.assertFalse(ng.owed(at(15, 0), [], "fuzz.yml"))
+
+    def test_decide_a_late_cron_run_after_the_clocks(self):
+        # The cron run GitHub starts 12 h late finds the clock's run took the night.
+        self.assertEqual(ng.decide(at(11, 0, day=9), 30, [20], "fuzz.yml"),
+                         (False, "tonight's testing already started (run 20)"))
+        self.assertTrue(ng.decide(at(11, 0, day=9), 30, [], "fuzz.yml")[0])
+        self.assertFalse(ng.decide(at(12, 0, day=9), 30, [], "fuzz.yml")[0])
+        self.assertFalse(ng.decide(at(16, 0), 30, [], "kernel-fuzz.yml")[0])
+
+    def test_sleeps_by_hand_with_the_fuzzers(self):
+        # 20:30 UTC: 2 h 40 min to 23:10 (the night's next start is 18.5 h away).
+        self.assertEqual(ng.sleep_for(at(20, 30), False, fuzz=True), 2 * 3600 + 40 * 60)
+        # 23:10 UTC, fuzzing just started: a full hop (tomorrow's 15:00 is 15 h 50 min away).
+        self.assertEqual(ng.sleep_for(at(23, 10), False, fuzz=True), 19800)
+        # 10:00 UTC: 15:00 comes first.
+        self.assertEqual(ng.sleep_for(at(10, 0), False, fuzz=True), 5 * 3600)
+        # Without the fuzzers, 20:30 sleeps a full hop past 23:10 (as before).
+        self.assertEqual(ng.sleep_for(at(20, 30), False), 19800)
+        # Round the clock on: hourly, so 22:40 wakes at 23:10.
+        self.assertEqual(ng.sleep_for(at(22, 40), False, True, fuzz=True), 1800)
+
+    def test_a_clock_chain_never_skips_a_night_or_a_fuzzing_night(self):
+        # From any start, with the switch off and on: each night is reached at
+        # 15:00 exactly and each fuzzing night at 23:10 exactly (a clock
+        # started inside a window starts that one at once).
+        for on in (False, True):
+            for start in (at(0, 0), at(9, 13), at(15, 0), at(20, 30), at(22, 40), at(23, 10), at(23, 59)):
+                now, nights, fuzz = start, [], []
+                while now < at(23, 11, day=10):
+                    if ng.owed(now, [1] if (now - datetime.timedelta(hours=15)).day in nights else []):
+                        nights.append((now - datetime.timedelta(hours=15)).day)
+                        if now != start:
+                            self.assertEqual((now.hour, now.minute), (15, 0), (on, start))
+                    key = (now - datetime.timedelta(hours=23, minutes=10)).day
+                    if ng.owed(now, [1] if key in fuzz else [], "fuzz.yml"):
+                        fuzz.append(key)
+                        if now != start:
+                            self.assertEqual((now.hour, now.minute), (23, 10), (on, start))
+                    now += datetime.timedelta(seconds=ng.sleep_for(now, False, on, fuzz=True))
+                self.assertIn(9, nights, (on, start))
+                self.assertIn(10, nights, (on, start))
+                self.assertIn(9, fuzz, (on, start))
+                self.assertIn(10, fuzz, (on, start))
+
+    def test_took_night_by_hand(self):
+        # fuzz.yml: its project job exists and wasn't skipped (the gate let it through).
+        self.assertTrue(ng.took_night("fuzz.yml", [{"name": "idle", "conclusion": "success"}, {"name": "project", "conclusion": None}]))
+        self.assertTrue(ng.took_night("fuzz.yml", [{"name": "project", "conclusion": "failure"}]))
+        self.assertFalse(ng.took_night("fuzz.yml", [{"name": "project", "conclusion": "skipped"}]))
+        self.assertFalse(ng.took_night("fuzz.yml", [{"name": "idle", "conclusion": "success"}]))
+        # kernel-fuzz.yml: its plan job exists and wasn't skipped (it ran, whatever its result).
+        self.assertTrue(ng.took_night("kernel-fuzz.yml", [{"name": "plan", "conclusion": "failure"}]))
+        self.assertFalse(ng.took_night("kernel-fuzz.yml", [{"name": "plan", "conclusion": "skipped"}]))
+        self.assertFalse(ng.took_night("kernel-fuzz.yml", [{"name": "project", "conclusion": "success"}]))
+
+
+class FuzzWorkflows(unittest.TestCase):
+    """fuzz.yml and kernel-fuzz.yml as the clock and the gate expect them."""
+
+    def blocks(self, name):
+        import re
+        with open(os.path.join(os.path.dirname(HERE), "workflows", name)) as f:
+            text = f.read()
+        found = re.split(r"^  ([A-Za-z0-9_-]+):\n", text.split("\njobs:\n", 1)[1], flags=re.M)
+        return text, dict(zip(found[1::2], found[2::2]))
+
+    def test_each_fuzzer_takes_a_night_by_its_title_and_gated_job(self):
+        for name, (title, first) in ng.FUZZ.items():
+            with self.subTest(workflow=name):
+                text, jobs = self.blocks(name)
+                head = text.split("\njobs:\n")[0]
+                # The clock's runs (`night`) and the cron's are titled, grouped and gated as one night.
+                self.assertIn(f"run-name: ${{{{ (github.event_name == 'schedule' || inputs.night) && '{title}' ||", head)
+                self.assertIn("      night:\n", head)
+                self.assertIn("(github.event_name == 'schedule' || inputs.night) && 'nightly'", head)
+                idle = jobs["idle"]
+                self.assertIn("      go: ${{ steps.gate.outputs.go }}", idle)
+                self.assertIn(f"python3 .github/scripts/nightly_gate.py gate {name}\n", idle)
+                self.assertIn("NIGHT: ${{ (github.event_name == 'schedule' || inputs.night) && 'true' || 'false' }}", idle)
+                # The gate comes before the wait for idle CI, which only a run that goes waits for.
+                self.assertLess(idle.index("id: gate"), idle.index("wait-idle"))
+                self.assertIn("      - if: steps.gate.outputs.go == 'true'\n", idle)
+                # Every job that needs idle directly goes only through the gate; the gated job the clock reads exists.
+                direct = [j for j, b in jobs.items() if "    needs: idle\n" in b]
+                self.assertIn(first, direct)
+                for j in direct:
+                    self.assertRegex(jobs[j], r"(?m)^    if: needs\.idle\.outputs\.go == 'true'", j)
+        # fuzz.yml's collect (always()) skips a night the gate skipped.
+        _, jobs = self.blocks("fuzz.yml")
+        self.assertIn("    if: always() && needs.idle.outputs.go != 'false'\n", jobs["collect"])
+        self.assertIn("needs: [idle,", jobs["collect"])
+        # kernel-fuzz.yml's collect needs plan's success, and a clock night fuzzes main.
+        text, jobs = self.blocks("kernel-fuzz.yml")
+        self.assertIn("needs.plan.result == 'success'", jobs["collect"])
+        self.assertIn("REF: ${{ (github.event_name == 'schedule' || inputs.night) && 'main' || inputs.ref }}", text)
+
+
 class RoundTheClock(unittest.TestCase):
     """The daytime runs between nights (Ben, 2026-11-09)."""
 
@@ -176,7 +299,10 @@ FAKE_GH = r"""#!/usr/bin/env bash
 # 11 (a night whose plan succeeded), 12 (a branch's run on main) and 13 (a
 # night still waiting), 14 (a daytime run waiting) and 15 (a daytime run
 # running), 17 (the app's night, journeys ran) and 18 (the app's night,
-# skipped at the gate); $FAKE_RUNS picks which are listed. The switch file says
+# skipped at the gate), 20 (the app's fuzzing night, project ran), 21 (the
+# app's fuzzing night, skipped at the gate), 22 (the kernel's fuzzing night,
+# plan ran), 23 (the app's fuzzing night still waiting) and 24 (the kernel's
+# fuzzing of a branch by hand); $FAKE_RUNS picks which are listed. The switch file says
 # $FAKE_SWITCH; its read fails when $FAKE_SWITCH_FAILS is set.
 echo "$*" >>"$FAKE_LOG"
 case "$*" in
@@ -191,6 +317,10 @@ case "$*" in
         14) title="Kernel random testing, daytime"; status=queued;;
         16) title="Random testing, daytime"; status=queued;;
         17|18) title="Random testing, nightly"; status=completed;;
+        20|21) title="Fuzzing, nightly"; status=completed;;
+        22) title="Kernel fuzzing, nightly"; status=completed;;
+        23) title="Fuzzing, nightly"; status=queued;;
+        24) title="Kernel fuzzing on main"; status=completed;;
         15) title="Kernel random testing, daytime"; status=in_progress;;
         *) title="Kernel random testing, nightly"; status=completed;;
       esac
@@ -202,6 +332,11 @@ case "$*" in
   *"/runs/13/jobs"*) echo '{"jobs":[{"name":"idle","conclusion":null}]}';;
   *"/runs/17/jobs"*) echo '{"jobs":[{"name":"gate","conclusion":"success"},{"name":"journeys","conclusion":"failure"}]}';;
   *"/runs/18/jobs"*) echo '{"jobs":[{"name":"gate","conclusion":"success"},{"name":"journeys","conclusion":"skipped"}]}';;
+  *"/runs/20/jobs"*) echo '{"jobs":[{"name":"idle","conclusion":"success"},{"name":"project","conclusion":"failure"}]}';;
+  *"/runs/21/jobs"*) echo '{"jobs":[{"name":"idle","conclusion":"success"},{"name":"project","conclusion":"skipped"}]}';;
+  *"/runs/22/jobs"*) echo '{"jobs":[{"name":"idle","conclusion":"success"},{"name":"plan","conclusion":"success"}]}';;
+  *"/runs/23/jobs"*) echo '{"jobs":[{"name":"idle","conclusion":null}]}';;
+  *"/runs/24/jobs"*) echo '{"jobs":[{"name":"idle","conclusion":"success"},{"name":"plan","conclusion":"success"}]}';;
 esac
 """
 
@@ -252,10 +387,11 @@ class WithFakeGh(unittest.TestCase):
             self.assertEqual(f.read(), "go=true\n")
         self.assertEqual(self.calls(), [])
 
-    def run_clock(self, now, app=None, **extra):
+    def run_clock(self, now, app=None, fuzz=(), **extra):
         self.use(**extra)
         slept = []
-        code = ng.clock(["", "clock", "kernel-nightly.yml", "kernel-night-clock.yml"] + ([app] if app else []), sleep=slept.append, clock_now=lambda: now)
+        code = ng.clock(["", "clock", "kernel-nightly.yml", "kernel-night-clock.yml"] + ([app] if app else []) + list(fuzz),
+                        sleep=slept.append, clock_now=lambda: now)
         dispatched = [c for c in self.calls() if c.startswith("workflow run")]
         return code, slept, dispatched
 
@@ -361,6 +497,81 @@ class WithFakeGh(unittest.TestCase):
         code, slept, dispatched = self.run_clock(at(16, 0), app="nightly.yml", FAKE_RUNS="11 18")
         self.assertEqual(dispatched, ["workflow run nightly.yml --repo o/r --ref main -f night=true",
                                       "workflow run kernel-night-clock.yml --repo o/r --ref main"])
+
+    def test_the_fuzzing_nights_are_found_by_their_own_titles(self):
+        self.use(FAKE_RUNS="10 11 17 20 21 22 23 24")
+        self.assertEqual(ng.nights_today("o/r", "fuzz.yml", at(2, 0, day=9)), [(20, True, True), (21, True, False), (23, False, False)])
+        # Listed from an hour before the fuzzing night's start: 22:10 UTC on the 8th.
+        self.assertIn("repos/o/r/actions/workflows/fuzz.yml/runs?created=%3E%3D2026-11-08T22:10:00Z", self.calls()[0])
+        os.remove(self.log)
+        self.assertEqual(ng.nights_today("o/r", "kernel-fuzz.yml", at(23, 30)), [(22, True, True)])
+        self.assertIn("repos/o/r/actions/workflows/kernel-fuzz.yml/runs?created=%3E%3D2026-11-08T22:10:00Z", self.calls()[0])
+
+    def test_the_clock_starts_the_fuzzers_at_23_10(self):
+        fuzz = ("fuzz.yml", "kernel-fuzz.yml")
+        code, slept, dispatched = self.run_clock(at(23, 10), app="nightly.yml", fuzz=fuzz, FAKE_RUNS="")
+        self.assertEqual(code, 0)
+        self.assertEqual(dispatched, ["workflow run fuzz.yml --repo o/r --ref main -f night=true",
+                                      "workflow run kernel-fuzz.yml --repo o/r --ref main -f night=true",
+                                      "workflow run kernel-night-clock.yml --repo o/r --ref main"])
+        self.assertEqual(slept, [19800])
+        # Taken (20 ran, 22 ran; or 23 still waiting): neither again. 21 skipped
+        # at its gate and 24 is a branch's: the night is still owed.
+        for runs, owed in (("20 22", []), ("23 22", []), ("21 24", list(fuzz))):
+            os.remove(self.log)
+            code, slept, dispatched = self.run_clock(at(2, 0, day=9), app="nightly.yml", fuzz=fuzz, FAKE_RUNS=runs)
+            self.assertEqual(dispatched, [f"workflow run {w} --repo o/r --ref main -f night=true" for w in owed]
+                             + ["workflow run kernel-night-clock.yml --repo o/r --ref main"], runs)
+        # At 15:00 the fuzzers are not due; the nights are.
+        os.remove(self.log)
+        code, slept, dispatched = self.run_clock(at(15, 0), app="nightly.yml", fuzz=fuzz, FAKE_RUNS="")
+        self.assertEqual(dispatched, ["workflow run kernel-nightly.yml --repo o/r --ref main -f night=true",
+                                      "workflow run nightly.yml --repo o/r --ref main -f night=true",
+                                      "workflow run kernel-night-clock.yml --repo o/r --ref main"])
+        # 15:00 to 23:10 is 8 h 10 min: one full hop.
+        self.assertEqual(slept, [19800])
+
+    def test_a_fuzzing_run_by_hand_always_goes_and_a_night_gates(self):
+        out = os.path.join(self.dir.name, "out")
+        for wf in ng.FUZZ:
+            for night, runs, go in (("false", "20 22", "true"), ("true", "20 22", "false"), ("true", "21 24", None)):
+                os.path.exists(out) and os.remove(out)
+                env = dict(self.env, NIGHT=night, GITHUB_OUTPUT=out, FAKE_RUNS=runs, GITHUB_RUN_ID="30")
+                p = subprocess.run([sys.executable, os.path.join(HERE, "nightly_gate.py"), "gate", wf], env=env,
+                                   capture_output=True, text=True)
+                self.assertEqual(p.returncode, 0, p.stderr)
+                with open(out) as f:
+                    got = f.read()
+                if go is None:  # nothing took it: goes or not by the hour only
+                    self.assertIn(got, ("go=true\n", "go=false\n"))
+                    self.assertNotIn("already started", p.stdout)
+                else:
+                    self.assertEqual(got, f"go={go}\n", (wf, night, runs, p.stdout))
+
+    def test_a_fuzzing_night_gates_in_its_own_window(self):
+        # 02:00 UTC is outside the random-testing night (15:00 to 22:05) but
+        # inside the fuzzing night (23:10 to 11:10): a fuzzer's night goes.
+        out = os.path.join(self.dir.name, "out")
+        for wf in ng.FUZZ:
+            for now, runs, go in ((at(2, 0, day=9), "21 24", "true"), (at(2, 0, day=9), "20 22", "false"),
+                                  (at(16, 0), "", "false"), (at(23, 10), "", "true")):
+                os.path.exists(out) and os.remove(out)
+                self.use(NIGHT="true", GITHUB_OUTPUT=out, FAKE_RUNS=runs, GITHUB_RUN_ID="30")
+                self.assertEqual(ng.gate(["", "gate", wf], clock_now=lambda: now), 0)
+                with open(out) as f:
+                    self.assertEqual(f.read(), f"go={go}\n", (wf, now, runs))
+
+    def test_outside_every_window_the_clock_lists_no_runs(self):
+        # 12:00 UTC: neither night nor fuzzing night is open, so no run lists
+        # are fetched (each is an API call, and a run's jobs one more each).
+        code, slept, dispatched = self.run_clock(at(12, 0), app="nightly.yml", fuzz=("fuzz.yml", "kernel-fuzz.yml"), FAKE_RUNS="10 11 20 22")
+        self.assertEqual(dispatched, ["workflow run kernel-night-clock.yml --repo o/r --ref main"])
+        self.assertEqual([c for c in self.calls() if "/runs" in c], [])
+        self.assertEqual(slept, [3 * 3600])
+
+    def test_the_clock_workflow_names_the_fuzzers(self):
+        with open(os.path.join(os.path.dirname(HERE), "workflows", "kernel-night-clock.yml")) as f:
+            self.assertIn("nightly_gate.py clock kernel-nightly.yml kernel-night-clock.yml nightly.yml fuzz.yml kernel-fuzz.yml", f.read())
 
     def test_one_waiting_daytime_run_is_enough(self):
         code, slept, dispatched = self.run_clock(at(3, 0), FAKE_RUNS="14 15", FAKE_SWITCH="on")

@@ -26,7 +26,7 @@ The night's window, on the UTC day:
       job succeeded); a branch's run always goes. Prints why and writes
       go=true|false to $GITHUB_OUTPUT. Needs NIGHT, GH_TOKEN,
       GITHUB_REPOSITORY, GITHUB_RUN_ID.
-  nightly_gate.py clock <night workflow> <clock workflow>
+  nightly_gate.py clock <night workflow> <clock workflow> [<app's> [<fuzzer>...]]
       kernel-night-clock.yml: starts tonight's run if it is owed (inside the
       window, and no night run today is waiting, running or planned a
       night), sleeps, then starts the next clock run. Needs GH_TOKEN,
@@ -54,6 +54,20 @@ With the app's random testing named too (`clock ... nightly.yml`), the clock
 keeps its daytime runs ("Random testing, daytime": the monkey's long seeded
 sessions with fresh seeds and the golden models) going the same way.
 
+The nightly fuzzers (fuzz.yml, kernel-fuzz.yml; 12 Dec 2026: their 23:10
+UTC cron started them 12 to 13 hours late on 10 and 11 Dec and not at all on
+12 Dec), when named after the app's workflow (`clock ... nightly.yml
+fuzz.yml kernel-fuzz.yml`), are started by the clock the same way, with
+night=true, in their own window: from 23:10 UTC (7:10am Perth, after the
+night's 22:35 cut-off) and within 12 hours (by 11:10 UTC, 7:10pm Perth). A
+fuzzing night is taken by a run titled "Fuzzing, nightly" whose `project`
+job was not skipped, or "Kernel fuzzing, nightly" whose `plan` job was not
+skipped (their idle job's gate step skips them). The cron stays as a spare:
+its run skips at the gate once the clock's took the night.
+
+  nightly_gate.py gate fuzz.yml|kernel-fuzz.yml
+      with NIGHT=true: as for a night, in the fuzzing window.
+
   nightly_gate.py gate <workflow file>
       with DAY=true: a daytime run goes only while the switch is on and
       inside the daytime window (at least 30 minutes before 14:50 UTC).
@@ -78,22 +92,33 @@ DAY_TITLE = "Kernel random testing, daytime"  # kernel-nightly.yml's run-name fo
 APP_DAY_TITLE = "Random testing, daytime"  # nightly.yml's run-name for a daytime run
 DAY_END = (14, 50)  # UTC: 10:50pm Perth, the daytime runs' cut-off, ten minutes before the night
 DAY_HOP = 3600  # seconds a clock run sleeps at most while the switch is on
+FUZZ_START = (23, 10)  # UTC: 7:10am Perth, the fuzzers' old cron time
+FUZZ_HOURS = 12  # a fuzzing night must start within this many hours of FUZZ_START
+FUZZ = {"fuzz.yml": ("Fuzzing, nightly", "project"),  # night title, the first job its gate lets through
+        "kernel-fuzz.yml": ("Kernel fuzzing, nightly", "plan")}
 SWITCH = ".github/scripts/round_the_clock.txt"  # `on` or `off`, read from main
 WAITING = {"queued", "pending", "waiting", "requested"}
 
 
-def window(now):
-    """(start, last start) of the night window on now's UTC day."""
+def window(now, workflow=None):
+    """(start, last start) of the night window on now's UTC day; for a fuzzer
+    (FUZZ), of the fuzzing window now is in or before: from 23:10 UTC, for
+    FUZZ_HOURS."""
     day = now.astimezone(datetime.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    if workflow in FUZZ:
+        start = day.replace(hour=FUZZ_START[0], minute=FUZZ_START[1])
+        if now <= start - datetime.timedelta(days=1) + datetime.timedelta(hours=FUZZ_HOURS):
+            start -= datetime.timedelta(days=1)
+        return start, start + datetime.timedelta(hours=FUZZ_HOURS)
     start = day.replace(hour=START_HOUR)
     last = day.replace(hour=CUT_OFF[0], minute=CUT_OFF[1]) - datetime.timedelta(seconds=MIN_LEFT)
     return start, last
 
 
-def decide(now, own_id, planned_ids):
+def decide(now, own_id, planned_ids, workflow=None):
     """(go, why) for a night run. planned_ids: ids of today's night runs whose
     plan job succeeded (from 14:00 UTC on)."""
-    start, last = window(now)
+    start, last = window(now, workflow)
     if now < start:
         return False, f"too early ({now:%H:%M} UTC; the night starts at {start:%H:%M} UTC)"
     if now > last:
@@ -104,22 +129,31 @@ def decide(now, own_id, planned_ids):
     return True, f"starting tonight's testing ({now:%H:%M} UTC)"
 
 
-def owed(now, taken_ids):
+def owed(now, taken_ids, workflow=None):
     """Whether the clock should start tonight's run now. taken_ids: today's
     night runs that are waiting, running, or planned a night."""
-    start, last = window(now)
+    start, last = window(now, workflow)
     return start <= now <= last and not taken_ids
 
 
-def sleep_for(now, still_owed, round_the_clock=False):
+def next_start(now, workflow=None):
+    """The first start of `workflow`'s window after now (now itself excluded)."""
+    start, _ = window(now, workflow)
+    while start <= now:
+        start += datetime.timedelta(days=1)
+    return start
+
+
+def sleep_for(now, still_owed, round_the_clock=False, fuzz=False):
     """Seconds the clock sleeps before starting the next clock run: until the
-    next night's start, at most HOP (DAY_HOP while the switch is on); RETRY
-    while tonight's run is owed."""
+    next night's start (or, with the fuzzers named, the fuzzing night's if
+    sooner), at most HOP (DAY_HOP while the switch is on); RETRY while
+    tonight's run is owed."""
     if still_owed:
         return RETRY
-    start, _ = window(now)
-    if now >= start:
-        start += datetime.timedelta(days=1)
+    start = next_start(now)
+    if fuzz:
+        start = min(start, next_start(now, "fuzz.yml"))
     return max(0, min(DAY_HOP if round_the_clock else HOP, int((start - now).total_seconds())))
 
 
@@ -167,17 +201,26 @@ def dispatch(workflow, repo, *inputs):
 def took_night(workflow, jobs):
     """Whether a night run's jobs show it took the night: kernel-nightly.yml's
     plan job succeeded (it fails when started too late); nightly.yml's
-    journeys job exists and was not skipped (its gate let the night through)."""
+    journeys job exists and was not skipped (its gate let the night through);
+    a fuzzer's first gated job (FUZZ) exists and was not skipped."""
+    if workflow in FUZZ:
+        job = FUZZ[workflow][1]
+        return any(j["name"] == job and j.get("conclusion") != "skipped" for j in jobs)
     if workflow == APP:
         return any(j["name"] == "journeys" and j.get("conclusion") != "skipped" for j in jobs)
     return any(j["name"] == "plan" and j.get("conclusion") == "success" for j in jobs)
 
 
 def nights_today(repo, workflow, now):
-    """Today's night runs (by their title) created from 14:00 UTC on, each as
-    (id, finished, planned): planned when it took the night (took_night)."""
-    title = APP_NIGHT_TITLE if workflow == APP else NIGHT_TITLE
-    since = now.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT14:00:00Z")
+    """Today's night runs (by their title) created from 14:00 UTC on (a
+    fuzzer's: from an hour before its window's start), each as (id, finished,
+    planned): planned when it took the night (took_night)."""
+    if workflow in FUZZ:
+        title = FUZZ[workflow][0]
+        since = (window(now, workflow)[0] - datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    else:
+        title = APP_NIGHT_TITLE if workflow == APP else NIGHT_TITLE
+        since = now.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT14:00:00Z")
     runs = gh("api", f"repos/{repo}/actions/workflows/{workflow}/runs?created=%3E%3D{since}&per_page=100")["workflow_runs"]
     out = []
     for run in runs:
@@ -232,8 +275,8 @@ def queue_day(repo, workflow, title, now):
         print(f"could not queue daytime testing of {workflow} ({type(e).__name__}); trying again next time")
 
 
-def gate(argv):
-    now = datetime.datetime.now(datetime.timezone.utc)
+def gate(argv, clock_now=None):
+    now = (clock_now or utc_now)()
     if os.environ.get("DAY") == "true":
         if read_switch(os.environ["GITHUB_REPOSITORY"]):
             go, why = day_open(now)
@@ -243,7 +286,7 @@ def gate(argv):
         go, why = True, "a branch's run"
     else:
         nights = lookup(os.environ["GITHUB_REPOSITORY"], argv[2], now)
-        go, why = decide(now, int(os.environ.get("GITHUB_RUN_ID", "0")), [i for i, _, planned in nights if planned])
+        go, why = decide(now, int(os.environ.get("GITHUB_RUN_ID", "0")), [i for i, _, planned in nights if planned], argv[2])
     print(why)
     out = os.environ.get("GITHUB_OUTPUT")
     if out:
@@ -259,11 +302,15 @@ def utc_now():
 def clock(argv, sleep=time.sleep, clock_now=utc_now):
     repo, night, me = os.environ["GITHUB_REPOSITORY"], argv[2], argv[3]
     app = argv[4] if len(argv) > 4 else None
+    fuzzers = list(argv[5:])
     now = clock_now()
     due = False
-    for workflow in (night, app) if app else (night,):
+    for workflow in [w for w in (night, app) if w] + fuzzers:
+        start, last = window(now, workflow if workflow in FUZZ else None)
+        if not start <= now <= last:
+            continue
         taken = [i for i, finished, planned in lookup(repo, workflow, now) if planned or not finished]
-        if owed(now, taken):
+        if owed(now, taken, workflow if workflow in FUZZ else None):
             try:
                 dispatch(workflow, repo, "night=true")
                 print(f"started tonight's testing of {workflow} ({now:%H:%M} UTC)")
@@ -277,7 +324,7 @@ def clock(argv, sleep=time.sleep, clock_now=utc_now):
         queue_day(repo, night, DAY_TITLE, now)
         if app:
             queue_day(repo, app, APP_DAY_TITLE, now)
-    wait = sleep_for(clock_now(), due, on)
+    wait = sleep_for(clock_now(), due, on, bool(fuzzers))
     print(f"sleeping {wait // 60} minutes")
     sleep(wait)
     # The next clock run waits in the clock's concurrency group until this one
@@ -297,7 +344,7 @@ def clock(argv, sleep=time.sleep, clock_now=utc_now):
 def main(argv):
     if len(argv) == 3 and argv[1] == "gate":
         return gate(argv)
-    if len(argv) in (4, 5) and argv[1] == "clock":
+    if len(argv) >= 4 and argv[1] == "clock" and all(w in FUZZ for w in argv[5:]):
         return clock(argv)
     print(__doc__)
     return 2
