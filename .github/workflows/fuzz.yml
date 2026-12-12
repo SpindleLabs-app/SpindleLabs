@@ -25,7 +25,10 @@ name: Fuzzing
 # own fuzzing (the STL reader, the coverage-guided targets) moved with the
 # kernel to its private repo and runs in kernel-fuzz.yml (2026-10-27).
 #
-# Nightly at 23:10 UTC (7:10am Perth), after the random testing run
+# Nightly at 23:10 UTC (7:10am Perth; the night clock, kernel-night-clock.yml,
+# starts it with `night`, because GitHub started the cron 12 to 13 hours late
+# or not at all, 10-12 Dec 2026; the cron stays as a spare that skips at the
+# gate once the night is taken), after the random testing run
 # (nightly.yml) so the two never push to test-results at once; 45 minutes a
 # job, so results are in by about 8am Perth. "Run workflow" on the Actions
 # tab tests any branch for `minutes`.
@@ -36,11 +39,17 @@ name: Fuzzing
 # files one issue per kind of problem in the private bug-reports tracker, as random testing does
 # (.github/scripts/file_issues.py). Scheduled runs only fire from the default
 # branch.
+run-name: ${{ (github.event_name == 'schedule' || inputs.night) && 'Fuzzing, nightly' || 'Fuzzing' }}
+
 on:
   schedule:
     - cron: "10 23 * * *"
   workflow_dispatch:
     inputs:
+      night:
+        description: "Tonight's fuzzing of main (kernel-night-clock.yml starts it at 7:10am Perth)"
+        type: boolean
+        default: false
       minutes:
         description: "Minutes of fuzzing per reader"
         default: "45"
@@ -50,7 +59,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fuzzing-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
+  group: fuzzing-${{ (github.event_name == 'schedule' || inputs.night) && 'nightly' || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -64,17 +73,33 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/scripts
           persist-credentials: false
-      - env:
+      # nightly_gate.py: a night (the night clock's, kernel-night-clock.yml,
+      # from 23:10 UTC; or the cron's, a spare GitHub starts hours late) goes
+      # only from main, within 12 hours of 23:10 UTC, and only if no earlier
+      # run took this fuzzing night. A run by hand always goes.
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHT: ${{ (github.event_name == 'schedule' || inputs.night) && 'true' || 'false' }}
+        run: |
+          if [ "$NIGHT" != true ]; then echo "a run by hand"; echo "go=true" >>"$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "a night tests main only"; echo "go=false" >>"$GITHUB_OUTPUT"; exit 0; fi
+          python3 .github/scripts/nightly_gate.py gate fuzz.yml
+      - if: steps.gate.outputs.go == 'true'
+        env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/branch_testing.py wait-idle 10800
 
   project:
     needs: idle
+    if: needs.idle.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -101,6 +126,7 @@ jobs:
 
   sessions:
     needs: idle
+    if: needs.idle.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -146,6 +172,7 @@ jobs:
 
   timeline:
     needs: idle
+    if: needs.idle.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -172,6 +199,7 @@ jobs:
 
   stack:
     needs: idle
+    if: needs.idle.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -224,7 +252,7 @@ jobs:
   # private half goes only to kernel-results (seal/<run>-<attempt>/key).
   oracle-key:
     needs: idle
-    if: github.ref == 'refs/heads/main'
+    if: needs.idle.outputs.go == 'true' && github.ref == 'refs/heads/main'
     environment: kernel
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -377,8 +405,9 @@ jobs:
           exit $code
 
   collect:
-    needs: [project, sessions, oracle-key, sessions-oracle, oracle-save, timeline, stack]
-    if: always()
+    needs: [idle, project, sessions, oracle-key, sessions-oracle, oracle-save, timeline, stack]
+    # Not when the gate skipped the night (nothing to collect).
+    if: always() && needs.idle.outputs.go != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
