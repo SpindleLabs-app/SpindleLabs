@@ -38,6 +38,7 @@ async function fresh(width, height, tap, query = "?demo&test-hooks&no-early-help
       constructor(...a) {
         super(...a);
         this.__n = window.__made = (window.__made ?? 0) + 1;
+        (window.__madeAt ??= []).push({ worker: this.__n, step: document.getElementById("demo-tour")?.dataset.step ?? "offer" });
       }
       terminate() {
         (window.__letGo ??= []).push(this.__n);
@@ -220,7 +221,12 @@ try {
         console.log(`  ${width} px step 12: ${ms} ms, tests sent to ${JSON.stringify(to)}, workers let go ${JSON.stringify(letGo)}`);
         assert.equal(to.length, 1, "one test sent");
         assert.notEqual(to[0].worker, 1, "to a helper, not the app's kernel");
-        assert.ok(to[0].step === "offer" || to[0].step === "0", `sent as the demo opened (${to[0].step})`);
+        // The helper is made as the demo opens; its test goes once it has built the frame (a few seconds on a slow
+        // runner, so Next pressed at once can be a step or two on), always well before step 11, where the old start was.
+        const madeAt = await page.evaluate(() => window.__madeAt ?? []);
+        const helperAt = madeAt.find((m) => m.worker === to[0].worker)?.step;
+        assert.ok(helperAt === "offer" || helperAt === "0", `the helper made as the demo opened (${helperAt})`);
+        assert.ok(to[0].step === "offer" || Number(to[0].step) < 11, `the test sent before step 11 (${to[0].step})`);
         assert.ok(letGo.includes(to[0].worker), "the helper let go once done");
         assert.ok(!letGo.includes(1), "the app's kernel never let go");
         assert.equal(result.verdict, "Holds");
