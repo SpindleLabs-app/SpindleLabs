@@ -1,0 +1,38 @@
+/* The guide's two panels and its cards' More button (packages/viewport src/guide/guide.ts, Ben 2026-12-12: beginners
+   first, the technical side on demand). More opens the chapter's technical side and its words; Contents lists every
+   chapter. On a wide screen a panel stands at the right, over the scene; on a narrow or upright one it is a sheet below
+   the guide's buttons. Its own scroll is fine: it is for reading. Uses the shared look's values (theme.css :root). */
+
+.guide-panels .guide-more-open, .guide-panels .guide-contents-open, .guide-panels .guide-contents li button { -webkit-tap-highlight-color: transparent; }
+.guide-panels .guide-more-open { display: block; width: 100%; margin: 4px 0 0; padding: 9px 0 0; text-align: left; font: inherit; font-size: 13.5px; line-height: 1.4; color: inherit; background: none; border: 0; border-top: 1px solid var(--line-white-018); border-radius: 0; cursor: pointer; opacity: 0.9; }
+.guide-panels .guide-more-open:hover { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
+.guide-panels .guide-more-open span { display: inline-block; margin-right: 6px; padding: 3px 8px; font: 600 11px/1 system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; text-decoration: none; border-radius: 999px; background: var(--line-white-018); }
+.guide-panels .guide-more-open[aria-expanded="true"] span { background: var(--look-accent); }
+
+.guide-panels .guide-more, .guide-panels .guide-contents { position: absolute; top: 58px; right: 16px; bottom: 76px; width: min(420px, 40vw); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 14px 20px 20px; font-size: 14.5px; line-height: 1.5; border-radius: var(--look-radius-l); background: var(--look-float); border: 1px solid var(--look-edge); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: var(--look-top-light), var(--look-shadow-2); outline: none; }
+.guide-panels .guide-more[hidden], .guide-panels .guide-contents[hidden] { display: none; }
+.guide-panels .guide-more h2, .guide-panels .guide-contents h2 { margin: 0 0 10px; font-size: 22px; line-height: 1.2; }
+.guide-panels .guide-more h3, .guide-panels .guide-contents h3 { margin: 16px 0 6px; font: 600 12px/1.4 system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.8; }
+.guide-panels .guide-more p { margin: 0 0 10px; }
+.guide-panels .guide-more .guide-terms { margin-top: 0; padding-top: 0; border-top: 0; }
+.guide-panels .guide-more-link a { color: var(--white); text-decoration: underline; text-underline-offset: 3px; }
+.guide-panels .guide-panel-close { position: sticky; top: 0; float: right; margin: 0 0 6px 10px; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--white); background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); cursor: pointer; }
+
+.guide-panels .guide-contents ol { list-style: none; margin: 0; padding: 0; }
+.guide-panels .guide-contents li button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 7px 8px; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.guide-panels .guide-contents li button:hover { background: var(--fill-white-016); }
+.guide-panels .guide-contents li button[aria-current] { background: var(--look-active-fill); }
+.guide-panels .guide-contents-n { min-width: 1.6em; font-variant-numeric: tabular-nums; opacity: 0.6; }
+.guide-panels .guide-contents-name { flex: 1; }
+.guide-panels .guide-contents-status { flex-shrink: 0; padding: 1px 8px; font-size: 12px; border-radius: 999px; background: var(--fill-white-016); }
+
+/* The labels pinned to the scene would sit under an open panel: they wait until it closes. */
+.guide-panels[data-panel] .guide-labels, .guide-panels[data-panel] .guide-leaders { opacity: 0; }
+
+@media (max-width: 759px), (orientation: portrait) {
+  /* A sheet from the bottom, as tall as its words need, never over the buttons (96 px down); solid, since it covers
+     the card, whose words would show through a see-through one. */
+  .guide-panels .guide-more, .guide-panels .guide-contents { top: auto; left: 8px; right: 8px; bottom: 8px; max-height: calc(100% - 104px); width: auto; padding: 12px 16px 16px; font-size: 14px; background: var(--fill-0b1024); }
+  .guide-panels .guide-more h2, .guide-panels .guide-contents h2 { font-size: 20px; }
+  .guide-panels .guide-more-open { padding-top: 8px; font-size: 13px; }
+}

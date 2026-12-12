@@ -353,7 +353,7 @@ try {
     } finally {
       await stuck.context().close();
     }
-    const leaky = await firstVisit(1280, 800, false, (js) => js.replace("if (landing.on()) e.stopImmediatePropagation();", ""));
+    const leaky = await firstVisit(1280, 800, false, (js) => js.replace("if (landing.on() && !inDialog) e.stopImmediatePropagation();", ""));
     try {
       await leaky.waitForTimeout(0);
       await assert.rejects(opensOnLanding(leaky, 1280, 800, "broken"), /opened nothing behind the page/);
