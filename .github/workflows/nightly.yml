@@ -13,7 +13,8 @@ name: Random testing
 # TypeScript mutation testing (packages/testing/stryker). A final job adds
 # everything to the `test-results` branch (.github/scripts/collect-results.sh:
 # summary.txt, failures/<seed>/, journeys/, golden/, monkey/, ts-mutants/)
-# and files one issue per kind of problem found (.github/scripts/file_issues.py).
+# and files one issue per kind of problem found in the private bug-reports
+# tracker, never here (.github/scripts/file_issues.py).
 #
 # "Run workflow" on the Actions tab (or workflow_dispatch from a thread) runs
 # the same on any branch, TypeScript mutation testing only if asked.
@@ -560,7 +561,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -578,7 +578,13 @@ jobs:
           # The tested code's repository: a closed issue seen again on code older than its closing is not reopened (file_issues.py).
           CODE_REPO: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
-          GH_TOKEN: ${{ github.token }}
+          # Issues go to the private tracker only, never this public repository (owner, 2026-12-11: sites scrape public
+          # issues and show half-triaged bot findings as product failures). BUG_REPORTS_WRITE is a fine-grained token
+          # with Issues read and write on bug-reports alone; without it file_issues.py turns this step red and files
+          # nothing. The test-results branch stays here: issues link to it through RESULTS_REPO.
+          GH_TOKEN: ${{ secrets.BUG_REPORTS_WRITE }}
+          GH_REPO: SpindleLabs-app/bug-reports
+          RESULTS_REPO: ${{ github.repository }}
           # Each job's result: a red one with no failure folder files an issue too.
           JOBS: ${{ toJSON(needs) }}
         # Copied out first: the script switches this checkout to test-results.

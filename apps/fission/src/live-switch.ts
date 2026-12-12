@@ -158,6 +158,44 @@ function tabStore(): Tab | null {
 
 let read: (Switched & { tab: Tab | null }) | null = null;
 
+// LV2c: a join link opened in this tab after the page read the switch changes only the fragment (no reload). Live waits
+// for the kernel's release before it starts listening, so a link opened in that gap was missed. From the moment the
+// switch is read as on, this listener sees such a link, keeps it as the tab's invite and takes it out of the address,
+// exactly as live's own listener does; live's start takes it (takeEarlyLink) and asks about it through the same "Join
+// their session?" question. It never joins anything: only a press does.
+let early: string | null = null;
+let stopEarly: (() => void) | null = null;
+
+function watchEarlyLinks(tab: Tab | null): void {
+  if (typeof addEventListener !== "function") return;
+  const seen = (e: HashChangeEvent) => {
+    const token = tokenIn(new URL(e.newURL).hash);
+    if (token === null) return;
+    const clean = withoutToken(location.href);
+    if (clean) history.replaceState(history.state, "", clean);
+    // A link to the session this tab is already in is no invite (the same rule as liveSwitch's).
+    if (token === keptToken(tab)) return;
+    keepInvite(tab, token);
+    early = token;
+  };
+  addEventListener("hashchange", seen);
+  stopEarly = () => removeEventListener("hashchange", seen);
+}
+
+/** For live's start, once: the last link opened in this tab since the switch was read, or null; stops listening. */
+export function takeEarlyLink(): string | null {
+  stopEarly?.();
+  stopEarly = null;
+  const token = early;
+  early = null;
+  return token;
+}
+
+/** What the page found, with a link opened before live started: an invite just opened, asked about like any other. */
+export function withEarlyLink<S extends Switched>(s: S, token: string | null): S {
+  return token === null ? s : { ...s, invite: token, fresh: true };
+}
+
 /**
  * The same, read from this page (?all turns it on) once per page load, the first time anything asks: the shell asks
  * while it builds File ▾, before it puts the workspace's name in the fragment (#design), so a link's token is caught.
@@ -166,6 +204,7 @@ export function pageLiveSwitch(): Switched & { tab: Tab | null } {
   if (read === null) {
     const tab = tabStore();
     read = { ...liveSwitch(location.search, location.hash, tab, previews().all), tab };
+    if (read.on) watchEarlyLinks(tab);
   }
   return read;
 }

@@ -19,6 +19,9 @@
 # archive.ubuntu.com. Try 3 on: the fallback mirror, if it resolves (else
 # apt stays where it is). It never fails: the caller's own try decides.
 #
+# Called with no arguments it first takes Microsoft's own apt source out of
+# the list (apt-drop-microsoft.sh), whose 403s fail apt-get update.
+#
 # APT_DIR (default /etc/apt) and MIRROR_PROBE (default `getent hosts`) are for
 # test_apt_mirror.py.
 set -u
@@ -40,6 +43,9 @@ if [ "${1:-}" = switch ]; then
   fi
   exit 0
 fi
+
+# Microsoft's source answering 403 failed every apt try on 2026-12-12: see that script.
+APT_DIR="$apt_dir" "$(dirname "$0")/apt-drop-microsoft.sh"
 
 for host in azure.archive.ubuntu.com archive.ubuntu.com security.ubuntu.com; do
   timeout 10 $probe "$host" > /dev/null 2>&1 && exit 0

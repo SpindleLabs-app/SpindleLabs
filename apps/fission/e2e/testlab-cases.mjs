@@ -1,6 +1,6 @@
 // Browser check of load cases (TestLab H5j1, behind ?testlab), in a real Chromium on the real kernel, at 1280 px with a
 // mouse and 375 px with taps.
-// - The 40 × 30 × 20 box from Design, PLA, held on its front face. Case 1: 10 N down on the top.
+// - The 40 × 30 × 20 box from Design, PLA, held on its front face. Case 1: 10 N down on the top (chosen: a new load starts square into its face).
 // - Add a load case: two buttons, Case 2 shown (pressed) and empty; the heading says "Study 1, Case 2"; Run's status says
 //   "Case 2 pushes on nothing yet". Case 2: 10 N along +X on the top. Add another load case: Case 3 ("Both at once"),
 //   both loads typed again (a combined case is a case of its own, never added up silently).
@@ -90,10 +90,12 @@ async function topLoad(page, tap, direction) {
   await openPanel(page, "properties", tap);
   await until(page, (n) => document.querySelectorAll(".testlab-page-load").length === n + 1 && document.querySelectorAll(".testlab-page-load")[n].querySelector("li")?.textContent?.startsWith("Top face"), before, "the top pushed");
   await press(page, "[data-testlab=pick-load][aria-pressed=true]", tap); // Done picking
-  if (direction !== "down") {
+  // A new load starts square into its face (11 Dec); any other way is chosen.
+  if (direction !== "into") {
     await page.locator(".testlab-page-load").nth(before).locator("select[name=direction]").selectOption(direction);
   }
-  await until(page, ([n, d]) => document.querySelectorAll(".testlab-page-load .testlab-page-words")[n]?.textContent === `10 N ${d} on 1 face`, [before, direction === "down" ? "down" : "along +X"], "the load in words");
+  const said = { into: "square into the face", down: "down", "+x": "along +X" }[direction];
+  await until(page, ([n, d]) => document.querySelectorAll(".testlab-page-load .testlab-page-words")[n]?.textContent === `10 N ${d} on 1 face`, [before, said], "the load in words");
 }
 
 /** Nothing in the panel runs off its side; on a phone the case controls fit a finger; with the sheet away the foot's bars are clear. */
