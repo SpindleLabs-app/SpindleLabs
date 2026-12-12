@@ -1,4 +1,4 @@
-tested commit 6d00452 on main, 2026-12-11 20:55 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48808690495)
-Monkey, seeds 202612110-202612111: 2 session(s) of 2000 actions in Chromium; 8 Combines made of 9 tried; 2 FAILED
-seed 202612110: FAIL: failed items match the file: Extrude Sketch 13 by 12 mm, flipped (feature-16) is marked failed, but by its sizes and its sketch's outline it builds
-seed 202612111: FAIL: failed items match the file: Extrude Sketch 2 by 12 mm, flipped (feature-5) is marked failed, but by its sizes and its sketch's outline it builds
+tested commit 28cb76c on main, 2026-12-12 20:49 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48988780805)
+Monkey, seeds 202612120-202612121: 2 session(s) of 2000 actions in Chromium; 19 Combines made of 41 tried; every check passed after every action
+seed 202612120: pass (2000 actions)
+seed 202612121: pass (2000 actions)
