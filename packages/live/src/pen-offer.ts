@@ -50,6 +50,8 @@ export interface PenChip {
   kind: PenChipKind;
   words: string;
   act: { tap: PenTap; label: string } | null;
+  /** The person whose short name opens the words (the first asker, "asked-me" only): shown highlighted, pressed for their email. */
+  who?: { id: string; name: string };
 }
 
 export interface PenOffer {
@@ -85,7 +87,7 @@ export function penOffer(s: PenSight): PenOffer {
     const who = s.name(asker);
     return {
       button: { tap: give, label: PEN_WORDS.give(who), pressed: false },
-      chip: { kind: "asked-me", words: PEN_WORDS.askedMe(who, s.asks.length - 1), act: { tap: give, label: PEN_WORDS.handOver } },
+      chip: { kind: "asked-me", words: PEN_WORDS.askedMe(who, s.asks.length - 1), act: { tap: give, label: PEN_WORDS.handOver }, who: { id: asker, name: who } },
       changesAt: null,
     };
   }

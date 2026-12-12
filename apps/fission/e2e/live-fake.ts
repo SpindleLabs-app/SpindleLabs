@@ -38,12 +38,15 @@ const STEPS_PER_SECOND = 10;
 export interface LiveUser {
   id: string;
   name: string | null;
+  /** The sign-in email, which live_state gives members since 20261212200000_live_names.sql (null: none). */
+  email?: string | null;
 }
 
 interface Member {
   id: string;
   user: string;
   name: string | null;
+  email: string | null;
   colour: number;
   joinedAt: number;
   /** The page (tab id) this person's session is in, as 20261212180000_live_one_tab.sql keeps it; null for an older page. */
@@ -155,7 +158,7 @@ export class FakeLiveServer {
           return { status: a };
         }
         if (this.sessions.filter((s) => s.ownerUser === user.id && !s.ended).length >= 3) return { status: "full" };
-        const owner: Member = { id: this.uuid(), user: user.id, name: user.name, colour: 0, joinedAt: Date.now(), tab };
+        const owner: Member = { id: this.uuid(), user: user.id, name: user.name, email: user.email ?? null, colour: 0, joinedAt: Date.now(), tab };
         const s: Session = {
           id: this.uuid(), topic: hex(this.n * 7919, 32), token: hex(this.n * 104729, 64), oldTokens: [], owner: owner.id, ownerUser: user.id,
           designName: String(b.p_design_name), members: [owner], removedUsers: new Set(), penRev: 1, ended: false,
@@ -187,7 +190,7 @@ export class FakeLiveServer {
         const used = new Set(s.members.map((m) => m.colour));
         let colour = 0;
         while (used.has(colour)) colour++;
-        const m: Member = { id: this.uuid(), user: user.id, name: user.name, colour, joinedAt: Date.now(), tab };
+        const m: Member = { id: this.uuid(), user: user.id, name: user.name, email: user.email ?? null, colour, joinedAt: Date.now(), tab };
         s.members.push(m);
         s.pen = { ...s.pen, members: [...s.pen.members, m.id] };
         this.fromDatabase(s, "members");
@@ -201,7 +204,7 @@ export class FakeLiveServer {
         this.settlePen(s);
         return {
           status: "ok", session: s.id, topic: s.topic, design_name: s.designName, me: m.id, owner: s.owner, last_seq: s.pen.lastSeq, sync_seq: s.copy?.seq ?? null, pen: this.pen(s),
-          members: s.members.map((x) => ({ id: x.id, name: x.name, colour: x.colour, online: true, joined_at: x.joinedAt })),
+          members: s.members.map((x) => ({ id: x.id, name: x.name, colour: x.colour, online: true, joined_at: x.joinedAt, email: x.email })),
         };
       }
       case "live_pen": {

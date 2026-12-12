@@ -65,6 +65,8 @@ export interface Pen {
 export interface Member {
   id: string;
   name: string | null;
+  /** The sign-in email, shown when the name is pressed (20261212200000_live_names.sql); null from an older server or none. */
+  email: string | null;
   colour: number;
   online: boolean;
   joinedAt: number;
@@ -116,11 +118,18 @@ export function penFrom(v: unknown, session?: string): Pen | null {
   return { rev: v.rev, holder: v.holder, since: v.since, asks: [...asks] };
 }
 
-function memberFrom(v: unknown): Member | null {
-  if (!isObj(v) || !keys(v, ["id", "name", "colour", "online", "joined_at"])) return null;
+/** Longest email address (RFC 5321's path limit less its brackets). */
+const EMAIL_MAX = 254;
+/** Characters that never belong in a shown email: control and direction-changing ones could spoof what is shown. */
+const SPOOF = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+
+function memberFrom(v: unknown, withEmail: boolean): Member | null {
+  if (!isObj(v) || !keys(v, withEmail ? ["id", "name", "colour", "online", "joined_at", "email"] : ["id", "name", "colour", "online", "joined_at"])) return null;
   if (!isUuid(v.id) || !(v.name === null || (typeof v.name === "string" && v.name.length <= 60)) || !isWhole(v.colour, 0, 31)) return null;
   if (typeof v.online !== "boolean" || !isWhole(v.joined_at)) return null;
-  return { id: v.id, name: v.name, colour: v.colour, online: v.online, joinedAt: v.joined_at };
+  const email = withEmail ? v.email : null;
+  if (!(email === null || (typeof email === "string" && email.length <= EMAIL_MAX && !SPOOF.test(email)))) return null;
+  return { id: v.id, name: v.name, colour: v.colour, online: v.online, joinedAt: v.joined_at, email };
 }
 
 export function stateFrom(v: unknown): StateAnswer | null {
@@ -132,7 +141,9 @@ export function stateFrom(v: unknown): StateAnswer | null {
   if (!isWhole(v.last_seq) || !(v.sync_seq === null || isWhole(v.sync_seq)) || (v.sync_seq !== null && v.sync_seq > v.last_seq)) return null;
   const pen = penFrom(v.pen, v.session);
   if (!pen || !Array.isArray(v.members) || v.members.length < 1 || v.members.length > LIVE_SERVER_LIMITS.membersMax) return null;
-  const members = v.members.map(memberFrom);
+  // Every member carries an email, or none does (a server before 20261212200000_live_names.sql).
+  const withEmail = isObj(v.members[0]) && Object.hasOwn(v.members[0], "email");
+  const members = v.members.map((m) => memberFrom(m, withEmail));
   if (members.some((m) => m === null)) return null;
   const ms = members as Member[];
   const ids = new Set(ms.map((m) => m.id));

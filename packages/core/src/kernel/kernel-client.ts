@@ -330,8 +330,14 @@ export interface KernelCalls {
    * hearing the stage it is at and the rest. Starting one drops the one before. True once its answer is kept; false when
    * it couldn't start (a body this client didn't follow), was refused or stopped, or another took its place. The app's
    * client has it.
+   *
+   * With `aside` (2026-12-12: an old computer took 46 s and more on step 12), `body` is a body of `aside`, a helper
+   * client on a worker of its own, and the test is worked out there, so this client's kernel stays free meanwhile; the
+   * match is the same, by the body's whole recipe (every call and value, written alike in any client) and the version
+   * of the kernel that answered. Dropping it, or TestLab's Cancel once a Run waits on it, lets the helper go for good
+   * (`close`), never this client's kernel.
    */
-  startTestEarly?(body: BodyHandle, test: StressTest): Promise<boolean>;
+  startTestEarly?(body: BodyHandle, test: StressTest, aside?: KernelClient): Promise<boolean>;
   /**
    * Drops the early test: its answer, if it has one, is let go; if it still works and no stress_test waits on it, it is
    * stopped as stopTesting stops a test (the kernel is let go and the design built again). One a stress_test waits on is
@@ -355,8 +361,14 @@ export class KernelClient implements KernelCalls {
   private restartListeners = new Set<() => void>();
   /** What each live handle's body is made of (body-contents.ts), for the early test's match. */
   private contents = new BodyContents();
-  /** The early test (startTestEarly): what it was asked, on which kernel version, its call, its answer once in, the stage it is at. */
-  private early: { content: number; test: string; version: string; id: number; answer: Promise<StressTestResult>; done: StressTestResult | null; stage: TestStage | null; joined: boolean } | null = null;
+  /**
+   * The early test (startTestEarly): the body's recipe and its content number in the contents of the client it works
+   * on (`on`: this one, or the helper), what it was asked, on which kernel version, its call, its answer once in, the
+   * stage it is at, and the helper it works on.
+   */
+  private early: { on: KernelClient; content: number; recipe: string; test: string; version: string; id: number; answer: Promise<StressTestResult>; done: StressTestResult | null; stage: TestStage | null; joined: boolean; aside: KernelClient | null } | null = null;
+  /** An early test on a helper that a Run waits on, until its answer is in: TestLab's Cancel stops it there. */
+  private asideRun: KernelClient | null = null;
   /** Counts the early tests asked for: the last one asked wins. */
   private earlyTicket = 0;
   /** Each worker's kernel version, asked once (the early test's key). */
@@ -538,7 +550,11 @@ export class KernelClient implements KernelCalls {
   }
 
   stopTesting(): boolean {
-    if (this.failed || ![...this.pending.values()].some((p) => isTest(p.op))) return false;
+    // A Run waiting on the early test's helper: the helper is let go, this kernel and its bodies kept.
+    const aside = this.asideRun;
+    this.asideRun = null;
+    aside?.close(KERNEL_TEST_STOPPED);
+    if (this.failed || ![...this.pending.values()].some((p) => isTest(p.op))) return aside !== null;
     this.restart(KERNEL_RESTARTED, undefined, { calls: isTest, words: KERNEL_TEST_STOPPED });
     return true;
   }
@@ -547,6 +563,21 @@ export class KernelClient implements KernelCalls {
     if (this.failed || this.pending.size === 0) return false;
     this.restart(KERNEL_RESTARTED, undefined, { calls: (op) => op === "body_boolean", words: KERNEL_BOOLEAN_STOPPED });
     return true;
+  }
+
+  /**
+   * Lets this client's kernel go for good (the demo tour's helper, once its one test is done or dropped): its worker
+   * is stopped and no fresh one started, and every call waiting, and every later one, fails with `words`. Closing
+   * again changes nothing.
+   */
+  close(words: string = KERNEL_RESTARTED): void {
+    if (this.failed) return;
+    this.worker.terminate();
+    this.failed = new KernelError({ kind: "internal", inputs: [], message: words });
+    const waiting = [...this.pending.values()];
+    this.pending.clear();
+    this.watchHead();
+    waiting.forEach((p) => p.reject(this.failed!));
   }
 
   /** The kernel's files didn't download: the listeners hear of it once for this worker. */
@@ -625,7 +656,7 @@ export class KernelClient implements KernelCalls {
   private async earlyOr(body: BodyHandle, test: StressTest): Promise<StressTestResult> {
     const early = this.early!;
     const sent = () => this.callNow("stress_test", body, test);
-    if (this.contents.of(body) !== early.content || exactWords(test) !== early.test) return sent();
+    if (exactWords(test) !== early.test || this.contents.recipeOf(body) !== early.recipe) return sent();
     // The same kernel: this worker's version, asked of it.
     let same = false;
     try {
@@ -636,9 +667,17 @@ export class KernelClient implements KernelCalls {
     if (this.early !== early || !same) return sent();
     this.early = null; // used once
     early.joined = true;
-    this.contents.release(early.content);
+    early.on.contents.release(early.content);
     if (early.done !== null) return early.done;
     if (early.stage !== null) for (const listener of this.testListeners) listener(early.stage);
+    // On a helper its stages now reach this client's listeners (startTestEarly passes them on), and Cancel stops it
+    // there until its answer is in (none on this client's own kernel: Cancel stops that as any test).
+    const aside = early.aside;
+    this.asideRun = aside;
+    const done = () => {
+      if (this.asideRun === aside) this.asideRun = null;
+    };
+    void early.answer.then(done, done);
     return early.answer;
   }
 
@@ -654,27 +693,37 @@ export class KernelClient implements KernelCalls {
     return version;
   }
 
-  async startTestEarly(body: BodyHandle, test: StressTest): Promise<boolean> {
+  async startTestEarly(body: BodyHandle, test: StressTest, aside?: KernelClient): Promise<boolean> {
     this.dropEarlyTest();
     const ticket = ++this.earlyTicket;
-    const content = this.contents.of(body);
-    if (content === undefined || this.failed) return false;
-    const version = await this.versionNow().catch(() => null);
+    const on = aside ?? this;
+    const recipe = on.contents.recipeOf(body);
+    if (recipe === undefined || this.failed || on.failed) return false;
+    const version = await on.versionNow().catch(() => null);
     if (version === null) return false;
     // Dropped, or another early test asked for, meanwhile: this one is not started (one freed meanwhile is refused as unknown).
     if (ticket !== this.earlyTicket) return false;
-    this.contents.keep(content);
-    const id = this.nextId;
-    const answer = this.callNow("stress_test", body, test);
-    const early = { content, test: exactWords(test), version, id, answer, done: null as StressTestResult | null, stage: null as TestStage | null, joined: false };
+    // Held where it was made, so a rebuild of the same body there gets the same number (its recipe has a number while held).
+    const content = on.contents.of(body)!;
+    on.contents.keep(content);
+    const id = on.nextId;
+    const early = { on, content, recipe, test: exactWords(test), version, id, answer: null as unknown as Promise<StressTestResult>, done: null as StressTestResult | null, stage: null as TestStage | null, joined: false, aside: aside ?? null };
+    // On a helper its stages come from the helper's own listeners: noted while no one waits, a waiting Run's once one does.
+    const unhear = aside?.onTestProgress((stage) => {
+      early.stage = stage;
+      if (early.joined) for (const listener of this.testListeners) listener(stage);
+    });
+    early.answer = on.callNow("stress_test", body, test);
     this.early = early;
     try {
-      early.done = await answer;
+      early.done = await early.answer;
       return this.early === early || early.joined;
     } catch {
       // Refused, or stopped (the kernel let go: dropped already, or by a trap).
       if (this.early === early) this.dropEarlyTest();
       return false;
+    } finally {
+      unhear?.();
     }
   }
 
@@ -687,8 +736,9 @@ export class KernelClient implements KernelCalls {
     const early = this.early;
     if (early === null) return;
     this.early = null;
-    this.contents.release(early.content);
-    if (this.pending.has(early.id)) this.stopTesting(); // still working (an answer in is no longer waited on)
+    early.on.contents.release(early.content);
+    if (early.aside !== null) early.aside.close(KERNEL_TEST_STOPPED); // the helper is for this test alone
+    else if (this.pending.has(early.id)) this.stopTesting(); // still working (an answer in is no longer waited on)
   }
 
   private callNow<K extends keyof KernelOps>(op: K, ...args: KernelOps[K]["args"]): Promise<KernelOps[K]["result"]> {

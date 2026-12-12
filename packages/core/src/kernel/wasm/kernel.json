@@ -1,12 +1,12 @@
 {
-  "version": "0.33.102",
-  "commit": "e5fe6433a52c05096a53bb2d80a27509940cec86",
-  "build": "c5932673a6deb2c5",
-  "handshake_sha256": "0a9cb6c8ff2f39c8b9b9fa40cb8bab9b680d26247b4c603334bcabc08e368a6d",
-  "sha256": "05456a8321612ed88388e8d5fdfec98a4653eab74b7574d807ed9a46390af722",
+  "version": "0.34.2",
+  "commit": "d73e6c0e2782ee20c6f8a5f2a811392881f9cf49",
+  "build": "c2885973ceb7d675",
+  "handshake_sha256": "dfda13b8cd3db2d69080eed83d8f55cc27b20d601ea872a8e2faa7e27abab2ff",
+  "sha256": "8a59bc40f2c51409dec682e83f0f20f650ec7d4dac1778aa992084de6779a555",
   "limits": {
     "LINEAR": 1e-05,
     "MAX_SIZE": 1000000.0
   },
-  "ledger_sha256": "93a7f4a45cfa8001af51de0bc4c866017fa5e8041b8093049af052148cf92c43"
+  "ledger_sha256": "b1c45cb4a981736299e965373cd7e9c096da171e6a793f733f9be8015e9c7a3a"
 }
