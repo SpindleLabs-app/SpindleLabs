@@ -1,0 +1,7 @@
+none
+
+- README leads with the kernel's range and its measured reliability (30,000 random booleans, no wrong solids; nightly checks against an independent CAD kernel, described rather than named) and lists everything that works, everything in preview (Combine, Pattern, Shell, Chamfer, construction geometry, TestLab, LaserLab, the beta MCP server) and what is not built. llms.txt and the guide match. The preview list is one shared list (public-claims.mjs PREVIEW_SWITCHES), each entry checked to still be behind its switch; README and llms.txt checks fail when a preview is missing, called not built, or the numbers leave the top, each with deliberate breaks.
+- Evidence of the kernel's quality (Ben, 2026-12-11): README gains What it's for (mechanical parts, STEP written by the kernel and coming to the app, the planned order with no dates), the measured outcome and per-pair tables, how each answer is judged, and Check it yourself (a sphere's and a cylinder's exact volume and face counts in the app, the figures the presets browser check waits for); llms.txt gains a Kernel facts block. e2e/kernel-evidence.test.mjs checks the numbers add up and agree, accuracy means the wrong-solid count, each check-it-yourself figure is its formula and the browser check's, the reference engine is not named, and every README link lands, with deliberate breaks.
+
+public:
+- The home page, the guide and the summary for AI tools now list every tool that works or is in preview (marked as preview), and how reliable the geometry engine measures.
