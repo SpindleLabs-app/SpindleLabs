@@ -132,6 +132,8 @@ export class ViewportView {
   /** When this view last drew a frame (performance.now), and the camera and canvas it drew with, to see a move. */
   private drawnAt = -Infinity;
   private drawnPose: number[] = [];
+  /** The frames quiet frames left out so far. */
+  private leftOut = 0;
   /** When there was last input on this view (a press, a move of the pointer, a wheel turn, a key). */
   private pokedAt = -Infinity;
   /**
@@ -414,7 +416,10 @@ export class ViewportView {
     const pose = this.pose();
     const now = performance.now();
     const moved = gliding || !samePose(pose, this.drawnPose);
-    if (!quietFrame({ quiet: this.quiet, now, drawnAt: this.drawnAt, pokedAt: this.pokedAt, moved })) return;
+    if (!quietFrame({ quiet: this.quiet, now, drawnAt: this.drawnAt, pokedAt: this.pokedAt, moved })) {
+      this.element.dataset.framesLeftOut = String(++this.leftOut); // read by the e2e test
+      return;
+    }
     this.drawnAt = now;
     this.drawnPose = pose;
     paintBackdrop(this.renderer); // the near-black blue gradient behind the scene (UX2)
@@ -2049,11 +2054,16 @@ export class Viewer implements SharedViewport {
     for (const view of this.views) view.setCover(top);
   }
 
-  /** Whether the design is rebuilding (SharedViewport.setQuiet). */
-  private quiet = false;
-  setQuiet(on: boolean) {
-    this.quiet = on;
-    for (const view of this.views) view.setQuiet(on);
+  /** Who says the design is rebuilding (SharedViewport.setQuiet; each pane for itself): quiet while any one does. */
+  private quietFor = new Set<object>();
+  private get quiet(): boolean {
+    return this.quietFor.size > 0;
+  }
+  /** Quiet frames (quiet-frames.ts) while `owner` (a pane; the viewer itself by default) has the design rebuilding. */
+  setQuiet(on: boolean, owner: object = this) {
+    if (on) this.quietFor.add(owner);
+    else this.quietFor.delete(owner);
+    for (const view of this.views) view.setQuiet(this.quiet);
   }
 
   /** Takes an added view away; false for the main view or one already removed. */

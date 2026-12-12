@@ -13,6 +13,7 @@ import { allChecks } from "./checks.mjs";
 export const SECONDS = {
   "smoke.mjs": 193,
   "restart-speed.mjs": 45,
+  "testlab-quiet.mjs": 60,
   "account.mjs": 82,
   "app-bar.mjs": 50,
   "app-updated.mjs": 65,
