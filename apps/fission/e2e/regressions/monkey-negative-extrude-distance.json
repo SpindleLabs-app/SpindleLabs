@@ -1,0 +1,31 @@
+{
+  "seed": 202612111,
+  "what": "A file's extrude distance made -1 on a flipped sketch extrude (\"bad-number\"): the kernel refuses a negative distance (the app records a typed negative one as Flip), so the app marks it failed, and the monkey's model once said it builds (issue SpindleLabs-app/bug-reports#12, nightly 2026-12-11, seed 202612111 at action 1309; its 81-action shrunk list cut by hand to an empty sketch, the added sketch and its flipped extrude, and the edit)",
+  "actions": [
+    {
+      "do": "click",
+      "sel": "#create-sketch"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-plane-XZ"
+    },
+    {
+      "do": "click",
+      "sel": "#sketch-finish"
+    },
+    {
+      "do": "round-trip"
+    },
+    {
+      "do": "open",
+      "edit": "add-solid",
+      "at": 85
+    },
+    {
+      "do": "open",
+      "edit": "bad-number",
+      "at": 56
+    }
+  ]
+}

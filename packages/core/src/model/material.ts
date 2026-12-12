@@ -115,8 +115,8 @@ function deepFreeze<T>(x: T): T {
   return x;
 }
 
-/** The maker's sheets for the three printed plastics: specimens printed at 100% infill, tested to ISO 527 (tension) and ISO 178 (bending). */
-const sheet = (plastic: string, version: string): string => `Maker's technical data sheet ${version} for a ${plastic} filament (printed test bars, 100% infill)`;
+/** The maker's sheets for the printed plastics: specimens printed at 100% infill, tested to ISO 527 (tension) and ISO 178 (bending). "an" before a name said from a vowel (ABS, ASA); PLA, PETG, PC and PA are said from a consonant. */
+const sheet = (plastic: string, version: string): string => `Maker's technical data sheet ${version} for ${/^A/.test(plastic) ? "an" : "a"} ${plastic} filament (printed test bars, 100% infill)`;
 
 /**
  * The rule for a printed plastic's stiffness, the same for all three: the

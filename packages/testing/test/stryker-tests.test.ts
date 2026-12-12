@@ -10,17 +10,17 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { testFiles } from "../stryker/tests.mjs";
+import { testFiles, watchMemory } from "../stryker/tests.mjs";
 
 const runner = join(dirname(fileURLToPath(import.meta.url)), "../stryker/tests.mjs");
 
 /** Runs `files` (name → source) as a target: the names in `order`, from a fresh folder; returns the exit code, stderr and the folder. */
-function runTarget(files: Record<string, string>, order: string[]) {
+function runTarget(files: Record<string, string>, order: string[], env: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "stryker-tests-"));
   mkdirSync(join(dir, "test"));
   for (const [name, source] of Object.entries(files)) writeFileSync(join(dir, "test", name), source);
-  const r = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "-e", `import(${JSON.stringify(runner)}).then((m) => m.default(process.argv.slice(1)))`, ...order], { cwd: dir, encoding: "utf8" });
-  return { code: r.status, stderr: r.stderr, ran: (marker: string) => existsSync(join(dir, marker)), done: () => rmSync(dir, { recursive: true, force: true }) };
+  const r = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "-e", `import(${JSON.stringify(runner)}).then((m) => m.default(process.argv.slice(1)))`, ...order], { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } });
+  return { code: r.status, signal: r.signal, stderr: r.stderr, ran: (marker: string) => existsSync(join(dir, marker)), done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 /** A test file whose one test leaves a marker file named `marker` in the folder, then does `body`. */
@@ -64,4 +64,33 @@ test("a file that can't load exits 1; a failing todo test does not count, as und
   const todo = runTarget({ "todo.test.ts": `import { test } from "node:test";\ntest("not yet", { todo: true }, () => { throw new Error("expected"); });\n` }, ["test/todo.test.ts"]);
   assert.equal(todo.code, 0, todo.stderr);
   todo.done();
+});
+
+// bug-reports#13: a mutant whose failing assertion printed a whole happy-dom page grew one test process past 11 GB,
+// outside the JavaScript heap, and two at once shut the nightly's 16 GB runner down with no report. A target's
+// memoryPerProcessMB (run.sh passes it as STRYKER_MEMORY_MB) stops such a process; Stryker counts its mutant killed.
+const hog = `import { test } from "node:test";\nimport { writeFileSync } from "node:fs";\ntest("hog", () => { writeFileSync("hog", ""); const kept = []; for (let i = 0; i < 4000; i++) kept.push(Buffer.alloc(1 << 20, 1)); writeFileSync("hog-done", ""); });\n`;
+
+test("hand-worked: a test that holds memory past the target's limit is stopped by SIGKILL mid-call, saying so", () => {
+  // 4,000 buffers of 1 MB each, filled so every page is resident, in one synchronous loop: 4 GB outside the heap,
+  // never reached, because the process is stopped once it holds 300 MB (checked every 50 ms from another thread).
+  const t = runTarget({ "hog.test.ts": hog, "next.test.ts": marking("next") }, ["test/hog.test.ts", "test/next.test.ts"], { STRYKER_MEMORY_MB: "300" });
+  assert.equal(t.signal, "SIGKILL", t.stderr);
+  assert.equal(t.code, null);
+  assert.match(t.stderr, /^stopped: the tests held \d+ MB, over this target's 300 MB a process$/m);
+  assert.ok(t.ran("hog") && !t.ran("hog-done") && !t.ran("next"), "stopped inside the loop");
+  t.done();
+});
+
+test("under the limit, or with no limit, the verdict is node --test's and the watch never keeps the process alive", () => {
+  for (const env of [{ STRYKER_MEMORY_MB: "4000" }, {}, { STRYKER_MEMORY_MB: "" }, { STRYKER_MEMORY_MB: "0" }]) {
+    const t = runTarget({ "one.test.ts": marking("one"), "two.test.ts": marking("two", "throw new Error('two fails');") }, ["test/one.test.ts", "test/two.test.ts"], env);
+    assert.equal(t.code, 1, `${JSON.stringify(env)}: ${t.stderr}`);
+    assert.equal(t.signal, null);
+    assert.ok(t.ran("one") && t.ran("two"));
+    assert.doesNotMatch(t.stderr, /stopped:/);
+    t.done();
+  }
+  // No limit, no watch: none of these start a thread.
+  for (const mb of [undefined, "", "0", "-5", "abc"]) assert.equal(watchMemory(mb), null, String(mb));
 });

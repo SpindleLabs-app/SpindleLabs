@@ -113,11 +113,21 @@ test("whether the kernel builds a solid, from the file where it is plain", () =>
   assert.equal(kernelVerdict(box(40, 30, -1)), "fails");
   assert.equal(kernelVerdict({ intent: { type: "cylinder", parameters: { diameter: 40, height: 0 } } }), "fails");
   assert.equal(kernelVerdict({ intent: { type: "sphere", parameters: { diameter: 7 } } }), "builds");
-  // A sketch extrude: a distance of 0 or no number fails; any other distance is not judged (its outline decides).
-  const ex = (distance) => ({ intent: { type: "extrude", parameters: { sketch: "sketch-2", distance } } });
+  // A sketch extrude: a distance of 0, no number, or one the kernel refuses whatever the outline (0.0001 mm or less,
+  // negative included, or over 10 km) fails; any other distance is not judged here (its outline decides).
+  const ex = (distance, more = {}) => ({ intent: { type: "extrude", parameters: { sketch: "sketch-2", distance, ...more } } });
   assert.equal(kernelVerdict(ex(0)), "fails");
   assert.equal(kernelVerdict(ex(null)), "fails");
   assert.equal(kernelVerdict(ex(10)), null);
+  // Issue bug-reports#12: a file's -1 on a flipped extrude. The kernel's make_extrude takes 0.001 to 1e6 mm and the
+  // rebuild sends the file's distance as it is, so the app rightly marks it failed.
+  for (const bad of [-1, -10, -1e-9, 1e-4, 1e-9, 1e308]) {
+    assert.equal(kernelVerdict(ex(bad)), "fails", `distance ${bad}`);
+    assert.equal(kernelVerdict(ex(bad, { flip: true })), "fails", `distance ${bad}, flipped`);
+  }
+  // Near the kernel's limits, not judged; through all makes its own length, so its stored one is not judged.
+  for (const near of [0.0002, 0.001, 1e6, 5e6]) assert.equal(kernelVerdict(ex(near)), null, `distance ${near}`);
+  assert.equal(kernelVerdict(ex(-5, { through: true })), null);
   // A ready-made outline's extrude is not judged.
   assert.equal(kernelVerdict({ intent: { type: "extrude", parameters: { profile: "profile-1", distance: 0 } } }), null);
 });
@@ -140,7 +150,10 @@ test("a plain sketch extrude builds, judged from the file (test audit 4 Dec, AE-
   const verdict = (d) => kernelVerdict(d.timeline.features[2], d);
   assert.equal(verdict(file()), "builds");
   assert.equal(modelVolume(file(), file().timeline.features[2]), 12000);
-  assert.equal(verdict(file(undefined, { distance: -10 })), "builds"); // the other way
+  // A negative distance in the file is refused by the kernel (the app records Flip instead), flipped or not (bug-reports#12).
+  assert.equal(verdict(file(undefined, { distance: -10 })), "fails");
+  assert.equal(verdict(file(undefined, { distance: -1, flip: true })), "fails");
+  assert.equal(verdict(file(undefined, { distance: 12, flip: true })), "builds");
   assert.equal(verdict(file(undefined, { distance: 0 })), "fails");
   // Without the design it is not judged (the call as it was before AE-3).
   assert.equal(kernelVerdict(file().timeline.features[2]), null);
