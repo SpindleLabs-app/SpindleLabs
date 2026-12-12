@@ -1,6 +1,6 @@
-// Browser checks of Insert ▾ > Example models (samples.ts, Ben 2026-12-10): the robot arm (and the gingerbread house,
-// Ben 2026-12-12) added into a design that already holds a box comes in as its 272 timeline items and 91 new bodies
-// (the house: 298 and 207), every item built (none red or warned),
+// Browser checks of Insert ▾ > Example models (samples.ts, Ben 2026-12-10): the robot arm (and the gingerbread house and
+// starship, Ben 2026-12-12) added into a design that already holds a box comes in as its 272 timeline items and 91 new
+// bodies (the house: 298 and 207; the starship: 465 and 666), every item built (none red or warned),
 // the box untouched, one undo step ("Insert Robot arm") that takes it all back. At 1280 px with the mouse and at
 // 375 px with taps, with a deliberate break that fails. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
@@ -41,7 +41,7 @@ async function fresh(width, touch) {
 }
 
 try {
-  for (const [width, tap, id, label, itemCount, bodyCount] of [[1280, false, "robot-arm", "Robot arm", 272, 91], [375, true, "robot-arm", "Robot arm", 272, 91], [1280, false, "gingerbread-house", "Gingerbread house", 298, 207], [375, true, "gingerbread-house", "Gingerbread house", 298, 207]]) {
+  for (const [width, tap, id, label, itemCount, bodyCount] of [[1280, false, "robot-arm", "Robot arm", 272, 91], [375, true, "robot-arm", "Robot arm", 272, 91], [1280, false, "gingerbread-house", "Gingerbread house", 298, 207], [375, true, "gingerbread-house", "Gingerbread house", 298, 207], [1280, false, "starship", "Starship", 465, 666], [375, true, "starship", "Starship", 465, 666]]) {
     await check(`${width} px${tap ? ", taps" : ""}: Insert ▾ > ${label} beside a box: ${itemCount} items and ${bodyCount} bodies, all built, one undo step`, async () => {
       const page = await fresh(width, tap);
       try {
