@@ -1,8 +1,9 @@
 // Browser checks of a long Combine and a refused one (Ben's robot arm, 2026-12-11: Join with all 91 bodies of the
 // example robot arm kept OK greyed out for minutes with no word, then said "Combine 27 can't be made … Combine one
 // tool at a time to see which").
-// - While the kernel checks, the panel says what it checks and the seconds so far, from 2 s Cancel reads Stop, and past 15 s a
-//   calm note says it is slow; Stop lets the kernel go, says nothing was changed, keeps the panel open and the design
+// - While the kernel checks, the panel shows the shared progress bar (packages/ui, as TestLab's Run): what it checks over
+//   the bar, the whole track shimmering (nothing is known of how far), the time so far under it from 2 s, when Cancel
+//   reads Stop, and past 15 s a calm note beside the time says it is slow; Stop lets the kernel go, says nothing was changed, keeps the panel open and the design
 //   as it was (every item built). On a phone the bar over the view says the same and its Cancel reads Stop.
 // - A refused Join of several tools names the bodies where it is refused (not "one tool at a time"), says "This
 //   Join" (not the item's name, which no row shows yet), and offers to leave the named tool out; pressing it joins the
@@ -122,24 +123,53 @@ try {
         assert.equal(await text(page, "combine-working"), null, "no working line before OK");
         await press(page, "#combine-ok", tap);
         await until(page, () => document.getElementById("combine-working")?.hidden === false, null, "the working line");
-        // Read together (a slow machine may already be past 2 s): Cancel until the seconds show, then Stop.
-        const first = await page.evaluate(() => [document.getElementById("combine-working-line")?.textContent, document.getElementById("combine-cancel")?.textContent]);
-        assert.match(first[0] ?? "", /^Checking the Join of 91 bodies…( \d+ s)?$/);
-        assert.equal(first[1], / \d+ s$/.test(first[0] ?? "") ? "Stop" : "Cancel", `Cancel until the seconds show: ${first.join(" | ")}`);
+        // Watched in the page every frame until 3 s show: the words stay, and Cancel reads Stop exactly while the time
+        // shows (never one without the other), so a quick Cancel still calls off and a late one stops.
+        const watched = await page.evaluate(() => new Promise((done) => {
+          const seen = [];
+          const look = () => {
+            const words = document.getElementById("combine-working-line")?.textContent;
+            const time = document.getElementById("combine-working-time")?.textContent ?? "";
+            const cancel = document.getElementById("combine-cancel")?.textContent;
+            const last = seen[seen.length - 1];
+            if (!last || last.words !== words || last.time !== time || last.cancel !== cancel) seen.push({ words, time, cancel });
+            if (/^([3-9]|\d\d+) s so far$/.test(time) || seen.length > 50) done(seen);
+            else requestAnimationFrame(look);
+          };
+          look();
+        }));
+        for (const w of watched) {
+          assert.equal(w.words, "Checking the Join of 91 bodies…", JSON.stringify(watched));
+          assert.match(w.time, /^(\d+ s so far)?$/, JSON.stringify(watched));
+          assert.equal(w.cancel, w.time ? "Stop" : "Cancel", `Stop exactly while the time shows: ${JSON.stringify(watched)}`);
+        }
         assert.equal(await page.$eval("#combine-ok", (b) => b.disabled), true);
-        // The seconds so far from 2 s, the slow note from 15 s, the page answering all the while (the kernel works in its worker).
-        await until(page, () => / 3 s$/.test(document.getElementById("combine-working-line")?.textContent ?? ""), null, "3 s so far");
-        assert.equal(await text(page, "combine-working-slow"), null, "not slow yet");
+        // The shared bar, drawn: a track across the panel, the whole of it shimmering (no value claimed).
+        const track = await page.$eval("#combine-working .progress-bar-track", (t) => {
+          const r = t.getBoundingClientRect();
+          const now = t.querySelector(".progress-bar-now").getBoundingClientRect();
+          return { role: t.getAttribute("role"), value: t.getAttribute("aria-valuenow"), known: t.closest(".progress-bar").dataset.known, width: r.width, height: r.height, nowWidth: now.width, panel: document.getElementById("combine-panel").getBoundingClientRect().width };
+        });
+        assert.equal(track.role, "progressbar");
+        assert.equal(track.value, null, "no value claimed");
+        assert.equal(track.known, "false");
+        // Its size where the panel is on show (at 1280 px; a phone's sheet may be shut over the view).
+        if (!tap || track.panel > 0) {
+          assert.ok(track.height >= 6 && track.width > track.panel * 0.5, `a track across the panel: ${JSON.stringify(track)}`);
+          assert.ok(Math.abs(track.nowWidth - track.width) < 1, `the whole track shimmers: ${JSON.stringify(track)}`);
+        }
+        // The slow note from 15 s, the page answering all the while (the kernel works in its worker).
+        assert.equal(await text(page, "combine-working-slow"), "", "not slow yet");
         assert.equal(await text(page, "combine-cancel"), "Stop", "Stop once the seconds show");
         // The slow note from 15 s: waited for once, at 1280 px (the phone shows the same panel words).
         if (!tap) {
-          await until(page, () => document.getElementById("combine-working-slow")?.hidden === false, null, "the slow note", 20000);
+          await until(page, () => (document.getElementById("combine-working-slow")?.textContent ?? "") !== "", null, "the slow note", 20000);
           assert.equal(await text(page, "combine-working-slow"), "This is taking a while: a Combine of many bodies can take a few minutes. Stop leaves the design as it was.");
           if (shots) await page.screenshot({ path: `${shots}/combine-slow-${width}.png` });
         }
         if (tap) {
-          // On a phone the bar over the view says the working line too, and its Cancel reads Stop and stops.
-          assert.match((await text(page, "float-why")) ?? "", /^Checking the Join of 91 bodies… \d+ s$/);
+          // On a phone the bar over the view says what is checked and the time so far too, and its Cancel reads Stop and stops.
+          assert.match((await text(page, "float-why")) ?? "", /^Checking the Join of 91 bodies… \d+ s so far$/);
           assert.equal(await text(page, "float-cancel"), "Stop");
           // The seconds count on in place: the bar's Stop stays the same button, so a tap on it is never lost.
           const stop = await page.$("#float-cancel");

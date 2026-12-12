@@ -48,4 +48,4 @@ export { currentTemperatureUnit, readTemperatureChoice, startTemperatures, TEMPE
 export { CUSTOM_NAMES, DEFAULT_CUSTOM, contrast, deriveCustom, parseHex, readTokens, toHex, type CustomColours, type CustomResult } from "./custom-theme.ts";
 export { activate as activateTab, addTab, canAdd as canAddTab, closeQuestion, confirmClose, designTabs, MAX_TABS, NO_TABS, removeTab, restored as restoredTabs, shortName as tabShortName, stored as storedTabs, switcherLabel as tabsSwitcherLabel, tabLabel, tabName, TABS_PHONE_QUERY, update as updateTab, workspaceChip, type DesignTab, type DesignTabsParts, type DesignTabsStrip, type TabsState } from "./design-tabs.ts";
 export { parseWhatsNew, whatsNewDate, whatsNewList, whatsNewNote, type WhatsNewVersion } from "./whats-new.ts";
-export { progressBar, stepFill, timeSoFar, SHOW_TIME_AFTER_MS, type BarFill, type ProgressBar, type ProgressBarOptions } from "./progress-bar.ts";
+export { barSays, progressBar, stepFill, timeSoFar, SHOW_TIME_AFTER_MS, type BarFill, type ProgressBar, type ProgressBarOptions } from "./progress-bar.ts";
