@@ -29,6 +29,9 @@ for t in "${targets[@]}"; do
   cap=$(node -p "require('$here/$t.json').concurrency ?? ''")
   want=${STRYKER_CONCURRENCY:-4}
   [ -n "$cap" ] && [ "$cap" -lt "$want" ] && want=$cap
-  (cd "$root/${dirs[$t]}" && "$tools/node_modules/.bin/stryker" run "$here/$t.json" --concurrency "$want" | grep -v '^\s*$' | tail -12)
+  # A target can also stop any one test process that holds more than its "memoryPerProcessMB" (tests.mjs's watch): a
+  # mutant that runs away with memory then counts as killed instead of shutting the runner down (bug-reports#13).
+  mem=$(node -p "require('$here/$t.json').memoryPerProcessMB ?? ''")
+  (cd "$root/${dirs[$t]}" && STRYKER_MEMORY_MB="$mem" "$tools/node_modules/.bin/stryker" run "$here/$t.json" --concurrency "$want" | grep -v '^\s*$' | tail -12)
 done
 node "$here/check.mjs" "${targets[@]}"
