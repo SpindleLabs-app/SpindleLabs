@@ -24,19 +24,34 @@ const errors = [];
 const logs = [];
 const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
 const until = (page, fn, arg, what, timeout = 10000) => page.waitForFunction(fn, arg, { timeout }).catch(async () => assert.fail(`${what}: timed out`));
-// On a timeout it says where and what the page showed (a merge-queue run timed out once: run 48885205175).
-const rebuilt = (page, what = "the design built", timeout = 120000) =>
-  page.waitForFunction(() => document.querySelector("#viewport")?.dataset.rebuilding === "false", null, { timeout }).catch(async () => {
-    const seen = await page.evaluate(() => ({
-      rebuilding: document.querySelector("#viewport")?.dataset.rebuilding,
-      items: document.querySelectorAll("#timeline li[data-item]").length,
-      red: document.querySelectorAll("#timeline li[data-item][data-failed]").length,
-      panel: document.getElementById("combine-panel")?.hidden === false,
-      error: document.getElementById("combine-error")?.hidden === false ? document.getElementById("combine-error")?.textContent : null,
-      working: document.getElementById("combine-working")?.hidden === false ? document.getElementById("combine-working-line")?.textContent : null,
-    })).catch((e) => String(e));
-    assert.fail(`${what}: not built in ${timeout / 1000} s; the page showed ${JSON.stringify(seen)}; last console lines: ${logs.slice(-8).join(" / ")}`);
-  });
+// Waits for the design to be built. A build that keeps the kernel answering is waited for up to `capMs`; one with no
+// kernel answer for `quietMs` is a hang and fails at once. After Stop the fresh kernel builds the whole arm again, which
+// on the merge queue's software-drawn runners took over 120 s while answering all the while (runs 48885205175,
+// 48932015187); a reload builds it in ~4 s here, so the slow build after a restart is logged as its own finding.
+// On a failure it says where, what the page showed and how long since the kernel last answered.
+const rebuilt = async (page, what = "the design built", { quietMs = 30000, capMs = 360000 } = {}) => {
+  const start = Date.now();
+  for (;;) {
+    const s = await page.evaluate(() => ({
+      done: document.querySelector("#viewport")?.dataset.rebuilding === "false",
+      quiet: performance.now() - (window.__lastAnswer ?? 0),
+      answers: window.__answers ?? 0,
+    }));
+    if (s.done) return;
+    const late = Date.now() - start > capMs;
+    if (late || s.quiet > quietMs) {
+      const seen = await page.evaluate(() => ({
+        rebuilding: document.querySelector("#viewport")?.dataset.rebuilding,
+        items: document.querySelectorAll("#timeline li[data-item]").length,
+        red: document.querySelectorAll("#timeline li[data-item][data-failed]").length,
+        panel: document.getElementById("combine-panel")?.hidden === false,
+        error: document.getElementById("combine-error")?.hidden === false ? document.getElementById("combine-error")?.textContent : null,
+      })).catch((e) => String(e));
+      assert.fail(`${what}: ${late ? `not built in ${capMs / 1000} s` : `no kernel answer for ${Math.round(s.quiet / 1000)} s (a hang)`}; ${s.answers} answers so far; the page showed ${JSON.stringify(seen)}; last console lines: ${logs.slice(-8).join(" / ")}`);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+};
 const items = (page) => page.$$eval("#timeline li[data-item]", (els) => els.length);
 const red = (page) => page.$$eval("#timeline li[data-item][data-failed]", (rows) => rows.map((r) => r.dataset.item));
 const text = (page, id) => page.$eval(`#${id}`, (e) => (e.hidden ? null : e.textContent));
@@ -57,6 +72,23 @@ async function fresh(width, tap) {
   const context = await browser.newContext({ viewport: { width, height: width > 640 ? 800 : 667 }, hasTouch: tap, isMobile: tap });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
+  // Every kernel answer counted, with the time of the last (rebuilt tells a slow build from a hang by it).
+  await page.addInitScript(() => {
+    const listen = Worker.prototype.addEventListener;
+    const seen = new WeakSet();
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (...args) {
+      if (!seen.has(this)) {
+        seen.add(this);
+        window.__lastAnswer = performance.now(); // a new kernel: its clock starts now
+        listen.call(this, "message", () => {
+          window.__answers = (window.__answers ?? 0) + 1;
+          window.__lastAnswer = performance.now();
+        });
+      }
+      return post.apply(this, args);
+    };
+  });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("console", (m) => /^(log|info|warning|error)$/.test(m.type()) && !/GL Driver|GPU stall/.test(m.text()) && logs.push(`${m.type()}: ${m.text().slice(0, 200)}`));
@@ -119,10 +151,14 @@ try {
         assert.equal(await text(page, "combine-cancel"), "Cancel");
         assert.equal(await page.$eval("#combine-panel", (p) => p.hidden), false, "the panel stays open");
         if (shots) await page.screenshot({ path: `${shots}/combine-stopped-${width}.png` });
-        // The design as it was, built again on the fresh kernel: every item, none red, no Combine added.
-        await rebuilt(page, "the design built again after Stop");
+        // The design as it was, built again on the fresh kernel: every item, none red, no Combine added. The whole
+        // build is waited for once, at 1280 px (minutes on a software-drawn runner); the phone checks the items at once.
         assert.equal(await items(page), 272);
-        assert.deepEqual(await red(page), []);
+        if (!tap) {
+          await rebuilt(page, "the design built again after Stop");
+          assert.equal(await items(page), 272);
+          assert.deepEqual(await red(page), []);
+        }
         // Cancel now closes the panel (no check running).
         await press(page, "#combine-cancel", tap);
         await until(page, () => document.getElementById("combine-panel")?.hidden === true, null, "the panel closed");
