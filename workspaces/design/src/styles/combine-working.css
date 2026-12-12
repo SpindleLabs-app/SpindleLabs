@@ -1,0 +1,9 @@
+/* The Combine panel's check at work (combine-panel.ts, robot arm join 2026-12-11): under OK and Stop, what is
+   checked and the time so far, quiet; once slow, a calm note that Stop leaves the design as it was. Colours are
+   tokens only. */
+.combine-working { margin: 6px 0 0; }
+.combine-working .combine-working-line { margin: 0; color: var(--text-b9c3d1); font-size: 0.9em; font-variant-numeric: tabular-nums; }
+.combine-working .combine-working-slow { margin: 4px 0 0; color: var(--text-8b95a3); font-size: 0.9em; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .combine-working:not([hidden]) { order: 7; flex-basis: 100%; }
+}
