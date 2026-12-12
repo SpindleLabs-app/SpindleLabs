@@ -4,7 +4,7 @@
 // C1/D5); the tab's own session token is rejoined after a reload; anything else in the fragment is not a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrival, withEarlyLink, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, LIVE_INVITE_KEY, LIVE_TAB_KEY, LIVE_TOKEN_KEY, liveSwitch, tokenIn, withoutToken } from "../src/live-switch.ts";
+import { arrival, withEarlyLink, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, liveTabId, LIVE_TAB_ID_KEY, LIVE_INVITE_KEY, LIVE_TAB_KEY, LIVE_TOKEN_KEY, liveSwitch, tokenIn, withoutToken } from "../src/live-switch.ts";
 
 const T = "0123456789abcdef".repeat(4);
 const U = "fedcba9876543210".repeat(4);
@@ -326,4 +326,25 @@ test("live's start asks about an early link exactly as about a link the page ope
   assert.equal(arrival(w, false), "sign-in", "signed out: the sign-in dialog once");
   const opened = { on: true, token: null, invite: U, fresh: true, tab: null };
   assert.deepEqual(withEarlyLink(opened, T), { on: true, token: null, invite: T, fresh: true, tab: null }, "the later link wins");
+});
+
+test("the tab's id: made once, kept for the tab (a reload is the same tab), a fresh one for another tab or blocked storage", () => {
+  const store = () => { const m = new Map(); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
+  const ids = ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "cccccccc-cccc-4ccc-8ccc-cccccccccccc"];
+  let n = 0;
+  const make = () => ids[n++];
+  const tab = store();
+  assert.equal(liveTabId(tab, make), ids[0]);
+  assert.equal(tab.m.get(LIVE_TAB_ID_KEY), ids[0]);
+  assert.equal(liveTabId(tab, make), ids[0], "a reload: the same id, none made");
+  assert.equal(n, 1);
+  assert.equal(liveTabId(store(), make), ids[1], "another tab");
+  // Something else in the key (not a random UUID): replaced.
+  const odd = store();
+  odd.setItem(LIVE_TAB_ID_KEY, "not-an-id");
+  assert.equal(liveTabId(odd, make), ids[2]);
+  const blocked = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); }, removeItem() {} };
+  n = 0;
+  assert.equal(liveTabId(blocked, make), ids[0], "storage blocked: an id for this page");
+  assert.equal(liveTabId(null, make), ids[1]);
 });

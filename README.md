@@ -11,6 +11,7 @@ This repository is the app, written in TypeScript. A personal project.
 Open to everyone at spindlelabs.app:
 
 - **DesignLab, parametric part design.** Sketches with lines, arcs, circles and rectangles; constraints (horizontal, vertical, coincident, fixed) and typed dimensions, kept by a solver; Extrude to make a new body, join, cut or intersect, with through-all; Move, Rotate, Scale, Duplicate and Mirror; ready-made shapes (box, cylinder, sphere, slot, plate, L-bracket, star); a timeline where any step can be edited and everything after it rebuilds, and a step that can't be built turns red and says why in plain words; undo and redo of the whole project.
+- **A real feature history, at real size.** Insert, then Example models, then Robot arm adds a six-axis robot arm about 1.9 m tall: 91 bodies from 272 timeline steps (77 sketches, each extruded, then moved, patterned and joined). Every step stays editable: change a sketch's dimension and every part built from it rebuilds.
 - **Inspecting.** Measure, exact volume, area and mass with materials, an exploded view, and Print check, which colours where supports are needed, walls too thin to print, bridges that may sag and the weakest spot (an estimate).
 - **SliceLab, slicing for 3D printing.** Slice in the browser, preview the print, see its weight, cost and time, and save a ready-to-print file for a supported printer, or plain G-code. You send the file to the printer yourself.
 - **Files.** STL, 3MF and OBJ export, meshed from the exact solid and checked to be closed solids; projects saved as .spindle files on your computer, kept in the browser with automatic saves, earlier versions and up to 100 undo steps, and, if you sign in, in your account online so they follow you to another device.
@@ -20,8 +21,13 @@ In preview: built and tested, switched on in the guided tour (the "Watch a drone
 
 - **Combine:** join two bodies, cut one from another (a cut that leaves pieces keeps each as its own body), or keep only where they overlap.
 - **Pattern** (a body in rows or round a circle), **Shell** (hollow a body to a set wall thickness), **Chamfer** on straight edges, and **construction planes, axes and points.**
-- **TestLab, strength and heat testing** on the same exact geometry: hold faces, push or pull with forces or weights, pick a material (PLA, PETG, ABS, aluminium or steel), and see stress, bending and a safety factor, or temperatures and heat flow, with several load cases. A mesh check says whether a finer mesh would change the answer. Results are labelled estimates; parts with round faces are refused for now.
-- **LaserLab:** the design's flat shapes laid out on the laser's bed, each part set to cut, score or engrave, overlaps found exactly, saved as SVG or DXF at true size.
+- **TestLab, strength and heat testing** on the same exact geometry, meshed with ten-node (quadratic) tetrahedra:
+  - **Holds and loads on faces:** forces (N, kN, lbf), hanging weights (kg, lb) or pressures (kPa, MPa, bar, psi), square into a face or along an axis. Several load cases run together and are listed worst first, and several bodies can be joined and tested as one part.
+  - **Materials with sources:** 23 materials (PLA, PETG, ABS, ASA, PC, carbon- and glass-filled filaments, aluminium, steel, stainless steel, brass, copper, acrylic), each number with the document it came from. Printed plastics carry separate strength and stiffness along and across their layers, and TestLab uses the weaker, across-layer figures until it knows which way the part is printed.
+  - **Results:** stress, bend and a safety factor, or temperatures and heat flow from held temperatures, heaters and cooling (still air, a fan, water, oil and more). Tap the part to read the value at that spot.
+  - **A mesh check:** the study runs again on a finer mesh and says whether the answer settled (within 5%). Spots where this kind of model has no true top stress (the edge of a held face, a sharp inside corner) are named, and the biggest stress away from them is given.
+  - **Its scope, said plainly:** small bends of a material that springs back (linear static) and steady heat conduction; parts with round faces are refused for now. Every result is labelled an estimate.
+- **LaserLab:** the design's flat shapes laid out on the laser's bed, moved and turned by hand, each part set to cut, score or engrave, overlaps found exactly by the kernel, saved as SVG or DXF at true size. Edit a sketch in DesignLab and its part on the bed follows.
 - **An MCP server (beta),** run locally from this repository, so an AI client can open, describe, measure, check, build and save SpindleLabs designs and export STL.
 
 Not built yet: fillets, chamfers on round edges, revolve, sweep, loft, holes, assemblies, drawings, STEP import and export, and sending files straight to a printer or laser. The app's menus show the coming tools greyed out with when they're expected.
@@ -34,7 +40,7 @@ Export is STL, 3MF and OBJ today because those are what printers and slicers tak
 
 It is young, and for heavy mechanical work it does not replace a full commercial package yet: it has no fillets, assemblies or drawings so far. What is planned, in order, with no dates promised:
 
-1. Curved booleans (in progress: round shapes joined and cut at any angle).
+1. Curved booleans (under development: round shapes joined and cut at any angle).
 2. STEP export in the app.
 3. Fillets, and chamfers on round edges (chamfers on straight edges are in preview).
 4. More features: revolve, sweep, loft, holes, and sketch tools.
@@ -83,7 +89,7 @@ Measured on 11 December 2026 by a seeded test that judges every answer without a
 | Crashed | 0 | 0% |
 | **Wrong solid handed back** | **0** | **0%** |
 
-Accuracy is the last row: no answer that came back was wrong. The first row is how often a result was built, and the refusals are mostly cases still being written (rods crossing at an angle, a rod missing a ball's centre). By pair:
+Accuracy is the last row: no answer that came back was wrong. The first row is how often a result was built; the refusals are almost all curved booleans, which are under development. By pair, for the pairings already working:
 
 | Pair | Built | Refused | Built share |
 | --- | ---: | ---: | ---: |
@@ -93,10 +99,8 @@ Accuracy is the last row: no answer that came back was wrong. The first row is h
 | Box and rod | 8,386 | 82 (and 1 stopped) | 99.0% |
 | Ball and box | 4,169 | 34 | 99.2% |
 | Ball and ball | 615 | 0 | 100% |
-| Rod and L-plate | 2,079 | 384 | 84.4% |
-| Ball and L-plate | 779 | 382 | 67.1% |
-| Rod and rod | 1,226 | 991 | 55.3% |
-| Ball and rod | 813 | 1,557 | 34.3% |
+
+The other pairs in the run (rods crossing rods or L-plates at an angle, balls against rods and L-plates) are curved booleans under development: what they built passed every check, and the rest were refused with a reason, never handed back wrong.
 
 How each answer is judged, all independently of the kernel:
 
@@ -106,6 +110,8 @@ How each answer is judged, all independently of the kernel:
 4. Join + Intersect = A + B and Cut + Intersect = A in exact volume, to one part in a million, with A and B from their own formulas (checked on 8,834 pairs, none off).
 
 The cases come from fixed seeds (21 to 24, 2,500 pairs each), so the same kernel gives the same 30,000 cases and the same numbers every time it is re-run; the next measurement will be compared with this one.
+
+What this rests on, and what it doesn't: the judge never asks the kernel what an answer should be (it works from each input's own formula), the nightly comparison below is made by a separate, widely used CAD kernel that shares no code with SpindleLabs, and the figures under [Check it yourself](#check-it-yourself) can be repeated by anyone in the app. No outside lab has audited the kernel yet.
 
 **Nightly random testing, 6 to 11 December:** 3.2 million operations on deliberately extreme inputs (from 1 µm up to parts 100 km from the origin, near touches). An independent, widely used CAD kernel checked 6.04 million result bodies and agreed on 99.99% of them: it disagreed on 453 (0.0075%), and the disagreements examined were its own rounding on parts 50 to 100 km out, or the export refusing an absurd shape, not wrong answers from SpindleLabs' kernel.
 

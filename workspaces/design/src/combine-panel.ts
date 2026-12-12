@@ -15,6 +15,7 @@
 
 import { COMBINE_OPERATIONS, type CombineOperation } from "./document.ts";
 import { OPERATION_WORDS } from "./combine.ts";
+import { progressBar, SHOW_TIME_AFTER_MS } from "@fission/ui";
 
 /** Which body field the view's clicks fill. */
 export type CombineField = "target" | "tools";
@@ -26,7 +27,22 @@ export interface CombineEvents {
   changed(): void;
   ok(): void;
   cancel(): void;
+  /** Stop pressed while the kernel checks the Combine (Cancel reads Stop once the seconds show): the check is stopped, the panel stays. */
+  stop(): void;
 }
+
+/** A refusal's offer to leave a tool out and press OK again (`showError`): the button's words and what it does. */
+export interface LeaveOut {
+  words: string;
+  run(): void;
+}
+
+/** How long the kernel checks before the panel shows the time so far (ms; the shared progress bar's own): a quick Combine never flickers it. */
+export { SHOW_TIME_AFTER_MS };
+/** How long before the panel says the check is slow, and that Stop leaves the design as it was (ms). */
+export const SLOW_AFTER_MS = 15_000;
+/** What the panel says once the check is slow. */
+export const SLOW_WORDS = "This is taking a while: a Combine of many bodies can take a few minutes. Stop leaves the design as it was.";
 
 /** What the panel opens on: a new Combine (no id) or Combine `id`'s, its name, and the body names and choices it starts with. */
 export interface CombineShow {
@@ -49,10 +65,13 @@ export interface CombinePanel {
   readonly field: CombineField;
   readonly operation: CombineOperation;
   readonly keepTools: boolean;
-  /** Why OK recorded nothing ("" hides it). */
-  showError(message: string): void;
-  /** OK off while the kernel checks the Combine, so a second press can't record twice. */
-  busy(on: boolean): void;
+  /** Why OK recorded nothing ("" hides it), and with `leaveOut` a button that leaves a tool out and tries again. */
+  showError(message: string, leaveOut?: LeaveOut): void;
+  /**
+   * OK off while the kernel checks the Combine, so a second press can't record twice; `what` ("Checking the Join of 91
+   * bodies") is said under the buttons with the time so far, and from SHOW_TIME_AFTER_MS Cancel reads Stop. Past SLOW_AFTER_MS it says so.
+   */
+  busy(on: boolean, what?: string): void;
   readonly ready: boolean;
   hide(): void;
   readonly shown: boolean;
@@ -143,15 +162,53 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
   const error = el("p", "combine-error", "bad");
   error.hidden = true;
   error.setAttribute("role", "alert");
+  const leave = el("button", "combine-leave-out", "combine-leave-out"); // styles/combine-leave-out.css
+  leave.type = "button";
+  leave.hidden = true;
+  let leaveRun: (() => void) | null = null;
+  leave.addEventListener("click", () => leaveRun?.());
+  // The check at work: the shared progress bar (packages/ui progress-bar.ts, as TestLab's Run), with what is checked
+  // over it, the time so far under it from SHOW_TIME_AFTER_MS, and past SLOW_AFTER_MS the slow note beside the time
+  // (styles/combine-working.css). The kernel says nothing of how far a Combine has got, so the whole track shimmers.
+  // Cancel stays Cancel (calls the Combine off and shuts the panel, as before) for a quick check; from the moment the
+  // seconds show it reads Stop: the check is let go and the panel stays, to change the bodies. Both are decided on
+  // the bar's own count (`onTick`), so the time shown and the button never disagree.
+  const bar = progressBar(document, {
+    label: "How far the Combine check has got",
+    className: "combine-working",
+    onTick: (ms) => {
+      if (ms >= SHOW_TIME_AFTER_MS && cancel.dataset.stop !== "1") {
+        cancel.dataset.stop = "1";
+        cancel.textContent = "Stop";
+      }
+      if (ms >= SLOW_AFTER_MS && !slowShown) {
+        slowShown = true;
+        bar.note(SLOW_WORDS);
+      }
+    },
+  });
+  const working = bar.element;
+  working.id = "combine-working";
+  working.hidden = true;
+  working.querySelector(".progress-bar-words")!.id = "combine-working-line";
+  working.querySelector(".progress-bar-time")!.id = "combine-working-time";
+  working.querySelector(".progress-bar-note")!.id = "combine-working-slow";
+  let slowShown = false;
+  const stopTicking = () => {
+    bar.stop();
+    working.hidden = true;
+    cancel.textContent = "Cancel";
+    delete cancel.dataset.stop;
+  };
   const ok = el("button", "combine-ok", "", "OK");
   ok.type = "button";
   ok.addEventListener("click", () => on.ok());
   const cancel = el("button", "combine-cancel", "", "Cancel");
   cancel.type = "button";
-  cancel.addEventListener("click", () => on.cancel());
+  cancel.addEventListener("click", () => (cancel.dataset.stop === "1" ? on.stop() : on.cancel()));
   const buttons = el("div", "", "combine-panel-buttons");
   buttons.append(ok, cancel);
-  box.append(title, why, target.button, tools.button, note, opLabel, keepLabel, error, buttons);
+  box.append(title, why, target.button, tools.button, note, opLabel, keepLabel, error, leave, buttons, working);
   box.addEventListener("keydown", (e) => {
     // A button's own Enter clicks it; anywhere else in the panel (the operation, Keep tools) Enter is OK.
     if (e.key === "Enter" && !ok.disabled && (e.target as Element | null)?.tagName !== "BUTTON") on.ok();
@@ -180,6 +237,9 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
       note.hidden = c.id === null;
       target.button.disabled = tools.button.disabled = c.id !== null;
       delete ok.dataset.busy;
+      stopTicking();
+      leave.hidden = true;
+      leaveRun = null;
       this.setBodies(c.target, c.tools);
       setField(c.target === null ? "target" : "tools");
       box.dataset.shows = String(Number(box.dataset.shows ?? 0) + 1); // the phone's sheet opens again for a Combine started over an open one (#586)
@@ -205,13 +265,23 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
     get keepTools() {
       return keep.checked;
     },
-    showError(message) {
+    showError(message, leaveOut) {
       error.textContent = message;
       error.hidden = message === "";
+      leaveRun = message === "" ? null : (leaveOut?.run ?? null);
+      leave.textContent = leaveOut?.words ?? "";
+      leave.hidden = leaveRun === null;
     },
-    busy(on) {
-      if (on) ok.dataset.busy = "1";
-      else delete ok.dataset.busy;
+    busy(on, what = "Checking the Combine") {
+      stopTicking();
+      if (on) {
+        ok.dataset.busy = "1";
+        error.hidden = leave.hidden = true;
+        leaveRun = null;
+        slowShown = false;
+        working.hidden = false;
+        bar.start(`${what}…`);
+      } else delete ok.dataset.busy;
       okState();
     },
     get ready() {
@@ -222,6 +292,9 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
       open = false;
       box.hidden = true;
       error.hidden = true;
+      leave.hidden = true;
+      leaveRun = null;
+      stopTicking();
     },
     get shown() {
       return open;

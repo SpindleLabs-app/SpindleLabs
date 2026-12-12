@@ -43,6 +43,18 @@ export interface ProgressBarOptions {
   cancel?: { words?: string; onCancel: () => void; data?: Readonly<Record<string, string>> };
   /** An extra class on the whole bar, for its host's own layout. */
   className?: string;
+  /**
+   * Called with the time so far (ms) each time the bar counts, just before it shows that same time: a host's rule
+   * keyed to the time shown (Combine's Cancel reads Stop once the seconds show) never disagrees with the bar.
+   */
+  onTick?: (ms: number) => void;
+}
+
+/** What a bar says in one line, for a host that repeats it elsewhere (the phone bar over the view): its words, then the time so far once shown. */
+export function barSays(element: Element): string {
+  const words = element.querySelector(".progress-bar-words")?.textContent?.trim() ?? "";
+  const time = element.querySelector(".progress-bar-time")?.textContent?.trim() ?? ""; // empty until SHOW_TIME_AFTER_MS
+  return time === "" ? words : words === "" ? time : `${words} ${time}`;
 }
 
 export interface ProgressBar {
@@ -109,10 +121,15 @@ export function progressBar(doc: Document, options: ProgressBarOptions): Progres
   /** Whether a run is under way (between `start` and `stop`). */
   let live = false;
 
-  const showUnder = () => {
-    const ms = clock() - startedAt;
+  const showUnder = (ms = clock() - startedAt) => {
     time.textContent = ms >= SHOW_TIME_AFTER_MS ? timeSoFar(ms) : "";
     under.hidden = time.textContent === "" && noteLine.textContent === "";
+  };
+  /** One count: the host hears the time, then the bar shows that same time. */
+  const count = () => {
+    const ms = clock() - startedAt;
+    options.onTick?.(ms);
+    showUnder(ms);
   };
   const stopTicking = () => {
     if (ticking !== null) win?.clearTimeout(ticking);
@@ -123,12 +140,12 @@ export function progressBar(doc: Document, options: ProgressBarOptions): Progres
   const tick = () => {
     ticking = null;
     if (!live || !element.isConnected) return;
-    showUnder();
+    count();
     ticking = win?.setTimeout(tick, 1000) ?? null;
   };
   const keepTicking = () => {
     if (!live || ticking !== null) return;
-    showUnder();
+    count();
     ticking = win?.setTimeout(tick, 1000) ?? null;
   };
   const say = (text: string) => {

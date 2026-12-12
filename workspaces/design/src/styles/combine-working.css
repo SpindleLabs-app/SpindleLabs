@@ -1,0 +1,9 @@
+/* The Combine panel's check at work (combine-panel.ts, robot arm join 2026-12-11): the shared progress bar
+   (packages/ui styles/progress-bar.css) under OK and Stop, with what is checked over it and the time so far under it;
+   once slow, a calm note beside the time that Stop leaves the design as it was. Only its place and the note's
+   wrapping are the panel's own. */
+.combine-working.progress-bar { margin: 6px 0 0; }
+.combine-working .progress-bar-note { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .combine-working:not([hidden]) { order: 7; flex-basis: 100%; }
+}

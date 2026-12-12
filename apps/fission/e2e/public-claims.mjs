@@ -4,8 +4,9 @@
 // names (packages/CLAUDE.md). Used by llms-txt.test.mjs and meta-tags.test.mjs.
 
 /** Tools that are not built yet: named only where a text says they are not built. (Combine and Chamfer moved to
- * PREVIEW_SWITCHES on 2026-12-11, Ben: name previews as previews, never hide them.) */
-export const UNRELEASED = [/\bSTEP\b/, /fillet/i, /revolve/i, /curved boolean/i];
+ * PREVIEW_SWITCHES on 2026-12-11, Ben: name previews as previews, never hide them.) Curved booleans may also be named
+ * anywhere as "curved booleans under development" (Ben, 2026-12-12: say just that, not their unfinished rates). */
+export const UNRELEASED = [/\bSTEP\b/, /fillet/i, /revolve/i, /curved boolean(?!s?,? (which are )?under development)/i];
 
 /** Any price or plan wording. */
 export const PRICE = /\$|US\$|A\$|per month|a month|\/mo\b|subscription/i;
@@ -36,3 +37,9 @@ export function stillPreview(entry, read) {
   const text = read(file);
   return text !== null && (typeof entry === "string" || text.includes(entry.holds));
 }
+
+/**
+ * Live design with other people (behind `?live`, for testers only) is never named in any public description (Ben,
+ * 2026-12-12: "ignore live collab"): not as a feature, a preview or a plan. Checked by unnamed-features.test.mjs.
+ */
+export const LIVE_COLLAB = /collaborat|\bco-?edit|multiplayer|real[- ]time (editing|together|design)|\blive (design|session|editing|cursor|pointer)|(design|edit|work)(ing)? together|same design at once|\bpresence\b/i;
