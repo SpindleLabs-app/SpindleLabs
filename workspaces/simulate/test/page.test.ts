@@ -672,10 +672,11 @@ test("the card's face names: a tap turns the view to that face and lights it bri
   c.ctx.properties.addEventListener("properties-conceal", () => void conceals.push(1));
   t.mock.timers.enable({ apis: ["setTimeout"] });
   faces()[1].click();
-  // Bottom face is face 1 of the body: the view turns to face 1 and lights it; a phone's sheet goes away so it can be seen.
+  // Bottom face is face 1 of the body: the view turns to face 1 and lights it; a phone's sheet stays open, the view
+  // framing the face in the room above it (UI review R2b).
   assert.deepEqual(c.looked, [1]);
   assert.equal(c.selections.at(-1), "faces 1");
-  assert.equal(conceals.length, 1);
+  assert.equal(conceals.length, 0);
   // The light goes after FACE_FLASH_MS: still lit at 0.9 of it, gone at 1.1.
   t.mock.timers.tick(0.9 * FACE_FLASH_MS);
   assert.equal(c.selections.at(-1), "faces 1");

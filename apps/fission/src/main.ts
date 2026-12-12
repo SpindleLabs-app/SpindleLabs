@@ -38,6 +38,7 @@ import { startOffline } from "./offline.ts";
 import { openLatest, watchKernel } from "./kernel-lost.ts";
 import { startPhoneFloat } from "./phone-float.ts";
 import { sheetDrag } from "./sheet-drag.ts";
+import { watchSheetCover } from "./sheet-cover.ts";
 import { liftOverSheets } from "./undo-lift.ts";
 import { appLoaded } from "./loading.ts";
 import { ALL_WORKSPACES_SWITCH, greyedInMenu, listedWorkspaces } from "./listed-workspaces.ts";
@@ -2071,6 +2072,9 @@ $("workspace").addEventListener("properties-conceal", () => {
     setAssistant(false);
   });
 }
+// A sheet marked to stay open (TestLab's set-up on a phone) has the view framed above it, so the part is not under it
+// (UI review R2b, src/sheet-cover.ts and @fission/viewport cover.ts).
+watchSheetCover(document, window.matchMedia("(max-width: 640px)"), ["browser", "properties"], (top) => viewer.setCover(top));
 // Dragging a sheet down by its handle puts it away too (src/sheet-drag.ts).
 sheetDrag(document, window.matchMedia("(max-width: 640px)"), (sheet) => {
   if (sheet.id === "assistant") setAssistant(false);
