@@ -37,8 +37,19 @@ went red on the Actions tab and nowhere else.
 `kinds_of`, `check_kinds`, `plan` and `cap` are pure (tested in test_file_issues.py); `run` does
 the `gh` calls.
 
+Where issues go (owner, 2026-12-11): only into a private tracker
+(PRIVATE_TRACKERS), named by GH_REPO, never into the public app repository.
+Sites scrape public issues and show half-triaged bot findings as product
+failures, and the findings may name engine internals. `tracker` refuses
+loudly (NoPrivateTracker, exit 3, nothing filed) when GH_TOKEN is set without
+GH_REPO (gh would file into the repository the workflow runs in), when
+GH_REPO is not a private tracker, or when GH_REPO is set but its token is
+missing (a secret not added yet): a missing secret is never a quiet night.
+RESULTS_REPO names the repository whose test-results branch the issues link
+to (the public app's results, linked from the private issue); GH_REPO when unset.
+
 Usage: file_issues.py <incoming dir> [--dry-run]; needs RUN_URL, COMMIT,
-BRANCH, and GH_TOKEN for `gh` (without it, it prints what it would do).
+BRANCH, and GH_TOKEN with GH_REPO for `gh` (with neither, it prints what it would do).
 """
 
 import glob
@@ -877,6 +888,39 @@ def lock(number, log):
         log(f"Could not lock #{number} (it may be locked already): {e.stderr.strip()}")
 
 
+# The only repositories issues are filed into: both private. The public app
+# repository (SpindleLabs-app/SpindleLabs) is never one (test_file_issues.py).
+PRIVATE_TRACKERS = ("SpindleLabs-app/bug-reports", "SpindleLabs-app/kernel-results")
+
+
+class NoPrivateTracker(Exception):
+    """Filing was asked for but has nowhere private to go: nothing is filed."""
+
+
+def tracker(env, dry_run=False):
+    """(live, repo): whether to make the gh calls, and the private tracker they
+    go to. A dry run, or a local run with neither GH_TOKEN nor GH_REPO, only
+    prints. Anything half set up raises NoPrivateTracker rather than filing
+    somewhere public or quietly filing nothing."""
+    repo, token = env.get("GH_REPO", "").strip(), env.get("GH_TOKEN", "").strip()
+    if dry_run:
+        return False, repo
+    if not repo:
+        if token:
+            raise NoPrivateTracker("GH_TOKEN is set but GH_REPO is not, so gh would file into the repository this "
+                                   "workflow runs in, which may be public. Set GH_REPO to a private tracker: "
+                                   + ", ".join(PRIVATE_TRACKERS) + ". Nothing was filed.")
+        return False, ""
+    if repo.lower() not in (t.lower() for t in PRIVATE_TRACKERS):
+        raise NoPrivateTracker(f"GH_REPO is {repo}, which is not a private tracker ("
+                               + ", ".join(PRIVATE_TRACKERS) + "). Nothing was filed.")
+    if not token:
+        raise NoPrivateTracker(f"No token to file issues into {repo}: the workflow's secret for it (BUG_REPORTS_WRITE "
+                               "for bug-reports, RESULTS_WRITE for kernel-results) is missing or empty. Nothing was "
+                               "filed; the results are on test-results all the same.")
+    return True, repo
+
+
 class FilingFailed(Exception):
     """Some kinds could not be filed (each one's gh error is in the log); every other kind was."""
 
@@ -891,10 +935,13 @@ def run(incoming, dry_run=False, log=print):
     reports, jobs = read_checks(incoming)
     present = [d for d in os.listdir(incoming) if os.path.isdir(os.path.join(incoming, d))] if os.path.isdir(incoming) else []
     found = gather(folders, check_kinds(reports, jobs, folder_dirs(incoming, folders), present))
+    # Checked before anything else, on a clean night too: a missing secret shows the first night, not the first bad one.
+    live, repo = tracker(os.environ, dry_run)
     if not found:
         log("No problems found in this run.")
         return []
-    live = not dry_run and bool(os.environ.get("GH_TOKEN"))
+    if live:
+        log(f"Filing into {repo}.")
     issues = []
     if live:
         try:
@@ -911,7 +958,8 @@ def run(incoming, dry_run=False, log=print):
         title, body = texts(action, kind, found[kind], run_url, commit, branch)
         # The first example's bodies and picture, when its folder has a 3D dump.
         seed = found[kind][0][0]
-        shown = attachments(incoming, seed, "fuzz/failures" if kind.startswith("fuzzing the ") else "failures", os.environ.get("GH_REPO", ""))
+        shown = attachments(incoming, seed, "fuzz/failures" if kind.startswith("fuzzing the ") else "failures",
+                            os.environ.get("RESULTS_REPO") or os.environ.get("GH_REPO", ""))
         if shown:
             body += "\n\n" + shown
         log(f"{action} {number or ''} {kind}")
@@ -958,3 +1006,6 @@ if __name__ == "__main__":
     except FilingFailed as e:
         print(e, file=sys.stderr)
         sys.exit(2)
+    except NoPrivateTracker as e:
+        print(e, file=sys.stderr)
+        sys.exit(3)

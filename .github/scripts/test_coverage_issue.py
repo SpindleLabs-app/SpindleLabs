@@ -86,6 +86,29 @@ class Collect(unittest.TestCase):
         self.assertIn("not judged on claude/x", out)
         self.assertNotIn("create", out)
 
+    def test_only_a_private_tracker_gets_the_issue(self):
+        # 2026-12-11: never gh's default (the workflow's own, possibly public, repository). With a token and no
+        # private GH_REPO it stops before any gh call and says why; with one it goes on (its gh call fails here).
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "m.txt")
+            with open(path, "w") as f:
+                f.write(JOB_A)
+            for repo in (None, "SpindleLabs-app/SpindleLabs"):
+                env = dict(os.environ, RUN_URL="u", COMMIT="c", BRANCH="main", GH_TOKEN="t", PATH="/nonexistent")
+                env.pop("GH_REPO", None)
+                if repo:
+                    env["GH_REPO"] = repo
+                out = subprocess.run([sys.executable, os.path.join(HERE, "coverage_issue.py"), path], env=env,
+                                     capture_output=True, text=True)
+                self.assertEqual(out.returncode, 1, repo)
+                self.assertIn("not a private tracker", out.stderr, repo)
+            env = dict(os.environ, RUN_URL="u", COMMIT="c", BRANCH="main", GH_TOKEN="t", PATH="/nonexistent",
+                       GH_REPO="SpindleLabs-app/bug-reports")
+            out = subprocess.run([sys.executable, os.path.join(HERE, "coverage_issue.py"), path], env=env,
+                                 capture_output=True, text=True)
+            self.assertNotIn("not a private tracker", out.stderr)
+            self.assertIn("FileNotFoundError", out.stderr, "it went on to call gh, which is not on this PATH")
+
 
 if __name__ == "__main__":
     unittest.main()
