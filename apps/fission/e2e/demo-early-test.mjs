@@ -26,15 +26,30 @@ const until = (page, fn, arg, what, timeout = 20000) => page.waitForFunction(fn,
 const onStep = (page, i, timeout = 180000) => until(page, (k) => document.getElementById("demo-tour")?.dataset.step === String(k) && document.getElementById("demo-tour")?.dataset.busy === "false", i, `the tour's step ${i}`, timeout);
 
 /** A page on `query`, counting the kernel workers made (a fresh one each time the kernel is let go). */
-async function fresh(width, height, tap, query = "?demo") {
+async function fresh(width, height, tap, query = "?demo&test-hooks&no-early-helper") {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: tap, isMobile: tap });
   const page = await context.newPage();
   await page.addInitScript(() => {
     indexedDB.deleteDatabase("fission");
-    // Each stress test sent to a kernel worker, with the workspace on screen as it went.
+    // Each stress test sent to a kernel worker, with the workspace on screen as it went; and each worker's number
+    // (in the order made: the app's kernel is 1) for the tests sent and the workers let go.
+    const Real = window.Worker;
+    window.Worker = class extends Real {
+      constructor(...a) {
+        super(...a);
+        this.__n = window.__made = (window.__made ?? 0) + 1;
+      }
+      terminate() {
+        (window.__letGo ??= []).push(this.__n);
+        return super.terminate();
+      }
+    };
     const post = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (m, ...rest) {
-      if (m && m.op === "stress_test") (window.__stressSent ??= []).push(document.body.dataset.activeWorkspace ?? "");
+    Real.prototype.postMessage = function (m, ...rest) {
+      if (m && m.op === "stress_test") {
+        (window.__stressSent ??= []).push(document.body.dataset.activeWorkspace ?? "");
+        (window.__stressTo ??= []).push({ worker: this.__n, step: document.getElementById("demo-tour")?.dataset.step ?? "offer" });
+      }
       return post.call(this, m, ...rest);
     };
   });
@@ -183,6 +198,77 @@ try {
         for (const end = Date.now() + 5000; workers.made === made && Date.now() < end; ) await page.waitForTimeout(100);
         assert.equal(workers.made, made + 1, "a fresh kernel worker: the busy one let go");
         await until(page, () => document.getElementById("viewport")?.dataset.rebuilding === "false", null, "the design built again", 60000);
+      } finally {
+        await page.context().close();
+      }
+    });
+
+  // The helper kernel (2026-12-12, Ben's grandad's old computer): the test is sent as the demo opens, to a kernel of its
+  // own, so even Next pressed at once through every step finds it done or nearly. The deliberate break for this rule is
+  // the checks above (no-early-helper): their one test goes to the app's kernel (worker 1) at step 11.
+  for (const [width, height, tap] of [
+    [1280, 800, false],
+    [375, 667, true],
+  ])
+    await check(`${width} px: the test goes to a helper kernel as the demo opens; Next at once through every step; step 12's result sooner and the same; the helper let go, the app's kernel never`, async () => {
+      const { page } = await fresh(width, height, tap, "?demo");
+      try {
+        await toStep11(page, tap);
+        const { ms, result } = await step12(page, tap);
+        const to = await page.evaluate(() => window.__stressTo ?? []);
+        const letGo = await page.evaluate(() => window.__letGo ?? []);
+        console.log(`  ${width} px step 12: ${ms} ms, tests sent to ${JSON.stringify(to)}, workers let go ${JSON.stringify(letGo)}`);
+        assert.equal(to.length, 1, "one test sent");
+        assert.notEqual(to[0].worker, 1, "to a helper, not the app's kernel");
+        assert.ok(to[0].step === "offer" || to[0].step === "0", `sent as the demo opened (${to[0].step})`);
+        assert.ok(letGo.includes(to[0].worker), "the helper let go once done");
+        assert.ok(!letGo.includes(1), "the app's kernel never let go");
+        assert.equal(result.verdict, "Holds");
+        assert.equal(result.factor, "2.51");
+        if (own) assert.deepEqual(result, { verdict: own.verdict, factor: own.factor, stress: own.stress }, "the result step 12 works out itself");
+        if (own) assert.ok(ms < own.ms, `sooner than step 12 working it out itself (${ms} ms against ${own.ms} ms)`);
+        if (shots) await page.screenshot({ path: `${shots}/demo-helper-12-${width}.png` });
+      } finally {
+        await page.context().close();
+      }
+    });
+
+  await check("1280 px: Look around myself while the helper works lets the helper go, never the app's kernel, and sends it no test", async () => {
+    const { page } = await fresh(1280, 800, false, "?demo");
+    try {
+      await until(page, () => document.getElementById("demo-tour-watch") !== null && document.getElementById("viewport")?.dataset.rebuilding === "false", null, "the offer, the frame built", 60000);
+      await until(page, () => (window.__made ?? 0) >= 2, null, "the helper made", 20000);
+      await page.click("#demo-tour-alone");
+      await until(page, () => (window.__letGo ?? []).length > 0, null, "the helper let go", 10000);
+      const letGo = await page.evaluate(() => window.__letGo);
+      assert.ok(!letGo.includes(1), `the app's kernel kept (${JSON.stringify(letGo)})`);
+      const to = await page.evaluate(() => window.__stressTo ?? []);
+      assert.ok(to.every((t) => t.worker !== 1), "no test sent to the app's kernel");
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  for (const [width, height, tap] of [
+    [1280, 800, false],
+    [375, 667, true],
+  ])
+    await check(`${width} px: a slow step 12 says so and offers Skip the test, which stops the test and goes to the last step`, async () => {
+      const { page } = await fresh(width, height, tap, "?demo&test-hooks&no-early-test&skip-after=1");
+      try {
+        await toStep11(page, tap);
+        await (tap ? page.tap("#demo-tour-next") : page.click("#demo-tour-next"));
+        await until(page, () => document.getElementById("demo-tour-skip") !== null, null, "Skip the test", 30000);
+        assert.match(await page.textContent("#demo-tour-slow"), /^This computer is taking a while/);
+        // Kept while the card says the seconds, four times a second.
+        await page.waitForTimeout(800);
+        assert.ok(await page.isVisible("#demo-tour-skip"), "still offered");
+        if (shots) await page.screenshot({ path: `${shots}/demo-skip-${width}.png` });
+        await (tap ? page.tap("#demo-tour-skip") : page.click("#demo-tour-skip"));
+        await onStep(page, 13, 60000);
+        assert.equal(await page.isVisible("#demo-tour-export"), true, "the last step's buttons");
+        assert.equal(await page.evaluate(() => document.querySelector(".testlab-results") !== null), false, "no result shown");
+        assert.equal(await page.evaluate(() => document.getElementById("demo-tour-skip")), null, "Skip gone");
       } finally {
         await page.context().close();
       }

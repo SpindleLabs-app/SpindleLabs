@@ -29,6 +29,7 @@
 .demo-tour-card .demo-tour-status { margin: 0 0 8px; font-size: 13px; opacity: 0.8; }
 .demo-tour-card .demo-tour-extra:empty { display: none; }
 .demo-tour-card .demo-tour-extra { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.demo-tour-card .demo-tour-slow { flex-basis: 100%; margin: 0; font-size: 13px; opacity: 0.85; }
 .demo-tour-card .demo-tour-buttons { display: flex; gap: 8px; justify-content: flex-end; }
 .demo-tour-card button.demo-tour-back,
 .demo-tour-card button.demo-tour-play,

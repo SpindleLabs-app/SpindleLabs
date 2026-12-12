@@ -2184,6 +2184,10 @@ if (previews().demo)
       // test-hooks&no-early-test: step 12's test is never started early (its browser check's deliberate break).
       kernel: __TEST_HOOKS__ && hooks.has("test-hooks") && hooks.has("no-early-test") ? { call: ctx.kernel.call.bind(ctx.kernel) } : ctx.kernel,
       representations,
+      // test-hooks&no-early-helper: no helper kernel, so step 12's test starts at step 11 on the app's kernel (its browser check).
+      ...(__TEST_HOOKS__ && hooks.has("test-hooks") && hooks.has("no-early-helper") ? { helper: () => null } : {}),
+      // test-hooks&skip-after=N: step 12 offers to skip after N s (its browser check).
+      ...(__TEST_HOOKS__ && hooks.has("test-hooks") && hooks.has("skip-after") ? { skipAfterS: Number(hooks.get("skip-after")) } : {}),
     });
     tour.offer();
   });

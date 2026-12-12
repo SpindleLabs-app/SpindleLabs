@@ -29,12 +29,17 @@ export function exactWords(value: unknown): string {
   throw new Error(`a ${typeof value} can't be written exactly`);
 }
 
-/** One recipe: its number, how many hold it (handles, later recipes made from it, kept answers), and the numbers it was made from. */
+/**
+ * One recipe: its number, how many hold it (handles, later recipes made from it, kept answers), the numbers it was
+ * made from, its words (`op(from)tail`), and its call and values apart from its inputs (for `recipeOf`).
+ */
 interface Recipe {
   id: number;
   holds: number;
   from: readonly number[];
   words: string;
+  op: string;
+  tail: string;
 }
 
 /**
@@ -61,10 +66,38 @@ export class BodyContents {
   made(handle: number, op: string, from: readonly number[], values: readonly unknown[], piece = 0): void {
     const ids = from.map((h) => this.ofHandle.get(h));
     if (ids.some((id) => id === undefined)) return;
-    const words = `${op}(${ids.join(",")})#${piece}:${exactWords(values)}`;
+    const tail = `#${piece}:${exactWords(values)}`;
+    const words = `${op}(${ids.join(",")})${tail}`;
     const before = this.ofHandle.get(handle);
-    this.ofHandle.set(handle, this.hold(words, ids as number[]));
+    this.ofHandle.set(handle, this.hold(words, ids as number[], op, tail));
     this.release(before);
+  }
+
+  /**
+   * Handle `handle`'s body written out whole, the same words in any client (the demo tour's test on a helper kernel,
+   * 2026-12-12): every call it was made by, each line one call with its values, its inputs named by the line that made
+   * them (so a body used twice is written once, and the words grow only as the calls do). Two bodies get the same words
+   * exactly when they get the same number from one BodyContents: made by the very same calls with the very same values.
+   * Undefined for a handle with no number.
+   */
+  recipeOf(handle: number): string | undefined {
+    const top = this.ofHandle.get(handle);
+    if (top === undefined) return undefined;
+    const line = new Map<number, number>();
+    const lines: string[] = [];
+    // Inputs first, in their order, each written once: the line numbers follow from the calls alone, never from the
+    // numbers this client gave out. A recipe is never made from itself, so this ends.
+    const write = (id: number): number => {
+      const known = line.get(id);
+      if (known !== undefined) return known;
+      const r = this.byId.get(id)!;
+      const inputs = r.from.map(write);
+      lines.push(`${r.op}(${inputs.join(",")})${r.tail}`);
+      line.set(id, lines.length - 1);
+      return lines.length - 1;
+    };
+    write(top);
+    return lines.join("\n");
   }
 
   /** Handle `handle` was freed or its kernel let go: it holds its number no more. */
@@ -96,13 +129,13 @@ export class BodyContents {
     return this.byId.size;
   }
 
-  private hold(words: string, from: number[]): number {
+  private hold(words: string, from: number[], op: string, tail: string): number {
     const known = this.byWords.get(words);
     if (known) {
       known.holds++;
       return known.id;
     }
-    const r: Recipe = { id: this.next++, holds: 1, from, words };
+    const r: Recipe = { id: this.next++, holds: 1, from, words, op, tail };
     for (const f of from) this.byId.get(f)!.holds++;
     this.byWords.set(words, r);
     this.byId.set(r.id, r);

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { buttonToward, countWords, DEMO_STEPS, patternCountOf, placeOf, TEST_DONE, TEST_OPENING, testWaitWords, timelineOf } from "../src/demo-steps.ts";
+import { buttonToward, countWords, DEMO_STEPS, helperFits, patternCountOf, placeOf, TEST_DONE, TEST_OPENING, testWaitWords, timelineOf } from "../src/demo-steps.ts";
 
 const shipped = JSON.parse(readFileSync(new URL("../src/demo/drone.spindle", import.meta.url), "utf8"));
 
@@ -84,4 +84,19 @@ test("hand-worked: step 12's words while the stress test runs and once it is don
   // The step's caption stays honest: the real solver, and that it takes a while.
   const twelve = DEMO_STEPS.find((s) => s.action === "testlab");
   assert.match(twelve.caption, /real solver, not an animation, so it takes a little while/);
+});
+
+test("a helper kernel for step 12's test only where there are two cores or more and, where the browser says, 2 GB of memory or more", () => {
+  // Cores: one is too few (the helper would take the only one from the tour's rebuilds), two is enough.
+  assert.equal(helperFits({ hardwareConcurrency: 1 }), false);
+  assert.equal(helperFits({ hardwareConcurrency: 2 }), true);
+  assert.equal(helperFits({ hardwareConcurrency: 8 }), true);
+  assert.equal(helperFits({}), false, "a browser that doesn't say its cores is taken as one");
+  // Memory (Chrome's deviceMemory, in GB, rounded down to 0.25, 0.5, 1, 2, 4, 8): below 2 is too little.
+  assert.equal(helperFits({ hardwareConcurrency: 4, deviceMemory: 1 }), false);
+  assert.equal(helperFits({ hardwareConcurrency: 4, deviceMemory: 0.5 }), false);
+  assert.equal(helperFits({ hardwareConcurrency: 4, deviceMemory: 2 }), true);
+  assert.equal(helperFits({ hardwareConcurrency: 4, deviceMemory: 8 }), true);
+  assert.equal(helperFits({ hardwareConcurrency: 4 }), true, "a browser that doesn't say its memory (Firefox, Safari)");
+  assert.equal(helperFits({ hardwareConcurrency: 1, deviceMemory: 8 }), false);
 });
