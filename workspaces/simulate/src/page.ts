@@ -23,6 +23,7 @@ import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, He
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
 import { currentTemperatureUnit, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
 import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
+import { quietLends } from "./quiet-lend.ts";
 import { heatShown } from "./flag.ts";
 import { HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
 import { kernelRefusalWords } from "./too-big.ts";
@@ -189,6 +190,9 @@ export function pickHint(picking: Picking, study: TestStudy | null): string | nu
 
 /** The page's mounting. */
 export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
+  // The body borrowed from Design built now (faces, Run, a join): the view is quiet while Design rebuilds it, so its
+  // kernel calls don't each wait behind a frame (quiet-lend.ts), and loud again before the test itself runs.
+  const lends = quietLends(ctx.representations, (on) => ctx.viewport.setQuiet?.(on));
   const doc = ctx.toolbar.ownerDocument;
   /** The unit temperatures are shown and typed in (H5c2): the Settings choice the page wears; every temperature is kept in °C. */
   const temperatureUnit = () => currentTemperatureUnit(doc);
@@ -1610,7 +1614,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (joinCheck?.key === key) return;
     const mine: { key: string; done: boolean; problems: string[]; notes: string[] } = { key, done: false, problems: [], notes: [] };
     joinCheck = mine;
-    void withJoined(ctx.representations, ctx.kernel, ctx.project, s, group.bodies, async (_lent, on) => ({ lost: on.lost, notes: on.notes }))
+    void withJoined(lends, ctx.kernel, ctx.project, s, group.bodies, async (_lent, on) => ({ lost: on.lost, notes: on.notes }))
       .then((r) => {
         if ("refused" in r) mine.problems = [r.refused];
         else {
@@ -1782,7 +1786,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     }
     // Either kind of study may join bodies (heat since H4d): side by side for picking, the union checked for Run.
     const g: JoinGroup = joinGroup(s, listed);
-    const got = g.bodies.length > 1 ? await joinedNow(ctx.representations, ctx.project, s, g.bodies) : await studyNow(ctx.representations, ctx.project, s);
+    const got = g.bodies.length > 1 ? await joinedNow(lends, ctx.project, s, g.bodies) : await studyNow(lends, ctx.project, s);
     if (!live || mine !== reading) return;
     group = g;
     owners = g.bodies.length > 1 && !("refused" in got) && "owner" in got ? (got.owner as number[]) : null;
@@ -1892,8 +1896,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         return { answer: await ctx.kernel.call("heat_test", lent.handle, test), test, record };
       };
       const out = tested
-        ? await withJoined(ctx.representations, ctx.kernel, ctx.project, s, tested, test)
-        : await ctx.representations.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), (lent) => test(lent, studyOn(s, lent.faces)));
+        ? await withJoined(lends, ctx.kernel, ctx.project, s, tested, test)
+        : await lends.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), (lent) => test(lent, studyOn(s, lent.faces)));
       if (run.cancelled || "stopped" in out) said = STOPPED;
       else if ("refused" in out) said = `Not run: ${out.refused}`;
       else {
@@ -1982,8 +1986,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         return got.normal && got.fine && base ? { normal: got.normal, fine: got.fine, test: base, fineSent } : { refused: "one of the two runs is missing." };
       };
       const out = tested
-        ? await withJoined(ctx.representations, ctx.kernel, ctx.project, s, tested, test)
-        : await ctx.representations.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), (lent) => test(lent, studyOn(s, lent.faces)));
+        ? await withJoined(lends, ctx.kernel, ctx.project, s, tested, test)
+        : await lends.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), (lent) => test(lent, studyOn(s, lent.faces)));
       if (run.cancelled || "stopped" in out) note = STOPPED;
       else if ("refused" in out) outcome = { refused: `Not checked: ${out.refused}` };
       else {
@@ -2050,8 +2054,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         return { answer: await ctx.kernel.call("stress_test", lent.handle, test), strength: test.strength, record };
       };
       const out = tested
-        ? await withJoined(ctx.representations, ctx.kernel, ctx.project, s, tested, test)
-        : await ctx.representations.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), (lent) => test(lent, studyOn(s, lent.faces)));
+        ? await withJoined(lends, ctx.kernel, ctx.project, s, tested, test)
+        : await lends.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), (lent) => test(lent, studyOn(s, lent.faces)));
       if (run.cancelled || "stopped" in out) said = STOPPED;
       else if ("refused" in out) said = `Not run: ${out.refused}`;
       else {
@@ -2165,8 +2169,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         return { done: true };
       };
       const out: Out = tested
-        ? await withJoined(ctx.representations, ctx.kernel, ctx.project, full, tested, test)
-        : await ctx.representations.withBody(GEOMETRY_OWNER, ctx.project, full.body.ref, studyFaces(full).map((f) => f.ref), (lent) => test(lent, studyOn(full, lent.faces)));
+        ? await withJoined(lends, ctx.kernel, ctx.project, full, tested, test)
+        : await lends.withBody(GEOMETRY_OWNER, ctx.project, full.body.ref, studyFaces(full).map((f) => f.ref), (lent) => test(lent, studyOn(full, lent.faces)));
       if ("stopped" in out || run.cancelled) said = `Stopped: ${partWords(got.size, cases.length)}`;
       else if ("refused" in out) said = `Not run: ${sentence(out.refused)} ${partWords(got.size, cases.length)}`;
     } catch (e) {
@@ -2267,8 +2271,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         return got.normal && got.fine ? { normal: got.normal, fine: got.fine } : { refused: "one of the two runs is missing." };
       };
       const out = tested
-        ? await withJoined(ctx.representations, ctx.kernel, ctx.project, s, tested, test)
-        : await ctx.representations.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), (lent) => test(lent, studyOn(s, lent.faces)));
+        ? await withJoined(lends, ctx.kernel, ctx.project, s, tested, test)
+        : await lends.withBody(GEOMETRY_OWNER, ctx.project, s.body.ref, studyFaces(s).map((f) => f.ref), (lent) => test(lent, studyOn(s, lent.faces)));
       if (run.cancelled || "stopped" in out) note = STOPPED;
       else if ("refused" in out) outcome = { refused: `Not checked: ${out.refused}` };
       else {
