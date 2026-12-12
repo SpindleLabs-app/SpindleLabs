@@ -15,7 +15,10 @@ export const LIVE_TAB_KEY = "spindle.live.on";
 export const LIVE_TOKEN_KEY = "spindle.live.token";
 /** A link's token waiting for Join or Not now (kept over the trip to the sign-in page and back). */
 export const LIVE_INVITE_KEY = "spindle.live.invite";
+/** This tab's own id for live sessions (one page per person in a session: the newest wins, the server decides). */
+export const LIVE_TAB_ID_KEY = "spindle.live.tabid";
 const TOKEN = /^[0-9a-f]{64}$/;
+const TAB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export interface Tab {
   getItem(k: string): string | null;
@@ -207,4 +210,25 @@ export function pageLiveSwitch(): Switched & { tab: Tab | null } {
     if (read.on) watchEarlyLinks(tab);
   }
   return read;
+}
+
+/**
+ * This tab's id for live sessions (20261212180000_live_one_tab.sql): a random UUID kept in the tab's storage, so a
+ * reload or the trip to the sign-in page is the same tab, while another tab or browser is another. With storage
+ * blocked, an id for this page only. `make` gives a fresh random UUID (crypto.randomUUID in the page).
+ */
+export function liveTabId(tab: Tab | null, make: () => string): string {
+  try {
+    const kept = tab?.getItem(LIVE_TAB_ID_KEY);
+    if (typeof kept === "string" && TAB_ID.test(kept)) return kept;
+  } catch {
+    // Storage blocked: a fresh id below.
+  }
+  const id = make();
+  try {
+    tab?.setItem(LIVE_TAB_ID_KEY, id);
+  } catch {
+    // Storage blocked: the id lasts for this page only.
+  }
+  return id;
 }

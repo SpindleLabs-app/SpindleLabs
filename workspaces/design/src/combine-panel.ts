@@ -15,6 +15,7 @@
 
 import { COMBINE_OPERATIONS, type CombineOperation } from "./document.ts";
 import { OPERATION_WORDS } from "./combine.ts";
+import { progressBar, SHOW_TIME_AFTER_MS } from "@fission/ui";
 
 /** Which body field the view's clicks fill. */
 export type CombineField = "target" | "tools";
@@ -36,17 +37,12 @@ export interface LeaveOut {
   run(): void;
 }
 
-/** How long the kernel checks before the panel shows the time so far (ms): a quick Combine never flickers it. */
-export const SHOW_TIME_AFTER_MS = 2_000;
+/** How long the kernel checks before the panel shows the time so far (ms; the shared progress bar's own): a quick Combine never flickers it. */
+export { SHOW_TIME_AFTER_MS };
 /** How long before the panel says the check is slow, and that Stop leaves the design as it was (ms). */
 export const SLOW_AFTER_MS = 15_000;
 /** What the panel says once the check is slow. */
 export const SLOW_WORDS = "This is taking a while: a Combine of many bodies can take a few minutes. Stop leaves the design as it was.";
-
-/** The working line's words after `ms` of checking: what is checked, and the whole seconds so far once past SHOW_TIME_AFTER_MS. */
-export function workingWords(what: string, ms: number): string {
-  return ms < SHOW_TIME_AFTER_MS ? `${what}…` : `${what}… ${Math.floor(ms / 1000)} s`;
-}
 
 /** What the panel opens on: a new Combine (no id) or Combine `id`'s, its name, and the body names and choices it starts with. */
 export interface CombineShow {
@@ -171,20 +167,36 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
   leave.hidden = true;
   let leaveRun: (() => void) | null = null;
   leave.addEventListener("click", () => leaveRun?.());
-  // The check's working line (styles/combine-working.css): what is checked and the time so far, then the slow note.
-  const working = el("div", "combine-working", "combine-working");
-  working.setAttribute("role", "status");
+  // The check at work: the shared progress bar (packages/ui progress-bar.ts, as TestLab's Run), with what is checked
+  // over it, the time so far under it from SHOW_TIME_AFTER_MS, and past SLOW_AFTER_MS the slow note beside the time
+  // (styles/combine-working.css). The kernel says nothing of how far a Combine has got, so the whole track shimmers.
+  // Cancel stays Cancel (calls the Combine off and shuts the panel, as before) for a quick check; from the moment the
+  // seconds show it reads Stop: the check is let go and the panel stays, to change the bodies. Both are decided on
+  // the bar's own count (`onTick`), so the time shown and the button never disagree.
+  const bar = progressBar(document, {
+    label: "How far the Combine check has got",
+    className: "combine-working",
+    onTick: (ms) => {
+      if (ms >= SHOW_TIME_AFTER_MS && cancel.dataset.stop !== "1") {
+        cancel.dataset.stop = "1";
+        cancel.textContent = "Stop";
+      }
+      if (ms >= SLOW_AFTER_MS && !slowShown) {
+        slowShown = true;
+        bar.note(SLOW_WORDS);
+      }
+    },
+  });
+  const working = bar.element;
+  working.id = "combine-working";
   working.hidden = true;
-  const workingLine = el("p", "combine-working-line", "combine-working-line");
-  const slow = el("p", "combine-working-slow", "combine-working-slow", SLOW_WORDS);
-  slow.hidden = true;
-  working.append(workingLine, slow);
-  let ticking: ReturnType<typeof setInterval> | null = null;
+  working.querySelector(".progress-bar-words")!.id = "combine-working-line";
+  working.querySelector(".progress-bar-time")!.id = "combine-working-time";
+  working.querySelector(".progress-bar-note")!.id = "combine-working-slow";
+  let slowShown = false;
   const stopTicking = () => {
-    if (ticking !== null) clearInterval(ticking);
-    ticking = null;
+    bar.stop();
     working.hidden = true;
-    slow.hidden = true;
     cancel.textContent = "Cancel";
     delete cancel.dataset.stop;
   };
@@ -266,22 +278,9 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
         ok.dataset.busy = "1";
         error.hidden = leave.hidden = true;
         leaveRun = null;
-        const view = box.ownerDocument.defaultView;
-        const started = Date.now();
-        const tick = () => {
-          const ms = Date.now() - started;
-          workingLine.textContent = workingWords(what, ms);
-          slow.hidden = ms < SLOW_AFTER_MS;
-          // Cancel stays Cancel (calls the Combine off and shuts the panel, as before) for a quick check; once the
-          // seconds show it reads Stop: the check is let go and the panel stays, to change the bodies.
-          if (ms >= SHOW_TIME_AFTER_MS && cancel.dataset.stop !== "1") {
-            cancel.dataset.stop = "1";
-            cancel.textContent = "Stop";
-          }
-        };
-        tick();
+        slowShown = false;
         working.hidden = false;
-        ticking = (view ?? globalThis).setInterval(tick, 500) as unknown as ReturnType<typeof setInterval>;
+        bar.start(`${what}…`);
       } else delete ok.dataset.busy;
       okState();
     },

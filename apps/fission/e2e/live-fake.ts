@@ -46,6 +46,8 @@ interface Member {
   name: string | null;
   colour: number;
   joinedAt: number;
+  /** The page (tab id) this person's session is in, as 20261212180000_live_one_tab.sql keeps it; null for an older page. */
+  tab: string | null;
 }
 
 interface Session {
@@ -138,6 +140,13 @@ export class FakeLiveServer {
     if (!this.testers.has(user.id)) return fn === "live_pen" ? { status: "off" } : { status: "off" };
     const bySession = () => this.sessions.find((s) => s.id === b.p_session);
     const me = (s: Session) => s.members.find((m) => m.user === user.id);
+    const tab = typeof b.p_tab === "string" ? b.p_tab : null;
+    // live_tab_ok: a call carrying a tab from a member whose kept tab is another one answers other-tab, changing nothing.
+    const otherTab = (s: Session | undefined) => {
+      const m = s && !s.ended ? me(s) : undefined;
+      return tab !== null && m !== undefined && m.tab !== null && m.tab !== tab;
+    };
+    if ((fn === "live_state" || fn === "live_pen" || fn === "live_step" || fn === "live_leave") && otherTab(bySession())) return { status: "other-tab" };
     switch (fn) {
       case "live_start": {
         if (this.startAnswer) {
@@ -146,7 +155,7 @@ export class FakeLiveServer {
           return { status: a };
         }
         if (this.sessions.filter((s) => s.ownerUser === user.id && !s.ended).length >= 3) return { status: "full" };
-        const owner: Member = { id: this.uuid(), user: user.id, name: user.name, colour: 0, joinedAt: Date.now() };
+        const owner: Member = { id: this.uuid(), user: user.id, name: user.name, colour: 0, joinedAt: Date.now(), tab };
         const s: Session = {
           id: this.uuid(), topic: hex(this.n * 7919, 32), token: hex(this.n * 104729, 64), oldTokens: [], owner: owner.id, ownerUser: user.id,
           designName: String(b.p_design_name), members: [owner], removedUsers: new Set(), penRev: 1, ended: false,
@@ -162,12 +171,23 @@ export class FakeLiveServer {
         if (!s || s.ended) return { status: "gone" };
         if (s.removedUsers.has(user.id)) return { status: "removed" };
         const already = me(s);
-        if (already) return { status: "already", session: s.id, topic: s.topic, me: already.id };
+        if (already) {
+          // Another page of the same person takes over: the pen let go if they held it, everyone told.
+          if (tab !== null && already.tab !== null && already.tab !== tab) {
+            if (s.pen.holder === already.id) {
+              s.pen = { ...s.pen, holder: null, since: Date.now() };
+              this.penMoved(s);
+            }
+            this.fromDatabase(s, "members");
+          }
+          if (tab !== null) already.tab = tab;
+          return { status: "already", session: s.id, topic: s.topic, me: already.id };
+        }
         if (s.members.length >= 32) return { status: "full" };
         const used = new Set(s.members.map((m) => m.colour));
         let colour = 0;
         while (used.has(colour)) colour++;
-        const m: Member = { id: this.uuid(), user: user.id, name: user.name, colour, joinedAt: Date.now() };
+        const m: Member = { id: this.uuid(), user: user.id, name: user.name, colour, joinedAt: Date.now(), tab };
         s.members.push(m);
         s.pen = { ...s.pen, members: [...s.pen.members, m.id] };
         this.fromDatabase(s, "members");

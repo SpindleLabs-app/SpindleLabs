@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ENDED_WORDS, firstName, initials, JOIN_WORDS, LiveSession, MEMBERS_READ_MS, NETWORK_WORDS, NOT_OWNER_WORDS, PEN_NOTE_MS, PEN_NOTES, REMOVE_REFUSED_WORDS, shownName,
+  ENDED_WORDS, OTHER_TAB_WORDS, firstName, initials, JOIN_WORDS, LiveSession, MEMBERS_READ_MS, PEN_ASK_CHECK_MS, NETWORK_WORDS, NOT_OWNER_WORDS, PEN_NOTE_MS, PEN_NOTES, REMOVE_REFUSED_WORDS, shownName,
   SIGNED_OUT_LEFT_WORDS, SIGNED_OUT_WORDS, START_WORDS, STOP_FIRST_WORDS,
 } from "../src/live-session.ts";
 
@@ -434,7 +434,7 @@ test("a read of the people that fails leaves them; one that says gone, removed o
   await r.fire();
   await r.answer("state", { kind: "failed", reason: "offline" });
   assert.equal(r.s.view().phase, "on");
-  for (const [status, words] of [["gone", ENDED_WORDS.gone], ["not-member", ENDED_WORDS.removed], ["off", ENDED_WORDS.off]]) {
+  for (const [status, words] of [["gone", ENDED_WORDS.gone], ["not-member", ENDED_WORDS.removed], ["off", ENDED_WORDS.off], ["other-tab", OTHER_TAB_WORDS]]) {
     const q = await started();
     q.links[0].notice({ kind: "members" });
     await q.fire();
@@ -446,7 +446,7 @@ test("a read of the people that fails leaves them; one that says gone, removed o
 });
 
 test("the link ending: words for each reason, the design let go, the token forgotten, the link not closed twice", async () => {
-  for (const reason of ["ended", "gone", "removed", "off", "left"]) {
+  for (const reason of ["ended", "gone", "removed", "off", "left", "other-tab"]) {
     const r = await joined();
     r.links[0].notice({ kind: "ended", reason });
     const v = r.s.view();
@@ -677,6 +677,7 @@ test("every word said, by hand (they are what people read)", () => {
     gone: "This live session has ended.",
     removed: "You were removed from this session.",
     off: "Live design was switched off for your account.",
+    "other-tab": "You opened this live session in another tab or browser, so it closed here. Carry on there.",
   });
   assert.deepEqual(NETWORK_WORDS, {
     offline: "Couldn't reach SpindleLabs. Check your internet connection and try again.",
@@ -1265,4 +1266,83 @@ test("a pen answer after the session ended leaves no note for the next session",
   await r.answer("state", state({ me: SAM, owner: ME, members: [[ME, "Ada Lovelace", 0, 1], [SAM, "Sam", 5, 2]], holder: ME }));
   await q;
   assert.equal(r.s.view().penNote, null);
+});
+
+// Ben's two-account check, 12 Dec 2026: Sam asked, Ada handed over, and Sam's browser never heard it (on the live
+// server every pen broadcast was lost). Sam's page went on showing "Asked Ada for the pen" and following, so nothing
+// Sam drew was kept; the server, hearing no heartbeat from Sam, let the pen go 15 s later ("Nobody has the pen").
+// However a pen broadcast is lost, an asker reads the pen again every PEN_ASK_CHECK_MS until the answer comes.
+test("asking, and the hand-over broadcast is lost: the pen is read again after PEN_ASK_CHECK_MS and Sam holds it", async () => {
+  const r = await samWithClock();
+  const p = r.s.pen({ action: "ask" });
+  await r.answer("pen", ok({ status: "ok", pen: { rev: 2, holder: ME, since: 0, asks: [SAM] } }));
+  await p;
+  r.links[0].penTo(2, ME, [SAM]); // (the link takes the answer's pen; the same rev again changes nothing)
+  assert.equal(r.views.at(-1).pen.chip.kind, "waiting");
+  const reads = () => r.asked.filter((a) => a[0] === "state").length;
+  const before = reads();
+  // Ada hands over (rev 3); the broadcast never reaches Sam.
+  r.advance(PEN_ASK_CHECK_MS - 1);
+  await r.fire();
+  assert.equal(reads(), before, "not before PEN_ASK_CHECK_MS");
+  r.advance(1);
+  await r.fire();
+  assert.equal(reads(), before + 1, "read again at PEN_ASK_CHECK_MS");
+  await r.answer("state", state({ me: SAM, owner: ME, members: [[ME, "Ada Lovelace", 0, 1], [SAM, "Sam", 5, 2]], rev: 3, holder: SAM }));
+  const v = r.views.at(-1);
+  assert.equal(v.pen.button, null, "holding, nobody asking");
+  assert.equal(v.penNote?.words, PEN_NOTES.yours);
+  assert.deepEqual(r.hook.log.slice(-2), [["stop-follow"], ["hold", 0]], "Sam's drawing is sent now");
+  // Holding: no more reads.
+  r.advance(10 * PEN_ASK_CHECK_MS);
+  await r.fire();
+  assert.equal(reads(), before + 1);
+});
+
+test("asking: the pen is read every PEN_ASK_CHECK_MS while the ask stands, never after it's cancelled or when not asking", async () => {
+  const r = await samWithClock();
+  const reads = () => r.asked.filter((a) => a[0] === "state").length;
+  const before = reads();
+  r.advance(5 * PEN_ASK_CHECK_MS);
+  await r.fire();
+  assert.equal(reads(), before, "not asking: never");
+  r.links[0].penTo(2, ME, [SAM]);
+  for (let i = 1; i <= 3; i++) {
+    r.advance(PEN_ASK_CHECK_MS);
+    await r.fire();
+    assert.equal(reads(), before + i);
+    await r.answer("state", state({ me: SAM, owner: ME, members: [[ME, "Ada Lovelace", 0, 1], [SAM, "Sam", 5, 2]], rev: 2, holder: ME }));
+  }
+  r.links[0].penTo(3, ME, []); // Sam stopped asking
+  r.advance(5 * PEN_ASK_CHECK_MS);
+  await r.fire();
+  assert.equal(reads(), before + 3);
+});
+
+test("a link that was open, dropped and opened again reads the pen and people once (broadcasts may have gone by)", async () => {
+  const r = await samWithClock();
+  const reads = () => r.asked.filter((a) => a[0] === "state").length;
+  const before = reads();
+  r.links[0].drop();
+  await r.fire();
+  assert.equal(reads(), before, "not while dropped");
+  r.links[0].open();
+  await r.fire();
+  assert.equal(reads(), before + 1);
+  await r.answer("state", state({ me: SAM, owner: ME, members: [[ME, "Ada Lovelace", 0, 1], [SAM, "Sam", 5, 2]], rev: 4, holder: SAM }));
+  assert.deepEqual(r.hook.log.slice(-2), [["stop-follow"], ["hold", 0]]);
+});
+
+// Ben's two-account check: the same account in a second browser. The newer page has the session; this one is told on
+// the "members" read (above), on Leave, or by the link (a refused step or pen call), and closes with plain words.
+test("other-tab: Leave answered other-tab ends here with the words and leaves the other page in", async () => {
+  const r = await joined();
+  const p = r.s.leave();
+  await r.answer("leave", ok({ status: "other-tab" }));
+  await p;
+  const v = r.s.view();
+  assert.equal(v.phase, "off");
+  assert.equal(v.words, OTHER_TAB_WORDS);
+  assert.equal(OTHER_TAB_WORDS, "You opened this live session in another tab or browser, so it closed here. Carry on there.");
+  assert.deepEqual(r.kept, [TOKEN, null], "this tab forgets the session");
 });

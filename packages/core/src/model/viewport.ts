@@ -355,6 +355,13 @@ export type ViewName = "home" | "top" | "bottom" | "front" | "back" | "left" | "
 export interface SharedViewport {
   /** The element the viewport fills. */
   readonly element: HTMLElement;
+  /**
+   * The design is rebuilding (true) or done (false): meanwhile each view draws only the frames that show something
+   * new (input, the camera moving) or 4 a second, so a big scene isn't drawn between every two kernel answers
+   * (quiet-frames.ts). Never changes what is drawn. `owner`: who says so (each pane passes its own; quiet while any
+   * one is). Absent on a stand-in view.
+   */
+  setQuiet?(on: boolean, owner?: object): void;
   showBody(mesh: DisplayMesh): void;
   /**
    * Paints the body on show vertex by vertex (TestLab's results, T5b): `colours` are sRGB, 0 to 1, three a vertex of

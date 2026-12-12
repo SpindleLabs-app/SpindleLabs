@@ -118,6 +118,9 @@ test("the preview checks can fail: each break is named", () => {
   const works = section(FILE, "What works today");
   assert.match(unreleasedProblems(FILE.replace(works, works + "- Fillet any edge.\n")).join(), /named outside/);
   assert.match(unreleasedProblems(FILE.replace(/revolve, /, "")).join(), /revolve.*not listed/);
+  // "curved booleans under development" is allowed anywhere; curved booleans claimed as working are not.
+  assert.match(unreleasedProblems(FILE.replace(works, works + "- Curved booleans at any angle.\n")).join(), /curved boolean.*named outside/);
+  assert.deepEqual(unreleasedProblems(FILE.replace(works, works + "- (Curved booleans under development.)\n")), []);
   assert.match(previewProblems(FILE.replace("not switched on for everyone", "switched on")).join(), /aren't for everyone/);
   assert.match(previewProblems(FILE.replace("Shell (", "Hollow (")).join(), /Shell missing/);
   assert.match(previewProblems(FILE, (f) => (f.includes("shell-flag") ? null : readRoot(f))).join(), /Shell is no longer behind a switch/);

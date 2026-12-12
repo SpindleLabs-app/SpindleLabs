@@ -15,7 +15,7 @@ import { showNotice, hideNotice } from "./app-notice.ts";
 import { leaveFirst, leaveQuestion, liveDesign, reportSender, TAKEN_BACK_MS, TAKEN_BACK_WORDS } from "./live-design.ts";
 import { type DesignLive, LiveSession } from "./live-session.ts";
 import { livePointers, type PointerView } from "./live-pointers.ts";
-import { arrival, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, pageLiveSwitch, takeEarlyLink, tokenIn, withEarlyLink, withoutToken } from "./live-switch.ts";
+import { arrival, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, liveTabId, pageLiveSwitch, takeEarlyLink, tokenIn, withEarlyLink, withoutToken } from "./live-switch.ts";
 import "./styles/live.css";
 
 declare const __TEST_HOOKS__: boolean;
@@ -55,7 +55,9 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
   // The token goes from the address into the tab's storage at once, so it isn't left on screen or in the history.
   const clean = withoutToken(location.href);
   if (clean) history.replaceState(history.state, "", clean);
-  const calls = liveApi(client);
+  // One page per person in a session: this tab's id goes with every call that changes something, and the server lets
+  // only the newest page of a person in (Ben's two-account check, 12 Dec 2026).
+  const calls = liveApi(client, { tab: liveTabId(tab, () => crypto.randomUUID()) });
   const shell = host.shell;
   const reports = host.reports;
   const report = reports ? reportSender((p) => reports.send(p), () => reports.allowed(), () => reports.facts()) : null;

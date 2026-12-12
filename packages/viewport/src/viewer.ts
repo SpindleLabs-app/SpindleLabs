@@ -31,6 +31,7 @@ import { SketchLabels, type PlacedLabel } from "./sketch-labels.ts";
 import { ViewPins } from "./view-pins.ts";
 import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, onViewTheme } from "./view-theme.ts";
 import { EDGE_WIDTH_PX, type Rgb } from "./highlight.ts";
+import { quietFrame, samePose } from "./quiet-frames.ts";
 import { coverOf, coverShare, shownHeight, shownNdc, sphereWhole, viewWindow, WHOLE_SLACK, wholeScale } from "./cover.ts";
 
 // The kernel is Z-up (like most CAD); Three.js defaults to Y-up.
@@ -126,6 +127,20 @@ export class ViewportView {
   /** Ends the listeners this view puts on its element, which outlives it (split view's pane): dispose aborts it. */
   private listening = new AbortController();
   private queuedHover = 0;
+  /** While the design rebuilds (setQuiet): frames are drawn only when something moves (quiet-frames.ts). */
+  private quiet = false;
+  /** When this view last drew a frame (performance.now), and the camera and canvas it drew with, to see a move. */
+  private drawnAt = -Infinity;
+  private drawnPose: number[] = [];
+  /** The last frame drawn is not known to be done yet: the next page frame says when it was, and so how long it took. */
+  private drawing = false;
+  /** When the last frame drawn was done, and how long it took (quiet-frames.ts `quietPause`). */
+  private endedAt = -Infinity;
+  private costMs = 0;
+  /** The frames quiet frames left out so far. */
+  private leftOut = 0;
+  /** When there was last input on this view (a press, a move of the pointer, a wheel turn, a key). */
+  private pokedAt = -Infinity;
   /**
    * This view's 2D mode (showImage): the sheet it shows, or null for the
    * empty view of a workspace with no image open yet, on a layer only this
@@ -368,6 +383,10 @@ export class ViewportView {
       if (this.host.sketchPlane() && !this.pointDrag) this.host.sketchPointer({ kind: "move", at: null });
     });
 
+    for (const type of ["pointerdown", "pointermove", "pointerup", "wheel", "keydown", "touchstart", "touchmove"] as const) {
+      this.element.addEventListener(type, () => void (this.pokedAt = performance.now()), { capture: true, passive: true, signal: this.listening.signal });
+    }
+
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(container);
     this.resize();
@@ -389,6 +408,7 @@ export class ViewportView {
   }
 
   private draw = () => {
+    const gliding = this.glide !== null;
     this.stepGlide();
     this.controls.update();
     this.bar.canLookAt(!this.image && this.host.sketchPlane() !== null);
@@ -396,10 +416,44 @@ export class ViewportView {
     this.sizeArrow();
     this.placeMoveHandles();
     this.placeAimArrows();
+    // While the design rebuilds, a frame that would show the same picture is left out (quiet-frames.ts): the canvas
+    // keeps the last one (preserveDrawingBuffer), and the kernel's answers aren't each held behind a frame.
+    const pose = this.pose();
+    const now = performance.now();
+    if (this.drawing) {
+      // This page frame comes once the last one drawn is done (its drawing kept the page until then).
+      this.drawing = false;
+      this.endedAt = now;
+      this.costMs = now - this.drawnAt;
+    }
+    const moved = gliding || !samePose(pose, this.drawnPose);
+    if (!quietFrame({ quiet: this.quiet, now, endedAt: this.endedAt, costMs: this.costMs, pokedAt: this.pokedAt, moved })) {
+      this.element.dataset.framesLeftOut = String(++this.leftOut); // read by the e2e test
+      return;
+    }
+    this.drawnAt = now;
+    this.drawnPose = pose;
+    this.drawing = true;
     paintBackdrop(this.renderer); // the near-black blue gradient behind the scene (UX2)
     this.renderer.render(this.host.scene, this.camera);
     if (!this.image) this.cube.render(this.renderer, this.camera);
   };
+
+  /** The camera's place, turn and lens, and the canvas's size: what a frame is drawn with besides the scene. */
+  private pose(): number[] {
+    const c = this.camera;
+    const canvas = this.renderer.domElement;
+    return [...c.position.toArray(), ...c.quaternion.toArray(), ...c.projectionMatrix.elements, canvas.width, canvas.height];
+  }
+
+  /**
+   * Quiet while the design rebuilds (quiet-frames.ts): frames are drawn only when something moves, or after a pause
+   * (at most 4 a second, fewer when frames are slow). Off again, every frame is drawn.
+   */
+  setQuiet(on: boolean) {
+    this.quiet = on;
+    this.element.dataset.quiet = String(on); // read by the e2e test
+  }
 
   /**
    * Stops or restarts drawing this view: off, its canvas, view cube and
@@ -1996,6 +2050,7 @@ export class Viewer implements SharedViewport {
   addView(container: HTMLElement): ViewportView {
     if (this.views.some((v) => v.element === container)) throw new Error("That element already shows a view");
     const view = new ViewportView(this.host, container);
+    view.setQuiet(this.quiet);
     this.views.push(view);
     this.paint();
     view.fit();
@@ -2008,6 +2063,18 @@ export class Viewer implements SharedViewport {
    */
   setCover(top: number | null) {
     for (const view of this.views) view.setCover(top);
+  }
+
+  /** Who says the design is rebuilding (SharedViewport.setQuiet; each pane for itself): quiet while any one does. */
+  private quietFor = new Set<object>();
+  private get quiet(): boolean {
+    return this.quietFor.size > 0;
+  }
+  /** Quiet frames (quiet-frames.ts) while `owner` (a pane; the viewer itself by default) has the design rebuilding. */
+  setQuiet(on: boolean, owner: object = this) {
+    if (on) this.quietFor.add(owner);
+    else this.quietFor.delete(owner);
+    for (const view of this.views) view.setQuiet(this.quiet);
   }
 
   /** Takes an added view away; false for the main view or one already removed. */

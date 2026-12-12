@@ -120,9 +120,15 @@ export class FakeRealtimeServer {
     for (const j of this.joined) if (j.topic === from.topic && j !== from) j.sock.deliver([null, null, j.topic, "broadcast", { type: "broadcast", event, payload }]);
   }
 
-  /** realtime.send from the database to everyone joined to `topic` (no "realtime:" prefix). */
+  /**
+   * realtime.send from the database to everyone joined to `topic` (no "realtime:" prefix). Like the real one (Supabase's
+   * realtime.send, seen on the live project 12 Dec 2026), an object payload without an `id` gets the message's own id put
+   * in it as `id`, a random UUID: what every browser hears carries that extra field.
+   */
   fromDatabase(topic: string, event: string, payload: unknown) {
-    for (const j of this.joined) if (j.topic === `realtime:${topic}`) j.sock.deliver([null, null, j.topic, "broadcast", { type: "broadcast", event, payload, meta: { id: `m${++this.refs}` } }]);
+    const id = `30000000-0000-4000-8000-${(++this.refs).toString(16).padStart(12, "0")}`;
+    const sent = withMessageId(payload, id);
+    for (const j of this.joined) if (j.topic === `realtime:${topic}`) j.sock.deliver([null, null, j.topic, "broadcast", { type: "broadcast", event, payload: sent, meta: { id } }]);
   }
 
   private presenceState(topic: string) {
@@ -215,4 +221,10 @@ export class FakeSocket {
     this.server.disconnected(this);
     setTimeout(() => this.onclose?.({ code: 1006, reason: "gone", wasClean: false }), 1);
   }
+}
+
+/** What Supabase's realtime.send does to a payload: an object without an `id` key gets `id` set to the message's id. */
+export function withMessageId(payload: unknown, id: string): unknown {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload) || Object.hasOwn(payload, "id")) return payload;
+  return { ...(payload as Record<string, unknown>), id };
 }

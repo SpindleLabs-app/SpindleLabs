@@ -10,6 +10,7 @@
 import { liveApi, type PersonReply } from "@fission/account";
 import { penAction, settle } from "../src/pen.ts";
 import { parseMessage } from "../src/messages.ts";
+import { withMessageId } from "./fake-phoenix.ts";
 import type { PenState } from "../src/rules.ts";
 import type { FakeNetwork, FakeTransport } from "../src/transport.ts";
 import type { ChannelState, Clock, LiveCalls, LiveChannel, LiveSocket } from "../src/link.ts";
@@ -59,6 +60,8 @@ export class FakeLive {
   names = new Map<string, string>();
   /** Who is subscribed to which topic, by endpoint name. */
   private subs = new Map<string, Set<FakeChannel>>();
+  /** Database broadcasts sent so far (each gets its own message id, as realtime.send gives). */
+  private sentCount = 0;
   readonly log: string[] = [];
   /** Counts for the tests. */
   readonly counts = { busy: 0, syncNeeded: 0, fetchEnvelopes: 0, lostAnswers: 0, calls: 0 };
@@ -148,7 +151,8 @@ export class FakeLive {
 
   /** realtime.send from the database: to everyone joined to the session's steps topic. */
   broadcast(event: string, payload: unknown) {
-    const text = JSON.stringify(payload);
+    // As Supabase's realtime.send: the message's id (a random UUID) is put into an object payload as `id`.
+    const text = JSON.stringify(withMessageId(payload, `30000000-0000-4000-8000-${(++this.sentCount).toString(16).padStart(12, "0")}`));
     for (const ch of this.subs.get(`live:${this.topic}:steps`) ?? []) {
       if (ch.state !== "joined") continue;
       this.net.carry("server", ch.t.name, () => ch.hear(event, JSON.parse(text)));

@@ -39,6 +39,17 @@ const rows = (section) =>
 /** A share as the README writes it: one decimal, or two where one would round a near-whole share to 100. */
 const pct = (n, of) => (100 * n) / of;
 
+/**
+ * The pairs the README leaves out of its pair table (Ben, 2026-12-12: "leave out the poor rates for stuff that isn't
+ * finished yet and just say curved booleans under development"): rod and L-plate (2,079 built, 384 refused), ball and
+ * L-plate (779, 382), rod and rod (1,226, 991), ball and rod (813, 1,557), from kernel PR #474's run of 11 Dec 2026.
+ * Held here so the table and these still add up to the outcome rows.
+ */
+export const UNLISTED = { built: 2079 + 779 + 1226 + 813, refused: 384 + 382 + 991 + 1557 };
+
+/** The lowest built share a pair row may show: a pairing below it is still being written and is named as under development instead. */
+export const LISTED_FROM = 99;
+
 /** The measured numbers add up, and the README and llms.txt agree. */
 export function numberProblems(readme, llms) {
   const out = [];
@@ -57,8 +68,10 @@ export function numberProblems(readme, llms) {
   // The pair rows: built and refused (the box and rod row also notes its 1 stopped) add up to the outcome rows.
   const pairRows = pairs.filter((r) => !/together/.test(r[0]));
   const sum = (i) => pairRows.reduce((a, r) => a + num(/^[\d,]+/.exec(r[i])[0]), 0);
-  if (sum(1) !== built) out.push(`the pairs built add to ${sum(1)}, not ${built}`);
-  if (sum(2) !== refused) out.push(`the pairs refused add to ${sum(2)}, not ${refused}`);
+  if (sum(1) + UNLISTED.built !== built) out.push(`the pairs built add to ${sum(1) + UNLISTED.built}, not ${built}`);
+  if (sum(2) + UNLISTED.refused !== refused) out.push(`the pairs refused add to ${sum(2) + UNLISTED.refused}, not ${refused}`);
+  for (const r of pairRows) if (Number(r[3].replace("%", "")) < LISTED_FROM) out.push(`${r[0]}: a ${r[3]} rate shown for a pairing still being written`);
+  if (!/curved booleans under development/.test(m.slice(m.indexOf("| Pair |")))) out.push("the left-out pairs aren't said to be curved booleans under development");
   for (const r of pairs) {
     const b = num(r[1]), x = num(/^[\d,]+/.exec(r[2])[0]) + (/1 stopped/.test(r[2]) ? 1 : 0);
     const share = Number(r[3].replace("%", ""));
@@ -178,7 +191,13 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   };
   assert.match(numberProblems(swap(README, "| 26,556 | 88.5% |", "| 26,856 | 89.5% |"), LLMS).join(), /add to 30300/);
   assert.match(numberProblems(swap(README, "| 3,443 | 11.5% |", "| 3,443 | 12.5% |"), LLMS).join(), /12.5% is not 3443/);
-  assert.match(numberProblems(swap(README, "| Rod and rod | 1,226 | 991 | 55.3% |", "| Rod and rod | 1,226 | 991 | 65.3% |"), LLMS).join(), /Rod and rod: 65.3%/);
+  assert.match(numberProblems(swap(README, "| Ball and box | 4,169 | 34 | 99.2% |", "| Ball and box | 4,169 | 34 | 99.9% |"), LLMS).join(), /Ball and box: 99.9%/);
+  // A pairing still being written put back with its low rate (the remainder taken off so the sums still hold).
+  const back = swap(README, "| Ball and ball | 615 | 0 | 100% |\n", "| Ball and ball | 615 | 0 | 100% |\n| Rod and rod | 1,226 | 991 | 55.3% |\n");
+  const was = UNLISTED.built;
+  UNLISTED.built -= 1226; UNLISTED.refused -= 991;
+  try { assert.match(numberProblems(back, LLMS).join(), /Rod and rod: a 55.3% rate shown/); } finally { UNLISTED.built = was; UNLISTED.refused += 991; }
+  assert.match(numberProblems(swap(README, "are curved booleans under development", "are still to come"), LLMS).join(), /left-out pairs/);
   assert.match(numberProblems(swap(README, "| Ball and ball | 615 | 0 |", "| Ball and ball | 616 | 0 |"), LLMS).join(), /pairs built add to 26557/);
   assert.match(numberProblems(swap(README, "| **Flat parts together** | **8,489**", "| **Flat parts together** | **8,490**"), LLMS).join(), /flat parts row is not/);
   assert.match(numberProblems(README, swap(LLMS, "26,556 built", "26,566 built")).join(), /built count 26,556 missing/);

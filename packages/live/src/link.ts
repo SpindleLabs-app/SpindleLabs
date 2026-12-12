@@ -78,7 +78,8 @@ export interface LinkOptions {
 }
 
 /** Why a link closed for good. */
-export type EndReason = "left" | "ended" | "removed" | "gone" | "off";
+/** "other-tab": the same person joined from another tab or browser since, and that page has the session now. */
+export type EndReason = "left" | "ended" | "removed" | "gone" | "off" | "other-tab";
 
 export type LinkNotice =
   /** live_step kept this piece. */
@@ -114,6 +115,7 @@ const REFUSAL_WORDS: Record<string, string> = {
   bad: "That change couldn't be read by the server.",
   gone: "This live session has ended.",
   off: "Live design isn't switched on for your account.",
+  "other-tab": "This live session is open in another tab or browser of yours now.",
 };
 
 /** A refusal from live_step in plain words. "busy" and "sync-needed" are never shown: they are handled. */
@@ -159,6 +161,19 @@ export function envelopeFrom(session: string, payload: unknown): { piece: StepMe
   return piece ? { piece } : null;
 }
 
+/**
+ * A steps-topic broadcast as the database wrote it. Supabase's realtime.send puts the message's own id into every object
+ * payload that has none, as `id` (a random UUID), so everyone hears that one extra field (seen on the live project,
+ * 12 Dec 2026: every step, pen and notice was refused for it, and changes came only with the 30 s check). That field is
+ * taken off here; anything else about the payload is checked as strictly as before. An `id` that isn't a UUID is not
+ * realtime.send's: refused (null).
+ */
+export function withoutMessageId(payload: unknown): unknown {
+  if (!isObj(payload) || !Object.hasOwn(payload, "id")) return payload;
+  const { id, ...rest } = payload;
+  return typeof id === "string" && UUID.test(id) ? rest : null;
+}
+
 /** A pen broadcast (or a pen from a call's answer) as a pen message of this session, or null. */
 export function penMessageFrom(session: string, payload: unknown): PenMessage | null {
   let text: string;
@@ -191,7 +206,7 @@ interface Outgoing {
 }
 
 /** Ways a link ended that come from the server's answers. */
-const ENDING: Record<string, EndReason> = { gone: "gone", "not-member": "removed", off: "off" };
+const ENDING: Record<string, EndReason> = { gone: "gone", "not-member": "removed", off: "off", "other-tab": "other-tab" };
 
 export class LiveLink implements Transport {
   readonly session: string;
@@ -483,7 +498,8 @@ export class LiveLink implements Transport {
     this.headListeners.clear();
   }
 
-  private fromSteps(event: string, payload: unknown) {
+  private fromSteps(event: string, heard: unknown) {
+    const payload = withoutMessageId(heard);
     if (event === "step") {
       const e = envelopeFrom(this.session, payload);
       if (e === null) this.refused++;

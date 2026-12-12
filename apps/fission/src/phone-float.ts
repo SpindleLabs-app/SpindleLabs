@@ -15,7 +15,7 @@
 // Properties sheet is put away too, leaving the whole view.
 // Wider screens never show the bar (styles/phone-float.css).
 import "./styles/phone-float.css";
-import { withIcon } from "@fission/ui";
+import { barSays, withIcon } from "@fission/ui";
 
 /** A tool the bar can end: its panel (shown while the tool is open), its own OK and Cancel, and the words on the bar's Finish. */
 interface Ender {
@@ -41,8 +41,8 @@ export const ENDERS: readonly Ender[] = [
   { kind: "scale", panel: '#move-panel[data-kind="scale"]', ok: "#move-ok", cancel: "#move-cancel", label: "Finish Scale", errors: ["#move-error"], status: null },
   { kind: "move", panel: "#move-panel", ok: "#move-ok", cancel: "#move-cancel", label: "Finish Move", errors: ["#move-error"], status: null },
   // Combine (#504): the sheet opens by itself once a tool is picked and shuts again by a tap on the view; the bar keeps Finish and Cancel in reach.
-  // While the kernel checks a Combine (robot arm join, 2026-12-11), its working line is the bar's words and Cancel reads Stop as the panel's does.
-  { kind: "combine", panel: "#combine-panel", ok: "#combine-ok", cancel: "#combine-cancel", label: "Finish Combine", errors: ["#combine-error"], status: "#combine-working-line" },
+  // While the kernel checks a Combine (robot arm join, 2026-12-11), its progress bar's words and time so far are the bar's words and Cancel reads Stop as the panel's does.
+  { kind: "combine", panel: "#combine-panel", ok: "#combine-ok", cancel: "#combine-cancel", label: "Finish Combine", errors: ["#combine-error"], status: "#combine-working" },
   // Chamfer (step 44a-app2): the edges are tapped on the view with the sheet shut, so Finish and Cancel stay in reach here.
   { kind: "chamfer", panel: "#chamfer-panel", ok: "#chamfer-ok", cancel: "#chamfer-cancel", label: "Finish Chamfer", errors: ["#chamfer-error"], status: null },
   // Shell (step 35h2c-app2): the faces are tapped on the view with the sheet shut, so Finish and Cancel stay in reach here.
@@ -89,7 +89,9 @@ export function floatWhy(root: ParentNode, ender: Ender, off: boolean): string {
     if (shown(text) && text.textContent?.trim()) return text.textContent.trim();
   }
   const status = off && ender.status ? root.querySelector(ender.status) : null;
-  return shown(status) ? (status.textContent?.trim() ?? "") : "";
+  if (!shown(status)) return "";
+  // A shared progress bar (packages/ui progress-bar.ts) is said as its words then its time, in one line.
+  return status.classList.contains("progress-bar") ? barSays(status) : (status.textContent?.trim() ?? "");
 }
 
 /** What the bar shows now: the plane prompt, a tool to end, or nothing. */
