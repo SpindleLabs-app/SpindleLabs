@@ -133,6 +133,11 @@ export async function closePanels(page, tap) {
     const toggle = `#${which}-toggle`;
     if ((await page.isVisible(toggle)) && (await page.getAttribute(toggle, "aria-expanded")) === "true") await pressUntil(page, toggle, "false", tap);
   }
+  // A sheet that stayed open (TestLab's on a phone) had the view framed above it; the camera moves back a frame after
+  // it shuts (UI review R2b), so screen points worked out from the camera are right only once that has happened.
+  await page.waitForFunction(() => document.querySelector("#viewport")?.dataset.viewCover === undefined, null, { timeout: 5000 });
+  // …and what the view says of its screen (arrows, handles) is said again in the frames after that.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined)))));
 }
 
 /**

@@ -123,7 +123,7 @@ async function nextFace(width, height) {
   const { context, page } = await phone(width, height);
   assert.match(await hint(page), /Tap the same spot again for the face behind it\.$/, "the hint says how to reach a face behind");
   // The middle of the top: the ray meets the top, then the bottom 4 mm below.
-  const top = await screenOf(page, [100, 75, 4]);
+  let top = await screenOf(page, [100, 75, 4]);
   await tapAt(page, top);
   await holding(page, ["Top face"], "the top held");
   await shot(page, "first", width, "the top held");
@@ -141,7 +141,12 @@ async function nextFace(width, height) {
   await page.waitForTimeout(300); // the sheet sliding away
   await until(page, () => { const h = document.querySelector("#testlab-view-hint"); return h !== null && !h.hidden; }, null, "picking the holds again");
   const after = await page.evaluate(() => window.fissionTest.camera());
-  for (const k of ["position", "target", "up"]) assert.ok(after[k].every((x, j) => Math.abs(x - cam[k][j]) <= 1e-9 * Math.max(1, Math.abs(x))), `the view unchanged by Undo (${k})`);
+  // Undo mounts TestLab again, which frames the part with its sheet open, so above the sheet (UI review R2b): the camera
+  // looks from the same way at the same spot, nearer or farther; then the sheet goes to pick and the part keeps that size.
+  const along = (c) => unit(sub(c.position, c.target));
+  for (const k of ["target", "up"]) assert.ok(after[k].every((x, j) => Math.abs(x - cam[k][j]) <= 1e-9 * Math.max(1, Math.abs(x))), `the view unchanged by Undo (${k})`);
+  assert.ok(along(after).every((x, j) => Math.abs(x - along(cam)[j]) <= 1e-9), "the view unchanged by Undo (the way it looks)");
+  top = await screenOf(page, [100, 75, 4]);
   await tapAt(page, top);
   await holding(page, [], "a plain tap after Undo lets the top go");
   // The thin front face: 8 px back on the top from the front edge, the fan takes it; then on through top and bottom.
