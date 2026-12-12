@@ -1,14 +1,29 @@
-// What the assistant will do in each workspace (roadmap A7–A8). Shown on
-// the assistant panel's placeholder for the active workspace. A workspace's
-// AI features come after the workspace itself is real; Design's first,
-// after step 24.
+// What the assistant does today and will do in each workspace (roadmap
+// A7–A8). Shown on the assistant panel for the active workspace: AI_TODAY
+// first ("Works today"), then AI_FEATURES ("Planned"). A workspace's AI
+// features come after the workspace itself is real; Design's first.
 
 import type { WorkspaceId } from "@fission/core";
 
+/**
+ * What the assistant does today, by workspace, each line with the commands
+ * it rests on. apps/fission/e2e/ai-today.test.mjs checks every op against
+ * the workspace's real command list, so a line can't claim a command that
+ * isn't offered (public text must never undersell or overclaim).
+ */
+export const AI_TODAY: Partial<Record<WorkspaceId, { line: string; ops: string[] }[]>> = {
+  design: [
+    { line: 'Ready-made shapes to size in plain English ("a 40 mm cylinder, 10 mm tall"), and changing their sizes', ops: ["set_part"] },
+    { line: "Starting a sketch on a plane or a flat face, and drawing circles, rectangles and lines to size", ops: ["create_sketch", "draw_circle", "draw_rectangle", "draw_line"] },
+    { line: "Extruding a sketch into a body, and renaming steps", ops: ["extrude_sketch", "rename_item"] },
+    { line: "Exporting STL", ops: ["export_stl"] },
+  ],
+};
+
 export const AI_FEATURES: Record<WorkspaceId | "suite", string[]> = {
   design: [
-    "Plain-English commands (\"add a 5 mm hole in the middle of the top face\")",
-    "Parameter edits",
+    "Plain-English commands for holes and other features (\"add a 5 mm hole in the middle of the top face\")",
+    "Editing any step's parameters",
     "Explaining why a feature failed",
     "Design review: printability and thin walls",
     "Generating parameter variants",

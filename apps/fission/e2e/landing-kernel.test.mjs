@@ -3,7 +3,8 @@
 // tell an exact kernel sits behind the app). Both are public claims, so their words are held here: the page keeps
 // the landing page's honesty rules (public-claims.mjs: nothing unreleased named, no prices, no other products), the
 // figures both give agree with each other and with the kernel the app ships (wasm/kernel.json's limits), the README
-// says plainly what isn't built and that nothing here is open source, and the link lands on the README's heading.
+// says plainly what isn't built and that nothing here is open source, and the link opens the guide's chapter on how
+// the kernel is built and tested (Ben, 2026-12-12: it went to GitHub), whose own link lands on the README's numbers.
 // Each rule is a function returning its problems, run on the real files (no problems) and on broken copies (the
 // problem it exists to find), so a rule that can't fail is caught.
 import { test } from "node:test";
@@ -13,6 +14,7 @@ import { UNRELEASED, PRICE, OTHER_PRODUCTS, PREVIEW_SWITCHES } from "./public-cl
 
 const HTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const README = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
+const CHAPTERS = readFileSync(new URL("../../../packages/viewport/src/guide/chapters.ts", import.meta.url), "utf8");
 const KERNEL = JSON.parse(readFileSync(new URL("../../../packages/core/src/kernel/wasm/kernel.json", import.meta.url), "utf8"));
 
 /** The section's markup in a page. */
@@ -25,8 +27,9 @@ const words = (html) => html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g
 /** GitHub's anchor for a heading: lower case, spaces to dashes, punctuation other than dashes dropped. */
 export const anchorOf = (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{N} -]/gu, "").replace(/ /g, "-");
 
-/** The section is on the landing page, after what it does and before Where it is today, with its link to the README. */
-export function placeProblems(html, readme) {
+/** The section is on the landing page, after what it does and before Where it is today, with its link to the guide's
+ * chapter (which exists, and links on to a real heading of the README). */
+export function placeProblems(html, readme, chapters = CHAPTERS) {
   const out = [];
   const s = sectionOf(html);
   if (!s) return ["no .landing-kernel section"];
@@ -35,11 +38,20 @@ export function placeProblems(html, readme) {
   if (!(page.indexOf(s) > page.indexOf('aria-labelledby="landing-print"') && page.indexOf(s) < page.indexOf('class="landing-status"'))) out.push("not between the print row and Where it is today");
   const titled = s.match(/aria-labelledby="([\w-]+)"/)?.[1];
   if (!titled || !new RegExp(`<h2 id="${titled}"`).test(s)) out.push("its heading doesn't name it");
-  const href = s.match(/<a [^>]*href="([^"]+)"/)?.[1] ?? "";
-  const want = "https://github.com/SpindleLabs-app/SpindleLabs#";
-  if (!href.startsWith(want)) out.push(`the link goes to ${href || "nowhere"}`);
-  const headings = [...readme.matchAll(/^#{1,6} (.+)$/gm)].map((m) => anchorOf(m[1]));
-  if (!headings.includes(href.slice(want.length))) out.push(`the README has no heading for #${href.slice(want.length)}`);
+  const link = s.match(/<a [^>]*>/)?.[0] ?? "";
+  const href = link.match(/href="([^"]+)"/)?.[1] ?? "";
+  const chapter = link.match(/data-guide="([\w-]+)"/)?.[1];
+  if (!chapter) out.push("the link doesn't open the guide");
+  else if (href !== `./?guide=${chapter}`) out.push(`the link goes to ${href || "nowhere"}, not ?guide=${chapter}`);
+  const at = chapter ? chapters.indexOf(`id: "${chapter}",`) : -1;
+  if (chapter && at < 0) out.push(`the guide has no chapter ${chapter}`);
+  if (at >= 0) {
+    const body = chapters.slice(at, chapters.indexOf("\n  },", at));
+    if (!/title: "How the kernel is built and tested"/.test(body)) out.push(`chapter ${chapter} isn't How the kernel is built and tested`);
+    const readmeLink = body.match(/href: "https:\/\/github\.com\/SpindleLabs-app\/SpindleLabs#([\w-]+)"/)?.[1];
+    const headings = [...readme.matchAll(/^#{1,6} (.+)$/gm)].map((m) => anchorOf(m[1]));
+    if (!readmeLink || !headings.includes(readmeLink)) out.push(`the chapter's link has no README heading for #${readmeLink ?? ""}`);
+  }
   if (!/landing-kernel\.css/.test(html.slice(0, html.indexOf("<body")))) out.push("its styles aren't linked");
   return out;
 }
@@ -115,8 +127,11 @@ test("GitHub's heading anchors, worked by hand", () => {
 test("deliberate breaks: each rule finds the fault it is for", () => {
   const s = sectionOf(HTML);
   assert.match(placeProblems(HTML.replace(s, ""), README).join(), /no \.landing-kernel section/);
-  assert.match(placeProblems(HTML, README.replace("## About the kernel", "## The kernel")).join(), /no heading for #about-the-kernel/);
-  assert.match(placeProblems(HTML.replace("https://github.com/SpindleLabs-app/SpindleLabs#", "https://example.com/#"), README).join(), /the link goes to/);
+  assert.match(placeProblems(HTML, README.replace("### Measured reliability", "### Reliability")).join(), /no README heading for #measured-reliability/);
+  assert.match(placeProblems(HTML.replace('href="./?guide=testing"', 'href="https://example.com/"'), README).join(), /the link goes to https:\/\/example\.com/);
+  assert.match(placeProblems(HTML.replace(' data-guide="testing">How it', ">How it"), README).join(), /doesn't open the guide/);
+  assert.match(placeProblems(HTML, README, CHAPTERS.replace('id: "testing",', 'id: "tested",')).join(), /no chapter testing/);
+  assert.match(placeProblems(HTML, README, CHAPTERS.replace('"How the kernel is built and tested"', '"Testing"')).join(), /isn't How the kernel/);
   assert.match(placeProblems(HTML.replace('<link rel="stylesheet" href="/src/styles/landing-kernel.css" />', ""), README).join(), /styles aren't linked/);
   // Moved to the end of the landing page: out of its place.
   const moved = HTML.replace(s, "").replace('<section class="landing-end">', `${s}\n<section class="landing-end">`);

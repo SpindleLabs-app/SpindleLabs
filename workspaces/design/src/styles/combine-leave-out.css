@@ -1,0 +1,6 @@
+/* A Combine refusal's offer (combine-panel.ts, robot arm join 2026-12-11): "Leave out … and try again", under the
+   refusal's words, a plain button (not filled like OK) whose words may wrap. */
+.combine-leave-out { display: block; margin: 0 0 6px; max-width: 100%; text-align: left; overflow-wrap: anywhere; white-space: normal; }
+@media (max-width: 640px) {
+  .combine-leave-out:not([hidden]) { order: 5; flex-basis: 100%; }
+}

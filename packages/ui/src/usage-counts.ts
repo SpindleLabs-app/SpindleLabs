@@ -113,6 +113,54 @@ export function startCounts(win: Window, service: { url: string; anonKey: string
   return count;
 }
 
+/**
+ * "Open right now" for the owner's dashboard (Ben, 2026-12-12; supabase 20261212120000_admin_dashboard.sql): an open,
+ * visible tab adds one to the service's total for the current five-minute slot, once a slot. As anonymous as the
+ * visit count (no cookie, no sign-in, no id: only that a tab is open) and sent only when counting is allowed. The slot
+ * is read from this device's clock and the service files it by its own, so a clock far out can now and then count a
+ * tab twice in one slot or miss one; the dashboard reads the larger of the last two slots.
+ */
+export const PRESENCE_SLOT_MS = 5 * 60_000;
+/** How often an open tab looks whether a new slot has begun (and on every return to the tab). */
+export const PRESENCE_CHECK_MS = 30_000;
+
+/** The presence counter: `tick()` sends one count_presence when a new slot has begun, the tab is visible and counting is allowed. */
+export function makePresence(service: { url: string; anonKey: string }, allowed: () => boolean, visible: () => boolean, now: () => number, fetchFn: typeof fetch = fetch) {
+  let last: number | null = null;
+  return function tick(): boolean {
+    const slot = Math.floor(now() / PRESENCE_SLOT_MS);
+    if (slot === last || !visible() || !allowed()) return false;
+    last = slot;
+    try {
+      void fetchFn(`${service.url}/rest/v1/rpc/count_presence`, {
+        method: "POST",
+        credentials: "omit",
+        headers: { apikey: service.anonKey, "content-type": "application/json" },
+        redirect: "error",
+        body: "{}",
+      }).catch(() => {});
+    } catch {
+      // no network API: nothing counted
+    }
+    return true;
+  };
+}
+
+/** Starts the presence count in `win` (now, every PRESENCE_CHECK_MS and on each return to the tab). Returns its tick (for tests). */
+export function startPresence(win: Window, service: { url: string; anonKey: string }, setting: () => unknown): () => boolean {
+  const tick = makePresence(
+    service,
+    () => countingAllowed(setting(), win.navigator as PrivacySignals, win as unknown as { doNotTrack?: unknown }),
+    () => win.document.visibilityState === "visible",
+    () => Date.now(),
+    win.fetch.bind(win),
+  );
+  tick();
+  win.setInterval(tick, PRESENCE_CHECK_MS);
+  win.document.addEventListener("visibilitychange", () => void tick());
+  return tick;
+}
+
 /** Fires COUNT_EVENT for `name` in `win` (any module may count without importing the counter). */
 export function countUsage(win: Window | null | undefined, name: string): void {
   try {

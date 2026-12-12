@@ -408,7 +408,7 @@ try {
     await x.context.close();
   });
 
-  await check("375 px with touch: 44 px targets, the row clear of the toolbar, cube and bottom bar, the panel a bottom sheet", async () => {
+  await check("375 px with touch: 44 px targets, the row clear of the toolbar, cube and bottom bar (amber words too), the panel a bottom sheet saying just you", async () => {
     for (const scheme of ["dark", "light"]) {
       const x = await device(USERS.ada, "?live", { phone: true, scheme });
       x.phone = true;
@@ -429,6 +429,12 @@ try {
       assert.equal(sheet.width, 375);
       assert.deepEqual(sheet.small, [], "every target 44 px tall");
       assert.equal(sheet.wide, 375, "nothing scrolls sideways");
+      // Alone in the session (LV2d): the panel says what to do next, in full on the sheet.
+      const alone = await x.page.evaluate(() => {
+        const a = document.getElementById("live-alone"), r = a.getBoundingClientRect();
+        return { words: a.textContent, shown: !a.hidden && r.height > 0, inside: r.right <= 375 && r.left >= 0 };
+      });
+      assert.deepEqual(alone, { words: "Just you so far. Copy the link and send it to someone to design together.", shown: true, inside: true });
       if (shots) await x.page.screenshot({ path: `${shots}/live-started-375-${scheme}.png` });
       await x.page.tap("#live-close");
       await rowIs(x.page, ["AM"], "row");
@@ -439,6 +445,22 @@ try {
         const others = ["#toolbar", ".view-cube", "#panel-toggles", "#browser-toggle", "#properties-toggle", "#start-hint", "#timeline", ".view-controls", "#undo-redo"].map((s) => [s, box(document.querySelector(s))]);
         return { h: r.height, right: Math.round(375 - r.right), hits: others.filter(([, b]) => overlaps(r, b)).map(([s]) => s), wide: document.documentElement.scrollWidth };
       });
+      // The widest the row gets (LV2d): an amber dot's words, "Catching up…", beside it. The fake service never falls
+      // behind, so the words are put in by hand here (packages/ui live-people.test.ts tests when they show).
+      const amber = await x.page.evaluate(() => {
+        const w = document.getElementById("live-dot-words");
+        const [text, hidden] = [w.textContent, w.hidden];
+        Object.assign(w, { textContent: "Catching up…", hidden: false });
+        const r = document.getElementById("live-people").getBoundingClientRect();
+        const others = ["#toolbar", ".view-cube", "#panel-toggles", "#browser-toggle", "#properties-toggle", "#start-hint"].map((s) => [s, document.querySelector(s)?.getBoundingClientRect()]);
+        const hits = others.filter(([, b]) => b && b.width > 0 && r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom).map(([s]) => s);
+        const out = { left: Math.round(r.left), right: Math.round(r.right), oneLine: r.height < 60, hits, wide: document.documentElement.scrollWidth };
+        Object.assign(w, { textContent: text, hidden });
+        return out;
+      });
+      assert.ok(amber.left >= 0 && amber.oneLine, `the row with its words fits on one line: ${JSON.stringify(amber)}`);
+      assert.deepEqual(amber.hits, [], `the row with its words clear of the toolbar, cube, toggles and start card: ${JSON.stringify(amber)}`);
+      assert.equal(amber.wide, 375);
       assert.ok(place.h >= 44, `row ${place.h} px tall`);
       assert.deepEqual(place.hits, [], "clear of the toolbar, cube, panel toggles, start card and bottom bar");
       assert.equal(place.wide, 375);

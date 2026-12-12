@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Feature } from "@fission/core";
 import { actsOnBodies, buildingItems, combineBodies, greyedBy, isCombineItem, makesBody, numberBodies, numberPieces, readDesignDocument } from "../src/document.ts";
+import { refusedHere } from "../src/combine.ts";
 
 /** A Combine's words as combine.ts says them: its operation's verb first, ", keeping the tools" when kept (the reader checks both, SL #507). */
 const combineWords = (p: Record<string, unknown>) => `${p.operation === "join" ? "Join" : p.operation === "intersect" ? "Intersect" : "Cut"} the bodies${p.keepTools === true ? ", keeping the tools" : ""}`;
@@ -199,4 +200,14 @@ test("regression (35f1e review): a Combine read with a broken body id changing o
   // The file's Combine as if its tool's id were broken (written by hand): its operation changed, the id is named.
   const broken = { ...d, timeline: { ...d.timeline, features: d.timeline.features.map((f) => (f.id === "feature-3" ? { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, tools: ["feature-2"] } } } : f)) } };
   assert.throws(() => changedCombine(broken, "feature-3", "body:feature-1", ["feature-2"], "join", false), { message: "feature-2 is not a body in the design" });
+});
+
+test("a new Combine's refusal said as This Join, This Cut or This Intersect; other words as they are (robot arm, 2026-12-11)", () => {
+  assert.equal(refusedHere("Combine 27 can't be made: where A and B meet, …", "Combine 27", "Join"), "This Join can't be made: where A and B meet, …");
+  assert.equal(refusedHere("Combine 2 can't be made: x", "Combine 2", "Cut"), "This Cut can't be made: x");
+  assert.equal(refusedHere("Combine 27 can't use Box 1: an earlier Combine used it up", "Combine 27", "Join"), "This Join can't use Box 1: an earlier Combine used it up");
+  // Another item's name (Combine 2 is not Combine 27, nor Combine 270) or words not about it: kept.
+  assert.equal(refusedHere("Combine 270 can't be made: x", "Combine 27", "Join"), "Combine 270 can't be made: x");
+  assert.equal(refusedHere("Combine 2 can't be made: x", "Combine 27", "Join"), "Combine 2 can't be made: x");
+  assert.equal(refusedHere("Box 1 was deleted, so Combine 27 has nothing to join", "Combine 27", "Join"), "Box 1 was deleted, so Combine 27 has nothing to join");
 });

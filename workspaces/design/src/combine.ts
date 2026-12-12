@@ -17,6 +17,15 @@ export const COMBINE_STEP = "Combine bodies";
 export const OPERATION_WORDS: Record<CombineOperation, string> = { join: "Join", cut: "Cut", intersect: "Intersect" };
 
 /** A Combine's description: "Cut Box 2 from Box 1", "Join Box 2 and Box 3 to Box 1", "Intersect Box 1 with Box 2". */
+/**
+ * A new Combine's refusal as its panel says it (Ben's robot arm join, 2026-12-11: "Combine 27 can't be made", a name
+ * nothing on screen had yet): the rebuild's words that begin with item `label` ("Combine 27 can't be made: …",
+ * "Combine 27 can't use Box 1: …") said as "This Join" (`operation` in words); any other words as they are.
+ */
+export function refusedHere(message: string, label: string, operation: string): string {
+  return message.startsWith(`${label} `) ? `This ${operation}${message.slice(label.length)}` : message;
+}
+
 export function combineSummary(target: string, tools: readonly string[], operation: CombineOperation, keepTools: boolean): string {
   const list = tools.length === 1 ? tools[0] : `${tools.slice(0, -1).join(", ")} and ${tools.at(-1)}`;
   const words = operation === "cut" ? `Cut ${list} from ${target}` : operation === "join" ? `Join ${list} to ${target}` : `Intersect ${target} with ${list}`;

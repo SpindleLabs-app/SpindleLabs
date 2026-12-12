@@ -564,7 +564,8 @@ try {
       await page.click("#combine-ok");
       await until(page, () => !document.getElementById("combine-error").hidden, null, "the refusal");
       const said = await page.textContent("#combine-error");
-      assert.match(said, /^Combine 1 can't be made: /, said);
+      // A new Combine is said as "This Intersect" (no item yet to name: robot arm join, 2026-12-11).
+      assert.match(said, /^This Intersect can't be made: /, said);
       assert.equal(await page.$eval("#combine-panel", (p) => p.hidden), false, "the panel stays open");
       assert.equal(await page.$$eval("#timeline li[data-item]", (l) => l.length), 5, "nothing recorded");
       if (shots) await page.screenshot({ path: `${shots}/combine-1280-refused.png` });

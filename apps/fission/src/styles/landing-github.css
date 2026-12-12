@@ -1,0 +1,9 @@
+/* The landing page's small GitHub link (index.html .landing-github, Ben 2026-12-12): the GitHub mark alone, unchanged,
+   in one plain colour (the nav's words' colour), named "SpindleLabs on GitHub" for screen readers. It stays on a phone,
+   where the nav's other words step aside (landing.css hides them; :not(#none) outranks that rule). */
+.landing-github { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; box-sizing: border-box; padding: 0 !important; }
+.landing-github svg { width: 20px; height: 20px; fill: currentColor; }
+
+@media (max-width: 560px) {
+  .landing-github:not(#none) { display: inline-flex; }
+}

@@ -1037,6 +1037,7 @@ try {
     assert.equal(await page.isDisabled("#ai-ask-button"), true, "nothing to ask with until a provider is chosen");
     assert.match(await page.textContent("#ai-status-detail"), /Nothing is sent anywhere/);
     assert.match(await page.textContent("#assistant"), /Planned in DesignLab.*Plain-English commands/s);
+    assert.match(await page.textContent("#assistant"), /Works today in DesignLab.*Extruding a sketch.*Planned in DesignLab/s);
     // The settings list the four providers and say which keep data local.
     assert.equal(await page.locator("#assistant [data-provider]").count(), 4);
     assert.match(await page.textContent('[data-provider="ollama"]'), /stays on your machine.*OLLAMA_ORIGINS/s);
@@ -1046,6 +1047,7 @@ try {
     await switchTo(page, "laser");
     assert.match(await page.textContent("#assistant"), /Planned in Laser.*finger-joint boxes/s);
     assert.doesNotMatch(await page.textContent("#assistant"), /Planned in Design/);
+    assert.doesNotMatch(await page.textContent("#assistant"), /Works today in/);
     await page.click("#assistant-toggle");
     assert.equal(await page.isVisible("#assistant"), false);
     await switchTo(page, "design");

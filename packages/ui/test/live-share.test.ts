@@ -5,7 +5,7 @@
 // left meanwhile; busy disables them; words on the status line; closing tells the session.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COPIED_LABEL, COPIED_MS, COPY_FAILED_WORDS, COPY_LABEL, LIVE_NOTE, LIVE_TITLE, livePanel, removeQuestion, START_LABEL, STOP_QUESTION, type LivePanelView } from "../src/live-share.ts";
+import { ALONE_MEMBER, ALONE_OWNER, COPIED_LABEL, COPIED_MS, COPY_FAILED_WORDS, COPY_LABEL, LIVE_NOTE, LIVE_TITLE, livePanel, removeQuestion, START_LABEL, STOP_QUESTION, type LivePanelView } from "../src/live-share.ts";
 import type { LivePersonView } from "../src/live-people.ts";
 
 const { Window } = await import("happy-dom");
@@ -223,4 +223,27 @@ test("keys typed in the panel never reach the design's shortcuts", () => {
   r.d.addEventListener("keydown", () => heard++);
   r.$("#live-link").dispatchEvent(new (r.d.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent }).KeyboardEvent("keydown", { key: "z", bubbles: true }));
   assert.equal(heard, 0);
+});
+
+test("LV2d: alone in the session, the panel says what to do next; with someone else, nothing", () => {
+  const r = rig();
+  r.p.render(owner({ people: [person(1, { me: true, owner: true, pen: true })] }));
+  r.p.show();
+  assert.equal(r.$("#live-here").textContent, "Here now (1)");
+  assert.equal(r.shown("#live-alone"), true);
+  assert.equal(r.$("#live-alone").textContent, ALONE_OWNER);
+  assert.equal(ALONE_OWNER, "Just you so far. Copy the link and send it to someone to design together.");
+  r.p.render(owner());
+  assert.equal(r.shown("#live-alone"), false, "two people: no empty-state words");
+  r.p.render(member({ people: [person(2, { me: true })] }));
+  assert.equal(r.shown("#live-alone"), true);
+  assert.equal(r.$("#live-alone").textContent, ALONE_MEMBER, "a member has no link to send");
+  assert.equal(ALONE_MEMBER, "Nobody else is here right now.");
+  assert.ok(r.$("#live-alone").classList.contains("live-note") && r.$("#live-alone").classList.contains("live-alone"), "styled as the panel's notes");
+  r.p.render(owner({ link: null, people: [person(1, { me: true, owner: true })] }));
+  assert.equal(r.$("#live-alone").textContent, ALONE_MEMBER, "no link on screen (yet): nothing about copying it");
+  r.p.render(member({ people: [person(1, { owner: true })] }));
+  assert.equal(r.shown("#live-alone"), false, "one person who isn't me (a moment mid-join): not 'just you'");
+  r.p.render(off);
+  assert.equal(r.shown("#live-alone"), false, "before a session the intro shows instead");
 });

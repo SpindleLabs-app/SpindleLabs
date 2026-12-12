@@ -2,7 +2,7 @@
 // Until the sketcher (steps 21–33) it builds primitives and ready-made
 // outlines; every other workspace will refer to its bodies, faces and edges.
 
-import { KernelError, chordLabel, parseChord, summaryInUnit, wordsInUnit, latestOnly, NO_HIGHLIGHT, ORIGIN_AT_FIRST, type AnalysisOverlay, type OriginPlane, type BodyHandle, type BodySpec, type ChamferSize, type MoveKind, type BodyView, type ExtrudeArrow, type OfferedProfile, type PickWants, type SketchPointer, type SketchXY, type Command, type Feature, type Framing, type Plane, type GeometryReference, type MountedWorkspace, type Selected, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, type HistoryStep, withWorkspaceDocument, type DisplayMesh } from "@fission/core";
+import { KERNEL_BOOLEAN_STOPPED, KernelError, chordLabel, parseChord, summaryInUnit, wordsInUnit, latestOnly, NO_HIGHLIGHT, ORIGIN_AT_FIRST, type AnalysisOverlay, type OriginPlane, type BodyHandle, type BodySpec, type ChamferSize, type MoveKind, type BodyView, type ExtrudeArrow, type OfferedProfile, type PickWants, type SketchPointer, type SketchXY, type Command, type Feature, type Framing, type Plane, type GeometryReference, type MountedWorkspace, type Selected, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, type HistoryStep, withWorkspaceDocument, type DisplayMesh } from "@fission/core";
 import { needsRefit, snapDistance } from "@fission/viewport";
 import type { ShapeKind } from "./profiles.ts";
 import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-fingerprint.ts";
@@ -20,9 +20,9 @@ import { changedMove, factorOf, insertMove, MOVE_STEP, MOVE_VERBS, moveKindOf, m
 import { EXPLODE_DEFAULT, explodedMesh, readSpread } from "./explode.ts";
 import { draggedValues, editedBodies, editedMoveMesh, handlesCentre, heldBefore, MOVE_BOX_WORDS, movedMesh, pickedBodies, previewable, readMoveBoxes, refusedMove, startPivot, boxCentre } from "./move-tool.ts";
 import { movePanel } from "./move-panel.ts";
-import { changedCombine, COMBINE_STEP, forgetPieces, insertCombine } from "./combine.ts";
+import { changedCombine, COMBINE_STEP, forgetPieces, insertCombine, OPERATION_WORDS, refusedHere } from "./combine.ts";
 import { combineDoneWords, combineHintWords, combinePanel } from "./combine-panel.ts";
-import { askWords, bodyNamer, breaksWords, checkedItem, cutAsk, type Checked } from "./cut-ask.ts";
+import { askWords, bodyNamer, breaksWords, checkedItem, cutAsk, stoppable, type Checked } from "./cut-ask.ts";
 import type { Miss } from "./misses.ts";
 import { combineShown } from "./combine-flag.ts";
 import { chamferShown } from "./chamfer-flag.ts";
@@ -1200,13 +1200,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * was started again", or a body the restart left unbuilt) is the old kernel's, not the question's (weak-spot hunt C3:
    * Extrude's outline check stuck with OK off, Move's OK saying the box was not built though it was drawn again).
    */
-  async function onceMoreAfterRestart<T>(ask: () => Promise<T>): Promise<T> {
+  async function onceMoreAfterRestart<T>(ask: () => Promise<T>, stopped = () => false): Promise<T> {
     const seen = restarts;
     try {
       const answer = await ask();
       if (restarts === seen) return answer;
     } catch (e) {
-      if (restarts === seen) throw e;
+      // A kernel let go because the person pressed Stop is not asked again.
+      if (restarts === seen || stopped()) throw e;
     }
     return ask();
   }
@@ -4133,7 +4134,17 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     changed: () => combineBox.showError(""),
     ok: () => void holdAsked(finishCombine()), // held like Move's and Extrude's OK: an Undo pressed while the kernel checks waits, then takes this back (#503)
     cancel: () => (okChecks.clear(), leaveCombine()),
+    // Stop while the kernel checks (robot arm join, 2026-12-11): the kernel's boolean let go, the panel kept open.
+    stop: () => {
+      combineStopped = true;
+      stopCombineCheck();
+      kernel.stopCalls?.();
+    },
   });
+  /** Stop was pressed while this OK's check ran: it is not asked again on the fresh kernel (`onceMoreAfterRestart`), and asks nothing more. */
+  let combineStopped = false;
+  /** Ends the wait of the OK being checked at once, as stopped (set while one is). */
+  let stopCombineCheck: () => void = () => {};
   // Measure (35e2l2, measure-view.ts): Inspect ▾ Measure's panel; while open the view's clicks pick what to measure, and select nothing.
   const measureBox = measureView({
     slot: ctx.properties,
@@ -5219,22 +5230,41 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const opened = combineOpenings;
     // What OK was pressed on: a pick, operation or Keep tools changed while the kernel looked is not recorded unseen (hunt 11-06).
     const asked = combineAsked();
-    combineBox.busy(true);
+    const op = combineBox.operation;
+    const tools = [...combineTools];
+    // What is checked, said under the buttons with the time so far (robot arm join, 2026-12-11: 91 bodies took minutes, OK greyed out with no word).
+    combineBox.busy(true, `Checking the ${OPERATION_WORDS[op]} of ${tools.length + 1} bodies`);
+    combineStopped = false;
+    // Stop ends the wait at once: the kernel is let go (`stopCalls`), and the check, which may be between kernel calls
+    // as Stop is pressed, asks nothing more of it (`stoppable`), so no boolean of minutes starts on the fresh kernel.
+    const stopped = new Promise<"stopped">((resolve) => (stopCombineCheck = () => resolve("stopped")));
+    const gated = stoppable(kernel, () => combineStopped);
     let checked: Checked;
     try {
       // An edit is compared with the build shown now, so a later step it would break is asked about (SL #676 item 2).
-      checked = await okCheck(onceMoreAfterRestart(() => checkedItem(kernel, next, made, id === null ? {} : resultsNow)));
+      const got = await okCheck(Promise.race([onceMoreAfterRestart(() => checkedItem(gated, next, made, id === null ? {} : resultsNow), () => combineStopped), stopped]));
+      checked = got === "stopped" ? { refused: KERNEL_BOOLEAN_STOPPED, misses: [] } : got;
     } catch (e) {
       checked = { refused: e instanceof Error ? e.message : String(e), misses: [] };
+    } finally {
+      stopCombineCheck = () => {};
     }
     // Closed, or opened again, while the kernel looked: this OK is out of date.
     if (combineOpenings !== opened) return;
     combineBox.busy(false);
+    if (combineStopped) return combineBox.showError(KERNEL_BOOLEAN_STOPPED);
     if (designDoc() !== before) return combineBox.showError(COMBINE_CHANGED);
     if (combineAsked() !== asked) return combineBox.showError(COMBINE_PICKS_CHANGED);
-    if (checked.refused !== null) return combineBox.showError(checked.refused);
+    if (checked.refused !== null) {
+      // A new Combine has no row yet, so "Combine 27" is said as what it is (Ben: what is Combine 27?).
+      const label = next.timeline.features.find((f) => f.id === made)?.provenance.self.label;
+      const words = id === null && label !== undefined ? refusedHere(checked.refused, label, OPERATION_WORDS[op]) : checked.refused;
+      // The tool the refusal names that was picked last (the one the kernel was working in), left out at a press, when others remain.
+      const out = id === null && tools.length > 1 ? [...tools].reverse().find((b) => checked.bodies?.includes(b)) : undefined;
+      const leaveOut = out === undefined ? undefined : { words: `Leave out ${combineLabel(out)} and try again`, run: () => leaveOutTool(out) };
+      return combineBox.showError(words, leaveOut);
+    }
     // A Cut or Join whose tools change nothing (Ben, 11 Nov): asked first; Cancel leaves the panel open, nothing recorded.
-    const op = combineBox.operation;
     if (checked.misses.length > 0 && op !== "intersect") {
       // Held while asked, so an Undo waits for the answer; but a wait for the person, not work (`asking`, SL #397).
       const yes = await okCheck(ctx.history.asking(missAsk.ask(askWords(op, checked.misses, combineLabel, { kind: "combine", keepTools: combineBox.keepTools }))));
@@ -5256,6 +5286,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // Its pieces numbered as the check built them, in this step (SL #622 item 7).
     menuHost.record(id === null ? COMBINE_STEP : editStep(before, id), checked.numbered ?? next);
     sayCombineDone(words);
+  }
+
+  /** A refusal's "Leave out … and try again": tool `body` taken out of the new Combine's picks (the selection), then OK pressed again. */
+  function leaveOutTool(body: string) {
+    if (!combineBox.shown || combineBox.editing !== null || !combineTools.includes(body)) return;
+    combineTools = combineTools.filter((b) => b !== body);
+    ctx.selection.set([combineTarget!, ...combineTools].map(bodyReference));
+    void holdAsked(finishCombine());
   }
 
   // The panel folds away until something is selected or a tool's box is in it (U0b); the user's pin is kept across mounts.

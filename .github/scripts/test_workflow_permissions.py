@@ -16,7 +16,7 @@ are changed in the same diff, where a reader sees it. It checks:
   workflow_run) never checks out the pull request's code;
 - no one-line `run:` holds ": " outside quotes, which YAML reads as a new
   key and GitHub refuses the whole file (this reader would not notice);
-- every `pip install` takes exact files by hash (oracle-requirements.txt), so
+- every `pip install` takes exact files by hash (judges/*.pins), so
   a package changed on PyPI never runs in a job that holds the engine's keys.
 
 The workflows are read with a small indentation reader (the runner's Python
