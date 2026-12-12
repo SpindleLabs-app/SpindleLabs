@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHistory, projectToJson, type Project } from "@fission/core";
-import { designLive, NO_FINGERPRINT, READ_AGAIN_MS, stepLabel, type DesignApp, type DesignChange, type DesignFollowStatus, type DesignLink, type DesignServerState, type FingerprintReport } from "../src/design.ts";
-import type { CatchUp, LinkNotice } from "../src/link.ts";
-import type { ChunkMessage, HelloMessage, LiveMessage, PenMessage, StepMessage } from "../src/messages.ts";
+import { designLive, UNSENT_WORDS, NO_FINGERPRINT, READ_AGAIN_MS, stepLabel, type DesignApp, type DesignChange, type DesignFollowStatus, type DesignLink, type DesignServerState, type FingerprintReport } from "../src/design.ts";
+import { refusalWords, type CatchUp, type LinkNotice } from "../src/link.ts";
+import { encodeMessage, type ChunkMessage, type HelloMessage, type LiveMessage, type PenMessage, type StepMessage } from "../src/messages.ts";
 import type { TransportStatus } from "../src/transport.ts";
 import { toChunks } from "../src/chunks.ts";
 import { diffProject, type Json } from "../src/diff.ts";
@@ -116,13 +116,22 @@ class Link implements DesignLink {
   people() {
     return this.here;
   }
+  /** While set, posting throws it (as the real link does when a message can't be written). */
+  postThrows: Error | null = null;
+  // Each message is written as the real link writes it (encodeMessage throws for one too big or not right): a fake that
+  // took anything hid the robot arm's chunks being over the limit (live, 12 Dec).
   post(m: readonly (StepMessage | ChunkMessage)[]) {
+    if (this.postThrows) throw this.postThrows;
+    for (const x of m) encodeMessage(x);
     this.posted.push([...m]);
   }
   postCopy(c: readonly ChunkMessage[]) {
+    if (this.postThrows) throw this.postThrows;
+    for (const x of c) encodeMessage(x);
     this.copies.push([...c]);
   }
   resend(c: readonly ChunkMessage[]) {
+    for (const x of c) encodeMessage(x);
     this.resent.push([...c]);
   }
   onNotice(l: (n: LinkNotice) => void) {
@@ -170,6 +179,9 @@ function slowHash() {
 function stepFrom(seq: number, a: string, b: string, extra: Partial<StepMessage> = {}): StepMessage {
   return { type: "step", session: S, seq, author: OTHER, turn: 1, label: `Edit ${seq}`, base: hashOf(a), result: hashOf(b), diff: diffProject(JSON.parse(a), JSON.parse(b)), fp: fpOf(b), kernel: "k1", at: 0, ...extra };
 }
+
+/** What the holder is told when a change can't be sent live. */
+const TOO_BIG_WORDS = refusalWords("too-big");
 
 // ---- words ----
 
@@ -315,6 +327,67 @@ test("hold: a step too big for one message goes as a big change at the next numb
   await settle();
   assert.equal(link.stepsPosted()[0].seq, 2);
   assert.equal(link.stepsPosted()[0].base, hashOf(t));
+});
+
+test("hold: a big change of real project text (quotes, backslashes, new lines) is sent, in chunks that pass the message checks", async () => {
+  // Live 12 Dec: inserting the robot arm (a 600 KB change, full of quotes) never reached the other person.
+  const page = new Page(P(1));
+  const link = new Link();
+  designLive(page, { clock: new ManualClock() }).hold(link);
+  await settle();
+  const notes = Array.from({ length: 6000 }, (_, i) => ({ id: `body:feature-${i}`, label: 'Bolt "M3"\\ \n', at: [i, i / 2, -i] }));
+  page.doc = { name: "Bracket", workspaces: { design: { width: 1, notes } } };
+  page.history.record("Insert Robot arm");
+  await settle();
+  const t = page.text();
+  assert.ok(t.length > 2 * 200 * 1024);
+  assert.equal(link.posted.length, 1);
+  assert.deepEqual(link.posted[0], toChunks(S, 1, t, hashOf(t)));
+  page.edit(2);
+  await settle();
+  assert.deepEqual(link.stepsPosted().map((s) => [s.seq, s.base]), [[2, hashOf(t)]]);
+});
+
+test("hold: a change that can't be sent is said to the holder, never dropped silently; the next change tries again from the last sent", async () => {
+  const page = new Page(P(1));
+  const link = new Link();
+  const said: string[] = [];
+  designLive(page, { clock: new ManualClock(), onRefused: (w) => said.push(w) }).hold(link);
+  await settle();
+  const t0 = page.text();
+  link.postThrows = new Error("can't send this live message: too big");
+  page.edit(2);
+  await settle();
+  assert.deepEqual(said, [TOO_BIG_WORDS]);
+  assert.deepEqual(link.posted, []);
+  link.postThrows = null;
+  page.edit(3);
+  await settle();
+  // The step goes from the text last sent (the copy), as the next number: nothing is skipped on the other side.
+  assert.deepEqual(link.stepsPosted().map((s) => [s.seq, s.base, s.result]), [[1, hashOf(t0), hashOf(page.text())]]);
+});
+
+test("hold: any other failure working out a change is said in plain words, not the too-big words", async () => {
+  const page = new Page(P(1));
+  const link = new Link();
+  const said: string[] = [];
+  designLive(page, { clock: new ManualClock(), onRefused: (w) => said.push(w) }).hold(link);
+  await settle();
+  link.postThrows = new Error("can't send this live message: bad label");
+  page.edit(2);
+  await settle();
+  assert.deepEqual(said, [UNSENT_WORDS]);
+  assert.notEqual(UNSENT_WORDS, TOO_BIG_WORDS);
+});
+
+test("hold: a design that can't be sent at the start is said to the holder", async () => {
+  const page = new Page(P(1));
+  const link = new Link();
+  const said: string[] = [];
+  link.postThrows = new Error("this design is too big to send live");
+  designLive(page, { clock: new ManualClock(), onRefused: (w) => said.push(w) }).hold(link);
+  await settle();
+  assert.deepEqual(said, [TOO_BIG_WORDS]);
 });
 
 test("hold: the session can't be read: read again after READ_AGAIN_MS, nothing sent meanwhile", async () => {

@@ -29,7 +29,7 @@ import { Follower, type FollowLink } from "./follow.ts";
 import { sha256 } from "./hash.ts";
 import { toChunks } from "./chunks.ts";
 import { encodeMessage, type ChunkMessage, type HelloMessage, type PenMessage, type StepMessage } from "./messages.ts";
-import { realClock, type Clock, type LinkNotice } from "./link.ts";
+import { realClock, refusalWords, type Clock, type LinkNotice } from "./link.ts";
 import type { ViewerStatus } from "./viewer.ts";
 
 /** The fingerprint a step carries when the holder had no design drawn (Design not open): viewers don't compare it. */
@@ -171,6 +171,14 @@ function fits(step: StepMessage): boolean {
   }
 }
 
+/** What the holder is told when a change can't be sent: the too-big words when it was too big, else plain words. */
+export function unsentWords(e: unknown): string {
+  return e instanceof Error && /too big/.test(e.message) ? refusalWords("too-big") : UNSENT_WORDS;
+}
+
+/** Said when a change couldn't be sent live for another reason. */
+export const UNSENT_WORDS = "That change couldn't be shared live. Your next change will try again.";
+
 /**
  * Live design on one page. `hold` and `follow` each return a stop; the one page swaps between them as the pen moves
  * (never both at once). What was last followed or kept by the server is kept between them, so taking the pen carries
@@ -208,6 +216,15 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
     /** Reads the session and sends where to start from: a copy (always after a refusal: `copy`), the followed text, or our design as a big change. */
     async function start(copy: boolean) {
       const mine = ++epoch;
+      try {
+        await startNow(copy, mine);
+      } catch (e) {
+        // Never silent (live, 12 Dec: a big change that couldn't be written as messages stopped all sending, unsaid).
+        if (!stopped && mine === epoch) options.onRefused?.(unsentWords(e));
+      }
+    }
+
+    async function startNow(copy: boolean, mine: number) {
       ready = false;
       const state = await link.serverState();
       if (stopped) return;
@@ -245,10 +262,11 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
         return;
       }
       busy = true;
+      let mine = epoch;
       try {
         do {
           again = false;
-          const mine = epoch;
+          mine = epoch;
           const { text, fp } = await app.drawn();
           if (text === sent) {
             changes = [];
@@ -274,12 +292,17 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
           const pieces = fits(step) ? [step] : await chunks(seq + 1, text);
           if (stopped || mine !== epoch) return;
           changes = changes.slice(used); // changes made while this was worked out name the next step
+          link.post(pieces); // throws (posting nothing) when a piece can't be written: then seq stays, no gap
           seq++;
-          link.post(pieces);
           texts.set(seq, text);
           sent = text;
           lastLabel = label;
         } while (again);
+      } catch (e) {
+        // The change couldn't be worked out or written as messages: said, never dropped silently (live, 12 Dec: the
+        // robot arm's chunks were over the message limit and nothing said so). Nothing was posted, so the next change
+        // goes from the text last sent, as the next number.
+        if (!stopped && mine === epoch) options.onRefused?.(unsentWords(e));
       } finally {
         busy = false;
       }
