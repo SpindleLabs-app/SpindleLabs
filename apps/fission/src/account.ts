@@ -20,6 +20,7 @@ import { pageLiveSwitch } from "./live-switch.ts";
 import { type Settings, type SettingsHost, startSettings } from "./settings-sync.ts";
 import { startPrintLogSync } from "./print-log-sync.ts";
 import { type PreviewGate, previewGate, PREVIEW_SIGN_IN_WORDS } from "./preview-gate.ts";
+import { wantsAdmin } from "./admin-numbers.ts";
 import { previews } from "@fission/core";
 import "./styles/account.css";
 
@@ -142,6 +143,8 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   if (back.kind !== "none") history.replaceState(history.state, "", back.cleanUrl);
   ui.render();
   if (back.kind === "failed") ui.open(FAILURE_WORDS[back.reason]);
+  // The owner's dashboard (?admin, src/admin.ts): loaded only when asked; anyone but the owner is sent to the app.
+  if (wantsAdmin(location.href)) void import("./admin.ts").then((m) => m.startAdmin(client));
   // Back from Stripe's checkout page: take the marker out of the address, then say what happened.
   const paid = new URL(location.href).searchParams.get("checkout");
   if (paid === "done" || paid === "cancelled") {
