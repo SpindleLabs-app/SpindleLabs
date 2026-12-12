@@ -75,9 +75,12 @@ jobs:
   # checks moved with it to its private repo (2026-10-27; they run here as
   # kernel-ci.yml); this job keeps the CI scripts' tests (CHANGELOG.md and
   # changelog.d/ among them), a pull request's changelog entry, and that the
-  # committed kernel build is the released one (check_kernel_build.py).
+  # committed kernel build is the released one (check_kernel_build.py). The
+  # accounts database's rules run in their own job beside the others
+  # (accounts-db, below); this one waits for it and fails with it, so main's
+  # ruleset and automerge.py keep naming only "kernel".
   kernel:
-    needs: mode
+    needs: [mode, accounts-db]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -97,10 +100,38 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 -m unittest discover -s .github/scripts
-      - name: The accounts database's rules (supabase/test, on a throwaway PostgreSQL)
-        run: python3 -m unittest discover -s supabase/test
+      - name: The accounts database's rules (the accounts-db job)
+        env:
+          ACCOUNTS_DB: ${{ needs.accounts-db.result }}
+        run: |
+          case "$ACCOUNTS_DB" in
+            success|skipped) echo "accounts-db: $ACCOUNTS_DB" ;;
+            *) echo "the accounts database's rules did not pass ($ACCOUNTS_DB): see the accounts database job"; exit 1 ;;
+          esac
       - name: The committed kernel build is the released one
         run: python3 .github/scripts/check_kernel_build.py
+
+  # The accounts database's rules (supabase/test) on a throwaway PostgreSQL. The required kernel job waits for
+  # it and fails with it, so main's ruleset needs no new name; automerge.py counts it once it has run
+  # (GATES_WHEN_RUN), so a head is pending, not untested, while it runs. Docs only: nothing it checks changed,
+  # skipped. Each test prints its name as it starts (-v, -u), so a stuck one is named in the log; the
+  # server's own limits (test_database.py, STATEMENT_TIMEOUT) end a statement stuck on a lock long before
+  # this job's timeout. About 6 minutes (12 before the migrated database was copied rather than rebuilt for
+  # each test).
+  accounts-db:
+    name: accounts database
+    needs: mode
+    if: ${{ !cancelled() && needs.mode.outputs.docs != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: The accounts database's rules (supabase/test, on a throwaway PostgreSQL)
+        timeout-minutes: 15
+        run: python3 -u -m unittest discover -s supabase/test -v
 
   # Required (main's ruleset and automerge.py name it). Mutation testing of
   # the kernel's changed lines moved with the kernel to its private repo

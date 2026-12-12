@@ -66,11 +66,8 @@ class Functions(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.pg = Cluster()
-        cls.pg.psql("drop database if exists accounts; create database accounts;", db="postgres")
-        for path in [os.path.join(HERE, "auth_stub.sql"), *MIGRATIONS]:
-            with open(path, encoding="utf-8") as f:
-                ok, out = cls.pg.psql(f.read())
-            assert ok, f"{os.path.basename(path)} failed to load: {out}"
+        ok, out = cls.pg.fresh()
+        assert ok, out
 
     @classmethod
     def tearDownClass(cls):

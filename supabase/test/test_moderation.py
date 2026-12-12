@@ -26,11 +26,8 @@ class ModerationDatabase(unittest.TestCase):
         cls.pg.stop()
 
     def setUp(self):
-        self.pg.psql("drop database if exists accounts; create database accounts;", db="postgres")
-        for path in [os.path.join(HERE, "auth_stub.sql"), *MIGRATIONS]:
-            with open(path, encoding="utf-8") as f:
-                ok, out = self.pg.psql(f.read())
-            self.assertTrue(ok, f"{os.path.basename(path)} failed to load: {out}")
+        ok, out = self.pg.fresh()
+        self.assertTrue(ok, out)
         for uid, email in [(ADA, "ada@example.com"), (BO, "bo@example.com")]:
             self.owner(f"insert into auth.users (id, email) values ('{uid}', '{email}');")
         self.owner("update share_switch set sharing_on = true;")
