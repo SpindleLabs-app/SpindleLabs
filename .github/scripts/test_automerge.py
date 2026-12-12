@@ -69,6 +69,18 @@ class CiState(unittest.TestCase):
         self.assertEqual(ci_state(rest + [check("app (design)"), check("app (rest)", conclusion="failure")]), "failure")
         self.assertEqual(ci_state(rest + [check("app (design)"), check("app (rest)"), check("app")]), "success")
 
+    def test_the_accounts_database_job_gates_once_it_has_run(self):
+        # ci.yml's "accounts database" job runs beside the others and the required "kernel" starts only once it
+        # finishes (and fails with it). While it runs and the rest are done, the head is being tested (pending),
+        # not untested ("none" would send it to CI again and cancel this run); its failure blocks before kernel
+        # reports. Docs only it is skipped, which passes.
+        rest = [check("app"), check("baseline"), check("mutants-in-diff"), check("e2e")]
+        self.assertEqual(ci_state(rest + [check("accounts database", "in_progress", None)]), "pending")
+        self.assertEqual(ci_state(rest + [check("accounts database", conclusion="failure")]), "failure")
+        self.assertEqual(ci_state(rest + [check("accounts database")]), "none")
+        self.assertEqual(ci_state(rest + [check("accounts database"), check("kernel")]), "success")
+        self.assertEqual(ci_state(rest + [check("accounts database", conclusion="skipped"), check("kernel")]), "success")
+
     def test_a_strangers_run_on_the_same_commit_does_not_count(self):
         # Check runs belong to a commit, not a pull request: a fork pull request
         # whose head is the same commit adds its own run's checks to it (security

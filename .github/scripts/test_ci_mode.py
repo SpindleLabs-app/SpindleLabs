@@ -302,10 +302,15 @@ class Workflows(unittest.TestCase):
         self.assertNotIn("docs", ci["kernel"])
         self.assertRegex(ci["kernel"], r"- run: python3 -m unittest discover -s \.github/scripts\n      - ")
         self.assertIn("run: python3 .github/scripts/check_kernel_build.py", ci["kernel"])
-        for job in ("app-design", "app-rest", "app-journeys", "baseline", "e2e-shard", "e2e-switches", "e2e-quick", "browsers", "phone"):
+        # The accounts database's rules run in their own job (skipped on docs only); kernel, required, waits for
+        # it and fails unless it passed or was skipped.
+        self.assertIn("accounts-db", re.search(r"needs: (.*)", ci["kernel"]).group(1))
+        self.assertIn("success|skipped) ", ci["kernel"])
+        self.assertIn("python3 -u -m unittest discover -s supabase/test -v", ci["accounts-db"])
+        for job in ("app-design", "app-rest", "app-journeys", "baseline", "e2e-shard", "e2e-switches", "e2e-quick", "browsers", "phone", "accounts-db"):
             self.assertIn("needs.mode.outputs.docs != 'true'", ci[job], job)
             self.assertIn("mode", re.search(r"needs: (.*)", ci[job]).group(1), job)
-        for job in ("app-design", "app-rest", "app-journeys", "baseline", "e2e-shard", "e2e-switches", "browsers", "phone"):
+        for job in ("app-design", "app-rest", "app-journeys", "baseline", "e2e-shard", "e2e-switches", "browsers", "phone", "accounts-db"):
             self.assertIn("!cancelled()", ci[job], job)
         self.assertIn('if [ "$DOCS" = true ]; then', ci["e2e"])
         # The gate named app (required) reports whatever its shares did, and
