@@ -3,7 +3,7 @@
 // In a browser: apps/fission/e2e/testlab-progress.mjs (TestLab's Run).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { progressBar, SHOW_TIME_AFTER_MS, stepFill, timeSoFar } from "../src/progress-bar.ts";
+import { barSays, progressBar, SHOW_TIME_AFTER_MS, stepFill, timeSoFar } from "../src/progress-bar.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -138,4 +138,58 @@ test("the clock stops: at stop, and when the bar is out of the page (until put b
   assert.equal(bar.element.querySelector(".progress-bar-time")!.textContent, "5 s so far");
   bar.stop();
   assert.equal(p.timers(), 0);
+});
+
+// Combine's working bar (robot arm join): the host hears each count's time just before the bar shows that same time,
+// so a rule keyed to it (Cancel reads Stop once the seconds show) never disagrees with the bar.
+test("onTick: heard once a count with the very time the bar then shows; not while stopped or out of the page", () => {
+  const p = page();
+  const heard: number[] = [];
+  const shownWhenHeard: string[] = [];
+  const bar = progressBar(p.doc, {
+    label: "x",
+    onTick: (ms) => {
+      heard.push(ms);
+      shownWhenHeard.push(bar.element.querySelector(".progress-bar-time")!.textContent ?? "");
+    },
+  });
+  p.doc.body.append(bar.element);
+  bar.start("Checking…");
+  assert.deepEqual(heard, [0]);
+  p.advance(1000);
+  p.advance(1000);
+  assert.deepEqual(heard, [0, 1000, 2000]);
+  // Heard before it is shown: at 2000 the time under the bar was still empty, then shows "2 s so far".
+  assert.deepEqual(shownWhenHeard, ["", "", ""]);
+  assert.equal(bar.element.querySelector(".progress-bar-time")!.textContent, "2 s so far");
+  p.advance(1000);
+  assert.equal(shownWhenHeard[3], "2 s so far");
+  assert.equal(bar.element.querySelector(".progress-bar-time")!.textContent, "3 s so far");
+  // Out of the page: no count heard; put back: heard again.
+  bar.element.remove();
+  p.advance(1000);
+  assert.equal(heard.length, 4);
+  p.doc.body.append(bar.element);
+  bar.resume();
+  assert.deepEqual(heard.slice(4), [4000]);
+  bar.stop();
+  p.advance(5000);
+  assert.equal(heard.length, 5);
+});
+
+test("barSays: the words, then the time once shown, in one line", () => {
+  const p = page();
+  const bar = progressBar(p.doc, { label: "x" });
+  p.doc.body.append(bar.element);
+  bar.start("Checking the Join of 91 bodies…");
+  assert.equal(barSays(bar.element), "Checking the Join of 91 bodies…");
+  p.advance(SHOW_TIME_AFTER_MS);
+  assert.equal(barSays(bar.element), "Checking the Join of 91 bodies… 2 s so far");
+  // A note alone (no time yet) is not said: only the words and the time.
+  bar.start("Again…");
+  bar.note("Slow");
+  assert.equal(barSays(bar.element), "Again…");
+  bar.busy("");
+  p.advance(SHOW_TIME_AFTER_MS);
+  assert.equal(barSays(bar.element), "2 s so far");
 });
