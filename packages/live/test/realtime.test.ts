@@ -64,7 +64,10 @@ test("private joins carry the token; a refused topic never joins; the database's
   assert.equal((join.payload as { access_token: string }).access_token, "t1");
   server.fromDatabase(`live:${TOPIC}:steps`, "synced", { session: S, seq: 4 });
   await until("broadcast", () => steps.heard.length === 1);
-  assert.deepEqual(steps.heard[0], { event: "synced", payload: { session: S, seq: 4 } });
+  // The socket passes the payload on as the server sent it: realtime.send's message id included (LiveLink takes it off).
+  const { id, ...rest } = steps.heard[0].payload as Record<string, unknown>;
+  assert.deepEqual({ event: steps.heard[0].event, payload: rest }, { event: "synced", payload: { session: S, seq: 4 } });
+  assert.match(String(id), /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   await wait(100);
   assert.notEqual(other.now(), "joined", "a topic the rules refuse");
   assert.equal(other.heard.length, 0);

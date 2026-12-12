@@ -11,7 +11,7 @@ import { repoFile } from "./repo-file.ts";
 
 // The live migration and the ones after it that replace or wrap its functions (wrappers are named like the function;
 // the replaced one is renamed <name>_core and still answers through it).
-const SQL_FILES = ["20261210150000_live.sql", "20261211010000_live_big_change.sql", "20261211120000_security_hunt_fixes.sql"]
+const SQL_FILES = ["20261210150000_live.sql", "20261211010000_live_big_change.sql", "20261211120000_security_hunt_fixes.sql", "20261212180000_live_one_tab.sql"]
   .map((f) => readFileSync(repoFile(`supabase/migrations/${f}`), "utf8"));
 const SQL = SQL_FILES[0];
 
@@ -40,6 +40,9 @@ const TOKEN = "ab".repeat(32);
 
 /** A client that answers each request with the next scripted reply and records what was asked. */
 function scripted(...replies: PersonReply[]) {
+  return scriptedWith({}, ...replies);
+}
+function scriptedWith(options: { tab?: string }, ...replies: PersonReply[]) {
   const calls: { path: string; body: unknown }[] = [];
   const client = {
     async asPerson(_m: "GET" | "POST" | "PATCH", path: string, body?: unknown): Promise<PersonReply> {
@@ -47,7 +50,7 @@ function scripted(...replies: PersonReply[]) {
       return replies.shift() ?? { kind: "failed", reason: "unavailable" };
     },
   };
-  return { api: liveApi(client), calls };
+  return { api: liveApi(client, options), calls };
 }
 const okBody = (body: unknown): PersonReply => ({ kind: "ok", body });
 const pen = (over: Record<string, unknown> = {}) => ({ type: "pen", session: S, rev: 3, holder: ME, since: 1_700_000_000_000, asks: [BOB], ...over });
@@ -99,6 +102,47 @@ test("each request names the migration's own parameters", async () => {
     assert.deepEqual(Object.keys(b as object).sort(), params.sort(), fn);
   }
   assert.equal(calls.length, 10);
+});
+
+const TAB = "7e7e7e7e-7e7e-4e7e-8e7e-7e7e7e7e7e7e";
+
+test("with a tab id, start, join, state, pen, step and leave carry it as p_tab: the one-tab migration's own parameters", async () => {
+  const { api, calls } = scriptedWith({ tab: TAB });
+  await api.start("Bracket");
+  await api.join(TOKEN);
+  await api.state(S);
+  await api.pen(S, "give", BOB);
+  await api.sendStep(S, 1, "{}");
+  await api.leave(S);
+  await api.since(S, 1, 0);
+  await api.sync(S, 0);
+  const oneTab = SQL_FILES[3];
+  for (const { path, body: b } of calls.slice(0, 6)) {
+    const fn = path.replace("rpc/", "");
+    const at = oneTab.indexOf(`create function public.${fn}(`);
+    assert.ok(at >= 0, fn);
+    const params = [...oneTab.slice(at, oneTab.indexOf(") returns", at)).matchAll(/\b(p_\w+)/g)].map((m) => m[1]);
+    assert.deepEqual(Object.keys(b as object).sort(), params.sort(), fn);
+    assert.equal((b as { p_tab: string }).p_tab, TAB, fn);
+  }
+  // Reading steps and copies needs no tab.
+  for (const { body: b } of calls.slice(6)) assert.equal(Object.hasOwn(b as object, "p_tab"), false);
+});
+
+test("a tab id that isn't a UUID is never sent (the older calls are used)", async () => {
+  const { api, calls } = scriptedWith({ tab: "not-a-tab" });
+  await api.state(S);
+  assert.deepEqual(calls[0].body, { p_session: S });
+});
+
+test("other-tab: answered plainly by state, pen, step and leave, nothing else with it", async () => {
+  assert.deepEqual(stateFrom({ status: "other-tab" }), { status: "other-tab" });
+  assert.equal(stateFrom({ status: "other-tab", pen: pen() }), null);
+  const { api } = scriptedWith({ tab: TAB }, okBody({ status: "other-tab" }), okBody({ status: "other-tab" }), okBody({ status: "other-tab" }), okBody({ status: "other-tab", pen: pen() }));
+  assert.deepEqual(await api.pen(S, "ask"), { kind: "ok", value: { status: "other-tab", pen: null } });
+  assert.deepEqual(await api.sendStep(S, 1, "{}"), { kind: "ok", value: { status: "other-tab" } });
+  assert.deepEqual(await api.leave(S), { kind: "ok", value: { status: "other-tab" } });
+  assert.deepEqual(await api.pen(S, "ask"), { kind: "failed", reason: "malformed" }, "other-tab carries no pen");
 });
 
 test("hand-worked: a whole state is read, every field renamed, nothing else let through", () => {
