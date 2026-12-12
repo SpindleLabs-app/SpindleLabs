@@ -165,6 +165,23 @@ async function ready(x) {
  * LV2c: signed in, then the join link opened in this tab (only the fragment changes) while live still waits for the
  * kernel's release, which is held back until the link is in. The link must still be asked about, never joined by itself.
  */
+/**
+ * The notice on screen against the bottom bar (Ben's rule, LV2d: the notice used to sit over the view's controls):
+ * which bar parts it overlaps (none), and whether it is all on screen.
+ */
+async function noticeClear(page, what) {
+  const seen = await page.evaluate(() => {
+    const n = document.getElementById("app-update").getBoundingClientRect();
+    const bars = [...document.querySelectorAll("#timeline, .view-controls, #undo-redo")].map((e) => [e.id || e.className, e.getBoundingClientRect()]).filter(([, b]) => b.width > 0 && b.height > 0);
+    const hits = bars.filter(([, b]) => n.left < b.right && b.left < n.right && n.top < b.bottom && b.top < n.bottom).map(([s, b]) => `${s} ${Math.round(b.top)}-${Math.round(b.bottom)}`);
+    return { notice: [n.left, n.top, n.right, n.bottom].map(Math.round), bars: bars.length, hits, w: innerWidth, h: innerHeight };
+  });
+  assert.ok(seen.bars >= 2, `${what}: the bottom bar is on screen to keep clear of: ${JSON.stringify(seen)}`);
+  assert.deepEqual(seen.hits, [], `${what}: the notice covers none of the bottom bar: ${JSON.stringify(seen)}`);
+  const [l, t, r, b] = seen.notice;
+  assert.ok(l >= 0 && t >= 0 && r <= seen.w && b <= seen.h, `${what}: all on screen: ${JSON.stringify(seen)}`);
+}
+
 async function linkBeforeLive(x, link) {
   await signIn(x);
   let release = () => {};
@@ -357,11 +374,12 @@ try {
     await until(sam.page, (n) => (document.getElementById("projects")?.textContent ?? "").includes(n), "Untitled", "the shared design kept");
   });
 
-  await check("375 px, light, with touch: Kim joins and sees the box; the leave question fits, with 44 px buttons", async () => {
+  await check("375 px, light, with touch: Kim joins and sees the box; the Join and leave questions fit above the bottom bar, with 44 px buttons", async () => {
     const kim = await device(USERS.kim, "?live&test-hooks", { phone: true });
     kim.phone = true;
     try {
       await linkBeforeLive(kim, link);
+      await noticeClear(kim.page, "Kim's Join notice at 375 px");
       if (shots) await kim.page.screenshot({ path: `${shots}/live-design-early-link-ask-375.png` });
       await pressJoin(kim);
       await untilVolume(kim.page, "12,000 mm³", "Kim sees the session's box");
@@ -379,6 +397,7 @@ try {
       assert.ok(box.left >= 0 && box.right <= 375 && box.top >= 0 && box.bottom <= 740, `on screen: ${JSON.stringify(box)}`);
       assert.ok(box.yes >= 44 && box.no >= 44, `44 px buttons: ${JSON.stringify(box)}`);
       assert.ok(box.wide <= 375, "nothing scrolls sideways");
+      await noticeClear(kim.page, "Kim's leave question at 375 px");
       if (shots) await kim.page.screenshot({ path: `${shots}/live-design-leave-ask-375-light.png` });
       await kim.page.tap("#app-update-other"); // Stay
       await until(kim.page, () => !document.querySelector('#app-update[data-kind="live-leave"]'), undefined, "question gone");
@@ -388,10 +407,11 @@ try {
     }
   });
 
-  await check("1280 px: a link opened in the same tab before live started is asked about, and Join joins (LV2c)", async () => {
+  await check("1280 px: a link opened in the same tab before live started is asked about above the bottom bar, and Join joins (LV2c)", async () => {
     const lee = await device(USERS.lee, "?live&test-hooks");
     try {
       await linkBeforeLive(lee, link);
+      await noticeClear(lee.page, "Lee's Join notice at 1280 px");
       if (shots) await lee.page.screenshot({ path: `${shots}/live-design-early-link-ask-1280.png` });
       await pressJoin(lee);
       await untilVolume(lee.page, "12,000 mm³", "Lee sees the session's box");

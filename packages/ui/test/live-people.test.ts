@@ -4,7 +4,7 @@
 // watching; the words for a screen reader; and the 32 colours each carrying white initials at 4.8 : 1 or better.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { colourOf, DOT_WORDS, JOINING_WORDS, LIVE_COLOURS, livePeople, PEOPLE_SHOWN, personLabel, rowLabel, type LivePeopleView, type LivePersonView } from "../src/live-people.ts";
+import { CATCH_UP_SHOWN_MS, colourOf, DOT_SHORT, DOT_WORDS, JOINING_WORDS, LIVE_COLOURS, livePeople, PEOPLE_SHOWN, personLabel, rowLabel, type LivePeopleView, type LivePersonView } from "../src/live-people.ts";
 
 const { Window } = await import("happy-dom");
 const doc = () => new Window().document as unknown as Document;
@@ -151,4 +151,147 @@ test("press opens the panel; Reload shows only when watching, and reloads", () =
   assert.deepEqual(r.pressed, ["open", "reload"]);
   r.row.render(view([person(1)], { phase: "joining", dot: "watch-only" }));
   assert.equal(reload.hidden, true, "not while joining");
+});
+
+/** A row with a hand-run timer: each wait is kept with its length and whether it was cancelled. */
+function timedRig() {
+  const d = doc();
+  const waits: { ms: number; run: () => void; cancelled: boolean }[] = [];
+  const row = livePeople(d, {
+    open: () => {},
+    reload: () => {},
+    later: (ms, run) => {
+      const w = { ms, run, cancelled: false };
+      waits.push(w);
+      return () => void (w.cancelled = true);
+    },
+  });
+  d.body.append(row.element);
+  const fire = () => waits.filter((w) => !w.cancelled).forEach((w) => ((w.cancelled = true), w.run()));
+  const words = row.element.querySelector("#live-dot-words") as HTMLElement;
+  const open = row.element.querySelector("#live-people-open") as HTMLElement;
+  return { row, waits, fire, words, open, dot: () => row.element.dataset.dot };
+}
+const two = [person(1, { me: true }), person(2, { pen: true, name: "Sam" })];
+
+test("LV2d: the wait before amber is 600 ms, and amber says Catching up… in short words", () => {
+  assert.equal(CATCH_UP_SHOWN_MS, 600);
+  assert.equal(DOT_SHORT["catching-up"], "Catching up…");
+  assert.equal(DOT_SHORT.connecting, "Connecting…");
+  assert.equal(DOT_SHORT.live, undefined, "green says nothing: the circles are enough");
+  assert.equal(DOT_SHORT["watch-only"], undefined, "watch-only has its Reload button instead");
+  // Phone width (375 px): the words beside the dot stay short, at most 12 characters.
+  for (const w of Object.values(DOT_SHORT)) assert.ok(w!.length <= 12, w);
+});
+
+test("LV2d: the words beside the dot are styled as such, and with the real timer amber comes after 600 ms, not before", async () => {
+  const d = doc();
+  const row = livePeople(d, { open: () => {}, reload: () => {} });
+  d.body.append(row.element);
+  const words = row.element.querySelector("#live-dot-words") as HTMLElement;
+  assert.equal(words.className, "live-dot-words");
+  row.render(view(two));
+  row.render(view(two, { dot: "catching-up" }));
+  await new Promise((r) => setTimeout(r, 450)); // 0.75 of the wait: still green
+  assert.equal(row.element.dataset.dot, "live");
+  await new Promise((r) => setTimeout(r, 250)); // 700 ms in, past 600: amber
+  assert.equal(row.element.dataset.dot, "catching-up");
+  assert.equal(words.textContent, "Catching up…");
+  // Caught up; a short catch-up that ends in time cancels its real timer: a second catch-up 300 ms later still waits
+  // its own full 600 ms (an uncancelled first timer would turn the dot amber at 600 ms, only 300 ms into the second).
+  row.render(view(two));
+  row.render(view(two, { dot: "catching-up" }));
+  row.render(view(two));
+  await new Promise((r) => setTimeout(r, 300));
+  row.render(view(two, { dot: "catching-up" }));
+  await new Promise((r) => setTimeout(r, 400)); // 700 ms after the first, 400 after the second
+  assert.equal(row.element.dataset.dot, "live");
+  await new Promise((r) => setTimeout(r, 300)); // 700 after the second
+  assert.equal(row.element.dataset.dot, "catching-up");
+});
+
+test("LV2d: a short catch-up after green keeps the dot green: no amber flicker on each change", () => {
+  const r = timedRig();
+  r.row.render(view(two));
+  assert.equal(r.dot(), "live");
+  assert.equal(r.words.hidden, true);
+  r.row.render(view(two, { dot: "catching-up" }));
+  assert.equal(r.dot(), "live", "still green while the catch-up is young");
+  assert.equal(r.words.hidden, true);
+  assert.match(r.open.getAttribute("aria-label")!, / Live /, "the label says what the dot shows");
+  assert.deepEqual(r.waits.map((w) => [w.ms, w.cancelled]), [[600, false]]);
+  r.row.render(view(two, { dot: "catching-up" }));
+  assert.equal(r.waits.length, 1, "one wait however many renders");
+  r.row.render(view(two));
+  assert.equal(r.dot(), "live");
+  assert.equal(r.waits[0].cancelled, true, "caught up in time: the wait is cancelled");
+  r.fire();
+  assert.equal(r.dot(), "live");
+});
+
+test("LV2d: a catch-up lasting 600 ms turns the dot amber, with its words, label and tooltip", () => {
+  const r = timedRig();
+  r.row.render(view(two));
+  r.row.render(view(two, { dot: "catching-up" }));
+  r.fire();
+  assert.equal(r.dot(), "catching-up");
+  assert.equal(r.words.hidden, false);
+  assert.equal(r.words.textContent, "Catching up…");
+  const said = `2 people designing live. ${DOT_WORDS["catching-up"]} Sam has the pen. Open the live session.`;
+  assert.equal(r.open.getAttribute("aria-label"), said);
+  assert.equal(r.open.title, said, "the tooltip says it for a mouse");
+  // Amber stays amber on the next render (no new wait), and goes green at once when caught up.
+  r.row.render(view(two, { dot: "catching-up" }));
+  assert.equal(r.dot(), "catching-up");
+  assert.equal(r.waits.length, 1);
+  r.row.render(view(two));
+  assert.equal(r.dot(), "live");
+  assert.equal(r.words.hidden, true);
+  assert.equal(r.words.textContent, "");
+  // A new catch-up waits again.
+  r.row.render(view(two, { dot: "catching-up" }));
+  assert.equal(r.dot(), "live");
+  assert.equal(r.waits.length, 2);
+});
+
+test("LV2d: the wait ending after the session left or went another way shows no amber", () => {
+  const r = timedRig();
+  r.row.render(view(two));
+  r.row.render(view(two, { dot: "catching-up" }));
+  const wait = r.waits[0];
+  r.row.render(view(two, { dot: "watch-only" }));
+  assert.equal(wait.cancelled, true);
+  assert.equal(r.dot(), "watch-only");
+  assert.equal(r.words.hidden, true, "watch-only has Reload, no words");
+  wait.run(); // even if a timer fired anyway
+  assert.equal(r.dot(), "watch-only");
+  const s = timedRig();
+  s.row.render(view(two));
+  s.row.render(view(two, { dot: "catching-up" }));
+  const w2 = s.waits[0];
+  s.row.render(view([], { phase: "off", dot: "catching-up" }));
+  assert.equal(w2.cancelled, true, "the session went: the wait goes (whatever the last dot said)");
+  w2.run();
+  assert.equal(s.row.element.hidden, true, "nothing comes back after the session ended");
+  assert.equal(s.dot(), "connecting");
+});
+
+test("LV2d: no green first: joining straight into a catch-up, or connecting, says so at once", () => {
+  const r = timedRig();
+  r.row.render(view([], { phase: "joining" }));
+  assert.equal(r.words.hidden, true, "Joining… says it while joining");
+  r.row.render(view(two, { dot: "catching-up" }));
+  assert.equal(r.dot(), "catching-up");
+  assert.equal(r.words.textContent, "Catching up…");
+  assert.equal(r.waits.length, 0);
+  r.row.render(view(two, { dot: "connecting" }));
+  assert.equal(r.dot(), "connecting");
+  assert.equal(r.words.textContent, "Connecting…");
+  r.row.render(view(two, { dot: "catching-up" }));
+  assert.equal(r.dot(), "catching-up", "from connecting, amber stays amber");
+  assert.equal(r.waits.length, 0);
+  r.row.render(view(two, { dot: "watch-only" }));
+  r.row.render(view(two, { dot: "catching-up" }));
+  assert.equal(r.dot(), "catching-up", "from watch-only, no wait either");
+  assert.equal(r.waits.length, 0);
 });
