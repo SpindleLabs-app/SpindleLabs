@@ -9,11 +9,20 @@
 // the app's shortcuts never fire behind it. Styles: packages/ui
 // src/styles/guide.css.
 //
+// Beginners first, the technical side on demand (Ben, 2026-12-12: the guide
+// read as clunky): a card holds a chapter's plain words; its More button opens
+// a panel with the chapter's technical detail and its special words, which
+// follows the chapter while it stays open. Contents lists every chapter by
+// part and jumps to one. Escape closes an open panel before the guide. A
+// `[data-guide]` link anywhere (the landing page's "How it's built and
+// tested") opens the guide at its chapter (guide-button.ts); so does
+// ?guide=<chapter id>. Panel styles: packages/ui src/styles/guide-panels.css.
+//
 // Moving between chapters: Next, the keys and the dots glide the scroll
 // (eased, chapters.ts glideAt) to exactly where the chapter's words come to
 // rest, so they arrive and stop rather than jump. Each chapter's card fits
 // the screen with no scroll bar of its own: its word list folds behind a
-// button that turns the card over. On a narrow screen each card sits as
+// panel (More). On a narrow screen each card sits as
 // high as it needs and the scene fills the space above it. Two canvases
 // take turns: a new chapter's scene draws on the spare one and fades in
 // while the old one fades out (chapters.ts blendAt), both still turning.
@@ -33,20 +42,47 @@ const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "
 
 const STATUS_NOTE: Record<Chapter["status"], string> = { built: "", partly: "Partly built", planned: "Not built yet" };
 
+const termsHtml = (terms: Chapter["terms"]) => `<dl class="guide-terms">${terms.map((t) => `<div><dt>${escapeHtml(t.term)}</dt><dd>${escapeHtml(t.meaning)}</dd></div>`).join("")}</dl>`;
+
+/** Whether a chapter has anything behind its More button. */
+const hasMore = (c: Chapter) => c.id !== "words" && ((c.detail?.length ?? 0) > 0 || c.terms.length > 0 || !!c.link);
+
+/** What a card's More button says: whether there is a technical side, and the words it explains. */
+function moreLabel(c: Chapter): { shown: string; spoken: string } {
+  const parts = [...(c.detail?.length ? ["For the technical"] : []), ...c.terms.map((t) => t.term)];
+  return { shown: parts.map(escapeHtml).join(" · "), spoken: `More: ${[...(c.detail?.length ? ["the technical side"] : []), ...(c.terms.length ? [`the words ${c.terms.map((t) => t.term).join(", ")}`] : [])].join(", and ") || "the whole story"}` };
+}
+
+/** The More panel's contents for a chapter: its technical detail, its words, and the page with the whole story. */
+export function moreHtml(c: Chapter): string {
+  const detail = c.detail?.length ? `<h3>For the technical</h3>${c.detail.map((t) => `<p>${escapeHtml(t)}</p>`).join("")}` : "";
+  const words = c.terms.length ? `<h3>Words in this chapter</h3>${termsHtml(c.terms)}` : "";
+  const link = c.link ? `<p class="guide-more-link"><a href="${escapeHtml(c.link.href)}" target="_blank" rel="noopener">${escapeHtml(c.link.text)}</a></p>` : "";
+  return `<p class="guide-part">${escapeHtml(c.part)}</p><h2 id="guide-more-title">${escapeHtml(c.title)}</h2>${detail}${words}${link}`;
+}
+
+/** The Contents panel: every chapter, under its part, with what is only partly built marked. */
+function contentsHtml(): string {
+  const parts = [...new Set(CHAPTERS.map((c) => c.part))];
+  return parts
+    .map(
+      (part) =>
+        `<h3>${escapeHtml(part)}</h3><ol>${CHAPTERS.map((c, i) => (c.part !== part ? "" : `<li><button type="button" data-index="${i}"><span class="guide-contents-n">${i + 1}</span><span class="guide-contents-name">${escapeHtml(c.title)}</span>${STATUS_NOTE[c.status] ? `<span class="guide-contents-status">${STATUS_NOTE[c.status]}</span>` : ""}</button></li>`)).join("")}</ol>`,
+    )
+    .join("");
+}
+
 function chapterHtml(c: Chapter, i: number): string {
   const status = STATUS_NOTE[c.status] ? `<span class="guide-status" data-status="${c.status}">${STATUS_NOTE[c.status]}</span>` : "";
-  const dl = (terms: Chapter["terms"]) => `<dl class="guide-terms">${terms.map((t) => `<div><dt>${escapeHtml(t.term)}</dt><dd>${escapeHtml(t.meaning)}</dd></div>`).join("")}</dl>`;
   const text = c.text.map((t) => `<p>${escapeHtml(t)}</p>`).join("");
-  // The last chapter is the full list; every other card keeps its words on the back, behind a button naming them.
+  // The last chapter is the full list; every other card keeps its technical side and its words behind More.
+  const label = moreLabel(c);
   const body =
     c.id === "words"
-      ? text + dl(glossary())
-      : c.terms.length === 0
-        ? text
-        : `<div class="guide-faces">
-        <div class="guide-face" data-face="text">${text}<button type="button" class="guide-flip" aria-label="Explain the words: ${escapeHtml(c.terms.map((t) => t.term).join(", "))}"><span>Words</span> ${c.terms.map((t) => escapeHtml(t.term)).join(" · ")}</button></div>
-        <div class="guide-face" data-face="words">${dl(c.terms)}<button type="button" class="guide-flip">← Back to the text</button></div>
-      </div>`;
+      ? text + termsHtml(glossary())
+      : hasMore(c)
+        ? `${text}<button type="button" class="guide-more-open" aria-expanded="false" aria-controls="guide-more" aria-label="${escapeHtml(label.spoken)}"><span>More</span> ${label.shown}</button>`
+        : text;
   return `<section class="guide-chapter" data-id="${c.id}" aria-labelledby="guide-h-${c.id}"${c.id === "words" ? ' data-words=""' : ""}>
     <div class="guide-card">
       <p class="guide-part">${escapeHtml(c.part)} · ${i + 1} of ${CHAPTERS.length}</p>
@@ -61,11 +97,11 @@ let lastChapter = 0;
 /** The dialog, with where each chapter's words rest and when each takes over (scroll px), for the browser tests. */
 export type GuideDialog = HTMLDialogElement & { stops?: { rests: number[]; leads: number[] } };
 
-/** Opens the guide; `opener` gets focus back when it closes. Returns the dialog (for tests). */
-export function openGuide(opener?: HTMLElement | null): GuideDialog {
+/** Opens the guide; `opener` gets focus back when it closes, `start` (a chapter's id) is where it opens. Returns the dialog (for tests). */
+export function openGuide(opener?: HTMLElement | null, start?: string): GuideDialog {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const dialog = document.createElement("dialog");
-  dialog.className = "guide";
+  dialog.className = "guide guide-panels";
   dialog.dataset.scene = "dark"; // a scene of its own: dark in both themes (theme.css)
   dialog.setAttribute("aria-labelledby", "guide-title");
   dialog.innerHTML = `
@@ -87,7 +123,17 @@ export function openGuide(opener?: HTMLElement | null): GuideDialog {
     </header>
     <nav class="guide-rail" aria-label="Chapters">${CHAPTERS.map((c, i) => `<button type="button" data-index="${i}" aria-label="${escapeHtml(c.title)}" title="${escapeHtml(c.title)}"></button>`).join("")}</nav>
     <p class="guide-hint" data-shown=""><span class="guide-hint-keys">Press <kbd>Space</kbd> to scroll through at a steady pace, and again to pause.</span><span class="guide-hint-touch">Tap <b>Play</b> to scroll through at a steady pace.</span></p>
+    <aside class="guide-more" id="guide-more" aria-labelledby="guide-more-title" tabindex="-1" hidden>
+      <button type="button" class="guide-panel-close">Back to the guide</button>
+      <div class="guide-more-body"></div>
+    </aside>
+    <nav class="guide-contents" id="guide-contents" aria-labelledby="guide-contents-title" tabindex="-1" hidden>
+      <button type="button" class="guide-panel-close">Back to the guide</button>
+      <h2 id="guide-contents-title">Contents</h2>
+      ${contentsHtml()}
+    </nav>
     <div class="guide-nav">
+      <button type="button" class="guide-contents-open" aria-expanded="false" aria-controls="guide-contents">Contents</button>
       <button type="button" class="guide-play" aria-pressed="false" aria-label="Play">Play</button>
       <button type="button" class="guide-prev" aria-label="Previous chapter">↑</button>
       <button type="button" class="guide-next">Next ↓</button>
@@ -108,6 +154,13 @@ export function openGuide(opener?: HTMLElement | null): GuideDialog {
   const next = $<HTMLButtonElement>(".guide-next");
   const playButton = $<HTMLButtonElement>(".guide-play");
   const hint = $<HTMLParagraphElement>(".guide-hint");
+  const more = $<HTMLElement>(".guide-more");
+  const moreBody = $<HTMLDivElement>(".guide-more-body");
+  const contents = $<HTMLElement>(".guide-contents");
+  const contentsOpen = $<HTMLButtonElement>(".guide-contents-open");
+  const contentsButtons = [...contents.querySelectorAll<HTMLButtonElement>("button[data-index]")];
+  /** The button that opened the panel showing now, which gets focus back when it closes. */
+  let panelOpener: HTMLElement | null = null;
 
   // Two canvases, each with its own renderer, so the old scene and the new one can both draw while one fades into the other.
   interface Layer {
@@ -171,6 +224,12 @@ export function openGuide(opener?: HTMLElement | null): GuideDialog {
     dialog.dataset.chapter = c.id;
     sky.style.backgroundColor = c.tint;
     railButtons.forEach((b, j) => (j === i ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current")));
+    contentsButtons.forEach((b) => (Number(b.dataset.index) === i ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current")));
+    // An open More panel follows the chapter; one with nothing behind More closes.
+    if (!more.hidden) {
+      if (hasMore(c)) moreBody.innerHTML = moreHtml(c);
+      else closePanel();
+    }
     sections.forEach((sec, j) => sec.toggleAttribute("data-active", j === i));
     if (i > 0) delete hint.dataset.shown; // the hint is for the start
     prev.disabled = i === 0;
@@ -276,6 +335,32 @@ export function openGuide(opener?: HTMLElement | null): GuideDialog {
     playButton.setAttribute("aria-label", "Play");
   }
   const togglePlay = () => (play ? stopPlay() : startPlay());
+
+  /** Shows the More panel (the current chapter's) or Contents, closing the other; focus moves into it. */
+  function openPanel(which: "more" | "contents", from: HTMLElement) {
+    closePanel(false);
+    stopPlay();
+    const panel = which === "more" ? more : contents;
+    if (which === "more") moreBody.innerHTML = moreHtml(CHAPTERS[index]);
+    panel.hidden = false;
+    panel.scrollTop = 0;
+    dialog.dataset.panel = which;
+    panelOpener = from;
+    (which === "more" ? dialog.querySelectorAll<HTMLButtonElement>(`.guide-chapter[data-active] .guide-more-open`) : [contentsOpen]).forEach((b) => b.setAttribute("aria-expanded", "true"));
+    panel.focus({ preventScroll: true });
+  }
+  /** Closes whichever panel is open; focus goes back to the button that opened it (unless `refocus` is false). */
+  function closePanel(refocus = true) {
+    if (!dialog.dataset.panel) return;
+    more.hidden = true;
+    contents.hidden = true;
+    delete dialog.dataset.panel;
+    dialog.querySelectorAll('[aria-controls="guide-more"], [aria-controls="guide-contents"]').forEach((b) => b.setAttribute("aria-expanded", "false"));
+    const back = panelOpener;
+    panelOpener = null;
+    if (refocus && back?.isConnected) back.focus({ preventScroll: true });
+    else if (refocus) scroller.focus({ preventScroll: true });
+  }
 
   function placeLabels(w: number, h: number, shown: number) {
     const scene = current();
@@ -383,15 +468,25 @@ export function openGuide(opener?: HTMLElement | null): GuideDialog {
   scroller.addEventListener("pointerup", endDrag);
   scroller.addEventListener("pointercancel", endDrag);
 
-  // Turning a card over shows its words (and back); the card is the same size both ways round.
+  // More on a card opens its technical side and words; Contents opens the list; a chapter in it is jumped to.
   dialog.addEventListener("click", (e) => {
-    const flip = (e.target as Element).closest(".guide-flip");
-    if (!flip) return;
-    const card = flip.closest<HTMLElement>(".guide-card")!;
-    const words = card.dataset.face !== "words";
-    if (words) card.dataset.face = "words";
-    else delete card.dataset.face;
-    card.querySelector<HTMLButtonElement>(`.guide-face[data-face="${words ? "words" : "text"}"] .guide-flip`)!.focus({ preventScroll: true });
+    const target = e.target as Element;
+    const open = target.closest<HTMLElement>(".guide-more-open");
+    if (open) return dialog.dataset.panel === "more" ? closePanel() : openPanel("more", open);
+    if (target.closest(".guide-panel-close")) return closePanel();
+    const pick = target.closest<HTMLButtonElement>(".guide-contents button[data-index]");
+    if (pick) {
+      closePanel(false);
+      goTo(Number(pick.dataset.index));
+      scroller.focus({ preventScroll: true });
+    }
+  });
+  contentsOpen.addEventListener("click", () => (dialog.dataset.panel === "contents" ? closePanel() : openPanel("contents", contentsOpen)));
+  // Escape closes an open panel first, and only then the guide.
+  dialog.addEventListener("cancel", (e) => {
+    if (!dialog.dataset.panel) return;
+    e.preventDefault();
+    closePanel();
   });
 
   // The reader's own scrolling takes over from a glide or a play.
@@ -421,6 +516,7 @@ export function openGuide(opener?: HTMLElement | null): GuideDialog {
   dialog.addEventListener("keydown", (e) => {
     e.stopPropagation();
     if (e.key === "Enter" && (e.target as Element).closest("button")) return; // Enter presses a focused button
+    if ((e.target as Element).closest(".guide-more, .guide-contents")) return; // a panel's own keys scroll it and move between its buttons
     // Space always plays or pauses, even with a button focused (that button is not pressed: Enter does that).
     if (e.key === " " && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
@@ -455,7 +551,9 @@ export function openGuide(opener?: HTMLElement | null): GuideDialog {
   dialog.showModal();
   scroller.focus({ preventScroll: true });
   layout();
-  if (lastChapter > 0) scroller.scrollTop = rests[lastChapter];
+  const asked = start ? CHAPTERS.findIndex((c) => c.id === start) : -1;
+  const first = asked >= 0 ? asked : lastChapter;
+  if (first > 0) scroller.scrollTop = rests[first];
   measure();
   // The words' font can arrive after opening, changing the cards' heights.
   void document.fonts?.ready.then(() => dialog.isConnected && onResize());

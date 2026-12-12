@@ -13,7 +13,7 @@
 .guide .guide-labels span { position: absolute; left: 0; top: 0; padding: 0 2px 4px; white-space: nowrap; font: 500 15px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.08em; text-shadow: 0 1px 6px var(--shade-black-035); transition: opacity 0.25s; }
 .guide .guide-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; outline: none; overscroll-behavior-y: contain; }
 .guide[data-dragging] .guide-scroll { cursor: grabbing; }
-.guide .guide-chapter { min-height: 240vh; padding: 0 5vw; }
+.guide .guide-chapter { min-height: 200vh; padding: 0 5vw; } /* 2 screens a chapter: room for its scene to play out, no long scroll between cards (Ben, 2026-12-12) */
 .guide .guide-chapter:first-child { padding-top: 13vh; }
 .guide .guide-end { height: 60vh; }
 .guide .guide-card { position: sticky; top: 13vh; width: min(430px, 36vw); padding: 20px 22px; font-size: 15px; border-radius: var(--look-radius-l); background: var(--look-float); border: 1px solid var(--look-edge); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: var(--look-top-light), var(--look-shadow-2); }
@@ -24,18 +24,6 @@
 .guide .guide-part { font: 500 12px/1.4 system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }
 .guide .guide-status { display: inline-block; margin: 0 0 12px; padding: 2px 10px; border-radius: 999px; font-size: 13px; background: var(--fill-white-016); }
 .guide .guide-status[data-status="planned"] { background: var(--fill-253-230-138-025); color: var(--text-fff7d6); }
-/* A card's word list is on its back: both faces share one grid cell, so the card is the size of the larger and turning it over never moves anything. */
-.guide .guide-faces { display: grid; }
-.guide .guide-face { grid-area: 1 / 1; display: flex; flex-direction: column; transition: opacity 0.25s ease, visibility 0.25s; }
-.guide .guide-face > .guide-flip { margin-top: auto; } /* the shorter side keeps its button at the bottom of the card */
-.guide .guide-face[data-face="words"], .guide .guide-card[data-face="words"] .guide-face[data-face="text"] { opacity: 0; visibility: hidden; }
-.guide .guide-card[data-face="words"] .guide-face[data-face="words"] { opacity: 1; visibility: visible; }
-.guide .guide-face > :last-child { margin-bottom: 0; }
-.guide .guide-face > :nth-last-child(2) { margin-bottom: 14px; }
-.guide .guide-flip { display: block; width: 100%; margin: 0; flex-shrink: 0; padding: 9px 0 0; text-align: left; font: inherit; font-size: 13.5px; line-height: 1.4; color: inherit; background: none; border: 0; border-top: 1px solid var(--line-white-018); border-radius: 0; cursor: pointer; opacity: 0.9; }
-.guide .guide-flip:hover { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
-.guide .guide-flip span { font: 600 11px/1 system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; margin-right: 6px; padding: 3px 7px; border-radius: 999px; background: var(--line-white-018); text-decoration: none; display: inline-block; }
-.guide .guide-face[data-face="words"] .guide-terms { margin: 0; padding: 0; border: 0; }
 .guide .guide-terms { font-size: 13.5px; line-height: 1.45; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line-white-018); }
 .guide .guide-terms div { margin: 0 0 6px; }
 .guide .guide-terms dt { display: inline; font-weight: 650; }
@@ -79,7 +67,7 @@
 .guide .guide-no3d { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); max-width: min(520px, calc(100vw - 32px)); margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--shade-black-045); }
 .guide :focus-visible { outline: 2px solid var(--line-fde68a); outline-offset: 2px; }
 @media (max-width: 759px), (orientation: portrait) {
-  .guide .guide-chapter { padding: 0 16px; min-height: 230vh; }
+  .guide .guide-chapter { padding: 0 16px; min-height: 190vh; }
   /* guide.ts sets each card's top so it sits as high as it needs (and no higher than 20% down); these are the fallbacks. */
   .guide .guide-chapter:first-child { padding-top: 54vh; }
   .guide .guide-card { top: 54vh; width: auto; padding: 12px 16px; font-size: 14px; line-height: 1.4; border-radius: var(--look-radius-l); }
@@ -87,8 +75,6 @@
   .guide .guide-card p { margin-bottom: 8px; }
   .guide .guide-part { margin: 0 0 4px; font-size: 11px; }
   .guide .guide-status { margin-bottom: 8px; }
-  .guide .guide-flip { padding-top: 8px; font-size: 13px; }
-  .guide .guide-face > :nth-last-child(2) { margin-bottom: 10px; }
   .guide .guide-terms { font-size: 13px; }
   .guide .guide-chapter[data-words] .guide-card { position: static; width: auto; }
   .guide .guide-rail { display: none; }
@@ -98,7 +84,6 @@
   .guide .guide-hint { top: 92px; bottom: auto; font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .guide .guide-sky, .guide .guide-labels span, .guide .guide-leaders g, .guide .guide-card, .guide .guide-face, .guide .guide-hint { transition: none; }
   .guide .guide-chapter:not([data-active]) .guide-card { transform: none; }
 }
 /* Each chapter keeps its own hue, sunk toward the app's navy so the guide sits with the rest of the app and not as a bright blue screen. */
