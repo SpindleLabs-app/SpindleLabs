@@ -179,10 +179,14 @@ export function sheetsClearFor(page, covered = ["#timeline", "#undo", "#redo", "
     };
   }
   // A press or move in the view itself: an open sheet covers part of the view, so it is closed first, as a person would to reach the face under it.
+  // A sheet that stays open (TestLab's set-up, UI review R2) has the part framed above it (R2b) and stays open while
+  // faces are picked there (R2c): a press above it leaves it open, as a person's would (shutting it would move the part
+  // out from under a point aimed with it open).
   for (const [obj, name] of [[page.touchscreen, "tap"], [page.mouse, "click"], [page.mouse, "down"], [page.mouse, "move"]]) {
     const was = obj[name].bind(obj);
     obj[name] = async (...args) => {
-      if (await page.isVisible("#properties-toggle")) await closePanels(page, name === "tap");
+      const above = typeof args[0] === "number" && (await page.evaluate(([x, y]) => document.querySelector("#properties[data-sheet-stays]") !== null && !document.elementFromPoint(x, y)?.closest("#properties"), args));
+      if (!above && (await page.isVisible("#properties-toggle"))) await closePanels(page, name === "tap");
       return was(...args);
     };
   }

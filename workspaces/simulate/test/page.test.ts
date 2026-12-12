@@ -305,18 +305,18 @@ test("hold a face and push another by tapping them: each tap one named undo step
   page.unmount();
 });
 
-test("a phone's Properties sheet goes for Add load as for Pick faces, since faces are tapped next (join check 2026-11-19)", async () => {
+test("picking never asks for the Properties sheet to be put away: Pick faces, Done picking, Add load (UI review R2c, Ben 12 Dec)", async () => {
   const c = context(1);
   const page = mountTestLabPage(c.ctx);
   await page.ready;
   let conceals = 0;
   c.ctx.properties.addEventListener("properties-conceal", () => conceals++);
   c.click("[data-testlab=pick-held]");
-  assert.equal(conceals, 1, "Pick faces to hold");
-  c.click("[data-testlab=pick-held]"); // Done picking: the sheet stays
-  assert.equal(conceals, 1);
+  assert.equal(c.ctx.properties.querySelector("[data-testlab=pick-held]")!.textContent, "Done picking", "picking");
+  c.click("[data-testlab=pick-held]"); // Done picking
   c.click("[data-testlab=add-load]");
-  assert.equal(conceals, 2, "Add load starts picking its faces, so the sheet goes too");
+  assert.equal(c.ctx.properties.querySelector("[data-testlab=pick-load]")!.textContent, "Done picking", "Add load picks its faces");
+  assert.equal(conceals, 0, "a phone's sheet stays open: the part is framed above it (R2b)");
   page.unmount();
 });
 
