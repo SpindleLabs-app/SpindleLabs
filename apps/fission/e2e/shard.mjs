@@ -12,6 +12,7 @@ import { allChecks } from "./checks.mjs";
  * shares when one share runs well past the others: each prints its checks' seconds on its last line. */
 export const SECONDS = {
   "smoke.mjs": 193,
+  "restart-speed.mjs": 45,
   "account.mjs": 82,
   "app-bar.mjs": 50,
   "app-updated.mjs": 65,

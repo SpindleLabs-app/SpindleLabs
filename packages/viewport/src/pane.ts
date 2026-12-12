@@ -60,6 +60,8 @@ export function paneViewports(scene: SharedViewport): (view: PaneCamera) => Shar
     return {
       element: view.element,
       showBody: (mesh: DisplayMesh) => scene.showBody(mesh),
+      // Quiet frames are the scene's: while the design rebuilds, every view of it draws only what moves (quiet-frames.ts).
+      setQuiet: (on: boolean) => scene.setQuiet?.(on),
       showColourMap: (colours: readonly number[] | null) => scene.showColourMap?.(colours),
       showFaceColours: (colours: readonly (readonly [number, number, number] | null)[] | null) => scene.showFaceColours?.(colours),
       // The pins are the scene's (one layer, placed on the main view), as the sketch's dimension labels are.

@@ -2071,6 +2071,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const view = viewport.element;
     rebuildsOn.set(view, (rebuildsOn.get(view) ?? 0) + 1);
     view.dataset.rebuilding = "true";
+    viewport.setQuiet?.(true); // its frames drawn only when something moves until the rebuild ends (quiet-frames.ts)
     showsRunning++;
     try {
       // The bar and the browser show `doc` at once, before the kernel settles it (a slow kernel: a phone, a big design):
@@ -2088,6 +2089,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const left = rebuildsOn.get(view)! - 1;
       rebuildsOn.set(view, left);
       view.dataset.rebuilding = String(left > 0);
+      viewport.setQuiet?.(left > 0);
       if (--showsRunning === 0) for (const done of showsDone.splice(0)) done();
     }
   }

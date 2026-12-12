@@ -1,0 +1,6 @@
+fix
+
+- Rebuild after a kernel restart (Stop, or a trap healed) as fast as a reload: while the design rebuilds, each view draws a frame only when the camera or its canvas moves, within 0.5 s of input on it, or 4 times a second, so the kernel's answers no longer each wait behind a frame of the old scene. Robot arm example: 48 s to 2.4 s (reload 3.0 s) in software drawing; results and the picture unchanged (packages/viewport quiet-frames.ts, e2e restart-speed.mjs).
+
+public:
+- A big design now comes back in seconds, not about a minute, after the geometry kernel has to restart.
