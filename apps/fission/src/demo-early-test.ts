@@ -9,7 +9,6 @@
 // it out itself, as before.
 
 import { KERNEL_TEST_STOPPED, materialLibrary, RepresentationRegistry, type BodyHandle, type KernelCalls, type KernelClient, type Project, type StressTest } from "@fission/core";
-import { registerDesign } from "@fission/design";
 import { GEOMETRY_OWNER, isStress, readTestLab, stressTestOf, studyFaces, studyOn } from "@fission/simulate";
 
 /**
@@ -45,16 +44,16 @@ async function startOn(representations: RepresentationRegistry, project: Project
 /**
  * The early test on a helper kernel (2026-12-12): started as the demo opens, it works while the tour's steps are read,
  * on a kernel of its own (`helper`, a fresh KernelClient), so the app's kernel stays free for the steps' rebuilds. The
- * frame is built on the helper exactly as TestLab's Run builds it (Design's own lender, `registerDesign` on a registry
- * of the helper's own), the test is TestLab's (`stressTestOf`), and the app's kernel client hands its answer to step
+ * frame is built on the helper exactly as TestLab's Run builds it (Design's own lender, `lend`, on a registry of the
+ * helper's own), the test is TestLab's (`stressTestOf`), and the app's kernel client hands its answer to step
  * 12's Run only on a body made by the very same calls with the very same values, the very same test, and a kernel of
  * the same version (KernelCalls.startTestEarly with `aside`). The helper is closed once it is done, however it ends.
  */
-export async function startDemoTestAside(kernel: KernelCalls, helper: KernelClient, project: Project, wanted: () => boolean): Promise<boolean> {
+export async function startDemoTestAside(kernel: KernelCalls, helper: KernelClient, lend: (registry: RepresentationRegistry, kernel: KernelCalls) => void, project: Project, wanted: () => boolean): Promise<boolean> {
   try {
     if (!kernel.startTestEarly) return false;
     const registry = new RepresentationRegistry();
-    registerDesign(registry, helper);
+    lend(registry, helper);
     return await startOn(registry, project, wanted, (handle, test) => kernel.startTestEarly!(handle, test, helper));
   } finally {
     helper.close(KERNEL_TEST_STOPPED);

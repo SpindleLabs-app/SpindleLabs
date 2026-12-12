@@ -45,6 +45,12 @@ export interface TourHost {
    * KernelClient where `helperFits`.
    */
   helper?: () => KernelClient | null;
+  /**
+   * Design's lender (its `registerRepresentations`), which builds the frame on the helper as TestLab's Run builds it on
+   * the app's kernel. Passed in by the app, so this lazily loaded tour doesn't import Design itself (that split Design
+   * out of the app's own script). Without it there is no helper.
+   */
+  lendDesign?: (registry: RepresentationRegistry, kernel: KernelCalls) => void;
   /** Seconds before step 12 offers to skip its test (SKIP_AFTER_S; its browser check makes it short). */
   skipAfterS?: number;
 }
@@ -155,6 +161,8 @@ export function demoTour(host: TourHost) {
    */
   function startAside() {
     dropEarly();
+    const lend = host.lendDesign;
+    if (!lend) return;
     const helper = makeHelper();
     if (helper === null) return;
     const now = host.project();
@@ -163,7 +171,7 @@ export function demoTour(host: TourHost) {
     earlyWorking = true;
     aside = "working";
     const mine = ++asideTicket;
-    void startDemoTestAside(host.kernel, helper, frameNow, () => asideTicket === mine)
+    void startDemoTestAside(host.kernel, helper, lend, frameNow, () => asideTicket === mine)
       .catch(() => false)
       .then((kept) => {
         if (asideTicket !== mine) return;
