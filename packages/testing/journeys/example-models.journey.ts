@@ -25,7 +25,7 @@ async function built(doc: DesignDocument): Promise<{ failed: string[]; volumes: 
   }
 }
 
-for (const [name, file] of [["Robot arm", "../../../workspaces/design/src/samples/robot-arm.spindle"], ["Racing drone frame", "../../../apps/fission/src/demo/drone.spindle"]] as const) {
+for (const [name, file] of [["Robot arm", "../../../workspaces/design/src/samples/robot-arm.spindle"], ["Gingerbread house", "../../../workspaces/design/src/samples/gingerbread-house.spindle"], ["Racing drone frame", "../../../apps/fission/src/demo/drone.spindle"]] as const) {
   test(`${name}: inserted beside a box, every item builds and every body is the example's own`, async () => {
     const example = exampleDesign(readFileSync(new URL(file, import.meta.url), "utf8"));
     const alone = await built(example);

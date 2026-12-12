@@ -6,7 +6,7 @@
 
 import type { KernelCalls } from "@fission/core";
 import type { SketchRegion } from "@fission/core";
-import { numberPieces, type DesignDocument } from "../../../workspaces/design/src/document.ts";
+import { insertPreset, numberPieces, type DesignDocument } from "../../../workspaces/design/src/document.ts";
 import { addSketch, drawArc, drawCircle, drawLine } from "../../../workspaces/design/src/sketch.ts";
 import { drawPlan, shapePlan } from "../../../workspaces/design/src/sketch-shapes.ts";
 import { extrudeSketch, setExtrudeSymmetric } from "../../../workspaces/design/src/extrude.ts";
@@ -24,8 +24,11 @@ import { freshDesign } from "../../../workspaces/design/src/start-fresh.ts";
 export type P2 = readonly [number, number];
 export type Plane = "XY" | "XZ" | "YZ";
 
-/** A closed outline piece by piece, as the line and arc tools draw it: each piece starts where the last one ended. */
-export type Piece = { line: P2 } | { arc: P2; centre: P2 };
+/**
+ * A closed outline piece by piece, as the line and arc tools draw it: each piece starts where the last one ended. An
+ * `arc` turns anticlockwise round its centre to its end, a `cw` arc clockwise (drawn as the same arc the other way).
+ */
+export type Piece = { line: P2 } | { arc: P2; centre: P2 } | { cw: P2; centre: P2 };
 
 /** The drawing calls a sketch's `draw` gets. */
 export interface Pen {
@@ -39,6 +42,10 @@ export interface Pen {
   /** A hexagon `across` its flats, two flats square to the sketch's y. */
   hexagon(centre: P2, across: number): void;
   rect(a: P2, b: P2): void;
+  /** One line, its ends new points (a loop drawn piece by piece meets where its ends lie on each other). */
+  line(a: P2, b: P2): void;
+  /** One arc from `a` anticlockwise round `centre` to `b`. */
+  arc(a: P2, b: P2, centre: P2): void;
 }
 
 export interface ExtrudeOptions {
@@ -91,6 +98,9 @@ export class Builder {
           if ("line" in p) {
             this.doc = drawLine(this.doc, id, at, p.line).doc;
             at = p.line;
+          } else if ("cw" in p) {
+            this.doc = drawArc(this.doc, id, p.cw, at, p.centre).doc;
+            at = p.cw;
           } else {
             this.doc = drawArc(this.doc, id, at, p.arc, p.centre).doc;
             at = p.arc;
@@ -111,6 +121,12 @@ export class Builder {
       },
       hexagon: (c, across) => pen.polygon(c, across / Math.sqrt(3), 6),
       rect: (a, b) => pen.loop([[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]),
+      line: (a, b) => {
+        this.doc = drawLine(this.doc, id, a, b).doc;
+      },
+      arc: (a, b, c) => {
+        this.doc = drawArc(this.doc, id, a, b, c).doc;
+      },
     };
     draw(pen);
     this.named(id, name);
@@ -150,6 +166,16 @@ export class Builder {
   async parts(plane: Plane, name: string, distance: number, draw: (pen: Pen) => void, o: ExtrudeOptions = {}): Promise<string[]> {
     const main = await this.part(plane, name, distance, draw, o);
     return this.bodiesOf(main.slice("body:".length));
+  }
+
+  /** A ball (Insert's Sphere preset) of diameter `d`, named, moved so its centre is at `at`; its body. */
+  sphere(name: string, d: number, at: readonly [number, number, number]): string {
+    const s = insertPreset(this.doc, "sphere", d, d, d);
+    this.doc = s.doc;
+    this.named(s.id, name);
+    // The preset rests on the floor: its centre at height d / 2.
+    if (at[0] !== 0 || at[1] !== 0 || at[2] !== d / 2) this.move([`body:${s.id}`], `Place ${name.toLowerCase()}`, { x: at[0], y: at[1], z: at[2] - d / 2 });
+    return `body:${s.id}`;
   }
 
   move(bodies: readonly string[], name: string, v: Partial<MoveValues>, kind: "move" | "rotate" = "move"): string {

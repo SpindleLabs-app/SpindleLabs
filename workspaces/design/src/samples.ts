@@ -1,6 +1,7 @@
-// Insert ▾ > Example models (Ben, 2026-12-10): whole ready-made designs, the robot arm and the ?demo drone frame,
-// added into the open design as their own timeline items and bodies, the way a preset is added as a new body. Each
-// is a project file shipped with the app and fetched only when picked, so first load stays as it was.
+// Insert ▾ > Example models (Ben, 2026-12-10): whole ready-made designs, the robot arm, the gingerbread house (Ben,
+// 2026-12-12) and the ?demo drone frame, added into the open design as their own timeline items and bodies, the way a
+// preset is added as a new body. Each is a project file shipped with the app and fetched only when picked, so first
+// load stays as it was.
 // `insertedDesign` is the document change, a pure function: every id the example holds (items, sketches, points,
 // curves, profiles, constraints, and every name made from them: "body:feature-12", "face:feature-3/top") moves past
 // the open design's counter, so no id is ever used twice; its bodies take the next body numbers; a name already used
@@ -24,6 +25,12 @@ export const EXAMPLES: readonly ExampleModel[] = [
     label: "Robot arm",
     title: "Add a six-axis robot arm (about 1.9 m tall, 91 bodies), built step by step in the timeline",
     load: async () => (await import("./samples/robot-arm.spindle?raw")).default,
+  },
+  {
+    id: "gingerbread-house",
+    label: "Gingerbread house",
+    title: "Add a Christmas gingerbread house on a snowy cake board (about 42 cm across, 207 bodies), built step by step in the timeline",
+    load: async () => (await import("./samples/gingerbread-house.spindle?raw")).default,
   },
   {
     id: "drone",
