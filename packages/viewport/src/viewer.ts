@@ -132,6 +132,11 @@ export class ViewportView {
   /** When this view last drew a frame (performance.now), and the camera and canvas it drew with, to see a move. */
   private drawnAt = -Infinity;
   private drawnPose: number[] = [];
+  /** The last frame drawn is not known to be done yet: the next page frame says when it was, and so how long it took. */
+  private drawing = false;
+  /** When the last frame drawn was done, and how long it took (quiet-frames.ts `quietPause`). */
+  private endedAt = -Infinity;
+  private costMs = 0;
   /** The frames quiet frames left out so far. */
   private leftOut = 0;
   /** When there was last input on this view (a press, a move of the pointer, a wheel turn, a key). */
@@ -415,13 +420,20 @@ export class ViewportView {
     // keeps the last one (preserveDrawingBuffer), and the kernel's answers aren't each held behind a frame.
     const pose = this.pose();
     const now = performance.now();
+    if (this.drawing) {
+      // This page frame comes once the last one drawn is done (its drawing kept the page until then).
+      this.drawing = false;
+      this.endedAt = now;
+      this.costMs = now - this.drawnAt;
+    }
     const moved = gliding || !samePose(pose, this.drawnPose);
-    if (!quietFrame({ quiet: this.quiet, now, drawnAt: this.drawnAt, pokedAt: this.pokedAt, moved })) {
+    if (!quietFrame({ quiet: this.quiet, now, endedAt: this.endedAt, costMs: this.costMs, pokedAt: this.pokedAt, moved })) {
       this.element.dataset.framesLeftOut = String(++this.leftOut); // read by the e2e test
       return;
     }
     this.drawnAt = now;
     this.drawnPose = pose;
+    this.drawing = true;
     paintBackdrop(this.renderer); // the near-black blue gradient behind the scene (UX2)
     this.renderer.render(this.host.scene, this.camera);
     if (!this.image) this.cube.render(this.renderer, this.camera);
@@ -435,13 +447,12 @@ export class ViewportView {
   }
 
   /**
-   * Quiet while the design rebuilds (quiet-frames.ts): frames are drawn only when something moves, or 4 a second.
-   * Off again, every frame is drawn, the first at once.
+   * Quiet while the design rebuilds (quiet-frames.ts): frames are drawn only when something moves, or after a pause
+   * (at most 4 a second, fewer when frames are slow). Off again, every frame is drawn.
    */
   setQuiet(on: boolean) {
     this.quiet = on;
     this.element.dataset.quiet = String(on); // read by the e2e test
-    if (!on) this.drawnAt = -Infinity;
   }
 
   /**
