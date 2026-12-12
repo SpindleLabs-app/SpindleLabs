@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PUBLIC_WORKSPACES } from "../src/listed-workspaces.ts";
 import { existsSync } from "node:fs";
-import { UNRELEASED, PRICE, OTHER_PRODUCTS } from "./public-claims.mjs";
+import { UNRELEASED, PRICE, OTHER_PRODUCTS, PREVIEW_SWITCHES, stillPreview } from "./public-claims.mjs";
 import { COMING_SOON } from "../../../workspaces/design/src/coming-soon.ts";
 
 const FILE = readFileSync(new URL("../public/llms.txt", import.meta.url), "utf8");
@@ -81,20 +81,12 @@ export function unreleasedProblems(text) {
   return out;
 }
 
-/** The tools In preview names and the switch each is behind (a file that exists while it is unreleased). */
-export const PREVIEW_SWITCHES = {
-  Combine: "workspaces/design/src/combine-flag.ts",
-  Pattern: "workspaces/design/src/pattern-flag.ts",
-  Shell: "workspaces/design/src/shell-flag.ts",
-  Chamfer: "workspaces/design/src/chamfer-flag.ts",
-  "construction planes": "workspaces/design/src/construct-flag.ts",
-  TestLab: "workspaces/simulate/src/flag.ts",
-};
 const ROOT = new URL("../../../", import.meta.url);
 
 /** The problems with In preview, in words: it says these aren't for everyone, it names only tools still behind their
  * switch, TestLab is described there and only there, and no greyed menu tool is claimed under What works today. */
-export function previewProblems(text, switchExists = (f) => existsSync(new URL(f, ROOT))) {
+const readRoot = (f) => (existsSync(new URL(f, ROOT)) ? readFileSync(new URL(f, ROOT), "utf8") : null);
+export function previewProblems(text, read = readRoot) {
   const out = [];
   const preview = section(text, "In preview");
   if (!preview) return ["no In preview"];
@@ -102,7 +94,7 @@ export function previewProblems(text, switchExists = (f) => existsSync(new URL(f
   if (!/describe them as previews, not as released/.test(preview)) out.push("In preview doesn't ask for them to be described as previews");
   for (const [tool, file] of Object.entries(PREVIEW_SWITCHES)) {
     if (!preview.includes(tool)) out.push(`${tool} missing from In preview`);
-    else if (!switchExists(file)) out.push(`${tool} is no longer behind a switch (${file}): move it to What works today`);
+    else if (!stillPreview(file, read)) out.push(`${tool} is no longer behind a switch (${file.file ?? file}): move it to What works today`);
   }
   if (!/labelled an estimate/.test(preview)) out.push("TestLab's results not called estimates");
   if (text.replace(preview, "").includes("TestLab")) out.push("TestLab named outside In preview");
@@ -127,7 +119,8 @@ test("the preview checks can fail: each break is named", () => {
   assert.match(unreleasedProblems(FILE.replace(/revolve, /, "")).join(), /revolve.*not listed/);
   assert.match(previewProblems(FILE.replace("not switched on for everyone", "switched on")).join(), /aren't for everyone/);
   assert.match(previewProblems(FILE.replace("Shell (", "Hollow (")).join(), /Shell missing/);
-  assert.match(previewProblems(FILE, (f) => !f.includes("shell-flag")).join(), /Shell is no longer behind a switch/);
+  assert.match(previewProblems(FILE, (f) => (f.includes("shell-flag") ? null : readRoot(f))).join(), /Shell is no longer behind a switch/);
+  assert.match(previewProblems(FILE, (f) => (f.includes("mcp") ? "name: spindlelabs" : readRoot(f))).join(), /MCP server is no longer behind a switch/);
   assert.match(previewProblems(FILE.replace(works, works + "- TestLab for strength.\n")).join(), /TestLab named outside/);
   assert.match(previewProblems(FILE.replace("Mirror; a timeline", "Mirror; construction planes; a timeline")).join(), /Construction plane is greyed/);
   assert.match(previewProblems(FILE.replace("labelled an estimate", "labelled")).join(), /estimates/);

@@ -18,7 +18,8 @@ streak (new-failures.csv), as nothing went wrong; it says the testing does
 not reach somewhere.
 
 `never_reached` and `plan` are pure (tested in test_coverage_issue.py); `run`
-does the `gh` calls (without GH_TOKEN it prints what it would do).
+does the `gh` calls (without GH_TOKEN it prints what it would do; with it, only
+into the private tracker GH_REPO names).
 
 Usage: coverage_issue.py <totals file>; needs RUN_URL, COMMIT, BRANCH.
 """
@@ -32,6 +33,7 @@ import sys
 LABEL = "state-coverage"
 MARK = "<!-- state-coverage -->"
 LIST_RE = re.compile(r"^- `([^`]+)`$", re.M)
+PRIVATE_TRACKERS = ("spindlelabs-app/bug-reports", "spindlelabs-app/kernel-results")  # lower case
 TITLE = "State coverage: parts of the kernel the random testing never reached"
 
 
@@ -97,6 +99,10 @@ def run(path, log=print):
         marks = parse(f.read())
     missed, rare = never_reached(marks)
     live = bool(os.environ.get("GH_TOKEN"))
+    # Only ever into a private tracker (file_issues.py's PRIVATE_TRACKERS, 2026-12-11): never gh's default, the repository the
+    # workflow runs in, which may be public.
+    if live and os.environ.get("GH_REPO", "").strip().lower() not in PRIVATE_TRACKERS:
+        raise SystemExit(f"GH_REPO {os.environ.get('GH_REPO', '')!r} is not a private tracker; the coverage issue was not filed.")
     issue = None
     if live:
         gh("label", "create", LABEL, "--force", "--color", "fbca04",

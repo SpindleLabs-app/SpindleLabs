@@ -3,19 +3,24 @@
 // - TestLab opened on a phone opens its Properties sheet by itself (the set-up is that sheet), and again on coming back.
 // - A tap on the view beside the part, or a drag turning the part, leaves the sheet open (in Design a tap there still
 //   puts the sheet away, as before).
-// - Pick faces to hold puts the sheet away so the part can be tapped, with a Done button under the picking hint, a
-//   finger's size, on top and clear of the bottom bar; a face tapped, then Done: the sheet is back by itself, on the same
-//   step, the face listed, Done gone. The same for Add load's faces.
-// - The Properties pill still shuts it (the person's own choice wins).
+// - UI review R2c (Ben, 12 Dec): Pick faces to hold leaves the sheet open; the part is framed in the room above it (R2b),
+//   a face is tapped there and listed in the open sheet at once, and the step's own Done picking is on screen, a
+//   finger's size, nothing over it, clear of the bottom bar, so no Done is drawn over the view. The same for Add load.
+// - The sheet shut by hand (the Properties pill) while picking: Done under the picking hint, a finger's size, on top and
+//   clear of the bottom bar; Done brings the sheet back by itself on the same step, picking over, the faces listed.
+// - The Properties pill still shuts it (the person's own choice wins), and it stays shut.
+// - At 320 × 568, the smallest phone: picking with the sheet open, the step's Done picking in sight, a face tapped above.
 // - At 1280 px: no Done over the view and no mark on the panel.
 // Deliberate breaks (each must turn a check red): BREAK=stay takes the stay mark off the sheet, BREAK=open swallows the
-// page's asks to show the sheet, BREAK=back only those once picking has begun, BREAK=done hides Done over the view.
-// Screenshots: E2E_SHOTS=<dir> saves testlab-phone-sheet-{open,turned,picking,back}-375.png.
+// page's asks to show the sheet, BREAK=back only those once picking has begun, BREAK=done hides Done over the view,
+// BREAK=conceal puts the sheet away when a pick button is pressed (as before R2c).
+// Screenshots: E2E_SHOTS=<dir> saves testlab-phone-sheet-{open,turned,picking,load,shut,back}-375.png and -picking-320.png.
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, pressUntil } from "./start.mjs";
 import { openStep } from "./testlab-step.mjs";
+import { screenOf } from "./view-point.mjs";
 
 const PORT = 4673;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -43,24 +48,6 @@ const settledOpen = async (page) => {
 
 const block = { formatVersion: 2, links: [], materials: [], name: "Block", units: { length: "mm" }, workspaces: { design: { nextId: 2, profiles: [], sketches: [], version: 4, timeline: { features: [{ dependsOn: [], id: "feature-1", intent: { parameters: { width: 40, depth: 20, height: 10 }, summary: "Box: 40 × 20 × 10 mm", type: "box" }, provenance: { from: [], self: { id: "feature-1", label: "Box 1", workspace: "design" } }, suppressed: false }] } } } };
 
-const sub = (a, b) => a.map((x, i) => x - b[i]);
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a) => a.map((x) => x / Math.hypot(...a));
-const T = Math.tan(Math.PI / 8); // the 45° field of view
-
-/** Where world point `p` is on screen for the app's camera (testlab-steps.mjs's pinhole sums). */
-async function screenOf(page, p) {
-  const cam = await page.evaluate(() => window.fissionTest.camera());
-  const r = await page.locator("#viewport canvas").boundingBox();
-  const forward = unit(sub(cam.target, cam.position));
-  const right = unit(cross(forward, cam.up));
-  const up = cross(right, forward);
-  const v = sub(p, cam.position);
-  const ahead = dot(v, forward);
-  return { x: r.x + ((dot(v, right) / (ahead * T * (r.width / r.height)) + 1) / 2) * r.width, y: r.y + ((1 - dot(v, up) / (ahead * T)) / 2) * r.height };
-}
-
 async function still(page) {
   let last = null;
   for (let i = 0; i < 60; i++) {
@@ -79,9 +66,9 @@ const onTopAt = (page, x, y) =>
     return e?.tagName === "CANVAS" && e.closest("#viewport") ? "canvas" : e ? e.id || String(e.className) || e.tagName : "nothing";
   }, [x, y]);
 
-/** Taps world point `p`, failing when anything but the view's canvas is on top there. */
+/** Taps world point `p`, failing when anything but the view's canvas is on top there (the open sheet included). */
 async function tapOn(page, p) {
-  await page.waitForTimeout(300); // the sheet sliding away
+  await still(page); // the view framed above the sheet
   const s = await screenOf(page, p);
   assert.equal(await onTopAt(page, s.x, s.y), "canvas", `(${s.x}, ${s.y}) is the canvas`);
   await page.touchscreen.tap(s.x, s.y);
@@ -114,6 +101,24 @@ async function doneShown(page) {
   assert.ok(d.onTop, `nothing covers Done: ${JSON.stringify(d)}`);
   assert.ok(d.top >= d.hintBottom && d.bottom <= d.barTop, `Done under the hint, above the bottom bar: ${JSON.stringify(d)}`);
 }
+/** The open step's own Done picking (`data`: pick-held, pick-load): on screen, a finger's size, nothing over it, above the bar. */
+async function stepDoneInSight(page, data) {
+  const d = await page.evaluate((data) => {
+    const b = document.querySelector(`.testlab-steps [data-testlab=${data}]`);
+    if (b === null) return null;
+    const r = b.getBoundingClientRect();
+    const bar = document.querySelector("#viewport .view-controls").getBoundingClientRect();
+    const mid = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    return { text: b.textContent, height: r.height, top: r.top, bottom: r.bottom, left: r.left, right: r.right, barTop: bar.top, width: innerWidth, onTop: mid === b || b.contains(mid) };
+  }, data);
+  assert.ok(d !== null, `the step's ${data} button is in the open sheet`);
+  assert.equal(d.text, "Done picking");
+  assert.ok(d.height >= 44, `a finger's size: ${JSON.stringify(d)}`);
+  assert.ok(d.top >= 0 && d.bottom <= d.barTop && d.left >= 0 && d.right <= d.width, `on screen, above the bottom bar: ${JSON.stringify(d)}`);
+  assert.ok(d.onTop, `nothing covers it: ${JSON.stringify(d)}`);
+}
+/** The view framed above the open sheet: the stay mark on and a cover of more than nothing. */
+const framedAbove = (page) => page.evaluate(() => Number(document.querySelector("#viewport").dataset.viewCover ?? 0) > 0);
 const doneHidden = (page) => page.evaluate(() => document.querySelector("[data-testlab=view-done]")?.hidden !== false);
 
 async function newPage(width, height) {
@@ -127,6 +132,8 @@ async function newPage(width, height) {
     const picked = () => document.querySelector("[data-testlab=view-done]:not([hidden])") !== null && (window.__e2ePicked = true);
     if (b === "open" || b === "back") addEventListener("DOMContentLoaded", () => new MutationObserver(picked).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"] }));
     if (b === "open" || b === "back") addEventListener("properties-reveal", (e) => e.target instanceof Element && e.target.closest(".testlab-page") && (b === "open" || window.__e2ePicked) && e.stopImmediatePropagation(), true);
+    // "conceal": a pick button pressed puts the sheet away, as TestLab did before R2c.
+    if (b === "conceal") addEventListener("click", (e) => e.target instanceof Element && e.target.closest("[data-testlab=pick-held], [data-testlab=add-load]") && e.target.dispatchEvent(new Event("properties-conceal", { bubbles: true })), true);
     if (b === "done") addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"), { textContent: ".testlab-view-done:not(#none):not(#no) { display: none !important; }" })));
   }, BREAK);
   listenErrors(page, errors);
@@ -167,32 +174,45 @@ try {
     assert.ok(await settledOpen(page), "turning the part leaves the sheet open");
     if (shots) await page.screenshot({ path: `${shots}/testlab-phone-sheet-turned-375.png` });
 
-    // Pick faces to hold: the sheet goes, Done under the hint; a face tapped, Done, and the sheet is back on step 2.
+    // Pick faces to hold (R2c): the sheet stays open, the part framed above it; the step's Done picking in sight, no
+    // Done over the view; the front face tapped above the sheet and listed in it at once.
     await page.tap('#viewport [data-view="home"]');
     await still(page);
     await page.tap("[data-testlab=pick-held]");
-    await until(page, () => document.querySelector("#properties-toggle")?.getAttribute("aria-expanded") === "false", null, "the sheet put away to pick");
-    await doneShown(page);
+    await until(page, () => document.querySelector("#testlab-view-hint")?.hidden === false, null, "picking");
+    assert.ok(await settledOpen(page), "the sheet stays open while picking");
+    assert.ok(await framedAbove(page), "the view framed above the open sheet");
+    await stepDoneInSight(page, "pick-held");
+    assert.ok(await doneHidden(page), "no Done over the view: the step's own is in sight");
     await tapOn(page, [20, 0, 5]);
     await until(page, () => [...document.querySelectorAll(".testlab-page-held .testlab-page-faces li:not(.testlab-page-none)")].map((li) => li.querySelector("span")?.textContent).join() === "Front face", null, "the front face held");
+    assert.ok(await settledOpen(page), "a face tapped: the sheet still open");
     if (shots) await page.screenshot({ path: `${shots}/testlab-phone-sheet-picking-375.png` });
-    await page.tap("[data-testlab=view-done]");
-    assert.ok(await settledOpen(page), "Done brought the sheet back by itself");
+    await page.tap(".testlab-steps [data-testlab=pick-held]");
+    await until(page, () => document.querySelector("[data-testlab=pick-held]")?.textContent === "Pick faces to hold", null, "the step's Done picking ends picking");
+    assert.ok(await settledOpen(page), "and the sheet is still open");
     assert.equal(await page.evaluate(() => document.querySelector(".testlab-steps > li[data-open=true]")?.dataset.step), "held", "on the same step");
-    assert.ok(await doneHidden(page), "Done over the view gone once picking ended");
-    assert.equal(await page.evaluate(() => document.querySelector("[data-testlab=pick-held]")?.textContent), "Pick faces to hold", "picking ended");
-    if (shots) await page.screenshot({ path: `${shots}/testlab-phone-sheet-back-375.png` });
 
-    // Add load: the same, for a load's faces.
+    // Add load: the same for a load's faces; then the sheet shut by hand while picking brings Done over the view, which
+    // ends picking and brings the sheet back on the same step.
     await openStep(page, "pushed");
     await page.tap("[data-testlab=add-load]");
-    await until(page, () => document.querySelector("#properties-toggle")?.getAttribute("aria-expanded") === "false", null, "the sheet put away to pick the load's faces");
-    await doneShown(page);
+    await until(page, () => document.querySelector("#testlab-view-hint")?.hidden === false, null, "picking the load's faces");
+    assert.ok(await settledOpen(page), "the sheet stays open for Add load");
+    await stepDoneInSight(page, "pick-load");
     await tapOn(page, [20, 10, 10]);
     await until(page, () => [...document.querySelectorAll(".testlab-page-load .testlab-page-faces li:not(.testlab-page-none)")].map((li) => li.querySelector("span")?.textContent).join() === "Top face", null, "the top pushed");
+    if (shots) await page.screenshot({ path: `${shots}/testlab-phone-sheet-load-375.png` });
+    await pressUntil(page, "#properties-toggle", "false", true);
+    assert.equal(await settledOpen(page), false, "the pill shuts the sheet while picking");
+    await doneShown(page);
+    if (shots) await page.screenshot({ path: `${shots}/testlab-phone-sheet-shut-375.png` });
     await page.tap("[data-testlab=view-done]");
-    assert.ok(await settledOpen(page), "Done brought the sheet back after the load's faces");
-    assert.equal(await page.evaluate(() => document.querySelector(".testlab-steps > li[data-open=true]")?.dataset.step), "pushed");
+    assert.ok(await settledOpen(page), "Done brought the sheet back by itself");
+    assert.equal(await page.evaluate(() => document.querySelector(".testlab-steps > li[data-open=true]")?.dataset.step), "pushed", "on the same step");
+    assert.ok(await doneHidden(page), "Done over the view gone once picking ended");
+    assert.equal(await page.evaluate(() => document.querySelector("#testlab-view-hint")?.hidden), true, "picking ended");
+    if (shots) await page.screenshot({ path: `${shots}/testlab-phone-sheet-back-375.png` });
 
     // The pill still shuts it, and it stays shut (nothing reopens it by itself).
     await pressUntil(page, "#properties-toggle", "false", true);
@@ -209,6 +229,26 @@ try {
     await page.evaluate(() => (location.hash = "#simulate"));
     await until(page, () => document.querySelector(".testlab-steps") !== null, null, "TestLab again");
     assert.ok(await settledOpen(page), "coming back to TestLab opens its sheet");
+    await context.close();
+  });
+
+  await check("320 × 568 taps: picking with the sheet open, the step's Done picking in sight, a face tapped above the sheet", async () => {
+    const { context, page } = await newPage(320, 568);
+    await page.evaluate(() => (location.hash = "#simulate"));
+    await until(page, () => document.querySelector("[data-testlab=situation-skip]") !== null, null, "What is it for? offered");
+    await page.tap("[data-testlab=situation-skip]");
+    await until(page, () => document.querySelector(".testlab-steps") !== null, null, "the steps");
+    await openStep(page, "held");
+    await page.tap('#viewport [data-view="home"]');
+    await still(page);
+    await page.tap("[data-testlab=pick-held]");
+    await until(page, () => document.querySelector("#testlab-view-hint")?.hidden === false, null, "picking");
+    assert.ok(await settledOpen(page), "the sheet stays open while picking");
+    await stepDoneInSight(page, "pick-held");
+    assert.ok(await doneHidden(page));
+    await tapOn(page, [20, 0, 5]);
+    await until(page, () => [...document.querySelectorAll(".testlab-page-held .testlab-page-faces li:not(.testlab-page-none)")].map((li) => li.querySelector("span")?.textContent).join() === "Front face", null, "the front face held");
+    if (shots) await page.screenshot({ path: `${shots}/testlab-phone-sheet-picking-320.png` });
     await context.close();
   });
 

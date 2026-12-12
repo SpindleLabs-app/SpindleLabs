@@ -14,6 +14,7 @@ import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel } from "./start.mjs";
 import { stepsFollow } from "./testlab-step.mjs";
+import { screenOf } from "./view-point.mjs";
 
 const PORT = 4654;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -38,22 +39,7 @@ const holding = (page, want, what) => until(page, (w) => JSON.stringify([...docu
 const plate = { formatVersion: 2, links: [], materials: [], name: "Plate", units: { length: "mm" }, workspaces: { design: { nextId: 2, profiles: [], sketches: [], version: 4, timeline: { features: [{ dependsOn: [], id: "feature-1", intent: { parameters: { width: 200, depth: 150, height: 4 }, summary: "Box: 200 × 150 × 4 mm", type: "box" }, provenance: { from: [], self: { id: "feature-1", label: "Box 1", workspace: "design" } }, suppressed: false }] } } } };
 
 const sub = (a, b) => a.map((x, i) => x - b[i]);
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a) => a.map((x) => x / Math.hypot(...a));
-const T = Math.tan(Math.PI / 8); // the 45° field of view
-
-/** Where world point `p` is on screen for the app's camera (thin-faces.mjs's pinhole sums). */
-async function screenOf(page, p) {
-  const cam = await page.evaluate(() => window.fissionTest.camera());
-  const r = await page.locator("#viewport canvas").boundingBox();
-  const forward = unit(sub(cam.target, cam.position));
-  const right = unit(cross(forward, cam.up));
-  const up = cross(right, forward);
-  const v = sub(p, cam.position);
-  const ahead = dot(v, forward);
-  return { x: r.x + ((dot(v, right) / (ahead * T * (r.width / r.height)) + 1) / 2) * r.width, y: r.y + ((1 - dot(v, up) / (ahead * T)) / 2) * r.height };
-}
 
 async function still(page) {
   let last = null;
@@ -123,7 +109,7 @@ async function nextFace(width, height) {
   const { context, page } = await phone(width, height);
   assert.match(await hint(page), /Tap the same spot again for the face behind it\.$/, "the hint says how to reach a face behind");
   // The middle of the top: the ray meets the top, then the bottom 4 mm below.
-  const top = await screenOf(page, [100, 75, 4]);
+  let top = await screenOf(page, [100, 75, 4]);
   await tapAt(page, top);
   await holding(page, ["Top face"], "the top held");
   await shot(page, "first", width, "the top held");
@@ -141,7 +127,12 @@ async function nextFace(width, height) {
   await page.waitForTimeout(300); // the sheet sliding away
   await until(page, () => { const h = document.querySelector("#testlab-view-hint"); return h !== null && !h.hidden; }, null, "picking the holds again");
   const after = await page.evaluate(() => window.fissionTest.camera());
-  for (const k of ["position", "target", "up"]) assert.ok(after[k].every((x, j) => Math.abs(x - cam[k][j]) <= 1e-9 * Math.max(1, Math.abs(x))), `the view unchanged by Undo (${k})`);
+  // Undo mounts TestLab again, which frames the part with its sheet open, so above the sheet (UI review R2b): the camera
+  // looks from the same way at the same spot, nearer or farther; then the sheet goes to pick and the part keeps that size.
+  const along = (c) => unit(sub(c.position, c.target));
+  for (const k of ["target", "up"]) assert.ok(after[k].every((x, j) => Math.abs(x - cam[k][j]) <= 1e-9 * Math.max(1, Math.abs(x))), `the view unchanged by Undo (${k})`);
+  assert.ok(along(after).every((x, j) => Math.abs(x - along(cam)[j]) <= 1e-9), "the view unchanged by Undo (the way it looks)");
+  top = await screenOf(page, [100, 75, 4]);
   await tapAt(page, top);
   await holding(page, [], "a plain tap after Undo lets the top go");
   // The thin front face: 8 px back on the top from the front edge, the fan takes it; then on through top and bottom.

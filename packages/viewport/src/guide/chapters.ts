@@ -394,7 +394,7 @@ export const CHAPTERS: Chapter[] = [
     status: "partly",
     text: [
       "DesignLab is where parts are made. Around it, nine more are planned: RenderLab, TestLab, CNCLab, LaserLab, SliceLab, PCBLab, VectorLab, ImageLab and LayoutLab, all reading the same project, so a change in DesignLab shows up everywhere with no exporting.",
-      "DesignLab and SliceLab are open to everyone today. TestLab, for strength and heat estimates, is built but not open to everyone yet. The other workspaces are placeholders that say so; they are being built one at a time.",
+      "DesignLab and SliceLab are open to everyone today. TestLab, for strength and heat testing, and LaserLab, for laying out laser cuts, are built and can be tried in the guided tour, but are not open to everyone yet. The rest are being built one at a time.",
     ],
     terms: [{ term: "workspace", meaning: "One area of the app for one kind of work, like DesignLab or SliceLab; all share the same project." }],
     scene: "workspaces",
@@ -407,7 +407,7 @@ export const CHAPTERS: Chapter[] = [
     status: "partly",
     text: [
       "The assistant is off unless you turn it on, and you choose what runs it: Chrome's built-in model, one downloaded into the browser, Ollama on your computer, or your own key for an AI company.",
-      "It can only use the same commands you can. It shows a preview of what would change; you accept or reject, and an accepted change is one undo step. It never controls a printer, laser or CNC machine. Today it can change DesignLab's starting shape; more is not built yet.",
+      "It can only use the same commands you can. It shows a preview of what would change; you accept or reject, and an accepted change is one undo step. It never controls a printer, laser or CNC machine. Today it can start sketches, draw circles, rectangles and lines to size, extrude and rename steps; more is being built.",
     ],
     terms: [{ term: "preview", meaning: "A see-through picture of what a change would do, before anything changes." }],
     scene: "assistant",

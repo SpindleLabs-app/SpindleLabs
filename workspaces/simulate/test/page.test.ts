@@ -305,18 +305,18 @@ test("hold a face and push another by tapping them: each tap one named undo step
   page.unmount();
 });
 
-test("a phone's Properties sheet goes for Add load as for Pick faces, since faces are tapped next (join check 2026-11-19)", async () => {
+test("picking never asks for the Properties sheet to be put away: Pick faces, Done picking, Add load (UI review R2c, Ben 12 Dec)", async () => {
   const c = context(1);
   const page = mountTestLabPage(c.ctx);
   await page.ready;
   let conceals = 0;
   c.ctx.properties.addEventListener("properties-conceal", () => conceals++);
   c.click("[data-testlab=pick-held]");
-  assert.equal(conceals, 1, "Pick faces to hold");
-  c.click("[data-testlab=pick-held]"); // Done picking: the sheet stays
-  assert.equal(conceals, 1);
+  assert.equal(c.ctx.properties.querySelector("[data-testlab=pick-held]")!.textContent, "Done picking", "picking");
+  c.click("[data-testlab=pick-held]"); // Done picking
   c.click("[data-testlab=add-load]");
-  assert.equal(conceals, 2, "Add load starts picking its faces, so the sheet goes too");
+  assert.equal(c.ctx.properties.querySelector("[data-testlab=pick-load]")!.textContent, "Done picking", "Add load picks its faces");
+  assert.equal(conceals, 0, "a phone's sheet stays open: the part is framed above it (R2b)");
   page.unmount();
 });
 
@@ -672,10 +672,11 @@ test("the card's face names: a tap turns the view to that face and lights it bri
   c.ctx.properties.addEventListener("properties-conceal", () => void conceals.push(1));
   t.mock.timers.enable({ apis: ["setTimeout"] });
   faces()[1].click();
-  // Bottom face is face 1 of the body: the view turns to face 1 and lights it; a phone's sheet goes away so it can be seen.
+  // Bottom face is face 1 of the body: the view turns to face 1 and lights it; a phone's sheet stays open, the view
+  // framing the face in the room above it (UI review R2b).
   assert.deepEqual(c.looked, [1]);
   assert.equal(c.selections.at(-1), "faces 1");
-  assert.equal(conceals.length, 1);
+  assert.equal(conceals.length, 0);
   // The light goes after FACE_FLASH_MS: still lit at 0.9 of it, gone at 1.1.
   t.mock.timers.tick(0.9 * FACE_FLASH_MS);
   assert.equal(c.selections.at(-1), "faces 1");

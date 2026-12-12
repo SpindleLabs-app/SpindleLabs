@@ -21,6 +21,7 @@ import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel } from "./start.mjs";
 import { setStored, stepsFollow } from "./testlab-step.mjs";
+import { screenOf } from "./view-point.mjs";
 
 const PORT = 4642;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -57,23 +58,9 @@ const move = {
 };
 const project = { formatVersion: 2, links: [], materials: [], name: "Heat join check", units: { length: "mm" }, workspaces: { design: { nextId: 4, profiles: [], sketches: [], version: 4, timeline: { features: [box(1), box(2), move] } } } };
 
-// The pinhole camera (testlab-page.mjs's sums): forward = unit(target − position), right = unit(forward × up), up = right × forward; 45° field.
-const sub = (a, b) => a.map((x, i) => x - b[i]);
+// Where a world point is on screen: view-point.mjs's pinhole sums, framed above a phone's open sheet (UI review R2b, R2c).
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a) => a.map((x) => x / Math.sqrt(dot(a, a)));
-const T = Math.tan(Math.PI / 8);
-async function screenOf(page, p) {
-  const cam = await page.evaluate(() => window.fissionTest.camera());
-  const b = await page.locator("#viewport canvas").boundingBox();
-  const forward = unit(sub(cam.target, cam.position));
-  const right = unit(cross(forward, cam.up));
-  const up = cross(right, forward);
-  const v = sub(p, cam.position);
-  const nx = dot(v, right) / (dot(v, forward) * T * (b.width / b.height));
-  const ny = dot(v, up) / (dot(v, forward) * T);
-  return { x: b.x + ((nx + 1) / 2) * b.width, y: b.y + ((1 - ny) / 2) * b.height };
-}
 /** Clicks or taps the world point `p` on the canvas; fails when something else is on top of it. */
 async function at(page, p, tap) {
   const s = await screenOf(page, p);

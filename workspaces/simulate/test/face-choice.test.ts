@@ -196,7 +196,7 @@ test("Show turns the view to the face and lights it, without picking it", async 
   assert.deepEqual(c.looked, [3]);
   assert.deepEqual(c.lit.at(-1), [3]);
   assert.equal(c.steps.length, before, "nothing stored");
-  assert.equal(c.concealed.length, hidden + 1, "a phone's sheet goes so the face can be seen");
+  assert.equal(c.concealed.length, hidden, "a phone's sheet stays: the view frames the face in the room above it (UI review R2b)");
   assert.equal(c.q('.testlab-face-list li[data-face="3"] .testlab-face-list-show')!.getAttribute("aria-label"), "Show Side face, 3 of 3");
   page.unmount();
 });
