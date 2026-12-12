@@ -130,7 +130,12 @@ const PAGE = HTML.slice(HTML.indexOf('<div id="landing"'), HTML.indexOf("<header
 const words = (html) => html.replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 const ALT = [...PAGE.matchAll(/alt="([^"]*)"/g)].map((m) => m[1]).join(" ");
 const BEING_BUILT = PAGE.slice(PAGE.indexOf("<h3>Being built</h3>"), PAGE.indexOf("</ul>", PAGE.indexOf("<h3>Being built</h3>")));
-const OUTSIDE_BEING_BUILT = words(PAGE.replace(BEING_BUILT, "")) + " " + ALT;
+/** The places a workspace still in preview or being built may be named (Ben, 2026-12-12: previews shown, tagged as
+ * previews): Being built, the In preview list, and the cards marked data-preview, each of which says Preview. */
+const PREVIEW_LIST = PAGE.slice(PAGE.indexOf('<ul class="landing-status-preview-list">'), PAGE.indexOf("</ul>", PAGE.indexOf('<ul class="landing-status-preview-list">')));
+const PREVIEW_CARDS = [...PAGE.matchAll(/<article [^>]*data-preview=""[^>]*>[\s\S]*?<\/article>/g)].map((m) => m[0]);
+export const outsidePreview = (page) => words([BEING_BUILT, PREVIEW_LIST, ...PREVIEW_CARDS].reduce((p, b) => p.replace(b, ""), page)) + " " + ALT;
+const OUTSIDE_BEING_BUILT = outsidePreview(PAGE);
 
 test("the page is in index.html before the app, with all three picks, each also a real link", () => {
   assert.ok(PAGE.length > 1000, "the page's markup");
@@ -147,8 +152,13 @@ test("its words: no prices, no other products, nothing unreleased outside Being 
   assert.doesNotMatch(all, PRICE);
   assert.doesNotMatch(all, OTHER_PRODUCTS);
   for (const word of UNRELEASED) assert.doesNotMatch(all, word, `${word} anywhere on the page`);
-  for (const word of [/TestLab|stress|strength/i, /laser/i, /render/i, /\bCNC\b/i, /circuit|\bPCB\b/i]) assert.doesNotMatch(OUTSIDE_BEING_BUILT, word, `${word} outside Being built`);
-  assert.match(words(BEING_BUILT), /Strength testing and laser cutting/);
+  for (const word of [/TestLab|stress|strength/i, /laser/i, /render/i, /\bCNC\b/i, /circuit|\bPCB\b/i]) assert.doesNotMatch(OUTSIDE_BEING_BUILT, word, `${word} outside Being built and the previews`);
+  assert.equal(PREVIEW_CARDS.length, 2, "the TestLab and LaserLab cards");
+  for (const card of PREVIEW_CARDS) assert.match(words(card), /\bPreview\b/, "a preview card says Preview");
+  assert.match(words(PREVIEW_LIST), /TestLab/);
+  assert.match(words(PREVIEW_LIST), /LaserLab/);
+  // The break: a strength claim in an untagged card is caught.
+  assert.match(outsidePreview(PAGE.replace("<h3>A real feature history</h3>", "<h3>A real feature history, strength tested</h3>")), /strength tested/);
   assert.doesNotMatch(all, /open[- ]source/i, "no licence is chosen yet");
 });
 

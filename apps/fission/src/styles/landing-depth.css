@@ -1,0 +1,24 @@
+/* The landing page's "More than a list of tools" cards (index.html, Ben 2026-12-12: show the real depth): four short
+   cards in a row on a wide screen, two by two on a tablet, one above another on a phone; a preview's small tag. */
+.landing-depth { width: min(1160px, calc(100% - 48px)); margin-inline: auto; box-sizing: border-box; padding: 96px 0 0; }
+.landing-depth h2 { font-size: clamp(1.5rem, 1.1rem + 1.2vw, 2rem); line-height: 1.15; }
+.landing-depth-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 24px; border-top: 1px solid var(--l-line); }
+.landing-depth-card { padding: 22px 22px 0 0; }
+.landing-depth-card + .landing-depth-card { border-left: 1px solid var(--l-line); padding-left: 22px; }
+.landing-depth-card h3 { font-size: 16px; line-height: 1.3; }
+.landing-depth-card p { margin: 10px 0 0; font-size: 14.5px; line-height: 1.55; }
+.landing-depth-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px solid var(--l-line-strong); border-radius: 999px; color: var(--l-muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; vertical-align: 2px; }
+
+@media (max-width: 900px) {
+  .landing-depth { padding-top: 72px; }
+  .landing-depth-cards { grid-template-columns: 1fr 1fr; }
+  .landing-depth-card:nth-child(odd) { border-left: 0; padding-left: 0; }
+  .landing-depth-card:nth-child(n + 3) { border-top: 1px solid var(--l-line); margin-top: 22px; }
+}
+
+@media (max-width: 560px) {
+  .landing-depth { width: calc(100% - 40px); }
+  .landing-depth-cards { grid-template-columns: 1fr; }
+  .landing-depth-card, .landing-depth-card + .landing-depth-card { border-left: 0; padding: 18px 0 0; }
+  .landing-depth-card + .landing-depth-card { border-top: 1px solid var(--l-line); margin-top: 18px; }
+}

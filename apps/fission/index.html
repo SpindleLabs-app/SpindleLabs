@@ -31,6 +31,7 @@
     <link rel="stylesheet" href="/src/styles/landing-status-preview.css" />
     <link rel="stylesheet" href="/src/styles/landing-opening.css" />
     <link rel="stylesheet" href="/src/styles/landing-github.css" />
+    <link rel="stylesheet" href="/src/styles/landing-depth.css" />
   </head>
   <body class="phone-short phone-sheet tiny-window">
     <!-- The landing page (Ben, 2026-12-10): shown only on a plain first visit (public/landing-init.js), over the app, which loads behind it. Its one job is a first click: start a design, watch the tour, open the robot arm. Gate and links public/landing-init.js, the robot arm pick src/landing.ts, styles src/styles/landing.css, words held to e2e/public-claims.mjs by e2e/landing.test.mjs. -->
@@ -118,6 +119,28 @@
         <img class="landing-shot" src="./landing/slice.webp" width="1160" height="705" loading="lazy" alt="SliceLab with the drone frame on the print plate and the print settings beside it" />
       </section>
 
+      <!-- How deep it goes (Ben, 2026-12-12: the page undersold it): four short cards, each claim checked in the code, the previews tagged Preview; no pictures (the page keeps to three). Styles src/styles/landing-depth.css, words held by e2e/landing-depth.test.mjs. -->
+      <section class="landing-depth" aria-labelledby="landing-depth-title">
+        <h2 id="landing-depth-title">More than a list of tools.</h2>
+        <div class="landing-depth-cards">
+          <article class="landing-depth-card">
+            <h3>A real feature history</h3>
+            <p>The robot arm is 91 bodies from 272 steps, and every one stays editable. Change a sketch's size and each part made from it rebuilds; a step that can't be built turns red and says why.</p>
+          </article>
+          <article class="landing-depth-card" data-preview="">
+            <h3>Strength and heat testing <span class="landing-depth-tag">Preview</span></h3>
+            <p>TestLab tests the exact part: hold faces, load them with forces, weights or pressures, run several load cases, and read stress, bend and a safety factor, or temperatures. 23 materials, each number with its source, and printed plastics weaker across their layers. A mesh check says whether the answer has settled. Every result is an estimate.</p>
+          </article>
+          <article class="landing-depth-card" data-preview="">
+            <h3>Laser cutting <span class="landing-depth-tag">Preview</span></h3>
+            <p>LaserLab lays the design's flat shapes on the laser's bed, each set to cut, score or engrave, checks for overlaps exactly and saves SVG or DXF at true size. Edit the sketch and the part on the bed follows.</p>
+          </article>
+          <article class="landing-depth-card">
+            <h3>Measured, not promised</h3>
+            <p>In 30,000 random joins, cuts and intersections, the geometry engine handed back no wrong part and never crashed. Flat parts were built 99.85% of the time; anything it can't build yet is refused with a reason.</p>
+          </article>
+        </div>
+      </section>
       <!-- What the app is built on, plainly first, then the detail (Ben, 2026-12-11): every claim checked against the kernel's own records; its link opens the guide's "How the kernel is built and tested" in place (src/guide-button.ts), which links on to the README's numbers. Styles src/styles/landing-kernel.css, words held by e2e/landing-kernel.test.mjs. -->
       <section class="landing-kernel" aria-labelledby="landing-kernel-title">
         <h2 id="landing-kernel-title">Its own exact geometry engine.</h2>
@@ -145,6 +168,8 @@
               <li>Combine: join, cut or intersect two bodies</li>
               <li>Pattern, shell, and chamfer on straight edges</li>
               <li>Construction planes, axes and points</li>
+              <li>TestLab: strength and heat estimates, with load cases and a mesh check</li>
+              <li>LaserLab: parts laid out to cut, score or engrave, saved as SVG or DXF</li>
             </ul>
           </div>
           <div>
@@ -153,7 +178,8 @@
               <li>Joining and cutting round shapes</li>
               <li>Rounded edges</li>
               <li>Export for other CAD programs</li>
-              <li>Strength testing and laser cutting. TestLab's stress, bending and heat estimates, with a safety factor for PLA, PETG, ABS or metal parts, can be tried in the tour.</li>
+              <li>Testing parts with round faces</li>
+              <li>CNC machining</li>
             </ul>
           </div>
         </div>
