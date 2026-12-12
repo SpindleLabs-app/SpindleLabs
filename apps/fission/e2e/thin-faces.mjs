@@ -14,6 +14,7 @@ import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { openPanel, sheetsClearFor } from "./start.mjs";
 import { stepsFollow } from "./testlab-step.mjs";
+import { screenOf } from "./view-point.mjs";
 
 const PORT = 4991;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -29,23 +30,7 @@ const box = (width, depth, height) => {
 };
 
 const until = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, arg, { timeout }).catch(() => assert.fail(`${what}: timed out`));
-const sub = (a, b) => a.map((x, i) => x - b[i]);
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a) => a.map((x) => x / Math.hypot(...a));
-const T = Math.tan(Math.PI / 8); // the 45° field of view
-
-/** Where world point `p` is on screen for the app's camera (the pinhole picture: long-part.mjs's sums). */
-async function screenOf(page, p) {
-  const cam = await page.evaluate(() => window.fissionTest.camera());
-  const r = await page.locator("#viewport canvas").boundingBox();
-  const forward = unit(sub(cam.target, cam.position));
-  const right = unit(cross(forward, cam.up));
-  const up = cross(right, forward);
-  const v = sub(p, cam.position);
-  const ahead = dot(v, forward);
-  return { x: r.x + ((dot(v, right) / (ahead * T * (r.width / r.height)) + 1) / 2) * r.width, y: r.y + ((1 - dot(v, up) / (ahead * T)) / 2) * r.height };
-}
 
 /** The camera once it has stopped moving (Home may glide). */
 async function still(page) {
@@ -92,7 +77,6 @@ async function pickingHolds(page, tap) {
   await openPanel(page, "properties", tap);
   if (tap) await page.tap("[data-testlab=pick-held]");
   else await page.click("[data-testlab=pick-held]");
-  if (tap) await page.waitForTimeout(300); // the sheet sliding away
   await until(page, () => { const h = document.querySelector("#testlab-view-hint"); return h !== null && !h.hidden; }, null, "picking the holds");
   if (tap) await page.tap('#viewport [data-view="home"]');
   else await page.click('#viewport [data-view="home"]');

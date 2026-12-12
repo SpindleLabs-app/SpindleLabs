@@ -122,7 +122,12 @@ try {
     const legend = await page.evaluate(() => {
       const li = document.querySelector(".overlay-legend li");
       const r = li.getBoundingClientRect();
+      // On a phone taps pass through the key to the part (pointer-events: none, UI review R2c), so what is painted on
+      // top is read with it hit-testable for the moment.
+      const key = li.closest(".overlay-legend");
+      key.style.pointerEvents = "auto";
       const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      key.style.pointerEvents = "";
       // One line: its words make one line box.
       const words = document.createRange();
       words.selectNodeContents(li);
