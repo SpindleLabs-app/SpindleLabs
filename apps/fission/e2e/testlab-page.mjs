@@ -115,7 +115,7 @@ const press = async (page, sel, tap) => {
 
 /**
  * T5c5: the picking hint over the view says `words`, wholly inside the window and on top at its middle (on a phone the
- * Properties sheet is put away while picking, so this is the only place the words can be seen).
+ * Properties sheet stays open while picking, UI review R2c, and the hint is over the part above it).
  */
 async function hintShows(page, words, shot, faces = true) {
   // H5g2: on a touch screen a hint for picking faces (not a load's aim) also says how to reach a face behind.
@@ -703,7 +703,7 @@ try {
 
   // H5c: the load in lbf, aimed along the top's front edge tapped on the part (where the held front face meets the
   // pushed top), Flip, then at an angle typed; its arrow drawn in the view (three overlay lines: a shaft and a two-line
-  // head); Run's card says the load that way; the panel fits at 1280 and 375 px (a phone's sheet put away for the tap).
+  // head); Run's card says the load that way; the panel fits at 1280 and 375 px (the tap above a phone's open sheet, R2c).
   for (const width of [1280, 375]) {
     await check(`${width} px: a load in lbf aimed along an edge tapped, flipped, then at an angle typed, its arrow drawn, Run says it (H5c)`, async () => {
       const { context, page, tap } = await newPage("?testlab&test-hooks", width);

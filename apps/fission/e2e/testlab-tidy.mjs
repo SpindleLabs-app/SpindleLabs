@@ -20,6 +20,7 @@ import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel } from "./start.mjs";
 import { openStep } from "./testlab-step.mjs";
+import { screenOf } from "./view-point.mjs";
 
 const PORT = 4674;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -61,22 +62,8 @@ const project = (features) => ({ formatVersion: 2, links: [], materials: [], nam
 const ONE = project([box(1)]); // 40 × 20 × 10: front y = 0, top z = 10
 const TWO = project([box(1), box(2), move]);
 
-// The pinhole camera (testlab-page.mjs's sums): forward = unit(target − position), right = unit(forward × up), up = right × forward; 45° field.
-const sub = (a, b) => a.map((x, i) => x - b[i]);
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+// Where a world point is on screen: view-point.mjs's pinhole sums, framed above a phone's open sheet (UI review R2b, R2c).
 const unit = (a) => a.map((x) => x / Math.hypot(...a));
-const T = Math.tan(Math.PI / 8);
-async function screenOf(page, p) {
-  const cam = await page.evaluate(() => window.fissionTest.camera());
-  const r = await page.locator("#viewport canvas").boundingBox();
-  const forward = unit(sub(cam.target, cam.position));
-  const right = unit(cross(forward, cam.up));
-  const up = cross(right, forward);
-  const v = sub(p, cam.position);
-  const ahead = dot(v, forward);
-  return { x: r.x + ((dot(v, right) / (ahead * T * (r.width / r.height)) + 1) / 2) * r.width, y: r.y + ((1 - dot(v, up) / (ahead * T)) / 2) * r.height };
-}
 async function still(page) {
   let last = null;
   for (let i = 0; i < 60; i++) {
@@ -200,7 +187,7 @@ async function setUp(width) {
   await still(page);
   await hit(page, await spot(page, [20, 10, 10]), tap); // the top's middle
   await until(page, () => [...document.querySelectorAll(".testlab-page-load .testlab-page-faces li span")].some((s) => s.textContent === "Top face"), null, "the top pushed");
-  if (tap) await page.tap("[data-testlab=view-done]"); // on a wide screen the next Pick faces to hold ends it
+  if (tap) await page.tap("[data-testlab=pick-load][aria-pressed=true]"); // the step's own Done picking, in the open sheet (R2c); on a wide screen the next Pick faces to hold ends it
   await openStep(page, "pushed");
   assert.equal(await words(), "10 N square into the face on 1 face");
 

@@ -37,6 +37,7 @@ import { launch, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
 import { closePanels, openPanel, pressUntil, startWithBox } from "./start.mjs";
 import { openStep, scrollToShow, stepsFollow } from "./testlab-step.mjs";
+import { screenOf } from "./view-point.mjs";
 
 const PORT = 4641;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -57,23 +58,9 @@ async function check(name, fn) {
 const status = (page) => page.evaluate(() => document.querySelector(".testlab-page-status")?.textContent ?? "(no page)");
 const until = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, arg, { timeout }).catch(async () => assert.fail(`${what}: timed out (status: "${await status(page)}")`));
 
-// The pinhole camera (navigation.mjs's sums), as testlab-page.mjs.
-const sub = (a, b) => a.map((x, i) => x - b[i]);
+// Where a world point is on screen: view-point.mjs's pinhole sums, framed above a phone's open sheet (UI review R2b, R2c).
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a) => a.map((x) => x / Math.sqrt(dot(a, a)));
-const T = Math.tan(Math.PI / 8);
-async function screenOf(page, p) {
-  const cam = await page.evaluate(() => window.fissionTest.camera());
-  const box = await page.locator("#viewport canvas").boundingBox();
-  const forward = unit(sub(cam.target, cam.position));
-  const right = unit(cross(forward, cam.up));
-  const up = cross(right, forward);
-  const v = sub(p, cam.position);
-  const nx = dot(v, right) / (dot(v, forward) * T * (box.width / box.height));
-  const ny = dot(v, up) / (dot(v, forward) * T);
-  return { x: box.x + ((nx + 1) / 2) * box.width, y: box.y + ((1 - ny) / 2) * box.height };
-}
 async function at(page, p, tap) {
   const s = await screenOf(page, p);
   const on = await page.evaluate(([x, y]) => {

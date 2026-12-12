@@ -402,10 +402,20 @@ test("R2c: on a phone every way picking starts leaves the sheet open; the view's
     }
     await c.click("[data-testlab=guide-finish]");
     assert.deepEqual(conceals, [], "a situation's pick steps");
-    // Pick faces to hold: picking, the sheet open, no Done chip.
+    // Pick faces to hold: picking, the sheet open, no Done chip, and the step's own Done picking brought into sight
+    // (scrolled to as little as needed, once: a tap that picks a face doesn't scroll again).
+    const scrolled: string[] = [];
+    (c.win.HTMLElement.prototype as unknown as { scrollIntoView: (o?: ScrollIntoViewOptions) => void }).scrollIntoView = function (this: HTMLElement, o?: ScrollIntoViewOptions) {
+      scrolled.push(`${this.dataset.testlab ?? this.dataset.step} ${o?.block}`);
+    };
     await c.click("[data-testlab=step-held]");
+    scrolled.length = 0;
     await c.click("[data-testlab=pick-held]");
     assert.equal(c.picking(), true);
+    assert.deepEqual(scrolled, ["pick-held nearest"], "Done picking brought into sight");
+    await c.tap(0);
+    await c.tap(0);
+    assert.deepEqual(scrolled, ["pick-held nearest"], "once, not on each tap");
     assert.equal(done().hidden, true, "the step's own Done picking is in the open sheet");
     // The sheet shut by hand while picking: Done shows; opened again: it goes.
     await sheet(false);
@@ -426,12 +436,15 @@ test("R2c: on a phone every way picking starts leaves the sheet open; the view's
     await sheet(true);
     // Add load, then the load's direction picked by a face.
     await c.click("[data-testlab=step-pushed]");
+    scrolled.length = 0;
     await c.click("[data-testlab=add-load]");
     assert.equal(c.picking(), true, "Add load picks its faces");
+    assert.ok(scrolled.includes("pick-load nearest"), `the load's Done picking brought into sight: ${scrolled}`);
     await c.tap(2);
     await c.click("[data-testlab=pick-load]");
     await c.choose("select[name=direction]", "face");
     assert.ok(c.q("[data-testlab=aim-cancel]") !== null, "a direction picked by a face waits for a tap");
+    assert.equal(scrolled.at(-1), "aim-cancel nearest", "its Cancel brought into sight");
     await c.click("[data-testlab=aim-cancel]");
     // Heat: Add a hold and Add cooling start picking; a group's Pick faces too.
     await c.click("[data-testlab=kind-heat]");

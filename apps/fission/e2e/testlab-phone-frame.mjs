@@ -9,12 +9,13 @@
 // - Turning the part with the sheet open keeps it above the sheet.
 // - Shutting the sheet with its pill: no cover, and the part keeps its size on screen (10 mm across the target, square to
 //   the line of sight, is as many px as before, to half a px).
+// - Picking with the sheet open (R2c): the box still whole above the sheet, the front and top tapped in that strip.
 // - After a Run on the real kernel, the results card's Top face tapped: the sheet stays open and the view turns to the
 //   top, framed above the sheet (its middle in the strip, the part's pixel there).
 // - At 1280 px no cover is ever set.
 // Deliberate breaks (each must turn a check red): BREAK=stay takes the stay mark off the sheet (no framing),
 // BREAK=look puts the sheet away when a face name is tapped (as before R2b).
-// Screenshots: E2E_SHOTS=<dir> saves testlab-phone-frame-{open,turned,shut,face}-375.png and -1280.png.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-phone-frame-{open,turned,shut,picking,face}-375.png and -1280.png.
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
@@ -154,12 +155,15 @@ async function newPage(width, height) {
   return { context, page };
 }
 
-/** Taps world point `p` while picking (the sheet away, so no cover), failing when anything but the canvas is on top. */
+/**
+ * Taps world point `p` while picking: the sheet stays open (UI review R2c), so the strip's sums above it, failing when
+ * anything but the canvas is on top (the sheet included).
+ */
 async function tapOn(page, p) {
-  await until(page, () => document.querySelector("#viewport").dataset.viewCover === undefined, null, "no cover while picking");
-  await page.waitForTimeout(300);
+  await until(page, () => Number(document.querySelector("#viewport").dataset.viewCover ?? 0) > 0, null, "the cover kept while picking");
+  await still(page);
   const view = await viewNow(page);
-  const s = onScreen(view, p, view.canvas.height);
+  const s = onScreen(view, p, view.canvas.height - view.cover);
   assert.equal(await onTopAt(page, s.x, s.y), "canvas", `(${s.x}, ${s.y}) is the canvas`);
   await page.touchscreen.tap(s.x, s.y);
 }
@@ -215,19 +219,25 @@ try {
     assert.ok(Math.hypot(...sub(shut.cam.target, before.cam.target)) < 1e-9, "the camera still looks at the same spot");
     if (shots) await page.screenshot({ path: `${shots}/testlab-phone-frame-shut-375.png` });
 
-    // A study set up by taps (the sheet goes to pick and comes back), then Run on the real kernel.
+    // A study set up by taps with the sheet open (R2c: the part is picked in the strip above it, still whole there), then
+    // Run on the real kernel.
     await pressUntil(page, "#properties-toggle", "true", true);
     await openStep(page, "held");
     await page.tap("[data-testlab=pick-held]");
+    await until(page, () => document.querySelector("#testlab-view-hint")?.hidden === false, null, "picking");
+    assert.ok(await settledOpen(page), "picking leaves the sheet open");
+    await still(page);
+    await framedAbove(page, "picking");
     await tapOn(page, [20, 0, 5]);
     await until(page, () => document.querySelector(".testlab-page-held li")?.textContent?.startsWith("Front face"), null, "the front held");
-    await page.tap("[data-testlab=view-done]");
+    if (shots) await page.screenshot({ path: `${shots}/testlab-phone-frame-picking-375.png` });
+    await page.tap(".testlab-steps [data-testlab=pick-held]"); // the step's own Done picking
     await openStep(page, "pushed");
     await page.tap("[data-testlab=add-load]");
     await tapOn(page, [20, 10, 10]);
     await until(page, () => document.querySelector(".testlab-page-load li")?.textContent?.startsWith("Top face"), null, "the top pushed");
-    await page.tap("[data-testlab=view-done]");
-    await until(page, () => document.querySelector("#properties-toggle")?.getAttribute("aria-expanded") === "true", null, "the sheet back after picking");
+    await page.tap(".testlab-steps [data-testlab=pick-load]");
+    assert.ok(await sheetOpen(page), "the sheet open all through picking");
     await openStep(page, "run");
     await page.tap("[data-testlab=run]");
     await until(page, () => document.querySelector(".testlab-results button[data-testlab-face]") !== null, null, "Run's result", 120000);

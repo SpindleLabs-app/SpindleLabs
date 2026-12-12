@@ -492,6 +492,20 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * (its handle or the Properties pill), as main.ts says on the slot ("properties-sheet"); the view's Done chip shows then.
    */
   let sheetShut = ctx.properties.parentElement?.dataset.properties === "closed";
+  /** What picking was last brought into sight for (the kind and its target, or the guide's step), so it is once. */
+  let pickShown: string | null = null;
+  /**
+   * After each draw on a phone: picking just begun brings its own Done picking (a load's direction: Cancel; a guide's
+   * step: Next) into sight in the open sheet, scrolled no further than needed (after a newly opened step's own scroll),
+   * so the way out of picking is never below the sheet's edge while the part is tapped above it.
+   */
+  const pickInSight = () => {
+    const key = !awake || !phoneNow() || !pickingNow() ? null : guide !== null ? `guide/${guide.step}` : JSON.stringify(picking);
+    if (key === pickShown) return;
+    pickShown = key;
+    if (key === null) return;
+    queueMicrotask(() => panel.querySelector<HTMLElement>('[data-testlab^="pick-"][aria-pressed="true"], [data-testlab="aim-cancel"], [data-testlab="guide-next"], [data-testlab="guide-finish"]')?.scrollIntoView?.({ block: "nearest" }));
+  };
 
   /**
    * The results card's face names (Ben, 19 Nov): a tap turns the view square onto that face, framed round it (the shared
@@ -899,6 +913,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     paint();
     showViewHint();
     liftSheet();
+    pickInSight();
   };
 
   /** The heat result's section and its readings, or the note under the set-up when none is shown (after the status). */
@@ -1041,6 +1056,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     paint();
     showViewHint();
     liftSheet();
+    pickInSight();
   };
 
   /** Draws the panel, the list and the view from the data and the last look-up. */
@@ -1079,6 +1095,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     paint();
     showViewHint(); // after the overlays: on a phone it goes under their legend
     liftSheet();
+    pickInSight();
   };
 
   /** Held here: the hold's faces, Pick faces to hold, and the list while picking. */
