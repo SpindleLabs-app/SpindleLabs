@@ -389,8 +389,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   viewHint.hidden = true;
   viewHint.setAttribute("role", "status");
   ctx.viewport.element.append(viewHint);
-  // UI review R3a: on a phone, Done beside the picking hint ends picking (the sheet, put away to tap the part, comes back
-  // with the faces picked); the step's own Done picking is in that sheet, out of sight while picking.
+  // UI review R3a: on a phone, Done beside the picking hint ends picking and brings the sheet back with the faces picked.
+  // R2c: the sheet stays open while picking (the part is framed above it, R2b), so its own Done picking is in sight and
+  // this chip shows only once the sheet has been put away by hand (its handle or the Properties pill) while picking.
   const viewDone = doc.createElement("button");
   viewDone.type = "button";
   viewDone.className = "testlab-view-done";
@@ -398,14 +399,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   viewDone.textContent = "Done";
   viewDone.hidden = true;
   viewDone.addEventListener("click", () => {
+    // A situation's step that taps faces keeps on (its Next is in the sheet): the sheet comes back on the same step.
     if (picking !== null) {
       picking = null;
       draw();
-    } else {
-      // A situation's step that taps faces: its Next is in the sheet, so Done brings the sheet back on the same step.
-      awayToPick = false;
-      reveal();
     }
+    reveal();
   });
   ctx.viewport.element.append(viewDone);
   const showViewHint = () => {
@@ -424,7 +423,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const phone = doc.defaultView?.matchMedia?.("(max-width: 640px)").matches ?? false;
     const under = words !== null && phone && legend !== null && !legend.hidden && legend.offsetHeight > 0;
     viewHint.style.top = under ? `${legend.offsetTop + legend.offsetHeight + 8}px` : "";
-    viewDone.hidden = words === null || !phone || !pickingNow();
+    viewDone.hidden = words === null || !phone || !pickingNow() || !sheetShut;
     viewDone.style.top = viewDone.hidden ? "" : `${viewHint.offsetTop + viewHint.offsetHeight + 8}px`;
   };
 
@@ -478,46 +477,43 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     return ul;
   };
 
-  /** A phone puts its Properties sheet away so the body can be tapped (main.ts). The page's own window's Event, so a
-   * test's stand-in page takes it too (a Node Event threw there, skipping the redraw after it). */
-  const conceal = () => {
-    const PageEvent = (doc.defaultView as (Window & typeof globalThis) | null)?.Event ?? Event;
-    panel.dispatchEvent(new PageEvent("properties-conceal", { bubbles: true }));
-  };
-  /** Opens a phone's Properties sheet when it is shut (main.ts's "properties-reveal"; a wide screen's panel is always there). */
+  /** Opens a phone's Properties sheet when it is shut (main.ts's "properties-reveal"; a wide screen's panel is always there).
+   * The page's own window's Event, so a test's stand-in page takes it too (a Node Event threw there). */
   const reveal = () => {
     const PageEvent = (doc.defaultView as (Window & typeof globalThis) | null)?.Event ?? Event;
     panel.dispatchEvent(new PageEvent("properties-reveal", { bubbles: true }));
   };
-  /**
-   * UI review R2 (Ben, 10 Dec: on a phone the set-up's sheet kept shutting): TestLab's sheet is put away only to tap the
-   * part, and comes back by itself once that picking ends, however it ends (Done, the step's Done picking, a direction
-   * tapped, another step chosen). `awayToPick`: this page put the sheet away for picking and owes it back.
-   */
-  let awayToPick = false;
   /** Picking faces now: for a hold, a load, an aim or a heat group, or a situation's step that taps faces (H5f). */
   const pickingNow = () => picking !== null || guide?.sit.steps[guide.step]?.kind === "pick";
-  const concealToPick = () => {
-    if (phoneNow()) awayToPick = true;
-    conceal();
-  };
-  /** After each draw: the sheet put away for picking comes back once picking has ended. */
-  const sheetFollows = () => {
-    if (!live || !awake || !phoneNow()) return void (awayToPick = false);
-    if (awayToPick && !pickingNow()) {
-      awayToPick = false;
-      reveal();
-    }
+  /**
+   * UI review R2c (Ben, 12 Dec: "should TestLab's phone sheet stay open while you tap faces to pick them?" "yes"): picking
+   * never puts the sheet away. The view frames the part in the room above an open sheet (R2b), so its faces are tapped
+   * there while the step, its list of faces and its Done picking stay in sight. `sheetShut`: the shell's sheet is shut
+   * (its handle or the Properties pill), as main.ts says on the slot ("properties-sheet"); the view's Done chip shows then.
+   */
+  let sheetShut = ctx.properties.parentElement?.dataset.properties === "closed";
+  /** What picking was last brought into sight for (the kind and its target, or the guide's step), so it is once. */
+  let pickShown: string | null = null;
+  /**
+   * After each draw on a phone: picking just begun brings its own Done picking (a load's direction: Cancel; a guide's
+   * step: Next) into sight in the open sheet, scrolled no further than needed (after a newly opened step's own scroll),
+   * so the way out of picking is never below the sheet's edge while the part is tapped above it.
+   */
+  const pickInSight = () => {
+    const key = !awake || !phoneNow() || !pickingNow() ? null : guide !== null ? `guide/${guide.step}` : JSON.stringify(picking);
+    if (key === pickShown) return;
+    pickShown = key;
+    if (key === null) return;
+    queueMicrotask(() => panel.querySelector<HTMLElement>('[data-testlab^="pick-"][aria-pressed="true"], [data-testlab="aim-cancel"], [data-testlab="guide-next"], [data-testlab="guide-finish"]')?.scrollIntoView?.({ block: "nearest" }));
   };
 
   /**
    * The results card's face names (Ben, 19 Nov): a tap turns the view square onto that face, framed round it (the shared
-   * viewport's lookAtFace, gliding there), and lights it for FACE_FLASH_MS; a phone's Properties sheet goes away so the
-   * face can be seen. A face the design no longer has says why instead (faceWhyNot).
+   * viewport's lookAtFace, gliding there), and lights it for FACE_FLASH_MS. A phone's Properties sheet stays open: the
+   * view frames the face in the room above it (UI review R2b). A face the design no longer has says why instead (faceWhyNot).
    */
   const showFace = (face: number) => {
     if (!awake) return;
-    conceal();
     if (flash !== null) clearTimeout(flash);
     ctx.viewport.showSelection({ body: false, faces: [face], edges: [] });
     if (!ctx.viewport.lookAtFace?.(face)) ctx.viewport.fitSelection();
@@ -557,25 +553,23 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /**
    * The heat card's Show buttons (H4f): the view turns to the red (hottest) or violet (coldest) dot, seen from outside
-   * there (the shared viewport's lookAtPlace, gliding); a phone's Properties sheet goes away so the dot can be seen. A
-   * view with no lookAtPlace (a stand-in) frames the whole part instead.
+   * there (the shared viewport's lookAtPlace, gliding), framed above a phone's sheet, which stays open (R2b). A view with
+   * no lookAtPlace (a stand-in) frames the whole part instead.
    */
   const showHeatPlace = (which: "hottest" | "coldest") => {
     const r = shownHeat();
     if (!awake || r === null || viewShows !== r) return;
-    conceal();
     if (!ctx.viewport.lookAtPlace?.(heatPlace(r, which))) ctx.viewport.fit();
   };
 
   /**
    * The away line's Show button (H4j): the view turns to the amber dot, the spot drawn where the bent part shown has it
-   * (the shared viewport's lookAtPlace, gliding); a phone's Properties sheet goes away so the dot can be seen. A view
-   * with no lookAtPlace frames the whole part instead.
+   * (the shared viewport's lookAtPlace, gliding), framed above a phone's sheet, which stays open (R2b). A view with no
+   * lookAtPlace frames the whole part instead.
    */
   const showAwaySpot = (at: [number, number, number]) => {
     const r = shownResult();
     if (!awake || r === null || viewShows !== r) return;
-    conceal();
     if (!ctx.viewport.lookAtPlace?.(drawnAt(r, at))) ctx.viewport.fit();
   };
 
@@ -585,7 +579,6 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       else {
         set();
         result = null; // faces are picked on the part as it is, not bent
-        concealToPick();
       }
       draw();
     });
@@ -615,10 +608,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       set: (d) => change({ direction: d }),
       pick: (by) => {
         picking = by === null ? null : { kind: "aim", load: l.id, by };
-        if (by !== null) {
-          result = null; // a direction is picked on the part as it is, not bent
-          concealToPick();
-        }
+        if (by !== null) result = null; // a direction is picked on the part as it is, not bent
         draw();
         void show(false);
       },
@@ -854,7 +844,6 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           faceList: faceListFor,
           pick: (id) => {
             picking = id === null ? null : { kind: "heat", group: id };
-            if (id !== null) concealToPick();
             draw();
           },
           edit: (label, change) => {
@@ -877,7 +866,6 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
               return void show(false);
             }
             picking = { kind: "heat", group: r.id };
-            concealToPick(); // its faces are tapped next, so a phone's sheet goes as for Pick faces
             store(r.data, k === "held" ? "Add a hold" : k === "heater" ? "Add heat" : "Add cooling");
             draw();
           },
@@ -925,7 +913,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     paint();
     showViewHint();
     liftSheet();
-    sheetFollows();
+    pickInSight();
   };
 
   /** The heat result's section and its readings, or the note under the set-up when none is shown (after the status). */
@@ -966,14 +954,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     choosing = null;
     note = "";
     guide = { sit, studyId: s.id, step: 0, answers: startAnswers(sit, s.material), note: "" };
-    if (sit.steps[0].kind === "pick") concealToPick(); // its faces are tapped first, so a phone's sheet goes as for Pick faces
     void show(false);
   };
-  /** H5f: the guide moved to another step (Back, Next): a step that taps faces puts a phone's sheet away, as Pick faces does. */
+  /** H5f: the guide moved to another step (Back, Next): its faces are tapped above the open sheet (R2c). */
   const guideStep = (to: number) => {
     if (guide === null) return;
     guide = { ...guide, step: to, note: "" };
-    if (guide.sit.steps[to].kind === "pick") concealToPick();
     void show(false);
   };
   /** H5f: a tap on the part while a situation is answered: on a pick step, the face added to (or taken off) its role. */
@@ -1070,7 +1056,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     paint();
     showViewHint();
     liftSheet();
-    sheetFollows();
+    pickInSight();
   };
 
   /** Draws the panel, the list and the view from the data and the last look-up. */
@@ -1109,7 +1095,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     paint();
     showViewHint(); // after the overlays: on a phone it goes under their legend
     liftSheet();
-    sheetFollows();
+    pickInSight();
   };
 
   /** Held here: the hold's faces, Pick faces to hold, and the list while picking. */
@@ -1137,7 +1123,6 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       button("Add load", "add-load", () => {
         const r = addLoad(data(), s.id, shownCaseOf(stressStudy()!, shownCase)?.id);
         picking = { kind: "load", load: r.load.id };
-        concealToPick(); // and its faces are tapped next, so a phone's sheet goes as for Pick faces
         store(r.data, "Add load");
         draw();
       }),
@@ -2320,6 +2305,13 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (live && awake && kind() === "heat") draw();
   };
   doc.addEventListener(TEMPERATURE_EVENT, onTemperature);
+  // R2c: the sheet put away by hand while picking brings up the view's Done chip; opened again, the chip goes.
+  const onSheet = (e: Event) => {
+    const open = (e as CustomEvent<{ open?: boolean } | null>).detail?.open;
+    if (typeof open !== "boolean") return;
+    sheetShut = !open;
+    if (live && awake) showViewHint();
+  };
   // H5g3: turned between a phone's width and a wider one, the set-up is drawn again as steps or as one page.
   const onPhone = () => {
     if (live && awake) draw();
@@ -2328,6 +2320,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   // The bar can wrap onto another row as the window changes size: the sheet keeps clear of it.
   doc.defaultView?.addEventListener("resize", liftSheet);
   ctx.properties.addEventListener("properties-sheet", liftSheet); // the shell opens and shuts the sheet (main.ts)
+  ctx.properties.addEventListener("properties-sheet", onSheet);
   if (phoneNow()) reveal(); // UI review R2: on a phone TestLab's set-up is its sheet, so it opens with TestLab
   return {
     ready,
@@ -2335,7 +2328,6 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       flashOff(); // before the next workspace draws its own selection
       awake = false;
       picking = null; // picking ends when TestLab is left; it never waits for a tap on another workspace's view
-      awayToPick = false; // and the sheet it put away is the next workspace's to show or not
       showViewHint();
       ctx.viewport.onPick = null;
       ctx.viewport.pickWants = null;
@@ -2359,6 +2351,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       phoneQuery?.removeEventListener?.("change", onPhone);
       doc.defaultView?.removeEventListener("resize", liftSheet);
       ctx.properties.removeEventListener("properties-sheet", liftSheet);
+      ctx.properties.removeEventListener("properties-sheet", onSheet);
       if (awake) flashOff();
       else if (flash !== null) clearTimeout(flash);
       live = false;

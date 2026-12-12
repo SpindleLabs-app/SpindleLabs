@@ -27,6 +27,7 @@ export const HELPERS = [
   "start.mjs",
   "testlab-step.mjs",
   "toolbar-swipe.mjs",
+  "view-point.mjs",
 ];
 
 /** Files run somewhere else, or by hand. */

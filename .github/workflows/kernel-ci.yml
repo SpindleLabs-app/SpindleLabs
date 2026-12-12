@@ -212,7 +212,7 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
-      - run: pip install -q --require-hashes -r "$GITHUB_WORKSPACE/.github/scripts/oracle-requirements.txt" >/dev/null 2>&1
+      - run: pip install -q --require-hashes -r "$GITHUB_WORKSPACE/.github/scripts/judges/oracle.pins" >/dev/null 2>&1
       # SolveSpace, the sketch solver's outside judge: built from its pinned
       # source (30 to 50 seconds), with pinned build tools. Only the part whose
       # checks use it (solver: solver-solvespace; a kernel commit from before
@@ -223,11 +223,11 @@ jobs:
           # and hashes of public packages only; the kernel is not in this step):
           # the step once failed on every part for days with nothing to read.
           log=$(mktemp)
-          pip install -q --require-hashes -r "$GITHUB_WORKSPACE/.github/scripts/solver-build-requirements.txt" >"$log" 2>&1 || { tail -n 25 "$log"; exit 1; }
+          pip install -q --require-hashes -r "$GITHUB_WORKSPACE/.github/scripts/judges/solver-build.pins" >"$log" 2>&1 || { tail -n 25 "$log"; exit 1; }
           # -std=gnu17: the runners' compiler now defaults to C23, which removed
           # ATOMIC_VAR_INIT, and SolveSpace's bundled mimalloc still uses it
           # (the build failed on every part from 2026-11-11 about 01:40Z).
-          CFLAGS="-std=gnu17" pip install -q --require-hashes --no-build-isolation -r "$GITHUB_WORKSPACE/.github/scripts/solver-requirements.txt" >"$log" 2>&1 || { tail -n 25 "$log"; exit 1; }
+          CFLAGS="-std=gnu17" pip install -q --require-hashes --no-build-isolation -r "$GITHUB_WORKSPACE/.github/scripts/judges/solver.pins" >"$log" 2>&1 || { tail -n 25 "$log"; exit 1; }
       # callgrind, for the kernel's speed baseline check; PrusaSlicer, the
       # slicing engine's oracle (Ubuntu noble ships 2.7.2).
       # Only the parts whose checks use them (baseline: release; the slicer

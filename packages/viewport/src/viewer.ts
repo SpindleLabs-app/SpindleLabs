@@ -11,7 +11,7 @@ import { releaseShared } from "./release.ts";
 import { allHits, firstHit, treeOf } from "./ray-pick.ts";
 import { copyChanged, edgeColourArray, faceColourArray, linearOf, mapColourArray } from "./body-colours.ts";
 import { isDoublePick, type ViewClick } from "./double-pick.ts";
-import { faceFraming, lookAtFraming, partFraming, pieceCount, pointsInPlane, selectionFraming } from "./framing.ts";
+import { faceFraming, framingOrPlate, lookAtFraming, partFraming, pieceCount, pointsInPlane, selectionFraming } from "./framing.ts";
 import { checkTextureSize, imageSheet, imageZoomRange, topDownDistance } from "./image-sheet.ts";
 import { gridSheet, pixelSize, rayOnPlane, sketchGrid, toWorld } from "./sketch-view.ts";
 import { MOUSE_ATTRIBUTE, MOUSE_EVENT, leftDragOf, readMousePreset } from "@fission/core";
@@ -31,6 +31,7 @@ import { SketchLabels, type PlacedLabel } from "./sketch-labels.ts";
 import { ViewPins } from "./view-pins.ts";
 import { BUILD_AREA_COLOURS, GROUND_GRID, SKETCH_COLOURS, onViewTheme } from "./view-theme.ts";
 import { EDGE_WIDTH_PX, type Rgb } from "./highlight.ts";
+import { coverOf, coverShare, shownHeight, shownNdc, sphereWhole, viewWindow, WHOLE_SLACK, wholeScale } from "./cover.ts";
 
 // The kernel is Z-up (like most CAD); Three.js defaults to Y-up.
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
@@ -118,6 +119,10 @@ export class ViewportView {
   private cube: ViewCube;
   private legend = document.createElement("ul");
   private resizer: ResizeObserver;
+  /** Where a phone sheet that stays open over this view starts (client y of its top edge), or null (setCover, cover.ts). */
+  private coverTop: number | null = null;
+  /** The px at the bottom of this view under that sheet: the camera frames the strip above (cover.ts). */
+  private cover = 0;
   /** Ends the listeners this view puts on its element, which outlives it (split view's pane): dispose aborts it. */
   private listening = new AbortController();
   private queuedHover = 0;
@@ -554,7 +559,7 @@ export class ViewportView {
 
   /** Zooms by `factor` toward the point under (clientX, clientY), within the view's allowed distances. */
   private zoomToward(clientX: number, clientY: number, factor: number) {
-    const ndc = clientToNdc({ x: clientX, y: clientY }, this.renderer.domElement.getBoundingClientRect());
+    const ndc = shownNdc({ x: clientX, y: clientY }, this.renderer.domElement.getBoundingClientRect(), this.cover); // the lens maths' -1…1 run over the strip framed (cover.ts)
     if (!ndc) return;
     const distance = this.camera.position.distanceTo(this.controls.target);
     const f = clampZoom(distance, factor, this.controls.minDistance, this.controls.maxDistance);
@@ -599,7 +604,7 @@ export class ViewportView {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       drag.x = e.clientX;
       drag.y = e.clientY;
-      if (drag.action === "pan") this.setPose(panBy(this.cameraPose(), dx, dy, lens(), canvas.clientHeight));
+      if (drag.action === "pan") this.setPose(panBy(this.cameraPose(), dx, dy, lens(), this.shownHeight()));
       else this.zoomToward(drag.start.x, drag.start.y, dragZoomFactor(dy));
     });
     const end = (e: PointerEvent) => {
@@ -810,7 +815,7 @@ export class ViewportView {
   /** One CSS pixel in mm at a point in this view (an aim arrow's foot), or null under an image or with no size. */
   private aimPixel(at: readonly number[]): number | null {
     if (this.image) return null;
-    const mm = arrowLength(this.camera.position.distanceTo(new THREE.Vector3(at[0], at[1], at[2])), this.camera.fov, this.renderer.domElement.clientHeight);
+    const mm = arrowLength(this.camera.position.distanceTo(new THREE.Vector3(at[0], at[1], at[2])), this.camera.fov, this.shownHeight());
     return mm === null ? null : mm / ARROW_PX;
   }
 
@@ -932,7 +937,7 @@ export class ViewportView {
   private movePixel(): number | null {
     const centre = this.host.move.state?.centre;
     if (!centre || this.image) return null;
-    const mm = arrowLength(this.camera.position.distanceTo(new THREE.Vector3(...centre)), this.camera.fov, this.renderer.domElement.clientHeight);
+    const mm = arrowLength(this.camera.position.distanceTo(new THREE.Vector3(...centre)), this.camera.fov, this.shownHeight());
     return mm === null ? null : mm / ARROW_PX;
   }
 
@@ -993,7 +998,7 @@ export class ViewportView {
     const ends = this.host.extrude.arrowEnds(1);
     if (!ends || this.image) return null;
     const away = this.camera.position.distanceTo(new THREE.Vector3(...ends[0]));
-    return arrowLength(away, this.camera.fov, this.renderer.domElement.clientHeight);
+    return arrowLength(away, this.camera.fov, this.shownHeight());
   }
 
   /** The arrow's foot and tip on screen (client pixels), as segmentsNear takes them; null while there is none in view. */
@@ -1095,7 +1100,7 @@ export class ViewportView {
     const pixel = pixelSize(centre, hit(1, 0), hit(0, -1));
     if (centre && pixel !== undefined) return { centre, pixel, diagonal };
     const away = this.camera.position.distanceTo(new THREE.Vector3(...plane.origin));
-    const across = (2 * away * Math.tan((this.camera.fov * Math.PI) / 360)) / size.y;
+    const across = (2 * away * Math.tan((this.camera.fov * Math.PI) / 360)) / shownHeight(size.y, this.cover);
     return across > 0 && Number.isFinite(across) ? { centre: [0, 0], pixel: across, diagonal } : null;
   }
 
@@ -1283,7 +1288,7 @@ export class ViewportView {
     return screen;
   }
 
-  /** Frames the current body from the home view (or the image from above while this view shows one); returns what it framed (null if none). */
+  /** Frames the current body from the home view (with none, the printer's plate; or the image from above while this view shows one); returns what it framed. */
   fit(): Framing | null {
     return this.setView("home");
   }
@@ -1296,7 +1301,8 @@ export class ViewportView {
   fitKeepAngle(): Framing | null {
     if (this.image) return this.frameImage();
     const framing = this.host.fitFraming();
-    if (!(framing.radius > 0)) return null;
+    // Nothing to frame (an empty project): no angle of a part to keep, so the home view of the printer's plate (framingOrPlate).
+    if (!(framing.radius > 0)) return this.setView("home");
     const towardCamera = this.camera.position.clone().sub(this.controls.target);
     const { position, target } = keepAngleBasis(towardCamera.toArray(), framing, this.camera.fov, this.camera.aspect);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
@@ -1304,11 +1310,10 @@ export class ViewportView {
     return framing;
   }
 
-  /** Turns this view's camera to a standard view, framing the current body; while this view shows an image every view frames it from above. Returns what it framed (null if none). */
+  /** Turns this view's camera to a standard view, framing the current body (with none, the printer's plate: framingOrPlate); while this view shows an image every view frames it from above. Returns what it framed (null if none). */
   setView(name: ViewName): Framing | null {
     if (this.image) return this.frameImage();
-    const framing = this.host.fitFraming();
-    if (!(framing.radius > 0)) return null;
+    const framing = framingOrPlate(this.host.fitFraming());
     const { position, target, up } = viewBasis(name, framing, this.camera.fov, this.camera.aspect);
     this.place(position, target, up);
     return framing;
@@ -1320,8 +1325,7 @@ export class ViewportView {
    */
   glideToView(name: ViewName, ms = GLIDE_MS): Framing | null {
     if (this.image) return null;
-    const framing = this.host.fitFraming();
-    if (!(framing.radius > 0)) return null;
+    const framing = framingOrPlate(this.host.fitFraming());
     const to = viewBasis(name, framing, this.camera.fov, this.camera.aspect);
     if (reducedMotion(window)) this.place(to.position, to.target, to.up);
     else this.glide = { from: this.cameraPose(), to, start: performance.now(), ms };
@@ -1608,23 +1612,63 @@ export class ViewportView {
 
   /** The width the view last had (0 before its first real size), so a resize knows whether the phone was turned. */
   private lastWidth = 0;
+  /** The camera's distance is this share of the one it would have with no sheet over the view (cover.ts coverShare). */
+  private coverShareNow = 1;
+
+  /**
+   * Frames this view above a phone sheet that stays open over its bottom (UI review R2b, cover.ts): `top` is the client y
+   * of the sheet's top edge, null for none. The camera does not move: what was on the canvas is in the strip above.
+   */
+  setCover(top: number | null) {
+    this.coverTop = top;
+    this.resize();
+  }
+
+  /** The height in px the picture is framed in: the canvas's, less a sheet's cover (cover.ts). */
+  private shownHeight(): number {
+    return shownHeight(this.renderer.domElement.clientHeight, this.cover);
+  }
 
   private resize() {
     const { clientWidth: w, clientHeight: h } = this.element;
     if (w === 0 || h === 0) return;
+    const box = this.element.getBoundingClientRect();
+    const coverBefore = this.cover;
+    const lensBefore = { fov: this.camera.fov, aspect: this.camera.aspect };
+    this.cover = coverOf(box.top, box.top + h, this.coverTop);
+    // A sheet's cover keeps the part's size on screen: the camera's distance is held at coverShare of the sheetless one.
+    const share = coverShare(h, this.cover);
+    const coverScale = share / this.coverShareNow;
+    this.coverShareNow = share;
+    if (this.cover > 0) this.element.dataset.viewCover = String(Math.round(this.cover));
+    else delete this.element.dataset.viewCover;
+    const lens = viewWindow(w, h, this.cover);
     this.renderer.setSize(w, h, false); // the drawing size only: the style above keeps the canvas the view's size
     // A phone turned upright (or a view made narrower) kept the camera, so the part that filled the wide view ran
     // off both sides of the tall one (phone hunt 11-01): when the width changes, the camera moves along its line of
     // sight so the narrower field of view covers what it did (`refitScale`; turning back undoes it exactly). Not on the
     // first size (the camera was placed for it) nor when only the height changes (a toolbar or a keyboard settling).
-    const scale = this.lastWidth > 0 && w !== this.lastWidth ? refitScale(this.camera.fov, this.camera.aspect, w / h) : 1;
+    // A sheet opening or shutting keeps the part's size on screen (cover.ts coverShare).
+    const scale = (this.lastWidth > 0 && w !== this.lastWidth ? refitScale(this.camera.fov, this.camera.aspect, lens.aspect) : 1) * coverScale;
     this.lastWidth = w;
-    this.camera.aspect = w / h;
+    if (lens.offset) this.camera.setViewOffset(...lens.offset); // sets the aspect from the strip's size too
+    else this.camera.clearViewOffset();
+    this.camera.aspect = lens.aspect;
     this.camera.updateProjectionMatrix();
-    if (scale !== 1) {
+    // OrbitControls' finger and right-button pan turn pixels into mm by the canvas's height; the strip's is the one drawn.
+    this.controls.panSpeed = h / shownHeight(h, this.cover);
+    // A sheet coming up over a part that was whole on the canvas: moved out, if need be, so it is whole in the strip.
+    let whole = 1;
+    const framing = this.cover > coverBefore && !this.image ? this.host.fitFraming() : null;
+    if (framing && framing.radius > 0 && sphereWhole(this.cameraPose(), lensBefore, framing.centre, framing.radius * (1 - WHOLE_SLACK))) {
+      const { position, target, up } = this.cameraPose();
+      const moved = { position: position.map((p, i) => target[i] + (p - target[i]) * scale), target, up };
+      whole = wholeScale(moved, { fov: this.camera.fov, aspect: lens.aspect }, framing.centre, framing.radius);
+    }
+    if (scale * whole !== 1) {
       const { position, target, up } = this.cameraPose();
       const away = this.camera.position.distanceTo(this.controls.target);
-      const k = away > 0 ? Math.min(Math.max(away * scale, this.controls.minDistance), this.controls.maxDistance) / away : 1;
+      const k = away > 0 ? Math.min(Math.max(away * scale * whole, this.controls.minDistance), this.controls.maxDistance) / away : 1;
       if (Number.isFinite(k) && k > 0 && k !== 1) this.setPose({ position: position.map((p, i) => target[i] + (p - target[i]) * k) as CameraPose["position"], target, up });
     }
   }
@@ -1956,6 +2000,14 @@ export class Viewer implements SharedViewport {
     this.paint();
     view.fit();
     return view;
+  }
+
+  /**
+   * A phone sheet that stays open over the bottom of the view starts at client y `top` (null: none): every view frames
+   * the strip above it, each by how much of it the sheet covers (UI review R2b, cover.ts). The app's sheet-cover.ts says.
+   */
+  setCover(top: number | null) {
+    for (const view of this.views) view.setCover(top);
   }
 
   /** Takes an added view away; false for the main view or one already removed. */

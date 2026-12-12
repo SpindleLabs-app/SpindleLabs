@@ -31,11 +31,8 @@ class Sequences(unittest.TestCase):
         cls.pg.stop()
 
     def setUp(self):
-        self.pg.psql("drop database if exists accounts; create database accounts;", db="postgres")
-        for path in [os.path.join(HERE, "auth_stub.sql"), *MIGRATIONS]:
-            with open(path, encoding="utf-8") as f:
-                ok, out = self.pg.psql(f.read())
-            self.assertTrue(ok, f"{os.path.basename(path)} failed to load: {out}")
+        ok, out = self.pg.fresh()
+        self.assertTrue(ok, out)
 
     def owner(self, sql):
         ok, out = self.pg.psql(sql)

@@ -190,7 +190,7 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(checkYourselfProblems(swap(README, "| 2 V · 2 E · 3 F |", "| 2 V · 3 E · 3 F |"), PRESETS).join(), /cylinder: topology/);
   assert.match(checkYourselfProblems(README, swap(PRESETS, 'at40: { volume: "33,510.32164 mm³"', 'at40: { volume: "33,510.32165 mm³"')).join(), /sphere: the browser check waits for 33,510.32165/);
   assert.match(scopeProblems(swap(README, "An independent, widely used CAD kernel checked", "OpenCascade checked"), LLMS).join(), /README: the reference engine named/);
-  assert.match(scopeProblems(README, swap(LLMS, "designing precise mechanical parts, with 3D printing built in", "designing parts to 3D print")).join(), /mechanical parts not in the summary/);
+  assert.match(scopeProblems(README, swap(LLMS, "designing precise mechanical parts, with the rest of the workflow built in", "designing parts to 3D print")).join(), /mechanical parts not in the summary/);
   assert.match(scopeProblems(swap(README, "the kernel already writes STEP files", "STEP is planned"), LLMS).join(), /STEP's state not said/);
   assert.match(anchorProblems(swap(README, "### Check it yourself", "### Try it")).join(), /#check-it-yourself lands nowhere/);
 });

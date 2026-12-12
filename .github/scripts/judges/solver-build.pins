@@ -1,9 +1,13 @@
+# TEST ONLY. The outside judges that check the kernel's answers in CI. Nothing
+# here is in the app or the kernel, linked, bundled or shipped: the kernel is
+# our own, written from scratch in Rust. These are .pins files, not
+# requirements*.txt, so dependency indexes don't list them as the app's own.
 # What SolveSpace's Python package (python-solvespace, the sketch solver's
 # outside judge in the kernel's checks; GPLv3, used only in tests, never
 # shipped) needs to build: it has no Linux wheel, so it is built from its
-# pinned source (solver-requirements.txt) with exactly these, installed first:
-# pip install --require-hashes -r .github/scripts/solver-build-requirements.txt
-# pip install --require-hashes --no-build-isolation -r .github/scripts/solver-requirements.txt
+# pinned source (judges/solver.pins) with exactly these, installed first:
+# pip install --require-hashes -r .github/scripts/judges/solver-build.pins
+# pip install --require-hashes --no-build-isolation -r .github/scripts/judges/solver.pins
 # Python 3.12 on the x86-64 Linux runners. To update: pip download the
 # packages for that platform and replace each version and sha256 here.
 cython==3.3.1 --hash=sha256:215669fd0ce792080cd4d0748db7e1e31f424b6706a6220d08339895e6a3a03a

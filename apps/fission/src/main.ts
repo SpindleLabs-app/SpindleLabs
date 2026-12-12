@@ -25,7 +25,7 @@ import.meta.glob(["../../../packages/ui/src/styles/*.css", "../../../packages/pr
 import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, projectFromJson, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
 import { ProjectGone, shellTabs, StayedLive, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
-import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, keepTypingVisible, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, keepTypingVisible, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
@@ -38,6 +38,7 @@ import { startOffline } from "./offline.ts";
 import { openLatest, watchKernel } from "./kernel-lost.ts";
 import { startPhoneFloat } from "./phone-float.ts";
 import { sheetDrag } from "./sheet-drag.ts";
+import { watchSheetCover } from "./sheet-cover.ts";
 import { liftOverSheets } from "./undo-lift.ts";
 import { appLoaded } from "./loading.ts";
 import { ALL_WORKSPACES_SWITCH, greyedInMenu, listedWorkspaces } from "./listed-workspaces.ts";
@@ -1575,7 +1576,11 @@ const settings = () => (browserSettings ??= new SettingsStore(local));
 // service a browser check names first (e2e/feedback.mjs), since some checks pretend not to be driven. A browser driven
 // by a program (navigator.webdriver: crawlers that admit it) counts nothing.
 const countService = __TEST_HOOKS__ ? (window as { __countService?: { url: string; anonKey: string } }).__countService : undefined;
-if (__ACCOUNTS__ && (countService || (!__TEST_HOOKS__ && !navigator.webdriver))) startCounts(window, countService ?? __ACCOUNTS__, () => settings().get(COUNTS_KEY, "on"));
+if (__ACCOUNTS__ && (countService || (!__TEST_HOOKS__ && !navigator.webdriver))) {
+  startCounts(window, countService ?? __ACCOUNTS__, () => settings().get(COUNTS_KEY, "on"));
+  // "Open right now" on the owner's dashboard (?admin, src/admin.ts): the same rules, once a five-minute slot.
+  startPresence(window, countService ?? __ACCOUNTS__, () => settings().get(COUNTS_KEY, "on"));
+}
 // The theme (U1b, U2a): the page already wears it (public/theme-init.js ran before the first paint); this keeps it in step with the Settings choice and the device.
 // The browser checks switch the tooltips off (e2e/browser.mjs) so code that reads a title under the mouse sees it; e2e/tooltip.mjs keeps them on. The live build has no such switch.
 if (!(__TEST_HOOKS__ && (window as unknown as { __noTooltips?: boolean }).__noTooltips)) startTooltips(document);
@@ -2071,6 +2076,9 @@ $("workspace").addEventListener("properties-conceal", () => {
     setAssistant(false);
   });
 }
+// A sheet marked to stay open (TestLab's set-up on a phone) has the view framed above it, so the part is not under it
+// (UI review R2b, src/sheet-cover.ts and @fission/viewport cover.ts).
+watchSheetCover(document, window.matchMedia("(max-width: 640px)"), ["browser", "properties"], (top) => viewer.setCover(top));
 // Dragging a sheet down by its handle puts it away too (src/sheet-drag.ts).
 sheetDrag(document, window.matchMedia("(max-width: 640px)"), (sheet) => {
   if (sheet.id === "assistant") setAssistant(false);

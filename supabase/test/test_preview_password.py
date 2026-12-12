@@ -12,7 +12,7 @@ import json
 import os
 import unittest
 
-from test_database import ADA, BO, HERE, MIGRATIONS, Cluster
+from test_database import ADA, BO, HERE, MIGRATIONS, PSQL_TIMEOUT, Cluster
 
 CY = "33333333-3333-4333-8333-333333333333"
 OZ = "44444444-4444-4444-8444-444444444444"
@@ -34,11 +34,8 @@ class PreviewPassword(unittest.TestCase):
         cls.pg.stop()
 
     def setUp(self):
-        self.pg.psql("drop database if exists accounts; create database accounts;", db="postgres")
-        for path in [os.path.join(HERE, "auth_stub.sql"), *MIGRATIONS]:
-            with open(path, encoding="utf-8") as f:
-                ok, out = self.pg.psql(f.read())
-            self.assertTrue(ok, f"{os.path.basename(path)} failed to load: {out}")
+        ok, out = self.pg.fresh()
+        self.assertTrue(ok, out)
         for uid, email in [(ADA, "ada@example.com"), (BO, "bo@example.com"), (CY, "cy@example.com"), (OZ, "oz@example.com")]:
             self.owner(f"insert into auth.users (id, email) values ('{uid}', '{email}');")
         # The owner's dashboard steps, as the migrations' comments give them.
@@ -225,7 +222,7 @@ class PreviewPassword(unittest.TestCase):
         # Two wrong tries at once with four already made: the lock lets one count and makes the other wait for it.
         first = self.pg.start_as("authenticated", "select enter_preview_password('wrong-guess-a');", BO)
         second = self.pg.start_as("authenticated", "select enter_preview_password('wrong-guess-b');", BO)
-        answers = sorted(p.communicate()[0].strip().splitlines()[-1] for p in (first, second))
+        answers = sorted(p.communicate(timeout=PSQL_TIMEOUT)[0].strip().splitlines()[-1] for p in (first, second))
         self.assertEqual(answers, ["wait", "wrong"])
         self.assertEqual(self.owner(f"select count(*) from preview_password_tries where user_id = '{BO}';"), "5")
 

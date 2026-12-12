@@ -14,6 +14,7 @@ import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel } from "./start.mjs";
 import { openStep } from "./testlab-step.mjs";
+import { screenOf } from "./view-point.mjs";
 
 const PORT = 4658;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
@@ -46,24 +47,6 @@ const headInSight = (page) =>
   });
 
 const block = { formatVersion: 2, links: [], materials: [], name: "Block", units: { length: "mm" }, workspaces: { design: { nextId: 2, profiles: [], sketches: [], version: 4, timeline: { features: [{ dependsOn: [], id: "feature-1", intent: { parameters: { width: 40, depth: 20, height: 10 }, summary: "Box: 40 × 20 × 10 mm", type: "box" }, provenance: { from: [], self: { id: "feature-1", label: "Box 1", workspace: "design" } }, suppressed: false }] } } } };
-
-const sub = (a, b) => a.map((x, i) => x - b[i]);
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a) => a.map((x) => x / Math.hypot(...a));
-const T = Math.tan(Math.PI / 8); // the 45° field of view
-
-/** Where world point `p` is on screen for the app's camera (thin-faces.mjs's pinhole sums). */
-async function screenOf(page, p) {
-  const cam = await page.evaluate(() => window.fissionTest.camera());
-  const r = await page.locator("#viewport canvas").boundingBox();
-  const forward = unit(sub(cam.target, cam.position));
-  const right = unit(cross(forward, cam.up));
-  const up = cross(right, forward);
-  const v = sub(p, cam.position);
-  const ahead = dot(v, forward);
-  return { x: r.x + ((dot(v, right) / (ahead * T * (r.width / r.height)) + 1) / 2) * r.width, y: r.y + ((1 - dot(v, up) / (ahead * T)) / 2) * r.height };
-}
 
 async function still(page) {
   let last = null;

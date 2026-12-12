@@ -183,7 +183,7 @@ for (const width of [1280, 375]) {
         await openStep(page, "pushed");
         await press("[data-testlab=add-load]");
         await until(page, () => document.querySelectorAll(".testlab-page-load").length === 2, null, "Load 2");
-        if (tap) await page.tap("[data-testlab=view-done]").catch(() => {});
+        if (tap) await page.tap("[data-testlab=pick-load][aria-pressed=true]"); // the step's own Done picking, in the open sheet (R2c)
         await openStep(page, "pushed");
         const got = await page.evaluate(() => {
           const sel = document.querySelectorAll(".testlab-page-load select[name=direction]")[1];

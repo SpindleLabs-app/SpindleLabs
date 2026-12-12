@@ -11,7 +11,7 @@ import os
 import random
 import unittest
 
-from test_database import ADA, HERE, MIGRATIONS, Cluster
+from test_database import ADA, HERE, MIGRATIONS, PSQL_TIMEOUT, Cluster
 
 EVENTS = {
     "visit", "first-body", "tour-finished", "export-stl", "export-3mf", "export-obj", "export-step", "print-file",
@@ -29,11 +29,8 @@ class UsageCounts(unittest.TestCase):
         cls.pg.stop()
 
     def setUp(self):
-        self.pg.psql("drop database if exists accounts; create database accounts;", db="postgres")
-        for path in [os.path.join(HERE, "auth_stub.sql"), *MIGRATIONS]:
-            with open(path, encoding="utf-8") as f:
-                ok, out = self.pg.psql(f.read())
-            self.assertTrue(ok, f"{os.path.basename(path)} failed to load: {out}")
+        ok, out = self.pg.fresh()
+        self.assertTrue(ok, out)
         self.owner(f"insert into auth.users (id, email) values ('{ADA}', 'ada@example.com');")
 
     def owner(self, sql):
@@ -126,7 +123,7 @@ class UsageCounts(unittest.TestCase):
     def test_two_at_once_both_count(self):
         procs = [self.pg.start_as("anon", "select count_event('visit');") for _ in range(6)]
         for p in procs:
-            p.communicate()
+            p.communicate(timeout=PSQL_TIMEOUT)
         self.assertEqual(self.totals(), {"visit": "6"})
 
 

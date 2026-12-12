@@ -1,5 +1,9 @@
 /* The view's overlay legend: the list of what is marked on the view, over it, 112 px down (moved here from theme.css). */
 .overlay-legend { position: absolute; top: 112px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); box-sizing: border-box; margin: 0; padding: 6px 10px; list-style: none; background: var(--fill-15-20-28-085); color: var(--warn); border-radius: var(--look-radius-s); font-size: 13px; }
+/* On a phone the key is never a control: a finger on the part under it reaches the part (UI review R2c: with TestLab's
+   sheet open while picking, the part is framed in the strip above it, where the key sits over its middle). A wide
+   screen keeps it under the pointer for its entries' titles. */
+@media (max-width: 640px) { .overlay-legend { pointer-events: none; } }
 .overlay-legend li[data-severity="error"] { color: var(--danger); }
 .overlay-legend li[data-severity="info"] { color: var(--text-info); }
 

@@ -119,14 +119,15 @@ class LiveBase(unittest.TestCase):
         cls.pg.stop()
 
     def setUp(self):
-        self.pg.psql("drop database if exists accounts; create database accounts;", db="postgres")
+        sources = []
         for path in [os.path.join(HERE, "auth_stub.sql"), *MIGRATIONS]:
             with open(path, encoding="utf-8") as f:
                 text = f.read()
             if self.live_sql is not None and path in self.live_sql:
                 text = self.live_sql[path]
-            ok, out = self.pg.psql(text)
-            self.assertTrue(ok, f"{os.path.basename(path)} failed to load: {out}")
+            sources.append((os.path.basename(path), text))
+        ok, out = self.pg.fresh(sources)
+        self.assertTrue(ok, out)
         for name, uid in USERS.items():
             self.owner(f"insert into auth.users (id, email) values ('{uid}', '{name}@example.com');")
             if name != "eve":
