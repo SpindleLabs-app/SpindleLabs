@@ -149,9 +149,11 @@ class AdminDashboard(unittest.TestCase):
         self.make_owner(ADA)
         for seed in range(60):
             rng = random.Random(seed)
-            self.owner("delete from auth.sessions where true; delete from auth.users where id not in (select user_id from app_owners);")
-            self.owner(f"update auth.users set created_at = now() - interval '400 days', last_sign_in_at = null where id = '{ADA}';")
-            now = self.db_now()
+            # Two psql calls a seed (clear and read the clock, then fill and ask): the whole suite shares a 15-minute CI job.
+            now = datetime.fromisoformat(self.owner(
+                "delete from auth.sessions where true; delete from auth.users where id not in (select user_id from app_owners);\n"
+                f"update auth.users set created_at = now() - interval '400 days', last_sign_in_at = null where id = '{ADA}';\n"
+                "select to_char(now() at time zone 'utc', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') || '+00:00';"))
             people = []
             rows = []
             for i in range(rng.randint(0, 25)):
@@ -173,9 +175,10 @@ class AdminDashboard(unittest.TestCase):
                 si = "null" if signed is None else f"'{signed.isoformat()}'"
                 rows.append(f"insert into auth.users (id, email, created_at, last_sign_in_at) values ('{uid}', 'p{i}@example.com', '{made.isoformat()}', {si});")
                 rows += [f"insert into auth.sessions (user_id, updated_at) values ('{uid}', '{r.isoformat()}');" for r in renewed]
-            if rows:
-                self.owner("\n".join(rows))
-            s = self.stats()["users"]
+            ok, out = self.pg.psql("\n".join(rows) + "\n" + "begin;\nset local role authenticated;\n\\o /dev/null\n"
+                                   f"select set_config('request.jwt.claim.sub', '{ADA}', true);\n\\o\nselect admin_stats();\ncommit;")
+            self.assertTrue(ok, out)
+            s = json.loads(out)["users"]
             today = now.astimezone(PERTH).date()
             made_days = [m.astimezone(PERTH).date() for m, _ in people]
             model = {
