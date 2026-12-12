@@ -122,7 +122,7 @@ try {
         await press(page, "#insert", tap);
         // Presets in the command's order, then Community, off and saying why.
         assert.deepEqual(await page.$$eval("#insert-menu .menu-button-heading", (hs) => hs.map((h) => h.textContent)), ["Presets", "Example models", "From Community"]);
-        assert.deepEqual(await page.$$eval("#insert-menu [role=menuitem]", (bs) => bs.map((b) => b.textContent)), ["Box", "Cylinder", "Sphere", "L-bracket", "Plate", "Slot", "Star", "Robot arm", "Gingerbread house", "Racing drone frame", "Community models"]);
+        assert.deepEqual(await page.$$eval("#insert-menu [role=menuitem]", (bs) => bs.map((b) => b.textContent)), ["Box", "Cylinder", "Sphere", "L-bracket", "Plate", "Slot", "Star", "Robot arm", "Gingerbread house", "Starship", "Racing drone frame", "Community models"]);
         assert.equal(await page.getAttribute("#insert-community", "aria-disabled"), "true");
         assert.match(await page.getAttribute("#insert-community", "title"), /Community isn't built yet/);
         // Forced: Playwright waits for an aria-disabled item to be enabled; a person can still press it.
@@ -269,7 +269,8 @@ try {
       await page.keyboard.press("ArrowUp");
       await page.keyboard.press("ArrowUp");
       await page.keyboard.press("ArrowUp");
-      assert.equal(await page.evaluate(() => document.activeElement?.id), "insert-star", "up past the three examples to Star");
+      await page.keyboard.press("ArrowUp");
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "insert-star", "up past the four examples to Star");
       await page.keyboard.press("Enter");
       await until(page, () => document.querySelector("#viewport").dataset.shape === "star", null, "a star inserted");
       assert.equal(await undoTitle(page), "Undo Insert Star (Ctrl+Z)");
