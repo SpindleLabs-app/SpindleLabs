@@ -77,11 +77,12 @@ test("inserted twice, no id or name is used twice (the check fails on a shift of
   assert.notEqual(new Set(naive).size, naive.length);
 });
 
-test("the list: the robot arm, the gingerbread house and the drone, each with a step name, each file read as a design", async () => {
-  assert.deepEqual(EXAMPLES.map((e) => e.id), ["robot-arm", "gingerbread-house", "drone"]);
+test("the list: the robot arm, the gingerbread house, the starship and the drone, each with a step name, each file read as a design", async () => {
+  assert.deepEqual(EXAMPLES.map((e) => e.id), ["robot-arm", "gingerbread-house", "starship", "drone"]);
   assert.equal(exampleStep(EXAMPLES[0]), "Insert Robot arm");
   assert.equal(exampleStep(EXAMPLES[1]), "Insert Gingerbread house");
-  for (const [e, file] of [[EXAMPLES[0], "../src/samples/robot-arm.spindle"], [EXAMPLES[1], "../src/samples/gingerbread-house.spindle"], [EXAMPLES[2], "../../../apps/fission/src/demo/drone.spindle"]] as const) {
+  assert.equal(exampleStep(EXAMPLES[2]), "Insert Starship");
+  for (const [e, file] of [[EXAMPLES[0], "../src/samples/robot-arm.spindle"], [EXAMPLES[1], "../src/samples/gingerbread-house.spindle"], [EXAMPLES[2], "../src/samples/starship.spindle"], [EXAMPLES[3], "../../../apps/fission/src/demo/drone.spindle"]] as const) {
     const d = exampleDesign(readFileSync(new URL(file, import.meta.url), "utf8"));
     assert.ok(d.timeline.features.length > 10, e.label);
   }
@@ -121,4 +122,8 @@ test("an example's colours come with it, under its moved ids; the open design's 
   const house = exampleDesign(readFileSync(new URL("../src/samples/gingerbread-house.spindle", import.meta.url), "utf8"));
   const houseBeside = insertedDesign(insertPreset(freshDesign(), "box", 40, 30, 20).doc, house).doc;
   assert.equal(Object.keys(houseBeside.colours ?? {}).length, 207);
+  // And the starship's 666.
+  const ship = exampleDesign(readFileSync(new URL("../src/samples/starship.spindle", import.meta.url), "utf8"));
+  const shipBeside = insertedDesign(insertPreset(freshDesign(), "box", 40, 30, 20).doc, ship).doc;
+  assert.equal(Object.keys(shipBeside.colours ?? {}).length, 666);
 });
