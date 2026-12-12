@@ -19,7 +19,7 @@ const browser = await launch();
 const errors = [];
 const shots = process.env.E2E_SHOTS;
 
-async function fresh(width = 1280, touch = false, reducedMotion = "no-preference") {
+async function fresh(width = 1280, touch = false, reducedMotion = "no-preference", box = true) {
   const context = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: touch, reducedMotion });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
@@ -28,7 +28,8 @@ async function fresh(width = 1280, touch = false, reducedMotion = "no-preference
     if (m.type() === "error") errors.push(m.text());
   });
   await page.goto(url + "#design");
-  await startWithBox(page); // a new project starts empty (U0c): the 40 × 30 × 20 box, inserted
+  if (box) await startWithBox(page); // a new project starts empty (U0c): the 40 × 30 × 20 box, inserted
+  else await page.locator("#start-hint").waitFor();
   await settle(page);
   return page;
 }
@@ -368,6 +369,60 @@ await check("Fit and Home after zooming in; Look at turns on in a sketch and loo
     await page.context().close();
   }
 });
+
+// Ben, 2026-12-12: in an empty project Home and Fit did nothing (nothing to frame), so a person who had turned or zoomed
+// the view had no way back. Now both go to the home view of the 3D printer's plate: a P1S's 256 × 256 mm, lying round the
+// origin. Worked here, apart from the app: its sphere has radius √(128² + 128²) = 128√2 ≈ 181.02 mm round (0, 0, 0); the
+// home view looks along −(0.6, −0.8, 0.55) (views.ts' standard direction, the same Home turns to with a part); at 1280 px
+// the canvas is wider than tall, so the sphere just fits the 45° vertical field from 181.02 / sin 22.5° ≈ 473.0 mm away.
+for (const [width, touch] of [[1280, false], [375, true]]) {
+  await check(`${width} px: in an empty project Home and Fit turn back to the home view of the printer's plate after a turn and a zoom`, async () => {
+    const page = await fresh(width, touch, "no-preference", false);
+    try {
+      const press = (sel) => (touch ? page.tap(sel) : page.click(sel));
+      const box = await canvasBox(page);
+      const cube = await page.locator("#viewport .view-cube").boundingBox();
+      const plate = [[-128, -128, 0], [128, -128, 0], [128, 128, 0], [-128, 128, 0]];
+      const home = unit([0.6, -0.8, 0.55]);
+      const dirOf = (c) => unit(sub(c.position, c.target));
+      const isPlateHome = async (what) => {
+        const cam = await camera(page);
+        closeTo(cam.target, [0, 0, 0], 1e-6, `${what}: looks at the plate's centre`);
+        closeTo(dirOf(cam), home, 1e-6, `${what}: from the home view's angle`);
+        if (width === 1280) {
+          const want = (128 * Math.SQRT2) / Math.sin(Math.PI / 8);
+          assert.ok(Math.abs(frame(cam).distance - want) < 1e-6 * want, `${what}: ${frame(cam).distance} mm away, want ${want}`);
+        }
+        // The whole plate on the canvas, every corner (the sphere round it just fits the narrower field).
+        for (const p of plate) {
+          const [x, y] = toScreen(cam, box, p);
+          assert.ok(x >= box.x - 0.5 && x <= box.x + box.width + 0.5 && y >= box.y - 0.5 && y <= box.y + box.height + 0.5, `${what}: plate corner ${p} at ${x}, ${y} is off the canvas ${JSON.stringify(box)}`);
+        }
+        return cam;
+      };
+      const moveAway = async () => {
+        await drag(page, [cube.x + cube.width / 2, cube.y + cube.height / 2], [37, 0]); // a third of a turn round Z and a bit
+        await page.mouse.move(box.x + 60, box.y + 60);
+        await page.mouse.wheel(0, -500);
+        await settle(page);
+        const cam = await camera(page);
+        assert.ok(Math.hypot(...sub(dirOf(cam), home)) > 0.1, `the view turned away from home: ${JSON.stringify(cam)}`);
+      };
+      await moveAway();
+      await press("[data-view=home]");
+      await settle(page);
+      const first = await isPlateHome("Home");
+      await moveAway();
+      await press("[data-view=fit]");
+      await settle(page);
+      // With no part there is no angle worth keeping: Fit goes to the same view as Home.
+      closeTo((await isPlateHome("Fit")).position, first.position, 1e-6, "Fit lands where Home did");
+      if (shots) await page.screenshot({ path: `${shots}/empty-home-${width}.png` });
+    } finally {
+      await page.context().close();
+    }
+  });
+}
 
 await check("phone width 375 px: the bar is whole on screen, clear of Undo and Redo, taps change the mode, no sideways scroll", async () => {
   const page = await fresh(375, true);

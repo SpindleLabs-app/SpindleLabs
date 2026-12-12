@@ -49,6 +49,19 @@ export function selectionFraming(
   return { centre, radius: Math.hypot(...hi.map((h, k) => h - lo[k])) / 2 };
 }
 
+/** The 3D printer's plate (mm): a Bambu Lab P1S's is 256 × 256. What Home, Fit and the standard views frame with nothing to show. */
+export const EMPTY_PLATE_MM = 256;
+
+/**
+ * What Home, Fit and the standard views frame: `framing` itself when it has a size, else (an empty project, or a lone
+ * point) the printer's plate lying round its centre, so the view still turns to a normal angle at a size a part is made
+ * at (Ben, 2026-12-12; before, they did nothing). The plate's sphere: half its diagonal, plate × √2 / 2.
+ */
+export function framingOrPlate(framing: Framing, plate = EMPTY_PLATE_MM): Framing {
+  if (framing.radius > 0) return framing;
+  return { centre: [framing.centre[0], framing.centre[1], framing.centre[2]], radius: (plate * Math.SQRT2) / 2 };
+}
+
 /** The sphere Look At frames when there is nothing to frame (no body, nothing drawn): 50 mm round the plane's origin. */
 export const LOOK_AT_EMPTY_RADIUS = 50;
 
