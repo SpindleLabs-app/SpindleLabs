@@ -11,6 +11,9 @@
 .live-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 3px var(--look-float); }
 .live-people[data-dot="live"] .live-dot { background: var(--ok); }
 .live-people[data-dot="connecting"] .live-dot, .live-people[data-dot="catching-up"] .live-dot { animation: live-pulse 1.2s ease-in-out infinite; }
+/* Amber says what it means beside the dot (LV2d); a catch-up shorter than CATCH_UP_SHOWN_MS stays green. */
+.live-dot-words { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+.live-dot-words[hidden] { display: none; }
 .live-faces { display: flex; align-items: center; }
 .live-faces > .live-avatar + .live-avatar { margin-left: -6px; }
 .live-joining { color: var(--text-dim); }
@@ -99,6 +102,7 @@
 .live-panel .live-link { flex: 1; min-width: 0; width: 0; font: inherit; font-size: 13px; min-height: var(--look-target); padding: 0 var(--look-space-3); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); text-overflow: ellipsis; }
 .live-panel .live-link:focus-visible { outline: 2px solid var(--look-accent); outline-offset: 1px; }
 .live-panel .live-heading { margin: var(--look-space-1) 0 0; font-size: 13px; font-weight: 600; }
+.live-panel .live-alone[hidden] { display: none; }
 .live-panel .live-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--look-space-1); }
 .live-panel .live-person { display: flex; align-items: center; gap: var(--look-space-3); min-height: var(--look-target); padding: var(--look-space-1) var(--look-space-2); border-radius: var(--look-radius-m); }
 .live-panel .live-person:hover { background: var(--look-active-fill); }

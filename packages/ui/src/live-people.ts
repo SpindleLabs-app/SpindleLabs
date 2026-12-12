@@ -44,7 +44,22 @@ export interface LivePeopleParts {
   open(): void;
   /** Reload to join (another kernel release is open). */
   reload(): void;
+  /** A timer (tests give their own); the returned function cancels it. */
+  later?: (ms: number, run: () => void) => () => void;
 }
+
+/**
+ * How long catching up must last before the dot turns amber, ms (LV2d). Each step someone makes is caught up in a
+ * moment, so a shorter catch-up keeps the dot green: it never flickers amber on every change, only when the page is
+ * really behind.
+ */
+export const CATCH_UP_SHOWN_MS = 600;
+
+/** The few words beside an amber dot, short enough for a phone (the full sentence is the pill's label and tooltip). */
+export const DOT_SHORT: Readonly<Partial<Record<LivePeopleView["dot"], string>>> = {
+  connecting: "Connecting…",
+  "catching-up": "Catching up…",
+};
 
 export const DOT_WORDS: Readonly<Record<LivePeopleView["dot"], string>> = {
   connecting: "Connecting…",
@@ -94,7 +109,9 @@ export function livePeople(doc: Document, parts: LivePeopleParts) {
   const more = make("span", "live-avatar live-more");
   const joining = make("span", "live-joining");
   joining.textContent = "Joining…";
-  open.append(dot, faces, joining);
+  const state = make("span", "live-dot-words");
+  state.id = "live-dot-words";
+  open.append(dot, faces, joining, state);
   const reload = make("button", "live-reload");
   reload.type = "button";
   reload.id = "live-reload";
@@ -110,6 +127,14 @@ export function livePeople(doc: Document, parts: LivePeopleParts) {
   /** Who held the pen at the last render (among the circles shown), and how to end a flight still going. */
   let holderWas: string | null = null;
   let landing: (() => void) | null = null;
+  const later = parts.later ?? ((ms: number, run: () => void) => {
+    const t = setTimeout(run, ms);
+    return () => clearTimeout(t);
+  });
+  /** The dot on screen, the last view rendered, and the wait before a catch-up shows amber. */
+  let shownDot: LivePeopleView["dot"] = "connecting";
+  let last: LivePeopleView | null = null;
+  let amberWait: (() => void) | null = null;
 
   /**
    * The pen flies from where the last holder's badge was to the new holder's circle in PEN_FLIGHT_MS, so everyone sees
@@ -164,16 +189,46 @@ export function livePeople(doc: Document, parts: LivePeopleParts) {
     return c;
   }
 
+  /** The dot to show for `v`: a catch-up shows amber only once it has lasted CATCH_UP_SHOWN_MS after green. */
+  function dotFor(v: LivePeopleView): LivePeopleView["dot"] {
+    if (v.phase !== "on") return "connecting";
+    if (v.dot !== "catching-up" || shownDot !== "live") return v.dot;
+    amberWait ??= later(CATCH_UP_SHOWN_MS, () => {
+      amberWait = null;
+      const now = last!; // set by the render that started the wait
+      if (now.phase === "on" && now.dot === "catching-up") {
+        shownDot = "catching-up";
+        paint(now);
+      }
+    });
+    return "live";
+  }
+
   function render(v: LivePeopleView) {
+    last = v;
+    const dotNow = dotFor(v);
+    if (dotNow !== "live" || v.dot !== "catching-up") {
+      amberWait?.();
+      amberWait = null;
+    }
+    shownDot = dotNow;
+    paint(v);
+  }
+
+  function paint(v: LivePeopleView) {
     const on = v.phase === "on";
     // Where the pen was, read before anything moves.
     // (The last holder's circle is still there: circles go only further down, and holderWas is always one shown.)
     const from = holderWas === null ? null : circles.get(holderWas)!.getBoundingClientRect();
     element.hidden = !(on || v.phase === "joining");
     element.dataset.phase = v.phase;
-    element.dataset.dot = on ? v.dot : "connecting";
-    open.setAttribute("aria-label", rowLabel(v));
+    element.dataset.dot = shownDot;
+    const said = { ...v, dot: shownDot };
+    open.setAttribute("aria-label", rowLabel(said));
+    open.title = rowLabel(said);
     joining.hidden = on;
+    state.textContent = (on && DOT_SHORT[shownDot]) || "";
+    state.hidden = !state.textContent;
     reload.hidden = !(on && v.dot === "watch-only");
     const people = on ? v.people : [];
     // The pen holder is always among the circles shown, in their own place.
