@@ -38,6 +38,7 @@ import { startOffline } from "./offline.ts";
 import { openLatest, watchKernel } from "./kernel-lost.ts";
 import { startPhoneFloat } from "./phone-float.ts";
 import { sheetDrag } from "./sheet-drag.ts";
+import { watchSheetCover } from "./sheet-cover.ts";
 import { liftOverSheets } from "./undo-lift.ts";
 import { appLoaded } from "./loading.ts";
 import { ALL_WORKSPACES_SWITCH, greyedInMenu, listedWorkspaces } from "./listed-workspaces.ts";
@@ -330,6 +331,9 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
       // the page shows the step before until it lands, so the monkey waits on it before reading the bar (issue #650).
       historyBusy: () => ctx.history.working(), // held work running by itself, not a question waiting on the person (SL #397)
       waitingToRecord: () => ctx.history.waitingToRecord(), // an OK asked for and not recorded yet: leaving asks first (#749)
+      // A kept project being opened (File > Projects' Open): read from the store before anything on the page changes, so
+      // the monkey waits on it before reading the bar (issue #895).
+      openingStored: () => openingStored > 0,
       // The home screen's turning picture shows these edges instead of the open project's (e2e/home-backdrop.mjs, STL=).
       homeStandIn: (lines: number[] | null, surface?: { positions: number[]; indices: number[] } | null) => home?.showStandIn(lines, surface),
       // The home picture reports its angle and frames, each frame counted `ms` slower (e2e/home-backdrop.mjs, run under a paused clock).
@@ -1110,7 +1114,17 @@ const inTime = <T>(asked: Promise<T>) =>
  * (bringForward), so a reload opens it; one that freezes the tab building it is never brought forward, so a reload
  * opens the last project as before (security audit S2).
  */
+/** Opens of kept projects still under way (`openStored`): the store is read before the page changes at all. */
+let openingStored = 0;
 async function openStored(id: string) {
+  openingStored++;
+  try {
+    await openStoredNow(id);
+  } finally {
+    openingStored--;
+  }
+}
+async function openStoredNow(id: string) {
   await started;
   await okLanded();
   if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
@@ -2058,6 +2072,9 @@ $("workspace").addEventListener("properties-conceal", () => {
     setAssistant(false);
   });
 }
+// A sheet marked to stay open (TestLab's set-up on a phone) has the view framed above it, so the part is not under it
+// (UI review R2b, src/sheet-cover.ts and @fission/viewport cover.ts).
+watchSheetCover(document, window.matchMedia("(max-width: 640px)"), ["browser", "properties"], (top) => viewer.setCover(top));
 // Dragging a sheet down by its handle puts it away too (src/sheet-drag.ts).
 sheetDrag(document, window.matchMedia("(max-width: 640px)"), (sheet) => {
   if (sheet.id === "assistant") setAssistant(false);

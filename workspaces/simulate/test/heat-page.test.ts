@@ -114,7 +114,11 @@ function context(bodies = 1, mesh: DisplayMesh = bodyMesh(NAMES.length)) {
       if (a instanceof Error) throw a;
       return a;
     },
-    onTestProgress: () => () => {},
+    stage: null as ((s: "meshing" | "solving" | "flux") => void) | null,
+    onTestProgress: (l: (s: "meshing" | "solving" | "flux") => void) => {
+      kernel.stage = l;
+      return () => void (kernel.stage = null);
+    },
     stopTesting: () => {
       kernel.stopped++;
       return false;
@@ -449,6 +453,12 @@ test("Cancel while the kernel works: stopped, nothing shown; an edit during a Ru
   c.kernel.hold = true;
   await c.click("[data-testlab=run]");
   assert.ok(c.q("[data-testlab=cancel]"));
+  // The heat test's steps on the bar (11 Dec): getting ready, making the mesh, solving, working out the heat flow.
+  const track = () => c.q(".testlab-page-progress [role=progressbar]")!;
+  assert.equal(track().getAttribute("aria-valuetext"), "Step 1 of 4: Getting the part ready…");
+  c.kernel.stage!("flux");
+  assert.equal(track().getAttribute("aria-valuetext"), "Step 4 of 4: Working out the heat flow…");
+  assert.equal(track().getAttribute("aria-valuenow"), "75");
   await c.click("[data-testlab=cancel]");
   assert.equal(c.kernel.stopped, 1);
   c.kernel.release!();

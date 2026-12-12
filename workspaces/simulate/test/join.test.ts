@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import type { BodyFaces, BooleanResult, DisplayMesh, FaceFound, FaceReference, ListedObject, StableId } from "@fission/core";
 import { apartWords, joinedFaces, joinGroup, joinWords, listWords, unionStudy, type JoinPart } from "../src/join.ts";
 import { stressTestOf } from "../src/run.ts";
-import { addHeatGroup, addHeatStudy, addLoad, addStudy, editHeatStudy, emptyTestLab, heatStudyOf, joinBodies, setMaterial, studyFaces, toggleHeld, togglePushed, type HeldFace, type Study } from "../src/study.ts";
+import { addHeatGroup, addHeatStudy, addLoad, addStudy, editHeatStudy, emptyTestLab, heatStudyOf, joinBodies, setLoad, setMaterial, studyFaces, toggleHeld, togglePushed, type HeldFace, type Study } from "../src/study.ts";
 import { heatTestOf } from "../src/heat-run.ts";
 import { setHeatMaterial, type HeatStudy } from "../src/heat-study.ts";
 import { materialLibrary } from "@fission/core";
@@ -110,6 +110,10 @@ function studyOn(hold: string[], push: string[]): { study: Study; parts: JoinPar
   const added = addLoad(data, study.id);
   data = added.data;
   for (const p of push) data = togglePushed(data, study.id, added.load.id, held(p, p));
+  // Down, as one force over all its faces (a new load's "into" would split it by face).
+  const down = setLoad(data, study.id, added.load.id, { direction: "down" });
+  assert.ok("data" in down);
+  data = down.data;
   data = setMaterial(data, study.id, "steel-a36");
   const s = data.studies[0];
   // Each body answers every face the study holds, in order (holds then loads), as Design's finder does.

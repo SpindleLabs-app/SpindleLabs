@@ -5,6 +5,6 @@
 .testlab-suggest .testlab-suggest-list { margin: 0; padding-left: 1.4em; display: grid; gap: var(--look-space-2); }
 .testlab-suggest .testlab-suggest-list p { margin: 2px 0 0; overflow-wrap: anywhere; }
 .testlab-suggest .testlab-suggest-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--look-space-2); }
-.testlab-suggest .testlab-suggest-gain { font-size: 12px; padding: 1px 6px; border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); white-space: nowrap; }
+.testlab-suggest .testlab-suggest-gain { font-size: 12px; padding: 1px 6px; border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); overflow-wrap: anywhere; } /* wraps (11 Dec, Ben): kept on one line it held the whole TestLab panel wider than its column and the page scrolled sideways */
 /* Each suggestion is a block (the page's own list rows are flex rows, testlab-page.css), its title over its words. */
 .testlab-suggest .testlab-suggest-list li { display: list-item; padding: 4px 6px; min-height: 0; background: var(--surface-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }

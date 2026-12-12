@@ -76,6 +76,8 @@ class InstallBrowser(unittest.TestCase):
                 "npx",
                 f'echo "npx $*" >> "{log}"\n'
                 f'if [ -f "{apt}/apt.conf.d/81-cache" ]; then cat "{apt}/apt.conf.d/81-cache" >> "{log}"; fi\n'
+                # Any source still naming packages.microsoft.com when apt runs shows in the calls (see the 403 tests).
+                f'grep -lE "^[^#]*packages\\.microsoft\\.com" "{apt}/sources.list" "{apt}"/sources.list.d/*.list "{apt}"/sources.list.d/*.sources 2>/dev/null | sed "s#^#still listed: #" >> "{log}"\n'
                 f'step=$(head -n 1 "{plan_file}"); tail -n +2 "{plan_file}" > "{plan_file}.next"; mv "{plan_file}.next" "{plan_file}"\n'
                 'case "$step" in sleep\\ *) sleep "${step#sleep }"; exit 0;; "") exit 99;; *) exit "$step";; esac\n',
             )
@@ -242,7 +244,7 @@ class InstallBrowser(unittest.TestCase):
                          "Components: main universe restricted multiverse\nSigned-By: " + key + "\n\n"
                          "Types: deb\nURIs: http://security.ubuntu.com/ubuntu/\nSuites: resolute-security\n"
                          "Components: main universe restricted multiverse\nSigned-By: " + key + "\n")
-        self.assertEqual(files["sources.list.d/microsoft-prod.list"], MICROSOFT_LIST, "Microsoft's source is kept")
+        self.assertNotIn("sources.list.d/microsoft-prod.list", files, "Microsoft's source is taken out (see the 403 tests)")
         self.assertEqual(calls, ["npx playwright install-deps firefox", "npx playwright install firefox"])
 
     def test_without_the_archive_keyring_the_added_source_is_left_to_apts_trusted_keys(self):
@@ -280,6 +282,48 @@ class InstallBrowser(unittest.TestCase):
         code, err, files, calls = self.run_script(["0", "0"], sources=None, mirrors=None,
                                                   old_sources="# deb http://archive.ubuntu.com/ubuntu/ resolute main\n")
         self.assertIn("sources.list.d/ubuntu-archive.sources", files, "a commented-out line is no source")
+
+    # 2026-12-12 (about 2:19 am and 5:40 am Perth): packages.microsoft.com answered 403 Forbidden, so apt-get update
+    # failed ("is no longer signed") on all three tries of SL #1000's and #985's queue runs. Nothing Playwright needs
+    # comes from there, so its source is out of apt's list before the first try.
+    def test_microsofts_source_is_out_of_apts_list_before_the_first_try(self):
+        code, err, files, calls = self.run_script(["0", "0"], extra_lists={"microsoft-prod.list": MICROSOFT_LIST})
+        self.assertEqual(code, 0, err)
+        # No "still listed" line: apt never saw the source.
+        self.assertEqual(calls, ["npx playwright install-deps firefox", "npx playwright install firefox"])
+        self.assertNotIn("sources.list.d/microsoft-prod.list", files)
+        self.assertEqual(files["sources-off/microsoft-prod.list"], MICROSOFT_LIST, "moved whole, not edited")
+        # The Ubuntu sources are untouched and nothing is added.
+        self.assertEqual(files["sources.list.d/ubuntu.sources"], SOURCES)
+        self.assertEqual(files["apt-mirrors.txt"], MIRRORS)
+        self.assertEqual(files["sources.list"], OLD_SOURCES_LIST)
+        self.assertNotIn("sources.list.d/ubuntu-archive.sources", files)
+        self.assertIn("moved microsoft-prod.list out of apt's sources", err)
+
+    def test_only_sources_naming_microsoft_on_a_live_line_are_taken_out(self):
+        ms_deb822 = "Types: deb\nURIs: https://packages.microsoft.com/ubuntu/26.04/prod\nSuites: resolute\nComponents: main\n"
+        other = "deb https://ppa.launchpadcontent.net/git-core/ppa/ubuntu resolute main\n"
+        commented = "# deb https://packages.microsoft.com/repos/azure-cli resolute main\n" + other
+        old = OLD_SOURCES_LIST + "deb [arch=amd64] https://packages.microsoft.com/repos/edge stable main\n"
+        code, err, files, calls = self.run_script(["0", "0"], old_sources=old, extra_lists={
+            "microsoft-prod.sources": ms_deb822, "git-core.list": other, "azure-cli.list": commented,
+            "microsoft.list.save": MICROSOFT_LIST})
+        self.assertEqual(code, 0, err)
+        self.assertEqual(files["sources-off/microsoft-prod.sources"], ms_deb822)
+        self.assertNotIn("sources.list.d/microsoft-prod.sources", files)
+        self.assertEqual(files["sources.list.d/git-core.list"], other, "another outside source is kept")
+        self.assertEqual(files["sources.list.d/azure-cli.list"], commented, "a commented-out line is no source")
+        self.assertEqual(files["sources.list.d/microsoft.list.save"], MICROSOFT_LIST, "apt doesn't read it, so it stays")
+        # In sources.list only Microsoft's line is commented out (hand-written).
+        self.assertEqual(files["sources.list"], OLD_SOURCES_LIST + "# deb [arch=amd64] https://packages.microsoft.com/repos/edge stable main\n")
+        self.assertIn("commented out packages.microsoft.com in sources.list", err)
+        self.assertEqual(calls, ["npx playwright install-deps firefox", "npx playwright install firefox"])
+
+    def test_without_a_microsoft_source_nothing_moves(self):
+        code, err, files, calls = self.run_script(["0", "0"])
+        self.assertEqual(code, 0, err)
+        self.assertFalse([f for f in files if f.startswith("sources-off")])
+        self.assertNotIn("apt-drop-microsoft", err)
 
 if __name__ == "__main__":
     unittest.main()

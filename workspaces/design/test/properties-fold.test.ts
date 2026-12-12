@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CROWDED, FOLDED_AT_START, HANDLE_ID, PIN_KEY, concealed, propertiesFold, panelShown, pressed, readPinned, revealed, withReasons, writePinned, type FoldState, type PinStorage } from "../src/properties-fold.ts";
+import { CROWDED, FOLDED_AT_START, HANDLE_ID, PIN_KEY, concealed, propertiesFold, panelShown, pressed, readPinned, revealed, toolOpened, withReasons, writePinned, type FoldState, type PinStorage } from "../src/properties-fold.ts";
 
 const at = (s: Partial<FoldState>): FoldState => ({ ...FOLDED_AT_START, ...s });
 
@@ -255,4 +255,47 @@ test("in a real DOM: conceal folds a revealed panel, and onChange hears every ch
   assert.equal(slot.hasAttribute("data-folded"), true, "concealed folds it");
   fold.conceal();
   assert.deepEqual(heard, [true, false], "two changes heard; a conceal that changes nothing is not one");
+});
+
+test("issue #586: another tool opening while one is open ends the user's fold, so the new tool's boxes are on screen", async () => {
+  // Pure rule: folded by the user while Extrude held it open (dismissed), then Combine opens in Extrude's place. The
+  // tool reason stays true, so `withReasons` alone sees no change; `toolOpened` is that change.
+  const folded = pressed(withReasons(FOLDED_AT_START, { tool: true }));
+  assert.equal(panelShown(folded), false, "Fold folds it over Extrude");
+  assert.equal(withReasons(folded, { tool: true }), folded, "the same reasons again change nothing");
+  const next = toolOpened(folded);
+  assert.equal(panelShown(next), true, "Combine opening shows it");
+  assert.deepEqual(next, at({ tool: true }), "the dismissal and any reveal end, the pin is untouched");
+  assert.deepEqual(toolOpened(at({ pinned: true, tool: true, revealed: true })), at({ pinned: true, tool: true }));
+  // In a real DOM (the monkey's seed 202612050 at 820 × 600): Extrude open, folded by its button, then Combine opens
+  // as Extrude's box hides, in one change.
+  const doc = new Window().document as unknown as Document;
+  const slot = doc.createElement("aside");
+  slot.id = "properties";
+  const boxes = ["extrude-panel", "combine-panel"].map((id) => {
+    const b = doc.createElement("section");
+    b.id = id;
+    b.hidden = true;
+    slot.append(b);
+    return b;
+  });
+  doc.body.append(slot);
+  const fold = propertiesFold(slot, boxes, FOLDED_AT_START, null);
+  const handle = slot.querySelector<HTMLButtonElement>(`#${HANDLE_ID}`)!;
+  boxes[0].hidden = false;
+  await settle();
+  assert.equal(slot.hasAttribute("data-folded"), false, "Extrude opens it");
+  handle.click();
+  assert.equal(slot.hasAttribute("data-folded"), true, "Fold folds it over Extrude");
+  boxes[0].hidden = true;
+  boxes[1].hidden = false;
+  await settle();
+  assert.equal(slot.hasAttribute("data-folded"), false, "Combine opening in Extrude's place shows it");
+  // A box that was already shown changing (its contents redrawn) is not a tool opening: the fold stays.
+  handle.click();
+  assert.equal(slot.hasAttribute("data-folded"), true);
+  boxes[1].append(doc.createElement("p"));
+  await settle();
+  assert.equal(slot.hasAttribute("data-folded"), true, "Combine's box redrawn keeps the user's fold");
+  fold.close();
 });

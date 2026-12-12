@@ -33,6 +33,7 @@ const USERS = {
   ada: { id: "7f3c2a10-0000-4000-8000-000000000001", name: "Ada Maker", email: "ada@example.com" },
   sam: { id: "7f3c2a10-0000-4000-8000-000000000002", name: "Sam Hill", email: "sam@example.com" },
   kim: { id: "7f3c2a10-0000-4000-8000-000000000003", name: "Kim", email: "kim@example.com" },
+  lee: { id: "7f3c2a10-0000-4000-8000-000000000004", name: "Lee", email: "lee@example.com" },
 };
 const PORT = 4937;
 const URL_ = `http://localhost:${PORT}/`;
@@ -159,6 +160,31 @@ async function ready(x) {
   // (handover LV2b item 3, to be fixed with SL #996's Join ask). On a slow runner the kernel took longer than the steps
   // before the link (merge queue run 48770907484: "Kim sees the session's box: timed out"): wait for live's row first.
   await until(x.page, () => document.getElementById("live-people") !== null, undefined, "live started", 60000);
+}
+/**
+ * LV2c: signed in, then the join link opened in this tab (only the fragment changes) while live still waits for the
+ * kernel's release, which is held back until the link is in. The link must still be asked about, never joined by itself.
+ */
+async function linkBeforeLive(x, link) {
+  await signIn(x);
+  let release = () => {};
+  const held = new Promise((r) => (release = r));
+  const wasm = /\.wasm(\?|$)/;
+  const hold = async (route) => (await held, route.continue());
+  await x.context.route(wasm, hold);
+  try {
+    await x.page.goto(URL_ + "?live&test-hooks");
+    await until(x.page, (n) => document.getElementById("account-open")?.textContent === n && !!window.fissionTest, first(x.user), "signed in, with hooks");
+    await x.page.goto(link.replace("?live#", "?live&test-hooks#"));
+    assert.equal(await x.page.evaluate(() => document.getElementById("live-people")), null, "the link came before live started");
+    assert.equal(await x.page.evaluate(() => location.hash.includes("live=")), false, "the token left the address at once");
+  } finally {
+    release();
+    await x.context.unroute(wasm, hold);
+  }
+  await until(x.page, () => document.getElementById("live-people") !== null, undefined, "live started", 60000);
+  await x.page.waitForTimeout(500);
+  assert.equal(await x.page.evaluate(() => document.getElementById("live-people")?.hidden !== false), true, "not in the session before Join is pressed");
 }
 const volume = (page) => page.textContent("#volume");
 const untilVolume = (page, text, what) => until(page, (t) => document.querySelector("#volume")?.textContent === t, text, `${what} (${text})`);
@@ -335,8 +361,8 @@ try {
     const kim = await device(USERS.kim, "?live&test-hooks", { phone: true });
     kim.phone = true;
     try {
-      await ready(kim);
-      await kim.page.goto(link.replace("?live#", "?live&test-hooks#"));
+      await linkBeforeLive(kim, link);
+      if (shots) await kim.page.screenshot({ path: `${shots}/live-design-early-link-ask-375.png` });
       await pressJoin(kim);
       await untilVolume(kim.page, "12,000 mm³", "Kim sees the session's box");
       await built(kim.page);
@@ -359,6 +385,20 @@ try {
       assert.equal(await volume(kim.page), "12,000 mm³");
     } finally {
       await kim.context.close();
+    }
+  });
+
+  await check("1280 px: a link opened in the same tab before live started is asked about, and Join joins (LV2c)", async () => {
+    const lee = await device(USERS.lee, "?live&test-hooks");
+    try {
+      await linkBeforeLive(lee, link);
+      if (shots) await lee.page.screenshot({ path: `${shots}/live-design-early-link-ask-1280.png` });
+      await pressJoin(lee);
+      await untilVolume(lee.page, "12,000 mm³", "Lee sees the session's box");
+      await built(lee.page);
+      assert.equal(await fingerprint(lee.page), await fingerprint(ada.page));
+    } finally {
+      await lee.context.close();
     }
   });
 

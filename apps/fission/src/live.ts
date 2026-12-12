@@ -15,7 +15,7 @@ import { showNotice, hideNotice } from "./app-notice.ts";
 import { leaveFirst, leaveQuestion, liveDesign, reportSender, TAKEN_BACK_MS, TAKEN_BACK_WORDS } from "./live-design.ts";
 import { type DesignLive, LiveSession } from "./live-session.ts";
 import { livePointers, type PointerView } from "./live-pointers.ts";
-import { arrival, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, pageLiveSwitch, tokenIn, withoutToken } from "./live-switch.ts";
+import { arrival, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, pageLiveSwitch, takeEarlyLink, tokenIn, withEarlyLink, withoutToken } from "./live-switch.ts";
 import "./styles/live.css";
 
 declare const __TEST_HOOKS__: boolean;
@@ -48,7 +48,8 @@ export const NOTHING_YET = "There's nothing to share yet. Make something first, 
 
 /** Starts live design on this page; gives what File > "Design live with others…" runs. Null when the switch is off. */
 export function startLive(client: AuthClient, service: { url: string; anonKey: string }, host: LiveHost, signInWords: (words: string) => void) {
-  const switched = pageLiveSwitch();
+  // A link opened in this tab while live waited for the kernel is asked about now, like one the page opened with (LV2c).
+  const switched = withEarlyLink(pageLiveSwitch(), takeEarlyLink());
   if (!switched.on) return null;
   const tab = switched.tab;
   // The token goes from the address into the tab's storage at once, so it isn't left on screen or in the history.

@@ -1,7 +1,7 @@
 // Browser check of the TestLab page (Simulate workspace step T1, behind ?testlab), in a real Chromium.
 // - Without ?testlab, #simulate is still the Simulate placeholder: no page.
 // - With ?testlab, the 40 × 30 × 20 box (x 0..40, y 0..30, z 0..20) from Design is tested without being asked: its front
-//   face (y = 0) tapped to hold, a load added and the top (z = 20) tapped, typed 5 kg: "5 kg hanging (49.0 N) down on
+//   face (y = 0) tapped to hold, a load added and the top (z = 20) tapped, typed 5 kg: "5 kg hanging (49.0 N) square into the face on
 //   1 face" (5 × 9.80665), made of PLA with its numbers (T2). Run (T5b) works it out on the kernel: the result section
 //   with its safety factor in the safe band (by hand: the 40 × 20 section 15 mm from the hold, M = 49 · 15 = 735 N·mm,
 //   I = 40 · 20³ / 12 = 26,667 mm⁴, σ = 735 · 10 / 26,667 = 0.28 MPa against PLA's 35, a factor near 100), the part
@@ -64,15 +64,18 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const unit = (a) => a.map((x) => x / Math.sqrt(dot(a, a)));
 const T = Math.tan(Math.PI / 8);
 async function screenOf(page, p) {
-  const cam = await page.evaluate(() => window.fissionTest.camera());
+  // The camera and the px under a phone sheet that stays open, read together: the picture is framed in the strip above
+  // that sheet (UI review R2b, @fission/viewport cover.ts), as tall as the canvas less the cover.
+  const { cam, cover } = await page.evaluate(() => ({ cam: window.fissionTest.camera(), cover: Number(document.querySelector("#viewport").dataset.viewCover ?? 0) }));
   const box = await page.locator("#viewport canvas").boundingBox();
+  const shown = box.height - cover;
   const forward = unit(sub(cam.target, cam.position));
   const right = unit(cross(forward, cam.up));
   const up = cross(right, forward);
   const v = sub(p, cam.position);
-  const nx = dot(v, right) / (dot(v, forward) * T * (box.width / box.height));
+  const nx = dot(v, right) / (dot(v, forward) * T * (box.width / shown));
   const ny = dot(v, up) / (dot(v, forward) * T);
-  return { x: box.x + ((nx + 1) / 2) * box.width, y: box.y + ((1 - ny) / 2) * box.height };
+  return { x: box.x + ((nx + 1) / 2) * box.width, y: box.y + ((1 - ny) / 2) * shown };
 }
 /** Clicks or taps the world point `p` on the canvas; fails when something else is on top of it. */
 async function at(page, p, tap) {
@@ -139,6 +142,7 @@ async function hintShows(page, words, shot, faces = true) {
 async function setUpStudy(page, tap) {
   await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1: static stress", null, "Study 1 set up");
   await press(page, "[data-testlab=pick-held]", tap);
+  if (tap) await page.waitForTimeout(300); // the sheet sliding away, the part moving down into the room it leaves
   await hintShows(page, "Tap the faces to hold. Tap a held face to let it go.", "testlab-hint");
   await at(page, [20, 0, 10], tap); // the front face's middle
   await until(page, () => document.querySelector(".testlab-page-held li")?.textContent?.startsWith("Front face"), null, "the front held");
@@ -152,7 +156,7 @@ async function setUpStudy(page, tap) {
   await page.press(".testlab-page input[name=amount]", "Enter");
   await page.selectOption(".testlab-page select[name=unit]", "kg");
   // 5 kg × 9.80665 m/s² = 49.03 N.
-  await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "5 kg hanging (49.0 N) down on 1 face", null, "the load in words");
+  await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "5 kg hanging (49.0 N) square into the face on 1 face", null, "the load in words");
   // T2: what it is made of, asked once; PLA across its layers: the lower of 2160 and 2370 MPa, and 35 MPa (the maker's sheet).
   assert.match(await status(page), /Choose what the part is made of\./);
   // The common materials (10 Dec 2026): 23 in three groups; one chosen shows its own numbers, wholly on screen.
@@ -201,7 +205,7 @@ async function shownResult(page) {
   // The results card: the verdict and the set-up as it was run, at a glance.
   assert.equal(await page.locator(".testlab-results-verdict").textContent(), "Holds");
   const setUp = await page.locator(".testlab-results-setup").evaluate((dl) => [...dl.children].map((e) => e.textContent));
-  assert.deepEqual(setUp, ["Part", "Body 1", "Made of", "PLA, printed", "Pushed", "5 kg hanging (49.0 N) down on Top face", "Held", "Front face"]);
+  assert.deepEqual(setUp, ["Part", "Body 1", "Made of", "PLA, printed", "Pushed", "5 kg hanging (49.0 N) square into Top face", "Held", "Front face"]);
   assert.match(await page.locator(".testlab-results-limit").textContent(), /^It could take about [\d,]+ kg before it starts to break\.$/);
   await cardInSight(page);
   await dotsExplained(page);
@@ -239,18 +243,21 @@ async function showsFace(page, tap, name, centre, toward, shot) {
   if (tap) await button.tap();
   else await button.click();
   await until(page, () => /faces \d/.test(document.querySelector("[data-highlight]")?.dataset.highlight ?? ""), null, `${name} lit`);
-  if (tap) await until(page, () => document.querySelector("#properties-toggle")?.getAttribute("aria-expanded") === "false", null, "the Properties sheet put away so the face can be seen");
   await page.waitForTimeout(700); // the glide is about half a second
+  // On a phone the Properties sheet stays open, the view framing the face in the room above it (UI review R2b).
+  if (tap) assert.equal(await page.getAttribute("#properties-toggle", "aria-expanded"), "true", "the Properties sheet stays open");
   const cam = await page.evaluate(() => window.fissionTest.camera());
   const off = Math.hypot(...sub(cam.target, centre));
   assert.ok(off < 4, `the view looks at ${cam.target.map((x) => x.toFixed(1))}, ${off.toFixed(1)} mm from ${name}'s middle ${centre}`);
   const back = unit(sub(cam.position, cam.target));
   const angle = (Math.acos(Math.min(1, dot(back, toward))) * 180) / Math.PI;
   assert.ok(angle < 10, `the view looks ${angle.toFixed(1)}° off square onto ${name}`);
-  // Framed round the face: the face's middle lands in the middle of the view.
+  // Framed round the face: the face's middle lands in the middle of the view, of the strip above a phone's open sheet.
   const s = await screenOf(page, centre);
   const box = await page.locator("#viewport canvas").boundingBox();
-  assert.ok(Math.abs(s.x - (box.x + box.width / 2)) < box.width * 0.1 && Math.abs(s.y - (box.y + box.height / 2)) < box.height * 0.1, `${name}'s middle at ${s.x.toFixed(0)},${s.y.toFixed(0)} on screen`);
+  const shown = box.height - Number((await page.getAttribute("#viewport", "data-view-cover")) ?? 0);
+  if (tap) assert.ok(shown < box.height, "a phone's open sheet covers the bottom of the view");
+  assert.ok(Math.abs(s.x - (box.x + box.width / 2)) < box.width * 0.1 && Math.abs(s.y - (box.y + shown / 2)) < shown * 0.1, `${name}'s middle at ${s.x.toFixed(0)},${s.y.toFixed(0)} on screen`);
   // Lit, the face is a pale patch over the stress colours (a blue tint would vanish on the scale's blue end).
   const lit = await pixel(page, centre);
   assert.match(await page.getAttribute("[data-highlight]", "data-highlight"), /faces \d/, "still lit when its pixel was read");
@@ -345,7 +352,7 @@ async function breaks(page, tap, shot) {
   await openPanel(page, "properties", tap);
   await page.fill(".testlab-page input[name=amount]", "1000");
   await page.press(".testlab-page input[name=amount]", "Enter");
-  await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "1,000 kg hanging (9,807 N) down on 1 face", null, "1,000 kg in words");
+  await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "1,000 kg hanging (9,807 N) square into the face on 1 face", null, "1,000 kg in words");
   if (tap) await page.tap("[data-testlab=run]");
   else await page.click("[data-testlab=run]");
   await until(page, () => document.querySelector(".testlab-results-verdict") !== null || /^Not run|^Stopped/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "Run's result", 120000);
@@ -493,7 +500,7 @@ try {
     if (shots) await page.screenshot({ path: `${shots}/testlab-375.png` });
     await exported(page, tap, 375);
     if (shots) await page.locator(".testlab-results-card").screenshot({ path: `${shots}/testlab-card-export-375.png` });
-    // With a finger: the card's Front face button puts the sheet away and turns the view to the front.
+    // With a finger: the card's Front face button turns the view to the front, framed above the sheet, which stays open.
     await openPanel(page, "properties", tap);
     await page.locator(".testlab-results-card").scrollIntoViewIfNeeded();
     await showsFace(page, tap, "Front face", [20, 0, 10], [0, -1, 0], "testlab-face-front-375.png");
@@ -707,7 +714,7 @@ try {
       await setStored(page, ".testlab-page input[name=amount]", "10");
       await setStored(page, ".testlab-page select[name=unit]", "lbf");
       // 10 lbf = 10 × 4.4482216152605 = 44.48 N; the 5 kg bag of flour weighs 49.03 N, and 44.48 is 0.91 of it.
-      await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "10 lbf (44.5 N) down on 1 face", null, "the load in lbf");
+      await until(page, () => document.querySelector(".testlab-page-load .testlab-page-words")?.textContent === "10 lbf (44.5 N) square into the face on 1 face", null, "the load in lbf");
       assert.match(await page.locator(".testlab-aim-size summary").textContent(), /^How big is that\? About the weight of a 5 kg bag of flour\.$/);
       await until(page, () => document.querySelector("#viewport")?.dataset.overlayPlaces === "points 0 lines 3", null, "the down arrow drawn");
       await page.selectOption(".testlab-page select[name=direction]", "edge");
