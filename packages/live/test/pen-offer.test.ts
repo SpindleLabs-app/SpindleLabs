@@ -16,7 +16,9 @@ test("the holder with nobody asking: nothing to offer, nothing to change", () =>
 test("the holder asked: hand the pen to the first asker, one tap on the button or the chip; more askers counted", () => {
   const o = penOffer(sight({ me: "ann", asks: ["cat", "bob"] }));
   assert.deepEqual(o.button, { tap: { action: "give", to: "cat" }, label: "Hand the pen to Cat", pressed: false });
-  assert.deepEqual(o.chip, { kind: "asked-me", words: "Cat and 1 more ask for the pen", act: { tap: { action: "give", to: "cat" }, label: "Hand over" } });
+  assert.deepEqual(o.chip, { kind: "asked-me", words: "Cat and 1 more ask for the pen", act: { tap: { action: "give", to: "cat" }, label: "Hand over" }, who: { id: "cat", name: "Cat" } });
+  // The asker's name opens the words, so the page can show it highlighted, pressed for their email (Ben, 12 Dec).
+  assert.ok(o.chip!.words.startsWith(o.chip!.who!.name));
   assert.equal(o.changesAt, null);
   assert.equal(penOffer(sight({ me: "ann", asks: ["bob"] })).chip?.words, "Bob asks for the pen");
   assert.equal(penOffer(sight({ me: "ann", asks: ["bob", "cat"] })).chip?.words, "Bob and 1 more ask for the pen");

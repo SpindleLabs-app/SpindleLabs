@@ -223,7 +223,7 @@ test("start: starting, then on as the starter with the link, holding the pen, th
   assert.equal(v.role, "owner");
   assert.equal(v.designName, "Bracket");
   assert.equal(v.link, `https://spindlelabs.app/?live#live=${TOKEN}`);
-  assert.deepEqual(v.people, [{ id: ME, name: "Ada Lovelace", initials: "AL", colour: 0, me: true, owner: true, pen: true }]);
+  assert.deepEqual(v.people, [{ id: ME, name: "Ada Lovelace", email: null, initials: "AL", colour: 0, me: true, owner: true, pen: true }]);
   assert.equal(v.dot, "connecting", "until the link is open");
   r.links[0].open();
   assert.equal(r.s.view().dot, "live");
@@ -968,7 +968,7 @@ test(`${SEEDS} seeded sessions: the view always matches a plain model of who is 
       const want = [...members]
         .filter(([i]) => present.has(i))
         .sort((a, b) => a[1].j - b[1].j || (a[0] < b[0] ? -1 : 1))
-        .map(([i, m]) => ({ id: i, name: shownName(m.n), initials: initials(m.n), colour: m.c, me: i === me, owner: i === ME, pen: i === pen.holder }));
+        .map(([i, m]) => ({ id: i, name: shownName(m.n), email: null, initials: initials(m.n), colour: m.c, me: i === me, owner: i === ME, pen: i === pen.holder }));
       assert.deepEqual(v.people, want, at);
       assert.equal(new Set(v.people.map((p) => p.id)).size, v.people.length, at);
       // The design: holding exactly when the pen is ours.
@@ -1062,7 +1062,7 @@ test("Ada is asked: Hand over goes with one tap; the pen leaving her by her own 
   assert.equal(r.s.view().pen.button, null, "holding, nobody asking: nothing");
   r.links[0].penTo(2, ME, [SAM, KIM]);
   let v = r.views.at(-1);
-  assert.deepEqual(v.pen.chip, { kind: "asked-me", words: "Sam and 1 more ask for the pen", act: { tap: { action: "give", to: SAM }, label: "Hand over" } });
+  assert.deepEqual(v.pen.chip, { kind: "asked-me", words: "Sam and 1 more ask for the pen", act: { tap: { action: "give", to: SAM }, label: "Hand over" }, who: { id: SAM, name: "Sam" } });
   const p = r.s.pen(v.pen.chip.act.tap);
   assert.deepEqual(r.asked.at(-1), ["pen", "give", SAM]);
   r.links[0].penTo(3, SAM, [KIM]);

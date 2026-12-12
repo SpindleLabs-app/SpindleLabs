@@ -319,7 +319,10 @@ class Sessions(LiveBase):
         text = json.dumps(st) + json.dumps(self.sent())
         for uid in [ANN, BOB]:
             self.assertNotIn(uid, text, "no account id ever reaches a browser")
-        self.assertNotIn("@example.com", text)
+        # Emails reach members only, in live_state, shown when a name is pressed (20261212200000_live_names.sql,
+        # Ben 12 Dec); never in a broadcast.
+        self.assertEqual([m["email"] for m in st["members"]], ["ann@example.com", "bob@example.com"])
+        self.assertNotIn("@example.com", json.dumps(self.sent()))
         self.assertEqual(self.status(CAT, "live_state", q(self.sid) + "::uuid"), "not-member")
         self.assertEqual(self.call(BOB, "live_join", q(self.token))["status"], "already")
 
@@ -762,8 +765,9 @@ class SafeAndClosed(LiveBase):
             self.assertEqual(anon, "false", name)
             self.assertEqual(auth, "true" if name in browser else "false", name)
         # 21, and since the security hunt of 2026-12-11 the four wrapped ones' renamed cores and three guard helpers;
-        # since 20261212180000_live_one_tab.sql live_tab_ok (its p_tab versions share the browser functions' names).
-        self.assertEqual(len(rows), 21 + 4 + 4 + 1)
+        # since 20261212180000_live_one_tab.sql live_tab_ok (its p_tab versions share the browser functions' names);
+        # since 20261212200000_live_names.sql live_member_name.
+        self.assertEqual(len(rows), 21 + 4 + 4 + 1 + 1)
 
     def test_every_security_definer_function_fixes_its_search_path(self):
         out = self.owner("select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosecdef "

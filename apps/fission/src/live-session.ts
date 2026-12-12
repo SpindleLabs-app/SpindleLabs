@@ -72,6 +72,8 @@ export type LiveDot = "connecting" | "live" | "catching-up" | "watch-only";
 export interface LivePerson {
   id: string;
   name: string;
+  /** Their sign-in email, shown when their name is pressed in the pen chip; null when the server didn't say. */
+  email: string | null;
   initials: string;
   /** 0-31, the session's colour for this person (packages/ui live-people.ts LIVE_COLOURS). */
   colour: number;
@@ -602,7 +604,7 @@ export class LiveSession<L extends SessionLink> {
     return [...j.state.members]
       .filter((m) => here.has(m.id))
       .sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1))
-      .map((m) => ({ id: m.id, name: shownName(m.name), initials: initials(m.name), colour: m.colour, me: m.id === j.me, owner: m.id === j.state.owner, pen: m.id === j.penHolder }));
+      .map((m) => ({ id: m.id, name: shownName(m.name), email: m.email ?? null, initials: initials(m.name), colour: m.colour, me: m.id === j.me, owner: m.id === j.state.owner, pen: m.id === j.penHolder }));
   }
 
   private dotOf(j: Joined<L>): LiveDot {

@@ -95,7 +95,7 @@ function service(user) {
       if (what === "profiles?select=email_opt_in") return json(route, 200, [{ email_opt_in: false }]);
       if (what === "profiles?select=keep_designs") return json(route, 200, [{ keep_designs: false }]);
       const fn = /^rpc\/(live_[a-z]+)$/.exec(what);
-      if (fn) return json(route, 200, live.rpc({ id: user.id, name: user.name }, fn[1], body));
+      if (fn) return json(route, 200, live.rpc({ id: user.id, name: user.name, email: user.email ?? null }, fn[1], body));
       return json(route, 404, {});
     }
     const issue = () => {

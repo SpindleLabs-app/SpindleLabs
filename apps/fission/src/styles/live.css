@@ -77,6 +77,11 @@
 .live-pen-chip.live-pen-in { animation: live-drop 200ms ease-out; }
 .live-pen-chip[data-kind="asked-me"], .live-pen-chip[data-kind="idle"], .live-pen-chip[data-kind="away"] { border-color: var(--look-accent); }
 .live-pen-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-pen-chip .live-pen-who:not(#none) { padding: 0; font: inherit; font-weight: 700; color: var(--look-accent-text); background: none; border: 0; }
+.live-pen-chip button.live-pen-who:not(#none) { min-height: 32px; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.live-pen-chip button.live-pen-who:not(#none):focus-visible { outline: 2px solid var(--look-accent); outline-offset: 2px; border-radius: 4px; }
+.live-pen-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim, var(--text)); user-select: all; }
+.live-pen-email[hidden] { display: none; }
 .live-pen-chip .live-pen-act:not(#none) { flex: none; min-height: 32px; padding: 0 var(--look-space-3); font: inherit; font-size: 13px; font-weight: 600; color: var(--look-on-accent); background: var(--look-primary-fill); border: 1px solid transparent; border-radius: var(--look-radius-pill); cursor: pointer; }
 .live-pen-chip[data-kind="waiting"] .live-pen-act:not(#none) { color: var(--look-accent-text); background: transparent; border-color: var(--look-accent); }
 .live-pen-chip .live-pen-act[hidden]:not(#none) { display: none; }
@@ -139,7 +144,7 @@
   .live-look.live-look-in { animation-name: live-in; }
   .live-people .live-pen:not(#none) { width: var(--look-target-touch); height: var(--look-target-touch); }
   .live-pen-chip { left: auto; right: 16px; top: calc(56px + var(--look-target-touch) + 14px); transform: none; }
-  .live-pen-chip .live-pen-act:not(#none) { min-height: var(--look-target-touch); }
+  .live-pen-chip .live-pen-act:not(#none), .live-pen-chip button.live-pen-who:not(#none) { min-height: var(--look-target-touch); }
   .live-pen-chip.live-pen-in { animation-name: live-in; }
   .live-pen-chip:not([hidden]) ~ .live-look { top: calc(56px + var(--look-target-touch) + 14px + 58px); }
 }
