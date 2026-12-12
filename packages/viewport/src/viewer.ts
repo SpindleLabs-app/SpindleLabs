@@ -11,7 +11,7 @@ import { releaseShared } from "./release.ts";
 import { allHits, firstHit, treeOf } from "./ray-pick.ts";
 import { copyChanged, edgeColourArray, faceColourArray, linearOf, mapColourArray } from "./body-colours.ts";
 import { isDoublePick, type ViewClick } from "./double-pick.ts";
-import { faceFraming, lookAtFraming, partFraming, pieceCount, pointsInPlane, selectionFraming } from "./framing.ts";
+import { faceFraming, framingOrPlate, lookAtFraming, partFraming, pieceCount, pointsInPlane, selectionFraming } from "./framing.ts";
 import { checkTextureSize, imageSheet, imageZoomRange, topDownDistance } from "./image-sheet.ts";
 import { gridSheet, pixelSize, rayOnPlane, sketchGrid, toWorld } from "./sketch-view.ts";
 import { MOUSE_ATTRIBUTE, MOUSE_EVENT, leftDragOf, readMousePreset } from "@fission/core";
@@ -1288,7 +1288,7 @@ export class ViewportView {
     return screen;
   }
 
-  /** Frames the current body from the home view (or the image from above while this view shows one); returns what it framed (null if none). */
+  /** Frames the current body from the home view (with none, the printer's plate; or the image from above while this view shows one); returns what it framed. */
   fit(): Framing | null {
     return this.setView("home");
   }
@@ -1301,7 +1301,8 @@ export class ViewportView {
   fitKeepAngle(): Framing | null {
     if (this.image) return this.frameImage();
     const framing = this.host.fitFraming();
-    if (!(framing.radius > 0)) return null;
+    // Nothing to frame (an empty project): no angle of a part to keep, so the home view of the printer's plate (framingOrPlate).
+    if (!(framing.radius > 0)) return this.setView("home");
     const towardCamera = this.camera.position.clone().sub(this.controls.target);
     const { position, target } = keepAngleBasis(towardCamera.toArray(), framing, this.camera.fov, this.camera.aspect);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
@@ -1309,11 +1310,10 @@ export class ViewportView {
     return framing;
   }
 
-  /** Turns this view's camera to a standard view, framing the current body; while this view shows an image every view frames it from above. Returns what it framed (null if none). */
+  /** Turns this view's camera to a standard view, framing the current body (with none, the printer's plate: framingOrPlate); while this view shows an image every view frames it from above. Returns what it framed (null if none). */
   setView(name: ViewName): Framing | null {
     if (this.image) return this.frameImage();
-    const framing = this.host.fitFraming();
-    if (!(framing.radius > 0)) return null;
+    const framing = framingOrPlate(this.host.fitFraming());
     const { position, target, up } = viewBasis(name, framing, this.camera.fov, this.camera.aspect);
     this.place(position, target, up);
     return framing;
@@ -1325,8 +1325,7 @@ export class ViewportView {
    */
   glideToView(name: ViewName, ms = GLIDE_MS): Framing | null {
     if (this.image) return null;
-    const framing = this.host.fitFraming();
-    if (!(framing.radius > 0)) return null;
+    const framing = framingOrPlate(this.host.fitFraming());
     const to = viewBasis(name, framing, this.camera.fov, this.camera.aspect);
     if (reducedMotion(window)) this.place(to.position, to.target, to.up);
     else this.glide = { from: this.cameraPose(), to, start: performance.now(), ms };
