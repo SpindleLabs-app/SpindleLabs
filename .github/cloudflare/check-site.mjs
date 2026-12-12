@@ -31,7 +31,9 @@ async function check(name, fn) {
   }
 }
 
-const browser = await launch();
+// Behind an HTTPS proxy (a cloud sandbox), the browser goes through it too; Node's fetch needs NODE_USE_ENV_PROXY=1.
+const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+const browser = await launch(proxy ? [`--proxy-server=${proxy}`] : []);
 const viewports = { 1280: { width: 1280, height: 800 }, 375: { width: 375, height: 740, hasTouch: true, isMobile: true } };
 async function fresh(width) {
   const context = watchErrors(await browser.newContext({ viewport: viewports[width], hasTouch: width === 375, isMobile: width === 375, serviceWorkers: "allow" }));
