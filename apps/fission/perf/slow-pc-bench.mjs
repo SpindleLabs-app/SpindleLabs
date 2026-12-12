@@ -100,8 +100,10 @@ function watchCpu() {
 // ---- in the page: kernel calls and frames ----
 function pageProbe(quiet) {
   const perf = { calls: [], frames: 0, frameMs: 0, stages: [], solves: [] };
-  // BENCH_QUIET=1 (an experiment, not the app): no frame is drawn while a stress or heat test is being solved; the
-  // frames asked for meanwhile run once it answers. What a perfectly quiet screen would give the kernel back.
+  // BENCH_QUIET=1 (an experiment, not the app): no frame is drawn while a stress or heat test or a boolean (Join,
+  // Combine, Cut…) is in the kernel; the frames asked for meanwhile run once it answers. What a perfectly quiet screen
+  // would give the kernel back.
+  const QUIET_OPS = ["stress_test", "heat_test", "body_boolean"];
   let solving = 0;
   const held = [];
   Object.defineProperty(window, "__slowPcBench", { value: perf });
@@ -123,7 +125,7 @@ function pageProbe(quiet) {
         const s = sent.get(d.id);
         sent.delete(d.id);
         perf.calls.push({ w, op: s?.op ?? "?", sent: s?.t ?? null, got: performance.now(), ms: d.ms });
-        if (s?.op === "stress_test" || s?.op === "heat_test") {
+        if (s && QUIET_OPS.includes(s.op)) {
           solving--;
           if (solving === 0) for (const f of held.splice(0)) f();
         }
@@ -132,7 +134,7 @@ function pageProbe(quiet) {
     postMessage(m, ...rest) {
       if (m && typeof m === "object" && "op" in m && "id" in m) {
         this.__benchSent.set(m.id, { op: m.op, t: performance.now() });
-        if (m.op === "stress_test" || m.op === "heat_test") solving++;
+        if (QUIET_OPS.includes(m.op)) solving++;
       }
       return super.postMessage(m, ...rest);
     }
@@ -217,7 +219,7 @@ const results = [];
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
 const browser = await launch();
 const errors = [];
-console.log(`slow-pc bench: ${process.env.SLOW_PC ?? "no slow harness (full speed)"}${process.env.BENCH_QUIET === "1" ? ", EXPERIMENT: no frames while a test solves" : ""}; ${new Date().toISOString()}`);
+console.log(`slow-pc bench: ${process.env.SLOW_PC ?? "no slow harness (full speed)"}${process.env.BENCH_QUIET === "1" ? ", EXPERIMENT: no frames while a test or boolean is in the kernel" : ""}; ${new Date().toISOString()}`);
 
 async function fresh(query, hash = "#design") {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
