@@ -178,3 +178,14 @@ export function testWaitWords(stage: string, seconds: number): string {
   const what = stage === "" ? "Starting…" : stage;
   return `Running the stress test: ${what} ${s} s so far.`;
 }
+
+/**
+ * Whether this computer can spare a helper kernel for the early test (Ben's grandad, 2026-12-12: an old computer took
+ * 46 s and more on step 12): a second worker, with a kernel and the test's mesh of its own, so at least two cores, and
+ * at least 2 GB of memory where the browser says (Chrome's deviceMemory, rounded down; others don't say).
+ */
+export function helperFits(nav: { hardwareConcurrency?: number; deviceMemory?: number } = navigator): boolean {
+  const cores = nav.hardwareConcurrency ?? 1;
+  const memory = nav.deviceMemory;
+  return cores >= 2 && (memory === undefined || memory >= 2);
+}

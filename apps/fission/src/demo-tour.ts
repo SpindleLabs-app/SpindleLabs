@@ -9,10 +9,10 @@
 // The camera glides between views (about 0.8 s, eased, at once under reduced motion: the viewport's `glideToView`);
 // the card sits over the top of the 3D view, never over its bottom bars or the timeline; Escape or × ends the tour.
 
-import type { KernelCalls, Project, RepresentationRegistry, SharedViewport } from "@fission/core";
+import { KernelClient, type KernelCalls, type Project, type RepresentationRegistry, type SharedViewport } from "@fission/core";
 import { STAGE_WORDS } from "@fission/simulate";
-import { startDemoTestEarly } from "./demo-early-test.ts";
-import { buttonToward, countWords, DEMO_STEPS, patternCountOf, placeOf, TEST_DONE, TEST_OPENING, testWaitWords, timelineOf, type DemoStep } from "./demo-steps.ts";
+import { startDemoTestAside, startDemoTestEarly } from "./demo-early-test.ts";
+import { buttonToward, countWords, DEMO_STEPS, helperFits, patternCountOf, placeOf, TEST_DONE, TEST_OPENING, testWaitWords, timelineOf, type DemoStep } from "./demo-steps.ts";
 import "./styles/demo-tour.css";
 
 /** The file name the demo's project opens under. */
@@ -39,7 +39,24 @@ export interface TourHost {
   /** The app's kernel and representations: step 12's test is started early on them, as TestLab's Run would (demo-early-test.ts). */
   kernel: KernelCalls;
   representations: RepresentationRegistry;
+  /**
+   * A helper kernel for step 12's test, worked out as the demo opens (demo-early-test.ts startDemoTestAside); null where
+   * this computer can't spare one, and the test then starts at step 11 on the app's kernel. Default: a fresh
+   * KernelClient where `helperFits`.
+   */
+  helper?: () => KernelClient | null;
+  /**
+   * Design's lender (its `registerRepresentations`), which builds the frame on the helper as TestLab's Run builds it on
+   * the app's kernel. Passed in by the app, so this lazily loaded tour doesn't import Design itself (that split Design
+   * out of the app's own script). Without it there is no helper.
+   */
+  lendDesign?: (registry: RepresentationRegistry, kernel: KernelCalls) => void;
+  /** Seconds before step 12 offers to skip its test (SKIP_AFTER_S; its browser check makes it short). */
+  skipAfterS?: number;
 }
+
+/** How long step 12 waits before it offers to skip the test, in seconds: an old computer can take a minute and more. */
+export const SKIP_AFTER_S = 20;
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -90,6 +107,10 @@ export function demoTour(host: TourHost) {
   /** Step 12's test started early (as step 11 is read): still working, and the watch that drops it if the design is edited. */
   let earlyWorking = false;
   let earlyWatch: ReturnType<typeof setInterval> | null = null;
+  /** Step 12's test on a helper kernel, started as the demo opens: working, its answer kept, or none (never, dropped, failed). */
+  let aside: "working" | "kept" | null = null;
+  let asideTicket = 0;
+  const makeHelper = host.helper ?? (() => (helperFits() ? new KernelClient() : null));
 
   /**
    * The person starting something of their own while the early test works (an edit waits behind the kernel, so the
@@ -98,7 +119,7 @@ export function demoTour(host: TourHost) {
    * input: the tour's presses are the page's own clicks. Turning the view round (a drag in the 3D view) is not.
    */
   const personActs = (e: Event) => {
-    if (!earlyWorking || !e.isTrusted || !(e.target instanceof Element) || e.target.closest("#demo-tour, #view-controls")) return;
+    if (!earlyWorking || !e.isTrusted || !(e.target instanceof Element) || e.target.closest("#demo-tour, #demo-tour-offer, #view-controls")) return;
     if (e.type === "keydown") {
       const key = (e as KeyboardEvent).key;
       if (["Shift", "Control", "Alt", "Meta", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) return;
@@ -132,6 +153,34 @@ export function demoTour(host: TourHost) {
       .finally(() => earlyWatch === mine && (earlyWorking = false));
   }
 
+  /**
+   * Starts step 12's stress test now on a helper kernel (the demo just opened: the frame as step 12 tests it), so it
+   * works while the steps are read and the app's kernel stays free for their rebuilds. The design may change meanwhile
+   * (the steps move the marker, step 11 makes six arms): the answer is used only by a Run on the very same body. Dropped
+   * when the tour ends, the person acts for themselves, or step 12's Run has used it.
+   */
+  function startAside() {
+    dropEarly();
+    const lend = host.lendDesign;
+    if (!lend) return;
+    const helper = makeHelper();
+    if (helper === null) return;
+    const now = host.project();
+    const frameNow: Project = { ...now, workspaces: { ...now.workspaces } };
+    for (const type of ACTS) document.addEventListener(type, personActs, true);
+    earlyWorking = true;
+    aside = "working";
+    const mine = ++asideTicket;
+    void startDemoTestAside(host.kernel, helper, lend, frameNow, () => asideTicket === mine)
+      .catch(() => false)
+      .then((kept) => {
+        if (asideTicket !== mine) return;
+        earlyWorking = false;
+        aside = kept ? "kept" : null;
+        if (!kept) for (const type of ACTS) document.removeEventListener(type, personActs, true);
+      });
+  }
+
   /** The early test's stage in TestLab's words ("" before its first). */
   function stageWords(): string {
     const stage = host.kernel.earlyTestStage?.() ?? null;
@@ -144,7 +193,9 @@ export function demoTour(host: TourHost) {
     if (earlyWatch !== null) clearInterval(earlyWatch);
     earlyWatch = null;
     earlyWorking = false;
-    host.kernel.dropEarlyTest?.();
+    asideTicket++; // a helper still building the frame stops there (and is closed)
+    aside = null;
+    host.kernel.dropEarlyTest?.(); // closes a helper at work
   }
 
   const onKey = (e: KeyboardEvent) => {
@@ -250,7 +301,8 @@ export function demoTour(host: TourHost) {
     playButton.setAttribute("aria-pressed", String(playing));
     playButton.disabled = at === DEMO_STEPS.length - 1;
     const extra = $("demo-tour-extra");
-    extra.replaceChildren();
+    // Step 12's offer to skip stays while the test works (offerSkip); every other step's buttons are drawn afresh.
+    if (!(step.action === "testlab" && busy && extra.querySelector("#demo-tour-skip"))) extra.replaceChildren();
     if (step.action === "finish" && !busy) {
       window.dispatchEvent(new CustomEvent("spindle-count", { detail: "tour-finished" })); // counted once a page (usage-counts.ts)
       const exportButton = el("button", "demo-tour-action", "Export STL");
@@ -381,9 +433,32 @@ export function demoTour(host: TourHost) {
         const why = document.querySelector(".testlab-page-status")?.textContent?.trim();
         throw new Error(`The stress test didn't give a result${why ? `: ${why}` : ""}`);
       }
-      show(testWaitWords(stage, (performance.now() - started) / 1000));
+      const seconds = (performance.now() - started) / 1000;
+      show(testWaitWords(stage, seconds));
+      if (seconds >= (host.skipAfterS ?? SKIP_AFTER_S)) offerSkip();
       await sleep(250);
     }
+  }
+
+  /**
+   * Step 12 taking long (an old computer): says so plainly, and offers to skip to the end. Skip is TestLab's own Cancel
+   * (the test stopped, nothing shown as a result), then the last step.
+   */
+  function offerSkip() {
+    const extra = card?.querySelector<HTMLElement>("#demo-tour-extra");
+    if (!extra || extra.querySelector("#demo-tour-skip")) return;
+    const note = el("p", "demo-tour-slow", "This computer is taking a while: the test is worked out here, on your computer, by the real solver. Wait for it, or skip to the end.");
+    note.id = "demo-tour-slow";
+    const skip = el("button", "demo-tour-action", "Skip the test");
+    skip.type = "button";
+    skip.id = "demo-tour-skip";
+    skip.addEventListener("click", () => {
+      document.querySelector<HTMLElement>('[data-testlab="cancel"]')?.click();
+      dropEarly();
+      busy = false;
+      void go(DEMO_STEPS.length - 1);
+    });
+    extra.append(note, skip);
   }
 
   /** Shows step `to`: undoes step 11's edit when leaving it, moves the marker, glides the camera, does its action. */
@@ -393,8 +468,9 @@ export function demoTour(host: TourHost) {
     at = to;
     busy = true;
     show("Building…");
-    // Step 12's test started early is for step 12 alone.
-    if (DEMO_STEPS[to].action !== "testlab") dropEarly();
+    // Step 12's test started early is for step 12 alone: one on the helper is kept through the steps before it.
+    const testAt = DEMO_STEPS.findIndex((s) => s.action === "testlab");
+    if (DEMO_STEPS[to].action !== "testlab" && (aside === null || to > testAt)) dropEarly();
     try {
       const step = DEMO_STEPS[to];
       // Step 12 with its test already under way (started as step 11 was read): the design's Undo waits behind it, and
@@ -418,11 +494,13 @@ export function demoTour(host: TourHost) {
         const now = host.project();
         const fourArms: Project = { ...now, workspaces: { ...now.workspaces } };
         await sixArmsOn();
-        if (mine === ticket) startEarly(fourArms);
+        // Already under way (or done) on the helper since the demo opened; else started now, on the app's kernel.
+        if (mine === ticket && aside === null) startEarly(fourArms);
       }
       if (step.action === "testlab") {
         await runTest(mine, saying !== null ? pressed : undefined);
         if (mine === ticket) dropEarly(); // used by the Run, or not this design's: either way not kept
+        if (mine !== ticket) return;
       }
       if (step.action === "six-arms" || step.action === "testlab") host.viewport.glideToView?.(step.view, GLIDE_MS);
       if (mine !== ticket) return;
@@ -483,6 +561,13 @@ export function demoTour(host: TourHost) {
     card = c;
     place();
     addEventListener("resize", place);
+    // Step 12's test starts on a helper kernel as soon as the frame is built, while this card is read.
+    void (async () => {
+      await frame();
+      await frame();
+      await until(() => document.getElementById("viewport")?.dataset.rebuilding !== "true", "The frame", REBUILD_WAIT_MS * 4).catch(() => null);
+      if (card === c) startAside();
+    })();
     const gone = () => {
       c.remove();
       card = null;
@@ -491,10 +576,10 @@ export function demoTour(host: TourHost) {
       document.removeEventListener("keydown", escape, true);
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), gone());
+      if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), gone(), dropEarly());
     };
     document.addEventListener("keydown", escape, true);
-    alone.addEventListener("click", gone);
+    alone.addEventListener("click", () => (gone(), dropEarly()));
     watch.addEventListener("click", () => (gone(), play(0)));
     watch.focus();
   }
