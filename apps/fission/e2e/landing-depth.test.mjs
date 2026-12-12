@@ -89,7 +89,7 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(depthProblems(swap(HTML, "91 bodies from 272 steps", "91 bodies from 300 steps"), README, ARM).join(), /says 300 steps/);
   assert.match(depthProblems(swap(HTML, "91 bodies from 272 steps", "95 bodies from 272 steps"), README, ARM).join(), /95 bodies/);
   assert.match(depthProblems(swap(HTML, "23 materials", "40 materials"), README, ARM).join(), /says 40 materials/);
-  assert.match(depthProblems(swap(HTML, 'testing <span class="landing-depth-tag">Preview</span>', "testing"), README, ARM).join(), /TestLab card not tagged/);
+  assert.match(depthProblems(swap(HTML, 'tests <span class="landing-depth-tag">Preview</span>', "tests"), README, ARM).join(), /TestLab card not tagged/);
   assert.match(depthProblems(HTML, README, ARM, (f) => (f.includes("laser/src/flag") ? null : read(f))).join(), /LaserLab is no longer behind/);
   assert.match(depthProblems(swap(HTML, "built 99.85%", "built 99.95%"), README, ARM).join(), /99.95% isn't the README's/);
   assert.match(depthProblems(HTML, swap(README, "| **Wrong solid handed back** | **0** |", "| **Wrong solid handed back** | **1** |"), ARM).join(), /no wrong part isn't backed/);
