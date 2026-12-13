@@ -1,4 +1,4 @@
-tested commit 28cb76c on main, 2026-12-12 20:49 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/48988780805)
+tested commit fae59c7 on main, 2026-12-13 18:42 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49124892030)
 All files   |  97.11 |   97.11 |      660 |        11 |         20 |        0 |        0 |
  feature.ts | 100.00 |  100.00 |       24 |         0 |          0 |        0 |        0 |
  history.ts |  96.35 |   96.35 |      412 |        10 |         16 |        0 |        0 |
@@ -50,7 +50,7 @@ viewport: 45 survivors, all explained: false
 2 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
  features.ts    |  71.05 |   71.05 |       54 |         0 |         22 |        0 |        0 |
  hosted.ts      |  98.99 |   98.99 |      489 |         1 |          5 |        0 |        0 |
- http.ts        |  97.20 |   97.20 |       90 |        14 |          3 |        0 |        0 |
+ http.ts        |  97.20 |   97.20 |       89 |        15 |          3 |        0 |        0 |
  keys.ts        | 100.00 |  100.00 |       51 |         0 |          0 |        0 |        0 |
  local.ts       |  98.03 |   98.03 |      249 |         0 |          5 |        0 |        0 |
  ollama.ts      |  97.70 |   97.70 |      170 |         0 |          4 |        0 |        0 |
@@ -65,20 +65,20 @@ UNEXPLAINED survivor at packages/ai/src/features.ts:16: packages/ai/src/features
 UNEXPLAINED survivor at packages/ai/src/features.ts:16: packages/ai/src/features.ts | StringLiteral | "set_part" => ""
 UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | ObjectLiteral | { line: "Starting a sketch on a plane or a flat face, and drawing circles, rectangles and lines to size", ops: ["create_sketch", "draw_circle", "draw_rectangle", "draw_line"] } => {}
 UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "Starting a sketch on a plane or a flat face, and drawing circles, rectangles and lines to size" => ""
-UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "create_sketch" => ""
 UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | ArrayDeclaration | ["create_sketch", "draw_circle", "draw_rectangle", "draw_line"] => []
-UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "draw_rectangle" => ""
+UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "create_sketch" => ""
 UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "draw_circle" => ""
+UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "draw_rectangle" => ""
 UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "draw_line" => ""
+UNEXPLAINED survivor at packages/ai/src/features.ts:18: packages/ai/src/features.ts | ObjectLiteral | { line: "Extruding a sketch into a body, and renaming steps", ops: ["extrude_sketch", "rename_item"] } => {}
 UNEXPLAINED survivor at packages/ai/src/features.ts:18: packages/ai/src/features.ts | StringLiteral | "Extruding a sketch into a body, and renaming steps" => ""
 UNEXPLAINED survivor at packages/ai/src/features.ts:18: packages/ai/src/features.ts | ArrayDeclaration | ["extrude_sketch", "rename_item"] => []
-UNEXPLAINED survivor at packages/ai/src/features.ts:18: packages/ai/src/features.ts | ObjectLiteral | { line: "Extruding a sketch into a body, and renaming steps", ops: ["extrude_sketch", "rename_item"] } => {}
 UNEXPLAINED survivor at packages/ai/src/features.ts:18: packages/ai/src/features.ts | StringLiteral | "extrude_sketch" => ""
 UNEXPLAINED survivor at packages/ai/src/features.ts:18: packages/ai/src/features.ts | StringLiteral | "rename_item" => ""
-UNEXPLAINED survivor at packages/ai/src/features.ts:19: packages/ai/src/features.ts | StringLiteral | "Exporting STL" => ""
 UNEXPLAINED survivor at packages/ai/src/features.ts:19: packages/ai/src/features.ts | ObjectLiteral | { line: "Exporting STL", ops: ["export_stl"] } => {}
-UNEXPLAINED survivor at packages/ai/src/features.ts:19: packages/ai/src/features.ts | StringLiteral | "export_stl" => ""
+UNEXPLAINED survivor at packages/ai/src/features.ts:19: packages/ai/src/features.ts | StringLiteral | "Exporting STL" => ""
 UNEXPLAINED survivor at packages/ai/src/features.ts:19: packages/ai/src/features.ts | ArrayDeclaration | ["export_stl"] => []
+UNEXPLAINED survivor at packages/ai/src/features.ts:19: packages/ai/src/features.ts | StringLiteral | "export_stl" => ""
 ai: 45 survivors, all explained: false
 22 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
 All files                |  89.27 |   89.27 |     1304 |        52 |        163 |        0 |        0 |
@@ -106,14 +106,15 @@ print: 229 survivors, all explained: true
 All files     |  96.14 |   96.14 |      868 |         4 |         35 |        0 |        0 |
  slice-run.ts |  96.14 |   96.14 |      868 |         4 |         35 |        0 |        0 |
 slice: 35 survivors, all explained: true
-All files          |  97.42 |   97.42 |     2035 |        77 |         56 |        0 |        0 |
- kernel            |  96.35 |   96.35 |     1196 |        70 |         48 |        0 |        0 |
+All files          |  97.51 |   97.51 |     2075 |        81 |         55 |        0 |        0 |
+ kernel            |  96.54 |   96.54 |     1236 |        74 |         47 |        0 |        0 |
  print             |  99.06 |   99.06 |      839 |         7 |          8 |        0 |        0 |
 UNEXPLAINED survivor at packages/core/src/kernel/kernel-client.ts:191: packages/core/src/kernel/kernel-client.ts | StringLiteral | "The Combine was stopped, so nothing was changed." => ""
-UNEXPLAINED survivor at packages/core/src/kernel/kernel-client.ts:486: packages/core/src/kernel/kernel-client.ts | ConditionalExpression | typeof reply.ms === "number" => true
-UNEXPLAINED survivor at packages/core/src/kernel/kernel-client.ts:486: packages/core/src/kernel/kernel-client.ts | EqualityOperator | reply.ms >= 0 => reply.ms > 0
-kernel: 56 survivors, all explained: false
-3 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+UNEXPLAINED survivor at packages/core/src/kernel/kernel-client.ts:498: packages/core/src/kernel/kernel-client.ts | ConditionalExpression | typeof reply.ms === "number" => true
+UNEXPLAINED survivor at packages/core/src/kernel/kernel-client.ts:498: packages/core/src/kernel/kernel-client.ts | EqualityOperator | reply.ms >= 0 => reply.ms > 0
+explained.json lists a mutant that no longer survives (remove it): packages/core/src/kernel/kernel-client.ts | ConditionalExpression | this.early === early => true
+kernel: 55 survivors, all explained: false
+4 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
 All files   |  93.68 |   93.68 |      264 |         3 |         18 |        0 |        0 |
  suggest.ts |  93.68 |   93.68 |      264 |         3 |         18 |        0 |        0 |
 testlab: 18 survivors, all explained: true

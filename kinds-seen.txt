@@ -1,4 +1,5 @@
 check TypeScript mutants: explained.json lists mutants that no longer survive in packages/ai/src/hosted.ts
+check TypeScript mutants: explained.json lists mutants that no longer survive in packages/core/src/kernel/kernel-client.ts
 check TypeScript mutants: explained.json lists mutants that no longer survive in packages/core/src/kernel/time-limit.ts
 check TypeScript mutants: explained.json lists mutants that no longer survive in packages/core/src/model/files.ts
 check TypeScript mutants: explained.json lists mutants that no longer survive in packages/core/src/model/history.ts
