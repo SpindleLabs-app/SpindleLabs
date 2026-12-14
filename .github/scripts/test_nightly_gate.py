@@ -272,6 +272,44 @@ class RoundTheClock(unittest.TestCase):
         self.assertFalse(ng.switch_on(None))
         self.assertFalse(ng.switch_on("onward"))
 
+    def test_a_switch_with_its_own_end(self):
+        # Ben, 14 Dec: on until his usage resets, Wed 16 Dec 3pm Perth = 07:00 UTC.
+        end = datetime.datetime(2026, 12, 16, 7, 0, tzinfo=UTC)
+        text = "on until 2026-12-16T07:00Z\n"
+        self.assertEqual(ng.switch_until(text), (True, end))
+        self.assertEqual(ng.switch_until("On UNTIL 2026-12-16T15:00+08:00"), (True, end))
+        self.assertTrue(ng.switch_on(text, end - datetime.timedelta(seconds=1)))
+        self.assertFalse(ng.switch_on(text, end))
+        self.assertFalse(ng.switch_on(text, end + datetime.timedelta(days=3)))
+        # Without an end it is as before, at any time.
+        self.assertEqual(ng.switch_until("on"), (True, None))
+        self.assertTrue(ng.switch_on("on", end + datetime.timedelta(days=999)))
+        # Anything it can't read is off: no zone, a bad time, a missing or extra word, an end on `off`.
+        for bad in ("on until 2026-12-16T07:00", "on until junk", "on until", "on later",
+                    "on until 2026-12-16T07:00Z extra", "off until 2026-12-16T07:00Z", "onward until 2026-12-16T07:00Z"):
+            self.assertEqual(ng.switch_until(bad), (False, None), bad)
+            self.assertFalse(ng.switch_on(bad, end - datetime.timedelta(days=1)), bad)
+
+    def test_the_switch_end_cuts_the_day_short(self):
+        end = at(7, 0, day=16)
+        # Before the end, the day ends there and not at 14:50.
+        self.assertEqual(ng.day_end(at(3, 0, day=16), end), end)
+        self.assertEqual(ng.day_end(at(3, 0, day=15), end), at(14, 50, day=15))
+        self.assertEqual(ng.day_end(at(23, 0, day=15), end), end)
+        self.assertEqual(ng.day_end(at(3, 0, day=16), None), at(14, 50, day=16))
+        # A run needs 30 minutes before the end: 06:30 goes, 06:30:01 doesn't.
+        self.assertTrue(ng.day_open(at(6, 30, day=16), end)[0])
+        self.assertFalse(ng.day_open(at(6, 30, 1, day=16), end)[0])
+        self.assertIn("too late", ng.day_open(at(6, 30, 1, day=16), end)[1])
+        # Minute by minute over four days, an open day never lets a run's 30 minutes pass the end.
+        t = at(0, 0, day=14)
+        while t < at(0, 0, day=18):
+            if ng.day_open(t, end)[0]:
+                self.assertLessEqual(ng.day_end(t, end), end, t)
+                self.assertGreaterEqual((ng.day_end(t, end) - t).total_seconds(), ng.MIN_LEFT, t)
+                self.assertLess(t, end, t)
+            t += datetime.timedelta(minutes=1)
+
     def test_sleeps_hourly_while_on(self):
         self.assertEqual(ng.sleep_for(at(2, 0), False, True), 3600)
         self.assertEqual(ng.sleep_for(at(14, 59), False, True), 60)
@@ -476,7 +514,19 @@ class WithFakeGh(unittest.TestCase):
         self.assertLess(300000000 + 2 * (far // 60) + 3, 2**31 - 1)
         self.assertLess(monkey_night.day_plan(far)[0] + 3, 2**31 - 1)
         with open(os.path.join(os.path.dirname(HERE), "workflows", "nightly.yml")) as f:
-            self.assertIn('plan=$(python3 ../../.github/scripts/monkey_night.py day "$OUT" "$(date -u +%s)")', f.read())
+            self.assertIn('plan=$(python3 ../../.github/scripts/monkey_night.py day "$OUT" "$(date -u +%s)" ../../.github/scripts/round_the_clock.txt)', f.read())
+
+    def test_the_clock_queues_no_daytime_run_that_would_pass_the_switch_end(self):
+        # End 07:00 on the test day: at 06:00 both daytime runs are queued, at 06:45 (15 minutes left) neither, and
+        # past the end neither, with the clock still going.
+        day = ["workflow run kernel-nightly.yml --repo o/r --ref main -f day=true",
+               "workflow run nightly.yml --repo o/r --ref main -f day=true"]
+        nxt = "workflow run kernel-night-clock.yml --repo o/r --ref main"
+        for now, want in ((at(6, 0), day + [nxt]), (at(6, 45), [nxt]), (at(9, 0), [nxt])):
+            code, slept, dispatched = self.run_clock(now, app="nightly.yml", FAKE_RUNS="",
+                                                     FAKE_SWITCH="on until 2026-11-08T07:00Z")
+            self.assertEqual((code, dispatched), (0, want), now)
+            os.path.exists(self.log) and os.remove(self.log)
 
     def test_the_apps_night_is_found_by_its_own_title_and_journeys(self):
         self.use(FAKE_RUNS="10 11 17 18")
@@ -606,6 +656,18 @@ class WithFakeGh(unittest.TestCase):
 
     def test_a_daytime_run_switched_on_follows_the_window(self):
         got, said = self.gate_day(FAKE_SWITCH="on")
+        self.assertEqual(got, f"go={'true' if ng.day_open(datetime.datetime.now(UTC))[0] else 'false'}\n", said)
+
+
+    def test_a_daytime_run_stops_at_the_switch_end(self):
+        now = datetime.datetime.now(UTC)
+        past = (now - datetime.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%MZ")
+        got, said = self.gate_day(FAKE_SWITCH=f"on until {past}")
+        self.assertEqual(got, "go=false\n", said)
+        self.assertIn("switched off", said)
+        os.remove(os.path.join(self.dir.name, "out"))
+        ahead = now + datetime.timedelta(days=2)
+        got, said = self.gate_day(FAKE_SWITCH=f"on until {ahead:%Y-%m-%dT%H:%MZ}")
         self.assertEqual(got, f"go={'true' if ng.day_open(datetime.datetime.now(UTC))[0] else 'false'}\n", said)
 
 

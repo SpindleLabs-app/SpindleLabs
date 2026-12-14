@@ -216,9 +216,10 @@ jobs:
           mkdir -p "$OUT"
           first="$(date -u +%Y%m%d)0" seeds=2 limit=300
           if [ "${{ inputs.day }}" = true ]; then
-            # Daytime (round the clock): fresh seeds every run, only the sessions that fit before 14:50 UTC, and
+            # Daytime (round the clock): fresh seeds every run, only the sessions that fit before 14:50 UTC (or the
+            # switch's own `until` end, nightly_gate.py), and
             # none when not one can finish (issue #671; monkey_night.py day writes that run's report instead).
-            plan=$(python3 ../../.github/scripts/monkey_night.py day "$OUT" "$(date -u +%s)")
+            plan=$(python3 ../../.github/scripts/monkey_night.py day "$OUT" "$(date -u +%s)" ../../.github/scripts/round_the_clock.txt)
             [ "$plan" = skip ] && { cat "$OUT/report.txt"; exit 0; }
             read -r first seeds limit <<<"$plan"
           fi

@@ -199,25 +199,42 @@ def write(log, results, out, first, count, steps, combine=False):
 DAY_SEEDS, DAY_MAX_MINUTES, DAY_REPORT_MINUTES, SESSION_MINUTES = 4, 300, 15, 40
 
 
-def day_plan(now):
+def day_plan(now, until=None):
     """(first seed, seeds, minutes) for a daytime run whose monkey starts at `now` (unix seconds); seeds 0 and first
-    None when not one session fits in the minutes left."""
+    None when not one session fits in the minutes left. `until` (unix seconds) is the round-the-clock switch's own
+    end (nightly_gate.py), when it has one: the day ends there if that comes before 14:50 UTC."""
     day_end = now - now % 86400 + (14 * 60 + 50) * 60
     if now >= day_end:
         day_end += 86400
+    if until is not None:
+        day_end = min(day_end, until)
     limit = min(DAY_MAX_MINUTES, (day_end - now) // 60 - DAY_REPORT_MINUTES)
     seeds = min(DAY_SEEDS, max(limit, 0) // SESSION_MINUTES)
     return (300000000 + 2 * (now // 60) if seeds else None), seeds, limit
 
 
-def day(out, now):
-    first, seeds, limit = day_plan(now)
+def switch_end(path):
+    """The switch file's own end in unix seconds (None without one, or when the file can't be read: the gate already
+    let this run through)."""
+    if not path or not os.path.isfile(path):
+        return None
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import nightly_gate
+    on, until = nightly_gate.switch_until(open(path).read())
+    if not on:
+        return 0  # switched off (or an unreadable end) since the gate: no session starts
+    return None if until is None else int(until.timestamp())
+
+
+def day(out, now, switch=None):
+    first, seeds, limit = day_plan(now, switch_end(switch))
     if seeds:
         print(first, seeds, limit)
         return 0
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "report.txt"), "w") as f:
-        f.write(f"Monkey, daytime: not run, only {max(limit, 0)} minutes were left before 14:50 UTC, "
+        f.write(f"Monkey, daytime: not run, only {max(limit, 0)} minutes were left before 14:50 UTC "
+                f"(or round the clock's own end), "
                 f"fewer than one {SESSION_MINUTES}-minute session needs\n")
     print("skip")
     return 0
@@ -225,7 +242,7 @@ def day(out, now):
 
 def main(argv):
     if argv[:1] == ["day"]:
-        return day(argv[1], int(argv[2]))
+        return day(argv[1], int(argv[2]), argv[3] if len(argv) > 3 else None)
     log_path, results, out, first, count, steps = argv[:6]
     log = open(log_path, errors="replace").read() if os.path.isfile(log_path) else ""
     failed = write(log, results, out, int(first), int(count), int(steps), combine=argv[6:7] == ["combine"])
