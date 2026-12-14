@@ -191,6 +191,17 @@ jobs:
             # 30 minutes left, but runners can make it later still.
             end=$(date -u -d "$(date -u +%F) 14:50" +%s)
             [ "$now" -ge "$end" ] && end=$(( end + 86400 ))
+            # Round the clock's own end (`on until <time>` in main's switch
+            # file, nightly_gate.py's switch_until): never past it. An end
+            # that can't be read, or a switch now off, ends the day here.
+            switch=$(curl -fsSL --retry 3 https://raw.githubusercontent.com/SpindleLabs-app/SpindleLabs/main/.github/scripts/round_the_clock.txt 2>/dev/null || true)
+            read -r w1 w2 w3 w4 <<<"$switch"
+            if [ "${w1,,}" != on ] || { [ -n "$w2" ] && { [ "${w2,,}" != until ] || [ -z "$w3" ] || [ -n "$w4" ]; }; }; then
+              [ -n "$switch" ] && end=$now
+            elif [ -n "$w3" ]; then
+              until=$(date -u -d "$w3" +%s 2>/dev/null) || until=$now
+              [ "$until" -lt "$end" ] && end=$until
+            fi
             deadline=$(( now + MINUTES * 60 ))
             [ "$deadline" -gt "$end" ] && deadline=$end
             if [ $(( deadline - now )) -lt 1800 ]; then

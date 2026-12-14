@@ -260,6 +260,37 @@ class Daytime(unittest.TestCase):
         # 15:00 counts to tomorrow's 14:50 (1,430 - 15 minutes), and no run is longer than 300.
         self.assertEqual(monkey_night.day_plan(self.at("15:00:00"))[1:], (4, 300))
 
+    def test_the_switch_end_cuts_the_daytime_monkey_short(self):
+        # An end at 07:00 on the test day: 05:00 has 120 - 15 = 105 minutes, 2 sessions (not 14:50's 4).
+        end = self.at("07:00:00")
+        self.assertEqual(monkey_night.day_plan(self.at("05:00:00"), end)[1:], (2, 105))
+        self.assertEqual(monkey_night.day_plan(self.at("05:00:00"))[1:], (4, 300))
+        # 06:05 leaves 40: one; 06:06 leaves 39: none; past the end: none.
+        self.assertEqual(monkey_night.day_plan(self.at("06:05:00"), end)[1:], (1, 40))
+        self.assertEqual(monkey_night.day_plan(self.at("06:06:00"), end)[1:], (0, 39))
+        self.assertEqual(monkey_night.day_plan(self.at("08:00:00"), end)[:2], (None, 0))
+        # An end after 14:50 changes nothing.
+        self.assertEqual(monkey_night.day_plan(self.at("12:00:00"), end + 86400), monkey_night.day_plan(self.at("12:00:00")))
+
+    def test_the_switch_file_read_for_the_monkey(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "switch")
+            for text, want in (("on\n", None), ("on until 2026-11-13T07:00Z\n", self.at("07:00:00")),
+                               ("off\n", 0), ("on until junk\n", 0)):
+                with open(f, "w") as w:
+                    w.write(text)
+                self.assertEqual(monkey_night.switch_end(f), want, text)
+            self.assertIsNone(monkey_night.switch_end(os.path.join(d, "missing")))
+            self.assertIsNone(monkey_night.switch_end(None))
+            # Through main(): past the end, the run skips with its report.
+            with open(f, "w") as w:
+                w.write("on until 2026-11-13T07:00Z\n")
+            out = os.path.join(d, "out")
+            p = subprocess.run([sys.executable, monkey_night.__file__, "day", out, str(self.at("06:30:00")), f],
+                               capture_output=True, text=True)
+            self.assertEqual((p.returncode, p.stdout), (0, "skip\n"), p.stderr)
+            self.assertIn("own end", open(os.path.join(out, "report.txt")).read())
+
     def test_a_skipped_run_writes_a_clean_report_and_no_failure_folder(self):
         with tempfile.TemporaryDirectory() as d:
             out = os.path.join(d, "out")

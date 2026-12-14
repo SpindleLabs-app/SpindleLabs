@@ -50,6 +50,13 @@ so pull requests never wait for it. The switch is read from main each time
 (a failed read counts as off): writing `off` there stops new daytime runs,
 and a waiting one skips; the night is not affected.
 
+A switch can carry its own end: `on until 2026-12-16T07:00Z` (Ben, 14 Dec:
+testing until his usage resets, Wed 16 Dec 3pm Perth). From that moment it
+reads as off with no one writing it: the clock queues no more daytime runs,
+a waiting one skips, and every daytime run's own deadline (day_end here,
+kernel-nightly.yml's plan, monkey_night.py's day plan) is never past it.
+An end that can't be read counts as off.
+
 With the app's random testing named too (`clock ... nightly.yml`), the clock
 keeps its daytime runs ("Random testing, daytime": the monkey's long seeded
 sessions with fresh seeds and the golden models) going the same way.
@@ -157,18 +164,20 @@ def sleep_for(now, still_owed, round_the_clock=False, fuzz=False):
     return max(0, min(DAY_HOP if round_the_clock else HOP, int((start - now).total_seconds())))
 
 
-def day_end(now):
-    """The daytime cut-off now falls before: the next 14:50 UTC."""
+def day_end(now, until=None):
+    """The daytime cut-off now falls before: the next 14:50 UTC, or the
+    switch's own end when that comes first."""
     utc = now.astimezone(datetime.timezone.utc)
     end = utc.replace(hour=DAY_END[0], minute=DAY_END[1], second=0, microsecond=0)
-    return end if utc < end else end + datetime.timedelta(days=1)
+    end = end if utc < end else end + datetime.timedelta(days=1)
+    return min(end, until) if until is not None else end
 
 
-def day_open(now):
+def day_open(now, until=None):
     """(go, why) for starting a daytime run now: after the night's 22:35 UTC
     cut-off, and with at least MIN_LEFT before the daytime cut-off."""
     utc = now.astimezone(datetime.timezone.utc)
-    end = day_end(utc)
+    end = day_end(utc, until)
     cut = utc.replace(hour=CUT_OFF[0], minute=CUT_OFF[1], second=0, microsecond=0)
     if end.date() > utc.date() and utc < cut:
         return False, f"the night's hours ({utc:%H:%M} UTC; the daytime starts at {cut:%H:%M} UTC)"
@@ -177,10 +186,31 @@ def day_open(now):
     return True, f"starting daytime testing ({utc:%H:%M} UTC, until {end:%H:%M} UTC at the latest)"
 
 
-def switch_on(text):
-    """The switch file says on: its first word, any case."""
+def switch_until(text):
+    """(on, until) from the switch file's words: `on`, `off`, or
+    `on until <ISO time>`; until is None without an end. Anything else after
+    `on` (an end that can't be read, or one with no time zone) is off."""
     words = (text or "").split()
-    return bool(words) and words[0].lower() == "on"
+    if not words or words[0].lower() != "on":
+        return False, None
+    if len(words) == 1:
+        return True, None
+    if len(words) != 3 or words[1].lower() != "until":
+        return False, None
+    try:
+        until = datetime.datetime.fromisoformat(words[2].replace("Z", "+00:00").replace("z", "+00:00"))
+    except ValueError:
+        return False, None
+    if until.tzinfo is None:
+        return False, None
+    return True, until.astimezone(datetime.timezone.utc)
+
+
+def switch_on(text, now=None):
+    """The switch file says on (its first word, any case) and its end, if it
+    has one, is still ahead of now."""
+    on, until = switch_until(text)
+    return on and (until is None or (now or utc_now()) < until)
 
 
 def gh(*args):
@@ -240,15 +270,16 @@ def lookup(repo, workflow, now):
         return []
 
 
-def read_switch(repo):
-    """Whether round the clock is on, from main's switch file; off if it can't be read."""
+def read_switch(repo, now=None):
+    """(on, until): whether round the clock is on now, from main's switch
+    file, and its end (None without one); off if it can't be read."""
     try:
         out = subprocess.run(["gh", "api", "-H", "Accept: application/vnd.github.raw", f"repos/{repo}/contents/{SWITCH}?ref=main"],
                              check=True, capture_output=True, text=True, timeout=60).stdout
     except subprocess.SubprocessError as e:
         print(f"could not read the round-the-clock switch ({type(e).__name__}); counting it as off")
-        return False
-    return switch_on(out)
+        return False, None
+    return switch_on(out, now), switch_until(out)[1]
 
 
 def days_waiting(repo, workflow, title=DAY_TITLE):
@@ -278,8 +309,9 @@ def queue_day(repo, workflow, title, now):
 def gate(argv, clock_now=None):
     now = (clock_now or utc_now)()
     if os.environ.get("DAY") == "true":
-        if read_switch(os.environ["GITHUB_REPOSITORY"]):
-            go, why = day_open(now)
+        on, until = read_switch(os.environ["GITHUB_REPOSITORY"], now)
+        if on:
+            go, why = day_open(now, until)
         else:
             go, why = False, "round the clock is switched off"
     elif os.environ.get("NIGHT") != "true":
@@ -319,8 +351,8 @@ def clock(argv, sleep=time.sleep, clock_now=utc_now):
                 due = True
         elif taken:
             print(f"tonight's testing of {workflow} already started (run {taken[0]})")
-    on = read_switch(repo)
-    if on and day_open(now)[0]:
+    on, until = read_switch(repo, now)
+    if on and day_open(now, until)[0]:
         queue_day(repo, night, DAY_TITLE, now)
         if app:
             queue_day(repo, app, APP_DAY_TITLE, now)
