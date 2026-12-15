@@ -19,6 +19,10 @@
 # Prints one line, "pictures N of M", and nothing from the pages or the
 # browser.
 set -uo pipefail
+# The pages are untrusted (made by kernel code from random inputs), and the
+# collect jobs that call this hold gh's token for kernel-results: no key or
+# token reaches the browser.
+unset KERNEL_READ RESULTS_WRITE GH_TOKEN GITHUB_TOKEN CODE_TOKEN APP_PR APP_DISPATCH MERGE_QUEUE_TOKEN BUG_REPORTS_WRITE
 dir=${1:?usage: dump_pictures.sh DIR}
 chrome=${CHROME:-}
 if [ -z "$chrome" ]; then

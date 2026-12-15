@@ -679,7 +679,9 @@ jobs:
           mkdir -p "$IN"
           cp .github/scripts/collect-results.sh .github/scripts/mutant_rotation.py .github/scripts/file_issues.py .github/scripts/dump_pictures.sh .github/scripts/coverage_issue.py "$RUNNER_TEMP/"
           # The summary and issue text name kernel tests: only into the private repo, never this log.
-          cd "$r" && GITHUB_STEP_SUMMARY='' "$GITHUB_WORKSPACE/.github/scripts/kernel_ci.sh" run collect "$RUNNER_TEMP/logs" bash "$RUNNER_TEMP/collect-results.sh"
+          # quiet, not run: gh needs GH_TOKEN (and file_issues.py CODE_TOKEN) to file in kernel-results; under run
+          # nothing was filed from 13 Nov to 15 Dec 2026. No kernel code runs here; every other key stays out.
+          cd "$r" && GITHUB_STEP_SUMMARY='' "$GITHUB_WORKSPACE/.github/scripts/kernel_ci.sh" quiet collect "$RUNNER_TEMP/logs" bash "$RUNNER_TEMP/collect-results.sh"
       - name: Save the collect log to kernel-results
         if: always()
         env:
