@@ -1,74 +1,74 @@
 New failures this run (kinds of problem no earlier run found): 0
 new-failures.csv has one line per run; kinds-seen.txt lists every kind found so far.
 
-SpindleLabs nightly results (updated 2026-12-15 06:59 UTC)
+SpindleLabs nightly results (updated 2026-12-15 09:43 UTC)
 
 No random-testing rounds are recorded on this branch: the kernel's random testing keeps its
 results privately. The sections below are this repository's own nightly checks.
 
 Latest magic-moment journeys against tests/baseline.json (FLAG: an extra click, the slowest walk more than 15% over the baseline, or more than 15% slower than main's build on the same runner; past twice the baseline or 30% slower than main it fails):
-  tested commit 4a94526 on main, 2026-12-15 06:59 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49416522243)
+  tested commit 4a94526 on main, 2026-12-15 09:43 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49461083217)
   no report: the journeys job stopped before the walk
 journeys/flags.txt lists every FLAG line so far.
 
 Latest golden models run (tests/golden rebuilt and checked against their hand-worked answers, timed against tests/baseline.json; a failing model files a random-testing issue):
-  tested commit 4a94526 on main, 2026-12-15 06:59 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49416522243)
-  seed 1797305542, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1797305542 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
-  box-minus-box: 50 rebuilds, fastest 3.0 ms, slowest 6.5 ms, OK
-  bracket-two-holes: 50 rebuilds, fastest 3.3 ms, slowest 17.8 ms, OK
-  enclosure: 50 rebuilds, fastest 1.8 ms, slowest 4.5 ms, OK
-  f2-gap-join: 50 rebuilds, fastest 2.5 ms, slowest 12.9 ms, OK
-  far-wall-outside: 50 rebuilds, fastest 3.4 ms, slowest 91.8 ms, OK
-  flush-blocks: 50 rebuilds, fastest 3.1 ms, slowest 16.0 ms, OK
-  gear: 50 rebuilds, fastest 14.2 ms, slowest 50.5 ms, OK
-  hollow-box: 50 rebuilds, fastest 3.2 ms, slowest 5.6 ms, OK
-  km-plate: 50 rebuilds, fastest 3.2 ms, slowest 11.7 ms, OK
-  l-bracket: 50 rebuilds, fastest 0.4 ms, slowest 1.0 ms, OK
-  micron-cube-halved: 50 rebuilds, fastest 1.3 ms, slowest 6.1 ms, OK
-  small-cube-halved: 50 rebuilds, fastest 2.4 ms, slowest 4.2 ms, OK
-  stepped-boss: 50 rebuilds, fastest 3.1 ms, slowest 5.7 ms, OK
-  thirty-features: 50 rebuilds, fastest 12.0 ms, slowest 39.7 ms, OK
+  tested commit 4a94526 on main, 2026-12-15 09:43 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49461083217)
+  seed 1797317987, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1797317987 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
+  box-minus-box: 50 rebuilds, fastest 1.9 ms, slowest 4.2 ms, OK
+  bracket-two-holes: 50 rebuilds, fastest 2.1 ms, slowest 3.6 ms, OK
+  enclosure: 50 rebuilds, fastest 1.0 ms, slowest 5.8 ms, OK
+  f2-gap-join: 50 rebuilds, fastest 1.6 ms, slowest 7.6 ms, OK
+  far-wall-outside: 50 rebuilds, fastest 2.2 ms, slowest 6.1 ms, OK
+  flush-blocks: 50 rebuilds, fastest 2.1 ms, slowest 13.0 ms, OK
+  gear: 50 rebuilds, fastest 8.5 ms, slowest 12.5 ms, OK
+  hollow-box: 50 rebuilds, fastest 2.1 ms, slowest 54.1 ms, OK
+  km-plate: 50 rebuilds, fastest 2.0 ms, slowest 5.5 ms, OK
+  l-bracket: 50 rebuilds, fastest 0.3 ms, slowest 0.8 ms, OK
+  micron-cube-halved: 50 rebuilds, fastest 0.9 ms, slowest 3.2 ms, OK
+  small-cube-halved: 50 rebuilds, fastest 1.6 ms, slowest 4.7 ms, OK
+  stepped-boss: 50 rebuilds, fastest 2.0 ms, slowest 5.9 ms, OK
+  thirty-features: 50 rebuilds, fastest 6.9 ms, slowest 50.2 ms, OK
   | metric | baseline | now | change | |
   | app.golden_box_minus_box.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_box_minus_box.relative_time | 0.0499 | 0.0444 | -11.0% |  |
+  | app.golden_box_minus_box.relative_time | 0.0499 | 0.0459 | -8.0% |  |
   | app.golden_bracket_two_holes.kernel_calls | 2 | 2 | +0.0% |  |
-  | app.golden_bracket_two_holes.relative_time | 0.0409 | 0.0508 | +24.2% | slower (flag) |
+  | app.golden_bracket_two_holes.relative_time | 0.0409 | 0.0504 | +23.2% | slower (flag) |
   | app.golden_enclosure.kernel_calls | 14 | 14 | +0.0% |  |
-  | app.golden_enclosure.relative_time | 0.0284 | 0.026 | -8.5% |  |
+  | app.golden_enclosure.relative_time | 0.0284 | 0.0211 | -25.7% | better: lower the baseline? |
   | app.golden_f2_gap_join.kernel_calls | 7 | 7 | +0.0% |  |
-  | app.golden_f2_gap_join.relative_time | 0.0453 | 0.0377 | -16.8% | better: lower the baseline? |
+  | app.golden_f2_gap_join.relative_time | 0.0453 | 0.0386 | -14.8% |  |
   | app.golden_far_wall_outside.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_far_wall_outside.relative_time | 0.0547 | 0.0517 | -5.5% |  |
+  | app.golden_far_wall_outside.relative_time | 0.0547 | 0.0542 | -0.9% |  |
   | app.golden_flush_blocks.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_flush_blocks.relative_time | 0.0484 | 0.0471 | -2.7% |  |
+  | app.golden_flush_blocks.relative_time | 0.0484 | 0.0502 | +3.7% |  |
   | app.golden_gear.kernel_calls | 3 | 3 | +0.0% |  |
-  | app.golden_gear.relative_time | 0.1926 | 0.2148 | +11.5% |  |
+  | app.golden_gear.relative_time | 0.1926 | 0.2168 | +12.6% |  |
   | app.golden_hollow_box.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_hollow_box.relative_time | 0.0509 | 0.049 | -3.7% |  |
+  | app.golden_hollow_box.relative_time | 0.0509 | 0.0504 | -1.0% |  |
   | app.golden_km_plate.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_km_plate.relative_time | 0.0502 | 0.0486 | -3.2% |  |
+  | app.golden_km_plate.relative_time | 0.0502 | 0.0506 | +0.8% |  |
   | app.golden_l_bracket.kernel_calls | 3 | 3 | +0.0% |  |
-  | app.golden_l_bracket.relative_time | 0.0065 | 0.0056 | -13.8% |  |
+  | app.golden_l_bracket.relative_time | 0.0065 | 0.0044 | -32.3% | better: lower the baseline? |
   | app.golden_micron_cube_halved.kernel_calls | 7 | 7 | +0.0% |  |
-  | app.golden_micron_cube_halved.relative_time | 0.0208 | 0.0181 | -13.0% |  |
+  | app.golden_micron_cube_halved.relative_time | 0.0208 | 0.0188 | -9.6% |  |
   | app.golden_models.failed_percent | 0 | 0 | - |  |
   | app.golden_small_cube_halved.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_small_cube_halved.relative_time | 0.038 | 0.0369 | -2.9% |  |
+  | app.golden_small_cube_halved.relative_time | 0.038 | 0.0375 | -1.3% |  |
   | app.golden_stepped_boss.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_stepped_boss.relative_time | 0.039 | 0.0465 | +19.2% | slower (flag) |
+  | app.golden_stepped_boss.relative_time | 0.039 | 0.046 | +17.9% | slower (flag) |
   | app.golden_thirty_features.kernel_calls | 47 | 47 | +0.0% |  |
-  | app.golden_thirty_features.relative_time | 0.1632 | 0.1838 | +12.6% |  |
-  0 metric(s) failed, 2 flagged, 1 better.
+  | app.golden_thirty_features.relative_time | 0.1632 | 0.1739 | +6.6% |  |
+  0 metric(s) failed, 2 flagged, 2 better.
   Golden STEP files: 37 bodies read by OpenCascade, 0 disagreement(s)
 golden/log.txt has one line per night.
 
 Latest monkey sessions (seeded 2,000-action sessions in the real app, every check after every action; a failing seed files a random-testing issue):
-  tested commit 4a94526 on main, 2026-12-15 06:59 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49416522243)
-  Monkey, seeds 359910184-359910187: 4 session(s) of 2000 actions in Chromium; 44 Combines made of 79 tried; every check passed after every action
-  seed 359910184: pass (2000 actions)
-  seed 359910185: pass (2000 actions)
-  seed 359910186: pass (2000 actions)
-  seed 359910187: pass (2000 actions)
+  tested commit 4a94526 on main, 2026-12-15 09:43 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49461083217)
+  Monkey, seeds 359910600-359910603: 4 session(s) of 2000 actions in Chromium; 42 Combines made of 73 tried; every check passed after every action
+  seed 359910600: pass (2000 actions)
+  seed 359910601: pass (2000 actions)
+  seed 359910602: pass (2000 actions)
+  seed 359910603: pass (2000 actions)
 monkey/log.txt has one line per night.
 
 Latest TypeScript mutation run (packages/testing/stryker, survivors must be killed or explained):
