@@ -1,6 +1,6 @@
-tested commit 4a94526 on main, 2026-12-15 03:31 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49415121836)
-Monkey, seeds 359909646-359909649: 4 session(s) of 2000 actions in Chromium; 48 Combines made of 108 tried; 1 FAILED
-seed 359909646: pass (2000 actions)
-seed 359909647: FAIL: no kernel body leaks: the kernel holds 28 bodies, the Bodies group lists 14, and its Moves and Combines keep 8 bodies as they were
-seed 359909648: pass (2000 actions)
-seed 359909649: pass (2000 actions)
+tested commit 4a94526 on main, 2026-12-15 06:59 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49416522243)
+Monkey, seeds 359910184-359910187: 4 session(s) of 2000 actions in Chromium; 44 Combines made of 79 tried; every check passed after every action
+seed 359910184: pass (2000 actions)
+seed 359910185: pass (2000 actions)
+seed 359910186: pass (2000 actions)
+seed 359910187: pass (2000 actions)
