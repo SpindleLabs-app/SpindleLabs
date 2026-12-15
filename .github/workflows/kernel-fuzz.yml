@@ -361,7 +361,9 @@ jobs:
           export IN="$RUNNER_TEMP/opened"
           mkdir -p "$IN"
           cp .github/scripts/collect-fuzz.sh .github/scripts/file_issues.py .github/scripts/sim_numbers.py .github/scripts/dump_pictures.sh "$RUNNER_TEMP/"
-          cd "$r" && GITHUB_STEP_SUMMARY='' "$GITHUB_WORKSPACE/.github/scripts/kernel_ci.sh" run collect "$RUNNER_TEMP/logs" bash "$RUNNER_TEMP/collect-fuzz.sh"
+          # quiet, not run: gh needs GH_TOKEN (and file_issues.py CODE_TOKEN) to file in kernel-results; under run
+          # nothing was filed from 13 Nov to 15 Dec 2026. No kernel code runs here; every other key stays out.
+          cd "$r" && GITHUB_STEP_SUMMARY='' "$GITHUB_WORKSPACE/.github/scripts/kernel_ci.sh" quiet collect "$RUNNER_TEMP/logs" bash "$RUNNER_TEMP/collect-fuzz.sh"
       - name: Save the collect log to kernel-results
         if: always()
         env:

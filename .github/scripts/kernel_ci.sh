@@ -20,6 +20,13 @@
 #       nor the job's files a step can write to (GITHUB_STEP_SUMMARY, the
 #       public run page; GITHUB_OUTPUT, GITHUB_ENV, GITHUB_PATH, GITHUB_STATE,
 #       which change later steps)
+#   kernel_ci.sh quiet NAME LOGDIR COMMAND...
+#       as run, but GH_TOKEN and CODE_TOKEN do reach COMMAND (every other key
+#       and the job's files still don't): for the random-testing and fuzzing
+#       collect jobs' own scripts (collect-results.sh, collect-fuzz.sh), which
+#       run no kernel code but print kernel test names, and must file the
+#       night's issues in kernel-results with gh. Under run, file_issues.py
+#       had no token, and nothing was filed from 13 Nov to 15 Dec 2026.
 #   kernel_ci.sh bare COMMAND...
 #       runs COMMAND with its output untouched, without the same keys and
 #       files: for the kernel's ci scripts that print their own RESULT lines
@@ -60,6 +67,14 @@ set -euo pipefail
 # writes its summary, outputs, environment and path to (test audit CI-5).
 KEEP_OUT=(-u KERNEL_READ -u RESULTS_WRITE -u GH_TOKEN -u GITHUB_TOKEN -u CODE_TOKEN -u APP_PR -u APP_DISPATCH -u MERGE_QUEUE_TOKEN
   -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE)
+
+# What the collect scripts may hold (quiet): gh's token for the private
+# tracker, and the kernel's read token to see when an issue was closed
+# (file_issues.py). Nothing else is let back in.
+QUIET_OUT=()
+for ((i = 0; i < ${#KEEP_OUT[@]}; i += 2)); do
+  case ${KEEP_OUT[i+1]} in GH_TOKEN|CODE_TOKEN) ;; *) QUIET_OUT+=(-u "${KEEP_OUT[i+1]}") ;; esac
+done
 
 results_url() {
   echo "https://github.com/SpindleLabs-app/kernel-results/tree/main/ci/$LABEL/$HEAD_SHA/$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}"
@@ -185,15 +200,18 @@ open-sealed)
   done
   exit $bad
   ;;
-run)
-  name=$2 dir=$3
+run|quiet)
+  how=$1 name=$2 dir=$3
   shift 3
   mkdir -p "$dir"
   start=$SECONDS code=0
   # The kernel's code (and whatever its build pulls in) runs here, and
   # sees every variable it is started with: none of the keys or tokens goes
-  # to it, whatever the step's environment held.
-  env "${KEEP_OUT[@]}" "$@" >"$dir/$name.log" 2>&1 </dev/null || code=$?
+  # to it, whatever the step's environment held. quiet is for our own
+  # collect scripts only (test_kernel_ci.py checks every workflow's use).
+  out=("${KEEP_OUT[@]}")
+  [ "$how" = quiet ] && out=("${QUIET_OUT[@]}")
+  env "${out[@]}" "$@" >"$dir/$name.log" 2>&1 </dev/null || code=$?
   echo "RESULT $name $([ $code = 0 ] && echo PASS || echo FAIL) $((SECONDS - start))"
   exit $code
   ;;

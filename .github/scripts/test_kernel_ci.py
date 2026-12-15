@@ -125,9 +125,109 @@ class Run(unittest.TestCase):
                              capture_output=True, text=True, env=env)
         self.assertEqual((out.stdout, out.returncode), ("RESULT x PASS 1\nkept none none\n", 4))
 
+    def test_quiet_lets_only_the_filing_tokens_through(self):
+        # The collect jobs' own scripts file the night's issues with gh (GH_TOKEN, into GH_REPO) and look up the
+        # kernel's closing dates (CODE_TOKEN): those two reach the command. Every other key, and the job's files,
+        # stay out as under run; the output stays in the log. Under run the filing had no token, so nothing was
+        # filed in kernel-results from 13 Nov to 15 Dec 2026.
+        keys = ["KERNEL_READ", "RESULTS_WRITE", "GH_TOKEN", "GITHUB_TOKEN", "CODE_TOKEN", "APP_PR", "APP_DISPATCH", "MERGE_QUEUE_TOKEN"]
+        files = ["GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE"]
+        d = tempfile.mkdtemp()
+        env = dict(os.environ, GH_REPO="SpindleLabs-app/kernel-results", **{k: "SECRET-" + k for k in keys},
+                   **{k: os.path.join(d, k) for k in files})
+        command = "; ".join(f"echo {k}=${{{k}:-none}}" for k in ["GH_REPO", *keys, *files]) + "; exit 5"
+        out = subprocess.run(["bash", SCRIPT, "quiet", "collect", os.path.join(d, "logs"), "bash", "-c", command],
+                             capture_output=True, text=True, env=env)
+        self.assertRegex(out.stdout, r"^RESULT collect FAIL [0-9]+\n$")
+        self.assertEqual((out.stderr, out.returncode), ("", 5))
+        with open(os.path.join(d, "logs", "collect.log")) as f:
+            log = f.read()
+        want = ["GH_REPO=SpindleLabs-app/kernel-results"]
+        want += [f"{k}=SECRET-{k}" if k in ("GH_TOKEN", "CODE_TOKEN") else f"{k}=none" for k in keys]
+        want += [f"{k}=none" for k in files]
+        self.assertEqual(log.split("\n")[:-1], want)
+
+    def test_filing_gets_its_token_through_quiet_and_not_through_run(self):
+        # The real filer, end to end: file_issues.py with GH_REPO and GH_TOKEN set in the step, as the collect jobs
+        # set them, and a fake gh that records the token it was given. Through run it stops with "No token" (exit 3,
+        # the 13 Nov to 15 Dec bug); through quiet it reaches gh with the step's token.
+        here = os.path.dirname(os.path.abspath(__file__))
+        d = tempfile.mkdtemp()
+        bin_dir = os.path.join(d, "bin")
+        os.makedirs(bin_dir)
+        with open(os.path.join(bin_dir, "gh"), "w") as f:
+            f.write('#!/bin/sh\necho "$GH_TOKEN" >>"$GH_SEEN"\necho "[]"\n')
+        os.chmod(os.path.join(bin_dir, "gh"), 0o755)
+        found = os.path.join(d, "in", "endless-a-0", "seed-7")
+        os.makedirs(found)
+        with open(os.path.join(found, "report.txt"), "w") as f:
+            f.write("Failures: 1\n  seed 0x7: step 3 (Mirror { target: 1 }): a wall face's area became NaN (minimal chain: 3 ops)\n")
+        results = {}
+        for how in ("run", "quiet"):
+            seen = os.path.join(d, how + ".seen")
+            env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ["PATH"], GH_TOKEN="SECRET-results",
+                       GH_REPO="SpindleLabs-app/kernel-results", GH_SEEN=seen, RUN_URL="https://example.invalid/runs/1",
+                       COMMIT="abc1234", BRANCH="main")
+            env.pop("CODE_TOKEN", None)
+            env.pop("JOBS", None)
+            out = subprocess.run(["bash", SCRIPT, how, "collect", os.path.join(d, how), "python3",
+                                  os.path.join(here, "file_issues.py"), os.path.join(d, "in")],
+                                 capture_output=True, text=True, env=env)
+            with open(os.path.join(d, how, "collect.log")) as f:
+                log = f.read()
+            tokens = []
+            if os.path.exists(seen):
+                with open(seen) as f:
+                    tokens = f.read().split()
+            results[how] = (out.returncode, "No token to file issues" in log, bool(tokens), set(tokens) <= {"SECRET-results"})
+            self.assertNotIn("SECRET-", out.stdout + out.stderr)
+        self.assertEqual(results["run"], (3, True, False, True))
+        self.assertEqual(results["quiet"][1:], (False, True, True), results)
+
     def test_the_line_passes_the_filter(self):
         out, _ = self.run_it("true")
         self.assertEqual(filtered(out.stdout), out.stdout)
+
+
+class QuietOnlyForCollect(unittest.TestCase):
+    """kernel_ci.sh quiet lets gh's token through, so it may start only the collect jobs' own scripts (which run no
+    kernel code), and those scripts must go through quiet: under run they had no token and nothing was filed in
+    kernel-results from 13 Nov to 15 Dec 2026."""
+    WORKFLOWS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "workflows")
+    COLLECT = ("collect-results.sh", "collect-fuzz.sh")
+    USE = re.compile(r'kernel_ci\.sh"?\s+(run|quiet|bare)\b([^\n]*)')
+
+    def problems(self, name, text):
+        out = []
+        for how, rest in self.USE.findall(text):
+            collect = any(f"/{c}" in rest for c in self.COLLECT)
+            if how == "quiet" and not collect:
+                out.append(f"{name}: quiet starts something other than a collect script:{rest}")
+            if how != "quiet" and collect:
+                out.append(f"{name}: a collect script runs through {how}, which keeps gh's token from it")
+        return out
+
+    def test_every_workflow(self):
+        found, collects = [], 0
+        for name in sorted(os.listdir(self.WORKFLOWS)):
+            with open(os.path.join(self.WORKFLOWS, name)) as f:
+                text = f.read()
+            found += self.problems(name, text)
+            collects += sum(1 for how, rest in self.USE.findall(text) if how == "quiet")
+        self.assertEqual(found, [])
+        self.assertEqual(collects, 2, "kernel-nightly.yml and kernel-fuzz.yml each file through quiet")
+
+    def test_the_check_catches_each_break(self):
+        line = '          cd "$r" && "$GITHUB_WORKSPACE/.github/scripts/kernel_ci.sh" {how} collect "$RUNNER_TEMP/logs" bash "$RUNNER_TEMP/{script}"\n'
+        self.assertEqual(self.problems("w", line.format(how="quiet", script="collect-results.sh")), [])
+        self.assertEqual(self.problems("w", line.format(how="quiet", script="collect-fuzz.sh")), [])
+        self.assertEqual(self.problems("w", line.format(how="run", script="collect-results.sh")),
+                         ["w: a collect script runs through run, which keeps gh's token from it"])
+        self.assertEqual(self.problems("w", line.format(how="bare", script="collect-fuzz.sh")),
+                         ["w: a collect script runs through bare, which keeps gh's token from it"])
+        kernel = '          .github/scripts/kernel_ci.sh quiet rounds "$RUNNER_TEMP/out" k/kernel/scripts/run-until.sh "$DEADLINE"\n'
+        self.assertEqual(len(self.problems("w", kernel)), 1)
+        self.assertEqual(self.problems("w", kernel.replace(" quiet ", " run ")), [])
 
 
 class Describe(unittest.TestCase):

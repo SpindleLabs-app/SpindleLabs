@@ -74,6 +74,26 @@ class DumpPictures(unittest.TestCase):
         self.assertEqual((out.returncode, out.stdout), (0, "pictures 0 of 2\n"))
         self.assertEqual(self.pictures(), [])
 
+    def test_the_browser_never_sees_a_key(self):
+        # The collect jobs hold gh's token while the pages (kernel-made, untrusted) are drawn: a "browser" that writes
+        # its environment beside each picture finds none of the keys, while a plain variable gets through.
+        fake = os.path.join(self.tmp.name, "fake-chrome")
+        with open(fake, "w") as f:
+            f.write('#!/bin/sh\nfor a in "$@"; do case $a in --screenshot=*) env >"$(dirname "${a#--screenshot=}")/env.txt";; esac; done\n')
+        os.chmod(fake, 0o755)
+        keys = ["KERNEL_READ", "RESULTS_WRITE", "GH_TOKEN", "GITHUB_TOKEN", "CODE_TOKEN", "APP_PR", "APP_DISPATCH",
+                "MERGE_QUEUE_TOKEN", "BUG_REPORTS_WRITE"]
+        self.run_it(CHROME=fake, PLAIN="seen", **{k: "SECRET-" + k for k in keys})
+        seen = []
+        for r, _, fs in os.walk(self.tmp.name):
+            if "env.txt" in fs:
+                with open(os.path.join(r, "env.txt")) as f:
+                    seen.append(f.read())
+        self.assertEqual(len(seen), 2, "one per page (its second try writes over the first)")
+        for text in seen:
+            self.assertIn("PLAIN=seen", text)
+            self.assertNotIn("SECRET-", text)
+
     def test_at_most_max_pictures(self):
         fake = os.path.join(self.tmp.name, "fake-chrome")
         with open(fake, "w") as f:
