@@ -191,14 +191,42 @@ try {
     assert.ok(opened && Math.hypot(opened.x - middle.x, opened.y - middle.y) < 150, `the box at ${opened?.x}, ${opened?.y}, the line's middle at ${middle.x}, ${middle.y}`);
     await shot(page, "dimensions-box-1280");
     await page.keyboard.type("30");
+    // Live (batch 3): before Enter the sketch is drawn solved at 30, nothing recorded yet.
+    await until(page, () => document.querySelector("#viewport").dataset.dimensionLive === "30", null, "the line solved live at 30");
+    nearly((await pointList(page))[1], [(30 * 20) / Math.sqrt(436), (30 * 6) / Math.sqrt(436)], "the end drawn at 30 before Enter");
+    // (Nothing is recorded until Enter: the Escape case below draws the sketch back as it was.)
+    await shot(page, "dimensions-live-1280");
+    // Every sketch drawn from Enter until what it records lands (batch 3b): never the old length for a moment (no flash).
+    await page.evaluate(() => {
+      const view = document.querySelector("#viewport");
+      window.drawnSince = [view.dataset.sketchPoints];
+      new MutationObserver(() => window.drawnSince.push(view.dataset.sketchPoints)).observe(view, { attributes: true, attributeFilter: ["data-sketch-points"] });
+    });
     await page.keyboard.press("Enter");
     await shown(page, "sketchConstraints", "1");
     await shown(page, "sketchLabels", "30");
+    for (const drawn of await page.evaluate(() => window.drawnSince)) {
+      const end = drawn.split(" ").filter(Boolean).map((q) => q.split(",").map(Number))[1];
+      nearly(end, [(30 * 20) / Math.sqrt(436), (30 * 6) / Math.sqrt(436)], `drawn between Enter and the record (${drawn})`);
+    }
     // Its start held, the end moves on along the line: 30·(20, 6)/√436.
     let p = await pointList(page);
     nearly(p[0], [0, 0], "the start");
     nearly(p[1], [(30 * 20) / Math.sqrt(436), (30 * 6) / Math.sqrt(436)], "the end");
     await shot(page, "dimensions-length-1280");
+    // Live then Escape (batch 3): 15 typed in the label's box draws the end at 15; Escape draws it back at 30, nothing changed.
+    {
+      const first = await labelAt(page, "30");
+      await page.mouse.dblclick(first.x, first.y);
+      await boxFor(page, "length", "the label double-clicked, for live then Escape");
+      await page.keyboard.type("15");
+      await until(page, () => document.querySelector("#viewport").dataset.dimensionLive === "15", null, "the change solved live at 15");
+      nearly((await pointList(page))[1], [(15 * 20) / Math.sqrt(436), (15 * 6) / Math.sqrt(436)], "the end drawn at 15 before Enter");
+      await page.keyboard.press("Escape");
+      await until(page, () => document.querySelector("#viewport").dataset.dimensionLive === "", null, "the live sketch put away");
+      nearly((await pointList(page))[1], p[1], "Escape: the end back at 30");
+      await shown(page, "sketchLabels", "30");
+    }
     // A double-click on the label opens its box again; 12 and Enter.
     const l = await labelAt(page, "30");
     await page.mouse.dblclick(l.x, l.y);
@@ -217,6 +245,9 @@ try {
     await at(page, [6, 1.8]);
     await boxFor(page, "length", "40 on the same line");
     await page.keyboard.type("40");
+    // Live: the solver refuses it before Enter too, says why, and draws the sketch as it is.
+    await until(page, () => document.querySelector("#viewport").dataset.dimensionLive === "refused", null, "40 refused live");
+    nearly((await pointList(page))[1], p[1], "nothing drawn moved for a refused 40");
     await page.keyboard.press("Enter");
     await until(page, () => /That dimension fights the ones shown in red/.test(document.querySelector("#sketch-grid-error")?.textContent ?? ""), null, "the fight refused");
     assert.ok(Number(await data(page, "sketchFighting")) > 0, "the dimension that fights is drawn red");
@@ -230,8 +261,11 @@ try {
     await at(page, [6, 1.8]);
     await boxFor(page, "length", "the line picked again, for Escape");
     await page.keyboard.type("5");
+    // Live: a second dimension can't be added over the 12 either way; what is drawn is never left changed by Escape.
+    await until(page, () => ["5", "refused"].includes(document.querySelector("#viewport").dataset.dimensionLive), null, "5 solved live");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
+    nearly((await pointList(page))[1], p[1], "Escape draws the sketch as it is");
     assert.equal(await data(page, "sketchConstraints"), "1", "Escape added nothing");
     // A circle round (0, -15) of radius 5, then its diameter 16: radius 8.
     await press(page, "#sketch-tool-circle", false);
