@@ -84,6 +84,13 @@ export class FakeLiveServer {
   /** The next start answers this instead (then back to normal). */
   startAnswer: string | null = null;
   readonly log: string[] = [];
+  /**
+   * LV2e: the next step's broadcast is lost on its way to this account (a dropped packet), so its page sees the step
+   * after it out of turn and must catch up through live_since. Cleared once used.
+   */
+  loseNextStepFor: string | null = null;
+  /** LV2e: how long live_since takes to answer, ms (a slow line to the server); the check's route waits it out. */
+  sinceDelayMs = 0;
   /** Access token -> account id (set by the sign-in fake). */
   readonly tokens = new Map<string, string>();
   private n = 0;
@@ -329,7 +336,15 @@ export class FakeLiveServer {
       delete envelope.message;
       envelope.fetch = true;
     }
-    this.realtime.fromDatabase(topic, "step", envelope);
+    const lose = this.loseNextStepFor;
+    this.loseNextStepFor = null;
+    const all = this.realtime.joined;
+    if (lose !== null) this.realtime.joined = all.filter((j) => !(j.token !== null && this.tokens.get(j.token) === lose));
+    try {
+      this.realtime.fromDatabase(topic, "step", envelope);
+    } finally {
+      this.realtime.joined = all;
+    }
     return { status: "sent", seq, part, at: now };
   }
 
