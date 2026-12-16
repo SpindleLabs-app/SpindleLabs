@@ -1,0 +1,66 @@
+{
+  "formatVersion": 2,
+  "links": [],
+  "materials": [],
+  "name": "Awkward numbers",
+  "units": {
+    "length": "mm"
+  },
+  "workspaces": {
+    "design": {
+      "bodies": [],
+      "nextBody": 1,
+      "nextId": 7,
+      "profiles": [],
+      "sketches": [
+        {
+          "constraints": [],
+          "curves": [],
+          "id": "sketch-1",
+          "points": [
+            {
+              "id": "point-2",
+              "x": -0,
+              "y": 5e-324
+            },
+            {
+              "id": "point-3",
+              "x": 1e+21,
+              "y": 0.30000000000000004
+            },
+            {
+              "id": "point-4",
+              "x": 9007199254740992,
+              "y": -0
+            }
+          ]
+        }
+      ],
+      "timeline": {
+        "features": [
+          {
+            "dependsOn": [],
+            "id": "sketch-1",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 1 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-1",
+                "label": "Sketch 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          }
+        ]
+      },
+      "version": 31
+    }
+  }
+}
