@@ -340,6 +340,10 @@ async function check(s) {
     // A Combine's piece is the kernel's to make (monkey-core.mjs): its row counts when the app shows it.
     const rows = want.rows.map((r) => `${r.row} Body ${r.place}`).filter((r, i) => !want.rows[i].piece || view.rows.includes(r));
     if (JSON.stringify(view.rows) !== JSON.stringify(rows)) fail("Bodies group matches the file", `rows ${JSON.stringify(view.rows)}, the file builds ${JSON.stringify(rows)}`);
+    // A body store of its own still at work (an STL export clicked last makes its file from one rebuild of its own, move-tool.ts
+    // endStls) holds its bodies until it closes: they are no leak, so the count waits for it, as long as a slow runner
+    // needs (bug-reports #23: the toolbar's STL on a 14-body design read as 6 bodies leaked).
+    const stores = await s.page.waitForFunction(() => window.fissionTest.ownStores() === 0, null, { timeout: 30000, polling: 100 }).then(() => 0, () => s.page.evaluate(() => window.fissionTest.ownStores()));
     // A rebuild still running may hold a body it is about to free, so a count over is read again before it counts as a leak.
     let held = await s.page.evaluate(() => window.fissionTest.bodyCount());
     for (let i = 0; i < 4 && held > view.bodies; i++) {
@@ -349,7 +353,7 @@ async function check(s) {
     // Each body built is kept once in the kernel (rebuild.ts's BodyCache; two equal bodies share one), so the kernel never holds more than the Bodies group lists, and one more while the Extrude panel previews, and one for each body an open Move previews.
     // A built Combine's inputs and the bodies a built Move moved, as they were, are kept too, so each builds again at once (`want.held`).
     const extra = (view.extruding ? 1 : 0) + view.previewing + want.held;
-    if (held > view.bodies + extra) fail("no kernel body leaks", `the kernel holds ${held} bodies, the Bodies group lists ${view.bodies}${view.extruding ? " and the Extrude panel is open" : ""}${view.previewing ? `, and Move previews ${view.previewing}` : ""}${want.held ? `, and its Moves and Combines keep ${want.held} bodies as they were` : ""}`);
+    if (held > view.bodies + extra) fail("no kernel body leaks", `the kernel holds ${held} bodies, the Bodies group lists ${view.bodies}${view.extruding ? " and the Extrude panel is open" : ""}${view.previewing ? `, and Move previews ${view.previewing}` : ""}${want.held ? `, and its Moves and Combines keep ${want.held} bodies as they were` : ""}${stores ? `, with ${stores} body stores of their own still open 30 s on` : ""}`);
   }
   if (s.errors.length) fail("no errors", s.errors.splice(0).join(" | "));
 }
@@ -871,6 +875,42 @@ async function main() {
       } catch (e) {
         failed++;
         console.log(`self-test check waits for a kept project opening: FAIL: ${e.detail ?? e.message}`);
+      } finally {
+        await s.context.close();
+      }
+    }
+    // And the check waits for an STL export still making its file (bug-reports #23, seed 359909647, last action the
+    // toolbar's STL): a design with a Combine is exported from one rebuild on a body store of its own (move-tool.ts
+    // endStls), whose bodies the kernel holds until the file is made. With every kernel answer 800 ms late, a check
+    // read while it runs counted them as a leak.
+    {
+      const s = await open(browser);
+      try {
+        const lapped = { ...apartBoxes, name: "lapped", workspaces: { design: { ...apartBoxes.workspaces.design, timeline: { features: apartBoxes.workspaces.design.timeline.features.map((f) => (f.id === "feature-3" ? { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, x: 35 }, summary: "Move Box 2 by (35, 0, 0) mm" } } : f)) } } } };
+        await openFile(s, JSON.stringify(lapped), "lapped.spindle");
+        await s.page.locator('#timeline li[data-item="feature-3"]').waitFor({ timeout: 20000 });
+        await check(s);
+        await act(s, { do: "combine", a: 0, b: 0, op: "join", keep: false, ok: true });
+        await check(s);
+        if (!(await s.page.evaluate(() => [...document.querySelectorAll("#timeline li[data-item]")].length === 4))) throw new Error("the Combine was never made");
+        await s.page.evaluate(() => {
+          const send = Worker.prototype.postMessage;
+          Worker.prototype.postMessage = function (message, ...rest) {
+            setTimeout(() => send.call(this, message, ...rest), 800);
+          };
+        });
+        const held = await s.page.evaluate(() => window.fissionTest.bodyCount());
+        await s.page.click("#tool-export_stl");
+        // The export's own store must be seen at work, or this tests nothing.
+        await s.page.waitForFunction(() => window.fissionTest.ownStores() > 0, null, { timeout: 5000, polling: 20 });
+        await check(s);
+        // And once it is closed every body it built is freed: the kernel holds what it held before the export.
+        const after = await s.page.evaluate(() => window.fissionTest.bodyCount());
+        if (after !== held) throw new Error(`the kernel held ${held} bodies before the export and ${after} after it`);
+        console.log("self-test check waits for an STL export: pass");
+      } catch (e) {
+        failed++;
+        console.log(`self-test check waits for an STL export: FAIL: ${e.detail ?? e.message}`);
       } finally {
         await s.context.close();
       }

@@ -56,7 +56,7 @@ const byBody = (document: DesignDocument) => document.timeline.features.some(ker
  * refused in words. (Its triangles come from `bodyMeshes`.)
  */
 async function bodyNow(kernel: KernelCalls, document: DesignDocument, body: string): Promise<BodySpec> {
-  const cache = new BodyCache(kernel);
+  const cache = BodyCache.ofItsOwn(kernel);
   try {
     const build = await rebuildTimeline(document, cache, kernel);
     const built = build.bodies[body];
@@ -71,7 +71,7 @@ async function bodyNow(kernel: KernelCalls, document: DesignDocument, body: stri
 
 /** Every body the timeline ends with, by body id, as triangles, from one rebuild on a body store of its own (issue #487). */
 async function bodyMeshes(kernel: KernelCalls, document: DesignDocument): Promise<Map<string, { positions: number[]; indices: number[] }>> {
-  const cache = new BodyCache(kernel);
+  const cache = BodyCache.ofItsOwn(kernel);
   try {
     const build = await rebuildTimeline(document, cache, kernel);
     const meshes = new Map<string, { positions: number[]; indices: number[] }>();
@@ -167,7 +167,7 @@ export async function lendBody<T>(kernel: KernelCalls, project: Project, body: B
   const document = readDesignDocument(project.workspaces.design);
   if (bodyItem(body.id) === null) throw new Error(`${JSON.stringify(body.id)} is not a body of the design`);
   if (bodyHidden(document, body.id)) throw new Error("it is hidden in Design: show it there to pick its faces");
-  const cache = new BodyCache(kernel);
+  const cache = BodyCache.ofItsOwn(kernel);
   try {
     const build = await rebuildTimeline(document, cache, kernel);
     const scene = joinBodies(await shownBodies(document, build, cache), build);
@@ -262,7 +262,7 @@ export function registerDesign(registry: RepresentationRegistry, kernel: KernelC
     const running = settling.get(data);
     if (running) return running;
     const work = (async () => {
-      const cache = new BodyCache(kernel);
+      const cache = BodyCache.ofItsOwn(kernel);
       try {
         const build = await rebuildTimeline(doc, cache, kernel);
         if (!rebuilt.has(data)) rebuilt.set(data, failedIds(doc, build.results, new Set(Object.keys(build.bodies))));
