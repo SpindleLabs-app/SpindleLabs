@@ -288,8 +288,8 @@ export const PLANTS: Record<ModelFault, Plant> = {
     edits: [
       {
         file: "packages/core/src/model/project.ts",
-        find: '  return JSON.stringify(sorted(project, "project"), null, 2) + "\\n";',
-        replace: '  const g = globalThis as { saves?: number };\n  return JSON.stringify(sorted({ ...project, saved: (g.saves = (g.saves ?? 0) + 1) }, "project"), null, 2) + "\\n";',
+        find: '  return writeJson(project, "project") + "\\n";',
+        replace: '  const g = globalThis as { saves?: number };\n  return writeJson({ ...project, saved: (g.saves = (g.saves ?? 0) + 1) }, "project") + "\\n";',
       },
     ],
     run: ["timeline"],

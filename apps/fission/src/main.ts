@@ -15,6 +15,7 @@ import { fileNotice } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
 import { pageLiveSwitch } from "./live-switch.ts";
 import "./frame-guard.ts";
+import { hideNotice, showNotice } from "./app-notice.ts";
 import { finishLandingPicks, loadRobotArm } from "./landing.ts";
 /** The robot arm's file name when the landing page opens it (its project keeps the name inside it). */
 const ROBOT_ARM_FILE = "Six-axis robot arm.spindle";
@@ -337,6 +338,8 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
       // A kept project being opened (File > Projects' Open): read from the store before anything on the page changes, so
       // the monkey waits on it before reading the bar (issue #895).
       openingStored: () => openingStored > 0,
+      // The app's one notice shown with `words` and an OK that takes it away (e2e/notice-follow.mjs: it follows the bottom bar).
+      showNotice: (words: string) => showNotice("test", words, { label: "OK", title: "Close", press: () => hideNotice("test") }),
       // The home screen's turning picture shows these edges instead of the open project's (e2e/home-backdrop.mjs, STL=).
       homeStandIn: (lines: number[] | null, surface?: { positions: number[]; indices: number[] } | null) => home?.showStandIn(lines, surface),
       // The home picture reports its angle and frames, each frame counted `ms` slower (e2e/home-backdrop.mjs, run under a paused clock).

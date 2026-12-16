@@ -36,6 +36,8 @@ export interface FeatureEditPanel {
   showError(message: string): void;
   /** An extrude of a sketch (48d4): what the panel says about its region, shaded in the view to pick another (null: no line). */
   showRegion(words: string | null): void;
+  /** What the live preview of the typed sizes shows (Ben, 16 Dec: every edit previews its end result), or null: no line. */
+  showPreview(words: string | null): void;
   /** An extrude of a sketch with Combine shown: its Operation row, set to `operation` (the bodies list shown for Join, Cut, Intersect). */
   showOperation(operation: ExtrudeOperation): void;
   /** An operation extrude with Combine hidden (#507): no row to change, just a line saying what it does, kept as saved. */
@@ -51,6 +53,8 @@ export interface FeatureEditPanel {
   hide(): void;
   /** The item open in the panel, or null when it is closed. */
   readonly editing: string | null;
+  /** Each shown box as typed now, and Flip and Symmetric, as `sizes` passes them (the live preview of an Operation changed). */
+  readonly typedNow: { typed: Partial<Record<SizeKey, string>>; flip?: boolean; symmetric?: boolean };
 }
 
 export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): FeatureEditPanel {
@@ -80,6 +84,7 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
   /** Sets which boxes Through all leaves on: the distance and Symmetric are off while it is ticked. */
   let throughNow: () => void = () => {};
   let region: HTMLElement | null = null;
+  let preview: HTMLElement | null = null;
   let select: HTMLSelectElement | null = null;
   let bodies: HTMLElement | null = null;
   let note: HTMLElement | null = null;
@@ -169,7 +174,7 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
           if (distance) distance.disabled = ticked.checked;
           if (symmetric) symmetric.disabled = ticked.checked;
         };
-        ticked.addEventListener("change", () => throughNow());
+        ticked.addEventListener("change", () => (throughNow(), on.sizes?.(typed(), flip?.checked, both?.checked)));
         row.append(ticked, ` ${THROUGH_WORDS}`);
         labels.push(row);
       }
@@ -197,7 +202,10 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
       const after = el("p", "", "feature-edit-note", "Everything after it in the timeline is built again.");
       // The Operation row's place (`showOperation` fills it): after the sizes and Flip, before the region's words.
       operationSlot = el("div", "", "feature-edit-operation");
-      box.replaceChildren(title, ...labels, operationSlot, bodies, note, region, error, after, buttons);
+      preview = el("p", "feature-edit-preview", "feature-edit-note");
+      preview.hidden = true;
+      preview.setAttribute("aria-live", "polite");
+      box.replaceChildren(title, ...labels, operationSlot, bodies, note, region, preview, error, after, buttons);
       throughNow();
       box.hidden = false;
       inputs[0]?.[1].el.focus();
@@ -217,6 +225,11 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
       if (!error) return;
       error.textContent = wordsInUnit(message, currentUnit(document));
       error.hidden = message === "";
+    },
+    showPreview(words) {
+      if (!preview) return;
+      preview.textContent = words ?? "";
+      preview.hidden = words === null;
     },
     showRegion(words) {
       if (!region) return;
@@ -286,12 +299,15 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
       // holding the panel as hovered, and then in memory once a new design replaces it (e2e/closed-panels.mjs).
       box.replaceChildren();
       box.hidden = true;
-      error = ok = flip = both = through = region = null;
+      error = ok = flip = both = through = region = preview = null;
       throughNow = () => {};
       select = null;
       bodies = note = operationSlot = null;
       inputs = [];
       watching = null;
+    },
+    get typedNow() {
+      return { typed: typed(), flip: flip?.checked, symmetric: both?.checked };
     },
     get editing() {
       return editing;
