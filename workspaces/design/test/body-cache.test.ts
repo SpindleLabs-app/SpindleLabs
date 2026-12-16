@@ -431,4 +431,12 @@ test("every store Design makes for one piece of work is one of its own: only the
   assert.equal(found.length, 2, found.join(", "));
   assert.ok(found.some((at) => at.startsWith("rebuild.ts:")), "ofItsOwn's own");
   assert.ok(found.some((at) => at.startsWith("workspace.ts:")), "the app's store, kept while Design is open");
+  // A store on a helper kernel is not counted (its bodies are never the app kernel's): only Combine's exact preview makes
+  // one, from the helper kernel main.ts hands it. Broken on purpose (the Through all boxes' store made onHelperKernel on
+  // the app's kernel), this lists it.
+  const helper = readdirSync(dir).filter((f) => f.endsWith(".ts")).flatMap((f) => readFileSync(new URL(f, dir), "utf8").split("\n").flatMap((line, i, lines) => (/BodyCache\.onHelperKernel\(/.test(line) ? [{ at: `${f}:${i + 1}`, line, before: lines[i - 1] }] : [])));
+  assert.equal(helper.length, 1, helper.map((h) => h.at).join(", "));
+  assert.match(helper[0].at, /^workspace\.ts:/);
+  assert.match(helper[0].before, /const k = ctx\.helperKernel\?\.\(\) \?\? null;/, "k is the kernel ctx.helperKernel gave");
+  assert.match(helper[0].line, /BodyCache\.onHelperKernel\(k\)/, "made only on that kernel, never the app's");
 });

@@ -4154,7 +4154,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const boxes = (async () => {
       const at = doc.timeline.features.findIndex((f) => f.id === id);
       const rolled: DesignDocument = { ...doc, timeline: { ...doc.timeline, marker: at === 0 ? "start" : doc.timeline.features[at - 1].id } };
-      const store = new BodyCache(kernel);
+      const store = BodyCache.ofItsOwn(kernel);
       try {
         const build = await rebuildTimeline(rolled, store, kernel);
         return new Map(await Promise.all(Object.entries(build.bodies).map(async ([body, b]) => [body, (await store.view(b.handle)).bounds] as const)));
@@ -5268,7 +5268,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function combineHelperNow() {
     if (combineHelper === null) {
       const k = ctx.helperKernel?.() ?? null;
-      if (k !== null) combineHelper = { kernel: k, cache: new BodyCache(k) };
+      if (k !== null) combineHelper = { kernel: k, cache: BodyCache.onHelperKernel(k) };
     }
     return combineHelper;
   }
