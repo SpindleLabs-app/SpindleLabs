@@ -14,6 +14,7 @@
 //   in both themes.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 import { chosen, launch, listenErrors } from "./browser.mjs";
@@ -74,7 +75,7 @@ if (!WITH_HOME) {
     await startWithBox(page, touch);
     await saved(page);
     const [download] = await Promise.all([page.waitForEvent("download"), touch ? chooseFile(page, "file-save", true) : page.click("#save")]);
-    const file = JSON.parse(readFileSync(await download.path(), "utf8"));
+    const file = JSON.parse(projectText(readFileSync(await download.path())));
     for (const name of ["Bracket", "Gear Box"]) {
       await openFile(page, `${name}.spindle`, { ...file, name });
       await volume(page, "24,000 mm³");

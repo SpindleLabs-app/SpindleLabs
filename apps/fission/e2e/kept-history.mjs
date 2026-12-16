@@ -6,6 +6,7 @@
 // Run with `npm run e2e` (after `npm run build`). E2E_SHOTS=dir saves screenshots.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { launch } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
 import { chooseFile, sheetsClearFor, startWithBox } from "./start.mjs";
@@ -160,7 +161,7 @@ try {
       await settled(page);
       // Another project: the saved file under another name, opened in its place (kept as a project of its own).
       const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-      const other = { ...JSON.parse(readFileSync(await download.path(), "utf8")), name: "Other" };
+      const other = { ...JSON.parse(projectText(readFileSync(await download.path()))), name: "Other" };
       await page.setInputFiles("#open-file", { name: "other.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(other)) });
       await until(page, () => document.querySelector("#save-status")?.dataset.state === "saved" && document.querySelector("#undo")?.disabled, null, "Other opened, nothing to undo");
       await settled(page);

@@ -1,6 +1,7 @@
 // Shared pieces of save-picker.mjs (export hunt 2026-11-12, SL #644): the page launcher (also open-file.mjs's and browser-tabs.mjs's, on their own ports) and a stand-in save picker whose files are real browser files. Port 4796.
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
+import { projectText } from "./saved-project.mjs";
 export const PORT = 4796;
 export async function boot(port = PORT) {
   const server = await preview({ preview: { port, strictPort: true }, logLevel: "error" });
@@ -57,14 +58,18 @@ export const REAL_FILE_PICKER = () => {
   };
   window.__read = async (name) => {
     const dir = await navigator.storage.getDirectory();
-    try { return await (await (await dir.getFileHandle(name)).getFile()).text(); } catch (e) { return `<<no file: ${e.name}>>`; }
+    try { return [...new Uint8Array(await (await (await dir.getFileHandle(name)).getFile()).arrayBuffer())]; } catch (e) { return `<<no file: ${e.name}>>`; }
   };
 };
 export const NO_PICKER = () => {
   Object.defineProperty(navigator, "webdriver", { get: () => false });
   delete window.showSaveFilePicker;
 };
-export const readFile = (page, name) => page.evaluate((n) => window.__read(n), name);
+/** A file the fake picker holds, as text: a saved package's history part (saved-project.mjs), a plain file as it is, or "<<no file: …>>". */
+export const readFile = async (page, name) => {
+  const got = await page.evaluate((n) => window.__read(n), name);
+  return typeof got === "string" ? got : projectText(Buffer.from(got));
+};
 /** The first preset's sizes in a saved project text, e.g. {width:40,depth:30,height:20}; and all features' summaries. */
 export function shapeOf(text) {
   const p = JSON.parse(text);

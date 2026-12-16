@@ -6417,5 +6417,12 @@
     "original": "i < at",
     "replacement": "i <= at",
     "why": "at is the position of a key's opening quote, so no newline is ever at it: i < at and i <= at count the same newlines."
+  },
+  {
+    "file": "packages/core/src/model/package-file.ts",
+    "mutator": "EqualityOperator",
+    "original": "an > bn",
+    "replacement": "an >= bn",
+    "why": "laterVersion: with equal majors and minors the two versions are the same string (the reader refuses leading zeros), so returning a or b gives the same answer."
   }
 ]

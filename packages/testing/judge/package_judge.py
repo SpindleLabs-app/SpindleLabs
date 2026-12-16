@@ -22,7 +22,8 @@ zlib.crc32 and hashlib.sha256.
       "mimetype" stored with no extra field and the media type at offset 38,
       "manifest.json" second, every entry's CRC-32 recomputed with zlib, every
       part's size and SHA-256 recomputed with hashlib against the manifest,
-      and the history part byte for byte the plain file.
+      the history part the third entry (straight after the manifest, as
+      SpindleLabs saves it) and byte for byte the plain file.
 
 Prints one line per check and exits 1 on the first difference.
 """
@@ -199,6 +200,8 @@ def check(package: str, plain: str) -> None:
         histories = [p for p in manifest["parts"] if p["role"] == "history"]
         if len(histories) != 1:
             fail("not exactly one history part")
+        if len(infos) < 3 or infos[2].filename != histories[0]["path"]:
+            fail("the history part is not the entry straight after the manifest")
         if z.read(histories[0]["path"]) != history:
             fail("the history part is not the plain file byte for byte")
     print(f"OK {package}: {len(infos)} entries, CRC-32 and SHA-256 recomputed, history identical")

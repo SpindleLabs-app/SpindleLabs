@@ -11,6 +11,7 @@
 // Run with `npm run e2e` (after `npm run build`). ONLY=<letters> picks checks.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { boot, check, fails, readFile, REAL_FILE_PICKER, savedMark, volumeIs } from "./save-picker-lib.mjs";
 import { startWithBox, chooseFile } from "./start.mjs";
 import { pinProperties } from "./properties.mjs";
@@ -27,7 +28,7 @@ async function typeWidth(page, value) {
 }
 async function saveFile(page) {
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-  return readFileSync(await download.path(), "utf8");
+  return projectText(readFileSync(await download.path()));
 }
 const showList = async (page) => {
   await chooseFile(page, "file-projects");

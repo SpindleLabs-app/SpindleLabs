@@ -2,7 +2,7 @@
 // (packages/testing/judge/package_judge.py, zipfile and deflate) or by the open format's own writer, opens through
 // File > Open and by a drop as the plain file it holds does; its caches are ignored; what a plain save leaves out (a
 // licence, a picture) is said in the top bar; a damaged package is refused naming its error code, with the design on
-// screen kept; a plain file still opens; and Save still writes plain JSON. 1280 px with the mouse and 375 px with taps;
+// screen kept; a plain file still opens. Saving packages is save-package.mjs. 1280 px with the mouse and 375 px with taps;
 // in e2e:engines too, so Firefox and WebKit unpack DEFLATE with their own DecompressionStream.
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { preview } from "vite";
 import { assembleZip, crc32, plainToPackage } from "../../../packages/open-format/src/index.ts";
 import { launch } from "./browser.mjs";
+import { historyBytes, isPackage } from "./saved-project.mjs";
 import { pinProperties } from "./properties.mjs";
 import { chooseFile, closePanels, openPanel, startWithBox } from "./start.mjs";
 
@@ -60,7 +61,7 @@ async function save(page, tap = false) {
   const [download] = await Promise.all([page.waitForEvent("download"), tap ? chooseFile(page, "file-save", true) : page.click("#save")]);
   return readFileSync(await download.path());
 }
-const designOf = (bytes) => JSON.stringify(JSON.parse(bytes.toString("utf8")).workspaces.design);
+const designOf = (bytes) => JSON.stringify(JSON.parse(historyBytes(bytes).toString("utf8")).workspaces.design);
 
 let failed = false;
 async function check(name, fn) {
@@ -80,8 +81,10 @@ try {
       try {
         await typeWidth(page, "50", tap);
         await volume(page, "30,000 mm³"); // 50 · 30 · 20
-        const plain = await save(page, tap);
-        assert.equal(plain[0], 0x7b, "Save still writes plain JSON"); // "{"
+        const saved = await save(page, tap);
+        assert.ok(isPackage(saved), "Save writes a package (save-package.mjs)");
+        const plain = historyBytes(saved);
+        assert.equal(plain[0], 0x7b); // "{"
         await typeWidth(page, "40", tap);
         await volume(page, "24,000 mm³");
 
@@ -89,9 +92,9 @@ try {
         await open(page, "box.spindle", pythonPackage(plain));
         await volume(page, "30,000 mm³");
         assert.equal(await status(page), "");
-        // Saved again it is plain JSON holding the same design.
+        // Saved again it is a package holding the same design.
         const again = await save(page, tap);
-        assert.equal(again[0], 0x7b);
+        assert.ok(isPackage(again));
         assert.equal(designOf(again), designOf(plain));
 
         // A damaged package (one bit of the history flipped, its CRC-32 left as it was) is refused, and the design stays.
@@ -136,12 +139,12 @@ try {
     });
   }
 
-  await check("a package with a stale cache, a picture and a licence opens from its history, and says what a save won't keep", async () => {
+  await check("a package with a stale cache, a picture and a licence opens from its history, and says what only Save keeps", async () => {
     const page = await fresh(1280, false);
     try {
       await page.fill("#width", "50");
       await volume(page, "30,000 mm³");
-      const plain = await save(page);
+      const plain = historyBytes(await save(page));
       await page.fill("#width", "40");
       await volume(page, "24,000 mm³");
       // A brep cache made from another history: its square face would be wrong for this box, and it is ignored.
@@ -151,7 +154,7 @@ try {
       writeFileSync(picture, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
       await open(page, "shared.spindle", pythonPackage(plain, "write-struct", "--stale-brep", stale, "--thumbnail", picture, "--licence", "CC-BY-4.0"));
       await volume(page, "30,000 mm³");
-      await waitStatus(page, /^This package also holds its licence \(CC-BY-4\.0\) and its picture\. SpindleLabs saves the design itself for now, so a save won't keep them\.$/);
+      await waitStatus(page, /^This package also holds its licence \(CC-BY-4\.0\) and its picture \(until the design changes\)\. Save keeps them in the file, but the copy this browser keeps holds the design only, so save before you reload or close this tab, or a later save leaves them out\.$/);
       // A plain file still opens, and under an old name too.
       await open(page, "box.fission.json", plain);
       await volume(page, "30,000 mm³");
