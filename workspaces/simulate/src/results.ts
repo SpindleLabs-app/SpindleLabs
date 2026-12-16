@@ -181,6 +181,14 @@ export function methodWords(r: Result): string {
   return `${which} of ${a.elements.toLocaleString("en")} tetrahedra (ten points each) with ${a.nodes.toLocaleString("en")} points, about ${figure(a.size)} mm apart, solved ${a.method === "direct" ? "directly" : "step by step"}; the loads and what holds the part balance to within ${off < 1e-9 ? "a billionth" : `${figure(off * 100)}%`}.`;
 }
 
+/**
+ * TV3 (Ben's critique, 12 Dec 2026): what kind of answer the card is, on the card itself, so a big safety factor is never
+ * read as more than it is. The link opens the guide's TestLab chapter (SCOPE_CHAPTER, packages/viewport's guide) in place.
+ */
+export const SCOPE_WORDS = "Linear static estimate: no buckling, fatigue, contact, big bends or impacts.";
+export const SCOPE_LINK = "What it leaves out";
+export const SCOPE_CHAPTER = "testlab";
+
 /** A piece of a card line: words, or a face named by its words (a button on the card that shows the face). */
 export type CardPart = string | HeldFace;
 
@@ -340,6 +348,12 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
   const limit = limitWords(r);
   if (limit !== null) card.append(el("p", "testlab-results-limit", limit));
   if (band !== "fails") card.append(el("p", "testlab-results-bend", `Bends at most ${figure(r.answer.maxDisplacement)} mm.`));
+  const scope = el("p", "testlab-results-scope", `${SCOPE_WORDS} `);
+  const guide = el("a", undefined, SCOPE_LINK);
+  guide.href = `?guide=${SCOPE_CHAPTER}`;
+  guide.dataset.guide = SCOPE_CHAPTER;
+  scope.append(guide);
+  card.append(scope);
   const foot = el("div", "testlab-results-foot");
   const copy = el("button", undefined, "Copy summary");
   copy.type = "button";
