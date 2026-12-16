@@ -58,6 +58,7 @@ import {
   supportsHint,
   type PrintChoices,
 } from "@fission/print";
+import { liveResult } from "./live-result.ts";
 
 /** The exact STL file of every listed body, in order, read through the registry as data; a body that gives none stops the slice, in words. */
 export async function plateFiles(registry: RepresentationRegistry, objects: readonly ListedObject[]): Promise<Uint8Array[]> {
@@ -118,6 +119,8 @@ export interface PrintPanelParts {
   onProgress?(listener: (p: SliceProgress) => void): () => void;
   /** The design's name for the file's name (null: the default). */
   projectName?(): string | undefined;
+  /** The pause after a changed setting before the panel slices again by itself (live-result.ts); 400 ms unless a test says. */
+  liveDelayMs?: number;
 }
 
 export interface PrintPanel {
@@ -139,8 +142,18 @@ export interface PrintPanel {
   destroy(): void;
 }
 
-/** Said in place of a result once the design it was sliced from has changed. */
-export const DESIGN_CHANGED_WORDS = "The design changed since the last slice: Slice again for its layers, plastic and time.";
+/** Said in place of a result once the design it was sliced from has changed, while it is sliced again by itself. */
+export const DESIGN_CHANGED_WORDS = "The design changed since the last slice: working out its layers, plastic and time again…";
+
+/** Said while the panel slices again by itself for changed settings (live-result.ts), in place of the old result. */
+export const LIVE_WORKING_WORDS = "Working out the layers, plastic and time for these settings…";
+
+/** The live line at the top of the panel while the result is being worked out, and when the settings can't be printed. */
+export const LIVE_LINE_WORKING = "Working out the result…";
+export const LIVE_LINE_REFUSED = "These settings can't be printed: the reason is below.";
+
+/** The pause after the last change before the live slice starts: long enough that stepping through a list slices once. */
+export const LIVE_DELAY_MS = 400;
 
 export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
   let choices: PrintChoices = { ...PRINT_DEFAULTS, warmUp: rememberedWarmUp(parts.storage), betterGrip: rememberedBetterGrip(parts.storage), filament: rememberedFilament(parts.storage) };
@@ -199,6 +212,8 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
   const downloadRepeats = repeatGuard();
   const previewRepeats = repeatGuard();
   let clearResult = () => {};
+  /** A setting changed: the old result goes and the live slice is asked for (set once the result's parts exist). */
+  let settingsChanged = (words?: string) => void words;
   const addChoice = <T>(c: Choice<T>, id: string, into: HTMLElement = element): HTMLSelectElement => {
     const label = doc.createElement("label");
     label.className = "slice-page-choice";
@@ -215,11 +230,9 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     select.value = String(Math.max(0, c.options.findIndex((o) => o.value === c.current)));
     select.addEventListener("change", () => {
       c.pick(c.options[Number(select.value)].value);
-      downloadRepeats.reset();
-      previewRepeats.reset();
-      if (id !== "slice-page-supports") clearResult(); // Supports keeps the result: its hint offers the other way as it changes
       presetsChanged();
       showSettings();
+      settingsChanged(); // the result goes and comes back for the new settings by itself (Supports too: it changes the file)
     });
     syncs.push(() => {
       select.value = String(Math.max(0, c.options.findIndex((o) => o.value === c.read())));
@@ -252,7 +265,6 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
   const numbers = (list: readonly number[], unit: string) => list.map((v) => ({ label: `${v}${unit}`, value: v }));
   addChoice({ label: "Supports", options: SUPPORT_OPTIONS, current: choices.supports, read: () => choices.supports, pick: (v: PrintChoices["supports"]) => {
       choices = { ...choices, supports: v };
-      showHint(); // the hint offers the other way once the choice changes
     } }, "slice-page-supports");
 
   // The file: the P1S's own print file (plate and nozzle matter to it only) or plain G-code for another printer.
@@ -321,10 +333,8 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     syncs.push(() => (box.checked = read()));
     box.addEventListener("change", () => {
       pick(box.checked);
-      downloadRepeats.reset();
-      previewRepeats.reset();
-      clearResult();
       presetsChanged();
+      settingsChanged();
       try {
         (parts.storage as Storage | null)?.setItem?.(key, box.checked ? "on" : "off"); // remembered like the dialog's
       } catch {
@@ -386,15 +396,32 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     flip.hidden = h?.flip == null;
     flip.textContent = h?.flip?.label ?? "";
   };
+  // The live line (Ben, 16 Dec 2026): the result in one short line at the top of the panel, kept in sight (sticky) while
+  // the settings below it change, since the words under the buttons are out of view while a setting is picked.
+  const liveLine = doc.createElement("p");
+  liveLine.id = "slice-page-live";
+  liveLine.className = "slice-page-live";
+  liveLine.hidden = true;
+  let refused = false;
+  const showLive = () => {
+    const working = element.getAttribute("aria-busy") === "true";
+    const text = working ? LIVE_LINE_WORKING : costOf ? costWords(costOf, pricePerKg) : refused ? LIVE_LINE_REFUSED : "";
+    liveLine.hidden = text === "";
+    liveLine.textContent = text;
+    liveLine.dataset.state = working ? "working" : costOf ? "result" : refused ? "refused" : "";
+  };
   const showCost = (print: PrintFacts | null) => {
     costOf = print;
+    if (print) refused = false;
     showHint();
     const words = print === null ? null : costWords(print, pricePerKg);
     cost.hidden = words === null;
     costText.textContent = words ?? "";
+    showLive();
   };
   clearResult = () => {
     status.textContent = "";
+    refused = false;
     showCost(null);
   };
   price.addEventListener("input", () => {
@@ -442,7 +469,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     for (const sync of syncs) sync();
     plateAndNozzleMatter();
     if (fitsShown) showFits();
-    clearResult(); // the words too, not only the cost line: a result never sits beside a preset's other settings (bug sweep 2026-11-28, A2-2)
+    settingsChanged(); // the words too, not only the cost line: a result never sits beside a preset's other settings (bug sweep 2026-11-28, A2-2)
   };
   const presets = presetBar(doc, parts.storage as Storage | null, {
     current: () => ({ layerHeight: choices.layerHeight, walls: choices.walls, infill: choices.infill, format, plate, nozzle }),
@@ -451,7 +478,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     settingsOf: presetSettingsOf,
   });
   presetsChanged = () => presets.changed();
-  heading.after(presets.element);
+  heading.after(liveLine, presets.element);
   // Printer fits (P13): what the fits are for this nozzle, and the button that measures them (fit-calibration.ts).
   const fitsRow = doc.createElement("p");
   fitsRow.className = "slice-page-fits";
@@ -540,6 +567,9 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
   };
   const previewPrint = async () => {
     if (previewRepeats() || running || !live) return;
+    // The live result is for these very settings and design: the preview opens on it at once, with no second slice.
+    const ready = kept !== null && kept.key === resultKey() && !liveSlice.pending() ? kept.done : null;
+    takeOver();
     const objects = parts.objects();
     if (objects.length === 0) {
       status.textContent = "Nothing to slice: make or show a body in Design first.";
@@ -555,15 +585,20 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     try {
       // The file the download would save: the P1S's own G-code (its time, filament and start routine), else the plain slice.
       const files = () => plateFiles(parts.registry, objects);
-      const file = format === "p1s" ? await printFileOfStls(parts.kernel, files, asSliced(), plate, nozzle) : null;
+      const keptFile = ready && "package" in ready ? ready : null;
+      const file = format === "p1s" ? (keptFile ?? (await printFileOfStls(parts.kernel, files, asSliced(), plate, nozzle))) : null;
       const moves = file ? printMovesOf(gcodeOfPackage(file.package) ?? "") : null;
-      const done = file && moves !== null ? { ...file, gcode: moves } : await sliceStls(parts.kernel, files, asSliced());
+      const done = file && moves !== null ? { ...file, gcode: moves } : ready && !("package" in ready) ? ready : await sliceStls(parts.kernel, files, asSliced());
       if (!live || stopped) return;
       status.textContent = "";
       const said = previewWords(done, filamentFor(choices.filament, format));
       parts.openPreview(done.gcode, said.words, said.warning);
     } catch (e) {
-      if (live && !stopped && !(e instanceof SliceDropped)) status.textContent = refusalOf(e);
+      if (live && !stopped && !(e instanceof SliceDropped)) {
+        status.textContent = refusalOf(e);
+        refused = true;
+        showLive();
+      }
     } finally {
       if (live) busy(false);
       previewRepeats();
@@ -571,6 +606,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
   };
   const downloadFile = async () => {
     if (downloadRepeats() || running || !live) return;
+    takeOver();
     const objects = parts.objects();
     if (objects.length === 0) {
       status.textContent = "Nothing to slice: make or show a body in Design first.";
@@ -586,8 +622,10 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     try {
       const files = () => plateFiles(parts.registry, objects);
       const p1s = format === "p1s";
+      const key = resultKey();
       const done = p1s ? await printFileOfStls(parts.kernel, files, asSliced(), plate, nozzle) : await sliceStls(parts.kernel, files, asSliced());
       if (!live || stopped) return;
+      kept = { key, done };
       const suggestedName = p1s ? printFileName(asSliced(), plate, nozzle, parts.projectName?.()) : gcodeName(asSliced(), parts.projectName?.());
       const bytes = p1s ? (done as { package: Uint8Array<ArrayBuffer> }).package : (new TextEncoder().encode((done as { gcode: string }).gcode) as Uint8Array<ArrayBuffer>);
       const r = await parts.save({ suggestedName, kind: p1s ? P1S_KIND : GCODE_KIND, bytes });
@@ -597,14 +635,81 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
       status.textContent = [saved, sliceWords(done, filamentFor(choices.filament, format)), ...(logged ? [PRINT_LOGGED_WORDS] : [])].join(" ");
       showCost(done);
     } catch (e) {
-      if (live && !stopped && !(e instanceof SliceDropped)) status.textContent = refusalOf(e);
+      if (live && !stopped && !(e instanceof SliceDropped)) {
+        status.textContent = refusalOf(e);
+        refused = true;
+        showLive();
+      }
     } finally {
       if (live) busy(false);
       downloadRepeats();
     }
   };
+  // The live result (Ben, 16 Dec 2026: every change previews its end result): a changed setting slices again by itself
+  // after a short pause, exactly as Slice would (the P1S's file's own slice for it, the plain slice for plain G-code),
+  // so the words, cost line and supports hint on screen are always the real result for the settings shown, never a guess.
+  // One slice at a time; the newest settings win; the engine is never stopped for a change (live-result.ts).
+  type Sliced = Awaited<ReturnType<typeof sliceStls>> | Awaited<ReturnType<typeof printFileOfStls>>;
+  /** Counts design changes, so a result kept from before one is never reused. */
+  let designVersion = 0;
+  /** What the slice is asked for: every setting that reaches the engine or the file, and the design's version. */
+  const resultKey = () => JSON.stringify([asSliced(), format, plate, nozzle, designVersion]);
+  /** The last result on screen and what it was for, so Preview opens at once while the settings still match it. */
+  let kept: { key: string; done: Sliced } | null = null;
+  const sliceNow = (objects: readonly ListedObject[]): Promise<Sliced> => {
+    const files = () => plateFiles(parts.registry, objects);
+    return format === "p1s" ? printFileOfStls(parts.kernel, files, asSliced(), plate, nozzle) : sliceStls(parts.kernel, files, asSliced());
+  };
+  const showResult = (done: Sliced) => {
+    status.textContent = sliceWords(done, filamentFor(choices.filament, format));
+    showCost(done);
+  };
+  const win = doc.defaultView;
+  const liveSlice = liveResult<Sliced>({
+    delayMs: parts.liveDelayMs ?? LIVE_DELAY_MS,
+    timers: { set: (fn, ms) => (win ?? globalThis).setTimeout(fn, ms), clear: (h) => (win ?? globalThis).clearTimeout(h as number) },
+    run: () => sliceNow(parts.objects()),
+    show: (key, outcome) => {
+      element.removeAttribute("aria-busy");
+      if (!live || running) return;
+      if (outcome.ok) {
+        kept = { key, done: outcome.value };
+        showResult(outcome.value);
+      } else {
+        refused = !(outcome.error instanceof SliceDropped);
+        status.textContent = refused ? refusalOf(outcome.error) : "";
+      }
+      showLive();
+    },
+  });
+  /** Asks for the live result of the settings on screen (nothing to ask with no body on the plate). */
+  const askLive = (words: string) => {
+    if (parts.objects().length === 0) {
+      liveSlice.cancel();
+      element.removeAttribute("aria-busy");
+      showLive();
+      return;
+    }
+    status.textContent = words;
+    element.setAttribute("aria-busy", "true");
+    showLive();
+    liveSlice.request(resultKey());
+  };
+  settingsChanged = (words = LIVE_WORKING_WORDS) => {
+    downloadRepeats.reset();
+    previewRepeats.reset();
+    clearResult();
+    askLive(words);
+  };
+  /** A press of Slice, Preview or Slice and download takes over from the live slice: its result is not shown over theirs. */
+  const takeOver = () => {
+    liveSlice.cancel();
+    element.removeAttribute("aria-busy");
+    showLive();
+  };
   const slice = async () => {
     if (running || !live) return;
+    takeOver();
     const objects = parts.objects();
     if (objects.length === 0) {
       status.textContent = "Nothing to slice: make or show a body in Design first.";
@@ -616,14 +721,18 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     try {
       // For the P1S's file, the file's own slice (its height limit, start routine and filament), so Slice refuses what Slice
       // and download refuses and says the same numbers (bug sweep 2026-11-28, A2-3); plain G-code, the plain slice.
-      const files = () => plateFiles(parts.registry, objects);
-      const done = format === "p1s" ? await printFileOfStls(parts.kernel, files, asSliced(), plate, nozzle) : await sliceStls(parts.kernel, files, asSliced());
+      const key = resultKey();
+      const done = await sliceNow(objects);
       if (live && !stopped) {
-        status.textContent = sliceWords(done, filamentFor(choices.filament, format));
-        showCost(done);
+        kept = { key, done };
+        showResult(done);
       }
     } catch (e) {
-      if (live && !stopped && !(e instanceof SliceDropped)) status.textContent = refusalOf(e);
+      if (live && !stopped && !(e instanceof SliceDropped)) {
+        status.textContent = refusalOf(e);
+        refused = true;
+        showLive();
+      }
     } finally {
       if (live) busy(false);
     }
@@ -633,13 +742,11 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     if (running || flipTo === null) return;
     const to = flipTo;
     choices = { ...choices, supports: to };
-    downloadRepeats.reset();
-    previewRepeats.reset();
     for (const sync of syncs) sync();
     presetsChanged();
-    showHint();
-    hint.hidden = true; // the old result's hint goes: the file made before the switch is not the one it was about
-    status.textContent = to !== "off" ? "Supports turned on (Normal). Slice again to make the file with them." : "Supports turned off. Slice again to make the file without them.";
+    // The old result's hint goes with its words (the file made before the switch is not the one it was about), and the
+    // result comes back by itself for the switched supports.
+    settingsChanged(`${to !== "off" ? "Supports turned on (Normal)." : "Supports turned off."} ${LIVE_WORKING_WORDS}`);
   });
   button.addEventListener("click", () => void slice());
   download.addEventListener("click", () => void downloadFile());
@@ -652,19 +759,22 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     preview: previewPrint,
     download: downloadFile,
     designChanged() {
-      if (running || (status.textContent === "" && cost.hidden)) return;
-      clearResult();
-      downloadRepeats.reset();
-      previewRepeats.reset();
-      status.textContent = DESIGN_CHANGED_WORDS;
+      designVersion++; // a kept result is never reused for the new design
+      if (running || (status.textContent === "" && cost.hidden && !liveSlice.pending())) return;
+      settingsChanged(DESIGN_CHANGED_WORDS);
     },
     stop() {
-      if (!running) return;
-      stopped = true;
-      stopSlices();
+      const liveRunning = liveSlice.running();
+      const owed = liveSlice.pending();
+      takeOver();
+      if (owed && !running) status.textContent = ""; // its words would wait for a result that is not coming
+      if (!running && !liveRunning) return;
+      stopped = running;
+      stopSlices(); // the engine is let go at once, so Design is not kept waiting behind a slice nobody will see
     },
     destroy() {
       live = false;
+      takeOver();
       endProgress?.();
       endProgress = null;
       stopSlices(); // Close never leaves the engine working on a slice nobody will see
