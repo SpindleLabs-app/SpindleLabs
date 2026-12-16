@@ -345,6 +345,30 @@ export class BodyCache {
     this.kernel = kernel;
   }
 
+  /** Body stores of their own (`ofItsOwn`) not closed yet, or closed with bodies still being freed (bug-reports #23). */
+  private static ownOpen = 0;
+  /** Made by `ofItsOwn` and not yet counted out by `close`. */
+  private own = false;
+
+  /**
+   * A body store of its own, for one piece of work that ends with `close`
+   * (an STL export, a TestLab Run's body, a check of an edit): its bodies
+   * are the kernel's only until then. Counted while open
+   * (`ownStoresOpen`), so the app's tests can tell a store at work from a
+   * leak (bug-reports #23: an STL export's rebuild read as 6 bodies leaked).
+   */
+  static ofItsOwn(kernel: KernelCalls): BodyCache {
+    const store = new BodyCache(kernel);
+    store.own = true;
+    BodyCache.ownOpen++;
+    return store;
+  }
+
+  /** How many body stores of their own are open now: built by `ofItsOwn` and not yet closed with all their bodies freed. */
+  static ownStoresOpen(): number {
+    return BodyCache.ownOpen;
+  }
+
   /**
    * Keeps `handle` at `at`. A body already kept there that is another one
    * (an answer asked again because one of its pieces was freed) moves to a
@@ -615,7 +639,11 @@ export class BodyCache {
       return await use();
     } finally {
       this.uses--;
-      await this.freeUnwanted();
+      try {
+        await this.freeUnwanted();
+      } finally {
+        this.countOut();
+      }
     }
   }
 
@@ -682,9 +710,24 @@ export class BodyCache {
   }
 
   /** Design is gone for good: frees every body, and every one still being built once it is answered. */
-  close(): Promise<void> {
+  async close(): Promise<void> {
     this.closed = true;
-    return this.clear();
+    try {
+      await this.clear();
+    } finally {
+      this.countOut();
+    }
+  }
+
+  /**
+   * A store of its own, closed, is counted out once its bodies are freed, not when it is closed: until then the
+   * kernel still holds them. Closed while a use runs, they are freed when the last use ends (`using`), so it is
+   * counted out then.
+   */
+  private countOut(): void {
+    if (!this.own || !this.closed || this.uses > 0) return;
+    this.own = false;
+    BodyCache.ownOpen--;
   }
 
   get size(): number {
@@ -901,7 +944,7 @@ async function makesOutline(kernel: KernelCalls, doc: DesignDocument, sketchId: 
 export async function settleKept(calls: KernelCalls, before: DesignDocument, after: DesignDocument, cache?: BodyCache): Promise<DesignDocument> {
   // Every outline `after` needs asked at once; `before`'s, needed only for a sketch just lost, as they come.
   const kernel = outlinesAtOnce(calls, [after]);
-  const bodies = cache ?? new BodyCache(calls);
+  const bodies = cache ?? BodyCache.ofItsOwn(calls);
   const placed = (doc: DesignDocument) => placeOpen(doc, bodies, kernel);
   let was: Promise<Record<string, FeatureResult>> | undefined;
   /**
@@ -2661,7 +2704,7 @@ async function unitedRun(doc: DesignDocument, f: Feature, built: readonly Omit<B
  * are kept. A join the kernel refuses rejects, with its error.
  */
 export async function unitedViews(kernel: KernelCalls, prisms: readonly { spec: BodySpec; curves?: CurveIds }[]): Promise<BodyView[]> {
-  const cache = new BodyCache(kernel);
+  const cache = BodyCache.ofItsOwn(kernel);
   try {
     const built = await Promise.all(prisms.map(async (p, k) => ({ handle: await cache.body(p.spec, k), spec: p.spec, ...(p.curves ? { curves: p.curves } : {}) })));
     const joined = await joinedRegions(built, cache);
@@ -2885,7 +2928,7 @@ function placedSpec(profile: Outline, distance: number, at: SketchPlacement | nu
  * check), built on a cache of its own that is freed after.
  */
 async function placementOf(kernel: KernelCalls, doc: DesignDocument, sketchId: string): Promise<SketchPlacement> {
-  const cache = new BodyCache(kernel);
+  const cache = BodyCache.ofItsOwn(kernel);
   try {
     const r = (await buildTimeline({ ...doc, timeline: { ...doc.timeline, marker: sketchId } }, cache, kernel)).results[sketchId];
     if (r?.status !== "built" || r.placement === undefined) throw new Error(`${sketchId} is not built, so it lies nowhere`);

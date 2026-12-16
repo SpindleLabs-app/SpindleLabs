@@ -43,7 +43,7 @@ import { watchSheetCover } from "./sheet-cover.ts";
 import { liftOverSheets } from "./undo-lift.ts";
 import { appLoaded } from "./loading.ts";
 import { ALL_WORKSPACES_SWITCH, greyedInMenu, listedWorkspaces } from "./listed-workspaces.ts";
-import { designWorkspace } from "@fission/design";
+import { BodyCache, designWorkspace } from "@fission/design";
 import { renderWorkspace } from "@fission/render";
 import { heatShown, simulateWorkspace, testlabShown } from "@fission/simulate";
 import { manufactureWorkspace } from "@fission/manufacture";
@@ -342,6 +342,9 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
       restoreCamera: (pose: Parameters<typeof viewer.main.restorePose>[0]) => viewer.main.restorePose(pose),
       splitView: () => split?.view ?? null,
       bodyCount: () => kernel.call("body_count"),
+      // Body stores of their own still at work (an STL export's rebuild, a check of an edit): their bodies are the kernel's
+      // until each is closed, so the monkey waits for them before it counts a leak (bug-reports #23).
+      ownStores: () => BodyCache.ownStoresOpen(),
       wasmBytes: () => kernel.call("wasm_bytes"),
       kernelCall: (op: Parameters<typeof kernel.call>[0], ...args: unknown[]) => (kernel.call as (op: string, ...a: unknown[]) => Promise<unknown>)(op, ...args),
       gpu: () => viewer.memoryCounts(),

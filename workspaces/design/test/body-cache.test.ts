@@ -295,3 +295,140 @@ test("a boolean asked again after one of its two pieces was freed never loses th
   await cache.clear();
   assert.deepEqual(k.live(), []);
 });
+
+// Body stores of their own (bug-reports #23): an STL export, a TestLab Run's body or a check of an edit rebuilds on a
+// store of its own and closes it; the monkey counts a leak only once none is open, so the count must say exactly when
+// the kernel no longer holds any of their bodies. Counted from the count before each test (the count is one per page).
+
+test("hand-worked: a store of its own counts while open and until its bodies are freed; the app's own store never counts", async () => {
+  const k = standIn();
+  const was = BodyCache.ownStoresOpen();
+  const main = new BodyCache(k.kernel);
+  await main.body(box(10)); // 1
+  assert.equal(BodyCache.ownStoresOpen(), was, "the app's store is not one of its own");
+  const own = BodyCache.ofItsOwn(k.kernel);
+  assert.equal(BodyCache.ownStoresOpen(), was + 1);
+  await own.body(box(20)); // 2
+  await own.body(box(25)); // 3
+  assert.deepEqual(k.live(), [1, 2, 3]);
+  // The kernel frees slowly: closed, the store still counts while its bodies 2 and 3 are held.
+  const open = k.hold();
+  const closing = own.close();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(BodyCache.ownStoresOpen(), was + 1, "counted out only once its bodies are freed");
+  open();
+  await closing;
+  assert.deepEqual([BodyCache.ownStoresOpen(), k.live()], [was, [1]]);
+  // Closed again, it is not counted out twice.
+  await own.close();
+  assert.equal(BodyCache.ownStoresOpen(), was);
+  await main.close();
+  assert.deepEqual([BodyCache.ownStoresOpen(), k.live()], [was, []]);
+});
+
+test("hand-worked: a store of its own closed while a use runs counts until that use ends and frees its bodies", async () => {
+  const k = standIn();
+  const was = BodyCache.ownStoresOpen();
+  const own = BodyCache.ofItsOwn(k.kernel);
+  const goesOn = later();
+  const use = own.using(async () => {
+    await own.body(box(20)); // 1
+    await goesOn.p;
+  });
+  await new Promise((r) => setImmediate(r));
+  await own.close();
+  assert.deepEqual([BodyCache.ownStoresOpen(), k.live()], [was + 1, [1]], "closed, but its use still holds body 1");
+  goesOn.done();
+  await use;
+  assert.deepEqual([BodyCache.ownStoresOpen(), k.live()], [was, []]);
+});
+
+test("hand-worked: a store of its own whose free the kernel refuses still counts out when closed (its free is tried once more)", async () => {
+  const k = standIn();
+  const was = BodyCache.ownStoresOpen();
+  const own = BodyCache.ofItsOwn(k.kernel);
+  await own.body(box(20)); // 1
+  k.restart(); // the kernel forgot body 1: freeing it is refused
+  await own.close();
+  assert.equal(BodyCache.ownStoresOpen(), was);
+});
+
+test("seeded: across random builds, uses and closes of stores of their own, the count is the stores whose bodies the kernel may still hold", async () => {
+  // Model: a store of its own counts until it is closed and no use of it runs; once none counts, the kernel holds only
+  // the app's own store's bodies.
+  for (let seed = 1; seed <= 40; seed++) {
+    let s = seed * 2654435761;
+    const rand = (n: number) => {
+      s = (s ^ (s << 13)) >>> 0;
+      s = (s ^ (s >>> 17)) >>> 0;
+      s = (s ^ (s << 5)) >>> 0;
+      return s % n;
+    };
+    const k = standIn();
+    const was = BodyCache.ownStoresOpen();
+    const main = new BodyCache(k.kernel);
+    const kept = new Set<BodyHandle>();
+    const stores: { cache: BodyCache; closed: boolean; uses: { end: () => void; ended: Promise<void> }[] }[] = [];
+    const counting = () => stores.filter((x) => !x.closed || x.uses.length > 0).length;
+    for (let step = 0; step < 30; step++) {
+      const pick = rand(6);
+      const open = stores.filter((x) => !x.closed);
+      if (pick === 0 || open.length === 0) stores.push({ cache: BodyCache.ofItsOwn(k.kernel), closed: false, uses: [] });
+      else if (pick === 1) kept.add(await main.body(box(1 + rand(5))));
+      else if (pick === 2) await open[rand(open.length)].cache.body(box(1 + rand(5)), rand(2));
+      else if (pick === 3) {
+        const x = open[rand(open.length)];
+        const goesOn = later();
+        let started = () => {};
+        const going = new Promise<void>((r) => (started = r));
+        const ended = x.cache.using(async () => {
+          await x.cache.body(box(1 + rand(5)));
+          started();
+          await goesOn.p;
+        });
+        await going;
+        const use = { end: goesOn.done, ended };
+        x.uses.push(use);
+        void ended.then(() => x.uses.splice(x.uses.indexOf(use), 1));
+      } else if (pick === 4) {
+        const x = open[rand(open.length)];
+        await x.cache.close();
+        x.closed = true;
+      } else {
+        const busy = stores.filter((x) => x.uses.length > 0);
+        if (busy.length > 0) {
+          const x = busy[rand(busy.length)];
+          const use = x.uses[0];
+          use.end();
+          await use.ended;
+          await new Promise((r) => setImmediate(r));
+        }
+      }
+      assert.equal(BodyCache.ownStoresOpen() - was, counting(), `seed ${seed} step ${step}`);
+    }
+    for (const x of stores) {
+      if (!x.closed) await x.cache.close();
+      x.closed = true;
+      for (const use of [...x.uses]) {
+        use.end();
+        await use.ended;
+      }
+      await new Promise((r) => setImmediate(r));
+    }
+    assert.equal(BodyCache.ownStoresOpen(), was, `seed ${seed}: every store closed`);
+    assert.deepEqual(k.live(), [...kept].sort((a, b) => a - b), `seed ${seed}: only the app's own store's bodies are left`);
+    await main.close();
+  }
+});
+
+test("every store Design makes for one piece of work is one of its own: only the app's store and ofItsOwn say new BodyCache", async () => {
+  // A store made with `new BodyCache` for an export or a check would hold its bodies unseen by the count, and the monkey
+  // would read them as a leak again (bug-reports #23). Broken on purpose (representations.ts bodyMeshes made with
+  // `new BodyCache`), this lists it.
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const dir = new URL("../src/", import.meta.url);
+  const found = readdirSync(dir).filter((f) => f.endsWith(".ts")).flatMap((f) => readFileSync(new URL(f, dir), "utf8").split("\n").flatMap((line, i) => (/new BodyCache\(/.test(line) ? [`${f}:${i + 1}`] : [])));
+  assert.equal(found.length, 2, found.join(", "));
+  assert.ok(found.some((at) => at.startsWith("rebuild.ts:")), "ofItsOwn's own");
+  assert.ok(found.some((at) => at.startsWith("workspace.ts:")), "the app's store, kept while Design is open");
+});
