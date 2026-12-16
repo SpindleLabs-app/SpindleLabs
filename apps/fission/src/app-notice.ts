@@ -11,8 +11,44 @@ export type NoticeButton = { label: string; title: string; press: () => void };
 function place() {
   const box = document.getElementById("app-update");
   if (!box) return;
-  const at = noticeBottom(window.innerHeight, [...document.querySelectorAll(BOTTOM_BAR)].map((e) => e.getBoundingClientRect()));
+  const bars = [...document.querySelectorAll(BOTTOM_BAR)];
+  const at = noticeBottom(window.innerHeight, bars.map((e) => e.getBoundingClientRect()));
   box.style.bottom = at === null ? "" : `${at}px`;
+  follow(bars);
+}
+
+/**
+ * While a notice is up it follows the bar (LV2e): a workspace switch, a phone sheet or a folded bar moves the bar without
+ * resizing the window, and the notice was left where it was shown (over Undo/Redo when shown in Image and then switched to
+ * Design). Each bar's own size, the bars coming and going, and the workspace on screen are watched, and the notice placed
+ * again once per frame at most. Nothing is watched while no notice shows.
+ */
+let sizes: ResizeObserver | null = null;
+let changes: MutationObserver | null = null;
+let frame = 0;
+function later() {
+  if (frame) return;
+  frame = requestAnimationFrame(() => {
+    frame = 0;
+    place();
+  });
+}
+function follow(bars: Element[]) {
+  if (typeof ResizeObserver === "undefined" || typeof MutationObserver === "undefined") return;
+  sizes ??= new ResizeObserver(later);
+  sizes.disconnect();
+  for (const bar of bars) sizes.observe(bar);
+  if (!changes) {
+    changes = new MutationObserver(later);
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-active-workspace", "hidden", "class"] });
+  }
+}
+function stopFollowing() {
+  sizes?.disconnect();
+  changes?.disconnect();
+  sizes = changes = null;
+  if (frame) cancelAnimationFrame(frame);
+  frame = 0;
 }
 let placing = false;
 
@@ -64,6 +100,7 @@ export function hideNotice(kind?: string) {
   const box = document.getElementById("app-update");
   if (!box || (kind !== undefined && box.dataset.kind !== kind)) return;
   box.remove();
+  stopFollowing();
   const gone = goneHook;
   goneHook = null;
   gone?.();

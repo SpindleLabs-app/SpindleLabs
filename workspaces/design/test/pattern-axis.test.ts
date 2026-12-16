@@ -17,6 +17,15 @@ import { changedPattern, editablePattern, insertPattern, patternProblem, pattern
 import { deleteItem, moveMarker, reorderItem, suppressItem } from "../src/timeline-edits.ts";
 import { BodyCache, followedDoc, rebuildTimeline, type TimelineBuild } from "../src/rebuild.ts";
 
+/** A Pattern's result without the bodies it holds as it copies them (`patterned`, also in `holds`), checked to be `n` of them. */
+function held<T extends object>(r: T, n: number): T {
+  const { patterned, holds, ...rest } = r as T & { patterned?: { from: number[] }; holds?: number[] };
+  assert.equal(patterned?.from.length ?? 0, n, "the bodies it holds as it copies them");
+  for (const h of patterned?.from ?? []) assert.ok(holds?.includes(h), "each held, so the rebuild keeps it");
+  return rest as T;
+}
+
+
 const kernel = nodeKernel();
 
 const PLANE: ConstructAnswer = { kind: "plane", point: [0, 0, 0], normal: [0, 0, 1], near: [0, 0, 0] };
@@ -114,7 +123,7 @@ test("the axis deleted fails the Pattern in words; suppressed greys it by the ax
   const { doc: d0, axis } = await cubeAndAxis();
   const { doc, id } = insertPattern(d0, ["body:feature-1"], round(`construct:${axis}`));
   const gone = await boxes(deleteItem(doc, axis));
-  assert.deepEqual(gone.build.results[id], { status: "failed", cause: "deleted-input", input: axis, message: "Axis 1 was deleted, so Pattern 1 has no axis to turn round" });
+  assert.deepEqual(held(gone.build.results[id], 1), { status: "failed", cause: "deleted-input", input: axis, message: "Axis 1 was deleted, so Pattern 1 has no axis to turn round" });
   assert.equal(Object.keys(gone.build.bodies).some((b) => b.startsWith(`body:${id}/`)), false, "no copy made");
   assert.deepEqual((await boxes(suppressItem(doc, axis, true))).build.results[id], { status: "greyed", by: axis });
   // The Pattern can't be dragged before the axis it turns round.
@@ -124,7 +133,7 @@ test("the axis deleted fails the Pattern in words; suppressed greys it by the ax
   const never = insertConstruct(partDocument("box", 10, 10, 10), "axis_where_planes_meet", { first: TOP, second: BOTTOM }, undefined, AXIS);
   const p = insertPattern(never.doc, ["body:feature-1"], round(`construct:${never.id}`));
   const r = (await boxes(p.doc)).build.results[p.id];
-  assert.deepEqual(r, { status: "failed", cause: "failed-input", input: never.id, message: "Axis 1 is not built, so Pattern 1 has no axis to turn round" });
+  assert.deepEqual(held(r, 1), { status: "failed", cause: "failed-input", input: never.id, message: "Axis 1 is not built, so Pattern 1 has no axis to turn round" });
 });
 
 test("only a construction axis before it, not suppressed, can be turned round; a plane, a later axis and words for each", async () => {

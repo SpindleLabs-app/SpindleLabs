@@ -182,7 +182,9 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       await Promise.all([page.waitForEvent("download"), press(".save-name .ok")]);
       await page.waitForFunction(() => document.getElementById("slice-page-status")?.textContent.startsWith("Saved"));
       await pick(page, "infill", "25");
-      assert.equal(await page.textContent("#slice-page-status"), "", "the old result is gone");
+      assert.equal(await page.textContent("#slice-page-status"), "Working out the layers, plastic and time for these settings…", "the old result is gone at once");
+      // ...and the new settings' own result comes back by itself (live result, Ben 16 Dec 2026).
+      await page.waitForFunction(() => /^\d+ layers, /.test(document.getElementById("slice-page-status")?.textContent ?? ""), null, { timeout: 60000 });
     } finally {
       await page.context().close();
     }
