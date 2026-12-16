@@ -1,6 +1,6 @@
 // The greyed "Coming soon" tools (Ben, 2026-10-26): the menu items are off,
-// say what each tool will do and do nothing; every one waits on a step
-// still to do, so a placeholder never outlives its tool. The toolbar itself
+// say what each tool will do and do nothing; every one is listed on the public
+// "what's coming" page (docs/roadmap.md), so a placeholder never outlives its tool. The toolbar itself
 // (Modify ▾ and Construct ▾ greyed, the items in each menu, nothing
 // happening on a click or tap) is checked in apps/fission/e2e/toolbar.mjs.
 import { test } from "node:test";
@@ -9,17 +9,31 @@ import { readFileSync } from "node:fs";
 import { COMING_SOON, comingNote, comingItems, type ComingTool } from "../src/coming-soon.ts";
 
 const repo = new URL("../../../", import.meta.url);
+// The public "what's coming" page. The full plan (step numbers, ticks) is private
+// since 16 Dec 2026, so this list stands in for it: the pull request that switches
+// a tool on takes its line out of COMING_SOON and out of this list together.
 const roadmap = readFileSync(new URL("docs/roadmap.md", repo), "utf8");
-const cad = readFileSync(new URL("docs/progress/cad.md", repo), "utf8");
 
-/** Why `tool` should no longer be a placeholder: its step ticked done, or no such step; null while it is still to do. */
-function stale(tool: ComingTool): string | null {
-  // "- [ ] 45. Fillet…", or a substep "- [x] 30d (4/4). …".
-  const line = new RegExp(`^\\s*- \\[( |x)\\] ${tool.step}(?:\\.| \\()`, "m");
-  const found = (/^\d+$/.test(tool.step) ? roadmap : cad).match(line);
-  if (!found) return `${tool.label}: step ${tool.step} is in neither docs/roadmap.md nor docs/progress/cad.md`;
-  if (found[1] === "x") return `${tool.label}: step ${tool.step} is done, so switch the tool on and take its line out of COMING_SOON`;
-  return null;
+/** The lines `docs/roadmap.md` should list under "Greyed out in the app", one per coming tool, in order. */
+const lineOf = (t: ComingTool) => `- **${t.label}** (${comingNote(t)}): it will ${t.does}.`;
+
+/** The `- ` lines of the page's "## Greyed out in the app" section, in order. */
+function greyedListed(page: string): string[] {
+  const at = page.indexOf("\n## Greyed out in the app\n");
+  if (at < 0) return [];
+  const rest = page.slice(at + 1).split("\n").slice(1);
+  const end = rest.findIndex((l) => l.startsWith("## "));
+  return (end < 0 ? rest : rest.slice(0, end)).filter((l) => l.startsWith("- "));
+}
+
+/** What differs between `tools` and the page's list; empty when they match line for line. */
+function listDiff(tools: readonly ComingTool[], page: string): string[] {
+  const want = tools.map(lineOf), got = greyedListed(page);
+  const out: string[] = [];
+  for (const w of want) if (!got.includes(w)) out.push(`missing from docs/roadmap.md: ${w}`);
+  for (const g of got) if (!want.includes(g)) out.push(`listed in docs/roadmap.md but not coming (switched on, or reworded?): ${g}`);
+  if (out.length === 0 && want.join("\n") !== got.join("\n")) out.push("docs/roadmap.md lists the coming tools in another order than COMING_SOON");
+  return out;
 }
 
 test("hand-checked: Modify ▾ lists Combine, Chamfer, Fillet, Shell and Draft, each off, saying what it will do (Mirror body is real since step 35e2)", () => {
@@ -50,16 +64,26 @@ test("every coming tool is off with the note, its tooltip a sentence naming it, 
   for (const real of ["Create sketch", "Extrude", "Body facts", "Move", "Move/Rotate"]) assert.ok(!labels.includes(real), `${real} works today: never a placeholder`);
 });
 
-test("every coming tool waits on a step still to do (none outlives its tool)", () => {
-  assert.deepEqual(COMING_SOON.map(stale).filter((s) => s !== null), []);
+test("the public roadmap lists every greyed tool, line for line, and nothing else (none outlives its tool)", () => {
+  assert.deepEqual(listDiff(COMING_SOON, roadmap), []);
+  assert.equal(greyedListed(roadmap).length, COMING_SOON.length);
 });
 
-test("the step check can fail: a step done, an unknown step, a done substep", () => {
-  const tool = (step: string): ComingTool => ({ id: "x", label: "Box", group: "Create", step, does: "make a box", eta: "mid 2027" });
-  // Step 7 (box primitive in the viewer) is ticked in docs/roadmap.md.
-  assert.equal(stale(tool("7")), "Box: step 7 is done, so switch the tool on and take its line out of COMING_SOON");
-  assert.equal(stale(tool("999")), "Box: step 999 is in neither docs/roadmap.md nor docs/progress/cad.md");
-  // 25a1 is ticked in docs/progress/cad.md.
-  assert.match(stale(tool("25a1")) ?? "", /step 25a1 is done/);
-  assert.equal(stale(tool("35f")), null, "Combine's step is still to do");
+test("the list check can fail: a tool switched on, a tool left off the page, a changed window, a swapped order", () => {
+  const box: ComingTool = { id: "x", label: "Box", group: "Create", step: "7", does: "make a box", eta: "mid 2027" };
+  const page = `# What's coming\n\n## Greyed out in the app\n\nIntro.\n\n${COMING_SOON.map(lineOf).join("\n")}\n\n## After\n\n- not a tool\n`;
+  assert.deepEqual(listDiff(COMING_SOON, page), [], "a page built from the list matches");
+  // A tool switched on (gone from COMING_SOON) while the page still lists it.
+  assert.deepEqual(listDiff(COMING_SOON.slice(1), page), [`listed in docs/roadmap.md but not coming (switched on, or reworded?): ${lineOf(COMING_SOON[0]!)}`]);
+  // A new coming tool the page doesn't list.
+  assert.deepEqual(listDiff([...COMING_SOON, box], page), ["missing from docs/roadmap.md: - **Box** (Mid 2027): it will make a box."]);
+  // A window changed in code only.
+  const later = COMING_SOON.map((t, i) => (i === 0 ? { ...t, eta: "2029" } : t));
+  assert.equal(listDiff(later, page).length, 2);
+  // Same lines, another order.
+  const swapped = [COMING_SOON[1]!, COMING_SOON[0]!, ...COMING_SOON.slice(2)];
+  assert.deepEqual(listDiff(swapped, page), ["docs/roadmap.md lists the coming tools in another order than COMING_SOON"]);
+  // No such section at all: every tool is missing; lines under the next heading never count.
+  assert.equal(listDiff(COMING_SOON, "# What's coming\n").length, COMING_SOON.length);
+  assert.deepEqual(greyedListed(page).includes("- not a tool"), false);
 });
