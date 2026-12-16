@@ -1,84 +1,92 @@
-New failures this run (kinds of problem no earlier run found): 0
+New failures this run (kinds of problem no earlier run found): 1
+  - check TypeScript mutants: the testlab leg stopped before its report
 new-failures.csv has one line per run; kinds-seen.txt lists every kind found so far.
 
-SpindleLabs nightly results (updated 2026-12-16 06:30 UTC)
+SpindleLabs nightly results (updated 2026-12-16 21:03 UTC)
 
 No random-testing rounds are recorded on this branch: the kernel's random testing keeps its
 results privately. The sections below are this repository's own nightly checks.
 
 Latest magic-moment journeys against tests/baseline.json (FLAG: an extra click, the slowest walk more than 15% over the baseline, or more than 15% slower than main's build on the same runner; past twice the baseline or 30% slower than main it fails):
-  tested commit 431150f on main, 2026-12-16 06:30 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49707846337)
-  no report: the journeys job stopped before the walk
+  tested commit ac61640 on main, 2026-12-16 21:03 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49826952187)
+  FLAG Design: shape to STL: slowest 1.48 s = 34.94× the fixed workload, baseline 1.16 s (28% over, flag above 15%, fail above 100%)
+  OK Design: sketch to STL: 8 clicks (baseline 8), slowest 3.48 s = 83.10× the fixed workload (baseline 9.70 s)
+  PENDING Box to laser panels: waits for Laser (L1–L3), X13
+  PENDING Logo to everything: waits for Vector (V3), Laser (L1), Render (R1)
+  PENDING Enclosure and board: waits for Circuit (E3), Slice (P1)
+  PENDING Photo to lithophane: waits for Image (G2), Slice (P2)
+  PENDING Part to simulation and back: waits for Simulate (S3), parameters (50, I18)
 journeys/flags.txt lists every FLAG line so far.
 
 Latest golden models run (tests/golden rebuilt and checked against their hand-worked answers, timed against tests/baseline.json; a failing model files a random-testing issue):
-  tested commit 431150f on main, 2026-12-16 06:30 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49707846337)
-  seed 1797402504, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1797402504 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
-  box-minus-box: 50 rebuilds, fastest 1.9 ms, slowest 4.0 ms, OK
-  bracket-two-holes: 50 rebuilds, fastest 2.1 ms, slowest 5.3 ms, OK
-  enclosure: 50 rebuilds, fastest 1.0 ms, slowest 4.9 ms, OK
-  f2-gap-join: 50 rebuilds, fastest 1.6 ms, slowest 6.7 ms, OK
-  far-wall-outside: 50 rebuilds, fastest 2.2 ms, slowest 6.9 ms, OK
-  flush-blocks: 50 rebuilds, fastest 2.1 ms, slowest 60.1 ms, OK
-  gear: 50 rebuilds, fastest 8.5 ms, slowest 28.5 ms, OK
-  hollow-box: 50 rebuilds, fastest 2.1 ms, slowest 3.8 ms, OK
-  km-plate: 50 rebuilds, fastest 2.0 ms, slowest 6.6 ms, OK
-  l-bracket: 50 rebuilds, fastest 0.3 ms, slowest 1.1 ms, OK
-  micron-cube-halved: 50 rebuilds, fastest 0.9 ms, slowest 8.8 ms, OK
-  small-cube-halved: 50 rebuilds, fastest 1.6 ms, slowest 12.2 ms, OK
-  stepped-boss: 50 rebuilds, fastest 1.9 ms, slowest 5.7 ms, OK
-  thirty-features: 50 rebuilds, fastest 7.0 ms, slowest 20.2 ms, OK
+  tested commit ac61640 on main, 2026-12-16 21:03 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49826952187)
+  seed 1797437581, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1797437581 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
+  box-minus-box: 50 rebuilds, fastest 2.9 ms, slowest 7.4 ms, OK
+  bracket-two-holes: 50 rebuilds, fastest 3.1 ms, slowest 10.2 ms, OK
+  enclosure: 50 rebuilds, fastest 1.6 ms, slowest 4.9 ms, OK
+  f2-gap-join: 50 rebuilds, fastest 2.5 ms, slowest 10.9 ms, OK
+  far-wall-outside: 50 rebuilds, fastest 3.3 ms, slowest 10.9 ms, OK
+  flush-blocks: 50 rebuilds, fastest 3.2 ms, slowest 17.2 ms, OK
+  gear: 50 rebuilds, fastest 12.5 ms, slowest 35.9 ms, OK
+  hollow-box: 50 rebuilds, fastest 3.1 ms, slowest 8.2 ms, OK
+  km-plate: 50 rebuilds, fastest 3.1 ms, slowest 8.4 ms, OK
+  l-bracket: 50 rebuilds, fastest 0.5 ms, slowest 2.2 ms, OK
+  micron-cube-halved: 50 rebuilds, fastest 1.4 ms, slowest 10.8 ms, OK
+  small-cube-halved: 50 rebuilds, fastest 2.4 ms, slowest 84.3 ms, OK
+  stepped-boss: 50 rebuilds, fastest 3.0 ms, slowest 9.6 ms, OK
+  thirty-features: 50 rebuilds, fastest 11.0 ms, slowest 46.3 ms, OK
   | metric | baseline | now | change | |
   | app.golden_box_minus_box.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_box_minus_box.relative_time | 0.0499 | 0.0452 | -9.4% |  |
+  | app.golden_box_minus_box.relative_time | 0.0499 | 0.0486 | -2.6% |  |
   | app.golden_bracket_two_holes.kernel_calls | 2 | 2 | +0.0% |  |
-  | app.golden_bracket_two_holes.relative_time | 0.0409 | 0.051 | +24.7% | slower (flag) |
+  | app.golden_bracket_two_holes.relative_time | 0.0409 | 0.0516 | +26.2% | slower (flag) |
   | app.golden_enclosure.kernel_calls | 14 | 14 | +0.0% |  |
-  | app.golden_enclosure.relative_time | 0.0284 | 0.0215 | -24.3% | better: lower the baseline? |
+  | app.golden_enclosure.relative_time | 0.0284 | 0.027 | -4.9% |  |
   | app.golden_f2_gap_join.kernel_calls | 7 | 7 | +0.0% |  |
-  | app.golden_f2_gap_join.relative_time | 0.0453 | 0.0388 | -14.3% |  |
+  | app.golden_f2_gap_join.relative_time | 0.0453 | 0.0404 | -10.8% |  |
   | app.golden_far_wall_outside.kernel_calls | 8 | 8 | +0.0% |  |
   | app.golden_far_wall_outside.relative_time | 0.0547 | 0.056 | +2.4% |  |
   | app.golden_flush_blocks.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_flush_blocks.relative_time | 0.0484 | 0.0487 | +0.6% |  |
+  | app.golden_flush_blocks.relative_time | 0.0484 | 0.0513 | +6.0% |  |
   | app.golden_gear.kernel_calls | 3 | 3 | +0.0% |  |
-  | app.golden_gear.relative_time | 0.1926 | 0.2216 | +15.1% | slower (flag) |
+  | app.golden_gear.relative_time | 0.1926 | 0.2122 | +10.2% |  |
   | app.golden_hollow_box.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_hollow_box.relative_time | 0.0509 | 0.0499 | -2.0% |  |
+  | app.golden_hollow_box.relative_time | 0.0509 | 0.0522 | +2.6% |  |
   | app.golden_km_plate.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_km_plate.relative_time | 0.0502 | 0.0506 | +0.8% |  |
+  | app.golden_km_plate.relative_time | 0.0502 | 0.0517 | +3.0% |  |
   | app.golden_l_bracket.kernel_calls | 3 | 3 | +0.0% |  |
-  | app.golden_l_bracket.relative_time | 0.0065 | 0.0041 | -36.9% | better: lower the baseline? |
+  | app.golden_l_bracket.relative_time | 0.0065 | 0.0051 | -21.5% | better: lower the baseline? |
   | app.golden_micron_cube_halved.kernel_calls | 7 | 7 | +0.0% |  |
-  | app.golden_micron_cube_halved.relative_time | 0.0208 | 0.0181 | -13.0% |  |
+  | app.golden_micron_cube_halved.relative_time | 0.0208 | 0.0214 | +2.9% |  |
   | app.golden_models.failed_percent | 0 | 0 | - |  |
   | app.golden_small_cube_halved.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_small_cube_halved.relative_time | 0.038 | 0.0365 | -3.9% |  |
+  | app.golden_small_cube_halved.relative_time | 0.038 | 0.0403 | +6.1% |  |
   | app.golden_stepped_boss.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_stepped_boss.relative_time | 0.039 | 0.0454 | +16.4% | slower (flag) |
+  | app.golden_stepped_boss.relative_time | 0.039 | 0.0481 | +23.3% | slower (flag) |
   | app.golden_thirty_features.kernel_calls | 47 | 47 | +0.0% |  |
-  | app.golden_thirty_features.relative_time | 0.1632 | 0.1748 | +7.1% |  |
-  0 metric(s) failed, 3 flagged, 2 better.
+  | app.golden_thirty_features.relative_time | 0.1632 | 0.1865 | +14.3% |  |
+  0 metric(s) failed, 2 flagged, 1 better.
   Golden STEP files: 37 bodies read by OpenCascade, 0 disagreement(s)
 golden/log.txt has one line per night.
 
 Latest monkey sessions (seeded 2,000-action sessions in the real app, every check after every action; a failing seed files a random-testing issue):
-  tested commit 431150f on main, 2026-12-16 06:30 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49707846337)
-  Monkey, daytime: not run, only 16 minutes were left before 14:50 UTC (or round the clock's own end), fewer than one 40-minute session needs
+  tested commit ac61640 on main, 2026-12-16 21:03 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49826952187)
+  Monkey, seeds 202612160-202612161: 2 session(s) of 2000 actions in Chromium; 12 Combines made of 19 tried; every check passed after every action
+  seed 202612160: pass (2000 actions)
+  seed 202612161: pass (2000 actions)
 monkey/log.txt has one line per night.
 
 Latest TypeScript mutation run (packages/testing/stryker, survivors must be killed or explained):
-  tested commit 4a94526 on main, 2026-12-15 19:49 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49570030670)
-  All files   |  97.11 |   97.11 |      660 |        11 |         20 |        0 |        0 |
-   feature.ts | 100.00 |  100.00 |       24 |         0 |          0 |        0 |        0 |
-   history.ts |  96.35 |   96.35 |      412 |        10 |         16 |        0 |        0 |
-   project.ts |  98.25 |   98.25 |      224 |         1 |          4 |        0 |        0 |
-  core: 20 survivors, all explained: true
-  All files    |  97.49 |   97.49 |     3885 |         4 |        100 |        0 |        0 |
-   document.ts |  97.49 |   97.49 |     3885 |         4 |        100 |        0 |        0 |
-  explained.json lists a mutant that no longer survives (remove it): workspaces/design/src/document.ts | ConditionalExpression | maker === null => false
-  design: 100 survivors, all explained: true
-  1 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+  tested commit ac61640 on main, 2026-12-16 21:03 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/49826952187)
+  All files     |  97.15 |   97.15 |      920 |        67 |         29 |        0 |        0 |
+   feature.ts   | 100.00 |  100.00 |       24 |         0 |          0 |        0 |        0 |
+   history.ts   |  96.35 |   96.35 |      412 |        10 |         16 |        0 |        0 |
+   json-text.ts |  96.80 |   96.80 |      280 |        53 |         11 |        0 |        0 |
+   project.ts   |  99.05 |   99.05 |      204 |         4 |          2 |        0 |        0 |
+  core: 29 survivors, all explained: true
+  All files    |  97.47 |   97.47 |     3885 |         3 |        101 |        0 |        0 |
+   document.ts |  97.47 |   97.47 |     3885 |         3 |        101 |        0 |        0 |
+  design: 101 survivors, all explained: true
   All files     |  92.33 |   92.33 |     1181 |        46 |        102 |        0 |        0 |
    autosave.ts  |  88.32 |   88.32 |      426 |         5 |         57 |        0 |        0 |
    key-value.ts | 100.00 |  100.00 |       13 |         2 |          0 |        0 |        0 |
@@ -116,8 +124,8 @@ Latest TypeScript mutation run (packages/testing/stryker, survivors must be kill
    picking.ts     |  96.50 |   96.50 |      330 |         1 |         12 |        0 |        0 |
    sketch-view.ts |  92.92 |   92.92 |      222 |         1 |         17 |        0 |        0 |
    views.ts       |  96.43 |   96.43 |      270 |         0 |         10 |        0 |        0 |
-  UNEXPLAINED survivor at packages/viewport/src/pane.ts:65: packages/viewport/src/pane.ts | ArrowFunction | (on: boolean) => scene.setQuiet?.(on, key) => () => undefined
   UNEXPLAINED survivor at packages/viewport/src/pane.ts:65: packages/viewport/src/pane.ts | OptionalChaining | scene.setQuiet?.(on, key) => scene.setQuiet(on, key)
+  UNEXPLAINED survivor at packages/viewport/src/pane.ts:65: packages/viewport/src/pane.ts | ArrowFunction | (on: boolean) => scene.setQuiet?.(on, key) => () => undefined
   viewport: 45 survivors, all explained: false
   2 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
    features.ts    |  71.05 |   71.05 |       54 |         0 |         22 |        0 |        0 |
@@ -127,20 +135,20 @@ Latest TypeScript mutation run (packages/testing/stryker, survivors must be kill
    local.ts       |  98.03 |   98.03 |      249 |         0 |          5 |        0 |        0 |
    ollama.ts      |  97.70 |   97.70 |      170 |         0 |          4 |        0 |        0 |
    prompt.ts      | 100.00 |  100.00 |       48 |         0 |          0 |        0 |        0 |
-   providers.ts   |  98.50 |   98.50 |      197 |         0 |          3 |        0 |        0 |
+   providers.ts   |  98.50 |   98.50 |      196 |         1 |          3 |        0 |        0 |
    specialists.ts | 100.00 |  100.00 |       35 |         0 |          0 |        0 |        0 |
-  UNEXPLAINED survivor at packages/ai/src/features.ts:14: packages/ai/src/features.ts | ObjectLiteral | { design: [ { line: 'Ready-made shapes to size in plain English ("a 40 mm cylinder, 10 mm tall"), and changing their sizes', ops: ["set_part"] }, { line: "Starting a sketch on a plane or a flat face, and drawing circles, rectangles and lines to size", ops: ["create_sketch", "draw_circle", "draw_rectangle", "draw_line"] }, { line: "Extruding a sketch into a body, and renaming steps", ops: ["extrude_sketch", "rename_item"] }, { line: "Exporting STL", ops: ["export_stl"] }, ], } => {}
   UNEXPLAINED survivor at packages/ai/src/features.ts:15: packages/ai/src/features.ts | ArrayDeclaration | [ { line: 'Ready-made shapes to size in plain English ("a 40 mm cylinder, 10 mm tall"), and changing their sizes', ops: ["set_part"] }, { line: "Starting a sketch on a plane or a flat face, and drawing circles, rectangles and lines to size", ops: ["create_sketch", "draw_circle", "draw_rectangle", "draw_line"] }, { line: "Extruding a sketch into a body, and renaming steps", ops: ["extrude_sketch", "rename_item"] }, { line: "Exporting STL", ops: ["export_stl"] }, ] => []
-  UNEXPLAINED survivor at packages/ai/src/features.ts:16: packages/ai/src/features.ts | StringLiteral | 'Ready-made shapes to size in plain English ("a 40 mm cylinder, 10 mm tall"), and changing their sizes' => ""
+  UNEXPLAINED survivor at packages/ai/src/features.ts:14: packages/ai/src/features.ts | ObjectLiteral | { design: [ { line: 'Ready-made shapes to size in plain English ("a 40 mm cylinder, 10 mm tall"), and changing their sizes', ops: ["set_part"] }, { line: "Starting a sketch on a plane or a flat face, and drawing circles, rectangles and lines to size", ops: ["create_sketch", "draw_circle", "draw_rectangle", "draw_line"] }, { line: "Extruding a sketch into a body, and renaming steps", ops: ["extrude_sketch", "rename_item"] }, { line: "Exporting STL", ops: ["export_stl"] }, ], } => {}
   UNEXPLAINED survivor at packages/ai/src/features.ts:16: packages/ai/src/features.ts | ObjectLiteral | { line: 'Ready-made shapes to size in plain English ("a 40 mm cylinder, 10 mm tall"), and changing their sizes', ops: ["set_part"] } => {}
+  UNEXPLAINED survivor at packages/ai/src/features.ts:16: packages/ai/src/features.ts | StringLiteral | 'Ready-made shapes to size in plain English ("a 40 mm cylinder, 10 mm tall"), and changing their sizes' => ""
   UNEXPLAINED survivor at packages/ai/src/features.ts:16: packages/ai/src/features.ts | ArrayDeclaration | ["set_part"] => []
   UNEXPLAINED survivor at packages/ai/src/features.ts:16: packages/ai/src/features.ts | StringLiteral | "set_part" => ""
-  UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "Starting a sketch on a plane or a flat face, and drawing circles, rectangles and lines to size" => ""
   UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | ObjectLiteral | { line: "Starting a sketch on a plane or a flat face, and drawing circles, rectangles and lines to size", ops: ["create_sketch", "draw_circle", "draw_rectangle", "draw_line"] } => {}
+  UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "Starting a sketch on a plane or a flat face, and drawing circles, rectangles and lines to size" => ""
   UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | ArrayDeclaration | ["create_sketch", "draw_circle", "draw_rectangle", "draw_line"] => []
   UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "create_sketch" => ""
-  UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "draw_rectangle" => ""
   UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "draw_circle" => ""
+  UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "draw_rectangle" => ""
   UNEXPLAINED survivor at packages/ai/src/features.ts:17: packages/ai/src/features.ts | StringLiteral | "draw_line" => ""
   UNEXPLAINED survivor at packages/ai/src/features.ts:18: packages/ai/src/features.ts | ObjectLiteral | { line: "Extruding a sketch into a body, and renaming steps", ops: ["extrude_sketch", "rename_item"] } => {}
   UNEXPLAINED survivor at packages/ai/src/features.ts:18: packages/ai/src/features.ts | StringLiteral | "Extruding a sketch into a body, and renaming steps" => ""
@@ -187,9 +195,7 @@ Latest TypeScript mutation run (packages/testing/stryker, survivors must be kill
   explained.json lists a mutant that no longer survives (remove it): packages/core/src/kernel/kernel-client.ts | ConditionalExpression | this.early === early => true
   kernel: 55 survivors, all explained: false
   4 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
-  All files   |  93.68 |   93.68 |      264 |         3 |         18 |        0 |        0 |
-   suggest.ts |  93.68 |   93.68 |      264 |         3 |         18 |        0 |        0 |
-  testlab: 18 survivors, all explained: true
+  testlab: no report (the job stopped before the check)
 
 Fuzzing (the STL reader, the project loader, the sketch-extrude and timeline sessions and the kernel fuzz targets), all runs so far (updated 2026-12-16 00:11 UTC)
   hours of fuzzing: 150.5

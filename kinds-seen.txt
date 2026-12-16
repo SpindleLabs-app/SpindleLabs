@@ -40,6 +40,7 @@ check TypeScript mutants: survivors no test kills in workspaces/design/src/boole
 check TypeScript mutants: survivors no test kills in workspaces/design/src/document.ts
 check TypeScript mutants: survivors no test kills in workspaces/simulate/src/suggest.ts
 check TypeScript mutants: the testlab leg left no report
+check TypeScript mutants: the testlab leg stopped before its report
 check app plants: the monkey's planted bugs: reuse-ids not caught as recorded
 check soak: cycle #: phone, built [{"w":#,"d":#,"h":#,"z":#},{"w":#,"d":#,"h":#,"z":#}]: the STL's volume is #,# mm³, the model's #,# mm³ (STL bounds [[#,#],[#,#]
 check soak: cycle #: phone: Body # (# × # × #) shows a volume of #,# mm³, the model #,# mm³
