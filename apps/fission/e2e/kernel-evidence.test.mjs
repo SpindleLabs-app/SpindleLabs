@@ -135,6 +135,14 @@ export function flatProblems(readme, llms) {
   }
   if (!/Refusing is deliberate and cautious/.test(f)) out.push("the refusals aren't said to be deliberate and cautious");
   if (!/too cautious/.test(f)) out.push("the refusals found too cautious aren't mentioned");
+  // The too-cautious refusals (3 of 400,000 = 0.00075%, kernel rerun of 17 Dec) are said in the opening and llms.txt too.
+  const cautious = num(reasons.find((r) => /^Too cautious/.test(r[0]))?.[1] ?? "NaN");
+  const share = `${pct(cautious, 400000)}%`;
+  if (!/^\d+$/.test(String(cautious))) out.push("no too-cautious row");
+  else {
+    if (!readme.slice(0, readme.indexOf("## What you can do today")).includes(`all but ${cautious} of those (${share} of the run)`)) out.push(`README's opening doesn't give the ${cautious} too-cautious refusals`);
+    if (!part(llms, "### Kernel facts").includes(`${cautious} too cautious (${share}`)) out.push(`llms.txt: the ${cautious} too-cautious refusals missing`);
+  }
   for (const [what, text] of [["README", readme], ["llms.txt", llms]]) {
     if (/\b(0|no|zero) false refusals|every refusal (was |judged |checked )?(right|correct)|refusal checked correct|every one correctly/i.test(text)) out.push(`${what}: refusals claimed all correct`);
   }
@@ -252,13 +260,15 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(flatProblems(swap(README, "| 395,927 | 98.98% |", "| 395,937 | 98.98% |"), LLMS).join(), /flat outcomes add to 400010/);
   assert.match(flatProblems(swap(README, "| 4,073 | 1.02% |", "| 4,073 | 1.2% |"), LLMS).join(), /1.2% is not 4073/);
   assert.match(flatProblems(README.replace("| Crashed | 0 | 0% |\n| **Wrong solid handed back** | **0** | **0%** |\n\nRefusing", "| Crashed | 0 | 0% |\n| **Wrong solid handed back** | **1** | **0%** |\n\nRefusing"), LLMS).join(), /wrong solid in the flat run/);
-  assert.match(flatProblems(swap(README, "or at a single point | 3,928 |", "or at a single point | 3,927 |"), LLMS).join(), /refusal reasons add to 4072/);
+  assert.match(flatProblems(swap(README, "or at a single point | 3,842 |", "or at a single point | 3,841 |"), LLMS).join(), /refusal reasons add to 4072/);
   assert.match(flatProblems(swap(README, "| Everyday parts 1 km from the origin | 19,796 | 204 |", "| Everyday parts 1 km from the origin | 19,797 | 204 |"), LLMS).join(), /size bands add to 395928/);
   assert.match(flatProblems(swap(README, "Refusing is deliberate and cautious", "Refusing is deliberate"), LLMS).join(), /deliberate and cautious/);
-  assert.match(flatProblems(swap(README, "were too cautious", "were odd"), LLMS).join(), /too cautious aren't mentioned/);
+  assert.match(flatProblems(swap(README, "3 (0.00075%) were too cautious", "3 (0.00075%) were odd"), LLMS).join(), /too cautious aren't mentioned/);
+  assert.match(flatProblems(swap(README, "all but 3 of those (0.00075% of the run)", "nearly all of those"), LLMS).join(), /opening doesn't give the 3 too-cautious/);
+  assert.match(flatProblems(README, swap(LLMS, "3 too cautious (0.00075%", "a few too cautious (rare")).join(), /llms.txt: the 3 too-cautious refusals missing/);
   assert.match(flatProblems(swap(README, "gave **no wrong solids and no crashes**", "gave **no wrong solids, no crashes and 0 false refusals**"), LLMS).join(), /README: refusals claimed all correct/);
   assert.match(flatProblems(README, swap(LLMS, "(cautious by design), as sorted by a separate exact checker", "each one correct, every refusal was right")).join(), /llms.txt: refusals claimed all correct/);
-  assert.match(flatProblems(README, swap(LLMS, "142 with a real gap", "140 with a real gap")).join(), /flat count 142 missing/);
+  assert.match(flatProblems(README, swap(LLMS, "228 with a real gap", "226 with a real gap")).join(), /flat count 228 missing/);
   assert.match(flatProblems(swap(README, "no wrong solids and no crashes", "100% success"), LLMS).join(), /100% success claimed/);
   assert.match(numberProblems(README, swap(LLMS, "26,556 built", "26,566 built")).join(), /built count 26,556 missing/);
   assert.match(numberProblems(README, swap(LLMS, "0 crashes, 0 wrong solids\ncorrectness", "0 crashes, no wrong solids\ncorrectness")).join(), /0 wrong solids missing/);
