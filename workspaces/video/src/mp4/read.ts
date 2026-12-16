@@ -136,7 +136,7 @@ export function mp4Sample(track: Mp4Track, k: number): Mp4Sample {
 
 /** Four characters from space to tilde, as every box type at the top of a file is. */
 function printable(type: string): boolean {
-  return /^[ -~]{4}$/.test(type);
+  return [...type].every((ch) => ch >= " " && ch <= "~");
 }
 
 /** Reads an MP4 or MOV file's structure and sample tables. Only box headers and the movie box are read. */
@@ -450,7 +450,6 @@ function readSampleTables(bytes: Uint8Array, base: number, inStbl: Box[], where:
       duration[k] = delta;
       time += delta;
     }
-    if (!Number.isSafeInteger(time)) throw new VideoError("time-range", `${cap(where)}'s times run past the largest exact whole number.`);
   }
 
   const ctsOffset = new Int32Array(count);
@@ -463,8 +462,9 @@ function readSampleTables(bytes: Uint8Array, base: number, inStbl: Box[], where:
     }
   }
   // The media's shown end (the latest cts + duration) and its earliest cts.
-  // A composition offset can carry a sample's end past the last decode time,
-  // so the end is checked again here.
+  // Every time is at most the end (a sum past 2^53 is no longer exact, but
+  // stays past 2^53), so one check of the end covers decode and composition
+  // times alike.
   let end = 0;
   let earliest = 0;
   for (let k = 0; k < count; k++) {
@@ -492,17 +492,16 @@ function readSampleTables(bytes: Uint8Array, base: number, inStbl: Box[], where:
   }
 
   const offset = new Float64Array(count);
-  for (let i = 0, k = 0; i < runs; i++) {
-    const last = i + 1 < runs ? first[i + 1] - 1 : chunks;
-    for (let chunk = first[i]; chunk <= last; chunk++) {
-      let at = chunkOffset[chunk - 1];
-      for (let j = 0; j < perChunk[i]; j++, k++) {
-        if (at + size[k] > fileSize) {
-          throw new VideoError("mp4-chunk-offset", `${cap(where)}'s sample ${k + 1} lies at bytes ${at} to ${at + size[k]}, past the end of the ${fileSize}-byte file. The file may be cut short.`);
-        }
-        offset[k] = at;
-        at += size[k];
+  // Chunk by chunk, moving to the next run where it starts (past the last run, first[run + 1] is undefined).
+  for (let chunk = 1, run = 0, k = 0; chunk <= chunks; chunk++) {
+    if (first[run + 1] === chunk) run++;
+    let at = chunkOffset[chunk - 1];
+    for (let j = 0; j < perChunk[run]; j++, k++) {
+      if (at + size[k] > fileSize) {
+        throw new VideoError("mp4-chunk-offset", `${cap(where)}'s sample ${k + 1} lies at bytes ${at} to ${at + size[k]}, past the end of the ${fileSize}-byte file. The file may be cut short.`);
       }
+      offset[k] = at;
+      at += size[k];
     }
   }
   return { samples: { count, dts, ctsOffset, duration, offset, size, key, shown: new Uint8Array(count) }, end, earliest };

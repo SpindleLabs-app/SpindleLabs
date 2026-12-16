@@ -691,6 +691,11 @@ test("reads stay inside the file: headers of boxes shorter than 16 bytes, and th
   };
   await readMp4(source);
   assert.deepEqual(asked, [[0, 16], [20, 16], [46, 16], [tiny.length, 8], [0, 20], [46, tiny.length - 46]]);
+  // With a box before ftyp, ftyp and moov start later: still read exactly.
+  const later = concat(box("free"), tiny);
+  const moved: [number, number][] = [];
+  await readMp4({ size: later.length, read: async (o, n) => (assert.ok(o + n <= later.length), moved.push([o, n]), later.subarray(o, o + n)) });
+  assert.deepEqual(moved.slice(-2), [[8, 20], [54, tiny.length - 46]]);
 });
 
 test("box types at the top: space to tilde are box types, anything else isn't", async () => {
@@ -724,15 +729,19 @@ test("refusals name where they are: file, movie box, track's edits, media, data 
 });
 
 test("the movie box limit: exactly MAX_MOOV_BYTES is read, one more is refused with its size", async () => {
+  // An 8-byte free box, then a moov of the given size.
   const at = (size: number) => {
     const asked: number[] = [];
-    const source: ByteSource = { size, read: async (o, n) => (asked.push(n), o === 0 ? concat(u32(size), cc("moov"), zeros(n - 8)) : zeros(n)) };
+    const source: ByteSource = {
+      size: 8 + size,
+      read: async (o, n) => (asked.push(n), o === 0 ? concat(box("free"), zeros(n - 8)) : o === 8 && n === 16 ? concat(u32(size), cc("moov"), zeros(8)) : zeros(n)),
+    };
     return { asked, source };
   };
   const ok = at(MAX_MOOV_BYTES);
   // Read whole, then refused for what's inside (all zeros: a box of size 0 to the end, type "\0\0\0\0", no mvhd).
   await assert.rejects(readMp4(ok.source), exactly("mp4-box-missing", 'The movie box has no "mvhd" box, which it needs.'));
-  assert.deepEqual(ok.asked, [16, MAX_MOOV_BYTES]);
+  assert.deepEqual(ok.asked, [16, 16, MAX_MOOV_BYTES]);
   const over = at(MAX_MOOV_BYTES + 1);
   await assert.rejects(readMp4(over.source), exactly("mp4-moov-limit", `This file's movie box is ${MAX_MOOV_BYTES + 1} bytes, more than the ${MAX_MOOV_BYTES} read.`));
 });
@@ -822,6 +831,9 @@ test("edit list times: every pts must stay an exact whole number", async () => {
   const D = MAX - 2 ** 31 - 10;
   const end = D + 2 ** 31;
   await assert.rejects(far(D, -(2 ** 31), end - 1), exactly("time-range", "Track 1's edit list moves its times past the largest exact whole number."));
+  // The boundary: an earliest pts of exactly −(2^53 − 1) is allowed, one less is not.
+  assert.equal(mp4Sample((await far(D, -(2 ** 31), MAX - 2 ** 31)).tracks[0], 0).pts, -MAX);
+  await assert.rejects(far(D, -(2 ** 31), MAX - 2 ** 31 + 1), exactly("time-range", "Track 1's edit list moves its times past the largest exact whole number."));
   const inside = (await far(D, 0, end - 1)).tracks[0];
   assert.equal(mp4Sample(inside, 0).pts, -(end - 1));
   assert.equal(mp4Sample(inside, inside.samples.count - 1).pts + 1, 1);
