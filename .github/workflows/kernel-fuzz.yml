@@ -355,7 +355,8 @@ jobs:
         run: |
           export BRANCH=$REF
           r="$RUNNER_TEMP/results"
-          git clone -q "https://x-access-token:$RESULTS_WRITE@github.com/SpindleLabs-app/kernel-results.git" "$r" 2>/dev/null
+          # Only test-results' tip, without the old failure folders: the whole repo (27 GB) timed collect out.
+          .github/scripts/kernel_ci.sh results-clone "$r"
           # The folders opened above (the same as runs/$RUN, saved from them),
           # outside the clone: collect-fuzz.sh switches it to test-results.
           export IN="$RUNNER_TEMP/opened"
