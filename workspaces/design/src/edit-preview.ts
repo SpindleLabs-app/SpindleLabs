@@ -9,6 +9,7 @@
 import { bodyIdOf, bodyItem, insertAt, type DesignDocument } from "./document.ts";
 import { bodiesChanged } from "./body-uses.ts";
 import type { ExtrudeOperation } from "./extrude-operation.ts";
+import type { DisplayMesh } from "@fission/core";
 
 /** Typing waits this long after the last key before the preview is built again (Pattern's wait). */
 export const EDIT_TYPING_MS = 120;
@@ -55,3 +56,22 @@ export const OPERATION_WORDS: Record<Exclude<ExtrudeOperation, "new">, string> =
 export const THROUGH_WORDS = "No preview while Through all is ticked: its length comes from the bodies it reaches, worked out at OK.";
 /** Sizes the kernel can't build (or can't read): nothing drawn, the old body shown. */
 export const NO_BUILD_WORDS = "No preview: these sizes don't make a body. OK says why.";
+
+/** Display meshes drawn as one (a Shell's pieces, see-through): positions and normals one after another, indices moved on. */
+export function joinMeshes(meshes: readonly DisplayMesh[]): DisplayMesh {
+  const out: DisplayMesh = { positions: [], normals: [], indices: [], triangle_faces: [], edge_lines: [], edge_line_edges: [] };
+  // One by one, not spread: a big body's arrays are past what a call's arguments can hold.
+  const add = (to: number[], from: readonly number[], by = 0) => {
+    for (const x of from) to.push(x + by);
+  };
+  for (const m of meshes) {
+    const first = out.positions.length / 3;
+    add(out.positions, m.positions);
+    add(out.normals, m.normals);
+    add(out.indices, m.indices, first);
+    add(out.triangle_faces, m.triangle_faces);
+    add(out.edge_lines, m.edge_lines);
+    add(out.edge_line_edges, m.edge_line_edges);
+  }
+  return out;
+}

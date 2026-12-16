@@ -180,3 +180,19 @@ test("seeded, real kernel: 24 random sizes of a box, cylinder, sphere and extrud
     assert.equal(laterChanges(doc, id), false);
   }
 });
+
+test("hand-worked: joinMeshes puts two meshes one after the other, the second's corners moved on by the first's points", async () => {
+  const { joinMeshes } = await import("../src/edit-preview.ts");
+  const a = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1], indices: [0, 1, 2], triangle_faces: [0], edge_lines: [0, 0, 0, 1, 0, 0], edge_line_edges: [0] };
+  const b = { positions: [5, 5, 5, 6, 5, 5, 5, 6, 5, 6, 6, 5], normals: Array(12).fill(1), indices: [0, 1, 2, 1, 3, 2], triangle_faces: [0, 0], edge_lines: [], edge_line_edges: [] };
+  const j = joinMeshes([a, b]);
+  assert.deepEqual(j.indices, [0, 1, 2, 3, 4, 5, 4, 6, 5]);
+  assert.deepEqual(j.positions, [...a.positions, ...b.positions]);
+  assert.equal(j.normals.length, j.positions.length);
+  assert.deepEqual(j.triangle_faces, [0, 0, 0]);
+  assert.deepEqual(j.edge_lines, a.edge_lines);
+  assert.deepEqual(joinMeshes([]), { positions: [], normals: [], indices: [], triangle_faces: [], edge_lines: [], edge_line_edges: [] });
+  // A body past what a call's arguments can hold (spread would throw RangeError).
+  const big = { positions: new Array(600000).fill(0), normals: new Array(600000).fill(0), indices: new Array(600000).fill(0), triangle_faces: new Array(200000).fill(0), edge_lines: [], edge_line_edges: [] };
+  assert.equal(joinMeshes([big, big]).indices[600000], 200000);
+});

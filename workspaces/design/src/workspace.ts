@@ -30,14 +30,14 @@ import { shellShown } from "./shell-flag.ts";
 import { shellPanel } from "./shell-panel.ts";
 import { heldFaceNames, INSIDE_WALL, NO_NAME as SHELL_NO_NAME, NO_PICKS, picksFrom as shellPicksFrom, readThickness, shellHintWords, togglePick as toggleFace, type ShellPicks } from "./shell-tool.ts";
 import { changedShell, editableShell, insertShell, SHELL_STEP } from "./shell.ts";
-import { drawnShell, editPreviewInput as shellEditInput, previewShell, previewVolume, shellPickAt, type ShellPreview } from "./shell-preview.ts";
+import { drawnShell, editPreviewInput as shellEditInput, LATER_NOTE as SHELL_LATER, previewShell, previewVolume, shellPickAt, type ShellPreview } from "./shell-preview.ts";
 import { chamferPanel } from "./chamfer-panel.ts";
 import { chamferHintWords, heldNamesOf, NO_NAME, picksFrom, readChamferSize, togglePick as toggleEdge, type PickedEdge } from "./chamfer-tool.ts";
 import { CHAMFER_STEP, changedChamfer, editableChamfer, EDIT_EDGES_NOTE, insertChamfer } from "./chamfer.ts";
-import { cutAt, editPreviewInput, pickableView, previewChamfer, previewedMesh } from "./chamfer-preview.ts";
+import { cutAt, editPreviewInput, LATER_NOTE as CHAMFER_LATER, pickableView, previewChamfer, previewedMesh } from "./chamfer-preview.ts";
 import { chamferArrow, refusedEdges, snapChamfer, wedgeMesh } from "./chamfer-arrow.ts";
 import { patternShown } from "./pattern-flag.ts";
-import { EDIT_TYPING_MS, NO_BUILD_WORDS, THROUGH_WORDS, editPreviewPlan, laterChanges, type EditPreviewWay } from "./edit-preview.ts";
+import { EDIT_TYPING_MS, NO_BUILD_WORDS, THROUGH_WORDS, editPreviewPlan, joinMeshes, laterChanges, type EditPreviewWay } from "./edit-preview.ts";
 import { patternPanel } from "./pattern-panel.ts";
 import { overlapChecks, overlapWords, touchingOffsets, turnSpan, type OverlapFound } from "./pattern-overlap.ts";
 import { copiesMesh, editPreview, JOINED_NOTE, patternHintWords, readPatternBoxes, refusalWords, somePreviewed, startSpacing, type PreviewBody } from "./pattern-tool.ts";
@@ -4254,6 +4254,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** The cut drawn before OK (44a-app3, chamfer-preview.ts): the body's id and its view as the kernel chamfers it at the size typed; null when none is drawn. */
   let chamferDrawn: { body: string; view: BodyView; cuts: number[] } | null = null;
+  /** An edited Chamfer whose body a later item changed: the body it was made from, chamfered at the new size, drawn see-through (LATER_NOTE). */
+  let chamferGhost: DisplayMesh | null = null;
   /** The kernel's chamfer for the preview, the latest ask only (a late answer to an older size never draws over a newer one); a refusal comes back as its words. */
   const chamferAsk = latestOnly(async (handle: BodyHandle, edges: readonly number[], size: ChamferSize, flip: boolean, shownAs: BodyHandle): Promise<{ view: BodyView; cuts: number[]; from: BodyView } | { why: string; edges: number[]; from: BodyView | null }> => {
     // The body chamfered, as it is before the cut: the arrow stands on it and a refusal's red wedge is drawn on it.
@@ -4281,13 +4283,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const d1 = c === null ? 0 : "equal" in c.size ? c.size.equal : "two" in c.size ? c.size.two[0] : c.size.angle[0];
     const arrow = c === null ? null : chamferArrow(c.from, c.edge, c.flip, d1);
     const wedge = c === null || c.refused === null ? null : wedgeMesh(c.from, c.refused, c.size, c.flip);
-    if (arrow === null && wedge === null) {
+    const ghost = shown && chamferBox.shown ? chamferGhost : null;
+    if (arrow === null && wedge === null && ghost === null) {
       if (chamferShowing) viewport.showExtrude(null);
       chamferShowing = false;
       return;
     }
     chamferShowing = true;
-    viewport.showExtrude({ profiles: [], chosen: null, preview: wedge, arrow, cut: true, pickBodies: true });
+    // A refusal's red wedge, else a later-changed body's see-through preview (not red: it is the body, not what is cut).
+    viewport.showExtrude({ profiles: [], chosen: null, preview: wedge ?? ghost, arrow, ...(wedge !== null ? { cut: true } : {}), pickBodies: true });
   }
   /** The arrow dragged (`onExtrudePointer`): the first distance snapped to 0.1 mm, put in the box, previewed live. */
   let chamferDragMoved = false;
@@ -4308,6 +4312,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function drawChamferPreview(next: { body: string; view: BodyView; cuts: number[] } | null, why = "", refused = false) {
     const had = chamferDrawn !== null;
     chamferDrawn = next;
+    if (chamferGhost !== null) (chamferGhost = null), showChamferView();
     chamferBox.showPreview(next?.view.volume ?? null, why, refused);
     if ((had || next !== null) && shown && lastScene) showBodies(lastScene);
   }
@@ -4320,7 +4325,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!chamferBox.shown) return drawChamferPreview(null);
     const typed = chamferBox.typed;
     const read = readChamferSize(typed.kind, typed.first, typed.second);
-    let input: { body: string; handle: BodyHandle; edges: readonly number[]; shownAs: BodyHandle } | null = null;
+    let input: { body: string; handle: BodyHandle; edges: readonly number[]; shownAs: BodyHandle; later?: boolean } | null = null;
     let why = "";
     const editing = chamferBox.editing;
     if (editing !== null) {
@@ -4328,7 +4333,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const body = f === undefined ? undefined : (f.intent.parameters.body as string);
       const from = body === undefined ? null : editPreviewInput(resultsNow[editing], bodiesNow[body]?.handle);
       if (from !== null && "why" in from) why = from.why;
-      else if (from !== null && body !== undefined) input = { body, ...from, shownAs: bodiesNow[body].handle };
+      // A later item changed its body: chamfered as it was made from, numbered as itself (the see-through ghost picks nothing).
+      else if (from !== null && body !== undefined) input = { body, ...from, shownAs: from.later ? from.handle : bodiesNow[body].handle };
     } else if (chamferPicks.length > 0) {
       const body = chamferPicks[0].body;
       const handle = bodiesNow[body]?.handle;
@@ -4348,6 +4354,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     chamferShow = v.from === null ? null : { from: v.from, edge: last, flip: typed.flip, size: read.size, refused: "why" in v ? v.edges : null };
     showChamferView();
     if ("why" in v) return drawChamferPreview(null, v.why, true);
+    if (input.later === true) {
+      drawChamferPreview(null, CHAMFER_LATER);
+      chamferBox.showPreview(v.view.volume, CHAMFER_LATER);
+      chamferGhost = v.view.mesh;
+      return showChamferView();
+    }
     drawChamferPreview({ body: input.body, view: v.view, cuts: v.cuts });
   }
   /** A scene body's view by its body id, or null when it is not shown. */
@@ -4589,6 +4601,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** The hollow drawn before OK (shell-preview.ts): the bodies it stands in for (body ids), the body hollowed, and the kernel's pieces; null when none is drawn. */
   let shellDrawn: { replaced: string[]; body: string; preview: ShellPreview } | null = null;
+  /** An edited Shell a later item changed a body of: the body it was made from, hollowed at the new thickness, drawn see-through (LATER_NOTE). */
+  let shellGhost = false;
   /** The kernel's shell for the preview, the latest ask only (a late answer to an older thickness never draws over a newer one); a refusal comes back as its words. */
   const shellAsk = latestOnly(async (handle: BodyHandle, open: readonly number[], thickness: number): Promise<ShellPreview | { why: string }> => {
     try {
@@ -4601,6 +4615,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function drawShellPreview(next: typeof shellDrawn, why = "", refused = false) {
     const had = shellDrawn !== null;
     shellDrawn = next;
+    if (shellGhost) (shellGhost = false), viewport.showExtrude(null);
     shellBox.showPreview(next === null ? null : previewVolume(next.preview), why, refused);
     if ((had || next !== null) && shown && lastScene) showBodies(lastScene);
     if (had !== (next !== null)) showSelection();
@@ -4613,7 +4628,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   async function refreshShellPreview() {
     if (!shellBox.shown) return drawShellPreview(null);
     const read = readThickness(shellBox.typed);
-    let input: { body: string; replaced: string[]; handle: BodyHandle; open: readonly number[] } | null = null;
+    let input: { body: string; replaced: string[]; handle: BodyHandle; open: readonly number[]; later?: boolean } | null = null;
     let why = "";
     const editing = shellBox.editing;
     if (editing !== null) {
@@ -4635,6 +4650,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!got.current || shellOpenings !== opened || !shellBox.shown) return;
     const v = got.value;
     if ("why" in v) return drawShellPreview(null, v.why, true);
+    if (input.later === true) {
+      drawShellPreview(null, SHELL_LATER);
+      shellBox.showPreview(previewVolume(v), SHELL_LATER);
+      if (!shown) return;
+      shellGhost = true;
+      return viewport.showExtrude({ profiles: [], chosen: null, preview: joinMeshes(v.views.map((x) => x.mesh)), arrow: null, pickBodies: true });
+    }
     drawShellPreview({ replaced: input.replaced, body: input.body, preview: v });
   }
   /** The picks as selection references (for the highlight and the rows): the open faces, else the body (sealed); null for a face with no name. */
