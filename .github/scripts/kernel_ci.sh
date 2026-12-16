@@ -55,6 +55,13 @@
 #       the same, opening each into OUT/NAME without saving it
 #   kernel_ci.sh fetch FOLDER OUT
 #       copies a folder of kernel-results into OUT (RESULTS_WRITE key)
+#   kernel_ci.sh results-clone DIR
+#       clones kernel-results' test-results branch into DIR for the collect
+#       jobs (RESULTS_WRITE key): its tip only, file contents fetched as
+#       checked out, and without the old failure folders (failures/,
+#       fuzz/failures/: most of its 11+ GB), so the collect scripts add with
+#       `git add -A --sparse`. The full clone took most of the fuzz collect's
+#       15 minutes and timed it out (16 Dec 2026), filing nothing.
 #   kernel_ci.sh keygen DIR | seal DIR OUT PUBLIC.pem | unseal IN OUT PRIVATE.pem
 #       a keyless job seals the files it made so only the keyed job opens
 #       them (seal.py: openssl hybrid encryption, safe extraction)
@@ -199,6 +206,15 @@ open-sealed)
     fi
   done
   exit $bad
+  ;;
+results-clone)
+  dir=$2
+  url=${RESULTS_REPO:-https://x-access-token:$RESULTS_WRITE@github.com/SpindleLabs-app/kernel-results.git}
+  # No test-results branch yet (a new repo): its default branch, which the collect scripts leave for an orphan.
+  git clone -q --single-branch --branch test-results --depth 1 --filter=blob:none --no-checkout "$url" "$dir" >/dev/null 2>&1 ||
+    git clone -q --depth 1 --filter=blob:none --no-checkout "$url" "$dir" >/dev/null 2>&1 || { echo "could not clone kernel-results"; exit 1; }
+  git -C "$dir" sparse-checkout set --no-cone '/*' '!/failures/' '!/fuzz/failures/' >/dev/null 2>&1 &&
+    git -C "$dir" checkout -q >/dev/null 2>&1 || { echo "could not check out kernel-results"; exit 1; }
   ;;
 run|quiet)
   how=$1 name=$2 dir=$3
