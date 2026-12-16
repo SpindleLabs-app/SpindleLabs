@@ -2,7 +2,7 @@
 
 Free, exact parametric CAD that runs in a browser tab: [spindlelabs.app](https://spindlelabs.app). It is engineering CAD for precise mechanical parts, with the rest of the workflow built in around the same exact model: slicing for 3D printing, laser cutting and strength and heat testing (laser cutting and testing are in preview), with CNC to come. A part goes from sketch to print file, laser file or test result without exporting, losing accuracy or moving between programs. Nothing to install, no account, and it works on school laptops, Chromebooks and phones.
 
-Underneath is SpindleLabs' own exact B-rep geometry kernel, the same kind of engine professional CAD is built on, written from scratch in Rust and compiled to WebAssembly, with no third-party CAD kernel inside: parts from 1 µm to 1 km, to a 10 nm tolerance, with every result checked before you see it. In its latest measured run, 30,000 random joins, cuts and intersections gave **no wrong solids** (details under [Measured reliability](#measured-reliability), and [checks anyone can repeat](#check-it-yourself)).
+Underneath is SpindleLabs' own exact B-rep geometry kernel, the same kind of engine professional CAD is built on, written from scratch in Rust and compiled to WebAssembly, with no third-party CAD kernel inside: parts from 1 µm to 1 km, to a 10 nm tolerance, with every result checked before you see it. In its latest measured run, 400,000 random joins, cuts and intersections of flat-faced parts gave **no wrong solids, no crashes and no false refusals**: every part it refused really could not be built as a valid solid. A 30,000-operation run that mixes in curved parts gave no wrong solids either (details under [Measured reliability](#measured-reliability), and [checks anyone can repeat](#check-it-yourself)).
 
 This repository is the app, written in TypeScript. A personal project.
 
@@ -63,7 +63,7 @@ The technical detail:
 
 ### What works today
 
-- **Flat-faced solids, done.** Booleans (join, cut, intersect) between solids with flat faces, including the hard cases: faces lying on each other, results that would only touch along an edge or at a corner (refused with the reason), hollow voids inside a solid, and pieces thinner than 1 µm (refused, saying where).
+- **Flat-faced solids, done.** Booleans (join, cut, intersect) between solids with flat faces, including the hard cases: faces lying on each other, results that would only touch along an edge or at a corner (refused with the reason), hollow voids inside a solid, and pieces thinner than 1 µm (refused, saying where). Measured on 400,000 random operations: 0 wrong, 0 false refusals (see [Measured reliability](#measured-reliability)).
 - **Curved booleans, working in the kernel:** flat faces with cylinders (holes drilled straight or at a slant), cylinders on one axis or parallel to each other, and balls against flat faces, other balls and cylinders whose axis runs through their centre. Not all of these are switched on in the app yet; each one is, once its testing is finished.
 - **Being built now:** cylinders crossing at an angle (a pipe tee), then cones and tori, then a general crossing finder for surface pairs with no closed-form answer.
 
@@ -77,9 +77,40 @@ Export today is STL, 3MF and OBJ, meshed from the exact solid.
 
 ### Measured reliability
 
-Measured on 11 December 2026 by a seeded test that judges every answer without asking the kernel what it should be.
+Two seeded runs, each judging every answer without asking the kernel what it should be.
 
-**30,000 random booleans:** 10,000 random pairs of boxes, L-shaped plates with a hole, rods and balls (2 to 150 mm, most placed on a 0.5 mm grid so faces lie flush, touch and line up as in real designs), each joined, cut and intersected.
+**400,000 flat-faced booleans (16 December 2026):** 100,000 random pairs of flat-faced parts, each joined, cut both ways and intersected. The shapes are boxes, L and U plates, plates with a square window, combs, triangles, wedges and hexagons. The second part is placed the ways people place parts: on a 0.5 mm grid (so faces lie flush, touch and line up), flush on a face of the first, at one of its corners, as an exact copy, as a copy moved along one axis, turned in 15° steps, or tilted any way at all. Sizes: 320,000 operations on everyday parts of 1 to 150 mm, and 20,000 each on parts of 10 µm to 1.5 mm, parts of 1 m to 150 m, and everyday parts placed 100 m and 1 km from the origin.
+
+| Flat-faced outcome | Count | Share |
+| --- | ---: | ---: |
+| Built and passed every check (58,125 of them correctly empty, such as an intersect of parts that don't overlap) | 395,927 | 98.98% |
+| Refused with a reason, and the refusal checked correct | 4,073 | 1.02% |
+| Refused when a valid answer existed (false refusal) | 0 | 0% |
+| Stopped by the kernel's own final check | 0 | 0% |
+| Crashed | 0 | 0% |
+| **Wrong solid handed back** | **0** | **0%** |
+
+Refusing is deliberate: when the true answer is not a valid solid, the kernel says so in words instead of handing back a broken part. Each of the 4,073 refusals was checked by a separate exact checker, working only from the two parts' own corners, edges and faces, which found the real reason in every one:
+
+| Why it was refused | Count | Why that is the right answer |
+| --- | ---: | --- |
+| The result would touch itself along an edge or at a single point | 3,928 | Two pieces joined only by a line or a point are not a valid solid: they can't be meshed, printed or exported reliably, so the kernel refuses and says where they touch. |
+| The result would hold a gap, wall, step or edge thinner than 1 µm | 142 | That is below the smallest feature the kernel models, almost always a near-miss in where the part was placed. |
+| A corner sits within 20 nm of the other part's face without being on it | 3 | That is inside the two faces' 10 nm tolerances, so whether they touch can't honestly be told. |
+
+Refusals come almost only from placements made to touch on purpose: 12.1% of operations with the second part at a corner of the first, 1.7% with it flush on a face, and about 0.1% for every other placement (0.12% on the grid, 0.11% tilted, 0.09% turned, 0.04% a moved copy, none for an exact copy).
+
+| Size | Built correctly | Refused, every one correctly |
+| --- | ---: | ---: |
+| Everyday, 1 to 150 mm | 316,943 | 3,057 |
+| 10 µm to 1.5 mm | 19,595 | 405 |
+| 1 m to 150 m | 19,797 | 203 |
+| Everyday parts 100 m from the origin | 19,796 | 204 |
+| Everyday parts 1 km from the origin | 19,796 | 204 |
+
+Each built answer is judged like the run below: 150 random points inside or outside it exactly as the two inputs' own formulas say (on the exact solid and on its export mesh), closed meshes that are not inside out and don't cross themselves, mesh volume equal to exact volume to one part in a billion (flat faces mesh exactly), and Join + Intersect = A + B, Cut + Intersect = A and the other Cut + Intersect = B to one part in a billion (checked on 96,060 pairs, none off). The checker itself was tested on hand-worked cases just inside and just outside 1 µm and 20 nm, and each of its rules was broken on purpose to see it fail.
+
+**30,000 mixed booleans, flat and curved (11 December 2026):** 10,000 random pairs of boxes, L-shaped plates with a hole, rods and balls (2 to 150 mm, most placed on a 0.5 mm grid so faces lie flush, touch and line up as in real designs), each joined, cut and intersected.
 
 | Outcome | Count | Share |
 | --- | ---: | ---: |
@@ -89,13 +120,12 @@ Measured on 11 December 2026 by a seeded test that judges every answer without a
 | Crashed | 0 | 0% |
 | **Wrong solid handed back** | **0** | **0%** |
 
-Accuracy is the last row: no answer that came back was wrong. The first row is how often a result was built; the refusals are almost all curved booleans, which are under development. By pair, for the pairings already working:
+Accuracy is the last row: no answer that came back was wrong. The first row is how often a result was built; the refusals are almost all curved booleans, which are under development. By pair, for the pairings already working (for flat parts, the 400,000-operation run above is the larger and newer measure):
 
 | Pair | Built | Refused | Built share |
 | --- | ---: | ---: | ---: |
 | Box and box | 6,027 | 3 | 99.95% |
 | Box and L-plate | 2,462 | 10 | 99.6% |
-| **Flat parts together** | **8,489** | **13** | **99.85%** |
 | Box and rod | 8,386 | 82 (and 1 stopped) | 99.0% |
 | Ball and box | 4,169 | 34 | 99.2% |
 | Ball and ball | 615 | 0 | 100% |

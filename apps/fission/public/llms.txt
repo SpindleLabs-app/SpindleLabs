@@ -65,9 +65,10 @@ linear tolerance: 10 nm (grown only to what an operation measures, capped at 100
 language: Rust, compiled to WebAssembly; runs in the browser on your own device
 authorship: SpindleLabs' own kernel, written from scratch; it uses no third-party CAD kernel (an independent kernel is used only in testing, to judge its answers)
 booleans: flat-faced solids done; curved booleans under development (working so far: flat with cylinders, parallel and same-axis cylinders, balls with flat faces, balls, and cylinders through their centre)
-measured 2026-12-11, 30,000 random joins, cuts and intersections: 26,556 built correctly (88.5%), 3,443 refused with a reason (11.5%), 1 stopped by the kernel's own final check, 0 crashes, 0 wrong solids
-correctness (wrong solids handed back): 0 of 30,000
-flat-faced pairs built: 99.85% (8,489 of 8,502); the refusals are almost all curved booleans, which are under development
+measured 2026-12-16, 400,000 random flat-faced joins, cuts and intersections (boxes, L and U plates, window plates, combs, triangles, wedges, hexagons; placed on a grid, flush, at corners, as copies, turned 15 degrees, tilted any way; parts 10 µm to 150 m, and up to 1 km from the origin): 395,927 built correctly (98.98%), 4,073 refused with a reason (1.02%), 0 false refusals, 0 stopped, 0 crashes, 0 wrong solids
+flat-faced refusals, each confirmed by a separate exact checker: 3,928 results that would touch themselves along an edge or at a point (not a valid solid), 142 with a real gap, wall or edge thinner than 1 µm, 3 with a corner within 20 nm of a face (inside the 10 nm per-face tolerance); refusals come almost only from parts placed at a corner (12.1%) or flush (1.7%), about 0.1% for other placements
+measured 2026-12-11, 30,000 random joins, cuts and intersections of flat and curved parts: 26,556 built correctly (88.5%), 3,443 refused with a reason (11.5%), 1 stopped by the kernel's own final check, 0 crashes, 0 wrong solids
+correctness (wrong solids handed back): 0 of 400,000 flat-faced, 0 of 30,000 mixed
 independence: the judge works from each input's own formula, never from the kernel; the nightly comparison is a separate CAD kernel sharing no code; the volumes under "Check it yourself" can be repeated by anyone in the app; no outside lab has audited the kernel yet
 nightly random testing 6-11 Dec 2026: 3.2 million operations; an independent CAD kernel compared 6.04 million result bodies, 99.99% agreement, none of the 453 differences examined was a wrong answer from this kernel
 tests: over 5,000 automated tests (5,354 on 2026-12-11), 708 planted bugs the checks must catch, mutation testing of every changed line, 6 fuzz targets, every length from 1 µm to 1 km swept
