@@ -27,8 +27,10 @@
 //   1280 and 375 px (testlab-aim-edge-*, testlab-aim-angle-panel-*, testlab-aim-run-*.png).
 // - H5c3: the load's arrow dragged by the mouse at 1280 px and a finger at 375 px, snapped to 15°, the camera still
 //   (testlab-aim-drag-*, testlab-aim-dragged-*.png).
+// - TV3: the card's scope line (a linear static estimate, and what it leaves out) and its link, which opens the guide
+//   in place at the TestLab chapter; Escape closes it and the result is still there, at 1280 and 375 px.
 //   Each dot's legend line has one mark: a round swatch in its colour, no "●" in the words (UI review R3c follow-up).
-// Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h, with H4i's line away from sharp spots) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png, Fine's result shown (H4j) as testlab-meshcheck-fine-{1280,375}.png and testlab-meshcheck-fine-page-{1280,375}.png, and the view turned to the amber dot as testlab-meshcheck-away-{1280,375}.png, and the biggest pull that sets the safety factor (H4q) as testlab-pull-{1280,375}.png.
+// Screenshots: E2E_SHOTS=<dir> saves testlab-1280.png, testlab-taller-1280.png, testlab-lost-1280.png, testlab-375.png, the picking hint over the view as testlab-hint-1280.png and testlab-hint-375.png, and the cards as testlab-card-holds-1280.png and testlab-card-breaks-{1280,375}.png (with testlab-page-breaks-*.png), and the suggestions as testlab-suggest-{1280,375}.png, and a face shown from the card as testlab-face-top-1280.png and testlab-face-front-{1280,375}.png, and the Mesh choice (H4g) as testlab-mesh-fine-{1280,375}.png and testlab-mesh-fine-page-{1280,375}.png, and Check the mesh (H4h, with H4i's line away from sharp spots) as testlab-meshcheck-{1280,375}.png and testlab-meshcheck-page-{1280,375}.png, Fine's result shown (H4j) as testlab-meshcheck-fine-{1280,375}.png and testlab-meshcheck-fine-page-{1280,375}.png, and the view turned to the amber dot as testlab-meshcheck-away-{1280,375}.png, and the biggest pull that sets the safety factor (H4q) as testlab-pull-{1280,375}.png, and the scope line (TV3) as testlab-scope-{1280,375}.png with the guide it opens as testlab-scope-guide-{1280,375}.png.
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { preview } from "vite";
@@ -348,6 +350,35 @@ async function exported(page, tap, width) {
  * 100, so a factor near 0.5 or under: "Would break", where it would start to break in kg, and never the linear stress
  * or bend on the card (not real once broken); the details say so first.
  */
+/**
+ * TV3: the card says what kind of answer it is (a linear static estimate and what it leaves out) and links to the guide's
+ * TestLab chapter; the link opens the guide in place at that chapter, over the page, and closing it leaves TestLab as it was.
+ */
+async function scopeOpensGuide(page, tap, width) {
+  const scope = page.locator(".testlab-results-card .testlab-results-scope");
+  assert.equal(await scope.textContent(), "Linear static estimate: no buckling, fatigue, contact, big bends or impacts. What it leaves out");
+  assert.ok(await scope.isVisible(), "the scope line is on the card");
+  if (shots) await page.locator(".testlab-results-card").screenshot({ path: `${shots}/testlab-scope-${width}.png` });
+  const link = scope.locator("a[data-guide=testlab]");
+  await link.scrollIntoViewIfNeeded();
+  if (tap) await link.tap();
+  else await link.click();
+  await until(page, () => {
+    const d = document.querySelector("dialog.guide");
+    if (!d?.open) return false;
+    const at = [...d.querySelectorAll(".guide-chapter")].findIndex((s) => s.getAttribute("data-id") === "testlab");
+    const rail = [...d.querySelectorAll(".guide-rail button")];
+    return at >= 0 && rail[at]?.getAttribute("aria-current") === "step";
+  }, null, "the guide open at the TestLab chapter");
+  await page.waitForTimeout(1200); // the scene fades in
+  assert.match(await page.locator('dialog.guide .guide-chapter[data-id="testlab"]').textContent(), /linear static test/);
+  assert.equal(new URL(page.url()).searchParams.has("testlab"), true, "opened in place, not a new page");
+  if (shots) await page.screenshot({ path: `${shots}/testlab-scope-guide-${width}.png` });
+  await page.keyboard.press("Escape");
+  await until(page, () => !document.querySelector("dialog.guide")?.open, null, "the guide closed");
+  assert.ok(await page.locator(".testlab-results-card").isVisible(), "the result is still there");
+}
+
 async function breaks(page, tap, shot) {
   await openPanel(page, "properties", tap);
   await page.fill(".testlab-page input[name=amount]", "1000");
@@ -420,6 +451,7 @@ try {
     assert.equal(await page.getAttribute(".testlab-page-state", "data-stale"), "false");
     await pullShown(page, false, 1280);
     if (shots) await page.screenshot({ path: `${shots}/testlab-1280.png` });
+    await scopeOpensGuide(page, false, 1280);
     if (shots) await page.locator(".testlab-results-card").screenshot({ path: `${shots}/testlab-card-holds-1280.png` });
     await exported(page, false, 1280);
     // The card's face names are buttons that show the face: the top from above, then the front from the front.
@@ -498,6 +530,7 @@ try {
     assert.ok(wide <= 375, `the page is ${wide} px wide`);
     await pullShown(page, tap, 375);
     if (shots) await page.screenshot({ path: `${shots}/testlab-375.png` });
+    await scopeOpensGuide(page, tap, 375);
     await exported(page, tap, 375);
     if (shots) await page.locator(".testlab-results-card").screenshot({ path: `${shots}/testlab-card-export-375.png` });
     // With a finger: the card's Front face button turns the view to the front, framed above the sheet, which stays open.

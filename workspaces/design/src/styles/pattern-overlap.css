@@ -1,0 +1,9 @@
+/* The Pattern overlap warning (pattern-overlap.ts, pattern-panel.ts `showOverlap`): a calm line under the preview's
+   state when copies would touch or overlap each other, with the count or spacing that clears them. Amber, never red:
+   nothing is refused. With Join on it is a quiet note (the copies that meet are joined). Colours are tokens only. */
+.pattern-overlap { margin: 0 0 6px; padding: 6px 8px; font-size: 0.85em; line-height: 1.35; border-left: 3px solid var(--warn); border-radius: var(--look-radius-s, 6px); background: color-mix(in srgb, var(--warn) 10%, transparent); color: inherit; }
+.pattern-overlap[hidden] { display: none; }
+.pattern-overlap.pattern-overlap-joined { border-left-color: var(--line); background: none; color: var(--text-8b95a3); }
+@media (max-width: 640px) {
+  .pattern-overlap { flex-basis: 100%; margin: 0; }
+}

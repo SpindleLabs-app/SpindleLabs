@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import type { BodyView } from "@fission/core";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { changedChamfer, CHAMFER_MAX, editableChamfer, insertChamfer } from "../src/chamfer.ts";
-import { cutAt, editPreviewInput, FAILED_NO_PREVIEW, LATER_CHANGES, pickableView, previewChamfer, previewedMesh } from "../src/chamfer-preview.ts";
+import { cutAt, editPreviewInput, FAILED_NO_PREVIEW, pickableView, previewChamfer, previewedMesh } from "../src/chamfer-preview.ts";
 import { chamferOf, partDocument, readDesignDocument, type DesignDocument } from "../src/document.ts";
 import { editStep } from "../src/feature-edit.ts";
 import { insertMove, NO_MOVE } from "../src/move.ts";
@@ -183,7 +183,7 @@ test("hand-worked preview on the real kernel: the cube's edge at 2 mm draws 980 
   }
 });
 
-test("an edited Chamfer's preview chamfers the body it was made from with the rebuild's edges, until a later item changes the body", async () => {
+test("an edited Chamfer's preview chamfers the body it was made from with the rebuild's edges; a later item changing the body marks it later (drawn see-through), at the same 955 mm³", async () => {
   const { doc, id, index } = await chamfered();
   const cache = new BodyCache(kernel);
   try {
@@ -192,13 +192,18 @@ test("an edited Chamfer's preview chamfers the body it was made from with the re
     const from = editPreviewInput(r, build.bodies[BODY].handle);
     assert.ok(from !== null && !("why" in from));
     assert.deepEqual(from.edges, [index], "the edge the rebuild found by its name");
+    assert.equal(from.later, false, "nothing after it");
     // The body before the Chamfer is the cube itself: 1,000 mm³; chamfered again at 3 mm, 955.
     near((await cache.view(from.handle)).volume, 1000);
     near((await previewChamfer(kernel, from.handle, from.edges, { equal: 3 }, false)).view.volume, 955);
-    // A Move after it changes the body: no preview, said in words.
+    // A Move after it changes the body: still previewed, from the same held body and edges, marked later (Ben, 16 Dec 2026).
     const moved = insertMove(doc, [BODY], { ...NO_MOVE, x: 50 }).doc;
     const mb = await rebuildTimeline(moved, cache, kernel);
-    assert.deepEqual(editPreviewInput(mb.results[id], mb.bodies[BODY].handle), { why: LATER_CHANGES });
+    const later = editPreviewInput(mb.results[id], mb.bodies[BODY].handle);
+    assert.ok(later !== null && !("why" in later));
+    assert.equal(later.later, true);
+    assert.deepEqual(later.edges, [index]);
+    near((await previewChamfer(kernel, later.handle, later.edges, { equal: 3 }, false)).view.volume, 955);
     // A Chamfer that failed has none, and says so (bug hunt 2026-11-18 A-4: it showed nothing and said nothing).
     assert.deepEqual(editPreviewInput({ status: "failed" }, undefined), { why: FAILED_NO_PREVIEW });
     assert.deepEqual(editPreviewInput({ status: "failed" }, build.bodies[BODY].handle), { why: FAILED_NO_PREVIEW });

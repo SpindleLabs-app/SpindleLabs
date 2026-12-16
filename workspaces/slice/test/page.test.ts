@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { RepresentationRegistry, type WorkspaceContext } from "@fission/core";
 import { leftOutWords, mountSlicePage, plateFiles, plateMesh, plateWords, previewWords, printPanel, readPlate, sliceWords, slicePageWorkspace } from "../src/index.ts";
 import { PRINT_DEFAULTS, SUPPORT_OPTIONS } from "@fission/print";
+import { LIVE_WORKING_WORDS } from "../src/print-panel.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -150,6 +151,12 @@ function panelIn(kernelCall: (name: string, ...a: unknown[]) => Promise<unknown>
   const panel = printPanel(doc, { kernel: { call: kernelCall, stopSlicing: () => undefined } as never, registry: stlRegistry(), objects: () => list, storage: null, ...extra });
   doc.body.append(panel.element);
   return { doc, panel };
+}
+
+/** Lets the live slice's pause pass and the fake engine answer (a few turns of the page's timers and promises). */
+async function settle(doc: Document, ms = 0) {
+  const win = doc.defaultView as unknown as { setTimeout: typeof setTimeout };
+  for (let i = 0; i < 6; i++) await new Promise((r) => win.setTimeout(r, i === 0 ? ms : 0));
 }
 
 test("the panel starts on the beginner's defaults, and picking a choice changes only that choice", () => {
@@ -485,9 +492,10 @@ const hangingRegistry = () => {
   return r;
 };
 
-test("after a slice the supports hint says whether supports are recommended and its button flips the choice; it goes when a slice starts", async () => {
+test("after a slice the supports hint says whether supports are recommended and its button flips the choice; the old hint goes and the result comes back by itself", async () => {
   const result = { layers: 12, filamentMm: 1000, filamentG: 40, printTimeS: 4800, unprintedVolume: 0 };
-  const { doc, panel } = panelIn(async () => result, objects.slice(0, 1), { registry: hangingRegistry() });
+  const supportsAsked: unknown[] = [];
+  const { doc, panel } = panelIn(async (_n, _stl, _lh, _w, _i, supports) => (supportsAsked.push(supports), result), objects.slice(0, 1), { registry: hangingRegistry(), liveDelayMs: 0 });
   const hint = doc.querySelector(".slice-page-supports-hint") as unknown as HTMLElement;
   const flip = doc.querySelector(".slice-page-supports-flip") as unknown as HTMLButtonElement;
   assert.equal(hint.hidden, true, "no hint before a slice");
@@ -497,15 +505,19 @@ test("after a slice the supports hint says whether supports are recommended and 
   assert.equal(flip.textContent, "Turn supports on");
   flip.click();
   assert.equal(panel.choices().supports, "normal", "the button turns supports on");
-  assert.match(doc.querySelector(".slice-page-slice-words")!.textContent!, /Supports turned on \(Normal\)\. Slice again to make the file with them\./);
-  assert.equal(flip.hidden, true, "with supports on the recommendation already agrees, so no button");
-  assert.equal(hint.hidden, true, "and the old result's hint goes until the next slice");
+  assert.equal(doc.querySelector(".slice-page-slice-words")!.textContent!, `Supports turned on (Normal). ${LIVE_WORKING_WORDS}`);
+  assert.equal(hint.hidden, true, "the old result's hint goes until the new result");
   assert.equal(choiceSelect(doc, "supports").value, String(SUPPORT_OPTIONS.findIndex((o) => o.value === "normal")), "and the Supports box shows it");
+  await settle(doc);
+  assert.deepEqual(supportsAsked, ["off", "normal"], "sliced again by itself, with supports on");
+  assert.match(doc.querySelector(".slice-page-slice-words")!.textContent!, /^12 layers, /);
+  assert.equal(hint.hidden, false, "the new result's hint");
+  assert.equal(flip.hidden, true, "with supports on the recommendation already agrees, so no button");
 });
 
 test("a part with nothing hanging says supports are not needed, and offers to turn them off only when they are on", async () => {
   const result = { layers: 12, filamentMm: 1000, filamentG: 40, printTimeS: 4800, unprintedVolume: 0 };
-  const { doc, panel } = panelIn(async () => result, objects.slice(0, 1));
+  const { doc, panel } = panelIn(async () => result, objects.slice(0, 1), { liveDelayMs: 0 });
   const hint = doc.querySelector(".slice-page-supports-hint") as unknown as HTMLElement;
   const flip = doc.querySelector(".slice-page-supports-flip") as unknown as HTMLButtonElement;
   await panel.slice();
@@ -514,6 +526,8 @@ test("a part with nothing hanging says supports are not needed, and offers to tu
   const select = choiceSelect(doc, "supports");
   select.value = String(SUPPORT_OPTIONS.findIndex((o) => o.value === "normal"));
   select.dispatchEvent(new (doc.defaultView as unknown as { Event: typeof Event }).Event("change"));
+  await settle(doc);
+  assert.match(hint.textContent!, /Supports not needed/, "the result sliced by itself with supports on");
   assert.equal(flip.hidden, false, "turning them on makes the hint offer to turn them off");
   assert.equal(flip.textContent, "Turn supports off");
 });
@@ -547,7 +561,7 @@ test("picking walls changes the closed line, and a fold left open is remembered 
   assert.equal((again.doc.getElementById("slice-page-settings") as unknown as HTMLDetailsElement).open, true, "a new page opens as left");
 });
 
-test("a changed choice or tick (not Supports, whose hint follows it) clears the last result's words, cost line and hint, so a result never sits beside choices it no longer matches", async () => {
+test("a changed choice or tick clears the last result's words, cost line and hint at once (saying the new result is being worked out), so a result never sits beside choices it no longer matches", async () => {
   const result = { layers: 12, filamentMm: 1000, filamentG: 40, printTimeS: 4800, unprintedVolume: 0 };
   const { doc, panel } = panelIn(async () => result);
   const words = () => doc.querySelector(".slice-page-slice-words")!.textContent!;
@@ -566,7 +580,7 @@ test("a changed choice or tick (not Supports, whose hint follows it) clears the 
       grip.checked = !grip.checked;
       change(grip as unknown as HTMLElement);
     }
-    assert.equal(words(), "", `${how}: the words go`);
+    assert.equal(words(), LIVE_WORKING_WORDS, `${how}: the old words go`);
     assert.equal(cost.hidden, true, `${how}: the cost line goes`);
   }
 });
@@ -724,7 +738,9 @@ test("a preset picked after a slice clears the slice's words as well as its cost
   list.value = "p-1";
   list.dispatchEvent(new Ev("change"));
   assert.equal(panel.choices().layerHeight, 0.2);
-  assert.equal(words(), "", "the 0.16 mm slice's 125 layers never sit beside 0.2 mm");
+  assert.equal(words(), LIVE_WORKING_WORDS, "the 0.16 mm slice's 125 layers never sit beside 0.2 mm");
+  await settle(doc, 450);
+  assert.match(words(), /^100 layers/, "the preset's own result comes by itself: 20 / 0.2 = 100");
 });
 
 test("with the P1S's file chosen, Slice slices as the file does, so it refuses what the file refuses and says the file's numbers; plain G-code keeps the plain slice (A2-3)", async () => {
