@@ -53,10 +53,10 @@ export type VideoErrorCode =
   | "mp4-box-missing"
   /** Two boxes where there should be one. */
   | "mp4-box-duplicate"
-  /** A movie box larger than the reader reads (MAX_MOOV_BYTES). */
+  /** A movie box or fragment header larger than the reader reads (MAX_MOOV_BYTES). */
   | "mp4-moov-limit"
-  /** A fragmented MP4 (moof boxes): not read until F1c2. */
-  | "mp4-fragmented"
+  /** A fragment (moof) that doesn't fit its movie box: before it, without mvex or trex, for a track not there, or overlapping in time. */
+  | "mp4-fragment"
   /** A movie or track timescale of 0. */
   | "mp4-zero-timescale"
   /** Sample tables that disagree on how many samples there are, or name a sample or chunk that isn't there. */
@@ -76,7 +76,9 @@ export type VideoErrorCode =
   /** A display matrix that isn't a right-angle turn (stretched or mirrored). */
   | "mp4-display-matrix"
   /** A field with a value the format doesn't allow. */
-  | "mp4-bad-field";
+  | "mp4-bad-field"
+  /** A codec's settings box (avcC, hvcC, vpcC, av1C, esds, dOps) missing or malformed. */
+  | "mp4-codec-config";
 
 export class VideoError extends Error {
   readonly code: VideoErrorCode;
