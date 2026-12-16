@@ -7,7 +7,6 @@ import assert from "node:assert/strict";
 import { ERROR_CODES, PACKAGE_MEDIA_TYPE, plainToPackage, writePackage, type Manifest } from "@fission/open-format";
 import { readZipDirectory } from "@fission/open-format";
 import { HISTORY_PATH, laterVersion, notKeptWords, PackageRefused, readProjectFile, REFUSAL_WORDS, writeProjectFile, type PackageCarry, type WriteOptions } from "../src/model/package-file.ts";
-import { headBytesFor } from "../src/model/files.ts";
 import { emptyProject, projectToJson } from "../src/model/project.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -145,7 +144,6 @@ test("hand-worked: a design from no package saves as mimetype, manifest, then it
   assert.deepEqual([...bytes.subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
   assert.equal(dec(bytes.subarray(30, 38)), "mimetype");
   assert.equal(dec(bytes.subarray(38, 77)), PACKAGE_MEDIA_TYPE);
-  assert.ok(headBytesFor !== undefined);
   assert.deepEqual(namesOf(bytes), ["mimetype", "manifest.json", HISTORY_PATH]);
   assert.equal(HISTORY_PATH, "project.json");
   const read = await readProjectFile(bytes);
