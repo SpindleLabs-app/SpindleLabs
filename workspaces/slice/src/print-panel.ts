@@ -471,14 +471,25 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     if (fitsShown) showFits();
     settingsChanged(); // the words too, not only the cost line: a result never sits beside a preset's other settings (bug sweep 2026-11-28, A2-2)
   };
+  /** What the presets last said (saved, refused, deleted): gone with the next change of a setting, as a result's words go. */
+  const presetWords = doc.createElement("p");
+  presetWords.id = "slice-presets-words";
+  presetWords.className = "slice-presets-words";
+  presetWords.setAttribute("role", "status");
+  presetWords.hidden = true;
+  const sayPreset = (text: string) => {
+    presetWords.textContent = text;
+    presetWords.hidden = text === "";
+  };
   const presets = presetBar(doc, parts.storage as Storage | null, {
     current: () => ({ layerHeight: choices.layerHeight, walls: choices.walls, infill: choices.infill, format, plate, nozzle }),
     apply: (settings) => applyPreset(settings),
-    say: (text) => (status.textContent = text),
+    // Their own line, not the slice's: a live result landing never writes over a refused name (main red, 16 Dec 2026).
+    say: (text) => sayPreset(text),
     settingsOf: presetSettingsOf,
   });
   presetsChanged = () => presets.changed();
-  heading.after(liveLine, presets.element);
+  heading.after(liveLine, presets.element, presetWords);
   // Printer fits (P13): what the fits are for this nozzle, and the button that measures them (fit-calibration.ts).
   const fitsRow = doc.createElement("p");
   fitsRow.className = "slice-page-fits";
@@ -696,6 +707,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     liveSlice.request(resultKey());
   };
   settingsChanged = (words = LIVE_WORKING_WORDS) => {
+    sayPreset("");
     downloadRepeats.reset();
     previewRepeats.reset();
     clearResult();

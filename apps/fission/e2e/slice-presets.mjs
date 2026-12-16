@@ -62,7 +62,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       return words;
     };
     const kept = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), KEY);
-    const status = () => page.textContent("#slice-page-status");
+    const status = () => page.textContent("#slice-presets-words"); // what the presets say, on their own line
     const name = async (text) => {
       await page.fill("#slice-presets-name", text);
       await press("#slice-presets-name-ok");
@@ -108,6 +108,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       await press("#slice-presets-save-as");
       await name("Home p1s");
       assert.match(await status(), /^There is already a preset called home P1S/);
+      if (shots) await page.screenshot({ path: `${shots}/presets-${width}-refused.png` });
       await name("work P2S");
       assert.deepEqual(await list(), ["No preset", "home P1S", "work P2S"]);
       const work = (await kept()).presets.find((p) => p.name === "work P2S");
