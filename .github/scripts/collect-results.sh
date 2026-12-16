@@ -246,7 +246,9 @@ for attempt in 1 2 3 4 5; do
   fi
   git clean -fdq
   add_run
-  git add -A .
+  # --sparse: the collect jobs' clone leaves the old failure folders out (kernel_ci.sh results-clone), and the new
+  # ones go there; files left out are kept as they are, never deleted.
+  git add -A --sparse .
   if git diff --cached --quiet; then pushed=1; break; fi
   git commit -qm "Random testing run $(basename "$RUN_URL"): $found round(s) found something, $new_missed new mutation survivor(s)"
   if git push -q origin test-results; then pushed=1; break; fi
