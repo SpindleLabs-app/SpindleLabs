@@ -3960,7 +3960,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const at = doc.timeline.features.findIndex((f) => f.id === id);
     const f = doc.timeline.features[at];
     const rolled: DesignDocument = { ...doc, timeline: { ...doc.timeline, marker: at === 0 ? "start" : doc.timeline.features[at - 1].id } };
-    const store = new BodyCache(kernel);
+    const store = BodyCache.ofItsOwn(kernel);
     let found: { candidates: ListedBody[]; own: Bounds } | null = null;
     try {
       const build = await rebuildTimeline(rolled, store, kernel);
