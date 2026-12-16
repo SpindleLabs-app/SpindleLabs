@@ -1,6 +1,6 @@
 # The SpindleLabs open file format
 
-**Draft 0.1, not yet used by the app.** Written 2026-11-11. This draft can still change in any way. The app still saves the plain JSON project described in `docs/project-format.md`; nothing here changes that until phase 1 of the migration plan (section 21).
+**Draft 0.1, opened by the app, not yet saved by it.** Written 2026-11-11. This draft can still change in any way. Since phase 1 of the migration plan (section 21, .spindle plan PR 3) the app opens packages; it still saves the plain JSON project described in `docs/project-format.md` until phase 2.
 
 JSON Schemas for this draft: `schema/manifest.schema.json` (the package manifest) `schema/design-18.schema.json` (the history part with Design data version 18, the current one), `schema/design-17.schema.json` (version 17) and `schema/design-16.schema.json` (version 16).
 
@@ -975,8 +975,8 @@ Converting a plain file into a package is lossless: the history part's bytes are
 
 | Phase | What changes | What stays |
 |---|---|---|
-| 0 (now) | This draft spec and the reference reader (`packages/open-format/`). | The app is unchanged: it saves and opens plain JSON only. |
-| 1 | The app opens packages: it reads the history part and ignores the caches. Needs only the reader. | The app still saves plain JSON. |
+| 0 (done) | This draft spec and the reference reader (`packages/open-format/`). | The app is unchanged: it saves and opens plain JSON only. |
+| 1 (now, .spindle plan PR 3) | The app opens packages: it reads the history part and ignores the caches. Needs only the reader. A damaged package is refused naming its error code (section 3 onwards); what a plain save won't keep (licence, author, remix sources, thumbnail, view, extension parts) is said when it opens. | The app still saves plain JSON. |
 | 2 | The app saves packages: the history, a thumbnail, and a B-rep cache once designs hold shapes that are slow to rebuild. "Save as plain JSON" stays for one release. | Plain JSON opens for ever. |
 | 3 | A new Design data version moves view state (`hidden`, `shownPlanes`) to the view part. A JSON Schema is published for every Design version. The media types are registered with IANA. Double-click opening through the web app's file handlers (installed desktop Chromium only) and the OS icon. | Old files still open and upgrade. |
 

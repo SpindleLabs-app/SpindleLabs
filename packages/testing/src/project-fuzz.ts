@@ -836,7 +836,7 @@ export function numberProject(r: SeededRandom, count: number): { project: Projec
 }
 
 /** Every number in a tree with its path, in the order a walk meets them. */
-function numbersIn(x: unknown, at = "", out: [string, number][] = []): [string, number][] {
+export function numbersIn(x: unknown, at = "", out: [string, number][] = []): [string, number][] {
   if (typeof x === "number") out.push([at, x]);
   else if (Array.isArray(x)) x.forEach((v, i) => numbersIn(v, `${at}[${i}]`, out));
   else if (isObj(x)) for (const k of Object.keys(x)) numbersIn(x[k], `${at}.${k}`, out);
