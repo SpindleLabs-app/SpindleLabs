@@ -596,6 +596,15 @@ jobs:
             sed -n 's/^test \(.*\) \.\.\. FAILED$/  failed \1/p' "$out/seeds-$crate.log" >>"$out/seeds.txt"
             [ $c = 0 ] || code=1
           done
+          # A million seeded doubles in the app's JSON layout, each read back to the bit by the kernel's serde_json
+          # (.spindle plan PR 1; the test arrives with kernel #498, so a kernel without it is skipped).
+          if [ -d k/kernel/tests/data/app-json ]; then
+            c=0
+            .github/scripts/kernel_ci.sh run "seeds-app-json" "$out" bash -c "cd k/kernel && FISSION_SEED=$SEED APP_JSON_COUNT=1000000 cargo test --release --test app_json_numbers" || c=$?
+            echo "app_json_numbers $([ $c = 0 ] && echo PASS || echo FAIL)" >>"$out/seeds.txt"
+            sed -n 's/^test \(.*\) \.\.\. FAILED$/  failed \1/p' "$out/seeds-app-json.log" >>"$out/seeds.txt"
+            [ $c = 0 ] || code=1
+          fi
           exit $code
       - name: Seal the results (only collect can open them)
         if: always()

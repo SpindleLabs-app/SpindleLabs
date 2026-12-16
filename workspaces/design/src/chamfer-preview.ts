@@ -51,8 +51,12 @@ export function previewedMesh(scene: Scene, body: string, view: BodyView): Displ
   return joinBodies(drawn).mesh;
 }
 
-/** Why an edited Chamfer has no preview: a later item changed its body (its handle now is not the one the Chamfer made). */
-export const LATER_CHANGES = "No preview: an item after this Chamfer changes the body, so the result shows after OK.";
+/**
+ * An edited Chamfer whose body a later item changed (its handle now is not the one the Chamfer made): its preview is
+ * the body it was made from chamfered at the new size, drawn see-through over the bodies as they are (Ben, 16 Dec 2026:
+ * every edit previews its end result), and these words say so.
+ */
+export const LATER_NOTE = "Items after this Chamfer change its body, so the view shows the bodies as they are now: the see-through shape is the body as this Chamfer cuts it, before those items.";
 
 /** Why an edited Chamfer that failed has no preview: the body it held came from a build that failed (bug hunt 2026-11-18 A-4). */
 export const FAILED_NO_PREVIEW = "No preview while this Chamfer has failed: press OK to try the new size.";
@@ -63,11 +67,10 @@ export const FAILED_NO_PREVIEW = "No preview while this Chamfer has failed: pres
  * shown now (`now`, its handle in the last build) is still the one the
  * Chamfer made; else why not (a later item changed the body, or the Chamfer failed), or null when the rebuild has no answer for it.
  */
-export function editPreviewInput(result: ChamferBuilt | undefined, now: BodyHandle | undefined): { handle: BodyHandle; edges: number[] } | { why: string } | null {
+export function editPreviewInput(result: ChamferBuilt | undefined, now: BodyHandle | undefined): { handle: BodyHandle; edges: number[]; later: boolean } | { why: string } | null {
   if (result?.status === "failed") return { why: FAILED_NO_PREVIEW };
   if (result?.status !== "built" || result.chamfered === undefined || result.holds === undefined || result.holds.length !== 1) return null;
-  if (now !== result.chamfered.body) return { why: LATER_CHANGES };
-  return { handle: result.holds[0], edges: [...result.chamfered.edges] };
+  return { handle: result.holds[0], edges: [...result.chamfered.edges], later: now !== result.chamfered.body };
 }
 
 /** How near (mm, a share of the body's size) a preview edge's end must lie to a body edge's line to be on it. */
