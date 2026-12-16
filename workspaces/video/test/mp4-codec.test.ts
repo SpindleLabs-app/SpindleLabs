@@ -73,6 +73,8 @@ test("hvcC: hvc1.[space]profile.[reversed compatibility].[tier]level.[constraint
   // Space 1 (A), tier High, profile 4 with only flag 4 (bit 27: 0x08000000; reversed 0x10), level 120,
   // constraints B0 23 then zeros, a zero in the middle kept: B0 00 23 → "B0.0.23".
   assert.equal((await video("hvc1", hvcC(0x40 | 0x20 | 4, 0x08000000, [0xb0, 0x00, 0x23, 0, 0, 0], 120))).decoder!.codec, "hvc1.A4.10.H120.B0.0.23");
+  // Space 2 (B).
+  assert.equal((await video("hvc1", hvcC(0x80 | 1, 0x40000000, [0, 0, 0, 0, 0, 0], 60))).decoder!.codec, "hvc1.B1.2.L60");
   // Space 3 (C), every flag set (FFFFFFFF reversed is itself), no constraint bits at all: the last part is gone.
   assert.equal((await video("hvc1", hvcC(0xc0 | 2, 0xffffffff, [0, 0, 0, 0, 0, 0], 0))).decoder!.codec, "hvc1.C2.FFFFFFFF.L0");
   // A parameter set array: type 0x20 (VPS), 1 unit of 3 bytes.
@@ -122,6 +124,9 @@ test("break: VP9 settings missing, of the early draft version, or with a bit dep
   for (const depth of [0, 9, 11, 13]) await refuses(video("vp09", vpcC(1, 0, 10, depth, 1, false, 1, 1, 1)), "mp4-codec-config", `The VP9 settings (vpcC) give a bit depth of ${depth}; only 8, 10 and 12 exist.`);
   await read3(12);
   await refuses(video("vp08", vpcC(1, 0, 10, 8, 4, false, 1, 1, 1)), "mp4-codec-config", "The VP8 settings (vpcC) give chroma subsampling 4; only 0 to 3 exist.");
+  await refuses(video("vp09", vpcC(1, 0, 10, 8, 7, false, 1, 1, 1)), "mp4-codec-config", "The VP9 settings (vpcC) give chroma subsampling 7; only 0 to 3 exist.");
+  await refuses(video("vp08", vpcC(0, 0, 10, 8, 1, false, 1, 1, 1)), "mp4-codec-config", "The VP8 settings (vpcC) are version 0, an early draft; only version 1 is read.");
+  await refuses(video("vp08", vpcC(1, 0, 10, 9, 1, false, 1, 1, 1)), "mp4-codec-config", "The VP8 settings (vpcC) give a bit depth of 9; only 8, 10 and 12 exist.");
   // codecInitializationDataSize past the box.
   const long = vpcC(1, 0, 10, 8, 1, false, 1, 1, 1);
   long[long.length - 1] = 5;
@@ -192,12 +197,35 @@ test("AudioSpecificConfig, hand-worked: object type, rate and channels as a deco
   assert.equal(audioSpecificConfig(bits([5, 2], [4, 3], [4, 0], [3, 0], ...pce2)).channels, 5);
   // Depends on core coder: 14 bits of delay are passed over before the extension flag.
   assert.equal(audioSpecificConfig(bits([5, 2], [4, 3], [4, 2], [1, 0], [1, 1], [14, 0x3fff], [1, 0], [11, 0x2b7], [5, 5], [1, 1], [4, 0])).sampleRate, 96000);
-  // Error-resilient LC (17) with the extension flag: 3 resilience bits and extension flag 3, then epConfig 0.
-  assert.deepEqual(audioSpecificConfig(bits([5, 17], [4, 3], [4, 2], [1, 0], [1, 0], [1, 1], [3, 0], [1, 0], [2, 0])), { objectType: 17, sampleRate: 48000, channels: 2 });
-  // ER BSAC (22) after explicit SBR: extension channel config, then sub-frames and layer length.
-  assert.deepEqual(audioSpecificConfig(bits([5, 5], [4, 3], [4, 2], [4, 0], [5, 22], [4, 2], [1, 0], [1, 0], [1, 1], [5, 0], [11, 0], [1, 0], [2, 0])), { objectType: 5, sampleRate: 96000, channels: 2 });
-  // Scalable (6): 3 bits of layer.
+  // Error-resilient LC (17): browsers don't decode it; the first fields give its rate and channels, and nothing
+  // after them is read (here a sync word that would say SBR at 96 kHz if it were).
+  assert.deepEqual(audioSpecificConfig(bits([5, 17], [4, 3], [4, 2], [1, 0], [1, 0], [1, 0], [11, 0x2b7], [5, 5], [1, 1], [4, 0])), { objectType: 17, sampleRate: 48000, channels: 2 });
+  // Scalable (6): 3 bits of layer, then the sync word (with the layer left unread, the 11 bits would be off by 3).
   assert.equal(audioSpecificConfig(bits([5, 6], [4, 3], [4, 2], [1, 0], [1, 0], [1, 0], [3, 7], [11, 0x2b7], [5, 5], [1, 1], [4, 1])).sampleRate, 88200);
+  // TwinVQ (7) has no layer field: the same bits without it.
+  assert.equal(audioSpecificConfig(bits([5, 7], [4, 3], [4, 2], [1, 0], [1, 0], [1, 0], [11, 0x2b7], [5, 5], [1, 1], [4, 1])).sampleRate, 88200);
+  // The extension flag: one more bit (extension flag 3) before the sync word.
+  assert.equal(audioSpecificConfig(bits([5, 2], [4, 3], [4, 2], [1, 0], [1, 0], [1, 1], [1, 0], [11, 0x2b7], [5, 5], [1, 1], [4, 1])).sampleRate, 88200);
+  // Explicit SBR then a sync word: not read again (SBR is already signalled): 48000 stands, not 96000.
+  assert.equal(audioSpecificConfig(bits([5, 5], [4, 6], [4, 2], [4, 3], [5, 2], [1, 0], [1, 0], [1, 0], [11, 0x2b7], [5, 5], [1, 1], [4, 0])).sampleRate, 48000);
+  // Explicit SBR over a core that depends on another coder: exactly 40 bits, so reading anything extra runs out.
+  assert.deepEqual(audioSpecificConfig(bits([5, 5], [4, 6], [4, 2], [4, 3], [5, 2], [1, 0], [1, 1], [14, 0], [1, 0], [1, 0])), { objectType: 5, sampleRate: 48000, channels: 2 });
+  // Not the sync word (0x2b6): the bits after the config are left alone.
+  assert.equal(audioSpecificConfig(bits([5, 2], [4, 6], [4, 1], [3, 0], [11, 0x2b6], [5, 5], [1, 1], [4, 0])).sampleRate, 24000);
+  // Exactly 16 bits left holding the sync word and type 5: read, and the SBR flag after them is missing.
+  assert.throws(() => audioSpecificConfig(bits([5, 2], [4, 6], [4, 1], [3, 0], [11, 0x2b7], [5, 5])), /cut short/);
+  // 15 bits left: not looked at.
+  assert.equal(audioSpecificConfig(bits([5, 2], [4, 6], [4, 1], [2, 0], [11, 0x2b7], [4, 2])).sampleRate, 24000);
+  // After SBR, bits that aren't the PS sync word (0x549) are left alone: still one channel.
+  assert.equal(audioSpecificConfig(bits(...sbr, [11, 0x549], [1, 1])).channels, 1);
+  // Exactly 12 bits left for the PS sync word and its flag: a PCE with one single channel element puts the total
+  // at 16 + 39 + 21 + 12 = 88 bits, 11 whole bytes. PS makes the one channel two.
+  const oneFront: [number, number][] = [[4, 0], [2, 1], [4, 3], [4, 1], [4, 0], [4, 0], [2, 0], [3, 0], [4, 0], [1, 0], [1, 0], [1, 0], [1, 0], [4, 0]];
+  const exact = bits([5, 2], [4, 6], [4, 0], [3, 0], ...oneFront, [11, 0x2b7], [5, 5], [1, 1], [4, 3], [11, 0x548], [1, 1]);
+  assert.equal(exact.length, 11);
+  assert.deepEqual(audioSpecificConfig(exact), { objectType: 2, sampleRate: 48000, channels: 2 });
+  // PS only turns one channel into two: HE-AAC v2 over 5.1 stays 6.
+  assert.equal(audioSpecificConfig(bits([5, 29], [4, 6], [4, 6], [4, 3], [5, 2], [3, 0])).channels, 6);
 });
 
 test("break: AudioSpecificConfigs with reserved values, no channels, error protection, or cut short", () => {
@@ -206,7 +234,6 @@ test("break: AudioSpecificConfigs with reserved values, no channels, error prote
   for (const config of [8, 9, 10, 15]) no(bits([5, 2], [4, 3], [4, config], [3, 0]), `The audio settings (AudioSpecificConfig) use channel configuration ${config}, which is reserved.`);
   no(bits([5, 2], [4, 15], [24, 0], [4, 1], [3, 0]), "The audio settings (AudioSpecificConfig) give a sample rate of 0.");
   no(bits([5, 31], [6, 4], [4, 3], [4, 0]), "The audio settings (AudioSpecificConfig) give their channels in a form not read for audio object type 36.");
-  no(bits([5, 17], [4, 3], [4, 2], [3, 0], [2, 2]), "The audio settings (AudioSpecificConfig) use error protection, which isn't read.");
   // A PCE with no elements at all.
   no(bits([5, 2], [4, 3], [4, 0], [3, 0], [4, 0], [2, 1], [4, 3], [4, 0], [4, 0], [4, 0], [2, 0], [3, 0], [4, 0], [1, 0], [1, 0], [1, 0]), "The audio settings (AudioSpecificConfig) give no channels.");
   for (const bytes of [new Uint8Array(0), Uint8Array.from([0x12]), bits([5, 31], [3, 0]), bits([5, 2], [4, 15], [16, 0])]) no(bytes, "The audio settings (AudioSpecificConfig) are cut short.");
@@ -218,7 +245,8 @@ test("esds: mp4a.40.N and the AudioSpecificConfig; the rate and channels a decod
   assert.deepEqual([t.decoder, t.sampleRate, t.channels], [{ codec: "mp4a.40.2", description: Uint8Array.from([0x12, 0x10]) }, 44100, 2]);
   assert.equal((await audio("mp4a", [esds(0x40, Uint8Array.from([0x2b, 0x11, 0x88, 0x00]))])).decoder!.codec, "mp4a.40.5");
   // MPEG-2 AAC LC (object type indication 0x67): its own short string.
-  assert.equal((await audio("mp4a", [esds(0x67, ascLc(48000, 2))])).decoder!.codec, "mp4a.67");
+  // MPEG-2 AAC Main, LC and SSR (0x66, 0x67, 0x68).
+  for (const oti of [0x66, 0x67, 0x68]) assert.equal((await audio("mp4a", [esds(oti, ascLc(48000, 2))])).decoder!.codec, `mp4a.${oti.toString(16)}`);
   // MP3 in MP4 (0x6b, or 0x69 for MPEG-2's): "mp3", no description, the entry's rate and channels.
   for (const oti of [0x6b, 0x69]) {
     const mp3 = await audio("mp4a", [esds(oti, null)], { channels: 2, sampleRate: 44100 });
@@ -235,6 +263,10 @@ test("esds: mp4a.40.N and the AudioSpecificConfig; the rate and channels a decod
   // decoder config (1 + 4 + 21 = 26), the SL config (3) = 35.
   const wide = full("esds", 0, 0, u8(3), Uint8Array.from([0x80, 0x80, 0x80, 35]), u16(1), u8(0), u8(9), u8(1), u8(0), u8(4), Uint8Array.from([0x80, 0x80, 0x80, 21]), u8(0x40), u8(0x15), zeros(11), u8(7), u8(1), u8(0), u8(5), Uint8Array.from([0x80, 2]), Uint8Array.from([0x12, 0x10]), u8(6), u8(1), u8(2));
   assert.equal((await audio("mp4a", [wide])).channels, 2);
+  // A size of 128 and more: 0x81 0x00 is 1 × 128 + 0. A 128-byte descriptor (tag 9) before the decoder config;
+  // the ES descriptor: 3 + 131 + 19 = 153 = 0x81 0x19.
+  const big = full("esds", 0, 0, u8(3), Uint8Array.from([0x81, 0x19]), u16(1), u8(0), u8(9), Uint8Array.from([0x81, 0x00]), zeros(128), descriptor(4, u8(0x40), u8(0x15), zeros(11), descriptor(5, Uint8Array.from([0x12, 0x10]))));
+  assert.equal((await audio("mp4a", [big])).sampleRate, 44100);
   // The 96 kHz fixture: its entry's rate is 0 (16.16 can't hold 96000); the config gives 96000 and 2 channels.
   const hi = (await fixture("aac-96k-stereo.mp4"))[0];
   assert.deepEqual([hi.decoder!.codec, hex(hi.decoder!.description), hi.sampleRate, hi.channels], ["mp4a.40.2", "101056e500", 96000, 2]);
@@ -244,6 +276,7 @@ test("esds inside QuickTime's wave box", async () => {
   const wave = box("wave", box("frma", cc("mp4a")), box("mp4a", zeros(4)), esds(0x40, Uint8Array.from([0x12, 0x10])), u32(8), u32(0));
   const t = await audio("mp4a", [wave], { soundVersion: 1 });
   assert.deepEqual([t.decoder!.codec, t.sampleRate, t.channels], ["mp4a.40.2", 44100, 2]);
+  await refuses(audio("mp4a", [box("wave", esds(0x40, ascLc(48000, 1)), esds(0x40, ascLc(48000, 1)))]), "mp4-box-duplicate", `Track 1's sound settings has 2 "esds" boxes where there should be one.`);
   await refuses(audio("mp4a", [box("wave", box("frma", cc("mp4a")))]), "mp4-codec-config", `Track 1's sample entry is MPEG-4 audio but has no "esds" box, so a decoder can't be set up for it.`);
 });
 
@@ -305,7 +338,8 @@ test("colr: nclx numbers and range, QuickTime's nclc (range not given), an ICC p
   const both = await video("avc1", AVCC, nclx(1, 13, 1, true), box("colr", cc("prof"), profile));
   assert.deepEqual([both.colour!.transfer, both.icc], [13, profile]);
   // A colour type this reader doesn't know is passed over.
-  assert.deepEqual([(await video("avc1", AVCC, box("colr", cc("abcd"), zeros(4)))).colour], [null]);
+  const unknown = await video("avc1", AVCC, box("colr", cc("abcd"), zeros(4)));
+  assert.deepEqual([unknown.colour, unknown.icc], [null, null]);
   // A colr box beats VP9's vpcC numbers.
   assert.deepEqual((await video("vp09", vpcC(1, 0, 10, 8, 1, false, 2, 2, 2), nclx(1, 1, 1, true))).colour, { primaries: 1, transfer: 1, matrix: 1, fullRange: true });
   // The fixture: colr nclx 1 1 1 full (FFmpeg reads bt709 and range pc: checked in mp4.test.ts).
@@ -328,6 +362,8 @@ test("sample entries: other codecs give no settings; audio and other tracks no c
   assert.deepEqual([(await video("apcn")).decoder, (await video("apcn")).colour], [null, null]);
   assert.equal((await audio("ac-3", [])).decoder, null);
   assert.equal((await track({ handler: "tmcd", codec: "tmcd" })).decoder, null);
+  // A track that is neither video nor sound is not read for settings, whatever its entry is called.
+  assert.equal((await track({ handler: "text", codec: "mp4a", config: [] })).decoder, null);
   // Padding: QuickTime writers may end an entry with zero bytes that aren't a box.
   for (const n of [1, 4, 7]) assert.equal((await video("avc1", AVCC, zeros(n))).decoder!.codec, "avc1.42c01e", `${n} zero bytes`);
   // 8 zero bytes are a box header (size 0: to the end, type "\0\0\0\0"), which is passed over too.

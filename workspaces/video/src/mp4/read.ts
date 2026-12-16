@@ -187,7 +187,8 @@ export async function readMp4(source: ByteSource): Promise<Mp4File> {
       }
       const bytes = await source.read(box.start, Math.min(box.end + 16, size) - box.start);
       readFragment(bytes, box, movie, size);
-      ahead = box.end < size ? bytes.subarray(box.end - box.start) : null;
+      // Empty when the moof ends the file, and then the loop ends too.
+      ahead = bytes.subarray(box.end - box.start);
     }
     at = box.end;
   }
@@ -467,10 +468,10 @@ function readTrack(bytes: Uint8Array, base: number, trak: Box, number: number, m
 function finishTrack(d: Draft): Mp4Track {
   const samples = d.table.finish();
   const { shift, shownFrom, shownTo } = placeEdits(d.edits, d.end, d.earliest, samples.count, d.timescale, d.movieTimescale, d.where);
-  for (let k = 0; k < samples.count; k++) {
+  samples.shown.forEach((_, k) => {
     const cts = samples.dts[k] + samples.ctsOffset[k];
     samples.shown[k] = cts < shownTo && (cts >= shownFrom || cts + samples.duration[k] > shownFrom) ? 1 : 0;
-  }
+  });
   const { where: _w, movieTimescale: _m, table: _t, end: _e, earliest: _a, nextDts: _n, trex: _x, ...track } = d;
   return { ...track, shift, shownFrom, shownTo, samples };
 }

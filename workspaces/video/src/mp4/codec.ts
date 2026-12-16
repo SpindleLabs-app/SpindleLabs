@@ -119,7 +119,7 @@ export function readEntryConfig(bytes: Uint8Array, base: number, entry: Box, chi
     // QuickTime puts esds inside a "wave" box.
     let esds = only(inEntry, "esds", at);
     const wave = only(inEntry, "wave", at);
-    if (!esds && wave) esds = only(children(bytes, wave.body, wave.end, base), "esds", `${where}'s sound settings`);
+    if (!esds && wave) esds = only(children(bytes, wave.body, wave.end, base), "esds", `${cap(where)}'s sound settings`);
     if (!esds) throw bad(`${at} is MPEG-4 audio but has no "esds" box, so a decoder can't be set up for it.`);
     return { ...NONE, ...mpeg4Audio(bytes, base, esds, at) };
   }
@@ -200,7 +200,7 @@ function hevc(bytes: Uint8Array, base: number, box: Box, code: string): Mp4Decod
     for (let j = 0; j < units; j++) c.skip(c.u16());
   }
   // Annex E.3: trailing zero constraint bytes are left out.
-  while (constraints.length > 0 && constraints[constraints.length - 1] === 0) constraints.pop();
+  while (constraints.at(-1) === 0) constraints.pop();
   const parts = [code, `${["", "A", "B", "C"][space]}${profile}`, reverse32(compatibility).toString(16).toUpperCase(), `${tier ? "H" : "L"}${level}`, ...constraints.map((b) => b.toString(16).toUpperCase())];
   return { codec: parts.join("."), description: body(bytes, box, base) };
 }
@@ -253,8 +253,12 @@ function av1(bytes: Uint8Array, base: number, box: Box): Mp4DecoderConfig {
 const RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
 /** Channels for each channel configuration (ISO/IEC 14496-3 1.6.3.4; 0 = given by a program config element). */
 const CHANNELS: Record<number, number> = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 8, 11: 7, 12: 8, 13: 24, 14: 8 };
-/** Audio object types whose specific config is GASpecificConfig. */
-const GA = new Set([1, 2, 3, 4, 6, 7, 17, 19, 20, 21, 22, 23]);
+/**
+ * Audio object types whose GASpecificConfig is read: AAC Main, LC, SSR, LTP,
+ * scalable and TwinVQ. The error-resilient types (17, 19–23), which browsers
+ * don't decode, give their rate and channels from the first fields only.
+ */
+const GA = new Set([1, 2, 3, 4, 6, 7]);
 
 class Bits {
   private readonly bytes: Uint8Array;
@@ -320,34 +324,24 @@ export function audioSpecificConfig(asc: Uint8Array): { objectType: number; samp
   const config = b.read(4);
   let channels = config === 0 ? 0 : CHANNELS[config];
   if (channels === undefined) throw bad(`The audio settings (AudioSpecificConfig) use channel configuration ${config}, which is reserved.`);
-  let sbr = false;
+  const explicit = type === 5 || type === 29;
   let ps = type === 29;
-  if (type === 5 || type === 29) {
+  if (explicit) {
     // Explicit SBR (HE-AAC) or SBR with parametric stereo (HE-AAC v2): the output rate follows, then the core's type.
-    sbr = true;
     sampleRate = rate(b);
     type = objectType(b);
-    if (type === 22) b.read(4);
   }
   if (GA.has(type)) {
     b.read(1); // frame length flag
     if (b.read(1)) b.read(14); // depends on core coder: its delay
     const extension = b.read(1);
     if (config === 0) channels = pceChannels(b);
-    if (type === 6 || type === 20) b.read(3);
-    if (extension) {
-      if (type === 22) b.read(5 + 11);
-      if (type === 17 || type === 19 || type === 20 || type === 23) b.read(3);
-      b.read(1);
-    }
-    if (type === 17 || (type >= 19 && type <= 27)) {
-      if (b.read(2) >= 2) throw bad("The audio settings (AudioSpecificConfig) use error protection, which isn't read.");
-    }
+    if (type === 6) b.read(3); // layer number
+    if (extension) b.read(1); // extension flag 3
     // Backward-compatible SBR and PS signalling after the core's config.
-    if (!sbr && b.left >= 16 && b.peek(11) === 0x2b7) {
+    if (!explicit && b.left >= 16 && b.peek(11) === 0x2b7) {
       b.read(11);
       if (objectType(b) === 5 && b.read(1)) {
-        sbr = true;
         sampleRate = rate(b);
         if (b.left >= 12 && b.peek(11) === 0x548) {
           b.read(11);
@@ -369,11 +363,11 @@ export function audioSpecificConfig(asc: Uint8Array): { objectType: number; samp
 function descriptor(c: Cursor, end: number): { tag: number; end: number } {
   const tag = c.u8();
   let size = 0;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 1; ; i++) {
     const b = c.u8();
     size = size * 128 + (b & 0x7f);
     if ((b & 0x80) === 0) break;
-    if (i === 3) throw bad("An audio settings descriptor (esds) has a size of more than four bytes.");
+    if (i === 4) throw bad("An audio settings descriptor (esds) has a size of more than four bytes.");
   }
   if (c.at + size > end) throw bad(`An audio settings descriptor (esds, tag ${tag}) says it is ${size} bytes long, past the end of what holds it.`);
   return { tag, end: c.at + size };

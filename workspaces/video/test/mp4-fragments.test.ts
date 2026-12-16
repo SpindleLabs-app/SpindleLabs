@@ -358,3 +358,67 @@ test("break: a fragment header over the limit is refused before it is read", asy
   await refuses(readMp4(source), "mp4-moov-limit", `This file's fragment header at byte ${moof} is ${MAX_MOOV_BYTES + 1} bytes, more than the ${MAX_MOOV_BYTES} read.`);
   assert.ok(!asked.some((o, i) => o === moof && i > asked.indexOf(moof)), "the moof itself is never read");
 });
+
+// ------------------------------------------------------------ edges (found by the mutation check)
+
+test("an mehd before the trex boxes is passed over; two mvex are refused", async () => {
+  // (The 16-byte mehd moves every sample's offset by 16.)
+  const plain = samples((await read(hand)).tracks[0]);
+  assert.deepEqual(samples((await read(buildFragmented({ ...handSpec, mehd: true }))).tracks[0]), plain.map((x) => ({ ...x, offset: x.offset + 16 })));
+  await refuses(buildFragmented({ ...handSpec, mvexCount: 2 }), "mp4-box-duplicate", `The movie box has 2 "mvex" boxes where there should be one.`);
+});
+
+test("a second movie box or ftyp after the fragments is still refused", async () => {
+  const moov = find(hand, "moov");
+  const len = new DataView(hand.buffer).getUint32(moov);
+  await refuses(concat(hand, hand.subarray(moov, moov + len)), "mp4-box-duplicate", `The file has 2 "moov" boxes where there should be one.`);
+  await refuses(concat(hand, hand.subarray(0, moov)), "mp4-box-duplicate", `The file has 2 "ftyp" boxes where there should be one.`);
+});
+
+test("the fragment header limit: exactly MAX_MOOV_BYTES is read, at any offset", async () => {
+  const moof = find(hand, "moof");
+  const size = moof + MAX_MOOV_BYTES;
+  const source: ByteSource = {
+    size,
+    read: async (o, n) => (o === moof ? concat(u32(MAX_MOOV_BYTES), cc("moof"), zeros(n - 8)) : hand.subarray(o, o + n)),
+  };
+  const m = await readMp4(source);
+  assert.equal(m.fragmented, true);
+  assert.equal(m.tracks[0].samples.count, 0);
+});
+
+test("a sample at byte 0 of the file is inside it", async () => {
+  const f = oneTrack({ base: "moof", runs: [{ samples: [{}] }] });
+  const at0 = oneTrack({ base: "moof", runs: [{ dataOffset: -find(f, "moof"), samples: [{}] }] });
+  assert.deepEqual(samples((await read(at0)).tracks[0]).map((s) => s.offset), [0]);
+  await refuses(oneTrack({ base: "moof", runs: [{ dataOffset: -find(f, "moof") - 1, samples: [{}] }] }), "mp4-chunk-offset", /lies at bytes -1 to 2, before the start/);
+});
+
+test("edit lists over fragments: the media's end counts composition offsets; a zero-length sample at the edit's start is shown", async () => {
+  // One sample, dts 0, duration 10, composition offset +20: on from 20 to 30, so the media ends at 30.
+  // An edit from media time 25 starts inside it and reads; from 30 it starts at the end and is refused.
+  const at = (m: number) => oneTrack({ runs: [{ samples: [{ duration: 10, cts: 20 }] }] }, [1, 10, 3, 0], [empty({ edits: [[0, m, 0x10000]] })]);
+  assert.deepEqual(samples((await read(at(25))).tracks[0]).map((s) => [s.cts, s.shown]), [[20, true]]);
+  await refuses(at(30), "mp4-edit-list-length", /the media ends at 30/);
+  // Durations 0 and 10 at cts 10 and 10; an edit from 10: both on at 10.
+  const zero = oneTrack({ runs: [{ samples: [{ duration: 0, cts: 10 }, { duration: 10, cts: 10 }] }] }, [1, 10, 3, 0], [empty({ edits: [[0, 10, 0x10000]] })]);
+  assert.deepEqual(samples((await read(zero)).tracks[0]).map((s) => [s.cts, s.shown]), [[10, true], [10, true]]);
+});
+
+test("break: fragment times past exact whole numbers, through the earliest time or the next decode time", async () => {
+  // A sample at cts −5 (dts 0), then one at 2^53 − 3 lasting 2: the media ends at 2^53 − 1. An edit from 2^53 − 3
+  // moves the −5 sample to −5 − (2^53 − 3) = −2^53 − 2, past the largest exact whole number below zero.
+  const far = buildFragmented({
+    tracks: [empty({ edits: [[0, 2 ** 53 - 3, 0x10000]], elstVersion: 1 })], trex: { 1: [1, 1, 1, 0] },
+    fragments: [[{ trackId: 1, tfdt: 0, runs: [{ version: 1, samples: [{ duration: 1, cts: -5 }] }] }], [{ trackId: 1, tfdt: 2 ** 53 - 3, tfdtVersion: 1, runs: [{ samples: [{ duration: 2 }] }] }]],
+  });
+  await refuses(far, "time-range", "Track 1's edit list moves its times past the largest exact whole number.");
+  // The next decode time past 2^53 while every composition time stays below it (a large negative offset).
+  const next = oneTrack({ tfdt: 2 ** 53 - 10, tfdtVersion: 1, runs: [{ version: 1, samples: [{ duration: 20, cts: -(2 ** 31) }] }] });
+  await refuses(next, "time-range", "Track 1's times run past the largest exact whole number.");
+});
+
+test("exactly MAX_SAMPLES across fragments reads", async () => {
+  const f = buildFragmented({ tracks: [empty()], trex: { 1: [1, 1, 0, 0] }, fragments: [[{ trackId: 1, runs: [{ samples: [{}] }, { dataOffset: false, count: MAX_SAMPLES - 1, samples: [] }] }]] });
+  assert.equal((await read(f)).tracks[0].samples.count, MAX_SAMPLES);
+});

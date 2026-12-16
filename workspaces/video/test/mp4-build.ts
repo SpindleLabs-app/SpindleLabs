@@ -306,6 +306,10 @@ export interface FragmentedSpec {
   fragments: TrafSpec[][];
   /** Boxes after the last fragment (an mfra, say). */
   after?: Uint8Array[];
+  /** Put an mehd (fragment duration) first in mvex, as FFmpeg does. */
+  mehd?: boolean;
+  /** Write mvex this many times (1 when absent). */
+  mvexCount?: number;
 }
 
 const runFields = (r: RunSpec) => {
@@ -353,7 +357,8 @@ function moofBox(spec: FragmentedSpec, trafs: TrafSpec[], seq: number, moofAt: n
 export function buildFragmented(spec: FragmentedSpec): Uint8Array {
   const ftyp = box("ftyp", cc("iso5"), u32(512), cc("iso5"), cc("iso6"), cc("mp41"));
   const mvhd = full("mvhd", 0, 0, u32(0), u32(0), u32(spec.movieTimescale ?? 1000), u32(0), u32(0x10000), u16(0x100), zeros(10), ...IDENTITY.map((x) => be(4, x)), zeros(24), u32(spec.tracks.length + 1));
-  const mvex = spec.trex === undefined ? [] : [box("mvex", ...Object.entries(spec.trex).map(([id, [d, dur, size, flags]]) => full("trex", 0, 0, u32(Number(id)), u32(d), u32(dur), u32(size), u32(flags))))];
+  const one = () => box("mvex", ...(spec.mehd ? [full("mehd", 0, 0, u32(1000))] : []), ...Object.entries(spec.trex!).map(([id, [d, dur, size, flags]]) => full("trex", 0, 0, u32(Number(id)), u32(d), u32(dur), u32(size), u32(flags))));
+  const mvex = spec.trex === undefined ? [] : Array.from({ length: spec.mvexCount ?? 1 }, one);
   const moov = box("moov", mvhd, ...spec.tracks.map((t, i) => trak(t, i + 1, t.chunkOffsets ?? [])), ...mvex);
   const parts = [ftyp, moov];
   let at = ftyp.length + moov.length;
