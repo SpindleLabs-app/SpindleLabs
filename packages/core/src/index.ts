@@ -17,7 +17,7 @@ export { projectParameters } from "./model/parameters.ts";
 export type { DataReader, LengthUnit, Project, WorkspaceId } from "./model/project.ts";
 export { workspacesWithWork } from "./model/work.ts";
 export { emptyProject, FORMAT_VERSION, MAX_NESTING, MAX_PROJECT_BYTES, NewerFormatError, projectFromJson, projectToJson, readProject, withWorkspaceDocument } from "./model/project.ts";
-export { findDuplicateKey, isIndexKey, numberText, writeJson, writeOrder, type DuplicateKey } from "./model/json-text.ts";
+export { countKeys, countKeyTokens, findDuplicateKey, isIndexKey, NEGATIVE_ZERO, numberText, ownText, writeJson, writeOrder, type DuplicateKey } from "./model/json-text.ts";
 export type { FrozenCopy, LiveLink, Link, LinkSource, LinkStatus, SourceLookup } from "./model/links.ts";
 export { breakLink, fetchLinked, linkTo, resolveLink } from "./model/links.ts";
 export type { Answer, EditRoute, LinkedValue, OwnershipChange, ProposedEdit, Transfer } from "./model/ownership.ts";
