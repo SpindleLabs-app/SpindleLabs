@@ -160,6 +160,10 @@ function pictureOfView(): string | null {
 // The one viewer (one scene); each workspace on screen sees it through a
 // pane of its own: its own camera, the viewer's body, selection and picks.
 const viewer = new Viewer($("viewport"));
+// While a kernel call has worked a while (a stress or heat test, a Combine, a join of many bodies), every view draws
+// quiet frames, so on an old computer the kernel's worker isn't starved by redraws of a scene that isn't changing
+// (core long-calls.ts; slow-PC bench, 16 Dec 2026). The kernel is its own owner of the quiet, beside each pane's rebuilds.
+kernel.onLong((on) => viewer.setQuiet(on, kernel));
 const pane = paneViewports(viewer);
 /** Redraws the Undo and Redo buttons (set once they exist, below): a tool's panel opened or closed (issue #520). */
 let refreshUndoRedo = () => {};
