@@ -86,7 +86,7 @@ test("#506 item 2: deleting Move 1 asks, naming Combine 1, which changes without
   const { doc, move } = moveThenJoin();
   // Combine 1 depends in the file only on Box 1 and Box 2, so the old box asked nothing and the Join quietly became 24000 mm³.
   const plan = await planDelete(kernel, doc, move);
-  assert.deepEqual(plan.ask, { heading: "Delete Move 1?", words: "Combine 1 uses Box 2 as Move 1 leaves it, so Combine 1 changes without it. Undo brings Move 1 back." });
+  assert.deepEqual(plan.ask, { heading: "Delete Move 1?", words: "Combine 1 uses Box 2 as Move 1 leaves it, so Combine 1 changes without it. Undo brings Move 1 back.", goes: ["feature-3"] });
 });
 
 test("#506 item 2: deleting Combine 1 that a later Combine works on asks, beside what is built from it", () => {
@@ -95,7 +95,7 @@ test("#506 item 2: deleting Combine 1 that a later Combine works on asks, beside
   const box3 = insertPreset(doc, "box", 10, 10, 50);
   const second = insertCombine(box3.doc, b1, [`body:${box3.id}`], "cut");
   const ask = deleteWords(second.doc, deleteItem(second.doc, "feature-4"), "feature-4");
-  assert.deepEqual(ask, { heading: "Delete Combine 1?", words: "Combine 2 uses Box 1 as Combine 1 leaves it, so Combine 2 changes without it. Undo brings Combine 1 back." });
+  assert.deepEqual(ask, { heading: "Delete Combine 1?", words: "Combine 2 uses Box 1 as Combine 1 leaves it, so Combine 2 changes without it. Undo brings Combine 1 back.", goes: ["feature-4"] });
   // An item that shapes nothing later still goes at once: Box 3 is only used by Combine 2, which is built from it (asked as ever).
   const box = deleteWords(second.doc, deleteItem(second.doc, box3.id), box3.id);
   assert.ok(box !== null && !box.words.includes("changes without it"), box?.words);
