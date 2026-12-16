@@ -4,6 +4,7 @@
 // Styles: src/styles/testlab-aim.css.
 
 import type { ViewportPick } from "@fission/core";
+import { liveTyping } from "@fission/ui";
 import { AIM_STEP, aimWords, edgeFacesAt, isAim, NAMED_ANGLES, vectorAngles, type Aim } from "./aim.ts";
 import type { StudyNow } from "./faces.ts";
 import { howBigSources, howBigWords } from "./how-big.ts";
@@ -129,6 +130,11 @@ export interface AimUi {
   picking: AimBy | null;
   /** The body now, for an angle's start from an edge or face, or null. */
   now: StudyNow | null;
+  /**
+   * An angle as it is typed (Ben's live-preview rule): the load drawn so in the view, not stored, and why not when it
+   * can't be (null: drawn); null puts the view back to the stored load (the box left). Without it, angles apply on Enter.
+   */
+  preview?(direction: Direction | Aim | null): string | null;
 }
 
 /**
@@ -186,11 +192,27 @@ export function aimControls(doc: Document, l: Load, ui: AimUi): { select: HTMLSe
         input.inputMode = "decimal";
         input.value = String(aim[field]);
         input.setAttribute("aria-label", `${name}: ${words}`);
-        input.addEventListener("change", () => ui.set({ ...aim, [field]: input.value.trim() === "" ? NaN : Number(input.value) }));
+        const typed = (): Aim => ({ ...aim, [field]: input.value.trim() === "" ? NaN : Number(input.value) });
+        // Live while typing (live-typing.ts): the arrow turns as the angle is typed; Enter stores it, one undo step.
+        const preview = ui.preview;
+        if (preview)
+          liveTyping(input, {
+            typed: () => {
+              const next = typed();
+              const why = preview(next);
+              pushes.textContent = why ?? `Pushes ${aimWords(next)}.`;
+            },
+            left: () => {
+              preview(null);
+              pushes.textContent = `Pushes ${aimWords(aim)}.`;
+            },
+          });
+        input.addEventListener("change", () => ui.set(typed()));
         label.append(el("span", undefined, words), input);
         return label;
       };
-      box.append(angle("around", "From +X towards +Y (°)"), angle("up", "Up from level (°)"), el("p", "testlab-aim-words", `Pushes ${aimWords(aim)}.`), el("p", "testlab-aim-drag", dragWords(l)));
+      const pushes = el("p", "testlab-aim-words", `Pushes ${aimWords(aim)}.`);
+      box.append(angle("around", "From +X towards +Y (°)"), angle("up", "Up from level (°)"), pushes, el("p", "testlab-aim-drag", dragWords(l)));
     } else {
       box.append(el("p", "testlab-aim-words", `Pushes ${aimWords(aim)}.`), button("Flip", "aim-flip", () => ui.set({ ...aim, reversed: !aim.reversed })));
     }

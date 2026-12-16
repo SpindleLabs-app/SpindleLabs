@@ -5,6 +5,7 @@
 // while other workspaces are shown, but not saved with the project yet (G6).
 
 import { MAX_IMAGE_BYTES, type MountedWorkspace, type WorkspaceContext } from "@fission/core";
+import { liveTyping } from "@fission/ui";
 import { setBrightness, setDpi, setLayerVisible, setMmPerPixel, toImageRep, type ImageDocument, type Pixels } from "./document.ts";
 import { openImage } from "./open.ts";
 import { imageObjects } from "./representations.ts";
@@ -102,6 +103,8 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
   let awake = true;
   /** A file finished opening while asleep: wake redraws the panels too. */
   let missed = false;
+  /** The box being typed in, between a pause in its typing and Enter or leaving it (live-typing.ts); its text is left alone meanwhile. */
+  let typingIn: HTMLInputElement | null = null;
   const $ = <T extends HTMLElement>(id: string) => ctx.properties.querySelector(`#${id}`) as T;
 
   // Toolbar: Open, through a hidden file input.
@@ -215,11 +218,18 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
       $("image-pixels").textContent = v.pixels;
       $("image-mm").textContent = v.size;
       $("image-source").textContent = v.source;
-      $<HTMLInputElement>("image-dpi").value = v.dpi;
-      $<HTMLInputElement>("image-mmpp").value = v.mmPerPixel;
+      // The box being typed in keeps what is typed until Enter or leaving it (live-typing.ts): "0.0" is on its way to
+      // "0.05", never put back to "0".
+      const fill = (id: string, value: string) => {
+        const box = $<HTMLInputElement>(id);
+        if (typingIn !== box) box.value = value;
+      };
+      fill("image-dpi", v.dpi);
+      fill("image-mmpp", v.mmPerPixel);
       // The slider and the number box always show the document's brightness, so each follows the other.
       const b = brightnessView(current, layerId(current));
-      $<HTMLInputElement>("image-brightness").value = $<HTMLInputElement>("image-brightness-number").value = String(b.percent);
+      fill("image-brightness", String(b.percent));
+      fill("image-brightness-number", String(b.percent));
       $("image-brightness").setAttribute("aria-valuetext", b.label); // read out as "+20 %"
     }
     $("image-error").textContent = message ?? "";
@@ -245,9 +255,30 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
     else missed = true; // wake shows it
   });
 
-  /** A size typed into DPI or mm per pixel; a bad one is refused with its message and the inputs go back to the document's size. */
-  const edit = (what: "DPI" | "mm per pixel", el: HTMLInputElement) =>
-    el.addEventListener("change", () => {
+  /**
+   * A size typed into DPI or mm per pixel; a bad one is refused with its message and the inputs go back to the
+   * document's size. Live while typing (Ben's live-preview rule, live-typing.ts): each pause in typing sizes the image
+   * where it is, against the grid, so a bigger mm per pixel is seen bigger; Enter (or leaving) frames it whole again. A
+   * number that doesn't read yet leaves the image as it was and says why.
+   */
+  const stopTyping: (() => void)[] = [];
+  const typed = (el: HTMLInputElement, take: () => void) =>
+    // Heard after the box's own change (which lets the box go first, so Enter puts a refused number back to the
+    // document's, as it always did); leaving it without Enter puts it back too.
+    stopTyping.push(
+      liveTyping(el, {
+        typed: () => {
+          typingIn = el;
+          take();
+        },
+        left: () => {
+          typingIn = null;
+          if (current) panels();
+        },
+      }),
+    );
+  const edit = (what: "DPI" | "mm per pixel", el: HTMLInputElement) => {
+    const take = (frame: boolean) => {
       if (!current) return;
       try {
         const n = parseSizeInput(el.value, what);
@@ -256,27 +287,39 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
       } catch (e) {
         message = (e as Error).message;
       }
-      show(true);
+      show(frame);
+    };
+    el.addEventListener("change", () => {
+      typingIn = null;
+      take(true);
     });
+    typed(el, () => take(false));
+  };
   edit("DPI", $<HTMLInputElement>("image-dpi"));
   edit("mm per pixel", $<HTMLInputElement>("image-mmpp"));
 
-  // Brightness: every step of the slider is shown at once, and an exact
-  // percent typed in the box once it is entered, without moving the camera.
-  // A bad value is refused with its message and both go back to the document's.
-  const brightness = (el: HTMLInputElement, event: "input" | "change") =>
-    el.addEventListener(event, () => {
-      if (!current) return;
-      try {
-        current = setBrightness(current, layerId(current), parseBrightnessInput(el.value));
-        message = null;
-      } catch (e) {
-        message = (e as Error).message;
-      }
-      show(false);
-    });
-  brightness($<HTMLInputElement>("image-brightness"), "input");
-  brightness($<HTMLInputElement>("image-brightness-number"), "change");
+  // Brightness: every step of the slider is shown at once, and a percent
+  // typed in the box at each pause in typing (live-typing.ts) and when it is
+  // entered, without moving the camera. A bad value is refused with its
+  // message and, once the box is left, both go back to the document's.
+  const brightness = (el: HTMLInputElement) => () => {
+    if (!current) return;
+    try {
+      current = setBrightness(current, layerId(current), parseBrightnessInput(el.value));
+      message = null;
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    show(false);
+  };
+  const slider = $<HTMLInputElement>("image-brightness");
+  const brightnessBox = $<HTMLInputElement>("image-brightness-number");
+  slider.addEventListener("input", brightness(slider));
+  brightnessBox.addEventListener("change", () => {
+    typingIn = null;
+    brightness(brightnessBox)();
+  });
+  typed(brightnessBox, brightness(brightnessBox));
 
   ctx.viewport.onPick = null;
   show(true);
@@ -298,6 +341,7 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
     unmount() {
       sleep();
       live = false;
+      for (const stop of stopTyping) stop();
       ctx.toolbar.replaceChildren();
       ctx.browser.replaceChildren();
       ctx.properties.replaceChildren();

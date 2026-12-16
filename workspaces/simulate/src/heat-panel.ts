@@ -7,6 +7,7 @@
 
 import type { AnalysisOverlay, OverlaySeverity } from "@fission/core";
 import { materialLibrary, temperatureSign, toCelsius, type HeatLimits, type TemperatureUnit } from "@fission/core";
+import { liveTyping } from "@fission/ui";
 import { warmthSources, warmthWords } from "./how-warm.ts";
 import type { StudyNow } from "./faces.ts";
 import { HEAT_MESHES, heatMeshWords } from "./heat-mesh.ts";
@@ -77,6 +78,12 @@ export interface HeatPanelUi {
   pick(groupId: string | null): void;
   /** One edit of the study as one named undo step; a refusal is said in the status. */
   edit(label: string, change: (s: HeatStudy) => HeatStudy | { study: HeatStudy } | { refused: string }): void;
+  /**
+   * A value as it is typed (Ben's live-preview rule): the study drawn with the edit in the view, not stored, and the
+   * study as edited (or why not); null puts the view back to the stored study (the box left). Without it, values apply
+   * on Enter.
+   */
+  preview?(change: ((s: HeatStudy) => HeatStudy | { study: HeatStudy } | { refused: string }) | null): { study: HeatStudy } | { refused: string } | null;
   add(kind: "held" | "heater" | "cooler" | "others"): void;
   remove(groupId: string, label: string): void;
   material(id: string, name: string): void;
@@ -111,7 +118,12 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     o.selected = chosen;
     return o;
   };
-  const number = (name: string, value: number | string, label: string, change: (x: number) => void) => {
+  /**
+   * A number box. With `live` (the edit a typed number makes, and the group's words on the study so edited) and the
+   * page's preview, it is live while typing (live-typing.ts): the view and the group's words follow each pause in
+   * typing, nothing stored until Enter or leaving it (one undo step, as before).
+   */
+  const number = (name: string, value: number | string, label: string, change: (x: number) => void, live?: { edit: (x: number) => (st: HeatStudy) => HeatStudy | { study: HeatStudy } | { refused: string }; words: (st: HeatStudy) => string }) => {
     const input = el("input");
     input.type = "number";
     input.name = name;
@@ -119,7 +131,28 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     input.inputMode = "decimal";
     input.value = String(value);
     input.setAttribute("aria-label", label);
-    input.addEventListener("change", () => change(input.value.trim() === "" ? NaN : Number(input.value)));
+    const read = () => (input.value.trim() === "" ? NaN : Number(input.value));
+    const preview = ui.preview;
+    if (live && preview) {
+      // The group's words: the first in its box, drawn after the box is made.
+      const words = () => input.closest("fieldset")?.querySelector<HTMLElement>("p.testlab-page-words") ?? null;
+      let before: string | null = null;
+      liveTyping(input, {
+        typed: () => {
+          const w = words();
+          if (w !== null && before === null) before = w.textContent;
+          const got = preview(live.edit(read()));
+          if (w !== null && got !== null) w.textContent = "refused" in got ? got.refused : live.words(got.study);
+        },
+        left: () => {
+          preview(null);
+          const w = words();
+          if (w !== null && before !== null) w.textContent = before;
+          before = null;
+        },
+      });
+    }
+    input.addEventListener("change", () => change(read()));
     return input;
   };
 
@@ -193,7 +226,8 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
   s.held.forEach((g, i) => {
     const name = groupName("held", i);
     // H5c2: shown and typed in the Settings unit, kept in °C (a typed 98.6 °F is 37 °C and shows as 98.6 again).
-    const t = number("temperature", temperatureBoxValue(g.temperature, unit), `${name} temperature, ${sign}`, (x) => ui.edit(`Change ${name}`, (st) => setHeldTemperature(st, g.id, toCelsius(x, unit), unit)));
+    const heldEdit = (x: number) => (st: HeatStudy) => setHeldTemperature(st, g.id, toCelsius(x, unit), unit);
+    const t = number("temperature", temperatureBoxValue(g.temperature, unit), `${name} temperature, ${sign}`, (x) => ui.edit(`Change ${name}`, heldEdit(x)), { edit: heldEdit, words: (st) => heldWords(st.held[i], unit) });
     const heldBox = box("held", g, i, [t, el("span", "testlab-heat-unit", sign)], heldWords(g, unit));
     // How warm is that? (H5c): beside everyday temperatures and the material's own, opening to where each comes from.
     const warm = warmthWords(g.temperature, unit, heatLimitsOf(s.material));
@@ -207,7 +241,8 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
   });
   s.heated.forEach((g, i) => {
     const name = groupName("heated", i);
-    const amount = number("amount", g.amount, `${name} amount`, (x) => ui.edit(`Change ${name}`, (st) => setHeater(st, g.id, { amount: x })));
+    const heaterEdit = (x: number) => (st: HeatStudy) => setHeater(st, g.id, { amount: x });
+    const amount = number("amount", g.amount, `${name} amount`, (x) => ui.edit(`Change ${name}`, heaterEdit(x)), { edit: heaterEdit, words: (st) => heaterWords(st.heated[i]) });
     amount.min = "0";
     const unit = el("select");
     unit.name = "unit";
@@ -224,8 +259,14 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     for (const f of FLUID_CHOICES) fluid.append(option(f === "own" ? "Your own number" : FLUIDS[f].name, f, f === g.fluid));
     fluid.addEventListener("change", () => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { fluid: fluid.value as Fluid })));
     const values: HTMLElement[] = [fluid];
-    if (g.fluid === "own") values.push(number("coefficient", g.coefficient, `${name} film coefficient, W/(m²·K)`, (x) => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { coefficient: x }))), el("span", "testlab-heat-unit", "W/(m²·K)"));
-    values.push(el("span", "testlab-heat-unit", "at"), number("temperature", temperatureBoxValue(g.temperature, unit), `${name} fluid temperature, ${sign}`, (x) => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { temperature: toCelsius(x, unit) }, unit))), el("span", "testlab-heat-unit", sign));
+    const coolWords = (st: HeatStudy) => {
+      const c = st.cooled[i];
+      return `${coolerWords(c, c.others ? (ui.othersCount ?? undefined) : undefined, unit)}. ${fluidWords(c.fluid, c.fluid === "own" ? c.coefficient : undefined)}.`;
+    };
+    const coefficientEdit = (x: number) => (st: HeatStudy) => setCooler(st, g.id, { coefficient: x });
+    const fluidTemperatureEdit = (x: number) => (st: HeatStudy) => setCooler(st, g.id, { temperature: toCelsius(x, unit) }, unit);
+    if (g.fluid === "own") values.push(number("coefficient", g.coefficient, `${name} film coefficient, W/(m²·K)`, (x) => ui.edit(`Change ${name}`, coefficientEdit(x)), { edit: coefficientEdit, words: coolWords }), el("span", "testlab-heat-unit", "W/(m²·K)"));
+    values.push(el("span", "testlab-heat-unit", "at"), number("temperature", temperatureBoxValue(g.temperature, unit), `${name} fluid temperature, ${sign}`, (x) => ui.edit(`Change ${name}`, fluidTemperatureEdit(x)), { edit: fluidTemperatureEdit, words: coolWords }), el("span", "testlab-heat-unit", sign));
     // The room (H5b): a shortcut that types its temperature; the study keeps only the number.
     const room = el("select");
     room.name = "room";
@@ -240,7 +281,7 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     });
     values.push(room);
     const preset = g.fluid === "own" ? null : FLUIDS[g.fluid];
-    const words = `${coolerWords(g, g.others ? (ui.othersCount ?? undefined) : undefined, unit)}. ${fluidWords(g.fluid, g.fluid === "own" ? g.coefficient : undefined)}.`;
+    const words = coolWords(s);
     const groupBox = box("cooled", g, i, values, words);
     if (preset !== null || at !== null) {
       const sources = el("details", "testlab-page-sources");

@@ -1,15 +1,39 @@
 // Each load drawn as an arrow at its faces in the view (H5c): one arrow a face, at a point on the face, pointing the
 // way the load pushes, drawn with the load's overlay (study's amber) as overlay lines, so a direction picked by an edge,
-// a face or an angle can be seen before Run. A push onto a face (against its outward normal) ends at the face; a pull
-// away from it starts there, so the arrow is outside the part either way.
+// a face or an angle can be seen before Run, its length by the load's force (arrowShare, T4). A push onto a face
+// (against its outward normal) ends at the face; a pull away from it starts there, so the arrow is outside the part
+// either way.
 
 import type { AimArrow, DisplayMesh, OverlayPlace } from "@fission/core";
 import { angleVector, isAim, meshSize } from "./aim.ts";
 import { directionOf, faceFacts, type AimNow } from "./run.ts";
-import { isPressure, type Load } from "./study.ts";
+import { isPressure, kilopascals, newtons, type Load } from "./study.ts";
 
-/** An arrow's length as a share of the part's size (its display mesh's box diagonal). */
+/** An arrow's length as a share of the part's size (its display mesh's box diagonal), for a load of ARROW_FORCE_N. */
 export const ARROW_SHARE = 0.2;
+
+/** The force drawn ARROW_SHARE long, N. */
+export const ARROW_FORCE_N = 100;
+
+/** How much longer (as a share of the part's size) each tenfold force is drawn. */
+export const ARROW_SHARE_PER_DECADE = 0.075;
+
+/** The shortest and longest arrows, as shares of the part's size: 1 N and below, and 1,000,000 N (the most a load can be) and above. */
+export const ARROW_SHARE_MIN = 0.05;
+export const ARROW_SHARE_MAX = 0.5;
+
+/**
+ * An arrow's length for a load of `force` newtons, as a share of the part's size (T4, Ben's live-preview rule: a bigger
+ * load looks bigger, also while its amount is typed). By the force's tenfolds, so every load from 1 N to the 1,000,000 N
+ * cap is drawn longer than any smaller one and none runs off the screen: 1 N is 0.05, 10 N 0.125, 100 N 0.2, 1 kN
+ * 0.275, 1,000,000 N 0.5. Below 1 N (or a force not worked out) the shortest; a pressure's total above 1,000,000 N the
+ * longest. The amount itself is said in the load's words and the view's legend.
+ */
+export function arrowShare(force: number | null): number {
+  if (force === null || !(force > 0)) return ARROW_SHARE_MIN;
+  const share = ARROW_SHARE + ARROW_SHARE_PER_DECADE * Math.log10(force / ARROW_FORCE_N);
+  return Math.min(ARROW_SHARE_MAX, Math.max(ARROW_SHARE_MIN, share));
+}
 
 /** The head's length as a share of the arrow's, and its half-width as a share of its own length. */
 export const HEAD_SHARE = 0.25;
@@ -70,7 +94,10 @@ export function arrowLines(at: V, d: readonly number[], n: readonly number[], le
  * when the direction can't be worked out now (a lost face: said in words elsewhere).
  */
 export function loadArrows(load: Load, faces: readonly number[], now: AimNow, name: string): OverlayPlace[] {
-  const len = ARROW_SHARE * meshSize(now.mesh);
+  // A pressure's force is the whole load's: kPa × mm² × 0.001 N on every face it pushes (each arrow as long).
+  const pressure = kilopascals(load);
+  const force = pressure === null ? newtons(load) : pressure * faces.reduce((sum, f) => sum + faceFacts(now.mesh, f).area, 0) * 0.001;
+  const len = arrowShare(force) * meshSize(now.mesh);
   if (!(len > 0)) return [];
   const into = isPressure(load.unit) || load.direction === "into";
   const d = into ? null : directionOf(load.direction as Exclude<Load["direction"], "into">, now, name);

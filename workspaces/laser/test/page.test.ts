@@ -949,3 +949,147 @@ test("L1b3: a part its owner gives no reference for is picked on the bed alone (
   assert.equal(onBed(), undefined); // let go for good, not picked again when the selection empties
   mounted.unmount();
 });
+
+// Live while typing (Ben's live-preview rule, 16 Dec 2026; @fission/ui live-typing.ts): each pause in typing moves the
+// part (or the bed) as typed, one undo step per box (its merge key), and the box keeps the text typed until it is left.
+
+/** The page's typing as a person types: each keystroke an input event, then a pause of `ms` on a mocked clock. */
+function typist(all: Awaited<ReturnType<typeof withPicked>>, clock: { tick(ms: number): void }) {
+  const key = (n: string, v: string, pauseMs = 200) => {
+    all.field(n).value = v;
+    all.field(n).dispatchEvent(new all.window.Event("input") as unknown as Event);
+    clock.tick(pauseMs);
+  };
+  const enter = (n: string) => all.field(n).dispatchEvent(new all.window.Event("change") as unknown as Event);
+  const leave = (n: string) => all.field(n).dispatchEvent(new all.window.Event("blur") as unknown as Event);
+  return { key, enter, leave };
+}
+
+test("hand-worked: X typed 1, 12, 125 moves Sketch b as each is typed, one undo step, and the box keeps what is typed", async (t) => {
+  const all = await withPicked();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { key, enter, leave } = typist(all, t.mock.timers);
+  key("x", "1");
+  assert.deepEqual(all.placed(), { a: { x: 3, y: 3, angle: 0 }, b: { x: 1, y: 3, angle: 0 } });
+  // Sketch b, 30 × 10, at x = 1: its path from (1, −3) (y flipped).
+  assert.equal(all.drawn()[1], "M1 -3L31 -3L31 -13L1 -13Z");
+  key("x", "12.50");
+  assert.deepEqual(all.placed(), { a: { x: 3, y: 3, angle: 0 }, b: { x: 12.5, y: 3, angle: 0 } });
+  assert.equal(all.field("x").value, "12.50", "typed, not drawn back over as 12.5 while still typing");
+  key("x", "125");
+  enter("x");
+  leave("x");
+  assert.deepEqual(all.placed(), { a: { x: 3, y: 3, angle: 0 }, b: { x: 125, y: 3, angle: 0 } });
+  assert.deepEqual(all.changes, ["Move Sketch b on the laser bed", "Move Sketch b on the laser bed", "Move Sketch b on the laser bed", "Move Sketch b on the laser bed"]);
+  assert.deepEqual([...new Set(all.keys)], ["laser-part-b-x"], "every keystroke and Enter under one merge key: one undo step");
+  assert.equal(all.field("x").value, "125");
+  all.mounted.unmount();
+});
+
+test("keys quicker than the pause are one move; Enter before the pause moves at once and the pause never comes", async (t) => {
+  const all = await withPicked();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { key, enter } = typist(all, t.mock.timers);
+  key("y", "4", 40);
+  key("y", "40", 40);
+  assert.equal(all.placed(), undefined, "80 ms in: still typing, nothing moved");
+  t.mock.timers.tick(80); // 120 ms after the last key
+  assert.deepEqual(all.placed(), { a: { x: 3, y: 3, angle: 0 }, b: { x: 66, y: 40, angle: 0 } });
+  key("y", "7", 10);
+  enter("y");
+  t.mock.timers.tick(1000);
+  assert.deepEqual((all.placed() as Record<string, unknown>).b, { x: 66, y: 7, angle: 0 });
+  assert.equal(all.changes.length, 2, "one for the pause at 40, one for Enter at 7: the dropped pause made none");
+  all.mounted.unmount();
+});
+
+test("a number typed that doesn't read leaves the part where it is and says so; leaving the box puts the part's own number back", async (t) => {
+  const all = await withPicked();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { key, leave } = typist(all, t.mock.timers);
+  key("x", "-");
+  assert.equal(all.placed(), undefined);
+  assert.deepEqual(all.changes, []);
+  assert.equal(all.partWords(), "A part's place and angle must be numbers.");
+  leave("x");
+  assert.equal(all.field("x").value, "66");
+  all.mounted.unmount();
+});
+
+test("an angle typed 4 then 45 ends where 45 typed alone does (each turn from where typing began)", async (t) => {
+  const once = await withPicked();
+  once.type("x", "100");
+  once.type("angle", "45");
+  const want = (once.placed() as Record<string, unknown>).b;
+  once.mounted.unmount();
+  const all = await withPicked();
+  all.type("x", "100");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { key, enter } = typist(all, t.mock.timers);
+  for (const v of ["4", "45"]) key("angle", v);
+  enter("angle");
+  assert.deepEqual((all.placed() as Record<string, unknown>).b, want);
+  assert.deepEqual(all.keys.slice(1), ["laser-part-b-angle", "laser-part-b-angle", "laser-part-b-angle"]);
+  all.mounted.unmount();
+});
+
+test("the bed's width follows typing (a refused width says why and leaves the bed), one merge key for the box", async (t) => {
+  const all = await withPicked();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { key, enter } = typist(all, t.mock.timers);
+  const bed = () => (all.project.workspaces.laser as { bed?: unknown } | undefined)?.bed;
+  key("width", "0");
+  assert.equal(bed(), undefined, "0 mm is no bed: nothing stored");
+  assert.match(all.words()!, /./);
+  key("width", "25");
+  assert.deepEqual(bed(), { width: 25, height: 400 });
+  key("width", "250");
+  enter("width");
+  assert.deepEqual(bed(), { width: 250, height: 400 });
+  assert.deepEqual([...new Set(all.keys)], ["laser-bed-width"]);
+  all.mounted.unmount();
+});
+
+/** mulberry32, so a failure names its seed. */
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let x = a;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test("seeded: random typing in X and Y (pauses, quick keys, Enter, leaving, junk) ends as a plain model says (40 seeds)", async (t) => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const r = seeded(seed);
+    const all = await withPicked();
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const { key, enter, leave } = typist(all, t.mock.timers);
+    // The model: where b is (66, 3 in the rows) and each box's text; a pause (≥ 120 ms) or Enter takes a text that reads.
+    const at = { x: 66, y: 3 };
+    for (let i = 0; i < 25; i++) {
+      const box = r() < 0.5 ? "x" : "y";
+      const junk = r() < 0.15;
+      const text = junk ? ["", "-", "1e", "."][Math.floor(r() * 4)] : String(Math.round((r() * 400 - 100) * 100) / 100);
+      const pause = r() < 0.3 ? 30 : 150;
+      key(box, text, pause);
+      const reads = text.trim() !== "" && Number.isFinite(Number(text));
+      if (pause >= 120 && reads) at[box] = Number(text);
+      const after = r();
+      if (after < 0.2) {
+        enter(box);
+        if (reads) at[box] = Number(text);
+      } else if (after < 0.3) leave(box);
+      else if (pause < 120) {
+        leave(box); // quick keys then away: the pause is dropped
+      }
+      const b = (all.placed() as Record<string, { x: number; y: number }> | undefined)?.b ?? { x: 66, y: 3 };
+      assert.deepEqual({ x: b.x, y: b.y }, at, `seed ${seed}, step ${i}: typed ${JSON.stringify(text)} in ${box}`);
+    }
+    t.mock.timers.reset();
+    all.mounted.unmount();
+  }
+});

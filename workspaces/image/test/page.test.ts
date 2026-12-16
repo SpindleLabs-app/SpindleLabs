@@ -463,3 +463,78 @@ test("Open refuses an image file over MAX_IMAGE_BYTES by its size, before readin
   assert.equal(text(f.ctx, "image-error"), "Couldn't open “big.png”: it is 563.2 MB, and an image may be at most 512 MB.");
   view.unmount();
 });
+
+// Live while typing (Ben's live-preview rule, 16 Dec 2026; @fission/ui live-typing.ts): DPI, mm per pixel and the
+// Brightness box show each pause in typing at once, without moving the camera; the box keeps the text typed until it
+// is entered or left.
+
+function typing(f: Fake, id: string, clock: { tick(ms: number): void }) {
+  const el = f.ctx.properties.querySelector(`#${id}`) as HTMLInputElement;
+  const Ev = (f.ctx.toolbar.ownerDocument.defaultView as unknown as typeof globalThis).Event;
+  return {
+    el,
+    key: (v: string, pauseMs = 200) => {
+      el.value = v;
+      el.dispatchEvent(new Ev("input"));
+      clock.tick(pauseMs);
+    },
+    enter: () => el.dispatchEvent(new Ev("change")),
+    leave: () => el.dispatchEvent(new Ev("blur")),
+  };
+}
+
+test("hand-worked: mm per pixel typed 0.5 then 0.25 sizes the image as typed, against the grid (no re-framing until Enter)", async (t) => {
+  resetImageWorkspace();
+  const f = fake();
+  const view = mountImage(f.ctx, decodeAs(200, 100));
+  await pick(f.ctx, plate);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const box = typing(f, "image-mmpp", t.mock.timers);
+  const fits = f.log.filter((l) => l === "fit").length;
+  box.key("0.5");
+  // 200 × 100 px at 0.5 mm a pixel: 100 × 50 mm.
+  assert.equal(text(f.ctx, "image-mm"), "100 × 50 mm");
+  assert.ok(Math.abs(f.shown.at(-1)!.mmPerPixel - 0.5) < 1e-12);
+  box.key("0.250");
+  assert.equal(text(f.ctx, "image-mm"), "50 × 25 mm");
+  assert.equal(box.el.value, "0.250", "the box keeps what is typed");
+  assert.equal(f.log.filter((l) => l === "fit").length, fits, "typing keeps the camera: the image is seen growing or shrinking");
+  box.enter();
+  assert.equal(f.log.filter((l) => l === "fit").length, fits + 1, "Enter frames it whole, as it always did");
+  view.unmount();
+});
+
+test("a DPI that doesn't read yet leaves the image as it was and says why; leaving the box puts the image's DPI back", async (t) => {
+  resetImageWorkspace();
+  const f = fake();
+  const view = mountImage(f.ctx, decodeAs(200, 100));
+  await pick(f.ctx, plate);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const box = typing(f, "image-dpi", t.mock.timers);
+  const before = text(f.ctx, "image-mm");
+  box.key("0");
+  assert.equal(text(f.ctx, "image-error"), 'DPI must be a positive number, not "0".');
+  assert.equal(text(f.ctx, "image-mm"), before);
+  assert.equal(box.el.value, "0", "still the person's to finish (0 then 0.5, say)");
+  box.leave();
+  assert.notEqual(box.el.value, "0");
+  view.unmount();
+});
+
+test("Brightness typed 3 then 37 shows each at a pause (grey 128 → 136 → 222), and the slider follows", async (t) => {
+  resetImageWorkspace();
+  const f = fake();
+  const view = mountImage(f.ctx, decodeGrey);
+  await pick(f.ctx, greyPlate);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const box = typing(f, "image-brightness-number", t.mock.timers);
+  box.key("3");
+  // +3 %: round(0.03 × 255) = round(7.65) = 8, so 136.
+  assert.deepEqual([...f.shown.at(-1)!.rgba].slice(0, 3), [136, 136, 136]);
+  box.key("37", 40);
+  assert.deepEqual([...f.shown.at(-1)!.rgba].slice(0, 3), [136, 136, 136], "40 ms in: still typing");
+  t.mock.timers.tick(100);
+  assert.deepEqual([...f.shown.at(-1)!.rgba].slice(0, 3), [222, 222, 222]);
+  assert.equal((f.ctx.properties.querySelector("#image-brightness") as HTMLInputElement).value, "37");
+  view.unmount();
+});
