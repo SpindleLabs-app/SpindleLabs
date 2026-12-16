@@ -392,6 +392,10 @@ test("a sample at byte 0 of the file is inside it", async () => {
   const at0 = oneTrack({ base: "moof", runs: [{ dataOffset: -find(f, "moof"), samples: [{}] }] });
   assert.deepEqual(samples((await read(at0)).tracks[0]).map((s) => s.offset), [0]);
   await refuses(oneTrack({ base: "moof", runs: [{ dataOffset: -find(f, "moof") - 1, samples: [{}] }] }), "mp4-chunk-offset", /lies at bytes -1 to 2, before the start/);
+  // From byte 0 but longer than the file: past the end, not before the start.
+  const long = oneTrack({ base: "moof", runs: [{ dataOffset: -find(f, "moof"), samples: [{ size: 3 }] }] });
+  new DataView(long.buffer).setUint32(find(long, "trun") + 20, 100_000); // the run's one size field
+  await refuses(long, "mp4-chunk-offset", `Track 1's sample 1 lies at bytes 0 to 100000, past the end of the ${long.length}-byte file. The file may be cut short.`);
 });
 
 test("edit lists over fragments: the media's end counts composition offsets; a zero-length sample at the edit's start is shown", async () => {
