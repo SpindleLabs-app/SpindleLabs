@@ -828,15 +828,20 @@ try {
   });
 
   await check("an outline with walls under 1 µm is refused in plain words", async () => {
-    // Plate 0.008 × 0.008: holes of radius 0.15·0.008 = 0.0012 (a legal
-    // radius) centred 0.002 from the edge, leaving a 0.0008 mm wall, below
-    // the 0.001 mm minimum feature: once the kernel's reason ("features must
-    // be at least"), the panel's own words since the clumsy hunt's leftovers.
+    // Plate 0.008 × 30: the smaller side m = 0.008, so holes of radius
+    // 0.15·0.008 = 0.0012 (a legal radius) centred w/4 = 0.002 from the end,
+    // leaving a 0.002 − 0.0012 = 0.0008 mm wall, below the 0.001 mm minimum
+    // feature: once the kernel's reason ("features must be at least"), the
+    // panel's own words since the clumsy hunt's leftovers. Only the width is
+    // typed: typing the depth too raced the width's refusal, after which the
+    // panel draws the width's last good 40 again (a CI timeout, 16 Dec 2026;
+    // reproduced by hand), so the check read a plate that was never too thin.
     await chooseShape(page, "plate");
     await rebuilt();
-    for (const id of ["width", "depth"]) await setSize(id, 0.008);
+    assert.equal(await page.inputValue("#depth"), "30");
+    await setSize("width", 0.008);
     await page.waitForFunction(() => document.querySelector("#error").textContent.startsWith("A plate this small has holes, or gaps beside them, under 0.001 mm"));
-    for (const [id, v] of [["width", 40], ["depth", 30]]) await setSize(id, v);
+    await setSize("width", 40);
     await page.waitForFunction(() => document.querySelector("#error").textContent === "");
     await chooseShape(page, "box");
     await rebuilt();
