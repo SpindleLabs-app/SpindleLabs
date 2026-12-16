@@ -424,6 +424,28 @@ export const CHAPTERS: Chapter[] = [
     tint: "#4338ca",
   },
   {
+    id: "testlab",
+    part: "Around the kernel",
+    title: "TestLab: what a strength test leaves out",
+    status: "built",
+    text: [
+      "TestLab pushes on a part in the computer and shows where it is most stressed, how far it bends and its safety factor. It is built, but not open to everyone yet.",
+      "Every answer is an estimate of one kind: a linear static test. The load comes on slowly and stays, and the part bends only a little. Buckling, fatigue, contact between parts, big bends and impacts are left out.",
+      "Printed parts are weaker across their layers, and the stress at sharp inside corners and held edges reads higher the finer the mesh. For a part that matters, test a real print too.",
+    ],
+    detail: [
+      "TestLab splits the part into a mesh of small tetrahedra, ten points each, and solves for how far every point moves. Linear means every stress grows in step with the load, which holds only while the part bends little and springs back.",
+      "So the safety factor is the material's strength over the biggest stress. Past the strength, the numbers only say that the part would break, not what a breaking part does.",
+    ],
+    terms: [
+      { term: "safety factor", meaning: "How many times its load a part could take before its biggest stress reaches the material's strength: over 1 holds, under 1 breaks." },
+      { term: "buckling", meaning: "A thin part suddenly bowing sideways under a push, long before its material would break." },
+      { term: "fatigue", meaning: "A part cracking after many smaller loads, one after another, that it would survive once." },
+    ],
+    scene: "mesh",
+    tint: "#b45309",
+  },
+  {
     id: "assistant",
     part: "Around the kernel",
     title: "The optional AI assistant",

@@ -49,6 +49,11 @@ export interface PatternPanel {
   showPreview(copies: number | null, why?: string, refused?: boolean): void;
   /** Why OK recorded nothing ("" hides it), in the unit chosen in Settings. */
   showError(message: string): void;
+  /**
+   * The overlap check's state (pattern-overlap.ts): `words` saying which copies touch and what clears them ("" hides
+   * the line), a quiet note when `joined` (Join on: the copies that meet are joined); `state` read by the e2e test.
+   */
+  showOverlap(state: "" | "checking" | "clear" | "touch" | "unchecked", words?: string, joined?: boolean): void;
   /** OK off while the kernel checks the pattern, so a second press can't record twice. */
   busy(on: boolean): void;
   readonly ready: boolean;
@@ -177,6 +182,9 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
   joinRow.append(join, document.createTextNode(" Join"));
   const previewWhy = el("p", "pattern-preview-why", "pattern-panel-note");
   previewWhy.hidden = true;
+  const overlap = el("p", "pattern-overlap", "pattern-overlap"); // styles/pattern-overlap.css
+  overlap.hidden = true;
+  overlap.setAttribute("role", "status");
   const error = el("p", "pattern-error", "bad");
   error.hidden = true;
   error.setAttribute("role", "alert");
@@ -189,7 +197,7 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
   cancel.addEventListener("click", () => on.cancel());
   const buttons = el("div", "", "pattern-panel-buttons");
   buttons.append(ok, cancel);
-  box.append(title, bodies, note, kindRow, ...rowRows, ...gridRows, ...turnRows, joinRow, previewWhy, error, buttons);
+  box.append(title, bodies, note, kindRow, ...rowRows, ...gridRows, ...turnRows, joinRow, previewWhy, overlap, error, buttons);
 
   let open = false;
   let editing: string | null = null;
@@ -261,6 +269,7 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
       note.hidden = edit === undefined;
       box.dataset.editing = editing ?? "";
       this.showPreview(null);
+      this.showOverlap("");
       error.hidden = true;
       delete ok.dataset.busy;
       showKind();
@@ -306,6 +315,12 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
       previewWhy.classList.toggle("bad", refused);
       previewWhy.hidden = why === "";
     },
+    showOverlap(state, words = "", joined = false) {
+      box.dataset.overlap = state;
+      overlap.textContent = wordsInUnit(words, unitNow());
+      overlap.classList.toggle("pattern-overlap-joined", joined);
+      overlap.hidden = words === "";
+    },
     showError(message) {
       error.textContent = wordsInUnit(message, unitNow());
       error.hidden = message === "";
@@ -325,6 +340,7 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
       open = false;
       editing = null;
       this.showPreview(null);
+      this.showOverlap("");
       box.hidden = true;
       error.hidden = true;
       if (box.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
