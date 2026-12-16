@@ -1,0 +1,57 @@
+// Edit feature's live preview (Ben, 16 Dec 2026: every change shows its end
+// result before it is committed). An Extrude, Box, Cylinder or Sphere edited
+// from its timeline item has its own body built again at the sizes typed, and
+// the view draws it at once: in place of the old body when nothing after it
+// changes that body (so the view shows exactly what OK makes), else
+// see-through over the bodies as they are, with words saying what OK adds.
+// These are the rules and the words; workspace.ts asks the kernel and draws.
+
+import { bodyIdOf, bodyItem, insertAt, type DesignDocument } from "./document.ts";
+import { bodiesChanged } from "./body-uses.ts";
+import type { ExtrudeOperation } from "./extrude-operation.ts";
+
+/** Typing waits this long after the last key before the preview is built again (Pattern's wait). */
+export const EDIT_TYPING_MS = 120;
+
+/** Whether item `id`'s own body is changed or used up by a later item that builds (one before the rollback marker, not suppressed). */
+export function laterChanges(doc: DesignDocument, id: string): boolean {
+  const features = doc.timeline.features;
+  const at = features.findIndex((f) => f.id === id);
+  if (at < 0) return false;
+  const own = bodyIdOf(id);
+  const end = insertAt(doc);
+  for (let k = at + 1; k < end; k++) {
+    const f = features[k];
+    if (f.suppressed) continue;
+    if (bodiesChanged(f).some((b) => b === own || bodyItem(b) === id)) return true;
+  }
+  return false;
+}
+
+/** How the preview is drawn: in place of the old body (exact), or see-through over the bodies as they are. */
+export type EditPreviewWay = "in-place" | "see-through";
+
+/**
+ * How an edited item's preview is drawn, and the line under its sizes. `operation` is an extrude's (null: a
+ * Box, Cylinder or Sphere, or an extrude making a new body); `later`, whether a later item changes its body.
+ */
+export function editPreviewPlan(operation: ExtrudeOperation | null, later: boolean): { way: EditPreviewWay; words: string } {
+  if (later) return { way: "see-through", words: LATER_WORDS };
+  if (operation === null || operation === "new") return { way: "in-place", words: EXACT_WORDS };
+  return { way: "see-through", words: OPERATION_WORDS[operation] };
+}
+
+/** The view shows the body exactly as OK makes it. */
+export const EXACT_WORDS = "Preview: the body as OK makes it.";
+/** A later item changes or uses the body: the preview is this item's own body; OK builds the later items on it. */
+export const LATER_WORDS = "Preview: the see-through shape is this item at the new sizes. Items after it change this body, so OK builds them on it again.";
+/** An operation extrude: its own body drawn see-through (red for Cut), as a new Extrude's preview draws it. */
+export const OPERATION_WORDS: Record<Exclude<ExtrudeOperation, "new">, string> = {
+  join: "Preview: the see-through shape is what OK joins to the bodies ticked.",
+  cut: "Preview: the red shape is what OK cuts away from the bodies ticked.",
+  intersect: "Preview: OK keeps only where the see-through shape overlaps the bodies ticked.",
+};
+/** Through all ticked: its length comes from the bodies it reaches, found when OK rebuilds. */
+export const THROUGH_WORDS = "No preview while Through all is ticked: its length comes from the bodies it reaches, worked out at OK.";
+/** Sizes the kernel can't build (or can't read): nothing drawn, the old body shown. */
+export const NO_BUILD_WORDS = "No preview: these sizes don't make a body. OK says why.";

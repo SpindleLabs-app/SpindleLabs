@@ -37,6 +37,7 @@ import { CHAMFER_STEP, changedChamfer, editableChamfer, EDIT_EDGES_NOTE, insertC
 import { cutAt, editPreviewInput, pickableView, previewChamfer, previewedMesh } from "./chamfer-preview.ts";
 import { chamferArrow, refusedEdges, snapChamfer, wedgeMesh } from "./chamfer-arrow.ts";
 import { patternShown } from "./pattern-flag.ts";
+import { EDIT_TYPING_MS, NO_BUILD_WORDS, THROUGH_WORDS, editPreviewPlan, laterChanges, type EditPreviewWay } from "./edit-preview.ts";
 import { patternPanel } from "./pattern-panel.ts";
 import { overlapChecks, overlapWords, touchingOffsets, turnSpan, type OverlapFound } from "./pattern-overlap.ts";
 import { copiesMesh, editPreview, JOINED_NOTE, patternHintWords, readPatternBoxes, refusalWords, somePreviewed, startSpacing, type PreviewBody } from "./pattern-tool.ts";
@@ -3442,7 +3443,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!shown) return;
     const e = extruding;
     // Edit feature's regions (48d4) stay drawn while it is open.
-    if (!e) return editRegions !== null ? showEditRegions() : viewport.showExtrude(null);
+    if (!e) return editRegions !== null || editDrawn !== null ? drawEditPreview() : viewport.showExtrude(null);
     // Symmetric (53a1): the arrow is half the thickness long, its tip on the end cap, as `arrowOf` and `symmetricDrag` have it
     // (app-wide hunt 2026-11-14, R-2: at the whole thickness each grab of the arrow doubled the distance).
     // Through all (version 23): no length to drag, so no arrow.
@@ -3927,6 +3928,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (editOps === null) return;
       editOps.operation = op;
       showEditBodies();
+      scheduleEditPreview();
     },
     tick: (body, on) => {
       if (editOps === null) return;
@@ -3934,8 +3936,66 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       else editOps.unticked.add(body);
       showEditBodies();
     },
-    sizes: (typed, flip, symmetric) => void reachAgain(typed, flip, symmetric),
+    sizes: (typed, flip, symmetric) => (void reachAgain(typed, flip, symmetric), scheduleEditPreview()),
   });
+  /**
+   * Edit feature's live preview (edit-preview.ts; Ben, 16 Dec 2026): the item's own body built again at the sizes
+   * typed, drawn in place of the old body when nothing after it changes that body, else see-through (red for a Cut)
+   * over the bodies as they are; null while there is none (nothing typed yet, sizes that build nothing, Through all).
+   */
+  let editDrawn: { id: string; view: BodyView; way: EditPreviewWay; cut: boolean } | null = null;
+  /** Each preview asked counted: an answer for older sizes never draws over newer ones. */
+  let editPreviewAsks = 0;
+  let editTimer: ReturnType<typeof setTimeout> | null = null;
+  function scheduleEditPreview() {
+    if (editTimer !== null) clearTimeout(editTimer);
+    editTimer = setTimeout(() => ((editTimer = null), void refreshEditPreview()), EDIT_TYPING_MS);
+  }
+  async function refreshEditPreview() {
+    const id = editBox.editing;
+    if (id === null) return;
+    const asked = ++editPreviewAsks;
+    const opened = editOpenings;
+    const doc = designDoc();
+    const current = () => asked === editPreviewAsks && editOpenings === opened && designDoc() === doc && editBox.editing === id;
+    if (editBox.through === true) return setEditDrawn(null, THROUGH_WORDS);
+    const { typed, flip, symmetric } = editBox.typedNow;
+    let view: BodyView;
+    try {
+      const read = readTyped(editableFeature(doc, id).keys, typed);
+      if (!("sizes" in read)) return setEditDrawn(null, NO_BUILD_WORDS);
+      const next = editFeature(doc, id, read.sizes, flip, editRegions?.id === id ? (editRegions.picked ?? undefined) : undefined, symmetric);
+      view = await buildSpec(kernel, await featureSpec(kernel, next, next.timeline.features.find((f) => f.id === id)!));
+    } catch {
+      if (current()) setEditDrawn(null, NO_BUILD_WORDS);
+      return;
+    }
+    if (!current()) return;
+    const item = doc.timeline.features.find((f) => f.id === id)!;
+    const op = editOps?.id === id ? editBox.operation : (extrudeOperation(item)?.operation ?? null);
+    const plan = editPreviewPlan(op, laterChanges(doc, id));
+    setEditDrawn({ id, view, way: plan.way, cut: op === "cut" }, plan.words);
+  }
+  function setEditDrawn(drawn: typeof editDrawn, words: string | null) {
+    editDrawn = drawn;
+    editBox.showPreview(words);
+    drawEditPreview();
+  }
+  /** The edited item's see-through preview, for the view's Extrude layer (regions, when offered, drawn with it). */
+  function editGhost() {
+    const d = editDrawn;
+    return d !== null && (d.way === "see-through" || editRegions !== null) ? { preview: d.view.mesh, ...(d.cut ? { cut: true } : {}) } : { preview: null };
+  }
+  function drawEditPreview() {
+    if (!shown) return;
+    if (lastScene) showBodies(lastScene);
+    if (editRegions !== null) return showEditRegions();
+    const ghost = editGhost();
+    viewport.showExtrude(ghost.preview === null ? null : { profiles: [], chosen: null, arrow: null, pickBodies: true, ...ghost });
+    // Read by the tests: how the preview is drawn, and its volume as the kernel built it.
+    const box = ctx.properties.querySelector<HTMLElement>("#feature-edit");
+    if (box) Object.assign(box.dataset, { previewWay: editDrawn?.way ?? "", previewVolume: editDrawn ? String(editDrawn.view.volume) : "" });
+  }
   /**
    * Edit feature on an extrude of a sketch with Combine shown: its operation
    * as Extrude's panel has it, the bodies built before it (each with its box)
@@ -5446,6 +5506,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (mode.kind !== "none") leaveSketch();
     leaveExplode(); // a tool works on the bodies where they are
     editOpenings++;
+    if (editTimer !== null) clearTimeout(editTimer), (editTimer = null);
+    editDrawn = null; // another item's preview, if one was open
     editBox.show(feature);
     toolsChanged();
     leaveEditRegions(); // another item's, still offered: its body is drawn again
@@ -5471,7 +5533,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     editBox.hide();
     toolsChanged();
     editOps = null;
+    if (editTimer !== null) clearTimeout(editTimer), (editTimer = null);
+    const drew = editDrawn !== null;
+    editDrawn = null;
     leaveEditRegions();
+    if (drew && shown) {
+      if (lastScene) showBodies(lastScene);
+      if (!extruding) viewport.showExtrude(null);
+    }
   }
 
   /**
@@ -5541,6 +5610,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const drawn = drawnShell(scene, shellDrawn.replaced, shellDrawn.preview).scene;
       return { mesh: drawn.mesh, bodies: drawn.bodies };
     }
+    // Edit feature's preview in place (edit-preview.ts): the edited Box, Cylinder or Sphere drawn at the sizes typed.
+    const d = editDrawn;
+    if (d !== null && d.way === "in-place" && editRegions === null && scene.bodies.some((b) => b.body === bodyIdOf(d.id))) {
+      const own = bodyIdOf(d.id);
+      return { mesh: previewedMesh(scene, own, d.view), bodies: scene.bodies.map((b) => (b.body === own ? { body: b.body, view: d.view } : b)) };
+    }
     const hidden = editRegions === null ? null : bodyIdOf(editRegions.id);
     if (hidden === null || !scene.bodies.some((b) => b.body === hidden)) return { mesh: scene.mesh, bodies: scene.bodies };
     const bodies = scene.bodies.filter((b) => b.body !== hidden);
@@ -5552,7 +5627,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const r = editRegions;
     if (!shown || r === null) return;
     if (lastScene) showBodies(lastScene);
-    viewport.showExtrude({ profiles: r.offers, chosen: r.chosen, preview: null, arrow: null });
+    viewport.showExtrude({ profiles: r.offers, chosen: r.chosen, arrow: null, ...editGhost() });
+    const edit = ctx.properties.querySelector<HTMLElement>("#feature-edit");
+    if (edit) Object.assign(edit.dataset, { previewWay: editDrawn?.way ?? "", previewVolume: editDrawn ? String(editDrawn.view.volume) : "" });
     const box = ctx.properties.querySelector<HTMLElement>("#feature-edit");
     if (box) Object.assign(box.dataset, { regions: r.offers.map((o) => o.id).join(" "), regionChosen: r.chosen ?? "" });
   }
