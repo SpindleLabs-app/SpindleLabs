@@ -96,10 +96,12 @@ test("How the kernel is built and tested states the measured facts (README, Meas
   assert.equal(t.title, "How the kernel is built and tested");
   const all = words(t);
   // 30,000 random booleans, 0 wrong solids handed back (README's table: 26,556 built + 3,443 refused + 1 stopped).
-  // 400,000 flat-faced booleans on 16 Dec: 0 wrong, 0 false refusals; 4,073 of 400,000 refused = 1.02%, said as 1%.
-  assert.match(all, /400,000 random joins, cuts and intersects of flat-faced parts, not one wrong solid came back and nothing was refused that could have been built/);
+  // 400,000 flat-faced booleans on 16 Dec: 0 wrong; 4,073 of 400,000 refused = 1.02%, said as 1%, called cautious
+  // (never all correct: the 16 Dec attack hunt found 3 too cautious).
+  assert.match(all, /400,000 random joins, cuts and intersects of flat-faced parts, not one wrong solid came back\./);
   assert.equal(Math.round((100 * 4073) / 400000), 1);
-  assert.match(all, /The 1% refused would have touched itself along an edge or at a point, or had a sliver under 1 µm/);
+  assert.match(all, /The 1% refused were almost all results that would have touched themselves along an edge or at a point, or had a sliver under 1 µm, which isn't a valid solid: the kernel errs on the side of caution/);
+  assert.doesNotMatch(all, /could have been built|false refusals/);
   assert.match(all, /A run of 30,000 that mixes in curved parts gave no wrong solids either/);
   // The sphere check anyone can repeat: 4/3 × π × 20³ = 33,510.321638… mm³, shown to ten significant figures.
   assert.ok(Math.abs((4 / 3) * Math.PI * 20 ** 3 - 33510.32164) < 5e-6);
