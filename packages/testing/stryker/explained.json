@@ -71,20 +71,6 @@
   },
   {
     "file": "packages/core/src/model/project.ts",
-    "mutator": "MethodExpression",
-    "original": "Object.keys(x).sort().filter((key) => x[key] !== undefined)",
-    "replacement": "Object.keys(x).sort()",
-    "why": "JSON.stringify leaves out object keys whose value is undefined anyway; the filter only makes that explicit."
-  },
-  {
-    "file": "packages/core/src/model/project.ts",
-    "mutator": "ConditionalExpression",
-    "original": "x[key] !== undefined",
-    "replacement": "true",
-    "why": "As above: an undefined value is dropped by JSON.stringify either way."
-  },
-  {
-    "file": "packages/core/src/model/project.ts",
     "mutator": "BlockStatement",
     "original": "{ return null; }",
     "replacement": "{}",
@@ -6403,5 +6389,82 @@
     "original": "text !== undefined",
     "replacement": "true",
     "why": "Only elements that hold no text yet are made without text (details, ol, li, the head div); setting their textContent to undefined leaves them empty, as not setting it does."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "StringLiteral",
+    "original": "\"\"",
+    "replacement": "\"Stryker was here!\"",
+    "why": "pending is always set by a key before an object's value (a container) can start; its first value is never read: valid JSON has no value in an object without a key in front."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "EqualityOperator",
+    "original": "i < n",
+    "replacement": "i <= n",
+    "why": "At i = n, charCodeAt gives NaN, which matches no character the loop acts on, so one more turn does nothing."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "BooleanLiteral",
+    "original": "false",
+    "replacement": "true",
+    "why": "escaped only chooses the fast path: with it always true, every key is decoded by JSON.parse, which gives the same text for a key with no backslash. Only slower."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "EqualityOperator",
+    "original": "i < at",
+    "replacement": "i <= at",
+    "why": "at is the position of a key's opening quote, so no newline is ever at it: i < at and i <= at count the same newlines."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ObjectLiteral",
+    "original": "{ marked: false }",
+    "replacement": "{}",
+    "why": "writeJson has two paths that give the same text (the engine's JSON.stringify of the checked copy, and the writer's own code; the seeded test compares them): this only sends a value down the slower one. (undefined is falsy, like false)"
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "BooleanLiteral",
+    "original": "false",
+    "replacement": "true",
+    "why": "writeJson has two paths that give the same text (the engine's JSON.stringify of the checked copy, and the writer's own code; the seeded test compares them): this only sends a value down the slower one."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ConditionalExpression",
+    "original": "x.includes(NEGATIVE_ZERO)",
+    "replacement": "true",
+    "why": "writeJson has two paths that give the same text (the engine's JSON.stringify of the checked copy, and the writer's own code; the seeded test compares them): this only sends a value down the slower one."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ConditionalExpression",
+    "original": "key.includes(NEGATIVE_ZERO)",
+    "replacement": "true",
+    "why": "writeJson has two paths that give the same text (the engine's JSON.stringify of the checked copy, and the writer's own code; the seeded test compares them): this only sends a value down the slower one."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "new Array<unknown>(x.length)",
+    "replacement": "new Array()",
+    "why": "Every index from 0 to length − 1 is assigned just after, so the list ends the same length either way; the size given first only saves growing it."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ObjectLiteral",
+    "original": "{ marked: false }",
+    "replacement": "{}",
+    "why": "In ownText the flags are never read: checkedCopy is run there only for its refusals."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "BooleanLiteral",
+    "original": "false",
+    "replacement": "true",
+    "why": "In ownText the flags are never read: checkedCopy is run there only for its refusals."
   }
 ]
