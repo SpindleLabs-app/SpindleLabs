@@ -3,7 +3,7 @@
 // tell an exact kernel sits behind the app). Both are public claims, so their words are held here: the page keeps
 // the landing page's honesty rules (public-claims.mjs: nothing unreleased named, no prices, no other products), the
 // figures both give agree with each other and with the kernel the app ships (wasm/kernel.json's limits), the README
-// says plainly what isn't built and that only the app's own code is open source, and the link opens the guide's chapter on how
+// says plainly what isn't built and that its code is source-available, not open source, and the link opens the guide's chapter on how
 // the kernel is built and tested (Ben, 2026-12-12: it went to GitHub), whose own link lands on the README's numbers.
 // Each rule is a function returning its problems, run on the real files (no problems) and on broken copies (the
 // problem it exists to find), so a rule that can't fail is caught.
@@ -63,7 +63,7 @@ export function wordProblems(html) {
   if (PRICE.test(text)) out.push("a price");
   if (OTHER_PRODUCTS.test(text)) out.push("another product's name");
   for (const w of UNRELEASED) if (w.test(text)) out.push(`unreleased: ${w}`);
-  if (/open[- ]source/i.test(text)) out.push("open source (only the README, which can say what the licence covers)");
+  if (/open[- ](source|core)/i.test(text)) out.push("open source or open core (the code is source-available; only the README speaks of the licence)");
   if (/opencascade/i.test(text)) out.push("the outside checker named on the page");
   return out;
 }
@@ -85,21 +85,21 @@ export function figureProblems(html, readme, kernel) {
   return out;
 }
 
-/** The README says what isn't built, that only the app's own code is open source (Apache-2.0), and that the kernel isn't, plainly. */
+/** The README says what isn't built, and that the code is source-available (PolyForm Strict), not open source, with the kernel excluded, plainly. */
 export function readmeProblems(readme) {
   const out = [];
   const section = readme.slice(readme.indexOf("## About the kernel"));
   if (!readme.includes("## About the kernel")) out.push("no About the kernel");
   const notYet = section.slice(section.indexOf("### Not yet"), section.indexOf("###", section.indexOf("### Not yet") + 3));
   for (const w of [/Fillets/, /NURBS/, /STEP import/, /does not export STEP yet/]) if (!w.test(notYet)) out.push(`Not yet doesn't say ${w}`);
-  // Apache-2.0 for the app's own code, never for the kernel: the only open-source claim is the app's, and the
-  // kernel is said plainly not to be.
-  const appOpen = "the app's own code is open source under the Apache License 2.0";
-  const kernelClosed = "The kernel is not open source.";
-  if (!readme.includes(appOpen)) out.push("doesn't say the app's code is Apache-2.0");
-  if (!readme.includes(kernelClosed)) out.push("doesn't say the kernel isn't open source");
+  // PolyForm Strict, source-available (Ben, 2026-12-16): the one place "open source" may appear is the sentence
+  // saying it isn't, "open core" appears nowhere, and the kernel is excluded by name.
+  const available = "It is source-available, not open source";
+  if (!readme.includes("under the [PolyForm Strict License 1.0.0](LICENSE)")) out.push("doesn't name PolyForm Strict");
+  if (!readme.includes(available)) out.push("doesn't say it's source-available, not open source");
   if (!/## Licence\n[^#]*\[NOTICE\]\(NOTICE\)[^#]*\*\*The geometry kernel\*\*[^#]*proprietary/.test(readme)) out.push("Licence section doesn't exclude the kernel");
-  const claims = readme.split(appOpen).join("").split(kernelClosed).join("");
+  if (/open[- ]core/i.test(readme)) out.push("says open core");
+  const claims = readme.split(available).join("");
   if (/open[- ]source/i.test(claims)) out.push("calls something open source");
   // Never undersells (Ben, 2026-12-11): every preview tool named as a preview, none under Not built yet, and the
   // measured reliability up front.
@@ -152,10 +152,11 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(figureProblems(HTML, README, { limits: { LINEAR: 1e-5, MAX_SIZE: 1e7 } }).join(), /10 km/);
   assert.match(figureProblems(HTML.replace("Over 5,000 tests", "Over 9,000 tests"), README, KERNEL).join(), /page: the test count/);
   assert.match(readmeProblems(README.replace("- **NURBS and freeform surfaces.** Research only for now.\n", "")).join(), /NURBS/);
-  assert.match(readmeProblems(README.replace("The kernel is not open source.", "The kernel is shared.")).join(), /kernel isn't open source/);
-  assert.match(readmeProblems(README.replace("is open source under the Apache License 2.0", "is open source under the MIT License")).join(), /app's code is Apache-2.0/);
+  assert.match(readmeProblems(README.replace("PolyForm Strict License 1.0.0](LICENSE)", "Apache License 2.0](LICENSE)")).join(), /PolyForm Strict/);
+  assert.match(readmeProblems(README.replace("It is source-available, not open source", "It is source-available")).join(), /source-available, not open source/);
   assert.match(readmeProblems(README.replace("is proprietary and covered only", "is covered")).join(), /doesn't exclude the kernel/);
   assert.match(readmeProblems(README.replace("](NOTICE)", "](LICENSE)")).join(), /doesn't exclude the kernel/);
+  assert.match(readmeProblems(`${README}\nSpindleLabs is open core.\n`).join(), /open core/);
   assert.match(readmeProblems(`${README}\nSpindleLabs is open source.\n`).join(), /calls something open source/);
   assert.match(readmeProblems(`${README}\nThe kernel is open-source too.\n`).join(), /calls something open source/);
   assert.match(readmeProblems(`${README}\nLike Onshape, it runs in a browser.\n`).join(), /another product/);

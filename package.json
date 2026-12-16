@@ -1,6 +1,6 @@
 {
   "name": "fission",
-  "license": "Apache-2.0",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
   "private": true,
   "workspaces": [
     "packages/*",

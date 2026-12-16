@@ -1,11 +1,13 @@
 SpindleLabs
-Copyright 2026 Ben (GitHub: benpy28) and the SpindleLabs contributors
 
-The source code in this repository is licensed under the Apache License,
-Version 2.0 (the "License"); see the LICENSE file. You may not use these
-files except in compliance with the License.
+Required Notice: Copyright 2026 Ben (GitHub: benpy28) (https://spindlelabs.app)
 
-The following are NOT licensed under the Apache License:
+The source code in this repository is source-available, not open source. It
+is licensed only under the PolyForm Strict License 1.0.0 (see LICENSE): you
+may read it and use it for noncommercial purposes, but you may not change it,
+build new works on it, or distribute it.
+
+The following are NOT licensed under the PolyForm Strict License:
 
 1. The SpindleLabs geometry kernel. It is shipped here only in compiled form,
    in packages/core/src/kernel/wasm/ (fission_kernel_bg.wasm, the JavaScript
@@ -17,8 +19,7 @@ The following are NOT licensed under the Apache License:
 
 2. The SpindleLabs name and logo, including apps/fission/public/favicon.svg,
    apps/fission/public/icon-192.png and apps/fission/public/icon-512.png.
-   As section 6 of the License says, it grants no right to use them. A
-   modified version must carry its own name and logo.
+   No licence is given to use them.
 
 3. Third-party code that SpindleLabs is built with, which keeps its own
    licence. The built app lists it, with its notices, in

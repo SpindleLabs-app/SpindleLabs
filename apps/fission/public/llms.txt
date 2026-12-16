@@ -80,4 +80,4 @@ version: pre-1.0, actively developed
 - [What's new](https://raw.githubusercontent.com/SpindleLabs-app/SpindleLabs/main/WHATS_NEW.md): every change a user can see, newest first
 - [Privacy](https://spindlelabs.app/privacy.html): what the app stores and sends, and to whom
 - [About the kernel](https://github.com/SpindleLabs-app/SpindleLabs#about-the-kernel): the exact geometry engine, what it does today, and how it is tested
-- [Source code](https://github.com/SpindleLabs-app/SpindleLabs): the app's code on GitHub
+- [Source code](https://github.com/SpindleLabs-app/SpindleLabs): the app's code on GitHub, source-available (not open source) under the PolyForm Strict License 1.0.0: free to read, not to reuse; the geometry kernel's source is private

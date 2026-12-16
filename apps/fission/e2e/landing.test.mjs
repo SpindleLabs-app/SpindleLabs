@@ -159,7 +159,7 @@ test("its words: no prices, no other products, nothing unreleased outside Being 
   assert.match(words(PREVIEW_LIST), /LaserLab/);
   // The break: a strength claim in an untagged card is caught.
   assert.match(outsidePreview(PAGE.replace("<h3>A real feature history</h3>", "<h3>A real feature history, strength tested</h3>")), /strength tested/);
-  assert.doesNotMatch(all, /open[- ]source/i, "licence claims belong in the README, where the kernel exception is spelled out");
+  assert.doesNotMatch(all, /open[- ](source|core)/i, "the code is source-available, not open source; licence words belong in the README");
 });
 
 test("its pictures are the app's own screenshots, each with words for a screen reader and a size, and small", () => {
