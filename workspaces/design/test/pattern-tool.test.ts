@@ -8,14 +8,13 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { BodyView, Motion } from "@fission/core";
+import type { BodyView, DisplayMesh, Motion } from "@fission/core";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { changedPattern, editablePattern, insertPattern, patternProblem, patternRequest, type PatternValues } from "../src/pattern.ts";
 import { partDocument, insertPreset } from "../src/document.ts";
 import { insertMove } from "../src/move.ts";
 import { BodyCache, rebuildTimeline } from "../src/rebuild.ts";
-import type { Scene } from "../src/scene.ts";
-import { copiesMesh, editPreviewOff, FAILED_NO_PREVIEW, JOINED_NO_PREVIEW, LATER_CHANGES, motionPoint, readPatternBoxes, refusalWords, START_SPACING, startSpacing, typedOf, type PatternTyped } from "../src/pattern-tool.ts";
+import { copiesMesh, editPreview, FAILED_NO_PREVIEW, JOINED_NOTE, LATER_NOTE, motionPoint, somePreviewed, readPatternBoxes, refusalWords, START_SPACING, startSpacing, typedOf, type PatternTyped } from "../src/pattern-tool.ts";
 import { PATTERN_DEFAULTS } from "../src/pattern-panel.ts";
 
 const kernel = nodeKernel();
@@ -88,8 +87,6 @@ test("hand-worked: a move shifts a point and leaves a normal; a turn of 90° abo
   assert.throws(() => motionPoint([0, 0, 0], { scale: { about: [0, 0, 0], factor: 2 } }), /only moved or turned/);
 });
 
-/** The scene of `build`'s bodies by id, as far as copiesMesh reads it (each body's id and view). */
-const sceneOf = (views: { body: string; view: BodyView }[]) => ({ bodies: views }) as unknown as Scene;
 /** Each copy's x, y and z range in `mesh`, a copy being `points` points long, rounded to the nanometre. */
 function copyBoxes(positions: readonly number[], points: number): number[][] {
   const out: number[][] = [];
@@ -114,7 +111,8 @@ test("hand-worked on the real kernel: the preview of a row of 3 cubes 15 mm apar
   const motions = await kernel.call("pattern_motions", patternRequest({ kind: "linear", direction: "X", spacing: 15, count: 3, join: false }));
   // Counts include the cube: 3 instances are 2 copies, moved 15 and 30 along X.
   assert.deepEqual(motions, [{ move: [15, 0, 0] }, { move: [30, 0, 0] }]);
-  const mesh = copiesMesh(sceneOf([{ body: "body:feature-1", view }]), ["body:feature-1"], motions)!;
+  const { mesh, copies } = copiesMesh([{ body: "body:feature-1", view }], ["body:feature-1"], motions)!;
+  assert.equal(copies, 2);
   const points = view.mesh.positions.length / 3;
   assert.equal(mesh.positions.length, 2 * view.mesh.positions.length);
   assert.equal(mesh.indices.length, 2 * view.mesh.indices.length);
@@ -124,8 +122,8 @@ test("hand-worked on the real kernel: the preview of a row of 3 cubes 15 mm apar
   assert.equal(Math.min(...mesh.indices.slice(view.mesh.indices.length)), points);
   assert.equal(Math.max(...mesh.indices), 2 * points - 1);
   // No body shown, no motion: nothing to draw.
-  assert.equal(copiesMesh(sceneOf([{ body: "body:feature-1", view }]), ["body:other"], motions), null);
-  assert.equal(copiesMesh(sceneOf([{ body: "body:feature-1", view }]), ["body:feature-1"], []), null);
+  assert.equal(copiesMesh([{ body: "body:feature-1", view }], ["body:other"], motions), null);
+  assert.equal(copiesMesh([{ body: "body:feature-1", view }], ["body:feature-1"], []), null);
   await cache.close();
 });
 
@@ -167,7 +165,7 @@ test("seeded: the preview's copies lie where the rebuild builds them, for rows, 
     assert.equal(res.status, "built", `seed ${seed}: ${res.status === "failed" ? res.message : ""}`);
     const view = await cache.view(build.bodies["body:feature-1"].handle);
     const motions = await kernel.call("pattern_motions", patternRequest(values));
-    const mesh = copiesMesh(sceneOf([{ body: "body:feature-1", view }]), ["body:feature-1"], motions)!;
+    const { mesh } = copiesMesh([{ body: "body:feature-1", view }], ["body:feature-1"], motions)!;
     const drawn = copyBoxes(mesh.positions, view.mesh.positions.length / 3);
     const ids = res.status === "built" ? res.bodies! : [];
     assert.equal(drawn.length, ids.length, `seed ${seed}: as many copies drawn as built`);
@@ -198,22 +196,89 @@ test("on the real kernel: OK's check of a Join whose copies meet nothing is no r
   assert.deepEqual(got.numbered?.bodies?.map((b) => b.number), [1, 2, 3]);
 });
 
-test("an edited Pattern previews from the bodies shown only while they are as it copies them: built, not joined, unchanged after it", async () => {
+test("an edited Pattern previews from its bodies as it copies them (the rebuild's held handles): joined ones swapped back with a note, later changes noted, none held refused", async () => {
   const base = partDocument("box", 10, 10, 10);
   const plain = insertPattern(base, ["body:feature-1"], { kind: "linear", direction: "X", spacing: 15, count: 3, join: false });
-  const built = { [plain.id]: { status: "built" } };
-  assert.equal(editPreviewOff(plain.doc, plain.id, built), null);
-  assert.equal(editPreviewOff(plain.doc, plain.id, { [plain.id]: { status: "failed" } }), FAILED_NO_PREVIEW);
+  const held = { status: "built", patterned: { from: [7] } };
+  assert.deepEqual(editPreview(plain.doc, plain.id, { [plain.id]: held }), { from: [7], swap: false, note: "" });
+  // Failed after finding its bodies: still previewed from them; failed before (nothing held): no preview, in words.
+  assert.deepEqual(editPreview(plain.doc, plain.id, { [plain.id]: { status: "failed", patterned: { from: [7] } } }), { from: [7], swap: false, note: "" });
+  assert.deepEqual(editPreview(plain.doc, plain.id, { [plain.id]: { status: "failed" } }), { off: FAILED_NO_PREVIEW });
+  assert.deepEqual(editPreview(plain.doc, "feature-404", { [plain.id]: held }), { off: FAILED_NO_PREVIEW });
+  // Joined: the body is drawn as it was before its copies were joined in, and the note says the copies aren't joined yet.
   const joined = insertPattern(base, ["body:feature-1"], { kind: "linear", direction: "X", spacing: 5, count: 3, join: true });
-  assert.equal(editPreviewOff(joined.doc, joined.id, { [joined.id]: { status: "built" } }), JOINED_NO_PREVIEW);
-  // A Move of the cube after the Pattern: the view shows the cube moved, not as the Pattern copies it.
+  assert.deepEqual(editPreview(joined.doc, joined.id, { [joined.id]: held }), { from: [7], swap: true, note: JOINED_NOTE });
+  // Joined but failed: nothing joined is drawn, so nothing to swap; the note still says OK joins.
+  assert.deepEqual(editPreview(joined.doc, joined.id, { [joined.id]: { ...held, status: "failed" } }), { from: [7], swap: false, note: JOINED_NOTE });
+  // A Move of the cube after the Pattern: the view keeps the cube as it is now (no swap), and says so.
   const moved = insertMove(plain.doc, ["body:feature-1"], { x: 5, y: 0, z: 0, turnX: 0, turnY: 0, turnZ: 0, pivotX: 0, pivotY: 0, pivotZ: 0 });
-  assert.equal(editPreviewOff(moved.doc, plain.id, { ...built, [moved.id]: { status: "built" } }), LATER_CHANGES);
-  // The same Move suppressed or failed changes nothing shown; a Move of another body neither.
-  assert.equal(editPreviewOff(moved.doc, plain.id, { ...built, [moved.id]: { status: "suppressed" } }), null);
+  assert.deepEqual(editPreview(moved.doc, plain.id, { [plain.id]: held, [moved.id]: { status: "built" } }), { from: [7], swap: false, note: LATER_NOTE });
+  const movedJoined = insertMove(joined.doc, ["body:feature-1"], { x: 5, y: 0, z: 0, turnX: 0, turnY: 0, turnZ: 0, pivotX: 0, pivotY: 0, pivotZ: 0 });
+  assert.deepEqual(editPreview(movedJoined.doc, joined.id, { [joined.id]: held, [movedJoined.id]: { status: "built" } }), { from: [7], swap: false, note: LATER_NOTE });
+  // The same Move suppressed changes nothing shown; a Move of another body neither.
+  assert.deepEqual(editPreview(moved.doc, plain.id, { [plain.id]: held, [moved.id]: { status: "suppressed" } }), { from: [7], swap: false, note: "" });
   const other = insertPreset(plain.doc, "box", 5, 5, 5);
   const movedOther = insertMove(other.doc, [`body:${other.id}`], { x: 5, y: 0, z: 0, turnX: 0, turnY: 0, turnZ: 0, pivotX: 0, pivotY: 0, pivotZ: 0 });
-  assert.equal(editPreviewOff(movedOther.doc, plain.id, { ...built, [other.id]: { status: "built" }, [movedOther.id]: { status: "built" } }), null);
+  assert.deepEqual(editPreview(movedOther.doc, plain.id, { [plain.id]: held, [other.id]: { status: "built" }, [movedOther.id]: { status: "built" } }), { from: [7], swap: false, note: "" });
+});
+
+test("hand-worked on the real kernel: a joined Pattern holds its body as it was before the Pattern, and the preview from it draws the copies where the rebuild's Join put them", async () => {
+  const cache = new BodyCache(kernel);
+  // A row of 3 cubes 5 mm apart, joined: the cube becomes one block x 0..20; the held body is still the cube, x 0..10.
+  const { doc, id } = insertPattern(partDocument("box", 10, 10, 10), ["body:feature-1"], { kind: "linear", direction: "X", spacing: 5, count: 3, join: true });
+  const build = await rebuildTimeline(doc, cache, kernel);
+  const r = build.results[id];
+  assert.ok(r.status === "built" && r.patterned !== undefined, "built and holding its body");
+  const from = r.status === "built" ? r.patterned!.from : [];
+  assert.equal(from.length, 1);
+  assert.ok(r.status === "built" && r.holds!.includes(from[0]), "held, so the rebuild keeps it");
+  const joinedBox = (await cache.view(build.bodies["body:feature-1"].handle)).bounds;
+  assert.deepEqual([...joinedBox[0], ...joinedBox[1]].map((x) => Math.round(x * 1e6) / 1e6 + 0), [0, 0, 0, 20, 10, 10]);
+  const view = await cache.view(from[0]);
+  assert.deepEqual([...view.bounds[0], ...view.bounds[1]].map((x) => Math.round(x * 1e6) / 1e6 + 0), [0, 0, 0, 10, 10, 10]);
+  const plan = editPreview(doc, id, build.results);
+  assert.deepEqual(plan, { from, swap: true, note: JOINED_NOTE });
+  // The preview: the cube at x 5..15 and 10..20, which with the cube fill the joined block's 0..20 exactly.
+  const motions = await kernel.call("pattern_motions", patternRequest({ kind: "linear", direction: "X", spacing: 5, count: 3, join: true }));
+  const { mesh } = copiesMesh([{ body: "body:feature-1", view }], ["body:feature-1"], motions)!;
+  assert.deepEqual(copyBoxes(mesh.positions, view.mesh.positions.length / 3), [[5, 0, 0, 15, 10, 10], [10, 0, 0, 20, 10, 10]]);
+  await cache.close();
+});
+
+test("hand-worked on the real kernel: a Pattern whose body a later Combine uses up still holds it as it copied it", async () => {
+  const cache = new BodyCache(kernel);
+  const two = insertPreset(partDocument("box", 10, 10, 10), "box", 5, 5, 5);
+  const pat = insertPattern(two.doc, ["body:feature-1"], { kind: "linear", direction: "X", spacing: 15, count: 2, join: false });
+  const { insertCombine } = await import("../src/combine.ts");
+  const comb = insertCombine(pat.doc, `body:${two.id}`, ["body:feature-1"], "join", false);
+  const build = await rebuildTimeline(comb.doc, cache, kernel);
+  assert.equal(build.results[comb.id].status, "built");
+  assert.equal(build.bodies["body:feature-1"], undefined, "the cube is used up by the Combine");
+  const plan = editPreview(comb.doc, pat.id, build.results);
+  assert.ok("from" in plan && plan.note === LATER_NOTE && !plan.swap);
+  const view = await cache.view("from" in plan ? plan.from[0] : -1);
+  assert.equal(Math.round(view.volume * 1e6) / 1e6, 1000, "the 10 mm cube, as the Pattern copied it");
+  await cache.close();
+});
+
+test("the preview stops at its point budget: whole copies only, motion by motion, and says how many of how many", () => {
+  // One triangle body of 3 points and 2 edge-line ends (5 points a copy).
+  const mesh: DisplayMesh = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1], indices: [0, 1, 2], triangle_faces: [0], edge_lines: [0, 0, 0, 1, 0, 0], edge_line_edges: [0] };
+  const a = { body: "a", view: { mesh } };
+  const b = { body: "b", view: { mesh } };
+  const motions = [1, 2, 3].map((k) => ({ move: [k * 10, 0, 0] as [number, number, number] }));
+  // Under budget: all 6 copies (3 motions × 2 bodies), a's first copy, then b's.
+  assert.equal(copiesMesh([a, b], ["a", "b"], motions, 30)!.copies, 6);
+  // 14 points: two whole copies (10), never part of a third; motion 1 for a and b, so both bodies show where they go first.
+  const two = copiesMesh([a, b], ["a", "b"], motions, 14)!;
+  assert.equal(two.copies, 2);
+  assert.equal(two.mesh.positions.length, 2 * 9);
+  assert.deepEqual([two.mesh.positions[0], two.mesh.positions[9]], [10, 10]);
+  assert.equal(two.mesh.indices.at(-1), 5, "the second copy's triangle names its own points");
+  // Exactly the budget: a copy fitting to the point is drawn; under one copy's worth: nothing to draw.
+  assert.equal(copiesMesh([a], ["a"], motions, 10)!.copies, 2);
+  assert.equal(copiesMesh([a], ["a"], motions, 4), null);
+  assert.equal(somePreviewed(40, 255), "Showing 40 of 255 copies to keep the view quick: OK makes all 255.");
 });
 
 test("Edit feature's change of a Pattern: same values record nothing; new ones keep its id, place, bodies and name and say the summary again; refused values change nothing", () => {
