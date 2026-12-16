@@ -65,7 +65,8 @@ import { startHint } from "./start-hint.ts";
 import { afterLanding, pageVisit, startPath, type PathTool } from "./start-path.ts";
 import { SOLID_OVERLAY, solidBadge } from "./solid-badge.ts";
 import { bodyLabel, CONSTRUCTION_ROW, bodyRows, combineRowTags, browserTree, eyeId, failedIds, rowItem, rowReferences, type BrowserNode } from "./browser.ts";
-import { callOffDrag, editOff, showTimelineBar, timelineBarItems, type MenuEntry } from "./timeline-bar.ts";
+import { barEdit, callOffDrag, editOff, showTimelineBar, timelineBarItems, type BarAction, type MenuEntry } from "./timeline-bar.ts";
+import { dropPreviewWords, dropResult, TIMELINE_PREVIEW_MS, TIMELINE_PREVIEW_WAIT_MS, type DropPreviewState } from "./timeline-preview.ts";
 import { DEFAULT_SIZES, followUnit, panelSizeRefused, parameterRows, propertiesPanel, revertedNote, SIZE_KEYS, type SizeKey } from "./properties.ts";
 import { FOLDED_AT_START, panelShown, propertiesFold, readPinned, type FoldState, type PropertiesFold } from "./properties-fold.ts";
 import { partFailure } from "./part-failure.ts";
@@ -992,6 +993,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
 
   /** Combine's result before OK, once its helper has worked it out (batch 3b, drawCombineGhost): drawn in place of the bodies. Declared here, as the selection reads it. */
   let combineResultDrawn: { scene: Scene; doc: DesignDocument; volume: number } | null = null;
+  /** A timeline drag's drop as the helper built it (live previews batch 4, previewBarDrop), drawn while `base` is open. */
+  let barDrawn: { base: DesignDocument; next: DesignDocument; scene: Scene; volume: number } | null = null;
   /** The words of Combine's preview line now ("" for none), for the line over the view on a phone (showCombineHint). */
   let combinePreviewWordsNow = "";
   /** The properties' fold (U0b), made once the tool boxes are in the panel; a selection drawn before then folds nothing. */
@@ -1016,7 +1019,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     followSelection(doc);
     // While Shell's preview is drawn the mesh is numbered as the preview, not the scene: no face is lit (the open faces show as openings).
     // So is Combine's result (batch 3b): the picks it would light are faces of bodies it has replaced.
-    viewport.showSelection(shellDrawn !== null || combineResultDrawn !== null ? NO_HIGHLIGHT : highlightOf(items, lastScene));
+    viewport.showSelection(shellDrawn !== null || combineResultDrawn !== null || barDropDrawn() !== null ? NO_HIGHLIGHT : highlightOf(items, lastScene));
     lightRows(ctx.browser, doc, failedNow, items);
     fold?.update({ selected: items.length > 0 });
     panel.clearPassingNote();
@@ -1844,6 +1847,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       onOpen: (id) => openItem(id),
       // 24f5: the playback buttons, the marker dragged and a tap between items, each one undo step.
       editing: editingId(),
+      // Live previews batch 4: the drop a drag would make, built on the helper kernel and drawn while dragging.
+      onDragPreview: (a) => previewBarDrop(a),
       // A refusal goes to the error line and back to the bar, which shows it beside itself (timeline hunt, finding 4).
       onAction: (a) => {
         if (a.kind === "menu") return;
@@ -4306,7 +4311,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const { mesh, bodies } = bodyMesh(scene);
     viewport.showBody(mesh);
     // Each body in its own colour (step 66b), face by face as drawn.
-    viewport.showFaceColours?.(faceColours(bodies, combineResultDrawn?.doc ?? designDoc()));
+    viewport.showFaceColours?.(faceColours(bodies, barDropDrawn()?.next ?? combineResultDrawn?.doc ?? designDoc()));
     viewport.element.dataset.drawnBox = meshBox(mesh.positions);
   }
   /** The box round mesh corners `p`, in mm to 0.001, "lo x y z hi x y z" ("" for none): read by the e2e tests. */
@@ -5251,26 +5256,26 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * its own, kept while the panel stays open so each pick builds only what changed), the picks it was last asked for,
    * how far that got, and the bodies to draw once it is exact (with the design they were built from, for their colours).
    */
-  let combineHelper: { kernel: NonNullable<ReturnType<NonNullable<typeof ctx.helperKernel>>>; cache: BodyCache } | null = null;
+  let previewHelper: { kernel: NonNullable<ReturnType<NonNullable<typeof ctx.helperKernel>>>; cache: BodyCache } | null = null;
   let combineAskedFor: string | null = null;
   let combineAskedDoc: DesignDocument | null = null;
   let combineState: CombinePreviewState = { kind: "ghost" };
   let combineResultAsks = 0;
   /** The helper is still on an answer that went past the time limit: the next ask lets it go and starts a fresh one. */
-  let combineHelperStuck = false;
+  let previewHelperStuck = false;
   /** The helper let go (Cancel, OK, another tool): its worker stopped, everything it built gone with it. */
-  function closeCombineHelper() {
-    const h = combineHelper;
-    combineHelper = null;
-    combineHelperStuck = false;
+  function closePreviewHelper() {
+    const h = previewHelper;
+    previewHelper = null;
+    previewHelperStuck = false;
     h?.kernel.close();
   }
-  function combineHelperNow() {
-    if (combineHelper === null) {
+  function previewHelperNow() {
+    if (previewHelper === null) {
       const k = ctx.helperKernel?.() ?? null;
-      if (k !== null) combineHelper = { kernel: k, cache: BodyCache.onHelperKernel(k) };
+      if (k !== null) previewHelper = { kernel: k, cache: BodyCache.onHelperKernel(k) };
     }
-    return combineHelper;
+    return previewHelper;
   }
   /**
    * Combine's live preview (batch 3, Ben's rule of 16 Dec 2026), drawn again as anything it shows changes: a new
@@ -5338,15 +5343,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       return drawCombineGhost();
     }
     // An answer past the time limit still holds the helper: it is let go, so this one starts at once.
-    if (combineHelperStuck) closeCombineHelper();
-    const helper = combineHelperNow();
+    if (previewHelperStuck) closePreviewHelper();
+    const helper = previewHelperNow();
     if (helper === null) return drawCombineGhost(); // no helper on this computer: the ghost alone
     combineState = { kind: "working" };
     drawCombineGhost();
     let done = false;
     const limit = setTimeout(() => {
       if (done) return;
-      if (combineHelper === helper) combineHelperStuck = true;
+      if (previewHelper === helper) previewHelperStuck = true;
       if (current() && combineState.kind === "working") (combineState = { kind: "slow" }), drawCombineGhost();
     }, COMBINE_PREVIEW_MS);
     let got: CombineResult;
@@ -5357,10 +5362,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     } finally {
       done = true;
       clearTimeout(limit);
-      if (combineHelper === helper) combineHelperStuck = false;
+      if (previewHelper === helper) previewHelperStuck = false;
     }
     // Let go meanwhile (Cancel, OK, another tool), or other picks asked: this answer is out of date.
-    if (!current() || combineHelper !== helper) return;
+    if (!current() || previewHelper !== helper) return;
     if ("refused" in got) {
       combineState = { kind: "refused", why: got.refused };
       return drawCombineGhost();
@@ -5369,6 +5374,96 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     combineResultDrawn = { scene: got.scene, doc: next, volume: got.volume };
     redrawCombineScene();
     drawCombineGhost();
+  }
+
+  /**
+   * Timeline drag previews (live previews batch 4, Ben's rule of 16 Dec 2026): while the marker or an item is dragged
+   * along the bar, the design as letting go there leaves it (`barEdit`'s own edit, so never an estimate) is built on
+   * the helper kernel Combine's exact preview uses (timeline-preview.ts) and drawn in place of the bodies, with a line
+   * over the view that names any item that would fail there. A place that changes nothing or is refused draws nothing
+   * (the bar marks it). Not while Combine is open: its preview has the helper and its body store then. The helper is
+   * let go a while after a drag ends (BAR_HELPER_IDLE_MS), so the next drag reuses what it built.
+   */
+  let barAsked: string | null = null;
+  let barAsks = 0;
+  let barTimer: ReturnType<typeof setTimeout> | null = null;
+  let barIdle: ReturnType<typeof setTimeout> | null = null;
+  const BAR_HELPER_IDLE_MS = 3000;
+  const barLine = viewport.element.ownerDocument.createElement("p");
+  barLine.id = "timeline-preview-line"; // read by the e2e test
+  barLine.className = "move-panel-hint timeline-preview";
+  barLine.setAttribute("role", "status");
+  barLine.hidden = true;
+  viewport.element.append(barLine);
+  /** The drag's drop drawn in place of the bodies, while the design it was built from is still the one open. */
+  function barDropDrawn() {
+    return barDrawn !== null && barDrawn.base === designDoc() ? barDrawn : null;
+  }
+  function showBarLine(words: string, state: DropPreviewState["kind"] | "") {
+    barLine.textContent = words;
+    barLine.hidden = !shown || words === "";
+    // Read by the tests: how far the drag's preview got, and the drawn bodies' volume once exact.
+    Object.assign(viewport.element.dataset, { barPreview: state, barPreviewVolume: barDrawn !== null && state === "exact" ? String(barDrawn.volume) : "" });
+  }
+  function previewBarDrop(a: BarAction | null) {
+    const base = designDoc();
+    let next: DesignDocument | null = null;
+    if (a !== null && shown && !combineBox.shown) {
+      try {
+        const r = barEdit(base, a, editingId());
+        if (r.kind === "edit") next = r.doc;
+      } catch {
+        next = null; // a place the bar no longer has: nothing previewed
+      }
+    }
+    const key = next === null ? null : JSON.stringify(a);
+    if (key === barAsked && (barDrawn === null || barDrawn.base === base)) return;
+    barAsked = key;
+    barAsks++;
+    if (barTimer !== null) clearTimeout(barTimer);
+    barTimer = null;
+    if (barIdle !== null) clearTimeout(barIdle);
+    barIdle = null;
+    const had = barDrawn;
+    barDrawn = null;
+    showBarLine("", "");
+    if (had !== null && had.base === designDoc()) redrawCombineScene(); // the bodies as they are (a drop's own rebuild draws its result)
+    if (next === null) {
+      if (a === null && !combineBox.shown) barIdle = setTimeout(() => ((barIdle = null), !combineBox.shown && barAsked === null && closePreviewHelper()), BAR_HELPER_IDLE_MS);
+      return;
+    }
+    const ask = barAsks;
+    const to = next;
+    barTimer = setTimeout(() => ((barTimer = null), void askBarDrop(ask, base, to)), TIMELINE_PREVIEW_WAIT_MS);
+  }
+  async function askBarDrop(ask: number, base: DesignDocument, next: DesignDocument) {
+    const current = () => ask === barAsks && designDoc() === base && !combineBox.shown;
+    if (!current()) return;
+    if (previewHelperStuck) closePreviewHelper();
+    const helper = previewHelperNow();
+    if (helper === null) return; // no helper on this computer: the bar's own marks alone
+    showBarLine(dropPreviewWords(next, failedNow, { kind: "working" }), "working");
+    let done = false;
+    const limit = setTimeout(() => {
+      if (done) return;
+      if (previewHelper === helper) previewHelperStuck = true;
+      if (current()) showBarLine(dropPreviewWords(next, failedNow, { kind: "slow" }), "slow");
+    }, TIMELINE_PREVIEW_MS);
+    let got: Awaited<ReturnType<typeof dropResult>> | { refused: string };
+    try {
+      got = await dropResult(helper.kernel, helper.cache, next);
+    } catch (e) {
+      got = { refused: e instanceof Error ? e.message : String(e) };
+    } finally {
+      done = true;
+      clearTimeout(limit);
+      if (previewHelper === helper) previewHelperStuck = false;
+    }
+    if (!current() || previewHelper !== helper) return;
+    if ("refused" in got) return showBarLine(dropPreviewWords(next, failedNow, { kind: "refused", why: got.refused }), "refused");
+    barDrawn = { base, next, scene: got.scene, volume: got.volume };
+    redrawCombineScene();
+    showBarLine(dropPreviewWords(next, failedNow, { kind: "exact", failed: got.failed }), "exact");
   }
 
   /**
@@ -5387,7 +5482,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     combineOpenings++;
     const edited = combineBox.editing !== null;
     combineBox.hide();
-    closeCombineHelper();
+    closePreviewHelper();
     drawCombineGhost(); // put away
     combineTarget = null;
     combineTools = [];
@@ -5949,6 +6044,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   /** The bodies' mesh as drawn while a tool previews, and the bodies drawn in it in order (each body's colour goes on its faces, step 66b). */
   function editMesh(scene: Scene): { mesh: DisplayMesh; bodies: readonly DrawnBody[] } {
+    // A timeline drag's drop before letting go (batch 4): every body as the drop's rebuild makes them, on the helper.
+    const drop = barDropDrawn();
+    if (drop !== null) return { mesh: drop.scene.mesh, bodies: drop.scene.bodies };
     // Combine's result before OK (batch 3b): every body as OK's rebuild makes them, worked out on the helper kernel.
     if (combineResultDrawn !== null) return { mesh: combineResultDrawn.scene.mesh, bodies: combineResultDrawn.scene.bodies };
     // An edited Pattern's own copies (61c) put out of the way while its new ones are previewed, and a joined one's
@@ -7147,6 +7245,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       explodeBar.remove();
       combineHint.remove();
       combineLine.remove();
+      barLine.remove();
+      barAsks++; // a drag preview still out draws nothing
+      if (barTimer !== null) clearTimeout(barTimer);
+      if (barIdle !== null) clearTimeout(barIdle);
+      barDrawn = null;
       chamferHint.remove();
       patternHint.remove();
       shellHint.remove();
@@ -7154,7 +7257,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (dimensionTimer !== null) clearTimeout(dimensionTimer);
       dimensionAsks++; // a live dimension solve still out draws nothing
       dimensionHeld = null;
-      closeCombineHelper(); // its worker stopped with Design
+      closePreviewHelper(); // its worker stopped with Design
       sayCombineDone(null);
       combineDone.remove();
       measureBox.dispose();
