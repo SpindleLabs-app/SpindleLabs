@@ -230,6 +230,104 @@ class QuietOnlyForCollect(unittest.TestCase):
         self.assertEqual(self.problems("w", kernel.replace(" quiet ", " run ")), [])
 
 
+class ResultsClone(unittest.TestCase):
+    """kernel_ci.sh results-clone: the collect jobs take only test-results' tip, without the old failure folders (the
+    full 27 GB clone timed the fuzz collect out on 16 Dec 2026, so nothing was filed). Run for real on a local origin:
+    the old folders must survive every collect (a sparse clone that deleted them would wipe the night's history), the
+    new ones must land, and the old ones are never fetched."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        src = os.path.join(self.tmp, "src")
+        self.origin = os.path.join(self.tmp, "origin.git")
+        git("init", "-q", "-b", "main", src)
+        with open(os.path.join(src, "readme.txt"), "w") as f:
+            f.write("main\n")
+        git("add", "-A", cwd=src)
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "main", cwd=src)
+        git("switch", "-qc", "test-results", cwd=src)
+        self.old = {"failures/seed-1/report.txt": "old round\n", "fuzz/failures/seed-9/fuzz-report.txt": "old fuzz\n",
+                    "log.csv": "finished,seed\n", "fuzz/log.csv": "target,seed,cases,failures,seconds,run,commit,branch\n",
+                    "markers/latest.txt": "kept\n"}
+        for path, text in self.old.items():
+            os.makedirs(os.path.dirname(os.path.join(src, path)) or src, exist_ok=True)
+            with open(os.path.join(src, path), "w") as f:
+                f.write(text)
+        git("add", "-A", cwd=src)
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "results", cwd=src)
+        git("clone", "-q", "--bare", src, self.origin)
+        # Served over file:// so --depth and --filter are honoured as on GitHub.
+        git("config", "uploadpack.allowFilter", "true", cwd=self.origin)
+
+    def clone(self):
+        work = os.path.join(self.tmp, "work")
+        out = subprocess.run(["bash", SCRIPT, "results-clone", work], capture_output=True, text=True,
+                             env=dict(os.environ, RESULTS_REPO="file://" + self.origin))
+        self.assertEqual((out.returncode, out.stdout, out.stderr), (0, "", ""))
+        return work
+
+    def files(self, branch="test-results"):
+        names = git("ls-tree", "-r", "--name-only", branch, cwd=self.origin).split()
+        return {n: git("show", f"{branch}:{n}", cwd=self.origin) for n in names}
+
+    def test_the_tip_without_old_failures(self):
+        work = self.clone()
+        shown = sorted(os.path.relpath(os.path.join(r, n), work) for r, _, ns in os.walk(work) if ".git" not in r.split(os.sep) for n in ns)
+        self.assertEqual(shown, ["fuzz/log.csv", "log.csv", "markers/latest.txt", "readme.txt"])
+        self.assertEqual(git("rev-parse", "--is-shallow-repository", cwd=work).strip(), "true")
+
+    def run_collect(self, script, incoming, extra_scripts):
+        work = self.clone()
+        for name in (script, *extra_scripts):
+            shutil.copy(os.path.join(os.path.dirname(SCRIPT), name), self.tmp)
+        env = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GH_REPO", "GITHUB_STEP_SUMMARY", "JOBS", "MUTANT_SHARDS", "CODE_REPO")}
+        env.update(IN=incoming, RUN_URL="https://example.invalid/runs/1", COMMIT="abcdef1234567", BRANCH="main",
+                   GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t", CHROME="/nonexistent")
+        out = subprocess.run(["bash", os.path.join(self.tmp, script)], cwd=work, env=env, capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        return self.files()
+
+    def test_random_testing_adds_a_round_and_keeps_the_old_ones(self):
+        incoming = os.path.join(self.tmp, "in")
+        seed = os.path.join(incoming, "endless-a-0", "seed-2")
+        os.makedirs(seed)
+        with open(os.path.join(seed, "report.txt"), "w") as f:
+            f.write("Failures: 1\n  seed 0x2: step 3 (Mirror { target: 1 }): a wall face's area became NaN (minimal chain: 3 ops)\n")
+        with open(os.path.join(incoming, "endless-a-0", "log.csv"), "w") as f:
+            f.write("finished,seed\n2026-12-16,2,2000,FAIL\n")
+        files = self.run_collect("collect-results.sh", incoming, ("file_issues.py", "coverage_issue.py", "mutant_rotation.py", "dump_pictures.sh"))
+        self.assertEqual(files["failures/seed-1/report.txt"], "old round")
+        self.assertEqual(files["fuzz/failures/seed-9/fuzz-report.txt"], "old fuzz")
+        self.assertIn("wall face's area became NaN", files["failures/seed-2/report.txt"])
+        self.assertIn("tested commit abcdef1234567", files["failures/seed-2/commit.txt"])
+
+    def test_fuzzing_adds_a_round_and_keeps_the_old_ones(self):
+        incoming = os.path.join(self.tmp, "in")
+        seed = os.path.join(incoming, "fuzz-kernel-boolean", "seed-5")
+        os.makedirs(seed)
+        with open(os.path.join(seed, "fuzz-report.txt"), "w") as f:
+            f.write("Kernel boolean fuzzing, seed 5, 10 inputs: 1 failure(s)\nfailure: kernel produced an invalid body | input input-1 (3 bytes)\n")
+        with open(os.path.join(incoming, "fuzz-kernel-boolean", "log.csv"), "w") as f:
+            f.write("target,seed,cases,failures,seconds\nboolean,5,10,1,60\n")
+        files = self.run_collect("collect-fuzz.sh", incoming, ("file_issues.py", "sim_numbers.py", "dump_pictures.sh"))
+        self.assertEqual(files["failures/seed-1/report.txt"], "old round")
+        self.assertEqual(files["fuzz/failures/seed-9/fuzz-report.txt"], "old fuzz")
+        self.assertIn("invalid body", files["fuzz/failures/seed-5/fuzz-report.txt"])
+        self.assertIn("boolean,5,10,1,60", files["fuzz/log.csv"])
+
+    def test_every_collect_clones_this_way(self):
+        # Both collect steps clone through results-clone, and no workflow clones the whole of kernel-results.
+        workflows = os.path.join(os.path.dirname(SCRIPT), "..", "workflows")
+        uses = 0
+        for name in sorted(os.listdir(workflows)):
+            with open(os.path.join(workflows, name)) as f:
+                text = f.read()
+            uses += text.count("kernel_ci.sh results-clone")
+            self.assertNotRegex(text, r"git clone[^\n]*kernel-results\.git", name)
+        self.assertEqual(uses, 2)
+
+
 class Describe(unittest.TestCase):
     """kernel_ci.sh describe: the kernel commit's status text. It once printed the failing list twice
     ("Failed: tests,clippytests,clippy") from ${failing:+...}${failing:-...}."""
