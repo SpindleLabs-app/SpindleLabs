@@ -1,14 +1,15 @@
 // Opening .spindle packages (.spindle plan PR 3, docs/open-format/spec.md): a project file is either plain JSON (what
 // SpindleLabs saves today) or a zip package, told apart by its first bytes. A package is read by the open format's
 // reference reader (@fission/open-format readPackage), which refuses anything breaking a rule with one error code; its
-// history part's exact bytes are then opened as a plain file is (projectFromJson). Caches (brep, mesh) and every other
-// optional part are ignored: the design is always rebuilt from its history, so a cache can never change what opens.
+// history part's exact bytes are then opened as a plain file is (projectFromJson). The design is always rebuilt from its
+// history, so a cache can never change what opens: a fresh mesh cache is handed back only to be compared with the
+// rebuild (.spindle plan PR 5), and Save writes one afresh from what is drawn.
 // Saving writes a package (.spindle plan PR 4, writeProjectFile below): an opened package's own things (licence,
 // author, remix sources, view, add-on parts, unknown manifest fields) are carried into the next save of it.
 
 import {
-  FORMAT_NAME, FormatError, identify, MAX_TITLE, PLAIN_MEDIA_TYPE, READER_VERSION, readPackage, sha256Hex, UNITS, writePackage,
-  type FormatErrorCode, type Manifest, type ReadResult,
+  decodeMeshCache, encodeMeshCache, FORMAT_NAME, FormatError, identify, MESH_DATA_PATH, MeshCacheError, MAX_TITLE, PLAIN_MEDIA_TYPE, READER_VERSION, readPackage, sha256Hex, UNITS, writePackage,
+  type FormatErrorCode, type Manifest, type MeshBody, type PartEntry, type ReadMeshCache, type ReadResult,
 } from "@fission/open-format";
 
 /** A package refused: `code` is the open format's error code (one per rule), the message says it in plain words. */
@@ -91,6 +92,14 @@ export interface ProjectFileRead {
   notKept: string[];
   /** What a save of this design carries from the package it came from; null for a plain file. */
   carry: PackageCarry | null;
+  /**
+   * The package's mesh cache (.spindle plan PR 5), when it holds one made from this very history that reads cleanly;
+   * null otherwise. Never the design: what opens is always rebuilt from the history, and compared with this
+   * (open-format meshDifference), the rebuild winning.
+   */
+  mesh: ReadMeshCache | null;
+  /** What the reader dropped and why (a stale or damaged cache, a damaged picture), in its words; empty when nothing was. */
+  dropped: string[];
 }
 
 /**
@@ -124,7 +133,7 @@ function notKeptBySave(read: ReadResult): string[] {
  * when it breaks any rule. Never half-reads: a package either gives its whole history or throws.
  */
 export async function readProjectFile(bytes: Uint8Array): Promise<ProjectFileRead> {
-  if (identify(bytes) === "plain") return { kind: "plain", history: bytes, notKept: [], carry: null };
+  if (identify(bytes) === "plain") return { kind: "plain", history: bytes, notKept: [], carry: null, mesh: null, dropped: [] };
   let read: ReadResult;
   try {
     read = await readPackage(bytes);
@@ -136,7 +145,17 @@ export async function readProjectFile(bytes: Uint8Array): Promise<ProjectFileRea
   const parts = new Map<string, Uint8Array>();
   for (const p of read.manifest.parts) if (p.role !== "history" && !CACHE_PARTS.includes(p.role)) parts.set(p.path, read.parts.get(p.path)!);
   const manifest = { ...read.manifest, parts: read.manifest.parts.filter((p) => p.role === "history" || parts.has(p.path)) };
-  return { kind: "package", history: read.parts.get(part.path)!, notKept: notKeptBySave(read), carry: { manifest, parts } };
+  return { kind: "package", history: read.parts.get(part.path)!, notKept: notKeptBySave(read), carry: { manifest, parts }, mesh: meshOf(read), dropped: read.warnings.map((w) => w.message) };
+}
+
+/** The mesh cache readPackage kept (fresh, and checked), read; null when it kept none. */
+function meshOf(read: ReadResult): ReadMeshCache | null {
+  const mesh = read.manifest.parts.find((p) => p.role === "mesh");
+  const data = read.manifest.parts.find((p) => p.role === "mesh-data");
+  if (mesh === undefined || data === undefined) return null;
+  // readPackage parsed and checked it already (it would have dropped it otherwise), so this neither throws nor differs.
+  const json: unknown = JSON.parse(new TextDecoder().decode(read.parts.get(mesh.path)!));
+  return decodeMeshCache(json, read.parts.get(data.path)!, data.path);
 }
 
 /** The cache roles (spec 7): left behind by a save, as the design is rebuilt from its history. */
@@ -158,7 +177,16 @@ export interface WriteOptions {
   generator: { name: string; version: string };
   /** A fresh document id, for a design that came from no package (spec 6.2: kept across every later save of it). */
   newId: () => string;
+  /**
+   * The bodies as drawn from this very text's design, and the kernel version that built them (.spindle plan PR 5):
+   * written as the mesh cache, stamped with the history's SHA-256. Leave out (or null) when what is drawn is not this
+   * text's design (a rebuild under way): a cache is only ever written for the history it shows.
+   */
+  mesh?: { kernel: string; bodies: readonly MeshBody[] } | null;
 }
+
+/** The mesh cache's parts' paths (spec section 9). */
+export const MESH_PATH = "mesh.json";
 
 /** The history part's path when a design came from no package. */
 export const HISTORY_PATH = "project.json";
@@ -172,7 +200,7 @@ export const HISTORY_PATH = "project.json";
  * goes once the history changes (it would show a design that is no longer there). Returns the bytes and the carry for
  * the next save of this design. The same text, carry and options give the same bytes from the same compressor.
  */
-export async function writeProjectFile(text: string, carry: PackageCarry | null, options: WriteOptions): Promise<{ bytes: Uint8Array; carry: PackageCarry }> {
+export async function writeProjectFile(text: string, carry: PackageCarry | null, options: WriteOptions): Promise<{ bytes: Uint8Array; carry: PackageCarry; meshLeftOut?: string }> {
   const history = new TextEncoder().encode(text);
   const sha = await sha256Hex(history);
   const parsedName = (JSON.parse(text) as { name?: unknown }).name;
@@ -189,6 +217,28 @@ export async function writeProjectFile(text: string, carry: PackageCarry | null,
   // carry.parts holds every part but the history and the caches, so a part listed there is one to keep.
   const kept = (carry?.manifest.parts ?? []).filter((p) => carry!.parts.has(p.path) && !(changed && p.role === "thumbnail"));
   for (const p of kept) parts.set(p.path, carry!.parts.get(p.path)!);
+  // The caches come straight after the history, made afresh from what is drawn (never carried: readProjectFile leaves
+  // them behind). A carried part already under a cache's path (an older writer's) keeps it, and no cache is written.
+  const caches: PartEntry[] = [];
+  let meshLeftOut: string | undefined;
+  if (options.mesh && (parts.has(MESH_PATH) || parts.has(MESH_DATA_PATH))) {
+    meshLeftOut = `the file already holds a part named ${MESH_PATH} or ${MESH_DATA_PATH}`;
+  } else if (options.mesh) {
+    const source = { historySha256: sha, kernel: options.mesh.kernel };
+    try {
+      const { json, bin } = encodeMeshCache({ source, bodies: options.mesh.bodies });
+      parts.set(MESH_PATH, json);
+      parts.set(MESH_DATA_PATH, bin);
+      caches.push(
+        { path: MESH_PATH, role: "mesh", mediaType: "application/json", size: json.length, sha256: "", source },
+        { path: MESH_DATA_PATH, role: "mesh-data", mediaType: "application/octet-stream", size: bin.length, sha256: "" },
+      );
+    } catch (e) {
+      // A mesh a reader would drop (a point past 1 km, an index out of range) is no cache: the file saves without one.
+      if (!(e instanceof MeshCacheError)) throw e;
+      meshLeftOut = e.message;
+    }
+  }
   const manifest: Manifest = {
     ...(carry?.manifest ?? {
       format: FORMAT_NAME,
@@ -203,13 +253,16 @@ export async function writeProjectFile(text: string, carry: PackageCarry | null,
     document,
     parts: [
       { ...(before ?? {}), path: historyPath, role: "history", mediaType: before?.mediaType ?? PLAIN_MEDIA_TYPE, size: history.length, sha256: sha },
+      ...caches,
       ...kept.map((p) => ({ ...p })),
     ],
   } as Manifest;
   const bytes = await writePackage({ manifest, parts });
+  // The next save carries what this one kept, never the caches: it writes its own from what is drawn then.
   const keptParts = new Map(parts);
-  keptParts.delete(historyPath);
-  return { bytes, carry: { manifest, parts: keptParts } };
+  for (const path of [historyPath, ...caches.map((p) => p.path)]) keptParts.delete(path);
+  const next = { ...manifest, parts: manifest.parts.filter((p) => !caches.includes(p)) };
+  return { bytes, carry: { manifest: next, parts: keptParts }, ...(meshLeftOut !== undefined && { meshLeftOut }) };
 }
 
 /** "A", "A and B", "A, B and C" (never given an empty list). */

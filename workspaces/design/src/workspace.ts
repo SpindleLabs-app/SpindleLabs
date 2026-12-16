@@ -6,6 +6,7 @@ import { KERNEL_BOOLEAN_STOPPED, KernelError, chordLabel, parseChord, summaryInU
 import { needsRefit, snapDistance } from "@fission/viewport";
 import type { ShapeKind } from "./profiles.ts";
 import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-fingerprint.ts";
+import { drawnMeshes } from "./drawn-meshes.ts";
 import { bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, bodyNumbers, combineBodies, EYE_FOLDERS, CHAMFER_MAX, isChamferItem, isShellItem, shellOf, isCombineItem, extrudeOperation, insertAt, isHidden, isMoveItem, isOperationExtrude, isPiece, isSketchExtrude, isSketchItem, ORIGIN_AXES, ORIGIN_PLANES as EYE_PLANES, builds, counted, ownShape, originDrawn, partFeature, partOf, readDesignDocument, shapeOf, withPartAt, SKETCH_PLANES, type ChamferSizing, type DesignDocument, type MoveParam, type PartKind, isPatternItem } from "./document.ts";
 import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, previewSpec, setExtrudeDistance, setExtrudeOperation, setExtrudeSymmetric, setExtrudeThrough, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
 import { extrudePanel } from "./extrude-panel.ts";
@@ -1097,6 +1098,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       await new Promise((done) => setTimeout(done, FINGERPRINT_WAIT_MS));
     }
     return null;
+  }
+  /** The solids drawn as a save's mesh cache holds them (.spindle plan PR 5), when they are the design as it is now; else null, at once. */
+  function drawnNow(): ReturnType<NonNullable<MountedWorkspace["drawnMeshes"]>> {
+    if (putAway || showsRunning > 0 || lastScene === null || builtFor === null || designDoc() !== builtFor) return null;
+    return { design: builtFor, bodies: drawnMeshes(lastScene) };
   }
   /** `follow`: the project was replaced from outside; the design it holds shown in place, from nothing when `fresh`. */
   async function followOutside(fresh: boolean): Promise<string | null> {
@@ -6375,6 +6381,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     ),
     follow: followOutside,
     fingerprint: drawnFingerprint,
+    drawnMeshes: drawnNow,
     sleep,
     run,
     check: aiCheck,

@@ -684,7 +684,7 @@ A reader validates the structure only: every index in range, every name starting
 
 ## 13. The mesh cache parts
 
-`mesh.json` with `mesh.bin`, optional: a triangle mesh of every body for quick display. Like the B-rep part it is a cache.
+`mesh.json` with `mesh.bin`, optional: a triangle mesh of every body shown (a hidden body is not drawn, so not listed) for quick display. Like the B-rep part it is a cache.
 
 ```json
 {
@@ -710,13 +710,18 @@ A reader validates the structure only: every index in range, every name starting
 - `positions`: `count` vertices from byte `offset` of the data part, each three little-endian 32-bit floats x, y, z in world mm.
 - `indices`: `count` little-endian unsigned 32-bit integers, three per triangle, counter-clockwise seen from outside. `count` is a multiple of 3.
 - `triangleFaces`: one little-endian unsigned 32-bit integer per triangle, an index into this body's `faces` list, so each triangle keeps its face's name.
-- `faces`: the face names, as in the history's naming (10.11).
-- `min`, `max`: the body's bounding box in mm, so a viewer can frame it without reading the data.
+- `faces`: the face names, as in the history's naming (10.11); `null` for a face with no name of its own, which no reference may hold.
+- `min`, `max`: the body's bounding box in mm, so a viewer can frame it without reading the data. SpindleLabs writes the box of the stored (32-bit) positions, the first of equal values kept, and `[0, 0, 0]` for both when a body has no vertices.
+- Layout as SpindleLabs writes it: for each body in turn its positions, then its indices, then its triangles' faces, with no gaps. A reader MUST NOT rely on this: it follows the offsets.
 - Offsets are multiples of 4.
 
 A reader MUST check: every range inside the data part; every index below the body's vertex count; every face index below the length of `faces`; every float finite. It MUST drop both mesh parts with a warning when any check fails. The mesh-data part is stale whenever its mesh part is.
 
 32-bit floats keep about seven significant digits: enough for display, not for measuring. A reader that measures uses the B-rep cache or a rebuild.
+
+A writer MUST NOT write a mesh cache that breaks these checks: SpindleLabs checks its own with the reader's rules first and, when one fails, saves the file without a cache. It writes the cache only when the bodies drawn were built from the very history being saved (never during a rebuild), so a save during a rebuild has no cache rather than a wrong one.
+
+**The cache always loses.** SpindleLabs never shows a design from its cache today: it rebuilds from the history, then compares the cache with what it drew, number for number (each position as the 32-bit float stored, 0 and -0 told apart; every index, face and name), and logs the first difference with how many bodies differ. A difference is never a reason to refuse the file, and the next save writes the rebuild's mesh. (Showing the cache while the rebuild runs comes next, marked as not yet checked; .spindle plan PR 5.)
 
 ## 14. Stale cache detection
 
@@ -977,7 +982,7 @@ Converting a plain file into a package is lossless: the history part's bytes are
 |---|---|---|
 | 0 (done) | This draft spec and the reference reader (`packages/open-format/`). | The app is unchanged: it saves and opens plain JSON only. |
 | 1 (done, .spindle plan PR 3) | The app opens packages: it reads the history part and ignores the caches. Needs only the reader. A damaged package is refused naming its error code (section 3 onwards). | |
-| 2 (now, .spindle plan PR 4; caches PR 5) | The app saves packages: the history straight after the manifest, and what an opened package carries (licence, author, remix sources, view, extension parts, unknown fields; its thumbnail while the design is unchanged). Caches come in PR 5. "Save as plain JSON" stays for good as a debugging export. | Plain JSON opens for ever. |
+| 2 (now, .spindle plan PR 4; mesh cache PR 5) | The app saves packages: the history straight after the manifest, and what an opened package carries (licence, author, remix sources, view, extension parts, unknown fields; its thumbnail while the design is unchanged). PR 5 adds the mesh cache of the bodies drawn (section 13), compared with the rebuild on open; the B-rep cache waits for the kernel to write and read exact bodies. "Save as plain JSON" stays for good as a debugging export. | Plain JSON opens for ever. |
 | 3 | A new Design data version moves view state (`hidden`, `shownPlanes`) to the view part. A JSON Schema is published for every Design version. The media types are registered with IANA. Double-click opening through the web app's file handlers (installed desktop Chromium only) and the OS icon. | Old files still open and upgrade. |
 
 ### 21.3 Data version history

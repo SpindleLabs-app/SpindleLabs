@@ -12,18 +12,28 @@ zlib.crc32 and hashlib.sha256.
       Options add optional parts SpindleLabs must ignore:
         --brep <file>         a brep cache made from this history (fresh)
         --stale-brep <file>   a brep cache naming another history (stale)
+        --mesh <file>         a mesh cache built here (mesh.json + mesh.bin, struct
+                              little-endian float32/uint32) from a JSON list of
+                              {"kernel", "bodies": [{id, number, faces, positions,
+                              indices, triangleFaces}]}, stamped with this history
+        --stale-mesh <file>   the same, stamped with another history's SHA-256
         --thumbnail <file>    a PNG picture
         --licence <id>        the document's licence (default "none")
         --author <name>       the document's author display name
   python3 -I package_judge.py write-zipfile <plain> <out>
       the same package through zipfile (mimetype stored, the rest deflated).
+  python3 -I package_judge.py mesh-dump <package>
+      prints a saved package's mesh cache as JSON, every number unpacked here
+      with struct (float32 widened exactly to a Python float), after checking
+      (spec section 13) its source, ranges, indices and bounding boxes.
   python3 -I package_judge.py check <package> <plain>
       reads a package SpindleLabs wrote: zipfile.testzip, the first entry
       "mimetype" stored with no extra field and the media type at offset 38,
       "manifest.json" second, every entry's CRC-32 recomputed with zlib, every
       part's size and SHA-256 recomputed with hashlib against the manifest,
       the history part the third entry (straight after the manifest, as
-      SpindleLabs saves it) and byte for byte the plain file.
+      SpindleLabs saves it) and byte for byte the plain file; a mesh cache, if
+      any, made from this history and well formed (as mesh-dump checks it).
 
 Prints one line per check and exits 1 on the first difference.
 """
@@ -112,6 +122,8 @@ def options(args):
         i += 2
         if flag in ("--brep", "--stale-brep"):
             extra.append(("cache/brep.json", "brep", "application/json", open(value, "rb").read(), flag))
+        elif flag in ("--mesh", "--stale-mesh"):
+            extra.append(("mesh.json", "mesh", "application/json", open(value, "rb").read(), flag))
         elif flag == "--thumbnail":
             extra.append(("thumbnail.png", "thumbnail", "image/png", open(value, "rb").read(), flag))
         elif flag == "--licence":
@@ -123,11 +135,40 @@ def options(args):
     return extra, licence, author
 
 
+def mesh_parts(spec: dict, history_sha: str):
+    """mesh.json and mesh.bin from a list of bodies, laid out as spec section 13 says: per body its positions, indices and triangle faces."""
+    source = {"historySha256": history_sha, "kernel": spec["kernel"]}
+    data = bytearray()
+    bodies = []
+    for b in spec["bodies"]:
+        pos = [struct.unpack("<f", struct.pack("<f", x))[0] for x in b["positions"]]
+        def span(values, fmt):
+            offset = len(data)
+            for x in values:
+                data.extend(struct.pack(fmt, x))
+            return offset
+        entry = {"id": b["id"], "number": b["number"], "faces": b["faces"]}
+        entry["positions"] = {"offset": span(pos, "<f"), "count": len(pos) // 3}
+        entry["indices"] = {"offset": span(b["indices"], "<I"), "count": len(b["indices"])}
+        entry["triangleFaces"] = {"offset": span(b["triangleFaces"], "<I"), "count": len(b["triangleFaces"])}
+        entry["min"] = [min(pos[k::3], default=0) for k in range(3)]
+        entry["max"] = [max(pos[k::3], default=0) for k in range(3)]
+        bodies.append(entry)
+    mesh = {"version": 1, "source": source, "data": "mesh.bin", "bodies": bodies}
+    return json.dumps(mesh, indent=2, sort_keys=True).encode("utf-8") + b"\n", bytes(data), source
+
+
 def with_sources(history: bytes, extra):
     """A cache part's manifest "source": this history's SHA-256 (fresh) or another's (stale), and the kernel the cache names."""
     out = []
     for path, role, media, data, flag in extra:
         more = {}
+        if role == "mesh":
+            stamp = sha(history) if flag == "--mesh" else sha(history + b" another")
+            mesh_json, mesh_bin, source = mesh_parts(json.loads(data.decode("utf-8")), stamp)
+            out.append((path, role, media, mesh_json, {"source": source}))
+            out.append(("mesh.bin", "mesh-data", "application/octet-stream", mesh_bin, {}))
+            continue
         if role == "brep":
             own = json.loads(data.decode("utf-8"))["source"]
             more["source"] = {"historySha256": own["historySha256"], "kernel": own["kernel"]}
@@ -163,6 +204,50 @@ def write_zipfile(plain: str, target: str) -> None:
         add("project.json", history, zipfile.ZIP_DEFLATED)
     open(target, "wb").write(out.getvalue())
     print(f"OK wrote {target} with zipfile: {len(out.getvalue())} bytes")
+
+
+def read_mesh(z, manifest, history_sha: str):
+    """The package's mesh cache, every number unpacked with struct and checked as spec section 13 says; None when it has none."""
+    meshes = [p for p in manifest["parts"] if p["role"] == "mesh"]
+    if not meshes:
+        return None
+    part = meshes[0]
+    mesh = json.loads(z.read(part["path"]).decode("utf-8"))
+    if part["source"]["historySha256"] != history_sha or mesh["source"] != part["source"]:
+        fail("the mesh cache is not stamped with this history's SHA-256 in both places")
+    datas = [p for p in manifest["parts"] if p["role"] == "mesh-data"]
+    if len(datas) != 1 or datas[0]["path"] != mesh["data"]:
+        fail("the mesh cache's data part is not the one mesh.json names")
+    data = z.read(mesh["data"])
+    out = []
+    for b in mesh["bodies"]:
+        def unpack(spanned, fmt, width):
+            offset, count = spanned["offset"], spanned["count"] * width
+            if offset % 4 or offset + 4 * count > len(data):
+                fail(f"{b['id']}: a span runs past the mesh data or is not 4-aligned")
+            return [struct.unpack_from(fmt, data, offset + 4 * k)[0] for k in range(count)]
+        pos = unpack(b["positions"], "<f", 3)
+        idx = unpack(b["indices"], "<I", 1)
+        tri = unpack(b["triangleFaces"], "<I", 1)
+        if len(idx) % 3 or len(tri) != len(idx) // 3:
+            fail(f"{b['id']}: not three indices and one face per triangle")
+        if any(i >= len(pos) // 3 for i in idx) or any(f >= len(b["faces"]) for f in tri):
+            fail(f"{b['id']}: an index out of range")
+        if any(x != x or abs(x) > 1_000_000 for x in pos):
+            fail(f"{b['id']}: a position not finite or past 1 km")
+        box = ([min(pos[k::3], default=0) for k in range(3)], [max(pos[k::3], default=0) for k in range(3)])
+        if [b["min"], b["max"]] != list(box):
+            fail(f"{b['id']}: min/max is not the stored positions' own box")
+        out.append({"id": b["id"], "number": b["number"], "faces": b["faces"], "positions": pos, "indices": idx, "triangleFaces": tri})
+    return out
+
+
+def mesh_dump(package: str) -> None:
+    with zipfile.ZipFile(open(package, "rb")) as z:
+        manifest = json.loads(z.read("manifest.json").decode("utf-8"))
+        history = [p for p in manifest["parts"] if p["role"] == "history"][0]
+        bodies = read_mesh(z, manifest, sha(z.read(history["path"])))
+    print(json.dumps({"bodies": bodies}))
 
 
 def check(package: str, plain: str) -> None:
@@ -204,7 +289,9 @@ def check(package: str, plain: str) -> None:
             fail("the history part is not the entry straight after the manifest")
         if z.read(histories[0]["path"]) != history:
             fail("the history part is not the plain file byte for byte")
-    print(f"OK {package}: {len(infos)} entries, CRC-32 and SHA-256 recomputed, history identical")
+        mesh = read_mesh(z, manifest, sha(history))
+    cached = "" if mesh is None else f", mesh cache of {len(mesh)} bodies checked"
+    print(f"OK {package}: {len(infos)} entries, CRC-32 and SHA-256 recomputed, history identical{cached}")
 
 
 def main() -> None:
@@ -212,6 +299,8 @@ def main() -> None:
         write_struct(sys.argv[2], sys.argv[3], sys.argv[4:])
     elif len(sys.argv) == 4 and sys.argv[1] == "write-zipfile":
         write_zipfile(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 3 and sys.argv[1] == "mesh-dump":
+        mesh_dump(sys.argv[2])
     elif len(sys.argv) == 4 and sys.argv[1] == "check":
         check(sys.argv[2], sys.argv[3])
     else:
