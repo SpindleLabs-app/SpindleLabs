@@ -86,7 +86,6 @@ test("anything a file can't hold is refused with where it is, never written as s
   refuses(new Uint8Array(2), /project\.w\[0\] is a Uint8Array/);
   refuses(new (class Shape {})(), /project\.w\[0\] is a Shape/);
   // A list with a hole: the hole is undefined.
-  // eslint-disable-next-line no-sparse-arrays
   refuses([1, , 3], /project\.w\[0\]\[1\] is missing/);
   class Listy extends Array {}
   refuses(Listy.from([1]), /project\.w\[0\] is not a plain list/);
