@@ -233,7 +233,10 @@ for (const [width, height, tap] of [[1280, 800, false], [1280, 470, false], [375
       await press("#slice-page-supports-flip");
       assert.equal(await picked(page, "supports"), "Off");
       assert.equal(await page.isVisible("#slice-page-supports-hint"), false, "the old result's hint goes");
-      assert.equal(await page.textContent("#slice-page-status"), "Supports turned off. Slice again to make the file without them.");
+      assert.equal(await page.textContent("#slice-page-status"), "Supports turned off. Working out the layers, plastic and time for these settings…");
+      // The result comes back by itself, sliced without supports, and its hint now agrees (no button).
+      await page.waitForFunction(() => /^\d+ layers, /.test(document.getElementById("slice-page-status")?.textContent ?? ""), null, { timeout: 60000 });
+      assert.equal(await page.isVisible("#slice-page-supports-flip"), false);
     } finally {
       await page.context().close();
     }

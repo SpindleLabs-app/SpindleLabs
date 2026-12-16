@@ -80,7 +80,7 @@ export function stoppable(kernel: KernelCalls, stopped: () => boolean): KernelCa
 
 /** Item `id` built in design `next` on a body store of its own: refused in the rebuild's words, or what it misses and which later steps it breaks against `before`. */
 export async function checkedItem(kernel: KernelCalls, next: DesignDocument, id: string, before: ResultsBefore = {}): Promise<Checked> {
-  const cache = new BodyCache(kernel);
+  const cache = BodyCache.ofItsOwn(kernel);
   try {
     const build = await rebuildTimeline(next, cache, kernel);
     const r = build.results[id];

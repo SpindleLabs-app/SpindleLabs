@@ -6419,6 +6419,55 @@
     "why": "at is the position of a key's opening quote, so no newline is ever at it: i < at and i <= at count the same newlines."
   },
   {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ObjectLiteral",
+    "original": "{ marked: false }",
+    "replacement": "{}",
+    "why": "writeJson has two paths that give the same text (the engine's JSON.stringify of the checked copy, and the writer's own code; the seeded test compares them): this only sends a value down the slower one. (undefined is falsy, like false)"
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "BooleanLiteral",
+    "original": "false",
+    "replacement": "true",
+    "why": "writeJson has two paths that give the same text (the engine's JSON.stringify of the checked copy, and the writer's own code; the seeded test compares them): this only sends a value down the slower one."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ConditionalExpression",
+    "original": "x.includes(NEGATIVE_ZERO)",
+    "replacement": "true",
+    "why": "writeJson has two paths that give the same text (the engine's JSON.stringify of the checked copy, and the writer's own code; the seeded test compares them): this only sends a value down the slower one."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ConditionalExpression",
+    "original": "key.includes(NEGATIVE_ZERO)",
+    "replacement": "true",
+    "why": "writeJson has two paths that give the same text (the engine's JSON.stringify of the checked copy, and the writer's own code; the seeded test compares them): this only sends a value down the slower one."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "new Array<unknown>(x.length)",
+    "replacement": "new Array()",
+    "why": "Every index from 0 to length − 1 is assigned just after, so the list ends the same length either way; the size given first only saves growing it."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ObjectLiteral",
+    "original": "{ marked: false }",
+    "replacement": "{}",
+    "why": "In ownText the flags are never read: checkedCopy is run there only for its refusals."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "BooleanLiteral",
+    "original": "false",
+    "replacement": "true",
+    "why": "In ownText the flags are never read: checkedCopy is run there only for its refusals."
+  },
+  {
     "file": "packages/core/src/model/package-file.ts",
     "mutator": "EqualityOperator",
     "original": "an > bn",
