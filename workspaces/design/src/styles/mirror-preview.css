@@ -3,5 +3,5 @@
    the view's own bar, where the menu never covers it; on a phone the menu is a sheet over the bottom, so the line
    stays at the top under the pills (move-panel-hint.css). */
 @media (min-width: 641px) {
-  #viewport > #mirror-hint.move-panel-hint { top: auto; bottom: 72px; }
+  .mirror-preview.move-panel-hint { top: auto; bottom: 72px; }
 }

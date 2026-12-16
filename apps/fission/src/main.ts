@@ -36,6 +36,7 @@ import { watchScrollMore } from "@fission/ui";
 import { createAssistant } from "./assistant.ts";
 import { startOffline } from "./offline.ts";
 import { openLatest, watchKernel } from "./kernel-lost.ts";
+import { helperFits } from "./demo-steps.ts";
 import { startPhoneFloat } from "./phone-float.ts";
 import { sheetDrag } from "./sheet-drag.ts";
 import { watchSheetCover } from "./sheet-cover.ts";
@@ -167,6 +168,23 @@ const ctx: WorkspaceContext = {
   project: emptyProject(),
   projectChanged: (label, mergeKey) => projectChanged(label, mergeKey),
   kernel,
+  // A helper kernel where the computer can spare one (Combine's exact preview): its own worker, never the app's kernel.
+  helperKernel: () => {
+    if (!helperFits()) return null;
+    const helper = new KernelClient();
+    // The browser check of a slow preview (e2e/live-previews-3.mjs) holds the helper's first call with ?test-hooks&helper-delay=<ms>.
+    let delay = (__TEST_HOOKS__ && hooks.has("test-hooks") && Number(hooks.get("helper-delay"))) || 0;
+    if (delay === 0) return helper;
+    return {
+      call: (async (op: Parameters<typeof helper.call>[0], ...args: unknown[]) => {
+        const wait = delay;
+        delay = 0;
+        await new Promise((r) => setTimeout(r, wait));
+        return (helper.call as (op: string, ...a: unknown[]) => Promise<unknown>)(op, ...args);
+      }) as typeof helper.call,
+      close: (words?: string) => helper.close(words),
+    };
+  },
   selection: createSelection(),
   history: null!, // created just below: it captures the project as it starts
   graph: new DependencyGraph(),
@@ -501,6 +519,7 @@ function paneCtx(pane: PaneId, slots: Slots): WorkspaceContext {
     },
     projectChanged: (label, mergeKey) => ctx.projectChanged(label, mergeKey),
     kernel: ctx.kernel,
+    helperKernel: ctx.helperKernel,
     selection: ctx.selection,
     history: ctx.history,
     ...slots,

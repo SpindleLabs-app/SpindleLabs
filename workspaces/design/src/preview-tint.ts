@@ -26,17 +26,4 @@ export const EXTRUDE_TINT_WORDS: Record<TintOperation, string> = {
   intersect: "The extrude is drawn amber.",
 };
 
-/**
- * Combine's preview: the tool bodies drawn see-through in their operation's colour in place of themselves, over the
- * target as it is. The boolean is not worked out until OK (the robot arm's 91-body Join takes minutes), so nothing
- * here draws a result: the words say what OK will do with what is drawn.
- */
-export const COMBINE_TINT_WORDS: Record<TintOperation, string> = {
-  join: "Preview: the blue tools are joined into the target at OK. The result shows after OK.",
-  cut: "Preview: the red tools are cut from the target at OK. The result shows after OK.",
-  intersect: "Preview: OK keeps only where the target overlaps the amber tools. The result shows after OK.",
-};
-/** Combine's note while the tools are kept (Keep tools ticked): they stay as bodies after OK. */
-export const KEEP_TOOLS_WORDS = " The tools stay as bodies.";
-/** An edited Combine: its tools were used up by it and the target shown is its old result, so nothing is drawn over it. */
-export const COMBINE_EDIT_WORDS = "No preview: this Combine's tools are part of the result shown. The new result shows after OK.";
+// Combine's words (the ghost, the exact result, and what an edited one shows) are in combine-result.ts.

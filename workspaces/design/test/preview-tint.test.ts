@@ -4,7 +4,10 @@
 // apps/fission/e2e/live-previews-3.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { COMBINE_EDIT_WORDS, COMBINE_TINT_WORDS, EXTRUDE_TINT_WORDS, KEEP_TOOLS_WORDS, tintName, tintOf } from "../src/preview-tint.ts";
+import { EXTRUDE_TINT_WORDS, tintName, tintOf } from "../src/preview-tint.ts";
+import { COMBINE_EDIT_WORDS, COMBINE_TOOL_WORDS, AFTER_OK_WORDS, KEEP_TOOLS_WORDS } from "../src/combine-result.ts";
+
+const COMBINE_TINT_WORDS = Object.fromEntries(Object.entries(COMBINE_TOOL_WORDS).map(([op, w]) => [op, `${w}${AFTER_OK_WORDS}`])) as Record<keyof typeof COMBINE_TOOL_WORDS, string>;
 import { combinePanel } from "../src/combine-panel.ts";
 
 test("tintOf and tintName by hand: Cut red, Intersect amber, Join blue, anything else the plain preview", () => {

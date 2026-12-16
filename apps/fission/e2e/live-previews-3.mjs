@@ -3,8 +3,10 @@
 // Box 1 40 × 30 × 20 at the origin, Box 2 the same moved (20, 15, 10), Box 3 10 × 10 × 10 moved 100 along x.
 // Worked by hand:
 // - Combine, Box 1 the target and Box 2 a tool: Box 2 drawn see-through in the operation's colour (Join blue, Cut red,
-//   Intersect amber) and the panel says what OK does and that the result shows after OK; Keep tools adds that the
-//   tools stay. OK (Cut) makes 21,000 + 1,000 = 22,000 mm³ and the preview goes.
+//   Intersect amber), and the result itself drawn in place as OK makes it (batch 3b, worked out on a helper kernel):
+//   Join 45,000 + Box 3's 1,000, Cut 21,000 + 1,000, Intersect 3,000 + 1,000 (Keep tools: Box 2's 24,000 more). A
+//   click on the Cut's notch floor (Box 2's bottom) takes Box 2 out. On a phone the line is said over the view. OK
+//   (Cut) makes 22,000 mm³, what the preview drew. Edited (1280): Join drawn exactly, Escape changes nothing.
 // - Mirror body with Box 1 picked: pointing at Modify ▾ "Across XY" draws its mirror image, x 0..40, y 0..30,
 //   z −20..0, and says so over the view; leaving the row puts it away, nothing recorded; choosing it makes the copy,
 //   whose STL box is the preview's joined with the boxes (z −20..30), 24,000 more mm³.
@@ -115,11 +117,15 @@ const INTERSECTED = { volume: 3000 + 1000, bounds: [[20, 110], [0, 30], [0, 20]]
 const TOP1 = [5, 5, 20];
 const TOP2 = [50, 40, 30];
 const TOP3 = [105, 5, 10];
+// The floor of the notch the Cut leaves in Box 1 (x 20..40, y 15..30, down to z 10, Box 2's bottom), seen from the top.
+const NOTCH_FLOOR = [30, 22, 10];
+const JOINED = 24000 + 24000 - 3000 + 1000; // Box 1 and Box 2 overlap 20 × 15 × 10; Box 3 apart
 
-async function fresh(width, height, tap, query) {
+async function fresh(width, height, tap, query, before = null) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: tap, isMobile: tap, acceptDownloads: true });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
+  if (before !== null) await page.addInitScript(before);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.goto(`${url}?test-hooks${query}#design`);
@@ -151,6 +157,14 @@ const viewData = (page, key) => page.evaluate((k) => document.getElementById("vi
 const box6 = (s) => s.split(" ").map(Number);
 const nearBox = (got, want, what, tol = 1e-3) => assert.ok(got.length === 6 && got.every((v, k) => Math.abs(v - want[k]) <= tol), `${what}: ${got.join(" ")}, want ${want.join(" ")}`);
 const previewLine = (page) => page.$eval("#combine-preview", (p) => (p.hidden ? "" : p.textContent));
+/** The line over the view, as seen ("" hidden or not drawn). */
+const phoneLine = (page) => page.$eval("#combine-line", (p) => (p.hidden || getComputedStyle(p).display === "none" ? "" : p.textContent));
+/** Combine's preview worked out exactly: every body drawn as OK makes them, `volume` mm³ in all (the kernel's own sum). */
+async function exact(page, volume, what) {
+  await until(page, () => document.getElementById("combine-panel").dataset.previewState === "exact", null, `${what}: the exact result`, 20000);
+  const got = Number(await page.$eval("#combine-panel", (p) => p.dataset.previewVolume));
+  assert.ok(Math.abs(got - volume) <= 1e-6 * volume, `${what}: the preview's volume ${got}, want ${volume}`);
+}
 
 async function combineJourney(width, height, tap) {
   const page = await fresh(width, height, tap, "&combine");
@@ -168,38 +182,115 @@ async function combineJourney(width, height, tap) {
     assert.equal(await viewData(page, "extrudePreview"), "", "nothing drawn with only the target");
     await at(page, TOP2, tap);
     await fields(page, "Body 1 | Body 2", "Box 2 a tool");
-    // Join (the default): the tool blue, the words say the result shows after OK.
+    // Join (the default): the tool blue; then the result itself, worked out on the helper kernel, exactly as OK makes it.
     await until(page, () => document.getElementById("combine-panel").dataset.previewTint === "blue", null, "Join drawn blue");
     assert.equal(await viewData(page, "extrudePreview"), "true", "the tool drawn see-through");
-    assert.equal(await previewLine(page), "Preview: the blue tools are joined into the target at OK. The result shows after OK.");
+    await exact(page, JOINED, "Join");
+    assert.equal(await previewLine(page), "Preview: the result as OK makes it, the joined tools drawn see-through in blue.");
+    nearBox(box6(await viewData(page, "drawnBox")), [0, 0, 0, 110, 45, 30], "the joined result drawn");
+    if (tap) assert.equal(await phoneLine(page), await previewLine(page), "on a phone the line is said over the view");
+    else assert.equal(await phoneLine(page), "", "wider, the panel says it alone");
     await openPanel(page, "properties", tap);
-    for (const [op, colour, words] of [
-      ["cut", "red", "Preview: the red tools are cut from the target at OK. The result shows after OK."],
-      ["intersect", "amber", "Preview: OK keeps only where the target overlaps the amber tools. The result shows after OK."],
+    for (const [op, colour, volume, words] of [
+      ["cut", "red", CUT.volume, "Preview: the result as OK makes it, what is cut away drawn see-through in red."],
+      ["intersect", "amber", INTERSECTED.volume, "Preview: the result as OK makes it, the tools drawn see-through in amber."],
     ]) {
       await page.selectOption("#combine-operation", op);
       await until(page, (c) => document.getElementById("combine-panel").dataset.previewTint === c, colour, `${op} drawn ${colour}`);
+      await exact(page, volume, op);
       assert.equal(await previewLine(page), words);
       if (shots) await page.screenshot({ path: `${shots}/live3-combine-${op}-${tag}.png` });
     }
+    nearBox(box6(await viewData(page, "drawnBox")), [20, 0, 0, 110, 30, 20], "the Intersect's result drawn: Box 1 x 20..40, y 15..30, z 10..20 and Box 3");
     await press(page, "#combine-keep", tap);
     await until(page, () => /The tools stay as bodies\.$/.test(document.getElementById("combine-preview").textContent), null, "Keep tools said");
+    await exact(page, 3000 + 24000 + 1000, "Intersect keeping Box 2");
     await press(page, "#combine-keep", tap);
     await page.selectOption("#combine-operation", "cut");
-    // Box 2 taken out of the tools: nothing drawn, no words.
+    await exact(page, CUT.volume, "Cut again");
+    // Box 2 taken out of the tools with a click on the notch it cuts (its floor lies on Box 2's bottom): nothing drawn, no words.
     await closePanels(page, tap);
-    await at(page, TOP2, tap);
+    await at(page, NOTCH_FLOOR, tap);
     await fields(page, `Body 1 | ${tap ? "Tap" : "Click"} the bodies to use as tools`, "Box 2 taken out");
     await until(page, () => document.getElementById("viewport").dataset.extrudePreview === undefined || document.getElementById("viewport").dataset.extrudePreview === "", null, "the ghost put away");
     assert.equal(await previewLine(page), "");
+    nearBox(box6(await viewData(page, "drawnBox")), [0, 0, 0, 110, 45, 30], "the bodies as they are again");
     await at(page, TOP2, tap);
     await until(page, () => document.getElementById("combine-panel").dataset.previewTint === "red", null, "Cut red again");
+    await exact(page, CUT.volume, "Cut once more");
     await openPanel(page, "properties", tap);
     await press(page, "#combine-ok", tap);
     await closed(page);
     await rebuilt(page);
     assert.equal(await viewData(page, "extrudePreview"), "", "the preview gone after OK");
-    near(await stl(page, tap), CUT.volume, CUT.bounds, "OK cut Box 2 from Box 1");
+    near(await stl(page, tap), CUT.volume, CUT.bounds, "OK cut Box 2 from Box 1: what the preview drew");
+    if (!tap) {
+      // Edited from its timeline item: the result shown is already the Cut's; Join chosen, the new result drawn exactly; Escape changes nothing.
+      await page.click('#timeline [data-item="feature-6"]', { button: "right" });
+      await until(page, () => document.getElementById("row-menu").open, null, "Combine 1's menu");
+      await page.click("#row-menu-edit");
+      await opened(page);
+      await exact(page, CUT.volume, "the edit as it is");
+      await page.selectOption("#combine-operation", "join");
+      await exact(page, JOINED, "the edit made a Join");
+      assert.equal(await previewLine(page), "Preview: the new result as OK makes it.");
+      nearBox(box6(await viewData(page, "drawnBox")), [0, 0, 0, 110, 45, 30], "the edited Join drawn");
+      if (shots) await page.screenshot({ path: `${shots}/live3-combine-edit-${tag}.png` });
+      await page.keyboard.press("Escape");
+      await closed(page);
+      await rebuilt(page);
+      nearBox(box6(await viewData(page, "drawnBox")), [0, 0, 0, 110, 30, 20], "Escape: the Cut drawn again");
+      near(await stl(page, tap), CUT.volume, CUT.bounds, "Escape changed nothing");
+    }
+  } finally {
+    await page.context().close();
+  }
+}
+
+/**
+ * Too slow, and no helper (1280): with the helper's first call held 6.5 s (?helper-delay), the ghost stays past the 5 s
+ * limit with words that say the result shows after OK, then the answer still comes in for the picks shown and is drawn
+ * exactly. On a computer with one core (no helper), the ghost alone with its words; OK still makes the Cut.
+ */
+async function slowJourney() {
+  let page = await fresh(1280, 800, false, "&combine&helper-delay=6500");
+  try {
+    await press(page, '[data-view="top"]', false);
+    await settle(page);
+    await at(page, TOP1);
+    await press(page, "#modify-menu", false);
+    await press(page, "#modify-menu-combine", false);
+    await opened(page);
+    await at(page, TOP2);
+    await until(page, () => document.getElementById("combine-panel").dataset.previewState === "working", null, "working it out");
+    assert.equal(await previewLine(page), "Preview: the blue tools are joined into the target at OK. Working out the result…");
+    await until(page, () => document.getElementById("combine-panel").dataset.previewState === "slow", null, "past the limit", 8000);
+    assert.equal(await previewLine(page), "Preview: the blue tools are joined into the target at OK. Too big to work out before OK: the result shows after OK.");
+    assert.equal(await viewData(page, "extrudePreview"), "true", "the ghost stays");
+    nearBox(box6(await viewData(page, "drawnBox")), [0, 0, 0, 110, 45, 30], "the bodies as they are");
+    if (shots) await page.screenshot({ path: `${shots}/live3-combine-slow-1280.png` });
+    await exact(page, JOINED, "the late answer, still for the picks shown");
+  } finally {
+    await page.context().close();
+  }
+  page = await fresh(1280, 800, false, "&combine", () => Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 1 }));
+  try {
+    await press(page, '[data-view="top"]', false);
+    await settle(page);
+    await at(page, TOP1);
+    await press(page, "#modify-menu", false);
+    await press(page, "#modify-menu-combine", false);
+    await opened(page);
+    await at(page, TOP2);
+    await until(page, () => document.getElementById("combine-panel").dataset.previewTint === "blue", null, "Join drawn blue");
+    await page.waitForTimeout(500);
+    assert.equal(await page.$eval("#combine-panel", (p) => p.dataset.previewState), "ghost", "no helper: the ghost alone");
+    assert.equal(await previewLine(page), "Preview: the blue tools are joined into the target at OK. The result shows after OK.");
+    await page.selectOption("#combine-operation", "cut");
+    await press(page, "#combine-ok", false);
+    await closed(page);
+    await rebuilt(page);
+    near(await stl(page, false), CUT.volume, CUT.bounds, "OK still cuts");
   } finally {
     await page.context().close();
   }
@@ -276,7 +367,8 @@ async function deleteJourney(width, height, tap) {
 try {
   for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
     const how = `${width} px${tap ? ", taps" : ""}`;
-    await check(`${how}: Combine draws its tools in the operation's colour with words, never a result; OK makes the Cut`, () => combineJourney(width, height, tap));
+    await check(`${how}: Combine draws its tools in the operation's colour and its exact result; OK makes what it drew`, () => combineJourney(width, height, tap));
+    if (!tap) await check(`${how}: Combine too slow says so and draws the result once it comes; with no helper, the ghost alone`, () => slowJourney());
     await check(`${how}: Mirror body's row previews the mirror image where OK puts it; leaving it records nothing`, () => mirrorJourney(width, height, tap));
     await check(`${how}: Delete's box draws what goes red while it asks; Cancel puts it away`, () => deleteJourney(width, height, tap));
   }

@@ -196,9 +196,19 @@ try {
     nearly((await pointList(page))[1], [(30 * 20) / Math.sqrt(436), (30 * 6) / Math.sqrt(436)], "the end drawn at 30 before Enter");
     // (Nothing is recorded until Enter: the Escape case below draws the sketch back as it was.)
     await shot(page, "dimensions-live-1280");
+    // Every sketch drawn from Enter until what it records lands (batch 3b): never the old length for a moment (no flash).
+    await page.evaluate(() => {
+      const view = document.querySelector("#viewport");
+      window.drawnSince = [view.dataset.sketchPoints];
+      new MutationObserver(() => window.drawnSince.push(view.dataset.sketchPoints)).observe(view, { attributes: true, attributeFilter: ["data-sketch-points"] });
+    });
     await page.keyboard.press("Enter");
     await shown(page, "sketchConstraints", "1");
     await shown(page, "sketchLabels", "30");
+    for (const drawn of await page.evaluate(() => window.drawnSince)) {
+      const end = drawn.split(" ").filter(Boolean).map((q) => q.split(",").map(Number))[1];
+      nearly(end, [(30 * 20) / Math.sqrt(436), (30 * 6) / Math.sqrt(436)], `drawn between Enter and the record (${drawn})`);
+    }
     // Its start held, the end moves on along the line: 30·(20, 6)/√436.
     let p = await pointList(page);
     nearly(p[0], [0, 0], "the start");

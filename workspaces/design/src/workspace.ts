@@ -74,7 +74,8 @@ import { BUILD_AREA_ROW, BUILD_AREA_TITLE, buildArea, buildAreaShownIn, keepBuil
 import { openTool, openToolRefusal, stillRebuilding, type OpenTool } from "./open-tool.ts";
 import { DOWNLOAD_3MF, DOWNLOAD_OBJ } from "./mesh-export.ts";
 import { deleteAsk } from "./delete-ask.ts";
-import { COMBINE_EDIT_WORDS, COMBINE_TINT_WORDS, EXTRUDE_TINT_WORDS, KEEP_TOOLS_WORDS, tintName, tintOf } from "./preview-tint.ts";
+import { EXTRUDE_TINT_WORDS, tintName, tintOf } from "./preview-tint.ts";
+import { COMBINE_EDIT_WORDS, COMBINE_PREVIEW_MS, combinePreviewWords, combineResult, pickOnResult, type CombinePreviewState, type CombineResult } from "./combine-result.ts";
 import { deleteKeyTarget } from "./delete-key.ts";
 import { renameBox } from "./rename-box.ts";
 import { hideRow, itemName, renameItem, TIMELINE_STEPS, usedSketchHidden } from "./timeline-edits.ts";
@@ -989,6 +990,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     return true;
   }
 
+  /** Combine's result before OK, once its helper has worked it out (batch 3b, drawCombineGhost): drawn in place of the bodies. Declared here, as the selection reads it. */
+  let combineResultDrawn: { scene: Scene; doc: DesignDocument; volume: number } | null = null;
+  /** The words of Combine's preview line now ("" for none), for the line over the view on a phone (showCombineHint). */
+  let combinePreviewWordsNow = "";
   /** The properties' fold (U0b), made once the tool boxes are in the panel; a selection drawn before then folds nothing. */
   let fold: PropertiesFold | null = null;
   /** The ids of the sketches whose outlines are selected, as the last showSelection found them. */
@@ -1010,7 +1015,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     );
     followSelection(doc);
     // While Shell's preview is drawn the mesh is numbered as the preview, not the scene: no face is lit (the open faces show as openings).
-    viewport.showSelection(shellDrawn !== null ? NO_HIGHLIGHT : highlightOf(items, lastScene));
+    // So is Combine's result (batch 3b): the picks it would light are faces of bodies it has replaced.
+    viewport.showSelection(shellDrawn !== null || combineResultDrawn !== null ? NO_HIGHLIGHT : highlightOf(items, lastScene));
     lightRows(ctx.browser, doc, failedNow, items);
     fold?.update({ selected: items.length > 0 });
     panel.clearPassingNote();
@@ -1644,7 +1650,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Over the view while a Mirror body row is previewed (read by the e2e test). */
   const mirrorHint = viewport.element.ownerDocument.createElement("p");
   mirrorHint.id = "mirror-hint";
-  mirrorHint.className = "move-panel-hint";
+  mirrorHint.className = "move-panel-hint mirror-preview"; // mirror-preview.css
   mirrorHint.setAttribute("role", "status");
   mirrorHint.hidden = true;
   viewport.element.append(mirrorHint);
@@ -2332,6 +2338,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (chamferBox.shown) syncChamferPicks(); // the edges picked, found again on the bodies as now built
       if (patternBox.shown && patternBox.editing !== null) void refreshPatternPreview(); // an edited Pattern's preview drawn on the bodies as now built (a new one's comes through pickBodies)
       if (shellBox.shown) syncShellPicks(); // the faces picked, found again on the bodies as now built
+      if (combineBox.shown && combineBox.editing !== null) drawCombineGhost(); // an edited Combine's result worked out again on the design as now built (a new one's comes through pickBodies)
       factsButton.disabled = inspecting.none() !== null;
       explodeButton.disabled = explodeSpread === null && inspecting.noExplode() !== null; // on, it can always be turned off
       if (mode.kind === "pick") viewport.showPlanes(offeredPlanes(), sketchableFaces(scene)); // the faces offered are this scene's
@@ -3142,6 +3149,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if ((texts[field] ?? "").trim() !== "" && locks[field] === undefined) return;
     const value = locks[field] ?? pending.value;
     const changes = toolChanges;
+    // The live sketch at this value, if drawn, stays drawn until what Enter records lands (no flash back meanwhile).
+    const live = dimensionLiveDoc();
+    dimensionHeld = live !== null && dimensionLive?.value === value ? { doc: live, for: designDoc(), changes } : null;
     mode.tool = { ...tool, pending: null, changing: undefined };
     unlock();
     scheduleDimensionLive(); // its live sketch put away: what Enter records is drawn once it lands
@@ -3161,10 +3171,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         // Settled as a constraint is (`constrain`): an extrude whose outline the new size spoils keeps its last shape.
         if (!("refused" in got)) got = { ...got, doc: await settleKept(kernel, before, got.doc, bodies) };
       } catch (e) {
+        letDimensionGo();
         return sketchBox.showError(e instanceof Error ? e.message : String(e));
       }
       if (mode.kind !== "edit" || toolChanges !== changes || designDoc() !== before) return;
       if ("refused" in got) {
+        dimensionHeld = null;
         if (isConstraintTool(mode.tool)) mode.tool = { ...mode.tool, fighting: got.fighting };
         reopen();
         drawSketches();
@@ -3185,6 +3197,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   let dimensionLive: { doc: DesignDocument; for: DesignDocument; pending: object; value: number } | null = null;
   let dimensionAsks = 0;
+  /**
+   * The live sketch held from Enter until what Enter records lands (batch 3b: the sketch flashed back to its old sizes
+   * for the moment the solve was recorded): drawn while the design is the one Enter was pressed on, the tool unchanged
+   * and no new value typed; let go on a refusal or an error, which leave the sketch as it is.
+   */
+  let dimensionHeld: { doc: DesignDocument; for: DesignDocument; changes: number } | null = null;
   let dimensionTimer: ReturnType<typeof setTimeout> | null = null;
   /** Typing waits this long after the last key before the sketch is solved again (Pattern's and Edit feature's pause). */
   const DIMENSION_TYPING_MS = 120;
@@ -3198,7 +3216,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function dimensionLiveDoc(): DesignDocument | null {
     const live = dimensionLive;
     const now = dimensionTyped();
-    return live !== null && now !== null && live.for === designDoc() && live.pending === now.pending && live.value === now.value ? live.doc : null;
+    if (live !== null && now !== null && live.for === designDoc() && live.pending === now.pending && live.value === now.value) return live.doc;
+    const held = dimensionHeld;
+    return held !== null && now === null && mode.kind === "edit" && held.for === designDoc() && held.changes === toolChanges ? held.doc : null;
+  }
+  /** A held live sketch let go (an error after Enter): the sketch drawn as it is. */
+  function letDimensionGo() {
+    if (dimensionHeld === null) return;
+    dimensionHeld = null;
+    drawSketches();
   }
   function scheduleDimensionLive() {
     if (dimensionTimer !== null) clearTimeout(dimensionTimer);
@@ -3295,10 +3321,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         // the solved sketch no longer makes keeps its last shape, and one whose outline it closes again forgets it.
         if (!("refused" in got)) got = { ...got, doc: await settleKept(kernel, before, got.doc, bodies) };
       } catch (e) {
+        letDimensionGo();
         return sketchBox.showError(e instanceof Error ? e.message : String(e));
       }
       if (mode.kind !== "edit" || !isConstraintTool(mode.tool) || toolChanges !== changes || designDoc() !== before) return;
       if ("refused" in got) {
+        dimensionHeld = null;
         mode.tool = { ...mode.tool, fighting: got.fighting };
         refused();
         drawSketches();
@@ -4278,7 +4306,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const { mesh, bodies } = bodyMesh(scene);
     viewport.showBody(mesh);
     // Each body in its own colour (step 66b), face by face as drawn.
-    viewport.showFaceColours?.(faceColours(bodies, designDoc()));
+    viewport.showFaceColours?.(faceColours(bodies, combineResultDrawn?.doc ?? designDoc()));
     viewport.element.dataset.drawnBox = meshBox(mesh.positions);
   }
   /** The box round mesh corners `p`, in mm to 0.001, "lo x y z hi x y z" ("" for none): read by the e2e tests. */
@@ -5088,9 +5116,20 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   combineHint.setAttribute("role", "status"); // read out as it changes (#504)
   combineHint.hidden = true;
   viewport.element.append(combineHint);
+  /** Over the view on a phone: Combine's preview line (batch 3b), as the panel says it on a wider screen. */
+  const combineLine = viewport.element.ownerDocument.createElement("p");
+  combineLine.id = "combine-line"; // read by the e2e test
+  combineLine.className = "move-panel-hint combine-preview"; // combine-preview.css
+  combineLine.setAttribute("role", "status");
+  combineLine.hidden = true;
+  viewport.element.append(combineLine);
   function showCombineHint() {
     combineHint.textContent = combineHintWords(combineBox.field, bodyRows(designDoc(), failedNow).length);
     combineHint.hidden = !(shown && combineBox.shown && combineBox.editing === null && (combineTarget === null || combineTools.length === 0));
+    // Once picked (or edited), the preview's line: on a phone the sheet is kept to three short rows (combine-panel.css),
+    // so the line says it over the view instead; on a wider screen the panel says it (combine-preview.css hides this).
+    combineLine.textContent = combinePreviewWordsNow;
+    combineLine.hidden = !(combineHint.hidden && shown && combineBox.shown && combinePreviewWordsNow !== "");
     showCombineTags();
   }
   /**
@@ -5208,26 +5247,128 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Whether Combine's ghost is drawn on the view's Extrude layer (so only Combine puts away what it drew). */
   let combineGhostShown = false;
   /**
-   * Combine's live preview (batch 3, Ben's rule of 16 Dec 2026): a new Combine's tool bodies drawn see-through over
-   * themselves in their operation's colour (blue Join, red Cut, amber Intersect), the target as it is, the panel
-   * saying what OK does with them. The boolean itself is worked out only by OK (a big Join takes minutes), so no
-   * result is drawn and the words say so. An edited Combine's tools were used up by it, and the target on screen is
-   * its old result: nothing is drawn over that, and the panel says the new result shows after OK.
+   * Combine's exact preview (batch 3b, combine-result.ts): the helper kernel it is worked out on (with a body store of
+   * its own, kept while the panel stays open so each pick builds only what changed), the picks it was last asked for,
+   * how far that got, and the bodies to draw once it is exact (with the design they were built from, for their colours).
+   */
+  let combineHelper: { kernel: NonNullable<ReturnType<NonNullable<typeof ctx.helperKernel>>>; cache: BodyCache } | null = null;
+  let combineAskedFor: string | null = null;
+  let combineAskedDoc: DesignDocument | null = null;
+  let combineState: CombinePreviewState = { kind: "ghost" };
+  let combineResultAsks = 0;
+  /** The helper is still on an answer that went past the time limit: the next ask lets it go and starts a fresh one. */
+  let combineHelperStuck = false;
+  /** The helper let go (Cancel, OK, another tool): its worker stopped, everything it built gone with it. */
+  function closeCombineHelper() {
+    const h = combineHelper;
+    combineHelper = null;
+    combineHelperStuck = false;
+    h?.kernel.close();
+  }
+  function combineHelperNow() {
+    if (combineHelper === null) {
+      const k = ctx.helperKernel?.() ?? null;
+      if (k !== null) combineHelper = { kernel: k, cache: new BodyCache(k) };
+    }
+    return combineHelper;
+  }
+  /**
+   * Combine's live preview (batch 3, Ben's rule of 16 Dec 2026), drawn again as anything it shows changes: a new
+   * Combine's tool bodies see-through over themselves in their operation's colour (blue Join, red Cut, amber
+   * Intersect), and once the helper has worked it out (batch 3b), the result itself in place of the target and the
+   * tools, exactly as OK makes it. An edited Combine's tools were used up by it, so it shows only its new result. Too
+   * slow, refused, or no helper on this computer: the ghost stays, and the line says which.
    */
   function drawCombineGhost() {
     const scene = lastScene;
     const open = shown && combineBox.shown && scene !== null;
+    const ready = open && combineTarget !== null && (combineBox.editing !== null || combineTools.length > 0);
+    const asked = ready ? `${combineBox.editing ?? ""} ${combineAsked()}` : null;
+    if (asked !== combineAskedFor || (asked !== null && designDoc() !== combineAskedDoc)) {
+      combineAskedFor = asked;
+      combineAskedDoc = asked === null ? null : designDoc();
+      const had = combineResultDrawn !== null;
+      combineResultDrawn = null;
+      combineState = { kind: "ghost" };
+      combineResultAsks++;
+      if (asked !== null) void askCombineResult(asked);
+      if (had) redrawCombineScene();
+    }
     const op = combineBox.operation;
-    const tools = open && combineBox.editing === null && combineTarget !== null ? scene.bodies.filter((b) => combineTools.includes(b.body)) : [];
+    const tools = ready && combineBox.editing === null ? scene!.bodies.filter((b) => combineTools.includes(b.body)) : [];
     if (tools.length === 0) {
       if (combineGhostShown) viewport.showExtrude(null);
       combineGhostShown = false;
-      if (open) combineBox.showPreview(combineBox.editing === null ? "" : COMBINE_EDIT_WORDS);
-      return;
+    } else {
+      combineGhostShown = true;
+      viewport.showExtrude({ profiles: [], chosen: null, preview: joinBodies(tools).mesh, arrow: null, pickBodies: true, ...tintOf(op) });
     }
-    combineGhostShown = true;
-    viewport.showExtrude({ profiles: [], chosen: null, preview: joinBodies(tools).mesh, arrow: null, pickBodies: true, ...tintOf(op) });
-    combineBox.showPreview(`${COMBINE_TINT_WORDS[op]}${combineBox.keepTools ? KEEP_TOOLS_WORDS : ""}`, tintName(op));
+    combinePreviewWordsNow = ready ? combinePreviewWords(op, combineBox.keepTools, combineBox.editing !== null, combineState) : open && combineBox.editing !== null ? COMBINE_EDIT_WORDS : "";
+    if (open) combineBox.showPreview(combinePreviewWordsNow, tools.length === 0 ? "" : tintName(op));
+    // Read by the tests: how far the preview got, and the drawn bodies' volume once exact.
+    const box = ctx.properties.querySelector<HTMLElement>("#combine-panel");
+    if (box) Object.assign(box.dataset, { previewState: ready ? combineState.kind : "", previewVolume: combineResultDrawn !== null ? String(combineResultDrawn.volume) : ready && combineState.kind === "exact" ? String(scene!.bodies.reduce((v, b) => v + b.view.volume, 0)) : "" }); // an edit that changes nothing: the bodies shown
+    showCombineHint();
+  }
+  /** The bodies drawn again, with or without Combine's result, and the selection lit only where it matches what is drawn. */
+  function redrawCombineScene() {
+    if (!shown || lastScene === null) return;
+    showBodies(lastScene);
+    showSelection();
+  }
+  /** The design as OK would record it with the picks `asked`, built on the helper; drawn if still asked for when it comes. */
+  async function askCombineResult(asked: string) {
+    const ask = combineResultAsks;
+    const opened = combineOpenings;
+    const before = designDoc();
+    const id = combineBox.editing;
+    const current = () => ask === combineResultAsks && combineOpenings === opened && designDoc() === before && combineAskedFor === asked && combineAskedDoc === before;
+    let next: DesignDocument;
+    let made: string;
+    try {
+      if (id === null) ({ doc: next, id: made } = insertCombine(before, combineTarget!, combineTools, combineBox.operation, combineBox.keepTools));
+      else [next, made] = [changedCombine(before, id, combineTarget!, combineTools, combineBox.operation, combineBox.keepTools, resultsNow[id]?.pieces?.renumbered ?? []), id];
+    } catch (e) {
+      combineState = { kind: "refused", why: e instanceof Error ? e.message : String(e) };
+      return drawCombineGhost();
+    }
+    // An edit that changes nothing: the bodies shown are already its result.
+    if (next === before) {
+      combineState = { kind: "exact" };
+      return drawCombineGhost();
+    }
+    // An answer past the time limit still holds the helper: it is let go, so this one starts at once.
+    if (combineHelperStuck) closeCombineHelper();
+    const helper = combineHelperNow();
+    if (helper === null) return drawCombineGhost(); // no helper on this computer: the ghost alone
+    combineState = { kind: "working" };
+    drawCombineGhost();
+    let done = false;
+    const limit = setTimeout(() => {
+      if (done) return;
+      if (combineHelper === helper) combineHelperStuck = true;
+      if (current() && combineState.kind === "working") (combineState = { kind: "slow" }), drawCombineGhost();
+    }, COMBINE_PREVIEW_MS);
+    let got: CombineResult;
+    try {
+      got = await combineResult(helper.kernel, helper.cache, next, made);
+    } catch (e) {
+      got = { refused: e instanceof Error ? e.message : String(e) };
+    } finally {
+      done = true;
+      clearTimeout(limit);
+      if (combineHelper === helper) combineHelperStuck = false;
+    }
+    // Let go meanwhile (Cancel, OK, another tool), or other picks asked: this answer is out of date.
+    if (!current() || combineHelper !== helper) return;
+    if ("refused" in got) {
+      combineState = { kind: "refused", why: got.refused };
+      return drawCombineGhost();
+    }
+    combineState = { kind: "exact" };
+    combineResultDrawn = { scene: got.scene, doc: next, volume: got.volume };
+    redrawCombineScene();
+    drawCombineGhost();
   }
 
   /**
@@ -5246,6 +5387,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     combineOpenings++;
     const edited = combineBox.editing !== null;
     combineBox.hide();
+    closeCombineHelper();
     drawCombineGhost(); // put away
     combineTarget = null;
     combineTools = [];
@@ -5807,6 +5949,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   /** The bodies' mesh as drawn while a tool previews, and the bodies drawn in it in order (each body's colour goes on its faces, step 66b). */
   function editMesh(scene: Scene): { mesh: DisplayMesh; bodies: readonly DrawnBody[] } {
+    // Combine's result before OK (batch 3b): every body as OK's rebuild makes them, worked out on the helper kernel.
+    if (combineResultDrawn !== null) return { mesh: combineResultDrawn.scene.mesh, bodies: combineResultDrawn.scene.bodies };
     // An edited Pattern's own copies (61c) put out of the way while its new ones are previewed, and a joined one's
     // bodies drawn as it copies them, not joined with its old copies.
     const swap = patternSwap;
@@ -6588,6 +6732,17 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // Snap (35e2d): the click picks what to snap, then where it lands, and picks no bodies.
     if (moveBox.shown && snapping) return snapPick(pick);
     // A Move (35e2b; an edited one too since 35e2i), a new Combine (35f1c) or a new Pattern (61c): a click on a body adds it or takes it out; empty space keeps what is picked.
+    // Combine's result drawn (batch 3b): a click is read on the bodies drawn; one on the result picks the target (combine-result.ts).
+    const drawnResult = combineResultDrawn;
+    if (combineBox.shown && drawnResult !== null && lastScene !== null) {
+      const c = pickChange({ ...pick, shift: true, double: undefined }, drawnResult.scene);
+      const b = c.change === "toggle" ? bodyOf(drawnResult.scene, c.item) : -1;
+      const scene = lastScene;
+      const used = [combineTarget, ...combineTools].flatMap((id) => scene.bodies.filter((x) => x.body === id).map((x) => ({ body: id!, mesh: x.view.mesh })));
+      const picked = picksBodies() && b >= 0 ? pickOnResult(drawnResult.scene.bodies[b].body, new Set(scene.bodies.map((x) => x.body)), used, pick.hit) : null;
+      if (picked !== null) ctx.selection.toggle(bodyReference(picked));
+      return;
+    }
     if (moveBox.shown || combineBox.shown || patternBox.shown) {
       const c = pickChange({ ...pick, shift: true, double: undefined }, lastScene); // every click toggles a body here, a quick second one too
       const b = c.change === "toggle" && lastScene ? bodyOf(lastScene, c.item) : -1;
@@ -6991,12 +7146,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       moveHint.remove();
       explodeBar.remove();
       combineHint.remove();
+      combineLine.remove();
       chamferHint.remove();
       patternHint.remove();
       shellHint.remove();
       mirrorHint.remove();
       if (dimensionTimer !== null) clearTimeout(dimensionTimer);
       dimensionAsks++; // a live dimension solve still out draws nothing
+      dimensionHeld = null;
+      closeCombineHelper(); // its worker stopped with Design
       sayCombineDone(null);
       combineDone.remove();
       measureBox.dispose();
