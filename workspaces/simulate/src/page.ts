@@ -34,6 +34,7 @@ import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPla
 import { heatTestOf, othersIndices, othersProblems } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
 import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
+import { joinPlan, newestOnly, previewColours, previewWords, type PreviewAnswer } from "./join-preview.ts";
 import { groupedOptions, layerWords, materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
 import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
@@ -341,6 +342,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   let owners: number[] | null = null;
   /** The Join chooser while open: whether All is ticked and the bodies ticked (by stable id). */
   let choosing: { all: boolean; ids: Set<string> } | null = null;
+  /** The Join preview's first line, shown over the view on a phone while the chooser is open (showViewHint). */
+  let joinHint: string | null = null;
   /** The last check that the joined bodies make one part, for the design, bodies and faces it was made with (`key`). */
   let joinCheck: { key: string; done: boolean; problems: string[]; notes: string[] } | null = null;
 
@@ -418,13 +421,16 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     // hint says how to reach a face behind.
     const stepped = plain !== null && lastTap !== null && lastTap.words !== null && lastTap.key === tapKey() ? lastTap.words : null;
     const finger = doc.defaultView?.matchMedia?.("(pointer: coarse)").matches ?? false;
-    const words = stepped ?? (plain !== null && finger && picking?.kind !== "aim" ? `${plain} ${NEXT_FACE_HINT}` : plain);
+    const phone = doc.defaultView?.matchMedia?.("(max-width: 640px)").matches ?? false;
+    // The Join preview's first line over the view on a phone: the chooser's own words sit below the sheet's fold there.
+    const joining = awake && phone && plain === null && choosing !== null ? joinHint : null;
+    const words = stepped ?? (plain !== null && finger && picking?.kind !== "aim" ? `${plain} ${NEXT_FACE_HINT}` : plain) ?? joining;
     viewHint.hidden = words === null;
     viewHint.textContent = words ?? "";
+    viewHint.dataset.join = String(joining !== null && words === joining);
     // On a phone the overlays' legend ("Held here") sits where the hint's pill would (theme.css, 112 px down), so the
     // hint goes just under it, however many lines it has; on a wide screen the hint is above it.
     const legend = ctx.viewport.element.querySelector<HTMLElement>(".overlay-legend");
-    const phone = doc.defaultView?.matchMedia?.("(max-width: 640px)").matches ?? false;
     const under = words !== null && phone && legend !== null && !legend.hidden && legend.offsetHeight > 0;
     viewHint.style.top = under ? `${legend.offsetTop + legend.offsetHeight + 8}px` : "";
     viewDone.hidden = words === null || !phone || !pickingNow() || !sheetShut;
@@ -1356,13 +1362,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const finishJoin = () => {
     const s = current();
     if (!choosing || s === null || s.body === null) return;
-    const all = choosing.all;
-    const ticked = testable().filter((b) => all || choosing!.ids.has(b.ref.id));
-    const own = ticked.findIndex((b) => b.ref.id === s.body!.ref.id);
-    const bodies = own > 0 ? [ticked[own], ...ticked.slice(0, own), ...ticked.slice(own + 1)] : ticked;
-    if (!all && bodies.length < 2) return; // the button is off then
+    const plan = joinPlan(s.body.ref.id, testable(), choosing);
+    if (plan === null) return; // the button is off then
+    const { bodies, all } = plan;
     const off = facesOff(s, new Set(bodies.map((b) => b.ref.id)));
     choosing = null;
+    endJoinPreview();
     picking = null;
     note = offWords(off.words);
     store(joinBodies(data(), s.id, bodies, all, off.ids), all ? "Join all bodies for the test" : `Join ${listWords(bodies.map((b) => b.label))} for the test`);
@@ -1375,6 +1380,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (s === null) return;
     const off = facesOff(s, new Set([keep.ref.id]));
     choosing = null;
+    endJoinPreview();
     picking = null;
     note = offWords(off.words);
     store(unjoin(data(), s.id, keep, off.ids), `Test ${keep.label} alone`);
@@ -1438,10 +1444,106 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     ok.disabled = !pick.all && can.filter((b) => pick.ids.has(b.ref.id)).length < 2;
     const cancel = button("Cancel", "join-cancel", () => {
       choosing = null;
+      endJoinPreview();
       draw();
     });
-    box.append(ok, cancel);
+    // The live preview (Ben's rule, 16 Dec): what joining the ticked bodies gives, from the very union Run makes.
+    const plan = joinPlan(s.body!.ref.id, can, pick);
+    const words = el("div", "testlab-join-preview");
+    words.setAttribute("aria-live", "polite");
+    const answer = plan !== null && joinAnswer?.key === unionKey(s, plan) ? joinAnswer.answer : null;
+    words.dataset.state = plan === null ? "none" : answer === null ? "checking" : "refused" in answer ? "refused" : "joined";
+    const said = previewWords(plan?.bodies.map((b) => b.label) ?? [], answer);
+    for (const w of said) words.append(el("p", "testlab-page-words", w));
+    joinHint = said[0] ?? null;
+    box.append(words, ok, cancel);
     joinBox.append(box);
+    previewJoin(s, plan);
+  };
+
+  /**
+   * The Join chooser's live preview (join-preview.ts): every body Design lists side by side in the view, the ticked ones
+   * tinted, and the union of the ticked ones made in the background by `withJoined`, the call Run makes, on the study
+   * as Join would store it; its answer marks the faces joining merges or drops and is said under the ticks.
+   */
+  let joinSide: { key: string; shown: string[]; got: (StudyNow & { owner: number[] }) | { refused: string } | null } | null = null;
+  let joinAnswer: { key: string; answer: PreviewAnswer } | null = null;
+  /** The plan and study each union key stands for, until its union is made. */
+  const unionAsks = new Map<string, { study: TestStudy; bodies: JoinedBody[] }>();
+  const unions = newestOnly(
+    async (key: string): Promise<PreviewAnswer> => {
+      const ask = unionAsks.get(key);
+      unionAsks.delete(key);
+      if (ask === undefined) return { refused: "the join changed while it was checked." };
+      try {
+        return await withJoined(lends, ctx.kernel, ctx.project, ask.study, ask.bodies, async (_lent, on) => ({ fates: on.fates, lost: on.lost, notes: on.notes }));
+      } catch (e) {
+        return { refused: `The bodies can't be joined now: ${e instanceof Error ? e.message : String(e)}` };
+      }
+    },
+    (key, answer) => {
+      joinAnswer = { key, answer };
+      if (live && choosing !== null) draw();
+    },
+  );
+  /** The study as Join would store it for `plan` (picks on bodies left out taken off), as the page would then show it. */
+  const studyJoined = (s: TestStudy, plan: { bodies: JoinedBody[]; all: boolean }): TestStudy => {
+    const d = joinBodies(data(), s.id, plan.bodies, plan.all, facesOff(s, new Set(plan.bodies.map((b) => b.ref.id))).ids);
+    const full = anyStudyOf(d, s.id);
+    return isStress(full) ? caseStudy(full, shownCaseOf(full, shownCase)?.id ?? null) : full;
+  };
+  const unionKey = (s: TestStudy, plan: { bodies: JoinedBody[]; all: boolean }) => {
+    const j = studyJoined(s, plan);
+    return JSON.stringify([ctx.project.workspaces.design ?? null, plan.bodies.map((b) => b.ref.id), ...(isStress(j) ? [j.fixtures, j.loads] : [j.held, j.heated, j.cooled])]);
+  };
+  const previewJoin = (s: TestStudy, plan: { bodies: JoinedBody[]; all: boolean } | null) => {
+    const all = testable();
+    const sideKey = JSON.stringify([ctx.project.workspaces.design ?? null, all.map((b) => b.ref.id)]);
+    if (joinSide?.key !== sideKey) {
+      const mine: NonNullable<typeof joinSide> = { key: sideKey, shown: all.map((b) => b.ref.id), got: null };
+      joinSide = mine;
+      void joinedNow(lends, ctx.project, s, all)
+        .catch((e: unknown) => ({ refused: e instanceof Error ? e.message : String(e) }))
+        .then((got) => {
+          if (joinSide !== mine) return;
+          mine.got = got;
+          if (live && choosing !== null) {
+            if (awake && !("refused" in got)) {
+              ctx.viewport.showBody(got.faces.mesh);
+              viewShows = got;
+              ctx.viewport.fit();
+            }
+            paint();
+          }
+        });
+    }
+    if (plan === null) return;
+    const key = unionKey(s, plan);
+    if (joinAnswer?.key === key) return;
+    if (!unionAsks.has(key)) unionAsks.set(key, { study: studyJoined(s, plan), bodies: plan.bodies });
+    unions.ask(key);
+  };
+  const endJoinPreview = () => {
+    unions.forget();
+    unionAsks.clear();
+    joinSide = null;
+    joinAnswer = null;
+    ctx.viewport.showFaceColours?.(null);
+  };
+  /** Paints the Join preview over the view while the chooser is open and the bodies side by side are in; false when not. */
+  const paintJoinPreview = (): boolean => {
+    const s = current();
+    const side = joinSide?.got;
+    if (choosing === null || s === null || s.body === null || joinSide === null || !side || "refused" in side) return false;
+    if (viewShows !== side) {
+      ctx.viewport.showBody(side.faces.mesh);
+      viewShows = side;
+    }
+    const plan = joinPlan(s.body.ref.id, testable(), choosing);
+    const answer = plan !== null && joinAnswer?.key === unionKey(s, plan) ? joinAnswer.answer : null;
+    ctx.viewport.showColourMap?.(null);
+    ctx.viewport.showFaceColours?.(previewColours(side.owner, joinSide.shown, plan?.bodies.map((b) => b.ref.id) ?? null, answer !== null && !("refused" in answer) ? answer.fates : null));
+    return true;
   };
 
   const drawBodies = () => {
@@ -1500,6 +1602,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const paintView = () => {
     for (const id of shownOverlays) ctx.viewport.clearOverlay(id);
     shownOverlays = [];
+    if (paintJoinPreview()) return void ctx.viewport.showAimArrows?.([], null);
     // H5c3: each load aimed at an angle gets an arrow to drag, over the stress set-up only, while nothing is picked.
     const aims = kind() === "heat" ? (paintHeat(), []) : paintStress();
     ctx.viewport.showAimArrows?.(aims, aims.length > 0 ? onAim : null);
