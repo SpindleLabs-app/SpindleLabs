@@ -212,6 +212,9 @@ async function mirrorJourney(width, height, tap) {
     await press(page, '[data-view="top"]', tap);
     await settle(page);
     await at(page, TOP1, tap); // Box 1 picked
+    // Seen from the front corner, so the copy under Box 1 shows.
+    await press(page, '[data-view="home"]', tap);
+    await settle(page);
     await closePanels(page, tap);
     await press(page, "#modify-menu", tap);
     await until(page, () => !document.getElementById("modify-menu-menu").hidden, null, "Modify ▾ opens");
@@ -222,6 +225,9 @@ async function mirrorJourney(width, height, tap) {
     await until(page, () => document.getElementById("viewport").dataset.mirrorPreview === "XY", null, "the XY mirror previewed");
     nearBox(box6(await viewData(page, "mirrorPreviewBox")), [0, 0, -20, 40, 30, 0], "the preview's box");
     assert.equal(await page.$eval("#mirror-hint", (h) => (h.hidden ? "" : h.textContent)), "Preview: the see-through body is the mirror image Mirror makes across the XY plane.");
+    // The line is not under the open menu.
+    const [line, menu] = await Promise.all([page.locator("#mirror-hint").boundingBox(), page.locator("#modify-menu-menu").boundingBox()]);
+    assert.ok(line.y >= menu.y + menu.height || line.y + line.height <= menu.y || line.x >= menu.x + menu.width || line.x + line.width <= menu.x, `the line ${JSON.stringify(line)} under the menu ${JSON.stringify(menu)}`);
     if (shots) await page.screenshot({ path: `${shots}/live3-mirror-${tag}.png` });
     // Left: put away, nothing recorded.
     if (tap) await row.dispatchEvent("pointerleave", { pointerType: "touch" });
