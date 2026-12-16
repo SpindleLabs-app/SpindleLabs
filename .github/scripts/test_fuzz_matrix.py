@@ -46,9 +46,9 @@ class FuzzMatrix(unittest.TestCase):
         open(self.cargo, "w").write(CARGO)
         open(self.flow, "w").write(FLOW)
 
-    def test_the_real_matrix_fuzzes_every_target_of_2026_12_04(self):
+    def test_the_real_matrix_fuzzes_every_target_of_2026_12_16(self):
         self.assertEqual(sorted(fuzz_matrix.matrix_targets(WORKFLOW)),
-                         ["boolean", "extrude", "placed", "regions", "sketch", "solve"])
+                         ["boolean", "brep_cache", "extrude", "placed", "regions", "sketch", "solve"])
 
     def test_only_the_kernel_jobs_matrix_counts(self):
         self.assertEqual(fuzz_matrix.matrix_targets(self.flow), ["extrude", "gone"])
