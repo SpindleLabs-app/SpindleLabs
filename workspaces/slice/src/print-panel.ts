@@ -400,7 +400,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
   // the settings below it change, since the words under the buttons are out of view while a setting is picked.
   const liveLine = doc.createElement("p");
   liveLine.id = "slice-page-live";
-  liveLine.className = "slice-page-live";
+  liveLine.className = "slice-live";
   liveLine.hidden = true;
   let refused = false;
   const showLive = () => {

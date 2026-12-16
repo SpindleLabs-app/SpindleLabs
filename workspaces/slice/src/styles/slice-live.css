@@ -1,6 +1,6 @@
 /* SliceLab's live result line (print-panel.ts, #slice-page-live; Ben, 16 Dec 2026: every change previews its end result):
    the result in one line at the top of the print panel, kept in sight while the settings under it are scrolled. */
-.slice-page .slice-page-live {
+.slice-live {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -8,9 +8,10 @@
   padding: var(--look-space-1, 4px) var(--look-space-2, 8px);
   border-left: 3px solid var(--accent);
   background: var(--surface);
+  box-shadow: 0 -16px 0 var(--surface); /* covers what scrolls up past it in the panel's top padding */
   font-size: 13px;
   color: var(--text-body);
 }
-.slice-page .slice-page-live[hidden] { display: none; }
-.slice-page .slice-page-live[data-state="working"] { color: var(--text-dim); }
-.slice-page .slice-page-live[data-state="refused"] { color: var(--danger); }
+.slice-live[hidden] { display: none; }
+.slice-live[data-state="working"] { color: var(--text-dim); }
+.slice-live[data-state="refused"] { color: var(--danger); }
