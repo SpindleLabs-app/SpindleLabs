@@ -12,6 +12,7 @@
 /// <reference types="vite/client" />
 // First, before any module that starts work: a framed page stops here (audit S10).
 import { checkMeshCache, type CacheCheck } from "./mesh-cache-check.ts";
+import { showSavedShapes, type SavedShapesShown } from "./saved-shapes.ts";
 import type { ReadMeshCache } from "@fission/open-format";
 import { fileNotice } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
@@ -28,7 +29,7 @@ import.meta.glob(["../../../packages/ui/src/styles/*.css", "../../../packages/pr
 import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, notKeptWords, projectFromJson, readProjectFile, writeProjectFile, type PackageCarry, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
 import { ProjectGone, shellTabs, StayedLive, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
-import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
@@ -60,6 +61,7 @@ import { videoWorkspace } from "@fission/video";
 import { keptSteps } from "./kept-steps.ts";
 import { showNo3d, webglWorks } from "./no-3d.ts";
 import "./styles/no-3d.css";
+import "./styles/saved-shapes.css";
 
 // No 3D drawing in this browser (bug hunt 2026-11-18 D-11): say so where the loading shapes are and start nothing, rather
 // than shimmer for good over an uncaught error. The wait never settles, so nothing below runs.
@@ -113,10 +115,29 @@ representations.registerImporter({
       if (!window.confirm(`Open "${name}" in place of your design? This browser can't keep projects, so the design on screen is saved nowhere: Cancel, then use Save to keep it as a file first.`)) return;
     }
     openProject(file.history, name, notKeptWords(file.notKept), file.carry);
-    // Its mesh cache always loses (.spindle plan PR 5): the design is rebuilt from its history, then the two compared.
-    if (file.mesh !== null) void compareMeshCache(file.mesh, ctx.project.workspaces.design);
+    // Its mesh cache always loses (.spindle plan PR 5): shown at once while Design rebuilds the design from its history
+    // (5a2), taken away the moment the rebuild is drawn, then the two compared.
+    if (file.mesh !== null) {
+      if (current === "design") showSaved(file.mesh);
+      void compareMeshCache(file.mesh, ctx.project.workspaces.design);
+    }
   },
 });
+/** The opened package's saved shapes while its design rebuilds (5a2); null when none show. */
+let savedShown: SavedShapesShown | null = null;
+/** Shows `cache` in place of the opening skeleton until the opened design is on screen, or another project replaces it. */
+function showSaved(cache: ReadMeshCache) {
+  const shown = showSavedShapes(viewer, $("viewport"), cache);
+  if (!shown.showing) return;
+  savedShown = shown;
+  void openingSkeleton?.done(); // the shapes are the loading picture
+  // The rebuild drawn takes their place itself (Viewer.showBody); one that drew no body (every item failed) ends them here.
+  void shownOnScreen().then(() => savedShown === shown && endSaved());
+}
+function endSaved() {
+  savedShown?.end();
+  savedShown = null;
+}
 /** The mesh cache checks made since the page loaded (read by e2e/save-package.mjs). */
 const cacheChecks: CacheCheck[] = [];
 /** Once the opened design `opened` is drawn: its package's mesh cache compared with the rebuild, and logged. Never changes what shows. */
@@ -1099,6 +1120,7 @@ function replaceProject(project: Project) {
   notice.changed(); // a refused file's notice was about the old project
   ctx.selection.clear(); // it named the old part's faces
   ctx.project = project;
+  endSaved(); // an opened package's saved shapes were the old project's
   useGraph(new DependencyGraph(), new ChangeNotes()); // the old notes were about the old project
   pool.forgetAll(); // every warm workspace showed the old project
   steps.stop(); // the old project's steps kept as they were, before the history starts afresh
@@ -1429,6 +1451,8 @@ const OPENING_LAST = "Opening the last project…";
 const OPENING_FILE = "Opening the project…";
 /** The save mark from before a file began opening, while one is opening and not yet kept (null otherwise). */
 let statusBeforeOpening: AutosaveStatus | null = null;
+/** The skeleton of the latest opening, so an opened package's saved shapes can take its place (5a2). */
+let openingSkeleton: HeldSkeleton | null = null;
 /** Counts openings: Start fresh, or another opening, ends the wait for the one before. */
 let openings = 0;
 /** What is being opened while the offer stands. */
@@ -1439,6 +1463,7 @@ const shownOnScreen = () => Promise.all((["main", "split"] as const).map((p) => 
 function whileOpening(words: string, opened: () => void) {
   const ticket = ++openings;
   const loading = holdSkeleton($("viewport"), "view", words); // seen only if it takes over 200 ms (@fission/ui skeleton.ts)
+  openingSkeleton = loading;
   const offer = setTimeout(() => {
     if (ticket !== openings) return;
     openingNow = words;
