@@ -1267,3 +1267,33 @@ test("hold: a first step made only of an amend (a default filled in) is called E
   await settle();
   assert.deepEqual(link.stepsPosted().map((s) => [s.seq, s.label]), [[1, "Edit"]]);
 });
+
+test("LV7 B6: a step whose text doesn't read as a project is never kept as the session's; a change here is still taken back", async () => {
+  // The real page reads the text with projectFromJson, which throws at once for one that isn't a project.
+  class Strict extends Page {
+    override put(t: string, fresh: boolean): Promise<string | null> {
+      if ((JSON.parse(t) as { bad?: unknown }).bad !== undefined) throw new Error("not a project");
+      return super.put(t, fresh);
+    }
+  }
+  const link = new Link();
+  const t0 = text(P(0));
+  link.copy = { seq: 0, text: t0 };
+  const page = new Strict(P(-1));
+  let takenBack = 0;
+  designLive(page, { clock: new ManualClock(), onTakenBack: () => takenBack++ }).follow(link, () => undefined);
+  await settle();
+  assert.equal(page.text(), t0);
+  // Valid JSON whose hash matches its result, but not a project.
+  const bad = text({ ...(P(0) as object), bad: 1 } as Json);
+  link.steps = [stepFrom(1, t0, bad)];
+  link.emit(link.steps[0]);
+  await settle();
+  assert.equal(page.text(), t0, "never put in place");
+  // A change made here is taken back to the session's last text that read (before LV7: put threw, uncaught, and the
+  // change stayed).
+  page.edit(77);
+  await settle();
+  assert.equal(page.text(), t0);
+  assert.equal(takenBack, 1);
+});

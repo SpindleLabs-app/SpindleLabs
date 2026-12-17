@@ -15,8 +15,11 @@ import { showNotice, hideNotice } from "./app-notice.ts";
 import { leaveFirst, leaveQuestion, liveDesign, reportSender, TAKEN_BACK_MS, TAKEN_BACK_WORDS } from "./live-design.ts";
 import { type DesignLive, LiveSession } from "./live-session.ts";
 import { livePointers, type PointerView } from "./live-pointers.ts";
-import { arrival, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, liveTabId, pageLiveSwitch, takeEarlyLink, tokenIn, withEarlyLink, withoutToken } from "./live-switch.ts";
+import { arrival, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptTokenFor, liveTabId, pageLiveSwitch, takeEarlyLink, tokenIn, withEarlyLink, withoutToken } from "./live-switch.ts";
 import "./styles/live.css";
+
+/** When this browser sent its live design reports (LV7 C5: a few a day at most). */
+const LIVE_REPORTS_KEY = "spindle.live.reports";
 
 declare const __TEST_HOOKS__: boolean;
 
@@ -60,7 +63,11 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
   const calls = liveApi(client, { tab: liveTabId(tab, () => crypto.randomUUID()) });
   const shell = host.shell;
   const reports = host.reports;
-  const report = reports ? reportSender((p) => reports.send(p), () => reports.allowed(), () => reports.facts()) : null;
+  const reportLog = {
+    get: () => localStorage.getItem(LIVE_REPORTS_KEY),
+    set: (text: string) => localStorage.setItem(LIVE_REPORTS_KEY, text),
+  };
+  const report = reports ? reportSender((p) => reports.send(p), () => reports.allowed(), () => reports.facts(), reportLog) : null;
   const design: DesignLive<LiveLink> | undefined =
     host.design ??
     (shell
@@ -85,6 +92,13 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
         return t.kind === "ok" ? t.token : null;
       },
     });
+  /** The signed-in account's id, or null. */
+  const userId = (): string | null => {
+    const st = client.state();
+    return st.kind === "signed-in" ? st.user.id : null;
+  };
+  /** Whose session this tab is in (LV7 C1): another account signing in here takes this tab out of it. */
+  let sessionUser: string | null = null;
   const pointers = host.view ? livePointers(document, host.view) : null;
   /** How far the pen's clock was moved on (browser tests only, below). */
   let skipped = 0;
@@ -96,7 +110,14 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
       return link;
     },
     design,
-    keep: (token) => (token ? keepToken(tab, token) : forgetToken(tab)),
+    keep: (token) => {
+      if (token === null) {
+        sessionUser = null;
+        return forgetToken(tab);
+      }
+      sessionUser = userId();
+      if (sessionUser !== null) keepToken(tab, token, sessionUser);
+    },
     address: (token) => joinAddress(location.origin + location.pathname, token),
     later: (ms, run) => {
       const t = setTimeout(run, ms);
@@ -193,8 +214,8 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
         press: () => {
           hideNotice("live-invite");
           if (keptInvite(tab) === token) forgetInvite(tab);
-          const mine = keptToken(tab);
-          if (mine && session.view().phase === "off" && client.state().kind === "signed-in") void session.join(mine);
+          const mine = keptTokenFor(tab, userId());
+          if (mine && session.view().phase === "off") void session.join(mine);
         },
       },
     );
@@ -202,10 +223,12 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
 
   // A link opened, a reload, or back from signing in. An invite is asked about; the tab's own session is rejoined (the
   // starter's own token rejoins as the starter).
-  const first = arrival(switched, client.state().kind === "signed-in");
+  // Only this account's own kept token rejoins by itself (LV7 C1).
+  const mine = keptTokenFor(tab, userId());
+  const first = arrival({ ...switched, token: mine }, client.state().kind === "signed-in");
   if (first === "ask") ask(switched.invite!);
   else if (first === "sign-in") signInWords(SIGN_IN_TO_JOIN);
-  else if (first === "join") void session.join(switched.token!);
+  else if (first === "join") void session.join(mine!);
   // Signed out on a reload with a remembered token or invite: the sign-in dialog isn't pushed again; signing in decides.
 
   // A link opened in a tab already on this page only changes the fragment (no reload): asked the same way. Read from
@@ -232,10 +255,13 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
     },
     /** Signed in meanwhile (another tab, or the dialog): ask about a link that was waiting, or rejoin this tab's session. */
     signedIn(): void {
+      // Another account signed in under a session (a shared computer, LV7 C1): out of it, as on signing out.
+      if (session.view().phase !== "off" && sessionUser !== null && userId() !== sessionUser) return session.signedOut();
       if (session.view().phase !== "off") return;
-      const next = arrival({ token: keptToken(tab), invite: keptInvite(tab), fresh: false }, true);
+      const mine = keptTokenFor(tab, userId());
+      const next = arrival({ token: mine, invite: keptInvite(tab), fresh: false }, true);
       if (next === "ask") ask(keptInvite(tab)!);
-      else if (next === "join") void session.join(keptToken(tab)!);
+      else if (next === "join") void session.join(mine!);
     },
     /** Signed out (here, in another tab, or the session lost): out of the session, saying so. */
     signedOut(): void {

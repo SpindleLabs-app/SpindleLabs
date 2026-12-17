@@ -69,66 +69,87 @@ const plain = (x: object): boolean => {
  * value from `root` (e.g. `project.workspaces.design.sketches[0]`).
  */
 export function writeJson(value: unknown, root = "value"): string {
-  const out: string[] = [];
-  // The path to the value being written, as keys and indices; joined only for a refusal's message.
-  const at: (string | number)[] = [];
-  const where = () => root + at.map((k) => (typeof k === "number" ? `[${k}]` : `.${k}`)).join("");
-  write(value, at, where, "", out);
-  return out.join("");
+  // First every value is checked and the tree copied with each object's keys sorted, as the old writer did (a new
+  // object lists its index keys first, by value, then the rest in the order they were added: the writer's order).
+  const seen: Seen = { marked: false };
+  const copy = checkedCopy(value, root, seen);
+  // The engine's JSON.stringify writes the copy as this writer would (the seeded test against the old writer checks
+  // the two agree on everything but −0) and is about twice as fast as writing it here. Each −0 went into the copy as
+  // the text NEGATIVE_ZERO, put back as -0 once written; a value whose own text holds NEGATIVE_ZERO anywhere is
+  // written by the writer's own code instead, so a string of the file's can never be taken for a −0.
+  return seen.marked ? write(value, "") : JSON.stringify(copy, null, 2).replaceAll(MARKED, "-0");
 }
 
-function write(x: unknown, at: (string | number)[], where: () => string, indent: string, out: string[]): void {
-  if (x === null) {
-    out.push("null");
-    return;
-  }
-  switch (typeof x) {
-    case "string":
-      out.push(JSON.stringify(x));
-      return;
-    case "boolean":
-      out.push(x ? "true" : "false");
-      return;
-    case "number":
-      if (!Number.isFinite(x)) throw new Error(`can't save: ${where()} is ${x}, not a number a file can hold`);
-      out.push(numberText(x));
-      return;
-    case "object":
-      break;
-    default:
-      throw new Error(`can't save: ${where()} is ${typeof x === "undefined" ? "missing (undefined)" : `a ${typeof x}`}, not something a file can hold`);
-  }
-  const inner = `${indent}  `;
-  if (Array.isArray(x)) {
-    if (!plainArray(x)) throw new Error(`can't save: ${where()} is not a plain list`);
-    if (x.length === 0) {
-      out.push("[]");
-      return;
+/** `value` as writeJson writes it, by the writer's own code alone (writeJson's path for text holding NEGATIVE_ZERO; tests compare the two). */
+export function ownText(value: unknown, root = "value"): string {
+  checkedCopy(value, root, { marked: false });
+  return write(value, "");
+}
+
+/** What stands for a −0 in the copy JSON.stringify writes (never in a file: any text holding it is written the slow way). */
+export const NEGATIVE_ZERO = "\u0000-0 (negative zero)\u0000";
+const MARKED = JSON.stringify(NEGATIVE_ZERO);
+
+interface Seen {
+  /** Some text in the value (a string or a key) holds NEGATIVE_ZERO. */
+  marked: boolean;
+}
+
+/** A checked copy of `value`, each object's keys sorted and each −0 as NEGATIVE_ZERO; notes in `seen` text holding NEGATIVE_ZERO. */
+function checkedCopy(value: unknown, root: string, seen: Seen): unknown {
+  // The path to the value being looked at, as keys and indices; joined only for a refusal's message.
+  const at: (string | number)[] = [];
+  const where = () => root + at.map((k) => (typeof k === "number" ? `[${k}]` : `.${k}`)).join("");
+  const copy = (x: unknown): unknown => {
+    if (x === null || typeof x === "boolean") return x;
+    if (typeof x === "string") {
+      if (x.includes(NEGATIVE_ZERO)) seen.marked = true;
+      return x;
     }
-    out.push("[\n");
-    for (let i = 0; i < x.length; i++) {
-      if (i > 0) out.push(",\n");
-      out.push(inner);
-      at.push(i);
-      write(x[i], at, where, inner, out);
+    if (typeof x === "number") {
+      if (!Number.isFinite(x)) throw new Error(`can't save: ${where()} is ${x}, not a number a file can hold`);
+      return Object.is(x, -0) ? NEGATIVE_ZERO : x;
+    }
+    if (typeof x !== "object") throw new Error(`can't save: ${where()} is ${x === undefined ? "missing (undefined)" : `a ${typeof x}`}, not something a file can hold`);
+    if (Array.isArray(x)) {
+      if (!plainArray(x)) throw new Error(`can't save: ${where()} is not a plain list`);
+      const list = new Array<unknown>(x.length);
+      for (let i = 0; i < x.length; i++) {
+        at.push(i);
+        list[i] = copy(x[i]);
+        at.pop();
+      }
+      return list;
+    }
+    if (!plain(x)) throw new Error(`can't save: ${where()} is a ${x.constructor?.name ?? "special object"}, not a plain object a file can hold`);
+    const obj = x as Record<string, unknown>;
+    const entries: [string, unknown][] = [];
+    for (const key of Object.keys(obj).sort()) {
+      const v = obj[key];
+      if (v === undefined) continue;
+      if (key.includes(NEGATIVE_ZERO)) seen.marked = true;
+      at.push(key);
+      entries.push([key, copy(v)]);
       at.pop();
     }
-    out.push(`\n${indent}]`);
-    return;
-  }
-  if (!plain(x as object)) throw new Error(`can't save: ${where()} is a ${(x as object).constructor?.name ?? "special object"}, not a plain object a file can hold`);
+    // fromEntries defines each key, so a "__proto__" key stays a key.
+    return Object.fromEntries(entries);
+  };
+  return copy(value);
+}
+
+/** Checked `x` (checkedCopy accepted it) as text at this indent, by the writer's own code. */
+function write(x: unknown, indent: string): string {
+  if (typeof x === "string") return JSON.stringify(x);
+  if (typeof x === "number") return numberText(x);
+  if (typeof x !== "object" || x === null) return String(x); // null, true, false
+  const inner = `${indent}  `;
+  if (Array.isArray(x)) return x.length === 0 ? "[]" : `[\n${x.map((v) => inner + write(v, inner)).join(",\n")}\n${indent}]`;
   const obj = x as Record<string, unknown>;
-  let first = true;
-  for (const key of writeOrder(Object.keys(obj))) {
-    const v = obj[key];
-    if (v === undefined) continue;
-    out.push(first ? "{\n" : ",\n", inner, JSON.stringify(key), ": ");
-    first = false;
-    at.push(key);
-    write(v, at, where, inner, out);
-    at.pop();
-  }
-  out.push(first ? "{}" : `\n${indent}}`);
+  const lines = writeOrder(Object.keys(obj))
+    .filter((k) => obj[k] !== undefined)
+    .map((k) => `${inner}${JSON.stringify(k)}: ${write(obj[k], inner)}`);
+  return lines.length === 0 ? "{}" : `{\n${lines.join(",\n")}\n${indent}}`;
 }
 
 const plainArray = (x: unknown[]): boolean => Object.getPrototypeOf(x) === Array.prototype;
@@ -210,6 +231,46 @@ function lineOf(text: string, at: number): number {
   let line = 1;
   for (let i = text.indexOf("\n"); i !== -1 && i < at; i = text.indexOf("\n", i + 1)) line++;
   return line;
+}
+
+/**
+ * How many keys `text` (valid JSON) writes: each string followed by ":" once whitespace is skipped. Strings are found
+ * with indexOf, so this is several times quicker than findDuplicateKey's walk; equal keys are not told apart.
+ */
+export function countKeyTokens(text: string): number {
+  let keys = 0;
+  for (let i = text.indexOf('"'); i !== -1; i = text.indexOf('"', i)) {
+    // The closing quote: the next one with an even number of backslashes before it.
+    let j = text.indexOf('"', i + 1);
+    for (;;) {
+      let b = 0;
+      while (text.charCodeAt(j - 1 - b) === 0x5c) b++;
+      if (b % 2 === 0) break;
+      j = text.indexOf('"', j + 1);
+    }
+    let c = j + 1;
+    for (let d = text.charCodeAt(c); d === 0x20 || d === 0x0a || d === 0x0d || d === 0x09; d = text.charCodeAt(++c));
+    if (text.charCodeAt(c) === 0x3a /* : */) keys++;
+    i = j + 1;
+  }
+  return keys;
+}
+
+/** How many keys the objects of a parsed value hold in all (an object JSON.parse made from two equal keys holds one). */
+export function countKeys(data: unknown): number {
+  let keys = 0;
+  const stack: unknown[] = [data];
+  while (stack.length) {
+    const x = stack.pop();
+    if (typeof x !== "object" || x === null) continue;
+    if (Array.isArray(x)) for (const v of x) stack.push(v);
+    else {
+      const own = Object.keys(x);
+      keys += own.length;
+      for (const k of own) stack.push((x as Record<string, unknown>)[k]);
+    }
+  }
+  return keys;
 }
 
 /** The refusal message for a duplicate key, after "not a SpindleLabs project: ". */

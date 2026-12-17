@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { changedShell, EDIT_FACES_NOTE, editableShell, insertShell } from "../src/shell.ts";
-import { drawnShell, editPreviewInput, FAILED_NO_PREVIEW, LATER_CHANGES, previewShell, previewVolume, shellPickAt } from "../src/shell-preview.ts";
+import { drawnShell, editPreviewInput, FAILED_NO_PREVIEW, previewShell, previewVolume, shellPickAt } from "../src/shell-preview.ts";
 import { heldFaceNames } from "../src/shell-tool.ts";
 import { partDocument, readDesignDocument, shellOf, type DesignDocument } from "../src/document.ts";
 import { insertMove, NO_MOVE } from "../src/move.ts";
@@ -147,12 +147,13 @@ test("hand-worked: a click on the preview reads back to the body's face it was k
   }
 });
 
-test("an edited Shell's preview input: its held body and open faces while every body it made is as made; else why not", () => {
+test("an edited Shell's preview input: its held body and open faces; marked later once a body it made is changed (drawn see-through); else why not", () => {
   const built = { status: "built", holds: [7], shelled: { open: [5], bodies: [11, 12] } };
-  assert.deepEqual(editPreviewInput(built, [11, 12]), { handle: 7, open: [5] });
-  assert.deepEqual(editPreviewInput(built, [11, 13]), { why: LATER_CHANGES });
-  assert.deepEqual(editPreviewInput(built, [11, undefined]), { why: LATER_CHANGES });
-  assert.deepEqual(editPreviewInput(built, []), { why: LATER_CHANGES });
+  assert.deepEqual(editPreviewInput(built, [11, 12]), { handle: 7, open: [5], later: false });
+  assert.deepEqual(editPreviewInput(built, [12, 11]), { handle: 7, open: [5], later: false });
+  assert.deepEqual(editPreviewInput(built, [11, 13]), { handle: 7, open: [5], later: true });
+  assert.deepEqual(editPreviewInput(built, [11, undefined]), { handle: 7, open: [5], later: true });
+  assert.deepEqual(editPreviewInput(built, []), { handle: 7, open: [5], later: true });
   assert.deepEqual(editPreviewInput({ status: "failed" }, [11]), { why: FAILED_NO_PREVIEW });
   assert.equal(editPreviewInput({ status: "greyed" }, [11]), null);
   assert.equal(editPreviewInput(undefined, [11]), null);

@@ -139,6 +139,7 @@ test("27c, hand-worked: deleting the body a pin is on asks first, and says the s
   assert.deepEqual(deleteWords(doc, deleteItem(doc, "feature-2"), "feature-2"), {
     heading: "Delete Box 2?",
     words: "Sketch 1 is snapped to an edge of Box 2. If you delete it, Sketch 1 keeps its snapped points where they are and shows they are lost. Undo brings Box 2 back.",
+    goes: ["feature-2"], // the sketch keeps its point, so only Box 2's body goes
   });
   // The pin stays in the file, naming the deleted feature: the rebuild holds the point with "point lost".
   const gone = deleteItem(doc, "feature-2");

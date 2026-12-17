@@ -4,7 +4,7 @@
 // and that the hook reads the shell only once a session needs it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { leaveFirst, leaveQuestion, liveDesign, reportPayload, reportSender, TAKEN_BACK_WORDS } from "../src/live-design.ts";
+import { leaveFirst, leaveQuestion, liveDesign, reportPayload, reportSender, REPORTS_PER_DAY, TAKEN_BACK_WORDS } from "../src/live-design.ts";
 
 test("leaveQuestion: nothing asked out of a session; the starter is asked to stop, anyone else to leave", () => {
   assert.equal(leaveQuestion({ phase: "off", role: null }), null);
@@ -82,9 +82,42 @@ test("reportSender: once per session and outcome, nothing when counts are off, a
   allowed = false;
   assert.equal(send(report("resynced", "22222222-2222-4222-8222-222222222222")), false);
   allowed = true;
-  assert.equal(send(report("resynced", "22222222-2222-4222-8222-222222222222")), true); // not marked sent while off
+  assert.equal(send(report("resynced", "22222222-2222-4222-8222-222222222222")), false, "a fourth in a day: the daily cap (LV7 C5)");
   await new Promise((r) => setTimeout(r, 0));
-  assert.equal(sent.length, 4);
+  assert.equal(sent.length, 3);
+});
+
+test("LV7 C5: at most REPORTS_PER_DAY a day from this browser, over reloads and sessions; a day later, again", async () => {
+  assert.equal(REPORTS_PER_DAY, 3);
+  const DAY = 24 * 60 * 60 * 1000;
+  let kept = null;
+  const log = { get: () => kept, set: (t) => void (kept = t) };
+  let now = 1_000_000;
+  const sent = [];
+  const make = () => reportSender(async (p) => void sent.push(p.title), () => true, () => ({ app: "x", browser: "y" }), log, () => now);
+  const sess = (n) => `${String(n).padStart(8, "0")}-1111-4111-8111-111111111111`;
+  // A holder sending made-up fingerprints in session after session: three reports, then nothing.
+  let send = make();
+  for (let n = 0; n < 10; n++) send(report("resynced", sess(n)));
+  assert.equal(sent.length, 3);
+  // A reload (a new sender, the same browser's log) doesn't start the count again.
+  send = make();
+  assert.equal(send(report("resynced", sess(20))), false);
+  // Just under a day after the first: still capped; a day after it, one more.
+  now += DAY - 1;
+  assert.equal(send(report("resynced", sess(21))), false);
+  now += 1;
+  assert.equal(send(report("resynced", sess(22))), true);
+  assert.equal(JSON.parse(kept).length, 1, "only the last day's times kept (the first three were all a day ago)");
+  // A broken or planted log never stops counting.
+  kept = "{nope";
+  send = make();
+  assert.equal(send(report("resynced", sess(30))), true);
+  kept = JSON.stringify(Array(10).fill(now + DAY)); // times in the future aren't today's
+  assert.equal(make()(report("resynced", sess(31))), true);
+  const blocked = reportSender(async () => {}, () => true, () => ({ app: "x", browser: "y" }), { get: () => { throw new Error("off"); }, set: () => { throw new Error("off"); } }, () => now);
+  for (let n = 40; n < 45; n++) blocked(report("resynced", sess(n)));
+  assert.equal(blocked(report("resynced", sess(46))), false, "storage off: this page still keeps count");
 });
 
 test("liveDesign: the shell is read only when a session first holds or follows", () => {

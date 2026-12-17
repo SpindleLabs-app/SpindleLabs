@@ -84,7 +84,7 @@ function dialog(window: InstanceType<typeof Window>) {
   });
   const list = () => [...$<HTMLSelectElement>("slice-presets-list").options].map((o) => o.textContent);
   const visible = () => ["pick", "editing", "naming", "asking"].filter((m) => !(doc.querySelector(`.slice-presets-${m}`) as HTMLElement).hidden);
-  const status = () => $("slice-page-status").textContent;
+  const status = () => $("slice-presets-words").textContent; // the presets' own line (main red 16 Dec: the slice's words wrote over a refusal)
   return { d, $, set, tick, key, shown, perPrint, list, visible, status, asked, get panel() { return panel; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
 }
 

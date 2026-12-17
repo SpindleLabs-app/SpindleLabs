@@ -16,7 +16,9 @@ import { rayOnPlane, toWorld, yAxisOf } from "./sketch-view.ts";
 type Vec3 = [number, number, number];
 
 /** The fills' and the preview's blue (the sketch lines' own), a region that can't be extruded red (step 48), and a Cut's preview red too, and the arrow's, orange while the pointer is on it. */
-export const EXTRUDE_COLOURS = { fill: 0x6cc4ff, refused: 0xff6b6b, preview: 0x4aa3ff, arrow: 0x4aa3ff, arrowHot: 0xffb454 };
+export const EXTRUDE_COLOURS = { fill: 0x6cc4ff, refused: 0xff6b6b, preview: 0x4aa3ff, intersect: 0xf2b134, arrow: 0x4aa3ff, arrowHot: 0xffb454 };
+/** The preview's colour: red for a Cut (what is taken away), amber for an Intersect (only the overlap kept), else blue. */
+export const previewColour = (show: Pick<ExtrudeShow, "cut" | "intersect"> | null | undefined) => (show?.cut ? EXTRUDE_COLOURS.refused : show?.intersect ? EXTRUDE_COLOURS.intersect : EXTRUDE_COLOURS.preview);
 /** How see-through an outline's fill is: offered, under the pointer, chosen; a flat face offered (UX1c) is not drawn until the pointer is on it, since the body shows it already. */
 export const FILL_OPACITY = { offered: 0.16, faceOffered: 0, hover: 0.36, chosen: 0.5 };
 /** How see-through the preview's faces are (its edges are drawn solid). */
@@ -77,7 +79,7 @@ export class ExtrudeLayer {
     const before = this.shown;
     this.shown = show;
     if (show?.profiles !== before?.profiles) this.drawFills(show?.profiles ?? []);
-    if (show?.preview !== before?.preview || !!show?.cut !== !!before?.cut) this.drawPreview(show?.preview ?? null, !!show?.cut);
+    if (show?.preview !== before?.preview || previewColour(show) !== previewColour(before)) this.drawPreview(show?.preview ?? null, previewColour(show));
     if (!show?.profiles.some((p) => p.id === this.hover)) this.hover = null;
     if (!show?.arrow) this.arrowHot = false;
     this.arrow.visible = !!show?.arrow;
@@ -105,8 +107,7 @@ export class ExtrudeLayer {
     }
   }
 
-  private drawPreview(mesh: DisplayMesh | null, cut: boolean) {
-    const colour = cut ? EXTRUDE_COLOURS.refused : EXTRUDE_COLOURS.preview;
+  private drawPreview(mesh: DisplayMesh | null, colour: number) {
     dispose(this.preview);
     if (!mesh) return;
     const geometry = new THREE.BufferGeometry();
