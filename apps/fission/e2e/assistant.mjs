@@ -278,6 +278,58 @@ try {
     }
   });
 
+  await check("live previews 4c: the change is drawn in the view before Accept, Reject draws the part again, Accept draws what was previewed (1280 and 375 px)", async () => {
+    // Worked by hand. The box 40 × 30 × 20 (24,000 mm³) made 50 wide: 50 · 30 · 20 = 30,000 mm³, x 0..50. Then a 30 × 20
+    // rectangle round the origin extruded 10 as a body of its own beside the box: 24,000 + 6,000 = 30,000 mm³, drawn over
+    // x −15..40, y −10..30, z 0..20.
+    const answer = (commands) => JSON.stringify({ commands, explanation: "As asked." });
+    for (const width of [1280, 375]) {
+      const answers = [setPart("box", 50, 30, 20), answer([{ op: "create_sketch", on: "XY" }, { op: "draw_rectangle", width: 30, height: 20 }, { op: "extrude_sketch", distance: 10 }])];
+      const { page } = await fresh(answers, { open: false });
+      const view = (key) => page.$eval("#viewport", (v, k) => v.dataset[k] ?? "", key);
+      const drawnNear = (want, what) => page.waitForFunction((w) => Math.abs(Number(document.querySelector("#viewport").dataset.drawnVolume) - w) < 0.01, want, { timeout: 15000 }).catch(async () => assert.fail(`${what}: drawn ${await view("drawnVolume")}, want ${want}`));
+      const lineOf = () => page.$eval("#ai-preview-line", (l) => (l.hidden ? null : l.textContent));
+      try {
+        if (width === 375) await page.setViewportSize({ width: 375, height: 800 });
+        if (width === 375) await page.click("#menu-toggle");
+        await page.click("#assistant-toggle");
+        await useOllama(page);
+        const steps = await undoTitle(page);
+        await ask(page, "Make it 10 mm wider.");
+        await page.waitForSelector("#ai-preview");
+        await page.waitForFunction(() => document.querySelector("#viewport").dataset.aiPreview === "exact", null, { timeout: 15000 });
+        assert.ok(Math.abs(Number(await view("aiPreviewVolume")) - 30000) < 1e-6, await view("aiPreviewVolume"));
+        await drawnNear(30000, "the wider box drawn before Accept");
+        assert.equal(await view("drawnBox"), "0.000 0.000 0.000 50.000 30.000 20.000");
+        assert.equal(await lineOf(), "Preview: the design as Accept leaves it.");
+        await volume(page, "24,000 mm³"); // nothing changed yet
+        assert.equal(await undoTitle(page), steps);
+        await page.screenshot({ path: `e2e/assistant-live-preview-${width}.png` });
+        await page.click("#ai-reject");
+        await drawnNear(24000, "Reject: the part as it is");
+        assert.equal(await view("drawnBox"), "0.000 0.000 0.000 40.000 30.000 20.000");
+        assert.equal(await view("aiPreview"), "");
+        assert.equal(await lineOf(), null);
+        // A sketch and an extrude, played out as Accept would do them.
+        await ask(page, "Add a 30 by 20 block 10 tall at the origin.");
+        await page.waitForSelector("#ai-preview");
+        await page.waitForFunction(() => document.querySelector("#viewport").dataset.aiPreview === "exact", null, { timeout: 15000 });
+        await drawnNear(30000, "the block drawn beside the box before Accept");
+        assert.equal(await view("drawnBox"), "-15.000 -10.000 0.000 40.000 30.000 20.000");
+        assert.equal(await undoTitle(page), steps, "nothing recorded");
+        await page.click("#ai-accept");
+        await page.waitForFunction(() => document.querySelectorAll("#timeline [data-item]").length === 3, null, { timeout: 8000 });
+        await page.waitForFunction(() => document.querySelector("#viewport").dataset.rebuilding === "false", null, { timeout: 15000 });
+        await drawnNear(30000, "Accept draws what was previewed");
+        assert.equal(await view("drawnBox"), "-15.000 -10.000 0.000 40.000 30.000 20.000");
+        assert.equal(await view("aiPreview"), "");
+        assert.equal(await lineOf(), null);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
   await check("the working out shows above the preview, as plain text: markup in it is never run (AI5c, 1280 and 375 px)", async () => {
     // 40 + 10 = 50: the model's own sums, shown as it wrote them. The tag is text a model could write; it must stay text.
     const said = "The part now is a box 40 mm wide. 10 mm wider makes the width 40 + 10 = 50 mm; depth and height stay. <img src=x onerror=\"window.ranMarkup=1\">";

@@ -456,32 +456,38 @@ test("broadcasts on the steps topic: a bad step envelope is counted; unknown eve
 test("air: only pointers and looks of this session from someone present; what can't be read is dropped", () => {
   const { link, socket } = makeLink();
   socket.joinAll();
+  link.listenTo([OTHER]);
   const got: string[] = [];
   link.on((m) => got.push(m.type));
-  const air = socket.ch(":air");
-  air.presence({ [OTHER]: [{ user: OTHER, name: "Sam", kernel: "k1" }] });
+  const ear = socket.ear(OTHER);
+  ear.presence({ [OTHER]: [{ user: OTHER, name: "Sam", kernel: "k1" }] });
   got.length = 0;
-  air.hear("air", { type: "look", session: S, user: OTHER, x: 1, y: 2, z: 3, size: 4 });
-  air.hear("air", { type: "pointer", session: OTHER_S, user: OTHER, x: 1, y: 0, z: 0 });
-  air.hear("air", { type: "bye", session: S, user: OTHER });
-  air.hear("air", { n: 1n });
-  air.hear("air", undefined);
-  air.hear("other-event", { type: "pointer", session: S, user: OTHER, x: 1, y: 0, z: 0 });
+  ear.hear("air", { type: "look", session: S, user: OTHER, x: 1, y: 2, z: 3, size: 4 });
+  ear.hear("air", { type: "pointer", session: OTHER_S, user: OTHER, x: 1, y: 0, z: 0 });
+  ear.hear("air", { type: "bye", session: S, user: OTHER });
+  ear.hear("air", { n: 1n });
+  ear.hear("air", undefined);
+  ear.hear("other-event", { type: "pointer", session: S, user: OTHER, x: 1, y: 0, z: 0 });
   assert.deepEqual(got, ["look"]);
 });
 
-test("presence: an entry that isn't a list or whose user isn't its key is skipped; we never hello or bye ourselves", () => {
+test("presence: an entry that isn't a list, under another key or whose user isn't its member is skipped; we never hello or bye ourselves", () => {
   const { link, socket } = makeLink();
   socket.joinAll();
+  link.listenTo([OTHER, THIRD]);
   const got: string[] = [];
   link.on((m) => got.push(`${m.type} ${(m as { user: string }).user === ME ? "me" : "other"}`));
-  const air = socket.ch(":air");
-  air.presence({ [ME]: [{ user: ME, name: "Ben", kernel: "k1" }], [OTHER]: "x" as unknown as unknown[], [THIRD]: [{ user: OTHER, name: "Sam", kernel: "k1" }] });
+  socket.ch(":air").presence({ [ME]: [{ user: ME, name: "Ben", kernel: "k1" }] });
+  socket.ear(OTHER).presence({ [OTHER]: "x" as unknown as unknown[] });
+  socket.ear(THIRD).presence({ [THIRD]: [{ user: OTHER, name: "Sam", kernel: "k1" }], [OTHER]: [{ user: OTHER, name: "Sam", kernel: "k1" }] });
   assert.deepEqual(link.people().map((p) => p.user), [ME]);
-  air.presence({ [THIRD]: [{ user: THIRD, name: "Ana", kernel: "k1" }] });
+  socket.ear(THIRD).presence({ [THIRD]: [{ user: THIRD, name: "Ana", kernel: "k1" }] });
   assert.deepEqual(got, ["hello other"]);
-  air.presence({ [THIRD]: [{ user: THIRD, name: "Ana", kernel: "bad kernel!" }] });
+  socket.ear(THIRD).presence({ [THIRD]: [{ user: THIRD, name: "Ana", kernel: "bad kernel!" }] });
   assert.deepEqual(got, ["hello other", "bye other"], "a payload that fails the hello checks is not here");
+  // Our own topic says only whether we are here: someone else's presence there is never read.
+  socket.ch(":air").presence({ [ME]: [{ user: ME, name: "Ben", kernel: "k1" }], [OTHER]: [{ user: OTHER, name: "Sam", kernel: "k1" }] });
+  assert.deepEqual(got, ["hello other", "bye other"]);
 });
 
 test("a pointer that fails its checks is dropped without blocking the next", async () => {

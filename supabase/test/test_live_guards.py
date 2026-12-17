@@ -566,13 +566,14 @@ class Held(LiveBase):
         self.assertEqual(self.status(BOB, "live_leave", sid), "not-member")
         self.assertEqual(self.owner(f"select count(*) from live_steps where session_id = '{self.sid}';"), "0")
         for ext in ("broadcast", "presence"):
-            ok, out = self.as_user(BOB, f"select public.live_may_join('live:{self.topic}:air', '{ext}', false);")
+            ok, out = self.as_user(BOB, f"select public.live_may_join('live:{self.topic}:air:{self.mids['bob']}', '{ext}', false);")
             self.assertEqual((ok, out), (True, "f"))
         # The others see the session as before; the hold over, Bob is back (the pen lapsed meanwhile is the rules').
         self.assertEqual(self.status(CAT, "live_state", sid), "ok")
         self.owner(f"update account_holds set until = now() - interval '1 second' where user_id = '{BOB}';")
         self.assertEqual(self.status(BOB, "live_state", sid), "ok")
-        ok, out = self.as_user(BOB, f"select public.live_may_join('live:{self.topic}:air', 'broadcast', true);")
+        # (Bob's own air topic since 20261217020000_live_own_air.sql: the only one he may send on.)
+        ok, out = self.as_user(BOB, f"select public.live_may_join('live:{self.topic}:air:{self.mids['bob']}', 'broadcast', true);")
         self.assertEqual((ok, out), (True, "t"))
 
     def test_a_held_starter_can_still_stop_their_session(self):

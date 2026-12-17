@@ -2,7 +2,8 @@
 
 FFmpeg, the most widely used video tool, writes small test files and then
 writes down its own reading of each one: every packet in decode order (its
-presentation and decode times, duration, keyframe flag), every decoded frame
+presentation and decode times, duration, keyframe flag, byte size and byte
+offset in the file), every decoded frame
 in presentation order (its time, keyframe flag and the MD5 of its decoded
 pixels), each stream's settings and, for audio, where the beeps land after
 decoding. Our TypeScript readers must agree with this reading exactly, the way
@@ -57,6 +58,7 @@ PINNED = {
     "libvpx9": "1.14.0-1ubuntu2.3",
     "libaom3": "3.8.2-2ubuntu0.2",
     "libopus0": "1.4-1build1",
+    "libx265-199": "3.5-2build1",
 }
 FFMPEG_VERSION = "6.1.1-3ubuntu5"
 
@@ -234,6 +236,59 @@ CASES = [
         "audio": {"seconds": 3.0, "beeps": [4800, 37529, 96001]},
         "args": ["-c:a", "aac", "-b:a", "64k"],
     },
+    # F1c2: codec settings, colour and fragmented MP4.
+    {
+        "file": "h264-frag-aac.mp4",
+        "why": "fragmented MP4 as streamed or recorded in pieces: an empty movie box, then a fragment (moof + mdat) from each keyframe, each track fragment giving its own base data offset; B-frames and AAC",
+        "video": {"w": 64, "h": 48, "rate": "30/1", "frames": 60},
+        "audio": {"seconds": 2.0, "beeps": [4800, 37529]},
+        # An empty movie box has no edit list, so AAC's 1024 priming samples
+        # are not cut and every beep decodes 1024 samples late.
+        "audio_late": 1024,
+        "args": ["-c:v", "libx264", "-preset", "medium", "-crf", "28", "-bf", "3", "-g", "15",
+                 "-c:a", "aac", "-b:a", "64k", "-movflags", "frag_keyframe+empty_moov"],
+    },
+    {
+        "file": "h264-frag-moof-base.mp4",
+        "why": "fragmented MP4 whose sample data offsets count from each moof (default-base-is-moof), with negative composition offsets (trun version 1) instead of an edit list",
+        "video": {"w": 64, "h": 48, "rate": "25/1", "frames": 30},
+        "args": ["-c:v", "libx264", "-preset", "medium", "-crf", "28", "-bf", "2", "-g", "10",
+                 "-movflags", "frag_keyframe+empty_moov+default_base_moof+negative_cts_offsets"],
+    },
+    {
+        "file": "hevc-opus.mp4",
+        "why": "HEVC (hvc1, its parameter sets in hvcC) and Opus in MP4 (dOps)",
+        "video": {"w": 64, "h": 48, "rate": "25/1", "frames": 25},
+        "audio": {"seconds": 1.0, "beeps": [4800, 28801]},
+        "args": ["-c:v", "libx265", "-preset", "medium", "-crf", "30", "-x265-params", "log-level=error:pools=1:frame-threads=1",
+                 "-tag:v", "hvc1", "-c:a", "libopus", "-b:a", "48k"],
+    },
+    {
+        "file": "h264-colr-full.mp4",
+        "why": "colour tagged in a colr box: BT.709 primaries, transfer and matrix, full range",
+        "video": {"w": 64, "h": 48, "rate": "25/1", "frames": 10},
+        "args": ["-c:v", "libx264", "-preset", "medium", "-crf", "28", "-color_primaries", "bt709", "-color_trc", "bt709",
+                 "-colorspace", "bt709", "-color_range", "pc"],
+    },
+    {
+        "file": "aac-96k-stereo.mp4",
+        "why": "AAC at 96 kHz, stereo: the sample entry's 16.16 rate can't hold 96000 (FFmpeg writes 0), so the true rate comes from the AudioSpecificConfig",
+        "audio": {"seconds": 1.0, "beeps": [4800, 28801]},
+        "args": ["-ar", "96000", "-ac", "2", "-c:a", "aac", "-b:a", "96k"],
+    },
+    {
+        "file": "vp9.mp4",
+        "why": "VP9 in MP4 (vpcC: profile, level, bit depth, chroma, colour)",
+        "video": {"w": 64, "h": 48, "rate": "25/1", "frames": 10},
+        "args": ["-c:v", "libvpx-vp9", "-crf", "30", "-b:v", "0", "-g", "10", "-deadline", "good", "-cpu-used", "4"],
+    },
+    {
+        "file": "av1.mp4",
+        "why": "AV1 in MP4 (av1C with its sequence header)",
+        "video": {"w": 64, "h": 48, "rate": "24/1", "frames": 12},
+        "args": ["-c:v", "libaom-av1", "-crf", "35", "-b:v", "0", "-cpu-used", "8", "-g", "12",
+                 "-row-mt", "0", "-tiles", "1x1"],
+    },
 ]
 
 BITEXACT = ["-threads", "1", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact", "-map_metadata", "-1"]
@@ -301,6 +356,16 @@ def probe(path: Path, *args) -> dict:
     return json.loads(run(["ffprobe", "-v", "error", "-of", "json", *args, str(path)]))
 
 
+def extradata(dump):
+    """FFmpeg's hex dump ("00000000: 0164 000a ...  .d..") as one hex string."""
+    if not dump:
+        return None
+    lines = [line for line in dump.splitlines() if line.strip()]
+    if not lines:
+        return None
+    return "".join(re.match(r"^[0-9a-f]{8}: ((?:[0-9a-f]{2,4} ?)+)", line).group(1).replace(" ", "") for line in lines)
+
+
 def fraction(text: str) -> list:
     num, den = text.split("/")
     return [int(num), int(den)]
@@ -308,8 +373,8 @@ def fraction(text: str) -> list:
 
 def read_case(case, out: Path) -> dict:
     path = out / case["file"]
-    info = probe(path, "-show_format", "-show_streams")
-    packets = probe(path, "-show_packets", "-show_entries", "packet=stream_index,pts,dts,duration,flags,size")["packets"]
+    info = probe(path, "-show_format", "-show_streams", "-show_data")
+    packets = probe(path, "-show_packets", "-show_entries", "packet=stream_index,pts,dts,duration,flags,size,pos")["packets"]
     record = {
         "file": case["file"],
         "why": case["why"],
@@ -327,9 +392,17 @@ def read_case(case, out: Path) -> dict:
             "timeBase": fraction(stream["time_base"]),
             "startPts": stream.get("start_pts"),
             "durationTs": int(stream["duration_ts"]) if "duration_ts" in stream else None,
+            # F1c2: the sample entry's code, FFmpeg's profile and level, the
+            # codec configuration it hands its decoder (extradata) and colour.
+            "codecTag": stream["codec_tag_string"],
+            "profile": stream.get("profile"),
+            "level": stream.get("level"),
+            "extradata": extradata(stream.get("extradata")),
+            "colour": {key: stream.get("color_" + key) for key in ("range", "space", "transfer", "primaries")},
             "packets": [
                 {"pts": p.get("pts"), "dts": p.get("dts"), "duration": p.get("duration"),
-                 "key": "K" in p["flags"], "discard": "D" in p["flags"], "size": int(p["size"])}
+                 "key": "K" in p["flags"], "discard": "D" in p["flags"], "size": int(p["size"]),
+                 "pos": int(p["pos"]) if p.get("pos") not in (None, "N/A") else None}
                 for p in packets if p["stream_index"] == index
             ],
         }
@@ -383,16 +456,18 @@ def read_video(case, path: Path, stream, index: int) -> dict:
 
 def read_audio(case, path: Path, stream, index: int) -> dict:
     pcm = ffmpeg("-i", str(path), "-map", f"0:{index}", "-f", "s16le", "-ac", "1", "-ar", str(SAMPLE_RATE), "pipe:")
+    late = case.get("audio_late", 0)
     starts = case["audio"]["beeps"]
-    found = onsets(pcm, starts)
+    found = onsets(pcm, [start + late for start in starts])
     for want, got in zip(starts, found):
-        if got is None or abs(got - want) > ONSET_TOLERANCE:
+        if got is None or abs(got - late - want) > ONSET_TOLERANCE:
             raise SystemExit(f"{case['file']}: beep at {want} decoded at {got}, more than 1 ms off")
     return {
         "sampleRate": int(stream["sample_rate"]),
         "channels": stream["channels"],
         "initialPadding": stream.get("initial_padding", 0),
         "decodedSamples": len(pcm) // 2,
+        "late": late,
         "beeps": [{"start": want, "decodedStart": got} for want, got in zip(starts, found)],
     }
 

@@ -45,6 +45,7 @@ class Link {
     this.penCallFn = penCall;
     this.closed = 0;
     this.here = [];
+    this.listened = [];
     this.penNow = null;
     this.st = "connecting";
     this.ls = { m: new Set(), s: new Set(), n: new Set() };
@@ -54,6 +55,7 @@ class Link {
   onNotice(l) { this.ls.n.add(l); return () => this.ls.n.delete(l); }
   status() { return this.st; }
   people() { return this.here.map((user) => ({ type: "hello", session: S, user, name: "x", kernel: "k" })); }
+  listenTo(ids) { this.listened.push([...ids]); }
   pen() { return this.penNow; }
   penCall(action, to) { return this.penCallFn(action, to); }
   close() { this.closed++; }
@@ -403,10 +405,14 @@ test("someone new in presence or a members notice reads the people once after 25
   l.notice({ kind: "members" });
   await r.fire(); // a read is on its way: another after it
   assert.equal(r.timers.length, 1);
+  const before = l.listened.length;
   await r.answer("state", state({ members: [[ME, "Ada", 0, 1], [SAM, "Sam Hill", 7, 5]] }));
   assert.deepEqual(r.s.view().people.map((p) => [p.initials, p.colour]), [["A", 0], ["SH", 7]]);
+  // LV7c: each read members' own air topics are what the link listens to (pointers, looks, who is here).
+  assert.deepEqual(l.listened.slice(before), [[ME, SAM]]);
   await r.fire();
   await r.answer("state", state({ members: [[ME, "Ada", 0, 1], [SAM, "Sam Hill", 7, 5], [KIM, "Kim", 9, 6]] }));
+  assert.deepEqual(l.listened.at(-1), [ME, SAM, KIM]);
   assert.deepEqual(r.s.view().people.map((p) => p.id), [ME, SAM], "Kim is a member but not here");
   l.hello(KIM);
   assert.deepEqual(r.s.view().people.map((p) => p.id), [ME, SAM, KIM]);
