@@ -3,7 +3,8 @@
 Ben's two-account check (12 Dec 2026): the same account joining from a second browser was the same member twice, both
 pages holding one pen and sending the same step numbers. Now each page sends its tab id; the newest join takes over,
 the pen is let go if that member held it, everyone hears "members", and every call from the old tab answers
-"other-tab" and changes nothing. Calls without a tab (an app page loaded before this) answer as they always did.
+"other-tab" and changes nothing. Calls without a tab (an app page loaded before this) answered as they always did, until
+20261216200000_live_guards.sql closed them to pages.
 Run: python3 -m unittest discover -s supabase/test
 """
 
@@ -26,7 +27,7 @@ class OneTab(LiveBase):
         self.assertEqual(r["status"], "started")
         self.sid, self.token = r["session"], r["token"]
         self.mids = {"ann": r["me"]}
-        self.assertEqual(self.step(ANN, 0, chunk_text(self.sid, 0, 0, 1, "{}"))["status"], "sent")
+        self.assertEqual(self.call(ANN, "live_step", u(self.sid), "0", q(chunk_text(self.sid, 0, 0, 1, "{}")), u(tab))["status"], "sent")
 
     def tab_of(self, mid):
         return self.owner(f"select coalesce(tab::text, 'null') from live_members where id = '{mid}';")
@@ -92,19 +93,25 @@ class OneTab(LiveBase):
         self.call(BOB, "live_join", q(self.token), u(TAB3))
         self.assertEqual(self.pen_of(), before)
 
-    def test_calls_without_a_tab_and_rows_without_one_answer_as_before(self):
+    def test_calls_without_a_tab_are_closed_and_rows_without_one_answer_as_before(self):
         self.start()
-        # Bob joins from an older page (no tab): his row has none, so any tab is his.
-        bob = self.call(BOB, "live_join", q(self.token))["me"]
-        self.assertEqual(self.tab_of(bob), "null")
+        # Since 20261216200000_live_guards.sql a page can't call the versions without a tab (they skipped the check).
+        sid = u(self.sid)
+        for sql in [f"live_start({q('Other')})", f"live_join({q(self.token)})", f"live_state({sid})", f"live_pen({sid}, 'ask', null)",
+                    f"live_step({sid}, 1, {q(step_text(self.sid, 1))})", f"live_leave({sid})"]:
+            ok, out = self.as_user(BOB, f"select public.{sql};")
+            self.assertFalse(ok, sql)
+            self.assertIn("permission denied", out, sql)
+        # Bob joined from an older page (no tab kept): any tab is his.
+        bob = self.call(BOB, "live_join", q(self.token), u(TAB2))["me"]
+        self.owner(f"update live_members set tab = null where id = '{bob}';")
         self.assertEqual(self.call(BOB, "live_state", u(self.sid), u(TAB3))["status"], "ok")
-        # Ann's tab is kept, and an older page of hers (no tab) still answers as before.
-        self.assertEqual(self.status(ANN, "live_state", u(self.sid)), "ok")
 
     def test_a_row_with_no_tab_takes_the_first_one_quietly(self):
         # Ann started from an older page (no tab) and holds the pen; her newer page joining just records its tab.
-        r = self.call(ANN, "live_start", q("Bracket"))
+        r = self.call(ANN, "live_start", q("Bracket"), u(TAB3))
         self.sid, self.token = r["session"], r["token"]
+        self.owner(f"update live_members set tab = null where id = '{r['me']}';")
         before = self.pen_of()
         members = len(self.sent("members"))
         self.assertEqual(self.call(ANN, "live_join", q(self.token), u(TAB1))["status"], "already")
