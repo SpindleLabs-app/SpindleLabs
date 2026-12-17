@@ -7,7 +7,7 @@
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { preview } from "vite";
@@ -58,8 +58,41 @@ const waitStatus = (page, re) => page.waitForFunction((src) => new RegExp(src).t
 const open = (page, name, buffer) => page.setInputFiles("#open-file", { name, mimeType: "application/octet-stream", buffer });
 async function save(page, tap = false) {
   if (tap) await closePanels(page, true); // the Properties sheet covers the bar at phone width
-  const [download] = await Promise.all([page.waitForEvent("download"), tap ? chooseFile(page, "file-save", true) : page.click("#save")]);
-  return readFileSync(await download.path());
+  const waiting = page.waitForEvent("download", { timeout: SAVE_WAIT_MS });
+  const pressed = tap ? chooseFile(page, "file-save", true) : page.click("#save", { timeout: SAVE_WAIT_MS });
+  try {
+    const [download] = await Promise.all([waiting, pressed]);
+    return readFileSync(await download.path());
+  } catch (e) {
+    // No file came (merge queue 17 Dec, 1280 px, the Save right after opening a package; never seen locally): say what
+    // the page was showing, so the next time names the cause rather than only the wait.
+    pressed.catch(() => {}); // its own failure, if any, is in what's said below
+    throw new Error(`${e.message}\n  the page then: ${JSON.stringify(await pageState(page))}`, { cause: e });
+  }
+}
+const SAVE_WAIT_MS = 30_000;
+/** What was over Save, the marks and words, and a picture in e2e/screenshots (CI keeps it when a check fails). */
+async function pageState(page) {
+  const state = await page
+    .evaluate(() => {
+      const save = document.querySelector("#save");
+      const box = save?.getBoundingClientRect();
+      const top = box ? document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) : null;
+      const said = (sel) => document.querySelector(sel)?.textContent?.trim() ?? null;
+      return {
+        save: box ? { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height), disabled: save.disabled, hidden: save.closest("[hidden]") !== null } : "missing",
+        onTop: top === null ? null : top === save || save.contains(top) ? "save" : `${top.tagName.toLowerCase()}#${top.id}.${[...top.classList].join(".")}`,
+        status: said("#file-status"),
+        mark: said("#save-status"),
+        volume: said("#volume"),
+        dialogs: [...document.querySelectorAll("dialog[open], [role=dialog]:not([hidden])")].map((d) => d.id || d.className),
+      };
+    })
+    .catch((e) => ({ unreadable: String(e) }));
+  const shots = new URL("screenshots/", import.meta.url).pathname;
+  mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: `${shots}open-package.save-missing.png` }).catch(() => {});
+  return state;
 }
 const designOf = (bytes) => JSON.stringify(JSON.parse(historyBytes(bytes).toString("utf8")).workspaces.design);
 
