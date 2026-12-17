@@ -2,7 +2,7 @@
 
 Free, exact parametric CAD that runs in a browser tab: [spindlelabs.app](https://spindlelabs.app). It is engineering CAD for precise mechanical parts, with the rest of the workflow built in around the same exact model: slicing for 3D printing, laser cutting and strength and heat testing (laser cutting and testing are in preview), with CNC to come. A part goes from sketch to print file, laser file or test result without exporting, losing accuracy or moving between programs. Nothing to install, no account, and it works on school laptops, Chromebooks and phones.
 
-Underneath is SpindleLabs' own exact B-rep geometry kernel, the same kind of engine professional CAD is built on, written from scratch in Rust and compiled to WebAssembly, with no third-party CAD kernel inside: parts from 1 µm to 1 km, to a 10 nm tolerance, with every result checked before you see it. In its latest measured run, 400,000 random joins, cuts and intersections of flat-faced parts gave **no wrong solids, no crashes and no false refusals**. About 1% were refused with a reason, and every one was checked as right: a result that would touch itself along an edge or at a point, or a sliver thinner than 1 µm, neither of which is a valid solid. A 30,000-operation run that mixes in curved parts gave no wrong solids either (details under [Measured reliability](#measured-reliability), and [checks anyone can repeat](#check-it-yourself)).
+Underneath is SpindleLabs' own exact B-rep geometry kernel, the same kind of engine professional CAD is built on, written from scratch in Rust and compiled to WebAssembly, with no third-party CAD kernel inside: parts from 1 µm to 1 km, to a 10 nm tolerance, with every result checked before you see it. In its latest measured runs, 800,000 random joins, cuts and intersections of flat-faced parts gave **no wrong solids and no crashes**. About 1% were refused with a reason, and all but 1 in 800,000 of those were checked as right: a result that would touch itself along an edge or at a point, or a sliver thinner than 1 µm, neither of which is a valid solid. A 30,000-operation run that mixes in curved parts gave no wrong solids either (details under [Measured reliability](#measured-reliability), and [checks anyone can repeat](#check-it-yourself)).
 
 This repository is the app, written in TypeScript. A personal project.
 
@@ -63,7 +63,7 @@ The technical detail:
 
 ### What works today
 
-- **Flat-faced solids, done.** Booleans (join, cut, intersect) between solids with flat faces, including the hard cases: faces lying on each other, results that would only touch along an edge or at a corner (refused with the reason), hollow voids inside a solid, and pieces thinner than 1 µm (refused, saying where). Measured on 400,000 random operations: 0 wrong solids (see [Measured reliability](#measured-reliability)).
+- **Flat-faced solids, done.** Booleans (join, cut, intersect) between solids with flat faces, including the hard cases: faces lying on each other, results that would only touch along an edge or at a corner (refused with the reason), hollow voids inside a solid, and pieces thinner than 1 µm (refused, saying where). Measured on 800,000 random operations: 0 wrong solids (see [Measured reliability](#measured-reliability)).
 - **Curved booleans, working in the kernel:** flat faces with cylinders (holes drilled straight or at a slant), cylinders on one axis or parallel to each other, and balls against flat faces, other balls and cylinders whose axis runs through their centre. Not all of these are switched on in the app yet; each one is, once its testing is finished.
 - **Being built now:** cylinders crossing at an angle (a pipe tee), then cones and tori, then a general crossing finder for surface pairs with no closed-form answer.
 
@@ -79,7 +79,7 @@ Export today is STL, 3MF and OBJ, meshed from the exact solid.
 
 Two seeded runs, each judging every answer without asking the kernel what it should be.
 
-**400,000 flat-faced booleans (17 December 2026):** 100,000 random pairs of flat-faced parts, each joined, cut both ways and intersected. The shapes are boxes, L and U plates, plates with a square window, combs, triangles, wedges and hexagons. The second part is placed the ways people place parts: on a 0.5 mm grid (so faces lie flush, touch and line up), flush on a face of the first, at one of its corners, as an exact copy, as a copy moved along one axis, turned in 15° steps, or tilted any way at all. Sizes: 320,000 operations on everyday parts of 1 to 150 mm, and 20,000 each on parts of 10 µm to 1.5 mm, parts of 1 m to 150 m, and everyday parts placed 100 m and 1 km from the origin.
+**800,000 flat-faced booleans (17 December 2026), first run of 400,000:** 100,000 random pairs of flat-faced parts, each joined, cut both ways and intersected. The shapes are boxes, L and U plates, plates with a square window, combs, triangles, wedges and hexagons. The second part is placed the ways people place parts: on a 0.5 mm grid (so faces lie flush, touch and line up), flush on a face of the first, at one of its corners, as an exact copy, as a copy moved along one axis, turned in 15° steps, or tilted any way at all. Sizes: 320,000 operations on everyday parts of 1 to 150 mm, and 20,000 each on parts of 10 µm to 1.5 mm, parts of 1 m to 150 m, and everyday parts placed 100 m and 1 km from the origin.
 
 | Flat-faced outcome | Count | Share |
 | --- | ---: | ---: |
@@ -97,9 +97,7 @@ Refusing is deliberate: when the true answer is not a valid solid, the kernel sa
 | The result would touch itself along an edge or at a single point | 3,842 | Two pieces joined only by a line or a point are not a valid solid: they can't be meshed, printed or exported reliably, so the kernel refuses and says where they touch. |
 | The result would hold a gap, wall, step or edge thinner than 1 µm | 228 | That is below the smallest feature the kernel models, almost always a near-miss in where the part was placed. |
 
-An earlier run of the same 400,000 operations found 3 refusals that were too cautious (one case, a corner 8 nm inside the other part); the kernel was fixed and the run repeated. A separate stress run that places parts deliberately 5 to 30 nm off flush, far closer than anyone places parts by hand (48,000 operations), also gave no wrong solids; there 28 refusals (0.06%) are still too cautious, each a corner meeting at a very shallow angle more than 20 nm from where the faces cross, which the kernel deliberately doesn't stretch its tolerance to cover.
-
-Refusals come almost only from placements made to touch on purpose: 12.1% of operations with the second part at a corner of the first, 1.7% with it flush on a face, and about 0.1% for every other placement (0.12% on the grid, 0.11% tilted, 0.09% turned, 0.04% a moved copy, none for an exact copy).
+In the first run, refusals come almost only from placements made to touch on purpose: 12.1% of operations with the second part at a corner of the first, 1.7% with it flush on a face, and about 0.1% for every other placement (0.12% on the grid, 0.11% tilted, 0.09% turned, 0.04% a moved copy, none for an exact copy).
 
 | Size | Built correctly | Refused, every one correctly |
 | --- | ---: | ---: |
@@ -108,6 +106,10 @@ Refusals come almost only from placements made to touch on purpose: 12.1% of ope
 | 1 m to 150 m | 19,797 | 203 |
 | Everyday parts 100 m from the origin | 19,796 | 204 |
 | Everyday parts 1 km from the origin | 19,796 | 204 |
+
+**Second run of 400,000, on new cases** (different seeds, none shared with the first run, and more sizes and distances from the origin): 396,094 built and passed every check, 3,905 refused and checked as right, 1 refused when a valid answer existed (an intersect, being fixed), 0 stopped, 0 crashes and **0 wrong solids**. Over both runs that is 1 false refusal in 800,000.
+
+An earlier run of the first 400,000 operations found 3 refusals that were too cautious (one case, a corner 8 nm inside the other part); the kernel was fixed and the run repeated. A separate stress run that places parts deliberately 5 to 30 nm off flush, far closer than anyone places parts by hand (48,000 operations), also gave no wrong solids; there 28 refusals (0.06%) are still too cautious, each a corner meeting at a very shallow angle more than 20 nm from where the faces cross, which the kernel deliberately doesn't stretch its tolerance to cover.
 
 Each built answer is judged like the run below: 150 random points inside or outside it exactly as the two inputs' own formulas say (on the exact solid and on its export mesh), closed meshes that are not inside out and don't cross themselves, mesh volume equal to exact volume to one part in a billion (flat faces mesh exactly), and Join + Intersect = A + B, Cut + Intersect = A and the other Cut + Intersect = B to one part in a billion (295,935 volume checks, none off). The checker itself was tested on hand-worked cases just inside and just outside 1 µm and 20 nm, its misses were fixed when an adversarial hunt found them, and each of its rules was broken on purpose to see it fail.
 

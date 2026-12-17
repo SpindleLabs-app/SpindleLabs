@@ -57,15 +57,15 @@ export function depthProblems(html, readme, arm, readFile = read) {
   }
   if (!/SVG or DXF/.test(laser)) out.push("LaserLab's files not named");
   const runs = /In ([\d,]+) random/.exec(measured)?.[1];
-  if (runs !== "400,000" || !/\*\*400,000 flat-faced booleans/.test(readme)) out.push("the run size differs from the README");
+  if (runs !== "800,000" || !/\*\*800,000 flat-faced booleans/.test(readme)) out.push("the run size differs from the README");
   // Held to the flat run's own table, not the mixed run's below it.
-  const flatRun = readme.slice(readme.indexOf("**400,000 flat-faced booleans"), readme.indexOf("**30,000 mixed booleans"));
+  const flatRun = readme.slice(readme.indexOf("**800,000 flat-faced booleans"), readme.indexOf("**30,000 mixed booleans"));
   // The refused share, rounded to a whole percent, is the README's (4,073 of 400,000 = 1.02%).
   const refusedShare = /The ([\d.]+)% it refused/.exec(measured)?.[1];
   const readmeShare = /\| Refused with a reason, and checked as right \| [\d,]+ \| ([\d.]+)% \|/.exec(readme)?.[1];
   if (!refusedShare || !readmeShare || Number(refusedShare) !== Math.round(Number(readmeShare))) out.push(`the refused share ${refusedShare}% isn't the README's ${readmeShare}%`);
-  // "Never refused a part it could have built" only while the README's flat table shows 0 false refusals.
-  if (/never refused a part it could have built/.test(measured) && !/\| Refused when a valid answer existed \(false refusal\) \| 0 \|/.test(flatRun)) out.push("no false refusals isn't backed by the README");
+  // The one false refusal in 800,000 (README's opening) is kept: "all but one", never "never refused".
+  if (/never refused a part it could have built/.test(measured) || !/all but one/.test(measured) || !/all but 1 in 800,000/.test(readme)) out.push("the one false refusal isn't kept");
   if (!/edge or a point/.test(measured) || !/thinner than 1 µm/.test(measured)) out.push("the refusal reasons aren't given");
   if (!/no wrong part/.test(measured) || !/\| \*\*Wrong solid handed back\*\* \| \*\*0\*\* \|/.test(flatRun)) out.push("no wrong part isn't backed by the README");
   if (!/never crashed/.test(measured) || !/\| Crashed \| 0 \|/.test(flatRun)) out.push("never crashed isn't backed by the README");
@@ -99,8 +99,9 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(depthProblems(swap(HTML, 'tests <span class="landing-depth-tag">Preview</span>', "tests"), README, ARM).join(), /TestLab card not tagged/);
   assert.match(depthProblems(HTML, README, ARM, (f) => (f.includes("laser/src/flag") ? null : read(f))).join(), /LaserLab is no longer behind/);
   assert.match(depthProblems(swap(HTML, "The 1% it refused", "The 2% it refused"), README, ARM).join(), /refused share 2% isn't the README's/);
-  assert.match(depthProblems(swap(HTML, "In 400,000 random", "In 40,000 random"), README, ARM).join(), /run size differs/);
-  assert.match(depthProblems(HTML, swap(README, "(false refusal) | 0 |", "(false refusal) | 3 |"), ARM).join(), /no false refusals isn't backed/);
+  assert.match(depthProblems(swap(HTML, "In 800,000 random", "In 80,000 random"), README, ARM).join(), /run size differs/);
+  assert.match(depthProblems(swap(HTML, "The 1% it refused, all but one, would", "The 1% it refused would"), README, ARM).join(), /one false refusal isn't kept/);
+  assert.match(depthProblems(swap(HTML, "handed back no wrong part and never crashed.", "handed back no wrong part, never crashed and never refused a part it could have built."), README, ARM).join(), /one false refusal isn't kept/);
   assert.match(depthProblems(HTML, swap(README, "| **Wrong solid handed back** | **0** |", "| **Wrong solid handed back** | **1** |"), ARM).join(), /no wrong part isn't backed/);
   assert.match(depthProblems(swap(HTML, "Every result is an estimate.", "Every result is exact."), README, ARM).join(), /estimates/);
   assert.match(depthProblems(swap(HTML, "and every one stays editable.", "and every one stays editable, strength tested."), README, ARM).join(), /preview named in an untagged card/);
