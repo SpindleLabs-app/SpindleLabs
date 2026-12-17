@@ -269,6 +269,7 @@ export function summaryText(r: Result): string {
     `TestLab result: ${verdictWords(r)} (safety factor ${factorWords(r.answer.safetyFactor)})`,
     ...cardLines(r).map((l) => `${l.label}: ${l.words}`),
     ...(limit === null ? [] : [limit]),
+    SCOPE_WORDS,
     "An estimate, not a promise.",
   ].join("\n");
 }

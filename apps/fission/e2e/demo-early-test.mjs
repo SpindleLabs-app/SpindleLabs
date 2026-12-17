@@ -194,9 +194,14 @@ try {
       try {
         await toStep11(page, false);
         const made = workers.made;
-        await page.waitForTimeout(1500); // started, not done (about 8 s)
+        // Left once the test is under way, not after a fixed wait: step 11 first builds the four-armed frame on the
+        // kernel, which a slow runner can take seconds over, and a leave before the test is sent has nothing to let go
+        // (the app rightly sends none then). Sent, it works about 8 s, so the leave finds it still working.
+        await until(page, () => (window.__stressSent ?? []).length === 1, null, "the early test sent", 60000);
         await leave(page);
-        for (const end = Date.now() + 5000; workers.made === made && Date.now() < end; ) await page.waitForTimeout(100);
+        await until(page, () => (window.__letGo ?? []).includes(1) && (window.__made ?? 0) === 2, null, "the busy kernel (worker 1) let go and a fresh one made", 20000);
+        assert.deepEqual(await page.evaluate(() => window.__stressSent), ["design"], "the one early test, sent from step 11");
+        for (const end = Date.now() + 5000; workers.made === made && Date.now() < end; ) await page.waitForTimeout(50); // Playwright's own word of it, a moment behind the page's
         assert.equal(workers.made, made + 1, "a fresh kernel worker: the busy one let go");
         await until(page, () => document.getElementById("viewport")?.dataset.rebuilding === "false", null, "the design built again", 60000);
       } finally {

@@ -34,7 +34,15 @@ export type VideoErrorCode =
   /** A drop-frame timecode (`;`) at a rate that has no drop-frame count. */
   | "drop-frame-rate"
   /** A drop-frame label that the count skips, such as 00:01:00;00 at 29.97. */
-  | "dropped-label";
+  | "dropped-label"
+  /** A picture too small to carry a frame-number pattern (under 16 × 8). */
+  | "frame-id-too-small"
+  /** A pixel buffer shorter than its width, height and row stride say. */
+  | "frame-id-buffer"
+  /** A frame-number cell that is neither clearly dark nor clearly light. */
+  | "frame-id-unclear"
+  /** A frame-number pattern whose check bits do not match its number. */
+  | "frame-id-check";
 
 export class VideoError extends Error {
   readonly code: VideoErrorCode;

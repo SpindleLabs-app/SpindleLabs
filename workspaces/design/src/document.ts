@@ -23,6 +23,7 @@ import type { SketchProjection } from "./projection.ts";
 import { outline, SHAPE_LABELS, type ProfileKind, type ShapeKind } from "./profiles.ts";
 import { patternParamsProblem, turnAxisItem } from "./pattern-values.ts";
 import { extrudeSketches, hasMoreProfiles, isMoreKeptKey, keptKey, MORE_PROFILES_LIMIT, profileParts, sameProfile, type ProfileRef } from "./extrude-profiles.ts";
+import { carryUnknown, FEATURE_KEYS, INTENT_KEYS, PRESET_PARAMETER_KEYS, PROFILE_KEYS } from "./unknown-fields.ts";
 
 /** A ready-made outline on a plane (until the sketcher, step 21, adds sketches next to these). */
 export interface ReadyProfile {
@@ -531,7 +532,11 @@ export function changePreset(doc: DesignDocument, id: string, kind: ShapeKind, w
   const oldKind = presetKinds(doc)(old);
   const label = oldKind !== null && oldKind !== kind && isShapeName(old.provenance.self.label, oldKind) ? presetName(doc, kind, id) : old.provenance.self.label;
   const keptCentre = old.intent.type === "sphere" ? (centreOf(old) ?? null) : undefined;
-  const { feature, profile } = presetFeature(id, label, isPrimitive(kind) ? undefined : (oldProfile ?? `profile-${nextId++}`), kind, w, d, h, keptCentre);
+  const made = presetFeature(id, label, isPrimitive(kind) ? undefined : (oldProfile ?? `profile-${nextId++}`), kind, w, d, h, keptCentre);
+  // The same item, so the fields a newer SpindleLabs wrote on it, its intent, its parameters and its profile stay (.spindle plan PR 2).
+  const intent = carryUnknown({ ...made.feature.intent, parameters: carryUnknown(made.feature.intent.parameters, old.intent.parameters, PRESET_PARAMETER_KEYS) }, old.intent, INTENT_KEYS);
+  const feature = carryUnknown({ ...made.feature, intent }, old, FEATURE_KEYS);
+  const profile = made.profile && carryUnknown(made.profile, doc.profiles.find((p) => p.id === made.profile!.id), PROFILE_KEYS);
   const changed = doc.timeline.features.map((f) => (f === old ? { ...feature, suppressed: old.suppressed } : f));
   const features = label === old.provenance.self.label ? changed : relabelled(changed, id, label);
   const used = new Set(features.flatMap((f) => f.dependsOn));
