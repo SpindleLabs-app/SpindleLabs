@@ -32,6 +32,12 @@ export interface MenuItem {
   note?: string;
   /** The one item that is what the button now shows (DESIGN ▾'s workspace on screen, U0f2b): aria-current, marked. */
   current?: boolean;
+  /**
+   * Live preview (Ben's rule, 16 Dec 2026: a change shows its end result before it is made): called with true while
+   * the pointer is on the item or it has the focus (a finger held on it on a phone), and with false as it leaves, the
+   * menu closes or the item is chosen (before `run`). Never called for an item that is off.
+   */
+  preview?(on: boolean): void;
   run(): void;
 }
 
@@ -105,7 +111,23 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
   const items = () => [...menu.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
   const usable = () => items().filter((b) => b.getAttribute("aria-disabled") !== "true");
 
+  /** The item whose preview is on (one at a time), and how to put it away. */
+  let previewing: { item: MenuItem; b: HTMLButtonElement } | null = null;
+  const previewOff = () => {
+    const was = previewing;
+    previewing = null;
+    if (was) delete was.b.dataset.previewing, was.item.preview?.(false);
+  };
+  const previewOn = (item: MenuItem, b: HTMLButtonElement) => {
+    if (previewing?.b === b) return;
+    previewOff();
+    previewing = { item, b };
+    b.dataset.previewing = "1"; // read by the e2e test
+    item.preview?.(true);
+  };
+
   function fill() {
+    previewOff();
     menu.replaceChildren();
     for (const section of options.sections()) {
       if (section.items.length === 0) continue;
@@ -149,8 +171,15 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
           b.setAttribute("aria-disabled", "true");
           b.title = item.off;
         } else if (item.title) b.title = item.title;
+        if (item.preview && !item.off) {
+          b.addEventListener("pointerenter", () => previewOn(item, b));
+          b.addEventListener("focus", () => previewOn(item, b));
+          b.addEventListener("pointerleave", () => previewing?.b === b && doc.activeElement !== b && previewOff());
+          b.addEventListener("blur", () => previewing?.b === b && previewOff());
+        }
         b.addEventListener("click", () => {
           if (item.off) return;
+          previewOff();
           // The focus goes back to the menu's button first, so a dialog or tool the item opens returns it there when it
           // closes, and the next Tab carries on from the menu rather than from the top of the page (the item is hidden now).
           close(true);
@@ -185,6 +214,7 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
   }
   function close(refocus = false) {
     if (!isOpen) return;
+    previewOff();
     menu.hidden = true;
     isOpen = false;
     button.setAttribute("aria-expanded", "false");

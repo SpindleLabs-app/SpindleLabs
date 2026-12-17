@@ -9,6 +9,7 @@
 
 import type { Link } from "./links.ts";
 import type { Material } from "./material.ts";
+import { countKeys, countKeyTokens, duplicateKeyMessage, findDuplicateKey, writeJson } from "./json-text.ts";
 
 export type WorkspaceId = "design" | "render" | "simulate" | "manufacture" | "laser" | "slice" | "circuit" | "vector" | "image" | "layout" | "video";
 
@@ -107,20 +108,14 @@ const isObject = (x: unknown): x is Json => typeof x === "object" && x !== null 
 /**
  * The project as the text of a .spindlelabs.json file: keys in sorted order at
  * every level (so saving the same project twice gives the same bytes, and
- * diffs stay small), two-space indents. A number JSON can't hold (NaN,
- * Infinity) is refused with where it is, rather than written as null and
- * making a file that no longer opens.
+ * diffs stay small), two-space indents, written by SpindleLabs's own writer
+ * (json-text.ts): the bytes JSON.stringify gave, except that −0 is kept as
+ * "-0". Anything a file can't hold (NaN, Infinity, a function, undefined in a
+ * list, a Map) is refused with where it is, rather than written as something
+ * else and making a file that opens differently or not at all.
  */
 export function projectToJson(project: Project): string {
-  const sorted = (x: unknown, path: string): unknown => {
-    if (typeof x === "number" && !Number.isFinite(x)) throw new Error(`can't save: ${path} is ${x}, not a number a file can hold`);
-    if (Array.isArray(x)) return x.map((v, i) => sorted(v, `${path}[${i}]`));
-    if (!isObject(x)) return x;
-    // fromEntries defines each key, so a "__proto__" key stays a key
-    // (assigning it would set the object's prototype instead).
-    return Object.fromEntries(Object.keys(x).sort().filter((key) => x[key] !== undefined).map((key) => [key, sorted(x[key], `${path}.${key}`)]));
-  };
-  return JSON.stringify(sorted(project, "project"), null, 2) + "\n";
+  return writeJson(project, "project") + "\n";
 }
 
 /**
@@ -201,6 +196,11 @@ export function projectFromJson(file: string | Uint8Array, readers: readonly Dat
   } catch (e) {
     throw new Error(`not a SpindleLabs project: the file is not valid JSON (${e instanceof Error ? e.message : String(e)})`);
   }
+  // Two equal keys in one object: JSON.parse keeps the last without a word (.spindle plan PR 1).
+  // Counting first: the text's keys and the parsed objects' keys differ exactly when some object had a key twice
+  // (JSON.parse keeps one of the two), and only then is the slower walk run to name it.
+  const twice = countKeyTokens(text) === countKeys(data) ? null : findDuplicateKey(text);
+  if (twice) throw new Error(`not a SpindleLabs project: ${duplicateKeyMessage(twice)}`);
   checkValues(data);
   const project = readProject(data);
   const workspaces: Project["workspaces"] = {};

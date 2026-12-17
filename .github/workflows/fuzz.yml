@@ -114,9 +114,28 @@ jobs:
         env:
           MINUTES: ${{ inputs.minutes || '45' }}
           FISSION_FUZZ_OUT: ${{ runner.temp }}/fuzz
+          FISSION_NUMBER_CORPUS: ${{ runner.temp }}/numbers.txt
         run: |
           case $MINUTES in ""|*[!0-9]*) echo "minutes must be a whole number"; exit 1;; esac
           FISSION_FUZZ_SECONDS=$(( MINUTES * 60 )) npm run fuzz -w @fission/testing
+      # A second implementation reads the million numbers the writer wrote (.spindle plan PR 1): each back to the
+      # same 64 bits, and written the same way. The corpus's first line's seed is in the fuzz step's log.
+      - name: The Python judge reads a million of the writer's numbers
+        if: always()
+        env:
+          OUT: ${{ runner.temp }}/fuzz
+          CORPUS: ${{ runner.temp }}/numbers.txt
+        run: |
+          [ -f "$CORPUS" ] || { echo "no corpus: the fuzz step stopped before writing it"; exit 1; }
+          code=0
+          python3 -I packages/testing/judge/exact_json.py corpus "$CORPUS" >"$RUNNER_TEMP/judge.txt" || code=$?
+          cat "$RUNNER_TEMP/judge.txt"
+          if [ $code != 0 ]; then
+            mkdir -p "$OUT/seed-numbers-judge-$GITHUB_RUN_ID"
+            { echo "The Python judge on the writer's numbers (run $GITHUB_RUN_ID): 1 kind(s) of failure"; echo "failure: the Python judge: $(head -c 300 "$RUNNER_TEMP/judge.txt")"; } >"$OUT/seed-numbers-judge-$GITHUB_RUN_ID/fuzz-report.txt"
+            head -c 2000000 "$CORPUS" >"$OUT/seed-numbers-judge-$GITHUB_RUN_ID/numbers-head.txt"
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

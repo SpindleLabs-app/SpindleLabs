@@ -4,6 +4,10 @@ A SpindleLabs project is one JSON document. The format is open: anyone may read 
 
 A draft of the future open package format (a zip holding this JSON unchanged, plus a manifest, optional cached shapes and a thumbnail) is in `docs/open-format/spec.md`. The app does not write it yet.
 
+## How the text is written and read
+
+The app writes the file with its own JSON writer (`packages/core/src/model/json-text.ts`): keys sorted at every level (keys that are array indices, "0" to "4294967294", come first in numeric order, as JavaScript lists them), two-space indents, each number the shortest text that reads back to the same double in JavaScript's layout ("0.1", "1e+21", "5e-324"), and −0 written "-0" so it opens as −0 (before this writer, JSON.stringify wrote it "0", so it opened as +0). Every number in a file opens as exactly the double that was saved, in the app, in Python's `json` and in the kernel's serde_json. A file with the same key twice in one object (`"width": 40, "width": 4`) is refused, naming the key, its object and the line: most JSON readers quietly keep the last one, so the file would open as something it doesn't plainly say.
+
 ## Current version: 2
 
 ```json
