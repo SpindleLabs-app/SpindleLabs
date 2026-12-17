@@ -60,10 +60,11 @@ DOCS_PREFIXES = ("docs/", "changelog.d/")
 DOCS_FILES = ("CHANGELOG.md", "README.md", "VERSION")
 DOCS_NAME = "CLAUDE.md"
 # Under docs/ but read by a test: workspaces/design/test/coming-soon.test.ts
-# fails once a Coming soon tool's step is ticked, so a pull request that only
-# ticks one must run npm test. test_ci_mode.py scans the repo's code for
+# fails once docs/roadmap.md's list of greyed tools differs from the code's, so
+# a pull request that only edits that page must run npm test (the step plan with
+# its ticks is in the private kernel repo since 16 Dec 2026). test_ci_mode.py scans the repo's code for
 # quoted docs/ paths, so a new reader fails there until it is listed here.
-READ_BY_CODE = ("docs/roadmap.md", "docs/progress/cad.md", "docs/project-format.md")
+READ_BY_CODE = ("docs/roadmap.md", "docs/project-format.md")
 
 
 def is_docs(path):

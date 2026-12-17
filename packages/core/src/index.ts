@@ -1,5 +1,6 @@
 // @fission/core: the shared document model and the bridge to the kernel.
 export { isTrap, KERNEL_RESTARTED, SHELL_INSIDE, KERNEL_SLICE_STOPPED, KERNEL_TEST_STOPPED, KERNEL_BOOLEAN_STOPPED, KERNEL_TOOK_TOO_LONG, UNKNOWN_BODY_WORDS, KernelClient, KernelError, kernelFailure, latestOnly, type KernelCalls, type KernelOps, type KernelRequest, type KernelResponse, type TimedCall } from "./kernel/kernel-client.ts";
+export { LONG_CALL_MS, LongCalls, type LongCallTimers } from "./kernel/long-calls.ts";
 export type { BodyHandle, BodySpec, BooleanOp, BooleanResult, ChamferResult, ChamferSize, FilamentType, ShellResult, ConstructGiven, ConstructMade, ConstructMake, EdgeFrom, FaceFrom, BuildPlate, BodyView, DisplayMesh, FaceRole, Frame, KernelErrorKind, KernelFailure, KernelInput, KernelThin, KernelTouch, Loop, MeasureFacts, MeasureGap, Measured, MeasurePick, Motion, Outline, OutlinePiece, P1sPrintFile, PrintLayer, PrintPath, PrintRole, ShapeSpec, SlicedPrint, SupportStyle, SketchArc, SketchCircle, SketchLine, SketchOutline, SketchRegion, SketchRegions, SliceProgress, SliceStage, SolidPlace, SolidProblem, SolidProblemKind, SolidReport, SolidVerdict, StlFile, WorldPoint, PatternSpec, StressLoad, StressStage, StressTest, StressTestResult, HeatTest, HeatHeld, HeatHeated, HeatCooled, HeatStage, HeatTestResult, TestStage } from "./kernel/kernel-types.ts";
 // The ?all and ?community preview switches (preview.ts).
 export { PREVIEW_ALL, PREVIEW_ALL_KEY, PREVIEW_COMMUNITY, PREVIEW_COMMUNITY_KEY, previews, readPreviews, setPreviews, type Previews } from "./preview.ts";
@@ -17,6 +18,7 @@ export { projectParameters } from "./model/parameters.ts";
 export type { DataReader, LengthUnit, Project, WorkspaceId } from "./model/project.ts";
 export { workspacesWithWork } from "./model/work.ts";
 export { emptyProject, FORMAT_VERSION, MAX_NESTING, MAX_PROJECT_BYTES, NewerFormatError, projectFromJson, projectToJson, readProject, withWorkspaceDocument } from "./model/project.ts";
+export { countKeys, countKeyTokens, findDuplicateKey, isIndexKey, NEGATIVE_ZERO, numberText, ownText, writeJson, writeOrder, type DuplicateKey } from "./model/json-text.ts";
 export type { FrozenCopy, LiveLink, Link, LinkSource, LinkStatus, SourceLookup } from "./model/links.ts";
 export { breakLink, fetchLinked, linkTo, resolveLink } from "./model/links.ts";
 export type { Answer, EditRoute, LinkedValue, OwnershipChange, ProposedEdit, Transfer } from "./model/ownership.ts";

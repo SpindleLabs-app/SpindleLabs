@@ -1,0 +1,7 @@
+/* Mirror body's live preview line (mirror-preview.ts, live previews batch 3): shown while a Modify ▾ Mirror row is
+   pointed at. On a wide screen the open menu hangs over the view's top left, so the line goes low in the view, above
+   the view's own bar, where the menu never covers it; on a phone the menu is a sheet over the bottom, so the line
+   stays at the top under the pills (move-panel-hint.css). */
+@media (min-width: 641px) {
+  .mirror-preview.move-panel-hint { top: auto; bottom: 72px; }
+}

@@ -95,6 +95,7 @@ function service(user) {
       if (what === "profiles?select=email_opt_in") return json(route, 200, [{ email_opt_in: false }]);
       if (what === "profiles?select=keep_designs") return json(route, 200, [{ keep_designs: false }]);
       const fn = /^rpc\/(live_[a-z]+)$/.exec(what);
+      if (fn?.[1] === "live_since" && live.sinceDelayMs > 0) await new Promise((r) => setTimeout(r, live.sinceDelayMs));
       if (fn) return json(route, 200, live.rpc({ id: user.id, name: user.name, email: user.email ?? null }, fn[1], body));
       return json(route, 404, {});
     }
@@ -304,6 +305,41 @@ try {
     await untilVolume(sam.page, "24,000 mm³", "Sam sees the undo");
     await built(sam.page);
     assert.equal(await text(sam.page), await text(ada.page));
+  });
+
+  await check("a step lost on its way to Sam and a slow line: his dot turns amber with Catching up…, then green with the same design (LV2e)", async () => {
+    // The fake loses Ada's next step on its way to Sam, and live_since takes 1.5 s, so Sam's catch-up lasts well past
+    // CATCH_UP_SHOWN_MS (600 ms): the dot turns amber. Before LV2e nothing checked the amber dot from a real catch-up.
+    await pinProperties(ada.page);
+    live.loseNextStepFor = USERS.sam.id;
+    live.sinceDelayMs = 1500;
+    try {
+      await ada.page.fill("#width", "45"); // lost on its way to Sam: 45 · 30 · 20 = 27,000 mm³
+      await untilVolume(ada.page, "27,000 mm³", "Ada's first step");
+      const t = Date.now(); // the step reaches the server (and is lost on its way to Sam) before the next one is made
+      while (live.loseNextStepFor !== null && Date.now() - t < 10000) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(live.loseNextStepFor, null, "the step was sent, and lost on its way to Sam");
+      assert.equal(await volume(sam.page), "24,000 mm³", "Sam never got it");
+      await ada.page.fill("#width", "50"); // reaches Sam out of turn: 50 · 30 · 20 = 30,000 mm³
+      await untilVolume(ada.page, "30,000 mm³", "Ada's second step");
+      await until(sam.page, () => {
+        const row = document.getElementById("live-people");
+        const words = document.getElementById("live-dot-words");
+        return row?.dataset.dot === "catching-up" && words?.textContent === "Catching up…" && words.getBoundingClientRect().width > 0;
+      }, undefined, "Sam's dot amber, saying Catching up…");
+      if (shots) await sam.page.screenshot({ path: `${shots}/live-design-catching-up-sam-1280.png` });
+      await untilVolume(sam.page, "30,000 mm³", "Sam caught up");
+      await until(sam.page, () => document.getElementById("live-people")?.dataset.dot === "live", undefined, "Sam's dot green again");
+      await built(sam.page);
+      assert.equal(await text(sam.page), await text(ada.page));
+      assert.equal(await fingerprint(sam.page), await fingerprint(ada.page));
+    } finally {
+      live.loseNextStepFor = null;
+      live.sinceDelayMs = 0;
+    }
+    await ada.page.fill("#width", "40"); // back to the box the next checks expect
+    await untilVolume(sam.page, "24,000 mm³", "Sam has the box back");
+    await built(sam.page);
   });
 
   await check("Sam can't change the design without the pen: put back at once, and told why", async () => {

@@ -21,7 +21,7 @@
 // Seeded: the same seed gives the same cases. A failure is shrunk to the
 // shortest text that fails the same way.
 
-import { FORMAT_VERSION, MAX_NESTING, NewerFormatError, emptyProject, projectFromJson, projectToJson, type DataReader, type Project } from "@fission/core";
+import { FORMAT_VERSION, MAX_NESTING, NewerFormatError, emptyProject, projectFromJson, projectToJson, writeJson, type DataReader, type Project } from "@fission/core";
 import {
   addSketch,
   builds,
@@ -121,8 +121,39 @@ export function outerModel(data: unknown): { refusal: string | null; upgraded?: 
   return { refusal: null, upgraded: p };
 }
 
+/**
+ * The model's duplicate-key finder, written apart from json-text.ts's (which walks the text a character at a time
+ * keeping a state): this one cuts valid JSON into tokens with one regular expression and calls a string a key when the
+ * next token is ":". It returns the first key (decoded, so "a" and "\u0061" are one key) that comes twice in one object.
+ */
+export function duplicateKeyModel(text: string): string | null {
+  const tokens = text.match(/"(?:[^"\\]|\\.)*"|[{}[\],:]|[^{}[\],:"\s]+/g) ?? [];
+  const open: (Set<string> | null)[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t === "{") open.push(new Set());
+    else if (t === "[") open.push(null);
+    else if (t === "}" || t === "]") open.pop();
+    else if (t.startsWith('"') && tokens[i + 1] === ":") {
+      const keys = open[open.length - 1]!;
+      const key = JSON.parse(t) as string;
+      if (keys.has(key)) return key;
+      keys.add(key);
+    }
+  }
+  return null;
+}
+
+/** What the model says of valid JSON text: two equal keys in one object are refused before anything else is looked at. */
+function modelOf(text: string, parsed: unknown): { refusal: string | null; upgraded?: Record<string, unknown> } {
+  const twice = duplicateKeyModel(text);
+  return twice === null ? outerModel(parsed) : { refusal: `the key ${JSON.stringify(twice.length > 200 ? `${twice.slice(0, 200)}…` : twice)} appears twice` };
+}
+
 /** A value as text with keys sorted at every level (own keys, so a "__proto__" key counts). */
 export function canonical(x: unknown): string {
+  // −0 apart from 0: the writer keeps it (.spindle plan PR 1), so a save that lost it must show.
+  if (Object.is(x, -0)) return "-0";
   if (Array.isArray(x)) return `[${x.map(canonical).join(",")}]`;
   if (isObj(x)) return `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${canonical(x[k])}`).join(",")}}`;
   return JSON.stringify(x) ?? "undefined";
@@ -582,13 +613,13 @@ export function checkText(text: string, readers: readonly DataReader[] = READERS
     if (ENGINE_WORDS.test(m)) return { kind: `refused with an engine message: ${shapeOf(m.replace(/^[^:]*: /, ""))}`, detail: m };
     if (!parses) return m.includes("not valid JSON") ? null : { kind: "invalid JSON refused for another reason", detail: m };
     if (m.includes("not valid JSON")) return { kind: "valid JSON refused as invalid", detail: m };
-    const want = outerModel(parsed);
+    const want = modelOf(text, parsed);
     if (want.refusal === null && !m.startsWith("can't open the ")) return { kind: "refused a well-formed outer layout", detail: m };
     if (want.refusal !== null && !m.includes(want.refusal)) return { kind: `refused for the wrong reason (model: ${want.refusal})`, detail: m };
     return null;
   }
   if (!parses) return { kind: "accepted text that is not valid JSON", detail: "" };
-  const want = outerModel(parsed);
+  const want = modelOf(text, parsed);
   if (want.refusal !== null) return { kind: `accepted a file the model refuses: ${want.refusal}`, detail: "" };
   const design = project.workspaces.design as DesignDocument | undefined;
   if (design) {
@@ -740,3 +771,144 @@ export function fuzzReport(seed: bigint, cases: number, failures: readonly Failu
   for (const f of failures) lines.push(`failure: ${f.kind} | case ${f.index} | shrunk input: input-${f.index}.json (${f.input.length} characters)`);
   return lines.join("\n") + "\n";
 }
+
+// ---- Exact numbers (.spindle plan PR 1): every double a project holds comes back to the bit.
+
+const bitsView = new DataView(new ArrayBuffer(8));
+/** The double with these 64 bits. */
+export const fromBits = (bits: bigint): number => (bitsView.setBigUint64(0, bits), bitsView.getFloat64(0));
+/** A double's 64 bits. */
+export const toBits = (x: number): bigint => (bitsView.setFloat64(0, x), bitsView.getBigUint64(0));
+const randomBits = (r: SeededRandom): bigint => (BigInt(below(r, 2 ** 32)) << 32n) | BigInt(below(r, 2 ** 32));
+/** `x` moved `steps` doubles along (by its bits, so never across zero's sign here: callers stay on one side). */
+const ulps = (x: number, steps: number): number => fromBits((toBits(x) + BigInt(steps)) & 0xffffffffffffffffn);
+
+/**
+ * One finite double, weighted towards the cases a writer or reader gets wrong: −0 and +0, subnormals (5e-324 and the
+ * largest), the doubles either side of a power of ten (where the shortest text changes length), 17-digit values (that
+ * need every digit to come back), the edges of JavaScript's layout (1e21, where it turns to "1e+21", and 1e-7, where
+ * "0.000001" turns to "1e-7"), whole numbers about 2⁵³ and the largest double; otherwise any bit pattern that is not
+ * NaN or an infinity.
+ */
+export function hardDouble(r: SeededRandom): number {
+  // A step past the largest double or below zero's bits leaves the finite doubles: draw again.
+  for (;;) {
+    const x = hardDraw(r);
+    if (Number.isFinite(x)) return x;
+  }
+}
+
+function hardDraw(r: SeededRandom): number {
+  const sign = r.next() < 0.5 ? 1 : -1;
+  const n = r.next();
+  if (n < 0.08) return r.next() < 0.7 ? -0 : 0;
+  if (n < 0.2) return fromBits((r.next() < 0.5 ? 1n << 63n : 0n) | pick(r, [1n, 2n, 0xfffffffffffffn, BigInt(below(r, 2 ** 32)) * BigInt(below(r, 2 ** 20)) + 1n]));
+  if (n < 0.38) return sign * ulps(Number(`1e${below(r, 632) - 323}`), below(r, 5) - 2) || 5e-324;
+  if (n < 0.52) {
+    const digits = `${1 + below(r, 9)}.${Array.from({ length: 16 }, () => below(r, 10)).join("")}`;
+    return sign * Number(`${digits}e${below(r, 600) - 300}`);
+  }
+  if (n < 0.62) return sign * ulps(pick(r, [1e21, 1e-7, 1e-6, 2 ** 53, 2 ** 52, 2 ** 31, 0.1, 1, 1.7976931348623157e308]), below(r, 7) - 3);
+  return fromBits(randomBits(r));
+}
+
+/** A real project (what SpindleLabs saves, Design reading it) whose numbers are hard doubles, and those numbers. */
+export function numberProject(r: SeededRandom, count: number): { project: Project; numbers: number[] } {
+  const numbers = Array.from({ length: count }, () => hardDouble(r));
+  const made = addSketch(partDocument("box", 40, 30, 20), "XY");
+  // The first half as a Design sketch's points (Design's reader opens them), the rest in data no reader looks into.
+  const pairs = Math.floor(count / 4);
+  const points = Array.from({ length: pairs }, (_, i) => ({ id: `point-${made.doc.nextId + i}`, x: numbers[2 * i], y: numbers[2 * i + 1] }));
+  const doc = { ...made.doc, nextId: made.doc.nextId + pairs, sketches: made.doc.sketches.map((s) => (s.id === made.id ? { ...s, points: [...s.points, ...points] } : s)) };
+  const rest = numbers.slice(2 * pairs);
+  const p: Project = { ...emptyProject("Numbers"), workspaces: { design: doc, render: { values: rest, nested: { a: rest.slice(0, 3), "10": rest[0] ?? 1, "9": [rest[1] ?? 2] } } } };
+  return { project: p, numbers };
+}
+
+/** Every number in a tree with its path, in the order a walk meets them. */
+function numbersIn(x: unknown, at = "", out: [string, number][] = []): [string, number][] {
+  if (typeof x === "number") out.push([at, x]);
+  else if (Array.isArray(x)) x.forEach((v, i) => numbersIn(v, `${at}[${i}]`, out));
+  else if (isObj(x)) for (const k of Object.keys(x)) numbersIn(x[k], `${at}.${k}`, out);
+  return out;
+}
+
+/**
+ * Saves `project`, opens it and saves it again: null when every number came back identical (Object.is, so −0 stays
+ * −0 and every bit of every other double stays) and the second save is the first byte for byte; otherwise what went
+ * wrong. Numbers Design's reader puts there itself (a migration) are not the file's, so only paths the project had count.
+ */
+export function numbersRoundTrip(project: Project, readers: readonly DataReader[] = READERS): Problem | null {
+  const first = guard("saving", () => projectToJson(project));
+  if (isProblem(first)) return first;
+  const opened = guard("opening", () => projectFromJson(first, readers));
+  if (isProblem(opened)) return opened;
+  const was = new Map(numbersIn(project));
+  for (const [path, x] of numbersIn(opened)) {
+    if (!was.has(path)) continue;
+    const before = was.get(path)!;
+    if (!Object.is(before, x)) return { kind: "a number changed in a save and open", detail: `${path}: ${toBits(before).toString(16)} came back ${toBits(x).toString(16)}` };
+    was.delete(path);
+  }
+  if (was.size) return { kind: "a number was lost in a save and open", detail: [...was.keys()].slice(0, 5).join(", ") };
+  const second = guard("saving again", () => projectToJson(opened));
+  if (isProblem(second)) return second;
+  if (second !== first) return { kind: "the second save is not the first byte for byte", detail: "" };
+  return null;
+}
+
+/**
+ * The lines of a number corpus for the other readers (the Python judge, the kernel's serde_json test): each
+ * "<the double's 64 bits, 16 hex digits> <the writer's text for it>".
+ */
+export function numberCorpus(seed: bigint, count: number): string {
+  const r = seeded(seed);
+  const lines: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const x = hardDouble(r);
+    lines.push(`${toBits(x).toString(16).padStart(16, "0")} ${writeJson(x)}`);
+  }
+  return lines.join("\n") + "\n";
+}
+
+/** A valid project's text with one key put in twice in some object (sometimes spelled with an escape), the copy holding another value. */
+export function withDuplicateKey(r: SeededRandom, text: string): string {
+  const lines = text.split("\n");
+  const keyed = lines.map((l, i) => [l, i] as const).filter(([l]) => /^\s*"(?:[^"\\]|\\.)*": /.test(l));
+  if (!keyed.length) return text;
+  const [line, i] = pick(r, keyed);
+  const m = /^(\s*)"((?:[^"\\]|\\.)*)": /.exec(line)!;
+  const key = m[2];
+  // The same key written another way: its first letter as a \u escape (the same text once read).
+  const spelled = r.next() < 0.3 && key.length > 0 && key[0] !== "\\" ? `\\u${key.charCodeAt(0).toString(16).padStart(4, "0")}${key.slice(1)}` : key;
+  lines.splice(i, 0, `${m[1]}"${spelled}": ${pick(r, ["null", "0", "-0", '"x"', "[]", "{}", "true"])},`);
+  return lines.join("\n");
+}
+
+/** One round of exact-number cases: `cases` projects of `perCase` hard doubles each, and of duplicate keys. */
+export function numberRound(seed: bigint, cases: number, perCase: number, readers: readonly DataReader[] = READERS) {
+  const r = seeded(seed);
+  const failures: Failure[] = [];
+  let doubles = 0;
+  let duplicates = 0;
+  for (let index = 0; index < cases; index++) {
+    const { project, numbers } = numberProject(r, perCase);
+    doubles += numbers.length;
+    const problem = numbersRoundTrip(project, readers);
+    if (problem && !failures.some((f) => f.kind === problem.kind)) failures.push({ ...problem, index, input: projectToJsonOrEmpty(project) });
+    // The same project with a key twice: refused, for that key, by the loader (checkText's model says so too).
+    const twice = withDuplicateKey(r, projectToJsonOrEmpty(project));
+    const dup = checkText(twice, readers);
+    if (duplicateKeyModel(twice) !== null) duplicates++;
+    if (dup && !failures.some((f) => f.kind === dup.kind)) failures.push({ ...dup, index, input: twice });
+  }
+  return { failures, doubles, duplicates };
+}
+
+const projectToJsonOrEmpty = (p: Project): string => {
+  try {
+    return projectToJson(p);
+  } catch {
+    return "";
+  }
+};
