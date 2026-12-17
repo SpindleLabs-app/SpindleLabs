@@ -2,7 +2,8 @@
 
 FFmpeg, the most widely used video tool, writes small test files and then
 writes down its own reading of each one: every packet in decode order (its
-presentation and decode times, duration, keyframe flag), every decoded frame
+presentation and decode times, duration, keyframe flag, byte size and byte
+offset in the file), every decoded frame
 in presentation order (its time, keyframe flag and the MD5 of its decoded
 pixels), each stream's settings and, for audio, where the beeps land after
 decoding. Our TypeScript readers must agree with this reading exactly, the way
@@ -309,7 +310,7 @@ def fraction(text: str) -> list:
 def read_case(case, out: Path) -> dict:
     path = out / case["file"]
     info = probe(path, "-show_format", "-show_streams")
-    packets = probe(path, "-show_packets", "-show_entries", "packet=stream_index,pts,dts,duration,flags,size")["packets"]
+    packets = probe(path, "-show_packets", "-show_entries", "packet=stream_index,pts,dts,duration,flags,size,pos")["packets"]
     record = {
         "file": case["file"],
         "why": case["why"],
@@ -329,7 +330,8 @@ def read_case(case, out: Path) -> dict:
             "durationTs": int(stream["duration_ts"]) if "duration_ts" in stream else None,
             "packets": [
                 {"pts": p.get("pts"), "dts": p.get("dts"), "duration": p.get("duration"),
-                 "key": "K" in p["flags"], "discard": "D" in p["flags"], "size": int(p["size"])}
+                 "key": "K" in p["flags"], "discard": "D" in p["flags"], "size": int(p["size"]),
+                 "pos": int(p["pos"]) if p.get("pos") not in (None, "N/A") else None}
                 for p in packets if p["stream_index"] == index
             ],
         }
