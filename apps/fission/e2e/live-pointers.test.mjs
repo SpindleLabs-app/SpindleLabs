@@ -6,7 +6,7 @@
 // Look to someone dragging their view; the session ending takes it all away.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { browserClock, livePointers, SHOW_GAP_MS, SOMEONE } from "../src/live-pointers.ts";
+import { browserClock, livePointers, SHOW_GAP_MS, SOMEONE, LOOK_GAP_MS, LOOK_GLIDES, LOOK_WINDOW_MS } from "../src/live-pointers.ts";
 import { POINTER_EASE_MS, POINTER_FADE_MS, POINTER_STILL_MS } from "@fission/live";
 
 const { Window } = await import("happy-dom");
@@ -354,11 +354,15 @@ test("a look glides the camera there and offers Back, which glides back to where
   assert.equal(r.calls.at(-1), `back ${start.target.join(",")}`);
   assert.equal(r.p.chip.hidden, true);
   // After the chip has gone by itself, a new look keeps the camera as it is then.
+  r.setNow(LOOK_GAP_MS);
   r.hear({ type: "look", session: S, user: SAM, x: 10, y: 10, z: 10, size: 10 });
+  assert.equal(r.calls.at(-1), "glide 1,1,1 1");
   r.fire(5000);
   assert.equal(r.p.chip.hidden, true);
   const there = r.view.cameraPose();
+  r.setNow(2 * LOOK_GAP_MS);
   r.hear({ type: "look", session: S, user: SAM, x: 50, y: 50, z: 50, size: 10 });
+  assert.equal(r.calls.at(-1), "glide 5,5,5 1");
   r.doc.getElementById("live-look-act").click();
   assert.equal(r.calls.at(-1), `back ${there.target.join(",")}`);
 });
@@ -378,6 +382,7 @@ test("a look that comes while the view is being dragged waits for Look; the sess
   // A cancelled press counts as let go too.
   r.element.dispatchEvent(new r.win.PointerEvent("pointerdown", { pointerType: "touch", bubbles: true }));
   r.win.dispatchEvent(new r.win.PointerEvent("pointercancel", { pointerType: "touch" }));
+  r.setNow(LOOK_GAP_MS);
   r.hear({ type: "look", session: S, user: SAM, x: 0, y: 0, z: 0, size: 10 });
   assert.equal(r.calls.at(-1), "glide 0,0,0 1");
   // Ending: pointers, chip and button gone; nothing heard or sent after.
@@ -388,8 +393,58 @@ test("a look that comes while the view is being dragged waits for Look; the sess
   assert.equal(r.p.showButton.hidden, true);
   assert.deepEqual(r.drawn(), []);
   const before = r.calls.length;
+  r.setNow(3 * LOOK_GAP_MS);
   r.hear({ type: "look", session: S, user: SAM, x: 0, y: 0, z: 0, size: 10 });
   assert.equal(r.calls.length, before);
+});
+
+test("LV7 B4: looks from one person closer than LOOK_GAP_MS are dropped; past LOOK_GLIDES glides a minute, Look is offered instead", () => {
+  assert.deepEqual([LOOK_GAP_MS, LOOK_GLIDES, LOOK_WINDOW_MS], [2000, 5, 60_000]);
+  const r = rig();
+  r.p.attach(r.link, { session: S, me: ME });
+  r.p.render(onView());
+  const glides = () => r.calls.filter((c) => c.startsWith("glide")).length;
+  // Sam floods: a look every 100 ms for a second. Only the first glides.
+  for (let t = 0; t < 1000; t += 100) {
+    r.setNow(t);
+    r.hear({ type: "look", session: S, user: SAM, x: t, y: 0, z: 0, size: 10 });
+  }
+  assert.equal(glides(), 1);
+  // One just under the gap after the first is dropped; one at the gap glides.
+  r.setNow(LOOK_GAP_MS - 1);
+  r.hear({ type: "look", session: S, user: SAM, x: 1, y: 1, z: 1, size: 10 });
+  assert.equal(glides(), 1);
+  r.setNow(LOOK_GAP_MS);
+  r.hear({ type: "look", session: S, user: SAM, x: 1, y: 1, z: 1, size: 10 });
+  assert.equal(glides(), 2);
+  // Another person isn't held back by Sam's gap.
+  r.hear({ type: "look", session: S, user: KIM, x: 2, y: 2, z: 2, size: 10 });
+  assert.equal(glides(), 3);
+  // Glides 4 and 5 within the minute; the 6th is only offered (Look), the camera stays.
+  r.setNow(2 * LOOK_GAP_MS);
+  r.hear({ type: "look", session: S, user: SAM, x: 3, y: 3, z: 3, size: 10 });
+  r.setNow(3 * LOOK_GAP_MS);
+  r.hear({ type: "look", session: S, user: SAM, x: 4, y: 4, z: 4, size: 10 });
+  assert.equal(glides(), LOOK_GLIDES);
+  r.setNow(4 * LOOK_GAP_MS);
+  r.hear({ type: "look", session: S, user: SAM, x: 50, y: 0, z: 0, size: 10 });
+  assert.equal(glides(), LOOK_GLIDES, "the camera stays put");
+  assert.equal(r.p.chip.textContent, "Sam wants to show you somethingLook");
+  r.doc.getElementById("live-look-act").click();
+  assert.equal(r.calls.at(-1), "glide 5,0,0 1", "Look still goes there when pressed");
+  // A minute after the first glide, glides come by themselves again.
+  r.setNow(LOOK_WINDOW_MS);
+  r.hear({ type: "look", session: S, user: SAM, x: 60, y: 0, z: 0, size: 10 });
+  assert.equal(r.calls.at(-1), "glide 6,0,0 1");
+  // Many made-up people at once: still at most LOOK_GLIDES glides a minute (the one at LOOK_WINDOW_MS counts), the rest
+  // only offered; none of it piles up (the map is kept small).
+  const flood = glides();
+  for (let i = 0; i < 200; i++) {
+    r.setNow(LOOK_WINDOW_MS + 10 * LOOK_GAP_MS + i);
+    r.hear({ type: "look", session: S, user: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, x: 0, y: 0, z: 0, size: 10 });
+  }
+  assert.equal(glides() - flood, LOOK_GLIDES - 1, "at most LOOK_GLIDES a minute, whoever says they are sending");
+  assert.deepEqual(r.errors, []);
 });
 
 test("attach's own stop lets go of that link only", () => {

@@ -165,8 +165,10 @@ try {
         await page.selectOption("#extrude-operation", operation);
         await until(page, () => document.querySelectorAll("#extrude-bodies input[type=checkbox]").length === 1, null, "Box 1 listed");
         assert.deepEqual(await ticks(page), ["Body 1:true"]);
-        const words = { cut: "The extrude is cut from Body 1.", join: "The extrude is joined to Body 1.", intersect: "Only what Body 1 shares with the extrude is kept." }[operation];
+        // Batch 3: what OK does, then the preview's colour and what it means.
+        const words = { cut: "The extrude is cut from Body 1. The extrude is drawn red: what OK cuts away.", join: "The extrude is joined to Body 1. The extrude is drawn blue.", intersect: "Only what Body 1 shares with the extrude is kept. The extrude is drawn amber." }[operation];
         assert.equal(await page.textContent("#extrude-what"), words);
+        assert.equal(await page.$eval("#viewport", (v) => v.dataset.previewTint), { cut: "red", join: "blue", intersect: "amber" }[operation], "drawn in the operation's colour");
         assert.equal(await page.isDisabled("#extrude-ok"), false);
         // Unticked: OK is off and the panel says why; ticked again, on.
         await press(page, "#extrude-bodies input[type=checkbox]", tap);

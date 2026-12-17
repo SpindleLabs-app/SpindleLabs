@@ -358,9 +358,24 @@ export class BodyCache {
    * leak (bug-reports #23: an STL export's rebuild read as 6 bodies leaked).
    */
   static ofItsOwn(kernel: KernelCalls): BodyCache {
+    return BodyCache.made(kernel, true);
+  }
+
+  /**
+   * A body store on a helper kernel (main.ts `helperKernel`, Combine's exact preview): it never holds a body of the
+   * app's kernel, and everything it built goes when that kernel is closed whole, so it is not counted as one at work.
+   */
+  static onHelperKernel(kernel: KernelCalls): BodyCache {
+    return BodyCache.made(kernel, false);
+  }
+
+  /** The one place a store other than the app's own is made, so every store of a piece of work is named (bug-reports #23). */
+  private static made(kernel: KernelCalls, own: boolean): BodyCache {
     const store = new BodyCache(kernel);
-    store.own = true;
-    BodyCache.ownOpen++;
+    if (own) {
+      store.own = true;
+      BodyCache.ownOpen++;
+    }
     return store;
   }
 

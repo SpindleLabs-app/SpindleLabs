@@ -221,7 +221,7 @@ test("hand-worked: deleting Extrude 1, built from by nothing, goes at once as on
   // Asked, nothing recorded until the box's Delete.
   assert.deepEqual(u.log.records, []);
   assert.equal(u.doc(), before);
-  assert.deepEqual(u.log.asked, [{ heading: "Delete Sketch 1?", words: "Extrude 1 is built from Sketch 1. If you delete it, Extrude 1 keeps its last shape and shows a warning. Undo brings Sketch 1 back." }]);
+  assert.deepEqual(u.log.asked, [{ heading: "Delete Sketch 1?", words: "Extrude 1 is built from Sketch 1. If you delete it, Extrude 1 keeps its last shape and shows a warning. Undo brings Sketch 1 back.", goes: ["sketch-2"] }]);
   u.log.confirm!();
   assert.deepEqual(u.log.records, ["Delete Sketch 1"]);
   // The rectangle's points and curves kept for Extrude 1, as settleKept keeps them.

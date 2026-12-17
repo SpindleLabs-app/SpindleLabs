@@ -356,6 +356,8 @@ export class LiveSession<L extends SessionLink> {
 
   /** Signed out (here or in another tab): out of any session, and a start or join on its way is dropped. */
   signedOut(): void {
+    // The tab's kept token goes too, even when out of a session (a rejoin that failed keeps it): LV7 C1.
+    this.deps.keep(null);
     if (this.phase === "off") return;
     if (this.now) return this.end(SIGNED_OUT_LEFT_WORDS);
     this.gen++;

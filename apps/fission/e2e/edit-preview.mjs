@@ -90,6 +90,8 @@ const drawnWide = (page, x, what) => until(page, (w) => Math.abs(Number((documen
 const previewSays = (page, start) => until(page, (w) => { const p = document.getElementById("feature-edit-preview"); return p !== null && !p.hidden && p.textContent.startsWith(w); }, start, `the preview line says ${start}…`);
 const editOpen = (page) => until(page, () => document.getElementById("feature-edit")?.hidden === false, null, "Edit feature open");
 const editClosed = (page) => until(page, () => document.getElementById("feature-edit")?.hidden === true, null, "Edit feature closed");
+/** OK's and Cancel's boxes on the screen, to the pixel. */
+const buttonsAt = (page) => page.evaluate(() => ["feature-edit-ok", "feature-edit-cancel"].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }));
 const items = (page, n) => until(page, (k) => document.querySelectorAll("#timeline li[data-item]").length === k, n, `${n} timeline items`);
 async function openEdit(page, tap) {
   await closePanels(page, tap);
@@ -119,8 +121,11 @@ async function journey(width, height, tap) {
     assert.ok(Math.abs((await drawnX(page)) - 10) < 1e-3, "the cube drawn 10 wide");
     await openEdit(page, tap);
     assert.equal(await page.$eval("#feature-edit-preview", (p) => p.hidden), true, "no preview line before anything is typed");
+    const opened = await buttonsAt(page);
     await page.locator("#edit-width").fill("20");
     await previewSays(page, "Preview: the body as OK makes it.");
+    // The line comes in after the typing pause, as a person reaches for OK: OK and Cancel never move under the pointer.
+    assert.deepEqual(await buttonsAt(page), opened, "OK and Cancel where they were before the preview line came in");
     await drawnWide(page, 20, "drawn 20 wide before OK");
     assert.equal(await page.$eval("#feature-edit", (b) => b.dataset.previewWay), "in-place");
     assert.ok(Math.abs(Number(await page.$eval("#feature-edit", (b) => b.dataset.previewVolume)) - 2000) < 1e-6, "preview 2,000 mm³");
@@ -129,6 +134,7 @@ async function journey(width, height, tap) {
     // Not a number: no preview, the cube as it is.
     await page.locator("#edit-width").fill("abc");
     await previewSays(page, "No preview: these sizes don't make a body.");
+    assert.deepEqual(await buttonsAt(page), opened, "OK and Cancel still there with the no-preview line");
     await drawnWide(page, 10, "drawn as it is again");
     // Cancel: nothing recorded, drawn as it was.
     await page.locator("#edit-width").fill("25");
