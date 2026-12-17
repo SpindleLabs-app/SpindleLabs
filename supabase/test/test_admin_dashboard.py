@@ -238,17 +238,21 @@ class AdminDashboard(unittest.TestCase):
         self.assertEqual(json.loads(out)["now"]["open"], 7)
 
     def test_open_now_counts_the_same_tabs_on_either_side_of_a_slot_edge(self):
-        # Pinned to just before and just after a slot edge (no waiting on the wall clock): 3 tabs at 11:59:59.9 and 2 at
-        # 12:00:00.1 land in two slots, and at 12:00:00.1 open now is max(3, 2) = 3, never 3 + 2 nor the 2 filling.
-        edge = "timestamptz '2026-12-17 12:00:00+00'"
+        # The edge is the database clock's own: the start of now()'s slot, all in one moment (one transaction, one now()).
+        # 3 tabs 0.1 s before it and 2 tabs 0.1 s after land in two slots (edge - 5 min and edge), and open now is
+        # max(3, 2) = 3, never 3 + 2 nor the 2 still filling. No fixed date, so it tests the same thing on any day.
         self.make_owner(ADA)
-        self.owner(f"insert into presence_counts (slot, count) values (presence_slot({edge} - interval '0.1 second'), 3),"
-                   f" (presence_slot({edge} + interval '0.1 second'), 2);")
-        self.assertEqual(self.owner("select string_agg(to_char(slot at time zone 'utc', 'HH24:MI:SS') || '=' || count, ' ' order by slot) from presence_counts;"),
-                         "11:55:00=3 12:00:00=2")
-        # admin_stats() reads now(): shift the stored slots so the edge is now's own slot edge, keeping the 0.1 s spacing.
-        out = self.one_moment(("postgres", None, f"update presence_counts set slot = slot - {edge} + presence_slot(now()) where true;"),
-                              ("authenticated", ADA, "select admin_stats();"))
+        edge = "presence_slot(now())"
+        out = self.one_moment(
+            ("postgres", None, f"insert into presence_counts (slot, count) values (presence_slot({edge} - interval '0.1 second'), 3),"
+                               f" (presence_slot({edge} + interval '0.1 second'), 2);"),
+            ("postgres", None, f"select string_agg(extract(epoch from {edge} - slot)::int || 's=' || count, ' ' order by slot) from presence_counts;"))
+        self.assertEqual(out, "300s=3 0s=2")
+        out = self.one_moment(
+            ("postgres", None, "delete from presence_counts where true;"),
+            ("postgres", None, f"insert into presence_counts (slot, count) values (presence_slot({edge} - interval '0.1 second'), 3),"
+                               f" (presence_slot({edge} + interval '0.1 second'), 2);"),
+            ("authenticated", ADA, "select admin_stats();"))
         self.assertEqual(json.loads(out)["now"]["open"], 3)
 
     def test_presence_keeps_only_slot_and_count_and_forgets_after_a_day(self):
