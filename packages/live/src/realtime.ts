@@ -7,8 +7,8 @@
 //   asks for it on connect and on every heartbeat and sends it on, so a long session never runs out.
 // - A channel the server closes (a token that ran out while a laptop slept, a server restart) is opened again after a
 //   short wait, longer each time; the library itself rejoins a channel after an error or a dropped connection.
-// - Presence: only on the air channel, keyed by our member id; listeners get each key's tracked payloads without the
-//   library's own fields.
+// - Presence: on air channels only. On our own, keyed by our member id, we track; on another member's we only listen
+//   (presence on, no key, never tracked). Listeners get each key's tracked payloads without the library's own fields.
 // - Closed means closed: the library reconnects after a drop by first waiting for a token still being fetched, then
 //   connecting, and a close inside that wait would be undone. So once closed, a connection that opens anyway is
 //   closed again at once (the open state callback below).
@@ -74,8 +74,8 @@ export function realtimeSocket(o: RealtimeSocketOptions): LiveSocket {
   };
   client.stateChangeCallbacks.open.push(["live-closed", stayClosed]);
   return {
-    open(topic, presenceKey) {
-      const h = new ChannelHandle(client, ready, topic, presenceKey, first, most, () => open.delete(h));
+    open(topic, presenceKey, listen = false) {
+      const h = new ChannelHandle(client, ready, topic, presenceKey, presenceKey !== null || listen, first, most, () => open.delete(h));
       open.add(h);
       return h;
     },
@@ -100,14 +100,17 @@ class ChannelHandle implements LiveChannel {
   private readonly client: RealtimeClient;
   private readonly topic: string;
   private readonly presenceKey: string | null;
+  /** Hears presence: our own air channel (with a key) or another member's (without). */
+  private readonly presence: boolean;
   private readonly firstMs: number;
   private readonly mostMs: number;
   private readonly gone: () => void;
 
-  constructor(client: RealtimeClient, ready: Promise<unknown>, topic: string, presenceKey: string | null, firstMs: number, mostMs: number, gone: () => void) {
+  constructor(client: RealtimeClient, ready: Promise<unknown>, topic: string, presenceKey: string | null, presence: boolean, firstMs: number, mostMs: number, gone: () => void) {
     this.client = client;
     this.topic = topic;
     this.presenceKey = presenceKey;
+    this.presence = presence;
     this.firstMs = firstMs;
     this.mostMs = mostMs;
     this.gone = gone;
@@ -118,14 +121,14 @@ class ChannelHandle implements LiveChannel {
   }
 
   private make() {
-    const config = { private: true, broadcast: { self: false, ack: false }, presence: this.presenceKey ? { key: this.presenceKey, enabled: true } : { key: "", enabled: false } };
+    const config = { private: true, broadcast: { self: false, ack: false }, presence: { key: this.presenceKey ?? "", enabled: this.presence } };
     const ch = this.client.channel(this.topic, { config });
     this.ch = ch;
     ch.on("broadcast", { event: "*" }, (m: { event?: unknown; payload?: unknown }) => {
       if (this.ch !== ch || typeof m.event !== "string") return;
       for (const l of [...this.bl]) l(m.event, m.payload);
     });
-    if (this.presenceKey) {
+    if (this.presence) {
       ch.on("presence", { event: "sync" }, () => {
         if (this.ch !== ch) return;
         const state = presenceOf(ch.presenceState() as Record<string, unknown>);
