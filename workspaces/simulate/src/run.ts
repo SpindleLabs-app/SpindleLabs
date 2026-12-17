@@ -227,6 +227,14 @@ export function answerProblem(r: StressTestResult, strength: number): string | n
   for (let i = 0; i < n; i++) bend = Math.max(bend, length(r.displacement.slice(3 * i, 3 * i + 3)));
   if (most > r.maxVonMises * (1 + 1e-12) || bend > r.maxDisplacement * (1 + 1e-12)) return bad("a point bends or is stressed more than its largest");
   if (!finite([r.maxPrincipal]) || r.maxPrincipal < 0) return bad("its largest tension isn't a number of 0 or more");
+  if (r.principal !== undefined) {
+    // Each point's own tension (kernels with per-point tension): one per point, numbers, and none above the largest,
+    // which the kernel takes over these same points and more (the elements' inner points), raised to 0.
+    if (!Array.isArray(r.principal) || r.principal.length !== n) return bad("its lists don't fit together");
+    if (!finite(r.principal)) return bad("a number in it isn't one");
+    const top = r.maxPrincipal * (1 + 1e-12);
+    for (const s1 of r.principal) if (s1 > top) return bad("a point is pulled more than its largest tension");
+  }
   // The kernel's safety factor (0.33.102) is the strength over the larger of the biggest von Mises stress and the
   // biggest tension: never more than the strength over the von Mises stress alone.
   const governing = Math.max(r.maxVonMises, r.maxPrincipal);
