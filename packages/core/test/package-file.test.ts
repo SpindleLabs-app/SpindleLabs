@@ -42,6 +42,8 @@ test("a plain file is handed on as the very same bytes, nothing listed", async (
     assert.equal(read.history, plain);
     assert.deepEqual(read.notKept, []);
     assert.equal(read.carry, null);
+    assert.equal(read.mesh, null);
+    assert.deepEqual(read.dropped, []);
   }
 });
 
@@ -283,6 +285,8 @@ test("caches are left behind: a brep, a mesh and its data never reach the carry 
   assert.deepEqual(raw.warnings, [], "the reader keeps the cache: it is fresh and well formed");
   for (const path of ["cache/brep.json", "cache/mesh.json", "cache/mesh.bin"]) assert.ok(raw.parts.has(path), path);
   const opened = await readProjectFile(withCache);
+  // PR 5: the mesh cache is read (by its role, wherever its data part is) to be compared with the rebuild, not carried.
+  assert.deepEqual([...opened.mesh!.bodies[0].positions], [0, 0, 0, 10, 0, 0, 0, 10, 0]);
   assert.deepEqual([...opened.carry!.parts.keys()], ["a-view.json"]);
   assert.deepEqual(opened.carry!.manifest.parts.map((p) => p.role), ["view", "history"]);
   const { bytes } = await writeProjectFile(dec(opened.history), opened.carry, OPTIONS);
@@ -338,4 +342,84 @@ test("a project whose name isn't a string is titled Untitled", async () => {
     const { bytes } = await writeProjectFile(text, null, OPTIONS);
     assert.equal((await manifestOf(bytes)).document.title, "Untitled", String(name));
   }
+});
+
+// .spindle plan PR 5: the mesh cache, written from what is drawn, read back to be compared with the rebuild, never carried.
+const TRIANGLE = { id: "body:feature-1", number: 1, faces: ["face:feature-1/bottom", null], positions: [0, 0, 0, 10, 0, 0, 0, 0.1, 0], indices: [0, 1, 2], triangleFaces: [0] };
+
+test("a save with the bodies drawn writes the mesh cache straight after the history, stamped with its SHA-256 and kernel", async () => {
+  const text = projectToJson(emptyProject("Bracket"));
+  const written = await writeProjectFile(text, null, { ...OPTIONS, mesh: { kernel: "0.33.102", bodies: [TRIANGLE] } });
+  const { bytes, carry } = written;
+  assert.ok(!("meshLeftOut" in written), "nothing left out, nothing said");
+  assert.deepEqual(namesOf(bytes), ["mimetype", "manifest.json", "project.json", "mesh.json", "mesh.bin"]);
+  const h = await sha(enc(text));
+  const parts = (await manifestOf(bytes)).parts;
+  assert.deepEqual(parts.slice(1).map((p: any) => [p.path, p.role, p.mediaType, p.source]), [
+    ["mesh.json", "mesh", "application/json", { historySha256: h, kernel: "0.33.102" }],
+    ["mesh.bin", "mesh-data", "application/octet-stream", undefined],
+  ]);
+  assert.equal(parts[2].size, 52); // 9 floats, 3 indices, 1 face
+  const read = await readProjectFile(bytes);
+  assert.deepEqual(read.dropped, []);
+  assert.equal(read.mesh!.source.kernel, "0.33.102");
+  assert.equal(read.mesh!.source.historySha256, h);
+  assert.deepEqual([...read.mesh!.bodies[0].positions], [0, 0, 0, 10, 0, 0, 0, Math.fround(0.1), 0]);
+  assert.deepEqual(read.mesh!.bodies[0].faces, ["face:feature-1/bottom", null]);
+  // The cache is never carried: neither the next save's carry nor the opened file's holds it.
+  for (const c of [carry, read.carry!]) {
+    assert.deepEqual(c.manifest.parts.map((p) => p.role), ["history"]);
+    assert.equal(c.parts.size, 0);
+  }
+  // Saved again with nothing drawn now (a rebuild under way): no cache, not even the last one.
+  assert.deepEqual(namesOf((await writeProjectFile(text, read.carry, OPTIONS)).bytes), ["mimetype", "manifest.json", "project.json"]);
+  assert.deepEqual(namesOf((await writeProjectFile(text, carry, { ...OPTIONS, mesh: null })).bytes), ["mimetype", "manifest.json", "project.json"]);
+});
+
+test("the cache goes before carried parts, and a carried part under a cache's name keeps it: no cache then", async () => {
+  const withView = await readProjectFile(await pkg());
+  const { bytes } = await writeProjectFile(dec(withView.history), withView.carry, { ...OPTIONS, mesh: { kernel: "k", bodies: [TRIANGLE] } });
+  assert.deepEqual(namesOf(bytes), ["mimetype", "manifest.json", "z-history.json", "mesh.json", "mesh.bin", "a-view.json"]);
+  for (const clash of ["mesh.json", "mesh.bin"]) {
+    const opened = await readProjectFile(await pkg((m, parts) => {
+      m.parts.push({ path: clash, role: "older-writers-part", mediaType: "application/octet-stream", size: 0, sha256: "" });
+      parts.set(clash, enc("theirs"));
+    }));
+    const out = await writeProjectFile(dec(opened.history), opened.carry, { ...OPTIONS, mesh: { kernel: "k", bodies: [TRIANGLE] } });
+    assert.match(out.meshLeftOut!, /already holds a part named mesh.json or mesh.bin/);
+    assert.deepEqual(namesOf(out.bytes), ["mimetype", "manifest.json", "z-history.json", "a-view.json", clash]);
+    assert.equal((await readProjectFile(out.bytes)).mesh, null);
+  }
+});
+
+test("a mesh the reader would drop is never written: the file saves without a cache and says why", async () => {
+  const text = projectToJson(emptyProject("Bracket"));
+  for (const bad of [{ positions: [0, 0, 0, NaN, 0, 0, 0, 1, 0] }, { indices: [0, 1, 7] }, { positions: [2e6, 0, 0, 0, 0, 0, 0, 1, 0] }]) {
+    const out = await writeProjectFile(text, null, { ...OPTIONS, mesh: { kernel: "k", bodies: [{ ...TRIANGLE, ...bad }] } });
+    assert.match(out.meshLeftOut!, /would be dropped on reading/);
+    assert.deepEqual(namesOf(out.bytes), ["mimetype", "manifest.json", "project.json"]);
+  }
+  // Anything else going wrong is no reason to save quietly without a cache: it reaches the caller as it is.
+  const throwing = { ...TRIANGLE, positions: { get length(): number { throw new RangeError("not a mesh"); } } as unknown as number[] };
+  await assert.rejects(() => writeProjectFile(text, null, { ...OPTIONS, mesh: { kernel: "k", bodies: [throwing] } }), RangeError);
+});
+
+test("a stale mesh cache (another history's) is dropped on open with the reader's words; a fresh one is kept", async () => {
+  const h = await sha(HISTORY);
+  const { encodeMeshCache } = await import("@fission/open-format");
+  const withMesh = (stamp: string) => pkg((m, parts) => {
+    const source = { historySha256: stamp, kernel: "0.1.0" };
+    const { json, bin } = encodeMeshCache({ source, bodies: [TRIANGLE] });
+    m.parts.push({ path: "mesh.json", role: "mesh", mediaType: "application/json", size: 0, sha256: "", source }, { path: "mesh.bin", role: "mesh-data", mediaType: "application/octet-stream", size: 0, sha256: "" });
+    parts.set("mesh.json", json);
+    parts.set("mesh.bin", bin);
+  });
+  const fresh = await readProjectFile(await withMesh(h));
+  assert.equal(fresh.mesh!.bodies.length, 1);
+  assert.deepEqual(fresh.dropped, []);
+  const stale = await readProjectFile(await withMesh("b".repeat(64)));
+  assert.equal(stale.mesh, null);
+  assert.deepEqual(stale.dropped, ["mesh.json (mesh) dropped: it was made from another history (stale)", "mesh.bin (mesh-data) dropped: its mesh part is missing or dropped"]);
+  // The design opens all the same: the history, byte for byte.
+  assert.deepEqual([...stale.history], [...HISTORY]);
 });

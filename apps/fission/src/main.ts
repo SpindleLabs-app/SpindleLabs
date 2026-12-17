@@ -11,6 +11,8 @@
 // each pane's viewport, for the workspace in that pane.
 /// <reference types="vite/client" />
 // First, before any module that starts work: a framed page stops here (audit S10).
+import { checkMeshCache, type CacheCheck } from "./mesh-cache-check.ts";
+import type { ReadMeshCache } from "@fission/open-format";
 import { fileNotice } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
 import { pageLiveSwitch } from "./live-switch.ts";
@@ -111,8 +113,21 @@ representations.registerImporter({
       if (!window.confirm(`Open "${name}" in place of your design? This browser can't keep projects, so the design on screen is saved nowhere: Cancel, then use Save to keep it as a file first.`)) return;
     }
     openProject(file.history, name, notKeptWords(file.notKept), file.carry);
+    // Its mesh cache always loses (.spindle plan PR 5): the design is rebuilt from its history, then the two compared.
+    if (file.mesh !== null) void compareMeshCache(file.mesh, ctx.project.workspaces.design);
   },
 });
+/** The mesh cache checks made since the page loaded (read by e2e/save-package.mjs). */
+const cacheChecks: CacheCheck[] = [];
+/** Once the opened design `opened` is drawn: its package's mesh cache compared with the rebuild, and logged. Never changes what shows. */
+async function compareMeshCache(cache: ReadMeshCache, opened: unknown) {
+  await shownOnScreen();
+  const view = pool.entries().find((e) => e.id === "design")?.instance.view;
+  // Built and drawn by now (its `ready`); a change since, or a rebuild it started, means nothing to compare.
+  const check = checkMeshCache(cache, view?.drawnMeshes?.() ?? null, opened, kernelBuild);
+  cacheChecks.push(check);
+  (check.result === "differs" ? console.warn : console.info)(check.words);
+}
 // The one action registry: the verbs each workspace offers for a selection.
 const actions = new ActionRegistry();
 for (const w of workspaces) w.registerActions?.(actions);
@@ -347,6 +362,8 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
       // Live design's checks (e2e/live-design.mjs): the project as text, and the drawn bodies' fingerprint (SHA-256).
       projectText: () => projectToJson(ctx.project),
       fingerprint: () => pool.entries().find((e) => e.id === "design")?.instance.view.fingerprint?.() ?? null,
+      // An opened package's mesh cache against its rebuild (e2e/save-package.mjs, .spindle plan PR 5).
+      cacheChecks: () => cacheChecks.map((c) => ({ ...c })),
       // The main view's clipping range, and putting a pose back as a design tab does (e2e/long-part.mjs).
       clip: () => viewer.main.clipRange(),
       restoreCamera: (pose: Parameters<typeof viewer.main.restorePose>[0]) => viewer.main.restorePose(pose),
@@ -901,6 +918,8 @@ let savedTo: FileHandle | null = null;
 let projectFile: string | null = null;
 /** What the package the open design came from (or was last saved as) carries into its next save; null for a design never in one (core package-file.ts). */
 let carry: PackageCarry | null = null;
+/** The kernel's version once it has answered (null until then): what a saved mesh cache says made it. */
+let kernelBuild: string | null = null;
 /**
  * The file each design an undo step can put back belonged to, where New let one go (issue #520: File > New, then Undo,
  * brought the design back but Save offered "Untitled"): keyed by the step's snapshot, the project's text, so an Undo
@@ -946,7 +965,12 @@ async function save(asNew = false) {
       // left to store (a change here made leaving journal it over a stale tab's kept change: projects.mjs A3).
       naming = neverNamed(before.name) && name !== "" && name !== (before.name || "Untitled") ? name : null;
       const text = projectToJson(naming === null ? before : { ...before, name: naming });
-      const file = await writeProjectFile(text, from, { now: `${new Date().toISOString().slice(0, 19)}Z`, generator: { name: "SpindleLabs", version: __APP_VERSION__ ?? "dev" }, newId: () => crypto.randomUUID() });
+      // The solids drawn go in as the mesh cache (.spindle plan PR 5) only when they are this very design, read in the
+      // same moment as its text: during a rebuild, or before the kernel answered, the file has no cache rather than a wrong one.
+      const drawn = pool.entries().find((e) => e.id === "design")?.instance.view.drawnMeshes?.() ?? null;
+      const mesh = drawn !== null && drawn.design === before.workspaces.design && kernelBuild !== null ? { kernel: kernelBuild, bodies: drawn.bodies } : null;
+      const file = await writeProjectFile(text, from, { now: `${new Date().toISOString().slice(0, 19)}Z`, generator: { name: "SpindleLabs", version: __APP_VERSION__ ?? "dev" }, newId: () => crypto.randomUUID(), mesh });
+      if (file.meshLeftOut !== undefined) console.warn(`Saved without a mesh cache: ${file.meshLeftOut}`);
       written = file.carry;
       return file.bytes as Uint8Array<ArrayBuffer>; // writeZip's own buffer, never a shared one
     };
@@ -2303,6 +2327,7 @@ if (previews().demo)
   });
 appLoaded(started.then(shownOnScreen), ctx.kernel); // index.html's skeleton goes once the project is shown and the kernel has answered
 kernelVersion.then((v) => {
+  kernelBuild = v;
   $("version").textContent = `kernel v${v}`;
   $("version").parentElement!.title = `SpindleLabs, kernel v${v}`; // where the version shows when the bar has no room for it
 }, () => {}); // a kernel that didn't start says so where the part would be (Design's error line), not as an uncaught error

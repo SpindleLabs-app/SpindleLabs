@@ -136,6 +136,8 @@ test('mesh structure: offsets, counts and indices in range', async () => {
   assert.notEqual(edit((b) => { b.positions.offset = 2; }), null); // not 4-aligned
   assert.notEqual(edit((b) => { b.triangleFaces.count = 2; }), null);
   assert.notEqual(edit((b) => { b.faces = ['edge:x']; }), null);
+  assert.match(edit((b) => { b.faces = [5]; })!, /not a list of face names/); // not a string: said, never thrown
+  assert.equal(edit((b) => { b.faces = [null]; }), null); // a face with no name of its own (PR 5)
   const read = await readPackage(await build({ parts: await meshParts((v) => v.setUint32(40, 7, true)) }));
   assert.deepEqual(codes(read), ['bad-cache', 'bad-cache']); // the mesh, then its data with it
   assert.equal(read.parts.size, 1);
