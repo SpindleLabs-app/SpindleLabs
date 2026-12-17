@@ -7,8 +7,11 @@
 //   live_since. `pen` is the pen as it stands (newer rev wins), `synced` says a full copy reached step seq (a head),
 //   `members` that someone joined or left, `moved` that someone was removed (the session moved to a new topic: fetch
 //   it with live_state, or learn that it was us), `ended` that the owner stopped it.
-// - `live:<topic>:air` (listen and send): pointers, "look here", and presence (who is here, their name and kernel).
-//   Nothing on it is trusted for the design: it is only drawn.
+// - `live:<topic>:air:<member id>`, one for each member (LV7c): pointers, "look here", and presence (who is here,
+//   their name and kernel). We send and track only on our own, which the server lets nobody else send or track on
+//   (Realtime checks that when each joins, and carries no sender), and listen to each other member's (listenTo: the
+//   members live_state lists). So whatever arrives on a member's topic is that member's: a pointer, look or presence
+//   claiming anyone else is dropped. Nothing on it is trusted for the design: it is only drawn.
 // - Steps are sent with live_step in order, one at a time. "busy" (the server's rate cap) never loses a step: it waits
 //   and tries again, longer each time. An answer lost on the way (we can't know if the step was kept) is settled by
 //   reading the step back. "sync-needed" pauses sending until the holder posts a fresh copy (resend).
@@ -58,9 +61,12 @@ export interface LiveChannel {
   leave(): void;
 }
 
-/** Opens private channels: the topic is the whole name (live:<topic>:steps). `presenceKey` only on the air topic. */
+/**
+ * Opens private channels: the topic is the whole name (live:<topic>:steps). `presenceKey` only on our own air topic
+ * (we track there); `listen` hears a channel's presence without tracking (another member's air topic).
+ */
 export interface LiveSocket {
-  open(topic: string, presenceKey: string | null): LiveChannel;
+  open(topic: string, presenceKey: string | null, listen?: boolean): LiveChannel;
   close(): void;
 }
 
@@ -220,7 +226,12 @@ export class LiveLink implements Transport {
 
   // (Set by join(), in the constructor and on each move.)
   private steps!: LiveChannel;
+  /** Our own air topic: the only one we send and track on. */
   private air!: LiveChannel;
+  /** Each other member's air topic, by member id: only listened to. */
+  private ears = new Map<string, LiveChannel>();
+  /** The members to listen to (listenTo), kept to listen again on a new topic. */
+  private listening: string[] = [];
   private joined!: { steps: boolean; air: boolean };
   private state: TransportStatus = "connecting";
   private endReason: EndReason | null = null;
@@ -232,6 +243,7 @@ export class LiveLink implements Transport {
 
   private penNow: PenMessage | null = null;
   private stopBeat: (() => void) | null = null;
+  /** Who is here, by member id, each heard only on that member's own air topic. */
   private here = new Map<string, HelloMessage>();
 
   private outbox: Outgoing[] = [];
@@ -341,7 +353,25 @@ export class LiveLink implements Transport {
       return null;
     }
     this.takePen(penOf(this.session, a.pen));
+    this.listenTo(a.members.map((m) => m.id));
     return { lastSeq: a.lastSeq, syncSeq: a.syncSeq, members: a.members.map((m) => ({ id: m.id, name: m.name })) };
+  }
+
+  /**
+   * Listens to these members' air topics (the members live_state lists; us and repeats skipped) and stops listening
+   * to anyone else's: whoever is no longer listened to is no longer here.
+   */
+  listenTo(members: readonly string[]) {
+    if (this.isClosed()) return;
+    const want = [...new Set(members)].filter((id) => id !== this.me && UUID.test(id));
+    this.listening = want;
+    for (const [id, ear] of [...this.ears]) {
+      if (want.includes(id)) continue;
+      ear.leave();
+      this.ears.delete(id);
+      this.heard(id, null);
+    }
+    for (const id of want) if (!this.ears.has(id)) this.listen(id);
   }
 
   /** Steps and chunks waiting to be sent (or being sent). */
@@ -437,17 +467,15 @@ export class LiveLink implements Transport {
     this.joined = { steps: false, air: false };
     const topic = this.topic;
     const steps = this.socket.open(`live:${topic}:steps`, null);
-    const air = this.socket.open(`live:${topic}:air`, this.me);
+    const air = this.socket.open(`live:${topic}:air:${this.me}`, this.me);
     this.steps = steps;
     this.air = air;
     steps.onBroadcast((event, payload) => {
       if (this.steps === steps) this.fromSteps(event, payload);
     });
-    air.onBroadcast((event, payload) => {
-      if (this.air === air && event === "air") this.fromAir(payload);
-    });
+    // Our own topic: only we send on it (and Realtime doesn't echo), so only our own presence is read there.
     air.onPresence((state) => {
-      if (this.air === air) this.fromPresence(state);
+      if (this.air === air) this.fromPresence(this.me, state);
     });
     steps.onState((s) => {
       if (this.steps === steps) this.channelState("steps", s);
@@ -457,6 +485,28 @@ export class LiveLink implements Transport {
       if (s === "joined") air.track({ user: this.me, name: this.name, kernel: this.kernel });
       this.channelState("air", s);
     });
+    for (const id of this.listening) this.listen(id);
+  }
+
+  /** Listens to member `id`'s air topic on the current topic. */
+  private listen(id: string) {
+    const ear = this.socket.open(`live:${this.topic}:air:${id}`, null, true);
+    this.ears.set(id, ear);
+    ear.onBroadcast((event, payload) => {
+      if (this.ears.get(id) === ear && event === "air") this.fromAir(id, payload);
+    });
+    ear.onPresence((state) => {
+      if (this.ears.get(id) === ear) this.fromPresence(id, state);
+    });
+  }
+
+  /** Stops listening to everyone (the link ends, or moves to a new topic and listens again there). */
+  private deafen() {
+    for (const [id, ear] of [...this.ears]) {
+      ear.leave();
+      this.ears.delete(id);
+      this.heard(id, null);
+    }
   }
 
   private channelState(which: "steps" | "air", s: ChannelState) {
@@ -491,6 +541,7 @@ export class LiveLink implements Transport {
     this.outbox = [];
     this.steps.leave();
     this.air.leave();
+    this.deafen();
     this.socket.close();
     this.setStatus("closed");
     this.notice({ kind: "ended", reason });
@@ -557,6 +608,7 @@ export class LiveLink implements Transport {
           this.topic = v.topic;
           this.steps.leave();
           this.air.leave();
+          this.deafen();
           this.setStatus("connecting");
           this.join();
         }
@@ -567,7 +619,8 @@ export class LiveLink implements Transport {
     }
   }
 
-  private fromAir(payload: unknown) {
+  /** A broadcast on member `from`'s own air topic: only theirs counts (LV7 B3: nobody else can send there). */
+  private fromAir(from: string, payload: unknown) {
     let text: string;
     try {
       text = JSON.stringify(payload);
@@ -578,23 +631,30 @@ export class LiveLink implements Transport {
     if (!p?.ok) return;
     const m = p.message;
     if (m.type !== "pointer" && m.type !== "look") return; // who is here comes from presence
-    if (m.session !== this.session || m.user === this.me || !this.here.has(m.user)) return;
+    if (m.session !== this.session || m.user !== from || from === this.me || !this.here.has(from)) return;
     this.emit(m);
   }
 
-  private fromPresence(state: Record<string, unknown[]>) {
-    const now = new Map<string, HelloMessage>();
-    for (const [key, metas] of Object.entries(state)) {
-      const meta = Array.isArray(metas) ? metas[0] : undefined;
-      if (!isObj(meta) || meta.user !== key) continue;
-      const hello = { type: "hello", session: this.session, user: meta.user, name: meta.name, kernel: meta.kernel };
-      const p = parseMessage(JSON.stringify(hello));
-      if (p.ok && p.message.type === "hello") now.set(key, p.message);
+  /** The presence on member `of`'s own air topic: they are here if they track there as themselves. */
+  private fromPresence(of: string, state: Record<string, unknown[]>) {
+    let hello: HelloMessage | null = null;
+    const metas = state[of];
+    const meta = Array.isArray(metas) ? metas[0] : undefined;
+    if (isObj(meta) && meta.user === of) {
+      const p = parseMessage(JSON.stringify({ type: "hello", session: this.session, user: of, name: meta.name, kernel: meta.kernel }));
+      if (p.ok && p.message.type === "hello") hello = p.message;
     }
-    const before = this.here;
-    this.here = now;
-    for (const [user, hello] of now) if (!before.has(user) && user !== this.me) this.emit(hello);
-    for (const user of before.keys()) if (!now.has(user) && user !== this.me) this.emit({ type: "bye", session: this.session, user });
+    this.heard(of, hello);
+  }
+
+  /** Member `of` is here (as `hello` says) or not (null): a hello for someone new, a bye for someone gone. */
+  private heard(of: string, hello: HelloMessage | null) {
+    const was = this.here.has(of);
+    if (hello) this.here.set(of, hello);
+    else this.here.delete(of);
+    if (of === this.me) return;
+    if (hello && !was) this.emit(hello);
+    else if (!hello && was) this.emit({ type: "bye", session: this.session, user: of });
   }
 
   private airPayload(m: LiveMessage): Record<string, unknown> | null {

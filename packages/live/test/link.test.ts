@@ -90,7 +90,7 @@ test("status: open only while both channels are joined", () => {
     { user: ME, name: "Ben", kernel: "k1" },
     { user: ME, name: "Ben", kernel: "k1" },
   ]);
-  assert.equal(socket.ch(":air").topic, `live:${TOPIC}:air`);
+  assert.equal(socket.ch(":air").topic, `live:${TOPIC}:air:${ME}`, "our own air topic");
   assert.equal(socket.ch(":air").presenceKey, ME);
   assert.equal(socket.ch(":steps").topic, `live:${TOPIC}:steps`);
   assert.equal(socket.ch(":steps").presenceKey, null);
@@ -383,19 +383,84 @@ test("a heartbeat that learns the pen moved stops; a penCall's answer is taken l
 test("presence: newcomers come as hello, leavers as bye; air from someone not here is dropped", async () => {
   const { link, socket } = makeLink();
   socket.joinAll();
+  link.listenTo([OTHER, THIRD, ME, OTHER]); // us and a repeat are skipped
+  assert.deepEqual(socket.channels.filter((c) => c.listen).map((c) => [c.topic, c.presenceKey]), [
+    [`live:${TOPIC}:air:${OTHER}`, null],
+    [`live:${TOPIC}:air:${THIRD}`, null],
+  ], "each other member's own topic, listened to and never tracked on");
   const got: string[] = [];
   link.on((m) => got.push(`${m.type} ${"user" in m ? m.user.slice(-1) : ""}${m.type === "pointer" ? ` ${m.x}` : ""}`));
   const meta = (user: string, name: string) => [{ user, name, kernel: "k1" }];
-  const air = socket.ch(":air");
-  air.presence({ [ME]: meta(ME, "Ben"), [OTHER]: meta(OTHER, "Sam") });
-  air.hear("air", { type: "pointer", session: S, user: OTHER, x: 5, y: 0, z: 0 });
-  air.hear("air", { type: "pointer", session: S, user: THIRD, x: 6, y: 0, z: 0 }); // not here
-  air.hear("air", { type: "pointer", session: S, user: ME, x: 7, y: 0, z: 0 }); // our own
-  air.hear("air", { type: "pointer", session: S, user: OTHER, x: 5, y: 0, z: 0, extra: 1 }); // fails its checks
-  air.hear("air", { type: "hello", session: S, user: OTHER, name: "Spoof", kernel: "k1" }); // who is here comes from presence
-  air.presence({ [ME]: meta(ME, "Ben"), [THIRD]: meta(THIRD, "Ana"), [OTHER + "x"]: meta(OTHER, "Bad key") });
+  socket.ch(":air").presence({ [ME]: meta(ME, "Ben") });
+  socket.ear(OTHER).presence({ [OTHER]: meta(OTHER, "Sam") });
+  socket.ear(OTHER).hear("air", { type: "pointer", session: S, user: OTHER, x: 5, y: 0, z: 0 });
+  socket.ear(THIRD).hear("air", { type: "pointer", session: S, user: THIRD, x: 6, y: 0, z: 0 }); // not here
+  socket.ear(OTHER).hear("air", { type: "pointer", session: S, user: OTHER, x: 5, y: 0, z: 0, extra: 1 }); // fails its checks
+  socket.ear(OTHER).hear("air", { type: "hello", session: S, user: OTHER, name: "Spoof", kernel: "k1" }); // who is here comes from presence
+  socket.ear(THIRD).presence({ [THIRD]: meta(THIRD, "Ana") });
+  socket.ear(OTHER).presence({});
   assert.deepEqual(got, ["hello 1", "pointer 1 5", "hello 2", "bye 1"]);
   assert.deepEqual(link.people().map((p) => p.name).sort(), ["Ana", "Ben"]);
+  // No longer a member (live_state no longer lists them): no longer listened to, so no longer here.
+  link.listenTo([OTHER]);
+  assert.equal(socket.ear(THIRD).left, true);
+  assert.deepEqual(got.at(-1), "bye 2");
+  assert.deepEqual(link.people().map((p) => p.name), ["Ben"]);
+});
+
+test("LV7 B3: a pointer, look or presence claiming another member is dropped, whoever's topic it comes on", async () => {
+  // Realtime carries no sender, so on one shared topic anyone could point or ask everyone to look as Sam. The server
+  // lets only Sam send on Sam's own topic, so the link reads each topic as its member's: a claim of anyone else on it
+  // is dropped. (Worked through: Ana (THIRD) is here; on Ana's topic, messages and presence saying "Sam" give nothing.)
+  const { link, socket } = makeLink();
+  socket.joinAll();
+  link.listenTo([OTHER, THIRD]);
+  const got: string[] = [];
+  link.on((m) => got.push(`${m.type} ${(m as { user: string }).user.slice(-1)}`));
+  socket.ear(THIRD).presence({ [THIRD]: [{ user: THIRD, name: "Ana", kernel: "k1" }] });
+  assert.deepEqual(got, ["hello 2"]);
+  // Sam has left (nothing on Sam's topic); Ana's connection keeps him "here" and speaks as him.
+  socket.ear(THIRD).presence({ [THIRD]: [{ user: THIRD, name: "Ana", kernel: "k1" }], [OTHER]: [{ user: OTHER, name: "Sam", kernel: "k1" }] });
+  socket.ear(THIRD).hear("air", { type: "look", session: S, user: OTHER, x: 1, y: 2, z: 3, size: 4 });
+  socket.ear(THIRD).hear("air", { type: "pointer", session: S, user: OTHER, x: 1, y: 0, z: 0 });
+  assert.deepEqual(got, ["hello 2"], "nothing as Sam");
+  assert.deepEqual(link.people().map((p) => p.user), [THIRD]);
+  // Sam really here: his own topic. Ana still can't speak for him, and he can't speak for Ana.
+  socket.ear(OTHER).presence({ [OTHER]: [{ user: OTHER, name: "Sam", kernel: "k1" }] });
+  socket.ear(THIRD).hear("air", { type: "look", session: S, user: OTHER, x: 1, y: 2, z: 3, size: 4 });
+  socket.ear(OTHER).hear("air", { type: "pointer", session: S, user: THIRD, x: 9, y: 0, z: 0 });
+  socket.ear(OTHER).hear("air", { type: "pointer", session: S, user: OTHER, x: 7, y: 0, z: 0 });
+  assert.deepEqual(got, ["hello 2", "hello 1", "pointer 1"]);
+  // Anything on our own topic (only we may send there) is never read as someone else's.
+  socket.ch(":air").hear("air", { type: "look", session: S, user: OTHER, x: 1, y: 2, z: 3, size: 4 });
+  assert.equal(got.length, 3);
+});
+
+test("moved and ended: the members' topics are left; on the new topic they are listened to again", async () => {
+  const { link, calls, socket } = makeLink();
+  socket.joinAll();
+  link.listenTo([OTHER]);
+  const old = socket.ear(OTHER);
+  old.presence({ [OTHER]: [{ user: OTHER, name: "Sam", kernel: "k1" }] });
+  const NEW = "f".repeat(32);
+  calls.answer("state", ok({ status: "ok", topic: NEW }));
+  socket.ch(":steps").hear("moved", { session: S });
+  await settle();
+  assert.equal(old.left, true);
+  assert.equal(socket.ear(OTHER).topic, `live:${NEW}:air:${OTHER}`);
+  assert.equal(socket.ch(":air").topic, `live:${NEW}:air:${ME}`);
+  link.close();
+  assert.equal(socket.ear(OTHER).left, true);
+  link.listenTo([THIRD]);
+  assert.equal(socket.channels.some((c) => c.topic.endsWith(THIRD)), false, "closed: nobody listened to");
+});
+
+test("serverState listens to the members it lists", async () => {
+  const { link, calls, socket } = makeLink();
+  socket.joinAll();
+  calls.answer("state", ok({ status: "ok", lastSeq: 0, syncSeq: null, pen: { rev: 1, holder: ME, since: 0, asks: [] }, members: [{ id: ME, name: "Ben" }, { id: OTHER, name: "Sam" }] }));
+  await link.serverState();
+  assert.deepEqual(socket.channels.filter((c) => c.listen).map((c) => c.topic), [`live:${TOPIC}:air:${OTHER}`]);
 });
 
 test("moved: the link follows the session to its new topic; if it was us, it ends as removed", async () => {

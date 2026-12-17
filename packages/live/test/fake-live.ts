@@ -97,7 +97,7 @@ export class FakeLive {
     const t = this.endpoint(name);
     const open = new Set<FakeChannel>();
     return {
-      open: (topic, presenceKey) => {
+      open: (topic, presenceKey, _listen) => {
         const ch = new FakeChannel(this, t, member, topic, presenceKey);
         open.add(ch);
         ch.start();
@@ -143,10 +143,15 @@ export class FakeLive {
     this.subs.get(ch.topic)?.delete(ch);
   }
 
-  /** The private channel rules (live_may_join): members may listen to steps, and listen and send on air. */
-  mayJoin(member: string, topic: string): boolean {
+  /**
+   * The private channel rules (live_may_join, 20261217020000_live_own_air.sql): members may listen to steps and to
+   * every member's air topic, and send and track only on their own.
+   */
+  mayJoin(member: string, topic: string, write = false): boolean {
     if (this.ended || this.removed.has(member) || !this.pen.members.includes(member)) return false;
-    return topic === `live:${this.topic}:steps` || topic === `live:${this.topic}:air`;
+    if (topic === `live:${this.topic}:air:${member}`) return true;
+    if (write) return false;
+    return topic === `live:${this.topic}:steps` || this.pen.members.some((m) => !this.removed.has(m) && topic === `live:${this.topic}:air:${m}`);
   }
 
   /** realtime.send from the database: to everyone joined to the session's steps topic. */
@@ -171,7 +176,7 @@ export class FakeLive {
   presenceChanged(topic: string) {
     const state: Record<string, unknown[]> = {};
     for (const ch of this.subs.get(topic) ?? []) {
-      if (ch.state === "joined" && ch.tracked && ch.presenceKey) (state[ch.presenceKey] ??= []).push(ch.tracked);
+      if (ch.state === "joined" && ch.mayWrite && ch.tracked && ch.presenceKey) (state[ch.presenceKey] ??= []).push(ch.tracked);
     }
     const text = JSON.stringify(state);
     for (const ch of this.subs.get(topic) ?? []) {
@@ -386,6 +391,8 @@ export class FakeLive {
 export class FakeChannel implements LiveChannel {
   state: ChannelState = "joining";
   tracked: Record<string, unknown> | null = null;
+  /** Whether the join found it may send and track here (Realtime asks the insert policy once, at join). */
+  mayWrite = false;
   readonly t: FakeTransport;
   private readonly live: FakeLive;
   readonly member: string;
@@ -422,10 +429,12 @@ export class FakeChannel implements LiveChannel {
     let answered = false;
     this.live.net.carry(this.t.name, "server", () => {
       const ok = this.live.mayJoin(this.member, this.topic);
+      const write = this.live.mayJoin(this.member, this.topic, true);
       this.live.net.carry("server", this.t.name, () => {
         answered = true;
         if (this.gone || this.state === "joined" || this.t.status() !== "open") return;
         if (ok) {
+          this.mayWrite = write;
           this.live.subscribe(this);
           this.set("joined");
           if (this.presenceKey) this.live.presenceChanged(this.topic);
@@ -474,7 +483,8 @@ export class FakeChannel implements LiveChannel {
     this.sl.push(l);
   }
   send(event: string, payload: Record<string, unknown>) {
-    if (this.state === "joined" && this.topic.endsWith(":air")) this.live.relay(this, event, payload);
+    // Refused, as Realtime refuses a send the insert policy didn't allow at join.
+    if (this.state === "joined" && this.mayWrite) this.live.relay(this, event, payload);
   }
   track(payload: Record<string, unknown>) {
     this.tracked = payload;
