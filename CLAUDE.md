@@ -5,10 +5,10 @@ A free, open-source suite for making things: parametric CAD at its heart, with r
 End goal, a world-class free CAD suite anyone can use instead of a paid subscription:
 - A kernel trusted like a commercial one: exact B-rep geometry, booleans, fillets, NURBS, STEP in and out, every result validated, crashes as rare as possible, tests that stay ahead of the features.
 - Parametric Design good enough for real parts: constrained sketches, a feature timeline that survives edits (topological naming), assemblies and drawings.
-- The best integration of any creative and making tools: ten workspaces (Design, Render, Simulate, Manufacture, Laser, Slice, Circuit, Vector, Image, Layout) sharing one project, live-linked, with lossless round trips and no exporting files between them. This is the flagship, so moving a design between workspaces should feel like one tool; it never comes at the cost of CAD reliability or slows the kernel roadmap (rules: packages/CLAUDE.md, "Ecosystem"; reasons: docs/integration.md).
+- The best integration of any creative and making tools: ten workspaces (Design, Render, Simulate, Manufacture, Laser, Slice, Circuit, Vector, Image, Layout) sharing one project, live-linked, with lossless round trips and no exporting files between them. This is the flagship, so moving a design between workspaces should feel like one tool; it never comes at the cost of CAD reliability or slows the kernel roadmap (rules: packages/CLAUDE.md, "Ecosystem"; reasons: the private plan's `docs/app/integration.md`).
 - An optional AI assistant that costs us nothing to run (the user picks the provider), only issues the same commands a user could, previews everything, and never controls a machine.
 - Free community sharing, no payments anywhere. A licence is chosen once the CAD is decent (the owner's call; not yet).
-- Headline features, launch-critical ("the CAD that knows your printer"): a print check toggle while designing (supports needed, thin walls, weak spots), a print preview with a time-lapse, slice and send to the printer in one go (the file always works), a strength check labelled an estimate, and AI that builds simple parts fast. They are H1–H5 at the top of `docs/roadmap.md`: a step that moves one forward says so in its pull request, and a step that would delay or shrink one stops and tells the coordinator.
+- Headline features, launch-critical ("the CAD that knows your printer"): a print check toggle while designing (supports needed, thin walls, weak spots), a print preview with a time-lapse, slice and send to the printer in one go (the file always works), a strength check labelled an estimate, and AI that builds simple parts fast. They are H1–H5 at the top of the private plan's `docs/roadmap.md`: a step that moves one forward says so in its pull request, and a step that would delay or shrink one stops and tells the coordinator.
 
 ## Top rules
 
@@ -31,33 +31,18 @@ Each folder with its own CLAUDE.md (packages/, workspaces/, apps/) has the detai
 - The geometry kernel (Rust → WebAssembly) and `prototypes/` (Python sketches of the maths, the OpenCascade oracle) live in the private repo SpindleLabs-app/kernel, with its own CLAUDE.md and rules; kernel work happens there. This repo ships its release build, committed in `packages/core/src/kernel/wasm/` (`kernel.json` names the version, build and the handshake key's hash; the key itself is in `packages/core/src/kernel/kernel-key.ts`; never edit these files by hand: the kernel's Release workflow opens the pull request that updates them, and CI's `check_kernel_build.py` checks they match).
 - `packages/`: shared TypeScript (core document model and kernel bridge, viewport, ui, testing, ai, storage, account, print, open-format, jobqueue, mcp; community is a placeholder; the list: packages/CLAUDE.md). `packages/core/src/kernel/kernel-client.ts` is the only way the app talks to the kernel.
 - `workspaces/`: the ten workspaces (Design and Image real; Simulate (TestLab), Laser and Slice have pages behind switches; the rest placeholders). `apps/fission`: the app shell and browser tests. `supabase/`: the optional accounts' database and its functions (its own CLAUDE.md). `training/`: the training data generator for SpindleLabs's own AI model (its own CLAUDE.md).
-- `docs/`: `progress/` (one progress file per workstream, see below), `roadmap.md` (the full roadmap), `future-tools.md` (tools of an established CAD left for later, with reasons), `integration.md`, `integration-map.md` (every link between workspaces), `ai.md`, `project-format.md`, `document-model.md` (Design's sketches, features, timeline and undo), `open-format/` (the draft open package format), `community.md`.
+- `docs/`: `roadmap.md` (the brief public "what's coming"; its list of greyed tools is held equal to `workspaces/design/src/coming-soon.ts` by a test), `project-format.md` and `open-format/` (the open file format). Nothing else: the development plan is private (below).
 - `.github/workflows/`: `ci.yml` (app tests and build, the kernel build's check), `pages.yml` (deploys `main` to GitHub Pages), `nightly.yml` ("Random testing" of the app: journeys, golden models, monkey, TypeScript mutants; results on the `test-results` branch), `fuzz.yml` ("Fuzzing" the project loader and the app's sessions nightly at 23:10 UTC; results in `fuzz/` on `test-results`, issues like random testing), `kernel-ci.yml`, `kernel-nightly.yml` and `kernel-fuzz.yml` (the private kernel's CI, random testing and fuzzing on these free public runners: logs show only `RESULT` lines, results and issues go to the private `kernel-results` repo; started by the kernel repo, the kernel's night and the app's by `kernel-night-clock.yml` at 15:00 UTC because GitHub's schedule here runs hours late or not at all), `auto-merge.yml` (merges `claude/` pull requests into `main` once green and up to date with it; rules in `.github/scripts/automerge.py`), `stop-testing.yml` (cancels a branch's random-testing runs, running or waiting, when its pull request merges or closes; rules in `.github/scripts/branch_testing.py`), `ai-eval.yml` (scores small local models on the AI evaluation suite; by hand and on pull requests changing the suite, prompt or providers).
 - Generated, never committed: `apps/fission/dist/` (and `dist-home/`, `dist-tabs/`, `dist-offline/`, `dist-slice/`), `node_modules/`, `training/data/`.
 
-## Workstreams and where progress lives
+## The development plan is private (Ben, 16 Dec 2026)
 
-Several threads run at once, one per workstream. So they never edit the same lines, each workstream keeps its own progress file in `docs/progress/` (what is done, the next step and its substeps, the branch the next thread starts from):
-- `cad.md`: the numbered CAD steps (1, 2, … 20 undo/redo onward) and the kernel.
-- `integration.md`: the integration experience steps (X…) and the I, A and other cross-workspace items.
-- `image.md`: the Image workspace (G…).
-- `ai.md`: the AI assistant (AI1…, and the A items in `docs/roadmap.md`).
-- `video.md`: the Video workspace (F0–F14: design decisions and every substep's test plan).
-- `slice.md`: the Slice workspace, 3D printing (P0–P14: design decisions and every substep's test plan).
-- `ui.md`: the UI look and feel (U1–U8: top bar icons, light mode, settings, panels, phone, home screen).
-- `community.md`: sharing designs and the community (C1–C9: sharing links, profiles, moderation, the public library, remixes, likes, comments, the contest).
-- `laser.md`: the Laser workspace, laser cutting (L1–L5: the flat sheet layout, layers, kerf, machine settings, the job's path and time, sending to a laser from the browser).
-- `cnc.md`: CNCLab, CAM for CNC machines (M0–M12: the test harness, setups and tools, 2.5D and 3D toolpaths, simulation, G-code post-processors, sending from the browser).
-- `queue.md`: the job queue for school makerspaces (Q1–Q9: students send print and laser jobs, the file is checked, the teacher approves, the queue per machine; behind `?queue`).
-- `tabs.md`: Design tabs (several designs open at once).
-- `testlab.md`: TestLab, the Simulate workspace (T0–T7).
-- `frontier-testing.md` and `testing-hunts.md`: the testing workstream's harnesses and the daily bug hunt's log.
-- A new workstream (Render, Vector, Layout…) gets a new file here the day it starts, added to this list in its own small PR.
+The full roadmap, every workstream's progress file and the app's design notes moved to the private repo SpindleLabs-app/kernel on 16 Dec 2026, so nobody can copy the plan: `docs/roadmap.md` (every step), `docs/progress/<workstream>.md` (cad, integration, image, ai, video, slice, ui, community, laser, cnc, queue, tabs, testlab, live, frontier-testing, testing-hunts) and `docs/app/` (integration, integration-map, ai, community, document-model, future-tools). Its CLAUDE.md, "App plan", has the workstream rules. Where code comments or a CLAUDE.md here name `docs/roadmap.md`'s steps, `docs/progress/*.md` or those notes, they mean the files there.
 
-Rules:
-- A thread updates only its own workstream's file, and in `docs/roadmap.md` only its own section. Never edit another workstream's file, even to tick something; if another workstream needs to know something, say so in the thread.
-- Package and workspace details (which file does what) live in that folder's own CLAUDE.md (for example `packages/core/CLAUDE.md`, `workspaces/image/CLAUDE.md`), so each thread edits the folder it works in. Add a line there when you add a file.
-- Shared rule files (this file, `packages/CLAUDE.md`, `docs/integration*.md`) change only when a rule changes, in a small edit, never to record progress.
+- A step's code goes in a pull request here; its tick and next substep go in a small docs-only pull request to the kernel repo (it costs no CI there). A thread updates only its own workstream's file.
+- Never copy the plan back into anything public: this repo's docs, README, CLAUDE.md files, changelog fragments, commits, pull requests, issues, llms.txt or the site. Public text says what a person can do, not the step plan, step numbers, internal dates, money plans, legal or patent notes.
+- Package and workspace details (which file does what) live in that folder's own CLAUDE.md here (for example `packages/core/CLAUDE.md`), so each thread edits the folder it works in. Add a line there when you add a file.
+- Shared rule files (this file, `packages/CLAUDE.md`) change only when a rule changes, in a small edit, never to record progress.
 
 ## When stuck: learn from other projects, never copy (Ben, 2026-11-07)
 
@@ -74,7 +59,7 @@ If a step is held up, look at how other open-source CAD, slicing and app project
 2. Tier 2 property tests for the feature exist and pass, with nasty cases included (the kernel's Tier 2 list is in the kernel repo).
 3. The test quality rules below are met (hand-worked test with the working shown, 0.9×/1.1× boundary tests).
 4. If the feature is visible, it has been checked in a real browser (the e2e smoke test, or a Playwright screenshot).
-5. The roadmap item is ticked (in your workstream's `docs/progress/` file, or in `docs/roadmap.md`), then committed and pushed with a message saying what was done and how it was verified.
+5. The roadmap item is ticked (in your workstream's progress file in the private plan, see above), then committed and pushed with a message saying what was done and how it was verified.
 
 ## Testing rules (all code)
 
@@ -117,7 +102,7 @@ After a run, report briefly: PASS/FAIL per tier; any metric that moved from base
 
 ## Saving usage
 
-- Split every step into substeps before starting it (15a, 15b, … under the step in your workstream's `docs/progress/` file), each small enough for one short thread and one commit. Finish a substep, commit and push, tick it, and write the next one's starting point into its line (files, commands, what is already known), so a fresh thread can carry on without reading old threads. Start a new thread every substep or two: a long thread re-reads its whole history on every message.
+- Split every step into substeps before starting it (15a, 15b, … under the step in your workstream's progress file in the private plan), each small enough for one short thread and one commit. Finish a substep, commit and push, tick it, and write the next one's starting point into its line (files, commands, what is already known), so a fresh thread can carry on without reading old threads. Start a new thread every substep or two: a long thread re-reads its whole history on every message.
 - At the start of a session, read only `summary.txt` from the `test-results` branch. Open `failures/` only if the summary shows a new failure.
 - Read only relevant files; search instead of reading whole files.
 - Keep modules small with clear interfaces (curves, surfaces, topology, intersect, boolean, fillet, io, sketch, timeline).

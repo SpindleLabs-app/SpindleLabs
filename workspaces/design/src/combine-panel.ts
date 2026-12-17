@@ -73,6 +73,8 @@ export interface CombinePanel {
    */
   busy(on: boolean, what?: string): void;
   readonly ready: boolean;
+  /** What the view's preview shows and what OK does with it (live previews batch 3; "" hides the line), and its colour's name, read by the e2e test. */
+  showPreview(words: string, tint?: string): void;
   hide(): void;
   readonly shown: boolean;
   /** The Combine being edited, or null for a new one (or none open). */
@@ -156,6 +158,9 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
   keepLabel.append(keep, document.createTextNode(" Keep tools"));
   const note = el("p", "combine-note", "combine-panel-note", EDIT_NOTE);
   note.hidden = true;
+  const preview = el("p", "combine-preview", "combine-panel-note");
+  preview.hidden = true;
+  preview.setAttribute("role", "status");
   const why = el("p", "combine-why", "bad");
   why.hidden = true;
   why.setAttribute("role", "status");
@@ -208,7 +213,7 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
   cancel.addEventListener("click", () => (cancel.dataset.stop === "1" ? on.stop() : on.cancel()));
   const buttons = el("div", "", "combine-panel-buttons");
   buttons.append(ok, cancel);
-  box.append(title, why, target.button, tools.button, note, opLabel, keepLabel, error, leave, buttons, working);
+  box.append(title, why, target.button, tools.button, note, opLabel, keepLabel, preview, error, leave, buttons, working);
   box.addEventListener("keydown", (e) => {
     // A button's own Enter clicks it; anywhere else in the panel (the operation, Keep tools) Enter is OK.
     if (e.key === "Enter" && !ok.disabled && (e.target as Element | null)?.tagName !== "BUTTON") on.ok();
@@ -287,10 +292,16 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
     get ready() {
       return !ok.disabled;
     },
+    showPreview(words, tint = "") {
+      preview.textContent = words;
+      preview.hidden = words === "";
+      box.dataset.previewTint = tint;
+    },
     hide() {
       editing = null;
       open = false;
       box.hidden = true;
+      this.showPreview("");
       error.hidden = true;
       leave.hidden = true;
       leaveRun = null;

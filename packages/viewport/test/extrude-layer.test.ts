@@ -52,3 +52,35 @@ test("hand-worked: outline areas, a rectangle with a hole and a half disc", () =
   const dented = { outer: { path: { corners: [0, 0, 10, 0, 10, 10, 0, 10], bulges: [0, 0, -Math.tan(Math.PI / 8), 0] } }, holes: [] };
   assert.ok(Math.abs(outlineArea(dented) - (100 - 25 * (Math.PI / 2 - 1))) < 1e-9, `${outlineArea(dented)}`);
 });
+
+test("the preview's colour (live previews batch 3): blue, red for a Cut, amber for an Intersect, in both themes, and redrawn when only the colour changes", async () => {
+  const { previewColour, EXTRUDE_COLOURS } = await import("../src/extrude-layer.ts");
+  const { setViewTheme } = await import("../src/view-theme.ts");
+  const THREE = await import("three");
+  for (const theme of ["dark", "light"] as const) {
+    setViewTheme(theme);
+    assert.equal(previewColour({}), EXTRUDE_COLOURS.preview);
+    assert.equal(previewColour({ cut: true }), EXTRUDE_COLOURS.refused);
+    assert.equal(previewColour({ intersect: true }), EXTRUDE_COLOURS.intersect);
+    assert.equal(previewColour(null), EXTRUDE_COLOURS.preview);
+    assert.notEqual(EXTRUDE_COLOURS.intersect, EXTRUDE_COLOURS.refused);
+    assert.notEqual(EXTRUDE_COLOURS.intersect, EXTRUDE_COLOURS.preview);
+  }
+  setViewTheme("dark");
+  const tri = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: [0, 0, 1, 0, 0, 1, 0, 0, 1], indices: [0, 1, 2], triangle_faces: [0], edge_lines: [0, 0, 0, 1, 0, 0], edge_line_edges: [0] };
+  const layer = new ExtrudeLayer();
+  const colourNow = () => {
+    let c: number | null = null;
+    layer.group.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) c = o.material.color.getHex();
+    });
+    return c;
+  };
+  // The same mesh shown again with another operation's colour: drawn again in that colour (a Join switched to Intersect).
+  layer.show({ profiles: [], chosen: null, preview: tri, arrow: null });
+  assert.equal(colourNow(), new THREE.Color(EXTRUDE_COLOURS.preview).getHex());
+  layer.show({ profiles: [], chosen: null, preview: tri, arrow: null, intersect: true });
+  assert.equal(colourNow(), new THREE.Color(EXTRUDE_COLOURS.intersect).getHex());
+  layer.show({ profiles: [], chosen: null, preview: tri, arrow: null, cut: true });
+  assert.equal(colourNow(), new THREE.Color(EXTRUDE_COLOURS.refused).getHex());
+});

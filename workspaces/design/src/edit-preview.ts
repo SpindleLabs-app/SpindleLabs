@@ -52,8 +52,6 @@ export const OPERATION_WORDS: Record<Exclude<ExtrudeOperation, "new">, string> =
   cut: "Preview: the red shape is what OK cuts away from the bodies ticked.",
   intersect: "Preview: OK keeps only where the see-through shape overlaps the bodies ticked.",
 };
-/** Through all ticked: its length comes from the bodies it reaches, found when OK rebuilds. */
-export const THROUGH_WORDS = "No preview while Through all is ticked: its length comes from the bodies it reaches, worked out at OK.";
 /** Sizes the kernel can't build (or can't read): nothing drawn, the old body shown. */
 export const NO_BUILD_WORDS = "No preview: these sizes don't make a body. OK says why.";
 

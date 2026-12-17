@@ -492,7 +492,7 @@ export function callOff(document: Document, dragging: () => boolean, off: () => 
  * or letting go far from the bar (`awayFromBar`) changes nothing. The list
  * holds the pointer, so the marker can move about inside it.
  */
-function dragMarker(list: HTMLElement, marker: HTMLElement, act: (a: BarAction) => void, cancel: () => void) {
+function dragMarker(list: HTMLElement, marker: HTMLElement, act: (a: BarAction) => void, cancel: () => void, from = -1, preview: (a: BarAction | null) => void = () => {}) {
   marker.addEventListener("pointerdown", (down) => {
     if (down.button !== 0) return;
     down.preventDefault();
@@ -513,6 +513,8 @@ function dragMarker(list: HTMLElement, marker: HTMLElement, act: (a: BarAction) 
         if (i >= place!) li.dataset.rolledBack = "true";
         else delete li.dataset.rolledBack;
       });
+      // Live previews batch 4: the place it would drop previewed; back where it stands (`from`), nothing.
+      preview(place === from ? null : { kind: "marker", place });
     };
     const end = () => {
       list.removeEventListener("pointermove", move);
@@ -529,6 +531,7 @@ function dragMarker(list: HTMLElement, marker: HTMLElement, act: (a: BarAction) 
       const r = list.getBoundingClientRect();
       if (e.type === "pointerup" && !awayFromBar(e.clientY, r.top, r.bottom)) act({ kind: "marker", place });
       else cancel();
+      preview(null);
     };
     const unlisten = callOff(
       list.ownerDocument,
@@ -536,6 +539,7 @@ function dragMarker(list: HTMLElement, marker: HTMLElement, act: (a: BarAction) 
       () => {
         end();
         cancel();
+        preview(null);
       },
     );
     list.addEventListener("pointermove", move);
@@ -600,6 +604,11 @@ export interface BarWiring {
    * it returns them, beside the bar (a phone's error line is far below the screen: timeline hunt, finding 4).
    */
   onAction?(a: BarAction): string | void;
+  /**
+   * Live previews batch 4: while the marker or an item is dragged, the drop it would make where it is now (null when
+   * it would change nothing, and once the drag ends: after `onAction` for a drop), for the app to preview.
+   */
+  onDragPreview?(a: BarAction | null): void;
   /** The words of the last refused bar action, shown above the bar until it is drawn again. */
   note?: string | null;
   /** A click or tap on an item: it is picked and its ⋯ shows (a phone's way to the menu). */
@@ -660,7 +669,7 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
     li.setAttribute("role", "separator");
     li.setAttribute("aria-label", "Rollback marker");
     li.title = "Rollback marker: the items after it are not built. Drag it to roll back or forward";
-    dragMarker(list, li, act, () => showTimelineBar(slot, doc, wiring));
+    dragMarker(list, li, act, () => showTimelineBar(slot, doc, wiring), marker, (a) => wiring.onDragPreview?.(a));
     return li;
   };
   items.forEach((item, i) => {
@@ -717,7 +726,7 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
     });
     // 24f6: dragged to a new place; a finger drags it once it is picked (a tap), and scrolls the row elsewhere.
     if (wiring.picked === item.id) li.classList.add("timeline-reorder-picked");
-    dragItem(row, list, li, { doc, id: item.id, editing: wiring.editing ?? null, picked: wiring.picked === item.id, act, cancel: () => showTimelineBar(slot, doc, wiring) });
+    dragItem(row, list, li, { doc, id: item.id, editing: wiring.editing ?? null, picked: wiring.picked === item.id, act, cancel: () => showTimelineBar(slot, doc, wiring), preview: (a) => wiring.onDragPreview?.(a) });
     li.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[item.icon]}</svg>`;
     const name = document.createElement("span");
     name.className = "timeline-bar-name";

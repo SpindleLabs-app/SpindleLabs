@@ -278,19 +278,19 @@ class ProjectCeiling(Base):
         self.assertEqual(json.loads(self.value("select save_design(null, null, 'Box', 'design', '{}', null, now());", ADA))["status"], "saved")
         self.assertEqual(json.loads(self.value("select share_design('Box', '{\"name\":\"Box\"}', null);", ADA))["status"], "shared")
         self.assertEqual(json.loads(self.value("select begin_publish('Bracket', 'An L bracket.', 'CC-BY-4.0', array['bracket'], null);", ADA))["status"], "ready")
-        self.assertEqual(json.loads(self.value("select live_start('Box');", ADA))["status"], "started")
+        self.assertEqual(json.loads(self.value("select live_start('Box', '7ab00000-0000-4000-8000-00000000ada0');", ADA))["status"], "started")
 
     def test_past_the_ceiling_nothing_new_is_kept(self):
-        started = json.loads(self.value("select live_start('Box');", ADA))
+        started = json.loads(self.value("select live_start('Box', '7ab00000-0000-4000-8000-00000000ada0');", ADA))
         self.ceiling(-1)
         self.assertEqual(self.owner("select project_full();"), "t")
         self.assertEqual(json.loads(self.value("select save_design(null, null, 'Box', 'design', '{}', null, now());", ADA)), {"status": "full"})
         self.assertEqual(json.loads(self.value("select share_design('Box', '{\"name\":\"Box\"}', null);", ADA)), {"status": "full"})
         self.assertEqual(json.loads(self.value("select begin_publish('Bracket', 'An L bracket.', 'CC-BY-4.0', array['bracket'], null);", ADA)), {"status": "full"})
-        self.assertEqual(json.loads(self.value("select live_start('Box');", ADA)), {"status": "full"})
+        self.assertEqual(json.loads(self.value("select live_start('Box', '7ab00000-0000-4000-8000-00000000ada0');", ADA)), {"status": "full"})
         sid = started["session"]
-        chunk = json.dumps({"type": "chunk", "session": sid, "seq": 0, "part": 0, "of": 1, "hash": "ab" * 32, "data": "{}"})
-        self.assertEqual(json.loads(self.value(f"select live_step('{sid}', 0, {q(chunk)});", ADA)), {"status": "busy"})
+        chunk = json.dumps({"type": "chunk", "session": sid, "seq": 0, "part": 0, "of": 1, "hash": "ab" * 32, "text": "{}"})
+        self.assertEqual(json.loads(self.value(f"select live_step('{sid}', 0, {q(chunk)}, '7ab00000-0000-4000-8000-00000000ada0');", ADA)), {"status": "busy"})
         self.assertEqual(self.owner("select count(*) from designs;"), "0")
         self.assertEqual(self.owner("select count(*) from shares;"), "0")
 
@@ -346,7 +346,10 @@ class LiveKeep(LiveTesters):
         return json.loads(self.owner("select live_guard_limits();"))
 
     def test_the_guard_limits(self):
-        self.assertEqual(self.guard(), {"keptBytesPerPerson": 224 * MIB, "staleMinutes": 70, "readBytesPerHour": 200 * MIB, "readBytesPerDay": 500 * MIB})
+        # (20261216200000_live_guards.sql added the rest; test_live_guards.py checks them.)
+        g = self.guard()
+        self.assertEqual({k: g[k] for k in ["keptBytesPerPerson", "staleMinutes", "readBytesPerHour", "readBytesPerDay"]},
+                         {"keptBytesPerPerson": 224 * MIB, "staleMinutes": 70, "readBytesPerHour": 200 * MIB, "readBytesPerDay": 500 * MIB})
 
     def park(self, sid, nbytes, table="live_sync_parts"):
         """Bytes kept for session `sid` as a complete copy's piece (or a step), put in by the owner."""
@@ -391,12 +394,12 @@ class LiveKeep(LiveTesters):
         self.assertEqual(self.step(ANN, 1, chunk_text(self.sid, 1, 0, 2, "{}", "ef" * 32))["status"], "sent")
         # 63 minutes (0.9x): kept.
         self.owner("update live_steps set at = now() - interval '63 minutes' where seq = 2; update live_sync_parts set at = now() - interval '63 minutes' where hash = repeat('ef', 32);")
-        self.owner("select live_cleanup();")
+        self.owner("select live_cleanup_now();")  # (live_cleanup runs it at most once a minute since 20261216200000)
         self.assertEqual(self.owner("select count(*) from live_steps where seq = 2;"), "1")
         self.assertEqual(self.owner("select count(*) from live_sync_parts where hash = repeat('ef', 32);"), "1")
         # 77 minutes (1.1x): gone; the complete copy and the whole step 1 stay.
         self.owner("update live_steps set at = now() - interval '77 minutes' where seq = 2; update live_sync_parts set at = now() - interval '77 minutes' where hash = repeat('ef', 32);")
-        self.owner("select live_cleanup();")
+        self.owner("select live_cleanup_now();")
         self.assertEqual(self.owner("select count(*) from live_steps where seq = 2;"), "0")
         self.assertEqual(self.owner("select count(*) from live_sync_parts where hash = repeat('ef', 32);"), "0")
         self.assertEqual(self.owner("select count(*) from live_steps where seq = 1;"), "1")
@@ -425,7 +428,9 @@ class LiveRead(LiveTesters):
     """D4: what one person reads back (live_since, live_sync) is capped an hour and a day."""
 
     def used(self, nbytes, age="10 minutes", uid=BOB):
-        self.owner(f"insert into live_usage (session_id, user_id, kind, bytes, at) values ('{self.sid}', '{uid}', 'read', {nbytes}, now() - interval '{age}');")
+        # Read in other sessions: since 20261216200000_live_guards.sql one session alone has a lower cap of its own
+        # (test_live_guards.py); these are the person's caps across all sessions.
+        self.owner(f"insert into live_usage (session_id, user_id, kind, bytes, at) values (gen_random_uuid(), '{uid}', 'read', {nbytes}, now() - interval '{age}');")
 
     def since(self, uid=BOB):
         return self.call(uid, "live_since", q(self.sid) + "::uuid", "1", "0")
@@ -443,7 +448,9 @@ class LiveRead(LiveTesters):
             self.assertEqual(json.loads(out)["status"], "ok")
             texts.append(out)
         kept = self.owner(f"select string_agg(bytes::text, ',' order by at, bytes) from live_usage where kind = 'read' and user_id = '{BOB}';")
-        self.assertEqual(sorted(int(x) for x in kept.split(",")), sorted(len(t.encode()) for t in texts), "each answer's UTF-8 bytes, as sent")
+        # Since 20261216200000_live_guards.sql an answer counts at least 16 KiB (these two are smaller).
+        self.assertEqual(sorted(int(x) for x in kept.split(",")), sorted(max(len(t.encode()), 16384) for t in texts), "each answer's UTF-8 bytes, as sent")
+        self.assertTrue(all(len(t.encode()) < 16384 for t in texts))
 
     def test_two_hundred_mb_an_hour(self):
         self.session()

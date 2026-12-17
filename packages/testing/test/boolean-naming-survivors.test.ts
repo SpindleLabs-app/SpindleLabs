@@ -475,3 +475,82 @@ test("rule 4: a cut's wall name held by two tools ranks by the first of them in 
   assert.deepEqual(bodies(r), ["body:feature-5 2000 0,0,0"]);
   assert.deepEqual(faceOn(r, "body:feature-5", "-y", 5).names, ["face:feature-1/side:line-3", "face:feature-4/side:line-3"]);
 });
+
+// bug-reports#18 (2026-12-15 nightly): two names from one input tying on body and place are put in made order, and a
+// name no input face carries (only the planted wall-target-name fault writes one) goes after those that one does.
+test("one wall lying across two tools' faces carries both tools' names, in the tools' order", () => {
+  // A plate 30 × 30 × 10 (feature-1) cut by two tools, each 10 × 10 × 10: the first (feature-2) at x 0..10, y 0..10,
+  // the second (feature-3) at x 0..10, y 10..20. The plate keeps x 10..30 and y 20..30: one wall facing -x at x 10
+  // for y 0..20 (area 20 × 10 = 200), lying across both tools' +x faces (line 2). Input 1's name first, then input 2's.
+  const r = rebuildBooleans([
+    block("feature-1", [0, 0, 30, 30], [0, 10]),
+    block("feature-2", [0, 0, 10, 10], [0, 10]),
+    block("feature-3", [0, 10, 10, 20], [0, 10]),
+    combine("feature-4", "body:feature-1", ["body:feature-2", "body:feature-3"], "cut"),
+  ]);
+  assert.deepEqual(r.failed, new Map());
+  const plate = r.bodies.find((b) => b.id === "body:feature-1")!;
+  // 900 − 2 × 100 = 700 cm² of plan, 10 tall.
+  assert.equal(plate.volume, 7000);
+  const wall = plate.faces.filter((f) => f.facing === "-x" && f.at === 10);
+  assert.equal(wall.length, 1);
+  assert.equal(wall[0].area, 200);
+  assert.deepEqual(wall[0].names, ["face:feature-2/side:line-2", "face:feature-3/side:line-2"]);
+});
+
+test("a bridge joined between two posts of one body: the posts' tops tie, and the earlier-made post's name comes first", () => {
+  // A base 30 × 10 × 5 (feature-1). The right post (x 20..30, z 5..10) is made BEFORE the left one (x 0..10), so the
+  // body's two tops at z 10 are feature-2/end on the right and feature-3/end on the left, each the only name of its
+  // face. The bridge (x 10..20, z 5..10) fills the gap: one top face at z 10, x 0..30, carrying all three names.
+  // Feature-2's and feature-3's both come from the body (input 0), each first in its face's list: [0, 0] both.
+  // Made order breaks the tie: feature-2 before feature-3. The bridge's own name comes from input 1, so last.
+  // The walk meets the left patch (x 0..10) first, so a tie left to it would put feature-3 first.
+  const r = rebuildBooleans([
+    block("feature-1", [0, 0, 30, 10], [0, 5]),
+    block("feature-2", [20, 0, 30, 10], [5, 10], "join", ["body:feature-1"]),
+    block("feature-3", [0, 0, 10, 10], [5, 10], "join", ["body:feature-1"]),
+    block("feature-4", [10, 0, 20, 10], [5, 10], "join", ["body:feature-1"]),
+  ]);
+  assert.deepEqual(r.failed, new Map());
+  const body = r.bodies.find((b) => b.id === "body:feature-1")!;
+  // 30 × 10 × 5 base and 30 × 10 × 5 of posts and bridge: 3000.
+  assert.equal(body.volume, 3000);
+  const tops = body.faces.filter((f) => f.facing === "+z" && f.at === 10);
+  assert.equal(tops.length, 1);
+  assert.equal(tops[0].area, 300);
+  assert.deepEqual(tops[0].names, ["face:feature-2/end", "face:feature-3/end", "face:feature-4/end"]);
+});
+
+test("the same posts made the other way round: the left post is made first, so its name leads", () => {
+  // Mirror check of the case above: with feature-2 the left post the tie and the walk agree, and the answer flips.
+  const r = rebuildBooleans([
+    block("feature-1", [0, 0, 30, 10], [0, 5]),
+    block("feature-2", [0, 0, 10, 10], [5, 10], "join", ["body:feature-1"]),
+    block("feature-3", [20, 0, 30, 10], [5, 10], "join", ["body:feature-1"]),
+    block("feature-4", [10, 0, 20, 10], [5, 10], "join", ["body:feature-1"]),
+  ]);
+  const top = r.bodies[0].faces.find((f) => f.facing === "+z" && f.at === 10)!;
+  assert.deepEqual(top.names, ["face:feature-2/end", "face:feature-3/end", "face:feature-4/end"]);
+});
+
+test("the planted wall-target-name fault: a wall's foreign name ranks after the name the face really carries", () => {
+  // A bar 30 × 10 (y 0..10, feature-1) joined with a block x 10..30, y 10..30 (feature-2): the body has a face facing
+  // -x at x 10 for y 10..30, named feature-2/side:line-4. Cutting the bar's corner x 0..10, y 0..10 (feature-3) makes a
+  // wall facing -x at x 10 for y 0..10, which merges with it into one face, y 0..30 (area 30 × 10 = 300).
+  // Right: the wall is named from the tool's +x face (line 2), lying across it: [feature-2 at 0 in input 0, feature-3
+  // at 0 in input 1]. With the fault the wall takes the target's first name instead (its lowest cell's -x face,
+  // feature-1/side:line-4), which no input face here or across carries: it ranks after feature-2's.
+  const features = [
+    block("feature-1", [0, 0, 30, 10], [0, 10]),
+    block("feature-2", [10, 10, 30, 30], [0, 10], "join", ["body:feature-1"]),
+    block("feature-3", [0, 0, 10, 10], [0, 10], "cut", ["body:feature-1"]),
+  ];
+  const wall = (r: ReturnType<typeof rebuildBooleans>) => {
+    const found = r.bodies[0].faces.filter((f) => f.facing === "-x" && f.at === 10);
+    assert.equal(found.length, 1);
+    assert.equal(found[0].area, 300);
+    return found[0].names;
+  };
+  assert.deepEqual(wall(rebuildBooleans(features)), ["face:feature-2/side:line-4", "face:feature-3/side:line-2"]);
+  assert.deepEqual(wall(rebuildBooleans(features, ["wall-target-name"])), ["face:feature-2/side:line-4", "face:feature-1/side:line-4"]);
+});

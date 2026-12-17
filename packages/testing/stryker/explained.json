@@ -2781,9 +2781,9 @@
   {
     "file": "packages/core/src/kernel/kernel-client.ts",
     "mutator": "ConditionalExpression",
-    "original": "this.early === early",
+    "original": "typeof reply.ms === \"number\"",
     "replacement": "true",
-    "why": "startTestEarly's catch (the early test refused or stopped) drops it only if it is still the early test. It is not only after a stop, which comes from dropEarlyTest (this.early already null, so dropping again changes nothing) or a restart that retired every body: a newer startTestEarly then finds its body unknown and returns before it takes a ticket, so the extra drop has nothing to cancel."
+    "why": "In the worker's answer, Number.isFinite(reply.ms) right after is false for anything that is not a number (it never converts: a string, null, undefined, a bigint all give false), so the time is told exactly when it was before. The typeof test is there for TypeScript, which narrows ms to number only through it (bug-reports#17)."
   },
   {
     "file": "packages/core/src/kernel/time-limit.ts",
@@ -3788,13 +3788,6 @@
   },
   {
     "file": "packages/testing/src/boolean-naming-model.ts",
-    "mutator": "EqualityOperator",
-    "original": "i < (place.get(n) ?? Infinity)",
-    "replacement": "i <= (place.get(n) ?? Infinity)",
-    "why": "On equal places it sets the same value again."
-  },
-  {
-    "file": "packages/testing/src/boolean-naming-model.ts",
     "mutator": "MethodExpression",
     "original": "r.slice(1)",
     "replacement": "r",
@@ -3848,13 +3841,6 @@
     "original": "p < pieces.count",
     "replacement": "p <= pieces.count",
     "why": "An extra volume and low for a piece that does not exist; only real pieces are ranked."
-  },
-  {
-    "file": "packages/testing/src/boolean-naming-model.ts",
-    "mutator": "ArrayDeclaration",
-    "original": "[0]",
-    "replacement": "[]",
-    "why": "KEEP_ORDER reads faces already settled, ranked by place alone: [] ties every name on rank just as [0] does."
   },
   {
     "file": "packages/testing/src/boolean-naming-model.ts",
@@ -5409,13 +5395,6 @@
     "original": "i > 0",
     "replacement": "i >= 0",
     "why": "once.has(id) can't be true for the first body (i = 0): the set is still empty, so the message is never reached there."
-  },
-  {
-    "file": "workspaces/design/src/document.ts",
-    "mutator": "ConditionalExpression",
-    "original": "maker === null",
-    "replacement": "false",
-    "why": "In isBodyOf: byId has no entry for null, so `at` is undefined and the answer is false either way (third of this kind in the file)."
   },
   {
     "file": "workspaces/design/src/document.ts",
