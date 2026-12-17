@@ -96,13 +96,20 @@ export class FakeLiveServer {
   private n = 0;
 
   constructor() {
-    this.realtime.allow = (token, topic) => {
+    // live_may_join (20261217020000_live_own_air.sql): a member listens to steps and to every member's own air topic,
+    // and sends and tracks only on their own.
+    const rule = (token: string | null, topic: string, write: boolean) => {
       const user = token ? this.tokens.get(token) : undefined;
-      const m = /^live:([0-9a-f]{32}):(steps|air)$/.exec(topic);
+      const m = /^live:([0-9a-f]{32}):(steps|air:([0-9a-f-]{36}))$/.exec(topic);
       if (!user || !m) return false;
       const s = this.sessions.find((x) => x.topic === m[1] && !x.ended);
-      return !!s && s.members.some((x) => x.user === user);
+      const me = s?.members.find((x) => x.user === user);
+      if (!s || !me) return false;
+      if (m[2] === "steps") return !write;
+      return m[3] === me.id || (!write && s.members.some((x) => x.id === m[3]));
     };
+    this.realtime.allow = (token, topic) => rule(token, topic, false);
+    this.realtime.allowWrite = (token, topic) => rule(token, topic, true);
   }
 
   private uuid() {

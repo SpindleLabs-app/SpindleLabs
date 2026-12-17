@@ -177,6 +177,12 @@ export interface MountedWorkspace {
    * `run` cannot wait for. Changes nothing. Leave out when `run` judges all.
    */
   check?(commands: readonly Command[]): Promise<string | null>;
+  /**
+   * Draws what `commands` would make, played out as `run` would do them, in place of what is shown, while the AI
+   * assistant's change waits for Accept or Reject (live previews batch 4c); null takes it away. Changes nothing, and
+   * any change to the project takes it away too. Leave out when the workspace draws no preview.
+   */
+  previewCommands?(commands: readonly Command[] | null): void | Promise<void>;
   /** What the AI assistant is told before a request, as things stand now (`AIView`). Leave out when the workspace offers the AI no command. */
   aiView?(): AIView;
   /**

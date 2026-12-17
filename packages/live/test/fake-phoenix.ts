@@ -3,7 +3,8 @@
 // @supabase/realtime-js as its WebSocket class, so realtime.ts is checked against the library it ships with.
 //
 // It keeps the rules our project relies on: a channel must be private and its token must pass `allow(token, topic)`
-// (our live_may_join), broadcasts never echo to their sender, presence is per channel by key, a fresh token comes
+// (our live_may_join) to join, and `allowWrite(token, topic)` (its insert policy, asked once at join as Realtime
+// does) to send or track there, broadcasts never echo to their sender, presence is per channel by key, a fresh token comes
 // as `access_token`, a token can run out (the channel is then closed by the server, as Realtime does), and the whole
 // connection can drop.
 
@@ -15,6 +16,10 @@ interface Joined {
   topic: string;
   token: string | null;
   key: string | null;
+  /** Presence on at join: hears the presence state and its changes. */
+  presence: boolean;
+  /** The insert policy passed at join: may send and track. */
+  write: boolean;
   meta: Record<string, unknown> | null;
 }
 
@@ -25,6 +30,8 @@ export class FakeRealtimeServer {
   heard: { topic: string; event: string; payload: unknown }[] = [];
   /** May this token join this topic (without the "realtime:" prefix)? */
   allow: (token: string | null, topic: string) => boolean = () => true;
+  /** May this token send and track on this topic? (Asked once, at join.) */
+  allowWrite: (token: string | null, topic: string) => boolean = () => true;
   private refs = 0;
 
   /** The WebSocket class to give the library. */
@@ -64,10 +71,11 @@ export class FakeRealtimeServer {
       if (!this.allow(token, sub)) return reply("error", { reason: "Unauthorized: You do not have permissions to read from this Channel topic" });
       this.joined = this.joined.filter((j) => !(j.sock === sock && j.topic === topic));
       const presence = (config.presence ?? {}) as Record<string, unknown>;
-      const key = presence.enabled === true && typeof presence.key === "string" && presence.key ? presence.key : null;
-      this.joined.push({ sock, joinRef: joinRef ?? "", topic, token, key, meta: null });
+      const on = presence.enabled === true;
+      const key = on && typeof presence.key === "string" && presence.key ? presence.key : null;
+      this.joined.push({ sock, joinRef: joinRef ?? "", topic, token, key, presence: on, write: this.allowWrite(token, sub), meta: null });
       reply("ok", { postgres_changes: [] });
-      if (key) sock.deliver([joinRef, null, topic, "presence_state", this.presenceState(topic)]);
+      if (on) sock.deliver([joinRef, null, topic, "presence_state", this.presenceState(topic)]);
       return;
     }
     const j = this.joined.find((x) => x.sock === sock && x.topic === topic);
@@ -82,13 +90,14 @@ export class FakeRealtimeServer {
       return reply("ok");
     }
     if (event === "presence") {
-      if (p.event === "track" && j.key) {
+      if (p.event === "track" && j.key && j.write) {
         j.meta = { ...(p.payload as Record<string, unknown>), phx_ref: `r${++this.refs}` };
         this.presenceDiff(topic, { [j.key]: j }, {});
       }
       return reply("ok");
     }
     if (event === "broadcast") {
+      if (!j.write) return reply("error", { reason: "Unauthorized: You do not have permissions to write to this Channel topic" });
       this.relay(j, p.event as string, p.payload);
       return reply("ok");
     }
@@ -112,8 +121,9 @@ export class FakeRealtimeServer {
     const payload = JSON.parse(take(v.length - at));
     this.heard.push({ topic, event: `broadcast:${event}`, payload });
     const j = this.joined.find((x) => x.sock === sock && x.topic === topic);
-    if (j) this.relay(j, event, payload);
-    if (ref) sock.deliver([joinRef, ref, topic, "phx_reply", { status: j ? "ok" : "error", response: {} }]);
+    const ok = !!j && j.write;
+    if (ok) this.relay(j, event, payload);
+    if (ref) sock.deliver([joinRef, ref, topic, "phx_reply", { status: ok ? "ok" : "error", response: {} }]);
   }
 
   private relay(from: Joined, event: string, payload: unknown) {
@@ -139,7 +149,7 @@ export class FakeRealtimeServer {
 
   private presenceDiff(topic: string, joins: Record<string, Joined>, leaves: Record<string, Joined>) {
     const metas = (x: Record<string, Joined>) => Object.fromEntries(Object.entries(x).filter(([, j]) => j.meta).map(([k, j]) => [k, { metas: [j.meta] }]));
-    for (const j of this.joined) if (j.topic === topic) j.sock.deliver([null, null, topic, "presence_diff", { joins: metas(joins), leaves: metas(leaves) }]);
+    for (const j of this.joined) if (j.topic === topic && j.presence) j.sock.deliver([null, null, topic, "presence_diff", { joins: metas(joins), leaves: metas(leaves) }]);
   }
 
   /** The server throws a channel off as Realtime does when its token runs out: a system message, then phx_close. */

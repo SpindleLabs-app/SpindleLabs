@@ -9,6 +9,8 @@
 //   - Ada presses Show: Sam's camera glides to what Ada looks at (the same orbit point to a tenth of a millimetre, from
 //     Sam's own direction), the chip says so, Back glides back to exactly where Sam was;
 //   - Sam dragging his view as Ada shows: his camera stays, the chip offers Look; Look glides there;
+//   - LV7 B3: Kim, a third member, poses as Ada from her own connection (a link claiming Ada's member id, then her
+//     own link saying "Ada" in its messages): Sam sees no pointer, no look and no extra Ada, only Kim herself;
 //   - 375 px with touch, both themes: the Show button 44 px, the chip clear of the toolbar, cube and bottom bar,
 //     nothing scrolls sideways; a finger held on the box shows Ada's pointer to Sam.
 // SHOTS=dir saves screenshots and a side-by-side clip (live-pointers.webm).
@@ -22,6 +24,8 @@ import { fileURLToPath } from "node:url";
 import { build, preview } from "vite";
 import { chosen, launch } from "./browser.mjs";
 import { FakeLiveServer } from "./live-fake.ts";
+import { LiveLink } from "../../../packages/live/src/link.ts";
+import { realtimeSocket } from "../../../packages/live/src/realtime.ts";
 import { startWithBox } from "./start.mjs";
 
 const SERVICE = "https://test-accounts.supabase.co";
@@ -29,6 +33,7 @@ const KEY = "test-anon-key";
 const USERS = {
   ada: { id: "7f3c2a10-0000-4000-8000-000000000001", name: "Ada Maker", email: "ada@example.com" },
   sam: { id: "7f3c2a10-0000-4000-8000-000000000002", name: "Sam Hill", email: "sam@example.com" },
+  kim: { id: "7f3c2a10-0000-4000-8000-000000000003", name: "Kim Lee", email: "kim@example.com" },
 };
 const shots = process.env.SHOTS;
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -125,8 +130,8 @@ async function device(user, address, { phone = false, scheme = "dark", video = f
   await page.waitForSelector("#account-open", { state: "attached" });
   return { page, context, svc, user, started, phone };
 }
-/** How many messages of `type` the fake Realtime server has heard on any air topic so far. */
-const airHeard = (type) => live.realtime.heard.filter((h) => /:air$/.test(h.topic) && h.payload?.type === type).length;
+/** How many messages of `type` the fake Realtime server has heard on any member's air topic so far (sent or refused). */
+const airHeard = (type) => live.realtime.heard.filter((h) => /:air:[0-9a-f-]{36}$/.test(h.topic) && h.payload?.type === type).length;
 const until = (page, fn, arg, what, timeout = 15000) => page.waitForFunction(fn, arg, { timeout }).catch(() => assert.fail(`${what}: timed out`));
 const first = (u) => u.name.split(" ")[0];
 async function signIn(x, alreadyOpen = false) {
@@ -382,6 +387,46 @@ try {
     assert.equal(await sam.page.textContent("#live-look-act"), "Back");
     // The chip goes by itself after 5 s.
     await until(sam.page, () => document.getElementById("live-look")?.hidden, undefined, "chip gone", 7000);
+  });
+
+  await check("LV7 B3: a member posing as Ada from her own connection shows Sam no pointer, no look and no extra Ada", async () => {
+    // Kim joins with the session's link from outside any page (her own sign-in, the real Realtime library).
+    const kimToken = "access-kim-spoof";
+    live.tokens.set(kimToken, USERS.kim.id);
+    const joined = live.rpc({ id: USERS.kim.id, name: USERS.kim.name, email: USERS.kim.email }, "live_join", { p_token: link.slice(link.indexOf("#live=") + 6), p_tab: "kim-tab" });
+    assert.equal(joined.status, "joined");
+    const state = live.rpc({ id: USERS.ada.id, name: USERS.ada.name, email: USERS.ada.email }, "live_state", { p_session: joined.session, p_tab: null });
+    const adaId = state.members.find((m) => m.name === USERS.ada.name).id;
+    const socket = () => realtimeSocket({ url: SERVICE, anonKey: KEY, accessToken: () => Promise.resolve(kimToken), transport: live.realtime.transport() });
+    const calls = { since: async () => ({ kind: "error" }), sync: async () => ({ kind: "error" }), sendStep: async () => ({ kind: "error" }), pen: async () => ({ kind: "error" }), state: async () => ({ kind: "error" }) };
+    const opts = { session: joined.session, topic: joined.topic, name: USERS.ada.name, kernel: "k1", calls };
+    // 1. A link claiming Ada's member id: it joins Ada's air topic (members may listen) but may not track or send there.
+    const posing = new LiveLink({ ...opts, me: adaId, socket: socket() });
+    // 2. Kim's own link (her own topic, where she may send), its messages saying they're Ada's.
+    const own = new LiveLink({ ...opts, me: joined.me, name: USERS.kim.name, socket: socket() });
+    const refusedBefore = live.realtime.heard.filter((h) => h.topic.endsWith(`:air:${adaId}`) && h.payload?.type === "look").length;
+    try {
+      const t0 = Date.now();
+      while ((posing.status() !== "open" || own.status() !== "open") && Date.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(posing.status(), "open");
+      await ada.page.waitForTimeout(1100); // Ada's own look gap since the last check
+      await rowIs(sam.page, ["AM", "SH", "KL"], "Kim here as herself");
+      for (const l of [posing, own]) {
+        l.send({ type: "look", session: joined.session, user: adaId, x: 500, y: 500, z: 500, size: 10 });
+        l.send({ type: "pointer", session: joined.session, user: adaId, x: 1, y: 2, z: 3 });
+      }
+      await sam.page.waitForTimeout(1500);
+      assert.equal(await sam.page.isVisible("#live-look"), false, "no look as Ada");
+      assert.equal(await sam.page.locator("#live-pointers .live-pointer").count(), 0, "no pointer as Ada");
+      await rowIs(sam.page, ["AM", "SH", "KL"], "still one Ada");
+      const tried = live.realtime.heard.filter((h) => h.topic.endsWith(`:air:${adaId}`) && h.payload?.type === "look").length - refusedBefore;
+      assert.equal(tried, 1, "the posing link did send on Ada's topic: the server refused it");
+      if (shots) await sam.page.screenshot({ path: `${shots}/spoof-refused-sam-1280.png` });
+    } finally {
+      posing.close();
+      own.close();
+    }
+    await rowIs(sam.page, ["AM", "SH"], "Kim gone");
   });
 
   await check("375 px with touch, both themes: 44 px Show, the chip clear of the bars and cube; a held finger points", async () => {

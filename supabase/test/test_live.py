@@ -744,42 +744,73 @@ class Channels(LiveBase):
         self.assertTrue(ok, out)
         return out != "0"
 
-    def test_members_listen_on_both_topics_and_send_only_on_air(self):
+    def air(self, who, topic=None):
+        """A member's own air topic: only they send and track on it (LV7c), every member listens."""
+        return f"live:{topic or self.topic}:air:{self.mids[who]}"
+
+    def test_members_listen_on_steps_and_every_air_and_send_only_on_their_own(self):
         self.session(members=("bob",))
-        steps, air = f"live:{self.topic}:steps", f"live:{self.topic}:air"
+        steps = f"live:{self.topic}:steps"
         for ext in ["broadcast", "presence"]:
             self.assertTrue(self.can(BOB, steps, ext), ext)
-            self.assertTrue(self.can(BOB, air, ext), ext)
+            self.assertTrue(self.can(BOB, self.air("bob"), ext), ext)
+            self.assertTrue(self.can(BOB, self.air("ann"), ext), "everyone hears Ann's pointer and presence: " + ext)
             self.assertFalse(self.can(BOB, steps, ext, write=True), "nobody writes the steps topic: " + ext)
-            self.assertTrue(self.can(BOB, air, ext, write=True), ext)
-        self.assertFalse(self.can(BOB, air, "postgres_changes"))
-        self.assertFalse(self.can(BOB, air, "postgres_changes", write=True))
+            self.assertTrue(self.can(BOB, self.air("bob"), ext, write=True), ext)
+            self.assertTrue(self.can(ANN, self.air("ann"), ext, write=True), ext)
+        self.assertFalse(self.can(BOB, self.air("bob"), "postgres_changes"))
+        self.assertFalse(self.can(BOB, self.air("bob"), "postgres_changes", write=True))
+
+    def test_nobody_sends_or_tracks_on_another_members_air(self):
+        # LV7 B3: Realtime checks the policies only at join and carries no sender, so a member who could send on a
+        # shared air topic could point, ask everyone to look, or stay "here" under another member's id. Each member's
+        # own topic, which only they may send and track on, ties every air message to its sender.
+        self.session(members=("bob", "cat"))
+        for ext in ["broadcast", "presence"]:
+            for uid, other in [(BOB, "ann"), (BOB, "cat"), (ANN, "bob"), (CAT, "bob")]:
+                self.assertFalse(self.can(uid, self.air(other), ext, write=True), f"{uid} as {other}: {ext}")
+
+    def test_the_old_shared_air_topic_and_made_up_ones_are_closed(self):
+        self.session(members=("bob",))
+        shared = f"live:{self.topic}:air"
+        made_up = f"live:{self.topic}:air:{'0' * 8}-0000-4000-8000-{'0' * 12}"
+        for topic in [shared, made_up, self.air("bob") + "x", self.air("bob").upper(), f"live:{self.topic}:air:", f"live:{self.topic}:air:%"]:
+            for ext in ["broadcast", "presence"]:
+                self.assertFalse(self.can(BOB, topic, ext), topic)
+                self.assertFalse(self.can(BOB, topic, ext, write=True), topic)
+        # Someone else's session's air: Bob's member id under another topic opens nothing.
+        self.assertFalse(self.can(BOB, f"live:{'f' * 32}:air:{self.mids['bob']}"))
 
     def test_outsiders_non_testers_and_other_topics_get_nothing(self):
         self.session(members=("bob",))
-        steps, air = f"live:{self.topic}:steps", f"live:{self.topic}:air"
+        steps = f"live:{self.topic}:steps"
         for uid in [CAT, DAN, EVE]:
             self.assertFalse(self.can(uid, steps))
-            self.assertFalse(self.can(uid, air))
-            self.assertFalse(self.can(uid, air, write=True))
-        for topic in [f"live:{self.topic}", f"live:{self.topic}:other", f"live:{self.topic}:steps:x", self.topic, f"realtime:live:{self.topic}:air", f"live:{self.topic.upper()}:air"]:
+            for who in ["ann", "bob"]:
+                self.assertFalse(self.can(uid, self.air(who)))
+                self.assertFalse(self.can(uid, self.air(who), write=True))
+        for topic in [f"live:{self.topic}", f"live:{self.topic}:other", f"live:{self.topic}:steps:x", self.topic, f"realtime:{self.air('bob')}", f"live:{self.topic.upper()}:air:{self.mids['bob']}"]:
             self.assertFalse(self.can(BOB, topic), topic)
-        ok, out = self.pg.psql(f"begin; set local role anon; select set_config('realtime.topic', {q(air)}, true); select count(*) from realtime.messages; commit;")
+        ok, out = self.pg.psql(f"begin; set local role anon; select set_config('realtime.topic', {q(self.air('bob'))}, true); select count(*) from realtime.messages; commit;")
         self.assertFalse(ok)
 
     def test_leaving_removing_and_the_tester_list_close_the_channel(self):
         self.session(members=("bob", "cat"))
-        air = f"live:{self.topic}:air"
+        bob_air, cat_air = self.air("bob"), self.air("cat")
         self.call(BOB, "live_leave", q(self.sid) + "::uuid")
-        self.assertFalse(self.can(BOB, air))
+        self.assertFalse(self.can(BOB, bob_air))
+        self.assertFalse(self.can(BOB, bob_air, write=True))
+        self.assertFalse(self.can(ANN, bob_air), "a member who left has no air to hear")
         self.call(ANN, "live_remove", q(self.sid) + "::uuid", f"'{self.mids['cat']}'")
-        self.assertFalse(self.can(CAT, air))
-        self.assertFalse(self.can(ANN, air), "the old topic is dead for everyone")
-        new_air = f"live:{self.call(ANN, 'live_state', q(self.sid) + '::uuid')['topic']}:air"
-        self.assertTrue(self.can(ANN, new_air))
-        self.assertFalse(self.can(CAT, new_air))
+        self.assertFalse(self.can(CAT, cat_air))
+        self.assertFalse(self.can(ANN, self.air("ann")), "the old topic is dead for everyone")
+        new = self.call(ANN, 'live_state', q(self.sid) + '::uuid')['topic']
+        self.assertTrue(self.can(ANN, self.air("ann", new)))
+        self.assertTrue(self.can(ANN, self.air("ann", new), write=True))
+        self.assertFalse(self.can(CAT, self.air("cat", new)))
+        self.assertFalse(self.can(ANN, self.air("cat", new)), "a removed member's air is closed")
         self.owner(f"delete from community_testers where user_id = '{ANN}';")
-        self.assertFalse(self.can(ANN, new_air))
+        self.assertFalse(self.can(ANN, self.air("ann", new)))
 
 
 class SafeAndClosed(LiveBase):

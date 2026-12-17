@@ -58,6 +58,14 @@ def header_rules(text):
     return rules
 
 
+# The HTML pages: asked about on every load like the rest, and never rewritten
+# by Cloudflare (its automatic Web Analytics injected another site's script
+# into index.html on 2026-12-17).
+PAGES = ("/", "/index.html", "/privacy.html")
+PAGE_CACHE = "public, max-age=0, must-revalidate, no-transform"
+PAGE_LINES = "".join(f"{p}\n  Cache-Control: {PAGE_CACHE}\n" for p in PAGES)
+
+
 def problems(config, headers, redirects):
     """What is wrong with the three files' contents, as plain lines (none: [])."""
     out = []
@@ -81,12 +89,15 @@ def problems(config, headers, redirects):
     rules = header_rules(headers)
     for path, pairs in rules.items():
         for name, value in pairs:
-            if name == "cache-control" and path != "/assets/*":
+            if name == "cache-control" and path != "/assets/*" and not (path in PAGES and value == PAGE_CACHE):
                 out.append(f"_headers sets Cache-Control on {path}; only /assets/* may (the rest must ask on every load)")
             if name.startswith("!"):
                 out.append(f"_headers removes {name[1:].strip()} on {path}")
     if ("cache-control", "public, max-age=31536000, immutable") not in rules.get("/assets/*", []):
         out.append("/assets/* is not kept a year (public, max-age=31536000, immutable)")
+    for page in PAGES:
+        if ("cache-control", PAGE_CACHE) not in rules.get(page, []):
+            out.append(f"{page} is not {PAGE_CACHE} (Cloudflare would rewrite the page)")
     if ("x-content-type-options", "nosniff") not in rules.get("/*", []):
         out.append("/* lacks X-Content-Type-Options: nosniff")
     every = dict(rules.get("/*", []))
@@ -117,7 +128,7 @@ def read(path):
 
 GOOD = dict(
     config={"name": "s", "assets": {"directory": "../../apps/fission/dist", "html_handling": "none", "not_found_handling": "none"}},
-    headers="/*\n  X-Content-Type-Options: nosniff\n" + SECURITY_LINES + "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n",
+    headers="/*\n  X-Content-Type-Options: nosniff\n" + SECURITY_LINES + "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n" + PAGE_LINES,
     redirects="# c\n/ /index.html 200\n",
 )
 
@@ -147,15 +158,15 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(broken(redirects="/ /index.html 301\n"), ["_redirects does not answer / with index.html (200)", "_redirects has another rule: / /index.html 301"])
         self.assertEqual(broken(redirects="/ /index.html 200\n/* /index.html 200\n"), ["_redirects has another rule: /* /index.html 200"])
         self.assertEqual(
-            broken(headers=GOOD["headers"] + "/index.html\n  Cache-Control: max-age=3600\n"),
-            ["_headers sets Cache-Control on /index.html; only /assets/* may (the rest must ask on every load)"],
+            broken(headers=GOOD["headers"] + "/offline-sw.js\n  Cache-Control: max-age=3600\n"),
+            ["_headers sets Cache-Control on /offline-sw.js; only /assets/* may (the rest must ask on every load)"],
         )
-        self.assertEqual(broken(headers="/*\n  X-Content-Type-Options: nosniff\n" + SECURITY_LINES + "/assets/*\n  Cache-Control: public, max-age=3600\n"), ["/assets/* is not kept a year (public, max-age=31536000, immutable)"])
-        self.assertEqual(broken(headers="/*\n" + SECURITY_LINES + "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n"), ["/* lacks X-Content-Type-Options: nosniff"])
+        self.assertEqual(broken(headers="/*\n  X-Content-Type-Options: nosniff\n" + SECURITY_LINES + "/assets/*\n  Cache-Control: public, max-age=3600\n" + PAGE_LINES), ["/assets/* is not kept a year (public, max-age=31536000, immutable)"])
+        self.assertEqual(broken(headers="/*\n" + SECURITY_LINES + "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n" + PAGE_LINES), ["/* lacks X-Content-Type-Options: nosniff"])
         # Each security header missing, or loosened, is named.
         for name, value in SECURITY.items():
             without = "".join(f"  {k}: {v}\n" for k, v in SECURITY.items() if k != name)
-            self.assertEqual(broken(headers="/*\n  X-Content-Type-Options: nosniff\n" + without + "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n"), [f"/* lacks {name}: {value}"])
+            self.assertEqual(broken(headers="/*\n  X-Content-Type-Options: nosniff\n" + without + "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n" + PAGE_LINES), [f"/* lacks {name}: {value}"])
         loose = GOOD["headers"].replace("frame-ancestors 'none'", "frame-ancestors *").replace("x-frame-options: DENY", "x-frame-options: SAMEORIGIN")
         self.assertEqual(broken(headers=loose), ["/* lacks content-security-policy: frame-ancestors 'none'", "/* lacks x-frame-options: DENY"])
         # The old popup-friendly COOP, or credentialless COEP (Safari has none), leave the page not isolated.
@@ -163,6 +174,15 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(broken(headers=old), ["/* lacks cross-origin-opener-policy: same-origin", "/* lacks cross-origin-embedder-policy: require-corp"])
         config = dict(GOOD["config"], main="src/index.js")
         self.assertEqual(problems(config, GOOD["headers"], GOOD["redirects"]), ["wrangler.jsonc runs code (main); the site is assets only"])
+
+    def test_pages_must_forbid_rewriting(self):
+        no_index = GOOD["headers"].replace(f"/index.html\n  Cache-Control: {PAGE_CACHE}\n", "")
+        self.assertEqual(problems(GOOD["config"], no_index, GOOD["redirects"]), [f"/index.html is not {PAGE_CACHE} (Cloudflare would rewrite the page)"])
+        rewritable = GOOD["headers"].replace(f"/\n  Cache-Control: {PAGE_CACHE}\n", "/\n  Cache-Control: public, max-age=0, must-revalidate\n", 1)
+        self.assertEqual(
+            problems(GOOD["config"], rewritable, GOOD["redirects"]),
+            ["_headers sets Cache-Control on /; only /assets/* may (the rest must ask on every load)", f"/ is not {PAGE_CACHE} (Cloudflare would rewrite the page)"],
+        )
 
     def test_jsonc_comments_are_dropped(self):
         self.assertEqual(jsonc('// top\n{\n  // inside\n  "a": 1 // after\n}\n'), {"a": 1})
