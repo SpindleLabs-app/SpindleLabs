@@ -19,7 +19,9 @@ hits it, so the rules that matter are checked here:
 - every page carries the security headers a <meta> can't give (security hunt
   2026-12-11 E4): no framing by another site (CSP frame-ancestors 'none' and
   X-Frame-Options DENY), a cross-origin opener cut off (so a page that opened
-  ours can't steer it), camera, microphone and location refused, HTTPS kept;
+  ours can't steer it), cross-origin isolation (COOP same-origin with COEP
+  require-corp, 2026-12-17: shared memory for the kernel's threads), camera,
+  microphone and location refused, HTTPS kept;
 - no code of ours runs there (no "main"), and wrangler is pinned exactly by
   its own lock file, which the deploy installs with npm ci --ignore-scripts.
 .github/cloudflare/check-site.mjs checks a deployed copy in a real browser."""
@@ -99,7 +101,8 @@ def problems(config, headers, redirects):
 SECURITY = {
     "content-security-policy": "frame-ancestors 'none'",
     "x-frame-options": "DENY",
-    "cross-origin-opener-policy": "same-origin-allow-popups",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-embedder-policy": "require-corp",
     "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), browsing-topics=()",
     "strict-transport-security": "max-age=31536000",
     "referrer-policy": "strict-origin-when-cross-origin",
@@ -155,6 +158,9 @@ class RulesTest(unittest.TestCase):
             self.assertEqual(broken(headers="/*\n  X-Content-Type-Options: nosniff\n" + without + "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n"), [f"/* lacks {name}: {value}"])
         loose = GOOD["headers"].replace("frame-ancestors 'none'", "frame-ancestors *").replace("x-frame-options: DENY", "x-frame-options: SAMEORIGIN")
         self.assertEqual(broken(headers=loose), ["/* lacks content-security-policy: frame-ancestors 'none'", "/* lacks x-frame-options: DENY"])
+        # The old popup-friendly COOP, or credentialless COEP (Safari has none), leave the page not isolated.
+        old = GOOD["headers"].replace("cross-origin-opener-policy: same-origin\n", "cross-origin-opener-policy: same-origin-allow-popups\n").replace("require-corp", "credentialless")
+        self.assertEqual(broken(headers=old), ["/* lacks cross-origin-opener-policy: same-origin", "/* lacks cross-origin-embedder-policy: require-corp"])
         config = dict(GOOD["config"], main="src/index.js")
         self.assertEqual(problems(config, GOOD["headers"], GOOD["redirects"]), ["wrangler.jsonc runs code (main); the site is assets only"])
 

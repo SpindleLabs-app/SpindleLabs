@@ -67,6 +67,14 @@ export const browserClock: PointerClock = {
 
 /** Two Shows from one person closer than this are one (a double press). */
 export const SHOW_GAP_MS = 1000;
+/**
+ * Looks heard (LV7 B4): one from the same person sooner than this after their last is dropped, and past LOOK_GLIDES
+ * glides in LOOK_WINDOW_MS the camera stays put and the chip offers Look instead, so no one can keep everyone's camera
+ * moving. A person showing something now and then is never held back.
+ */
+export const LOOK_GAP_MS = 2000;
+export const LOOK_GLIDES = 5;
+export const LOOK_WINDOW_MS = 60_000;
 /** Said for someone whose name isn't known yet. */
 export const SOMEONE = "Someone";
 
@@ -84,6 +92,10 @@ export function livePointers(doc: Document, view: PointerView, clock: PointerClo
   let pending: { point: [number, number, number]; size: number; name: string } | null = null;
   let pressing = false;
   let shownAt = -Infinity;
+  /** When each person's last look was heard (B4). */
+  const lookHeard = new Map<string, number>();
+  /** When the camera last glided by itself for a look, newest last (B4). */
+  let glided: number[] = [];
 
   const controls = lookControls(doc, {
     show: () => show(),
@@ -132,13 +144,22 @@ export function livePointers(doc: Document, view: PointerView, clock: PointerClo
       tracks.gone(m.user);
       wake();
     } else if (m.type === "look") {
+      const now = clock.now();
+      const last = lookHeard.get(m.user);
+      if (last !== undefined && now - last < LOOK_GAP_MS) return; // too soon after their last (B4)
+      if (lookHeard.size >= 64) for (const [who, t] of lookHeard) if (now - t >= LOOK_GAP_MS) lookHeard.delete(who); // kept small
+      lookHeard.set(m.user, now);
       const name = people.get(m.user)?.name ?? SOMEONE;
       const point = inMm(m);
       const size = m.size / 10;
-      if (pressing) {
+      glided = glided.filter((t) => now - t < LOOK_WINDOW_MS);
+      if (pressing || glided.length >= LOOK_GLIDES) {
         pending = { point, size, name };
         controls.asked(name);
-      } else glideTo(point, size, name);
+      } else {
+        glided.push(now);
+        glideTo(point, size, name);
+      }
     }
   }
 
