@@ -6,11 +6,18 @@
 // <dir>/seed-<seed>/fuzz-report.txt and each shrunk failing input.
 // Exits 1 if anything failed. Replay a round: FISSION_SEED=<seed>
 // FISSION_FUZZ_SECONDS=1 npm run fuzz -w @fission/testing
+//
+// First, exact numbers (.spindle plan PR 1): rounds of 50 projects of 400 hard
+// doubles each (numberRound), a seed each, until a million doubles went through
+// save, open and save; a failing round is a "numbers" line of log.csv and its
+// own seed-<seed>/ folder. With FISSION_NUMBER_CORPUS=<file>, a million of the
+// writer's numbers from the first seed (numberCorpus) are written there for
+// the Python judge (judge/exact_json.py corpus <file>), which fuzz.yml runs next.
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { splitmix64 } from "../src/index.ts";
-import { fuzzReport, fuzzRound } from "../src/project-fuzz.ts";
+import { fuzzReport, fuzzRound, numberCorpus, numberRound, type Failure } from "../src/project-fuzz.ts";
 
 const CASES = 2000;
 const seconds = Number(process.env.FISSION_FUZZ_SECONDS ?? "60");
@@ -21,6 +28,33 @@ let seed = first !== undefined ? BigInt(first.trim()) : randomBytes(8).readBigUI
 
 const start = Date.now();
 let found = 0;
+
+const DOUBLES = 1_000_000;
+const corpus = process.env.FISSION_NUMBER_CORPUS;
+if (corpus) writeFileSync(corpus, numberCorpus(seed, DOUBLES));
+const numbersReport = (s: bigint, n: number, failures: readonly Failure[]) =>
+  [`Exact numbers in project files, seed ${s}, ${n} doubles: ${failures.length} kind(s) of failure`, ...failures.map((f) => `failure: ${f.kind} | case ${f.index} | ${f.detail.slice(0, 200)} | input: input-${f.index}.json`)].join("\n") + "\n";
+for (let doubles = 0, s = seed; doubles < DOUBLES; s = splitmix64(s)[0]) {
+  const t = Date.now();
+  const round = numberRound(s, 50, 400);
+  doubles += round.doubles;
+  if (round.failures.length) process.stdout.write(numbersReport(s, round.doubles, round.failures));
+  if (out) {
+    mkdirSync(out, { recursive: true });
+    const log = join(out, "log.csv");
+    if (!existsSync(log)) writeFileSync(log, "target,seed,cases,failures,seconds\n");
+    appendFileSync(log, `numbers,${s},50,${round.failures.length},${((Date.now() - t) / 1000).toFixed(1)}\n`);
+    if (round.failures.length) {
+      const dir = join(out, `seed-${s}`);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "fuzz-report.txt"), numbersReport(s, round.doubles, round.failures));
+      for (const f of round.failures) writeFileSync(join(dir, `input-${f.index}.json`), f.input);
+    }
+  }
+  found += round.failures.length;
+}
+process.stdout.write(`Exact numbers: ${DOUBLES} doubles from seed ${seed}, ${found} kind(s) of failure\n`);
+
 do {
   const t = Date.now();
   const { failures } = fuzzRound(seed, CASES);

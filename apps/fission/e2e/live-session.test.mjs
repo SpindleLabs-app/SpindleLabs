@@ -621,7 +621,7 @@ test("signing out leaves: a session ends, a start or join on its way is dropped 
   assert.equal(r.s.view().phase, "off");
   assert.equal(r.s.view().words, SIGNED_OUT_LEFT_WORDS);
   assert.equal(r.links[0].closed, 1);
-  assert.deepEqual(r.kept, [TOKEN, null]);
+  assert.deepEqual(r.kept, [TOKEN, null, null]);
   const q = rig();
   const p = q.s.start("B");
   q.s.signedOut();
@@ -647,6 +647,18 @@ test("signing out leaves: a session ends, a start or join on its way is dropped 
   const n = rig();
   n.s.signedOut();
   assert.equal(n.views.length, 0, "off already: nothing said");
+  assert.deepEqual(n.kept, [null], "but the tab's kept token is forgotten even when off (LV7 C1)");
+});
+
+test("LV7 C1: a rejoin that failed on the network keeps the token, and signing out then still forgets it", async () => {
+  const r = rig();
+  const p = r.s.join(TOKEN);
+  await r.answer("join", { kind: "failed", reason: "offline" });
+  await p;
+  assert.equal(r.s.view().phase, "off");
+  assert.deepEqual(r.kept, [], "kept to try again");
+  r.s.signedOut();
+  assert.deepEqual(r.kept, [null], "the next person signing in to this tab is never put into this session");
 });
 
 test("without a Design hook a session still shows its people", async () => {

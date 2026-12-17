@@ -13,6 +13,8 @@
 // - _headers and _redirects are never served;
 // - every page carries the security headers (hunt 2026-12-11 E4; the same list as
 //   .github/scripts/test_cloudflare.py SECURITY): no framing, opener cut off,
+//   cross-origin isolated (COOP same-origin + COEP require-corp: the page's
+//   crossOriginIsolated is true, so the kernel can share memory between cores),
 //   camera/microphone/location/payments refused, HTTPS kept;
 // - ?offline installs the offline worker, every file it keeps is in its cache,
 //   and with no network a reload opens the app, the kernel starts, a box is
@@ -73,7 +75,8 @@ await check("the host's answers: no redirects, types, caching, 404s, rules files
     "referrer-policy": "strict-origin-when-cross-origin",
     "content-security-policy": "frame-ancestors 'none'",
     "x-frame-options": "DENY",
-    "cross-origin-opener-policy": "same-origin-allow-popups",
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-embedder-policy": "require-corp",
     "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), browsing-topics=()",
     "strict-transport-security": "max-age=31536000",
   };
@@ -90,6 +93,7 @@ for (const width of [1280, 375]) {
     try {
       await page.goto(site);
       await kernelUp(page);
+      assert.equal(await page.evaluate(() => self.crossOriginIsolated), true, "the page is cross-origin isolated");
       await startWithBox(page, tap);
     } finally {
       await context.close();
@@ -137,6 +141,7 @@ await check("?offline: the worker installs, keeps every file, and with no networ
     await kernelUp(page);
     assert.equal(await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL.endsWith("/offline-sw.js")), true, "the page came from the offline worker");
     assert.equal(await page.evaluate(() => navigator.onLine), false);
+    assert.equal(await page.evaluate(() => self.crossOriginIsolated), true, "the page the offline worker gave is cross-origin isolated too");
     await startWithBox(page);
     const privacy = await context.newPage();
     await privacy.goto(`${site}privacy.html`);

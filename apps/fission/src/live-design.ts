@@ -82,16 +82,50 @@ export function reportPayload(r: FingerprintReport, facts: { app: string; browse
   };
 }
 
+/** Most reports one browser sends a day, all sessions together (LV7 C5). */
+export const REPORTS_PER_DAY = 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Where a browser keeps when it sent its reports (localStorage in the page), so the daily cap outlasts a reload. */
+export interface ReportLog {
+  get(): string | null;
+  set(text: string): void;
+}
+
 /**
- * Sends each report at most once per session and outcome (so a session can't flood the report service, which allows a
- * few an hour), only when `allowed()` (the person's "Send anonymous counts" setting is on and the page has a service).
+ * Sends each report at most once per session and outcome, and at most REPORTS_PER_DAY a day from this browser (`log`;
+ * without one, from this page), so no session (and no pen holder sending made-up fingerprints, LV7 C5) can flood the
+ * report service, which allows a few an hour; only when `allowed()` (the person's "Send anonymous counts" setting is on
+ * and the page has a service).
  */
-export function reportSender(send: (payload: ReturnType<typeof reportPayload>) => Promise<unknown>, allowed: () => boolean, facts: () => { app: string; browser: string }) {
+export function reportSender(send: (payload: ReturnType<typeof reportPayload>) => Promise<unknown>, allowed: () => boolean, facts: () => { app: string; browser: string }, log: ReportLog | null = null, now: () => number = () => Date.now()) {
   const sent = new Set<string>();
+  let page: number[] = [];
+  const read = (): number[] => {
+    if (!log) return page;
+    try {
+      const kept: unknown = JSON.parse(log.get() ?? "[]");
+      return Array.isArray(kept) ? kept.filter((t): t is number => typeof t === "number" && Number.isFinite(t)) : page;
+    } catch {
+      return page; // storage off, or a log that doesn't read: this page's own count
+    }
+  };
+  const write = (times: number[]) => {
+    page = times;
+    try {
+      log?.set(JSON.stringify(times));
+    } catch {
+      // Storage full or off: this page keeps count.
+    }
+  };
   return (r: FingerprintReport): boolean => {
     const key = `${r.session} ${r.outcome}`;
     if (!allowed() || sent.has(key)) return false;
+    const t = now();
+    const today = read().filter((at) => t - at < DAY_MS && at <= t);
+    if (today.length >= REPORTS_PER_DAY) return false;
     sent.add(key);
+    write([...today, t]);
     void send(reportPayload(r, facts())).catch(() => {});
     return true;
   };

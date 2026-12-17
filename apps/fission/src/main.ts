@@ -15,6 +15,7 @@ import { fileNotice } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
 import { pageLiveSwitch } from "./live-switch.ts";
 import "./frame-guard.ts";
+import { hideNotice, showNotice } from "./app-notice.ts";
 import { finishLandingPicks, loadRobotArm } from "./landing.ts";
 /** The robot arm's file name when the landing page opens it (its project keeps the name inside it). */
 const ROBOT_ARM_FILE = "Six-axis robot arm.spindle";
@@ -161,6 +162,10 @@ function pictureOfView(): string | null {
 // The one viewer (one scene); each workspace on screen sees it through a
 // pane of its own: its own camera, the viewer's body, selection and picks.
 const viewer = new Viewer($("viewport"));
+// While a kernel call has worked a while (a stress or heat test, a Combine, a join of many bodies), every view draws
+// quiet frames, so on an old computer the kernel's worker isn't starved by redraws of a scene that isn't changing
+// (core long-calls.ts; slow-PC bench, 16 Dec 2026). The kernel is its own owner of the quiet, beside each pane's rebuilds.
+kernel.onLong((on) => viewer.setQuiet(on, kernel));
 const pane = paneViewports(viewer);
 /** Redraws the Undo and Redo buttons (set once they exist, below): a tool's panel opened or closed (issue #520). */
 let refreshUndoRedo = () => {};
@@ -355,6 +360,8 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
       // A kept project being opened (File > Projects' Open): read from the store before anything on the page changes, so
       // the monkey waits on it before reading the bar (issue #895).
       openingStored: () => openingStored > 0,
+      // The app's one notice shown with `words` and an OK that takes it away (e2e/notice-follow.mjs: it follows the bottom bar).
+      showNotice: (words: string) => showNotice("test", words, { label: "OK", title: "Close", press: () => hideNotice("test") }),
       // The home screen's turning picture shows these edges instead of the open project's (e2e/home-backdrop.mjs, STL=).
       homeStandIn: (lines: number[] | null, surface?: { positions: number[]; indices: number[] } | null) => home?.showStandIn(lines, surface),
       // The home picture reports its angle and frames, each frame counted `ms` slower (e2e/home-backdrop.mjs, run under a paused clock).
@@ -1050,7 +1057,12 @@ async function okLanded() {
  * kept in this browser only once it has shown (security audit S2): one that
  * freezes the tab while it builds is never stored, so never reopened.
  */
-function openProject(file: string | Uint8Array, fileName = "") {
+/**
+ * Opens a project file in place of the open project. `only`, for a live session's design (LV7 C2): a copy kept here is
+ * taken up only when it is one of these ids (copies this page made for live sessions), never the person's own project
+ * that happens to hold the same text, so the pen holder's steps can never overwrite it; `kept` hears the id kept.
+ */
+function openProject(file: string | Uint8Array, fileName = "", only: ReadonlySet<string> | null = null, onKept: ((id: string) => void) | null = null) {
   const read = projectFromJson(file, workspaces);
   // A project never named takes its file's name, so two opened files can be told apart in Projects in this browser
   // (every one said "Untitled", export hunt 2026-11-12, #644 item 3); a name of its own it keeps.
@@ -1073,6 +1085,7 @@ function openProject(file: string | Uint8Array, fileName = "") {
   // time, kept an Open "Saving…" for 20-35 s among 60 kept projects).
   const lookUp = async () => {
     const copy = await storedCopyOf(store, project === read ? [project] : [project, read]);
+    if (copy !== undefined && only !== null && !only.has(copy.summary.id)) return nothing;
     return { found: copy?.summary, exact: copy?.index === 0 };
   };
   const copy = canKeep ? lastWrites.then(lookUp).catch(() => nothing) : Promise.resolve(nothing);
@@ -1108,10 +1121,13 @@ function openProject(file: string | Uint8Array, fileName = "") {
         exact = true;
       }
       if (found === undefined || !exact || ctx.history.canUndo()) {
-        keep(found?.id ?? newId(), false, found?.modified ?? null);
+        const id = found?.id ?? newId();
+        keep(id, false, found?.modified ?? null);
+        onKept?.(id);
         return autosave?.changed(); // store the opened file, with anything changed while it opened
       }
       keep(found.id, true, found.modified);
+      onKept?.(found.id);
       const waiting: AutosaveStatus = { state: "saving" };
       storingAgain.add(waiting); // kept already as it is: nothing of the person's is waiting (tabs hunt A5)
       saveStatus(waiting);
@@ -1704,6 +1720,28 @@ const leaveLiveFirst = (): Promise<boolean> => accountHooks?.leaveLiveFirst() ??
  * that can't is mounted afresh), and a whole design arriving opens like a file opened (the design left is kept here).
  * The followed design is kept in this browser like any open project, so nothing seen is lost if the link drops.
  */
+/**
+ * The ids of the copies this page kept for live sessions' designs (LV7 C2): a design arriving again (a reload of the
+ * whole design) goes on in its own copy, and a person's own project with the same text is never taken up.
+ */
+const LIVE_COPIES_KEY = "spindle.live.copies";
+const liveCopies: Set<string> = (() => {
+  try {
+    const kept: unknown = JSON.parse(session?.getItem(LIVE_COPIES_KEY) ?? "[]");
+    return new Set(Array.isArray(kept) ? kept.filter((id): id is string => typeof id === "string").slice(-50) : []);
+  } catch {
+    return new Set<string>();
+  }
+})();
+/** Notes a copy kept for a live session, for this tab (a reload rejoining goes on in the same copy). */
+function keptLiveCopy(id: string): void {
+  liveCopies.add(id);
+  try {
+    session?.setItem(LIVE_COPIES_KEY, JSON.stringify([...liveCopies].slice(-50)));
+  } catch {
+    // Storage full or off: this page remembers it.
+  }
+}
 function liveShell(): LiveShell {
   return {
     kernel: ($("version").textContent ?? "").replace(/^kernel v/, "") || "unknown",
@@ -1729,7 +1767,7 @@ function liveShell(): LiveShell {
     design: () => pool.entries().find((e) => e.id === "design")?.instance.view ?? null,
     async open(text) {
       await okLanded();
-      openProject(text, "");
+      openProject(text, "", liveCopies, keptLiveCopy);
       await shownOnScreen();
     },
   };

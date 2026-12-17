@@ -412,12 +412,11 @@ export class ViewportView {
     this.stepGlide();
     this.controls.update();
     this.bar.canLookAt(!this.image && this.host.sketchPlane() !== null);
-    this.host.frame(this);
-    this.sizeArrow();
-    this.placeMoveHandles();
-    this.placeAimArrows();
-    // While the design rebuilds, a frame that would show the same picture is left out (quiet-frames.ts): the canvas
-    // keeps the last one (preserveDrawingBuffer), and the kernel's answers aren't each held behind a frame.
+    // While the design rebuilds or a kernel call works a while, a frame that would show the same picture is left out
+    // (quiet-frames.ts): the canvas keeps the last one (preserveDrawingBuffer), and the kernel's answers aren't each
+    // held behind a frame. The labels, pins and arrows over the view are placed only with a frame drawn, so they stay
+    // with the picture, and a left-out frame costs the page next to nothing (16 Dec 2026, slow-PC bench: placing them
+    // every page frame of a long robot-arm Join kept an old computer's page busier than drawing the frames had).
     const pose = this.pose();
     const now = performance.now();
     if (this.drawing) {
@@ -431,6 +430,10 @@ export class ViewportView {
       this.element.dataset.framesLeftOut = String(++this.leftOut); // read by the e2e test
       return;
     }
+    this.host.frame(this);
+    this.sizeArrow();
+    this.placeMoveHandles();
+    this.placeAimArrows();
     this.drawnAt = now;
     this.drawnPose = pose;
     this.drawing = true;

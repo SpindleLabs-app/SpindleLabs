@@ -8,12 +8,15 @@
 //
 // Scenarios (any order; all by default except arm-join, which takes minutes):
 //   demo       ?demo: the drone frame opening, then Watch the tour, Next through all 13 steps (step 12 = TestLab's
-//              stress solve of the frame). Each step timed on its own.
+//              stress solve of the frame). Each step timed on its own. Its step 12 test is the helper kernel's, started early.
+//   drone-run  The same tour with no early test (test-hooks&no-early-test): step 12 runs the stress test on the app's
+//              own kernel when it starts, as anyone's own Run in TestLab does. Labelled "drone-run".
 //   arm-open   Insert ▾ > Robot arm into an empty design: 272 timeline items, 91 bodies built.
 //   arm-join   The robot arm, Select all, Combine (Join) all 91 bodies; stops at JOIN_CAP_S seconds (default 1200).
 //
 // Not a pass/fail check (it is not in e2e/, so `npm run e2e` never runs it); it prints a table, and with
 // BENCH_JSON=file also writes every number. Nothing in the app is changed: the page is watched from outside.
+// E2E_DIST=folder benches that build instead of dist (two builds side by side, before and after a change).
 //
 // How each number is found:
 // - wall: seconds on the clock from the press to the result.
@@ -35,7 +38,7 @@ import { HZ, PARTS, parseStat, partOf, processKind, ticksSince, waitingSeconds }
 const ALL = ["demo", "arm-open"];
 const asked = process.argv.slice(2);
 const scenarios = asked.length ? asked : ALL;
-for (const s of scenarios) if (!["demo", "arm-open", "arm-join"].includes(s)) throw new Error(`unknown scenario ${s}`);
+for (const s of scenarios) if (!["demo", "drone-run", "arm-open", "arm-join"].includes(s)) throw new Error(`unknown scenario ${s}`);
 const JOIN_CAP_S = Number(process.env.JOIN_CAP_S ?? 1200);
 const PORT = 4899;
 // ---- CPU per browser thread, from /proc ----
@@ -216,13 +219,13 @@ function print(r) {
 }
 
 const results = [];
-const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "error" });
+const server = await preview({ ...(process.env.E2E_DIST ? { build: { outDir: process.env.E2E_DIST } } : {}), preview: { port: PORT, strictPort: true }, logLevel: "error" });
 const browser = await launch();
 const errors = [];
 console.log(`slow-pc bench: ${process.env.SLOW_PC ?? "no slow harness (full speed)"}${process.env.BENCH_QUIET === "1" ? ", EXPERIMENT: no frames while a test or boolean is in the kernel" : ""}; ${new Date().toISOString()}`);
 
 async function fresh(query, hash = "#design") {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...(process.env.BENCH_REDUCED_MOTION === "1" ? { reducedMotion: "reduce" } : {}) });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
   await page.addInitScript(pageProbe, process.env.BENCH_QUIET === "1");
@@ -233,10 +236,10 @@ async function fresh(query, hash = "#design") {
 const until = (page, fn, arg, what, timeout) => page.waitForFunction(fn, arg, { timeout, polling: 100 }).catch(() => Promise.reject(new Error(`${what}: not within ${timeout / 1000} s`)));
 const rebuilt = (page, timeout) => until(page, () => document.getElementById("viewport")?.dataset.rebuilding === "false", null, "rebuilt", timeout);
 
-async function demo() {
-  const page = await fresh("?demo");
+async function demo(name = "demo", query = "?demo") {
+  const page = await fresh(query);
   try {
-    await measure(page, "demo: open, frame built", async () => {
+    await measure(page, `${name}: open, frame built`, async () => {
       await until(page, () => document.getElementById("demo-tour-offer") !== null, null, "the offer", 300000);
       await rebuilt(page, 300000);
     });
@@ -247,14 +250,14 @@ async function demo() {
     await page.click("#demo-tour-watch");
     await onStep(0);
     for (let i = 1; i < 14; i++) {
-      await measure(page, `demo: step ${i}`, async () => {
+      await measure(page, `${name}: step ${i}`, async () => {
         await page.click("#demo-tour-next");
         await onStep(i);
         if (i === 12) return `TestLab says ${(await page.textContent(".testlab-results-verdict").catch(() => "?"))?.trim()}, factor ${(await page.textContent(".testlab-results-factor-value").catch(() => "?"))?.trim()}`;
       });
     }
     const used = whole.stop();
-    const row = { label: "demo: whole tour (steps 1-13)", wall: (Date.now() - t0) / 1000, outcome: "done", ...used, page: await pageSince(page, mark) };
+    const row = { label: `${name}: whole tour (steps 1-13)`, wall: (Date.now() - t0) / 1000, outcome: "done", ...used, page: await pageSince(page, mark) };
     results.push(row);
     print(row);
   } finally {
@@ -312,6 +315,7 @@ async function armJoin() {
 try {
   for (const s of scenarios) {
     if (s === "demo") await demo();
+    if (s === "drone-run") await demo("drone-run", "?demo&test-hooks&no-early-test&skip-after=600");
     if (s === "arm-open") await armOpen();
     if (s === "arm-join") await armJoin();
   }
