@@ -6,7 +6,7 @@
 // so a preview holds nothing in the kernel. Walls falling apart draw as
 // every piece. For an edited Shell the body it was made from (the rebuild's
 // `holds`) is hollowed again with its open faces as the rebuild found them,
-// while no later item has changed what it made (`editPreviewInput`).
+// or, once a later item has changed what it made, see-through (`editPreviewInput`).
 // The tool still picks faces while the preview is drawn: the view answers a
 // click by the drawn mesh's face numbers, which `shellPickAt` reads back
 // through the kernel's history to the body's own face (an outside face kept
@@ -108,8 +108,11 @@ export interface ShellBuilt {
   shelled?: { open: readonly number[]; bodies: readonly BodyHandle[] };
 }
 
-/** Why an edited Shell has no preview: a later item changed a body it made. */
-export const LATER_CHANGES = "No preview: an item after this Shell changes its body, so the result shows after OK.";
+/**
+ * An edited Shell a later item changed a body of: its preview is the body it was made from hollowed at the new
+ * thickness, drawn see-through over the bodies as they are (Ben, 16 Dec 2026), and these words say so.
+ */
+export const LATER_NOTE = "Items after this Shell change its body, so the view shows the bodies as they are now: the see-through shape is the body as this Shell hollows it, before those items.";
 
 /** Why an edited Shell that failed has no preview. */
 export const FAILED_NO_PREVIEW = "No preview while this Shell has failed: press OK to try the new thickness.";
@@ -121,9 +124,9 @@ export const FAILED_NO_PREVIEW = "No preview while this Shell has failed: press 
  * of the ids the Shell made, `made`); else why not, or null when the
  * rebuild has no answer for it.
  */
-export function editPreviewInput(result: ShellBuilt | undefined, made: readonly (BodyHandle | undefined)[]): { handle: BodyHandle; open: number[] } | { why: string } | null {
+export function editPreviewInput(result: ShellBuilt | undefined, made: readonly (BodyHandle | undefined)[]): { handle: BodyHandle; open: number[]; later: boolean } | { why: string } | null {
   if (result?.status === "failed") return { why: FAILED_NO_PREVIEW };
   if (result?.status !== "built" || result.shelled === undefined || result.holds === undefined || result.holds.length !== 1) return null;
-  if (made.length === 0 || made.some((h) => h === undefined || !result.shelled!.bodies.includes(h))) return { why: LATER_CHANGES };
-  return { handle: result.holds[0], open: [...result.shelled.open] };
+  const later = made.length === 0 || made.some((h) => h === undefined || !result.shelled!.bodies.includes(h));
+  return { handle: result.holds[0], open: [...result.shelled.open], later };
 }

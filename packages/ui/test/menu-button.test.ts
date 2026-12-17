@@ -175,3 +175,43 @@ test("keyboard focus (accessibility pass 2026-11-11): Enter on the button opens 
   m.button.dispatchEvent(new window.MouseEvent("click", { bubbles: true, detail: 1 }) as unknown as Event);
   assert.equal(doc.activeElement, m.button, "a mouse click does not move the focus into the menu");
 });
+
+test("live preview (batch 3): on while pointed at or focused, off as it is left, the menu shuts or the item is chosen (before it runs); one at a time; never for an off item or one without a preview", () => {
+  const said: string[] = [];
+  const item = (id: string, off?: string) => ({ id, label: id, ...(off ? { off } : {}), preview: (on: boolean) => said.push(`${id}:${on}`), run: () => said.push(`${id}:run`) });
+  const { doc, m, key, window } = made(() => [{ heading: "Mirror body", items: [item("xy"), item("xz"), item("yz", "Pick a body first"), { id: "plain", label: "Plain", run: () => said.push("plain:run") }] }]);
+  const $ = (id: string) => doc.getElementById(id)!;
+  const pointer = (el: Element, type: string) => el.dispatchEvent(new window.PointerEvent(type, { bubbles: false }) as unknown as Event);
+  // Opened by a pointer's click (detail 1), so no item has the focus: only the pointer previews.
+  m.button.dispatchEvent(new window.MouseEvent("click", { detail: 1 }) as unknown as Event);
+  pointer($("xy"), "pointerenter");
+  assert.equal($("xy").dataset.previewing, "1");
+  pointer($("xy"), "pointerenter"); // again: nothing new
+  pointer($("xz"), "pointerenter"); // straight onto the next: the first goes off first
+  pointer($("xz"), "pointerleave");
+  pointer($("yz"), "pointerenter"); // off: no preview
+  pointer($("plain"), "pointerenter"); // none to show
+  assert.deepEqual(said, ["xy:true", "xy:false", "xz:true", "xz:false"]);
+  assert.equal($("xz").dataset.previewing, undefined);
+  // The keyboard: focus turns it on; ArrowDown moves it; Escape shuts the menu and the preview with it.
+  m.close();
+  said.length = 0;
+  key(m.button, "ArrowDown");
+  assert.equal(doc.activeElement?.id, "xy");
+  key(doc.activeElement!, "ArrowDown");
+  key(doc.activeElement!, "Escape");
+  assert.deepEqual(said, ["xy:true", "xy:false", "xz:true", "xz:false"]);
+  // Chosen: the preview goes off, then it runs.
+  said.length = 0;
+  m.button.dispatchEvent(new window.MouseEvent("click", { detail: 1 }) as unknown as Event);
+  pointer($("xz"), "pointerenter");
+  $("xz").click();
+  assert.deepEqual(said, ["xz:true", "xz:false", "xz:run"]);
+  assert.equal(m.isOpen, false);
+  // A press outside shuts the menu: off.
+  said.length = 0;
+  m.button.dispatchEvent(new window.MouseEvent("click", { detail: 1 }) as unknown as Event);
+  pointer($("xy"), "pointerenter");
+  doc.body.dispatchEvent(new window.PointerEvent("pointerdown", { bubbles: true }) as unknown as Event);
+  assert.deepEqual(said, ["xy:true", "xy:false"]);
+});

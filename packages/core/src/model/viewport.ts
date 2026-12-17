@@ -267,6 +267,8 @@ export interface ExtrudeShow {
   arrow: ExtrudeArrow | null;
   /** The preview is a Cut (Extrude's Operation): drawn red, as Fusion draws what a cut takes away. */
   cut?: boolean;
+  /** The preview is an Intersect (an Extrude's or Combine's): drawn amber, the colour of "only where they overlap is kept". */
+  intersect?: boolean;
   /**
    * Only the arrow (and the preview) are Extrude's: clicks, hovers and the
    * menu pick on the bodies as usual, and only a drag of the arrow goes to

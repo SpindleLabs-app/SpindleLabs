@@ -215,7 +215,7 @@ try {
     assert.deepEqual([box.x, box.y, box.width, box.height], [0, 0, 1280, 800], "full screen");
     assert.equal(await page.$eval("dialog.guide", (d) => d.dataset.webgl), "on");
     const ids = await chapters(page);
-    assert.equal(ids.length, 24);
+    assert.equal(ids.length, 25); // TV3 added TestLab (after workspaces)
     assert.equal(ids[0], "welcome");
     assert.equal(ids.at(-1), "words");
     assert.equal(await page.isDisabled(".guide-prev"), true, "no previous chapter at the start");

@@ -79,7 +79,7 @@ test("deleteManyTarget: two or more whole bodies, and the focus on one of them o
 
 test("hand-worked question: names, count, what is built from them, and past NAMED the rest counted", () => {
   const doc = boxes(3); // Box 1 .. Box 4
-  assert.deepEqual(deleteBodiesQuestion(doc, 2, ["feature-1", "feature-3"]), { heading: "Delete 2 bodies?", words: "2 items go: Box 1 and Box 3. Undo brings them all back." });
+  assert.deepEqual(deleteBodiesQuestion(doc, 2, ["feature-1", "feature-3"]), { heading: "Delete 2 bodies?", words: "2 items go: Box 1 and Box 3. Undo brings them all back.", goes: ["feature-1", "feature-3"] });
   // A Move of Box 2 and Box 4 is left with them gone: it is named as changing or failing.
   const moved = insertMove(doc, [b(2), b(4)], { ...NO_MOVE, x: 5 });
   const q = deleteBodiesQuestion(moved.doc, 2, ["feature-2", "feature-4"]);

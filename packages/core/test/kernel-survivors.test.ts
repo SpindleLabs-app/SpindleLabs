@@ -114,9 +114,26 @@ test("the words the user reads when the kernel stops, a body is gone or the kern
   assert.equal(m.UNKNOWN_BODY_WORDS, "That body is no longer there (it was removed, or the design was rebuilt). Reload the design and try again.");
   assert.equal(m.KERNEL_SLICE_STOPPED, "The slice was stopped.");
   assert.equal(m.KERNEL_TEST_STOPPED, "The test was stopped.");
+  // A Combine's Stop (bug-reports#17): the boolean's own words, shown in the Combine box.
+  assert.equal(m.KERNEL_BOOLEAN_STOPPED, "The Combine was stopped, so nothing was changed.");
   assert.equal(m.KERNEL_STOPPED_FOR_ANOTHER, "The geometry kernel was started again, because a call before this one took too long.");
   assert.equal(m.KERNEL_NOT_DOWNLOADED, "The geometry kernel didn't start (its file didn't download). Reload the page to try again.");
 });
+
+test("an answer that took 0 ms of the worker's time is still told: 0 is a time (bug-reports#17)", () =>
+  withFakeWorker(async (client, worker) => {
+    const heard: [string, number][] = [];
+    client.onTimed((c) => void heard.push([c.op, c.ms]));
+    // A quick call can round to 0 ms on a coarse clock (performance.now() is coarsened in some browsers).
+    const quick = client.call("body_count");
+    worker.reply({ id: 1, ok: true, value: 2, ms: 0 });
+    assert.equal(await quick, 2);
+    // A negative time is not a time: not told.
+    const odd = client.call("body_count");
+    worker.reply({ id: 2, ok: true, value: 2, ms: -0.5 });
+    assert.equal(await odd, 2);
+    assert.deepEqual(heard, [["body_count", 0]]);
+  }));
 
 test("isTrap without WebAssembly (an old browser) is false, never a crash", () => {
   const g = globalThis as { WebAssembly?: unknown };

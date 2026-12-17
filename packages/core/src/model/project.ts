@@ -9,7 +9,7 @@
 
 import type { Link } from "./links.ts";
 import type { Material } from "./material.ts";
-import { duplicateKeyMessage, findDuplicateKey, writeJson } from "./json-text.ts";
+import { countKeys, countKeyTokens, duplicateKeyMessage, findDuplicateKey, writeJson } from "./json-text.ts";
 
 export type WorkspaceId = "design" | "render" | "simulate" | "manufacture" | "laser" | "slice" | "circuit" | "vector" | "image" | "layout" | "video";
 
@@ -197,7 +197,9 @@ export function projectFromJson(file: string | Uint8Array, readers: readonly Dat
     throw new Error(`not a SpindleLabs project: the file is not valid JSON (${e instanceof Error ? e.message : String(e)})`);
   }
   // Two equal keys in one object: JSON.parse keeps the last without a word (.spindle plan PR 1).
-  const twice = findDuplicateKey(text);
+  // Counting first: the text's keys and the parsed objects' keys differ exactly when some object had a key twice
+  // (JSON.parse keeps one of the two), and only then is the slower walk run to name it.
+  const twice = countKeyTokens(text) === countKeys(data) ? null : findDuplicateKey(text);
   if (twice) throw new Error(`not a SpindleLabs project: ${duplicateKeyMessage(twice)}`);
   checkValues(data);
   const project = readProject(data);

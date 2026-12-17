@@ -4,9 +4,9 @@
 // Each is a menu item that is off, with its expected window ("Mid 2027") at its right and its
 // tooltip saying what it will do; choosing it does nothing. Never a tool
 // that pretends to work. When a tool lands, its line here goes and a real
-// item takes its place: test/coming-soon.test.ts fails once its step is
-// ticked in docs/roadmap.md (or docs/progress/cad.md for 35e2 and
-// 35f) while its line is still here. Construct ▾ holds only these for now;
+// item takes its place, and its line also leaves the public list in
+// docs/roadmap.md ("Greyed out in the app"): test/coming-soon.test.ts holds
+// the two equal. Construct ▾ holds only these for now;
 // Modify ▾ has Move (35e2b) before them. Styles: src/styles/coming-soon.css.
 
 import type { MenuItem } from "@fission/ui";
@@ -19,7 +19,7 @@ export interface ComingTool {
   id: string;
   label: string;
   group: ComingGroup;
-  /** The roadmap step that brings it (docs/roadmap.md, or docs/progress/cad.md for 35e2 and 35f). */
+  /** The plan's step that brings it (the step plan is kept privately). */
   step: string;
   /** What it will do, in plain words, for the tooltip. */
   does: string;

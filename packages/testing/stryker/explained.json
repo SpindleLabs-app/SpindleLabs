@@ -2781,9 +2781,9 @@
   {
     "file": "packages/core/src/kernel/kernel-client.ts",
     "mutator": "ConditionalExpression",
-    "original": "this.early === early",
+    "original": "typeof reply.ms === \"number\"",
     "replacement": "true",
-    "why": "startTestEarly's catch (the early test refused or stopped) drops it only if it is still the early test. It is not only after a stop, which comes from dropEarlyTest (this.early already null, so dropping again changes nothing) or a restart that retired every body: a newer startTestEarly then finds its body unknown and returns before it takes a ticket, so the extra drop has nothing to cancel."
+    "why": "In the worker's answer, Number.isFinite(reply.ms) right after is false for anything that is not a number (it never converts: a string, null, undefined, a bigint all give false), so the time is told exactly when it was before. The typeof test is there for TypeScript, which narrows ms to number only through it (bug-reports#17)."
   },
   {
     "file": "packages/core/src/kernel/time-limit.ts",
@@ -3788,13 +3788,6 @@
   },
   {
     "file": "packages/testing/src/boolean-naming-model.ts",
-    "mutator": "EqualityOperator",
-    "original": "i < (place.get(n) ?? Infinity)",
-    "replacement": "i <= (place.get(n) ?? Infinity)",
-    "why": "On equal places it sets the same value again."
-  },
-  {
-    "file": "packages/testing/src/boolean-naming-model.ts",
     "mutator": "MethodExpression",
     "original": "r.slice(1)",
     "replacement": "r",
@@ -3848,13 +3841,6 @@
     "original": "p < pieces.count",
     "replacement": "p <= pieces.count",
     "why": "An extra volume and low for a piece that does not exist; only real pieces are ranked."
-  },
-  {
-    "file": "packages/testing/src/boolean-naming-model.ts",
-    "mutator": "ArrayDeclaration",
-    "original": "[0]",
-    "replacement": "[]",
-    "why": "KEEP_ORDER reads faces already settled, ranked by place alone: [] ties every name on rank just as [0] does."
   },
   {
     "file": "packages/testing/src/boolean-naming-model.ts",
@@ -5412,13 +5398,6 @@
   },
   {
     "file": "workspaces/design/src/document.ts",
-    "mutator": "ConditionalExpression",
-    "original": "maker === null",
-    "replacement": "false",
-    "why": "In isBodyOf: byId has no entry for null, so `at` is undefined and the answer is false either way (third of this kind in the file)."
-  },
-  {
-    "file": "workspaces/design/src/document.ts",
     "mutator": "ArrayDeclaration",
     "original": "[]",
     "replacement": "[\"Stryker was here\"]",
@@ -6417,6 +6396,55 @@
     "original": "i < at",
     "replacement": "i <= at",
     "why": "at is the position of a key's opening quote, so no newline is ever at it: i < at and i <= at count the same newlines."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ObjectLiteral",
+    "original": "{ marked: false }",
+    "replacement": "{}",
+    "why": "writeJson has two paths that give the same text (the engine's JSON.stringify of the checked copy, and the writer's own code; the seeded test compares them): this only sends a value down the slower one. (undefined is falsy, like false)"
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "BooleanLiteral",
+    "original": "false",
+    "replacement": "true",
+    "why": "writeJson has two paths that give the same text (the engine's JSON.stringify of the checked copy, and the writer's own code; the seeded test compares them): this only sends a value down the slower one."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ConditionalExpression",
+    "original": "x.includes(NEGATIVE_ZERO)",
+    "replacement": "true",
+    "why": "writeJson has two paths that give the same text (the engine's JSON.stringify of the checked copy, and the writer's own code; the seeded test compares them): this only sends a value down the slower one."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ConditionalExpression",
+    "original": "key.includes(NEGATIVE_ZERO)",
+    "replacement": "true",
+    "why": "writeJson has two paths that give the same text (the engine's JSON.stringify of the checked copy, and the writer's own code; the seeded test compares them): this only sends a value down the slower one."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ArrayDeclaration",
+    "original": "new Array<unknown>(x.length)",
+    "replacement": "new Array()",
+    "why": "Every index from 0 to length − 1 is assigned just after, so the list ends the same length either way; the size given first only saves growing it."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "ObjectLiteral",
+    "original": "{ marked: false }",
+    "replacement": "{}",
+    "why": "In ownText the flags are never read: checkedCopy is run there only for its refusals."
+  },
+  {
+    "file": "packages/core/src/model/json-text.ts",
+    "mutator": "BooleanLiteral",
+    "original": "false",
+    "replacement": "true",
+    "why": "In ownText the flags are never read: checkedCopy is run there only for its refusals."
   },
   {
     "file": "packages/core/src/model/package-file.ts",

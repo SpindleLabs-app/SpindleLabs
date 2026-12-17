@@ -93,6 +93,12 @@ export interface WorkspaceContext {
    */
   projectChanged(label?: string, mergeKey?: string): void;
   kernel: KernelCalls;
+  /**
+   * A second kernel of the workspace's own, for work done beside the app's kernel that must never hold it up (Combine's
+   * exact preview, live previews batch 3b): a fresh worker each call, with the same kernel release, let go by `close`.
+   * Null where the computer can't spare one (helperFits: under two cores or 2 GB); left out where there is none (tests).
+   */
+  helperKernel?: () => (KernelCalls & { close(words?: string): void }) | null;
   selection: Selection;
   history: History;
   /** The project-wide dependency graph: what depends on what, and what is out of date. */

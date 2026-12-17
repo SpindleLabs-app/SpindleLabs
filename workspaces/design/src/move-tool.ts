@@ -364,7 +364,7 @@ export const boxText = (n: number): string => String(Math.round(n * 1e6) / 1e6 +
  * is greyed or after the marker builds nothing and is not refused.
  */
 export async function refusedMove(kernel: KernelCalls, next: DesignDocument, id: string): Promise<string | null> {
-  const cache = new BodyCache(kernel);
+  const cache = BodyCache.ofItsOwn(kernel);
   try {
     const r = (await rebuildTimeline(next, cache, kernel)).results[id];
     return r?.status === "failed" ? r.message : null;
@@ -397,7 +397,7 @@ export async function endSpecs(kernel: KernelCalls, doc: DesignDocument, feature
   const moved = (f: Feature) => isDuplicateItem(f) || doc.timeline.features.some((m) => (actsOnBodies(m) || isOperationExtrude(m)) && m.dependsOn.includes(f.id));
   let build: Awaited<ReturnType<typeof rebuildTimeline>> | null = null;
   if (features.some(moved)) {
-    const cache = new BodyCache(kernel);
+    const cache = BodyCache.ofItsOwn(kernel);
     try {
       build = await rebuildTimeline(doc, cache, kernel);
     } finally {
@@ -435,7 +435,7 @@ export async function endStls(kernel: KernelCalls, doc: DesignDocument, bodies: 
     for (const [i, b] of bodies.entries()) files.push(await kernel.call("export_stl", specs[i], b.name));
     return files;
   }
-  const cache = new BodyCache(kernel);
+  const cache = BodyCache.ofItsOwn(kernel);
   try {
     const build = await rebuildTimeline(doc, cache, kernel);
     for (const b of bodies) {
