@@ -763,10 +763,10 @@ try {
       await page.selectOption(".testlab-page select[name=direction]", "angle");
       // The edge runs along X, so either way along it is 0° or 180° from +X, level.
       await until(page, () => /^Pushes level, towards [+−]X\.$/.test(document.querySelector(".testlab-aim-words")?.textContent ?? ""), null, "the angle starts where it pointed");
-      await page.fill(".testlab-page input[name=around]", "30");
-      await page.press(".testlab-page input[name=around]", "Enter");
-      await page.fill(".testlab-page input[name=up]", "-45");
-      await page.press(".testlab-page input[name=up]", "Enter");
+      // Each angle stored before the next, as the amount above: a redraw between the keys and Enter threw "-45" away
+      // once in CI at 1280 px (16 Dec 2026, "the angle typed" timed out).
+      await setStored(page, ".testlab-page input[name=around]", "30");
+      await setStored(page, ".testlab-page input[name=up]", "-45");
       await until(page, () => document.querySelector(".testlab-aim-words")?.textContent === "Pushes 30° from +X towards +Y, 45° down.", null, "the angle typed");
       // The Properties panel and the page stay within the window with the angle boxes in.
       const fit = await page.evaluate(() => {

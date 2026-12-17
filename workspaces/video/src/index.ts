@@ -67,3 +67,4 @@ export const videoWorkspace: WorkspacePlugin = {
 
 export { VideoError, type VideoErrorCode } from "./errors.ts";
 export * from "./time.ts";
+export * from "./mp4/index.ts";

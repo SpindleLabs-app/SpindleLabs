@@ -7,7 +7,7 @@ import { presenceOf, realtimeSocket, realtimeUrl } from "../src/realtime.ts";
 import { LiveLink, type ChannelState, type LiveChannel } from "../src/link.ts";
 import type { LiveMessage } from "../src/messages.ts";
 import { FakeRealtimeServer } from "./fake-phoenix.ts";
-import { ME, OTHER, S, TOPIC, ScriptCalls, encodeStep } from "./realtime-helpers.ts";
+import { ME, OTHER, THIRD, S, TOPIC, ScriptCalls, encodeStep } from "./realtime-helpers.ts";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 async function until(what: string, ok: () => boolean, ms = 3_000) {
@@ -155,8 +155,13 @@ test("two LiveLinks through the real library: a step, presence, a pointer, and b
   const calls = new ScriptCalls();
   const mk = (me: string, name: string, token: string) =>
     new LiveLink({ session: S, topic: TOPIC, me, name, kernel: "k1", socket: socketFor(server, () => token), calls: calls.calls() });
+  // live_may_join's insert rule: each token sends and tracks only on its own member's air topic.
+  const own: Record<string, string> = { tb: ME, ts: OTHER };
+  server.allowWrite = (token, topic) => !!token && topic === `live:${TOPIC}:air:${own[token]}`;
   const ben = mk(ME, "Ben", "tb");
   const sam = mk(OTHER, "Sam", "ts");
+  ben.listenTo([ME, OTHER]);
+  sam.listenTo([ME, OTHER]);
   const got: LiveMessage[] = [];
   sam.on((m) => got.push(m));
   await until("both open", () => ben.status() === "open" && sam.status() === "open");
@@ -172,6 +177,30 @@ test("two LiveLinks through the real library: a step, presence, a pointer, and b
   ben.close();
   await until("bye", () => got.some((m) => m.type === "bye"));
   sam.close();
+});
+
+test("LV7 B3 through the real library: a member who poses as another sends and tracks nothing as them", async () => {
+  // Ana (THIRD, token "ta") opens a link claiming to be Sam: her join of Sam's air topic passes (members may listen),
+  // but the server lets her neither track nor send there, so Ben never sees Sam here, his pointer or his look.
+  const server = new FakeRealtimeServer();
+  const own: Record<string, string> = { tb: ME, ta: THIRD };
+  server.allowWrite = (token, topic) => !!token && topic === `live:${TOPIC}:air:${own[token]}`;
+  const calls = new ScriptCalls();
+  const ben = new LiveLink({ session: S, topic: TOPIC, me: ME, name: "Ben", kernel: "k1", socket: socketFor(server, () => "tb"), calls: calls.calls() });
+  const ana = new LiveLink({ session: S, topic: TOPIC, me: OTHER, name: "Sam", kernel: "k1", socket: socketFor(server, () => "ta"), calls: calls.calls() });
+  ben.listenTo([OTHER, THIRD]);
+  const got: LiveMessage[] = [];
+  ben.on((m) => got.push(m));
+  await until("both open", () => ben.status() === "open" && ana.status() === "open");
+  ana.send({ type: "look", session: S, user: OTHER, x: 1, y: 2, z: 3, size: 4 });
+  ana.send({ type: "pointer", session: S, user: OTHER, x: 10, y: 20, z: 30 });
+  await wait(300);
+  assert.deepEqual(got, []);
+  assert.deepEqual(ben.people().map((p) => p.user), [ME]);
+  const refused = server.heard.filter((h) => h.topic === `realtime:live:${TOPIC}:air:${OTHER}` && (h.event === "presence" || h.event.startsWith("broadcast")));
+  assert.ok(refused.length >= 2, "she did try: the server refused it");
+  ben.close();
+  ana.close();
 });
 
 test("closed while a dropped connection waits for its token to come back: it stays closed, nothing left running", async () => {

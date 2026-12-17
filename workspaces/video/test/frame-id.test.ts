@@ -243,8 +243,9 @@ test("every decoded frame of every fixture reads back its own number (FFmpeg's p
       }
     });
   }
-  // 60 + 45 + 40 + 45 + 45 + 60 + 50 + 20 + 24 frames: every fixture with a pattern (not the 1 × 1).
-  assert.equal(read, 389);
+  // 60 + 45 + 40 + 45 + 45 + 60 + 50 + 20 + 24 frames, then F1c2's 60 + 30 + 25 + 10 + 10 + 12:
+  // every fixture with a pattern (not the 1 × 1).
+  assert.equal(read, 536);
 });
 
 test("every decoded frame of every fixture with any one block flipped is refused, not misread", () => {
@@ -262,5 +263,5 @@ test("every decoded frame of every fixture with any one block flipped is refused
       }
     });
   }
-  assert.equal(tried, 16 * 389);
+  assert.equal(tried, 16 * 536);
 });

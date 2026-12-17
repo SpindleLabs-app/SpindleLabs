@@ -7,7 +7,7 @@
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { preview } from "vite";
@@ -16,6 +16,7 @@ import { launch } from "./browser.mjs";
 import { historyBytes, isPackage } from "./saved-project.mjs";
 import { pinProperties } from "./properties.mjs";
 import { chooseFile, closePanels, openPanel, startWithBox } from "./start.mjs";
+import { REPEAT_MS } from "../../../packages/ui/src/press-guard.ts";
 
 const JUDGE = new URL("../../../packages/testing/judge/package_judge.py", import.meta.url).pathname;
 const tmp = mkdtempSync(join(tmpdir(), "open-package-"));
@@ -38,6 +39,18 @@ async function fresh(width, tap) {
   const context = await browser.newContext({ viewport: { width, height: tap ? 812 : 800 }, hasTouch: tap, acceptDownloads: true });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
+  // For pageState: the clicks the page heard and the downloads it started, so a Save that gives no file says whether
+  // the press reached Save and whether the app then started a download the browser didn't deliver.
+  await page.addInitScript(() => {
+    const trace = (window.__saveTrace = []);
+    const at = () => Math.round(performance.now());
+    document.addEventListener("click", (e) => trace.push(`${at()} click ${e.target?.closest?.("[id]")?.id ?? e.target?.tagName?.toLowerCase()}`), true);
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download) trace.push(`${at()} download ${this.download}`);
+      return click.call(this);
+    };
+  });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
@@ -58,8 +71,53 @@ const waitStatus = (page, re) => page.waitForFunction((src) => new RegExp(src).t
 const open = (page, name, buffer) => page.setInputFiles("#open-file", { name, mimeType: "application/octet-stream", buffer });
 async function save(page, tap = false) {
   if (tap) await closePanels(page, true); // the Properties sheet covers the bar at phone width
-  const [download] = await Promise.all([page.waitForEvent("download"), tap ? chooseFile(page, "file-save", true) : page.click("#save")]);
-  return readFileSync(await download.path());
+  // Save pressed again within REPEAT_MS is taken as the same press (a double-click is one save, press-guard.ts), so a
+  // second Save comes only after that, as a person's would. Firefox and WebKit open the package fast enough that it
+  // came 395 ms after the first, and no file came (CI, 17 Dec: the trace heard both presses and one download).
+  const since = performance.now() - (lastSave.get(page) ?? -Infinity);
+  if (!tap && since < REPEAT_MS + 100) await page.waitForTimeout(REPEAT_MS + 100 - since);
+  const waiting = page.waitForEvent("download", { timeout: SAVE_WAIT_MS });
+  const pressed = tap ? chooseFile(page, "file-save", true) : page.click("#save", { timeout: SAVE_WAIT_MS });
+  // Timed from once the click is done (the page has heard it by then), not from before it: Playwright's own checks
+  // before a click take a while, so timing from before it left only 451 ms between the presses.
+  void pressed.then(() => lastSave.set(page, performance.now()), () => {});
+  try {
+    const [download] = await Promise.all([waiting, pressed]);
+    return readFileSync(await download.path());
+  } catch (e) {
+    // No file came (merge queue 17 Dec, 1280 px, the Save right after opening a package; never seen locally): say what
+    // the page was showing, so the next time names the cause rather than only the wait.
+    pressed.catch(() => {}); // its own failure, if any, is in what's said below
+    throw new Error(`${e.message}\n  the page then: ${JSON.stringify(await pageState(page))}`, { cause: e });
+  }
+}
+const SAVE_WAIT_MS = 30_000;
+/** When each page's Save was last pressed (by this script's clock). */
+const lastSave = new WeakMap();
+/** What was over Save, the marks and words, and a picture in e2e/screenshots (CI keeps it when a check fails). */
+async function pageState(page) {
+  const state = await page
+    .evaluate(() => {
+      const save = document.querySelector("#save");
+      const box = save?.getBoundingClientRect();
+      const top = box ? document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) : null;
+      const said = (sel) => document.querySelector(sel)?.textContent?.trim() ?? null;
+      return {
+        save: box ? { x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height), disabled: save.disabled, hidden: save.closest("[hidden]") !== null } : "missing",
+        onTop: top === null ? null : top === save || save.contains(top) ? "save" : `${top.tagName.toLowerCase()}#${top.id}.${[...top.classList].join(".")}`,
+        status: said("#file-status"),
+        mark: said("#save-status"),
+        volume: said("#volume"),
+        dialogs: [...document.querySelectorAll("dialog[open], [role=dialog]:not([hidden])")].map((d) => d.id || d.className),
+        heard: (window.__saveTrace ?? []).slice(-8),
+        now: Math.round(performance.now()),
+      };
+    })
+    .catch((e) => ({ unreadable: String(e) }));
+  const shots = new URL("screenshots/", import.meta.url).pathname;
+  mkdirSync(shots, { recursive: true });
+  await page.screenshot({ path: `${shots}open-package.save-missing.png` }).catch(() => {});
+  return state;
 }
 const designOf = (bytes) => JSON.stringify(JSON.parse(historyBytes(bytes).toString("utf8")).workspaces.design);
 
