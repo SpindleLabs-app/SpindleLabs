@@ -2,6 +2,7 @@
 // what is on screen. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch, browserName } from "./browser.mjs";
@@ -1295,7 +1296,7 @@ try {
     assert.equal(download.suggestedFilename(), "Untitled.spindle");
     const saved = savedCopy;
     await download.saveAs(saved);
-    const file = JSON.parse(readFileSync(saved, "utf8"));
+    const file = JSON.parse(projectText(readFileSync(saved)));
     assert.equal(file.formatVersion, 2);
     assert.deepEqual(file.workspaces.design.timeline.features[0].intent.parameters, { width: 50, depth: 30, height: 20 });
     await reloadEmpty(page); // a fresh app is empty again (U0c)
@@ -1365,7 +1366,7 @@ try {
       };
       // saved.spindle is this same Untitled 50 × 30 × 20 box: opening it goes on with the stored copy, not a second
       // one (real-use hunt B3); a file that differs (another name) makes a new stored project, the autosaved one kept.
-      const file = readFileSync(savedCopy, "utf8");
+      const file = projectText(readFileSync(savedCopy));
       assert.equal(await open(file), id, "the same project, kept once");
       assert.equal(await stored(), 1);
       const other = await open(JSON.stringify({ ...JSON.parse(file), name: "Another" }));
@@ -1411,11 +1412,11 @@ try {
       await kept.reload({ waitUntil: "domcontentloaded" });
       const download = kept.waitForEvent("download");
       await kept.click("#save");
-      const wide = JSON.parse(readFileSync(savedCopy, "utf8"));
+      const wide = JSON.parse(projectText(readFileSync(savedCopy)));
       wide.workspaces.design.timeline.features[0].intent.parameters.width = 60;
       await kept.setInputFiles("#open-file", { name: "wide.fission.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(wide)) });
       await holder.evaluate(() => (window.release = true));
-      const file = JSON.parse(readFileSync(await (await download).path(), "utf8"));
+      const file = JSON.parse(projectText(readFileSync(await (await download).path())));
       assert.deepEqual(file.workspaces.design?.timeline.features[0].intent.parameters, { width: 50, depth: 30, height: 20 }, "Save waited for the stored project");
       // Opened after the stored project came back, so it stays: 60·30·20 = 36000.
       await kept.waitForFunction(() => document.querySelector("#volume")?.textContent === "36,000 mm³");

@@ -26,6 +26,7 @@ import { clickPlane, TOP } from "./sketch-screen.mjs";
 import { preview } from "vite";
 import { withPropertiesFolded, pinProperties } from "./properties.mjs";
 import { closePanels, gridSnapOn, openPanel, sheetsClearFor, startWithBox, pickPlane } from "./start.mjs";
+import { projectText } from "./saved-project.mjs";
 
 const server = await preview({ preview: { port: 4211, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4211/?test-hooks";
@@ -1290,7 +1291,7 @@ try {
       // Saved, then opened as a file whose Sketch 1 lost its left side and had its right side moved out by the square's width:
       // a ⊐ 20 wide, open on the left, with Extrude 1 keeping the 10 × 10 square it was built from.
       const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => document.getElementById("save").click())]);
-      const saved = JSON.parse(await download.path().then((p) => import("node:fs").then((fs) => fs.readFileSync(p, "utf8"))));
+      const saved = JSON.parse(await download.path().then((p) => import("node:fs").then((fs) => projectText(fs.readFileSync(p)))));
       const design = saved.workspaces.design;
       const sketch = design.sketches.find((k) => k.id === "sketch-2");
       const extrude = design.timeline.features.find((f) => f.intent.parameters?.sketch === "sketch-2");
@@ -1450,7 +1451,7 @@ try {
       const page = await fresh(width, tap);
       // Twelve items: the starting box and eleven more boxes, the last one too thin to build (0.0001 mm wide, under the kernel's 0.001).
       const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => document.getElementById("save").click())]);
-      const saved = JSON.parse(await download.path().then((p) => import("node:fs").then((fs) => fs.readFileSync(p, "utf8"))));
+      const saved = JSON.parse(await download.path().then((p) => import("node:fs").then((fs) => projectText(fs.readFileSync(p)))));
       const design = saved.workspaces.design;
       const box = design.timeline.features[0];
       for (let i = 0; i < 11; i++) {

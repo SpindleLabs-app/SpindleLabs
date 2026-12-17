@@ -8,6 +8,7 @@
 // Run from apps/fission after `npm run build`: node e2e/lost-work.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { preview } from "vite";
 import { assertNoErrors, launch, watchErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
@@ -78,7 +79,7 @@ await check("a width typed before a project opened from File > Projects has show
   const first = await projectId(page);
   // A second project, so the first is one to open from the list: the first's file with width 60.
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-  const file = JSON.parse(readFileSync(await download.path(), "utf8"));
+  const file = JSON.parse(projectText(readFileSync(await download.path())));
   file.name = "Sixty";
   file.workspaces.design.timeline.features[0].intent.parameters.width = 60;
   await page.setInputFiles("#open-file", { name: "sixty.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });

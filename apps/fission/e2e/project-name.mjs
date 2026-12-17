@@ -6,6 +6,7 @@
 // little room once Sign in shows, e2e/account.mjs checks nothing overlaps) and on a phone it is not shown. Run with `npm run e2e`.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 
@@ -107,7 +108,7 @@ await check("1280 px: a name typed with no Enter is saved by Ctrl+S and kept by 
   await page.keyboard.type("Typed then saved");
   assert.equal(await page.evaluate(() => document.activeElement?.id), "project-name", "the caret is still in the box");
   const [download] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.keyboard.press("ControlOrMeta+S")]);
-  const file = JSON.parse(readFileSync(await download.path(), "utf8"));
+  const file = JSON.parse(projectText(readFileSync(await download.path())));
   assert.equal(file.name, "Typed then saved", "the file holds the name on screen");
   // The keys made one undo step, whatever was typed.
   assert.match(await page.getAttribute("#undo", "title"), /Undo Rename project/);

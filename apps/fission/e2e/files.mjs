@@ -13,6 +13,7 @@ import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
 import { startWithBox, switchTo } from "./start.mjs";
+import { projectText } from "./saved-project.mjs";
 
 /** A 200 × 100 RGBA PNG at 10000 px/m (254 DPI, 0.1 mm per pixel), all mid grey. */
 function plate() {
@@ -233,7 +234,7 @@ try {
       assert.equal(await page.textContent("#volume"), "30,000 mm³");
       // Saved again by an editor as Latin-1 (#511 item 5): "é" is the one byte E9, not UTF-8. It is refused in plain
       // words, never opened as "Caf\uFFFD" for the next save to keep; the open project stays.
-      const renamed = JSON.stringify({ ...JSON.parse(saved.toString("utf8")), name: "Café" });
+      const renamed = JSON.stringify({ ...JSON.parse(projectText(saved)), name: "Café" });
       await drop(page, "#viewport", [{ name: "Café.fission.json", bytes: Buffer.from(renamed, "latin1") }]);
       await waitStatus(page, /^Couldn't open “Café\.fission\.json”: can't open this project: its text isn't saved as UTF-8/);
       assert.equal(await page.textContent("#volume"), "30,000 mm³");
@@ -392,7 +393,7 @@ try {
   /** The saved file's text (Save), and its Design data as sorted JSON so key order never counts. */
   const saveText = async (page) => {
     const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-    return import("node:fs").then(async (fs) => fs.readFileSync(await download.path(), "utf8"));
+    return import("node:fs").then(async (fs) => projectText(fs.readFileSync(await download.path())));
   };
   const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
   const designOf = (text) => JSON.stringify(sorted(JSON.parse(text).workspaces.design));

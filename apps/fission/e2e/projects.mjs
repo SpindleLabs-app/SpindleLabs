@@ -10,6 +10,7 @@
 // Screenshots (SHOTS=<dir>) at 1280 and 375 px. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { chosen, launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
@@ -61,7 +62,7 @@ async function typeWidth(page, value, tap = false) {
 }
 async function saveFile(page, tap = false) {
   const [download] = await Promise.all([page.waitForEvent("download"), tap ? chooseFile(page, "file-save", true) : page.click("#save")]);
-  return JSON.parse(readFileSync(await download.path(), "utf8"));
+  return JSON.parse(projectText(readFileSync(await download.path())));
 }
 const openFile = (page, name, file) => page.setInputFiles("#open-file", { name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
 const showList = async (page, tap = false) => {

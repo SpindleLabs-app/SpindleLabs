@@ -33,6 +33,7 @@
 // heap and DOM counts come from the DevTools protocol).
 // Run with `node e2e/soak.mjs` (after `npm run build`).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { preview } from "vite";
@@ -259,7 +260,7 @@ async function cycle(i, random) {
       await open(other, saveFile, 2);
       fail(i, sameState(built, await state(other), `${at}, the file opened in a fresh page`));
       await save(other, resaved);
-      const [was, now] = [JSON.parse(readFileSync(saveFile, "utf8")), JSON.parse(readFileSync(resaved, "utf8"))];
+      const [was, now] = [JSON.parse(projectText(readFileSync(saveFile))), JSON.parse(projectText(readFileSync(resaved)))];
       if (JSON.stringify(was) !== JSON.stringify(now)) fail(i, [`${at}, the fresh page saved a different file than it opened: ${firstDifference(was, now)}`]);
     } finally {
       await fresh.close();

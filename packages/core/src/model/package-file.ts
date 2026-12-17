@@ -3,9 +3,13 @@
 // reference reader (@fission/open-format readPackage), which refuses anything breaking a rule with one error code; its
 // history part's exact bytes are then opened as a plain file is (projectFromJson). Caches (brep, mesh) and every other
 // optional part are ignored: the design is always rebuilt from its history, so a cache can never change what opens.
-// Saving stays plain JSON in this step, so what a save leaves out of an opened package is said when it opens.
+// Saving writes a package (.spindle plan PR 4, writeProjectFile below): an opened package's own things (licence,
+// author, remix sources, view, add-on parts, unknown manifest fields) are carried into the next save of it.
 
-import { FormatError, identify, readPackage, type FormatErrorCode, type ReadResult } from "@fission/open-format";
+import {
+  FORMAT_NAME, FormatError, identify, MAX_TITLE, PLAIN_MEDIA_TYPE, READER_VERSION, readPackage, sha256Hex, UNITS, writePackage,
+  type FormatErrorCode, type Manifest, type ReadResult,
+} from "@fission/open-format";
 
 /** A package refused: `code` is the open format's error code (one per rule), the message says it in plain words. */
 export class PackageRefused extends Error {
@@ -83,11 +87,23 @@ export interface ProjectFileRead {
   kind: "package" | "plain";
   /** The plain project: the whole file when plain, the history part's exact bytes when a package. */
   history: Uint8Array;
-  /** What the package holds that saving (plain JSON for now) won't keep, in plain words; empty for a plain file. */
+  /** What the package holds beside its design that only this tab carries into a save (the browser's kept copy holds the design only), in plain words; empty for a plain file. */
   notKept: string[];
+  /** What a save of this design carries from the package it came from; null for a plain file. */
+  carry: PackageCarry | null;
 }
 
-/** The package's own things a plain save leaves out (the manifest's licence, author and remix sources, its picture, view, add-ons). Caches are not listed: they are rebuilt from the history anyway. */
+/**
+ * What a save carries from the package a design came from: its manifest (document id, created time, licence, author,
+ * remix sources, unknown fields, all as read) and every part but the history and the caches, by path. The caches are
+ * left behind: the design is always rebuilt from its history, and PR 5 writes them afresh.
+ */
+export interface PackageCarry {
+  manifest: Manifest;
+  parts: ReadonlyMap<string, Uint8Array>;
+}
+
+/** The package's own things beside the design (the manifest's licence, author and remix sources, its picture, view, add-ons). Caches are not listed: they are rebuilt from the history anyway. */
 function notKeptBySave(read: ReadResult): string[] {
   const doc = read.manifest.document;
   const out: string[] = [];
@@ -95,7 +111,7 @@ function notKeptBySave(read: ReadResult): string[] {
   if (doc.author !== undefined) out.push("its author");
   if (doc.derivedFrom !== undefined && doc.derivedFrom.length > 0) out.push("where it was remixed from");
   const roles = new Set(read.manifest.parts.map((p) => p.role));
-  if (roles.has("thumbnail")) out.push("its picture");
+  if (roles.has("thumbnail")) out.push("its picture (until the design changes)");
   if (roles.has("view")) out.push("its saved view");
   // An add-on part must be declared in extensionsUsed (the reader refuses one that isn't), so this covers every one.
   if (read.manifest.extensionsUsed.length > 0) out.push("its add-on parts");
@@ -108,7 +124,7 @@ function notKeptBySave(read: ReadResult): string[] {
  * when it breaks any rule. Never half-reads: a package either gives its whole history or throws.
  */
 export async function readProjectFile(bytes: Uint8Array): Promise<ProjectFileRead> {
-  if (identify(bytes) === "plain") return { kind: "plain", history: bytes, notKept: [] };
+  if (identify(bytes) === "plain") return { kind: "plain", history: bytes, notKept: [], carry: null };
   let read: ReadResult;
   try {
     read = await readPackage(bytes);
@@ -117,14 +133,91 @@ export async function readProjectFile(bytes: Uint8Array): Promise<ProjectFileRea
     throw e;
   }
   const part = read.manifest.parts.find((p) => p.role === "history")!; // readPackage refuses a package without one
-  return { kind: "package", history: read.parts.get(part.path)!, notKept: notKeptBySave(read) };
+  const parts = new Map<string, Uint8Array>();
+  for (const p of read.manifest.parts) if (p.role !== "history" && !CACHE_PARTS.includes(p.role)) parts.set(p.path, read.parts.get(p.path)!);
+  const manifest = { ...read.manifest, parts: read.manifest.parts.filter((p) => p.role === "history" || parts.has(p.path)) };
+  return { kind: "package", history: read.parts.get(part.path)!, notKept: notKeptBySave(read), carry: { manifest, parts } };
+}
+
+/** The cache roles (spec 7): left behind by a save, as the design is rebuilt from its history. */
+const CACHE_PARTS: readonly string[] = ["brep", "mesh", "mesh-data"];
+
+const OURS = `${READER_VERSION.major}.${READER_VERSION.minor}`;
+/** The later of two "MAJOR.MINOR" versions (already checked to be that form), by number: "0.12" is later than "0.9". */
+export function laterVersion(a: string, b: string): string {
+  const [am, an] = a.split(".").map(Number);
+  const [bm, bn] = b.split(".").map(Number);
+  return am > bm || (am === bm && an > bn) ? a : b;
+}
+
+/** How a project file is written. */
+export interface WriteOptions {
+  /** Now, RFC 3339 UTC (nowRfc3339): a new design's created time, and modified when the design changed. */
+  now: string;
+  /** The app that writes: its name and version. */
+  generator: { name: string; version: string };
+  /** A fresh document id, for a design that came from no package (spec 6.2: kept across every later save of it). */
+  newId: () => string;
+}
+
+/** The history part's path when a design came from no package. */
+export const HISTORY_PATH = "project.json";
+
+/**
+ * Writes `text` (projectToJson's plain project) as a .spindle package (spec section 3): the stored "mimetype" first,
+ * so a file's first bytes tell the kinds apart, then manifest.json, then the history part straight after it, its bytes
+ * exactly `text`'s UTF-8 (so the package and Save as plain JSON hold the very same design bytes), then whatever else
+ * `carry` brings, in its order. With `carry`, its document id, created time, licence, author, remix sources and unknown
+ * fields stay; title follows the project's name; revision and modified change only when the history did; the picture
+ * goes once the history changes (it would show a design that is no longer there). Returns the bytes and the carry for
+ * the next save of this design. The same text, carry and options give the same bytes from the same compressor.
+ */
+export async function writeProjectFile(text: string, carry: PackageCarry | null, options: WriteOptions): Promise<{ bytes: Uint8Array; carry: PackageCarry }> {
+  const history = new TextEncoder().encode(text);
+  const sha = await sha256Hex(history);
+  const parsedName = (JSON.parse(text) as { name?: unknown }).name;
+  const title = [...(typeof parsedName === "string" && parsedName !== "" ? parsedName : "Untitled")].slice(0, MAX_TITLE).join("");
+  const before = carry?.manifest.parts.find((p) => p.role === "history");
+  const changed = before === undefined || before.sha256 !== sha;
+  const revision = `sha256:${sha.slice(0, 16)}`;
+  const document: Manifest["document"] =
+    carry === null
+      ? { id: options.newId(), revision, title, created: options.now, modified: options.now, licence: "none" }
+      : { ...carry.manifest.document, title, ...(changed ? { revision, modified: options.now } : {}) };
+  const historyPath = before?.path ?? HISTORY_PATH;
+  const parts = new Map<string, Uint8Array>([[historyPath, history]]);
+  // carry.parts holds every part but the history and the caches, so a part listed there is one to keep.
+  const kept = (carry?.manifest.parts ?? []).filter((p) => carry!.parts.has(p.path) && !(changed && p.role === "thumbnail"));
+  for (const p of kept) parts.set(p.path, carry!.parts.get(p.path)!);
+  const manifest: Manifest = {
+    ...(carry?.manifest ?? {
+      format: FORMAT_NAME,
+      units: { ...UNITS },
+      extensionsUsed: [],
+      extensionsRequired: [],
+    }),
+    // A newer minor version read keeps its number: its fields are carried as read, so the file claims no less than it holds.
+    version: laterVersion(carry?.manifest.version ?? OURS, OURS),
+    minReaderVersion: laterVersion(carry?.manifest.minReaderVersion ?? OURS, OURS),
+    generator: { ...options.generator },
+    document,
+    parts: [
+      { ...(before ?? {}), path: historyPath, role: "history", mediaType: before?.mediaType ?? PLAIN_MEDIA_TYPE, size: history.length, sha256: sha },
+      ...kept.map((p) => ({ ...p })),
+    ],
+  } as Manifest;
+  const bytes = await writePackage({ manifest, parts });
+  const keptParts = new Map(parts);
+  keptParts.delete(historyPath);
+  return { bytes, carry: { manifest, parts: keptParts } };
 }
 
 /** "A", "A and B", "A, B and C" (never given an empty list). */
 const andList = (items: readonly string[]) => (items.length === 1 ? items[0] : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
 
-/** What Open says about an opened package's things a save won't keep, or "" when a save keeps everything that matters. */
+/** What Open says about an opened package's things beside the design, or "" when it has none: Save keeps them, the browser's own copy doesn't. */
 export function notKeptWords(notKept: readonly string[]): string {
   if (notKept.length === 0) return "";
-  return `This package also holds ${andList(notKept)}. SpindleLabs saves the design itself for now, so a save won't keep ${notKept.length === 1 ? "it" : "them"}.`;
+  const them = notKept.length === 1 ? "it" : "them";
+  return `This package also holds ${andList(notKept)}. Save keeps ${them} in the file, but the copy this browser keeps holds the design only, so save before you reload or close this tab, or a later save leaves ${them} out.`;
 }

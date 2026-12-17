@@ -27,6 +27,7 @@
 // WebKit in CI (`e2e:engines`).
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { launch } from "./browser.mjs";
 import { decodePng } from "./png.mjs";
 import { preview } from "vite";
@@ -244,7 +245,7 @@ async function settle(page) {
 async function saveFile(page, tap) {
   const save = (await page.isVisible("#save")) ? press(page, "#save", tap) : chooseFile(page, "file-save", tap);
   const [download] = await Promise.all([page.waitForEvent("download"), save]);
-  return JSON.parse(readFileSync(await download.path(), "utf8"));
+  return JSON.parse(projectText(readFileSync(await download.path())));
 }
 /** Waits for the part's volume to read like `pattern`, saying what it read on failure. */
 const volumeLike = (page, pattern, what) =>

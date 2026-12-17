@@ -1,10 +1,12 @@
 // Opening .spindle packages (.spindle plan PR 3): readProjectFile hands a plain file on untouched, gives a package's
-// history part's exact bytes, refuses a broken package naming its code, and lists in words what a plain save won't keep.
+// history part's exact bytes, refuses a broken package naming its code, and lists in words what it holds beside the
+// design. Saving (.spindle plan PR 4): writeProjectFile's package, worked out by hand, and what it carries from an opened one.
 // The Python judge, the fuzzer and real damaged files are in packages/testing/test/package-open.test.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ERROR_CODES, PACKAGE_MEDIA_TYPE, plainToPackage, writePackage, type Manifest } from "@fission/open-format";
-import { notKeptWords, PackageRefused, readProjectFile, REFUSAL_WORDS } from "../src/model/package-file.ts";
+import { readZipDirectory } from "@fission/open-format";
+import { HISTORY_PATH, laterVersion, notKeptWords, PackageRefused, readProjectFile, REFUSAL_WORDS, writeProjectFile, type PackageCarry, type WriteOptions } from "../src/model/package-file.ts";
 import { emptyProject, projectToJson } from "../src/model/project.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -39,6 +41,7 @@ test("a plain file is handed on as the very same bytes, nothing listed", async (
     assert.equal(read.kind, "plain");
     assert.equal(read.history, plain);
     assert.deepEqual(read.notKept, []);
+    assert.equal(read.carry, null);
   }
 });
 
@@ -58,7 +61,7 @@ test("each thing a plain save won't keep is listed, one at a time, in order", as
     ["its licence (CC-BY-SA-4.0)", (m) => (m.document.licence = "CC-BY-SA-4.0")],
     ["its author", (m) => (m.document.author = { displayName: "Ben P" })],
     ["where it was remixed from", (m) => (m.document.derivedFrom = [{ where: "file", documentId: "d", revision: "r", title: "T", licence: "CC0-1.0" }])],
-    ["its picture", (m, parts) => {
+    ["its picture (until the design changes)", (m, parts) => {
       m.parts.push({ path: "thumbnail.png", role: "thumbnail", mediaType: "image/png", size: 0, sha256: "" });
       parts.set("thumbnail.png", PNG);
     }],
@@ -78,14 +81,14 @@ test("each thing a plain save won't keep is listed, one at a time, in order", as
   const all = await pkg((m, parts) => {
     for (const [, change] of cases) change(m, parts);
   });
-  assert.deepEqual((await readProjectFile(all)).notKept, ["its licence (CC-BY-SA-4.0)", "its author", "where it was remixed from", "its picture", "its saved view", "its add-on parts"]);
+  assert.deepEqual((await readProjectFile(all)).notKept, ["its licence (CC-BY-SA-4.0)", "its author", "where it was remixed from", "its picture (until the design changes)", "its saved view", "its add-on parts"]);
 });
 
 test("the words, worked out by hand", () => {
   assert.equal(notKeptWords([]), "");
-  assert.equal(notKeptWords(["its author"]), "This package also holds its author. SpindleLabs saves the design itself for now, so a save won't keep it.");
-  assert.equal(notKeptWords(["its author", "its picture"]), "This package also holds its author and its picture. SpindleLabs saves the design itself for now, so a save won't keep them.");
-  assert.equal(notKeptWords(["a", "b", "c"]), "This package also holds a, b and c. SpindleLabs saves the design itself for now, so a save won't keep them.");
+  assert.equal(notKeptWords(["its author"]), "This package also holds its author. Save keeps it in the file, but the copy this browser keeps holds the design only, so save before you reload or close this tab, or a later save leaves it out.");
+  assert.equal(notKeptWords(["its author", "its picture"]), "This package also holds its author and its picture. Save keeps them in the file, but the copy this browser keeps holds the design only, so save before you reload or close this tab, or a later save leaves them out.");
+  assert.equal(notKeptWords(["a", "b", "c"]), "This package also holds a, b and c. Save keeps them in the file, but the copy this browser keeps holds the design only, so save before you reload or close this tab, or a later save leaves them out.");
 });
 
 test("a broken package is refused as a PackageRefused naming its code, with that code's words", async () => {
@@ -116,4 +119,223 @@ test("anything but a rule's refusal is not dressed up as one: it reaches the cal
   const shared = new Uint8Array(new SharedArrayBuffer(good.length));
   shared.set(good);
   await assert.rejects(() => readProjectFile(shared), (e: unknown) => e instanceof TypeError && !(e instanceof PackageRefused));
+});
+
+// ---- Saving (.spindle plan PR 4) ----
+
+const NOW = "2026-12-17T01:02:03Z";
+const LATER = "2026-12-18T04:05:06Z";
+const OPTIONS: WriteOptions = { now: NOW, generator: { name: "SpindleLabs", version: "9.8.7" }, newId: () => "fresh-id" };
+const dec = (b: Uint8Array) => new TextDecoder().decode(b);
+const sha = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b as Uint8Array<ArrayBuffer>))].map((x) => x.toString(16).padStart(2, "0")).join("");
+/** The zip's entry names in the order they are stored. */
+const namesOf = (bytes: Uint8Array) => readZipDirectory(bytes).map((e) => e.name);
+/** The saved package's manifest, read back. */
+const manifestOf = async (bytes: Uint8Array) => (await readPackageStrict(bytes)).manifest;
+async function readPackageStrict(bytes: Uint8Array) {
+  const { readPackage } = await import("@fission/open-format");
+  return readPackage(bytes);
+}
+
+test("hand-worked: a design from no package saves as mimetype, manifest, then its history, the history its text byte for byte", async () => {
+  const text = projectToJson(emptyProject("Bracket"));
+  const { bytes, carry } = await writeProjectFile(text, null, OPTIONS);
+  // The first bytes say "package": the stored mimetype entry, the same 77 bytes Open routes by.
+  assert.deepEqual([...bytes.subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04]);
+  assert.equal(dec(bytes.subarray(30, 38)), "mimetype");
+  assert.equal(dec(bytes.subarray(38, 77)), PACKAGE_MEDIA_TYPE);
+  assert.deepEqual(namesOf(bytes), ["mimetype", "manifest.json", HISTORY_PATH]);
+  assert.equal(HISTORY_PATH, "project.json");
+  const read = await readProjectFile(bytes);
+  assert.equal(read.kind, "package");
+  assert.equal(dec(read.history), text);
+  const h = await sha(enc(text));
+  assert.deepEqual(await manifestOf(bytes), {
+    format: "spindlelabs-project", version: "0.1", minReaderVersion: "0.1",
+    generator: { name: "SpindleLabs", version: "9.8.7" },
+    units: { length: "mm", angle: "deg", axes: "right-handed, Z up" },
+    document: { id: "fresh-id", revision: `sha256:${h.slice(0, 16)}`, title: "Bracket", created: NOW, modified: NOW, licence: "none" },
+    extensionsUsed: [], extensionsRequired: [],
+    parts: [{ path: "project.json", role: "history", mediaType: "application/vnd.spindlelabs.project+json", size: enc(text).length, sha256: h }],
+  });
+  // The carry for the next save is that manifest, with no parts beside the history.
+  assert.deepEqual(carry.manifest, await manifestOf(bytes));
+  assert.equal(carry.parts.size, 0);
+});
+
+test("the title follows the project's name: Untitled when it has none, cut at 200 whole characters", async () => {
+  const titleOf = async (name: string) => (await manifestOf((await writeProjectFile(projectToJson(emptyProject(name)), null, OPTIONS)).bytes)).document.title;
+  assert.equal(await titleOf(""), "Untitled");
+  assert.equal(await titleOf("A"), "A");
+  const long = "😀".repeat(201);
+  assert.equal(await titleOf(long), "😀".repeat(200));
+  assert.equal(await titleOf("x".repeat(200)), "x".repeat(200));
+});
+
+test("saving again keeps the document id and created time; revision and modified change only when the design did", async () => {
+  const text = projectToJson(emptyProject("Bracket"));
+  let ids = 0;
+  const first = await writeProjectFile(text, null, { ...OPTIONS, newId: () => `id-${++ids}` });
+  const same = await writeProjectFile(text, first.carry, { ...OPTIONS, now: LATER, newId: () => `id-${++ids}` });
+  assert.equal(ids, 1, "a design already in a package gets no new id");
+  const a = await manifestOf(first.bytes);
+  const b = await manifestOf(same.bytes);
+  assert.deepEqual(b.document, a.document);
+  assert.deepEqual([...same.bytes], [...first.bytes], "an unchanged design saves to the same bytes");
+  const changedText = projectToJson(emptyProject("Bracket 2"));
+  const changed = await manifestOf((await writeProjectFile(changedText, same.carry, { ...OPTIONS, now: LATER })).bytes);
+  assert.equal(changed.document.id, "id-1");
+  assert.equal(changed.document.created, NOW);
+  assert.equal(changed.document.modified, LATER);
+  assert.equal(changed.document.revision, `sha256:${(await sha(enc(changedText))).slice(0, 16)}`);
+  assert.notEqual(changed.document.revision, a.document.revision);
+  assert.equal(changed.document.title, "Bracket 2");
+});
+
+/** An opened package with everything a save must carry: licence, author, remix sources, unknown fields, view, picture, add-on, and caches. */
+async function richPackage(): Promise<Uint8Array> {
+  return pkg((m, parts) => {
+    m.version = "0.7"; // a newer minor version, read by this one
+    m.document.licence = "CC-BY-SA-4.0";
+    m.document.author = { displayName: "Ben P", futureAuthorField: 1 };
+    m.document.derivedFrom = [{ where: "file", documentId: "d", revision: "r", title: "T", licence: "CC0-1.0" }];
+    m.document.futureDocField = { keep: [1, -0, "x"] };
+    m.futureTopField = "kept";
+    m.extensionsUsed = ["com.example.notes"];
+    m.parts[1].futurePartField = true; // on the history part
+    m.parts.push({ path: "thumbnail.png", role: "thumbnail", mediaType: "image/png", size: 0, sha256: "" });
+    parts.set("thumbnail.png", PNG);
+    m.parts.push({ path: "ext/notes.json", role: "extension", mediaType: "application/json", size: 0, sha256: "", extension: "com.example.notes" });
+    parts.set("ext/notes.json", enc('{"note":"hi"}'));
+  });
+}
+
+test("an opened package's own things are carried into its save: unchanged design, everything but caches kept as read", async () => {
+  const opened = await readProjectFile(await richPackage());
+  assert.ok(opened.carry);
+  assert.deepEqual([...opened.carry.parts.keys()].sort(), ["a-view.json", "ext/notes.json", "thumbnail.png"]);
+  const { bytes } = await writeProjectFile(dec(opened.history), opened.carry, { ...OPTIONS, now: LATER });
+  const before = opened.carry.manifest;
+  const after = await manifestOf(bytes);
+  // The history first after the manifest, under its own path, then the rest in the order read.
+  assert.deepEqual(namesOf(bytes), ["mimetype", "manifest.json", "z-history.json", "a-view.json", "thumbnail.png", "ext/notes.json"]);
+  assert.deepEqual(after.parts.map((p) => p.path), ["z-history.json", "a-view.json", "thumbnail.png", "ext/notes.json"]);
+  assert.equal(after.parts[0].futurePartField, true);
+  assert.deepEqual(after.document, { ...before.document, title: "Bracket" });
+  assert.equal(after.document.revision, "r1"); // unchanged design, unchanged revision
+  assert.equal(after.document.modified, "2026-12-16T00:00:00Z");
+  assert.equal(after.futureTopField, "kept");
+  assert.deepEqual(after.document.futureDocField, { keep: [1, -0, "x"] });
+  assert.ok(Object.is((after.document.futureDocField as { keep: number[] }).keep[1], -0));
+  assert.equal(after.version, "0.7");
+  assert.equal(after.minReaderVersion, "0.1");
+  assert.deepEqual(after.generator, { name: "SpindleLabs", version: "9.8.7" });
+  assert.deepEqual(after.extensionsUsed, ["com.example.notes"]);
+  const again = await readPackageStrict(bytes);
+  for (const path of ["a-view.json", "thumbnail.png", "ext/notes.json"]) assert.deepEqual([...again.parts.get(path)!], [...opened.carry.parts.get(path)!], path);
+});
+
+test("a changed design drops the picture (it shows a design no longer there) and keeps the rest", async () => {
+  const opened = await readProjectFile(await richPackage());
+  const changed = projectToJson(emptyProject("Bracket v2"));
+  const { bytes, carry } = await writeProjectFile(changed, opened.carry, { ...OPTIONS, now: LATER });
+  assert.deepEqual(namesOf(bytes), ["mimetype", "manifest.json", "z-history.json", "a-view.json", "ext/notes.json"]);
+  const after = await manifestOf(bytes);
+  assert.equal(after.document.id, "doc-1");
+  assert.equal(after.document.licence, "CC-BY-SA-4.0");
+  assert.equal(after.document.modified, LATER);
+  assert.equal(after.document.created, "2026-12-16T00:00:00Z");
+  assert.deepEqual([...carry.parts.keys()], ["a-view.json", "ext/notes.json"]);
+});
+
+test("caches are left behind: a brep, a mesh and its data never reach the carry or the save", async () => {
+  const h = await sha(HISTORY);
+  // A fresh, well-formed brep cache (one square face), so the reader keeps it and only the save leaves it behind.
+  const brep = {
+    version: 1,
+    source: { historySha256: h, kernel: "0.70.0" },
+    bodies: [{
+      id: "body:feature-1", number: 1,
+      faces: [{ name: "face:feature-1/bottom", surface: { type: "plane", origin: [0, 0, 0], xAxis: [1, 0, 0], normal: [0, 0, -1] }, loops: [[0, 1, 2, 3]] }],
+      edges: ["a", "b", "c", "d"].map((n, i) => ({ name: `edge:feature-1/${n}`, curve: { type: "line" }, start: i, end: (i + 1) % 4 })),
+      vertices: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+    }],
+  };
+  // And a fresh mesh cache: one triangle, positions at 0, indices at 36, its face at 48 (52 bytes of mesh data).
+  const bin = new Uint8Array(52);
+  const v = new DataView(bin.buffer);
+  [0, 0, 0, 10, 0, 0, 0, 10, 0].forEach((x, k) => v.setFloat32(4 * k, x, true));
+  [0, 1, 2].forEach((x, k) => v.setUint32(36 + 4 * k, x, true));
+  const mesh = {
+    version: 1, source: { historySha256: h, kernel: "0.70.0" }, data: "cache/mesh.bin",
+    bodies: [{ id: "body:feature-1", number: 1, faces: ["face:feature-1/bottom"], min: [0, 0, 0], max: [10, 10, 0], positions: { offset: 0, count: 3 }, indices: { offset: 36, count: 3 }, triangleFaces: { offset: 48, count: 1 } }],
+  };
+  const withCache = await pkg((m, parts) => {
+    m.parts.push({ path: "cache/brep.json", role: "brep", mediaType: "application/json", size: 0, sha256: "", source: { historySha256: h, kernel: "0.70.0" } });
+    parts.set("cache/brep.json", enc(JSON.stringify(brep)));
+    m.parts.push({ path: "cache/mesh.json", role: "mesh", mediaType: "application/json", size: 0, sha256: "", source: { historySha256: h, kernel: "0.70.0" } });
+    parts.set("cache/mesh.json", enc(JSON.stringify(mesh)));
+    m.parts.push({ path: "cache/mesh.bin", role: "mesh-data", mediaType: "application/octet-stream", size: 0, sha256: "" });
+    parts.set("cache/mesh.bin", bin);
+  });
+  const { readPackage } = await import("@fission/open-format");
+  const raw = await readPackage(withCache);
+  assert.deepEqual(raw.warnings, [], "the reader keeps the cache: it is fresh and well formed");
+  for (const path of ["cache/brep.json", "cache/mesh.json", "cache/mesh.bin"]) assert.ok(raw.parts.has(path), path);
+  const opened = await readProjectFile(withCache);
+  assert.deepEqual([...opened.carry!.parts.keys()], ["a-view.json"]);
+  assert.deepEqual(opened.carry!.manifest.parts.map((p) => p.role), ["view", "history"]);
+  const { bytes } = await writeProjectFile(dec(opened.history), opened.carry, OPTIONS);
+  assert.deepEqual(namesOf(bytes), ["mimetype", "manifest.json", "z-history.json", "a-view.json"]);
+});
+
+test("an older manifest's versions are raised to this writer's; a newer minReaderVersion is kept", async () => {
+  const carryWith = async (version: string, minReader: string): Promise<PackageCarry> => {
+    const opened = await readProjectFile(await pkg((m) => ((m.version = version), (m.minReaderVersion = minReader))));
+    return opened.carry!;
+  };
+  const write = async (c: PackageCarry) => manifestOf((await writeProjectFile(dec(HISTORY), c, OPTIONS)).bytes);
+  const newer = await write(await carryWith("0.12", "0.1"));
+  assert.equal(newer.version, "0.12", "0.12 is later than 0.1, though it sorts before it as text");
+  const same = await write(await carryWith("0.1", "0.1"));
+  assert.equal(same.version, "0.1");
+  assert.equal(same.minReaderVersion, "0.1");
+  // A carried manifest at 0.0 (older than this writer) says 0.1.
+  const c = await carryWith("0.1", "0.1");
+  const older = await write({ ...c, manifest: { ...c.manifest, version: "0.0", minReaderVersion: "0.0" } });
+  assert.equal(older.version, "0.1");
+  assert.equal(older.minReaderVersion, "0.1");
+});
+
+test("plain to package and back is byte-identical, and package to plain to package too", async () => {
+  for (const name of ["", "Bracket", "π ≈ 3.14159 😀"]) {
+    const text = projectToJson(emptyProject(name));
+    const first = await writeProjectFile(text, null, OPTIONS);
+    const back = await readProjectFile(first.bytes);
+    assert.equal(dec(back.history), text);
+    const second = await writeProjectFile(dec(back.history), back.carry, { ...OPTIONS, now: LATER });
+    assert.deepEqual([...second.bytes], [...first.bytes]);
+  }
+});
+
+test("a history that isn't a project is never written: the save fails, no package made", async () => {
+  await assert.rejects(() => writeProjectFile("{\"name\":\"x\"}", null, OPTIONS));
+  await assert.rejects(() => writeProjectFile("not json", null, OPTIONS));
+});
+
+test("laterVersion compares MAJOR.MINOR by number, major first", () => {
+  assert.equal(laterVersion("0.12", "0.9"), "0.12");
+  assert.equal(laterVersion("0.9", "0.12"), "0.12");
+  assert.equal(laterVersion("1.0", "0.99"), "1.0");
+  assert.equal(laterVersion("0.99", "1.0"), "1.0");
+  assert.equal(laterVersion("2.1", "1.5"), "2.1");
+  assert.equal(laterVersion("0.1", "0.1"), "0.1");
+});
+
+test("a project whose name isn't a string is titled Untitled", async () => {
+  for (const name of [5, null, true, ["x"]]) {
+    const text = JSON.stringify({ ...JSON.parse(projectToJson(emptyProject("x"))), name });
+    const { bytes } = await writeProjectFile(text, null, OPTIONS);
+    assert.equal((await manifestOf(bytes)).document.title, "Untitled", String(name));
+  }
 });

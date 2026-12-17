@@ -127,7 +127,7 @@ test("caches are ignored: a fresh cache with its geometry quietly moved, a stale
     const ref = await readPackage(bytesOf(out));
     if (options[0] === "--stale-brep") assert.deepEqual(ref.warnings.map((w) => w.code), ["stale-cache"]);
     else if (options[0] === "--brep") assert.ok(ref.parts.has("cache/brep.json"), "a fresh cache is still in the package: the opener chose to ignore it");
-    assert.deepEqual(read.notKept, options.includes("--thumbnail") ? ["its picture"] : []);
+    assert.deepEqual(read.notKept, options.includes("--thumbnail") ? ["its picture (until the design changes)"] : []);
   }
 });
 
@@ -137,9 +137,9 @@ test("what a plain save leaves out of an opened package is said in words", async
   writeFileSync(picture, png(100));
   judge("write-struct", GOLDEN_FILES[1], out, "--licence", "CC-BY-4.0", "--author", "Ben P", "--thumbnail", picture);
   const read = await readProjectFile(bytesOf(out));
-  assert.deepEqual(read.notKept, ["its licence (CC-BY-4.0)", "its author", "its picture"]);
-  assert.equal(notKeptWords(read.notKept), "This package also holds its licence (CC-BY-4.0), its author and its picture. SpindleLabs saves the design itself for now, so a save won't keep them.");
-  assert.equal(notKeptWords(["its picture"]), "This package also holds its picture. SpindleLabs saves the design itself for now, so a save won't keep it.");
+  assert.deepEqual(read.notKept, ["its licence (CC-BY-4.0)", "its author", "its picture (until the design changes)"]);
+  assert.equal(notKeptWords(read.notKept), "This package also holds its licence (CC-BY-4.0), its author and its picture (until the design changes). Save keeps them in the file, but the copy this browser keeps holds the design only, so save before you reload or close this tab, or a later save leaves them out.");
+  assert.equal(notKeptWords(["its picture"]), "This package also holds its picture. Save keeps it in the file, but the copy this browser keeps holds the design only, so save before you reload or close this tab, or a later save leaves it out.");
   assert.equal(notKeptWords([]), "");
 });
 
@@ -216,7 +216,7 @@ test("deliberate breaks: an opener that takes the wrong part, trusts a damaged f
   const good = assembleZip(await goodEntries({ history, parts: [{ path: "aa.json", role: "view", mediaType: "application/json", data: view }] }));
   const asOpener = (pick: (p: Awaited<ReturnType<typeof readPackage>>) => Uint8Array) => async (bytes: Uint8Array) => {
     const p = await readPackage(bytes);
-    return { kind: "package" as const, history: pick(p), notKept: [] };
+    return { kind: "package" as const, history: pick(p), notKept: [], carry: null };
   };
   // An opener that takes the last part, whatever its role: its view part isn't the history, and is called different
   // (or refused, as the view's JSON isn't a project).
@@ -236,7 +236,7 @@ test("deliberate breaks: an opener that takes the wrong part, trusts a damaged f
   const flipped = (await goodEntries({ history })).map((e) => ({ ...e }));
   flipped[2].data = flipped[2].data.slice();
   flipped[2].data[40] ^= 0x01; // a digit in the history changes; the CRC-32 is still the old one
-  const trusting = async (bytes: Uint8Array) => ({ kind: "package" as const, history: bytes.subarray(bytes.indexOf(0x7b, 77 + 30)).subarray(0, history.length), notKept: [] });
+  const trusting = async (bytes: Uint8Array) => ({ kind: "package" as const, history: bytes.subarray(bytes.indexOf(0x7b, 77 + 30)).subarray(0, history.length), notKept: [], carry: null });
   assert.equal((await packageOutcome(assembleZip(flipped), history)).kind, "refused");
   assert.notEqual((await packageOutcome(assembleZip(flipped), history, READERS, 2000, trusting)).kind, "same");
   assert.equal((await packageOutcome(assembleZip(crcBroken), history)).kind, "refused");

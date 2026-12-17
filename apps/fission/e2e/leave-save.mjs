@@ -21,6 +21,7 @@
 // Run with `npm run e2e` (after `npm run build`); `E2E_BROWSER` picks the engine.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { launch } from "./browser.mjs";
 import { clickPlane, TOP } from "./sketch-screen.mjs";
 import { preview } from "vite";
@@ -158,7 +159,7 @@ try {
     const old = await page.evaluate(() => document.body.dataset.projectId);
     // A file of the box made 60 wide, from Save: V = 60 · 30 · 20 = 36,000 mm³.
     const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-    const file = JSON.parse(await download.path().then((p) => import("node:fs").then((fs) => fs.readFileSync(p, "utf8"))));
+    const file = JSON.parse(await download.path().then((p) => import("node:fs").then((fs) => projectText(fs.readFileSync(p)))));
     file.workspaces.design.timeline.features[0].intent.parameters.width = 60;
     await typeWidth(page, "50", false);
     await volume(page, "30,000 mm³"); // 50 · 30 · 20
@@ -195,7 +196,7 @@ try {
     const { context, page } = await fresh(1280);
     // A file of the box made 70 wide, from Save: V = 70 · 30 · 20 = 42,000 mm³ (the box is 40 · 30 · 20 = 24,000).
     const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-    const file = JSON.parse(await download.path().then((p) => import("node:fs").then((fs) => fs.readFileSync(p, "utf8"))));
+    const file = JSON.parse(await download.path().then((p) => import("node:fs").then((fs) => projectText(fs.readFileSync(p)))));
     file.workspaces.design.timeline.features[0].intent.parameters.width = 70;
     // A slow store (the nightly monkey's, holding hundreds of projects on a busy runner): the list of kept projects,
     // which opening a file looks through for a copy of it, answers 1.5 s late, so the file shows well before it is kept.
@@ -234,7 +235,7 @@ try {
     // first: a Save in a background tab is not something a person can do.
     await a.bringToFront();
     const [download] = await Promise.all([a.waitForEvent("download"), a.click("#save")]);
-    const file = JSON.parse(readFileSync(await download.path(), "utf8"));
+    const file = JSON.parse(projectText(readFileSync(await download.path())));
     file.workspaces.design.timeline.features[0].intent.parameters.width = 70;
     await typeWidth(a, "50");
     await volume(a, "30,000 mm³");
@@ -356,7 +357,7 @@ try {
       // It tries to store it at once, and says it couldn't: never "Saved".
       await until(page, () => document.querySelector("#save-status").dataset.state === "error", null, "not said to be saved");
       const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-      const file = JSON.parse(readFileSync(await download.path(), "utf8"));
+      const file = JSON.parse(projectText(readFileSync(await download.path())));
       assert.equal(file.workspaces.design.timeline.features[0].intent.parameters.width, 50, "Save writes what is shown");
       // Another edit while still full: kept too, and shown after a reload.
       await pinProperties(page);

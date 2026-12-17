@@ -15,6 +15,7 @@
 // `npm run build`). `E2E_SHOTS=<dir>` saves screenshots.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { chooseFile, closePanels, fileItem, insertPreset, openPanel, switchTo, pickPlane } from "./start.mjs";
@@ -163,7 +164,7 @@ try {
   for (const [width, tap] of [[1280, false], [375, true]]) {
     const at = `${width} px${tap ? ", taps" : ""}`;
 
-    await check(`${at}: File ▾ lists New, Open…, Save, Save As…, Export STL, Slice for printing with icons; on an empty design New, Export STL and Slice for printing are off, saying why; Open… opens the picker; Save downloads the project`, async () => {
+    await check(`${at}: File ▾ lists New, Open…, Save, Save As…, Save as plain JSON…, Export STL, Slice for printing with icons; on an empty design New, Export STL and Slice for printing are off, saying why; Open… opens the picker; Save downloads the project`, async () => {
       const page = await fresh(width, tap);
       try {
         await press(page, "#file-menu", tap);
@@ -176,6 +177,7 @@ try {
           ["file-my-designs", "account", false],
           ["file-save", "save", false],
           ["file-save-as", "save", false],
+          ["file-save-plain", "save", false],
         ];
         const exports = [
           ["file-export-stl", "export", true],
@@ -185,7 +187,7 @@ try {
         ];
         // On a phone the exports come first, above the sheet's fold (SL #648, phone-file-exports.mjs).
         assert.deepEqual(await menuRows(page), tap ? [...exports, ...project] : [...project, ...exports]);
-        const projectWords = ["New", "Open…Ctrl+O", "Projects in this browser…", "Earlier versions…", "Print log…", "My designs…", "SaveCtrl+S", "Save As…Ctrl+Shift+S"];
+        const projectWords = ["New", "Open…Ctrl+O", "Projects in this browser…", "Earlier versions…", "Print log…", "My designs…", "SaveCtrl+S", "Save As…Ctrl+Shift+S", "Save as plain JSON…"];
         const exportWords = ["Export STL", "Export 3MF or OBJ…", "Save picture (PNG)", "Slice for printing"];
         assert.deepEqual(await page.$$eval("#file-menu-menu [role=menuitem]", (bs) => bs.map((b) => b.textContent)), tap ? [...exportWords, ...projectWords] : [...projectWords, ...exportWords]);
         assert.equal(await page.getAttribute("#start-fresh", "title"), ALREADY);
@@ -213,11 +215,11 @@ try {
         // Save downloads the project, the same file as the Save icon's (two ways agreeing; at phone width the icon is File ▾'s).
         const [download] = await Promise.all([page.waitForEvent("download"), chooseFile(page, "file-save", tap)]);
         assert.equal(download.suggestedFilename(), "Untitled.spindle");
-        const fromMenu = JSON.parse(readFileSync(await download.path(), "utf8"));
+        const fromMenu = JSON.parse(projectText(readFileSync(await download.path())));
         assert.equal(fromMenu.workspaces.design.timeline.features.length, 0, "the empty design");
         if (!tap) {
           const [icon] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-          assert.deepEqual(JSON.parse(readFileSync(await icon.path(), "utf8")), fromMenu);
+          assert.deepEqual(JSON.parse(projectText(readFileSync(await icon.path()))), fromMenu);
         } else assert.equal(await page.isVisible("#save"), false, "the Save icon is File ▾'s at phone width");
       } finally {
         await page.context().close();

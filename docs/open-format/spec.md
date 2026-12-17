@@ -74,7 +74,7 @@ A package also has a quick check that needs no zip library: in a valid package, 
 
 Files saved by older SpindleLabs builds may end in `.spindlelabs.json`, `.panosolid.json` or `.fission.json`. They are plain files. A reader SHOULD open them too.
 
-The app saves plain files with the media type `application/json` today. A reader MUST accept a plain file sent with `application/json`, `application/vnd.spindlelabs.project+json`, or no media type at all.
+The app saved plain files with the media type `application/json` until .spindle plan PR 4, and still does for File > Save as plain JSON. A reader MUST accept a plain file sent with `application/json`, `application/vnd.spindlelabs.project+json`, or no media type at all.
 
 ## 4. The package
 
@@ -976,8 +976,8 @@ Converting a plain file into a package is lossless: the history part's bytes are
 | Phase | What changes | What stays |
 |---|---|---|
 | 0 (done) | This draft spec and the reference reader (`packages/open-format/`). | The app is unchanged: it saves and opens plain JSON only. |
-| 1 (now, .spindle plan PR 3) | The app opens packages: it reads the history part and ignores the caches. Needs only the reader. A damaged package is refused naming its error code (section 3 onwards); what a plain save won't keep (licence, author, remix sources, thumbnail, view, extension parts) is said when it opens. | The app still saves plain JSON. |
-| 2 | The app saves packages: the history, a thumbnail, and a B-rep cache once designs hold shapes that are slow to rebuild. "Save as plain JSON" stays for one release. | Plain JSON opens for ever. |
+| 1 (done, .spindle plan PR 3) | The app opens packages: it reads the history part and ignores the caches. Needs only the reader. A damaged package is refused naming its error code (section 3 onwards). | |
+| 2 (now, .spindle plan PR 4; caches PR 5) | The app saves packages: the history straight after the manifest, and what an opened package carries (licence, author, remix sources, view, extension parts, unknown fields; its thumbnail while the design is unchanged). Caches come in PR 5. "Save as plain JSON" stays for good as a debugging export. | Plain JSON opens for ever. |
 | 3 | A new Design data version moves view state (`hidden`, `shownPlanes`) to the view part. A JSON Schema is published for every Design version. The media types are registered with IANA. Double-click opening through the web app's file handlers (installed desktop Chromium only) and the OS icon. | Old files still open and upgrade. |
 
 ### 21.3 Data version history
