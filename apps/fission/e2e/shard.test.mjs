@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { fileOf, refusal, SECONDS, shares, UNKNOWN } from "./shard.mjs";
+import { BUDGET, fileOf, heaviest, refusal, SECONDS, shares, UNKNOWN } from "./shard.mjs";
 import { allChecks } from "./checks.mjs";
 
 test("a share refuses to run with ONLY set (it would skip whole files' checks and pass)", () => {
@@ -68,4 +68,50 @@ test("the seconds table times nearly every check, so the shares stay even (refre
   const untimed = all.map(fileOf).filter((f) => !(f in SECONDS));
   assert.ok(untimed.length <= all.length / 10, `${untimed.length} of ${all.length} checks untimed: ${untimed.join(", ")}`);
   for (const [f, s] of Object.entries(SECONDS)) assert.ok(Number.isInteger(s) && s >= 0, `${f}: ${s}`);
+});
+
+/** CI's share count, read from ci.yml's e2e-shard job: its matrix, its name and its `shard.mjs <k> <n>` must all agree. */
+function ciShareCount() {
+  const ci = readFileSync(new URL("../../../.github/workflows/ci.yml", import.meta.url), "utf8");
+  const job = ci.slice(ci.indexOf("\n  e2e-shard:\n"), ci.indexOf("\n  e2e-switches:\n"));
+  assert.ok(job.length > 100, "ci.yml has no e2e-shard job before e2e-switches");
+  const matrix = job.match(/\n {8}shard: \[([\d, ]+)\]/)[1].split(",").map(Number);
+  const name = Number(job.match(/name: e2e \(\$\{\{ matrix\.shard \}\}\/(\d+)\)/)[1]);
+  const run = Number(job.match(/node e2e\/shard\.mjs \$\{\{ matrix\.shard \}\} (\d+)\n/)[1]);
+  const limit = Number(job.match(/\n {4}timeout-minutes: (\d+)\n/)[1]);
+  return { matrix, name, run, limit };
+}
+
+test("heaviest is the planned seconds of the heaviest share, worked by hand", () => {
+  const cmds = ["node e2e/a.mjs", "node e2e/b.mjs", "node e2e/c.mjs", "node e2e/d.mjs"];
+  const t = { "a.mjs": 10, "b.mjs": 6, "c.mjs": 5, "d.mjs": 4 };
+  // Two shares (worked in the test above): a + d = 14 and b + c = 11, so 14.
+  assert.equal(heaviest(cmds, 2, t), 14);
+  // One share holds all: 10 + 6 + 5 + 4 = 25. Four shares: one each, the heaviest a at 10.
+  assert.equal(heaviest(cmds, 1, t), 25);
+  assert.equal(heaviest(cmds, 4, t), 10);
+  // An unlisted check costs UNKNOWN: a alone is the heaviest of two only while 10 > UNKNOWN.
+  assert.equal(heaviest(["node e2e/a.mjs", "node e2e/x.mjs"], 2, t), Math.max(10, UNKNOWN));
+});
+
+test("CI's shares each stay within BUDGET, so a busy runner cannot push one into the job's time limit", () => {
+  // 17 Dec 2026: at five shares of about 2,000 s, one share on busy runners took 1.31 times its plan and was cancelled
+  // at the 45-minute limit with nothing failing (pull request 1051 left the merge queue). When this fails, add a share
+  // in ci.yml (matrix, name and the shard.mjs count), never a longer limit or fewer checks.
+  const { matrix, name, run, limit } = ciShareCount();
+  assert.deepEqual(matrix, Array.from({ length: run }, (_, i) => i + 1), "ci.yml's matrix is not 1..n");
+  assert.equal(name, run, "ci.yml's job name and its shard.mjs count differ");
+  assert.equal(limit, 45, "the e2e share job's time limit changed: BUDGET is 60% of 45 minutes");
+  assert.equal(BUDGET, Math.round(0.6 * limit * 60));
+  const h = heaviest(allChecks(), run);
+  assert.ok(h <= BUDGET, `the heaviest of ${run} shares plans ${h} s, over the ${BUDGET} s budget: add a share in ci.yml`);
+});
+
+test("the budget check can fail: five shares of today's checks are over it, as the timed-out queue run showed", () => {
+  // Five shares of 9,992 s plan about 2,000 s each, above 1,620: the split that ran out of time on 17 Dec.
+  assert.ok(heaviest(allChecks(), 5) > BUDGET);
+  // And one check that grows by BUDGET seconds is over it at seven shares too, since its share holds at least that check.
+  const slower = { ...SECONDS };
+  slower["monkey.mjs"] = SECONDS["monkey.mjs"] + BUDGET;
+  assert.ok(heaviest(allChecks(), 7, slower) > BUDGET);
 });
