@@ -99,12 +99,13 @@ export function numberProblems(readme, llms) {
 }
 
 /**
- * The flat-faced run of 16 Dec 2026 (kernel tests/flat_success/2026-12-16.txt, kernel PR #502; Ben, 2026-12-16: update
- * the public stats when a strong result lands, with enough detail that it doesn't look made up): its outcomes add to
- * 400,000 with no wrong solid and no crash; the refusal reasons add to the refusals; the size bands add to both and are
- * 320,000 everyday operations and 20,000 in each other band; the README's opening and llms.txt give the same counts.
- * Refusals are called cautious, never all correct: a later attack hunt (16 Dec) found 3 of the 4,073 too cautious, so
- * no page may claim 0 false refusals until a rerun shows it.
+ * The flat-faced run (kernel tests/flat_success/, kernel PR #502; Ben, 2026-12-16: update the public stats when a
+ * strong result lands, with enough detail that it doesn't look made up). Its outcomes add to 400,000 with no wrong
+ * solid, no crash and no false refusal; the refusal reasons add to the refusals and each says why refusing is right;
+ * the size bands add to both and are 320,000 everyday operations and 20,000 in each other band; the README's opening and
+ * llms.txt give the same counts. "0 false refusals" is said only while the table's false-refusal row is 0 (the 16 Dec run
+ * had 3, fixed by kernel PR #534 and rerun on 17 Dec), and the near-flush stress run's too-cautious refusals (28 of
+ * 48,000) are said, not hidden.
  */
 export function flatProblems(readme, llms) {
   const out = [];
@@ -115,8 +116,8 @@ export function flatProblems(readme, llms) {
   const [outcomes, reasons, bands] = f.split("\n\n").filter((b) => b.trim().startsWith("|")).map(rows);
   if (!outcomes || !reasons || !bands) return ["the flat run's outcome, reason and size tables are missing"];
   const count = (label) => num(outcomes.find((r) => r[0].startsWith(label))?.[1] ?? "NaN");
-  const built = count("Built"), refused = count("Refused with a reason"), stopped = count("Stopped"), crashed = count("Crashed"), wrong = count("Wrong");
-  const total = built + refused + stopped + crashed + wrong;
+  const built = count("Built"), refused = count("Refused with a reason"), falseNo = count("Refused when"), stopped = count("Stopped"), crashed = count("Crashed"), wrong = count("Wrong");
+  const total = built + refused + falseNo + stopped + crashed + wrong;
   if (total !== 400000) out.push(`the flat outcomes add to ${total}, not 400,000`);
   for (const r of outcomes) {
     const share = Number(r[2].replace("%", ""));
@@ -133,27 +134,25 @@ export function flatProblems(readme, llms) {
     const n = num(r[1]) + num(r[2]);
     if (n !== (/^Everyday, /.test(r[0]) ? 320000 : 20000)) out.push(`${r[0]}: ${n} operations`);
   }
-  if (!/Refusing is deliberate and cautious/.test(f)) out.push("the refusals aren't said to be deliberate and cautious");
-  if (!/too cautious/.test(f)) out.push("the refusals found too cautious aren't mentioned");
-  // The too-cautious refusals (3 of 400,000 = 0.00075%, kernel rerun of 17 Dec) are said in the opening and llms.txt too.
-  const cautious = num(reasons.find((r) => /^Too cautious/.test(r[0]))?.[1] ?? "NaN");
-  const share = `${pct(cautious, 400000)}%`;
-  if (!/^\d+$/.test(String(cautious))) out.push("no too-cautious row");
-  else {
-    if (!readme.slice(0, readme.indexOf("## What you can do today")).includes(`all but ${cautious} of those (${share} of the run)`)) out.push(`README's opening doesn't give the ${cautious} too-cautious refusals`);
-    if (!part(llms, "### Kernel facts").includes(`${cautious} too cautious (${share}`)) out.push(`llms.txt: the ${cautious} too-cautious refusals missing`);
+  if (!/Refusing is deliberate/.test(f)) out.push("the refusals aren't said to be deliberate");
+  // No false refusals may be claimed only while the table shows none.
+  if (!Number.isFinite(falseNo)) out.push("no false-refusal row");
+  else if (falseNo !== 0) {
+    for (const [what, text] of [["README", readme], ["llms.txt", llms]]) {
+      if (/\b(0|no|zero) false refusals|every refusal (was |judged |checked )?(right|correct)|every one correctly|could have built/i.test(text)) out.push(`${what}: no false refusals claimed while the table shows ${falseNo}`);
+    }
   }
-  for (const [what, text] of [["README", readme], ["llms.txt", llms]]) {
-    if (/\b(0|no|zero) false refusals|every refusal (was |judged |checked )?(right|correct)|refusal checked correct|every one correctly/i.test(text)) out.push(`${what}: refusals claimed all correct`);
-  }
+  // The near-flush stress run's too-cautious refusals are said in the README and llms.txt.
+  if (!/(\d+) refusals \(([\d.]+)%\) are still too cautious/.test(f)) out.push("the stress run's too-cautious refusals aren't said");
+  if (!/stress run[^\n]*too cautious/.test(part(llms, "### Kernel facts"))) out.push("llms.txt: the stress run's too-cautious refusals aren't said");
   if (/100% success/i.test(readme + llms)) out.push("100% success claimed");
   const top = readme.slice(0, readme.indexOf("## What you can do today"));
-  if (!/400,000 random joins, cuts and intersections of flat-faced parts gave \*\*no wrong solids and no crashes\*\*/.test(top)) out.push("README's opening doesn't give the flat run");
+  if (!/400,000 random joins, cuts and intersections of flat-faced parts gave \*\*no wrong solids, no crashes( and no false refusals)?\*\*/.test(top)) out.push("README's opening doesn't give the flat run");
   const facts = part(llms, "### Kernel facts");
   const fmt = (n) => n.toLocaleString("en-GB");
   for (const n of [built, refused, ...reasons.map((r) => num(r[1]))]) if (!facts.includes(fmt(n))) out.push(`llms.txt: the flat count ${fmt(n)} missing`);
   if (!/400,000 random flat-faced/.test(facts) || !/0 of 400,000 flat-faced/.test(facts)) out.push("llms.txt: the flat run or its 0 wrong missing");
-  if (!/cautious/.test(facts)) out.push("llms.txt: refusals not called cautious");
+  if (falseNo === 0 && !/400,000 random flat-faced[^\n]*0 false refusals/.test(facts)) out.push("llms.txt: the flat run's 0 false refusals missing");
   return out;
 }
 
@@ -257,24 +256,24 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   try { assert.match(numberProblems(back, LLMS).join(), /Rod and rod: a 55.3% rate shown/); } finally { UNLISTED.built = was; UNLISTED.refused += 991; }
   assert.match(numberProblems(swap(README, "are curved booleans under development", "are still to come"), LLMS).join(), /left-out pairs/);
   assert.match(numberProblems(swap(README, "| Ball and ball | 615 | 0 |", "| Ball and ball | 616 | 0 |"), LLMS).join(), /pairs built add to 26557/);
-  assert.match(flatProblems(swap(README, "| 395,927 | 98.98% |", "| 395,937 | 98.98% |"), LLMS).join(), /flat outcomes add to 400010/);
-  assert.match(flatProblems(swap(README, "| 4,073 | 1.02% |", "| 4,073 | 1.2% |"), LLMS).join(), /1.2% is not 4073/);
+  assert.match(flatProblems(swap(README, "| 395,930 | 98.98% |", "| 395,940 | 98.98% |"), LLMS).join(), /flat outcomes add to 400010/);
+  assert.match(flatProblems(swap(README, "| 4,070 | 1.02% |", "| 4,070 | 1.2% |"), LLMS).join(), /1.2% is not 4070/);
   assert.match(flatProblems(README.replace("| Crashed | 0 | 0% |\n| **Wrong solid handed back** | **0** | **0%** |\n\nRefusing", "| Crashed | 0 | 0% |\n| **Wrong solid handed back** | **1** | **0%** |\n\nRefusing"), LLMS).join(), /wrong solid in the flat run/);
-  assert.match(flatProblems(swap(README, "or at a single point | 3,842 |", "or at a single point | 3,841 |"), LLMS).join(), /refusal reasons add to 4072/);
-  assert.match(flatProblems(swap(README, "| Everyday parts 1 km from the origin | 19,796 | 204 |", "| Everyday parts 1 km from the origin | 19,797 | 204 |"), LLMS).join(), /size bands add to 395928/);
-  assert.match(flatProblems(swap(README, "Refusing is deliberate and cautious", "Refusing is deliberate"), LLMS).join(), /deliberate and cautious/);
-  assert.match(flatProblems(swap(README, "3 (0.00075%) were too cautious", "3 (0.00075%) were odd"), LLMS).join(), /too cautious aren't mentioned/);
-  assert.match(flatProblems(swap(README, "all but 3 of those (0.00075% of the run)", "nearly all of those"), LLMS).join(), /opening doesn't give the 3 too-cautious/);
-  assert.match(flatProblems(README, swap(LLMS, "3 too cautious (0.00075%", "a few too cautious (rare")).join(), /llms.txt: the 3 too-cautious refusals missing/);
-  assert.match(flatProblems(swap(README, "gave **no wrong solids and no crashes**", "gave **no wrong solids, no crashes and 0 false refusals**"), LLMS).join(), /README: refusals claimed all correct/);
-  assert.match(flatProblems(README, swap(LLMS, "(cautious by design), as sorted by a separate exact checker", "each one correct, every refusal was right")).join(), /llms.txt: refusals claimed all correct/);
+  assert.match(flatProblems(swap(README, "or at a single point | 3,842 |", "or at a single point | 3,841 |"), LLMS).join(), /refusal reasons add to 4069/);
+  assert.match(flatProblems(swap(README, "| Everyday parts 1 km from the origin | 19,796 | 204 |", "| Everyday parts 1 km from the origin | 19,797 | 204 |"), LLMS).join(), /size bands add to 395931/);
+  assert.match(flatProblems(swap(README, "Refusing is deliberate", "Refusing happens"), LLMS).join(), /deliberate/);
+  // The 16 Dec state put back: 3 false refusals taken from the built count, so the claim must go.
+  assert.match(flatProblems(swap(swap(README, "| 395,930 | 98.98% |", "| 395,927 | 98.98% |"), "(false refusal) | 0 | 0% |", "(false refusal) | 3 | 0.00075% |"), LLMS).join(), /README: no false refusals claimed while the table shows 3/);
+  assert.match(flatProblems(swap(README, "28 refusals (0.06%) are still too cautious", "a few refusals are cautious"), LLMS).join(), /stress run's too-cautious refusals aren't said/);
+  assert.match(flatProblems(README, swap(LLMS, "28 refusals (0.06%) too cautious", "28 refusals (0.06%)")).join(), /llms.txt: the stress run's too-cautious/);
+  assert.match(flatProblems(README, swap(LLMS, "4,070 refused with a reason (1.02%), 0 false refusals", "4,070 refused with a reason (1.02%)")).join(), /0 false refusals missing/);
   assert.match(flatProblems(README, swap(LLMS, "228 with a real gap", "226 with a real gap")).join(), /flat count 228 missing/);
-  assert.match(flatProblems(swap(README, "no wrong solids and no crashes", "100% success"), LLMS).join(), /100% success claimed/);
+  assert.match(flatProblems(swap(README, "no wrong solids, no crashes and no false refusals", "100% success"), LLMS).join(), /100% success claimed/);
   assert.match(numberProblems(README, swap(LLMS, "26,556 built", "26,566 built")).join(), /built count 26,556 missing/);
   assert.match(numberProblems(README, swap(LLMS, "0 crashes, 0 wrong solids\ncorrectness", "0 crashes, no wrong solids\ncorrectness")).join(), /0 wrong solids missing/);
   assert.match(numberProblems(README, swap(LLMS, "5,354 on 2026-12-11", "5,300 on 2026-12-11")).join(), /exact test count/);
   assert.match(accuracyProblems(swap(README, "Accuracy is the last row", "Accuracy is 98.98% on flat parts. The last row"), LLMS).join(), /accuracy given as a rate/);
-  assert.match(accuracyProblems(README, swap(LLMS, "395,927 built correctly (98.98%)", "395,927 built, accuracy 98.98%")).join(), /llms.txt: accuracy given as a rate/);
+  assert.match(accuracyProblems(README, swap(LLMS, "395,930 built correctly (98.98%)", "395,930 built, accuracy 98.98%")).join(), /llms.txt: accuracy given as a rate/);
   assert.match(checkYourselfProblems(swap(README, "| 33,510.32164 mm³ |", "| 33,510.3 mm³ |"), PRESETS).join(), /sphere: shows 33,510.3 mm³/);
   assert.match(checkYourselfProblems(swap(README, "| 2 V · 2 E · 3 F |", "| 2 V · 3 E · 3 F |"), PRESETS).join(), /cylinder: topology/);
   assert.match(checkYourselfProblems(README, swap(PRESETS, 'at40: { volume: "33,510.32164 mm³"', 'at40: { volume: "33,510.32165 mm³"')).join(), /sphere: the browser check waits for 33,510.32165/);
