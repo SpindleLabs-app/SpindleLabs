@@ -1,0 +1,169 @@
+// Browser check of opening .spindle packages (.spindle plan PR 3): a zip package, written by the Python judge
+// (packages/testing/judge/package_judge.py, zipfile and deflate) or by the open format's own writer, opens through
+// File > Open and by a drop as the plain file it holds does; its caches are ignored; what a plain save leaves out (a
+// licence, a picture) is said in the top bar; a damaged package is refused naming its error code, with the design on
+// screen kept; a plain file still opens; and Save still writes plain JSON. 1280 px with the mouse and 375 px with taps;
+// in e2e:engines too, so Firefox and WebKit unpack DEFLATE with their own DecompressionStream.
+// Run with `npm run e2e` (after `npm run build`).
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { preview } from "vite";
+import { assembleZip, crc32, plainToPackage } from "../../../packages/open-format/src/index.ts";
+import { launch } from "./browser.mjs";
+import { pinProperties } from "./properties.mjs";
+import { chooseFile, closePanels, openPanel, startWithBox } from "./start.mjs";
+
+const JUDGE = new URL("../../../packages/testing/judge/package_judge.py", import.meta.url).pathname;
+const tmp = mkdtempSync(join(tmpdir(), "open-package-"));
+/** The Python judge writes a package of `plain` (zipfile, deflated, or stored by hand with `options`). */
+function pythonPackage(plain, mode = "write-zipfile", ...options) {
+  const input = join(tmp, "plain.json");
+  const out = join(tmp, "out.spindle");
+  writeFileSync(input, plain);
+  const run = spawnSync("python3", ["-I", JUDGE, mode, input, out, ...options], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  return readFileSync(out);
+}
+
+const server = await preview({ preview: { port: 4421, strictPort: true }, logLevel: "error" });
+const url = "http://localhost:4421/";
+const browser = await launch();
+const errors = [];
+
+async function fresh(width, tap) {
+  const context = await browser.newContext({ viewport: { width, height: tap ? 812 : 800 }, hasTouch: tap, acceptDownloads: true });
+  const page = await context.newPage();
+  await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await page.goto(url);
+  await startWithBox(page, tap); // the 40 × 30 × 20 box, inserted
+  if (!tap) await pinProperties(page);
+  return page;
+}
+/** Types a width in Design's panel (at phone width its Properties sheet opened first: it closes when a file opens). */
+async function typeWidth(page, mm, tap) {
+  if (tap) await openPanel(page, "properties", true);
+  await page.fill("#width", mm);
+}
+const volume = (page, text) => page.waitForFunction((t) => document.querySelector("#volume")?.textContent === t, text);
+const status = (page) => page.textContent("#file-status");
+const waitStatus = (page, re) => page.waitForFunction((src) => new RegExp(src).test(document.querySelector("#file-status").textContent), re.source);
+const open = (page, name, buffer) => page.setInputFiles("#open-file", { name, mimeType: "application/octet-stream", buffer });
+async function save(page, tap = false) {
+  if (tap) await closePanels(page, true); // the Properties sheet covers the bar at phone width
+  const [download] = await Promise.all([page.waitForEvent("download"), tap ? chooseFile(page, "file-save", true) : page.click("#save")]);
+  return readFileSync(await download.path());
+}
+const designOf = (bytes) => JSON.stringify(JSON.parse(bytes.toString("utf8")).workspaces.design);
+
+let failed = false;
+async function check(name, fn) {
+  try {
+    await fn();
+    console.log(`PASS ${name}`);
+  } catch (e) {
+    failed = true;
+    console.log(`FAIL ${name}\n  ${e.stack ?? e}`);
+  }
+}
+
+try {
+  for (const [width, tap] of [[1280, false], [375, true]]) {
+    await check(`a package opens as the plain file it holds, by Open and by a drop; a damaged one is refused with its code (${width} px${tap ? ", taps" : ""})`, async () => {
+      const page = await fresh(width, tap);
+      try {
+        await typeWidth(page, "50", tap);
+        await volume(page, "30,000 mm³"); // 50 · 30 · 20
+        const plain = await save(page, tap);
+        assert.equal(plain[0], 0x7b, "Save still writes plain JSON"); // "{"
+        await typeWidth(page, "40", tap);
+        await volume(page, "24,000 mm³");
+
+        // Python's package (zipfile, DEFLATE): opened, it is the 50 mm box again, and nothing is said.
+        await open(page, "box.spindle", pythonPackage(plain));
+        await volume(page, "30,000 mm³");
+        assert.equal(await status(page), "");
+        // Saved again it is plain JSON holding the same design.
+        const again = await save(page, tap);
+        assert.equal(again[0], 0x7b);
+        assert.equal(designOf(again), designOf(plain));
+
+        // A damaged package (one bit of the history flipped, its CRC-32 left as it was) is refused, and the design stays.
+        await typeWidth(page, "40", tap);
+        await volume(page, "24,000 mm³");
+        const stored = pythonPackage(plain, "write-struct");
+        const history = stored.indexOf(Buffer.from('"formatVersion"'));
+        assert.ok(history > 0);
+        const damaged = Buffer.from(stored);
+        damaged[history + 2] ^= 0x01;
+        await open(page, "damaged.spindle", damaged);
+        await waitStatus(page, /^Couldn't open “damaged\.spindle”: can't open this package: a part's checksum doesn't match, so it is damaged \(error code crc-mismatch\)$/);
+        assert.equal(await page.textContent("#volume"), "24,000 mm³");
+
+        // A zip that isn't ours, named like a project, is refused naming why.
+        const model = Buffer.from("<model/>");
+        const other = Buffer.from(assembleZip([{ name: "3D/3dmodel.model", method: 0, crc: crc32(model), uncompressedSize: model.length, data: model }]));
+        await open(page, "other.spindle", other);
+        await waitStatus(page, /^Couldn't open “other\.spindle”: can't open this package: it is a zip file, but not a SpindleLabs package \(error code mimetype-not-first\)$/).catch(async (e) => assert.fail(`${e.message}: "${await status(page)}"`));
+        assert.equal(await page.textContent("#volume"), "24,000 mm³");
+
+        // The open format's own package, dropped on the app, named .zip: the first bytes decide, not the name.
+        const ours = Buffer.from(await plainToPackage(new Uint8Array(plain)));
+        const dropped = await page.evaluate(
+          ([bytes]) => {
+            const dt = new DataTransfer();
+            dt.items.add(new File([new Uint8Array(bytes)], "box.zip"));
+            const el = document.querySelector("#workspace");
+            el.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt }));
+            const d = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt });
+            el.dispatchEvent(d);
+            return d.defaultPrevented;
+          },
+          [[...ours]],
+        );
+        assert.ok(dropped, "the drop was taken");
+        await volume(page, "30,000 mm³");
+        assert.equal(await status(page), "");
+      } finally {
+        await page.context().close();
+      }
+    });
+  }
+
+  await check("a package with a stale cache, a picture and a licence opens from its history, and says what a save won't keep", async () => {
+    const page = await fresh(1280, false);
+    try {
+      await page.fill("#width", "50");
+      await volume(page, "30,000 mm³");
+      const plain = await save(page);
+      await page.fill("#width", "40");
+      await volume(page, "24,000 mm³");
+      // A brep cache made from another history: its square face would be wrong for this box, and it is ignored.
+      const stale = join(tmp, "stale.json");
+      writeFileSync(stale, JSON.stringify({ version: 1, source: { historySha256: "0".repeat(64), kernel: "0.1" }, bodies: [] }));
+      const picture = join(tmp, "thumb.png");
+      writeFileSync(picture, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]));
+      await open(page, "shared.spindle", pythonPackage(plain, "write-struct", "--stale-brep", stale, "--thumbnail", picture, "--licence", "CC-BY-4.0"));
+      await volume(page, "30,000 mm³");
+      await waitStatus(page, /^This package also holds its licence \(CC-BY-4\.0\) and its picture\. SpindleLabs saves the design itself for now, so a save won't keep them\.$/);
+      // A plain file still opens, and under an old name too.
+      await open(page, "box.fission.json", plain);
+      await volume(page, "30,000 mm³");
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  await check("no page errors", async () => assert.deepEqual(errors, []));
+} finally {
+  await browser.close();
+  await new Promise((r) => server.httpServer.close(r));
+}
+if (failed) process.exit(1);
+console.log("package checks passed");

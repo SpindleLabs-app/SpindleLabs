@@ -13,11 +13,17 @@
 // own seed-<seed>/ folder. With FISSION_NUMBER_CORPUS=<file>, a million of the
 // writer's numbers from the first seed (numberCorpus) are written there for
 // the Python judge (judge/exact_json.py corpus <file>), which fuzz.yml runs next.
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+//
+// Each round also opens 600 damaged packages (.spindle plan PR 3,
+// src/package-fuzz.ts) of a real project (the drone frame, then the
+// gingerbread house, in turn): a "packages" line of log.csv, and a failing
+// round writes seed-<seed>/package-report.txt and each file as input-<n>.spindle.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { splitmix64 } from "../src/index.ts";
 import { fuzzReport, fuzzRound, numberCorpus, numberRound, type Failure } from "../src/project-fuzz.ts";
+import { packageFuzzRound } from "../src/package-fuzz.ts";
 
 const CASES = 2000;
 const seconds = Number(process.env.FISSION_FUZZ_SECONDS ?? "60");
@@ -28,6 +34,9 @@ let seed = first !== undefined ? BigInt(first.trim()) : randomBytes(8).readBigUI
 
 const start = Date.now();
 let found = 0;
+const PACKAGE_CASES = 600;
+const REAL = ["../../../apps/fission/src/demo/drone.spindle", "../../../workspaces/design/src/samples/gingerbread-house.spindle"].map((f) => new Uint8Array(readFileSync(new URL(f, import.meta.url))));
+let packageRounds = 0;
 
 const DOUBLES = 1_000_000;
 const corpus = process.env.FISSION_NUMBER_CORPUS;
@@ -73,6 +82,20 @@ do {
     }
   }
   found += failures.length;
+  const tp = Date.now();
+  const packages = await packageFuzzRound(seed, PACKAGE_CASES, REAL[packageRounds++ % REAL.length]);
+  const packageReport = [`Damaged packages, seed ${seed}, ${PACKAGE_CASES} cases: ${packages.failures.length} broke the rule`, ...packages.failures.map((f) => `failure: ${f.what} | case ${f.case} | ${JSON.stringify(f.outcome).slice(0, 200)} | input: input-${f.case}.spindle`)].join("\n") + "\n";
+  if (packages.failures.length) process.stdout.write(packageReport);
+  if (out) {
+    appendFileSync(join(out, "log.csv"), `packages,${seed},${PACKAGE_CASES},${packages.failures.length},${((Date.now() - tp) / 1000).toFixed(1)}\n`);
+    if (packages.failures.length) {
+      const dir = join(out, `seed-${seed}`);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package-report.txt"), packageReport);
+      for (const f of packages.failures) writeFileSync(join(dir, `input-${f.case}.spindle`), f.bytes);
+    }
+  }
+  found += packages.failures.length;
   seed = splitmix64(seed)[0];
 } while ((Date.now() - start) / 1000 < seconds);
 process.exitCode = found ? 1 : 0;

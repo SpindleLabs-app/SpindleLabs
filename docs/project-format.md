@@ -2,7 +2,11 @@
 
 A SpindleLabs project is one JSON document. The format is open: anyone may read and write it, and this page describes it. The types it is checked against are in `packages/core/src/model/` (`project.ts`, `links.ts`, `feature.ts`, `material.ts`).
 
-A draft of the future open package format (a zip holding this JSON unchanged, plus a manifest, optional cached shapes and a thumbnail) is in `docs/open-format/spec.md`. The app does not write it yet.
+A draft of the future open package format (a zip holding this JSON unchanged, plus a manifest, optional cached shapes and a thumbnail) is in `docs/open-format/spec.md`. The app opens packages (.spindle plan PR 3) but does not write them yet.
+
+## Opening a package (.spindle plan PR 3)
+
+Open, a drop and a paste tell the two kinds apart by the first bytes: a package starts `PK\x03\x04`, with `mimetype` at offset 30 and `application/vnd.spindlelabs.project+zip` at 38 (that alone makes a file a project, whatever its name); a file named like a project that starts `PK\x03\x04` goes to the package reader too, so a damaged one is refused naming what is wrong. Anything else is plain JSON, read as below. A package is read by the open format's reference reader (`packages/open-format` `readPackage`): every rule it breaks refuses the whole file as "can't open this package: <plain words> (error code <code>)" (`packages/core/src/model/package-file.ts` `REFUSAL_WORDS`, one sentence per code), before anything on screen changes. Its history part's exact bytes are then opened as a plain file is. Caches (brep, mesh) and every other part are ignored: the design is always rebuilt from its history. Saving still writes plain JSON, so when an opened package holds something a save won't keep (a licence other than `none`, an author, remix sources, a thumbnail, a view part, extensions), the top bar says which. Checked by `packages/core/test/package-file.test.ts`, `packages/testing/test/package-open.test.ts` (a Python judge writes packages to open and reads ours, seeded number round trips, a structure-aware fuzzer of broken zips and broken history JSON, every cut and a sample of flipped bits of real files) and `apps/fission/e2e/open-package.mjs`.
 
 ## How the text is written and read
 

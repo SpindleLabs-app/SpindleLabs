@@ -23,7 +23,7 @@ import "@fission/ui/theme.css";
 // Every feature's own styles (src/styles/<feature>.css in packages/ui and the
 // workspaces), loaded without a list, so two features never edit one file.
 import.meta.glob(["../../../packages/ui/src/styles/*.css", "../../../packages/print/src/styles/*.css", "../../../workspaces/*/src/styles/*.css"], { eager: true });
-import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, projectFromJson, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
+import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, notKeptWords, projectFromJson, readProjectFile, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
 import { ProjectGone, shellTabs, StayedLive, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, keepTypingVisible, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
@@ -103,11 +103,14 @@ representations.registerImporter({
     // is refused first, in its own words, so no one is asked about an Open that won't happen.
     await okLanded();
     if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
+    // A package (.spindle plan PR 3) opens from its history part's exact bytes, its caches ignored; a damaged one is
+    // refused here, naming its error code, before anything is asked or replaced. A plain file goes on as it always has.
+    const file = await readProjectFile(bytes);
     if (!canKeep && ctx.history.canUndo()) {
-      projectFromJson(bytes, workspaces);
+      projectFromJson(file.history, workspaces);
       if (!window.confirm(`Open "${name}" in place of your design? This browser can't keep projects, so the design on screen is saved nowhere: Cancel, then use Save to keep it as a file first.`)) return;
     }
-    openProject(bytes, name);
+    openProject(file.history, name, notKeptWords(file.notKept));
   },
 });
 // The one action registry: the verbs each workspace offers for a selection.
@@ -1058,11 +1061,12 @@ async function okLanded() {
  * freezes the tab while it builds is never stored, so never reopened.
  */
 /**
- * Opens a project file in place of the open project. `only`, for a live session's design (LV7 C2): a copy kept here is
- * taken up only when it is one of these ids (copies this page made for live sessions), never the person's own project
- * that happens to hold the same text, so the pen holder's steps can never overwrite it; `kept` hears the id kept.
+ * Opens a project file in place of the open project. `note`: what a save won't keep of an opened package, said in the
+ * top bar (.spindle plan PR 3). `only`, for a live session's design (LV7 C2): a copy kept here is taken up only when it
+ * is one of these ids (copies this page made for live sessions), never the person's own project that happens to hold
+ * the same text, so the pen holder's steps can never overwrite it; `kept` hears the id kept.
  */
-function openProject(file: string | Uint8Array, fileName = "", only: ReadonlySet<string> | null = null, onKept: ((id: string) => void) | null = null) {
+function openProject(file: string | Uint8Array, fileName = "", note = "", only: ReadonlySet<string> | null = null, onKept: ((id: string) => void) | null = null) {
   const read = projectFromJson(file, workspaces);
   // A project never named takes its file's name, so two opened files can be told apart in Projects in this browser
   // (every one said "Untitled", export hunt 2026-11-12, #644 item 3); a name of its own it keeps.
@@ -1090,7 +1094,8 @@ function openProject(file: string | Uint8Array, fileName = "", only: ReadonlySet
   };
   const copy = canKeep ? lastWrites.then(lookUp).catch(() => nothing) : Promise.resolve(nothing);
   guard.finished(); // the last project, if it was still opening, didn't freeze the tab
-  fileStatus(apart === null ? "" : keptApartWords(apart));
+  // What a save won't keep of an opened package (its licence, picture…) is said, never dropped silently (.spindle plan PR 3).
+  fileStatus([apart === null ? "" : keptApartWords(apart), note].filter((w) => w !== "").join(" "));
   replaceProject(project);
   projectFile = fileName.replace(/(\.spindlelabs|\.panosolid|\.fission)?\.json$/i, ""); // Save's own ending (.spindle) it takes off itself
   // Not kept until it has shown: until then the mark says "Saving…" and leaving asks first. It said "Saved" (the last
@@ -1767,7 +1772,7 @@ function liveShell(): LiveShell {
     design: () => pool.entries().find((e) => e.id === "design")?.instance.view ?? null,
     async open(text) {
       await okLanded();
-      openProject(text, "", liveCopies, keptLiveCopy);
+      openProject(text, "", "", liveCopies, keptLiveCopy);
       await shownOnScreen();
     },
   };
