@@ -34,6 +34,7 @@ const USERS = {
   sam: { id: "7f3c2a10-0000-4000-8000-000000000002", name: "Sam Hill", email: "sam@example.com" },
   kim: { id: "7f3c2a10-0000-4000-8000-000000000003", name: "Kim", email: "kim@example.com" },
   lee: { id: "7f3c2a10-0000-4000-8000-000000000004", name: "Lee", email: "lee@example.com" },
+  mo: { id: "7f3c2a10-0000-4000-8000-000000000005", name: "Mo", email: "mo@example.com" },
 };
 const PORT = 4937;
 const URL_ = `http://localhost:${PORT}/`;
@@ -95,6 +96,7 @@ function service(user) {
       if (what === "profiles?select=email_opt_in") return json(route, 200, [{ email_opt_in: false }]);
       if (what === "profiles?select=keep_designs") return json(route, 200, [{ keep_designs: false }]);
       const fn = /^rpc\/(live_[a-z]+)$/.exec(what);
+      if (fn?.[1] === "live_since" && live.sinceDelayMs > 0) await new Promise((r) => setTimeout(r, live.sinceDelayMs));
       if (fn) return json(route, 200, live.rpc({ id: user.id, name: user.name, email: user.email ?? null }, fn[1], body));
       return json(route, 404, {});
     }
@@ -141,6 +143,28 @@ async function device(user, address, { phone = false } = {}) {
   await page.waitForSelector("#account-open", { state: "attached" });
   return { page, context, svc, user, video: page.video() };
 }
+/** Everything this browser stores (IndexedDB "fission", store "kv") under keys that name `id`. */
+const storedUnder = (page, id) =>
+  page.evaluate(async (id) => {
+    const db = await new Promise((ok, no) => {
+      const r = indexedDB.open("fission");
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => no(r.error);
+    });
+    const out = {};
+    await new Promise((ok, no) => {
+      const c = db.transaction("kv").objectStore("kv").openCursor();
+      c.onsuccess = () => {
+        const cur = c.result;
+        if (!cur) return ok();
+        if (String(cur.key).includes(id)) out[String(cur.key)] = cur.value;
+        cur.continue();
+      };
+      c.onerror = () => no(c.error);
+    });
+    db.close();
+    return out;
+  }, id);
 const until = (page, fn, arg, what, timeout = 20000) => page.waitForFunction(fn, arg, { timeout }).catch(() => assert.fail(`${what}: timed out`));
 const first = (u) => u.name.split(" ")[0];
 async function signIn(x, alreadyOpen = false) {
@@ -306,6 +330,41 @@ try {
     assert.equal(await text(sam.page), await text(ada.page));
   });
 
+  await check("a step lost on its way to Sam and a slow line: his dot turns amber with Catching up…, then green with the same design (LV2e)", async () => {
+    // The fake loses Ada's next step on its way to Sam, and live_since takes 1.5 s, so Sam's catch-up lasts well past
+    // CATCH_UP_SHOWN_MS (600 ms): the dot turns amber. Before LV2e nothing checked the amber dot from a real catch-up.
+    await pinProperties(ada.page);
+    live.loseNextStepFor = USERS.sam.id;
+    live.sinceDelayMs = 1500;
+    try {
+      await ada.page.fill("#width", "45"); // lost on its way to Sam: 45 · 30 · 20 = 27,000 mm³
+      await untilVolume(ada.page, "27,000 mm³", "Ada's first step");
+      const t = Date.now(); // the step reaches the server (and is lost on its way to Sam) before the next one is made
+      while (live.loseNextStepFor !== null && Date.now() - t < 10000) await new Promise((r) => setTimeout(r, 50));
+      assert.equal(live.loseNextStepFor, null, "the step was sent, and lost on its way to Sam");
+      assert.equal(await volume(sam.page), "24,000 mm³", "Sam never got it");
+      await ada.page.fill("#width", "50"); // reaches Sam out of turn: 50 · 30 · 20 = 30,000 mm³
+      await untilVolume(ada.page, "30,000 mm³", "Ada's second step");
+      await until(sam.page, () => {
+        const row = document.getElementById("live-people");
+        const words = document.getElementById("live-dot-words");
+        return row?.dataset.dot === "catching-up" && words?.textContent === "Catching up…" && words.getBoundingClientRect().width > 0;
+      }, undefined, "Sam's dot amber, saying Catching up…");
+      if (shots) await sam.page.screenshot({ path: `${shots}/live-design-catching-up-sam-1280.png` });
+      await untilVolume(sam.page, "30,000 mm³", "Sam caught up");
+      await until(sam.page, () => document.getElementById("live-people")?.dataset.dot === "live", undefined, "Sam's dot green again");
+      await built(sam.page);
+      assert.equal(await text(sam.page), await text(ada.page));
+      assert.equal(await fingerprint(sam.page), await fingerprint(ada.page));
+    } finally {
+      live.loseNextStepFor = null;
+      live.sinceDelayMs = 0;
+    }
+    await ada.page.fill("#width", "40"); // back to the box the next checks expect
+    await untilVolume(sam.page, "24,000 mm³", "Sam has the box back");
+    await built(sam.page);
+  });
+
   await check("Sam can't change the design without the pen: put back at once, and told why", async () => {
     const before = await text(sam.page);
     await sam.page.fill("#width", "60");
@@ -453,6 +512,45 @@ try {
       }
     } finally {
       await lee.context.close();
+    }
+  });
+
+  await check("Mo's own design that holds the very same text stays his: joining opens the session in a copy of its own (LV7 C2)", async () => {
+    // Before LV7, joining took up Mo's own stored project when it held exactly the session's text (as File > Open does),
+    // and every step Ada made after was autosaved over it.
+    const mo = await device(USERS.mo, "?live&test-hooks");
+    try {
+      await ready(mo);
+      await mo.page.locator("#start-hint").waitFor();
+      // The session's last copy (the whole design a joiner opens; later steps are put in place after it).
+      const copy = live.sessions[0].copy;
+      const shared = copy.parts.map((m) => JSON.parse(m).text).join("");
+      assert.equal(createHash("sha256").update(shared).digest("hex"), copy.hash, "the copy's text, whole");
+      // A file with no name of its own: the project keeps the name inside it, so Mo stores exactly the session's text.
+      await mo.page.setInputFiles("#open-file", { name: ".spindle", mimeType: "application/json", buffer: Buffer.from(shared) });
+      await until(mo.page, (t) => window.fissionTest.projectText() === t, shared, "Mo's own copy open", 60000);
+      await built(mo.page);
+      const own = await mo.page.evaluate(() => document.body.dataset.projectId);
+      assert.ok(own, "Mo's own project has an id");
+      await mo.page.waitForTimeout(1500); // its first save lands
+      const ownBefore = await storedUnder(mo.page, own);
+      assert.ok(Object.keys(ownBefore).length > 0, "Mo's own project is stored");
+      await mo.page.goto(link.replace("?live#", "?live&test-hooks#"));
+      await pressJoin(mo);
+      await until(mo.page, (t) => window.fissionTest.projectText() === t, await text(ada.page), "Mo follows the session", 90000);
+      await built(mo.page);
+      // Kept once it has shown: then under an id of its own.
+      await until(mo.page, (id) => !!document.body.dataset.projectId && document.body.dataset.projectId !== id, own, "the session's design kept in a copy of its own");
+      // Ada takes the arm back out (Undo): Mo follows; his own project is just as it was.
+      await ada.page.click("#undo");
+      await until(ada.page, () => document.querySelectorAll("#timeline li[data-item]").length < 200, undefined, "Ada's arm gone", 60000);
+      await built(ada.page);
+      await until(mo.page, (t) => window.fissionTest.projectText() === t, await text(ada.page), "Mo follows Ada's Undo", 90000);
+      await built(mo.page);
+      await mo.page.waitForTimeout(1500); // any save would have landed
+      assert.deepEqual(await storedUnder(mo.page, own), ownBefore, "Mo's own project never changed");
+    } finally {
+      await mo.context.close();
     }
   });
 

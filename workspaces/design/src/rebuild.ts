@@ -121,6 +121,12 @@ export type FeatureResult =
       chamfered?: { edges: number[]; body: BodyHandle };
       /** A Shell's (35h2c): the kernel's faces it opened on the body it holds, for the tool's preview of a new thickness on the same body. */
       shelled?: { open: number[]; bodies: BodyHandle[] };
+      /**
+       * A Pattern's: each of its bodies as it was just before the Pattern copied it, in the order the Pattern lists them
+       * (also in `holds`, so they are kept), for Edit feature's preview of new values on the bodies it really copies:
+       * a joined Pattern's body is drawn joined with its copies, and an item after it may change or use it up.
+       */
+      patterned?: { from: BodyHandle[] };
       /** A Move's (SL #583 item 2): the pieces it moved that it doesn't hold yet, new pieces of a body it holds; `followedDoc` adds them to it. */
       takes?: string[];
       /** A Combine's or an operation extrude's pieces (35f1) by id, each with the shown names of its faces as the item made them: what the data remembers a piece by when it is first numbered (hunt 11-06). */
@@ -155,10 +161,12 @@ export type FeatureResult =
       touches?: KernelTouch[];
       /** A Combine whose result would be too thin (36d, the kernel's "thin-result"): where, in the world, for the same overlay. */
       thin?: KernelThin[];
-      /** A Combine refused: the bodies it made for a body picked twice (equal bodies), kept so the next rebuild needn't build them again. */
+      /** A Combine refused: the bodies it made for a body picked twice (equal bodies), kept so the next rebuild needn't build them again; a Pattern refused, the bodies it would copy (`patterned`). */
       holds?: BodyHandle[];
       /** A Combine or operation extrude the kernel refused: the design's bodies its refusal names (`refusedBodies`), so the panel can offer to leave a tool out. */
       bodies?: string[];
+      /** A Pattern refused after its bodies were found: they, as it would copy them, for Edit feature's preview (the built result's `patterned`). */
+      patterned?: { from: BodyHandle[] };
     }
 
 /**
@@ -335,6 +343,45 @@ export class BodyCache {
   private kernel: KernelCalls;
   constructor(kernel: KernelCalls) {
     this.kernel = kernel;
+  }
+
+  /** Body stores of their own (`ofItsOwn`) not closed yet, or closed with bodies still being freed (bug-reports #23). */
+  private static ownOpen = 0;
+  /** Made by `ofItsOwn` and not yet counted out by `close`. */
+  private own = false;
+
+  /**
+   * A body store of its own, for one piece of work that ends with `close`
+   * (an STL export, a TestLab Run's body, a check of an edit): its bodies
+   * are the kernel's only until then. Counted while open
+   * (`ownStoresOpen`), so the app's tests can tell a store at work from a
+   * leak (bug-reports #23: an STL export's rebuild read as 6 bodies leaked).
+   */
+  static ofItsOwn(kernel: KernelCalls): BodyCache {
+    return BodyCache.made(kernel, true);
+  }
+
+  /**
+   * A body store on a helper kernel (main.ts `helperKernel`, Combine's exact preview): it never holds a body of the
+   * app's kernel, and everything it built goes when that kernel is closed whole, so it is not counted as one at work.
+   */
+  static onHelperKernel(kernel: KernelCalls): BodyCache {
+    return BodyCache.made(kernel, false);
+  }
+
+  /** The one place a store other than the app's own is made, so every store of a piece of work is named (bug-reports #23). */
+  private static made(kernel: KernelCalls, own: boolean): BodyCache {
+    const store = new BodyCache(kernel);
+    if (own) {
+      store.own = true;
+      BodyCache.ownOpen++;
+    }
+    return store;
+  }
+
+  /** How many body stores of their own are open now: built by `ofItsOwn` and not yet closed with all their bodies freed. */
+  static ownStoresOpen(): number {
+    return BodyCache.ownOpen;
   }
 
   /**
@@ -607,7 +654,11 @@ export class BodyCache {
       return await use();
     } finally {
       this.uses--;
-      await this.freeUnwanted();
+      try {
+        await this.freeUnwanted();
+      } finally {
+        this.countOut();
+      }
     }
   }
 
@@ -674,9 +725,24 @@ export class BodyCache {
   }
 
   /** Design is gone for good: frees every body, and every one still being built once it is answered. */
-  close(): Promise<void> {
+  async close(): Promise<void> {
     this.closed = true;
-    return this.clear();
+    try {
+      await this.clear();
+    } finally {
+      this.countOut();
+    }
+  }
+
+  /**
+   * A store of its own, closed, is counted out once its bodies are freed, not when it is closed: until then the
+   * kernel still holds them. Closed while a use runs, they are freed when the last use ends (`using`), so it is
+   * counted out then.
+   */
+  private countOut(): void {
+    if (!this.own || !this.closed || this.uses > 0) return;
+    this.own = false;
+    BodyCache.ownOpen--;
   }
 
   get size(): number {
@@ -893,7 +959,7 @@ async function makesOutline(kernel: KernelCalls, doc: DesignDocument, sketchId: 
 export async function settleKept(calls: KernelCalls, before: DesignDocument, after: DesignDocument, cache?: BodyCache): Promise<DesignDocument> {
   // Every outline `after` needs asked at once; `before`'s, needed only for a sketch just lost, as they come.
   const kernel = outlinesAtOnce(calls, [after]);
-  const bodies = cache ?? new BodyCache(calls);
+  const bodies = cache ?? BodyCache.ofItsOwn(calls);
   const placed = (doc: DesignDocument) => placeOpen(doc, bodies, kernel);
   let was: Promise<Record<string, FeatureResult>> | undefined;
   /**
@@ -1894,6 +1960,15 @@ async function patternRun(doc: DesignDocument, f: Feature, done: Record<string, 
     if (r.status !== "built") return { status: "failed", cause: "failed-input", input: maker, message: `${nameOf(maker)} is not built, so ${label} can't copy it` };
     if (bodies[body] === undefined) return { status: "failed", cause: "failed-input", input: maker, message: `${label} can't copy ${what}: an earlier Combine or extrude used it up or left no such piece` };
   }
+  // Its bodies as it copies them, held with whatever it answers, so Edit feature previews new values on them (`patterned`).
+  const from = sources.map((b) => bodies[b].handle);
+  const answer = await patternBuilt(f, sources, done, bodies, cache, doc, label, nameOf);
+  if (answer.status !== "built" && answer.status !== "failed") return answer;
+  return { ...answer, holds: [...from, ...(answer.holds ?? [])], patterned: { from } };
+}
+
+/** `patternRun` once its bodies are found: the copies made, kept as bodies of their own or joined. */
+async function patternBuilt(f: Feature, sources: string[], done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, doc: DesignDocument, label: string, nameOf: (id: string) => string): Promise<FeatureResult> {
   const values = patternValuesOf(f.intent.parameters);
   // 59a3b: round a construction axis, as the rebuild answered it (held at its last answer too); greyed with it above,
   // failed in words when it is deleted or not built.
@@ -2644,7 +2719,7 @@ async function unitedRun(doc: DesignDocument, f: Feature, built: readonly Omit<B
  * are kept. A join the kernel refuses rejects, with its error.
  */
 export async function unitedViews(kernel: KernelCalls, prisms: readonly { spec: BodySpec; curves?: CurveIds }[]): Promise<BodyView[]> {
-  const cache = new BodyCache(kernel);
+  const cache = BodyCache.ofItsOwn(kernel);
   try {
     const built = await Promise.all(prisms.map(async (p, k) => ({ handle: await cache.body(p.spec, k), spec: p.spec, ...(p.curves ? { curves: p.curves } : {}) })));
     const joined = await joinedRegions(built, cache);
@@ -2868,7 +2943,7 @@ function placedSpec(profile: Outline, distance: number, at: SketchPlacement | nu
  * check), built on a cache of its own that is freed after.
  */
 async function placementOf(kernel: KernelCalls, doc: DesignDocument, sketchId: string): Promise<SketchPlacement> {
-  const cache = new BodyCache(kernel);
+  const cache = BodyCache.ofItsOwn(kernel);
   try {
     const r = (await buildTimeline({ ...doc, timeline: { ...doc.timeline, marker: sketchId } }, cache, kernel)).results[sketchId];
     if (r?.status !== "built" || r.placement === undefined) throw new Error(`${sketchId} is not built, so it lies nowhere`);

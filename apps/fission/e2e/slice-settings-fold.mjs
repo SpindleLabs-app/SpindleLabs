@@ -63,6 +63,9 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       // Closed again, the line follows the change.
       await press("#slice-page-settings > summary");
       assert.equal(await page.textContent(".slice-page-settings-words"), "Bambu Lab P1S · Textured PEI plate · 0.4 mm Standard · 0.2 mm layers · 3 walls · 15 % infill");
+      // Remembered by the details' toggle event, which the browser sends as a task of its own after the tap: wait for
+      // it, as for "open" below (a slice started by the walls change made it land after this read on the merge queue).
+      await page.waitForFunction(() => localStorage.getItem("spindlelabs.slice.settings-open") === "closed", null, { timeout: 5000 }).catch(() => {});
       assert.equal(await page.evaluate(() => localStorage.getItem("spindlelabs.slice.settings-open")), "closed");
       // Open it, reload: it opens open.
       await press("#slice-page-settings > summary");

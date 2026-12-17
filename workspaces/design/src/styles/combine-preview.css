@@ -1,0 +1,5 @@
+/* Combine's preview line over the view (live previews batch 3b): only on a phone, where the Combine sheet is kept to
+   three short rows and hides its own notes (combine-panel.css). Wider, the panel says the same words, so it is hidden. */
+@media (min-width: 641px) {
+  .combine-preview.move-panel-hint { display: none; }
+}

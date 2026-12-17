@@ -4,7 +4,7 @@
 // C1/D5); the tab's own session token is rejoined after a reload; anything else in the fragment is not a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrival, withEarlyLink, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, liveTabId, LIVE_TAB_ID_KEY, LIVE_INVITE_KEY, LIVE_TAB_KEY, LIVE_TOKEN_KEY, liveSwitch, tokenIn, withoutToken } from "../src/live-switch.ts";
+import { arrival, withEarlyLink, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptToken, keptTokenFor, liveTabId, LIVE_TAB_ID_KEY, LIVE_INVITE_KEY, LIVE_TAB_KEY, LIVE_TOKEN_KEY, LIVE_TOKEN_USER_KEY, liveSwitch, tokenIn, withoutToken } from "../src/live-switch.ts";
 
 const T = "0123456789abcdef".repeat(4);
 const U = "fedcba9876543210".repeat(4);
@@ -114,14 +114,15 @@ test("storage blocked: the switch and the token last only as long as the address
   assert.deepEqual(liveSwitch("", "", blocked), { on: false, token: null, invite: null, fresh: false });
   assert.deepEqual(liveSwitch("", "", null, true), { on: true, token: null, invite: null, fresh: false });
   forgetToken(blocked);
-  keepToken(blocked, T);
+  keepToken(blocked, T, "ada");
+  assert.equal(keptTokenFor(blocked, "ada"), null);
 });
 
 test("keep and forget the token; only a real token is kept", () => {
   const t = tab();
-  keepToken(t, T);
+  keepToken(t, T, "ada");
   assert.equal(t.items.get(LIVE_TOKEN_KEY), T);
-  keepToken(t, "short");
+  keepToken(t, "short", "ada");
   assert.equal(t.items.get(LIVE_TOKEN_KEY), T);
   assert.equal(keptToken(t), T);
   forgetToken(t);
@@ -132,7 +133,27 @@ test("keep and forget the token; only a real token is kept", () => {
   assert.equal(keptToken(blocked), null);
   assert.equal(keptToken(null), null);
   forgetToken(null);
-  keepToken(null, T);
+  keepToken(null, T, "ada");
+});
+
+test("LV7 C1: a kept token rejoins by itself only for the account that kept it; another account's is forgotten", () => {
+  const t = tab();
+  keepToken(t, T, "ada");
+  assert.equal(t.items.get(LIVE_TOKEN_USER_KEY), "ada");
+  assert.equal(keptTokenFor(t, "ada"), T);
+  assert.equal(keptTokenFor(t, null), null, "signed out: nothing to rejoin");
+  assert.equal(t.items.get(LIVE_TOKEN_KEY), T, "and still kept for Ada");
+  assert.equal(keptTokenFor(t, "sam"), null, "Sam signing in to this tab is never put into Ada's session");
+  assert.equal(t.items.has(LIVE_TOKEN_KEY), false, "and the token is forgotten");
+  assert.equal(t.items.has(LIVE_TOKEN_USER_KEY), false);
+  assert.equal(keptTokenFor(t, "ada"), null);
+  // A token kept before this rule (no account written beside it) rejoins nobody.
+  t.items.set(LIVE_TOKEN_KEY, T);
+  assert.equal(keptTokenFor(t, "ada"), null);
+  assert.equal(t.items.has(LIVE_TOKEN_KEY), false);
+  keepToken(t, T, "");
+  assert.equal(t.items.has(LIVE_TOKEN_KEY), false, "no account, nothing kept");
+  assert.equal(keptTokenFor(null, "ada"), null);
 });
 
 test("the join address and the address without its token", () => {
@@ -170,7 +191,27 @@ test("with no tab storage at all a link still works for this page only", () => {
   assert.deepEqual(liveSwitch("", "", null), { on: false, token: null, invite: null, fresh: false });
   assert.equal(keptToken(null), null);
   forgetToken(null);
-  keepToken(null, T);
+  keepToken(null, T, "ada");
+});
+
+test("LV7 C1: a kept token rejoins by itself only for the account that kept it; another account's is forgotten", () => {
+  const t = tab();
+  keepToken(t, T, "ada");
+  assert.equal(t.items.get(LIVE_TOKEN_USER_KEY), "ada");
+  assert.equal(keptTokenFor(t, "ada"), T);
+  assert.equal(keptTokenFor(t, null), null, "signed out: nothing to rejoin");
+  assert.equal(t.items.get(LIVE_TOKEN_KEY), T, "and still kept for Ada");
+  assert.equal(keptTokenFor(t, "sam"), null, "Sam signing in to this tab is never put into Ada's session");
+  assert.equal(t.items.has(LIVE_TOKEN_KEY), false, "and the token is forgotten");
+  assert.equal(t.items.has(LIVE_TOKEN_USER_KEY), false);
+  assert.equal(keptTokenFor(t, "ada"), null);
+  // A token kept before this rule (no account written beside it) rejoins nobody.
+  t.items.set(LIVE_TOKEN_KEY, T);
+  assert.equal(keptTokenFor(t, "ada"), null);
+  assert.equal(t.items.has(LIVE_TOKEN_KEY), false);
+  keepToken(t, T, "");
+  assert.equal(t.items.has(LIVE_TOKEN_KEY), false, "no account, nothing kept");
+  assert.equal(keptTokenFor(null, "ada"), null);
 });
 
 test("taking the token out keeps every other query part and adds the switch only once", () => {

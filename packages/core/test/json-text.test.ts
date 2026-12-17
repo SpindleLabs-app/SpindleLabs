@@ -252,3 +252,63 @@ test("messages at their limits: a key of exactly 200 characters is quoted whole,
   assert.equal(findDuplicateKey('{"a": ["a"], "b": 1}'), null);
   assert.deepEqual(findDuplicateKey('{"a": ["x", {"y": 1, "y": 2}]}'), { key: "y", path: "project.a[1]", line: 1 });
 });
+
+test("the engine's fast path and the writer's own code give the same text, −0 and strings like its marker included", async () => {
+  const { ownText, NEGATIVE_ZERO } = await import("../src/index.ts");
+  const r = random(0x0e9an);
+  const below = (n: number) => Math.floor(r() * n);
+  const pick = <T,>(xs: readonly T[]): T => xs[below(xs.length)];
+  // Strings that look like the marker or its written form, which must never turn into -0.
+  const TEXTS = ["a", "", NEGATIVE_ZERO, `x${NEGATIVE_ZERO}y`, JSON.stringify(NEGATIVE_ZERO), "\\u0000-0 (negative zero)\\u0000", "\u0000-0 (negative zero)", "-0", '"-0"', "\u0000"];
+  const tree = (depth: number): unknown => {
+    const n = r();
+    if (depth > 3 || n < 0.4) return pick<() => unknown>([() => pick([-0, 0, 1.5, -2, 5e-324]), () => pick(TEXTS), () => null, () => true])();
+    if (n < 0.7) return Array.from({ length: below(4) }, () => tree(depth + 1));
+    const o: Record<string, unknown> = {};
+    for (let i = below(4); i > 0; i--) Object.defineProperty(o, pick([...TEXTS, "10", "9", "k"]), { value: tree(depth + 1), enumerable: true, writable: true, configurable: true });
+    return o;
+  };
+  let marked = 0;
+  for (let i = 0; i < 3000; i++) {
+    const x = tree(0);
+    const text = writeJson(x);
+    assert.equal(text, ownText(x), `case ${i}`);
+    if (text.includes("\\u0000-0 (negative zero)")) marked++;
+    // Every −0 comes back −0, and every string comes back as it was.
+    assert.equal(ownText(JSON.parse(text)), text, `case ${i} reread`);
+  }
+  assert.ok(marked > 100, `${marked} cases held the marker's text`);
+  // By hand: a −0 beside a string that is the marker: the string stays a string, the number a −0.
+  assert.equal(writeJson([-0, NEGATIVE_ZERO]), '[\n  -0,\n  "\\u0000-0 (negative zero)\\u0000"\n]');
+  assert.equal(writeJson({ [NEGATIVE_ZERO]: -0 }), '{\n  "\\u0000-0 (negative zero)\\u0000": -0\n}');
+});
+
+test("key counts, by hand: the text's keys and the parsed objects' keys differ exactly when a key comes twice", async () => {
+  const { countKeys, countKeyTokens } = await import("../src/index.ts");
+  // 3 keys: "a", "b" and the inner "a"; a string value "c" followed by "," or "}" is not a key; whitespace before ":" is.
+  const text = '{"a": {"a" : 1}, "b": "c", "l": ["k", "k"]}';
+  assert.equal(countKeyTokens(text), 4);
+  assert.equal(countKeys(JSON.parse(text)), 4);
+  // Escaped quotes and backslashes inside strings: '"x\\"' ends at the quote after two backslashes.
+  assert.equal(countKeyTokens('{"q\\"": "\\\\", "r\\\\": "\\"}\\":"}'), 2);
+  assert.equal(countKeyTokens('{\n\t"a"\r\n :1}'), 1);
+  // A key twice: the text has one more key than the parsed object keeps.
+  const twice = '{"a": 1, "a": 2, "b": {"c": [{"d": 1, "d": 2}]}}';
+  assert.equal(countKeyTokens(twice), 6);
+  assert.equal(countKeys(JSON.parse(twice)), 4);
+  assert.equal(countKeys([1, "a", null, [{}]]), 0);
+  assert.equal(countKeyTokens('"a"'), 0);
+});
+
+test("key counts and the writer's own path at their edges", async () => {
+  const { countKeyTokens, ownText } = await import("../src/index.ts");
+  // A value string that starts with ":" is not a key; an escaped quote inside a key doesn't end it; a tab before ":".
+  assert.equal(countKeyTokens('{"a": ":x"}'), 1);
+  assert.equal(countKeyTokens('{"a\\"b": 1, "c": "d"}'), 2);
+  assert.equal(countKeyTokens('{"a\\"": ":", "b": 2}'), 2);
+  assert.equal(countKeyTokens('{"a"\t: 1}'), 1);
+  assert.equal(countKeyTokens(' {"a":"b"}'), 1);
+  // The writer's own path: undefined values left out, its own root name in refusals.
+  assert.equal(ownText({ a: undefined, b: 1 }), '{\n  "b": 1\n}');
+  assert.throws(() => ownText([NaN]), { message: "can't save: value[0] is NaN, not a number a file can hold" });
+});

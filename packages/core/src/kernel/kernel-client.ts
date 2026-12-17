@@ -3,6 +3,7 @@
 import type { BodyHandle, BodySpec, BooleanOp, Motion, BooleanResult, BuildPlate, ChamferResult, ChamferSize, ShellResult, BodyView, ConstructGiven, ConstructMade, ConstructMake, KernelErrorKind, KernelFailure, KernelInput, KernelThin, KernelTouch, Measured, MeasurePick, FilamentType, NozzleType, Outline, P1sPrintFile, SketchArc, SketchCircle, SketchLine, SketchOutline, SketchRegions, SlicedPrint, SolidReport, SliceProgress, SliceStage, StlFile, SupportStyle, PatternSpec, StressTest, StressTestResult, HeatTest, HeatTestResult, TestStage, SolidCacheAnswer, SolidCacheRequest } from "./kernel-types.ts";
 import { BodyContents, exactWords } from "./body-contents.ts";
 import { builtSize, callUnits, DEFAULT_UNIT_MS, facesSize, LIMIT_FLOOR_MS, limitMs, type BodySize } from "./time-limit.ts";
+import { LongCalls } from "./long-calls.ts";
 
 /** Every operation the worker supports, with its arguments and result. */
 export interface KernelOps {
@@ -311,6 +312,12 @@ export interface KernelCalls {
    * 2026-11-04, ui 3). True if a slice was stopped; with none waiting, the kernel is kept. The app's client has it.
    */
   stopSlicing?(): boolean;
+  /**
+   * Calls `listener` with true once a call has been out (sent and not yet answered) LONG_CALL_MS, and with false when no
+   * such call is left (long-calls.ts): the app's views draw quiet frames meanwhile, so the kernel's worker gets the
+   * computer (old computers, 16 Dec 2026). Returns the way to stop listening. The app's client has it.
+   */
+  onLong?(listener: (on: boolean) => void): () => void;
   /** Calls `listener` as a TestLab test (stress_test or heat_test) starts each stage. Returns the way to stop listening. The app's client has it. */
   onTestProgress?(listener: (stage: TestStage) => void): () => void;
   /**
@@ -356,6 +363,8 @@ export interface KernelCalls {
 
 export class KernelClient implements KernelCalls {
   private progressListeners = new Set<(progress: SliceProgress) => void>();
+  /** The calls out a while (long-calls.ts), heard by onLong. */
+  private longCalls = new LongCalls();
   private testListeners = new Set<(stage: TestStage) => void>();
   private worker!: Worker;
   private nextId = 1;
@@ -651,8 +660,22 @@ export class KernelClient implements KernelCalls {
   }
 
   call<K extends keyof KernelOps>(op: K, ...args: KernelOps[K]["args"]): Promise<KernelOps[K]["result"]> {
-    if (op === "stress_test" && this.early !== null) return this.earlyOr(...(args as KernelOps["stress_test"]["args"])) as Promise<KernelOps[K]["result"]>;
-    return this.callNow(op, ...args);
+    const answered = this.longCalls.start(); // out LONG_CALL_MS, the views go quiet until it is answered (long-calls.ts)
+    const out =
+      op === "stress_test" && this.early !== null
+        ? (this.earlyOr(...(args as KernelOps["stress_test"]["args"])) as Promise<KernelOps[K]["result"]>)
+        : this.callNow(op, ...args);
+    return out.then(
+      (value) => (answered(), value),
+      (e: unknown) => {
+        answered();
+        throw e;
+      },
+    );
+  }
+
+  onLong(listener: (on: boolean) => void): () => void {
+    return this.longCalls.listen(listener);
   }
 
   /**
