@@ -204,8 +204,19 @@ async function loadCases(width) {
   }
 
   // H5j2: Run all cases, one press, on the real kernel: every case worked out, the list worst first, the worst shown.
+  // Every case already has a verdict from the runs above, and Run all first awaits the view before its run begins, so
+  // "no Cancel and three verdicts" is also true just before the run starts (CI, 16 Dec 2026: read too early, the worst
+  // was not yet shown). A watcher notes when the run's Cancel button appears, even briefly; done = it came and went.
+  await page.evaluate(() => {
+    window.__runAllBegan = false;
+    const seen = () => document.querySelector("[data-testlab=cancel]") !== null && (window.__runAllBegan = true);
+    window.__runAllWatch?.disconnect();
+    window.__runAllWatch = new MutationObserver(seen);
+    window.__runAllWatch.observe(document.body, { childList: true, subtree: true });
+  });
   await press(page, "[data-testlab=run-all]", tap);
-  await until(page, () => document.querySelector("[data-testlab=cancel]") === null && document.querySelectorAll(".testlab-case-verdict[data-band]:not([data-band=none])").length === 3, null, "every case run", 300000);
+  await until(page, () => window.__runAllBegan === true && document.querySelector("[data-testlab=cancel]") === null && document.querySelectorAll(".testlab-case-verdict[data-band]:not([data-band=none])").length === 3, null, "every case run", 300000);
+  await page.evaluate(() => window.__runAllWatch.disconnect());
   assert.equal(await status(page), "");
   const order = await page.evaluate(() => [...document.querySelectorAll(".testlab-case-verdict")].map((b) => ({ name: b.querySelector(".testlab-case-verdict-name").textContent, factor: b.querySelector(".testlab-case-verdict-factor").textContent, pressed: b.getAttribute("aria-pressed") })));
   const numberOf = (f) => (f === "Safety factor none" ? Infinity : f === "Safety factor over 1,000" ? 1000.5 : Number(f.replace("Safety factor ", "").replace(/,/g, "")));
