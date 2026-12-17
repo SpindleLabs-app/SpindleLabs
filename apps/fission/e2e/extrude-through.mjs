@@ -190,7 +190,17 @@ try {
       const ticks = await page.$$eval("#feature-edit input[type=checkbox]", (all) => all.filter((t) => t.checkVisibility()).map((t) => `${t.id} ${Math.round(t.getBoundingClientRect().width)}`));
       assert.ok(ticks.length >= 2 && ticks.every((t) => Number(t.split(" ")[1]) <= 30), `tick boxes at most 30 px wide: ${ticks.join(", ")}`);
       if (shots) await page.screenshot({ path: `${shots}/extrude-through-1280-edit.png` });
+      // Live preview (batch 3): let go, the Cut drawn red at the 20 mm typed, 16 × 20 = 320 mm³; ticked again, as long as
+      // the rebuild makes it from the box as built before it (z −5..25): from z = 0 to 1 mm past the top, 16 × 26 = 416 mm³.
+      const previewIs = (v, what) => until(page, (w) => Math.abs(Number(document.getElementById("feature-edit")?.dataset.previewVolume) - w) < 1e-6, v, what);
       await page.uncheck("#edit-through");
+      await previewIs(320, "let go: the preview at the 20 mm typed");
+      await page.check("#edit-through");
+      await previewIs(416, "ticked again: the preview through the 30 high box");
+      assert.equal(await page.$eval("#feature-edit", (b) => b.dataset.previewTint), "red");
+      if (shots) await page.screenshot({ path: `${shots}/extrude-through-1280-edit-preview.png` });
+      await page.uncheck("#edit-through");
+      await previewIs(320, "let go again");
       await editOk(page);
       near(await stl(page, false), 2680, [[0, 10], [0, 10], [-5, 25]], "let go: 20 mm");
       // One undo step: back through all.

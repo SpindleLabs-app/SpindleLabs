@@ -44,7 +44,8 @@ test("a used sketch whose extrude keeps its shape: the box names the extrude, sa
   const d = part();
   // Sketch 1 closed (a rectangle), so deleting it keeps the rectangle for Extrude 1 (feature-11): settleKept's rule.
   const after = keptFor(d, deleteItem(d, "sketch-2"), ["feature-11"]);
-  assert.deepEqual(deleteWords(d, after, "sketch-2"), { heading: "Delete Sketch 1?", words: USED_KEPT });
+  // Batch 3: nothing goes with it but the sketch itself (Extrude 1 stays, with its last shape).
+  assert.deepEqual(deleteWords(d, after, "sketch-2"), { heading: "Delete Sketch 1?", words: USED_KEPT, goes: ["sketch-2"] });
 });
 
 test("a used sketch whose extrude has nothing to keep: the box says it fails, never that it keeps a shape", () => {
@@ -55,6 +56,7 @@ test("a used sketch whose extrude has nothing to keep: the box says it fails, ne
   assert.deepEqual(deleteWords(d, after, "sketch-2"), {
     heading: "Delete Sketch 1?",
     words: "Extrude 1 is built from Sketch 1. If you delete it, Extrude 1 has no shape to keep and fails. Undo brings Sketch 1 back.",
+    goes: ["sketch-2", "feature-11"], // Extrude 1 fails, so its body goes too (drawn red while the box asks)
   });
 });
 
@@ -77,6 +79,18 @@ test("two extrudes of one sketch, counted by hand: plural words, and each told a
   );
 });
 
+test("what goes (batch 3's red in the view), by hand: the item, and of what is built from it only what fails; a face sketch that stays and an extrude that keeps its shape do not go", () => {
+  const two = extrudeSketch(part(), "sketch-2", 5).doc;
+  const gone = deleteItem(two, "sketch-2");
+  assert.deepEqual(deleteWords(two, keptFor(two, gone, ["feature-11", "feature-12"]), "sketch-2")!.goes, ["sketch-2"]);
+  assert.deepEqual(deleteWords(two, keptFor(two, gone, ["feature-12"]), "sketch-2")!.goes, ["sketch-2", "feature-11"]);
+  assert.deepEqual(deleteWords(two, gone, "sketch-2")!.goes, ["sketch-2", "feature-11", "feature-12"]);
+  // The box with a sketch on its top face, extruded: the sketch and its extrude stay where they are, so only the box goes.
+  const top = addFaceSketch(partDocument("box", 40, 30, 20), { plane: "face:feature-1/top", feature: "feature-1" }, drawnFrame([0, 0, 1], [20, 15, 20]));
+  const one = extrudeSketch(drawCircle(top.doc, top.id, [20, 15], 5).doc, top.id, 10).doc;
+  assert.deepEqual(deleteWords(one, deleteItem(one, "feature-1"), "feature-1")!.goes, ["feature-1"]);
+});
+
 test("nothing built from it, nothing to ask: an unused sketch, the extrude itself, the box", () => {
   const d = part();
   const s2 = addSketch(d);
@@ -95,6 +109,7 @@ test("a box with sketches on its faces: the box says each stays where it is with
     heading: "Delete Box 1?",
     // 26e (Q1): Extrude 1, built from the sketch, is named too: it stays, its source lost.
     words: "Sketch 1 is drawn on a face of Box 1. If you delete it, Sketch 1 stays where it is and shows its plane is lost, and what is built from it, Extrude 1, stays where it is and shows its source is lost. Undo brings Box 1 back.",
+    goes: ["feature-1"],
   });
   // With nothing built from the sketch, only the sketch is named.
   assert.equal(deleteWords(top.doc, deleteItem(top.doc, "feature-1"), "feature-1")!.words, "Sketch 1 is drawn on a face of Box 1. If you delete it, Sketch 1 stays where it is and shows its plane is lost. Undo brings Box 1 back.");
@@ -247,4 +262,24 @@ test("opening one closes the other, and close() shuts both", () => {
   assert.equal(ask.open, "menu");
   ask.close();
   assert.equal(ask.open, null);
+});
+
+test("the box's onShut (batch 3: the view's red put away) runs once however it closes: Cancel, Escape, Delete, a click outside, close()", () => {
+  const { ask, $, key, window } = setup();
+  const shut: string[] = [];
+  const open = (how: string) => ask.ask({ heading: "h", words: "w", goes: ["sketch-2"] }, () => shut.push(`${how}:confirmed`), () => shut.push(how));
+  open("cancel");
+  $("delete-ask-cancel").click();
+  open("escape");
+  key($("delete-ask-cancel"), "Escape");
+  open("delete");
+  $("delete-ask-confirm").click();
+  open("outside");
+  $("delete-ask").dispatchEvent(new window.MouseEvent("click", { bubbles: true, clientX: 50, clientY: 50 }) as unknown as Event);
+  open("close");
+  ask.close();
+  // The red goes before the delete is recorded; a second close or click changes nothing.
+  ask.close();
+  $("delete-ask-cancel").click();
+  assert.deepEqual(shut, ["cancel", "escape", "delete", "delete:confirmed", "outside", "close"]);
 });

@@ -37,6 +37,7 @@ import { watchScrollMore } from "@fission/ui";
 import { createAssistant } from "./assistant.ts";
 import { startOffline } from "./offline.ts";
 import { openLatest, watchKernel } from "./kernel-lost.ts";
+import { helperFits } from "./demo-steps.ts";
 import { startPhoneFloat } from "./phone-float.ts";
 import { sheetDrag } from "./sheet-drag.ts";
 import { watchSheetCover } from "./sheet-cover.ts";
@@ -161,6 +162,10 @@ function pictureOfView(): string | null {
 // The one viewer (one scene); each workspace on screen sees it through a
 // pane of its own: its own camera, the viewer's body, selection and picks.
 const viewer = new Viewer($("viewport"));
+// While a kernel call has worked a while (a stress or heat test, a Combine, a join of many bodies), every view draws
+// quiet frames, so on an old computer the kernel's worker isn't starved by redraws of a scene that isn't changing
+// (core long-calls.ts; slow-PC bench, 16 Dec 2026). The kernel is its own owner of the quiet, beside each pane's rebuilds.
+kernel.onLong((on) => viewer.setQuiet(on, kernel));
 const pane = paneViewports(viewer);
 /** Redraws the Undo and Redo buttons (set once they exist, below): a tool's panel opened or closed (issue #520). */
 let refreshUndoRedo = () => {};
@@ -168,6 +173,23 @@ const ctx: WorkspaceContext = {
   project: emptyProject(),
   projectChanged: (label, mergeKey) => projectChanged(label, mergeKey),
   kernel,
+  // A helper kernel where the computer can spare one (Combine's exact preview): its own worker, never the app's kernel.
+  helperKernel: () => {
+    if (!helperFits()) return null;
+    const helper = new KernelClient();
+    // The browser check of a slow preview (e2e/live-previews-3.mjs) holds the helper's first call with ?test-hooks&helper-delay=<ms>.
+    let delay = (__TEST_HOOKS__ && hooks.has("test-hooks") && Number(hooks.get("helper-delay"))) || 0;
+    if (delay === 0) return helper;
+    return {
+      call: (async (op: Parameters<typeof helper.call>[0], ...args: unknown[]) => {
+        const wait = delay;
+        delay = 0;
+        await new Promise((r) => setTimeout(r, wait));
+        return (helper.call as (op: string, ...a: unknown[]) => Promise<unknown>)(op, ...args);
+      }) as typeof helper.call,
+      close: (words?: string) => helper.close(words),
+    };
+  },
   selection: createSelection(),
   history: null!, // created just below: it captures the project as it starts
   graph: new DependencyGraph(),
@@ -507,6 +529,7 @@ function paneCtx(pane: PaneId, slots: Slots): WorkspaceContext {
     },
     projectChanged: (label, mergeKey) => ctx.projectChanged(label, mergeKey),
     kernel: ctx.kernel,
+    helperKernel: ctx.helperKernel,
     selection: ctx.selection,
     history: ctx.history,
     ...slots,

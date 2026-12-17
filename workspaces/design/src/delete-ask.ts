@@ -29,6 +29,12 @@ export interface DeleteQuestion {
   heading: string;
   /** What is built from it and what happens to each, then that Undo brings it back. */
   words: string;
+  /**
+   * The items whose bodies go with it (live previews batch 3: drawn red in the view while the box asks): the item
+   * itself and those built from it that have no shape to keep and fail. A body a later item changes is not here (the
+   * words say it changes), nor a Move's (it moves what is left, or nothing).
+   */
+  goes: readonly string[];
 }
 
 /** The document a confirmed delete records (kept shapes settled), and the question to ask first, or null when nothing is built from the item. */
@@ -62,7 +68,7 @@ export function deleteWords(before: DesignDocument, after: DesignDocument, id: s
     later.length === 0
       ? ""
       : `${later.map((s) => `${itemName(s.of)} uses ${bodyWords(before, s.body)} as ${name} leaves it`).join("; ")}, so ${later.length === 1 ? `${itemName(later[0].of)} changes` : `${listWords(later.map((s) => itemName(s.of)))} change`} without it.`;
-  if (users.length === 0) return later.length === 0 ? null : { heading: `Delete ${name}?`, words: `${changes} Undo brings ${name} back.` };
+  if (users.length === 0) return later.length === 0 ? null : { heading: `Delete ${name}?`, words: `${changes} Undo brings ${name} back.`, goes: [id] };
   // The shapes kept of this sketch's profiles, each filed under its own key (`profileParts`' ids: "<extrude>/profile:k"
   // after the first, version 20, SL #632; SL #611): it keeps its last shape when each of them does.
   const keptAll = (f: Feature) => {
@@ -133,7 +139,7 @@ export function deleteWords(before: DesignDocument, after: DesignDocument, id: s
           ? "is built from"
           : "are built from";
   const usedBy = `${listWords(users.map(itemName))} ${on} ${name}.`;
-  return { heading: `Delete ${name}?`, words: `${usedBy} If you delete it, ${what}.${changes === "" ? "" : ` ${changes}`} Undo brings ${name} back.` };
+  return { heading: `Delete ${name}?`, words: `${usedBy} If you delete it, ${what}.${changes === "" ? "" : ` ${changes}`} Undo brings ${name} back.`, goes: [id, ...failing] };
 }
 
 /**
@@ -158,8 +164,8 @@ export interface RowMenuEntry {
 export interface DeleteAsk {
   /** Opens the row menu for item `name` ("Sketch 1") at a point on the screen with these entries; an entry's `run` runs on its button. */
   menu(name: string, at: { x: number; y: number }, entries: readonly RowMenuEntry[]): void;
-  /** Opens the box asking `q`; `onConfirm` runs only on its Delete button. */
-  ask(q: DeleteQuestion, onConfirm: () => void): void;
+  /** Opens the box asking `q`; `onConfirm` runs only on its Delete button, `onShut` once the box closes however it closes. */
+  ask(q: DeleteQuestion, onConfirm: () => void, onShut?: () => void): void;
   /** Closes the menu and the box (a sketch started, Undo). */
   close(): void;
   /** Whether the menu or the box is open. */
@@ -209,6 +215,14 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
   slot.append(holder);
 
   let onConfirm = () => {};
+  /** Called once as the box closes (Delete, Cancel, Escape, a click outside, `close`): the view's red goes. */
+  let onShut: (() => void) | null = null;
+  const shutDone = () => {
+    const then = onShut;
+    onShut = null;
+    then?.();
+  };
+  box.addEventListener("close", shutDone); // Escape closes the dialog by itself
   // Where the open menu was asked for: at the pointer, kept on the screen, and kept there again whenever the window
   // changes size (a phone turned from upright to sideways left it mostly off the screen: clumsy-human hunt 11-04).
   let menuAt = { x: 0, y: 0 };
@@ -224,6 +238,7 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
   menu.addEventListener("close", () => document.defaultView?.removeEventListener("resize", placeMenu));
   const shut = (d: HTMLDialogElement) => {
     if (d.open) d.close();
+    if (d === box) shutDone();
   };
   const show = (d: HTMLDialogElement) => {
     if (typeof d.showModal === "function") d.showModal();
@@ -286,9 +301,10 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
       document.defaultView?.addEventListener("resize", placeMenu);
       menu.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
     },
-    ask(q, run) {
+    ask(q, run, then) {
       shut(menu);
       onConfirm = run;
+      onShut = then ?? null;
       heading.textContent = q.heading;
       words.textContent = q.words;
       show(box);

@@ -205,7 +205,7 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
       preview = el("p", "feature-edit-preview", "feature-edit-note");
       preview.hidden = true;
       preview.setAttribute("aria-live", "polite");
-      box.replaceChildren(title, ...labels, operationSlot, bodies, note, region, preview, error, after, buttons);
+      box.replaceChildren(title, ...labels, operationSlot, bodies, note, region, error, after, buttons, preview);
       throughNow();
       box.hidden = false;
       inputs[0]?.[1].el.focus();

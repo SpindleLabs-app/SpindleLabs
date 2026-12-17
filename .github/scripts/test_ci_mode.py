@@ -107,16 +107,17 @@ class Docs(unittest.TestCase):
                   ".github/workflows/ci.yml", ".github/scripts/ci_mode.py", "apps/fission/e2e/helpers.mjs",
                   "kernel/src/boolean.rs", "docs/../kernel/src/a.rs", "../docs/a.md", "/docs/a.md", "",
                   # Read by a test (coming-soon.test.ts), so the app job must run.
-                  "docs/roadmap.md", "docs/progress/cad.md"):
+                  "docs/roadmap.md", "docs/project-format.md"):
             self.assertFalse(is_docs(f), f)
 
     def test_a_docs_file_a_test_reads_is_code(self):
-        # By hand: coming-soon.test.ts fails once a Coming soon tool's step is
-        # ticked in docs/progress/cad.md (or vanishes from docs/roadmap.md), so
-        # a pull request that only ticks a step there must still run npm test,
-        # or main breaks on the next code change.
-        self.assertEqual(decide("pull_request", QUEUE, ["docs/progress/cad.md", "changelog.d/x.md"]), (False, False, False))
+        # By hand: coming-soon.test.ts fails once docs/roadmap.md's list of
+        # greyed tools differs from the code's, so a pull request that only
+        # edits that page must still run npm test, or main breaks on the next
+        # code change. A plain docs file beside it stays docs.
+        self.assertEqual(decide("pull_request", QUEUE, ["docs/roadmap.md", "changelog.d/x.md"]), (False, False, False))
         self.assertEqual(decide("merge_group", None, ["docs/roadmap.md"]), (True, True, False))
+        self.assertTrue(is_docs("docs/progress/cad.md"))
 
     def test_every_docs_path_the_code_reads_is_code(self):
         # Kept from going stale: every quoted docs/ path in the repo's code,

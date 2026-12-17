@@ -95,5 +95,5 @@ export function deleteBodiesQuestion(doc: DesignDocument, count: number, items: 
   const left = built.map(itemName);
   const goes = names.length === 1 ? `${names[0]} goes` : `${names.length} items go: ${namesWords(names)}`;
   const after = left.length === 0 ? "" : ` ${namesWords(left)} ${left.length === 1 ? "is built from or uses them, so it changes or fails" : "are built from or use them, so they change or fail"} without them.`;
-  return { heading: `Delete ${count} bodies?`, words: `${goes}.${after} Undo brings them all back.` };
+  return { heading: `Delete ${count} bodies?`, words: `${goes}.${after} Undo brings them all back.`, goes: [...items] };
 }
