@@ -38,6 +38,18 @@ async function fresh(width, tap) {
   const context = await browser.newContext({ viewport: { width, height: tap ? 812 : 800 }, hasTouch: tap, acceptDownloads: true });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
+  // For pageState: the clicks the page heard and the downloads it started, so a Save that gives no file says whether
+  // the press reached Save and whether the app then started a download the browser didn't deliver.
+  await page.addInitScript(() => {
+    const trace = (window.__saveTrace = []);
+    const at = () => Math.round(performance.now());
+    document.addEventListener("click", (e) => trace.push(`${at()} click ${e.target?.closest?.("[id]")?.id ?? e.target?.tagName?.toLowerCase()}`), true);
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download) trace.push(`${at()} download ${this.download}`);
+      return click.call(this);
+    };
+  });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
@@ -86,6 +98,8 @@ async function pageState(page) {
         mark: said("#save-status"),
         volume: said("#volume"),
         dialogs: [...document.querySelectorAll("dialog[open], [role=dialog]:not([hidden])")].map((d) => d.id || d.className),
+        heard: (window.__saveTrace ?? []).slice(-8),
+        now: Math.round(performance.now()),
       };
     })
     .catch((e) => ({ unreadable: String(e) }));
