@@ -16,6 +16,7 @@ import { launch } from "./browser.mjs";
 import { historyBytes, isPackage } from "./saved-project.mjs";
 import { pinProperties } from "./properties.mjs";
 import { chooseFile, closePanels, openPanel, startWithBox } from "./start.mjs";
+import { REPEAT_MS } from "../../../packages/ui/src/press-guard.ts";
 
 const JUDGE = new URL("../../../packages/testing/judge/package_judge.py", import.meta.url).pathname;
 const tmp = mkdtempSync(join(tmpdir(), "open-package-"));
@@ -70,8 +71,16 @@ const waitStatus = (page, re) => page.waitForFunction((src) => new RegExp(src).t
 const open = (page, name, buffer) => page.setInputFiles("#open-file", { name, mimeType: "application/octet-stream", buffer });
 async function save(page, tap = false) {
   if (tap) await closePanels(page, true); // the Properties sheet covers the bar at phone width
+  // Save pressed again within REPEAT_MS is taken as the same press (a double-click is one save, press-guard.ts), so a
+  // second Save comes only after that, as a person's would. Firefox and WebKit open the package fast enough that it
+  // came 395 ms after the first, and no file came (CI, 17 Dec: the trace heard both presses and one download).
+  const since = performance.now() - (lastSave.get(page) ?? -Infinity);
+  if (!tap && since < REPEAT_MS + 100) await page.waitForTimeout(REPEAT_MS + 100 - since);
   const waiting = page.waitForEvent("download", { timeout: SAVE_WAIT_MS });
   const pressed = tap ? chooseFile(page, "file-save", true) : page.click("#save", { timeout: SAVE_WAIT_MS });
+  // Timed from once the click is done (the page has heard it by then), not from before it: Playwright's own checks
+  // before a click take a while, so timing from before it left only 451 ms between the presses.
+  void pressed.then(() => lastSave.set(page, performance.now()), () => {});
   try {
     const [download] = await Promise.all([waiting, pressed]);
     return readFileSync(await download.path());
@@ -83,6 +92,8 @@ async function save(page, tap = false) {
   }
 }
 const SAVE_WAIT_MS = 30_000;
+/** When each page's Save was last pressed (by this script's clock). */
+const lastSave = new WeakMap();
 /** What was over Save, the marks and words, and a picture in e2e/screenshots (CI keeps it when a check fails). */
 async function pageState(page) {
   const state = await page
