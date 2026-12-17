@@ -1,5 +1,5 @@
 none
 
-- Two browser checks wait for what they test: the TestLab angle boxes are each stored before the next is typed, and the smoke check of a plate with walls under 1 µm types only the width, so it no longer races the first refusal.
+- The TestLab browser check of a load aimed at a typed angle stores each angle box before typing the next, so a redraw can no longer throw a typed angle away.
 
 public: none
