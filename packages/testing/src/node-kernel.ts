@@ -46,6 +46,7 @@ export function nodeKernel(): KernelCalls {
     body_view: (body) => entry.body_view(body),
     body_stl: (body, name) => entry.body_stl(body, name),
     body_step: (body) => entry.body_step(body),
+    body_brep_cache: (request) => entry.body_brep_cache(request),
     body_free: (body) => entry.body_free(body),
     body_hide: (body) => entry.body_hide(body),
     body_boolean: (target, tools, op) => entry.body_boolean(target, tools, op),

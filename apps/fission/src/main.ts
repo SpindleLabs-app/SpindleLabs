@@ -12,6 +12,7 @@
 /// <reference types="vite/client" />
 // First, before any module that starts work: a framed page stops here (audit S10).
 import { checkMeshCache, type CacheCheck } from "./mesh-cache-check.ts";
+import { checkSolidCache, type SolidCacheCheck } from "./brep-cache-check.ts";
 import { showSavedShapes, type SavedShapesShown } from "./saved-shapes.ts";
 import type { ReadMeshCache } from "@fission/open-format";
 import { fileNotice } from "./file-notice.ts";
@@ -25,7 +26,7 @@ import "@fission/ui/theme.css";
 // Every feature's own styles (src/styles/<feature>.css in packages/ui and the
 // workspaces), loaded without a list, so two features never edit one file.
 import.meta.glob(["../../../packages/ui/src/styles/*.css", "../../../packages/print/src/styles/*.css", "../../../workspaces/*/src/styles/*.css"], { eager: true });
-import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, notKeptWords, projectFromJson, readProjectFile, writeProjectFile, type PackageCarry, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
+import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, notKeptWords, projectFromJson, readProjectFile, writeProjectFile, type PackageCarry, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type CacheSource, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
 import { ProjectGone, shellTabs, StayedLive, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
@@ -119,6 +120,8 @@ representations.registerImporter({
       if (current === "design") showSaved(file.mesh);
       void compareMeshCache(file.mesh, ctx.project.workspaces.design);
     }
+    // Its solid cache always loses too (PR 5c): once the rebuild is drawn, the kernel writes the rebuild's own and the two texts are compared.
+    if (file.brep !== null) void compareSolidCache(file.brep, ctx.project.workspaces.design);
   },
 });
 /** The opened package's saved shapes while its design rebuilds (5a2); null when none show. */
@@ -145,6 +148,26 @@ async function compareMeshCache(cache: ReadMeshCache, opened: unknown) {
   // Built and drawn by now (its `ready`); a change since, or a rebuild it started, means nothing to compare.
   const check = checkMeshCache(cache, view?.drawnMeshes?.() ?? null, opened, kernelBuild);
   cacheChecks.push(check);
+  (check.result === "differs" ? console.warn : console.info)(check.words);
+}
+/** The solid cache checks made since the page loaded (read by e2e/save-package.mjs). */
+const solidChecks: SolidCacheCheck[] = [];
+/** Once the opened design `opened` is drawn: its package's solid cache compared with the kernel's text for the rebuild, and logged. Never changes what shows. */
+async function compareSolidCache(cache: { source: CacheSource; text: string }, opened: unknown) {
+  await shownOnScreen();
+  const view = pool.entries().find((e) => e.id === "design")?.instance.view;
+  const drawn = view?.drawnSolids?.() ?? null;
+  let rebuilt: Parameters<typeof checkSolidCache>[1] = null;
+  if (drawn !== null) {
+    try {
+      // Written under the file's own source, so the texts differ only where the bodies do.
+      rebuilt = { design: drawn.design, answer: await ctx.kernel.call("body_brep_cache", { source: cache.source, bodies: drawn.bodies }) };
+    } catch (e) {
+      rebuilt = { failed: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  const check = checkSolidCache(cache, rebuilt, opened, kernelBuild);
+  solidChecks.push(check);
   (check.result === "differs" ? console.warn : console.info)(check.words);
 }
 // The one action registry: the verbs each workspace offers for a selection.
@@ -362,6 +385,7 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
       fingerprint: () => pool.entries().find((e) => e.id === "design")?.instance.view.fingerprint?.() ?? null,
       // An opened package's mesh cache against its rebuild (e2e/save-package.mjs, .spindle plan PR 5).
       cacheChecks: () => cacheChecks.map((c) => ({ ...c })),
+      solidChecks: () => solidChecks.map((c) => ({ ...c })),
       // The main view's clipping range, and putting a pose back as a design tab does (e2e/long-part.mjs).
       clip: () => viewer.main.clipRange(),
       restoreCamera: (pose: Parameters<typeof viewer.main.restorePose>[0]) => viewer.main.restorePose(pose),
@@ -961,8 +985,12 @@ async function save(asNew = false) {
       // same moment as its text: during a rebuild, or before the kernel answered, the file has no cache rather than a wrong one.
       const drawn = pool.entries().find((e) => e.id === "design")?.instance.view.drawnMeshes?.() ?? null;
       const mesh = drawn !== null && drawn.design === before.workspaces.design && kernelBuild !== null ? { kernel: kernelBuild, bodies: drawn.bodies } : null;
-      const file = await writeProjectFile(text, from, { now: `${new Date().toISOString().slice(0, 19)}Z`, generator: { name: "SpindleLabs", version: __APP_VERSION__ ?? "dev" }, newId: () => crypto.randomUUID(), mesh });
+      // The same bodies' solid cache (PR 5c), read in the same moment: the kernel writes it once the history's hash is known.
+      const solids = pool.entries().find((e) => e.id === "design")?.instance.view.drawnSolids?.() ?? null;
+      const brep = mesh !== null && solids !== null && solids.design === before.workspaces.design ? { kernel: mesh.kernel, write: (source: CacheSource) => ctx.kernel.call("body_brep_cache", { source, bodies: solids.bodies }) } : null;
+      const file = await writeProjectFile(text, from, { now: `${new Date().toISOString().slice(0, 19)}Z`, generator: { name: "SpindleLabs", version: __APP_VERSION__ ?? "dev" }, newId: () => crypto.randomUUID(), mesh, brep });
       if (file.meshLeftOut !== undefined) console.warn(`Saved without a mesh cache: ${file.meshLeftOut}`);
+      if (file.brepLeftOut !== undefined) console.warn(`Saved without a solid cache: ${file.brepLeftOut}`);
       written = file.carry;
       return file.bytes as Uint8Array<ArrayBuffer>; // writeZip's own buffer, never a shared one
     };

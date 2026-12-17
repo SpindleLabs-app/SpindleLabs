@@ -21,29 +21,53 @@ function numbersInRange(v: unknown): boolean {
 
 const isVector = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number');
 const isRadius = (v: unknown): boolean => typeof v === 'number' && v > 0;
+const isNumber = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
+const isWhole = (lo: number, hi: number) => (v: unknown): boolean => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+const isBoolean = (v: unknown): boolean => typeof v === 'boolean';
+/** A p-curve's turn: a whole number of turns round a closed surface, as a 32-bit signed integer. */
+const isTurn = isWhole(-(2 ** 31), 2 ** 31 - 1);
+/** The largest body number: ids are JavaScript numbers, whole and exact below 2^53. */
+const MAX_NUMBER = Number.MAX_SAFE_INTEGER;
 
-/** The fields each curve and surface type needs (spec section 12). */
-const CURVE_FIELDS: Readonly<Record<string, Readonly<Record<string, (v: unknown) => boolean>>>> = {
-  line: {},
-  circle: { centre: isVector, normal: isVector, radius: isRadius },
-  ellipse: { centre: isVector, normal: isVector, majorAxis: isVector, minorRadius: isRadius },
+type Fields = Readonly<Record<string, (v: unknown) => boolean>>;
+
+/**
+ * The fields each curve, surface and p-curve type needs (spec section 12). Curves' and surfaces' numbers must also be
+ * within 1 km (`numbersInRange`); a p-curve's numbers are parameters (radians, mm along an axis), any finite number.
+ */
+const CURVE_FIELDS: Readonly<Record<string, Fields>> = {
+  line: { origin: isVector, direction: isVector },
+  circle: { centre: isVector, normal: isVector, xAxis: isVector, radius: isRadius },
+  ellipse: {
+    centre: isVector, normal: isVector, majorAxis: isVector, minorRadius: isRadius,
+    base: isVector, baseAngle: isNumber, xAxis: isVector, yAxis: isVector, majorRadius: isRadius,
+  },
 };
-const SURFACE_FIELDS: Readonly<Record<string, Readonly<Record<string, (v: unknown) => boolean>>>> = {
-  plane: { origin: isVector, xAxis: isVector, normal: isVector },
-  cylinder: { origin: isVector, axis: isVector, radius: isRadius },
-  sphere: { centre: isVector, radius: isRadius },
+const SURFACE_FIELDS: Readonly<Record<string, Fields>> = {
+  plane: { origin: isVector, xAxis: isVector, normal: isVector, sense: isBoolean },
+  cylinder: { origin: isVector, axis: isVector, xAxis: isVector, radius: isRadius, sense: isBoolean },
+  sphere: { centre: isVector, axis: isVector, xAxis: isVector, radius: isRadius, sense: isBoolean },
+};
+const PCURVE_FIELDS: Readonly<Record<string, Fields>> = {
+  line: { u: isNumber, v0: isNumber, dv: isNumber, turn: isTurn },
+  circle: { u0: isNumber, du: isNumber, v: isNumber, turn: isTurn },
+  sine: { u0: isNumber, du: isNumber, v0: isNumber, t0: isNumber, amp: isNumber, turn: isTurn },
+  chart: { u: isNumber, t: isNumber, half: isNumber, turn: isTurn, wind: isWhole(-1, 1) },
 };
 
-function shapeProblem(v: unknown, kinds: typeof CURVE_FIELDS, where: string): string | null {
+function shapeProblem(v: unknown, kinds: Readonly<Record<string, Fields>>, where: string, sized: boolean): string | null {
   if (!isObject(v) || typeof v.type !== 'string' || !Object.hasOwn(kinds, v.type)) {
     return `${where}.type is not one of ${Object.keys(kinds).join(', ')}`;
   }
   for (const [field, ok] of Object.entries(kinds[v.type]!)) {
     if (!ok(v[field])) return `${where}.${field} is missing or not the right kind of value`;
   }
-  if (!numbersInRange(v)) return `${where} has a number beyond 1 km`;
+  if (sized && !numbersInRange(v)) return `${where} has a number beyond 1 km`;
   return null;
 }
+
+/** null when `name` is null or a string starting `prefix` (spec section 12: null for a face or edge with no name of its own). */
+const isName = (name: unknown, prefix: string): boolean => name === null || (typeof name === 'string' && name.startsWith(prefix));
 
 export interface SourceProblem { code: 'stale-cache' | 'bad-cache'; message: string }
 
@@ -58,42 +82,69 @@ export function sourceProblem(json: unknown, manifestSource: { historySha256: st
   return null;
 }
 
-/** null when brep.json is structurally sound, else what is wrong. */
+/** null when one body of brep.json is structurally sound, else what is wrong (`at` names it). */
+function brepBodyProblem(body: unknown, at: string): string | null {
+  if (!isObject(body)) return `${at} is not an object`;
+  if (typeof body.id !== 'string' || !body.id.startsWith('body:')) return `${at}.id does not start "body:"`;
+  if (!isWhole(1, MAX_NUMBER)(body.number)) return `${at}.number is not a counting number`;
+  const { faces, edges, vertices, vertexTolerances, shells } = body;
+  if (!Array.isArray(faces) || !Array.isArray(edges) || !Array.isArray(vertices)) return `${at} needs faces, edges and vertices lists`;
+  for (const [v, vertex] of vertices.entries()) {
+    if (!isVector(vertex) || !numbersInRange(vertex)) return `${at}.vertices[${v}] is not [x, y, z] within 1 km`;
+  }
+  if (!Array.isArray(vertexTolerances) || vertexTolerances.length !== vertices.length || !vertexTolerances.every(isRadius)) {
+    return `${at}.vertexTolerances is not one tolerance (above 0) per vertex`;
+  }
+  for (const [e, edge] of edges.entries()) {
+    const where = `${at}.edges[${e}]`;
+    if (!isObject(edge)) return `${where} is not an object`;
+    if (!isName(edge.name, 'edge:')) return `${where}.name is not null or a name starting "edge:"`;
+    const curve = shapeProblem(edge.curve, CURVE_FIELDS, `${where}.curve`, true);
+    if (curve !== null) return curve;
+    if (!isIndex(edge.start, vertices.length) || !isIndex(edge.end, vertices.length)) return `${where} start/end is not a vertex index`;
+    if (!Array.isArray(edge.t) || edge.t.length !== 2 || !edge.t.every(isNumber)) return `${where}.t is not [t0, t1]`;
+    if (!isRadius(edge.tolerance)) return `${where}.tolerance is not a number above 0`;
+  }
+  // edge i forwards is i, backwards is -(i + 1): so -edges.length to edges.length - 1
+  const edgeUse = isWhole(-edges.length, edges.length - 1);
+  for (const [f, face] of faces.entries()) {
+    const where = `${at}.faces[${f}]`;
+    if (!isObject(face)) return `${where} is not an object`;
+    if (!isName(face.name, 'face:')) return `${where}.name is not null or a name starting "face:"`;
+    const surface = shapeProblem(face.surface, SURFACE_FIELDS, `${where}.surface`, true);
+    if (surface !== null) return surface;
+    if (!Array.isArray(face.loops)) return `${where}.loops is not a list`;
+    if (!Array.isArray(face.pcurves) || face.pcurves.length !== face.loops.length) return `${where}.pcurves is not one list per loop`;
+    for (const [l, loop] of face.loops.entries()) {
+      if (!Array.isArray(loop) || !loop.every(edgeUse)) return `${where}.loops[${l}] is not a list of edge indices`;
+      const pcurves = face.pcurves[l];
+      if (!Array.isArray(pcurves) || pcurves.length !== loop.length) return `${where}.pcurves[${l}] is not one per edge use`;
+      for (const [k, p] of pcurves.entries()) {
+        if (p === null) continue;
+        const problem = shapeProblem(p, PCURVE_FIELDS, `${where}.pcurves[${l}][${k}]`, false);
+        if (problem !== null) return problem;
+      }
+    }
+  }
+  if (!Array.isArray(shells) || !shells.every((s) => Array.isArray(s) && s.every((f) => isIndex(f, faces.length)))) {
+    return `${at}.shells is not a list of lists of face indices`;
+  }
+  return null;
+}
+
+/**
+ * null when brep.json is structurally sound, else what is wrong (spec section 12): every index in range, every name
+ * null or starting "face:"/"edge:", every field a type needs there and of its kind, every coordinate, frame number and
+ * radius within 1 km. Not whether the shape is a valid solid: that is the job of the program that made it (SpindleLabs'
+ * kernel checks every body it reads).
+ */
 export function brepProblem(json: unknown): string | null {
   if (!isObject(json)) return 'not a JSON object';
   if (json.version !== 1) return '"version" is not 1';
   if (!Array.isArray(json.bodies)) return '"bodies" is not a list';
   for (const [b, body] of json.bodies.entries()) {
-    const at = `bodies[${b}]`;
-    if (!isObject(body)) return `${at} is not an object`;
-    if (typeof body.id !== 'string' || !body.id.startsWith('body:')) return `${at}.id does not start "body:"`;
-    if (typeof body.number !== 'number' || !Number.isInteger(body.number) || body.number < 1) return `${at}.number is not a counting number`;
-    const { faces, edges, vertices } = body;
-    if (!Array.isArray(faces) || !Array.isArray(edges) || !Array.isArray(vertices)) return `${at} needs faces, edges and vertices lists`;
-    for (const [v, vertex] of vertices.entries()) {
-      if (!isVector(vertex) || !numbersInRange(vertex)) return `${at}.vertices[${v}] is not [x, y, z] within 1 km`;
-    }
-    for (const [e, edge] of edges.entries()) {
-      const where = `${at}.edges[${e}]`;
-      if (!isObject(edge)) return `${where} is not an object`;
-      if (typeof edge.name !== 'string' || !edge.name.startsWith('edge:')) return `${where}.name does not start "edge:"`;
-      const curve = shapeProblem(edge.curve, CURVE_FIELDS, `${where}.curve`);
-      if (curve !== null) return curve;
-      if (!isIndex(edge.start, vertices.length) || !isIndex(edge.end, vertices.length)) return `${where} start/end is not a vertex index`;
-    }
-    for (const [f, face] of faces.entries()) {
-      const where = `${at}.faces[${f}]`;
-      if (!isObject(face)) return `${where} is not an object`;
-      if (typeof face.name !== 'string' || !face.name.startsWith('face:')) return `${where}.name does not start "face:"`;
-      const surface = shapeProblem(face.surface, SURFACE_FIELDS, `${where}.surface`);
-      if (surface !== null) return surface;
-      if (!Array.isArray(face.loops)) return `${where}.loops is not a list`;
-      // edge i forwards is i, backwards is -(i + 1): so -edges.length to edges.length - 1
-      const edgeUse = (i: unknown): boolean => typeof i === 'number' && Number.isInteger(i) && i >= -edges.length && i < edges.length;
-      for (const [l, loop] of face.loops.entries()) {
-        if (!Array.isArray(loop) || !loop.every(edgeUse)) return `${where}.loops[${l}] is not a list of edge indices`;
-      }
-    }
+    const problem = brepBodyProblem(body, `bodies[${b}]`);
+    if (problem !== null) return problem;
   }
   return null;
 }

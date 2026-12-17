@@ -6,8 +6,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ERROR_CODES, PACKAGE_MEDIA_TYPE, plainToPackage, writePackage, type Manifest } from "@fission/open-format";
 import { readZipDirectory } from "@fission/open-format";
-import { HISTORY_PATH, laterVersion, notKeptWords, PackageRefused, readProjectFile, REFUSAL_WORDS, writeProjectFile, type PackageCarry, type WriteOptions } from "../src/model/package-file.ts";
+import { HISTORY_PATH, laterVersion, MAX_BREP_BYTES, notKeptWords, PackageRefused, readProjectFile, REFUSAL_WORDS, writeProjectFile, type PackageCarry, type WriteOptions } from "../src/model/package-file.ts";
 import { emptyProject, projectToJson } from "../src/model/project.ts";
+import type { CacheSource } from "../src/kernel/kernel-types.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const HISTORY = enc(projectToJson({ ...emptyProject("Bracket") }));
@@ -252,15 +253,18 @@ test("a changed design drops the picture (it shows a design no longer there) and
 
 test("caches are left behind: a brep, a mesh and its data never reach the carry or the save", async () => {
   const h = await sha(HISTORY);
-  // A fresh, well-formed brep cache (one square face), so the reader keeps it and only the save leaves it behind.
+  // A fresh, well-formed brep cache (one square face, the kernel's layout: spec section 12), so the reader keeps it and only the save leaves it behind.
+  const line = (origin: number[], direction: number[]) => ({ type: "line", origin, direction });
   const brep = {
     version: 1,
     source: { historySha256: h, kernel: "0.70.0" },
     bodies: [{
       id: "body:feature-1", number: 1,
-      faces: [{ name: "face:feature-1/bottom", surface: { type: "plane", origin: [0, 0, 0], xAxis: [1, 0, 0], normal: [0, 0, -1] }, loops: [[0, 1, 2, 3]] }],
-      edges: ["a", "b", "c", "d"].map((n, i) => ({ name: `edge:feature-1/${n}`, curve: { type: "line" }, start: i, end: (i + 1) % 4 })),
-      vertices: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+      faces: [{ name: "face:feature-1/bottom", surface: { type: "plane", origin: [0, 0, 0], xAxis: [1, 0, 0], normal: [0, 0, -1], sense: true }, loops: [[0, 1, 2, 3]], pcurves: [[null, null, null, null]] }],
+      edges: ([[[0, 0, 0], [0, 1, 0]], [[0, 10, 0], [1, 0, 0]], [[10, 10, 0], [0, -1, 0]], [[10, 0, 0], [-1, 0, 0]]] as const).map(([o, d], i) => ({ name: null, curve: line([...o], [...d]), start: i, end: (i + 1) % 4, t: [0, 10], tolerance: 0.00001 })),
+      vertices: [[0, 0, 0], [0, 10, 0], [10, 10, 0], [10, 0, 0]],
+      vertexTolerances: [0.00001, 0.00001, 0.00001, 0.00001],
+      shells: [[0]],
     }],
   };
   // And a fresh mesh cache: one triangle, positions at 0, indices at 36, its face at 48 (52 bytes of mesh data).
@@ -287,6 +291,9 @@ test("caches are left behind: a brep, a mesh and its data never reach the carry 
   const opened = await readProjectFile(withCache);
   // PR 5: the mesh cache is read (by its role, wherever its data part is) to be compared with the rebuild, not carried.
   assert.deepEqual([...opened.mesh!.bodies[0].positions], [0, 0, 0, 10, 0, 0, 0, 10, 0]);
+  // PR 5c: the solid cache too, as its exact text (found by its role, under any path).
+  assert.equal(opened.brep!.text, JSON.stringify(brep));
+  assert.deepEqual(opened.brep!.source, { historySha256: h, kernel: "0.70.0" });
   assert.deepEqual([...opened.carry!.parts.keys()], ["a-view.json"]);
   assert.deepEqual(opened.carry!.manifest.parts.map((p) => p.role), ["view", "history"]);
   const { bytes } = await writeProjectFile(dec(opened.history), opened.carry, OPTIONS);
@@ -422,4 +429,80 @@ test("a stale mesh cache (another history's) is dropped on open with the reader'
   assert.deepEqual(stale.dropped, ["mesh.json (mesh) dropped: it was made from another history (stale)", "mesh.bin (mesh-data) dropped: its mesh part is missing or dropped"]);
   // The design opens all the same: the history, byte for byte.
   assert.deepEqual([...stale.history], [...HISTORY]);
+});
+
+// .spindle plan PR 5c: the solid cache, the kernel's text of the bodies drawn, written beside the mesh cache.
+const BOX_SOURCE_LINE = (h: string, kernel: string) => `{\n  "bodies": [],\n  "source": {\n    "historySha256": "${h}",\n    "kernel": "${kernel}"\n  },\n  "version": 1\n}`;
+
+test("a save with a solid cache writes brep.json after the history and before the mesh cache, stamped like it, its text byte for byte", async () => {
+  const text = dec(HISTORY);
+  const h = await sha(HISTORY);
+  const asked: unknown[] = [];
+  const written = await writeProjectFile(text, null, {
+    ...OPTIONS,
+    mesh: { kernel: "0.33.102", bodies: [TRIANGLE] },
+    brep: { kernel: "0.33.102", write: async (source) => (asked.push(source), { text: BOX_SOURCE_LINE(source.historySha256, source.kernel) }) },
+  });
+  // The kernel is asked once, with the history's own SHA-256 (worked out here apart) and the kernel named.
+  assert.deepEqual(asked, [{ historySha256: h, kernel: "0.33.102" }]);
+  assert.ok(!("brepLeftOut" in written));
+  assert.deepEqual(namesOf(written.bytes), ["mimetype", "manifest.json", "project.json", "brep.json", "mesh.json", "mesh.bin"]);
+  const m = await manifestOf(written.bytes);
+  const part = m.parts.find((p) => p.role === "brep")!;
+  assert.deepEqual([part.path, part.mediaType, part.source], ["brep.json", "application/json", { historySha256: h, kernel: "0.33.102" }]);
+  const read = await readProjectFile(written.bytes);
+  assert.equal(read.brep!.text, BOX_SOURCE_LINE(h, "0.33.102"));
+  // Never carried: the next save writes its own from what is drawn then.
+  assert.deepEqual(written.carry.manifest.parts.map((p) => p.role), ["history"]);
+  const again = await writeProjectFile(text, written.carry, OPTIONS);
+  assert.deepEqual(namesOf(again.bytes), ["mimetype", "manifest.json", "project.json"]);
+});
+
+test("a solid cache the kernel refuses, can't write, or that a reader would drop is left out, the save going on and saying why", async () => {
+  const text = dec(HISTORY);
+  const h = await sha(HISTORY);
+  const cases: [string, (source: CacheSource) => Promise<{ text: string } | { refused: string; message: string }>, RegExp][] = [
+    ["refused", async () => ({ refused: "unsupported", message: "unsupported: bodies[0].faces[2] is a cone or a torus" }), /^the kernel refused it \(unsupported\): unsupported: bodies\[0\]\.faces\[2\] is a cone/],
+    ["thrown", async () => { throw new Error("The body asked about is gone"); }, /^the kernel couldn't write it: The body asked about is gone$/],
+    ["not JSON", async () => ({ text: "{" }), /brep\.json/],
+    ["stale", async () => ({ text: BOX_SOURCE_LINE("0".repeat(64), "0.33.102") }), /another history \(stale\)/],
+    ["another kernel inside", async (s) => ({ text: BOX_SOURCE_LINE(s.historySha256, "0.1.0") }), /another kernel than the manifest/],
+    ["bad structure", async (s) => ({ text: BOX_SOURCE_LINE(s.historySha256, s.kernel).replace('"version": 1', '"version": 2') }), /"version" is not 1/],
+  ];
+  for (const [what, write, why] of cases) {
+    const written = await writeProjectFile(text, null, { ...OPTIONS, mesh: { kernel: "0.33.102", bodies: [TRIANGLE] }, brep: { kernel: "0.33.102", write } });
+    assert.match(written.brepLeftOut ?? "", why, what);
+    assert.deepEqual(namesOf(written.bytes), ["mimetype", "manifest.json", "project.json", "mesh.json", "mesh.bin"], what);
+    assert.equal((await readProjectFile(written.bytes)).brep, null, what);
+  }
+  // The good one beside them is kept, so each case above fails for its own reason only.
+  const good = await writeProjectFile(text, null, { ...OPTIONS, brep: { kernel: "0.33.102", write: async (s) => ({ text: BOX_SOURCE_LINE(s.historySha256, s.kernel) }) } });
+  assert.equal((await readProjectFile(good.bytes)).brep!.text, BOX_SOURCE_LINE(h, "0.33.102"));
+});
+
+test("the size limit: a solid cache of exactly 64 MiB is written, one byte more is left out", async () => {
+  const text = dec(HISTORY);
+  const pad = (s: CacheSource, size: number) => {
+    const base = BOX_SOURCE_LINE(s.historySha256, s.kernel);
+    // Spaces before the closing brace keep it the same JSON at any size.
+    return { text: `${base.slice(0, -1)}${" ".repeat(size - base.length)}}` };
+  };
+  const at = await writeProjectFile(text, null, { ...OPTIONS, brep: { kernel: "k", write: async (s) => pad(s, MAX_BREP_BYTES) } });
+  assert.equal(at.brepLeftOut, undefined);
+  assert.equal((await manifestOf(at.bytes)).parts.find((p) => p.role === "brep")!.size, MAX_BREP_BYTES);
+  const over = await writeProjectFile(text, null, { ...OPTIONS, brep: { kernel: "k", write: async (s) => pad(s, MAX_BREP_BYTES + 1) } });
+  assert.match(over.brepLeftOut ?? "", /over the 67108864 a reader takes/);
+});
+
+test("a carried part already named brep.json keeps it: no solid cache then, and the kernel is never asked", async () => {
+  const withPart = await pkg((m, parts) => {
+    m.parts.push({ path: "brep.json", role: "older-writers-part", mediaType: "application/octet-stream", size: 0, sha256: "" });
+    parts.set("brep.json", enc("theirs"));
+  });
+  const opened = await readProjectFile(withPart);
+  let asked = 0;
+  const written = await writeProjectFile(dec(opened.history), opened.carry, { ...OPTIONS, brep: { kernel: "k", write: async () => (asked++, { text: "" }) } });
+  assert.equal(asked, 0);
+  assert.equal(written.brepLeftOut, "the file already holds a part named brep.json");
+  assert.equal(dec((await import("@fission/open-format").then((f) => f.readPackage(written.bytes))).parts.get("brep.json")!), "theirs");
 });
