@@ -15,6 +15,7 @@ import { fileNotice } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
 import { pageLiveSwitch } from "./live-switch.ts";
 import "./frame-guard.ts";
+import { hideNotice, showNotice } from "./app-notice.ts";
 import { finishLandingPicks, loadRobotArm } from "./landing.ts";
 /** The robot arm's file name when the landing page opens it (its project keeps the name inside it). */
 const ROBOT_ARM_FILE = "Six-axis robot arm.spindle";
@@ -161,6 +162,10 @@ function pictureOfView(): string | null {
 // The one viewer (one scene); each workspace on screen sees it through a
 // pane of its own: its own camera, the viewer's body, selection and picks.
 const viewer = new Viewer($("viewport"));
+// While a kernel call has worked a while (a stress or heat test, a Combine, a join of many bodies), every view draws
+// quiet frames, so on an old computer the kernel's worker isn't starved by redraws of a scene that isn't changing
+// (core long-calls.ts; slow-PC bench, 16 Dec 2026). The kernel is its own owner of the quiet, beside each pane's rebuilds.
+kernel.onLong((on) => viewer.setQuiet(on, kernel));
 const pane = paneViewports(viewer);
 /** Redraws the Undo and Redo buttons (set once they exist, below): a tool's panel opened or closed (issue #520). */
 let refreshUndoRedo = () => {};
@@ -355,6 +360,8 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
       // A kept project being opened (File > Projects' Open): read from the store before anything on the page changes, so
       // the monkey waits on it before reading the bar (issue #895).
       openingStored: () => openingStored > 0,
+      // The app's one notice shown with `words` and an OK that takes it away (e2e/notice-follow.mjs: it follows the bottom bar).
+      showNotice: (words: string) => showNotice("test", words, { label: "OK", title: "Close", press: () => hideNotice("test") }),
       // The home screen's turning picture shows these edges instead of the open project's (e2e/home-backdrop.mjs, STL=).
       homeStandIn: (lines: number[] | null, surface?: { positions: number[]; indices: number[] } | null) => home?.showStandIn(lines, surface),
       // The home picture reports its angle and frames, each frame counted `ms` slower (e2e/home-backdrop.mjs, run under a paused clock).
