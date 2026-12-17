@@ -205,21 +205,51 @@ class AdminDashboard(unittest.TestCase):
 
     # Right now
 
+    def one_moment(self, *steps):
+        """Runs (role, uid, sql) steps in ONE transaction, so every now() in them is the same instant (a transaction's
+        start) and no step can fall into the next five-minute slot; returns the last step's output. Separate psql calls
+        straddled a slot edge now and then (SL merge queue, 17 Dec 2026: 3 != 4)."""
+        script = ["begin;"]
+        for role, uid, sql in steps:
+            script += ["reset role;", "\\o /dev/null", f"select set_config('request.jwt.claim.sub', '{uid or ''}', true);", "\\o"]
+            if role != "postgres":
+                script.append(f"set local role {role};")
+            script.append(sql)
+        ok, out = self.pg.psql("\n".join(script + ["commit;"]))
+        self.assertTrue(ok, out)
+        return out.splitlines()[-1] if out else ""
+
     def test_open_now_is_the_larger_of_the_slot_just_ended_and_the_one_filling(self):
         self.make_owner(ADA)
-        for _ in range(3):
-            ok, out = self.as_role("anon", "select count_presence();")
-            self.assertTrue(ok, out)
-        ok, out = self.as_user(BO, "select count_presence();")  # signed in counts the same, and says nothing
-        self.assertTrue(ok, out)
-        self.assertEqual(out, "")
-        self.assertEqual(self.stats()["now"]["open"], 4)
+        ask = ("authenticated", ADA, "select admin_stats();")
+        tab = ("anon", None, "select count_presence();")
+        # Three anonymous tabs and one signed in (which counts the same, and says nothing) in the slot now filling: 4.
+        self.assertEqual(self.one_moment(("authenticated", BO, "select count_presence();")), "")
+        out = self.one_moment(("postgres", None, "delete from presence_counts where true;"), tab, tab, tab,
+                              ("authenticated", BO, "select count_presence();"), ask)
+        self.assertEqual(json.loads(out)["now"]["open"], 4)
         # The slot before had 7 (the current one is still filling): 7.
-        self.owner("insert into presence_counts (slot, count) values (presence_slot(now()) - interval '5 minutes', 7);")
-        self.assertEqual(self.stats()["now"]["open"], 7)
-        # Ten minutes back is too old to count.
-        self.owner("insert into presence_counts (slot, count) values (presence_slot(now()) - interval '10 minutes', 50);")
-        self.assertEqual(self.stats()["now"]["open"], 7)
+        out = self.one_moment(("postgres", None, "delete from presence_counts where true;"), tab, tab, tab, tab,
+                              ("postgres", None, "insert into presence_counts (slot, count) values (presence_slot(now()) - interval '5 minutes', 7);"), ask)
+        self.assertEqual(json.loads(out)["now"]["open"], 7)
+        # Ten minutes back is too old to count: still the larger of 7 and 4.
+        out = self.one_moment(("postgres", None, "delete from presence_counts where true;"), tab, tab, tab, tab,
+                              ("postgres", None, "insert into presence_counts (slot, count) values (presence_slot(now()) - interval '5 minutes', 7), (presence_slot(now()) - interval '10 minutes', 50);"), ask)
+        self.assertEqual(json.loads(out)["now"]["open"], 7)
+
+    def test_open_now_counts_the_same_tabs_on_either_side_of_a_slot_edge(self):
+        # Pinned to just before and just after a slot edge (no waiting on the wall clock): 3 tabs at 11:59:59.9 and 2 at
+        # 12:00:00.1 land in two slots, and at 12:00:00.1 open now is max(3, 2) = 3, never 3 + 2 nor the 2 filling.
+        edge = "timestamptz '2026-12-17 12:00:00+00'"
+        self.make_owner(ADA)
+        self.owner(f"insert into presence_counts (slot, count) values (presence_slot({edge} - interval '0.1 second'), 3),"
+                   f" (presence_slot({edge} + interval '0.1 second'), 2);")
+        self.assertEqual(self.owner("select string_agg(to_char(slot at time zone 'utc', 'HH24:MI:SS') || '=' || count, ' ' order by slot) from presence_counts;"),
+                         "11:55:00=3 12:00:00=2")
+        # admin_stats() reads now(): shift the stored slots so the edge is now's own slot edge, keeping the 0.1 s spacing.
+        out = self.one_moment(("postgres", None, f"update presence_counts set slot = slot - {edge} + presence_slot(now()) where true;"),
+                              ("authenticated", ADA, "select admin_stats();"))
+        self.assertEqual(json.loads(out)["now"]["open"], 3)
 
     def test_presence_keeps_only_slot_and_count_and_forgets_after_a_day(self):
         self.owner("insert into presence_counts (slot, count) values (presence_slot(now() - interval '25 hours'), 5), (presence_slot(now() - interval '23 hours'), 6);")
@@ -230,9 +260,11 @@ class AdminDashboard(unittest.TestCase):
         self.assertEqual(cols, "slot,count")
 
     def test_a_slot_stops_at_a_million(self):
-        self.owner("insert into presence_counts (slot, count) values (presence_slot(now()), 1000000);")
-        self.assertTrue(self.as_role("anon", "select count_presence();")[0])
-        self.assertEqual(self.owner("select count from presence_counts where slot = presence_slot(now());"), "1000000")
+        # One moment, so the slot filled, counted into and read is the same one even on a slot edge.
+        out = self.one_moment(("postgres", None, "insert into presence_counts (slot, count) values (presence_slot(now()), 1000000);"),
+                              ("anon", None, "select count_presence();"),
+                              ("postgres", None, "select count from presence_counts where slot = presence_slot(now());"))
+        self.assertEqual(out, "1000000")
 
     def test_slots_are_five_minutes_on_the_clock(self):
         self.assertEqual(self.owner("select presence_slot('2026-12-12 03:04:59.9+00') at time zone 'utc';"), "2026-12-12 03:00:00")
