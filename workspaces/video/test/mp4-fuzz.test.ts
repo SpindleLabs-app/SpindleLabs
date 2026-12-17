@@ -25,11 +25,12 @@ function holdsTogether(m: Mp4File, fileSize: number): void {
     assert.ok(Number.isSafeInteger(t.shift));
     for (let k = 0; k < s.count; k++) {
       assert.ok(Number.isSafeInteger(s.dts[k]) && s.dts[k] >= 0);
-      if (k > 0) assert.equal(s.dts[k], s.dts[k - 1] + s.duration[k - 1]);
+      // Decode times follow the durations; a fragment's tfdt may leave a gap, never go back.
+      if (k > 0) assert.ok(m.fragmented ? s.dts[k] >= s.dts[k - 1] + s.duration[k - 1] : s.dts[k] === s.dts[k - 1] + s.duration[k - 1]);
       assert.ok(Number.isSafeInteger(s.offset[k]) && s.offset[k] >= 0 && s.offset[k] + s.size[k] <= fileSize);
       const cts = s.dts[k] + s.ctsOffset[k];
       assert.ok(Number.isSafeInteger(cts + s.duration[k]) && Number.isSafeInteger(cts + t.shift));
-      assert.equal(s.shown[k], cts >= t.shownFrom && cts < t.shownTo ? 1 : 0);
+      assert.equal(s.shown[k], cts < t.shownTo && (cts >= t.shownFrom || cts + s.duration[k] > t.shownFrom) ? 1 : 0);
     }
   }
 }
