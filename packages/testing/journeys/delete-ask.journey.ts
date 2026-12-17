@@ -53,6 +53,7 @@ test("a used sketch with a closed outline: asked first, then the extrude keeps t
   assert.deepEqual(plan.ask, {
     heading: "Delete Sketch 1?",
     words: "Extrude 1 is built from Sketch 1. If you delete it, Extrude 1 keeps its last shape and shows a warning. Undo brings Sketch 1 back.",
+    goes: [sketch], // drawn red while it asks (live previews batch 3): the sketch alone, as Extrude 1 keeps its shape
   });
   // What is recorded: deleteItem's document with Sketch 1's points and curves kept for Extrude 1, nothing else.
   const s = doc.sketches[0];
