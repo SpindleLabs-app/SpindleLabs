@@ -200,11 +200,16 @@ async function readable(page, id) {
   let worst = Infinity;
   let where = -1;
   const scale = ground.width / box.width;
+  // Measured from the pixel's centre on every corner alike. It was its top-left corner nudged half a pixel, which is the
+  // centre only at the top-left: at the right and bottom corners the rim pixels, half the picture, were read as plate
+  // (a CI failure: Pause at 4.40 : 1 on its bottom-right rim; the words in the middle were never near).
+  // Worked by hand, 36 px icon, radius 8, corner centre (28, 28): pixel (31, 35) has its centre (31.5, 35.5),
+  // 8.28 px from it, so outside the 7 px kept (radius less the 1 px rim); before, it was put at (30.5, 34.5), 6.96 px.
   const outside = (i) => {
-    const x = ((i / 4) % ground.width) / scale, y = Math.floor(i / 4 / ground.width) / scale;
+    const x = (((i / 4) % ground.width) + 0.5) / scale, y = (Math.floor(i / 4 / ground.width) + 0.5) / scale;
     const dx = x < radius ? radius - x : x > box.width - radius ? x - (box.width - radius) : 0;
     const dy = y < radius ? radius - y : y > box.height - radius ? y - (box.height - radius) : 0;
-    return dx > 0 && dy > 0 && Math.hypot(dx - 0.5, dy - 0.5) > radius - 1; // pixel centres; the 1 px edge is the plate's antialiased rim
+    return dx > 0 && dy > 0 && Math.hypot(dx, dy) > radius - 1; // pixel centres; the 1 px edge is the plate's antialiased rim
   };
   for (let i = 0; i < ground.data.length; i += 4) {
     if (outside(i)) continue;
