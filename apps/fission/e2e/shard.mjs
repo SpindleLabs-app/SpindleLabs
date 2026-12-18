@@ -33,6 +33,7 @@ export const SECONDS = {
   "chamfer-arrow.mjs": 30,
   "chamfer-face-sketch.mjs": 8,
   "chamfer.mjs": 25,
+  "chunk-lost.mjs": 22,
   "closed-views.mjs": 106,
   "combine-check.mjs": 49,
   "combine-copy.mjs": 19,
