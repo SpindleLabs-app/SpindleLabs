@@ -14,7 +14,20 @@ import { entry } from "../../core/src/kernel/entry-points.ts";
 import { loadKernel, nodeKernel } from "../src/node-kernel.ts";
 
 loadKernel();
-const calls = { build: (spec: BodySpec) => entry.body_build(spec), boolean: entry.body_boolean, free: entry.body_free, now: () => performance.now() };
+/**
+ * This thread's CPU time, in ms: what the kernel's work cost, whatever else the machine runs. `npm run journeys` runs
+ * the journey files side by side (node --test, one process per core but one), so on CI's four-core runner two other
+ * heavy journeys share the machine, and a wall-clock time measured them too: the calibration taken while they idled
+ * against a 7 s call while they worked failed with no headroom (2026-12-17 and 18: the comb 5,971 ms of 5,582, the
+ * slotted strip 7,219 of 6,872; 0.80 of its units on a quiet run). The kernel runs on this one thread, so its CPU
+ * time is its own work: both the calibration and the calls are timed by it, on equal footing, and a kernel that does
+ * more work for a call still fails (it costs more CPU time, not only more wall time).
+ */
+const cpuNow = () => {
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+};
+const calls = { build: (spec: BodySpec) => entry.body_build(spec), boolean: entry.body_boolean, free: entry.body_free, now: cpuNow };
 
 const rect = (x0: number, y0: number, x1: number, y1: number) => ({ path: { corners: [x0, y0, x1, y0, x1, y1, x0, y1], bulges: [] } });
 
@@ -39,11 +52,11 @@ const slotted = (): BodySpec => ({ extrude: { profile: { outer: rect(0, 0, 250, 
 /** A strip 5n mm long, 5 mm wide and 2 mm thick with `n` round holes of radius 1.5 in a row. */
 const holed = (n: number): BodySpec => ({ extrude: { profile: { outer: rect(0, 0, 5 * n, 5), holes: Array.from({ length: n }, (_, i) => ({ circle: { center: [2.5 + 5 * i, 2.5] as [number, number], radius: 1.5 } })) }, distance: 2 } });
 
-/** How long `f` takes, in ms. */
+/** How long `f` takes, in ms of this thread's CPU time (`cpuNow`, as the calibration is timed here). */
 function timed<T>(f: () => T): [number, T] {
-  const start = performance.now();
+  const start = cpuNow();
   const out = f();
-  return [performance.now() - start, out];
+  return [cpuNow() - start, out];
 }
 
 test("the calibration times the cubes' boolean on this machine and keeps nothing", () => {
