@@ -25,6 +25,7 @@ check TypeScript mutants: survivors no test kills in packages/core/src/kernel/ti
 check TypeScript mutants: survivors no test kills in packages/core/src/model/files.ts
 check TypeScript mutants: survivors no test kills in packages/core/src/model/history.ts
 check TypeScript mutants: survivors no test kills in packages/core/src/model/material.ts
+check TypeScript mutants: survivors no test kills in packages/core/src/model/package-file.ts
 check TypeScript mutants: survivors no test kills in packages/core/src/model/project.ts
 check TypeScript mutants: survivors no test kills in packages/core/src/model/shortcuts.ts
 check TypeScript mutants: survivors no test kills in packages/core/src/model/svg.ts

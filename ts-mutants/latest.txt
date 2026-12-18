@@ -1,16 +1,20 @@
-tested commit d0d1ff7 on main, 2026-12-17 20:45 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/50083240213)
-All files        |  97.59 |   97.59 |     1150 |        67 |         30 |        0 |        0 |
+tested commit bff5a8a on main, 2026-12-18 20:03 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/50321482930)
+All files        |  97.32 |   97.32 |     1204 |        67 |         35 |        0 |        0 |
  feature.ts      | 100.00 |  100.00 |       24 |         0 |          0 |        0 |        0 |
  history.ts      |  96.35 |   96.35 |      412 |        10 |         16 |        0 |        0 |
  json-text.ts    |  96.80 |   96.80 |      280 |        53 |         11 |        0 |        0 |
- package-file.ts |  99.57 |   99.57 |      230 |         0 |          1 |        0 |        0 |
+ package-file.ts |  97.93 |   97.93 |      284 |         0 |          6 |        0 |        0 |
  project.ts      |  99.05 |   99.05 |      204 |         4 |          2 |        0 |        0 |
-core: 30 survivors, all explained: true
+UNEXPLAINED survivor at packages/core/src/model/package-file.ts:155: packages/core/src/model/package-file.ts | LogicalOperator | mesh === undefined || data === undefined => mesh === undefined && data === undefined
+UNEXPLAINED survivor at packages/core/src/model/package-file.ts:155: packages/core/src/model/package-file.ts | ConditionalExpression | mesh === undefined => false
+UNEXPLAINED survivor at packages/core/src/model/package-file.ts:155: packages/core/src/model/package-file.ts | ConditionalExpression | data === undefined => false
+UNEXPLAINED survivor at packages/core/src/model/package-file.ts:233: packages/core/src/model/package-file.ts | StringLiteral | "" => "Stryker was here!"
+UNEXPLAINED survivor at packages/core/src/model/package-file.ts:234: packages/core/src/model/package-file.ts | StringLiteral | "" => "Stryker was here!"
+core: 35 survivors, all explained: false
+5 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
 All files    |  97.47 |   97.47 |     3885 |         3 |        101 |        0 |        0 |
  document.ts |  97.47 |   97.47 |     3885 |         3 |        101 |        0 |        0 |
-UNEXPLAINED survivor at workspaces/design/src/document.ts:1970: workspaces/design/src/document.ts | ConditionalExpression | maker === null => false
-design: 101 survivors, all explained: false
-1 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+design: 101 survivors, all explained: true
 All files     |  92.33 |   92.33 |     1181 |        46 |        102 |        0 |        0 |
  autosave.ts  |  88.32 |   88.32 |      426 |         5 |         57 |        0 |        0 |
  key-value.ts | 100.00 |  100.00 |       13 |         2 |          0 |        0 |        0 |
@@ -50,7 +54,7 @@ All files       |  96.89 |   96.89 |     1332 |         9 |         43 |        
  views.ts       |  96.43 |   96.43 |      270 |         0 |         10 |        0 |        0 |
 viewport: 43 survivors, all explained: true
  features.ts    | 100.00 |  100.00 |       76 |         0 |          0 |        0 |        0 |
- hosted.ts      |  98.99 |   98.99 |      489 |         1 |          5 |        0 |        0 |
+ hosted.ts      |  98.99 |   98.99 |      486 |         4 |          5 |        0 |        0 |
  http.ts        |  97.20 |   97.20 |       90 |        14 |          3 |        0 |        0 |
  keys.ts        | 100.00 |  100.00 |       51 |         0 |          0 |        0 |        0 |
  local.ts       |  98.03 |   98.03 |      249 |         0 |          5 |        0 |        0 |
@@ -61,9 +65,7 @@ viewport: 43 survivors, all explained: true
 ai: 23 survivors, all explained: true
 All files                |  90.09 |   90.09 |     1303 |        52 |        149 |        0 |        0 |
  boolean-naming-model.ts |  90.09 |   90.09 |     1303 |        52 |        149 |        0 |        0 |
-explained.json lists a mutant that no longer survives (remove it): packages/testing/src/boolean-naming-model.ts | MethodExpression | r.slice(1) => r
 naming: 149 survivors, all explained: true
-1 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
 All files         |  93.90 |   93.90 |      856 |         6 |         56 |        0 |        0 |
  boolean-names.ts |  93.90 |   93.90 |      856 |         6 |         56 |        0 |        0 |
 combine: 56 survivors, all explained: true
@@ -77,4 +79,6 @@ slice: 35 survivors, all explained: true
  kernel            |  96.76 |   96.76 |     1272 |        74 |         45 |        0 |        0 |
  print             |  99.06 |   99.06 |      839 |         7 |          8 |        0 |        0 |
 kernel: 53 survivors, all explained: true
-testlab: no report (the job stopped before the check)
+All files   |  93.68 |   93.68 |      264 |         3 |         18 |        0 |        0 |
+ suggest.ts |  93.68 |   93.68 |      264 |         3 |         18 |        0 |        0 |
+testlab: 18 survivors, all explained: true
