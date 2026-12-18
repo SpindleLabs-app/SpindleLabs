@@ -40,6 +40,7 @@ import { watchScrollMore } from "@fission/ui";
 import { createAssistant } from "./assistant.ts";
 import { startOffline } from "./offline.ts";
 import { openLatest, watchKernel } from "./kernel-lost.ts";
+import { watchChunks } from "./chunk-lost.ts";
 import { helperFits } from "./demo-steps.ts";
 import { startPhoneFloat } from "./phone-float.ts";
 import { sheetDrag } from "./sheet-drag.ts";
@@ -94,6 +95,8 @@ const kernel = new KernelClient({ floorMs: (__TEST_HOOKS__ && hooks.has("test-ho
 watchKernel(kernel);
 // Opened on a build a deploy has replaced (kept by the browser): open the new one before the user starts (kernel-lost.ts).
 if (import.meta.env.PROD) openLatest();
+// A lazily loaded part of the app's code gone with a deploy, or the network: the same two answers (chunk-lost.ts).
+watchChunks();
 // The one conversion layer: every workspace says what it can hand over.
 const representations = new RepresentationRegistry();
 for (const w of workspaces) w.registerRepresentations?.(representations, kernel);
