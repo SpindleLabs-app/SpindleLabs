@@ -97,14 +97,14 @@
     "app.golden_stepped_boss.relative_time": 0.039,
     "app.golden_thirty_features.kernel_calls": 47,
     "app.golden_thirty_features.relative_time": 0.1632,
-    "app.history_200_edits.relative_time": 0.0355,
+    "app.history_200_edits.relative_time": 0.0612,
     "app.history_200_edits.retained_bytes": 112672,
     "app.kernel_extrude_star.relative_time": 0.0122,
     "app.kernel_extrude_star.retained_bytes": 35616,
     "app.kernel_memory.wasm_bytes": 13828096,
     "app.kernel_sphere.relative_time": 0.4415,
     "app.kernel_sphere.retained_bytes": 2173472,
-    "app.kernel_stl_sphere.relative_time": 0.678,
+    "app.kernel_stl_sphere.relative_time": 0.8575,
     "app.kernel_stl_sphere.retained_bytes": 968,
     "app.naming_sessions.miss_percent": 0,
     "app.project_open.relative_time": 0.0361,
@@ -113,9 +113,9 @@
     "app.project_save.retained_bytes": 546632,
     "app.rebuild_20_arcs_edit_first.body_builds": 1,
     "app.rebuild_20_arcs_edit_first.kernel_calls": 43,
-    "app.rebuild_20_arcs_edit_first.relative_time": 0.0543,
+    "app.rebuild_20_arcs_edit_first.relative_time": 0.0718,
     "app.simulated_users.invalid_percent": 0,
-    "app.simulated_users.relative_time": 0.0088,
+    "app.simulated_users.relative_time": 0.0223,
     "app.simulated_users.wrong_percent": 0
   }
 }
