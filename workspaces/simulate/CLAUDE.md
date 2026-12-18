@@ -6,7 +6,6 @@ Traps:
 - TestLab's data version is written in three places in study.ts: `TESTLAB_VERSION`, the type's `version:` and `emptyTestLab()`. Change all three together, and gate the new field in `readTestLab` by version. Versions go in merge order: if main took your number while your pull request was open, take the next free one when you merge main in.
 - Each page is behind a switch: `?testlab` for the page, `?heat` for heat studies, and `?all` turns both on (core `preview.ts`). Browser checks open `?testlab&heat&test-hooks`. Unit tests set the heat switch with `setHeatShown` and reset it to `null` afterwards.
 - Ben's patent rule (5 Dec 2026): no word TestLab shows may suggest changing the shape or the hold. `test/shape-words.ts` `SUGGESTS` is the one list that checks this; run new words through it.
-- Tests reach files outside this workspace with `test/repo-file.ts` `repoFile()`, never a fixed `../../../` path: the testlab mutation run copies only this folder (bug-reports#25). packages/testing `test/stryker-config.test.ts` checks it.
 - Styles: every selector in `src/styles/<name>.css` starts with `.<name>`. For example, `testlab-heat-look.css` uses `.testlab-heat-look…`. `packages/ui/test/styles.test.ts` fails on anything else.
 - Browser checks start the browser with `launch()` from `apps/fission/e2e/browser.mjs`. Every `e2e/*.mjs` runs in `npm run e2e` by itself, except the helpers listed in `e2e/checks.mjs` `HELPERS` (for example, `testlab-step.mjs`).
 
