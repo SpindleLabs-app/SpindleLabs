@@ -34,8 +34,10 @@ const RELOADED_TO = "spindlelabs.reloaded-to"; // src/fresh-open.ts
 const project = readFileSync(new URL("./regressions/phone-project-all-red.spindle", import.meta.url));
 const ITEMS = 8; // the project's timeline items (app-updated.mjs ALL)
 const BODIES = 4; // one body per feature, all built
-// Console words the page may say here: live design's start failing is reported (live-switch.ts `liveStarted`).
-const ALLOW = [/Live design couldn't start/];
+// Console words the page may say here: live design's start failing is reported (live-switch.ts `liveStarted`), and
+// Firefox's own report of the gone file (the server answers 404 with a page), as Chromium's "Failed to load resource"
+// is left out by listenErrors itself.
+const ALLOW = [/Live design couldn't start/, /Loading module from “[^”]*\/assets\/[^”]*” was blocked because of a disallowed MIME type/];
 const browser = await launch();
 const shots = process.env.E2E_SHOTS;
 let failed = false;
