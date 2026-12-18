@@ -1,6 +1,7 @@
 // Reads the Stryker reports run.sh made and fails on any surviving mutant
 // that explained.json does not explain, or that it explains but the tests
-// now kill (so the list stays true). A mutant is matched by its file, kind,
+// now kill (so the list stays true; one that only ran out of time keeps
+// its entry). A mutant is matched by its file, kind,
 // the code it changed and what it changed it to, not by line number.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -25,13 +26,24 @@ export function compare(explained, report, dir, target) {
   // Every survivor under its key: two identical mutants (the same code on
   // two lines) share one, and each needs an entry of its own.
   const surviving = new Map();
+  // A mutant that ran out of time counts as killed in Stryker's score, but it
+  // proves nothing about an explained one: on a busy runner an equivalent
+  // mutant can miss the time limit one night and survive the next. So an
+  // entry whose mutant timed out is not called stale (bug-reports#27: one of
+  // Design's eight `maker === null => false` timed out on 16 Dec, its entry
+  // was removed as stale, and the next night it survived unexplained).
+  const timedOut = new Map();
   const checkedFiles = new Set();
   for (const [file, { source, mutants }] of Object.entries(report.files)) {
     const path = `${dir}/${file}`;
     checkedFiles.add(path);
     for (const m of mutants) {
-      if (m.status !== "Survived" && m.status !== "NoCoverage") continue;
+      if (m.status !== "Survived" && m.status !== "NoCoverage" && m.status !== "Timeout") continue;
       const s = { file: path, mutator: m.mutatorName, original: slice(source, m.location), replacement: m.replacement.replace(/\s+/g, " ") };
+      if (m.status === "Timeout") {
+        timedOut.set(key(s), (timedOut.get(key(s)) ?? 0) + 1);
+        continue;
+      }
       surviving.set(key(s), [...(surviving.get(key(s)) ?? []), { ...s, line: m.location.start.line }]);
     }
   }
@@ -43,7 +55,7 @@ export function compare(explained, report, dir, target) {
     for (const s of list.slice(known.get(k) ?? 0)) problems.push(`UNEXPLAINED survivor at ${s.file}:${s.line}: ${k}`);
   }
   for (const [k, n] of known)
-    for (let i = surviving.get(k)?.length ?? 0; i < n; i++) problems.push(`explained.json lists a mutant that no longer survives (remove it): ${k}`);
+    for (let i = (surviving.get(k)?.length ?? 0) + (timedOut.get(k) ?? 0); i < n; i++) problems.push(`explained.json lists a mutant that no longer survives (remove it): ${k}`);
   const unexplained = problems.some((p) => p.startsWith("UNEXPLAINED"));
   return { problems, summary: `${target}: ${total} survivors, all explained: ${!unexplained}` };
 }

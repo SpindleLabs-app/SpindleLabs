@@ -785,6 +785,13 @@
   },
   {
     "file": "workspaces/design/src/document.ts",
+    "mutator": "ConditionalExpression",
+    "original": "maker === null",
+    "replacement": "false",
+    "why": "The eighth of this kind in document.ts (seven `there = maker === null ? undefined : byId.get(maker)` lines and isBodyOf's guard): byId's keys are the timeline's ids, all text, so byId.get(null) is undefined, which is what the guard gives; in isBodyOf isPiece(id) is false too (bodyItem gave null), so it returns false either way. Removed once as stale (16 Dec) when it timed out on a busy runner; check.mjs now keeps an entry whose mutant timed out (bug-reports#27)."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
     "mutator": "ArrayDeclaration",
     "original": "[]",
     "replacement": "[\"Stryker was here\"]",
@@ -3785,13 +3792,6 @@
     "original": "e >> 1 === d >> 1",
     "replacement": "false",
     "why": "Along the face's own axis the neighbour is either the empty cell the patch faces (skipped as empty) or the cell behind, whose cell beyond is c itself, filled (skipped too)."
-  },
-  {
-    "file": "packages/testing/src/boolean-naming-model.ts",
-    "mutator": "MethodExpression",
-    "original": "r.slice(1)",
-    "replacement": "r",
-    "why": "Puts the body rank in twice; it is compared only once the first copies are equal, so the second copy ties too."
   },
   {
     "file": "packages/testing/src/boolean-naming-model.ts",

@@ -6,8 +6,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { materialLibrary, type StableId, type StressTestResult } from "@fission/core";
 import { resultOf, resultSection, summaryText, SCOPE_CHAPTER, SCOPE_LINK, SCOPE_WORDS, type RunSetUp } from "../src/results.ts";
-import { CHAPTERS, type Chapter } from "../../../packages/viewport/src/guide/chapters.ts";
+import { repoFile } from "./repo-file.ts";
 import { SUGGESTS } from "./shape-words.ts";
+
+// The guide's chapters, found by walking up (repo-file.ts): a fixed ../../../ path broke the testlab mutation run (bug-reports#25).
+const { CHAPTERS } = (await import(repoFile("packages/viewport/src/guide/chapters.ts").href)) as typeof import("../../../packages/viewport/src/guide/chapters.ts");
+type Chapter = (typeof CHAPTERS)[number];
 
 const { Window } = await import("happy-dom");
 
