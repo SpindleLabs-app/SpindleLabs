@@ -388,11 +388,12 @@ test("by hand: each load's arrow ends at its face when it pushes onto it, starts
   };
   nearV(pointOnFace(top, 0)!, [2 / 3, 2 / 3, 1]);
   assert.equal(pointOnFace(top, 5), null);
-  // The part's box: [0,2] × [0,2] × [1,1], diagonal 2√2; an arrow is 0.2 of that.
+  // The part's box: [0,2] × [0,2] × [1,1], diagonal 2√2; a 100 N arrow is 0.2 of that (arrowShare).
   const len = 0.2 * 2 * Math.SQRT2;
   const at: [number, number, number] = [2 / 3, 2 / 3, 1];
   const now = { mesh: top, found: new Map<string, FaceFound>() };
-  const load = (direction: Load["direction"], unit: LoadUnit = "N"): Load => ({ id: "load-1", faces: [], amount: 1, unit, direction });
+  // The face's area, an L: T0 + T1 = 2 × 1 = 2, T2 + T3 = 1 × 1 = 1, so 3 mm²; 100,000/3 kPa × 3 mm² × 0.001 = 100 N.
+  const load = (direction: Load["direction"], unit: LoadUnit = "N"): Load => ({ id: "load-1", faces: [], amount: unit === "kPa" ? 100_000 / 3 : 100, unit, direction });
   const shaft = (places: ReturnType<typeof loadArrows>) => places[0] as { from: number[]; to: number[] };
   // Down onto the top face: from above, the tip at the face.
   const down = loadArrows(load("down"), [0], now, "Load 1");

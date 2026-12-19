@@ -21,7 +21,7 @@
 
 import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
-import { currentTemperatureUnit, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
+import { currentTemperatureUnit, liveTyping, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
 import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { quietLends } from "./quiet-lend.ts";
 import { heatShown } from "./flag.ts";
@@ -37,6 +37,7 @@ import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, ty
 import { groupedOptions, layerWords, materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
 import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
+import { howBigWords } from "./how-big.ts";
 import { aimArrows, loadArrows } from "./load-arrows.ts";
 import { guideSection, situationChooser } from "./situation-panel.ts";
 import { faceChoices, faceListSection } from "./face-choice.ts";
@@ -212,6 +213,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const myself = new Set<string>();
   /** A load's arrow while it is dragged (H5c3): the load and the aim it would get if let go now, drawn but not stored. */
   let aimDrag: { load: string; aim: AngleAim } | null = null;
+  /**
+   * The data as a value being typed would make it (Ben's live-preview rule, live-typing.ts): the view draws it, nothing
+   * stored until Enter or leaving the box. Gone at any store or panel draw (the box typed in is drawn anew then).
+   */
+  let typed: TestLabData | null = null;
   /** H5g1: whether "Choose from a list" is open, kept across redraws (each row's tap redraws the panel) while mounted. */
   let faceListOpen = false;
   /**
@@ -355,6 +361,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const data = (): TestLabData => (guide === null ? saved() : situationDraft(saved(), guide.studyId, guide.sit, guide.answers));
   const store = (next: TestLabData, label: string) => {
     if (guide !== null) throw new Error("nothing is stored while a situation is answered"); // a page bug: Set it up stores, after the guide ends
+    typed = null;
     ctx.project.workspaces.simulate = next;
     // The set-up of the kind shown changed: what Run checked is not this one, and its result was for another set-up.
     if (kind() === "heat") heatResult = null;
@@ -371,8 +378,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * H5j: the stress study as its shown load case is run (study.ts `caseStudy`): that case's loads only, so the set-up's
    * boxes, the view, Run and its file each see one case. Edits go to the whole study by id (a load's id is the study's).
    */
-  const study = (): Study | null => {
-    const s = stressStudy();
+  const study = (from: TestLabData = data()): Study | null => {
+    const s = from.studies.find(isStress) ?? null;
     return s === null ? null : caseStudy(s, shownCaseOf(s, shownCase)?.id ?? null);
   };
   /** H5j: the shown load case's name, or null for a study with one case. */
@@ -380,7 +387,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const s = stressStudy();
     return s === null ? null : (shownCaseOf(s, shownCase)?.name ?? null);
   };
-  const heatStudy = (): HeatStudy | null => data().studies.find((x): x is HeatStudy => x.kind === "heat") ?? null;
+  const heatStudy = (from: TestLabData = data()): HeatStudy | null => from.studies.find((x): x is HeatStudy => x.kind === "heat") ?? null;
   /** The kind shown: heat only with the switch on; else what this project showed last, else its first study's kind. */
   const kind = (): ShownKind => (heatShown() ? (shownKinds.get(ctx.graph) ?? data().studies[0]?.kind ?? "static") : "static");
   /** The study shown now, of the kind shown. */
@@ -610,6 +617,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const { select: direction, below } = aimControls(doc, l, {
       index: i,
       set: (d) => change({ direction: d }),
+      preview: (d) => preview(d === null ? null : { direction: d }),
       pick: (by) => {
         picking = by === null ? null : { kind: "aim", load: l.id, by };
         if (by !== null) result = null; // a direction is picked on the part as it is, not bent
@@ -619,6 +627,21 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       picking: aiming,
       now,
     });
+    /**
+     * A value as it is typed (live-typing.ts): the load drawn so (its arrow's way and length), its words and how big it
+     * is said, nothing stored; why not, said in its words, when it can't be (the view keeps the stored load). Null
+     * draws the stored load again. Gives the refusal, or null.
+     */
+    const preview = (c: Partial<Pick<Load, "amount" | "unit" | "direction">> | null): string | null => {
+      const r = c === null ? null : setLoad(data(), s.id, l.id, c);
+      const next = r !== null && "data" in r ? (study(r.data)?.loads.find((x) => x.id === l.id) ?? null) : null;
+      typed = r !== null && "data" in r ? r.data : null;
+      words.textContent = r !== null && "refused" in r ? r.refused : loadWords(next ?? l);
+      const big = row.querySelector<HTMLElement>(".testlab-aim-size > summary");
+      if (big) big.textContent = `How big is that? ${howBigWords(next ?? l)}`;
+      paint();
+      return r !== null && "refused" in r ? r.refused : null;
+    };
     function change(c: Partial<Pick<Load, "amount" | "unit" | "direction">>) {
       const r = setLoad(data(), s.id, l.id, c);
       if ("refused" in r) {
@@ -631,15 +654,19 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       draw();
       void show(false); // a direction may follow other faces now (H5c): looked up again, and its arrow drawn
     }
-    amount.addEventListener("change", () => change({ amount: amount.value.trim() === "" ? NaN : Number(amount.value) }));
+    const typedAmount = () => (amount.value.trim() === "" ? NaN : Number(amount.value));
+    // Live while typing (live-typing.ts): the arrow grows with the amount as it is typed; Enter stores it, one undo step.
+    liveTyping(amount, { typed: () => void preview({ amount: typedAmount() }), left: () => void preview(null) });
+    amount.addEventListener("change", () => change({ amount: typedAmount() }));
     unit.addEventListener("change", () => change({ unit: unit.value as LoadUnit }));
     const values = el("div", "testlab-page-values");
     values.append(amount, unit, direction);
     const on = picking?.kind === "load" && picking.load === l.id;
+    const words = el("p", "testlab-page-words", loadWords(l));
     row.append(
       values,
       ...below,
-      el("p", "testlab-page-words", loadWords(l)),
+      words,
       faceList(l.faces, (f) => {
         store(togglePushed(data(), s.id, l.id, f), `Take ${f.label} off Load ${i + 1}`);
         void show(false);
@@ -861,6 +888,15 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
             store(r.data, label);
             void show(false);
           },
+          preview: (change) => {
+            const r = change === null ? null : editHeatStudy(data(), s.id, change);
+            typed = r !== null && "data" in r ? r.data : null;
+            paint();
+            if (r === null) return null;
+            if ("refused" in r) return r;
+            const st = heatStudy(r.data);
+            return st === null ? null : { study: st };
+          },
           add: (k) => {
             const r = addHeatGroup(data(), s.id, k);
             note = "";
@@ -1065,6 +1101,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /** Draws the panel, the list and the view from the data and the last look-up. */
   const draw = () => {
+    typed = null; // the box typed in is drawn anew with the stored value
     if (guide !== null) return drawGuide();
     if (kind() === "heat") return drawHeat();
     const s = study();
@@ -1506,12 +1543,13 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
   /** The view for a stress study (its result, else its set-up on the body now); gives the set-up's drag arrows. */
   const paintStress = (): AimArrow[] => {
-    const stored = study();
+    const stored = study(typed ?? data()); // a value being typed is drawn as it would be
     // A dragged arrow's load is drawn with the aim it would get (H5c3), until it is let go.
     const drag = aimDrag;
     const s = stored === null || drag === null ? stored : { ...stored, loads: stored.loads.map((l) => (l.id === drag.load ? { ...l, direction: drag.aim } : l)) };
     // An out-of-date result stays in the panel, marked; the view shows the body as the design makes it now.
-    const shown = shownResult();
+    // While a value is typed the set-up is drawn as it would be: the result shown is for the set-up before it.
+    const shown = typed === null ? shownResult() : null;
     if (shown && s !== null && picking === null && !staleNow()) {
       if (viewShows !== shown) ctx.viewport.showBody(shown.mesh);
       viewShows = shown;
@@ -1570,8 +1608,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /** The view for a heat study: its result coloured by temperature with the hottest and coldest dots; else its groups' faces. */
   const paintHeat = () => {
-    const s = heatStudy();
-    const shown = shownHeat();
+    const s = heatStudy(typed ?? data()); // a value being typed is drawn as it would be, over the set-up, not the result
+    const shown = typed === null ? shownHeat() : null;
     if (shown && s !== null && picking === null && !staleNow()) {
       if (viewShows !== shown) ctx.viewport.showBody(shown.mesh);
       viewShows = shown;

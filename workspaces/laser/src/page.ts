@@ -22,7 +22,7 @@
 // marked on both parts. Styles: src/styles/laser-page.css.
 
 import { NewerFormatError, type GeometryReference, type ListedObject, type MountedWorkspace, type Outline, type RepresentationRegistry, type WorkspaceContext } from "@fission/core";
-import { saveFile, type SaveKind } from "@fission/ui";
+import { liveTyping, saveFile, type SaveKind } from "@fission/ui";
 import { planeSeenAs } from "@fission/viewport";
 import { sheetDxf } from "./dxf.ts";
 import { createFlatView, type FlatScene } from "./flat-view.ts";
@@ -389,7 +389,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     return true;
   };
   /** Turns part `id` to `angle` degrees (or by `by`) about the middle of its box, so it turns on the spot. */
-  const turn = (id: string, by: number, to?: number) => {
+  const turn = (id: string, by: number, to?: number, from?: LaidPart, mergeKey?: string) => {
     const p = layout.placed.find((x) => x.id === id);
     const source = offered.find((o) => o.id === id);
     if (!p || !source || !("outline" in source)) return;
@@ -398,7 +398,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
       partWords.textContent = "A part's place and angle must be numbers.";
       return;
     }
-    put(p, turnedOnTheSpot(source.outline, p, angle, p.flip), `Turn ${p.label} on the laser bed`);
+    put(p, turnedOnTheSpot(source.outline, from ?? p, angle, p.flip), `Turn ${p.label} on the laser bed`, mergeKey);
   };
   /** Mirrors part `id` left to right where it sits (L1b4): what was drawn on a sheet's other side, or a part wanted the other way round. */
   const flip = (id: string) => {
@@ -485,9 +485,9 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     partBox.hidden = part === null;
     if (part) {
       partBox.querySelector("legend")!.textContent = part.label;
-      input("x").value = String(part.x);
-      input("y").value = String(part.y);
-      input("angle").value = String(part.angle);
+      // The box being typed in keeps what is typed until Enter or leaving it ("12." is 12 on the bed and still "12." in
+      // the box, live-typing.ts); Enter puts a refused number back to the part's, as it always did.
+      for (const [name, v] of [["x", part.x], ["y", part.y], ["angle", part.angle]] as const) if (typingIn !== name) input(name).value = String(v);
       const at = layout.placed.indexOf(part);
       const meets = pairs.flatMap((p) => (p.a === at || p.b === at ? (pairWords(layout.placed[p.a].label, layout.placed[p.b].label, p.relation)?.words ?? []) : []));
       const said = [offBedWords(part, d.bed) ?? [], meets].flat();
@@ -497,15 +497,45 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     flat.show(flatScene(layout, d.bed, offered.length, picked, pairs, d.ops), frame);
   };
 
-  // The picked part's numbers, typed.
+  // The picked part's numbers, typed: the part moves (or turns) on the bed as they are typed (live-typing.ts, Ben's
+  // live-preview rule), each box's typing one undo step (its merge key, as Design's size boxes), Enter the same step.
+  // An angle turns from where the part sat when its typing began, so 4 then 45 is the 45 that Enter alone gives.
+  let typingFrom: { id: string; part: LaidPart } | null = null;
+  /** The part box being typed in, from a pause in its typing to Enter or leaving it. */
+  let typingIn: string | null = null;
   const onPart = (name: string) => {
     const p = layout.placed.find((x) => x.id === picked);
     if (!p) return;
+    const key = `laser-part-${p.id}-${name}`;
     const typed = input(name).value.trim() === "" ? NaN : Number(input(name).value);
-    if (name === "angle") return turn(p.id, 0, typed);
-    put(p, { x: name === "x" ? typed : p.x, y: name === "y" ? typed : p.y, angle: p.angle, ...(p.flip && { flip: true as const }) }, `Move ${p.label} on the laser bed`);
+    if (name === "angle") {
+      if (typingFrom?.id !== p.id) typingFrom = { id: p.id, part: p };
+      return turn(p.id, 0, typed, typingFrom.part, key);
+    }
+    put(p, { x: name === "x" ? typed : p.x, y: name === "y" ? typed : p.y, angle: p.angle, ...(p.flip && { flip: true as const }) }, `Move ${p.label} on the laser bed`, key);
   };
-  for (const name of ["x", "y", "angle"]) input(name).addEventListener("change", () => onPart(name));
+  const stopTyping: (() => void)[] = [];
+  for (const name of ["x", "y", "angle"]) {
+    // Enter: the box let go, then its number taken as typed (one step with its typing), drawn back if refused.
+    input(name).addEventListener("change", () => {
+      typingIn = null;
+      onPart(name);
+    });
+    stopTyping.push(
+      liveTyping(input(name), {
+        typed: () => {
+          typingIn = name;
+          onPart(name);
+        },
+        left: () => {
+          const was = typingIn;
+          typingIn = null;
+          typingFrom = null;
+          if (was !== null && live && awake) draw(false); // left without Enter: a refused number gives way to the part's own
+        },
+      }),
+    );
+  }
   for (const b of panel.querySelectorAll<HTMLButtonElement>("button[data-turn]")) b.addEventListener("click", () => picked !== null && turn(picked, Number(b.dataset.turn)));
   panel.querySelector<HTMLButtonElement>("button[data-flip]")!.addEventListener("click", () => picked !== null && flip(picked));
   panel.querySelector<HTMLButtonElement>("button[data-rows]")!.addEventListener("click", () => {
@@ -521,7 +551,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     draw(false);
   });
 
-  const onBed = () => {
+  const onBed = (name: string) => {
     const width = Number(input("width").value);
     const height = Number(input("height").value);
     const gap = Number(input("gap").value);
@@ -533,10 +563,14 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
       return;
     }
     const before = data();
-    store({ ...before, bed: { width, height }, gap }, "Change the laser bed");
+    store({ ...before, bed: { width, height }, gap }, "Change the laser bed", `laser-bed-${name}`); // a box's typing is one undo step
     draw(width !== before.bed.width || height !== before.bed.height); // a new bed is shown whole; a new gap moves the parts, not the view
   };
-  for (const name of ["width", "height", "gap"]) input(name).addEventListener("change", onBed);
+  // Live while typing too (Ben's live-preview rule): the bed and the parts follow each pause in typing.
+  for (const name of ["width", "height", "gap"]) {
+    input(name).addEventListener("change", () => onBed(name));
+    stopTyping.push(liveTyping(input(name), { typed: () => onBed(name) }));
+  }
 
   const name = () => (ctx.project.name || "laser-sheet").replace(/[\\/:*?"<>|]+/g, "-");
   for (const b of buttons)
@@ -576,6 +610,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     unmount() {
       live = false;
       stopFollowing();
+      for (const stop of stopTyping) stop();
       if (awake) hideView();
       awake = false;
       list.remove();
