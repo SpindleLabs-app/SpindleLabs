@@ -1,6 +1,6 @@
 // Main-thread side of the kernel worker: every kernel call is an async
 // message, so a slow operation never freezes the UI.
-import type { BodyHandle, BodySpec, BooleanOp, Motion, BooleanResult, BuildPlate, ChamferResult, ChamferSize, ShellResult, BodyView, ConstructGiven, ConstructMade, ConstructMake, KernelErrorKind, KernelFailure, KernelInput, KernelThin, KernelTouch, Measured, MeasurePick, FilamentType, NozzleType, Outline, P1sPrintFile, SketchArc, SketchCircle, SketchLine, SketchOutline, SketchRegions, SlicedPrint, SolidReport, SliceProgress, SliceStage, StlFile, SupportStyle, PatternSpec, StressTest, StressTestResult, HeatTest, HeatTestResult, TestStage } from "./kernel-types.ts";
+import type { BodyHandle, BodySpec, BooleanOp, Motion, BooleanResult, BuildPlate, ChamferResult, ChamferSize, ShellResult, BodyView, ConstructGiven, ConstructMade, ConstructMake, KernelErrorKind, KernelFailure, KernelInput, KernelThin, KernelTouch, Measured, MeasurePick, FilamentType, NozzleType, Outline, P1sPrintFile, SketchArc, SketchCircle, SketchLine, SketchOutline, SketchRegions, SlicedPrint, SolidReport, SliceProgress, SliceStage, StlFile, SupportStyle, PatternSpec, StressTest, StressTestResult, HeatTest, HeatTestResult, TestStage, SolidCacheAnswer, SolidCacheRequest } from "./kernel-types.ts";
 import { BodyContents, exactWords } from "./body-contents.ts";
 import { builtSize, callUnits, DEFAULT_UNIT_MS, facesSize, LIMIT_FLOOR_MS, limitMs, type BodySize } from "./time-limit.ts";
 import { LongCalls } from "./long-calls.ts";
@@ -28,6 +28,12 @@ export interface KernelOps {
   body_stl: { args: [body: BodyHandle, name: string]; result: StlFile };
   /** The body as a STEP AP214 file, placed where it is shown (step 29b3: the oracle reads the app's bodies with OpenCascade). */
   body_step: { args: [body: BodyHandle]; result: string };
+  /**
+   * The solid cache of kept bodies (.spindle plan PR 5c, open format section 12): each body's exact world geometry as
+   * the kernel holds it, as the canonical text a package stores. Bodies are named by the app's handles, sent as the
+   * kernel's numbers. A body the layout has no form for is `refused`; an unknown handle is thrown (unknown-body).
+   */
+  body_brep_cache: { args: [request: SolidCacheRequest]; result: SolidCacheAnswer };
   body_free: { args: [body: BodyHandle]; result: void };
   /** Hides a kept body: the kernel lets its display mesh go until body_view shows it again (step 35d2: bodies off screen, a timeline's earlier features, a boolean's inputs). */
   body_hide: { args: [body: BodyHandle]; result: void };
@@ -790,6 +796,14 @@ export class KernelClient implements KernelCalls {
       const unknown = picks.find((p) => p !== null && !p.held);
       if (unknown) return Promise.reject(new KernelError({ kind: "unknown-body", inputs: [], message: UNKNOWN_BODY_WORDS }));
       return this.send(op, picks.map((p) => (p === null ? null : { ...p.pick, body: p.held!.body })) as KernelOps[K]["args"], units) as Promise<KernelOps[K]["result"]>;
+    }
+    // A solid cache names its bodies by the app's handles: each sent as the kernel's number (.spindle plan PR 5c).
+    if (op === "body_brep_cache") {
+      const [request] = args as KernelOps["body_brep_cache"]["args"];
+      const held = request.bodies.map((b) => this.bodies.get(b.handle));
+      if (held.some((h) => !h)) return Promise.reject(new KernelError({ kind: "unknown-body", inputs: [], message: UNKNOWN_BODY_WORDS }));
+      const sent = { ...request, bodies: request.bodies.map((b, k) => ({ ...b, handle: held[k]!.body })) };
+      return this.send(op, [sent] as KernelOps[K]["args"], units) as Promise<KernelOps[K]["result"]>;
     }
     // A construction's picks name bodies by the app's handles too: each sent as the kernel's number (step 59).
     if (op === "body_construct") {

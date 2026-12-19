@@ -17,7 +17,7 @@
 // size. So the limit of any legal call is at least HEADROOM times what it
 // needs, on any device whose calibration is as slow as its other calls.
 import type { KernelOps } from "./kernel-client.ts";
-import type { BodyHandle, BodySpec, BooleanOp, BooleanResult, Loop, MeasurePick, Outline, ShapeSpec, SupportStyle } from "./kernel-types.ts";
+import type { BodyHandle, BodySpec, BooleanOp, BooleanResult, Loop, MeasurePick, Outline, ShapeSpec, SolidCacheRequest, SupportStyle } from "./kernel-types.ts";
 
 /** The calibration boolean's bodies: two 10 mm cubes, the second moved 5 mm along each axis, so they overlap in a 5 mm cube (36 face pairs). */
 export const CALIBRATION_TARGET: BodySpec = { box: { width: 10, depth: 10, height: 10 } };
@@ -554,6 +554,9 @@ function unitsOf<K extends keyof KernelOps>(op: K, args: KernelOps[K]["args"], s
       const other = second === null ? one : sizeOf(second.body);
       return one && other ? booleanUnits(one, [other]) : 0;
     }
+    case "body_brep_cache":
+      // Writing a body's cache is one pass over its faces and edges, cheaper than drawing it: each body's mesh.
+      return (a[0] as SolidCacheRequest).bodies.reduce((sum, b) => sum + (sizeOf(b.handle)?.mesh ?? 0), 0);
     case "body_construct": {
       // Reading a pick costs at most a look over its body (a face's centroid sums its triangles): each picked body's mesh.
       const given = Object.values(a[0] as Record<string, unknown>).flatMap((g) => (typeof g === "object" && g !== null && Object.hasOwn(g, "pick") ? [(g as { pick: MeasurePick }).pick.body] : []));

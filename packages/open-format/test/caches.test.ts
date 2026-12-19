@@ -67,6 +67,12 @@ test('a cache without a valid source in the manifest is refused (the manifest is
   await refuses(readPackage(await build({ parts: [part] })), 'bad-cache-source');
 });
 
+const ELLIPSE = {
+  type: 'ellipse', centre: [0, 0, 0], normal: [0, 0, 1], majorAxis: [5, 0, 0], minorRadius: 2,
+  base: [5, 0, 0], baseAngle: 0, xAxis: [1, 0, 0], yAxis: [0, 1, 0], majorRadius: 5,
+};
+const CYLINDER = { type: 'cylinder', origin: [0, 0, 0], axis: [0, 0, 1], xAxis: [1, 0, 0], radius: 5, sense: true };
+
 test('brep structure: each kind of damage is found', async () => {
   const sha = await historySha();
   const good = () => brepJson(sha) as any;
@@ -87,23 +93,59 @@ test('brep structure: each kind of damage is found', async () => {
     ['loop index not whole', (b) => { b.bodies[0].faces[0].loops[0][0] = 0.5; }],
     ['backwards loop index out of range', (b) => { b.bodies[0].faces[0].loops[0].push(-5); }],
     ['plane without xAxis', (b) => { delete b.bodies[0].faces[0].surface.xAxis; }],
-    ['circle without radius', (b) => { b.bodies[0].edges[0].curve = { type: 'circle', centre: [0, 0, 0], normal: [0, 0, 1] }; }],
-    ['circle radius 0', (b) => { b.bodies[0].edges[0].curve = { type: 'circle', centre: [0, 0, 0], normal: [0, 0, 1], radius: 0 }; }],
-    ['ellipse without majorAxis', (b) => { b.bodies[0].edges[0].curve = { type: 'ellipse', centre: [0, 0, 0], normal: [0, 0, 1], minorRadius: 1 }; }],
-    ['cylinder radius beyond 1 km', (b) => { b.bodies[0].faces[0].surface = { type: 'cylinder', origin: [0, 0, 0], axis: [0, 0, 1], radius: 1_000_001 }; }],
+    ['circle without radius', (b) => { b.bodies[0].edges[0].curve = { type: 'circle', centre: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] }; }],
+    ['circle radius 0', (b) => { b.bodies[0].edges[0].curve = { type: 'circle', centre: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0], radius: 0 }; }],
+    ['circle without xAxis', (b) => { b.bodies[0].edges[0].curve = { type: 'circle', centre: [0, 0, 0], normal: [0, 0, 1], radius: 5 }; }],
+    ['ellipse without majorAxis', (b) => { b.bodies[0].edges[0].curve = { ...ELLIPSE, majorAxis: undefined }; }],
+    ['ellipse without base', (b) => { b.bodies[0].edges[0].curve = { ...ELLIPSE, base: undefined }; }],
+    ['ellipse majorRadius 0', (b) => { b.bodies[0].edges[0].curve = { ...ELLIPSE, majorRadius: 0 }; }],
+    ['ellipse base beyond 1 km', (b) => { b.bodies[0].edges[0].curve = { ...ELLIPSE, base: [1_000_001, 0, 0] }; }],
+    ['line without direction', (b) => { delete b.bodies[0].edges[0].curve.direction; }],
+    ['line origin beyond 1 km', (b) => { b.bodies[0].edges[0].curve.origin = [0, 1_000_001, 0]; }],
+    ['cylinder radius beyond 1 km', (b) => { b.bodies[0].faces[0].surface = { ...CYLINDER, radius: 1_000_001 }; }],
+    ['cylinder without sense', (b) => { b.bodies[0].faces[0].surface = { ...CYLINDER, sense: undefined }; }],
+    ['plane sense not true or false', (b) => { b.bodies[0].faces[0].surface.sense = 1; }],
+    ['sphere without axis', (b) => { b.bodies[0].faces[0].surface = { type: 'sphere', centre: [0, 0, 0], xAxis: [1, 0, 0], radius: 5, sense: true }; }],
+    ['edge t one number', (b) => { b.bodies[0].edges[0].t = [0]; }],
+    ['edge t not numbers', (b) => { b.bodies[0].edges[0].t = [0, '10']; }],
+    ['edge tolerance 0', (b) => { b.bodies[0].edges[0].tolerance = 0; }],
+    ['edge without tolerance', (b) => { delete b.bodies[0].edges[0].tolerance; }],
+    ['vertex tolerances one short', (b) => { b.bodies[0].vertexTolerances.pop(); }],
+    ['vertex tolerance negative', (b) => { b.bodies[0].vertexTolerances[2] = -0.00001; }],
+    ['no vertex tolerances', (b) => { delete b.bodies[0].vertexTolerances; }],
+    ['pcurves one list short', (b) => { b.bodies[0].faces[0].pcurves = []; }],
+    ['pcurves one use short', (b) => { b.bodies[0].faces[0].pcurves[0].pop(); }],
+    ['no pcurves', (b) => { delete b.bodies[0].faces[0].pcurves; }],
+    ['pcurve type', (b) => { b.bodies[0].faces[0].pcurves[0][0] = { type: 'spline' }; }],
+    ['pcurve turn not whole', (b) => { b.bodies[0].faces[0].pcurves[0][0] = { type: 'line', u: 0, v0: 0, dv: 1, turn: 0.5 }; }],
+    ['pcurve turn past 32 bits', (b) => { b.bodies[0].faces[0].pcurves[0][0] = { type: 'line', u: 0, v0: 0, dv: 1, turn: 2 ** 31 }; }],
+    ['chart wind 2', (b) => { b.bodies[0].faces[0].pcurves[0][0] = { type: 'chart', u: 0, t: 0, half: 1, turn: 0, wind: 2 }; }],
+    ['sine without amp', (b) => { b.bodies[0].faces[0].pcurves[0][0] = { type: 'sine', u0: 0, du: 1, v0: 0, t0: 0, turn: 0 }; }],
+    ['shell face out of range', (b) => { b.bodies[0].shells[0].push(1); }],
+    ['no shells', (b) => { delete b.bodies[0].shells; }],
+    ['body number past 2^53 - 1', (b) => { b.bodies[0].number = 2 ** 53; }],
   ];
   for (const [what, edit] of cases) {
     const b = good();
     edit(b);
     assert.notEqual(brepProblem(b), null, what);
   }
-  // every allowed shape, and edges used backwards (-(i + 1)), are fine
+  // every allowed shape, edges used backwards (-(i + 1)), null names, every p-curve kind and the widest whole numbers are fine
   const shapes = good();
   shapes.bodies[0].faces[0].loops[0] = [-1, -4, -3, -2];
-  shapes.bodies[0].edges[0].curve = { type: 'circle', centre: [0, 0, 0], normal: [0, 0, 1], radius: 5 };
-  shapes.bodies[0].edges[1].curve = { type: 'ellipse', centre: [0, 0, 0], normal: [0, 0, 1], majorAxis: [5, 0, 0], minorRadius: 2 };
-  shapes.bodies[0].faces.push({ name: 'face:feature-1/side', surface: { type: 'cylinder', origin: [0, 0, 0], axis: [0, 0, 1], radius: 5 }, loops: [] });
-  shapes.bodies[0].faces.push({ name: 'face:feature-1/ball', surface: { type: 'sphere', centre: [0, 0, 0], radius: 5 }, loops: [] });
+  shapes.bodies[0].edges[0].curve = { type: 'circle', centre: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0], radius: 5 };
+  shapes.bodies[0].edges[1].curve = ELLIPSE;
+  shapes.bodies[0].edges[2].name = null;
+  shapes.bodies[0].faces[0].name = null;
+  shapes.bodies[0].number = 2 ** 53 - 1;
+  shapes.bodies[0].faces.push({ name: 'face:feature-1/side', surface: CYLINDER, loops: [[0, 1, 2, 3]], pcurves: [[
+    { type: 'line', u: 1e9, v0: -3, dv: 1, turn: -(2 ** 31) },
+    { type: 'circle', u0: 0, du: 6.283185307179586, v: 0, turn: 2 ** 31 - 1 },
+    { type: 'sine', u0: 0, du: 1, v0: 0, t0: 0, amp: -2, turn: 0 },
+    { type: 'chart', u: 0, t: 0, half: 1, turn: 0, wind: -1 },
+  ]] });
+  shapes.bodies[0].faces.push({ name: 'face:feature-1/ball', surface: { type: 'sphere', centre: [0, 0, 0], axis: [0, 0, 1], xAxis: [1, 0, 0], radius: 5, sense: false }, loops: [], pcurves: [] });
+  shapes.bodies[0].shells = [[0, 1], [2]];
   assert.equal(brepProblem(shapes), null);
   // 1 km exactly is allowed
   const edge = good();

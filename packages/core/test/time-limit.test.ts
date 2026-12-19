@@ -89,6 +89,9 @@ test("each call's units: the quick ones none, a body's view its mesh, a build it
   // A construction (step 59): each picked body's mesh, a body picked twice counted twice (77 + 77); values cost nothing.
   assert.equal(callUnits("body_construct", [{ kind: "mid_plane", first: { pick: { body: 7, face: 0 } }, second: { pick: { body: 7, face: 1 } } }], sizeOf), 154);
   assert.equal(callUnits("body_construct", [{ kind: "offset_plane", plane: { plane: { point: [0, 0, 0], normal: [0, 0, 1] } }, distance: 5 }], sizeOf), 0);
+  // A solid cache (.spindle plan PR 5c): each body's mesh, an unknown handle's nothing (it is refused at once): 77 + 77 + 0.
+  const cached = (h: number) => ({ handle: h, id: `body:b${h}`, number: 1, faceNames: [], edgeNames: [] });
+  assert.equal(callUnits("body_brep_cache", [{ source: { historySha256: "0".repeat(64), kernel: "k" }, bodies: [cached(7), cached(7), cached(8)] }], sizeOf), 154);
   assert.equal(callUnits("body_build", [lWithHole], sizeOf), 77);
   assert.equal(callUnits("export_stl", [lWithHole, "x"], sizeOf), 77);
   assert.equal(callUnits("make_extrude", [lWithHole.extrude.profile, 3], sizeOf), 7 * UNITS_PER_CORNER);

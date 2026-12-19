@@ -682,3 +682,34 @@ export type ConstructMade =
   | { kind: "plane"; point: WorldPoint; normal: WorldPoint; near: WorldPoint }
   | { kind: "axis"; point: WorldPoint; direction: WorldPoint; near: WorldPoint }
   | { kind: "point"; point: WorldPoint };
+
+/** Where a solid cache came from (the open format's `source`, spec section 14): the history's SHA-256 and the kernel's version. */
+export interface CacheSource {
+  historySha256: string;
+  kernel: string;
+}
+
+/**
+ * One kept body for `body_brep_cache` (.spindle plan PR 5c): its handle, the history's id and number for it (spec 10.9),
+ * and the name of each face and edge in the order its `BodyView` counts them, null for one with no name of its own.
+ */
+export interface SolidCacheBody {
+  handle: BodyHandle;
+  id: string;
+  number: number;
+  faceNames: (string | null)[];
+  edgeNames: (string | null)[];
+}
+
+/** What `body_brep_cache` writes: the bodies, in order, under `source`. */
+export interface SolidCacheRequest {
+  source: CacheSource;
+  bodies: SolidCacheBody[];
+}
+
+/**
+ * The solid cache's text (spec section 12, the same bytes from the same kernel for the same bodies), or why the
+ * kernel can't write one (`refused`: "unsupported" for a cone, a torus or a crossing curve, which the layout has no
+ * form for yet; "out-of-range" past 1 km): no fault, the file saves without it.
+ */
+export type SolidCacheAnswer = { text: string } | { refused: string; message: string };

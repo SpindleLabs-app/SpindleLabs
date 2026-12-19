@@ -221,6 +221,30 @@ try {
     }
   });
 
+  await check("a package with Python's hand-made solid cache of a 40 mm box opens as its history's 50 mm box: the cache is compared, loses, and the rebuild shows", async () => {
+    const page = await fresh(1280, false);
+    try {
+      await page.fill("#width", "50");
+      await volume(page, "30,000 mm³");
+      const plain = historyBytes(await save(page));
+      await page.fill("#width", "40");
+      await volume(page, "24,000 mm³");
+      const plainPath = join(tmp, "hand-box.spindlelabs.json");
+      writeFileSync(plainPath, plain);
+      const hand = join(tmp, "hand-box.brep.json");
+      const made = spawnSync("python3", ["-I", JUDGE, "brep-box", plainPath, hand], { encoding: "utf8" });
+      assert.equal(made.status, 0, made.stdout + made.stderr);
+      const compared = page.waitForEvent("console", (m) => /solid cache/.test(m.text()));
+      await open(page, "hand.spindle", pythonPackage(plain, "write-struct", "--brep", hand));
+      await volume(page, "30,000 mm³"); // the history's 50 × 30 × 20 box, not the cache's 40 mm one
+      const message = await compared;
+      assert.equal(message.type(), "warning");
+      assert.match(message.text(), /^The opened file's solid cache \(kernel vpython-1, rebuilt here by v[^)]+\) differs from the rebuild, which is what shows: body:feature-1\./);
+    } finally {
+      await page.context().close();
+    }
+  });
+
   await check("no page errors", async () => assert.deepEqual(errors, []));
 } finally {
   await browser.close();

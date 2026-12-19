@@ -34,6 +34,8 @@ export const entry = {
   body_measure: k.zt5kqw,
   body_construct: k.vye52n,
   body_count: k.urxw0w,
+  body_brep_cache: k.u30ppl,
+  brep_cache_open: k.x9dsdr,
   slice_stl: k.uq4cun,
   print_file_stl: k.k7vbqz,
   stress_test: k.w3hx8e,

@@ -105,22 +105,34 @@ export async function refuses(p: Promise<unknown> | (() => unknown), code: Forma
 
 // ------------------------------------------------------------------ fixtures
 
-/** One square face of side 10 mm at z = 0: 4 vertices, 4 line edges, one loop. */
+/**
+ * One square face of side 10 mm at z = 0 (structure only, not a solid): 4 vertices, 4 line edges round it
+ * counter-clockwise seen from below (the face's outward normal is -z), one loop, the kernel's layout (spec section 12):
+ * each line's origin and unit direction with its range t in mm, every tolerance 10 nm, no p-curves on a plane.
+ */
 export function brepJson(historySha256: string): unknown {
+  const line = (origin: number[], direction: number[]) => ({ type: 'line', origin, direction });
   return {
     version: 1,
     source: { historySha256, kernel: '0.70.0' },
     bodies: [{
       id: 'body:feature-1',
       number: 1,
-      faces: [{ name: 'face:feature-1/bottom', surface: { type: 'plane', origin: [0, 0, 0], xAxis: [1, 0, 0], normal: [0, 0, -1] }, loops: [[0, 1, 2, 3]] }],
+      faces: [{
+        name: 'face:feature-1/bottom',
+        surface: { type: 'plane', origin: [0, 0, 0], xAxis: [1, 0, 0], normal: [0, 0, -1], sense: true },
+        loops: [[0, 1, 2, 3]],
+        pcurves: [[null, null, null, null]],
+      }],
       edges: [
-        { name: 'edge:feature-1/a', curve: { type: 'line' }, start: 0, end: 1 },
-        { name: 'edge:feature-1/b', curve: { type: 'line' }, start: 1, end: 2 },
-        { name: 'edge:feature-1/c', curve: { type: 'line' }, start: 2, end: 3 },
-        { name: 'edge:feature-1/d', curve: { type: 'line' }, start: 3, end: 0 },
+        { name: 'edge:feature-1/a', curve: line([0, 0, 0], [0, 1, 0]), start: 0, end: 1, t: [0, 10], tolerance: 0.00001 },
+        { name: 'edge:feature-1/b', curve: line([0, 10, 0], [1, 0, 0]), start: 1, end: 2, t: [0, 10], tolerance: 0.00001 },
+        { name: 'edge:feature-1/c', curve: line([10, 10, 0], [0, -1, 0]), start: 2, end: 3, t: [0, 10], tolerance: 0.00001 },
+        { name: null, curve: line([10, 0, 0], [-1, 0, 0]), start: 3, end: 0, t: [0, 10], tolerance: 0.00001 },
       ],
-      vertices: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]],
+      vertices: [[0, 0, 0], [0, 10, 0], [10, 10, 0], [10, 0, 0]],
+      vertexTolerances: [0.00001, 0.00001, 0.00001, 0.00001],
+      shells: [[0]],
     }],
   };
 }
