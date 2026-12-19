@@ -404,6 +404,26 @@ test("a mesh the reader would drop is never written: the file saves without a ca
   await assert.rejects(() => writeProjectFile(text, null, { ...OPTIONS, mesh: { kernel: "k", bodies: [throwing] } }), RangeError);
 });
 
+test("the reader keeps both mesh parts or neither, so an opened package never has half a mesh cache", async () => {
+  // meshOf reads the mesh cache only when both its parts were kept: readPackage drops the mesh-data part with its mesh part
+  // and the mesh part with its mesh-data part, so no package reaches it with one alone (bug-reports #28 explains the
+  // mutants of that check by this). A mesh-data part cut short leaves the mesh part unreadable: both go.
+  const h = await sha(HISTORY);
+  const { encodeMeshCache } = await import("@fission/open-format");
+  const opened = await readProjectFile(await pkg((m, parts) => {
+    const source = { historySha256: h, kernel: "0.1.0" };
+    const { json, bin } = encodeMeshCache({ source, bodies: [TRIANGLE] });
+    m.parts.push({ path: "mesh.json", role: "mesh", mediaType: "application/json", size: 0, sha256: "", source }, { path: "mesh.bin", role: "mesh-data", mediaType: "application/octet-stream", size: 0, sha256: "" });
+    parts.set("mesh.json", json);
+    parts.set("mesh.bin", bin.slice(0, bin.length - 4));
+  }));
+  assert.equal(opened.mesh, null);
+  assert.equal(opened.dropped.length, 2);
+  assert.match(opened.dropped[0], /^mesh\.json \(mesh\) dropped: /);
+  assert.equal(opened.dropped[1], "mesh.bin (mesh-data) dropped: its mesh part is missing or dropped");
+  assert.deepEqual([...opened.history], [...HISTORY]);
+});
+
 test("a stale mesh cache (another history's) is dropped on open with the reader's words; a fresh one is kept", async () => {
   const h = await sha(HISTORY);
   const { encodeMeshCache } = await import("@fission/open-format");
