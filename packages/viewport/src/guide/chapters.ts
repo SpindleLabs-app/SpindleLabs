@@ -391,7 +391,7 @@ export const CHAPTERS: Chapter[] = [
     status: "built",
     text: [
       "SpindleLabs doesn't borrow another program's engine: the kernel was written from scratch for this app. Geometry bugs are quiet, so nothing counts as done until a test checks it.",
-      "In measured runs of 800,000 random joins, cuts and intersects of flat-faced parts, not one wrong solid came back. The 1% refused, all but one, would have touched itself along an edge or at a point, or had a sliver under 1 µm, which isn't a valid solid. A run of 30,000 that mixes in curved parts gave no wrong solids either.",
+      "In measured runs of 800,000 random joins, cuts and intersects of flat-faced parts, not one wrong solid came back. The 1% refused would all have touched itself along an edge or at a point, or had a sliver under 1 µm, which isn't a valid solid. A run of 30,000 that mixes in curved parts gave no wrong solids either.",
       "Check it yourself: insert a sphere 40 mm across. Its volume reads 33,510.32164 mm³, which is 4/3 × π × 20³.",
     ],
     detail: [

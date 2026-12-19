@@ -2,6 +2,7 @@
 // is up (LV2e). LV2d placed it 8 px above the bar, but only when it was shown and on a resize, so a workspace switch
 // left it where it was: shown in Image at 375 px (bar top 628) and then switched to Design (Undo/Redo top 588), the
 // notice covered Undo/Redo; the other way round it floated 48 px above the bar. At 1280 and 375 px wide, both ways.
+// And a notice standing still is not placed again on every frame (merge review C2).
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { launch, listenErrors } from "./browser.mjs";
@@ -34,6 +35,29 @@ async function placed(page, what) {
   assert.fail(`${what}: the notice's bottom is 8 px above the bar and covers none of it: ${JSON.stringify(seen)}`);
 }
 
+/**
+ * A notice standing still is placed no more (merge review C2): re-watching the bars on each placing told their sizes
+ * again at once, so the notice was placed on every frame for as long as it was up (about 60 a second). A workspace
+ * still laying itself out may move a bar a few times on a slow machine, so first the placings must go quiet for half
+ * a second within 5 seconds (the loop never did: it placed again every frame), and then over the next second with
+ * nothing moving the notice may be placed at most twice (a late answer from a watcher set up just before).
+ */
+async function still(page, what) {
+  const count = () => page.evaluate(() => window.fissionTest.noticePlacings());
+  let last = await count();
+  let quiet = false;
+  for (let waited = 0; waited < 5000 && !quiet; waited += 500) {
+    await page.waitForTimeout(500);
+    const now = await count();
+    quiet = now === last;
+    last = now;
+  }
+  assert.ok(quiet, `${what}: the notice kept being placed for 5 seconds with nothing moving`);
+  await page.waitForTimeout(1000);
+  const placed = (await count()) - last;
+  assert.ok(placed <= 2, `${what}: the notice was placed ${placed} times in a second with nothing moving`);
+}
+
 let failed = false;
 for (const width of [1280, 375]) {
   try {
@@ -45,8 +69,10 @@ for (const width of [1280, 375]) {
     await switchTo(page, "image");
     await page.evaluate(() => window.fissionTest.showNotice("A notice that stays up while the workspace changes"));
     await placed(page, `${width} px, shown in Image`);
+    await still(page, `${width} px, shown in Image`);
     await switchTo(page, "design");
     await placed(page, `${width} px, then Design (its bar is higher: the timeline and two-row controls)`);
+    await still(page, `${width} px, then Design`);
     await switchTo(page, "image");
     await placed(page, `${width} px, back to Image (its bar is lower)`);
     await switchTo(page, "laser");

@@ -10,8 +10,10 @@ import { COMING_SOON, comingNote, comingItems, type ComingTool } from "../src/co
 
 const repo = new URL("../../../", import.meta.url);
 // The public "what's coming" page. The full plan (step numbers, ticks) is private
-// since 16 Dec 2026, so this list stands in for it: the pull request that switches
-// a tool on takes its line out of COMING_SOON and out of this list together.
+// since 16 Dec 2026, so this list stands in for it here: the pull request that switches
+// a tool on takes its line out of COMING_SOON and out of this list together. That each
+// tool's `step` is still to do (none outlives its tool) is checked where the plan is,
+// on every pull request of the private kernel repo, against this file on main.
 const roadmap = readFileSync(new URL("docs/roadmap.md", repo), "utf8");
 
 /** The lines `docs/roadmap.md` should list under "Greyed out in the app", one per coming tool, in order. */

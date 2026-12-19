@@ -1153,6 +1153,13 @@ function wedgeMesh(): DisplayMesh {
 }
 
 /** Sets a select or input in the panel, as a person would. */
+/** Types `value` into the last box `selector` matches without entering it (an input event, no change: no Enter yet). */
+function typeOnly(c: ReturnType<typeof context>, selector: string, value: string) {
+  const box = [...c.ctx.properties.querySelectorAll<HTMLInputElement>(selector)].at(-1)!;
+  box.value = value;
+  box.dispatchEvent(new (c.ctx.properties.ownerDocument.defaultView as unknown as typeof globalThis).Event("input", { bubbles: true }));
+}
+
 function choose(c: ReturnType<typeof context>, selector: string, value: string) {
   const box = [...c.ctx.properties.querySelectorAll<HTMLSelectElement | HTMLInputElement>(selector)].at(-1)!;
   box.value = value;
@@ -1221,6 +1228,27 @@ test("H5c: a load in lbf aimed along an edge tapped, flipped, then at an angle t
   await c.settle();
   assert.match(c.status(), /The angle up goes from −90° \(straight down\) to 90° \(straight up\)\./);
   assert.deepEqual(load().direction, { kind: "angle", around: 30, up: 45 }, "refused: kept as it was");
+  // Merge review C4: an angle typed and not yet entered survives the redraw that the angle entered just before brings
+  // (each change draws the panel again, then again once the view is looked up): "-45" typed in the up box while the
+  // "15" entered in the other box is still being drawn is kept, and Enter stores it. Before, the redraw put the stored
+  // 45 back in the box and threw the typed angle away (the browser check retried its typing to hide it).
+  choose(c, "input[name=around]", "15");
+  typeOnly(c, "input[name=up]", "-45");
+  await c.settle();
+  await c.settle();
+  const up = [...c.ctx.properties.querySelectorAll<HTMLInputElement>("input[name=up]")];
+  assert.equal(up.length, 1);
+  assert.equal(up[0]!.value, "-45", "the typed angle is still in its box after the redraw");
+  up[0]!.dispatchEvent(new (c.ctx.properties.ownerDocument.defaultView as unknown as typeof globalThis).Event("change"));
+  await c.settle();
+  assert.deepEqual(load().direction, { kind: "angle", around: 15, up: -45 });
+  // Entered, the box shows what is stored from then on: a redraw never puts the typed text back over it.
+  choose(c, "input[name=around]", "30");
+  await c.settle();
+  assert.equal(c.ctx.properties.querySelector<HTMLInputElement>("input[name=up]")!.value, "-45");
+  choose(c, "input[name=up]", "45");
+  await c.settle();
+  assert.deepEqual(load().direction, { kind: "angle", around: 30, up: 45 });
   c.click("[data-testlab=run]");
   await c.settle();
   await c.settle();
