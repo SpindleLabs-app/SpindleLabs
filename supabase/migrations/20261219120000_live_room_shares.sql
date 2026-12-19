@@ -8,10 +8,11 @@
 -- keptBytesPerPerson already counts it; the echo of each session's broadcasts counted with it):
 --   - every starter may keep liveFloorBytes (8 MiB) whatever the others keep, while the pool has room;
 --   - past that, a starter grows only while no other starter is past it ("one big session at a time"), and then at
---     most to liveBytesAll - liveFloorsKept x liveFloorBytes (224 MiB), so liveFloorsKept (4) others' floors stay free.
--- So one account can take at most 224 MiB and leave four floors; a second account takes one floor of 8 MiB; it takes
--- five accounts to leave a sixth nothing, where two did before. The largest project's busiest session (220.4 MiB,
--- 20261211120000_security_hunt_fixes.sql) still fits as the one big session. The pool's ceiling is unchanged, so the
+--     most to liveBytesAll - liveFloorsKept x liveFloorBytes (232 MiB), so liveFloorsKept (3) others' floors stay free.
+-- So one account can take at most 232 MiB and leave three floors; a second account takes one floor of 8 MiB; it takes
+-- four accounts to leave a fifth nothing, where two did before. The big session's 232 MiB counts the echo of its
+-- broadcasts too, so a starter keeping its whole keptBytesPerPerson (224 MiB of steps and copies, the largest
+-- project's busiest session being 220.4 MiB: 20261211120000_security_hunt_fixes.sql) still has 8 MiB for that echo. The pool's ceiling is unchanged, so the
 -- database is never asked to hold more than before. The room is checked one step at a time (an advisory lock), so two
 -- starters can't both become the big one at once.
 -- supabase/test/test_live_room_shares.py checks this.
@@ -28,7 +29,7 @@ language sql immutable set search_path = '' as $$
     'readFloorBytes', 16384,                  -- the least one catch-up answer counts as
     'liveBytesAll', 268435456,                -- everything every live session keeps, Realtime's copies included (256 MiB)
     'liveFloorBytes', 8388608,                -- what every starter's sessions may keep whatever the others keep (8 MiB)
-    'liveFloorsKept', 4,                      -- starters' floors kept free while one starter is past its floor
+    'liveFloorsKept', 3,                      -- starters' floors kept free while one starter is past its floor
     'echoMinutes', 10,                        -- live rows Realtime keeps (realtime.messages) older than this are deleted
     'penChangesPerMinute', 20,                -- pen changes one member may make a minute
     'statesPerMinute', 120,                   -- live_state reads one member may make a minute

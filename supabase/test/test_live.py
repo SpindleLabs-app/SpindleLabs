@@ -825,8 +825,9 @@ class SafeAndClosed(LiveBase):
         # 21, and since the security hunt of 2026-12-11 the four wrapped ones' renamed cores and three guard helpers;
         # since 20261212180000_live_one_tab.sql live_tab_ok (its p_tab versions share the browser functions' names);
         # since 20261212200000_live_names.sql live_member_name; since 20261216200000_live_guards.sql two renamed
-        # wrapped ones (live_step_kept, live_pen_core) and nine helpers.
-        self.assertEqual(len(rows), 21 + 4 + 4 + 1 + 1 + 2 + 9)
+        # wrapped ones (live_step_kept, live_pen_core) and nine helpers; since 20261219120000_live_room_shares.sql two
+        # room helpers (live_room_by_starter, live_room_ok).
+        self.assertEqual(len(rows), 21 + 4 + 4 + 1 + 1 + 2 + 9 + 2)
 
     def test_every_security_definer_function_fixes_its_search_path(self):
         out = self.owner("select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosecdef "

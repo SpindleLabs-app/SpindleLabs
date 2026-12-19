@@ -2,8 +2,8 @@
 
 Before, the live room was one pool of 256 MiB and one account could keep 224 MiB in the sessions it started: two
 accounts filled it and every live session answered "busy". Now every starter may keep 8 MiB whatever the others keep
-(within the pool), and past that only one starter at a time may grow, to at most 256 - 4 x 8 = 224 MiB, so four
-floors stay free. Each limit is checked at its edge, by hand, with Realtime's echo of a broadcast counted.
+(within the pool), and past that only one starter at a time may grow, to at most 256 - 3 x 8 = 232 MiB (its echo
+counted), so three floors stay free. Each limit is checked at its edge, by hand, with Realtime's echo of a broadcast counted.
 Run: python3 -m unittest discover -s supabase/test
 """
 
@@ -44,9 +44,10 @@ class RoomShares(LiveBase):
 
     def test_the_limits(self):
         g = json.loads(self.owner("select live_guard_limits();"))
-        self.assertEqual((g["liveBytesAll"], g["liveFloorBytes"], g["liveFloorsKept"], g["keptBytesPerPerson"]), (256 * MIB, 8 * MIB, 4, 224 * MIB))
-        # The one big session may reach 256 - 4 x 8 = 224 MiB: the largest project's busiest session (220.4 MiB) fits.
-        self.assertGreaterEqual(g["liveBytesAll"] - g["liveFloorsKept"] * g["liveFloorBytes"], int(220.4 * MIB))
+        self.assertEqual((g["liveBytesAll"], g["liveFloorBytes"], g["liveFloorsKept"], g["keptBytesPerPerson"]), (256 * MIB, 8 * MIB, 3, 224 * MIB))
+        # The one big session may reach 256 - 3 x 8 = 232 MiB, echo included: a starter keeping its whole 224 MiB of
+        # steps and copies (the largest project's busiest session is 220.4 MiB) has 8 MiB left for the echo.
+        self.assertEqual(g["liveBytesAll"] - g["liveFloorsKept"] * g["liveFloorBytes"], g["keptBytesPerPerson"] + 8 * MIB)
 
     def test_two_accounts_no_longer_block_everyone_by_hand(self):
         # Bob's session keeps 200 MiB and Cat's 50 MiB (put in directly, as two accounts filling the room might):
@@ -67,7 +68,7 @@ class RoomShares(LiveBase):
         first = chunk_text(cat, 0, 0, 1, "{}")
         self.assertEqual(self.call(CAT, "live_step", q(cat) + "::uuid", "0", q(first))["status"], "busy")
         self.assertEqual(ok(BOB, 1), "f", "two big sessions at once")
-        # Cat back under her floor: Bob may grow again (to 224 MiB, the pool allowing).
+        # Cat back under her floor: Bob may grow again (to 232 MiB, the pool allowing).
         self.owner(f"update live_sync_parts set message = repeat('x', {4 * MIB}) where session_id = '{cat}';")
         self.assertEqual(ok(BOB, 1), "t")
         self.assertEqual(ok(CAT, 4 * MIB), "t", "Cat up to her floor exactly")
@@ -89,21 +90,23 @@ class RoomShares(LiveBase):
         self.assertEqual(self.step(ANN, 1, text)["status"], "sent", "the floor exactly")
         self.assertEqual(self.room_of(ANN), 8 * MIB)
 
-    def test_the_big_session_stops_where_four_floors_stay_free(self):
-        # Ann alone past her floor: she may grow to 256 - 4 x 8 = 224 MiB exactly, not a byte more, though the pool
-        # would take 32 MiB more. Dan keeps 1 MiB (under his floor), which doesn't stop her.
+    def test_the_big_session_stops_where_three_floors_stay_free(self):
+        # Ann alone past her floor: her room (echo counted) may grow to 256 - 3 x 8 = 232 MiB exactly, not a byte more,
+        # though the pool would take 24 MiB more. Her steps and copies stay under her own 224 MiB (keptBytesPerPerson):
+        # 8 MiB of it is echo, put in as the owner. Dan keeps 1 MiB (under his floor), which doesn't stop her.
         self.session()
         self.park(DAN, MIB)
         text = step_text(self.sid, 1)
         b = len(text.encode())
+        self.owner(f"insert into live_usage (session_id, user_id, kind, bytes) values ('{self.sid}', '{ANN}', 'echo', {8 * MIB});")
         self.own(0)
         start = self.room_of(ANN)
-        self.own(224 * MIB - start - b - echo(b) + 1)
-        self.assertEqual(self.step(ANN, 1, text)["status"], "busy", "one byte past 224 MiB")
-        self.own(224 * MIB - start - b - echo(b))
-        self.assertEqual(self.step(ANN, 1, text)["status"], "sent", "224 MiB exactly")
-        self.assertEqual(self.room_of(ANN), 224 * MIB)
-        # Four others still have their whole floor each: 224 + 4 x 8 = 256 MiB, with Dan's 1 MiB inside his.
+        self.own(232 * MIB - start - b - echo(b) + 1)
+        self.assertEqual(self.step(ANN, 1, text)["status"], "busy", "one byte past 232 MiB")
+        self.own(232 * MIB - start - b - echo(b))
+        self.assertEqual(self.step(ANN, 1, text)["status"], "sent", "232 MiB exactly")
+        self.assertEqual(self.room_of(ANN), 232 * MIB)
+        # Three others still have their whole floor each: 232 + 3 x 8 = 256 MiB, with Dan's 1 MiB inside his.
         self.assertEqual(self.owner(f"select live_room_ok('{DAN}', {7 * MIB});"), "t")
 
     def test_the_pool_still_bounds_everything(self):
@@ -160,7 +163,7 @@ class DeliberateBreaks(unittest.TestCase):
          "if false then", "test_two_accounts_no_longer_block_everyone_by_hand"),
         ("no floor", "if mine + p_add <= floor_bytes then", "if false then", "test_two_accounts_no_longer_block_everyone_by_hand"),
         ("floor 1 byte more", "'liveFloorBytes', 8388608,", "'liveFloorBytes', 8388609,", "test_a_floor_at_its_edge_with_another_big_session"),
-        ("no floors kept", "return mine + p_add <= pool - (g->>'liveFloorsKept')::bigint * floor_bytes;", "return true;", "test_the_big_session_stops_where_four_floors_stay_free"),
+        ("no floors kept", "return mine + p_add <= pool - (g->>'liveFloorsKept')::bigint * floor_bytes;", "return true;", "test_the_big_session_stops_where_three_floors_stay_free"),
         ("pool unchecked", "if public.live_all_bytes() + p_add > pool then", "if false then", "test_the_pool_still_bounds_everything"),
         ("echo not the starter's", "where u.kind = 'echo' and u.at > now()", "where false and u.kind = 'echo' and u.at > now()", "test_the_echo_counts_for_its_starter"),
         ("old pool check", "if not public.live_room_ok(s.owner_id, bytes + (case when broadcast then public.live_echo_bytes(bytes) else 0 end)) then",
