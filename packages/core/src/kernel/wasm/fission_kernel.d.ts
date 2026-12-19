@@ -41,6 +41,8 @@ export function qmdw4c(): string;
 
 export function qz3hmr(p0: Uint8Array): any;
 
+export function r6mqtv(p0: number, p1: any): any;
+
 export function r7w2kx(p0: any, p1: any, p2: any): any;
 
 export function rbe1a4(p0: any): any;
@@ -90,6 +92,7 @@ export interface InitOutput {
     readonly q7nmxa: (a: number, b: any, c: number) => [number, number, number];
     readonly qmdw4c: () => [number, number];
     readonly qz3hmr: (a: number, b: number) => [number, number, number];
+    readonly r6mqtv: (a: number, b: any) => [number, number, number];
     readonly r7w2kx: (a: any, b: any, c: any) => [number, number, number];
     readonly rbe1a4: (a: any) => [number, number, number];
     readonly rk7wq2: (a: number, b: any, c: any) => [number, number, number];
