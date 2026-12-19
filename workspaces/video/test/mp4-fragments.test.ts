@@ -426,3 +426,14 @@ test("exactly MAX_SAMPLES across fragments reads", async () => {
   const f = buildFragmented({ tracks: [empty()], trex: { 1: [1, 1, 0, 0] }, fragments: [[{ trackId: 1, runs: [{ samples: [{}] }, { dataOffset: false, count: MAX_SAMPLES - 1, samples: [] }] }]] });
   assert.equal((await read(f)).tracks[0].samples.count, MAX_SAMPLES);
 });
+
+test("break: a run of default-size samples past the end of the file is refused before room is made (merge review D4)", async () => {
+  // A few hundred bytes whose run claims MAX_SAMPLES − 1 samples of the
+  // trex's 1 byte each, no field per sample: before this check the reader
+  // made room for all of them (about 29 bytes each) and only then found
+  // the second past the end. Run samples lie one after another from the
+  // run's start, so count × size must fit between it and the file's end.
+  const f = buildFragmented({ tracks: [empty()], trex: { 1: [1, 1, 1, 0] }, fragments: [[{ trackId: 1, runs: [{ samples: [{}] }, { dataOffset: false, count: MAX_SAMPLES - 1, samples: [] }] }]] });
+  assert.ok(f.length < 2048, String(f.length));
+  await refuses(f, "mp4-chunk-offset", new RegExp(`lists ${MAX_SAMPLES - 1} samples of 1 bytes from byte \\d+, past the end of the ${f.length}-byte file`));
+});
