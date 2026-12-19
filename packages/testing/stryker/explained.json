@@ -6452,5 +6452,40 @@
     "original": "an > bn",
     "replacement": "an >= bn",
     "why": "laterVersion: with equal majors and minors the two versions are the same string (the reader refuses leading zeros), so returning a or b gives the same answer."
+  },
+  {
+    "file": "packages/core/src/model/package-file.ts",
+    "mutator": "LogicalOperator",
+    "original": "mesh === undefined || data === undefined",
+    "replacement": "mesh === undefined && data === undefined",
+    "why": "meshOf: readPackage keeps the mesh and mesh-data parts together or drops both (a mesh-data part without its mesh part is dropped, and a mesh part whose mesh-data part is missing or dropped is too; 'the reader keeps both mesh parts or neither' in package-file.test.ts), and readProjectFile is its only caller, so mesh and data are both found or both undefined, never one alone, and for both or neither the two operators agree."
+  },
+  {
+    "file": "packages/core/src/model/package-file.ts",
+    "mutator": "ConditionalExpression",
+    "original": "mesh === undefined",
+    "replacement": "false",
+    "why": "meshOf: readPackage keeps the mesh and mesh-data parts together or drops both (a mesh-data part without its mesh part is dropped, and a mesh part whose mesh-data part is missing or dropped is too; 'the reader keeps both mesh parts or neither' in package-file.test.ts), and readProjectFile is its only caller, so mesh and data are both found or both undefined, never one alone, and with both or neither, data === undefined alone gives the same answer."
+  },
+  {
+    "file": "packages/core/src/model/package-file.ts",
+    "mutator": "ConditionalExpression",
+    "original": "data === undefined",
+    "replacement": "false",
+    "why": "meshOf: readPackage keeps the mesh and mesh-data parts together or drops both (a mesh-data part without its mesh part is dropped, and a mesh part whose mesh-data part is missing or dropped is too; 'the reader keeps both mesh parts or neither' in package-file.test.ts), and readProjectFile is its only caller, so mesh and data are both found or both undefined, never one alone, and with both or neither, mesh === undefined alone gives the same answer."
+  },
+  {
+    "file": "packages/core/src/model/package-file.ts",
+    "mutator": "StringLiteral",
+    "original": "\"\"",
+    "replacement": "\"Stryker was here!\"",
+    "why": "The mesh part's sha256 in writeProjectFile's cache entries: writePackage works on a structured clone of the manifest and sets every part's sha256 from its bytes, so the file holds the true hash whatever this placeholder says, and the entries themselves are left out of the carry the call returns, so no caller sees the placeholder."
+  },
+  {
+    "file": "packages/core/src/model/package-file.ts",
+    "mutator": "StringLiteral",
+    "original": "\"\"",
+    "replacement": "\"Stryker was here!\"",
+    "why": "The mesh-data part's sha256 in writeProjectFile's cache entries: writePackage works on a structured clone of the manifest and sets every part's sha256 from its bytes, so the file holds the true hash whatever this placeholder says, and the entries themselves are left out of the carry the call returns, so no caller sees the placeholder."
   }
 ]
