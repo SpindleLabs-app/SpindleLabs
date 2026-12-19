@@ -260,3 +260,41 @@ test('writePackage refuses to write what a reader would refuse', async () => {
   await refuses(writePackage({ ...read, manifest: { ...read.manifest, units: { length: 'cm', angle: 'rad', axes: 'right-handed, Z up' } } }), 'units');
   await refuses(writePackage({ ...read, parts: new Map([['project.json', enc('{}')]]) }), 'bad-history');
 });
+
+test('canonicalJson: sorted keys and 2-space indent as JSON.stringify writes them, -0 written as -0', async () => {
+  const { canonicalJson } = await import('../src/package.ts');
+  // Hand-worked.
+  assert.equal(canonicalJson({ b: [1, -0, { d: [], c: {} }], a: 'x' }), '{\n  "a": "x",\n  "b": [\n    1,\n    -0,\n    {\n      "c": {},\n      "d": []\n    }\n  ]\n}\n');
+  assert.equal(canonicalJson(-0), '-0\n');
+  assert.equal(canonicalJson(0), '0\n');
+  assert.equal(canonicalJson([]), '[]\n');
+  assert.equal(canonicalJson({ u: undefined, k: null }), '{\n  "k": null\n}\n');
+  assert.equal(canonicalJson([undefined]), '[\n  null\n]\n');
+  // Seeded random trees without -0: the very bytes JSON.stringify(sorted, null, 2) gives.
+  let seed = 0x2545f491;
+  const next = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+  const tree = (depth: number): unknown => {
+    const pick = Math.floor(next() * (depth > 3 ? 4 : 6));
+    if (pick === 0) return next() < 0.5 ? null : next() < 0.5;
+    if (pick === 1) return (next() - 0.5) * 10 ** Math.floor(next() * 40 - 20);
+    if (pick === 2) return String.fromCodePoint(...Array.from({ length: Math.floor(next() * 6) }, () => Math.floor(next() * 0x3000)));
+    if (pick === 3) return Math.floor(next() * 1000);
+    if (pick === 4) return Array.from({ length: Math.floor(next() * 4) }, () => tree(depth + 1));
+    return Object.fromEntries(Array.from({ length: Math.floor(next() * 4) }, () => [String.fromCharCode(97 + Math.floor(next() * 26)) + Math.floor(next() * 30), tree(depth + 1)]));
+  };
+  const sortKeys = (v: unknown): unknown => Array.isArray(v) ? v.map(sortKeys) : typeof v === 'object' && v !== null ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys((v as Record<string, unknown>)[k])])) : v;
+  for (let i = 0; i < 2000; i++) {
+    const t = tree(0);
+    assert.equal(canonicalJson(t), `${JSON.stringify(sortKeys(t), null, 2)}\n`, `case ${i}`);
+  }
+});
+
+test('a manifest field holding -0 comes back -0 through write and read', async () => {
+  const pkg = await plainToPackage(SAVED, { created: at });
+  const read = await readPackage(pkg);
+  const manifest = { ...read.manifest, futureField: [-0, 0] };
+  const again = await readPackage(await writePackage({ manifest, parts: read.parts }));
+  const kept = again.manifest.futureField as number[];
+  assert.ok(Object.is(kept[0], -0));
+  assert.ok(Object.is(kept[1], 0));
+});

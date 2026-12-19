@@ -189,6 +189,14 @@ export function qz3hmr(p0) {
     return takeFromExternrefTable0(ret[0]);
 }
 
+export function r6mqtv(p0, p1) {
+    const ret = wasm.r6mqtv(p0, p1);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return takeFromExternrefTable0(ret[0]);
+}
+
 export function r7w2kx(p0, p1, p2) {
     const ret = wasm.r7w2kx(p0, p1, p2);
     if (ret[2]) {

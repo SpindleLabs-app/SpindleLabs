@@ -201,8 +201,8 @@ if (!only || only === "3") {
   const page = await fresh();
   await settle(page, 1200);
   const [first] = await Promise.all([page.waitForEvent("download", { timeout: 20000 }), page.click("#save")]);
-  const saved = await (await import("node:fs")).promises.readFile(await first.path(), "utf8");
-  await page.setInputFiles("#open-file", { name: "plate.spindle", mimeType: "application/json", buffer: Buffer.from(saved) });
+  const saved = await (await import("node:fs")).promises.readFile(await first.path()); // a package: its bytes as they are
+  await page.setInputFiles("#open-file", { name: "plate.spindle", mimeType: "application/octet-stream", buffer: saved });
   await volume(page, "24,000 mm³");
   await settle(page, 1500);
   const saveName = async () => {

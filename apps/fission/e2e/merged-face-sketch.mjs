@@ -10,6 +10,7 @@
 // `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { launch, listenErrors } from "./browser.mjs";
 import { chooseFile } from "./start.mjs";
 import { preview } from "vite";
@@ -88,7 +89,7 @@ async function sketchedAt(p, phone) {
   await rebuilt(page);
   const coming = page.waitForEvent("download", { timeout: 15000 });
   await chooseFile(page, "file-save", phone);
-  const saved = JSON.parse(readFileSync(await (await coming).path(), "utf8"));
+  const saved = JSON.parse(projectText(readFileSync(await (await coming).path())));
   await context.close();
   const sketches = saved.workspaces.design.sketches;
   assert.equal(sketches.length, 1, "one sketch made");

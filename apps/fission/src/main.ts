@@ -11,6 +11,9 @@
 // each pane's viewport, for the workspace in that pane.
 /// <reference types="vite/client" />
 // First, before any module that starts work: a framed page stops here (audit S10).
+import { checkMeshCache, type CacheCheck } from "./mesh-cache-check.ts";
+import { showSavedShapes, type SavedShapesShown } from "./saved-shapes.ts";
+import type { ReadMeshCache } from "@fission/open-format";
 import { fileNotice } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
 import { pageLiveSwitch } from "./live-switch.ts";
@@ -23,10 +26,10 @@ import "@fission/ui/theme.css";
 // Every feature's own styles (src/styles/<feature>.css in packages/ui and the
 // workspaces), loaded without a list, so two features never edit one file.
 import.meta.glob(["../../../packages/ui/src/styles/*.css", "../../../packages/print/src/styles/*.css", "../../../workspaces/*/src/styles/*.css"], { eager: true });
-import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, projectFromJson, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
+import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, notKeptWords, projectFromJson, readProjectFile, writeProjectFile, type PackageCarry, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
 import { ProjectGone, shellTabs, StayedLive, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
-import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, keepTypingVisible, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
@@ -37,6 +40,7 @@ import { watchScrollMore } from "@fission/ui";
 import { createAssistant } from "./assistant.ts";
 import { startOffline } from "./offline.ts";
 import { openLatest, watchKernel } from "./kernel-lost.ts";
+import { watchChunks } from "./chunk-lost.ts";
 import { helperFits } from "./demo-steps.ts";
 import { startPhoneFloat } from "./phone-float.ts";
 import { sheetDrag } from "./sheet-drag.ts";
@@ -58,6 +62,7 @@ import { videoWorkspace } from "@fission/video";
 import { keptSteps } from "./kept-steps.ts";
 import { showNo3d, webglWorks } from "./no-3d.ts";
 import "./styles/no-3d.css";
+import "./styles/saved-shapes.css";
 
 // No 3D drawing in this browser (bug hunt 2026-11-18 D-11): say so where the loading shapes are and start nothing, rather
 // than shimmer for good over an uncaught error. The wait never settles, so nothing below runs.
@@ -90,6 +95,8 @@ const kernel = new KernelClient({ floorMs: (__TEST_HOOKS__ && hooks.has("test-ho
 watchKernel(kernel);
 // Opened on a build a deploy has replaced (kept by the browser): open the new one before the user starts (kernel-lost.ts).
 if (import.meta.env.PROD) openLatest();
+// A lazily loaded part of the app's code gone with a deploy, or the network: the same two answers (chunk-lost.ts).
+watchChunks();
 // The one conversion layer: every workspace says what it can hand over.
 const representations = new RepresentationRegistry();
 for (const w of workspaces) w.registerRepresentations?.(representations, kernel);
@@ -103,13 +110,48 @@ representations.registerImporter({
     // is refused first, in its own words, so no one is asked about an Open that won't happen.
     await okLanded();
     if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
+    // A package (.spindle plan PR 3) opens from its history part's exact bytes, its caches ignored; a damaged one is
+    // refused here, naming its error code, before anything is asked or replaced. A plain file goes on as it always has.
+    const file = await readProjectFile(bytes);
     if (!canKeep && ctx.history.canUndo()) {
-      projectFromJson(bytes, workspaces);
+      projectFromJson(file.history, workspaces);
       if (!window.confirm(`Open "${name}" in place of your design? This browser can't keep projects, so the design on screen is saved nowhere: Cancel, then use Save to keep it as a file first.`)) return;
     }
-    openProject(bytes, name);
+    openProject(file.history, name, notKeptWords(file.notKept), file.carry);
+    // Its mesh cache always loses (.spindle plan PR 5): shown at once while Design rebuilds the design from its history
+    // (5a2), taken away the moment the rebuild is drawn, then the two compared.
+    if (file.mesh !== null) {
+      if (current === "design") showSaved(file.mesh);
+      void compareMeshCache(file.mesh, ctx.project.workspaces.design);
+    }
   },
 });
+/** The opened package's saved shapes while its design rebuilds (5a2); null when none show. */
+let savedShown: SavedShapesShown | null = null;
+/** Shows `cache` in place of the opening skeleton until the opened design is on screen, or another project replaces it. */
+function showSaved(cache: ReadMeshCache) {
+  const shown = showSavedShapes(viewer, $("viewport"), cache);
+  if (!shown.showing) return;
+  savedShown = shown;
+  void openingSkeleton?.done(); // the shapes are the loading picture
+  // The rebuild drawn takes their place itself (Viewer.showBody); one that drew no body (every item failed) ends them here.
+  void shownOnScreen().then(() => savedShown === shown && endSaved());
+}
+function endSaved() {
+  savedShown?.end();
+  savedShown = null;
+}
+/** The mesh cache checks made since the page loaded (read by e2e/save-package.mjs). */
+const cacheChecks: CacheCheck[] = [];
+/** Once the opened design `opened` is drawn: its package's mesh cache compared with the rebuild, and logged. Never changes what shows. */
+async function compareMeshCache(cache: ReadMeshCache, opened: unknown) {
+  await shownOnScreen();
+  const view = pool.entries().find((e) => e.id === "design")?.instance.view;
+  // Built and drawn by now (its `ready`); a change since, or a rebuild it started, means nothing to compare.
+  const check = checkMeshCache(cache, view?.drawnMeshes?.() ?? null, opened, kernelBuild);
+  cacheChecks.push(check);
+  (check.result === "differs" ? console.warn : console.info)(check.words);
+}
 // The one action registry: the verbs each workspace offers for a selection.
 const actions = new ActionRegistry();
 for (const w of workspaces) w.registerActions?.(actions);
@@ -209,9 +251,10 @@ const ctx: WorkspaceContext = {
   // A new design in place of the saved or opened one: its file and name go, so Save asks where (app hunt 2026-11-04).
   // Undo puts the file back with the design (issue #520): the design as it was is kept with its file, the cleared one with none.
   startedFresh: () => {
-    fileOf(projectToJson(ctx.project), { handle: savedTo, name: projectFile });
+    fileOf(projectToJson(ctx.project), { handle: savedTo, name: projectFile, carry });
     savedTo = null;
     projectFile = null;
+    carry = null; // a new design: its first save gives it a document id of its own
     freshPending = true; // the cleared design, once recorded (projectChanged), has no file
     fileOwner++;
   },
@@ -238,7 +281,7 @@ function projectChanged(label = "Edit", mergeKey?: string) {
   if (mounting === 0) ctx.history.record(label, mergeKey);
   if (freshPending && mounting === 0) {
     freshPending = false;
-    fileOf(projectToJson(ctx.project), { handle: null, name: null });
+    fileOf(projectToJson(ctx.project), { handle: null, name: null, carry: null });
   }
   tabs?.sync();
 }
@@ -259,6 +302,7 @@ function restoreSnapshot(text: string) {
   if (file) {
     savedTo = file.handle;
     projectFile = file.name;
+    carry = file.carry;
   }
   pool.forgetAll(); // every warm workspace showed the project as it was
   show(current);
@@ -342,6 +386,8 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
       // Live design's checks (e2e/live-design.mjs): the project as text, and the drawn bodies' fingerprint (SHA-256).
       projectText: () => projectToJson(ctx.project),
       fingerprint: () => pool.entries().find((e) => e.id === "design")?.instance.view.fingerprint?.() ?? null,
+      // An opened package's mesh cache against its rebuild (e2e/save-package.mjs, .spindle plan PR 5).
+      cacheChecks: () => cacheChecks.map((c) => ({ ...c })),
       // The main view's clipping range, and putting a pose back as a design tab does (e2e/long-part.mjs).
       clip: () => viewer.main.clipRange(),
       restoreCamera: (pose: Parameters<typeof viewer.main.restorePose>[0]) => viewer.main.restorePose(pose),
@@ -894,13 +940,23 @@ let savedTo: FileHandle | null = null;
  * a new or other project lets it go.
  */
 let projectFile: string | null = null;
+/** What the package the open design came from (or was last saved as) carries into its next save; null for a design never in one (core package-file.ts). */
+let carry: PackageCarry | null = null;
+/** The kernel's version once it has answered (null until then): what a saved mesh cache says made it. */
+let kernelBuild: string | null = null;
 /**
  * The file each design an undo step can put back belonged to, where New let one go (issue #520: File > New, then Undo,
  * brought the design back but Save offered "Untitled"): keyed by the step's snapshot, the project's text, so an Undo
  * back to the design opened puts its file back and a Redo of New lets it go again. A few kept, the newest last.
  */
-const filesOf = new Map<string, { handle: FileHandle | null; name: string | null }>();
-function fileOf(text: string, file: { handle: FileHandle | null; name: string | null }) {
+const filesOf = new Map<string, ProjectFileKept>();
+/** The file a design belongs to: where Save writes again, its name, and what its package carries into the next save. */
+interface ProjectFileKept {
+  handle: FileHandle | null;
+  name: string | null;
+  carry: PackageCarry | null;
+}
+function fileOf(text: string, file: ProjectFileKept) {
   filesOf.delete(text);
   filesOf.set(text, file);
   while (filesOf.size > 8) filesOf.delete(filesOf.keys().next().value!);
@@ -922,13 +978,25 @@ async function save(asNew = false) {
     // A project never named is saved under its file's name, inside the file too: it kept "Untitled" there, so the
     // file opened in another browser was "Untitled" again (#644 item 3). Made once the picker or the box gave the name.
     const before = ctx.project;
+    const from = carry;
     let naming = null as string | null;
-    const bytes = (fileName: string) => {
+    let written = null as PackageCarry | null;
+    // A .spindle package (.spindle plan PR 4): the history part, straight after the manifest, is the very text Save as
+    // plain JSON writes; what the package this design came from holds beside it is carried (core package-file.ts).
+    const bytes = async (fileName: string) => {
       const name = nameFromFile(fileName);
       // The default name again ("Untitled.spindle" for an Untitled project) is no new name: nothing changes, so nothing is
       // left to store (a change here made leaving journal it over a stale tab's kept change: projects.mjs A3).
       naming = neverNamed(before.name) && name !== "" && name !== (before.name || "Untitled") ? name : null;
-      return projectToJson(naming === null ? before : { ...before, name: naming });
+      const text = projectToJson(naming === null ? before : { ...before, name: naming });
+      // The solids drawn go in as the mesh cache (.spindle plan PR 5) only when they are this very design, read in the
+      // same moment as its text: during a rebuild, or before the kernel answered, the file has no cache rather than a wrong one.
+      const drawn = pool.entries().find((e) => e.id === "design")?.instance.view.drawnMeshes?.() ?? null;
+      const mesh = drawn !== null && drawn.design === before.workspaces.design && kernelBuild !== null ? { kernel: kernelBuild, bodies: drawn.bodies } : null;
+      const file = await writeProjectFile(text, from, { now: `${new Date().toISOString().slice(0, 19)}Z`, generator: { name: "SpindleLabs", version: __APP_VERSION__ ?? "dev" }, newId: () => crypto.randomUUID(), mesh });
+      if (file.meshLeftOut !== undefined) console.warn(`Saved without a mesh cache: ${file.meshLeftOut}`);
+      written = file.carry;
+      return file.bytes as Uint8Array<ArrayBuffer>; // writeZip's own buffer, never a shared one
     };
     const result = await saveFile(document, { suggestedName: projectFile || ctx.project.name || "Untitled", kind: PROJECT_KIND, bytes, handle: asNew ? null : savedTo });
     if (result.status === "failed") return fileStatus(result.message);
@@ -938,9 +1006,10 @@ async function save(asNew = false) {
       // The steps that belonged to the file this project had now belong to the one just saved to: an Undo back to a
       // design saved before a Save As must not bring the old file back, or the next Save writes over the copy left
       // behind without asking and the new file misses the work (app-wide hunt 2026-11-14, R-3).
-      if (savedTo !== null || projectFile !== null) for (const [text, file] of filesOf) if (file.handle === savedTo && file.name === projectFile) filesOf.set(text, { handle: result.handle, name: result.name });
+      if (savedTo !== null || projectFile !== null) for (const [text, file] of filesOf) if (file.handle === savedTo && file.name === projectFile) filesOf.set(text, { handle: result.handle, name: result.name, carry: written });
       savedTo = result.handle;
       projectFile = result.name;
+      carry = written; // the next save of this design keeps its document id, created time, licence…
       // The open project takes the name its file now holds, kept like any change but no undo step of its own (no
       // edit of the person's): only while it is still the project saved and still has no name of its own.
       if (naming !== null && neverNamed(ctx.project.name)) {
@@ -951,11 +1020,29 @@ async function save(asNew = false) {
         tabs?.sync();
         nameBox.refresh();
       }
-      fileOf(projectToJson(ctx.project), { handle: savedTo, name: projectFile }); // an Undo back to here finds this file
+      fileOf(projectToJson(ctx.project), { handle: savedTo, name: projectFile, carry }); // an Undo back to here finds this file
     }
     fileStatus("");
   } catch (e) {
     fileStatus(e instanceof Error ? e.message : String(e));
+  } finally {
+    saveAsking = false;
+  }
+}
+/**
+ * File > Save as plain JSON (.spindle plan PR 4, kept for good as a debugging export): the very text a package's history
+ * part holds, as one file. An export: the design's file, name and package stay as they were, so Save still writes the
+ * .spindle file it had.
+ */
+async function savePlain() {
+  if (saveAsking) return;
+  saveAsking = true;
+  try {
+    await started;
+    // Named as the design's file is, its ending swapped: "Bracket.spindle" gives "Bracket.spindlelabs.json".
+    const suggestedName = (projectFile === null ? "" : nameFromFile(projectFile)) || ctx.project.name || "Untitled";
+    const result = await saveFile(document, { suggestedName, kind: PLAIN_PROJECT_KIND, bytes: projectToJson(ctx.project) });
+    fileStatus(result.status === "failed" ? result.message : "");
   } finally {
     saveAsking = false;
   }
@@ -1000,6 +1087,7 @@ const fileParts: FileMenuParts = {
   printLog: { id: "file-print-log", label: "Print log…", title: "Print log: the print files you saved from Slice for printing, to note how each one printed", run: () => printLog.show() },
   save: { id: "file-save", label: "Save", title: SAVE_TITLE, key: fileKey("Mod+S"), run: () => void save() },
   saveAs: { id: "file-save-as", label: "Save As…", title: SAVE_AS_TITLE, key: fileKey("Mod+Shift+S"), run: () => void save(true) },
+  savePlain: { id: "file-save-plain", label: "Save as plain JSON…", title: "Save as plain JSON: the design's history alone as one readable JSON file, for checking or debugging. It opens as a project too, but leaves out what a .spindle file keeps beside the design", run: () => void savePlain() },
   where: () => {
     const id = panesInUse().map((p) => pool.showing(p))[0];
     return id ? workspaceTitle(id) : "Community";
@@ -1028,12 +1116,14 @@ const keptApartWords = (name: string) => `Your changes in this tab couldn't be s
 function replaceProject(project: Project) {
   savedTo = null; // the file belonged to the old project
   projectFile = null; // and so did its name
+  carry = null; // and what its package held
   filesOf.clear(); // and nothing of the old project can be undone back to
   freshPending = false;
   fileOwner++;
   notice.changed(); // a refused file's notice was about the old project
   ctx.selection.clear(); // it named the old part's faces
   ctx.project = project;
+  endSaved(); // an opened package's saved shapes were the old project's
   useGraph(new DependencyGraph(), new ChangeNotes()); // the old notes were about the old project
   pool.forgetAll(); // every warm workspace showed the old project
   steps.stop(); // the old project's steps kept as they were, before the history starts afresh
@@ -1058,11 +1148,13 @@ async function okLanded() {
  * freezes the tab while it builds is never stored, so never reopened.
  */
 /**
- * Opens a project file in place of the open project. `only`, for a live session's design (LV7 C2): a copy kept here is
- * taken up only when it is one of these ids (copies this page made for live sessions), never the person's own project
- * that happens to hold the same text, so the pen holder's steps can never overwrite it; `kept` hears the id kept.
+ * Opens a project file in place of the open project. `note`: what a save won't keep of an opened package, said in the
+ * top bar (.spindle plan PR 3). `from`: an opened package's carry (its document id, licence, author…), which goes into
+ * its next save (.spindle plan PR 4). `only`, for a live session's design (LV7 C2): a copy kept here is taken up only
+ * when it is one of these ids (copies this page made for live sessions), never the person's own project that happens to
+ * hold the same text, so the pen holder's steps can never overwrite it; `kept` hears the id kept.
  */
-function openProject(file: string | Uint8Array, fileName = "", only: ReadonlySet<string> | null = null, onKept: ((id: string) => void) | null = null) {
+function openProject(file: string | Uint8Array, fileName = "", note = "", from: PackageCarry | null = null, only: ReadonlySet<string> | null = null, onKept: ((id: string) => void) | null = null) {
   const read = projectFromJson(file, workspaces);
   // A project never named takes its file's name, so two opened files can be told apart in Projects in this browser
   // (every one said "Untitled", export hunt 2026-11-12, #644 item 3); a name of its own it keeps.
@@ -1090,9 +1182,11 @@ function openProject(file: string | Uint8Array, fileName = "", only: ReadonlySet
   };
   const copy = canKeep ? lastWrites.then(lookUp).catch(() => nothing) : Promise.resolve(nothing);
   guard.finished(); // the last project, if it was still opening, didn't freeze the tab
-  fileStatus(apart === null ? "" : keptApartWords(apart));
+  // What a save won't keep of an opened package (its licence, picture…) is said, never dropped silently (.spindle plan PR 3).
+  fileStatus([apart === null ? "" : keptApartWords(apart), note].filter((w) => w !== "").join(" "));
   replaceProject(project);
   projectFile = fileName.replace(/(\.spindlelabs|\.panosolid|\.fission)?\.json$/i, ""); // Save's own ending (.spindle) it takes off itself
+  carry = from; // an opened package's document id, licence, author… go into its next save
   // Not kept until it has shown: until then the mark says "Saving…" and leaving asks first. It said "Saved" (the last
   // project's mark), and a reload in that moment quietly brought the last project back instead (issue #247).
   statusBeforeOpening ??= shownStatus; // a file opened while another was still opening: the mark from before both
@@ -1360,6 +1454,8 @@ const OPENING_LAST = "Opening the last project…";
 const OPENING_FILE = "Opening the project…";
 /** The save mark from before a file began opening, while one is opening and not yet kept (null otherwise). */
 let statusBeforeOpening: AutosaveStatus | null = null;
+/** The skeleton of the latest opening, so an opened package's saved shapes can take its place (5a2). */
+let openingSkeleton: HeldSkeleton | null = null;
 /** Counts openings: Start fresh, or another opening, ends the wait for the one before. */
 let openings = 0;
 /** What is being opened while the offer stands. */
@@ -1370,6 +1466,7 @@ const shownOnScreen = () => Promise.all((["main", "split"] as const).map((p) => 
 function whileOpening(words: string, opened: () => void) {
   const ticket = ++openings;
   const loading = holdSkeleton($("viewport"), "view", words); // seen only if it takes over 200 ms (@fission/ui skeleton.ts)
+  openingSkeleton = loading;
   const offer = setTimeout(() => {
     if (ticket !== openings) return;
     openingNow = words;
@@ -1767,7 +1864,7 @@ function liveShell(): LiveShell {
     design: () => pool.entries().find((e) => e.id === "design")?.instance.view ?? null,
     async open(text) {
       await okLanded();
-      openProject(text, "", liveCopies, keptLiveCopy);
+      openProject(text, "", "", null, liveCopies, keptLiveCopy);
       await shownOnScreen();
     },
   };
@@ -2258,6 +2355,7 @@ if (previews().demo)
   });
 appLoaded(started.then(shownOnScreen), ctx.kernel); // index.html's skeleton goes once the project is shown and the kernel has answered
 kernelVersion.then((v) => {
+  kernelBuild = v;
   $("version").textContent = `kernel v${v}`;
   $("version").parentElement!.title = `SpindleLabs, kernel v${v}`; // where the version shows when the bar has no room for it
 }, () => {}); // a kernel that didn't start says so where the part would be (Design's error line), not as an uncaught error

@@ -589,3 +589,66 @@ test("each bug planted in the drag's wiring is caught by the drag sessions, by t
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("wiring, hand-worked (live previews batch 4): an item's drag asks for a preview only where it would move, and nothing once it ends, after the drop", () => {
+  const seen: (BarAction | null | "acted")[] = [];
+  const { slot, window } = barIn(threeItems(), { onAction: () => void seen.push("acted"), onDragPreview: (a) => void seen.push(a) });
+  lay(slot, THREE);
+  const sketch = itemEl(slot, "sketch-2");
+  // Sketch 1 (row 50, client 150) to the box's front (row 5, place 0): it moves there, so that drop is previewed.
+  sketch.dispatchEvent(pointer(window, "pointerdown", 150));
+  sketch.dispatchEvent(pointer(window, "pointermove", 105));
+  assert.deepEqual(seen, [{ kind: "item", id: "sketch-2", place: 0 }]);
+  // Past Extrude 1 (row 95, place 3): refused (it is built from Sketch 1), nothing previewed. Back on itself: stays, nothing.
+  sketch.dispatchEvent(pointer(window, "pointermove", 195));
+  sketch.dispatchEvent(pointer(window, "pointermove", 150));
+  assert.deepEqual(seen.slice(1), [null, null]);
+  // Far below the bar: letting go calls it off, nothing previewed.
+  sketch.dispatchEvent(pointer(window, "pointermove", 105, { y: 1500 }));
+  assert.equal(seen[3], null);
+  // Back to place 0 and let go: the drop is sent first, then the preview put away.
+  sketch.dispatchEvent(pointer(window, "pointermove", 105));
+  sketch.dispatchEvent(pointer(window, "pointerup", 105));
+  assert.deepEqual(seen.slice(4), [{ kind: "item", id: "sketch-2", place: 0 }, "acted", null]);
+});
+
+test("wiring, hand-worked (live previews batch 4): Escape and a cancelled drag put an item's preview away and send nothing", () => {
+  const seen: (BarAction | null | "acted")[] = [];
+  const { slot, window } = barIn(threeItems(), { onAction: () => void seen.push("acted"), onDragPreview: (a) => void seen.push(a) });
+  lay(slot, THREE);
+  let sketch = itemEl(slot, "sketch-2");
+  sketch.dispatchEvent(pointer(window, "pointerdown", 150));
+  sketch.dispatchEvent(pointer(window, "pointermove", 105));
+  assert.equal(bar.callOffDrag(), true, "Escape (the shortcut table's callOffDrag) calls the drag off");
+  assert.deepEqual(seen, [{ kind: "item", id: "sketch-2", place: 0 }, null]);
+  lay(slot, THREE);
+  sketch = itemEl(slot, "sketch-2");
+  sketch.dispatchEvent(pointer(window, "pointerdown", 150));
+  sketch.dispatchEvent(pointer(window, "pointermove", 105));
+  sketch.dispatchEvent(pointer(window, "pointercancel", 105));
+  assert.deepEqual(seen.slice(2), [{ kind: "item", id: "sketch-2", place: 0 }, null]);
+});
+
+test("wiring, hand-worked (live previews batch 4): the marker's drag previews each place but its own, and nothing once it ends, after the drop", () => {
+  const seen: (BarAction | null | "acted")[] = [];
+  const { slot, window } = barIn(threeItems(), { onAction: () => void seen.push("acted"), onDragPreview: (a) => void seen.push(a) });
+  const list = lay(slot, THREE);
+  // The marker stands past every item (place 3, client 195). To row 37 (place 1), to row 5 (place 0), back to 95 (its own).
+  (slot.querySelector(".timeline-bar-marker") as HTMLElement).dispatchEvent(pointer(window, "pointerdown", 195));
+  list.dispatchEvent(pointer(window, "pointermove", 137));
+  list.dispatchEvent(pointer(window, "pointermove", 105));
+  list.dispatchEvent(pointer(window, "pointermove", 195));
+  assert.deepEqual(seen, [{ kind: "marker", place: 1 }, { kind: "marker", place: 0 }, null]);
+  list.dispatchEvent(pointer(window, "pointermove", 137));
+  list.dispatchEvent(pointer(window, "pointerup", 137));
+  assert.deepEqual(seen.slice(3), [{ kind: "marker", place: 1 }, "acted", null]);
+  // A marker rolled back to place 1 counts from there: place 1 is its own now.
+  seen.length = 0;
+  const back = barIn(moveMarker(threeItems(), "feature-1"), { onDragPreview: (a) => void seen.push(a) });
+  const l2 = lay(back.slot, THREE);
+  (back.slot.querySelector(".timeline-bar-marker") as HTMLElement).dispatchEvent(pointer(back.window, "pointerdown", 137));
+  l2.dispatchEvent(pointer(back.window, "pointermove", 130));
+  l2.dispatchEvent(pointer(back.window, "pointermove", 195));
+  l2.dispatchEvent(pointer(back.window, "pointerup", 195, { y: 1500 }));
+  assert.deepEqual(seen, [null, { kind: "marker", place: 3 }, null]);
+});

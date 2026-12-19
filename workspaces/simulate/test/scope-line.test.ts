@@ -5,9 +5,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { materialLibrary, type StableId, type StressTestResult } from "@fission/core";
-import { resultOf, resultSection, SCOPE_CHAPTER, SCOPE_LINK, SCOPE_WORDS, type RunSetUp } from "../src/results.ts";
-import { CHAPTERS, type Chapter } from "../../../packages/viewport/src/guide/chapters.ts";
+import { resultOf, resultSection, summaryText, SCOPE_CHAPTER, SCOPE_LINK, SCOPE_WORDS, type RunSetUp } from "../src/results.ts";
+import { repoFile } from "./repo-file.ts";
 import { SUGGESTS } from "./shape-words.ts";
+
+// The guide's chapters, found by walking up (repo-file.ts): a fixed ../../../ path broke the testlab mutation run (bug-reports#25).
+const { CHAPTERS } = (await import(repoFile("packages/viewport/src/guide/chapters.ts").href)) as typeof import("../../../packages/viewport/src/guide/chapters.ts");
+type Chapter = (typeof CHAPTERS)[number];
 
 const { Window } = await import("happy-dom");
 
@@ -86,4 +90,12 @@ test("patent rule: neither the scope line nor the chapter suggests a change of s
   assert.doesNotMatch(said(chapter()), SUGGESTS);
   // The list can fail on words like the ones a careless line might use.
   assert.match("Linear static estimate: add a fillet to the corner.", SUGGESTS);
+});
+
+test("Copy summary carries the scope line too, just above the estimate line, on every verdict", () => {
+  // By hand: the summary ends "...limit (if any)", the scope line, then "An estimate, not a promise." (results.ts summaryText).
+  for (const sf of [1084, 1.2, 0.5, null]) {
+    const lines = summaryText(resultOf(answer(sf, sf === null ? 0 : 35 / sf), pla, setUp)).split("\n");
+    assert.deepEqual(lines.slice(-2), [SCOPE_WORDS, "An estimate, not a promise."], `at ${sf}`);
+  }
 });

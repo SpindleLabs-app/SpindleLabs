@@ -47,6 +47,7 @@
 // MONKEY_OUT serves another build folder than dist (the plants build there).
 // Run after `npm run build`: node e2e/monkey.mjs
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { preview } from "vite";
 import { launch } from "./browser.mjs";
 import { switchTo } from "./start.mjs";
@@ -254,7 +255,7 @@ async function save(s, { stray = false, lag = 0 } = {}) {
   };
   const [download] = await Promise.all([s.page.waitForEvent("download", { predicate: project, timeout: 8000 }).catch(() => null), s.page.evaluate(click, { stray, lag, gap: SAVE_GAP_MS })]);
   if (!download) fail("save", "Save gave no file");
-  const text = readFileSync(await download.path(), "utf8");
+  const text = projectText(readFileSync(await download.path()));
   try {
     JSON.parse(text);
   } catch (e) {

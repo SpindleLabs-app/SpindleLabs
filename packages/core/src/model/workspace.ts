@@ -13,6 +13,7 @@
 // project.workspaces[id], and says what it can hand to and take from
 // other workspaces.
 
+import type { MeshBody } from "@fission/open-format";
 import type { KernelCalls } from "../kernel/kernel-client.ts";
 import type { ActionRegistry } from "./actions.ts";
 import type { ChangeNotes } from "./change-notes.ts";
@@ -176,6 +177,12 @@ export interface MountedWorkspace {
    * `run` cannot wait for. Changes nothing. Leave out when `run` judges all.
    */
   check?(commands: readonly Command[]): Promise<string | null>;
+  /**
+   * Draws what `commands` would make, played out as `run` would do them, in place of what is shown, while the AI
+   * assistant's change waits for Accept or Reject (live previews batch 4c); null takes it away. Changes nothing, and
+   * any change to the project takes it away too. Leave out when the workspace draws no preview.
+   */
+  previewCommands?(commands: readonly Command[] | null): void | Promise<void>;
   /** What the AI assistant is told before a request, as things stand now (`AIView`). Leave out when the workspace offers the AI no command. */
   aiView?(): AIView;
   /**
@@ -197,6 +204,13 @@ export interface MountedWorkspace {
   follow?(fresh: boolean): Promise<string | null>;
   /** Once what is drawn is the project as it is now (its rebuilds done): the fingerprint of the solids drawn, or null. */
   fingerprint?(): Promise<string | null>;
+  /**
+   * The solids drawn now, as a save's mesh cache holds them (.spindle plan PR 5): each body's id, number, face names and
+   * display mesh, with `design`, the workspace's data they were built from (its object, compared by identity). Null
+   * when what is drawn is not the project as it is now (a rebuild under way or waiting, put away): never waits, so a
+   * save during a rebuild writes no cache rather than a wrong one. Leave out when the workspace draws no solids.
+   */
+  drawnMeshes?(): { design: unknown; bodies: MeshBody[] } | null;
   /** Gone for good (a project opened, its pane closed): stops listening if awake, and empties every slot it filled. */
   unmount(): void;
   /**

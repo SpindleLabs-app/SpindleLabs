@@ -18,6 +18,8 @@ export {
 export type { Author, CacheSource, DerivedFrom, DocumentInfo, Manifest, PartEntry } from './manifest.ts';
 export { brepProblem, MAX_COORDINATE, meshProblem, sourceProblem, thumbnailProblem } from './caches.ts';
 export type { SourceProblem } from './caches.ts';
+export { decodeMeshCache, encodeMeshCache, MESH_DATA_PATH, MeshCacheError, meshDifference } from './mesh-cache.ts';
+export type { MeshBody, MeshCache, ReadMeshBody, ReadMeshCache } from './mesh-cache.ts';
 export { canonicalJson, identify, MAX_PLAIN_BYTES, nowRfc3339, plainToPackage, readAny, readPackage, sha256Hex, writePackage } from './package.ts';
 export type { AnyRead, ConvertOptions, PackageContents, ReadResult } from './package.ts';
 export { LOCAL_EXTENSION_PREFIX, PERSONAL_FIELDS, stripForShare } from './share.ts';

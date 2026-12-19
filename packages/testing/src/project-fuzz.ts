@@ -269,47 +269,57 @@ export function timelineEdits(r: SeededRandom, start: DesignDocument): DesignDoc
   // A sketch extruded first, so most timelines have an extrude for the later edits to break.
   let doc = drawSketch(r, start);
   if (r.next() < 0.8) doc = extrudeSketch(doc, doc.sketches.at(-1)!.id, 1 + below(r, 50), false, regionFor(doc, doc.sketches.at(-1)!.id)).doc;
-  for (let k = 3 + below(r, 10); k > 0; k--) {
-    const items = doc.timeline.features;
-    const e = r.next();
-    if (e < 0.15 || items.length === 0) doc = drawSketch(r, doc);
-    else if (e < 0.35) {
-      // An extrude goes in at the marker, so only a sketch before it can be extruded.
-      const open = items.slice(0, insertAt(doc)).filter(isSketchItem);
-      if (open.length > 0) {
-        const sketch = pick(r, open).id;
-        doc = extrudeSketch(doc, sketch, (below(r, 401) - 200) / 10 || 5, false, regionFor(doc, sketch)).doc;
-      }
-    } else if (e < 0.41) doc = insertPreset(doc, pick(r, SHAPES), 1 + below(r, 50), 1 + below(r, 50), 1 + below(r, 50)).doc;
-    else if (e < 0.5) {
-      const solids = items.filter((f) => !isSketchItem(f));
-      if (solids.length > 0) {
-        const f = pick(r, solids);
-        // An extrude's height is its distance, which may point either way.
-        const height = isSketchExtrude(f) ? (below(r, 401) - 200) / 10 || 3 : 1 + below(r, 80);
-        doc = editFeature(doc, f.id, { width: 1 + below(r, 80), depth: 1 + below(r, 80), height });
-      }
-    } else if (e < 0.6) {
-      const got = reorderItem(doc, pick(r, items).id, below(r, items.length));
-      if ("doc" in got) doc = got.doc;
-    } else if (e < 0.69) {
-      const f = pick(r, items);
-      doc = suppressItem(doc, f.id, !f.suppressed);
-    } else if (e < 0.77) doc = moveMarker(doc, r.next() < 0.15 ? "start" : r.next() < 0.2 ? null : pick(r, items).id);
-    else if (e < 0.89) {
-      const f = pick(r, items);
-      const after = deleteItem(doc, f.id);
-      doc = isSketchItem(f) ? keepFor(r, doc, after, f.id) : after;
-    } else {
-      const drawn = doc.sketches.filter((s) => s.curves.length > 0);
-      if (drawn.length > 0) {
-        const s = pick(r, drawn);
-        doc = keepFor(r, doc, deleteCurve(doc, s.id, pick(r, s.curves).id), s.id);
-      }
-    }
-  }
+  for (let k = 3 + below(r, 10); k > 0; k--) doc = timelineEdit(r, doc);
   // Step 27d: edges of a solid before a sketch projected into it, sometimes one taken out again.
   if (r.next() < 0.35) doc = projectSome(r, doc);
+  return doc;
+}
+
+/**
+ * One seeded edit of `timelineEdits` on `doc`, made with Design's own functions: a sketch, an extrude of one at the
+ * marker, a preset, Edit feature, a reorder (when accepted), suppress or unsuppress, the marker moved, a delete (a
+ * deleted sketch's extrudes keeping its last shape or failing) or a sketch losing a curve. `doc` itself when the edit
+ * picked has nothing to work on.
+ */
+export function timelineEdit(r: SeededRandom, start: DesignDocument): DesignDocument {
+  let doc = start;
+  const items = doc.timeline.features;
+  const e = r.next();
+  if (e < 0.15 || items.length === 0) doc = drawSketch(r, doc);
+  else if (e < 0.35) {
+    // An extrude goes in at the marker, so only a sketch before it can be extruded.
+    const open = items.slice(0, insertAt(doc)).filter(isSketchItem);
+    if (open.length > 0) {
+      const sketch = pick(r, open).id;
+      doc = extrudeSketch(doc, sketch, (below(r, 401) - 200) / 10 || 5, false, regionFor(doc, sketch)).doc;
+    }
+  } else if (e < 0.41) doc = insertPreset(doc, pick(r, SHAPES), 1 + below(r, 50), 1 + below(r, 50), 1 + below(r, 50)).doc;
+  else if (e < 0.5) {
+    const solids = items.filter((f) => !isSketchItem(f));
+    if (solids.length > 0) {
+      const f = pick(r, solids);
+      // An extrude's height is its distance, which may point either way.
+      const height = isSketchExtrude(f) ? (below(r, 401) - 200) / 10 || 3 : 1 + below(r, 80);
+      doc = editFeature(doc, f.id, { width: 1 + below(r, 80), depth: 1 + below(r, 80), height });
+    }
+  } else if (e < 0.6) {
+    const got = reorderItem(doc, pick(r, items).id, below(r, items.length));
+    if ("doc" in got) doc = got.doc;
+  } else if (e < 0.69) {
+    const f = pick(r, items);
+    doc = suppressItem(doc, f.id, !f.suppressed);
+  } else if (e < 0.77) doc = moveMarker(doc, r.next() < 0.15 ? "start" : r.next() < 0.2 ? null : pick(r, items).id);
+  else if (e < 0.89) {
+    const f = pick(r, items);
+    const after = deleteItem(doc, f.id);
+    doc = isSketchItem(f) ? keepFor(r, doc, after, f.id) : after;
+  } else {
+    const drawn = doc.sketches.filter((s) => s.curves.length > 0);
+    if (drawn.length > 0) {
+      const s = pick(r, drawn);
+      doc = keepFor(r, doc, deleteCurve(doc, s.id, pick(r, s.curves).id), s.id);
+    }
+  }
   return doc;
 }
 
@@ -321,7 +331,7 @@ export function timelineEdits(r: SeededRandom, start: DesignDocument): DesignDoc
  * sometimes one taken out again (`unproject`). `doc` itself when no sketch
  * has a solid before it.
  */
-function projectSome(r: SeededRandom, doc: DesignDocument): DesignDocument {
+export function projectSome(r: SeededRandom, doc: DesignDocument): DesignDocument {
   const items = doc.timeline.features;
   const open = items.flatMap((s, i) => (isSketchItem(s) ? [{ s, solids: items.slice(0, i).filter((f) => !isSketchItem(f)) }] : [])).filter((x) => x.solids.length > 0);
   if (open.length === 0) return doc;
@@ -826,7 +836,7 @@ export function numberProject(r: SeededRandom, count: number): { project: Projec
 }
 
 /** Every number in a tree with its path, in the order a walk meets them. */
-function numbersIn(x: unknown, at = "", out: [string, number][] = []): [string, number][] {
+export function numbersIn(x: unknown, at = "", out: [string, number][] = []): [string, number][] {
   if (typeof x === "number") out.push([at, x]);
   else if (Array.isArray(x)) x.forEach((v, i) => numbersIn(v, `${at}[${i}]`, out));
   else if (isObj(x)) for (const k of Object.keys(x)) numbersIn(x[k], `${at}.${k}`, out);

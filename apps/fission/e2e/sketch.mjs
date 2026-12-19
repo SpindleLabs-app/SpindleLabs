@@ -9,6 +9,7 @@
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
@@ -124,7 +125,7 @@ try {
           assert.deepEqual(await rows(page, "sketches"), ["Sketch 1"]);
           // Save writes the sketch back as it was opened.
           const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-          const saved = JSON.parse(readFileSync(await download.path(), "utf8"));
+          const saved = JSON.parse(projectText(readFileSync(await download.path())));
           assert.deepEqual(saved.workspaces.design.sketches, [sketch]);
           assert.equal(saved.workspaces.design.nextId, 9);
         }
@@ -178,7 +179,7 @@ try {
       assert.deepEqual(await rows(page, "sketches"), ["Sketch 1"]);
       if (shots) await page.screenshot({ path: `${shots}/sketch-circle-1280.png` });
       const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-      const saved = JSON.parse(readFileSync(await download.path(), "utf8"));
+      const saved = JSON.parse(projectText(readFileSync(await download.path())));
       assert.deepEqual(saved.workspaces.design.sketches, [sketch]);
     } finally {
       await page.close();
@@ -237,7 +238,7 @@ try {
         // Save (behind Menu at phone width, checked once at desktop width) writes the arc back as it was opened.
         if (width === 1280) {
           const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-          const saved = JSON.parse(readFileSync(await download.path(), "utf8"));
+          const saved = JSON.parse(projectText(readFileSync(await download.path())));
           assert.deepEqual(saved.workspaces.design.sketches, [pie]);
         }
       } finally {

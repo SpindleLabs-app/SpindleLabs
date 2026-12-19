@@ -2,7 +2,7 @@
 // handle paths with fakes, the name box in a real DOM (happy-dom).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askName, baseNameOf, fileNameFor, PROJECT_KIND, saveFile, STL_KIND, type FileHandle } from "../src/save-file.ts";
+import { askName, baseNameOf, fileNameFor, PLAIN_PROJECT_KIND, PROJECT_KIND, saveFile, STL_KIND, type FileHandle } from "../src/save-file.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -109,7 +109,7 @@ test("with the picker: the file it returns is written, its name and handle come 
   assert.deepEqual(written, ["DATA"]);
   assert.deepEqual(downloads, []);
   assert.equal(asked.suggestedName, "My part.spindle");
-  assert.deepEqual(asked.types, [{ description: "SpindleLabs project", accept: { "application/json": [".spindle"] } }]);
+  assert.deepEqual(asked.types, [{ description: "SpindleLabs project", accept: { "application/vnd.spindlelabs.project+zip": [".spindle"] } }]);
 });
 
 test("Save again writes the same handle without asking; if that fails the picker asks", async () => {
@@ -287,4 +287,45 @@ test("a saved STL fires the export count; a project, a cancel or a failure fires
   pick = async () => handle("Bad.stl", written, true);
   await saveFile(doc, { suggestedName: "Part", kind: STL_KIND, bytes: "S" });
   assert.deepEqual(seen, ["export-stl"]);
+});
+
+test("a project is a .spindle package; Save as plain JSON is a .spindlelabs.json file (.spindle plan PR 4)", () => {
+  assert.deepEqual(PROJECT_KIND, { description: "SpindleLabs project", mime: "application/vnd.spindlelabs.project+zip", extension: ".spindle" });
+  assert.deepEqual(PLAIN_PROJECT_KIND, { description: "SpindleLabs project as plain JSON", mime: "application/json", extension: ".spindlelabs.json" });
+  assert.equal(fileNameFor("Bracket", PLAIN_PROJECT_KIND.extension), "Bracket.spindlelabs.json");
+  assert.equal(fileNameFor("Bracket.spindlelabs.json", PLAIN_PROJECT_KIND.extension), "Bracket.spindlelabs.json");
+});
+
+test("bytes that answer later (a package being packed) are waited for on every path: picker, kept file and download", async () => {
+  const written: string[] = [];
+  const slow = async (name: string) => (await new Promise((r) => setTimeout(r, 5)), `packed ${name}`);
+  const picked = handle("A.spindle", written);
+  const withPicker = page({ picker: async () => picked });
+  assert.deepEqual(await saveFile(withPicker.doc, { suggestedName: "A", kind: PROJECT_KIND, bytes: slow }), { status: "saved", name: "A.spindle", handle: picked });
+  await saveFile(withPicker.doc, { suggestedName: "A", kind: PROJECT_KIND, bytes: slow, handle: handle("K.spindle", written) });
+  assert.deepEqual(written, ["packed A.spindle", "packed K.spindle"]);
+  const driven = page({ webdriver: true });
+  assert.deepEqual(await saveFile(driven.doc, { suggestedName: "P", kind: PROJECT_KIND, bytes: slow }), { status: "saved", name: "P.spindle", handle: null });
+  assert.deepEqual(driven.downloads, ["P.spindle"]);
+});
+
+test("bytes that fail to be made fail the save and write nothing: the kept file is never opened for writing", async () => {
+  const opened: string[] = [];
+  const watched = (name: string): FileHandle => ({
+    name,
+    async createWritable() {
+      opened.push(name);
+      return { write: async () => {}, close: async () => {} };
+    },
+  });
+  const broken = async () => {
+    throw new Error("the package could not be made");
+  };
+  const withPicker = page({ picker: async () => watched("Picked.spindle") });
+  assert.deepEqual(await saveFile(withPicker.doc, { suggestedName: "x", kind: PROJECT_KIND, bytes: broken, handle: watched("Kept.spindle") }), { status: "failed", message: "the package could not be made" });
+  assert.deepEqual(await saveFile(withPicker.doc, { suggestedName: "x", kind: PROJECT_KIND, bytes: broken }), { status: "failed", message: "the package could not be made" });
+  const driven = page({ webdriver: true });
+  assert.deepEqual(await saveFile(driven.doc, { suggestedName: "x", kind: PROJECT_KIND, bytes: broken }), { status: "failed", message: "the package could not be made" });
+  assert.deepEqual(opened, [], "no file opened for writing, so none emptied");
+  assert.deepEqual(driven.downloads, []);
 });

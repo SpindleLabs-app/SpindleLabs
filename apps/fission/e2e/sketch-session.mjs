@@ -18,6 +18,7 @@
 // Run with `npm run e2e` (after `npm run build`); E2E_BROWSER picks the browser.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { preview } from "vite";
 import { browserName, launch } from "./browser.mjs";
 import { clickPlane, TOP } from "./sketch-screen.mjs";
@@ -319,7 +320,7 @@ async function session(seed) {
 
     // Save: the file holds exactly the model's lines (start and end, in order) and circles.
     const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-    const file = JSON.parse(readFileSync(await download.path(), "utf8"));
+    const file = JSON.parse(projectText(readFileSync(await download.path())));
     assert.deepEqual(fileSketch(file, 0), { lines: one.lines, circles: one.circles }, `${where()}: the saved file`);
     await finishSketch(page, one, where());
     const finished = one.lines.length + SEGMENTS_PER_CIRCLE * one.circles.length;

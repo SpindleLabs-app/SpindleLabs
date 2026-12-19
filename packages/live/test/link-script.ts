@@ -52,15 +52,17 @@ export async function settle() {
 export class ScriptChannel implements LiveChannel {
   readonly topic: string;
   readonly presenceKey: string | null;
+  readonly listen: boolean;
   sent: { event: string; payload: Record<string, unknown> }[] = [];
   tracked: Record<string, unknown>[] = [];
   left = false;
   private bl: ((e: string, p: unknown) => void)[] = [];
   private pl: ((s: Record<string, unknown[]>) => void)[] = [];
   private sl: ((s: ChannelState) => void)[] = [];
-  constructor(topic: string, presenceKey: string | null) {
+  constructor(topic: string, presenceKey: string | null, listen: boolean) {
     this.topic = topic;
     this.presenceKey = presenceKey;
+    this.listen = listen;
   }
   onBroadcast(l: (e: string, p: unknown) => void) {
     this.bl.push(l);
@@ -96,19 +98,24 @@ export class ScriptChannel implements LiveChannel {
 export class ScriptSocket implements LiveSocket {
   channels: ScriptChannel[] = [];
   closed = false;
-  open(topic: string, presenceKey: string | null) {
-    const c = new ScriptChannel(topic, presenceKey);
+  open(topic: string, presenceKey: string | null, listen = false) {
+    const c = new ScriptChannel(topic, presenceKey, listen);
     this.channels.push(c);
     return c;
   }
   close() {
     this.closed = true;
   }
-  /** The latest channel on a topic ending with `end` (":steps" or ":air"). */
+  /** The latest channel on a topic ending with `end` (":steps", or ":air" for our own air topic). */
   ch(end: string): ScriptChannel {
-    const c = [...this.channels].reverse().find((x) => x.topic.endsWith(end));
+    const tail = end === ":air" ? `:air:${ME}` : end;
+    const c = [...this.channels].reverse().find((x) => x.topic.endsWith(tail));
     if (!c) throw new Error(`no ${end} channel`);
     return c;
+  }
+  /** The latest channel listening to member `id`'s air topic. */
+  ear(id: string): ScriptChannel {
+    return this.ch(`:air:${id}`);
   }
   joinAll() {
     this.ch(":steps").state("joined");

@@ -143,6 +143,18 @@ test("Save As… is listed after Save when the shell gives it, runs as the shell
   assert.deepEqual(ran, ["file-save-as"]);
 });
 
+test("Save as plain JSON… is listed after Save As, runs as the shell's own, and is left out when it isn't given (.spindle plan PR 4)", () => {
+  const { ran, entry, parts: p } = parts(() => null);
+  const withPlain = { ...p, saveAs: entry("file-save-as", "Save As…"), savePlain: entry("file-save-plain", "Save as plain JSON…") };
+  const items = fileSections(withPlain)[0].items;
+  assert.deepEqual(items.map((i) => [i.id, i.icon]).slice(2), [["file-save", "save"], ["file-save-as", "save"], ["file-save-plain", "save"]]);
+  items[4].run();
+  assert.deepEqual(ran, ["file-save-plain"]);
+  // Without Save As it still comes after Save.
+  const plainOnly = fileSections({ ...p, savePlain: entry("file-save-plain", "Save as plain JSON…") })[0].items;
+  assert.deepEqual(plainOnly.map((i) => i.id).slice(2), ["file-save", "file-save-plain"]);
+});
+
 test("an entry's key shows at its item's right; an entry without one has none (missing-basics audit: Ctrl+S, Ctrl+O)", () => {
   const { entry, parts: p } = parts(() => null);
   const keyed = { ...p, open: { ...entry("open", "Open…"), key: "Ctrl+O" }, save: { ...entry("file-save", "Save"), key: "Ctrl+S" } };
