@@ -99,13 +99,15 @@ export function numberProblems(readme, llms) {
 }
 
 /**
- * The flat-faced run (kernel tests/flat_success/, kernel PR #502; Ben, 2026-12-16: update the public stats when a
+ * The flat-faced run (the kernel's flat-faced sweep; Ben, 2026-12-16: update the public stats when a
  * strong result lands, with enough detail that it doesn't look made up). Its outcomes add to 400,000 with no wrong
  * solid, no crash and no false refusal; the refusal reasons add to the refusals and each says why refusing is right;
  * the size bands add to both and are 320,000 everyday operations and 20,000 in each other band; the README's opening and
- * llms.txt give the same counts. A second run of 400,000 on new cases (17 Dec) adds up too, and its false refusal (1)
- * plus the first run's makes the "1 in 800,000" said up front, so no page may claim no false refusals; the near-flush
- * stress run's too-cautious refusals (28 of 48,000) are said, not hidden.
+ * llms.txt give the same counts. A second run of 400,000 on new cases (measured again on 19 Dec after the fix of its
+ * one false refusal; the kernel keeps both runs' commands and results beside its sweep) adds up too, and its false
+ * refusals plus the first run's are the count said up front ("every one of those was checked as right" at none, "all
+ * but N in 800,000" otherwise, and then no page may claim no false refusals); the near-flush stress run's too-cautious
+ * refusals (28 of 48,000) are said, not hidden.
  */
 export function flatProblems(readme, llms) {
   const out = [];
@@ -145,7 +147,8 @@ export function flatProblems(readme, llms) {
     const allFalse = falseNo + x2;
     const top = readme.slice(0, readme.indexOf("## What you can do today"));
     if (!f.includes(`Over both runs that is ${allFalse} false refusal${allFalse === 1 ? "" : "s"} in 800,000`)) out.push(`the ${allFalse} false refusals over both runs aren't said`);
-    if (!top.includes(`all but ${allFalse} in 800,000 of those were checked as right`)) out.push(`README's opening doesn't give the ${allFalse} in 800,000`);
+    const opening = allFalse === 0 ? "every one of those was checked as right" : `all but ${allFalse} in 800,000 of those were checked as right`;
+    if (!top.includes(opening)) out.push(`README's opening doesn't give the ${allFalse} in 800,000`);
     const facts = part(llms, "### Kernel facts");
     if (!facts.includes(`${allFalse} false refusal${allFalse === 1 ? "" : "s"} in 800,000`)) out.push(`llms.txt: the ${allFalse} in 800,000 missing`);
     for (const n of [b2, r2]) if (!facts.includes(n.toLocaleString("en-GB"))) out.push(`llms.txt: the second run's ${n} missing`);
@@ -272,13 +275,16 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(flatProblems(swap(README, "or at a single point | 3,842 |", "or at a single point | 3,841 |"), LLMS).join(), /refusal reasons add to 4069/);
   assert.match(flatProblems(swap(README, "| Everyday parts 1 km from the origin | 19,796 | 204 |", "| Everyday parts 1 km from the origin | 19,797 | 204 |"), LLMS).join(), /size bands add to 395931/);
   assert.match(flatProblems(swap(README, "Refusing is deliberate", "Refusing happens"), LLMS).join(), /deliberate/);
-  // The 16 Dec state put back in the first run (3 false refusals taken from the built count): 4 over both runs, not 1.
-  assert.match(flatProblems(swap(swap(README, "| 395,930 | 98.98% |", "| 395,927 | 98.98% |"), "(false refusal) | 0 | 0% |", "(false refusal) | 3 | 0.00075% |"), LLMS).join(), /the 4 false refusals over both runs aren't said/);
-  assert.match(flatProblems(swap(README, "3,905 refused and checked as right", "3,906 refused and checked as right"), LLMS).join(), /second run adds to 400001/);
-  assert.match(flatProblems(swap(README, "all but 1 in 800,000 of those", "all of those"), LLMS).join(), /opening doesn't give the 1 in 800,000/);
-  assert.match(flatProblems(README, swap(LLMS, "1 false refusal in 800,000", "rare false refusals")).join(), /llms.txt: the 1 in 800,000 missing/);
-  assert.match(flatProblems(README, swap(LLMS, "0 refused wrongly in this run", "0 false refusals")).join(), /llms.txt: no false refusals claimed though 1 were found/);
-  assert.match(flatProblems(swap(README, "Over both runs that is 1 false refusal", "Over both runs that is 0 false refusals"), LLMS).join(), /README: no false refusals claimed|false refusals over both runs/);
+  // The 16 Dec state put back in the first run (3 false refusals taken from the built count): 3 over both runs, not 0.
+  assert.match(flatProblems(swap(swap(README, "| 395,930 | 98.98% |", "| 395,927 | 98.98% |"), "(false refusal) | 0 | 0% |", "(false refusal) | 3 | 0.00075% |"), LLMS).join(), /the 3 false refusals over both runs aren't said/);
+  assert.match(flatProblems(swap(README, "3,977 refused and checked as right", "3,978 refused and checked as right"), LLMS).join(), /second run adds to 400001/);
+  assert.match(flatProblems(swap(README, "every one of those was checked as right", "most of those were checked as right"), LLMS).join(), /opening doesn't give the 0 in 800,000/);
+  assert.match(flatProblems(README, swap(LLMS, "0 false refusals in 800,000", "rare false refusals")).join(), /llms.txt: the 0 in 800,000 missing/);
+  // The second run's one false refusal of 17 Dec put back: then the README and llms.txt may not claim none.
+  const oneFalse = swap(swap(README, "396,023 built and passed every check", "396,022 built and passed every check"), "0 refused when a valid answer existed", "1 refused when a valid answer existed");
+  assert.match(flatProblems(oneFalse, LLMS).join(), /llms.txt: no false refusals claimed though 1 were found/);
+  assert.match(flatProblems(oneFalse, LLMS).join(), /the 1 false refusals over both runs aren't said|README's opening doesn't give the 1 in 800,000/);
+  assert.match(flatProblems(swap(README, "Over both runs that is 0 false refusals", "Over both runs that is 1 false refusal"), LLMS).join(), /false refusals over both runs/);
   assert.match(flatProblems(swap(README, "28 refusals (0.06%) are still too cautious", "a few refusals are cautious"), LLMS).join(), /stress run's too-cautious refusals aren't said/);
   assert.match(flatProblems(README, swap(LLMS, "28 refusals (0.06%) too cautious", "28 refusals (0.06%)")).join(), /llms.txt: the stress run's too-cautious/);
   assert.match(flatProblems(README, swap(LLMS, "228 with a real gap", "226 with a real gap")).join(), /flat count 228 missing/);
