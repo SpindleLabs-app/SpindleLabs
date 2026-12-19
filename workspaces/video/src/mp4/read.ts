@@ -568,6 +568,18 @@ function readSampleTables(bytes: Uint8Array, base: number, inStbl: Box[], where:
   }
   if (runs > 0) total += (chunks - first[runs - 1] + 1) * perChunk[runs - 1];
   if (total !== count) throw disagree(`the sample-to-chunk table places ${total} samples and the size table lists ${count}`);
+  // One chunk's samples lie one after another from its offset (never below
+  // 0), so with one size for all, a chunk of n samples of c bytes needs
+  // n × c within the file: the per-sample check below would refuse it
+  // anyway, but only after the arrays for every sample were made (merge
+  // review 19 Dec: a 612-byte file made about 600 MB of them).
+  if (constant !== 0) {
+    for (const n of perChunk) {
+      if (n * constant > fileSize) {
+        throw new VideoError("mp4-chunk-offset", `${cap(where)} puts ${n} samples of ${constant} bytes in one chunk, more than the whole ${fileSize}-byte file holds. The file may be cut short.`);
+      }
+    }
+  }
 
   // The tables agree: fill the arrays.
   const size = new Uint32Array(count);
@@ -763,6 +775,13 @@ function readFragment(bytes: Uint8Array, moof: Box, movie: Movie, fileSize: numb
       trun.table(count, 4 * [TRUN_DURATION, TRUN_SIZE, TRUN_FLAGS, TRUN_CTS].filter((f) => r & f).length);
       if (t.count + count > MAX_SAMPLES) {
         throw new VideoError("mp4-too-many-samples", `${cap(d.where)} has more than the ${MAX_SAMPLES} samples (24 hours at 240 frames a second) read, counting its fragments.`);
+      }
+      // The run's samples lie one after another from `at`: with no size of
+      // their own, count × the default must fit before the file's end, which
+      // the loop below would find only after making room for all of them
+      // (merge review 19 Dec). One sample is left to the loop's own words.
+      if (count > 1 && !(r & TRUN_SIZE) && at >= 0 && at + count * defaultSize > fileSize) {
+        throw new VideoError("mp4-chunk-offset", `${cap(d.where)}'s fragment at byte ${moof.start} lists ${count} samples of ${defaultSize} bytes from byte ${at}, past the end of the ${fileSize}-byte file. The file may be cut short.`);
       }
       t.reserve(count);
       for (let j = 0; j < count; j++) {
