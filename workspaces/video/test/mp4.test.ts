@@ -652,9 +652,11 @@ test("break: edit times past exact whole numbers are refused as time-range", asy
 });
 
 test("break: durations past 2^53 ticks are refused as time-range", async () => {
-  // 2^22 + 1 samples of size 0 in one chunk, each 2^32 − 1 ticks long: the sum passes 2^53.
+  // 2^22 + 1 samples of size 1 in one chunk, each 2^32 − 1 ticks long: the sum passes 2^53.
   const n = 2 ** 22 + 1;
-  const f = file({ stts: [[n, 0xffffffff]], sizes: [1, 1, 1], constantSize: true, stsc: [[1, n, 1]], chunkOffsets: [28] });
+  // An mdat of n bytes after the movie box, so the chunk's n 1-byte samples
+  // fit in the file (else it is refused before its times are added up).
+  const f = file({ stts: [[n, 0xffffffff]], sizes: [1, 1, 1], constantSize: true, stsc: [[1, n, 1]], chunkOffsets: [28] }, { after: [box("mdat", zeros(n))] });
   await refuses(poke(f, "stsz", 8, n), "time-range", /largest exact whole number/);
 });
 
@@ -873,4 +875,26 @@ test("edit list times: every pts must stay an exact whole number", async () => {
   const past = MAX - 2 ** 31 + 1;
   await assert.rejects(far(past, 0, -1), exactly("time-range", "Track 1's times run past the largest exact whole number."));
   assert.equal(mp4Sample((await far(past - 1, 0, -1)).tracks[0], 0).pts, 0);
+});
+
+test("break: a constant-size chunk bigger than the file is refused before its samples are made (merge review D4)", async () => {
+  // 612 bytes or so claiming MAX_SAMPLES samples of 1 byte in one chunk:
+  // its tables agree, so before this check the reader made every sample's
+  // arrays (about 29 bytes each, 600 MB) and only then found the first one
+  // past the end. One chunk's samples lie one after another from its offset
+  // (never below 0), so k samples of c bytes need k × c ≤ the file's size.
+  const n = MAX_SAMPLES;
+  const f = poke(file({ stts: [[n, 1]], sizes: [1, 1, 1], constantSize: true, stsc: [[1, n, 1]], chunkOffsets: [28] }), "stsz", 8, n);
+  assert.ok(f.length < 1024, String(f.length));
+  await refuses(f, "mp4-chunk-offset", new RegExp(`puts ${n} samples of 1 bytes in one chunk, more than the whole ${f.length}-byte file holds`));
+  // At the edge: as many 1-byte samples as the file has bytes, in one chunk
+  // at offset 0, end exactly at the file's end and read (media data is
+  // never read, so the bytes being the file's own header doesn't matter);
+  // one more is refused by this check. The two files are the same size:
+  // only the counts differ.
+  const at = (k: number) => poke(file({ stts: [[k, 1]], sizes: [1, 1, 1], constantSize: true, stsc: [[1, k, 1]], chunkOffsets: [0] }), "stsz", 8, k);
+  const m = at(1000).length;
+  assert.equal(at(m).length, m);
+  assert.equal((await read(at(m))).tracks[0].samples.count, m);
+  await refuses(at(m + 1), "mp4-chunk-offset", new RegExp(`puts ${m + 1} samples of 1 bytes in one chunk, more than the whole ${m}-byte file holds`));
 });
