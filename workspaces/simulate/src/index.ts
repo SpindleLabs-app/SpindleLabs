@@ -38,6 +38,7 @@ export * from "./how-warm.ts";
 export * from "./load-arrows.ts";
 export { aimLostWords } from "./faces.ts";
 export { JOINED_HEAT, joinGroup, joinWords, listWords, withJoined, type JoinGroup, type JoinedNow } from "./join.ts";
+export { DROPPED, MERGED, TICKED, joinPlan, previewColours, previewWords } from "./join-preview.ts";
 
 const SUMMARY = "Finite element analysis on the kernel's exact geometry: static stress first, then thermal and modal.";
 

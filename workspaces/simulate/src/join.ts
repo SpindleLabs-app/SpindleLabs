@@ -138,7 +138,16 @@ export interface JoinedNow extends StudyNow {
   pieces: ReadonlyMap<string, number[]>;
   /** Faces of a hold or load that became one with a face it didn't pick (lying level), in words. */
   notes: string[];
+  /** What the union did to every face of every joined body (by body in the join's order, then face): the Join preview's marks. */
+  fates: FaceFate[][];
 }
+
+/**
+ * What a union does to one face of a body it joins: `kept` (all or part of it is on the outside of the joined part, on
+ * its own), `merged` (it became one face with a face of another body, lying level with it) or `dropped` (none of it is
+ * left outside: it is inside the other bodies, or pressed flat against one).
+ */
+export type FaceFate = "kept" | "merged" | "dropped";
 
 /** A body of the join as lent: its name, its kernel handle and its faces as its owner gave them. */
 export interface JoinPart {
@@ -174,6 +183,13 @@ export function unionStudy(study: TestStudy, parts: readonly JoinPart[], result:
   const origins = h.faces.map((f, j) => [f, ...(h.also?.[j] ?? [])].flatMap((o) => (part.has(o.body) ? [key(part.get(o.body)!, o.face)] : [])));
   const byInput = new Map<string, number[]>();
   origins.forEach((os, j) => os.forEach((o) => byInput.set(o, [...(byInput.get(o) ?? []), j])));
+  const fates = parts.map((p, k) =>
+    p.faces.faces.map((_, f): FaceFate => {
+      const js = byInput.get(key(k, f)) ?? [];
+      if (js.length === 0) return "dropped";
+      return js.some((j) => origins[j].some((o) => !o.startsWith(`${k}:`))) ? "merged" : "kept";
+    }),
+  );
   const nameOf = (o: string) => {
     const [k, f] = o.split(":").map(Number);
     return `${parts[k].faces.labels[f]} of ${parts[k].label}`;
@@ -237,7 +253,7 @@ export function unionStudy(study: TestStudy, parts: readonly JoinPart[], result:
     const clash = heatClash(study, onePiece);
     if (clash !== null) return { refused: clashWords(clash.face, clash.how) };
   }
-  return { ...now, pieces, notes };
+  return { ...now, pieces, notes, fates };
 }
 
 /**

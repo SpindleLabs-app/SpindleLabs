@@ -1,0 +1,5 @@
+/* TestLab's Join preview (join-preview.ts, page.ts `drawJoin`, Ben's live-preview rule 16 Dec 2026): what joining the ticked bodies gives, said under the ticks. Tokens only. */
+.testlab-join-preview { border-left: 3px solid var(--look-edge); padding-left: var(--look-space-2); margin: var(--look-space-1) 0; }
+.testlab-join-preview[data-state="joined"] { border-left-color: var(--look-accent); }
+.testlab-join-preview[data-state="refused"] { border-left-color: var(--danger); }
+.testlab-join-preview .testlab-page-words { margin: 2px 0; font-size: 13px; }

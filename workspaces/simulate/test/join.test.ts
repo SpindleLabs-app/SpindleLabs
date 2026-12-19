@@ -169,6 +169,28 @@ test("hand-worked: each picked face followed onto the joined part: whole, cut in
   assert.deepEqual(swallowed.lost, ["Held here lost its face one/inner: it is where the bodies join, so none of it is left on the outside of the joined part. Pick a face again or take this one off."]);
 });
 
+test("hand-worked: what the union does to every face of every joined body (the Join preview's marks)", () => {
+  const { study, parts } = studyOn(["one/end"], ["two/tip"]);
+  const on = unionStudy(study, parts, UNION, VIEW);
+  assert.ok(!("refused" in on));
+  // From the history above: End (joined face 0) and Tip (2 and 3, cut but kept) stay; Top and Top lie level and become
+  // joined face 1, so each is merged with the other body's; neither Inner is in any joined face: dropped.
+  assert.deepEqual(on.fates, [
+    ["kept", "dropped", "merged"],
+    ["dropped", "merged", "kept"],
+  ]);
+  // A face joined with one of its own body's (no other body's origin) is kept, not merged.
+  const own: BooleanResult = { ...UNION, history: [{ ...UNION.history[0], also: [[{ body: 11, face: 1, whole: true, turned: false }], [], [], []] }] };
+  const self = unionStudy(study, parts, own, VIEW);
+  assert.ok(!("refused" in self));
+  // Body 1: End kept (its face 0 also holds Body 1's Inner, its own), Inner kept now, Top kept (no Top of Body 2 with it);
+  // Body 2: Inner dropped, Top dropped (no joined face names it any more), Tip kept.
+  assert.deepEqual(self.fates, [
+    ["kept", "kept", "kept"],
+    ["dropped", "dropped", "kept"],
+  ]);
+});
+
 test("refused in words: bodies apart, a held and a pushed face made one, a history that doesn't fit the view", () => {
   const { study, parts } = studyOn(["one/end"], ["two/tip"]);
   // The union gave two pieces: the bodies don't touch.
