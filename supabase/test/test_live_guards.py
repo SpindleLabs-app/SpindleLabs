@@ -637,18 +637,28 @@ class Closed(LiveBase):
 
 
 def broken(find, replace):
-    """The guards file with `find` replaced (it must be there once)."""
+    """The guards file with `find` replaced (it must be there once), and the later live files that carry the same
+    text (20261219120000_live_room_shares.sql replaces live_step, so a break of its body is made in both)."""
     with open(GUARDS_SQL, encoding="utf-8") as f:
         text = f.read()
-    assert text.count(find) == 1, find
-    return {GUARDS_SQL: text.replace(find, replace)}
+    out = {}
+    if text.count(find) == 1:
+        out[GUARDS_SQL] = text.replace(find, replace)
+    for path in LIVE_FILES:
+        if os.path.basename(path) > os.path.basename(GUARDS_SQL):
+            with open(path, encoding="utf-8") as f:
+                later = f.read()
+            if find in later:
+                out[path] = later.replace(find, replace)
+    assert out, find
+    return out
 
 
 class DeliberateBreaks(unittest.TestCase):
     """Each break of a guard must make its test fail: the tests above can fail."""
 
     BREAKS = [
-        ("room checked with >=", "> (public.live_guard_limits()->>'liveBytesAll')::bigint then", ">= (public.live_guard_limits()->>'liveBytesAll')::bigint then", Room, "test_the_room_at_its_edge_counts_the_echo_of_a_broadcast"),
+        ("room checked with >=", "if public.live_all_bytes() + p_add > pool then", "if public.live_all_bytes() + p_add >= pool then", Room, "test_the_room_at_its_edge_counts_the_echo_of_a_broadcast"),
         ("echo not counted", "+ (case when broadcast then public.live_echo_bytes(bytes) else 0 end))", ")", Room, "test_the_room_at_its_edge_counts_the_echo_of_a_broadcast"),
         ("echo counted for copies", "broadcast := not (v->>'type' = 'chunk' and p_seq = s.last_seq);", "broadcast := true;", Room, "test_echo_is_counted_for_broadcasts_only_and_for_twelve_minutes"),
         ("realtime not pruned", "delete from realtime.messages where topic like 'live:%'", "delete from realtime.messages where false and topic like 'live:%'", Room, "test_realtime_copies_older_than_ten_minutes_go"),

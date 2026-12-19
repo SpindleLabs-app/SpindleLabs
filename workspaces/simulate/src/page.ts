@@ -36,6 +36,7 @@ import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from ".
 import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
 import { groupedOptions, layerWords, materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
+import { carryTyped, typedIn, watchTyping } from "./typed-carry.ts";
 import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
 import { aimArrows, loadArrows } from "./load-arrows.ts";
 import { guideSection, situationChooser } from "./situation-panel.ts";
@@ -1063,8 +1064,16 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     pickInSight();
   };
 
-  /** Draws the panel, the list and the view from the data and the last look-up. */
+  /**
+   * Draws the panel, the list and the view from the data and the last look-up, keeping what is typed in a box and not
+   * yet entered (typed-carry.ts, merge review C4: a redraw between the keys and Enter threw a typed angle away).
+   */
   const draw = () => {
+    const typed = typedIn(panel);
+    drawNow();
+    carryTyped(panel, typed);
+  };
+  const drawNow = () => {
     if (guide !== null) return drawGuide();
     if (kind() === "heat") return drawHeat();
     const s = study();
@@ -2299,6 +2308,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     ctx.properties.querySelector<HTMLElement>(".testlab-meshcheck")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   };
 
+  const offTyping = watchTyping(panel);
   const ready = show(true);
   const offGraph = ctx.graph.onChange(() => {
     if (live) drawState();
@@ -2360,6 +2370,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       else if (flash !== null) clearTimeout(flash);
       live = false;
       offGraph();
+      offTyping();
       if (awake) {
         ctx.viewport.onPick = null;
         ctx.viewport.pickWants = null;
