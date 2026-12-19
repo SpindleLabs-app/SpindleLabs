@@ -184,10 +184,10 @@ jobs:
     # entry points, one job per target, from the committed seeds. The
     # boolean target judges its own answers (inclusion-exclusion, seeded
     # points), so it has no oracle steps: they build its pairs' parts,
-    # not its answers. The solve target (the sketch solver) and the regions
-    # target (a sketch's regions) build no bodies and judge their own
-    # answers too, so the oracle steps run only for the three that build
-    # bodies. The matrix must name every [[bin]] of the kernel's
+    # not its answers. The solve target (the sketch solver), the regions
+    # target (a sketch's regions) and the brep_cache target (damaged copies
+    # of a project's saved shapes) judge their own answers too, so the
+    # oracle steps run only for the three that build bodies from the bytes. The matrix must name every [[bin]] of the kernel's
     # fuzz/Cargo.toml: the first leg checks it (fuzz_matrix.py; regions
     # went unfuzzed from step 48b to 2026-12-04).
     needs: plan
@@ -197,7 +197,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [extrude, sketch, placed, boolean, solve, regions]
+        target: [extrude, sketch, placed, boolean, solve, regions, brep_cache]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
