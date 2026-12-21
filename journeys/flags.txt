@@ -50,3 +50,4 @@
 2026-12-16 21:03,ac61640,main,FLAG Design: shape to STL: slowest 1.48 s = 34.94× the fixed workload, baseline 1.16 s (28% over, flag above 15%, fail above 100%)
 2026-12-19 20:41,9ff8f85,main,FLAG Design: shape to STL: slowest 1.76 s = 43.67× the fixed workload, baseline 1.16 s (52% over, flag above 15%, fail above 100%)
 2026-12-20 20:08,96b305d,main,FLAG Design: shape to STL: slowest 1.45 s = 44.48× the fixed workload, baseline 1.16 s (25% over, flag above 15%, fail above 100%)
+2026-12-21 19:47,96b305d,main,FLAG Design: shape to STL: slowest 1.56 s = 37.46× the fixed workload, baseline 1.16 s (35% over, flag above 15%, fail above 100%)
