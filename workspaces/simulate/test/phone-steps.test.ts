@@ -568,7 +568,7 @@ test("A6-1 (app hunt 22 Dec): on a phone the sheet TestLab opened goes when Test
   // The tour (or ?all) went TestLab -> DesignLab on a phone: TestLab had opened the Properties sheet and lifted it above
   // the bar; asleep it dropped the lift but left the sheet open, covering all six of DesignLab's bar buttons.
   // A stand-in shell answers as main.ts does: "opened" when the sheet was shut, and puts it away on "properties-conceal".
-  const run = async (shutBefore: boolean, shutByHand: boolean) => {
+  const run = async (shutBefore: boolean, shutByHand: boolean, reopenedByHand = false) => {
     const c = context(375);
     let open = !shutBefore;
     let conceals = 0;
@@ -592,6 +592,7 @@ test("A6-1 (app hunt 22 Dec): on a phone the sheet TestLab opened goes when Test
     await c.settle();
     assert.equal(open, true, "on a phone TestLab opens its set-up sheet");
     if (shutByHand) sheet(false);
+    if (reopenedByHand) sheet(true);
     page.sleep();
     await c.settle();
     page.unmount();
@@ -603,4 +604,7 @@ test("A6-1 (app hunt 22 Dec): on a phone the sheet TestLab opened goes when Test
   assert.deepEqual(await run(false, false), { conceals: 0, open: true });
   // Shut by hand inside TestLab: nothing left to put away, no conceal.
   assert.deepEqual(await run(true, true), { conceals: 0, open: false });
+  // Shut by hand, then opened again by hand (to read the probes' list): the person's sheet now, so it stays open into
+  // DesignLab, as the person left it (caught by the merge queue's 375 px probe check, which then types a height there).
+  assert.deepEqual(await run(true, true, true), { conceals: 0, open: true });
 });

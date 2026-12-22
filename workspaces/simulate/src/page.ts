@@ -2399,6 +2399,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const open = (e as CustomEvent<{ open?: boolean } | null>).detail?.open;
     if (typeof open !== "boolean") return;
     sheetShut = !open;
+    if (!open) openedSheet = false; // A6-1: once shut, a sheet opened again by hand is the person's, kept on leaving
     if (live && awake) showViewHint();
   };
   // H5g3: turned between a phone's width and a wider one, the set-up is drawn again as steps or as one page.
