@@ -188,7 +188,7 @@ try {
     assert.match(health, /12\.0 MB of 1\.00 GB \(2%\)/);
     assert.match(health, /30 of 50,000 \(1%\)/);
     assert.match(health, /6feedback this week/);
-    assert.match(health, /8reports this week/);
+    assert.match(health, /8latest reports/);
     assert.equal(await x.page.locator("#admin-health .admin-meter-warn").count(), 1, "the database at 76% is marked");
     assert.match(await cardText(x.page, "admin-visits"), /31app opened today/);
     assert.match(await x.page.textContent(".admin-when"), /^Updated \d{1,2}:\d{2}\s[ap]m, \d{1,2} [A-Z][a-z]{2} \(Perth\)$/);
