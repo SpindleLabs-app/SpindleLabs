@@ -8,10 +8,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seeded } from "../../../packages/testing/src/index.ts";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
-import { addConstraint, changeDimension } from "../src/constraints.ts";
+import { addConstraint, changeDimension, MIN_FEATURE } from "../src/constraints.ts";
 import { curvePoints, partDocument, type DesignDocument, type Sketch, type SketchConstraint, type SketchCurve } from "../src/document.ts";
 import type { EdgeTarget } from "../src/face-edges.ts";
-import { dragTo, dropTarget, FIXED_POINT, grabProblem, landOn, lostPins, ON_FOLLOWED, PINNED_POINT, startDrag } from "../src/point-drag.ts";
+import { ARC_TURNED, dragTo, dropTarget, FIXED_POINT, grabProblem, landOn, lostPins, ON_FOLLOWED, PINNED_POINT, startDrag } from "../src/point-drag.ts";
 import { addSketch, drawRectangle } from "../src/sketch.ts";
 import { curveToSeparate, joinedCorners, joinPoints, joinProblem, JOIN_DOUBLE, JOIN_SELF, JOIN_SIZED, separated, SEPARATE_PROJECTED } from "../src/sketch-join.ts";
 
@@ -201,6 +201,43 @@ test("Separate: ends that only touch part too, a coincident is taken off, a fixe
   const projected = { ...o.doc, sketches: [{ ...sketchOf(o.doc, o.id), projected: [{ id: "projection-1", feature: "feature-1", edge: "e", made: "up" }] }] };
   assert.deepEqual(separated(projected, o.id, "q", "up"), { refused: SEPARATE_PROJECTED });
   assert.equal(curveToSeparate(sketchOf(projected, o.id), "q", "up", [0, 10]), null);
+});
+
+test("Separate: a press on the corner itself takes the later drawn line, each new point has an id of its own", () => {
+  // (10, 10) is on right and on top alike, so the later one, top, comes off; the next id was 1000.
+  const { doc, id } = loose();
+  assert.equal(curveToSeparate(sketchOf(doc, id), "d", null, [10, 10]), "top");
+  const v = design({ a: [0, 0], b: [10, 0], c: [10, 10], d: [20, 0] }, [line("one", "a", "b"), line("two", "b", "c"), line("three", "b", "d")]);
+  const first = ok(separated(v.doc, v.id, "b", "one"));
+  const second = ok(separated(first.doc, v.id, "b", "two"));
+  assert.deepEqual([first.point, second.point, second.doc.nextId], ["point-1000", "point-1001", 1002]);
+});
+
+test("Separate: what is said about two curves alike stays with the corner, and so does a projected point", () => {
+  // A half disc: its flat side and its arc both run between a and b, so "a and b are level" is not the line's alone.
+  const level: SketchConstraint = { id: "constraint-1", kind: "horizontal", a: "a", b: "b" };
+  const half = design({ a: [0, 0], b: [10, 0], m: [5, 0] }, [line("flat", "a", "b"), { id: "round", kind: "arc", start: "b", end: "a", centre: "m" }], [level]);
+  const got = ok(separated(half.doc, half.id, "b", "flat"));
+  assert.deepEqual(sketchOf(got.doc, half.id).constraints, [level]);
+  // One line drawn from a projected point: the point stays the edge's, the line gets an end of its own there.
+  const p = design({ a: [0, 0], pp: [10, 0] }, [line("one", "a", "pp")], [], { projected: [{ id: "projection-1", feature: "feature-1", edge: "e", made: "pp" }] } as Partial<Sketch>);
+  const off = ok(separated(p.doc, p.id, "pp", "one"));
+  assert.equal(off.point, "point-1000");
+  assert.deepEqual(sketchOf(off.doc, p.id).points.map((q) => [q.id, q.x, q.y]), [["a", 0, 0], ["pp", 10, 0], ["point-1000", 10, 0]]);
+});
+
+test("a join that would leave a line too small, or turn an arc inside out, is refused", async () => {
+  // Joined at 0.9 of the smallest length from its line's other end (a at 0), one is too short; at 1.1 it is not.
+  for (const [k, fine] of [[0.9, false], [1.1, true]] as const) {
+    const s = design({ a: [0, 0], b: [10, 0], c: [k * MIN_FEATURE, 0], d: [0, 10] }, [line("one", "a", "b"), line("two", "c", "d")]);
+    const got = await landOn(kernel, s.doc, s.id, "b", { at: [k * MIN_FEATURE, 0], point: "c" });
+    if (fine) assert.ok("doc" in got);
+    else assert.match("refused" in got ? got.refused : "", /would shrink below/);
+  }
+  // A quarter arc from (10, 0) to (0, 10). Its end put at once on (8, −6), also 10 from the centre, would make it sweep
+  // 360 − atan(6/8) = 323°, 233° more in one go: not the arc that was dragged.
+  const arc = design({ m: [0, 0], s: [10, 0], e: [0, 10], c: [8, -6], d: [20, -6] }, [{ id: "arc", kind: "arc", start: "s", end: "e", centre: "m" }, line("one", "c", "d")]);
+  assert.deepEqual(await landOn(kernel, arc.doc, arc.id, "e", { at: [8, -6], point: "c" }), { refused: ARC_TURNED });
 });
 
 test("a fixed end holds the end that only touches it", () => {
