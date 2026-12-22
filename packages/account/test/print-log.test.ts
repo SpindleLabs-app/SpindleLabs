@@ -326,6 +326,39 @@ test("a print a newer app wrote stays in the account, untouched here", async () 
   assert.deepEqual(a.prints().map((x) => x.id), [p.id]);
 });
 
+test("a print only a newer app can read stays in the account, round after round (app hunt 22 Dec, A7-9)", async () => {
+  const acc = fakePrintLogAccount();
+  const a = device(acc);
+  const mine = a.make("Bracket", at(0));
+  await a.round();
+  // A newer app's print: what went wrong isn't on this app's list, so this browser can't keep it.
+  const newer = "00000000-0000-4000-8000-000000000001";
+  acc.rows.get("ada")!.set(newer, { id: newer, made_at: at(1).toISOString(), name: "Vase", settings: "", grams: null, minutes: null, result: "failed", problem: "elephant-foot", note: "", updated_at: at(1).toISOString() });
+  for (let round = 1; round <= 3; round++) {
+    assert.deepEqual(await a.round(), done(0, 0, 0), `round ${round}: nothing sent, brought or deleted`);
+    assert.deepEqual([...acc.rows.get("ada")!.keys()].sort(), [newer, mine.id].sort(), `round ${round}: both in the account`);
+  }
+  assert.deepEqual(a.prints().map((p) => p.id), [mine.id]);
+  // The print it can read, deleted here, still goes from the account.
+  a.remove(mine.id);
+  assert.deepEqual(await a.round(), done(0, 0, 1));
+  assert.deepEqual([...acc.rows.get("ada")!.keys()], [newer]);
+});
+
+test("a shared computer: Bob's prints never take Ann's out of her account (app hunt 22 Dec, A7-8)", async () => {
+  const acc = fakePrintLogAccount();
+  const ann = device(acc, "ann");
+  for (let i = 0; i < 300; i++) ann.make(`a${i}`, at(i));
+  await ann.round();
+  assert.equal(acc.rows.get("ann")!.size, 300);
+  // Bob signs in on the same browser and makes 250 (550 in all, over one person's 500), then Ann comes back.
+  ann.raw.setItem(PRINT_LOG_OWNER_KEY, "bob");
+  for (let i = 0; i < 250; i++) ann.make(`b${i}`, at(1000 + i));
+  ann.raw.setItem(PRINT_LOG_OWNER_KEY, "ann");
+  assert.deepEqual(await ann.round(), done(0, 0, 0));
+  assert.equal(acc.rows.get("ann")!.size, 300);
+});
+
 /** Numbers in [0, 1) from a seed (mulberry32). */
 function mulberry(seed: number) {
   let a = seed >>> 0;

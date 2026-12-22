@@ -72,6 +72,7 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
     host.design ??
     (shell
       ? liveDesign(shell, {
+          onWaiting: (words) => (words === null ? hideNotice("live-waiting") : showNotice("live-waiting", words, { label: "OK", title: "Hide this message", press: () => hideNotice("live-waiting") })),
           onRefused: (words) => showNotice("live", words, { label: "OK", title: "Hide this message", press: () => hideNotice("live") }),
           // A change made here without the pen was put back at once: said for a moment, then gone by itself.
           onTakenBack: () => {
