@@ -551,11 +551,16 @@ test("the panel says so while a join check is under way too (its end draws the p
     all.checked = true;
     all.dispatchEvent(new c.win.Event("change") as unknown as Event);
     await c.settle();
+    // The chooser's live preview makes the union Run makes, so it asks for the first body too: let go, it is refused.
+    assert.equal(lent.length, 1, "the preview's union has asked for the first body");
+    lent[0]();
+    await c.settle();
+    assert.match(c.ctx.browser.textContent ?? "", /held for the test/, "the preview says what the union said");
     inList<HTMLButtonElement>("[data-testlab=join-ok]").click();
     await c.settle();
-    assert.equal(lent.length, 1, "the join check has asked for the first body");
+    assert.equal(lent.length, 2, "the join check has asked for the first body");
     assert.equal(panel.dataset.lookingUp, "true", "and the panel says so");
-    lent[0]();
+    lent[1]();
     await c.settle();
     assert.equal(panel.dataset.lookingUp, undefined, "gone once the check has drawn");
     assert.match(c.ctx.properties.textContent ?? "", /held for the test/, "its end drew what it found");
