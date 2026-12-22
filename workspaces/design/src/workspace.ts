@@ -5328,8 +5328,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }),
   );
   function showHiddenSteps() {
-    if (putAway) return;
-    hiddenNote.show(toolOpen() !== null ? null : hiddenSteps(designDoc(), justSuppressed?.id ?? null));
+    // The shell puts Design to sleep after the project has given way to another, which may have no design yet.
+    const doc = ctx.project.workspaces.design as DesignDocument | undefined;
+    hiddenNote.show(doc === undefined || toolOpen() !== null ? null : hiddenSteps(doc, justSuppressed?.id ?? null));
   }
   /** The step the person has just suppressed, named over the view for a few seconds or until the next step. */
   let justSuppressed: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
