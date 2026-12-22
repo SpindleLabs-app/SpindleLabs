@@ -60,11 +60,10 @@ export const P1S_RULES: PrintRules = { overhangAngle: 45, lineWidth: 0.42, layer
 export const FIRST_LAYER = 0.2;
 
 /**
- * The thinnest wall (mm) the engine prints on every layer (its `thinnest_wall`; bug-reports #39: 0.5 mm walls, wider than
- * one line, were left out with "nothing to fix"). A wall is a loop, so two lines side by side, whose centres may come as
- * near as 0.6 of a spacing (walls.rs MIN_WALL_GAP): w + 0.6·(w − h·(1 − π/4)), a line's rounded sides taking h·(1 − π/4)
- * off its width. The 0.2 mm first layer counts too, so layers thicker than it don't make the least smaller. By hand at
- * w = 0.42: 0.646 mm at 0.2 mm layers, 0.657 mm at 0.12.
+ * The thinnest wall (mm) that prints on every layer (bug-reports #39: 0.5 mm walls, wider than one line, were left out of
+ * the print with "nothing to fix"). A wall is two lines side by side, partly overlapped, so it is wider than one line. The
+ * 0.2 mm first layer counts too, so thicker layers don't make the least smaller. By hand at w = 0.42: 0.646 mm at 0.2 mm
+ * layers, 0.657 mm at 0.12.
  */
 export function leastWall(r: Pick<PrintRules, "lineWidth" | "layerHeight">): number {
   return r.lineWidth + 0.6 * (r.lineWidth - Math.min(r.layerHeight, FIRST_LAYER) * (1 - Math.PI / 4));
