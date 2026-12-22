@@ -10,6 +10,7 @@
 
 import type { BodyView } from "@fission/core";
 import { COMBINE_OPERATIONS, type CombineOperation } from "./document.ts";
+import { listWords } from "./misses.ts";
 
 /** What Extrude's panel calls each operation (Fusion's: New Body, Join, Cut, Intersect). */
 export const EXTRUDE_OPERATION_WORDS: Record<ExtrudeOperation, string> = { new: "New body", join: "Join", cut: "Cut", intersect: "Intersect" };
@@ -75,15 +76,18 @@ export function touchingOnly(reach: Bounds, bodies: readonly ListedBody[]): Set<
  * What the panel says under the list: why OK is off with nothing to work
  * on, or what OK does; a Cut whose extrude only touches every body ticked
  * (`touching`, from `touchingOnly`) says it cuts nothing and may point the
- * wrong way, as OK's question will.
+ * wrong way, as OK's question will; one that only touches some of them
+ * names those apart from the bodies it is cut from.
  */
 export function operationNote(operation: "join" | "cut" | "intersect", list: readonly BodyChoice[], touching: ReadonlySet<string> = new Set()): { text: string; ready: boolean } {
   const ticked = list.filter((b) => b.ticked);
   if (list.length === 0) return { text: "The extrude reaches no body yet: change the distance or the profile, or pick New body.", ready: false };
   if (ticked.length === 0) return { text: `Tick a body to ${operation === "join" ? "join to" : operation}.`, ready: false };
   const names = ticked.map((b) => b.label);
-  const listed = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  const listed = listWords(names);
   if (operation === "cut" && ticked.every((b) => touching.has(b.body))) return { text: `The extrude only touches ${listed}, so it cuts nothing: it may point the wrong way (Flip turns it round).`, ready: true };
+  const cut = ticked.filter((b) => !touching.has(b.body)).map((b) => b.label);
+  if (operation === "cut" && cut.length < ticked.length) return { text: `The extrude is cut from ${listWords(cut)}. It only touches ${listWords(ticked.filter((b) => touching.has(b.body)).map((b) => b.label))}, which it doesn't cut.`, ready: true };
   const text =
     operation === "join"
       ? `The extrude is joined to ${listed}${ticked.length > 1 ? ", all into the first" : ""}.`

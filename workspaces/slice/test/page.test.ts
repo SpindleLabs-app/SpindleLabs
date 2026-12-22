@@ -133,7 +133,7 @@ test("the preview's words: the slice for the heading, the thin-walls warning apa
   assert.match(said.words, /^155 layers, /);
   assert.match(said.words, /Body 2 floats\.$/);
   assert.doesNotMatch(said.words, /thinner/);
-  assert.equal(said.warning, "Some walls are thinner than about 0.65 mm, which can't be printed yet, so about 1.23 mm³ of the part won't print: make them at least 0.65 mm thick.");
+  assert.equal(said.warning, "Some walls can't be printed full yet, so about 1.23 mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 1.3 mm thick print full.");
   // The two together say all sliceWords says (its words for the panel are unchanged).
   for (const part of [said.words.replace(" Body 2 floats.", ""), said.warning!, "Body 2 floats."]) assert.ok(sliceWords(thin).includes(part), part);
   // No warning under 0.005 mm³ (unprintedWords' own line): no key at all.
@@ -273,7 +273,7 @@ test("Preview slices as the download would and hands the preview its G-code and 
   await thin.panel.preview();
   assert.equal(thinShown.length, 1);
   assert.doesNotMatch(thinShown[0].words, /thinner/);
-  assert.match(thinShown[0].warning ?? "", /^Some walls are thinner than about 0\.65 mm, .* about 2\.50 mm³ of the part won't print/);
+  assert.match(thinShown[0].warning ?? "", /^Some walls can't be printed full yet, so about 2\.50 mm³ of the part won't print/);
   assert.equal((doc.querySelector("#slice-page-preview") as unknown as HTMLButtonElement).disabled, false);
   const empty = panelIn(async () => (calls.push(["never"]), {}), [], { openPreview: () => shown.push({ gcode: "never", words: "" }) });
   const before = calls.length;
@@ -465,10 +465,15 @@ test("Printer fits: the row shows only where the page can save a test piece, say
 
 // SL #761 follow-up: the page says what a failed Design item or a hidden body leaves off the plate, in Slice's own words.
 test("leftOutWords names the failed items and the hidden bodies, and says nothing when nothing is left out", () => {
+  assert.equal(leftOutWords({ failed: [], hidden: [], unfitted: ["Sketch 1", "Sketch 3"] }), "The holes and pegs tagged with + Fit in Sketch 1 and Sketch 3 print at the size drawn: fitting them to your printer is coming next, so draw them at the size you want printed.");
+  assert.equal(leftOutWords({ failed: [], hidden: [], unfitted: [] }), "");
   assert.equal(leftOutWords({ failed: [], hidden: [] }), "");
   assert.equal(leftOutWords({ failed: ["Extrude 2"], hidden: [] }), "Extrude 2 failed in Design, so the print is without what it makes. Fix it in the Design timeline (red) to include it.");
   assert.equal(leftOutWords({ failed: ["Extrude 2", "Combine 1"], hidden: [] }), "Extrude 2 and Combine 1 failed in Design, so the print is without what they make. Fix them in the Design timeline (red) to include them.");
   assert.equal(leftOutWords({ failed: ["A", "B", "C", "D"], hidden: [] }).slice(0, 25), "A, B and 2 more failed in");
+  assert.equal(leftOutWords({ failed: [], hidden: [], old: ["Extrude 2"] }), "Extrude 2 still has its old shape in Design, and so does the print. Fix it in the Design timeline (red) to print your latest changes.");
+  assert.equal(leftOutWords({ failed: [], hidden: [], old: ["Extrude 2", "Extrude 3"] }), "Extrude 2 and Extrude 3 still have their old shapes in Design, and so does the print. Fix them in the Design timeline (red) to print your latest changes.");
+  assert.equal(leftOutWords({ failed: [], hidden: [], old: [] }), "");
   assert.equal(leftOutWords({ failed: [], hidden: ["Body 2"] }), "Body 2 is hidden in Design, so it is not on the plate.");
   assert.equal(leftOutWords({ failed: [], hidden: ["Body 1", "Body 3"] }), "Body 1 and Body 3 are hidden in Design, so they are not on the plate.");
   assert.equal(leftOutWords({ failed: ["Extrude 2"], hidden: ["Body 1"] }).endsWith("Body 1 is hidden in Design, so it is not on the plate."), true);
@@ -757,7 +762,7 @@ test("with the P1S's file chosen, Slice slices as the file does, so it refuses w
   await panel.slice();
   const words = () => doc.querySelector(".slice-page-slice-words")!.textContent!;
   assert.deepEqual(calls, ["print_file_stl"]);
-  assert.match(words(), /taller than the P1S's 250 mm/);
+  assert.match(words(), /the P1S prints up to 250 mm/);
   assert.doesNotMatch(words(), /1265 layers/);
   assert.equal((doc.getElementById("slice-page-cost") as unknown as HTMLElement).hidden, true, "no cost for a print that can't be made");
   // The same numbers as Slice and download: the file's 14 min and 8.2 g, not the plain slice's 12 min and 8.1 g.
@@ -833,4 +838,64 @@ test("Slice and download, and Preview, pressed again right after a design change
   panel.designChanged();
   await panel.preview();
   assert.equal(opened.length, 2, "the preview after a design change opens again");
+});
+
+test("Preview, Slice and download pressed the moment the page is back wait for the changed design: never the old result (bug-reports #37, A5-9)", async () => {
+  const window = new Window();
+  const doc = window.document as unknown as Document;
+  const slot = () => doc.body.appendChild(doc.createElement("div"));
+  let top = 20;
+  const registry = new RepresentationRegistry();
+  registry.registerProducer("fake.body", "mesh", () => ({ kind: "mesh", positions: [0, 0, 0, 1, 0, 0, 0, 1, top], indices: [0, 1, 2] }));
+  registry.registerProducer("fake.body", "data", () => ({ kind: "data", values: { format: "stl", bytes: triangle(top) } }));
+  registry.registerLister("design", () => [{ type: "fake.body", id: "a", label: "Body a" }]);
+  // Design takes 30 ms to rebuild after a change, as it does for real.
+  registry.registerSettler("design", () => new Promise((r) => setTimeout(r, 30)));
+  // The engine says a layer per 0.2 mm of the file it is given: by hand 20 / 0.2 = 100, 30 / 0.2 = 150.
+  const asked: number[] = [];
+  const call = async (_op: string, stl: Uint8Array) => {
+    const layers = Math.round(new DataView(stl.buffer, stl.byteOffset).getFloat32(96 + 8 * 4, true) / 0.2);
+    asked.push(layers);
+    return { layers, filamentMm: 2730, filamentG: 8.1, printTimeS: 720, unprintedVolume: 0, package: new Uint8Array(0) };
+  };
+  const ctx = { project: {}, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call, stopSlicing: () => undefined }, viewport: { showBody: () => null, fit: () => null } } as unknown as WorkspaceContext;
+  const page = mountSlicePage(ctx);
+  await page.ready;
+  const words = () => ctx.properties.querySelector(".slice-page-slice-words")!.textContent!;
+  const press = (id: string) => (ctx.properties.querySelector(id) as unknown as HTMLButtonElement).click();
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  press("#slice-page-slice");
+  await wait(20);
+  assert.match(words(), /^100 layers/);
+  // Away, Height 30, back, and Preview at once: the only file sliced is the new one.
+  page.sleep!();
+  top = 30;
+  page.wake!();
+  press("#slice-page-preview");
+  assert.equal((ctx.properties.querySelector("#slice-page-preview") as unknown as HTMLButtonElement).disabled, true, "busy while the design is read");
+  await wait(80);
+  // (This engine's file holds no G-code, so the preview asks for the plain slice too.)
+  assert.deepEqual(asked, [100, 150, 150], "the preview sliced the design as it is now, not the kept result");
+  assert.doesNotMatch(words(), /100 layers/);
+  // Slice, the same way.
+  page.sleep!();
+  top = 40;
+  page.wake!();
+  press("#slice-page-slice");
+  await wait(80);
+  assert.match(words(), /^200 layers/);
+  // Left again while a press waits: the press is dropped, and the next one works.
+  page.sleep!();
+  top = 50;
+  page.wake!();
+  press("#slice-page-slice");
+  page.sleep!();
+  await wait(80);
+  assert.deepEqual(asked, [100, 150, 150, 200], "nothing sliced for a page that was left");
+  page.wake!();
+  await wait(60);
+  press("#slice-page-slice");
+  await wait(20);
+  assert.match(words(), /^250 layers/);
+  page.unmount();
 });

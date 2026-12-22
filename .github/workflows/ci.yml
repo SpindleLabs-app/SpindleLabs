@@ -520,9 +520,11 @@ jobs:
   # The sketch browser tests (and, reported only, the smoke test) in the other two engines
   # people use: Firefox and WebKit (Safari's engine). Pixel probes run in
   # all three; golden images are Chromium's only (testing catch-up TC4).
-  # Reported, not required: on pull requests that change app files (ci_mode.py,
-  # `ui`), and on main's daily run; not in the merge queue, which only
-  # waits for the required checks; not on drafts.
+  # On pull requests that change app files (ci_mode.py, `ui`) and on main's
+  # daily run; not on drafts. A red one keeps its pull request out of the merge
+  # queue (automerge.py, GATES_WHEN_RUN; the smoke test's step alone is reported
+  # only). Never add them to main's ruleset: they don't run in the queue, which
+  # would wait for them for ever.
   browsers:
     name: browsers (${{ matrix.browser }})
     needs: mode

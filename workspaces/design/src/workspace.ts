@@ -20,12 +20,13 @@ import { copiedText, copiesOf, DUPLICATE_STEP, insertDuplicates, MIRROR_STEP, mi
 import { MIRROR_TOO_BIG, mirroredMesh, mirrorPreviewWords } from "./mirror-preview.ts";
 import { changedMove, factorOf, insertMove, MOVE_STEP, MOVE_VERBS, moveKindOf, movedBodies, movedWords, moveValues, NO_MOVE, ROTATE_STEP, SCALE_STEP, type MoveBox, type MoveValues } from "./move.ts";
 import { EXPLODE_DEFAULT, explodedMesh, readSpread } from "./explode.ts";
-import { draggedValues, editedBodies, editedMoveMesh, handlesCentre, heldBefore, MOVE_BOX_WORDS, movedMesh, pickedBodies, previewable, readMoveBoxes, refusedMove, startPivot, boxCentre } from "./move-tool.ts";
+import { draggedValues, editedBodies, editedMoveMesh, laterBuildWords, handlesCentre, heldBefore, MOVE_BOX_WORDS, movedMesh, pickedBodies, previewable, readMoveBoxes, refusedMove, startPivot, boxCentre } from "./move-tool.ts";
 import { movePanel } from "./move-panel.ts";
 import { changedCombine, COMBINE_STEP, forgetPieces, insertCombine, OPERATION_WORDS, refusedHere } from "./combine.ts";
 import { combineDoneWords, combineHintWords, combinePanel } from "./combine-panel.ts";
 import { askWords, bodyNamer, breaksWords, checkedItem, cutAsk, stoppable, type Checked } from "./cut-ask.ts";
-import type { Miss } from "./misses.ts";
+import { isFaceSketch } from "./face-sketch.ts";
+import { cutBodies, type Miss } from "./misses.ts";
 import { combineShown } from "./combine-flag.ts";
 import { chamferShown } from "./chamfer-flag.ts";
 import { shellShown } from "./shell-flag.ts";
@@ -67,7 +68,7 @@ import { afterLanding, pageVisit, startPath, type PathTool } from "./start-path.
 import { SOLID_OVERLAY, solidBadge } from "./solid-badge.ts";
 import { bodyLabel, CONSTRUCTION_ROW, bodyRows, combineRowTags, browserTree, eyeId, failedIds, rowItem, rowReferences, type BrowserNode } from "./browser.ts";
 import { barEdit, callOffDrag, editOff, showTimelineBar, timelineBarItems, type BarAction, type MenuEntry } from "./timeline-bar.ts";
-import { dropPreviewWords, dropResult, TIMELINE_PREVIEW_MS, TIMELINE_PREVIEW_WAIT_MS, type DropPreviewState, type DropResult } from "./timeline-preview.ts";
+import { dropPreviewWords, dropResult, sketchEditResult, TIMELINE_PREVIEW_MS, TIMELINE_PREVIEW_WAIT_MS, type DropPreviewState, type DropResult } from "./timeline-preview.ts";
 import { aiPreviewWords, AI_SLOW_WORDS, AI_WORKING_WORDS, oneAtATime, sameItemsBut, sketchLiveWords, SKETCH_LIVE_MS, SKETCH_LIVE_QUIET_MS, SKETCH_LIVE_WAIT_MS, SKETCH_SLOW_WORDS, SKETCH_WORKING_WORDS, type LiveState } from "./live-bodies.ts";
 import { DEFAULT_SIZES, followUnit, panelSizeRefused, parameterRows, propertiesPanel, revertedNote, SIZE_KEYS, type SizeKey } from "./properties.ts";
 import { FOLDED_AT_START, panelShown, propertiesFold, readPinned, type FoldState, type PropertiesFold } from "./properties-fold.ts";
@@ -239,6 +240,8 @@ const DUPLICATE_TITLE = "Duplicate: copy the picked bodies where they are, then 
 const EXPLODE_TITLE = "Exploded view: draw the bodies pulled apart from the middle, to see how they fit. Only the view changes: the design stays as it is.";
 /** Why Exploded view is off with fewer than two bodies shown. */
 const NO_EXPLODE = "Exploded view pulls bodies apart: it needs two bodies or more on screen.";
+/** Why Exploded view is greyed while a tool is open (app hunt A2-5): the tool works on the bodies where they are. */
+const EXPLODE_TOOL_OPEN = "Close the tool open first: a tool works on the bodies where they are, and Exploded view draws them apart.";
 /** Exploded view's spread (explode.ts) while on, null while off; kept until the page reloads, across Undo and switching like Snap to grid. */
 let explodeSpread: number | null = null;
 
@@ -721,9 +724,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     none: () => ((lastScene?.bodies.length ?? 0) > 0 ? null : NO_FACTS),
     printCheck: () => togglePrintCheck(),
     measure: () => (measureBox.shown ? measureBox.close() : startMeasure()),
-    explode: () => setExploded(explodeSpread === null ? EXPLODE_DEFAULT : null),
+    explode: () => {
+      if (explodeSpread === null && inspecting.noExplode() !== null) return; // greyed (the search box or a key may still ask)
+      setExploded(explodeSpread === null ? EXPLODE_DEFAULT : null);
+    },
     exploded: () => explodeSpread !== null,
-    noExplode: () => ((lastScene?.bodies.length ?? 0) >= 2 ? null : NO_EXPLODE),
+    // App hunt A2-5: turned on with a tool open, the tool's preview and Measure's line were drawn on the bodies where
+    // they are, away from the bodies drawn apart. Opening a tool turns it off (leaveExplode); turning it on waits for
+    // the tool to close.
+    noExplode: () => ((lastScene?.bodies.length ?? 0) < 2 ? NO_EXPLODE : aToolShown() ? EXPLODE_TOOL_OPEN : null),
   };
   const { insert: insertMenu, facts: factsButton, printCheck: printCheckButton, explode: explodeButton, measure: measureButton, search: searchButton, commands } = toolbar(ctx.toolbar, (b) => run(b.command), () => startSketch(), () => startExtrude(), () => startMove(), () => startMove(null, "rotate"), () => startCombine(), () => startChamfer(), () => startPattern(), () => startShell(), (kind) => startConstruct(kind), (kind) => afterOk(() => void insertBody(kind)), (example) => afterOk(() => void insertExample(example)), inspecting, { run: () => void duplicateBodies(), off: duplicateOff, mirror: (plane) => void duplicateBodies(undefined, plane), preview: (plane) => mirrorPreview(plane), planes: mirrorPlanes, scale: () => startMove(null, "scale") });
   // S: the command search box over the page (Ben's keys 10-29), listing what the toolbar offers now.
@@ -790,6 +799,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let missed = false;
   /** Every body drawn, with its faces' and edges' names (steps 24c, 24d3b), which the selection holds. */
   let lastScene: Scene | null = null;
+  /**
+   * The design `lastScene` was drawn for. `builtFor` moves on when a build lands while Design is off screen (asleep), but
+   * that build is not drawn: a save then stamped the scene before it as the design's mesh cache (app-wide hunt 2026-12-22, A3-1).
+   */
+  let lastSceneFor: DesignDocument | null = null;
   /** Edit feature's regions (48d4, `offerEditRegions`): the extrude edited, its sketch's regions offered, the one chosen and the one picked (null until a pick). */
   let editRegions: { id: string; sketch: string; name: string; offers: RegionOffer[]; chosen: string | null; picked: RegionRef | null } | null = null;
   /** The part's body in the last scene that showed it: the panel's numbers, marked out of date, while the part fails. */
@@ -1001,6 +1015,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let sketchLive: { doc: DesignDocument; sketch: string; scene: Scene; results: DropResult["results"]; volume: number } | null = null;
   /** The AI assistant's change as Accept would leave the design, built on the helper while it waits (batch 4c, previewCommands), drawn while `base` is open. */
   let aiDrawn: { base: DesignDocument; next: DesignDocument; scene: Scene; volume: number } | null = null;
+  /** The design the AI line's words were written about (null for none): shown only while that design is the one open. */
+  let aiWordsBase: DesignDocument | null = null;
   /** The words of Combine's preview line now ("" for none), for the line over the view on a phone (showCombineHint). */
   let combinePreviewWordsNow = "";
   /** The properties' fold (U0b), made once the tool boxes are in the panel; a selection drawn before then folds nothing. */
@@ -1052,6 +1068,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     panel.showActions(verbs, (id) => afterOk(() => void runAction(id, ctx.selection.items)));
   }
 
+  /** Any tool's panel or a sketch open, untouched or not (A2-5: Exploded view waits for it to close). */
+  function aToolShown(): boolean {
+    return mode.kind !== "none" || extruding !== null || extrudeBox.shown || editBox.editing !== null || [moveBox, combineBox, chamferBox, patternBox, shellBox, measureBox, constructBox].some((b) => b.shown);
+  }
   /** The tool open now that changes the bodies (#639), or null: an export waits for it, as the file would not be what the view shows. */
   function toolOpen(): OpenTool | null {
     return openTool(
@@ -1123,8 +1143,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** The solids drawn as a save's mesh cache holds them (.spindle plan PR 5), when they are the design as it is now; else null, at once. */
   function drawnNow(): ReturnType<NonNullable<MountedWorkspace["drawnMeshes"]>> {
-    if (putAway || showsRunning > 0 || lastScene === null || builtFor === null || designDoc() !== builtFor) return null;
-    return { design: builtFor, bodies: drawnMeshes(lastScene) };
+    if (putAway || showsRunning > 0 || lastScene === null || builtFor === null || designDoc() !== builtFor || lastSceneFor !== builtFor) return null;
+    return { design: lastSceneFor, bodies: drawnMeshes(lastScene) };
   }
   /** `follow`: the project was replaced from outside; the design it holds shown in place, from nothing when `fresh`. */
   async function followOutside(fresh: boolean): Promise<string | null> {
@@ -2084,6 +2104,19 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     void menuHost.hold!(planned).catch((err) => panel.showError(err instanceof Error ? err.message : String(err)));
   }
 
+  /** Resolves once no saved shapes show in the view (`data-saved-shapes`, viewer.ts showSavedShapes): at once when none do. */
+  function savedShapesGone(): Promise<void> {
+    const el = viewport.element;
+    if (el.dataset.savedShapes === undefined) return Promise.resolve();
+    return new Promise((done) => {
+      const watch = new MutationObserver(() => {
+        if (el.dataset.savedShapes !== undefined) return;
+        watch.disconnect();
+        done();
+      });
+      watch.observe(el, { attributes: true, attributeFilter: ["data-saved-shapes"] });
+    });
+  }
   /**
    * File > Save picture (PNG) (quick wins, Ben 2026-11-04): the view as it is
    * on screen, without the view cube, saved under the project's name (the
@@ -2091,9 +2124,17 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   async function savePicture() {
     try {
-      const picture = await viewport.picture?.();
-      if (!picture) throw new Error("This browser couldn't make a picture of the view.");
-      const r = await saveFile(ctx.toolbar.ownerDocument, { suggestedName: ctx.project.name || "Untitled", kind: PNG_KIND, bytes: picture });
+      if (!viewport.picture) throw new Error("This browser couldn't make a picture of the view.");
+      // Taken once an opened package's saved shapes (grey, its mesh cache) have given way to the design's own solids:
+      // taken at once, the picture was of the cache, with nothing in it to say so (app-wide hunt 2026-12-22, A3-3). The
+      // wait comes after the save picker, which needs the press.
+      const bytes = async () => {
+        await savedShapesGone();
+        const picture = await viewport.picture?.();
+        if (!picture) throw new Error("This browser couldn't make a picture of the view.");
+        return picture;
+      };
+      const r = await saveFile(ctx.toolbar.ownerDocument, { suggestedName: ctx.project.name || "Untitled", kind: PNG_KIND, bytes });
       if (r.status === "failed") throw new Error(r.message);
     } catch (err) {
       panel.showError(err instanceof Error ? err.message : String(err));
@@ -2265,9 +2306,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       builtFor = next;
       noteRebuild(next, failedNow);
     }
+    if (lastSceneFor === doc) lastSceneFor = next;
     ctx.history.amend(true);
   }
   async function showBuilt(doc: DesignDocument, kind: PartKind) {
+    const [seenRestarts, seenShowing] = [restarts, showing];
     // The item the Edit feature panel is open on was deleted (the bar, Undo in another way): the panel goes with it.
     if (editBox.editing !== null && !doc.timeline.features.some((f) => f.id === editBox.editing)) leaveEdit();
     // So does the Move panel's Move (35e2b).
@@ -2354,6 +2397,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const outlines = [...doc.profiles.map((p) => p.id), ...doc.sketches.flatMap((s) => (s.curves.length > 0 ? [s.id] : []))];
       const { kept, dropped, shared, followed } = survivors(ctx.selection.items, scene, outlines, (id) => doc.timeline.features.some((f) => f.id === id), (b) => bodyHidden(doc, b));
       lastScene = scene;
+      lastSceneFor = taken ? value.followed : doc;
       measureBox.rebuilt(); // the bodies picked may have changed
       constructBox.rebuilt(); // so may Construct's
       if (buildAreaOn) showOrigin(doc);
@@ -2385,6 +2429,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       showSelection();
       if (failure === undefined) viewport.element.dataset.shape = empty ? "none" : kind; // read by the e2e test: what is on screen
     } catch (e) {
+      // The kernel restarted under this build (a call that took too long) and the build after it is already on its way
+      // (a newer show, or the heal's next round): its error ("body 9 is not in this cache") is the old kernel's, so it
+      // is not shown for the 2 s until that build draws (app hunt A8-3). A heal out of rounds still shows its failure.
+      if (restarts !== seenRestarts && (showing !== seenShowing || (healing && again && heals < HEALS))) return;
       if (!shown) return void (missed = true);
       missed = false;
       warningsNow = [];
@@ -2434,6 +2482,16 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** True when `verb` must wait: the tool has a shape half drawn that it would drop, and this is the first press since. */
   function holdUnfinished(verb: "Extrude" | "Finish Sketch"): boolean {
     if (mode.kind !== "edit") return false;
+    // A dimension with its size typed (no Enter yet) is taken as Enter takes it, its live sketch already showing that
+    // size; then this is asked again once it has landed. Dropped, the sketch went back to the size before without a word
+    // (app-wide hunt 2026-12-22, A1-2). A size the box refuses, or the solver, keeps the sketch open with the reason.
+    if (dimensionTyped() !== null) {
+      placeDimension();
+      if (dimensionOpen()) return true; // the box refused its text: the keys are there, its reason under it
+      const again = () => void (mode.kind === "edit" && !dimensionOpen() && (verb === "Extrude" ? startExtrude() : finishSketch()));
+      clicks = clicks.then(again, again);
+      return true;
+    }
     // A click still waiting for the kernel may finish the shape, or start one: asked again once it has landed.
     if (waiting > 0) {
       const again = () => void (mode.kind === "edit" && (verb === "Extrude" ? startExtrude() : finishSketch()));
@@ -2910,6 +2968,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Line, Rectangle, Circle or an arc (3-point, centre or tangent; the buttons and Create menu, or L, R, C, A and T): what was part way through is dropped, as Escape would, except that a line chain and a tangent arc carry on from each other's last point (`switchTool`). */
   function chooseTool(kind: ToolKind) {
     if (mode.kind !== "edit" || !editingSketch) return;
+    // A dimension with its size typed is taken first, as Finish Sketch takes it (A1-2), then the tool chosen; refused, the
+    // dimension stays open with its reason, the tool as it was.
+    if (dimensionTyped() !== null) {
+      placeDimension();
+      if (dimensionOpen()) return;
+      const then = () => void (mode.kind === "edit" && !dimensionOpen() && chooseTool(kind));
+      clicks = clicks.then(then, then);
+      return;
+    }
     editingSketch.tool = kind;
     mode.tool = switchTool(designDoc(), mode.tool, kind);
     mode.snap = null;
@@ -3274,6 +3341,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const value = locks[typedFields(mode.tool)[0]];
     return value === undefined ? null : { sketch: mode.tool.sketch, pending: mode.tool.pending, changing: mode.tool.changing, value };
   }
+  /** Whether a dimension waits for its value (its box open). */
+  const dimensionOpen = () => mode.kind === "edit" && isConstraintTool(mode.tool) && !!mode.tool.pending;
   /** The solved design to draw, while it is still for the design, the dimension and the value typed now. */
   function dimensionLiveDoc(): DesignDocument | null {
     const live = dimensionLive;
@@ -3527,9 +3596,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       extrudeDistance(signedDistance(typed));
     },
     // Through all (version 23): the preview as long as the bodies ticked reach, built afresh; the arrow is put away meanwhile.
-    through: (_on, typed) => {
+    // Pressed for a profile on a body's face it starts into that body (a positive distance goes out of a face): out of it,
+    // it reached nothing, or went on to cut the next body. Flip turns it round as ever.
+    through: (on, typed) => {
       if (extruding) extruding.distance = null;
-      extrudeDistance(signedDistance(typed));
+      const into = on && profileOnFace() && Number(typed) > 0 ? String(-Number(typed)) : typed;
+      if (into !== typed) extrudeBox.showDistance(into);
+      extrudeDistance(signedDistance(into));
     },
     clear: () => chooseProfile(null),
     ok: (typed) => void holdAsked(finishExtrude(typed)),
@@ -3574,6 +3647,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     return face ? { doc: face.doc, sketch: face.sketch, label: face.label, face } : { doc: designDoc(), sketch: id, label: sketchLabel(id), face: null };
   };
 
+  /** Whether the profile chosen lies on a body's flat face: a face picked itself, or a sketch drawn on one. */
+  const profileOnFace = (): boolean => {
+    const id = extruding?.sketch ?? null;
+    if (id === null) return false;
+    const { doc, sketch } = sourceOf(id);
+    return isFaceSketch(sketchItem(doc, sketch));
+  };
+
   /**
    * Extrude: like Finish sketch first when a sketch is being drawn (that
    * sketch is the one chosen); else a sketch selected in the browser (picked
@@ -3616,7 +3697,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     panel.clearPassingNote(); // a refusal naming a tool that has closed (or another opened) no longer applies
     showStart(); // the Start here path's words follow the tool open
     queueMicrotask(() => {
-      if (!putAway) ctx.toolChanged?.();
+      if (putAway) return;
+      explodeButton.disabled = explodeSpread === null && inspecting.noExplode() !== null; // greyed while a tool is open (A2-5)
+      ctx.toolChanged?.();
     });
   }
   /**
@@ -4127,7 +4210,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       return item === undefined ? b : isPiece(b) ? `a piece of ${itemName(item)}` : itemName(item);
     });
     // A wait for the person, not work (SL #397): the OK asking stays held, but nothing runs until the answer.
-    return ctx.history.asking(missAsk.ask(askWords(op, misses, name, { kind: "extrude", label, own })));
+    return ctx.history.asking(missAsk.ask(askWords(op, misses, name, { kind: "extrude", label, own, cuts: cutBodies(extrudeOperation(f)?.bodies ?? [], misses) })));
   }
 
   /** What the bodies list says before the preview shows where the extrude reaches. */
@@ -4206,7 +4289,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!current()) return;
     const item = doc.timeline.features.find((f) => f.id === id)!;
     const op = editOps?.id === id ? editBox.operation : (extrudeOperation(item)?.operation ?? null);
-    const plan = editPreviewPlan(op, laterChanges(doc, id));
+    const plan = editPreviewPlan(op, laterChanges(doc, id), { profiles: 1 + moreProfiles(item).length, drawn: lastScene?.bodies.some((b) => bodyItem(b.body) === id) ?? false });
     setEditDrawn({ id, view, way: plan.way, op }, plan.words);
   }
   /** The boxes of the bodies built just before item `id` of `doc`, by body id (`loadEditBodies`' rolled-back build), kept for the design and item asked. */
@@ -4372,6 +4455,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     viewport.showFaceColours?.(faceColours(bodies, barDropDrawn()?.next ?? aiDrawnNow()?.next ?? combineResultDrawn?.doc ?? designDoc()));
     viewport.element.dataset.drawnBox = meshBox(mesh.positions);
     viewport.element.dataset.drawnVolume = String(bodies.reduce((v, b) => v + ((b.view as { volume?: number }).volume ?? 0), 0)); // read by the e2e tests: what is drawn, frame by frame
+    showLines(); // a line about a design no longer open (the AI's, A6-6) goes as the new design is drawn
   }
   /** The box round mesh corners `p`, in mm to 0.001, "lo x y z hi x y z" ("" for none): read by the e2e tests. */
   function meshBox(p: readonly number[]): string {
@@ -4391,10 +4475,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     explodeSpread = spread;
     explodeButton.setAttribute("aria-pressed", String(spread !== null));
     explodeButton.disabled = spread === null && inspecting.noExplode() !== null;
-    explodeBar.hidden = spread === null;
+    explodeBar.hidden = spread === null || !shown; // DesignLab's own bar: never over another workspace's view (A6-9)
     if (spread !== null && spreadInput.ownerDocument.activeElement !== spreadInput) spreadInput.value = String(Math.round(spread * 100));
     viewport.element.dataset.exploded = spread === null ? "" : String(spread); // read by the e2e test
-    if (lastScene) showBodies(lastScene);
+    if (lastScene && shown) showBodies(lastScene); // asleep, the shared view is another workspace's
     showPrintCheck();
   }
 
@@ -5419,7 +5503,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }, COMBINE_PREVIEW_MS);
     let got: CombineResult;
     try {
-      got = await onHelper(() => combineResult(helper.kernel, helper.cache, next, made));
+      got = await onHelper(async () => combineResult(helper.kernel, helper.cache, await settleKept(helper.kernel, before, next, helper.cache), made)); // A2-2: a sketch whose face this edit removes stays where it last was, as OK settles it
     } catch (e) {
       got = { refused: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -5514,7 +5598,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }, TIMELINE_PREVIEW_MS);
     let got: Awaited<ReturnType<typeof dropResult>> | { refused: string };
     try {
-      got = await onHelper(() => dropResult(helper.kernel, helper.cache, next));
+      got = await onHelper(async () => dropResult(helper.kernel, helper.cache, await settleKept(helper.kernel, base, next, helper.cache))); // settled as OK settles it (app hunt A2-2)
     } catch (e) {
       got = { refused: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -5533,7 +5617,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function showLines() {
     let taken = false;
     for (const line of [barLine, aiLine, sketchLine]) {
-      const on: boolean = shown && !taken && line.textContent !== "";
+      // The AI's words are about the design they were written for: once the design changes they are stale (app hunt A6-6).
+      const on: boolean = shown && !taken && line.textContent !== "" && (line !== aiLine || aiWordsBase === designDoc());
       line.hidden = !on;
       taken ||= on;
     }
@@ -5615,8 +5700,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (current()) showSketchLine(SKETCH_SLOW_WORDS, "slow");
     }, SKETCH_LIVE_MS);
     let got: DropResult | { refused: string };
+    // Settled first, as letting go settles it (timeline-preview.ts `sketchEditResult`, A1-3): the preview is the end result.
+    const before = designDoc();
     try {
-      got = await onHelper(() => dropResult(helper.kernel, helper.cache, doc));
+      got = await onHelper(() => sketchEditResult(helper.kernel, helper.cache, before, doc));
     } catch (e) {
       got = { refused: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -5653,6 +5740,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   function showAiLine(words: string, state: LiveState["kind"] | "") {
     aiLine.textContent = words;
+    aiWordsBase = words === "" ? null : designDoc();
     showLines();
     // Read by the tests: how far the AI's preview got, and the drawn bodies' volume once exact.
     Object.assign(viewport.element.dataset, { aiPreview: state, aiPreviewVolume: state === "exact" && aiDrawn !== null ? String(aiDrawn.volume) : "" });
@@ -5692,7 +5780,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }, TIMELINE_PREVIEW_MS);
     let got: DropResult | { refused: string };
     try {
-      got = await onHelper(() => dropResult(helper.kernel, helper.cache, next));
+      got = await onHelper(async () => dropResult(helper.kernel, helper.cache, await settleKept(helper.kernel, base, next, helper.cache))); // settled as OK settles it (app hunt A2-2)
     } catch (e) {
       got = { refused: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -6542,6 +6630,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const v = moveBox.shown && "values" in read && previewable(read.values) ? read.values : null;
     const id = moveBox.editing;
     viewport.showBody(v === null ? lastScene.mesh : id === null ? movedMesh(lastScene, moveBodies, v) : editedMoveMesh(lastScene, designDoc(), resultsNow, id, v, moveBodies));
+    moveBox.showLater(id === null || v === null ? null : laterBuildWords(designDoc(), resultsNow, id)); // A2-6: what the preview leaves out
     viewport.showFaceColours?.(faceColours(lastScene.bodies, designDoc())); // a Move's preview keeps every face where it was in the list
     showMoveHandles();
   }
@@ -6849,7 +6938,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const hit = at && sketch ? constraintPickAt(sketch, tool.kind, at, PICK_PIXELS[pointer.touch ? "touch" : "mouse"] * (pointer.pixel ?? 0)) : null;
       mode.pixel = pointer.pixel;
       if (pointer.kind !== "click" || !sketch) mode.tool = { ...tool, hover: hit };
-      else {
+      else if (tool.pending && dimensionTyped() !== null) {
+        // A click while a dimension's size is typed takes it, as Enter does (A1-2: a tap on empty space dropped it); a
+        // size the box refuses keeps the keys there. The click picks nothing more: the next one starts a new dimension.
+        placeDimension();
+      } else {
         const { tool: next, add } = clickConstraint(tool, sketch, hit);
         mode.tool = next;
         sketchBox.showError("");
@@ -7063,6 +7156,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       else if (spot) pickFace(spot);
       return;
     }
+    // The AI's change drawn before Accept (app hunt A6-2): the faces and bodies on screen are the preview's, numbered
+    // as the preview, not the design, so a click would name (and Delete remove) something else. It picks nothing.
+    if (aiDrawnNow() !== null) return;
     // Measure (35e2l2): the click picks what to measure, and selects nothing.
     if (measureBox.shown) return measureBox.pick(pick);
     // Construct (59a2): the click fills the slot being picked, and selects nothing.
@@ -7149,6 +7245,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showPrintCheck(); // asleep: cleared
     measureBox.close(); // its line is drawn in the shared view
     constructBox.close(); // its preview too
+    explodeBar.hidden = true; // Exploded view's bar is DesignLab's: in SliceLab its Spread threw the parts off the plate (app hunt A6-9)
     ctx.properties.ownerDocument.removeEventListener(UNIT_EVENT, onUnitChange);
     showBuildAreaWords();
     viewport.onPick = null;
@@ -7442,6 +7539,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     wake() {
       if (shown) return;
       shown = true;
+      explodeBar.hidden = explodeSpread === null; // its bar back with DesignLab (A6-9)
       toolsChanged();
       listen();
       showStart();

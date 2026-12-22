@@ -12,7 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BodyView, DisplayMesh, GeometryReference } from "@fission/core";
 import { NO_MOVE, type MoveValues } from "../src/move.ts";
-import { boxCentre, boxText, draggedValues, editedMoveMesh, handlesCentre, MOVE_BOX_WORDS, MOVE_PREVIEW_LIMIT, movedMesh, movedPoint, pickedBodies, previewable, readMoveBoxes, snapDegrees, snapMm, startPivot, unmovedPoint, wrapDegrees } from "../src/move-tool.ts";
+import { boxCentre, boxText, draggedValues, editedMoveMesh, laterBuildWords, MOVE_LATER_WORDS, handlesCentre, MOVE_BOX_WORDS, MOVE_PREVIEW_LIMIT, movedMesh, movedPoint, pickedBodies, previewable, readMoveBoxes, snapDegrees, snapMm, startPivot, unmovedPoint, wrapDegrees } from "../src/move-tool.ts";
 import { insertMove } from "../src/move.ts";
 import { insertDuplicates } from "../src/duplicate.ts";
 import { bodyIdOf, insertPreset, partDocument, type DesignDocument } from "../src/document.ts";
@@ -322,4 +322,23 @@ test("the preview draws a Move only within 1e9 mm (boundary 0.9× draws, 1.1× d
   }
   // Angles are not distances: any turn is drawn (its sine and cosine stay in range).
   assert.equal(previewable({ ...base, turnZ: 1e12 }), true);
+});
+
+test("app hunt A2-6: an edited Move whose later items build is said to show only the Move", () => {
+  // Box 40 × 30 × 20, Move x 10, then a cylinder (or, in the hunt, an extrude on the box's top): the Move's preview
+  // carries only the Move's bodies and later Moves and Duplicates, so with a later item that builds it says so.
+  const v = (o: Partial<MoveValues>): MoveValues => ({ ...NO_MOVE, ...o });
+  const moved = insertMove(partDocument("box", 40, 30, 20), ["body:feature-1"], v({ x: 10 }));
+  const built = (doc: DesignDocument) => Object.fromEntries(doc.timeline.features.map((f) => [f.id, { status: "built" }]));
+  // Nothing after it: no words (the preview is exact).
+  assert.equal(laterBuildWords(moved.doc, built(moved.doc), moved.id), null);
+  // A later Move of the same body: still carried by the preview, no words.
+  const twice = insertMove(moved.doc, ["body:feature-1"], v({ y: 5 })).doc;
+  assert.equal(laterBuildWords(twice, built(twice), moved.id), null);
+  // A later item that builds something else: the words.
+  const more = insertPreset(moved.doc, "cylinder", 20, 20, 10).doc;
+  assert.equal(laterBuildWords(more, built(more), moved.id), MOVE_LATER_WORDS);
+  // The same item failed or suppressed builds nothing: no words.
+  const failed = { ...built(more), [more.timeline.features.at(-1)!.id]: { status: "failed" } };
+  assert.equal(laterBuildWords(more, failed, moved.id), null);
 });

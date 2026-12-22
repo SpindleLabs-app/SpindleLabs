@@ -1,0 +1,357 @@
+{
+  "formatVersion": 2,
+  "links": [],
+  "materials": [],
+  "name": "peg",
+  "units": {
+    "length": "mm"
+  },
+  "workspaces": {
+    "design": {
+      "bodies": [
+        {
+          "id": "body:feature-17",
+          "number": 1
+        },
+        {
+          "id": "body:feature-30",
+          "number": 2
+        }
+      ],
+      "nextBody": 3,
+      "nextId": 31,
+      "profiles": [],
+      "sketches": [
+        {
+          "constraints": [
+            {
+              "a": "point-2",
+              "b": "point-3",
+              "id": "constraint-5",
+              "kind": "horizontal"
+            },
+            {
+              "a": "point-3",
+              "b": "point-6",
+              "id": "constraint-8",
+              "kind": "vertical"
+            },
+            {
+              "a": "point-6",
+              "b": "point-9",
+              "id": "constraint-11",
+              "kind": "horizontal"
+            },
+            {
+              "a": "point-9",
+              "b": "point-2",
+              "id": "constraint-13",
+              "kind": "vertical"
+            },
+            {
+              "id": "constraint-14",
+              "kind": "fix",
+              "point": "point-2"
+            },
+            {
+              "a": "point-2",
+              "b": "point-3",
+              "id": "constraint-15",
+              "kind": "distance",
+              "value": 100
+            },
+            {
+              "a": "point-3",
+              "b": "point-6",
+              "id": "constraint-16",
+              "kind": "distance",
+              "value": 40
+            }
+          ],
+          "curves": [
+            {
+              "end": "point-3",
+              "id": "line-4",
+              "kind": "line",
+              "start": "point-2"
+            },
+            {
+              "end": "point-6",
+              "id": "line-7",
+              "kind": "line",
+              "start": "point-3"
+            },
+            {
+              "end": "point-9",
+              "id": "line-10",
+              "kind": "line",
+              "start": "point-6"
+            },
+            {
+              "end": "point-2",
+              "id": "line-12",
+              "kind": "line",
+              "start": "point-9"
+            }
+          ],
+          "id": "sketch-1",
+          "points": [
+            {
+              "id": "point-2",
+              "x": 0,
+              "y": 0
+            },
+            {
+              "id": "point-3",
+              "x": 100,
+              "y": 0
+            },
+            {
+              "id": "point-6",
+              "x": 100,
+              "y": 40
+            },
+            {
+              "id": "point-9",
+              "x": 0,
+              "y": 40
+            }
+          ]
+        },
+        {
+          "constraints": [
+            {
+              "a": "point-19",
+              "b": "point-20",
+              "id": "constraint-22",
+              "kind": "horizontal"
+            },
+            {
+              "a": "point-20",
+              "b": "point-23",
+              "id": "constraint-25",
+              "kind": "vertical"
+            },
+            {
+              "a": "point-19",
+              "b": "point-20",
+              "id": "constraint-26",
+              "kind": "distance",
+              "value": 10
+            },
+            {
+              "a": "point-20",
+              "b": "point-23",
+              "id": "constraint-27",
+              "kind": "distance",
+              "value": 15
+            },
+            {
+              "circle": "circle-28",
+              "id": "constraint-29",
+              "kind": "diameter",
+              "value": 6
+            }
+          ],
+          "curves": [
+            {
+              "construction": true,
+              "end": "point-20",
+              "id": "line-21",
+              "kind": "line",
+              "start": "point-19"
+            },
+            {
+              "construction": true,
+              "end": "point-23",
+              "id": "line-24",
+              "kind": "line",
+              "start": "point-20"
+            },
+            {
+              "centre": "point-23",
+              "id": "circle-28",
+              "kind": "circle",
+              "radius": 3
+            }
+          ],
+          "face": {
+            "body": {
+              "normal": [
+                0,
+                0,
+                1
+              ],
+              "origin": [
+                0,
+                0,
+                0
+              ],
+              "size": 1,
+              "xAxis": [
+                1,
+                0,
+                0
+              ]
+            },
+            "frame": {
+              "normal": [
+                0,
+                0,
+                1
+              ],
+              "origin": [
+                0,
+                0,
+                5
+              ],
+              "xAxis": [
+                1,
+                0,
+                0
+              ]
+            },
+            "reversed": false,
+            "side": 1
+          },
+          "id": "sketch-18",
+          "pins": [
+            {
+              "kind": "endpoint",
+              "name": "end+side:line-4&end+side:line-7&side:line-4@end+side:line-7@start",
+              "point": "point-19"
+            }
+          ],
+          "points": [
+            {
+              "id": "point-19",
+              "x": 100,
+              "y": 0
+            },
+            {
+              "id": "point-20",
+              "x": 90,
+              "y": 0
+            },
+            {
+              "id": "point-23",
+              "x": 90,
+              "y": 15
+            }
+          ]
+        }
+      ],
+      "timeline": {
+        "features": [
+          {
+            "dependsOn": [],
+            "id": "sketch-1",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 1 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-1",
+                "label": "Sketch 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-1"
+            ],
+            "id": "feature-17",
+            "intent": {
+              "parameters": {
+                "distance": 5,
+                "sketch": "sketch-1"
+              },
+              "summary": "Extrude Sketch 1 by 5 mm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-1",
+                  "label": "Sketch 1",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-17",
+                "label": "Extrude 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "feature-17"
+            ],
+            "id": "sketch-18",
+            "intent": {
+              "parameters": {
+                "plane": "face:feature-17/end"
+              },
+              "summary": "Sketch 2 on a face of Extrude 1",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "feature-17",
+                  "label": "Extrude 1",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "sketch-18",
+                "label": "Sketch 2",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-18"
+            ],
+            "id": "feature-30",
+            "intent": {
+              "parameters": {
+                "distance": 8,
+                "sketch": "sketch-18"
+              },
+              "summary": "Extrude Sketch 2 by 8 mm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-18",
+                  "label": "Sketch 2",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-30",
+                "label": "Extrude 2",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          }
+        ]
+      },
+      "version": 31
+    }
+  }
+}

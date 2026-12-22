@@ -272,7 +272,7 @@ export async function rerunTestFile(text: string, kernel: KernelCalls): Promise<
   }
   if (answer !== null) {
     const got: StressTestResult = answer;
-    const wrong = answerProblem(got, file.sent.strength);
+    const wrong = answerProblem(got, file.sent.strength, file.sent.loads);
     check("answer checks out", wrong === null, wrong ?? "the new answer passes every check the page makes before showing one");
     const gaps = answerGaps(got, file.answer);
     check("same answer", gaps.length === 0, gaps.length === 0 ? `every number within ${SAME_ANSWER} of the file's (biggest stress ${got.maxVonMises} MPa, bend ${got.maxDisplacement} mm, safety factor ${got.safetyFactor})` : gaps.join("; "));

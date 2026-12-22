@@ -2,7 +2,7 @@
 // message, so a slow operation never freezes the UI.
 import type { BodyHandle, BodySpec, BooleanOp, Motion, BooleanResult, BuildPlate, ChamferResult, ChamferSize, ShellResult, BodyView, ConstructGiven, ConstructMade, ConstructMake, KernelErrorKind, KernelFailure, KernelInput, KernelThin, KernelTouch, Measured, MeasurePick, FilamentType, NozzleType, Outline, P1sPrintFile, SketchArc, SketchCircle, SketchLine, SketchOutline, SketchRegions, SlicedPrint, SolidReport, SliceProgress, SliceStage, StlFile, SupportStyle, PatternSpec, StressTest, StressTestResult, HeatTest, HeatTestResult, TestStage } from "./kernel-types.ts";
 import { BodyContents, exactWords } from "./body-contents.ts";
-import { builtSize, callUnits, DEFAULT_UNIT_MS, facesSize, LIMIT_FLOOR_MS, limitMs, type BodySize } from "./time-limit.ts";
+import { builtSize, callUnits, DEFAULT_UNIT_MS, facesSize, LIMIT_FLOOR_MS, limitMs, LONGEST_TIMER_MS, type BodySize } from "./time-limit.ts";
 import { LongCalls } from "./long-calls.ts";
 
 /** Every operation the worker supports, with its arguments and result. */
@@ -460,7 +460,10 @@ export class KernelClient implements KernelCalls {
    * limit passes with the page awake and on time.
    */
   private arm(id: number, ms: number) {
-    this.dueAt = Date.now() + ms;
+    // A timer longer than a browser can hold fires at once, which once stopped the slice of a detailed design after
+    // 0.2 s (bug-reports #37): such a wait is made of timers it can hold, one after the other.
+    const wait = Math.min(ms, LONGEST_TIMER_MS);
+    this.dueAt = Date.now() + wait;
     this.watch = setTimeout(() => {
       this.watch = null;
       const late = Date.now() - this.dueAt;
@@ -469,8 +472,9 @@ export class KernelClient implements KernelCalls {
         this.sawHidden = false;
         return this.arm(id, ms);
       }
+      if (wait < ms) return this.arm(id, ms - wait);
       this.restart(KERNEL_STOPPED_FOR_ANOTHER, id);
-    }, ms);
+    }, wait);
   }
 
   private start() {

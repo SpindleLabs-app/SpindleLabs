@@ -380,7 +380,9 @@ test("the cache goes before carried parts, and a carried part under a cache's na
   const withView = await readProjectFile(await pkg());
   const { bytes } = await writeProjectFile(dec(withView.history), withView.carry, { ...OPTIONS, mesh: { kernel: "k", bodies: [TRIANGLE] } });
   assert.deepEqual(namesOf(bytes), ["mimetype", "manifest.json", "z-history.json", "mesh.json", "mesh.bin", "a-view.json"]);
-  for (const clash of ["mesh.json", "mesh.bin"]) {
+  // Paths are told apart ignoring case (zip.ts nameKey): a carried "Mesh.json" is the cache's path too, and every save of the
+  // design failed as "listed twice" (app-wide hunt 2026-12-22, A3-5).
+  for (const clash of ["mesh.json", "mesh.bin", "Mesh.json", "MESH.BIN"]) {
     const opened = await readProjectFile(await pkg((m, parts) => {
       m.parts.push({ path: clash, role: "older-writers-part", mediaType: "application/octet-stream", size: 0, sha256: "" });
       parts.set(clash, enc("theirs"));
@@ -402,6 +404,16 @@ test("a mesh the reader would drop is never written: the file saves without a ca
   // Anything else going wrong is no reason to save quietly without a cache: it reaches the caller as it is.
   const throwing = { ...TRIANGLE, positions: { get length(): number { throw new RangeError("not a mesh"); } } as unknown as number[] };
   await assert.rejects(() => writeProjectFile(text, null, { ...OPTIONS, mesh: { kernel: "k", bodies: [throwing] } }), RangeError);
+});
+
+test("a mesh cache past the largest part a package holds is left out: the file saves without one and says why", async () => {
+  // App-wide hunt 2026-12-22, A3-4: a drawn mesh over 256 MB (about 17 million triangles) failed the whole save. The bodies
+  // only claim their sizes: the writer refuses before it reads a number, so nothing that big is made here.
+  const text = projectToJson(emptyProject("Bracket"));
+  const huge = { length: 3 * 23_000_000 } as unknown as number[];
+  const out = await writeProjectFile(text, null, { ...OPTIONS, mesh: { kernel: "k", bodies: [{ ...TRIANGLE, positions: huge }] } });
+  assert.match(out.meshLeftOut!, /too large/);
+  assert.deepEqual(namesOf(out.bytes), ["mimetype", "manifest.json", "project.json"]);
 });
 
 test("the reader keeps both mesh parts or neither, so an opened package never has half a mesh cache", async () => {

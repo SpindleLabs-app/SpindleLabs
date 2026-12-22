@@ -23,7 +23,7 @@ import {
   type ViewportPick,
   type WorkspaceContext,
 } from "@fission/core";
-import { FACE_FLASH_MS, pickHint } from "../src/page.ts";
+import { FACE_FLASH_MS, pickHint, PRESS_HOLD_MS } from "../src/page.ts";
 import { AWAY_OVERLAY, MESH_CHECK_ABOUT } from "../src/mesh-check.ts";
 import { HELD_OVERLAY, loadOverlay, mountTestLabPage, pickedFace, RESULT_OVERLAY, STOPPED, readTestLab, studyNode, studyOverlays, studyLost, type StudyNow } from "../src/index.ts";
 
@@ -1423,4 +1423,156 @@ test("H5c3: an angle-aimed load's arrow dragged: each move snaps to 15° and is 
   page.sleep!();
   assert.deepEqual(c.viewport.aims, { arrows: [], onAim: null });
   page.unmount();
+});
+
+// bug-reports #33 (A4-1, A4-2): the study's graph node reads the features there when it was last looked up, so a feature
+// ADDED after a Run (or a body hidden, which changes what Join all joins) marked nothing, and a Run whose design was edited
+// while it worked marked itself up to date over the edit. Each answer now keeps the Design data it was worked out from.
+const designState = (c: ReturnType<typeof context>) => last(c, ".testlab-page-state")!.textContent;
+const freshDesign = () => ({ version: 31, nextId: 2, profiles: [], sketches: [], timeline: { features: [{ id: "feature-1", kind: "box" }] } });
+
+test("a feature added in Design after a Run marks the result out of date; a colour or an origin plane shown does not (A4-1)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  c.ctx.project.workspaces.design = freshDesign();
+  const page = await setUp(c);
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(designState(c), "Up to date with the design.");
+  // Only the look changes (a body's colour, an origin plane's eye): the part tested is the same, so still up to date.
+  const d = c.ctx.project.workspaces.design as ReturnType<typeof freshDesign> & { colours?: object; shownPlanes?: string[]; hidden?: string[] };
+  d.colours = { "body:feature-1": "#ff0000" };
+  d.shownPlanes = ["origin-xy"];
+  page.sleep!();
+  page.wake!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(designState(c), "Up to date with the design.");
+  assert.equal(c.graph.isStale(studyNode("study-1")), false);
+  // A Scale added: a new feature id nothing reads, so the graph alone hears nothing (graph.changed is never called here).
+  d.timeline.features.push({ id: "feature-3", kind: "scale" });
+  page.sleep!();
+  page.wake!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(c.graph.isStale(studyNode("study-1")), true);
+  assert.match(designState(c)!, /^Out of date: the design changed/);
+  assert.equal(last<HTMLElement>(c, ".testlab-results")?.dataset.stale, "true");
+  // Run again: up to date with the design as it is now.
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(designState(c), "Up to date with the design.");
+  // Hiding a body changes what Join all joins: out of date too.
+  d.hidden = ["body:feature-2"];
+  page.sleep!();
+  page.wake!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.match(designState(c)!, /^Out of date: the design changed/);
+});
+
+test("a design edit made while Run works leaves the answer out of date, never up to date (A4-2)", async () => {
+  for (const how of ["added", "edited"] as const) {
+    const c = context(1);
+    design.names["body:feature-1"] = ["top", "bottom", "front", null];
+    c.ctx.project.workspaces.design = freshDesign();
+    await setUp(c);
+    c.kernel.hold = true;
+    c.click("[data-testlab=run]");
+    for (let i = 0; i < 4; i++) await c.settle();
+    assert.equal(c.kernel.tests.length, 1, "the Run is under way");
+    const d = c.ctx.project.workspaces.design as ReturnType<typeof freshDesign>;
+    if (how === "added") d.timeline.features.push({ id: "feature-3", kind: "scale" });
+    else {
+      (d.timeline.features[0] as { height?: number }).height = 5;
+      c.graph.changed("feature-1");
+    }
+    c.kernel.release!();
+    for (let i = 0; i < 4; i++) await c.settle();
+    assert.ok(last(c, ".testlab-results"), `${how}: the answer is kept`);
+    assert.equal(c.graph.isStale(studyNode("study-1")), true, `${how}: the study stays out of date`);
+    assert.match(designState(c)!, /^Out of date: the design changed/, how);
+    c.kernel.hold = false;
+  }
+});
+
+test("a press on Run straight after typing a load is not lost: the panel waits for the press to end before it redraws (bug-reports #33, A4-5)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle(); // the look-up after picking has drawn
+  const doc = c.ctx.properties.ownerDocument;
+  const win = doc.defaultView as unknown as { PointerEvent?: typeof Event; Event: typeof Event };
+  const pointer = (type: string) => new (win.PointerEvent ?? win.Event)(type, { bubbles: true });
+  const amount = last<HTMLInputElement>(c, "input[name=amount]")!;
+  const run = last<HTMLButtonElement>(c, "[data-testlab=run]")!;
+  assert.equal(c.ctx.properties.contains(run), true);
+  amount.value = "90";
+  // A mouse press on Run: the box loses focus as the button goes down, so its change (stored, drawn) comes between
+  // the press and the release. A button replaced then takes no click in a browser (the press and release land on two).
+  run.dispatchEvent(pointer("pointerdown"));
+  amount.dispatchEvent(new win.Event("change", { bubbles: true }));
+  await c.settle();
+  assert.equal(c.data().studies[0].loads[0].amount, 90, "the typed load is stored at once");
+  assert.equal(c.ctx.properties.contains(run), true, "the Run button pressed is still the one in the panel");
+  run.dispatchEvent(pointer("pointerup"));
+  assert.equal(c.ctx.properties.contains(run), true, "still there for the click that follows the release");
+  run.click();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(c.kernel.tests.length, 1, "one press ran the test");
+  assert.deepEqual(c.kernel.tests[0].test.loads.map((l) => ("force" in l ? l.force[2] : null)), [-90]);
+  // The panel drew once the press was over: the stored load shows.
+  assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.value, "90");
+});
+
+test("a load typed with a decimal comma is that decimal; one with a word after it is refused in words, the load unchanged (bug-reports #33, A4-3)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle();
+  const type = async (text: string) => {
+    const box = last<HTMLInputElement>(c, "input[name=amount]")!;
+    box.value = text;
+    box.dispatchEvent(new (c.ctx.properties.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change", { bubbles: true }));
+    for (let i = 0; i < 2; i++) await c.settle();
+  };
+  assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.type, "text");
+  await type("1,5");
+  assert.equal(c.data().studies[0].loads[0].amount, 1.5);
+  await type("5 kg");
+  assert.equal(c.data().studies[0].loads[0].amount, 1.5, "unchanged");
+  assert.match(c.status(), /"5 kg" isn't a number: type the number alone/);
+  await type("2*3");
+  assert.equal(c.data().studies[0].loads[0].amount, 1.5, "unchanged");
+});
+
+test("a press whose release is never heard holds the panel's redraws for PRESS_HOLD_MS at most (bug-reports #33, A4-5)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle();
+  const win = c.ctx.properties.ownerDocument.defaultView as unknown as { PointerEvent?: typeof Event; Event: typeof Event };
+  const run = last<HTMLButtonElement>(c, "[data-testlab=run]")!;
+  run.dispatchEvent(new (win.PointerEvent ?? win.Event)("pointerdown", { bubbles: true }));
+  const amount = last<HTMLInputElement>(c, "input[name=amount]")!;
+  amount.value = "33";
+  amount.dispatchEvent(new win.Event("change", { bubbles: true }));
+  await c.settle();
+  assert.equal(c.ctx.properties.contains(run), true, "held while the press may still be on");
+  await new Promise((r) => setTimeout(r, PRESS_HOLD_MS + 50));
+  assert.equal(c.ctx.properties.contains(run), false, "drawn once the press is over by the clock");
+  assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.value, "33");
+});
+
+test("a click that ends a press draws at once, as before: its handler's draw is not held (bug-reports #33, A4-5)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle();
+  const win = c.ctx.properties.ownerDocument.defaultView as unknown as { PointerEvent?: typeof Event; Event: typeof Event };
+  const pointer = (type: string) => new (win.PointerEvent ?? win.Event)(type, { bubbles: true });
+  // A tap on Pick faces (Held here): press, release, click; the panel says it is picking straight after the click.
+  const pick = last<HTMLButtonElement>(c, "[data-testlab=pick-held]")!;
+  pick.dispatchEvent(pointer("pointerdown"));
+  pick.dispatchEvent(pointer("pointerup"));
+  pick.click();
+  assert.equal(c.ctx.properties.contains(pick), false, "redrawn by the click's own handler, at once");
+  assert.ok(last(c, "[data-testlab=pick-held]"), "the panel is drawn");
 });

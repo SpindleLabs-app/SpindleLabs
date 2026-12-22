@@ -20,7 +20,7 @@ import { moveMarker, suppressItem } from "../src/timeline-edits.ts";
 import { editFeature, editableFeature, readTyped } from "../src/feature-edit.ts";
 import { BodyCache, rebuildTimeline } from "../src/rebuild.ts";
 import { buildSpec } from "../src/spec.ts";
-import { EXACT_WORDS, LATER_WORDS, OPERATION_WORDS, editPreviewPlan, laterChanges } from "../src/edit-preview.ts";
+import { EXACT_WORDS, LATER_WORDS, NOT_DRAWN_WORDS, OPERATION_WORDS, editPreviewPlan, laterChanges, severalWords } from "../src/edit-preview.ts";
 
 const kernel = nodeKernel();
 
@@ -68,6 +68,20 @@ test("hand-worked: the plan draws in place only for a new body nothing later cha
   assert.deepEqual(editPreviewPlan("new", false), { way: "in-place", words: EXACT_WORDS });
   for (const op of ["join", "cut", "intersect"] as const) assert.deepEqual(editPreviewPlan(op, false), { way: "see-through", words: OPERATION_WORDS[op] });
   for (const op of [null, "new", "join", "cut", "intersect"] as const) assert.deepEqual(editPreviewPlan(op, true), { way: "see-through", words: LATER_WORDS });
+});
+
+test("app hunt A2-1 and A2-4: several profiles, or a body not drawn, never claim an exact preview", () => {
+  // A2-1: an Extrude of two squares was previewed by its first square alone while the words said "the body as OK makes it".
+  assert.deepEqual(editPreviewPlan(null, false, { profiles: 2, drawn: true }), { way: "see-through", words: severalWords(2) });
+  assert.equal(severalWords(2), "Preview: the see-through shape is the first of this extrude's 2 profiles at the new sizes. OK builds all 2.");
+  assert.deepEqual(editPreviewPlan("new", false, { profiles: 3, drawn: true }), { way: "see-through", words: severalWords(3) });
+  // One profile is as before: in place, exact.
+  assert.deepEqual(editPreviewPlan("new", false, { profiles: 1, drawn: true }), { way: "in-place", words: EXACT_WORDS });
+  // A2-4: a suppressed, hidden or rolled-back item's body is not on screen: nothing drawn in place, and the words say so.
+  assert.deepEqual(editPreviewPlan(null, false, { profiles: 1, drawn: false }), { way: "see-through", words: NOT_DRAWN_WORDS });
+  assert.match(NOT_DRAWN_WORDS, /suppressed, hidden or after the marker/);
+  // A later item still wins over both: its words say OK builds the later items again.
+  assert.deepEqual(editPreviewPlan(null, true, { profiles: 2, drawn: false }), { way: "see-through", words: LATER_WORDS });
 });
 
 /** A small seeded generator (mulberry32). */

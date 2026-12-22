@@ -119,6 +119,8 @@ export interface PrintPanelParts {
   onProgress?(listener: (p: SliceProgress) => void): () => void;
   /** The design's name for the file's name (null: the default). */
   projectName?(): string | undefined;
+  /** The read of the plate under way now, or null when the plate is read: a press waits for it, so a result kept from before a design change is never shown for the new design (bug-reports #37, A5-9). */
+  reading?(): Promise<void> | null;
   /** The pause after a changed setting before the panel slices again by itself (live-result.ts); 400 ms unless a test says. */
   liveDelayMs?: number;
 }
@@ -576,8 +578,29 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     plateAndNozzleMatter();
     button.textContent = on ? "Slicing…" : "Slice";
   };
+  /** A design change heard while a press waited for the plate (`plateRead`): the old result still has to go. */
+  let changedWhileReading = false;
+  /**
+   * Waits for the plate's read under way, if any (the page has just come back on screen), as busy as a slice is; false
+   * when the panel was closed or stopped meanwhile, so the press is dropped.
+   */
+  const plateRead = async (): Promise<boolean> => {
+    const reading = parts.reading?.() ?? null;
+    if (reading === null) return true;
+    busy(true);
+    try {
+      await reading;
+    } catch {
+      // A plate that can't be read is said by the page; the slice then says what is wrong in its own words.
+    }
+    if (!live) return false;
+    busy(false);
+    if (changedWhileReading) settingsChanged(DESIGN_CHANGED_WORDS);
+    changedWhileReading = false;
+    return !stopped;
+  };
   const previewPrint = async () => {
-    if (previewRepeats() || running || !live) return;
+    if (previewRepeats() || running || !live || !(await plateRead())) return;
     // The live result is for these very settings and design: the preview opens on it at once, with no second slice.
     const ready = kept !== null && kept.key === resultKey() && !liveSlice.pending() ? kept.done : null;
     takeOver();
@@ -616,7 +639,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     }
   };
   const downloadFile = async () => {
-    if (downloadRepeats() || running || !live) return;
+    if (downloadRepeats() || running || !live || !(await plateRead())) return;
     takeOver();
     const objects = parts.objects();
     if (objects.length === 0) {
@@ -720,7 +743,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     showLive();
   };
   const slice = async () => {
-    if (running || !live) return;
+    if (running || !live || !(await plateRead())) return;
     takeOver();
     const objects = parts.objects();
     if (objects.length === 0) {
@@ -772,6 +795,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     download: downloadFile,
     designChanged() {
       designVersion++; // a kept result is never reused for the new design
+      changedWhileReading = running;
       if (running || (status.textContent === "" && cost.hidden && !liveSlice.pending())) return;
       settingsChanged(DESIGN_CHANGED_WORDS);
     },

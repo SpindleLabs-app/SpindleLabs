@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { commandSchema, emptyProject, projectToJson } from "@fission/core";
-import { plainToPackage } from "@fission/open-format";
+import { plainToPackage, readAny } from "@fission/open-format";
 import { COMMAND_SPECS, MAX_PATH } from "../src/session.ts";
 import { kernel, near, ok, refused, session } from "./helpers.ts";
 
@@ -193,4 +193,38 @@ test("the command tools are Design's own commands, schemas generated from them",
   }
   assert.ok(!tools.some((t) => t.name === "combine"), "Combine stays out until it is public");
   for (const t of tools) assert.match(t.description, /^Beta: /);
+});
+
+test("A6-3 (app hunt 22 Dec): a package opened and saved over keeps its licence, author and id", async () => {
+  // Before: save_project wrote the plain history only, so the licence CC-BY-4.0 and author Ada were gone, unsaid.
+  const { s, files } = session();
+  await ok(s, "new_project", { name: "Shared bracket" });
+  await ok(s, "set_part", { shape: "box", width: 20, depth: 10, height: 5 });
+  await ok(s, "save_project", { path: "/w/plain.spindle" });
+  const pkg = await plainToPackage(files.map.get("/w/plain.spindle")!, { licence: "CC-BY-4.0", author: { displayName: "Ada" }, documentId: "urn:uuid:11111111-2222-4333-8444-555555555555", created: "2026-12-01T10:00:00Z" });
+  files.map.set("/w/a.spindle", pkg);
+  const was = await readAny(pkg);
+  assert.equal(was.kind, "package");
+  await ok(s, "open_project", { path: "/w/a.spindle" });
+  await ok(s, "rename_item", { item: "Box 1", name: "Base" });
+  const said = await ok(s, "save_project", { path: "/w/a.spindle", overwrite: true });
+  assert.deepEqual(said.package, { licence: "CC-BY-4.0", author: "Ada" }, "the answer says what went with it");
+  const after = await readAny(files.map.get("/w/a.spindle")!);
+  assert.equal(after.kind, "package", "a package stays a package");
+  if (after.kind !== "package" || was.kind !== "package") return;
+  const [b, a] = [was.manifest.document, after.manifest.document];
+  assert.equal(a.licence, "CC-BY-4.0");
+  assert.equal(a.author?.displayName, "Ada");
+  assert.equal(a.id, b.id, "the same document (spec 6.2: the id is kept across saves)");
+  assert.equal(a.created, "2026-12-01T10:00:00Z");
+  assert.notEqual(a.revision, b.revision, "the design changed (renamed), so a new revision");
+  assert.match(after.history, /"Base"/, "and the history is the renamed design");
+  // A new project still saves plain, as before.
+  const { s: fresh, files: ff } = session();
+  await ok(fresh, "new_project", { name: "Plain" });
+  const plain = await ok(fresh, "save_project", { path: "/p.spindle" });
+  assert.equal(plain.package, undefined);
+  assert.equal((await readAny(ff.map.get("/p.spindle")!)).kind, "plain");
+  await s.close();
+  await fresh.close();
 });

@@ -9,7 +9,8 @@ import { howBigWords } from "./how-big.ts";
 import { groupedOptions, testMaterials } from "./materials.ts";
 import { UNIT_WORDS, type TestStudy } from "./study.ts";
 import type { HeldFace } from "./picks.ts";
-import { GUIDE_UNITS, WAYS, aroundFluidWords, firstProblem, situationsFor, stepProblem, wayWords, type Answers, type Role, type Situation, type Way } from "./situations.ts";
+import { DOWN_WAYS, GUIDE_UNITS, WAYS, aroundFluidWords, downWords, firstProblem, situationsFor, stepProblem, wayWords, type Answers, type Role, type Situation, type Way } from "./situations.ts";
+import { numberBox } from "./number-box.ts";
 
 /** The line under "What is it for?": what a situation does, and what it never does. */
 export const CHOOSER_WORDS = "Pick the closest and it asks for each part of the set-up, step by step. You tap every face yourself, and everything it sets stays in the usual boxes to check.";
@@ -82,8 +83,7 @@ export interface GuideUi {
   cancel: () => void;
 }
 
-/** A number box: its value as typed, NaN when empty or not a number (the step's problem says so in words). */
-const numberOf = (box: HTMLInputElement): number => (box.value.trim() === "" ? Number.NaN : Number(box.value));
+
 
 /** The guide: the situation's name, which step, its question, the answer's boxes, what is wrong with it, Back, Next or Set it up, Cancel. */
 export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
@@ -94,17 +94,10 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
   box.setAttribute("aria-label", sit.name);
   box.dataset.step = String(ui.step + 1);
   box.append(el("h3", undefined, sit.name), el("p", "testlab-situations-guide-count", `Step ${ui.step + 1} of ${sit.steps.length}`), el("p", "testlab-situations-guide-ask", step.ask));
-  const number = (name: string, value: number, set: (v: number) => void, label: string) => {
-    const input = el("input");
-    input.type = "number";
-    input.name = name;
-    input.step = "any";
-    input.inputMode = "decimal";
-    input.value = Number.isFinite(value) ? String(value) : "";
-    input.setAttribute("aria-label", label);
-    input.addEventListener("change", () => set(numberOf(input)));
-    return input;
-  };
+  // A text box read as a plain number (A4-3): a decimal comma is a decimal; what isn't a number is NaN here, which the
+  // step's problem says in words, never another number.
+  const number = (name: string, value: number, set: (v: number) => void, label: string) =>
+    numberBox(doc, { name, value: Number.isFinite(value) ? value : "", label, change: set, refuse: () => set(Number.NaN) });
   const select = (name: string, label: string, options: readonly { value: string; words: string }[], chosen: string, set: (v: string) => void, grouped?: readonly { id: string; name: string }[]) => {
     const s = el("select");
     s.name = name;
@@ -143,8 +136,20 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
       if (stepProblem(step, a) === null) row.append(el("p", "testlab-page-words testlab-situations-guide-howbig", howBigWords(a)));
       break;
     case "way":
-      row.append(select("guide-way", "Which way", WAYS.map((w) => ({ value: w, words: wayWords(w, a.faces.held) })), a.way, (v) => ui.set({ ...a, way: (WAYS.find((w) => w === v) ?? a.way) as Way })));
+      row.append(select("guide-way", "Which way", WAYS.map((w) => ({ value: w, words: wayWords(w, a.faces.held) })), a.way ?? "", (v) => ui.set({ ...a, way: (WAYS.find((w) => w === v) ?? a.way) as Way })));
       break;
+    case "down": {
+      const ways = el("div", "testlab-situations-guide-ways");
+      ways.setAttribute("role", "group");
+      ways.setAttribute("aria-label", step.ask);
+      for (const w of DOWN_WAYS) {
+        const b = buttonOf(doc, downWords(w, a.faces.pushed), `guide-down-${w}`, () => ui.set({ ...a, way: w }));
+        b.setAttribute("aria-pressed", String(a.way === w));
+        ways.append(b);
+      }
+      row.append(ways, el("p", "testlab-page-words", a.way === null ? "Think of it in place, not as it lies on the screen. The big arrow then shows the way you choose." : "The big arrow shows the way the weight pulls."));
+      break;
+    }
     case "power":
       row.append(number("guide-power", a.power, (v) => ui.set({ ...a, power: v }), "Heat in watts"), el("span", "testlab-situations-guide-unit", " W"));
       break;

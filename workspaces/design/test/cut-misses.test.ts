@@ -16,7 +16,7 @@ import { changedMove, insertMove, NO_MOVE } from "../src/move.ts";
 import { BodyCache, rebuildTimeline } from "../src/rebuild.ts";
 import { addSketch, drawRectangle } from "../src/sketch.ts";
 import { askWords, checkedItem, cutAsk } from "../src/cut-ask.ts";
-import { missedTools, missWords } from "../src/misses.ts";
+import { cutBodies, missedTools, missWords } from "../src/misses.ts";
 
 const kernel = nodeKernel();
 const near = (got: number, want: number) => assert.ok(Math.abs(got - want) <= 1e-6 * Math.max(1, want), `${got}, expected ${want}`);
@@ -222,6 +222,9 @@ test("missedTools reads merged faces too, and only the history", () => {
   assert.equal(missWords("Combine 2", "cut", [{ target: "b1", tools: ["b2", "b3"] }], name), "Combine 2: Body 2 and Body 3 remove nothing from Body 1");
   assert.equal(missWords("Extrude 1", "join", [{ target: "b1", tools: ["own"] }], name, "own"), "Extrude 1 adds nothing: it doesn't reach Body 1");
   assert.equal(missWords("Extrude 1", "cut", [{ target: "b1", tools: ["own"] }, { target: "b4", tools: ["own"] }], name, "own"), "Extrude 1 cuts nothing: it doesn't reach Body 1 or Body 4");
+  // Beginner run 22 Dec 2026: with other bodies ticked that it does cut, it says which, never "nothing".
+  assert.equal(missWords("Extrude 1", "cut", [{ target: "b1", tools: ["own"] }], name, "own", ["b2"]), "Extrude 1 cuts Body 2 but doesn't reach Body 1");
+  assert.equal(missWords("Extrude 1", "cut", [{ target: "b1", tools: ["own"] }, { target: "b4", tools: ["own"] }], name, "own", ["b2", "b3"]), "Extrude 1 cuts Body 2 and Body 3 but doesn't reach Body 1 or Body 4");
 });
 
 test("the question says what OK would do: delete the tool, record it, or cut or join anyway", () => {
@@ -235,6 +238,15 @@ test("the question says what OK would do: delete the tool, record it, or cut or 
   assert.equal(askWords("join", miss, name, { kind: "combine", keepTools: false }).go, "Join anyway");
   const two = askWords("cut", [{ target: "b1", tools: ["b2", "b3"] }], name, { kind: "combine", keepTools: false });
   assert.equal(two.go, "Delete Body 2 and Body 3");
+  assert.deepEqual(cutBodies(["b1", "b2", "b3"], [{ target: "b1", tools: ["own"] }]), ["b2", "b3"]);
+  assert.deepEqual(cutBodies(["b1"], [{ target: "b1", tools: ["own"] }]), []);
+  const some = askWords("cut", [{ target: "b1", tools: ["own"] }, { target: "b4", tools: ["own"] }], name, { kind: "extrude", label: "Extrude 1", own: "own", cuts: ["b2", "b3"] });
+  assert.deepEqual(some, {
+    heading: "This cuts Body 2 and Body 3, not Body 1 or Body 4",
+    words: "Extrude 1 doesn't reach Body 1 or Body 4, so only Body 2 and Body 3 are cut. Cut Body 2 and Body 3 anyway, or cancel and change it: Flip turns it round.",
+    go: "Cut Body 2 and Body 3",
+  });
+  assert.equal(askWords("cut", [{ target: "b1", tools: ["own"] }], name, { kind: "extrude", label: "Extrude 1", own: "own", cuts: [] }).heading, "The cut removes nothing");
   const ext = askWords("cut", [{ target: "b1", tools: ["own"] }], name, { kind: "extrude", label: "Extrude 1", own: "own" });
   assert.equal(ext.go, "Cut anyway");
   assert.match(ext.words, /Extrude 1 doesn't reach Body 1, so it cuts nothing and leaves no body of its own\. It may point the wrong way: Flip turns it round\./);

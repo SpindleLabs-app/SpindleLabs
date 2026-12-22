@@ -56,9 +56,9 @@ add_run() {
   # script): the jobs' units into mutants/rotation.json, missed.txt,
   # rotation-log.csv and summary.txt; it prints the new survivors.
   if [ "$MUTANT_SHARDS" -gt 0 ]; then
-    rotation=$(python3 "$here/mutant_rotation.py" record --dir . --in "$IN" --commit "$COMMIT" --branch "$BRANCH" \
+    rotation=$(python3 -I "$here/mutant_rotation.py" record --dir . --in "$IN" --commit "$COMMIT" --branch "$BRANCH" \
       --run-url "$RUN_URL" --when "$today") || rotation='{"new": []}'
-    new_list=$(printf '%s' "$rotation" | python3 -c 'import json, sys; print("\n".join(json.load(sys.stdin)["new"]))' 2>/dev/null || true)
+    new_list=$(printf '%s' "$rotation" | python3 -I -c 'import json, sys; print("\n".join(json.load(sys.stdin)["new"]))' 2>/dev/null || true)
     new_missed=$(printf '%s' "$new_list" | grep -c . || true)
   fi
 
@@ -228,7 +228,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 # Every kind of problem this run found, as file_issues.py names them (for the new-failures line in add_run).
 kinds_file=$(mktemp)
-python3 "$(dirname "$0")/file_issues.py" "$IN" --kinds >"$kinds_file" 2>/dev/null || : >"$kinds_file"
+python3 -I "$(dirname "$0")/file_issues.py" "$IN" --kinds >"$kinds_file" 2>/dev/null || : >"$kinds_file"
 
 git config user.name "github-actions[bot]"
 git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
@@ -265,14 +265,14 @@ done
 # A kind that couldn't be filed turns the job red at the end (the results are on test-results all the same), so a
 # night's unfiled kinds are seen on the Actions tab instead of passing quietly (weak-spot hunt 10-29).
 filing=0
-RUN_URL="$RUN_URL" COMMIT="$short" BRANCH="$BRANCH" python3 "$(dirname "$0")/file_issues.py" "$IN" || {
+RUN_URL="$RUN_URL" COMMIT="$short" BRANCH="$BRANCH" python3 -I "$(dirname "$0")/file_issues.py" "$IN" || {
   filing=1
   echo "Filing issues failed; the results are on test-results all the same."
 }
 # States the kernel's random testing never reached: one rolling issue, nights on main only (coverage_issue.py,
 # next to this script). Not a failure kind, so it never breaks the clean streak.
 if [ -f "$IN/markers-run.txt" ]; then
-  RUN_URL="$RUN_URL" COMMIT="$short" BRANCH="$BRANCH" python3 "$(dirname "$0")/coverage_issue.py" "$IN/markers-run.txt" || {
+  RUN_URL="$RUN_URL" COMMIT="$short" BRANCH="$BRANCH" python3 -I "$(dirname "$0")/coverage_issue.py" "$IN/markers-run.txt" || {
     filing=1
     echo "Updating the state coverage issue failed; the counts are on test-results all the same."
   }

@@ -12,7 +12,7 @@
 import type { AnalysisOverlay, DisplayMesh, HeatLimits, HeatTest, HeatTestResult, TemperatureUnit } from "@fission/core";
 import { temperatureSign } from "@fission/core";
 import { changeOf, temperatureWords } from "./temperatures.ts";
-import { bentMesh, boxDiagonal, figure, FROM_CHECK, scaleColour, vertexColours } from "./run.ts";
+import { bentMesh, boxDiagonal, figure, FROM_CHECK, scaleColour, STALE_SUMMARY, vertexColours } from "./run.ts";
 import { coolerWords, groupName, heaterWords, heldWords, type HeatMesh, type HeatStudy } from "./heat-study.ts";
 
 export { temperatureWords } from "./temperatures.ts";
@@ -320,11 +320,12 @@ export const HEAT_ESTIMATE =
   "An estimate, not a promise: it is the part once it has warmed up fully and stopped changing, the material lets heat through equally at every temperature, faces not held, heated or cooled lose no heat at all, and heat lost by glowing (radiation) is left out.";
 
 /** The card as plain text in `unit`, for Copy summary (H5c2: the Settings unit; a test file's own summary stays in °C, as its numbers). */
-export function heatSummaryText(r: HeatResult, unit: TemperatureUnit = "C"): string {
+export function heatSummaryText(r: HeatResult, unit: TemperatureUnit = "C", stale = false): string {
   const warn = outsideWords(r, unit);
   const limit = heatLimitWords(r.answer, r.setUp.material, r.setUp.limits, unit);
   return [
     `TestLab heat result: hottest ${temperatureWords(r.answer.hottest, unit)}, coldest ${temperatureWords(r.answer.coldest, unit)}`,
+    ...(stale ? [STALE_SUMMARY] : []),
     ...(limit === null ? [] : [limit]),
     ...heatCardLines(r, unit).map((l) => `${l.label}: ${l.words}`),
     ...(warn === null ? [] : [warn]),
@@ -403,7 +404,7 @@ export function heatResultSection(doc: Document, r: HeatResult, stale: boolean, 
     const failed = () => void (copied.textContent = "Couldn't copy: select the card's words and copy them instead.");
     const clip = doc.defaultView?.navigator.clipboard;
     if (!clip) return failed();
-    clip.writeText(heatSummaryText(r, unit)).then(() => void (copied.textContent = "Copied."), failed);
+    clip.writeText(heatSummaryText(r, unit, stale)).then(() => void (copied.textContent = "Copied."), failed);
   });
   foot.append(el("span", "testlab-results-estimate", "An estimate, not a promise."), copy);
   // Export test file (H4e), as the stress card's: the whole heat run in one file, to be run again and checked.

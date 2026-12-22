@@ -985,6 +985,10 @@ async function save(asNew = false) {
     // A .spindle package (.spindle plan PR 4): the history part, straight after the manifest, is the very text Save as
     // plain JSON writes; what the package this design came from holds beside it is carried (core package-file.ts).
     const bytes = async (fileName: string) => {
+      // Read once an OK the kernel is still checking has landed (okLanded): read at once, the file missed that step and
+      // the page said Saved (app-wide hunt 2026-12-22, A3-2). Waited for here, after the picker, which needs the press.
+      // `before` is the project Save was pressed on, its last step in once landed, even if another opened meanwhile.
+      await designSettled();
       const name = nameFromFile(fileName);
       // The default name again ("Untitled.spindle" for an Untitled project) is no new name: nothing changes, so nothing is
       // left to store (a change here made leaving journal it over a stale tab's kept change: projects.mjs A3).
@@ -1042,7 +1046,8 @@ async function savePlain() {
     await started;
     // Named as the design's file is, its ending swapped: "Bracket.spindle" gives "Bracket.spindlelabs.json".
     const suggestedName = (projectFile === null ? "" : nameFromFile(projectFile)) || ctx.project.name || "Untitled";
-    const result = await saveFile(document, { suggestedName, kind: PLAIN_PROJECT_KIND, bytes: projectToJson(ctx.project) });
+    const project = ctx.project;
+    const result = await saveFile(document, { suggestedName, kind: PLAIN_PROJECT_KIND, bytes: async () => (await designSettled(), projectToJson(project)) });
     fileStatus(result.status === "failed" ? result.message : "");
   } finally {
     saveAsking = false;
@@ -1141,6 +1146,13 @@ function replaceProject(project: Project) {
  */
 async function okLanded() {
   if (ctx.history.working()) await ctx.history.whenIdle();
+}
+/** Before a save reads the project: an OK still being checked has landed (A3-2), said in the top bar while it waits. */
+async function designSettled() {
+  if (ctx.history.working()) {
+    fileStatus("Saving once the step being checked is done…");
+    await okLanded();
+  }
 }
 /**
  * Replaces the open project with the one in `text`; throws, leaving the
@@ -2114,6 +2126,7 @@ const setAssistant = (open: boolean) => {
   $("assistant-toggle").setAttribute("aria-pressed", String(open));
   document.body.classList.toggle("assistant-narrow", open); // styles/assistant-narrow.css
   if (open) assistant.opened();
+  else assistant.closed(); // the AI's preview leaves the view with its Accept and Reject (app hunt A6-5)
 };
 $("assistant-toggle").addEventListener("click", () => {
   const open = !!$("assistant").hidden;

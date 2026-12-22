@@ -10,7 +10,7 @@ This repository is the app, written in TypeScript. A personal project.
 
 Open to everyone at spindlelabs.app:
 
-- **DesignLab, parametric part design.** Sketches with lines, arcs, circles and rectangles; constraints (horizontal, vertical, coincident, fixed) and typed dimensions, kept by a solver; Extrude to make a new body, join, cut or intersect, with through-all; Move, Rotate, Scale, Duplicate and Mirror; ready-made shapes (box, cylinder, sphere, slot, plate, L-bracket, star); a timeline where any step can be edited and everything after it rebuilds, and a step that can't be built turns red and says why in plain words; undo and redo of the whole project.
+- **DesignLab, parametric part design.** Sketches with lines, arcs, circles and rectangles; constraints (horizontal, vertical, coincident, fixed) and typed dimensions, kept by a solver; Extrude a sketch into an exact solid; Move, Rotate, Scale, Duplicate and Mirror; ready-made shapes (box, cylinder, sphere, slot, plate, L-bracket, star); a timeline where any step can be edited and everything after it rebuilds, and a step that can't be built turns red and says why in plain words; undo and redo of the whole project.
 - **A real feature history, at real size.** Insert, then Example models, then Robot arm adds a six-axis robot arm about 1.9 m tall: 91 bodies from 272 timeline steps (77 sketches, each extruded, then moved, patterned and joined). Every step stays editable: change a sketch's dimension and every part built from it rebuilds.
 - **Inspecting.** Measure, exact volume, area and mass with materials, an exploded view, and Print check, which colours where supports are needed, walls too thin to print, bridges that may sag and the weakest spot (an estimate).
 - **SliceLab, slicing for 3D printing.** Slice in the browser, preview the print, see its weight, cost and time, and save a ready-to-print file for a supported printer, or plain G-code. You send the file to the printer yourself.
@@ -19,7 +19,7 @@ Open to everyone at spindlelabs.app:
 
 In preview: built and tested, switched on in the guided tour (the "Watch a drone frame being built" link on the home page) and for testers, and not yet on for everyone:
 
-- **Combine:** join two bodies, cut one from another (a cut that leaves pieces keeps each as its own body), or keep only where they overlap.
+- **Combine:** join two bodies, cut one from another (a cut that leaves pieces keeps each as its own body), or keep only where they overlap. Extrude can do the same as it makes its solid, with through-all.
 - **Pattern** (a body in rows or round a circle), **Shell** (hollow a body to a set wall thickness), **Chamfer** on straight edges, and **construction planes, axes and points.**
 - **TestLab, strength and heat testing** on the same exact geometry, meshed with ten-node (quadratic) tetrahedra:
   - **Holds and loads on faces:** forces (N, kN, lbf), hanging weights (kg, lb) or pressures (kPa, MPa, bar, psi), square into a face or along an axis. Several load cases run together and are listed worst first, and several bodies can be joined and tested as one part.
@@ -175,4 +175,12 @@ Accuracy comes before speed on this project, so testing is the larger part of th
 
 ### Why the kernel is private
 
-SpindleLabs is planned as open core. The kernel's source is kept private for now, so that a young engine is not easy to copy; it ships in this repository only as a compiled WebAssembly file under its own licence (`packages/core/src/kernel/wasm/LICENSE-KERNEL.txt`). This repository has no open-source licence yet, so it is not open source.
+The kernel's source is kept private, so that a young engine is not easy to copy. It ships in this repository only as a compiled WebAssembly file under its own licence (`packages/core/src/kernel/wasm/LICENSE-KERNEL.txt`), and its source is not published.
+
+## Licence
+
+SpindleLabs is free to use at [spindlelabs.app](https://spindlelabs.app), and the app's source code is available here to read under the [PolyForm Strict License 1.0.0](LICENSE). It is source-available, not open source: you may read the code and run it for personal study, hobby projects and other noncommercial use, but you may not change it, build on it, use it in another project or share copies of it. [NOTICE](NOTICE) lists what the licence doesn't cover:
+
+- **The geometry kernel** (`packages/core/src/kernel/wasm/`) is proprietary and covered only by [its own licence](packages/core/src/kernel/wasm/LICENSE-KERNEL.txt), and so is every earlier build of it, or any of its source, in this repository's history.
+- **The SpindleLabs name and logo** are not licensed.
+- **Third-party code** keeps its own licence. The built app lists it in `third-party-licences.txt`.

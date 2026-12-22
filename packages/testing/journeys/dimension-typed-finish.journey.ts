@@ -1,0 +1,80 @@
+// A dimension's size typed, no Enter, then Finish Sketch, another tool or a click on empty space: the size is taken as
+// Enter takes it (app-wide hunt 2026-12-22, A1-2: the live view showed the new size, then Finish Sketch put the old one
+// back without a word).
+// The design: Box 40 × 30 × 20 (24,000 mm³) and, apart at x = 100, a circle of radius 5 extruded 10 mm. Diameter typed
+// 30: radius 15, so 24,000 + π · 15² · 10 = 31,068.58 mm³ by hand; radius 5 is 24,785.40 mm³ (the drawn mesh's
+// volume is within 0.1 % of these).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { addSketch, drawCircle, extrudeSketch, partDocument, type DesignDocument } from "@fission/design";
+import { app } from "./design-app.ts";
+
+const s = addSketch(partDocument("box", 40, 30, 20));
+const c = drawCircle(s.doc, s.id, [100, 0], 5);
+const e = extrudeSketch(c.doc, s.id, 10);
+const V = (r: number) => 24000 + Math.PI * r * r * 10;
+/** The volume shown is the drawn mesh's: its circle is a polygon a little inside, so within 0.1 % (15 vs 5 is 25 %). */
+const near = (v: number, r: number) => Math.abs(v - V(r)) / V(r) < 1e-3;
+const radius = (d: DesignDocument) => {
+  const q = d.sketches[0].curves[0];
+  return q.kind === "circle" ? q.radius : NaN;
+};
+
+async function typedDiameter(text: string) {
+  const a = await app(e.doc);
+  await a.doubleClick(s.id);
+  a.$("#sketch-tool-dimension")!.click();
+  await a.settle();
+  await a.click(105, 0); // on the circle
+  const box = a.$("#typed-diameter") as HTMLInputElement;
+  assert.ok(box, "the diameter box is open");
+  box.value = text;
+  box.dispatchEvent(new (a.window as unknown as typeof globalThis).Event("input", { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 250));
+  await a.settle();
+  return { a, box };
+}
+const settled = async (a: Awaited<ReturnType<typeof app>>) => {
+  await a.settle();
+  await new Promise((r) => setTimeout(r, 100));
+  await a.settle();
+};
+
+for (const how of ["Enter (control)", "Finish Sketch", "another tool", "a click on empty space"] as const) {
+  test(`diameter 30 typed, then ${how}: radius 15, one dimension, volume 31,068.58 mm³`, async () => {
+    const { a, box } = await typedDiameter("30");
+    try {
+      if (how === "Enter (control)") box.dispatchEvent(new (a.window as unknown as typeof globalThis).KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      if (how === "Finish Sketch") a.$("#finish-sketch")!.click();
+      if (how === "another tool") a.$("#sketch-tool-line")!.click();
+      if (how === "a click on empty space") await a.click(60, 60);
+      await settled(a);
+      assert.equal(radius(a.doc()), 15);
+      assert.equal(a.doc().sketches[0].constraints.length, 1);
+      assert.equal(a.sketching(), how !== "Finish Sketch", how === "Finish Sketch" ? "the sketch closed" : "still in the sketch");
+      if (how === "another tool") assert.equal(a.$("#sketch-tool-line")!.getAttribute("aria-pressed"), "true", "the Line tool chosen");
+      if (how === "Finish Sketch") assert.ok(near(a.volume(), 15), `volume ${a.volume()} is ${V(15)}`);
+    } finally {
+      await a.close();
+    }
+  });
+}
+
+test("nothing typed (the box shows the size as drawn), then Finish Sketch: the sketch closes as it was, no dimension added (control)", async () => {
+  const a = await app(e.doc);
+  try {
+    await a.doubleClick(s.id);
+    a.$("#sketch-tool-dimension")!.click();
+    await a.settle();
+    await a.click(105, 0);
+    a.$("#finish-sketch")!.click();
+    await settled(a);
+    assert.equal(a.sketching(), false);
+    assert.equal(radius(a.doc()), 5);
+    assert.equal(a.doc().sketches[0].constraints.length, 0);
+    assert.ok(near(a.volume(), 5), `volume ${a.volume()} is ${V(5)}`);
+  } finally {
+    await a.close();
+  }
+});
+

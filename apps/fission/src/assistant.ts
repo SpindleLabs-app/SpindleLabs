@@ -650,11 +650,18 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
   });
 
   /** The Design whose view draws the change waiting for Accept (live previews batch 4c), to take it away again. */
-  let previewedIn: { previewCommands?(commands: readonly Command[] | null): void | Promise<void> } | null = null;
+  type Previewer = { previewCommands?(commands: readonly Command[] | null): void | Promise<void> };
+  let previewedIn: Previewer | null = null;
   function unpreview() {
     void previewedIn?.previewCommands?.(null);
     previewedIn = null;
+    tuckedIn = null;
   }
+  /**
+   * The change put out of the view while the panel is closed (app hunt A6-5): with Accept and Reject out of sight the view
+   * showed the preview as if it were the design. It comes back when the panel opens, if it is still waiting.
+   */
+  let tuckedIn: { design: Previewer; action: AIAction; at: string } | null = null;
   function discard() {
     if (pending && !pending.decided) pending.reject();
     pending = null;
@@ -827,6 +834,20 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     /** The panel was opened: look for what can run here (once per page; Look again repeats it). */
     opened() {
       if (!found) void lookAround();
+      const tucked = tuckedIn;
+      tuckedIn = null;
+      if (tucked !== null && pending === tucked.action && !tucked.action.decided && host.design() === tucked.design && projectToJson(host.project()) === tucked.at) {
+        previewedIn = tucked.design;
+        void tucked.design.previewCommands?.(tucked.action.commands);
+      }
+    },
+    /** The panel was closed: a change waiting for Accept is taken off the view (its Accept and Reject are out of sight), kept to come back. */
+    closed() {
+      if (previewedIn === null || pending === null || pending.decided) return;
+      const design = previewedIn;
+      void design.previewCommands?.(null);
+      previewedIn = null;
+      tuckedIn = { design, action: pending, at: projectToJson(host.project()) }; // a design changed meanwhile gets no preview back (Accept would refuse it)
     },
     /**
      * Another project is on screen in place of the one the AI was asked about: an answer still coming is refused when

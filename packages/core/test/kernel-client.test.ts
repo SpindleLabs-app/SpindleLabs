@@ -1180,3 +1180,32 @@ test("build times (Ben, 2026-12-11): each answer's worker time is told, with its
     await quiet;
     assert.equal(heard.length, 3);
   }));
+
+test("a limit longer than a browser's timer holds is waited out in timers it can hold, never fired at once (bug-reports #37)", async (t) => {
+  // setTimeout keeps its delay in a signed 32-bit number: 2,147,483,647 ms at most, and a longer one fires at once. The
+  // 1,000-corner build's limit is 11,000 units × 4 × the calibration (the test above): at 100,000 ms a unit, as asked for
+  // here, 4,400,000,000 ms, two whole timers and 105,032,706 ms.
+  const asked: { fn: () => void; ms: number }[] = [];
+  t.mock.method(globalThis, "setTimeout", ((fn: () => void, ms: number) => (asked.push({ fn, ms }), asked.length)) as unknown as typeof setTimeout);
+  let now = 1_000_000;
+  t.mock.method(Date, "now", () => now);
+  await withFakeWorker(async (client, worker) => {
+    worker.ready(100_000);
+    const slow = client.call("body_build", ngon(1000));
+    const fire = () => {
+      const { fn, ms } = asked.at(-1)!;
+      now += ms;
+      fn();
+    };
+    assert.equal(asked.at(-1)!.ms, 2_147_483_647);
+    fire();
+    assert.equal(worker.terminated, false, "the limit has not passed");
+    assert.equal(asked.at(-1)!.ms, 2_147_483_647);
+    fire();
+    assert.equal(worker.terminated, false);
+    assert.equal(asked.at(-1)!.ms, 4_400_000_000 - 2 * 2_147_483_647);
+    fire();
+    assert.equal(worker.terminated, true, "the limit itself is unchanged");
+    await assert.rejects(slow, (e: KernelError) => e.kind === "timed-out");
+  });
+});

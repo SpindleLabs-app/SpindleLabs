@@ -85,12 +85,13 @@ test("the balance is checked along every axis: 100 N one way needs 100 N back, a
   for (const k of [0, 1, 2]) {
     const along = (x: number): [number, number, number] => [0, 1, 2].map((i) => (i === k ? x : 0)) as [number, number, number];
     // The holds push back with −100 N, short by 0.9 or 1.1 of 100 × MAX_IMBALANCE.
-    const short = (share: number) => answerProblem(balanced(along(100), along(-100 + share * 100 * MAX_IMBALANCE)), 250);
+    const sent = [{ faces: [0], force: along(100) }];
+    const short = (share: number) => answerProblem(balanced(along(100), along(-100 + share * 100 * MAX_IMBALANCE)), 250, sent);
     assert.equal(short(0), null, `axis ${k}`);
     assert.equal(short(0.9), null, `axis ${k} at 0.9×`);
     assert.match(short(1.1) ?? "", /don't balance/, `axis ${k} at 1.1×`);
     // Pushing the same way as the load instead of back: off by 200 N.
-    assert.match(answerProblem(balanced(along(100), along(100)), 250) ?? "", /don't balance/, `axis ${k} the wrong way`);
+    assert.match(answerProblem(balanced(along(100), along(100)), 250, sent) ?? "", /don't balance/, `axis ${k} the wrong way`);
   }
 });
 
