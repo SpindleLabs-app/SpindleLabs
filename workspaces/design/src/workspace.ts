@@ -5,9 +5,10 @@
 import { KERNEL_BOOLEAN_STOPPED, KernelError, chordLabel, parseChord, summaryInUnit, wordsInUnit, latestOnly, NO_HIGHLIGHT, ORIGIN_AT_FIRST, type AnalysisOverlay, type OriginPlane, type BodyHandle, type BodySpec, type ChamferSize, type MoveKind, type BodyView, type ExtrudeArrow, type OfferedProfile, type PickWants, type SketchPointer, type SketchXY, type Command, type Feature, type Framing, type Plane, type GeometryReference, type MountedWorkspace, type Selected, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, type HistoryStep, withWorkspaceDocument, type DisplayMesh, type Motion } from "@fission/core";
 import { needsRefit, snapDistance } from "@fission/viewport";
 import type { ShapeKind } from "./profiles.ts";
+import { leavable } from "./left-behind.ts";
 import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-fingerprint.ts";
 import { drawnMeshes } from "./drawn-meshes.ts";
-import { bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, bodyNumbers, combineBodies, EYE_FOLDERS, CHAMFER_MAX, isChamferItem, isShellItem, shellOf, isCombineItem, extrudeOperation, insertAt, isHidden, isMoveItem, isOperationExtrude, isPiece, isSketchExtrude, isSketchItem, ORIGIN_AXES, ORIGIN_PLANES as EYE_PLANES, builds, counted, ownShape, originDrawn, partFeature, partOf, readDesignDocument, shapeOf, withPartAt, SKETCH_PLANES, type ChamferSizing, type DesignDocument, type MoveParam, type PartKind, isPatternItem } from "./document.ts";
+import { keptOf, bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, bodyNumbers, combineBodies, EYE_FOLDERS, CHAMFER_MAX, isChamferItem, isShellItem, shellOf, isCombineItem, extrudeOperation, insertAt, isHidden, isMoveItem, isOperationExtrude, isPiece, isSketchExtrude, isSketchItem, ORIGIN_AXES, ORIGIN_PLANES as EYE_PLANES, builds, counted, ownShape, originDrawn, partFeature, partOf, readDesignDocument, shapeOf, withPartAt, SKETCH_PLANES, type ChamferSizing, type DesignDocument, type MoveParam, type PartKind, isPatternItem } from "./document.ts";
 import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, previewSpec, setExtrudeDistance, setExtrudeOperation, setExtrudeSymmetric, setExtrudeThrough, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
 import { extrudePanel } from "./extrude-panel.ts";
 import { isThroughParams, throughDistance, throughWords, withDistance } from "./extrude-through.ts";
@@ -1217,7 +1218,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // one never frees a body another is about to show.
   // Settling an edit (26c, 26g) places its face sketches on these bodies too, reusing what is built: a body is never
   // held twice, and the ones a settle builds that no rebuild keeps are freed once it ends (BodyCache.using).
-  const bodies = new BodyCache(kernel);
+  const calls = leavable(kernel); // so a design left behind never holds the next project (left-behind.ts)
+  const bodies = new BodyCache(calls);
   /** Each item's build time (build-times.ts, Ben 2026-12-11): shown on its Browser row and card, kept only on this page. */
   const buildTimes = new BuildTimes();
   /** How long the last rebuild took in all, shown quietly on the Browser's Timeline folder; null before the first. */
@@ -1290,7 +1292,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // Build times: only listened to, so the build is the same without them (build-times.ts).
     const timing = new ItemTiming(() => performance.now());
     const started = performance.now();
-    const build = await rebuildTimeline(doc, bodies, kernel, slow, timing);
+    const build = await rebuildTimeline(doc, bodies, calls, slow, timing);
     // 35d4: a body whose view took too long is failed as its build would be, and not tried again until Retry.
     const drawn = await shownBodies(doc, build, bodies, (id) => {
       const f = doc.timeline.features.find((x) => x.id === id)!;
@@ -6417,7 +6419,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // Closed, opened on another item, or the design changed while the kernel looked: out of date.
     if (editBox.editing !== id || designDoc() !== doc || offers.length === 0) return;
     const saved = f.intent.parameters.region as RegionRef | undefined;
-    const chosen = saved !== undefined ? (offerOf(offers, sketchId, saved)?.id ?? null) : offers.length === 1 ? offers[0].id : null;
+    const found = saved === undefined ? (offers.length === 1 ? offers[0] : undefined) : offerOf(offers, sketchId, saved);
+    // Bug-reports #61 L4-2: while the extrude keeps a last shape its sketch doesn't make its region, so one that can be
+    // extruded and has the same curves is another, never shown as the one it extrudes.
+    const chosen = found === undefined || (saved !== undefined && found.refused === undefined && keptOf(doc, f) !== undefined) ? null : found.id;
     // The sketch's one region, the one it extrudes: nothing to pick, so nothing shaded and its body stays drawn.
     if (offers.length === 1 && chosen !== null) return;
     editRegions = { id, sketch: sketchId, name: sketchLabel(sketchId), offers, chosen, picked: null };
@@ -7635,6 +7640,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       sleep();
       ctx.properties.removeEventListener("properties-sheet", onPropertiesSheet);
       stopHealing?.();
+      // Another project's design is open now (not an undo, nor Design let go to save memory).
+      if (putAwayByRestore === null && designDoc() !== shownDoc) calls.leave();
       timesWatch.disconnect();
       void bodies.close();
       areaNote.remove();

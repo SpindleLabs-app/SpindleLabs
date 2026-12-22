@@ -12,6 +12,7 @@ A self-contained reference for anyone to read: no npm dependencies (not even `@f
 - `src/caches.ts`: structure checks of the caches (`brepProblem`, `meshProblem`, `sourceProblem`, `thumbnailProblem`); each returns what is wrong or null, so a damaged cache is dropped with a warning, never a refusal.
 - `src/package.ts`: `identify` ("PK\x03\x04" or plain), `readPackage` (refuses by rule; drops a damaged, stale or mismatched optional part with a warning and removes it from manifest and parts), `writePackage` (sizes and hashes from the bytes, the manifest validated and written with sorted keys, refuses what a reader would refuse), `plainToPackage` (lossless: the history part is the plain file's exact bytes; default id and revision from its SHA-256), `readAny` (either flavour), `canonicalJson`, `sha256Hex`.
 - `src/share.ts`: `stripForShare` and `PERSONAL_FIELDS` (the spec's section 16 list).
+- `src/unknown.ts`: `unknownIn` (the parts and manifest fields draft 0.1 doesn't name) and `withoutUnknown` (a copy without them). A field added to the format is added to its lists.
 - `src/cli.ts`: `node --experimental-strip-types packages/open-format/src/cli.ts validate <file>` prints `OK package|plain` (and any warnings) or `<code>: <message>`; `convert <plain.spindle> <out.spindle>`. Reaches the file system through `process.getBuiltinModule`, so it type-checks without Node's types.
 - `src/index.ts`: the public exports.
 

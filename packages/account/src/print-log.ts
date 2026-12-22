@@ -152,7 +152,7 @@ export interface PrintLogSyncDeps {
   readonly local: LocalPrints;
   /** Runs `fn` while no other tab of this browser is syncing the print log. */
   lock<T>(fn: () => Promise<T>): Promise<T>;
-  /** False once this person signed out here: a round still running then writes nothing here. */
+  /** False once this person signed out here: a round still running then sends nothing more and writes nothing here. */
   current?(): boolean;
 }
 
@@ -229,6 +229,7 @@ export function printLogSync(deps: PrintLogSyncDeps) {
 
     let deleted = 0;
     for (const part of chunks(deleteThere, PRINT_LOG_ACCOUNT_LIMITS.maxPrints)) {
+      if (!current()) return { kind: "signed-out" }; // each request goes as whoever is signed in when it is sent
       const r = await api.remove(part);
       if (r.kind !== "ok") return r;
       deleted += part.length;
@@ -236,6 +237,7 @@ export function printLogSync(deps: PrintLogSyncDeps) {
     const kept = new Set<string>();
     let full = 0;
     for (const part of chunks(send, PRINT_LOG_ACCOUNT_LIMITS.maxBatch)) {
+      if (!current()) return { kind: "signed-out" };
       const r = await api.save(part);
       if (r.kind !== "ok") return r;
       if (r.value === "off") return { kind: "off" };

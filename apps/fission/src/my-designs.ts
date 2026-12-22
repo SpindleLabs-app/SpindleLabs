@@ -414,6 +414,10 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
       dialog?.close();
       await syncFor(user).away().catch(() => false);
     },
+    /** Another person, or nobody, is signed in here now: what My designs shows was the last one's. */
+    close(): void {
+      dialog?.close();
+    },
     /** Deleting the account: links and remembered tags go, and nothing more is sent. */
     forget(user: string) {
       if (timer) clearTimeout(timer);
