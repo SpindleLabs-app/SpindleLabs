@@ -253,7 +253,10 @@ test("the data: a sketch on a construction plane reads back; every break of it i
   assert.throws(broken((c) => delete c.drawn), { message: `${at} is on a construction plane but has no frame it was drawn with` });
   assert.throws(broken((c) => (c.drawn = { origin: [0, 0, 0], xAxis: [0, 0, 1], normal: [0, 0, 1] })), { message: `${at}'s frame has no frame: its normal is nothing or its xAxis lies along it` });
   assert.throws(broken((c) => (c.face = { frame: c.drawn, side: 1 })), { message: `${at} is on a construction plane but keeps a face's frame` });
-  assert.throws(broken((_, f) => (f.dependsOn = [])), { message: `${at} is on construction ${plane} but does not depend on it` });
+  // Not depending on its plane (an edit dropped it until 22 Dec 2026, app-wide hunt A1-1): read back with it, as it was.
+  const spoiled = JSON.parse(JSON.stringify(doc));
+  spoiled.timeline.features.find((x: { id: string }) => x.id === id).dependsOn = [];
+  assert.deepEqual(readDesignDocument(spoiled), doc);
   assert.throws(broken((_, f) => (((f.intent as Record<string, Record<string, unknown>>).parameters.plane = "construct:feature-1"), (f.dependsOn = ["feature-1"]))), { message: `${at} is on "construct:feature-1", which is not a construction plane before it in the timeline` });
   // A sketch on an origin plane keeps no construction frame.
   assert.throws(broken((_, f) => (((f.intent as Record<string, Record<string, unknown>>).parameters.plane = "XY"), (f.dependsOn = []))), { message: `${at} is on "XY" but keeps a construction plane's frame` });

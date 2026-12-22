@@ -9,7 +9,7 @@
 
 import type { KernelCalls } from "@fission/core";
 import type { DesignDocument } from "./document.ts";
-import { rebuildTimeline, type BodyCache, type TimelineBuild } from "./rebuild.ts";
+import { rebuildTimeline, settleKept, type BodyCache, type TimelineBuild } from "./rebuild.ts";
 import { joinBodies, shownBodies, type Scene } from "./scene.ts";
 import { itemName } from "./timeline-edits.ts";
 
@@ -34,6 +34,16 @@ export async function dropResult(kernel: KernelCalls, cache: BodyCache, next: De
   const drawn = await shownBodies(next, build, cache);
   const failed = next.timeline.features.filter((f) => build.results[f.id]?.status === "failed").map((f) => f.id);
   return { scene: joinBodies(drawn, build), volume: drawn.reduce((sum, b) => sum + b.view.volume, 0), failed, results: build.results };
+}
+
+/**
+ * Sketch edit `next` of design `before` (a point dragged, a size typed) as letting go or Enter records it: settled first
+ * (rebuild.ts `settleKept`: an extrude whose outline the edit spoils keeps its last shape), then built as `dropResult`.
+ * Built raw, the live bodies showed that extrude gone, "would fail", and letting go brought it back (app-wide hunt
+ * 2026-12-22, A1-3 and A2-3).
+ */
+export async function sketchEditResult(kernel: KernelCalls, cache: BodyCache, before: DesignDocument, next: DesignDocument): Promise<DropResult> {
+  return dropResult(kernel, cache, await settleKept(kernel, before, next, cache));
 }
 
 /** How far a drag's preview got: worked out, still working, past the limit, or refused by the helper. */
