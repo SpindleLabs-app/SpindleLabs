@@ -23,6 +23,7 @@ import { ARROW_GRAB_PX, ARROW_PX, arrowDistance, arrowLength } from "./extrude-p
 import { ExtrudeLayer } from "./extrude-layer.ts";
 import { gripPoint, handleAxis, handleNear, isRing, MOVE_GRAB_PX, placedLine, placeHandles, ringAngle, turnBetween, type Placed } from "./move-handles.ts";
 import { PlacesLayer } from "./places-layer.ts";
+import { SavedShapesLayer, type SavedShape } from "./saved-shapes.ts";
 import { MoveLayer } from "./move-layer.ts";
 import { AimLayer } from "./aim-layer.ts";
 import { AIM_GRAB_PX, AIM_PX, aimNear, aimOnSphere, facesCamera, gripShare, type AimOnScreen } from "./aim-arrows.ts";
@@ -412,12 +413,11 @@ export class ViewportView {
     this.stepGlide();
     this.controls.update();
     this.bar.canLookAt(!this.image && this.host.sketchPlane() !== null);
-    this.host.frame(this);
-    this.sizeArrow();
-    this.placeMoveHandles();
-    this.placeAimArrows();
-    // While the design rebuilds, a frame that would show the same picture is left out (quiet-frames.ts): the canvas
-    // keeps the last one (preserveDrawingBuffer), and the kernel's answers aren't each held behind a frame.
+    // While the design rebuilds or a kernel call works a while, a frame that would show the same picture is left out
+    // (quiet-frames.ts): the canvas keeps the last one (preserveDrawingBuffer), and the kernel's answers aren't each
+    // held behind a frame. The labels, pins and arrows over the view are placed only with a frame drawn, so they stay
+    // with the picture, and a left-out frame costs the page next to nothing (16 Dec 2026, slow-PC bench: placing them
+    // every page frame of a long robot-arm Join kept an old computer's page busier than drawing the frames had).
     const pose = this.pose();
     const now = performance.now();
     if (this.drawing) {
@@ -431,6 +431,10 @@ export class ViewportView {
       this.element.dataset.framesLeftOut = String(++this.leftOut); // read by the e2e test
       return;
     }
+    this.host.frame(this);
+    this.sizeArrow();
+    this.placeMoveHandles();
+    this.placeAimArrows();
     this.drawnAt = now;
     this.drawnPose = pose;
     this.drawing = true;
@@ -1899,6 +1903,9 @@ export class Viewer implements SharedViewport {
   private aimHandler: ((pointer: AimPointer) => void) | null = null;
   /** The overlays' places in the world (36d: where a refused Combine would touch itself or be too thin). */
   private placesLayer = new PlacesLayer();
+  /** An opened package's saved shapes while its design rebuilds (.spindle plan PR 5a2), and who hears them go. */
+  private savedShapes = new SavedShapesLayer();
+  private savedGone: (() => void) | null = null;
   private moveHandler: ((pointer: MovePointer) => void) | null = null;
   /** The main view first, then any added ones. */
   private views: ViewportView[] = [];
@@ -1928,6 +1935,7 @@ export class Viewer implements SharedViewport {
     this.scene.add(grid, this.axes, this.originPlanes, this.buildArea, new THREE.AmbientLight(0xffffff, 0.5), key, fill, this.body, this.sketches, this.sketchGridGroup, this.planes, this.extrude.group, this.moveLayer.group, this.aimLayer.group, this.placesLayer.group, this.cornerDot);
 
     this.cornerDot.visible = false; // until a corner is under the pointer
+    this.scene.add(this.savedShapes.group); // empty until an opened package's saved shapes are shown (showSavedShapes)
     this.cornerDot.renderOrder = CORNER_DOT_ORDER;
     this.host = {
       scene: this.scene,
@@ -2091,7 +2099,8 @@ export class Viewer implements SharedViewport {
     return this.views.length;
   }
 
-  showBody(mesh: DisplayMesh) {
+  /** Takes the body on show away (its geometry released): none is drawn, picked or framed until the next showBody. */
+  private dropBody() {
     this.body.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose();
@@ -2099,10 +2108,46 @@ export class Viewer implements SharedViewport {
       }
     });
     this.body.clear();
+    this.mesh = null;
+    this.faces = null;
+    this.faceMesh = null;
+    this.edges = null;
+    this.hover = { face: null, edge: null, corner: null };
     this.colourMap = null;
     delete this.element.dataset.colourMap;
     this.faceBase = null;
     delete this.element.dataset.faceColours;
+  }
+
+  /**
+   * An opened package's saved shapes (.spindle plan PR 5a2: its mesh cache), drawn grey and see-through in place of
+   * the body while the design is rebuilt from its history. The body on show until now (the project before) goes, so
+   * nothing can be picked; Fit and the standard views frame the shapes until a body is drawn. They go at the next
+   * showBody, whatever it shows (the rebuild: the cache always loses), or at `showSavedShapes(null)`; `gone` is called
+   * once when they do. `data-saved-shapes` on the element says "bodies triangles" while they show.
+   */
+  showSavedShapes(shapes: readonly SavedShape[] | null, gone?: () => void) {
+    const before = this.savedGone;
+    this.savedGone = null;
+    if (shapes === null) {
+      if (this.savedShapes.counts.bodies > 0) this.savedShapes.show(null);
+      delete this.element.dataset.savedShapes;
+    } else {
+      this.dropBody();
+      this.savedShapes.show(shapes);
+      const { bodies, triangles } = this.savedShapes.counts;
+      if (bodies > 0) {
+        this.element.dataset.savedShapes = `${bodies} ${triangles}`;
+        this.savedGone = gone ?? null;
+      } else delete this.element.dataset.savedShapes;
+    }
+    before?.();
+    if (shapes !== null && this.savedGone === null) gone?.(); // nothing to show: gone at once
+  }
+
+  showBody(mesh: DisplayMesh) {
+    this.showSavedShapes(null); // a body drawn is the design: the saved shapes shown while it rebuilt go
+    this.dropBody();
 
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(mesh.positions, 3));
@@ -2754,7 +2799,9 @@ export class Viewer implements SharedViewport {
 
   private bodyCorners(): number[][] {
     const box = new THREE.Box3().setFromObject(this.body);
-    return box.isEmpty() ? [] : [box.min.toArray(), box.max.toArray()];
+    // While an opened package's saved shapes stand in for the body (no body is drawn meanwhile), they are what is framed.
+    const saved = this.savedShapes.corners();
+    return box.isEmpty() ? saved : [box.min.toArray(), box.max.toArray(), ...saved];
   }
 
   /** Frames the current body from the home view in the main view; returns what it framed (null if none). */

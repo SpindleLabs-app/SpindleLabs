@@ -15,6 +15,11 @@ export const LIVE_TAB_KEY = "spindle.live.on";
 export const LIVE_TOKEN_KEY = "spindle.live.token";
 /** A link's token waiting for Join or Not now (kept over the trip to the sign-in page and back). */
 export const LIVE_INVITE_KEY = "spindle.live.invite";
+/**
+ * Whose session token it is (the account id that joined or started it, LV7 C1): a kept token rejoins by itself only for
+ * that account, so someone else signing in to this tab (a shared computer) is never put into the last person's session.
+ */
+export const LIVE_TOKEN_USER_KEY = "spindle.live.tokenuser";
 /** This tab's own id for live sessions (one page per person in a session: the newest wins, the server decides). */
 export const LIVE_TAB_ID_KEY = "spindle.live.tabid";
 const TOKEN = /^[0-9a-f]{64}$/;
@@ -113,6 +118,7 @@ export function forgetInvite(tab: Tab | null): void {
 export function forgetToken(tab: Tab | null): void {
   try {
     tab?.removeItem(LIVE_TOKEN_KEY);
+    tab?.removeItem(LIVE_TOKEN_USER_KEY);
   } catch {
     // Storage blocked: nothing was kept.
   }
@@ -128,10 +134,27 @@ export function keptToken(tab: Tab | null): string | null {
   }
 }
 
-/** Remembers the session this tab is in, so a reload rejoins it. */
-export function keepToken(tab: Tab | null, token: string): void {
-  if (!TOKEN.test(token)) return;
+/**
+ * The session token this tab keeps for this account (`user`, the signed-in account's id), or null: null when signed
+ * out, and null when the token was kept for another account (LV7 C1), which is forgotten then.
+ */
+export function keptTokenFor(tab: Tab | null, user: string | null): string | null {
+  const token = keptToken(tab);
+  if (token === null || user === null) return null;
   try {
+    if (tab?.getItem(LIVE_TOKEN_USER_KEY) === user) return token;
+  } catch {
+    return null;
+  }
+  forgetToken(tab);
+  return null;
+}
+
+/** Remembers the session this tab is in, and for whom (`user`, the account's id), so a reload rejoins it. */
+export function keepToken(tab: Tab | null, token: string, user: string): void {
+  if (!TOKEN.test(token) || user === "") return;
+  try {
+    tab?.setItem(LIVE_TOKEN_USER_KEY, user);
     tab?.setItem(LIVE_TOKEN_KEY, token);
   } catch {
     // Storage blocked: a reload then leaves the session.
@@ -231,4 +254,18 @@ export function liveTabId(tab: Tab | null, make: () => string): string {
     // Storage blocked: the id lasts for this page only.
   }
   return id;
+}
+
+/**
+ * Live design's start, as everything else waits on it (Ben, 2026-12-18): a session, or null when there is none, which
+ * includes one that failed to start (its code gone with a deploy, the kernel's release never told, anything). Opening a
+ * file, New and a tab wait on it only to ask whether to leave a session first (account.ts `leaveLiveFirst`), so a start
+ * that failed must answer "no session", never pass its failure on: Open said "Couldn't open …: Failed to fetch
+ * dynamically imported module". The failure is still reported, to `report` (the console by default).
+ */
+export function liveStarted<L>(start: Promise<L | null>, report: (e: unknown) => void = (e) => console.error("Live design couldn't start:", e)): Promise<L | null> {
+  return start.catch((e: unknown) => {
+    report(e);
+    return null;
+  });
 }

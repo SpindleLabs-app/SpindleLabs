@@ -19,7 +19,8 @@
   },
   "dependencies": {
     "@fission/ai": "*",
-    "@fission/core": "*"
+    "@fission/core": "*",
+    "@fission/open-format": "*"
   },
   "devDependencies": {
     "@fission/circuit": "*",

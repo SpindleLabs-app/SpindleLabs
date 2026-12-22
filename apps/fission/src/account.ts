@@ -16,7 +16,7 @@ import { pageFriendsSwitch } from "./friends-switch.ts";
 import { type FriendsDialog, friendsDialog } from "./friends.ts";
 import { type ShareHost, startShares } from "./share.ts";
 import type { LiveHost } from "./live.ts";
-import { pageLiveSwitch } from "./live-switch.ts";
+import { liveStarted, pageLiveSwitch } from "./live-switch.ts";
 import { type Settings, type SettingsHost, startSettings } from "./settings-sync.ts";
 import { startPrintLogSync } from "./print-log-sync.ts";
 import { type PreviewGate, previewGate, PREVIEW_SIGN_IN_WORDS } from "./preview-gate.ts";
@@ -187,9 +187,12 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   // Live design (LV1e): only with ?live (or ?all), loaded only then; a join link waiting in the tab joins now.
   // Loaded beside the rest, never holding it up.
   // It waits for the kernel's release (`ready`), which a session needs to build steps and tells the others.
+  // If it can't start (its code gone with a deploy, which chunk-lost.ts answers, or anything else) there is no session,
+  // so nothing waits on it: opening a file, New, a tab go on as without ?live (Ben, 2026-12-18: Open failed with the
+  // live code's download error, `leaveLiveFirst` below).
   const live =
     liveHost && pageLiveSwitch().on
-      ? Promise.all([import("./live.ts"), liveHost.ready?.catch(() => {})]).then(([m]) => m.startLive(client, service, liveHost, (w) => ui.open(w)))
+      ? liveStarted(Promise.all([import("./live.ts"), liveHost.ready?.catch(() => {})]).then(([m]) => m.startLive(client, service, liveHost, (w) => ui.open(w))))
       : Promise.resolve(null);
   void live.then((l) => {
     if (l) liveSignedOut = () => l.signedOut();

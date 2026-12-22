@@ -118,11 +118,18 @@ function panelWith(engine: ReturnType<typeof fakeEngine>, extra: Partial<Paramet
     await new Promise((r) => win.setTimeout(r, ms));
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
   };
+  /** Moves the page's clock on, a millisecond at a time, until the live result has landed (the panel no longer busy); fails after 2 s. */
+  const landed = async () => {
+    for (let ms = 0; doc.querySelector(".slice-page-print")!.getAttribute("aria-busy") === "true"; ms++) {
+      assert.ok(ms < 2000, "the live result never landed");
+      await wait(1);
+    }
+  };
   const line = () => {
     const el = doc.getElementById("slice-page-live") as unknown as HTMLElement;
     return el.hidden ? null : el.textContent;
   };
-  return { doc, panel, words, cost, line, set, tick, wait };
+  return { doc, panel, words, cost, line, set, tick, wait, landed };
 }
 
 test("hand-worked: Quality to Detailed (0.16 mm) slices by itself 400 ms later with 0.16 mm, never before, and says what Slice says", async () => {
@@ -176,12 +183,13 @@ test("hand-worked: a refusal for the new settings shows the same words Slice wou
 
 test("Preview opens at once on the live result for the settings on screen (no second slice, the same G-code); for changed settings it slices", async () => {
   for (const format of [0, 1]) {
-    const engine = fakeEngine();
+    // The engine takes 20 ms, so the result lands well after the slice is asked (under load it always could).
+    const engine = fakeEngine(() => 20);
     const opened: string[] = [];
     const p = panelWith(engine, { liveDelayMs: 0, openPreview: (g) => void opened.push(g) });
     p.set("format", format); // 0: the P1S's file, 1: plain G-code
     p.set("walls", 3);
-    await p.wait(10);
+    await p.landed(); // not a fixed wait: under load the result can land after any fixed time
     const sliced = engine.calls.length;
     assert.equal(sliced, 1);
     await p.panel.preview();
@@ -217,6 +225,31 @@ test("a design change re-slices by itself, saying so meanwhile; a kept result is
   p.panel.stop();
   await p.panel.preview();
   assert.equal(engine.calls.length, 3, "Preview slices the new design rather than open the old result");
+});
+
+test("a preset name refused while the live slice runs stays on screen when the result lands (main red 16 Dec: the result wrote over it)", async () => {
+  const kept = new Map<string, string>();
+  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  const p = panelWith(fakeEngine(() => 20), { liveDelayMs: 0, storage: storage as never });
+  const click = (id: string) => (p.doc.getElementById(id) as unknown as HTMLElement).click();
+  const name = (text: string) => {
+    click("slice-presets-save-as");
+    (p.doc.getElementById("slice-presets-name") as unknown as HTMLInputElement).value = text;
+    click("slice-presets-name-ok");
+  };
+  const said = () => p.doc.getElementById("slice-presets-words")!.textContent;
+  p.set("quality", 1);
+  await p.landed();
+  name("home P1S");
+  assert.equal(said(), "Saved the preset home P1S.");
+  p.set("walls", 3); // a live slice is asked; it lands while the name below is being refused
+  await p.wait(1);
+  name("Home p1s");
+  const refused = said();
+  assert.match(refused, /^There is already a preset called home P1S/);
+  await p.landed();
+  assert.equal(said(), refused, "the refusal is still what the presets say");
+  assert.match(p.words(), /^\d+ layers, /, "and the result is in the slice's own words");
 });
 
 test("stop() (another workspace shown) during a live slice lets the engine go, and no words or result appear later", async () => {

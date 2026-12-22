@@ -20,6 +20,7 @@ export const HELPERS = [
   "properties.mjs",
   "public-claims.mjs",
   "save-picker-lib.mjs",
+  "saved-project.mjs",
   "sketch-screen.mjs",
   "soak-judge.mjs",
   "soak-model.mjs",

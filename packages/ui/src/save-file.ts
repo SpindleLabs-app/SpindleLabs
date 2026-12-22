@@ -16,8 +16,13 @@ export interface SaveKind {
   extension: string;
 }
 
-/** A SpindleLabs project: the ending is ours; old .json, .spindlelabs.json and .fission.json files still open (core files.ts). */
-export const PROJECT_KIND: SaveKind = { description: "SpindleLabs project", mime: "application/json", extension: ".spindle" };
+/**
+ * A SpindleLabs project: a .spindle package (a zip, docs/open-format/spec.md; .spindle plan PR 4). Old plain .spindle,
+ * .json, .spindlelabs.json, .panosolid.json and .fission.json files still open (core files.ts tells them by their first bytes).
+ */
+export const PROJECT_KIND: SaveKind = { description: "SpindleLabs project", mime: "application/vnd.spindlelabs.project+zip", extension: ".spindle" };
+/** File > Save as plain JSON: the design's history alone as one plain JSON file, for reading and debugging; it opens as a project too. */
+export const PLAIN_PROJECT_KIND: SaveKind = { description: "SpindleLabs project as plain JSON", mime: "application/json", extension: ".spindlelabs.json" };
 /** A binary STL mesh. */
 export const STL_KIND: SaveKind = { description: "STL mesh", mime: "model/stl", extension: ".stl" };
 /** A picture of the view (File > Save picture, quick wins). */
@@ -31,9 +36,10 @@ export interface SaveRequest {
   kind: SaveKind;
   /**
    * What the file holds; given as a function, it is asked once the file's name is known (the picker's or the name
-   * typed), so a project never named can take its file's name inside the file too (SL #644 item 3).
+   * typed), so a project never named can take its file's name inside the file too (SL #644 item 3). It may answer
+   * later (a package is compressed and its checksums worked out first); if it throws, nothing is written.
    */
-  bytes: BlobPart | ((fileName: string) => BlobPart);
+  bytes: BlobPart | ((fileName: string) => BlobPart | Promise<BlobPart>);
   /** The file this project was last saved to: written again without asking. */
   handle?: FileHandle | null;
 }
@@ -187,15 +193,17 @@ export async function saveFile(doc: Document, request: SaveRequest): Promise<Sav
 async function saveOnce(doc: Document, request: SaveRequest): Promise<SaveResult> {
   const win = doc.defaultView!;
   const { kind } = request;
-  const bytes = (name: string): BlobPart => (typeof request.bytes === "function" ? request.bytes(name) : request.bytes);
+  const bytes = async (name: string): Promise<BlobPart> => (typeof request.bytes === "function" ? request.bytes(name) : request.bytes);
   const suggested = fileNameFor(request.suggestedName, kind.extension);
   // The kept file that could not be written again, and why: asked where to save instead, a person who then
   // chooses nowhere is told nothing was saved, rather than nothing at all.
   let lost: SaveResult | null = null;
   try {
     if (request.handle) {
+      // Made before the write starts: a file that can't be made fails the save, it never empties the file kept.
+      const data = await bytes(request.handle.name);
       try {
-        await write(request.handle, bytes(request.handle.name));
+        await write(request.handle, data);
         return { status: "saved", name: request.handle.name, handle: request.handle };
       } catch (e) {
         // Gone or no longer allowed: ask again below.
@@ -215,8 +223,9 @@ async function saveOnce(doc: Document, request: SaveRequest): Promise<SaveResult
       if (handle) {
         // The file was picked but can't be written (disk full, no permission): say so, rather than quietly asking
         // for a name and downloading somewhere else (weak-spot hunt 10-29).
+        const data = await bytes(handle.name);
         try {
-          await write(handle, bytes(handle.name));
+          await write(handle, data);
         } catch (e) {
           const why = e instanceof Error ? e.message : String(e);
           return { status: "failed", message: `Couldn't write "${handle.name}"${why ? `: ${why}` : ""}. Nothing was saved there; try again, or pick another place.` };
@@ -226,7 +235,7 @@ async function saveOnce(doc: Document, request: SaveRequest): Promise<SaveResult
     }
     const name = driven(win) ? suggested : await askName(doc, suggested, kind);
     if (name === null) return lost ?? { status: "cancelled" };
-    download(doc, bytes(name), name, kind.mime);
+    download(doc, await bytes(name), name, kind.mime);
     return { status: "saved", name, handle: null };
   } catch (e) {
     return { status: "failed", message: e instanceof Error ? e.message : String(e) };

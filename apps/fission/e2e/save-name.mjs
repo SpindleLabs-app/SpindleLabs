@@ -14,6 +14,7 @@
 // Run with `npm run e2e` (after `npm run build`); `E2E_BROWSER` picks the engine.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch, listenErrors } from "./browser.mjs";
@@ -85,7 +86,7 @@ await check("with a save picker: Save offers <name>.spindle, writes the file it 
     await page.waitForFunction(() => window.__picked.length === 1);
     const [[suggested, types]] = await picked(page);
     assert.equal(suggested, "Untitled.spindle");
-    assert.deepEqual(JSON.parse(types), [{ description: "SpindleLabs project", accept: { "application/json": [".spindle"] } }]);
+    assert.deepEqual(JSON.parse(types), [{ description: "SpindleLabs project", accept: { "application/vnd.spindlelabs.project+zip": [".spindle"] } }]);
     await page.waitForFunction(() => Object.keys(window.__files).length === 1);
     assert.deepEqual(Object.keys(await files(page)), ["Bracket.spindle"]);
     // Save again: the same file, no new question.
@@ -159,7 +160,7 @@ for (const [width, tap] of [[1280, false], [393, true]]) {
       const [download] = await Promise.all([page.waitForEvent("download"), press(".save-name .ok", page, tap)]);
       assert.equal(download.suggestedFilename(), "Bracket v2.spindle");
       await download.saveAs(join(tmpdir(), `save-name-${process.pid}.spindle`));
-      assert.equal(JSON.parse(readFileSync(join(tmpdir(), `save-name-${process.pid}.spindle`), "utf8")).formatVersion, 2);
+      assert.equal(JSON.parse(projectText(readFileSync(join(tmpdir(), `save-name-${process.pid}.spindle`)))).formatVersion, 2);
       assert.equal(await page.$(".save-name"), null, "the box is gone");
       // Escape saves nothing.
       await chooseFile(page, "file-save", tap);

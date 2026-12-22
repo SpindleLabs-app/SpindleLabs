@@ -91,12 +91,19 @@ test("the facts the guide states match the kernel's numbers", () => {
   assert.match(all, /16 − 24 \+ 10 − 2 = 0/);
 });
 
-test("How the kernel is built and tested states the measured facts (README, Measured reliability, 11 Dec 2026)", () => {
+test("How the kernel is built and tested states the measured facts (README, Measured reliability, 11 and 16 Dec 2026)", () => {
   const t = CHAPTERS.find((c) => c.id === "testing")!;
   assert.equal(t.title, "How the kernel is built and tested");
   const all = words(t);
   // 30,000 random booleans, 0 wrong solids handed back (README's table: 26,556 built + 3,443 refused + 1 stopped).
-  assert.match(all, /30,000 random joins, cuts and intersects, not one wrong solid came back/);
+  // 800,000 flat-faced booleans on 17 Dec (README's flat runs): 0 wrong; 4,070 of the first 400,000 refused = 1.02%,
+  // said as 1%; 0 false refusals over both runs as measured again on 19 Dec (the fix of the second run's one), so
+  // "would all have" and still never "nothing refused that could be built" (the near-flush stress run's are).
+  assert.match(all, /800,000 random joins, cuts and intersects of flat-faced parts, not one wrong solid came back\./);
+  assert.doesNotMatch(all, /could have been built|no false refusals/);
+  assert.equal(Math.round((100 * 4070) / 400000), 1);
+  assert.match(all, /The 1% refused would all have touched itself along an edge or at a point, or had a sliver under 1 µm, which isn't a valid solid/);
+  assert.match(all, /A run of 30,000 that mixes in curved parts gave no wrong solids either/);
   // The sphere check anyone can repeat: 4/3 × π × 20³ = 33,510.321638… mm³, shown to ten significant figures.
   assert.ok(Math.abs((4 / 3) * Math.PI * 20 ** 3 - 33510.32164) < 5e-6);
   assert.match(all, /33,510\.32164 mm³, which is 4\/3 × π × 20³/);

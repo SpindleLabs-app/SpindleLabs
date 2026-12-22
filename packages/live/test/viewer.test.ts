@@ -1,7 +1,7 @@
 // The viewer's state machine, hand-worked: each sequence's expected actions and state are worked out in the comments.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { viewerFrom, viewerJoin, viewerStep, viewerStatus, CATCH_UP_TRIES, BUFFER_MAX, type ViewerEvent, type ViewerState, type ViewerAction } from "../src/viewer.ts";
+import { viewerFrom, viewerJoin, viewerStep, viewerStatus, syncWait, CATCH_UP_TRIES, BUFFER_MAX, SYNC_TRIES, SYNC_WAIT_MAX, type ViewerEvent, type ViewerState, type ViewerAction } from "../src/viewer.ts";
 import type { ChunkMessage, StepMessage } from "../src/messages.ts";
 
 const S = "0f0e0d0c-0b0a-4908-8706-050403020100";
@@ -237,8 +237,8 @@ test("viewerStep never changes the state it was given", () => {
 const ch = (c: ChunkMessage): ViewerEvent => ({ kind: "chunk", chunk: c });
 
 test("the starting states, exactly", () => {
-  assert.deepEqual(viewerJoin().state, { haveSeq: 0, haveHash: null, buffer: [], applying: null, asked: null, wantSync: true, syncFresh: true, assembly: null });
-  assert.deepEqual(viewerFrom(4, h(4)), { haveSeq: 4, haveHash: h(4), buffer: [], applying: null, asked: null, wantSync: false, syncFresh: false, assembly: null });
+  assert.deepEqual(viewerJoin().state, { haveSeq: 0, haveHash: null, buffer: [], applying: null, asked: null, wantSync: true, syncs: 0, syncWait: 2, stuckAt: 0, headSeq: 0, bestSeq: 0, assembly: null });
+  assert.deepEqual(viewerFrom(4, h(4)), { haveSeq: 4, haveHash: h(4), buffer: [], applying: null, asked: null, wantSync: false, syncs: 0, syncWait: 0, stuckAt: 0, headSeq: 4, bestSeq: 4, assembly: null });
 });
 
 test("status: a step waiting with nothing asked is still catching up", () => {
@@ -431,4 +431,164 @@ test("distrust while a sync is already wanted asks nothing more (the beat repeat
   // And a second distrust after the first: only the first asks.
   const twice = run(viewerFrom(3, h(3)), [{ kind: "distrust" }, { kind: "distrust" }]);
   assert.deepEqual(twice.acts, [[{ kind: "ask-full-sync" }], []]);
+});
+
+// ---- LV7 B1/B2: one person can't make the others download the whole design over and over ----
+
+test("the paced waits, by hand: 2 with no answer, then 4, 8, 16, 32, then stopped", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(syncWait), [2, 2, 4, 8, 16, 32, Infinity, Infinity]);
+  assert.equal(SYNC_TRIES, 6);
+  assert.equal(SYNC_WAIT_MAX, 64);
+});
+
+/**
+ * A viewer against a server that always answers a full sync with `reply` (and its head), loads every text it is
+ * handed with the right hash, and applies every step to `appliedHash(step)`. Gives the beats at which a full sync was
+ * asked, over `beats` beats (each beat: the gap-timeout, then whatever it asked is answered at once).
+ */
+function drive(reply: { messages: (StepMessage | ChunkMessage)[]; head: number }, beats: number, appliedHash: (st: StepMessage) => string | null, extra: (beat: number) => ViewerEvent[] = () => []) {
+  let state = viewerJoin().state;
+  const asks: number[] = [];
+  let beat = 0;
+  const settle = (first: ViewerAction[]) => {
+    const todo = [...first];
+    for (let guard = 0; todo.length > 0; guard++) {
+      assert.ok(guard < 10_000, "settles");
+      const a = todo.shift()!;
+      const events: ViewerEvent[] =
+        a.kind === "ask-full-sync"
+          ? (asks.push(beat), [{ kind: "catch-up-reply", after: -1, messages: reply.messages }, { kind: "head", seq: reply.head }])
+          : a.kind === "load"
+            ? [{ kind: "loaded", seq: a.seq, hash: a.hash }]
+            : a.kind === "apply"
+              ? [{ kind: "applied", seq: a.step.seq, hash: appliedHash(a.step) }]
+              : [{ kind: "catch-up-reply", after: a.after, messages: reply.messages.filter((m) => m.seq > a.after) }, { kind: "head", seq: reply.head }];
+      for (const e of events) {
+        const r = viewerStep(state, e);
+        state = r.state;
+        todo.push(...r.actions);
+      }
+    }
+  };
+  settle(viewerJoin().actions);
+  for (beat = 1; beat <= beats; beat++) {
+    for (const e of [...extra(beat), { kind: "gap-timeout" } as ViewerEvent]) {
+      const r = viewerStep(state, e);
+      state = r.state;
+      settle(r.actions);
+    }
+  }
+  return { asks, state };
+}
+
+test("B1: a step whose result can't match makes full syncs wait longer each time, then stop", () => {
+  // The copy at 4, then step 5 whose result the viewer never gets. Before LV7 this asked once per round trip, forever.
+  const bad = step(5, h(4), h(55));
+  const { asks, state } = drive({ messages: [chunk(4, 0, 1, "{}"), bad], head: 5 }, 1000, () => h(5));
+  // Join (beat 0), at once after the first bad apply (beat 0), then after 4, 8, 16 and 32 beats; then no more.
+  assert.deepEqual(asks, [0, 0, 4, 12, 28, 60]);
+  assert.equal(asks.length, SYNC_TRIES);
+  assert.equal(viewerStatus(state), "syncing", "shown as not caught up (amber), never as live");
+});
+
+test("B1: a step whose base can't match is paced the same way", () => {
+  const { asks } = drive({ messages: [chunk(4, 0, 1, "{}"), step(5, h(44), h(5))], head: 5 }, 1000, () => h(5));
+  assert.deepEqual(asks, [0, 0, 4, 12, 28, 60]);
+});
+
+test("B1: once stopped, one more ask per SYNC_WAIT_MAX beats only after the session has moved on", () => {
+  const bad = step(5, h(4), h(55));
+  // The session moves on to step 6 at beat 200 and 7 at beat 220 (heads); nothing at beat 400.
+  const moved = (b: number): ViewerEvent[] => (b === 200 ? [{ kind: "head", seq: 6 }] : b === 220 ? [{ kind: "head", seq: 7 }] : b === 400 ? [{ kind: "head", seq: 5 }] : []);
+  const { asks } = drive({ messages: [chunk(4, 0, 1, "{}"), bad], head: 5 }, 1000, () => h(5), moved);
+  assert.deepEqual(asks, [0, 0, 4, 12, 28, 60, 263], "64 beats counting beat 200 itself; the head at 220 came while waiting, and 5 isn't news");
+});
+
+test("B2: a step every viewer refuses (never delivered, yet the head is past it) is paced and stops too", () => {
+  // The server's head says 5, but the reply only ever brings the copy at 4 (step 5 refused as unreadable).
+  // The holder's heartbeat says 5 every 5 beats.
+  const { asks } = drive({ messages: [chunk(4, 0, 1, "{}")], head: 5 }, 3000, () => null, (b) => (b % 5 === 0 ? [{ kind: "head", seq: 5 }] : []));
+  // Each time: the copy loads, three catch-ups bring nothing (CATCH_UP_TRIES), then a full sync, paced 4, 8, 16, 32.
+  // Before LV7: one full sync about every 5.5 s for good (hunter B's run).
+  assert.deepEqual(asks, [0, 10, 24, 38, 61, 102]);
+  assert.equal(asks.length, SYNC_TRIES);
+});
+
+test("B1: a good step then a bad one, again and again, is paced too (only a step past any applied resets the pace)", () => {
+  // Each sync loads 4, applies 5 (the first time: progress) and fails on 6. Step 5 again is no progress.
+  const { asks } = drive({ messages: [chunk(4, 0, 1, "{}"), step(5), step(6, h(5), h(66))], head: 6 }, 1000, (st) => (st.seq === 5 ? h(5) : h(6)));
+  assert.deepEqual(asks, [0, 0, 0, 4, 12, 28, 60], "the join, at once after the first failure, at once after step 5 was new, then paced");
+});
+
+test("B1: a holder whose steps keep applying is followed at full speed: each new step resets the pace", () => {
+  let state = viewerFrom(4, h(4));
+  let syncs = 0;
+  for (let n = 5; n < 40; n++) {
+    // Step n applies; then a whole-design reload (distrust, as a fingerprint difference asks) goes at once each time.
+    let r = viewerStep(state, st(n));
+    r = viewerStep(r.state, applied(n));
+    r = viewerStep(r.state, { kind: "distrust" });
+    syncs += r.actions.filter((a) => a.kind === "ask-full-sync").length;
+    r = viewerStep(r.state, { kind: "catch-up-reply", after: -1, messages: [chunk(n, 0, 1, "{}")] });
+    r = viewerStep(r.state, { kind: "loaded", seq: n, hash: h(n) });
+    state = r.state;
+  }
+  assert.equal(syncs, 35);
+});
+
+test("B1: a big change followed while live (past any step had) resets the pace; one already had, or a sync's own load, doesn't", () => {
+  // Two answered syncs with no step since: the next one waits.
+  let s: ViewerState = { ...viewerFrom(4, h(4)), syncs: 2 };
+  let r = viewerStep(s, { kind: "distrust" });
+  assert.deepEqual(r.actions, [], "paced: waits");
+  assert.equal(r.state.syncWait, 4);
+  // The same, after a big change at 5 (past 4) was loaded while live: at once.
+  s = { ...viewerFrom(4, h(4)), syncs: 2 };
+  r = viewerStep(s, ch(chunk(5, 0, 1, "{}")));
+  assert.deepEqual(r.actions, [{ kind: "load", seq: 5, text: "{}", hash: h(5) }]);
+  r = viewerStep(r.state, { kind: "loaded", seq: 5, hash: h(5) });
+  assert.equal(r.state.syncs, 0);
+  assert.equal(r.state.bestSeq, 5);
+  assert.deepEqual(viewerStep(r.state, { kind: "distrust" }).actions, [{ kind: "ask-full-sync" }]);
+  // A big change at 5 when step 5 was had before (bestSeq 6): no reset.
+  s = { ...viewerFrom(4, h(4)), syncs: 2, bestSeq: 6 };
+  r = viewerStep(s, ch(chunk(5, 0, 1, "{}")));
+  r = viewerStep(r.state, { kind: "loaded", seq: 5, hash: h(5) });
+  assert.equal(r.state.syncs, 2);
+  assert.equal(r.state.bestSeq, 6);
+  // A big change exactly at bestSeq: no reset either (past it only).
+  s = { ...viewerFrom(4, h(4)), syncs: 2, bestSeq: 5 };
+  r = viewerStep(viewerStep(s, ch(chunk(5, 0, 1, "{}"))).state, { kind: "loaded", seq: 5, hash: h(5) });
+  assert.equal(r.state.syncs, 2);
+  // A sync's own load (wanted) is no progress.
+  s = { ...viewerJoin().state, syncs: 2 };
+  r = viewerStep(viewerStep(s, ch(chunk(9, 0, 1, "{}"))).state, { kind: "loaded", seq: 9, hash: h(9) });
+  assert.equal(r.state.syncs, 2);
+  assert.equal(r.state.bestSeq, 0);
+});
+
+test("B1: stopped, the heads already heard don't start it again; an answer that stops it takes the newest head heard", () => {
+  // Heard up to 7, five syncs answered; the sixth answer stops it at 7.
+  let s: ViewerState = { ...viewerJoin().state, syncs: 5, headSeq: 7 };
+  let r = viewerStep(s, { kind: "catch-up-reply", after: -1, messages: [] });
+  assert.equal(r.state.syncWait, Infinity);
+  assert.equal(r.state.stuckAt, 7);
+  r = viewerStep(r.state, { kind: "head", seq: 7 });
+  assert.equal(r.state.syncWait, Infinity, "7 is no news");
+  r = viewerStep(r.state, { kind: "head", seq: 8 });
+  assert.equal(r.state.syncWait, SYNC_WAIT_MAX);
+  assert.equal(r.state.stuckAt, 8);
+  // A catch-up's answer (not -1) or one while not syncing counts nothing.
+  s = { ...viewerJoin().state, syncs: 3 };
+  assert.equal(viewerStep(s, { kind: "catch-up-reply", after: 0, messages: [] }).state.syncs, 3);
+  s = { ...viewerFrom(4, h(4)), syncs: 3 };
+  assert.equal(viewerStep(s, { kind: "catch-up-reply", after: -1, messages: [] }).state.syncs, 3);
+  // A sync started when already stopped (startSync) also takes the newest head heard.
+  s = { ...viewerFrom(4, h(4)), syncs: SYNC_TRIES, headSeq: 9, stuckAt: 2 };
+  r = viewerStep(s, { kind: "distrust" });
+  assert.deepEqual(r.actions, []);
+  assert.equal(r.state.stuckAt, 9);
+  assert.equal(viewerStep(r.state, { kind: "head", seq: 9 }).state.syncWait, Infinity);
+  // Heads are remembered (the newest).
+  assert.equal(viewerStep(viewerStep(viewerFrom(4, h(4)), { kind: "head", seq: 3 }).state, { kind: "head", seq: 2 }).state.headSeq, 4);
 });

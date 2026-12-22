@@ -15,6 +15,7 @@
 // Run with `npm run e2e` (after `npm run build`); `E2E_BROWSER` picks the engine.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
@@ -116,7 +117,7 @@ await check('"10" typed key by key in the distance box, then Ctrl+S at once: the
   await page.keyboard.press("Control+a");
   await page.keyboard.type("10", { delay: 120 });
   const [download] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Control+s")]);
-  const saved = JSON.parse(readFileSync(await download.path(), "utf8"));
+  const saved = JSON.parse(projectText(readFileSync(await download.path())));
   const extrude = saved.workspaces.design.timeline.features.find((f) => f.intent.type === "extrude");
   assert.equal(extrude.intent.summary, "Extrude Sketch 1 by 10 mm", "the file holds what the box shows");
   await page.evaluate(() => (window.kernelDelay = 0));

@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
-import { startWithBox } from "./start.mjs";
+import { chooseFile, startWithBox } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4251, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4251/";
@@ -158,13 +158,17 @@ await check("deliberately broken: with the 200 ms wait taken out, the early-fram
   }
 });
 
-/** A saved project with the 40 × 30 × 20 box, by Save. */
+/**
+ * A saved project with the 40 × 30 × 20 box, by File > Save as plain JSON: a file with no mesh cache, so its view has
+ * nothing to show until it is built. (A package's saved shapes take the skeleton's place while it builds, .spindle plan
+ * PR 5a2: e2e/saved-shapes.mjs.)
+ */
 async function boxFile() {
   const { page, context } = await fresh();
   try {
     await page.goto(url + "#design");
     await startWithBox(page);
-    const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
+    const [download] = await Promise.all([page.waitForEvent("download"), chooseFile(page, "file-save-plain")]);
     return await readFile(await download.path());
   } finally {
     await context.close();
@@ -179,7 +183,7 @@ await check("a project opened while the kernel is slow shows a skeleton over the
     await page.goto(url + "#design");
     await page.waitForSelector("#app-skeleton", { state: "detached" });
     await page.evaluate(() => { window.kernelDelay = 400; window.skeletonFrames = []; });
-    await page.setInputFiles("#open-file", { name: "box.spindle", mimeType: "application/json", buffer: file });
+    await page.setInputFiles("#open-file", { name: "box.spindlelabs.json", mimeType: "application/json", buffer: file });
     await page.waitForFunction(() => { const e = document.querySelector("#viewport > .skeleton-view"); return e !== null && getComputedStyle(e).opacity === "1"; }, null, { timeout: 5000 });
     unseenEarly(await frames(page, "skeleton-view"));
     assert.equal(await page.getAttribute("#viewport > .skeleton-view", "aria-label"), "Opening the project…");
@@ -200,7 +204,7 @@ await check("a project opened quickly never shows its skeleton", async () => {
     await page.goto(url + "#design");
     await page.waitForSelector("#app-skeleton", { state: "detached" });
     await page.evaluate(() => (window.skeletonFrames = []));
-    await page.setInputFiles("#open-file", { name: "box.spindle", mimeType: "application/json", buffer: file });
+    await page.setInputFiles("#open-file", { name: "box.spindlelabs.json", mimeType: "application/json", buffer: file });
     await volumeShown(page, "24,000 mm³");
     await page.waitForSelector("#viewport > .skeleton-view", { state: "detached" });
     const list = await frames(page, "skeleton-view");

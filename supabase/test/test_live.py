@@ -39,8 +39,26 @@ def q(text):
     return "'" + text.replace("'", "''") + "'"
 
 
-def step_text(session, seq, **extra):
-    return json.dumps({"type": "step", "session": session, "seq": seq, **extra})
+# A step every page reads (packages/live messages.ts): since 20261216200000_live_guards.sql the server takes only those.
+# `pad` puts a text of that many characters as the last thing in the message (its last op's value), so a test can grow
+# the message by editing just before its last 4 characters ('"}]}').
+STEP_FIELDS = {"author": "00000000-0000-4000-8000-000000000000", "turn": 1, "label": "Extrude 1", "base": "0a" * 32, "result": "0b" * 32,
+               "fp": "0c" * 32, "kernel": "0.33.102", "at": 0}
+
+
+def step_text(session, seq, pad=None, **extra):
+    diff = [] if pad is None else [{"path": ["pad"], "set": pad}]
+    return json.dumps({"type": "step", "session": session, "seq": seq, **STEP_FIELDS, **extra, "diff": diff})
+
+
+def tab(uid):
+    """Each person's page's tab id in these tests (a page always sends one since 20261212180000_live_one_tab.sql)."""
+    return "7ab00000-0000-4000-8000-" + uid[-12:]
+
+
+# The functions a page calls with its tab, and how many arguments they take without it (those are closed to pages
+# since 20261216200000_live_guards.sql).
+TABBED = {"live_start": 1, "live_join": 1, "live_state": 1, "live_pen": 3, "live_step": 3, "live_leave": 1}
 
 
 def chunk_text(session, seq, part, of, text="x", hash_="ab" * 32):
@@ -144,6 +162,8 @@ class LiveBase(unittest.TestCase):
         return self.pg.psql(f"begin;\n\\o /dev/null\n{before}\nset local role authenticated;\nselect 1; {claim}\n\\o\n{sql}\ncommit;")
 
     def call(self, uid, fn, *args, before=""):
+        if uid and TABBED.get(fn) == len(args):
+            args = (*args, f"'{tab(uid)}'::uuid")
         ok, out = self.as_user(uid, f"select public.{fn}({', '.join(args)});", before)
         self.assertTrue(ok, out)
         return json.loads(out)
@@ -204,15 +224,15 @@ class SharedPenCases(LiveBase):
         mid = lambda name: q(self.mids[name]) + "::uuid" if name else "null"
         asks = "; ".join(f"update live_members set asked_no = {i + 1} where id = {mid(n)}" for i, n in enumerate(b["asks"]))
         setup = (f"delete from live_steps where session_id = '{self.sid}'; update live_members set asked_no = null where session_id = '{self.sid}'; {asks + ';' if asks else ''}"
-                 f"update live_sessions set pen_holder = {mid(b['holder'])}, pen_since = {ago(b['since'])}, holder_seen_at = {ago(b['seenAt'])}, "
+                 f"update live_members set pen_n = 0 where true; update live_sessions set pen_holder = {mid(b['holder'])}, pen_since = {ago(b['since'])}, holder_seen_at = {ago(b['seenAt'])}, "
                  f"last_step_at = {'null' if b['stepAt'] == 0 else ago(b['stepAt'])}, last_seq = {b['lastSeq']}, ask_counter = 100 where id = '{self.sid}';")
         a = case["action"]
         who = USERS[a["who"]]
         if a["kind"] == "step":
-            call = f"select public.live_step('{self.sid}', {a['seq']}, {q(step_text(self.sid, a['seq']))})"
+            call = f"select public.live_step('{self.sid}', {a['seq']}, {q(step_text(self.sid, a['seq']))}, '{tab(who)}')"
         else:
             to = f"{mid(a['to'])}" if a.get("to") in self.mids else (f"'{USERS[a['to']]}'::uuid" if a.get("to") else "null")
-            call = f"select public.live_pen('{self.sid}', {q(a['kind'])}, {to})"
+            call = f"select public.live_pen('{self.sid}', {q(a['kind'])}, {to}, '{tab(who)}')"
         read = (f"reset role; select json_build_object('holder', (select m.user_id from live_members m where m.id = s.pen_holder), "
                 f"'since', {now} - (live_ms(now()) - live_ms(s.pen_since)), 'seenAt', {now} - (live_ms(now()) - live_ms(s.holder_seen_at)), "
                 f"'stepAt', case when s.last_step_at is null then 0 else {now} - (live_ms(now()) - live_ms(s.last_step_at)) end, "
@@ -272,12 +292,12 @@ class PenFights(LiveBase):
             shift = f"(now() - (select at from clock)) - interval '{d} milliseconds'"
             setup = (f"update live_sessions set pen_since = pen_since + {shift}, holder_seen_at = holder_seen_at + {shift}, "
                      f"last_step_at = last_step_at + {shift} where id = '{self.sid}'; update clock set at = now() where true; "
-                     f"delete from live_usage where true;")  # the rate caps are tested on their own; here time is virtual
+                     f"delete from live_usage where true; update live_members set pen_n = 0 where true;")  # the rate caps are tested on their own; here time is virtual
             mid = lambda n: f"'{self.mids[n]}'::uuid" if n in self.mids else f"'{USERS[n]}'::uuid"
             if kind == "step":
-                call = f"select public.live_step('{self.sid}', {seq}, {q(step_text(self.sid, seq))}) ->> 'status';"
+                call = f"select public.live_step('{self.sid}', {seq}, {q(step_text(self.sid, seq))}, '{tab(USERS[who])}') ->> 'status';"
             else:
-                call = f"select public.live_pen('{self.sid}', '{kind}', {mid(to)}) ->> 'status';"
+                call = f"select public.live_pen('{self.sid}', '{kind}', {mid(to)}, '{tab(USERS[who])}') ->> 'status';"
             read = (f"reset role; select coalesce((select m.user_id::text from live_members m where m.id = s.pen_holder), '-') || '|' || "
                     f"(live_ms(now()) - live_ms(s.pen_since)) || '|' || (live_ms(now()) - live_ms(s.holder_seen_at)) || '|' || "
                     f"coalesce((live_ms(now()) - live_ms(s.last_step_at))::text, '-') || '|' || s.last_seq || '|' || "
@@ -313,14 +333,17 @@ class Sessions(LiveBase):
         self.assertEqual(st["status"], "ok")
         self.assertEqual(st["me"], self.mids["bob"])
         self.assertEqual(st["owner"], self.mids["ann"])
-        self.assertEqual([(m["id"], m["name"], m["colour"]) for m in st["members"]], [(self.mids["ann"], None, 0), (self.mids["bob"], "Bob Smith", 1)])
+        # A display name, else "Member #" and the colour's number (20261216200000_live_guards.sql).
+        self.assertEqual([(m["id"], m["name"], m["colour"]) for m in st["members"]], [(self.mids["ann"], "Member #1", 0), (self.mids["bob"], "Bob Smith", 1)])
         self.assertEqual(st["pen"]["holder"], self.mids["ann"], "the starter holds the pen")
         self.assertEqual((st["last_seq"], st["sync_seq"]), (0, 0))
         text = json.dumps(st) + json.dumps(self.sent())
         for uid in [ANN, BOB]:
             self.assertNotIn(uid, text, "no account id ever reaches a browser")
-        # Emails reach members only, in live_state, shown when a name is pressed (20261212200000_live_names.sql,
-        # Ben 12 Dec); never in a broadcast.
+        # Emails reach only the session's starter, in live_state (20261216200000_live_guards.sql; before, every
+        # member); never in a broadcast.
+        self.assertTrue(all("email" not in m for m in st["members"]))
+        st = self.call(ANN, "live_state", q(self.sid) + "::uuid")
         self.assertEqual([m["email"] for m in st["members"]], ["ann@example.com", "bob@example.com"])
         self.assertNotIn("@example.com", json.dumps(self.sent()))
         self.assertEqual(self.status(CAT, "live_state", q(self.sid) + "::uuid"), "not-member")
@@ -449,6 +472,8 @@ class Sessions(LiveBase):
         self.status(DAN, "live_start", q("x"))
         self.assertEqual(self.owner(f"select count(*) from live_sessions where id = '{self.sid}';"), "1", "just under 24 h: kept")
         self.owner(f"update live_sessions set last_active_at = now() - interval '24 hours 1 minute' where id = '{self.sid}';")
+        # (The cleanup runs at most once a minute: make the last run a minute old.)
+        self.owner("update live_tidy set at = now() - interval '1 minute' where true;")
         self.status(DAN, "live_start", q("y"))
         self.assertEqual(self.owner(f"select count(*) from live_sessions where id = '{self.sid}';"), "0")
         self.assertEqual(self.owner("select count(*) from live_steps;"), "0")
@@ -484,7 +509,9 @@ class Steps(LiveBase):
     def test_the_message_text_is_kept_and_sent_byte_for_byte(self):
         self.session()
         # Keys out of jsonb's order, spaces, a duplicate-looking unicode escape: all must survive exactly.
-        text = '{"type":"step",  "session":"%s","seq":1,"z":1,"a":{"b":2,"a":1},"u":"\\u00e9é"}' % self.sid
+        fields = json.dumps(STEP_FIELDS)[1:-1]
+        text = ('{"type":"step",  "session":"%s","seq":1, "diff":[{"set":{"b":2,"a":1},"path":["z"]},{"path":["u"],"set":"\\u00e9é"}],%s}'
+                % (self.sid, fields))
         self.assertEqual(self.step(ANN, 1, text)["status"], "sent")
         env = self.sent("step")[-1]
         self.assertEqual(env["topic"], f"live:{self.topic}:steps")
@@ -515,7 +542,7 @@ class Steps(LiveBase):
         self.session()
         def sized(seq, n):
             base = step_text(self.sid, seq, pad="")
-            return base[:-2] + "x" * (n - len(base)) + '"}'
+            return base[:-4] + "x" * (n - len(base)) + '"}]}'
         # 204,800 bytes (200 KB) is the most; 0.9x and exactly 1.0x pass, one byte more and 1.1x don't.
         self.assertEqual(self.step(ANN, 1, sized(1, 184_320))["status"], "sent")
         self.assertEqual(self.step(ANN, 2, sized(2, 204_800))["status"], "sent")
@@ -524,14 +551,14 @@ class Steps(LiveBase):
         # Bytes, not characters: 102,400 two-byte letters are 204,800 bytes.
         base = step_text(self.sid, 3, pad="")
         n = (204_800 - len(base)) // 2
-        self.assertEqual(self.step(ANN, 3, base[:-2] + "é" * n + '"}')["status"], "sent")
-        self.assertEqual(self.step(ANN, 4, base.replace('"seq": 3', '"seq": 4')[:-2] + "é" * (n + 1) + '"}')["status"], "too-big")
+        self.assertEqual(self.step(ANN, 3, base[:-4] + "é" * n + '"}]}')["status"], "sent")
+        self.assertEqual(self.step(ANN, 4, base.replace('"seq": 3', '"seq": 4')[:-4] + "é" * (n + 1) + '"}]}')["status"], "too-big")
 
     def test_a_message_too_big_to_broadcast_says_fetch_it(self):
         self.session()
         # 150,000 quote marks become 300,000 bytes once escaped inside the broadcast: over the 240 KB envelope.
         base = step_text(self.sid, 1, pad="")
-        text = base[:-2] + '\\"' * 75_000 + '"}'
+        text = base[:-4] + '\\"' * 75_000 + '"}]}'
         self.assertEqual(self.step(ANN, 1, text)["status"], "sent")
         env = self.sent("step")[-1]["payload"]
         self.assertTrue(env["fetch"])
@@ -691,10 +718,10 @@ class Pen(LiveBase):
     def test_two_asking_for_a_free_pen_at_the_same_moment_one_gets_it(self):
         self.session()
         self.pen(ANN, "release")
-        sql = f"select public.live_pen('{self.sid}', 'ask', null) ->> 'status'; select pg_sleep(0.5);"
+        sql = f"select public.live_pen('{self.sid}', 'ask', null, '{tab(BOB)}') ->> 'status'; select pg_sleep(0.5);"
         first = self.pg.start_as("authenticated", sql, BOB)
         self.pg.wait_for_sleep()
-        second = self.pg.start_as("authenticated", f"select public.live_pen('{self.sid}', 'ask', null) ->> 'status';", CAT)
+        second = self.pg.start_as("authenticated", f"select public.live_pen('{self.sid}', 'ask', null, '{tab(CAT)}') ->> 'status';", CAT)
         a, b = first.communicate(timeout=30)[0], second.communicate(timeout=30)[0]
         self.assertEqual((a.strip(), b.strip()), ("ok", "ok"))
         st = self.call(ANN, "live_state", q(self.sid) + "::uuid")["pen"]
@@ -717,42 +744,73 @@ class Channels(LiveBase):
         self.assertTrue(ok, out)
         return out != "0"
 
-    def test_members_listen_on_both_topics_and_send_only_on_air(self):
+    def air(self, who, topic=None):
+        """A member's own air topic: only they send and track on it (LV7c), every member listens."""
+        return f"live:{topic or self.topic}:air:{self.mids[who]}"
+
+    def test_members_listen_on_steps_and_every_air_and_send_only_on_their_own(self):
         self.session(members=("bob",))
-        steps, air = f"live:{self.topic}:steps", f"live:{self.topic}:air"
+        steps = f"live:{self.topic}:steps"
         for ext in ["broadcast", "presence"]:
             self.assertTrue(self.can(BOB, steps, ext), ext)
-            self.assertTrue(self.can(BOB, air, ext), ext)
+            self.assertTrue(self.can(BOB, self.air("bob"), ext), ext)
+            self.assertTrue(self.can(BOB, self.air("ann"), ext), "everyone hears Ann's pointer and presence: " + ext)
             self.assertFalse(self.can(BOB, steps, ext, write=True), "nobody writes the steps topic: " + ext)
-            self.assertTrue(self.can(BOB, air, ext, write=True), ext)
-        self.assertFalse(self.can(BOB, air, "postgres_changes"))
-        self.assertFalse(self.can(BOB, air, "postgres_changes", write=True))
+            self.assertTrue(self.can(BOB, self.air("bob"), ext, write=True), ext)
+            self.assertTrue(self.can(ANN, self.air("ann"), ext, write=True), ext)
+        self.assertFalse(self.can(BOB, self.air("bob"), "postgres_changes"))
+        self.assertFalse(self.can(BOB, self.air("bob"), "postgres_changes", write=True))
+
+    def test_nobody_sends_or_tracks_on_another_members_air(self):
+        # LV7 B3: Realtime checks the policies only at join and carries no sender, so a member who could send on a
+        # shared air topic could point, ask everyone to look, or stay "here" under another member's id. Each member's
+        # own topic, which only they may send and track on, ties every air message to its sender.
+        self.session(members=("bob", "cat"))
+        for ext in ["broadcast", "presence"]:
+            for uid, other in [(BOB, "ann"), (BOB, "cat"), (ANN, "bob"), (CAT, "bob")]:
+                self.assertFalse(self.can(uid, self.air(other), ext, write=True), f"{uid} as {other}: {ext}")
+
+    def test_the_old_shared_air_topic_and_made_up_ones_are_closed(self):
+        self.session(members=("bob",))
+        shared = f"live:{self.topic}:air"
+        made_up = f"live:{self.topic}:air:{'0' * 8}-0000-4000-8000-{'0' * 12}"
+        for topic in [shared, made_up, self.air("bob") + "x", self.air("bob").upper(), f"live:{self.topic}:air:", f"live:{self.topic}:air:%"]:
+            for ext in ["broadcast", "presence"]:
+                self.assertFalse(self.can(BOB, topic, ext), topic)
+                self.assertFalse(self.can(BOB, topic, ext, write=True), topic)
+        # Someone else's session's air: Bob's member id under another topic opens nothing.
+        self.assertFalse(self.can(BOB, f"live:{'f' * 32}:air:{self.mids['bob']}"))
 
     def test_outsiders_non_testers_and_other_topics_get_nothing(self):
         self.session(members=("bob",))
-        steps, air = f"live:{self.topic}:steps", f"live:{self.topic}:air"
+        steps = f"live:{self.topic}:steps"
         for uid in [CAT, DAN, EVE]:
             self.assertFalse(self.can(uid, steps))
-            self.assertFalse(self.can(uid, air))
-            self.assertFalse(self.can(uid, air, write=True))
-        for topic in [f"live:{self.topic}", f"live:{self.topic}:other", f"live:{self.topic}:steps:x", self.topic, f"realtime:live:{self.topic}:air", f"live:{self.topic.upper()}:air"]:
+            for who in ["ann", "bob"]:
+                self.assertFalse(self.can(uid, self.air(who)))
+                self.assertFalse(self.can(uid, self.air(who), write=True))
+        for topic in [f"live:{self.topic}", f"live:{self.topic}:other", f"live:{self.topic}:steps:x", self.topic, f"realtime:{self.air('bob')}", f"live:{self.topic.upper()}:air:{self.mids['bob']}"]:
             self.assertFalse(self.can(BOB, topic), topic)
-        ok, out = self.pg.psql(f"begin; set local role anon; select set_config('realtime.topic', {q(air)}, true); select count(*) from realtime.messages; commit;")
+        ok, out = self.pg.psql(f"begin; set local role anon; select set_config('realtime.topic', {q(self.air('bob'))}, true); select count(*) from realtime.messages; commit;")
         self.assertFalse(ok)
 
     def test_leaving_removing_and_the_tester_list_close_the_channel(self):
         self.session(members=("bob", "cat"))
-        air = f"live:{self.topic}:air"
+        bob_air, cat_air = self.air("bob"), self.air("cat")
         self.call(BOB, "live_leave", q(self.sid) + "::uuid")
-        self.assertFalse(self.can(BOB, air))
+        self.assertFalse(self.can(BOB, bob_air))
+        self.assertFalse(self.can(BOB, bob_air, write=True))
+        self.assertFalse(self.can(ANN, bob_air), "a member who left has no air to hear")
         self.call(ANN, "live_remove", q(self.sid) + "::uuid", f"'{self.mids['cat']}'")
-        self.assertFalse(self.can(CAT, air))
-        self.assertFalse(self.can(ANN, air), "the old topic is dead for everyone")
-        new_air = f"live:{self.call(ANN, 'live_state', q(self.sid) + '::uuid')['topic']}:air"
-        self.assertTrue(self.can(ANN, new_air))
-        self.assertFalse(self.can(CAT, new_air))
+        self.assertFalse(self.can(CAT, cat_air))
+        self.assertFalse(self.can(ANN, self.air("ann")), "the old topic is dead for everyone")
+        new = self.call(ANN, 'live_state', q(self.sid) + '::uuid')['topic']
+        self.assertTrue(self.can(ANN, self.air("ann", new)))
+        self.assertTrue(self.can(ANN, self.air("ann", new), write=True))
+        self.assertFalse(self.can(CAT, self.air("cat", new)))
+        self.assertFalse(self.can(ANN, self.air("cat", new)), "a removed member's air is closed")
         self.owner(f"delete from community_testers where user_id = '{ANN}';")
-        self.assertFalse(self.can(ANN, new_air))
+        self.assertFalse(self.can(ANN, self.air("ann", new)))
 
 
 class SafeAndClosed(LiveBase):
@@ -766,8 +824,10 @@ class SafeAndClosed(LiveBase):
             self.assertEqual(auth, "true" if name in browser else "false", name)
         # 21, and since the security hunt of 2026-12-11 the four wrapped ones' renamed cores and three guard helpers;
         # since 20261212180000_live_one_tab.sql live_tab_ok (its p_tab versions share the browser functions' names);
-        # since 20261212200000_live_names.sql live_member_name.
-        self.assertEqual(len(rows), 21 + 4 + 4 + 1 + 1)
+        # since 20261212200000_live_names.sql live_member_name; since 20261216200000_live_guards.sql two renamed
+        # wrapped ones (live_step_kept, live_pen_core) and nine helpers; since 20261219120000_live_room_shares.sql two
+        # room helpers (live_room_by_starter, live_room_ok).
+        self.assertEqual(len(rows), 21 + 4 + 4 + 1 + 1 + 2 + 9 + 2)
 
     def test_every_security_definer_function_fixes_its_search_path(self):
         out = self.owner("select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prosecdef "

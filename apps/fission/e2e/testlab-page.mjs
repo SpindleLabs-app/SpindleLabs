@@ -763,6 +763,8 @@ try {
       await page.selectOption(".testlab-page select[name=direction]", "angle");
       // The edge runs along X, so either way along it is 0° or 180° from +X, level.
       await until(page, () => /^Pushes level, towards [+−]X\.$/.test(document.querySelector(".testlab-aim-words")?.textContent ?? ""), null, "the angle starts where it pointed");
+      // Typed and entered straight after each other, no retry: a redraw between the keys and Enter threw "-45" away once
+      // in CI at 1280 px (16 Dec 2026); the page now keeps what is typed across a redraw (typed-carry.ts, merge review C4).
       await page.fill(".testlab-page input[name=around]", "30");
       await page.press(".testlab-page input[name=around]", "Enter");
       await page.fill(".testlab-page input[name=up]", "-45");

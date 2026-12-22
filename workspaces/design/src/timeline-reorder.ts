@@ -50,6 +50,11 @@ export interface ItemDrag {
   act(a: BarAction): void;
   /** A drag the browser cancelled: the bar drawn again as the document has it. */
   cancel(): void;
+  /**
+   * Live previews batch 4: the drop the item would make where it is now, while it would move (null while it would
+   * stay, is refused, or is far from the bar), and null once the drag ends, after the drop or call-off is sent.
+   */
+  preview?(a: BarAction | null): void;
 }
 
 /**
@@ -82,6 +87,7 @@ export function dragItem(row: HTMLElement, list: HTMLElement, li: HTMLElement, o
       line!.style.left = `${x - 1}px`;
       line!.dataset.place = String(p); // read by the e2e test
       line!.dataset.state = note!.dataset.state = state.kind;
+      o.preview?.(state.kind === "moves" ? { kind: "item", id: o.id, place: p } : null);
       if (state.kind === "refused" || state.kind === "away") {
         note!.hidden = false;
         note!.textContent = state.kind === "away" ? AWAY_WORDS : state.message;
@@ -132,6 +138,7 @@ export function dragItem(row: HTMLElement, list: HTMLElement, li: HTMLElement, o
       const r = row.getBoundingClientRect();
       if (e.type === "pointerup" && !awayFromBar(e.clientY, r.top, r.bottom)) o.act({ kind: "item", id: o.id, place: place! });
       else o.cancel();
+      o.preview?.(null);
     };
     const unlisten = callOff(
       document,
@@ -139,6 +146,7 @@ export function dragItem(row: HTMLElement, list: HTMLElement, li: HTMLElement, o
       () => {
         end();
         o.cancel();
+        o.preview?.(null);
       },
     );
     // The item holds the pointer from the press, so the moves and the release come back to it wherever the

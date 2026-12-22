@@ -382,8 +382,10 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
         const text = app.textOf(applyOps(JSON.parse(live!.text) as Json, step.diff) as Json);
         const h = await hash(text);
         if (stopped || h !== step.result) return h; // a wrong result: the machine loads the whole design
-        live = { session: link.session, seq: step.seq, text };
+        // Put in place first: a text that doesn't read as a project throws here and is never kept as the session's
+        // (LV7 B6), so taking back a change made here always puts back a design that reads.
         const drawn = app.put(text, false);
+        live = { session: link.session, seq: step.seq, text };
         app.record(`${nameOf(members, step.author)}: ${step.label}`);
         fenceHere();
         void drawn.then((fp) => check(step, fp));
@@ -392,14 +394,15 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
       load: async (seq: number, text: string) => {
         const h = await hash(text);
         if (stopped) return null;
-        live = { session: link.session, seq, text };
         if (!opened) {
+          await app.open(text); // a text that doesn't read throws: not kept (B6)
           opened = true;
-          await app.open(text);
+          live = { session: link.session, seq, text };
           if (!stopped) fenceHere();
           return h;
         }
         const drawn = app.put(text, freshNext);
+        live = { session: link.session, seq, text };
         freshNext = false;
         // The whole design loaded for a fingerprint that differed: that step's fingerprint, checked again (if this is it).
         const again = recheck;
@@ -449,7 +452,12 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
         // (LV1d2's browser check). Looked at again then: a step taken in meanwhile may have settled it already.
         queueMicrotask(() => {
           if (stopped || !live || app.text() === live.text) return;
-          void app.put(live.text, false);
+          try {
+            void app.put(live.text, false);
+          } catch {
+            // Never: only a text that read is kept (B6). If it ever were, the next step or whole load puts it right.
+            return;
+          }
           app.amend(); // the step it made is left the same as the one before: gone
           options.onTakenBack?.();
         });

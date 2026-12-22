@@ -15,6 +15,7 @@
 // 1280 px; run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { launch, listenErrors } from "./browser.mjs";
 import { liveSite } from "./live-site.mjs";
 import { pinProperties } from "./properties.mjs";
@@ -74,7 +75,7 @@ async function kept(fault) {
 /** Saves to a file (Save, the name box's default): the file's text. */
 async function saved(p) {
   const [download] = await Promise.all([p.waitForEvent("download"), p.click("#save")]);
-  return readFileSync(await download.path(), "utf8");
+  return projectText(readFileSync(await download.path()));
 }
 
 /** The next visit with storage well again. */

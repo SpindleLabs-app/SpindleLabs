@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import type { GeometryReference, StableId } from "@fission/core";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { insertCombine } from "../src/combine.ts";
-import { insertPreset, partDocument, type DesignDocument } from "../src/document.ts";
+import { insertPreset, numberPieces, partDocument, type DesignDocument } from "../src/document.ts";
 import { drawnFrame, facePlane } from "../src/face-sketch.ts";
 import { sketchSpot } from "../src/face-pick.ts";
 import { faceHeld, sketchEdgeTargets } from "../src/face-edges.ts";
@@ -21,10 +21,10 @@ import { BodyCache, rebuildTimeline, settleKept } from "../src/rebuild.ts";
 import { extrudeSketch } from "../src/extrude.ts";
 import { editFeature } from "../src/feature-edit.ts";
 import { readDesignReference } from "../src/references.ts";
-import { suppressItem } from "../src/timeline-edits.ts";
+import { moveMarker, suppressItem } from "../src/timeline-edits.ts";
 import { findInScene, joinBodies, sceneReference, shownBodies, type Scene } from "../src/scene.ts";
 import { referenceLabel } from "../src/selection.ts";
-import { addFaceSketch, drawCircle } from "../src/sketch.ts";
+import { addFaceSketch, drawCircle, drawRectangle } from "../src/sketch.ts";
 
 const kernel = nodeKernel();
 
@@ -182,18 +182,32 @@ test("hand-worked: a sketch on a piece of a split face, once no Combine splits i
   assert.ok(whole.status === "built");
   assert.equal(whole.plane, undefined);
   assert.equal(whole.placement?.plane.origin[2], 10);
-  // The bar made 8 tall as well: its top is the plane z = 8, which (0, 0, 10) is 2 mm off. The one face named
-  // feature-1/top now has neither the reference's tag (it borders all four sides, not the tool's wall) nor its origin,
-  // so the sketch lies on it with the warning (rule 3, section 8), exactly as it does while a Combine is built (the
-  // nightly session that found it: Design placed it silently whenever no body of the design was a Combine's).
+  // The bar made 8 tall as well: its top is the plane z = 8. The origin is judged seen square onto the top (bug-reports
+  // #21: a top that moved along its normal, a box made taller or lower, still lies under the sketch), so (0, 0, 10)
+  // falls on its corner (0, 0, 8): the face holds it, placed with no warning though the tag no longer fits.
   runs.push(await sceneOf(suppressItem(editFeature(near.doc, "feature-1", { height: 8 }), combine, true)));
   const lower = runs[1].build.results[near.id];
   assert.ok(lower.status === "built");
-  assert.equal(lower.plane?.cause, "plane-split");
+  assert.equal(lower.plane, undefined);
   assert.equal(lower.placement?.plane.origin[2], 8);
+  // With a circle of its own at (15, 10) the sketch's middle is that centre. The bar cut to 10 wide (x 0..10) and 8
+  // tall: the one face named feature-1/top has neither the reference's tag (it borders all four sides, not the tool's
+  // wall) nor the middle (5 mm past its x = 10 edge, at any height), so the sketch lies on it with the warning (rule 3,
+  // section 8), exactly as it does while a Combine is built (the nightly session that found it: Design placed it
+  // silently whenever no body of the design was a Combine's).
+  const ringed = drawCircle(near.doc, near.id, [15, 10], 2).doc;
+  runs.push(await sceneOf(suppressItem(editFeature(ringed, "feature-1", { width: 10, height: 8 }), combine, true)));
+  const gone = runs[runs.length - 1].build.results[near.id];
+  assert.ok(gone.status === "built");
+  assert.equal(gone.plane?.cause, "plane-split");
+  assert.equal(gone.placement?.plane.origin[2], 8);
+  // 20 wide, the middle (15, 10) is on the top again, at its old height or not: no warning.
+  runs.push(await sceneOf(suppressItem(editFeature(ringed, "feature-1", { width: 20, height: 8 }), combine, true)));
+  const back = runs[runs.length - 1].build.results[near.id];
+  assert.ok(back.status === "built" && back.plane === undefined && back.placement?.plane.origin[2] === 8);
   // And with the Combine built, the same lower bar: the near piece is gone from z 10 too, but its tag still finds it.
   runs.push(await sceneOf(editFeature(near.doc, "feature-1", { height: 8 })));
-  const built = runs[2].build.results[near.id];
+  const built = runs[runs.length - 1].build.results[near.id];
   assert.ok(built.status === "built" && built.plane === undefined && built.placement?.plane.origin[2] === 8);
   for (const r of runs) await r.cache.clear();
 });
@@ -397,4 +411,40 @@ test("hand-worked: a reference holding a tag no piece has any more is lost, neve
   assert.equal(findInScene(old, after.scene).status, "gone");
   assert.equal(findInScene(face("face:feature-2/left#face:feature-2/back,face:feature-2/bottom,face:feature-2/front"), after.scene).status, "found");
   await after.cache.clear();
+});
+
+test("hand-worked: an extrude on a moved piece of a cut box stays on that piece when the box is made taller (bug-reports #36, A2-7; #21)", async () => {
+  // Box 1 40 x 30 x 20; Box 2 10 x 40 x 60 moved to x 20..30, y -5..35, z -5..55, so cutting it out splits Box 1 in two:
+  // x 0..20 and x 30..40. A sketch drawn on Box 1's whole top (z 20) before the Cut, a rectangle x 32..37, y 10..15 over
+  // the right piece, extruded 5. The Cut goes in before the sketch (the marker back on Box 2's Move), the right piece
+  // (piece 1) is moved 50 along x, and the marker goes to the end: the sketch's middle (34.5, 12.5) is under the right
+  // piece only, carried with it to (84.5, 12.5), so the extrude is x 82..87, y 10..15, z 20..25.
+  const { doc: two, bodies } = boxes([[40, 30, 20], [0, 0, 0]], [[10, 40, 60], [20, -5, -5]]);
+  const beforeSketch = two.timeline.features.at(-1)!.id;
+  // Drawn as the app records it: with where Box 1's body was (never moved: the world's frame), so later Moves carry it.
+  const s = addFaceSketch(two, { plane: facePlane("feature-1", "top"), feature: "feature-1" }, { ...drawnFrame([0, 0, 1], [20, 15, 20]), body: { origin: [0, 0, 0], xAxis: [1, 0, 0], normal: [0, 0, 1], size: 1 } });
+  const e = extrudeSketch(drawRectangle(s.doc, s.id, [32, 10], [37, 15]).doc, s.id, 5);
+  const c = insertCombine(moveMarker(e.doc, beforeSketch), bodies[0], [bodies[1]], "cut");
+  // The pieces numbered as the app numbers them after the Cut's first build (piece 1 is the right one, x 30..40).
+  const first = await sceneOf(c.doc);
+  const numbered = numberPieces(c.doc, Object.keys(first.build.bodies));
+  await first.cache.clear();
+  const doc = moveMarker(insertMove(numbered, [`body:${c.id}/piece:1`], { ...NO_MOVE, x: 50 }).doc, null);
+  const boundsAt = async (d: DesignDocument) => {
+    const { build, cache } = await sceneOf(d);
+    const piece = (await cache.view(build.bodies[`body:${c.id}/piece:1`].handle)).bounds;
+    const extrude = (await cache.view(build.bodies[`body:${e.id}`].handle)).bounds;
+    await cache.clear();
+    return { piece, extrude };
+  };
+  const near = (got: number[][], want: number[][]) => got.every((p, i) => p.every((x, k) => Math.abs(x - want[i][k]) < 1e-9));
+  const low = await boundsAt(doc);
+  assert.ok(near(low.piece, [[80, 0, 0], [90, 30, 20]]), JSON.stringify(low.piece));
+  assert.ok(near(low.extrude, [[82, 10, 20], [87, 15, 25]]), JSON.stringify(low.extrude));
+  // Box 1 made 30 tall: the moved piece's top rises to z 30 and the sketch with it. Judged at the height it was drawn
+  // (z 20) the middle lay on neither piece, so the sketch went to the largest piece (x 0..20) and the extrude jumped to
+  // x 32..37 beside it, in the air. Seen square onto each piece it is still under the moved one: x 82..87, z 30..35.
+  const tall = await boundsAt(editFeature(doc, "feature-1", { height: 30 }));
+  assert.ok(near(tall.piece, [[80, 0, 0], [90, 30, 30]]), JSON.stringify(tall.piece));
+  assert.ok(near(tall.extrude, [[82, 10, 30], [87, 15, 35]]), JSON.stringify(tall.extrude));
 });

@@ -84,18 +84,32 @@ export class FakeLiveServer {
   /** The next start answers this instead (then back to normal). */
   startAnswer: string | null = null;
   readonly log: string[] = [];
+  /**
+   * LV2e: the next step's broadcast is lost on its way to this account (a dropped packet), so its page sees the step
+   * after it out of turn and must catch up through live_since. Cleared once used.
+   */
+  loseNextStepFor: string | null = null;
+  /** LV2e: how long live_since takes to answer, ms (a slow line to the server); the check's route waits it out. */
+  sinceDelayMs = 0;
   /** Access token -> account id (set by the sign-in fake). */
   readonly tokens = new Map<string, string>();
   private n = 0;
 
   constructor() {
-    this.realtime.allow = (token, topic) => {
+    // live_may_join (20261217020000_live_own_air.sql): a member listens to steps and to every member's own air topic,
+    // and sends and tracks only on their own.
+    const rule = (token: string | null, topic: string, write: boolean) => {
       const user = token ? this.tokens.get(token) : undefined;
-      const m = /^live:([0-9a-f]{32}):(steps|air)$/.exec(topic);
+      const m = /^live:([0-9a-f]{32}):(steps|air:([0-9a-f-]{36}))$/.exec(topic);
       if (!user || !m) return false;
       const s = this.sessions.find((x) => x.topic === m[1] && !x.ended);
-      return !!s && s.members.some((x) => x.user === user);
+      const me = s?.members.find((x) => x.user === user);
+      if (!s || !me) return false;
+      if (m[2] === "steps") return !write;
+      return m[3] === me.id || (!write && s.members.some((x) => x.id === m[3]));
     };
+    this.realtime.allow = (token, topic) => rule(token, topic, false);
+    this.realtime.allowWrite = (token, topic) => rule(token, topic, true);
   }
 
   private uuid() {
@@ -329,7 +343,15 @@ export class FakeLiveServer {
       delete envelope.message;
       envelope.fetch = true;
     }
-    this.realtime.fromDatabase(topic, "step", envelope);
+    const lose = this.loseNextStepFor;
+    this.loseNextStepFor = null;
+    const all = this.realtime.joined;
+    if (lose !== null) this.realtime.joined = all.filter((j) => !(j.token !== null && this.tokens.get(j.token) === lose));
+    try {
+      this.realtime.fromDatabase(topic, "step", envelope);
+    } finally {
+      this.realtime.joined = all;
+    }
     return { status: "sent", seq, part, at: now };
   }
 

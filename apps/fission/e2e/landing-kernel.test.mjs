@@ -164,6 +164,6 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(readmeProblems(`${README}\nPro is US$9 a month.\n`).join(), /a price/);
   assert.match(readmeProblems(README.replace("**LaserLab:**", "**Laser:**")).join(), /LaserLab not listed as a preview/);
   assert.match(readmeProblems(README.replace("Not built yet: fillets,", "Not built yet: Shell, fillets,")).join(), /Shell called not built/);
-  assert.match(readmeProblems(README.replace("gave **no wrong solids**", "gave good results")).join(), /reliability isn't up front/);
+  assert.match(readmeProblems(README.replace(/^[\s\S]*?## What you can do today/, (top) => top.replaceAll("no wrong solids", "good results"))).join(), /reliability isn't up front/);
   assert.match(readmeProblems(README.replace("parts from 1 µm to 1 km, to a 10 nm tolerance", "parts of many sizes")).join(), /range and tolerance/);
 });

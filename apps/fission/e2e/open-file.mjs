@@ -8,6 +8,7 @@
 //    browser (both said "Untitled"); a project with a name of its own keeps it whatever the file is called.
 // Run with `npm run e2e` (after `npm run build`). ONLY=<letters> picks checks.
 import assert from "node:assert/strict";
+import { projectText } from "./saved-project.mjs";
 import { boot, check, fails, savedMark, status, storedProjects, volumeIs } from "./save-picker-lib.mjs";
 import { startWithBox } from "./start.mjs";
 import { pinProperties } from "./properties.mjs";
@@ -20,7 +21,7 @@ async function saveFile(page) {
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
   const chunks = [];
   for await (const c of await download.createReadStream()) chunks.push(c);
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  return JSON.parse(projectText(Buffer.concat(chunks)));
 }
 const openFile = (page, name, file) => page.setInputFiles("#open-file", { name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
 /** `base` (a file the app saved: one 40 x 30 x 20 box) named `name` inside, `width` wide. */

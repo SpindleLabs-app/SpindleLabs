@@ -42,6 +42,8 @@ export interface FileMenuParts {
   save: FileMenuEntry;
   /** Save As…, listed after Save when given: it asks for a name and place again. */
   saveAs?: FileMenuEntry;
+  /** Save as plain JSON…, listed after Save As when given (.spindle plan PR 4): the design's history as one plain file, for debugging. */
+  savePlain?: FileMenuEntry;
   /** The name of what is on screen ("SliceLab", "Community"), for the words of an entry that is off there. */
   where(): string;
   /** The entries of the workspace on screen, or null when it has none. */
@@ -86,7 +88,7 @@ export function fileSections(parts: FileMenuParts, phone = false): MenuSection[]
   });
   const newEntry = entries?.new ?? { id: NEW_ID, label: "New", title: "", off: noNew(where), run() {} };
   const exports = entries?.exports?.length ? entries.exports : [{ id: EXPORT_STL_ID, label: "Export STL", title: "", off: noExport(where), run() {} }];
-  const project: MenuSection = { items: [item(newEntry, "new"), ...(parts.home ? [item(parts.home, "folder", true)] : []), item(parts.open, "open", true), ...(parts.projects ? [item(parts.projects, "folder", true)] : []), ...(parts.versions ? [item(parts.versions, "undo", true)] : []), ...(parts.printLog ? [item(parts.printLog, "print-check", true)] : []), ...(parts.myDesigns ? [item(parts.myDesigns, "account", true)] : []), ...(parts.share ? [item(parts.share, "export", true)] : []), ...(parts.publish ? [item(parts.publish, "export", true)] : []), ...(parts.live ? [item(parts.live, "community", true)] : []), item(parts.save, "save", true), ...(parts.saveAs ? [item(parts.saveAs, "save", true)] : [])] };
+  const project: MenuSection = { items: [item(newEntry, "new"), ...(parts.home ? [item(parts.home, "folder", true)] : []), item(parts.open, "open", true), ...(parts.projects ? [item(parts.projects, "folder", true)] : []), ...(parts.versions ? [item(parts.versions, "undo", true)] : []), ...(parts.printLog ? [item(parts.printLog, "print-check", true)] : []), ...(parts.myDesigns ? [item(parts.myDesigns, "account", true)] : []), ...(parts.share ? [item(parts.share, "export", true)] : []), ...(parts.publish ? [item(parts.publish, "export", true)] : []), ...(parts.live ? [item(parts.live, "community", true)] : []), item(parts.save, "save", true), ...(parts.saveAs ? [item(parts.saveAs, "save", true)] : []), ...(parts.savePlain ? [item(parts.savePlain, "save", true)] : [])] };
   const out: MenuSection = { items: exports.map((e) => item(e, "export")) };
   return phone ? [out, project] : [project, out];
 }

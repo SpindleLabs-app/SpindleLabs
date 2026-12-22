@@ -649,9 +649,16 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     }
   });
 
+  /** The Design whose view draws the change waiting for Accept (live previews batch 4c), to take it away again. */
+  let previewedIn: { previewCommands?(commands: readonly Command[] | null): void | Promise<void> } | null = null;
+  function unpreview() {
+    void previewedIn?.previewCommands?.(null);
+    previewedIn = null;
+  }
   function discard() {
     if (pending && !pending.decided) pending.reject();
     pending = null;
+    unpreview();
   }
   /**
    * Goes up each time another project takes the open one's place (a tab chosen, a file opened, a new design). An answer
@@ -702,6 +709,11 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
       pending = action;
       showProgress({ stage: "checking", attempt: answer.attempts, fraction: PREVIEWING, working: answer.explanation, commands: answer.commands.length }, "Making the preview…");
       showPreview(action, await action.preview(), shown.rows, shown.adds, answer.attempts, answer.explanation);
+      // The change drawn in the view too, as Accept would leave the design (live previews batch 4c, Ben's rule of 16 Dec 2026).
+      if (shown.rows.length > 0 && pending === action && !action.decided) {
+        previewedIn = design;
+        void design.previewCommands?.(answer.commands);
+      }
     } catch (e) {
       say((e as Error).message, true);
     } finally {
@@ -793,6 +805,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     (box.querySelector("#ai-accept") as HTMLButtonElement).disabled = rows.length === 0;
     result.replaceChildren(box);
     box.querySelector("#ai-accept")!.addEventListener("click", async () => {
+      unpreview(); // Accept's own rebuild draws the change from here
       try {
         await action.accept();
         say(`Done: ${preview.label}. Undo takes it back in one step.`);
@@ -804,6 +817,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     box.querySelector("#ai-reject")!.addEventListener("click", () => {
       action.reject();
       pending = null;
+      unpreview();
       say("Rejected: nothing was changed.");
     });
   }

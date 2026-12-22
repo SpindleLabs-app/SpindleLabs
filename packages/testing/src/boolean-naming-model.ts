@@ -400,12 +400,15 @@ interface Face {
 }
 
 /**
- * A solid's faces. A face's names are every name its patches carry, ranked
- * by `rank` (the body each came from: the target's before the tools', rule
- * 4), then by its place in the patches' lists (so a face merged earlier
- * keeps the name it showed), then by the rest of `rank` (made order).
+ * A solid's faces. A face's names are every name its patches carry. When
+ * a feature settles its result, `origins` are its inputs in order (the
+ * target's before the tools', rule 4): each name is ranked by the input it
+ * came from and its place in that input face's list (so a face merged
+ * earlier keeps the name it showed), then by `made` (made order). Without
+ * `origins` (reading a body already settled, whose every patch of a face
+ * carries the face's one list) the names keep that list's order.
  */
-function facesOf(g: Grid, s: Solid, rank: Made, faults: ReadonlySet<BooleanFault>, origins?: readonly Solid[]): Face[] {
+function facesOf(g: Grid, s: Solid, faults: ReadonlySet<BooleanFault>, origins?: { inputs: readonly Solid[]; made: Made }): Face[] {
   const seen = new Set<number>();
   const faces: Face[] = [];
   eachPatch(g, s.cells, (c0, d) => {
@@ -426,14 +429,12 @@ function facesOf(g: Grid, s: Solid, rank: Made, faults: ReadonlySet<BooleanFault
         todo.push(n);
       }
     }
-    const place = new Map<string, number>();
-    for (const c of patches)
-      s.names.get(key(c, d))!.forEach((n, i) => {
-        if (i < (place.get(n) ?? Infinity)) place.set(n, i);
-      });
+    // Every name the patches carry, in the order the walk meets them (a settled face's one list, as it was).
+    const carried = new Set<string>();
+    for (const c of patches) for (const n of s.names.get(key(c, d))!) carried.add(n);
     // The body a name came from (rule 4): the first input whose face, lying where this face lies, carries it; else the
-    // first whose face turned the other way does (a cut's wall, from the tool's face); a name neither carries by the
-    // body holding it anywhere. Never only the latter: a body holding a copy of another's faces (a kept tool joined in, #431) would
+    // first whose face turned the other way does (a cut's wall, from the tool's face). Never the body holding it
+    // anywhere: a body holding a copy of another's faces (a kept tool joined in, #431) would
     // put its name first on a face that lies on the other body alone.
     // Its place is then its place in that input face's list (#430: a tool's face lying on the target's, both carrying
     // the target's earlier-made name, must not lift that name over the target's own first name).
@@ -443,8 +444,8 @@ function facesOf(g: Grid, s: Solid, rank: Made, faults: ReadonlySet<BooleanFault
     const inOrigin = (o: Solid, n: string, turned: boolean): number => {
       let at = Infinity;
       for (const c of patches) {
+        // Never off the grid: a filled cell is never on its edge (axisOf's empty layer all round), so across() is a cell.
         const cell = turned ? across(g, c, d) : c;
-        if (cell < 0) continue;
         const k = o.names.get(key(cell, turned ? opposite(d) : d))?.indexOf(n) ?? -1;
         if (k >= 0 && k < at) at = k;
       }
@@ -452,18 +453,23 @@ function facesOf(g: Grid, s: Solid, rank: Made, faults: ReadonlySet<BooleanFault
     };
     const fromHere = (n: string): [number, number] | null => {
       for (const turned of [false, true])
-        for (const [i, o] of (origins ?? []).entries()) {
+        for (const [i, o] of origins!.inputs.entries()) {
           const at = inOrigin(o, n, turned);
           if (at < Infinity) return [i, at];
         }
       return null;
     };
-    const sortKey = (n: string) => {
-      const r = rank(n);
-      const here = fromHere(n);
-      return here === null ? [r[0], place.get(n)!, ...r.slice(1)] : [...here, ...r.slice(1)];
-    };
-    let names = [...place.keys()].sort((x, y) => lexCompare(sortKey(x), sortKey(y)));
+    // Every name a settled patch carries came from an input face lying there (kept faces, coincident faces) or from a
+    // tool's face across it (a cut's wall). Only the planted wall-target-name fault writes another (the target's first
+    // name, on a wall): such a name goes after every name an input face here carries, in the order the walk met it.
+    // (Before bug-reports#18 it ranked by the body holding it anywhere: a branch only that fault reached, no test read.)
+    const sortKey = (n: string) => [...fromHere(n)!, ...origins!.made(n)];
+    let names = [...carried];
+    if (origins !== undefined) {
+      const foreign = names.filter((n) => fromHere(n) === null);
+      const known = names.filter((n) => !foreign.includes(n)).sort((x, y) => lexCompare(sortKey(x), sortKey(y)));
+      names = [...known, ...foreign];
+    }
     if (faults.has("merge-tool-first")) names.reverse();
     if (faults.has("merge-one-name")) names = names.slice(0, 1);
     let low = patchLow(g, patches[0], d);
@@ -479,9 +485,9 @@ function facesOf(g: Grid, s: Solid, rank: Made, faults: ReadonlySet<BooleanFault
 }
 
 /** The solid with every patch renamed to its face's names, so the next feature sees whole faces. */
-function settled(g: Grid, s: Solid, rank: Made, faults: ReadonlySet<BooleanFault>, origins?: readonly Solid[]): Solid {
+function settled(g: Grid, s: Solid, made: Made, faults: ReadonlySet<BooleanFault>, inputs: readonly Solid[]): Solid {
   const names = new Map<number, readonly string[]>();
-  for (const f of facesOf(g, s, rank, faults, origins)) for (const c of f.patches) names.set(key(c, f.d), f.names);
+  for (const f of facesOf(g, s, faults, { inputs, made })) for (const c of f.patches) names.set(key(c, f.d), f.names);
   return { cells: s.cells, names };
 }
 
@@ -670,8 +676,7 @@ function pieceSolid(after: Solid, pieces: { of: Int32Array }, p: number): Solid 
 
 // Rebuild -------------------------------------------------------------------
 
-/** For reading faces already settled: each keeps its names' order. Faults are planted only where a feature settles its result. */
-const KEEP_ORDER: Made = () => [0];
+/** For reading faces already settled: faults are planted only where a feature settles its result. */
 const NONE: ReadonlySet<BooleanFault> = new Set();
 
 interface Body {
@@ -721,14 +726,6 @@ export function rebuildBooleans(features: readonly BooleanFeature[], faults: Ite
     if (b === undefined) throw new Failed(`no body ${id}`);
     return b;
   };
-  /** The rank for a merged face's lists: the body each name was on, in `order`, then made order. */
-  const rankBy = (order: readonly Solid[]): Made => {
-    const from = new Map<string, number>();
-    order.forEach((s, i) => {
-      for (const l of s.names.values()) for (const n of l) if (!from.has(n)) from.set(n, i);
-    });
-    return (name) => [from.get(name) ?? order.length, ...made(name)];
-  };
   const refusePinch = (s: Solid, matters?: (around: readonly number[]) => boolean) => {
     if (!fs.has("pinch-allowed") && pinched(g, s.cells, matters)) throw new Failed("the result would touch itself only along an edge or at a corner");
   };
@@ -761,7 +758,7 @@ export function rebuildBooleans(features: readonly BooleanFeature[], faults: Ite
           const touched = (around: readonly number[]) => around.some((c) => block.cells[c] === 1) || new Set(around.filter((c) => raw.cells[c] === 1).map((c) => lumps.of[c])).size === 1;
           refusePinch(raw, touched);
           refuseSliver(raw, touched);
-          const after = settled(g, raw, rankBy(order), fs, order);
+          const after = settled(g, raw, made, fs, order);
           const pieces = piecesOf(g, after.cells);
           const out: Body[] = [];
           for (let p = 0; p < pieces.count; p++) {
@@ -808,12 +805,11 @@ export function rebuildBooleans(features: readonly BooleanFeature[], faults: Ite
     }
     refusePinch(raw);
     refuseSliver(raw);
-    const rank = rankBy([body.solid, ...tools]);
-    const after = settled(g, raw, rank, fs, [body.solid, ...tools]);
+    const after = settled(g, raw, made, fs, [body.solid, ...tools]);
     const pieces = piecesOf(g, after.cells);
     // A Combine join: the piece holding the target keeps its id, whether or not any of its faces survive (a tool may swallow it).
     const holder = op === "join" ? pieces.of[body.solid.cells.indexOf(1)] : -1;
-    const { keeper, order } = ranked(g, facesOf(g, body.solid, KEEP_ORDER, NONE), after, pieces, made, fs, holder);
+    const { keeper, order } = ranked(g, facesOf(g, body.solid, NONE), after, pieces, made, fs, holder);
     const out: Body[] = [{ id: body.id, solid: pieceSolid(after, pieces, keeper) }];
     order.forEach((p, i) => {
       // The planted F2 bug: a tool's apart lump keeps the tool's own id.
@@ -894,7 +890,7 @@ function describe(g: Grid, bodies: readonly Body[], made: Made, faults: Readonly
   const faceOf: Map<number, number>[] = [];
   bodies.forEach((b, bi) => {
     const map = new Map<number, number>();
-    for (const f of facesOf(g, b.solid, KEEP_ORDER, NONE).sort((x, y) => lexCompare(made(x.names[0]), made(y.names[0])) || lexCompare(x.low, y.low))) {
+    for (const f of facesOf(g, b.solid, NONE).sort((x, y) => lexCompare(made(x.names[0]), made(y.names[0])) || lexCompare(x.low, y.low))) {
       for (const c of f.patches) map.set(key(c, f.d), all.length);
       all.push({ body: bi, face: f });
     }

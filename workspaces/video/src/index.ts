@@ -64,3 +64,7 @@ export const videoWorkspace: WorkspacePlugin = {
     return { unmount: () => ctx.properties.replaceChildren() };
   },
 };
+
+export { VideoError, type VideoErrorCode } from "./errors.ts";
+export * from "./time.ts";
+export * from "./mp4/index.ts";

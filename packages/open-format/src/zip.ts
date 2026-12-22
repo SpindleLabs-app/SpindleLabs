@@ -255,6 +255,10 @@ export function readZipDirectory(bytes: Uint8Array): ZipEntry[] {
 }
 
 async function inflateRaw(data: Uint8Array, expected: number, where: string): Promise<Uint8Array> {
+  // Bytes in shared memory are a caller's fault, not a damaged file: the web's streams and digests refuse them (a
+  // TypeError), and below any stream error reads as bad DEFLATE, so they are refused here first, as what they are.
+  // (Node 24's DecompressionStream refuses them where Node 22's took them, which read a fault as damage.)
+  if (!(data.buffer instanceof ArrayBuffer)) throw new TypeError(`${where}: the bytes are in shared memory, which can't be unpacked`);
   const stream = new DecompressionStream('deflate-raw');
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();

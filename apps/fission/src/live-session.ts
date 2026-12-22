@@ -20,6 +20,8 @@ export interface SessionLink {
   onNotice(listener: (n: LinkNotice) => void): () => void;
   status(): TransportStatus;
   people(): HelloMessage[];
+  /** Listens to these members' own air topics (their pointers, looks and presence): the members live_state lists. */
+  listenTo(members: readonly string[]): void;
   pen(): PenMessage | null;
   /** Asks the server to change the pen (live_pen); the answer's pen is taken by the link as any newer pen is. */
   penCall(action: PenTap["action"], to?: string | null): Promise<DataResult<PenAnswer>>;
@@ -356,6 +358,8 @@ export class LiveSession<L extends SessionLink> {
 
   /** Signed out (here or in another tab): out of any session, and a start or join on its way is dropped. */
   signedOut(): void {
+    // The tab's kept token goes too, even when out of a session (a rejoin that failed keeps it): LV7 C1.
+    this.deps.keep(null);
     if (this.phase === "off") return;
     if (this.now) return this.end(SIGNED_OUT_LEFT_WORDS);
     this.gen++;
@@ -573,6 +577,7 @@ export class LiveSession<L extends SessionLink> {
         return this.end(ENDED_WORDS[why]);
       }
       j.state = s.value;
+      j.link.listenTo(s.value.members.map((m) => m.id));
       this.penHeard(j, s.value.pen, false);
       this.changed();
     });

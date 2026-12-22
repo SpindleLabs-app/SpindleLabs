@@ -111,7 +111,7 @@ function span(v: unknown): Span | null {
 /**
  * null when mesh.json and its data part are structurally sound, else what is
  * wrong (spec section 13). "data" names the mesh-data part; each body has
- * "id", "number", "faces" (face names), "positions" {offset (bytes), count
+ * "id", "number", "faces" (face names, null for a face with no name), "positions" {offset (bytes), count
  * (vertices, 3 little-endian float32 each, mm)}, "indices" {offset, count
  * (uint32, a multiple of 3)}, "triangleFaces" {offset, count (one uint32 per
  * triangle: an index into faces)} and "min"/"max" (its bounding box).
@@ -129,8 +129,9 @@ export function meshProblem(json: unknown, bin: Uint8Array, dataPath: string): s
     if (typeof body.id !== 'string' || !body.id.startsWith('body:')) return `${at}.id does not start "body:"`;
     if (typeof body.number !== 'number' || !Number.isInteger(body.number) || body.number < 1) return `${at}.number is not a counting number`;
     const faces = body.faces;
-    if (!Array.isArray(faces) || !faces.every((n) => typeof n === 'string' && n.startsWith('face:'))) {
-      return `${at}.faces is not a list of face names`;
+    // null: a face with no name of its own (spec section 13), which nothing may hold.
+    if (!Array.isArray(faces) || !faces.every((n) => n === null || (typeof n === 'string' && n.startsWith('face:')))) {
+      return `${at}.faces is not a list of face names (or null)`;
     }
     const { min, max } = body;
     if (!isVector(min) || !isVector(max) || !numbersInRange([min, max]) ||

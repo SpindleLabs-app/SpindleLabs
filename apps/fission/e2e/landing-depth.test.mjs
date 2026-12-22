@@ -57,11 +57,22 @@ export function depthProblems(html, readme, arm, readFile = read) {
   }
   if (!/SVG or DXF/.test(laser)) out.push("LaserLab's files not named");
   const runs = /In ([\d,]+) random/.exec(measured)?.[1];
-  if (runs !== "30,000" || !/\*\*30,000 random booleans:\*\*/.test(readme)) out.push("the run size differs from the README");
-  const flat = /built ([\d.]+)%/.exec(measured)?.[1];
-  if (!flat || !readme.includes(`| **Flat parts together** | **8,489** | **13** | **${flat}%** |`)) out.push(`the flat build rate ${flat}% isn't the README's`);
-  if (!/no wrong part/.test(measured) || !/\| \*\*Wrong solid handed back\*\* \| \*\*0\*\* \|/.test(readme)) out.push("no wrong part isn't backed by the README");
-  if (!/never crashed/.test(measured) || !/\| Crashed \| 0 \|/.test(readme)) out.push("never crashed isn't backed by the README");
+  if (runs !== "800,000" || !/\*\*800,000 flat-faced booleans/.test(readme)) out.push("the run size differs from the README");
+  // Held to the flat run's own table, not the mixed run's below it.
+  const flatRun = readme.slice(readme.indexOf("**800,000 flat-faced booleans"), readme.indexOf("**30,000 mixed booleans"));
+  // The refused share, rounded to a whole percent, is the README's (4,073 of 400,000 = 1.02%).
+  const refusedShare = /The ([\d.]+)% it refused/.exec(measured)?.[1];
+  const readmeShare = /\| Refused with a reason, and checked as right \| [\d,]+ \| ([\d.]+)% \|/.exec(readme)?.[1];
+  if (!refusedShare || !readmeShare || Number(refusedShare) !== Math.round(Number(readmeShare))) out.push(`the refused share ${refusedShare}% isn't the README's ${readmeShare}%`);
+  // The README's count of false refusals over both runs is kept: "all but N" while there are N, "would all have" at
+  // none; never "never refused a part it could have built" (the near-flush stress run's too-cautious refusals).
+  const falseAll = /Over both runs that is (\d+) false refusals? in 800,000/.exec(readme)?.[1];
+  const kept = falseAll === "0" ? /The [\d.]+% it refused would all have/.test(measured) && /every one of those was checked as right/.test(readme)
+    : falseAll !== undefined && /all but /.test(measured) && readme.includes(`all but ${falseAll} in 800,000`);
+  if (/never refused a part it could have built/.test(measured) || !kept) out.push("the false refusal count isn't kept");
+  if (!/edge or a point/.test(measured) || !/thinner than 1 µm/.test(measured)) out.push("the refusal reasons aren't given");
+  if (!/no wrong part/.test(measured) || !/\| \*\*Wrong solid handed back\*\* \| \*\*0\*\* \|/.test(flatRun)) out.push("no wrong part isn't backed by the README");
+  if (!/never crashed/.test(measured) || !/\| Crashed \| 0 \|/.test(flatRun)) out.push("never crashed isn't backed by the README");
   if (/\bTestLab|LaserLab|strength|laser/i.test(history + measured)) out.push("a preview named in an untagged card");
   return out;
 }
@@ -91,7 +102,11 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(depthProblems(swap(HTML, "23 materials", "40 materials"), README, ARM).join(), /says 40 materials/);
   assert.match(depthProblems(swap(HTML, 'tests <span class="landing-depth-tag">Preview</span>', "tests"), README, ARM).join(), /TestLab card not tagged/);
   assert.match(depthProblems(HTML, README, ARM, (f) => (f.includes("laser/src/flag") ? null : read(f))).join(), /LaserLab is no longer behind/);
-  assert.match(depthProblems(swap(HTML, "built 99.85%", "built 99.95%"), README, ARM).join(), /99.95% isn't the README's/);
+  assert.match(depthProblems(swap(HTML, "The 1% it refused", "The 2% it refused"), README, ARM).join(), /refused share 2% isn't the README's/);
+  assert.match(depthProblems(swap(HTML, "In 800,000 random", "In 80,000 random"), README, ARM).join(), /run size differs/);
+  assert.match(depthProblems(swap(HTML, "The 1% it refused would all have", "The 1% it refused, all but one, would have"), README, ARM).join(), /false refusal count isn't kept/);
+  assert.match(depthProblems(HTML, swap(README, "Over both runs that is 0 false refusals", "Over both runs that is 1 false refusal"), ARM).join(), /false refusal count isn't kept/);
+  assert.match(depthProblems(swap(HTML, "handed back no wrong part and never crashed.", "handed back no wrong part, never crashed and never refused a part it could have built."), README, ARM).join(), /false refusal count isn't kept/);
   assert.match(depthProblems(HTML, swap(README, "| **Wrong solid handed back** | **0** |", "| **Wrong solid handed back** | **1** |"), ARM).join(), /no wrong part isn't backed/);
   assert.match(depthProblems(swap(HTML, "Every result is an estimate.", "Every result is exact."), README, ARM).join(), /estimates/);
   assert.match(depthProblems(swap(HTML, "and every one stays editable.", "and every one stays editable, strength tested."), README, ARM).join(), /preview named in an untagged card/);

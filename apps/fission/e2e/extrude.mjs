@@ -20,6 +20,7 @@
 // `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { extent, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
@@ -292,7 +293,7 @@ try {
     await extrudeEnter(page);
     await volume(page, "12,000 mm³");
     const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-    const saved = JSON.parse(await download.path().then((p) => import("node:fs").then((fs) => fs.readFileSync(p, "utf8"))));
+    const saved = JSON.parse(await download.path().then((p) => import("node:fs").then((fs) => projectText(fs.readFileSync(p)))));
     /** Opens `saved` with its design changed by `edit`, as a file from outside. */
     const open = async (edit) => {
       const project = structuredClone(saved);
@@ -607,7 +608,7 @@ try {
   await check("a file with a sketch on the box's top and one on XZ: each extrude is built in its sketch's frame, and Flip sends the XZ one the other way (26c)", async () => {
     const page = await fresh();
     const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-    const project = JSON.parse(readFileSync(await download.path(), "utf8"));
+    const project = JSON.parse(projectText(readFileSync(await download.path())));
     project.workspaces.design = structuredClone(FACE_DESIGN);
     const open = (p) => page.setInputFiles("#open-file", { name: "faces.fission.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(p)) });
     await open(project);
