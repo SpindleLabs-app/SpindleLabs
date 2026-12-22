@@ -178,6 +178,9 @@ try {
     await one.locator("#start-hint").waitFor();
     const cdp = await context.newCDPSession(one);
     await fillStorage(one, cdp);
+    // A full store can shrink a little by itself (the browser tidies its files), and this small design then fitted after
+    // all, about one run in four on a busy machine. Room is made below by lifting the cap, so it can sit far under what is used.
+    await cdp.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: 1024 });
     await startWithBox(one);
     await pinProperties(one);
     await typeWidth(one, "50");
