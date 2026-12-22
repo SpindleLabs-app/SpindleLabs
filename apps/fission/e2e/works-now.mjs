@@ -59,7 +59,9 @@ const LINES = {
   },
   "Move, rotate, scale and mirror": async (page) => {
     await inMenu(page, "#modify-menu", ["#modify-menu-move", "#modify-menu-rotate", "#modify-menu-scale"]);
-    await usable(page, "#mirror");
+    await page.evaluate(() => document.querySelector('#browser details[data-node="bodies"]')?.setAttribute("open", ""));
+    await page.locator('#browser [data-node="bodies"] .tree-row', { hasText: /^\s*Body 1\s*$/ }).first().click(); // a mirror image is of a body picked
+    await inMenu(page, "#modify-menu", ["#modify-menu-mirror-xy", "#modify-menu-mirror-yz"]);
   },
   "A timeline you can go back and change": async (page) => {
     await page.click("#timeline li[data-item]", { button: "right" });
@@ -73,7 +75,11 @@ const LINES = {
   "Print check, measure, STL, 3MF and OBJ export": async (page) => {
     await inMenu(page, "#inspect-menu", ["#inspect-menu-print-check", "#inspect-menu-measure"]);
     for (const kind of ["stl", "3mf", "obj"]) {
-      const [file] = await Promise.all([page.waitForEvent("download"), chooseFile(page, `file-export-${kind}`)]);
+      if (kind !== "stl") {
+        await chooseFile(page, "file-export-mesh");
+        await usable(page, `#export-choice-${kind}`);
+      }
+      const [file] = await Promise.all([page.waitForEvent("download"), kind === "stl" ? chooseFile(page, "file-export-stl") : page.click(`#export-choice-${kind}`)]);
       assert.ok(file.suggestedFilename().endsWith(`.${kind}`), file.suggestedFilename());
     }
   },
