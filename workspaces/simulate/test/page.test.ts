@@ -1492,3 +1492,32 @@ test("a design edit made while Run works leaves the answer out of date, never up
     c.kernel.hold = false;
   }
 });
+
+test("a press on Run straight after typing a load is not lost: the panel waits for the press to end before it redraws (bug-reports #33, A4-5)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle(); // the look-up after picking has drawn
+  const doc = c.ctx.properties.ownerDocument;
+  const win = doc.defaultView as unknown as { PointerEvent?: typeof Event; Event: typeof Event };
+  const pointer = (type: string) => new (win.PointerEvent ?? win.Event)(type, { bubbles: true });
+  const amount = last<HTMLInputElement>(c, "input[name=amount]")!;
+  const run = last<HTMLButtonElement>(c, "[data-testlab=run]")!;
+  assert.equal(c.ctx.properties.contains(run), true);
+  amount.value = "90";
+  // A mouse press on Run: the box loses focus as the button goes down, so its change (stored, drawn) comes between
+  // the press and the release. A button replaced then takes no click in a browser (the press and release land on two).
+  run.dispatchEvent(pointer("pointerdown"));
+  amount.dispatchEvent(new win.Event("change", { bubbles: true }));
+  await c.settle();
+  assert.equal(c.data().studies[0].loads[0].amount, 90, "the typed load is stored at once");
+  assert.equal(c.ctx.properties.contains(run), true, "the Run button pressed is still the one in the panel");
+  run.dispatchEvent(pointer("pointerup"));
+  assert.equal(c.ctx.properties.contains(run), true, "still there for the click that follows the release");
+  run.click();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(c.kernel.tests.length, 1, "one press ran the test");
+  assert.deepEqual(c.kernel.tests[0].test.loads.map((l) => ("force" in l ? l.force[2] : null)), [-90]);
+  // The panel drew once the press was over: the stored load shows.
+  assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.value, "90");
+});

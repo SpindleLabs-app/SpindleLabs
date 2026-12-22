@@ -1069,7 +1069,32 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * Draws the panel, the list and the view from the data and the last look-up, keeping what is typed in a box and not
    * yet entered (typed-carry.ts, merge review C4: a redraw between the keys and Enter threw a typed angle away).
    */
+  // bug-reports #33 (A4-5): a mouse press on a button straight after typing takes the box's focus away, so its change
+  // stores and draws between the press and the release; a button replaced then takes no click (the press and the
+  // release land on two elements). While a press in the panel lasts, a draw waits, and is made once its click is over.
+  let pressing = false;
+  let drawWaits = false;
+  const onPress = () => void (pressing = true);
+  const onRelease = () => {
+    if (!pressing) return;
+    // The click comes after the release, in the same task: the waiting draw goes after it.
+    setTimeout(() => {
+      pressing = false;
+      if (drawWaits && live) {
+        drawWaits = false;
+        draw();
+      }
+    }, 0);
+  };
+  panel.addEventListener("pointerdown", onPress);
+  doc.addEventListener("pointerup", onRelease);
+  doc.addEventListener("pointercancel", onRelease);
   const draw = () => {
+    if (pressing) {
+      drawWaits = true;
+      return;
+    }
+    drawWaits = false;
     const typed = typedIn(panel);
     drawNow();
     carryTyped(panel, typed);
@@ -2369,6 +2394,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     },
     unmount() {
       doc.removeEventListener(TEMPERATURE_EVENT, onTemperature);
+      doc.removeEventListener("pointerup", onRelease);
+      doc.removeEventListener("pointercancel", onRelease);
       phoneQuery?.removeEventListener?.("change", onPhone);
       doc.defaultView?.removeEventListener("resize", liftSheet);
       ctx.properties.removeEventListener("properties-sheet", liftSheet);
