@@ -15,6 +15,7 @@
 .guide-panels .guide-more h3, .guide-panels .guide-contents h3 { margin: 16px 0 6px; font: 600 12px/1.4 system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.8; }
 .guide-panels .guide-more p { margin: 0 0 10px; }
 .guide-panels .guide-more .guide-terms { margin-top: 0; padding-top: 0; border-top: 0; }
+.guide-panels .guide-card p a { color: var(--white); text-decoration: underline; text-underline-offset: 3px; }
 .guide-panels .guide-more-link a { color: var(--white); text-decoration: underline; text-underline-offset: 3px; }
 .guide-panels .guide-panel-close { position: sticky; top: 0; float: right; margin: 0 0 6px 10px; padding: 5px 12px; font: inherit; font-size: 13px; color: var(--white); background: var(--look-float-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); cursor: pointer; }
 

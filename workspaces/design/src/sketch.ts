@@ -590,7 +590,9 @@ export function projectEdges(doc: DesignDocument, sketchId: string, edges: reado
  * (27d: deleted whole): its curve, and its points no other curve shares
  * (a line drawn from a projected corner keeps that corner, now an
  * ordinary point); its feature no longer depended on when nothing else
- * names it.
+ * names it. The sketch's own points on their own (`drawPoint`) stay with
+ * their pins, as in `deleteCurve` (lost work hunt 2026-12-22, L4-1: they
+ * went, their pins stayed, and the project would not open again).
  */
 export function unproject(doc: DesignDocument, sketchId: string, projectionId: string): DesignDocument {
   const sketch = sketchIn(doc, sketchId);
@@ -598,8 +600,8 @@ export function unproject(doc: DesignDocument, sketchId: string, projectionId: s
   if (!p) throw new Error(`sketch ${sketchId} holds no projection ${shown(projectionId)}`);
   const projected = sketch.projected!.filter((x) => x !== p);
   const curves = sketch.curves.filter((c) => c.id !== p.made);
-  const used = usedPoints(curves, projected);
-  return withRefs(doc, { ...sketch, curves, points: sketch.points.filter((q) => used.has(q.id)) }, sketch.pins ?? [], projected);
+  const used = new Set([...usedPoints(curves, projected), ...lonePoints(sketch)]);
+  return withRefs(doc, { ...sketch, curves, points: sketch.points.filter((q) => used.has(q.id)) }, sketch.pins?.filter((q) => used.has(q.point)) ?? [], projected);
 }
 
 /** The sketch's lines as the kernel takes them, rebuilt from point ids (its circles and arcs are in `sketchCurves`). */

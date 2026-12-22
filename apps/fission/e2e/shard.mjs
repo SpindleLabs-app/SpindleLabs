@@ -96,6 +96,7 @@ export const SECONDS = {
   "history.mjs": 23,
   "home-backdrop.mjs": 266,
   "home.mjs": 2,
+  "hunt-22dec-view.mjs": 45,
   "image.mjs": 29,
   "insert.mjs": 27,
   "journeys.mjs": 203,

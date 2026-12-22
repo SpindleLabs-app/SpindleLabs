@@ -31,6 +31,16 @@ export const PREVIEW_SWITCHES = {
   "MCP server": { file: "packages/mcp/src/info.ts", holds: "spindlelabs-beta" },
 };
 
+/**
+ * Extrude's join, cut and intersect sit behind Combine's switch (extrude-panel.ts: the Operation row shows with
+ * `?combine`), so while that is off for everyone a text may name them only as a preview or in the tour (the home page,
+ * README, llms.txt and the guide all said they worked today, 22 Dec 2026). The sentences of `text` that don't.
+ */
+export function extrudeClaims(text, read) {
+  if (!stillPreview(PREVIEW_SWITCHES.Combine, read)) return [];
+  return text.split(/[.;\n<>]/).filter((s) => /\bExtrude\b/i.test(s) && /\b(add|join|cut|intersect)(s|ting|ing)?\b/i.test(s) && !/preview|guided tour/i.test(s)).map((s) => s.trim());
+}
+
 /** Whether a preview's switch still holds it back, read through `read(path)` (null when there is no such file). */
 export function stillPreview(entry, read) {
   const file = typeof entry === "string" ? entry : entry.file;

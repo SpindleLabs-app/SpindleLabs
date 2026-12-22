@@ -780,6 +780,11 @@ function readFragment(bytes: Uint8Array, moof: Box, movie: Movie, fileSize: numb
       // their own, count × the default must fit before the file's end, which
       // the loop below would find only after making room for all of them
       // (merge review 19 Dec). One sample is left to the loop's own words.
+      // A default size of 0 passes that check for any count, so a 700-byte file could claim 20 million empty samples
+      // and have room made for them all (app hunt A6-8): a run of more than one sample of no bytes is refused first.
+      if (count > 1 && !(r & TRUN_SIZE) && defaultSize === 0) {
+        throw new VideoError("mp4-fragment", `${cap(d.where)}'s fragment at byte ${moof.start} lists ${count} samples of 0 bytes each. A sample holds at least one byte.`);
+      }
       if (count > 1 && !(r & TRUN_SIZE) && at >= 0 && at + count * defaultSize > fileSize) {
         throw new VideoError("mp4-chunk-offset", `${cap(d.where)}'s fragment at byte ${moof.start} lists ${count} samples of ${defaultSize} bytes from byte ${at}, past the end of the ${fileSize}-byte file. The file may be cut short.`);
       }
