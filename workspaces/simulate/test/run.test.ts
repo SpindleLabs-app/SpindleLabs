@@ -2,8 +2,8 @@
 // worked out by hand in the comment beside it. On the real kernel: packages/testing journeys/testlab-run.journey.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { materialLibrary, type DisplayMesh, type FaceFound, type StableId, type StressTestResult } from "@fission/core";
-import { answerProblem, bentMesh, drawnScale, factorFigure, faceFacts, figure, FLAT_FACE, kernelLoads, MAX_IMBALANCE, MAX_RESIDUAL, safetyBand, safetyWords, scaleColour, stressTestOf, type StudyNow } from "../src/index.ts";
+import { materialLibrary, type DisplayMesh, type FaceFound, type StableId, type StressLoad, type StressTestResult } from "@fission/core";
+import { answerProblem, bentMesh, loadSize, loadSum, drawnScale, factorFigure, faceFacts, figure, FLAT_FACE, kernelLoads, MAX_IMBALANCE, MAX_RESIDUAL, safetyBand, safetyWords, scaleColour, stressTestOf, type StudyNow } from "../src/index.ts";
 import { factorWords, resultOf, scaleWords } from "../src/results.ts";
 import { STAGE_STEP, STAGE_WORDS, TEST_STEPS } from "../src/run.ts";
 import type { Load, Study } from "../src/study.ts";
@@ -142,6 +142,9 @@ test("H4g: the stress test sends the mesh size the study asks for: none for Norm
   assert.equal("refused" in (sent("normal", flat) as object), false);
 });
 
+/** The sound answer's one load as sent: 1000 N along +X on face 3. */
+const PULL: StressLoad[] = [{ faces: [3], force: [1000, 0, 0] }];
+
 /** A sound answer: the 100 × 10 × 10 bar pulled 1000 N along +X, held at x = 0, cut down to two points. */
 function sound(): StressTestResult {
   return {
@@ -173,8 +176,8 @@ function sound(): StressTestResult {
 
 test("an answer is checked before it is shown: each check broken alone, and the limits at 0.9× and 1.1×", () => {
   // The sound answer's strength: safety factor 25 against its biggest stress 10 MPa is 25 × 10 = 250 MPa.
-  assert.equal(answerProblem(sound(), 250), null);
-  const broken = (change: Partial<StressTestResult>) => answerProblem({ ...sound(), ...change }, 250);
+  assert.equal(answerProblem(sound(), 250, PULL), null);
+  const broken = (change: Partial<StressTestResult>) => answerProblem({ ...sound(), ...change }, 250, PULL);
   assert.match(broken({ vonMises: [10, 10] })!, /its lists don't fit together/);
   assert.match(broken({ triangles: [0, 1, 3] })!, /its surface doesn't fit together/);
   assert.match(broken({ displacement: [0, 0, 0, NaN, 0, 0, 0, 0, 0] })!, /a number in it isn't one/);
@@ -212,8 +215,38 @@ test("an answer is checked before it is shown: each check broken alone, and the 
   assert.match(broken({ reaction: [-1000 + 1.1 * MAX_IMBALANCE * 1000, 0, 0] })!, /the loads and what holds the part don't balance/);
 });
 
+test("loads that cancel out (a part squeezed from both sides) are checked against the loads' sizes, not their sum (bug-reports #33, A4-4)", () => {
+  // Squeezed: 100 N down on face 3 and 100 N up on face 4. The sum is 0 N, so the holds carry nothing and the reaction
+  // is round-off; the loads' sizes add to 100 + 100 = 200 N, so the allowance is 1e-6 × 200 N = 0.0002 N.
+  const squeeze: StressLoad[] = [{ faces: [3], force: [0, 0, -100] }, { faces: [4], force: [0, 0, 100] }];
+  assert.equal(loadSize(squeeze, sound()), 200);
+  const squeezed = (reaction: [number, number, number]) => answerProblem({ ...sound(), applied: [0, 0, -4.7e-15], reaction }, 250, squeeze);
+  // The hunt's run: applied (0, 0, −4.7e-15) N, reaction (−1.6e-14, 5.2e-15, 6.7e-14) N: off by about 6.3e-14 N, shown.
+  assert.equal(squeezed([-1.6e-14, 5.2e-15, 6.7e-14]), null);
+  // The limit at 0.9× and 1.1× of 0.0002 N (the applied −4.7e-15 is far below the margin either way).
+  assert.equal(squeezed([0, 0, 0.9 * MAX_IMBALANCE * 200]), null);
+  assert.match(squeezed([0, 0, 1.1 * MAX_IMBALANCE * 200])!, /the loads and what holds the part don't balance/);
+  // A pressure counts as its force: 2 MPa on face 3, the sound answer's one triangle (0,0,0), (100,0,0), (100,10,0),
+  // area ½ × 100 × 10 = 500 mm², is 2 N/mm² × 500 mm² = 1000 N; on a face with no triangle, 0 N.
+  assert.equal(loadSize([{ faces: [3], pressure: 2 }], sound()), 1000);
+  assert.equal(loadSize([{ faces: [3], pressure: -2 }], sound()), 1000);
+  assert.equal(loadSize([{ faces: [7], pressure: 2 }], sound()), 0);
+  // The pressure's sum: the triangle (0,0,0), (100,0,0), (100,10,0) winds (100,0,0) × (100,10,0) / 2 = (0, 0, 500), so
+  // its outward normal is +Z; 2 MPa pushing into the part is −2 × (0, 0, 500) = (0, 0, −1000) N.
+  assert.deepEqual(loadSum([{ faces: [3], pressure: 2 }], sound()), [0, 0, -1000]);
+  assert.deepEqual(loadSum(squeeze, sound()), [0, 0, 0]);
+  // An answer that applied other loads than those sent (a load lost) is refused, measured as the balance is: the sound
+  // pull of 1000 N, with applied and reaction both off by 0.9e-6 × 1000 N shown, by 1.1e-6 × 1000 N refused.
+  const shifted = (by: number) => answerProblem({ ...sound(), applied: [1000 + by, 0, 0], reaction: [-1000 - by, 0, 0] }, 250, PULL);
+  assert.equal(shifted(0.9 * MAX_IMBALANCE * 1000), null);
+  assert.match(shifted(1.1 * MAX_IMBALANCE * 1000)!, /the loads and what holds the part don't balance/);
+  assert.match(answerProblem({ ...sound(), applied: [0, 0, 0], reaction: [0, 0, 0] }, 250, PULL)!, /the loads and what holds the part don't balance/);
+  // No load at all is still refused: nothing to balance against.
+  assert.match(answerProblem({ ...sound(), applied: [0, 0, 0], reaction: [0, 0, 0] }, 250, [])!, /the loads and what holds the part don't balance/);
+});
+
 test("an answer bending more than its own largest bend is refused, and the round-off allowances at 0.9× and 1.1× (test audit 2026-12-04, AU-3)", () => {
-  const broken = (change: Partial<StressTestResult>) => answerProblem({ ...sound(), ...change }, 250);
+  const broken = (change: Partial<StressTestResult>) => answerProblem({ ...sound(), ...change }, 250, PULL);
   // The sound answer's largest bend is 0.005 mm (points 1 and 2). Point 1 moved 0.006 mm along X bends more than that:
   // the "largest bend" figure and the drawn scale would understate it, so the answer is refused.
   assert.match(broken({ displacement: [0, 0, 0, 0.006, 0, 0, 0.005, 0, 0] })!, /a point bends or is stressed more than its largest/);

@@ -283,7 +283,7 @@ function heatAnswerShape(answer: unknown, sent: HeatTest): string | null {
 }
 
 /** Why `answer` is not a whole answer of the kernel's, or null: its fields, then every check the page makes before showing one. */
-function answerShape(answer: unknown, strength: number): string | null {
+function answerShape(answer: unknown, strength: number, loads: StressTest["loads"]): string | null {
   if (!isObject(answer)) return "answer is not the kernel's answer";
   for (const k of ["points", "triangles", "triangleFaces", "displacement", "vonMises"]) if (!numbers(answer[k])) return `answer.${k} is not a list of numbers`;
   for (const k of ["applied", "reaction", "maxDisplacementAt", "maxVonMisesAt"]) if (!numbers(answer[k], 3)) return `answer.${k} is not three numbers`;
@@ -293,10 +293,10 @@ function answerShape(answer: unknown, strength: number): string | null {
   // The largest tension came with kernel 0.33.102, which measures the safety factor against it too. A file from an
   // older kernel has none: its factor was measured against the von Mises stress alone, so it is checked as one with
   // no tension (0), the rule that kernel kept; a file that has one must give it as a number and where.
-  if (answer.maxPrincipal === undefined && answer.maxPrincipalAt === undefined) return answerProblem({ ...(answer as unknown as StressTestResult), maxPrincipal: 0, maxPrincipalAt: [0, 0, 0] }, strength);
+  if (answer.maxPrincipal === undefined && answer.maxPrincipalAt === undefined) return answerProblem({ ...(answer as unknown as StressTestResult), maxPrincipal: 0, maxPrincipalAt: [0, 0, 0] }, strength, loads);
   if (!isNumber(answer.maxPrincipal)) return "answer.maxPrincipal is not a number";
   if (!numbers(answer.maxPrincipalAt, 3)) return "answer.maxPrincipalAt is not three numbers";
-  return answerProblem(answer as unknown as StressTestResult, strength);
+  return answerProblem(answer as unknown as StressTestResult, strength, loads);
 }
 
 /**
@@ -353,7 +353,7 @@ export function readTestFile(text: string): TestFile {
   }
   const sent = kind === "heat" ? heatSentProblem(data.sent, part.faces.length, ((m as Record<string, unknown>).thermal as Thermal).conductivity) : sentProblem(data.sent, part.faces.length);
   if (sent !== null) throw bad(sent);
-  const answer = kind === "heat" ? heatAnswerShape(data.answer, data.sent as unknown as HeatTest) : answerShape(data.answer, (data.sent as unknown as StressTest).strength);
+  const answer = kind === "heat" ? heatAnswerShape(data.answer, data.sent as unknown as HeatTest) : answerShape(data.answer, (data.sent as unknown as StressTest).strength, (data.sent as unknown as StressTest).loads);
   if (answer !== null) throw bad(`its answer doesn't check out: ${answer}`);
   if (typeof data.summary !== "string") throw bad("summary is not words");
   return { ...data, kind } as unknown as TestFile;

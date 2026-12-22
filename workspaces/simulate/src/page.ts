@@ -2060,7 +2060,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         // A joined part's record is the union's: its STEP and faces, which the test's face numbers are on.
         const record = await runRecord(s, lent, test, { id: material.id, name: material.name, mechanical });
         if (run.cancelled) return { stopped: true as const };
-        return { answer: await ctx.kernel.call("stress_test", lent.handle, test), strength: test.strength, record };
+        return { answer: await ctx.kernel.call("stress_test", lent.handle, test), strength: test.strength, loads: test.loads, record };
       };
       const out = tested
         ? await withJoined(lends, ctx.kernel, ctx.project, s, tested, test)
@@ -2068,7 +2068,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       if (run.cancelled || "stopped" in out) said = STOPPED;
       else if ("refused" in out) said = `Not run: ${out.refused}`;
       else {
-        const wrong = answerProblem(out.answer, out.strength);
+        const wrong = answerProblem(out.answer, out.strength, out.loads);
         if (wrong !== null) said = wrong;
         else {
           const part = tested ? { ...s, body: { ref: s.body.ref, label: `${listWords(tested.map((b) => b.label))}, joined` } } : s;
@@ -2169,7 +2169,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           }
           // Cancel pressed while this case worked, and the kernel finished it anyway: it is not kept (Cancel wins).
           if (run.cancelled) return { stopped: true };
-          const wrong = answerProblem(answer, sent.strength);
+          const wrong = answerProblem(answer, sent.strength, sent.loads);
           if (wrong !== null) return { refused: `${c.name}: ${wrong}` };
           const record = part && { ...asRun(part, s), material: { id: material.id, name: material.name, mechanical }, sent: structuredClone(sent) };
           const shownAs = label !== null ? { ...s, body: { ref: s.body!.ref, label } } : s;
@@ -2272,7 +2272,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
             if (e instanceof KernelError) return { refused: kernelRefusalWords(e.message, m) };
             throw e;
           }
-          const wrong = answerProblem(answer, sent.strength);
+          const wrong = answerProblem(answer, sent.strength, sent.loads);
           if (wrong !== null) return { refused: wrong };
           got[m] = answer;
           if (m === "fine") fineSent = sent;
