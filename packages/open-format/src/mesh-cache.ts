@@ -7,6 +7,7 @@
 import { meshProblem } from './caches.ts';
 import type { CacheSource } from './manifest.ts';
 import { canonicalJson } from './package.ts';
+import { MAX_PART_BYTES } from './zip.ts';
 
 /** A mesh cache that can't be written or read as given: what a reader would drop it for. Never a reason to refuse a file. */
 export class MeshCacheError extends Error {
@@ -66,6 +67,9 @@ export const MESH_DATA_PATH = 'mesh.bin';
 export function encodeMeshCache(cache: MeshCache, dataPath = MESH_DATA_PATH): { json: Uint8Array; bin: Uint8Array } {
   let size = 0;
   for (const b of cache.bodies) size += 4 * (b.positions.length + b.indices.length + b.triangleFaces.length);
+  // A data part no package may hold (zip.ts MAX_PART_BYTES) is no cache: refused here, before anything that size is made,
+  // so the writer leaves the cache out and the file still saves (app-wide hunt 2026-12-22, A3-4: the whole save failed).
+  if (size > MAX_PART_BYTES) throw new MeshCacheError(`the mesh is too large for a cache: ${size} bytes, at most ${MAX_PART_BYTES}`);
   const bin = new Uint8Array(size);
   const view = new DataView(bin.buffer);
   let at = 0;
@@ -99,7 +103,9 @@ export function encodeMeshCache(cache: MeshCache, dataPath = MESH_DATA_PATH): { 
   // setUint32 wraps a negative or too-large index and setFloat32 keeps NaN: the reader's own check catches both.
   const problem = meshProblem(json, bin, dataPath) ?? wholeProblem(cache);
   if (problem !== null) throw new MeshCacheError(`the mesh cache would be dropped on reading: ${problem}`);
-  return { json: new TextEncoder().encode(canonicalJson(json)), bin };
+  const text = new TextEncoder().encode(canonicalJson(json));
+  if (text.length > MAX_PART_BYTES) throw new MeshCacheError(`the mesh is too large for a cache: mesh.json is ${text.length} bytes, at most ${MAX_PART_BYTES}`);
+  return { json: text, bin };
 }
 
 /** What meshProblem can't see once the numbers are stored: an index that was not a whole number from 0 to 2^32 - 1 (setUint32 wraps it). */

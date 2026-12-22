@@ -978,13 +978,15 @@ async function save(asNew = false) {
     const owner = fileOwner;
     // A project never named is saved under its file's name, inside the file too: it kept "Untitled" there, so the
     // file opened in another browser was "Untitled" again (#644 item 3). Made once the picker or the box gave the name.
-    const before = ctx.project;
     const from = carry;
     let naming = null as string | null;
     let written = null as PackageCarry | null;
     // A .spindle package (.spindle plan PR 4): the history part, straight after the manifest, is the very text Save as
     // plain JSON writes; what the package this design came from holds beside it is carried (core package-file.ts).
     const bytes = async (fileName: string) => {
+      // Read once an OK the kernel is still checking has landed (okLanded): read at once, the file missed that step and
+      // the page said Saved (app-wide hunt 2026-12-22, A3-2). Waited for here, after the picker, which needs the press.
+      const before = await designSettled(owner);
       const name = nameFromFile(fileName);
       // The default name again ("Untitled.spindle" for an Untitled project) is no new name: nothing changes, so nothing is
       // left to store (a change here made leaving journal it over a stale tab's kept change: projects.mjs A3).
@@ -1042,7 +1044,8 @@ async function savePlain() {
     await started;
     // Named as the design's file is, its ending swapped: "Bracket.spindle" gives "Bracket.spindlelabs.json".
     const suggestedName = (projectFile === null ? "" : nameFromFile(projectFile)) || ctx.project.name || "Untitled";
-    const result = await saveFile(document, { suggestedName, kind: PLAIN_PROJECT_KIND, bytes: projectToJson(ctx.project) });
+    const owner = fileOwner;
+    const result = await saveFile(document, { suggestedName, kind: PLAIN_PROJECT_KIND, bytes: async () => projectToJson(await designSettled(owner)) });
     fileStatus(result.status === "failed" ? result.message : "");
   } finally {
     saveAsking = false;
@@ -1141,6 +1144,18 @@ function replaceProject(project: Project) {
  */
 async function okLanded() {
   if (ctx.history.working()) await ctx.history.whenIdle();
+}
+/**
+ * The project a save writes: the open one once an OK still being checked has landed (A3-2), said in the top bar while it
+ * waits. Throws, so nothing is written, when another project took its place meanwhile (`owner`, from when Save was pressed).
+ */
+async function designSettled(owner: number) {
+  if (ctx.history.working()) {
+    fileStatus("Saving once the step being checked is done…");
+    await okLanded();
+  }
+  if (owner !== fileOwner) throw new Error("Another project opened while saving, so nothing was saved. Save again to save the open one.");
+  return ctx.project;
 }
 /**
  * Replaces the open project with the one in `text`; throws, leaving the

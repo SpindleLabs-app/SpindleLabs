@@ -221,7 +221,10 @@ export async function writeProjectFile(text: string, carry: PackageCarry | null,
   // them behind). A carried part already under a cache's path (an older writer's) keeps it, and no cache is written.
   const caches: PartEntry[] = [];
   let meshLeftOut: string | undefined;
-  if (options.mesh && (parts.has(MESH_PATH) || parts.has(MESH_DATA_PATH))) {
+  // Paths are told apart ignoring case (open-format zip.ts nameKey): a carried "Mesh.json" is the cache's path too, and
+  // writing beside it failed every save as a path listed twice (app-wide hunt 2026-12-22, A3-5).
+  const taken = new Set([...parts.keys()].map((p) => p.toLowerCase()));
+  if (options.mesh && (taken.has(MESH_PATH.toLowerCase()) || taken.has(MESH_DATA_PATH.toLowerCase()))) {
     meshLeftOut = `the file already holds a part named ${MESH_PATH} or ${MESH_DATA_PATH}`;
   } else if (options.mesh) {
     const source = { historySha256: sha, kernel: options.mesh.kernel };
