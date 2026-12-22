@@ -34,7 +34,7 @@
 
 import { NewerFormatError, projectFromJson, projectToJson, type DataReader, type Project } from "@fission/core";
 import type { MarkStorage } from "./reopen.ts";
-import { ProjectChangedError, writerId, type ProjectStore } from "./store.ts";
+import { NEVER_STORED, ProjectChangedError, writerId, type ProjectStore } from "./store.ts";
 
 /** Every entry's key starts with this, followed by the project's stored id. */
 export const UNSAVED_PREFIX = "panoshape.unsaved/";
@@ -84,17 +84,17 @@ export function asideKeysOf(journal: JournalStorage, id: string): string[] {
 
 /**
  * Before `writer` journals project `id`: an entry there written by another writer (another tab that went, or will
- * go, before its save lands) is copied to its own aside key, so the key can take `writer`'s without losing it. An
- * entry with no writer is no other tab's: every tab's autosave names itself, and recovery runs before any tab
- * saves, so it is the kept entry recovery couldn't store, which only the tab opened from it journals over (the others
- * refuse, autosave.ts `keptFromLastVisit`). Throws as the storage does, so the caller writes nothing over it.
+ * go, before its save lands) is copied to its own aside key, so the key can take `writer`'s without losing it. One with
+ * no writer (journalled by an older build) goes aside under its own time. `mine` is the exact entry this tab's project
+ * was opened from, if any: `writer`'s entry holds that work already, so it may be written over. Throws as the storage
+ * does, so the caller writes nothing over it.
  */
-export function putAsideOthers(journal: JournalStorage, id: string, writer: string): void {
+export function putAsideOthers(journal: JournalStorage, id: string, writer: string, mine: string | null = null): void {
   const entry = journal.getItem(unsavedKey(id));
-  if (entry == null) return;
+  if (entry == null || entry === mine) return;
   const read = readJournalEntry(entry);
-  if (read.writer === undefined || read.writer === writerId(writer)) return;
-  journal.setItem(asideKey(id, read.writer), entry);
+  if (read.writer !== undefined && read.writer === writerId(writer)) return;
+  journal.setItem(asideKey(id, read.writer ?? `at-${read.written?.getTime() ?? 0}`), entry);
 }
 
 /** The part of localStorage the journal uses (any of it may throw: storage off, private mode, full). */
@@ -108,7 +108,7 @@ const headTime = (d: Date | null | undefined) => (d != null && Number.isSafeInte
 
 /**
  * The journal entry holding `text`, the file text of the project as it was at `written`. `kept` marks one the last
- * visit's recovery couldn't store ("@<ms>!"): it is put back whatever the store holds, and no tab saves over it.
+ * visit's recovery couldn't store ("@<ms>!"): it is what the app opens, and no tab opened from an older state saves over it.
  * `base` is the save time of the stored state the change was made from ("~<ms>"; left out when the tab knew none):
  * the entry is put back only over that state, and kept as a separate project otherwise. `writer` names the autosave
  * writing it ("#<writer>"; left out when it isn't a `writerId`): over a store whose last save is that writer's own, the
@@ -205,20 +205,25 @@ export async function recoverUnsaved(store: ProjectStore, journal: JournalStorag
     const holds = modified.get(id);
     // Strictly older only: written the same millisecond, no one can tell which came first, and keeping a change beats losing one.
     if (!entry.kept && entry.base === null && entry.written !== null && holds !== undefined && entry.written.getTime() < holds.getTime()) {
-      remove(journal, k);
+      remove(journal, k, raw);
       continue;
     }
     // The store's last save is this entry's own writer's, landed after the entry was written (the page went before it
     // heard): no other tab's work is there. Newer than the entry, it holds every change the entry does; otherwise the
     // entry goes back over it, as over the state it was made from.
-    let over = entry.kept ? undefined : (entry.base ?? undefined);
-    if (over !== undefined && holds !== undefined && entry.writer !== undefined && writers.get(id) === entry.writer) {
+    // A kept entry is no exception: another tab may have stored newer work since storage had no room for it
+    // (bug-reports #47). One that names no state (an older build's) goes over what the store holds now, unless that is
+    // newer than it: then it is kept apart, as nothing says it was made from that.
+    let over = entry.base ?? (holds !== undefined && entry.written !== null && entry.written.getTime() < holds.getTime() ? NEVER_STORED : holds);
+    if (entry.base !== null && holds !== undefined && entry.writer !== undefined && writers.get(id) === entry.writer) {
       if (entry.written !== null && entry.written.getTime() < holds.getTime()) {
-        remove(journal, k);
+        remove(journal, k, raw);
         continue;
       }
       over = holds;
     }
+    // Never the save time it replaces: that time is how a tab knows the project changed under it.
+    const when = entry.written !== null && holds !== undefined && over === holds && entry.written.getTime() <= holds.getTime() ? new Date(holds.getTime() + 1) : (entry.written ?? undefined);
     text = entry.text;
     let project;
     try {
@@ -249,27 +254,33 @@ export async function recoverUnsaved(store: ProjectStore, journal: JournalStorag
         continue;
       }
       problems.push(`unsaved changes from your last visit couldn't be read, so the project is as it was last saved (${message(e)})`);
-      remove(journal, k);
+      remove(journal, k, raw);
       continue;
     }
     try {
       // The state as of when the entry was written; over the state it was made from only, when it names one.
-      await store.save(id, project, entry.written ?? undefined, over);
+      await store.save(id, project, when, over);
     } catch (e) {
       if (e instanceof ProjectChangedError) {
         if (await holdsExactly(store, id, project)) {
-          remove(journal, k); // the store holds this very state already: nothing to keep apart
+          remove(journal, k, raw); // the store holds this very state already: nothing to keep apart
           continue;
         }
         const name = keptCopyName(project.name);
         try {
-          await store.save(newId(id, entry.written, entry.writer), { ...project, name }, entry.written ?? undefined, undefined, true); // behind: the newer work still opens
+          await store.save(newId(id, entry.written, entry.writer), { ...project, name }, entry.written ?? undefined, NEVER_STORED, true); // behind: the newer work still opens
         } catch (copyFailed) {
+          if (copyFailed instanceof ProjectChangedError) {
+            // This very entry was kept already (another tab recovering it at once, or the entry put aside meanwhile), and
+            // that copy worked on or deleted since: never put back to what it was (lost-work hunt 2026-12-22, L1-2).
+            remove(journal, k, raw);
+            continue;
+          }
           problems.push(`changes made to "${project.name}" in another tab couldn't be kept as a separate project (${message(copyFailed)}); they stay in this browser, and the next visit tries again`);
           continue;
         }
         problems.push(`changes made to "${project.name}" in another tab weren't stored before it closed, and newer work was saved since, so they're kept as a separate project, "${name}" (File > Projects in this browser opens it), and the newer work as it was`);
-        remove(journal, k);
+        remove(journal, k, raw);
         continue;
       }
       if (aside !== null) {
@@ -279,14 +290,19 @@ export async function recoverUnsaved(store: ProjectStore, journal: JournalStorag
       }
       problems.push(`unsaved changes from your last visit couldn't be stored (${message(e)}); they are shown, and kept in this browser until it has room: Save keeps them as a file`);
       try {
-        journal.setItem(unsavedKey(id), journalEntry(entry.text, entry.written ?? new Date(0), true)); // so no tab saves over them meanwhile
-        if (held) journal.removeItem(k); // where keptEntry and the tabs look for it
+        // So no tab saves over them meanwhile. Only over the entry just read, or nothing: a tab still open may have
+        // journalled a newer one there since. It goes on naming the state it was made from, and its writer.
+        const there = journal.getItem(unsavedKey(id));
+        if (there === null ? held : there === raw) {
+          journal.setItem(unsavedKey(id), journalEntry(entry.text, entry.written ?? new Date(0), true, over ?? null, entry.writer ?? null));
+          if (held) remove(journal, k, raw); // where keptEntry and the tabs look for it
+        }
       } catch {
         // storage off or full: kept as it was
       }
       continue;
     }
-    remove(journal, k);
+    remove(journal, k, raw);
     restored(id);
   }
   return problems;
@@ -380,9 +396,10 @@ async function holdsExactly(store: ProjectStore, id: string, project: Project): 
   }
 }
 
-function remove(journal: JournalStorage, key: string) {
+/** Removes the entry `raw` from `key`: not one a tab still open journalled there since it was read (bug-reports #47). */
+function remove(journal: JournalStorage, key: string, raw: string) {
   try {
-    journal.removeItem(key);
+    if (journal.getItem(key) === raw) journal.removeItem(key);
   } catch {
     // left in place: put back again next visit, which writes the same state
   }
