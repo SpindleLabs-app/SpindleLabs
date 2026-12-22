@@ -123,6 +123,10 @@ test("hand-worked (bug-reports #75 M2-2): a followed line's ends go to the corne
   assert.deepEqual(on(["k", "z"], ["z", "b"]), { ends: swap, corners: ["b", "z"] });
   // Neither is there: the ends that move less, not the names' order.
   assert.deepEqual(on(["k", "z"], ["a", "b"]), { ends: stay, corners: ["a", "b"] });
+  const back = placesOf(s, { ...s.projected![0], corners: ["k", "z"] }, { kind: "line", a: [40, 0], b: [0, 0] }, { names: ["a", "b"], ordered: true });
+  assert.deepEqual(back, { points: [{ point: start, at: [0, 0] }, { point: end, at: [40, 0] }], corners: ["b", "a"] });
+  // Two corners of one name tell nothing apart, and are not held.
+  assert.deepEqual(on(["k", "z"], ["a", "a"], false), { ends: stay, corners: undefined });
   // A corner with no name: the one known still tells, and what was held stays held.
   assert.deepEqual(on(["k", "z"], [null, "k"], false), { ends: swap, corners: undefined });
   assert.deepEqual(on(["k", "z"], [null, null], false), { ends: stay, corners: undefined });
