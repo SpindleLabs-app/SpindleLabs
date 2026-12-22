@@ -15,7 +15,7 @@ import { fitId, isFit, type Fit } from "@fission/print";
 import { faceFeature, isFacePlane, squared, type SketchFace, type SketchPlacement } from "./face-sketch.ts";
 import type { EdgeTarget, SketchPin } from "./face-edges.ts";
 import { CONSTRUCT_REF, isConstructPlane } from "./construct-data.ts";
-import { constructOf, counted, curvePoints, insertAt, isConstructItem, insertItem, hasOwnFaces, heldByBody, isSketchItem, pinnable, nameKey, profileLabel, shown, takenNames, type DesignDocument, type ReadyProfile, type Sketch, type SketchCurve, type SketchLineCurve, type SketchPlane, type SketchPoint } from "./document.ts";
+import { constructOf, counted, curvePoints, insertAt, isConstructItem, insertItem, hasOwnFaces, heldByBody, isSketchItem, pinnable, nameKey, profileLabel, shown, sketchInputs, takenNames, type DesignDocument, type ReadyProfile, type Sketch, type SketchCurve, type SketchLineCurve, type SketchPlane, type SketchPoint } from "./document.ts";
 import { sketchRoom } from "./sketch-room.ts";
 import { madePoints, profileCurves, projectedOpen, type EdgeShape, type SketchProjection } from "./projection.ts";
 import { readProfileReference } from "./references.ts";
@@ -440,9 +440,9 @@ function withRefs(doc: DesignDocument, sketch: Sketch, pins: SketchPin[], projec
   const next = withSketch(doc, { ...rest, ...(pins.length === 0 ? {} : { pins }), ...(projected.length === 0 ? {} : { projected }) });
   const item = doc.timeline.features.find((f) => f.id === sketch.id);
   if (item === undefined) return next;
-  const plane = item.intent.parameters.plane;
-  const face = isFacePlane(plane) ? faceFeature(plane) : null;
-  const dependsOn = [...new Set([...(face === null ? [] : [face]), ...pins.flatMap((p) => p.feature ?? []), ...projected.map((p) => p.feature)])];
+  // What it is built on as the reader works it out (document.ts sketchInputs): a construction plane too, which this left
+  // out, so deleting a curve of a sketch on one made a project that would not open (app-wide hunt 2026-12-22, A1-1).
+  const dependsOn = sketchInputs(item, { pins, projected });
   if (dependsOn.length === item.dependsOn.length && dependsOn.every((d, k) => d === item.dependsOn[k])) return next;
   const features = doc.timeline.features.map((f) => (f === item ? { ...f, dependsOn } : f));
   return { ...next, timeline: { ...doc.timeline, features } };
