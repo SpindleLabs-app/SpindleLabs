@@ -110,6 +110,9 @@ export const studyNode = (studyId: string) => `simulate.${studyId}`;
 /** How long a face shown from the results card stays lit, in ms. */
 export const FACE_FLASH_MS = 2000;
 
+/** The longest a press in the panel holds its redraws (bug-reports #33, A4-5) when its release is never heard: 1 s. */
+export const PRESS_HOLD_MS = 1000;
+
 /**
  * Why a face the results card names can't be shown in the view now, in words, or null when it can: one an edit took away
  * or gave its name to more than one face, or the part not shown. Pure.
@@ -1071,19 +1074,30 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   // bug-reports #33 (A4-5): a mouse press on a button straight after typing takes the box's focus away, so its change
   // stores and draws between the press and the release; a button replaced then takes no click (the press and the
   // release land on two elements). While a press in the panel lasts, a draw waits, and is made once its click is over.
+  // A release the document never hears (the element pressed taken away, so the release's path misses the document)
+  // must not hold the panel still: a press is over PRESS_HOLD_MS after it began at the latest.
   let pressing = false;
   let drawWaits = false;
-  const onPress = () => void (pressing = true);
+  let pressTimer: ReturnType<typeof setTimeout> | null = null;
+  const pressOver = () => {
+    if (pressTimer !== null) clearTimeout(pressTimer);
+    pressTimer = null;
+    pressing = false;
+    if (drawWaits && live) {
+      drawWaits = false;
+      draw();
+    }
+  };
+  const onPress = () => {
+    pressing = true;
+    if (pressTimer !== null) clearTimeout(pressTimer);
+    pressTimer = setTimeout(pressOver, PRESS_HOLD_MS);
+  };
   const onRelease = () => {
     if (!pressing) return;
     // The click comes after the release, in the same task: the waiting draw goes after it.
-    setTimeout(() => {
-      pressing = false;
-      if (drawWaits && live) {
-        drawWaits = false;
-        draw();
-      }
-    }, 0);
+    if (pressTimer !== null) clearTimeout(pressTimer);
+    pressTimer = setTimeout(pressOver, 0);
   };
   panel.addEventListener("pointerdown", onPress);
   doc.addEventListener("pointerup", onRelease);
@@ -2393,6 +2407,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     },
     unmount() {
       doc.removeEventListener(TEMPERATURE_EVENT, onTemperature);
+      if (pressTimer !== null) clearTimeout(pressTimer);
       doc.removeEventListener("pointerup", onRelease);
       doc.removeEventListener("pointercancel", onRelease);
       phoneQuery?.removeEventListener?.("change", onPhone);

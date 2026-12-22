@@ -23,7 +23,7 @@ import {
   type ViewportPick,
   type WorkspaceContext,
 } from "@fission/core";
-import { FACE_FLASH_MS, pickHint } from "../src/page.ts";
+import { FACE_FLASH_MS, pickHint, PRESS_HOLD_MS } from "../src/page.ts";
 import { AWAY_OVERLAY, MESH_CHECK_ABOUT } from "../src/mesh-check.ts";
 import { HELD_OVERLAY, loadOverlay, mountTestLabPage, pickedFace, RESULT_OVERLAY, STOPPED, readTestLab, studyNode, studyOverlays, studyLost, type StudyNow } from "../src/index.ts";
 
@@ -1541,4 +1541,22 @@ test("a load typed with a decimal comma is that decimal; one with a word after i
   assert.match(c.status(), /"5 kg" isn't a number: type the number alone/);
   await type("2*3");
   assert.equal(c.data().studies[0].loads[0].amount, 1.5, "unchanged");
+});
+
+test("a press whose release is never heard holds the panel's redraws for PRESS_HOLD_MS at most (bug-reports #33, A4-5)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle();
+  const win = c.ctx.properties.ownerDocument.defaultView as unknown as { PointerEvent?: typeof Event; Event: typeof Event };
+  const run = last<HTMLButtonElement>(c, "[data-testlab=run]")!;
+  run.dispatchEvent(new (win.PointerEvent ?? win.Event)("pointerdown", { bubbles: true }));
+  const amount = last<HTMLInputElement>(c, "input[name=amount]")!;
+  amount.value = "33";
+  amount.dispatchEvent(new win.Event("change", { bubbles: true }));
+  await c.settle();
+  assert.equal(c.ctx.properties.contains(run), true, "held while the press may still be on");
+  await new Promise((r) => setTimeout(r, PRESS_HOLD_MS + 50));
+  assert.equal(c.ctx.properties.contains(run), false, "drawn once the press is over by the clock");
+  assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.value, "33");
 });
