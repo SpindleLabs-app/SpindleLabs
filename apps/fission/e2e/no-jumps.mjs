@@ -8,7 +8,7 @@
 // Port 4988. Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
 import { closePanels } from "./start.mjs";
 
@@ -56,7 +56,7 @@ async function at(page, p, tap) {
 async function open(name, items, tap) {
   const context = await browser.newContext({ viewport: tap ? { width: 375, height: 740 } : { width: 1280, height: 800 }, hasTouch: tap, isMobile: tap });
   const page = await context.newPage();
-  page.on("pageerror", (e) => errors.push(e.message));
+  listenErrors(page, errors);
   await page.goto(`${url}?test-hooks#design`);
   await page.locator("#start-hint").waitFor({ timeout: 60000 });
   await page.setInputFiles("#open-file", { name, mimeType: "application/json", buffer: readFileSync(new URL(`./${name}`, import.meta.url)) });
@@ -135,7 +135,7 @@ try {
       console.log(`ok - a circle drawn across the crescent extruded: it stays that crescent and says so (${width} px${tap ? ", taps" : ""})`);
     }
   }
-  assert.deepEqual(errors, [], "no page errors");
+  assert.deepEqual(errors, [], "no page or console errors");
 } finally {
   await browser.close();
   await server.close();
