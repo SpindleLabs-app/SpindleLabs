@@ -74,7 +74,7 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   # The same built folder, byte for byte (the artifact the deploy job publishes),
-  # sent to Cloudflare as an assets-only Worker (.github/cloudflare/wrangler.jsonc;
+  # sent to Cloudflare as static files on a Worker (.github/cloudflare/wrangler.jsonc;
   # its rules for headers and paths are the build's _headers and _redirects).
   # Its keys are the cloudfare environment's, which only main may use: an API
   # token that can edit Workers and nothing else, and the account's ID. Until

@@ -96,11 +96,26 @@ const features = [
   },
 ];
 const project = { formatVersion: 2, links: [], materials: [], name: "Pattern check", units: { length: "mm" }, workspaces: { design: { nextId: 2, profiles: [], sketches: [], version: 4, timeline: { features } } } };
+/** The drilled plate of bug-reports #45, as version 25, the first with Patterns, held it. */
+function drilled() {
+  const from = (...ids) => ids.map((id) => ({ workspace: "design", id, label: { "feature-1": "Box 1", "feature-2": "Box 2", "feature-4": "Pattern 1" }[id] }));
+  const item = (id, type, parameters, summary, label, ...ids) => ({ dependsOn: ids, id, intent: { parameters, summary, type }, provenance: { from: from(...ids), self: { id, label, workspace: "design" } }, suppressed: false });
+  const copies = [1, 2, 3, 4, 5].map((k) => `body:feature-4/piece:${k}`);
+  const list = [
+    item("feature-1", "box", { width: 100, depth: 40, height: 5 }, "Box: 100 × 40 × 5 mm", "Box 1"),
+    item("feature-2", "box", { width: 4, depth: 4, height: 9 }, "Box: 4 × 4 × 9 mm", "Box 2"),
+    item("feature-3", "move", { x: 2, y: 2, z: -2, turnX: 0, turnY: 0, turnZ: 0, pivotX: 0, pivotY: 0, pivotZ: 0, bodies: ["body:feature-2"] }, "Move Box 2 by (2, 2, -2) mm", "Move 1", "feature-2"),
+    item("feature-4", "pattern", { bodies: ["body:feature-2"], kind: "linear", direction: "X", spacing: 10, count: 6, join: false }, "Pattern Box 2", "Pattern 1", "feature-2"),
+    item("feature-5", "combine", { target: "body:feature-1", tools: ["body:feature-2", ...copies], operation: "cut", keepTools: false }, "Cut Box 2 and its copies from Box 1", "Combine 1", "feature-1", "feature-2", "feature-4"),
+  ];
+  const bodies = ["body:feature-1", "body:feature-2", ...copies].map((id, k) => ({ id, number: k + 1 }));
+  return { ...project, name: "Drilled plate", workspaces: { design: { nextId: 6, profiles: [], sketches: [], version: 25, timeline: { features: list }, bodies, nextBody: 8 } } };
+}
 const CUBE = [[0, 10], [0, 10], [0, 10]];
 const row = (n, s) => [[0, (n - 1) * s + 10], [0, 10], [0, 10]];
 const TOP = [5, 5, 10];
 
-async function fresh(width, height, tap, query) {
+async function fresh(width, height, tap, query, file = project) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: tap, isMobile: tap, acceptDownloads: true });
   const page = await context.newPage();
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
@@ -108,8 +123,8 @@ async function fresh(width, height, tap, query) {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.goto(`${url}?test-hooks${query}#design`);
   await page.locator("#start-hint").waitFor();
-  await page.setInputFiles("#open-file", { name: "pattern.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });
-  await until(page, () => document.querySelectorAll("#timeline li[data-item]").length === 1, null, "the file open", 15000);
+  await page.setInputFiles("#open-file", { name: "pattern.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+  await until(page, (n) => document.querySelectorAll("#timeline li[data-item]").length === n, file.workspaces.design.timeline.features.length, "the file open", 15000);
   await rebuilt(page);
   await settle(page);
   return page;
@@ -318,6 +333,33 @@ try {
       await page.context().close();
     }
   });
+
+  // Bug-reports #45: a plate 100 × 40 × 5 cut with a peg 4 × 4 × 9 through it and its five copies, 10 apart: 20,000 − 6 × 80.
+  for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]])
+    await check(`${width} px${tap ? ", taps" : ""}: a plate cut with a peg and all its copies has 6 holes, 8 once Pattern 1's count is 8, with no peg left over`, async () => {
+      const page = await fresh(width, height, tap, "&pattern&combine", drilled());
+      const plate = [[0, 100], [0, 40], [0, 5]];
+      try {
+        near(await stl(page, tap), 20_000 - 6 * 80, plate, "6 holes");
+        await closePanels(page, tap);
+        if (tap) {
+          if (!(await page.isVisible('#timeline [data-more="feature-4"]'))) await page.tap('#timeline [data-item="feature-4"]');
+          await page.tap('#timeline [data-more="feature-4"]');
+        } else await page.click('#timeline [data-item="feature-4"]', { button: "right" });
+        await until(page, () => document.getElementById("row-menu")?.open, null, "Pattern 1's menu");
+        await press(page, "#row-menu-edit", tap);
+        await opened(page);
+        await page.locator("#pattern-count").fill("8");
+        await until(page, () => !document.getElementById("pattern-ok").disabled, null, "OK on");
+        await press(page, tap ? "#float-finish" : "#pattern-ok", tap);
+        await closed(page);
+        await rebuilt(page);
+        if (shots) await page.screenshot({ path: `${shots}/pattern-${width}-holes.png` });
+        near(await stl(page, tap), 20_000 - 8 * 80, plate, "8 holes, nothing left over");
+      } finally {
+        await page.context().close();
+      }
+    });
 
   await check("375 px, taps: the cube tapped opens the sheet on the boxes, 4 typed, the bar's Finish Pattern records it: 4,000 mm³ at x 0..55; Cancel from the bar records nothing", async () => {
     const page = await fresh(375, 667, true, "&pattern");

@@ -178,3 +178,21 @@ for (const flip of [false, true])
     assert.deepEqual(await cut(), want, "after Edit feature");
     assert.ok(await a.close());
   });
+
+test("Extrude as a new body says it cuts no hole when its sketch is on a face, picked or drawn, and not on a plane", async () => {
+  // The square on Body 1's top, chosen as Extrude opens, pushed 5 mm in: a plug inside the box, not a hole (5 of 16 beginner runs).
+  const NOTE = "This adds a separate piece. It does not cut a hole.";
+  const a = await app(design(false, "top"));
+  await press(a, "#extrude");
+  assert.equal(a.$("#extrude-what")!.textContent, NOTE);
+  await type(a, "-5");
+  assert.equal(a.$("#extrude-what")!.textContent, NOTE);
+  // A flat face of the box itself picked instead is on a body too.
+  await a.extrudePointer({ kind: "pick", profile: String(facePlane("feature-1", "bottom")) });
+  assert.equal(a.$("#extrude-what")!.textContent, NOTE);
+  assert.ok(await a.close());
+  const b = await app(design(false, "XY"));
+  await press(b, "#extrude");
+  assert.doesNotMatch(b.$("#extrude-what")!.textContent!, /hole/);
+  assert.ok(await b.close());
+});

@@ -109,14 +109,14 @@ test("C1: a tab refused as another tab's change keeps its edit through the reloa
   // B stored 60 with save time 1000. A's 25 (changed at t = 1100) was made from save time 0, so A's save expecting 0,
   // a quiet second later at t = 2100, is refused, and journals 25 there and then, naming base 0 (export hunt
   // 2026-11-12, #642 item 2: it waited for leaving(), so a crash first lost it). A reloads at t = 2200: leaving()
-  // finds the entry there, written at 2100. The next visit's recovery tries 25 over save time 0, finds
+  // finds the entry there, written at 2101 (just after the save started at 2100, never at its very time). The next visit's recovery tries 25 over save time 0, finds
   // 1000, and keeps it apart: the store is then exactly Box = 60 (B's work, still the one a visit opens) and
   // "Box (kept copy)" = 25.
   const { store, journal, said, tabA } = await staleTab();
   assert.equal(said.at(-1), "This project was changed in another tab. Reload to see the newer version.");
   assert.equal(tabA.leaving(), true, "the edit is kept, so the page need not ask");
   const entry = readJournalEntry(journal.items.get(unsavedKey("p"))!);
-  assert.deepEqual([widthOf(JSON.parse(entry.text)), entry.base?.getTime(), entry.written?.getTime(), entry.kept], [25, 0, 2100, false]);
+  assert.deepEqual([widthOf(JSON.parse(entry.text)), entry.base?.getTime(), entry.written?.getTime(), entry.kept], [25, 0, 2101, false]);
   tabA.stop();
   const problems = await recoverUnsaved(store, journal, [], () => "copy-r");
   assert.deepEqual(await listed(store), [["Box", 60], ["Box (kept copy)", 25]]);

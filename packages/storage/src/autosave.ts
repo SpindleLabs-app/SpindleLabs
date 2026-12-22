@@ -34,7 +34,7 @@
 //     (unsaved.ts, own-save.test.ts).
 
 import { projectToJson, type Project } from "@fission/core";
-import { ProjectChangedError, writerId, type ProjectStore } from "./store.ts";
+import { NEVER_STORED, ProjectChangedError, ProjectDeletedError, writerId, type ProjectStore } from "./store.ts";
 import { storageFull } from "./versions.ts";
 import { asideKey, keptCopyName, journalEntry, putAsideOthers, readJournalEntry, unsavedKey, type JournalStorage } from "./unsaved.ts";
 
@@ -72,13 +72,15 @@ export interface AutosaveOptions {
    * The stored project's save time when it was opened (ProjectSummary's
    * `modified`): each save expects the store to hold that, or this
    * autosave's own last save, and is refused when another tab saved since.
-   * Left out, the first save checks nothing.
+   * Left out, the first save expects the store not to hold the project at all (NEVER_STORED), or checks nothing when
+   * the project was opened from there (`stored`): its summary, which holds the time, couldn't be read.
    */
   storedAt?: Date | null;
   /**
    * The project was opened from its kept journal entry (`keptEntry`, unsaved.ts: recovery couldn't store it, storage
-   * full): this autosave owns that entry, saving over the older stored state, and keeps each state it journals
-   * marked kept until the store has taken one (real-use hunt B1).
+   * full). It saves over the state that entry was made from, which the entry names, and no other: several tabs may
+   * open the same entry, and the first to store it wins, the others' own changes being kept apart (bug-reports #47).
+   * Each state it journals is marked kept until the store has taken one (real-use hunt B1).
    */
   fromKept?: boolean;
   /** The clock journal entries are timed on (the store's, so the two compare); tests hand in a fake one. */
@@ -178,6 +180,9 @@ export const USE_SAVE = "Use Save to keep your work as a file.";
 /** The words for a save storage hasn't answered (the status line puts "Not saved: " before them). */
 export const STORAGE_NOT_ANSWERING = "browser storage isn't answering, so your latest changes aren't stored yet (use Save to keep your work as a file)";
 
+/** The words for a tab still showing a project deleted in another one. */
+export const DELETED_ELSEWHERE = "this project was deleted in another tab, so it's no longer kept in this browser. Use Save to keep it as a file.";
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const freshWriter = () => globalThis.crypto?.randomUUID?.() ?? `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
@@ -203,8 +208,25 @@ export function startAutosave(
   let flight: Promise<void> = Promise.resolve();
   let again = false;
   let stopped = false;
-  /** The save time of the stored project as this autosave last read or wrote it: a save expects the store to hold it still. */
-  let base: Date | undefined = storedAt ?? undefined;
+  const key = unsavedKey(id);
+  /**
+   * The kept entry this project was opened from (`fromKept`), exactly as it stands in the journal, and the project's
+   * text as opened from it. The entry is the record of that work until a tab opened from it stores it or journals a
+   * later state over it, so a tab with no change of its own since writes no second one.
+   */
+  const source: { raw: string; at: string; text: string } | null = (() => {
+    if (!fromKept) return null;
+    try {
+      const raw = journal?.getItem(key) ?? null;
+      return raw === null ? null : { raw, at: asideKey(id, readJournalEntry(raw).writer ?? ""), text: projectToJson(project()) };
+    } catch {
+      return null;
+    }
+  })();
+  /** The save time of the stored project as this autosave last read or wrote it: a save expects the store to hold it still (undefined: not known, so nothing is expected). */
+  let base: Date | undefined = (source === null ? null : readJournalEntry(source.raw).base) ?? storedAt ?? (opened ? undefined : NEVER_STORED);
+  /** The project was deleted in another tab: with no change since, this page holds its only copy. */
+  let deleted = false;
   /** Another tab stored (or deleted) the project since: this one's changes can't be stored under it, only kept apart. */
   let conflicted = false;
   /** The words of the refusal, said again for as long as it holds (a later "saved" would be untrue). */
@@ -235,41 +257,58 @@ export function startAutosave(
   // `version` is the number of changes so far, `storedVersion` the count
   // the store holds the project as of (the project opened counts as 0), and
   // `journalVersion` the count the journal entry holds it as of (null: no
-  // entry). An entry already there when autosave starts is from a page that
-  // went before its change was stored, so it counts as 0: older than
-  // anything this one stores, and kept until then.
+  // entry of its own; one already there is another page's).
   let version = 0;
   let storedVersion = 0;
-  const key = unsavedKey(id);
   /** This autosave's name as its journal entries carry it (one that isn't a writer id is carried as none). */
   const ownName = writerId(writer) ?? "";
-  /** Whether the entry under `key` is this autosave's (or has no writer, as before entries named one). Throws as the storage does. */
+  /** Whether `key` holds this autosave's entry. Throws as the storage does. */
   const ownEntry = () => {
     const entry = journal?.getItem(key);
-    const by = entry == null ? undefined : readJournalEntry(entry).writer;
-    return by === undefined || by === ownName;
+    return entry != null && (readJournalEntry(entry).writer ?? "") === ownName;
   };
-  let journalVersion: number | null = (() => {
+  let journalVersion: number | null = null;
+  /**
+   * An entry already there from an older build, naming neither its writer nor the state it was made from: this page
+   * opened after it, so it goes once this page has stored a change, or the next visit would put it back over that.
+   */
+  const found: string | null = (() => {
     try {
-      return journal?.getItem(key) != null ? 0 : null;
+      const raw = journal?.getItem(key) ?? null;
+      const read = raw === null ? null : readJournalEntry(raw);
+      return read === null || read.base !== null || read.writer !== undefined ? null : raw;
     } catch {
       return null;
     }
   })();
+  /** Whether the kept entry this project was opened from is still in the journal, there or put aside. Throws as the storage does. */
+  const sourceThere = () => source !== null && (journal?.getItem(key) === source.raw || journal?.getItem(source.at) === source.raw);
+  /** Removes that entry, and `found`: this tab has stored what they hold. Throws as the storage does. */
+  const dropSource = () => {
+    if (journal?.getItem(key) === found) journal?.removeItem(key);
+    if (source === null) return;
+    for (const k of [key, source.at]) if (journal?.getItem(k) === source.raw) journal.removeItem(k);
+  };
 
-  /** A journal entry's time: now, but never before this tab's last known stored state (a clock set back must not make its own entry look older than its own save). */
-  const stamp = () => new Date(Math.max(now().getTime(), base?.getTime() ?? -Infinity, writtenAt?.getTime() ?? -Infinity, startedAt?.getTime() ?? -Infinity));
   /**
-   * This autosave's project was opened from the kept entry (`fromKept`): until it has stored once, the entry is its
-   * own (no refusal to save), and each state it journals stays marked kept, so no other tab saves over it.
+   * A journal entry's time: now, but always after this tab's last known stored state and last save started. A clock
+   * behind them must not make its own entry look older than its own save, nor give it that save's very time: put back
+   * under the same save time, the change would go unseen by a tab open on the state before (bug-reports #47). No two
+   * share one either: a kept copy's id is made from it (unsaved.ts `copyId`).
    */
+  let stamped = -Infinity;
+  const stamp = () => {
+    stamped = Math.max(now().getTime(), (base?.getTime() ?? -Infinity) + 1, (startedAt?.getTime() ?? -Infinity) + 1, stamped + 1);
+    return new Date(stamped);
+  };
+  /** Opened from the kept entry (`fromKept`) and not stored since: each state it journals is marked kept too, so the next opening shows it. */
   let owner = fromKept;
   /** The last visit's unsaved changes, which recovery couldn't store, are still here: nothing may be saved over them. */
   const keptFromLastVisit = () => {
-    if (owner) return false;
+    if (fromKept) return false; // they are what this tab shows; the save time it expects guards any other tab's
     try {
       const entry = journal?.getItem(key);
-      return entry != null && readJournalEntry(entry).kept;
+      return entry != null && !ownEntry() && readJournalEntry(entry).kept;
     } catch {
       return false;
     }
@@ -286,6 +325,7 @@ export function startAutosave(
   const stored = (v: number, at: Date | null) => {
     storedVersion = Math.max(storedVersion, v);
     try {
+      dropSource();
       if (journalVersion !== null) {
         if (journalVersion > v) return;
         // This tab's entry may have been put aside by another tab's since (clumsy hunt 2026-11-04): it goes from there,
@@ -329,10 +369,7 @@ export function startAutosave(
   /** This autosave's own entry is still in the journal (its key, or aside): another tab deleting the project removes it (projects.ts `forget`). */
   const ownEntryThere = () => {
     try {
-      const entry = journal?.getItem(key);
-      if (entry != null && ownName !== "" && readJournalEntry(entry).writer === ownName) return true;
-      if (entry != null && ownName === "") return true;
-      return journal?.getItem(asideKey(id, ownName)) != null;
+      return ownEntry() || journal?.getItem(asideKey(id, ownName)) != null;
     } catch {
       return false;
     }
@@ -341,8 +378,8 @@ export function startAutosave(
    * Writes the project as it is now to the journal, as `leaving()` keeps it: true when the journal holds every
    * change. Refused as another tab's change, or held back by the last visit's kept changes: journalled all the same
    * (hunt C1: a reload, which the refusal's words ask for, lost it), naming the stale state it was made from, so the
-   * next visit keeps it apart as "(kept copy)" and never puts it over the other tab's work. Never marked kept (that is
-   * put back whatever the store holds), and never over the last visit's kept entry: aside, under this writer.
+   * next visit keeps it apart as "(kept copy)" and never puts it over the other tab's work. Then never marked kept (that
+   * is what the app opens), and never over the last visit's kept entry: aside, under this writer.
    */
   const journalNow = (): boolean => {
     const refused = conflicted || keptFromLastVisit();
@@ -353,11 +390,18 @@ export function startAutosave(
       // Refused with no stored state known to name, an entry would be put back over anything: the page asks instead.
       if (refused && base === undefined) throw new Error("no stale state to name");
       const text = projectToJson(project());
+      // Nothing of this tab's own: the entry it was opened from still holds it. Or it went, and the project was stored
+      // by another tab since: that entry goes only once its work is stored or in a newer entry.
+      if (source !== null && text === source.text && (sourceThere() || (conflicted && !deleted))) {
+        dropOwnEntries();
+        return true;
+      }
       if (keptFromLastVisit()) journal.setItem(asideKey(id, ownName), journalEntry(text, stamp(), false, base, writer));
       else {
         // Another tab's entry there, not stored yet, is moved aside first, never written over (clumsy hunt 2026-11-04).
-        putAsideOthers(journal, id, writer);
+        putAsideOthers(journal, id, writer, source?.raw);
         journal.setItem(key, journalEntry(text, stamp(), owner && !refused, base, writer));
+        journal.removeItem(asideKey(id, ownName)); // an older one of this tab's, put aside by another
       }
       journalVersion = version;
       return true;
@@ -386,10 +430,10 @@ export function startAutosave(
       return;
     }
     const v = version; // the project read next holds every change counted so far
-    // A clock set back since the last save: just after it instead, so this save is never older than the state it
+    // A clock behind the last save, or still at it: just after it instead, so this save is never older than the state it
     // replaces, and a journal entry another tab stamped with that state's time is not put back over it (B5).
     const clock = now();
-    const at = base !== undefined && clock.getTime() < base.getTime() ? new Date(base.getTime() + 1) : clock;
+    const at = base !== undefined && clock.getTime() <= base.getTime() ? new Date(base.getTime() + 1) : clock;
     let text: string;
     try {
       text = projectToJson(project()); // refuses NaN and the like before anything is written
@@ -438,6 +482,7 @@ export function startAutosave(
     } catch (e) {
       if (e instanceof ProjectChangedError) {
         conflicted = true;
+        deleted = e instanceof ProjectDeletedError;
         refusal = message(e); // said by the next save too, when one was asked for meanwhile and finds nothing new to write
       }
       // A failed save says the way out, whatever failed: the storage-full words do already, the others did not
@@ -512,10 +557,21 @@ export function startAutosave(
     }
   };
 
+  /** The project as it is now is stored apart: neither this autosave's entries nor the one it was opened from are needed. */
+  const dropHeld = () => {
+    dropOwnEntries();
+    try {
+      dropSource();
+    } catch {
+      // left in place, as above
+    }
+  };
+
   return {
     changed,
     leaving() {
-      if (stopped || storedVersion === version) return true;
+      if (stopped) return true;
+      if (storedVersion === version) return !deleted; // deleted in another tab: kept nowhere but on this page
       const kept = journalNow();
       // Don't wait for the quiet moment: the page may live long enough for the store's save too.
       if (timer !== null) {
@@ -541,9 +597,13 @@ export function startAutosave(
       if (text === null) return null;
       // After another tab's save, nothing of this one's can be stored under its id: kept apart instead. This tab's
       // own entry, journalled by `leaving()` (C1), goes once the copy is stored, so the next visit makes no second one.
+      // Nothing at all when it is just the kept entry it was opened from, which another tab has taken care of.
+      if (conflicted && !deleted && text === source?.text) return (dropOwnEntries(), null);
       if (conflicted || keptFromLastVisit()) {
+        // Journalled first, as below: the page may go before the copy is stored, or the store may have no room for it.
+        journalNow();
         const apart = keepApart(text, at);
-        if (journalVersion !== null) flight = flight.then(async () => ((await apart.kept) ? dropOwnEntries() : undefined));
+        flight = flight.then(async () => ((await apart.kept) ? dropHeld() : undefined));
         return apart.name;
       }
       // The store holds it already, unless a save of another state is running: that one lands after, so this
@@ -551,7 +611,7 @@ export function startAutosave(
       if (text === written && !inFlight) return (stored(v, writtenAt), null);
       if (journal) {
         try {
-          putAsideOthers(journal, id, writer); // another tab's entry is kept, aside (clumsy hunt 2026-11-04)
+          putAsideOthers(journal, id, writer, source?.raw); // another tab's entry is kept, aside (clumsy hunt 2026-11-04)
           journal.setItem(key, journalEntry(text, at, owner, base, writer)); // kept now, should the page go before the store's save
           journalVersion = v;
         } catch {
@@ -573,13 +633,9 @@ export function startAutosave(
           // saved since: kept apart as a separate project, and the entry goes once that is stored (the entry names the
           // state it was made from, so should the copy fail, the next visit keeps it apart too, never over that work).
           if (e instanceof ProjectChangedError) {
+            if (!(e instanceof ProjectDeletedError) && last === source?.text) return dropOwnEntries();
             if ((await keepApart(last, at).kept) && journalVersion === v) {
-              try {
-                journal?.removeItem(key);
-                journalVersion = null;
-              } catch {
-                // left in place: storage off, so it can't be read back either
-              }
+              dropHeld();
             }
             return;
           }
@@ -590,7 +646,7 @@ export function startAutosave(
             // Only over this tab's own entry under the key: never over another tab's journalled there since (its own
             // put aside), nor over nothing (the project deleted meanwhile, #642 item 5). Written whether or not finish's
             // own entry got there, so the newest state is the one kept.
-            if (journal?.getItem(key) != null && ownEntry()) journal.setItem(key, journalEntry(last, at, true));
+            if (journal && (ownEntry() || (source !== null && journal.getItem(key) === source.raw))) journal.setItem(key, journalEntry(last, at, true, base, writer));
           } catch {
             // left as it was: the next visit puts it back, or marks it then
           }
@@ -599,21 +655,28 @@ export function startAutosave(
       return null;
     },
     refused: () => conflicted,
-    ownTimes: () => [...(base === undefined ? [] : [base]), ...(writtenAt === null ? [] : [writtenAt]), ...started],
+    ownTimes: () => [...(base === undefined || base === NEVER_STORED ? [] : [base]), ...(writtenAt === null ? [] : [writtenAt]), ...started],
     async check() {
       if (stopped || conflicted || base === undefined || timer !== null || inFlight) return;
       const knew = base;
       let holds: Date | null | undefined;
+      let gone: boolean;
       try {
         const summary = (await store.list()).find((s) => s.id === id);
         holds = summary === undefined ? null : summary.problem !== undefined ? undefined : summary.modified;
+        gone = await store.deleted(id);
       } catch {
         return; // can't be read: the next save says what is wrong
       }
-      // Not listed: deleted (the next save says so) or the store emptied (the next save stores it again). A change or
-      // a save of this tab's own since the question was asked finds out by itself.
-      if (holds == null || stopped || conflicted || base !== knew || timer !== null || inFlight) return;
-      if (holds.getTime() === knew.getTime()) return;
+      // A change or a save of this tab's own since the question was asked finds out by itself.
+      if (stopped || conflicted || base !== knew || timer !== null || inFlight) return;
+      if (gone) {
+        // Said now, not at the next edit: there may be none, and this page shows the only copy left (bug-reports #47).
+        conflicted = deleted = true;
+        return refuse(DELETED_ELSEWHERE);
+      }
+      // Not listed otherwise: never stored, or the store emptied (the next save stores it). Undefined: can't be read.
+      if (holds == null || holds.getTime() === knew.getTime()) return;
       conflicted = true;
       refuse("this project was changed in another tab, so this tab shows an older version. Reload to see the newer one.");
     },

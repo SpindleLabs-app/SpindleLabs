@@ -100,11 +100,18 @@ export function combineHintWords(field: "target" | "tools", bodies: number): str
 /**
  * The line over the view after a Combine's OK (SL #677 item 5): what it
  * did to which bodies, whether the tools were used up or kept, and that
- * Undo puts it back. `target` and `tools` as the panel named them.
+ * Undo puts it back. `target` and `tools` as the panel named them. `pieces`:
+ * the separate bodies a Join really left (cut-ask.ts `Checked`), as bodies
+ * that don't meet stay apart: "joined" was said of them all the same
+ * (beginner runs, 22 Dec 2026).
  */
-export function combineDoneWords(label: string, operation: "join" | "cut" | "intersect", target: string, tools: readonly string[], keepTools: boolean): string {
+export function combineDoneWords(label: string, operation: "join" | "cut" | "intersect", target: string, tools: readonly string[], keepTools: boolean, pieces = 1): string {
   const list = tools.length === 1 ? tools[0] : `${tools.slice(0, -1).join(", ")} and ${tools.at(-1)}`;
   const fate = keepTools ? "kept" : "used up";
+  if (operation === "join" && pieces > 1) {
+    const kept = keepTools ? ` ${tools.length === 1 ? "The tool was" : "The tools were"} kept.` : "";
+    return `${label}: still ${pieces} separate pieces: ${pieces > tools.length ? "they don't" : "not all of them"} touch.${kept} Undo puts it back as it was.`;
+  }
   const did =
     operation === "intersect"
       ? `${target} now keeps only what it shared with ${list}, which ${tools.length === 1 ? "was" : "were"} ${fate}`

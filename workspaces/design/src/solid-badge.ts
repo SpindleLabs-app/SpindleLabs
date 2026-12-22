@@ -69,8 +69,8 @@ export function volumeWords(mm3: number): string {
  * items that failed, so the file is not the whole design (`failedItemsNote`); a file checked solid then never reads as
  * "Checked solid", and a file with problems says them after it. `touching`: the file holds this many bodies, each
  * checked solid on its own, so every problem the file has lies between them (they touch or overlap): a milder card
- * that says so and offers Combine > Join, never "Not solid". `separate`: the file keeps each body its own object (3MF,
- * OBJ: #640 5), so a slicer reads them apart and the words say only that they touch or overlap.
+ * that says so and what to do, never "Not solid". `separate`: the file keeps each body its own object (3MF,
+ * OBJ: #640 5), so a slicer reads them apart and the words only point at the marked places.
  */
 export interface ExportNotes {
   missing?: string;
@@ -81,15 +81,15 @@ export interface ExportNotes {
 }
 
 /**
- * What the export says when its bodies are each solid but touch or overlap one another (`ExportNotes.touching`);
- * `separate`: each body is its own object in the file (3MF, OBJ), which slicers read apart.
+ * What the export says when its bodies are each solid but touch or overlap one another (`ExportNotes.touching`): what
+ * happened, then what to do. It never advises Join: a lid resting on its box touches it on purpose, and joined it is
+ * welded shut (beginner runs, 22 Dec 2026). `separate`: each body is its own object in the file (3MF, OBJ), which print
+ * programs read apart, so only the places are left to look at.
  */
 export function touchingWords(bodies: number, separate = false): { title: string; detail: string } {
   return {
-    title: bodies === 2 ? "The 2 bodies touch or overlap" : `Some of the ${bodies} bodies touch or overlap`,
-    detail: separate
-      ? "Each body is solid on its own and is its own object in the file, but they touch or overlap where they meet, so a slicer prints them as separate parts pressed together. Combine > Join makes them one part."
-      : "Each body is solid on its own, but where they meet their surfaces cross, and some slicers refuse such a file (Slice for printing sends them one by one, which is safe). Combine > Join makes them one part.",
+    title: bodies === 2 ? "2 pieces in the file touch or overlap" : `Some of the ${bodies} pieces in the file touch or overlap`,
+    detail: separate ? "Check the marked places before you print." : "If your print program refuses it, use File, then Export 3MF or OBJ.",
   };
 }
 

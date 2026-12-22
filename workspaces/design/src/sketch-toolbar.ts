@@ -214,7 +214,8 @@ export function sketchToolbar(slot: HTMLElement, on: SketchToolbarEvents): Sketc
   const constraintButtons = CONSTRAINT_TOOLS.map((t) => {
     // Its words are its name and start its tooltip, as every toolbar button's (e2e/toolbar.mjs).
     const b = button(`${t.label} constraint`, `sketch-tool-${t.kind}`);
-    b.title = `${t.label} constraint`;
+    b.title = `${t.label} constraint${t.key ? ` (${t.key})` : ""}`;
+    if (t.key) b.setAttribute("aria-keyshortcuts", t.key);
     b.setAttribute("aria-label", `${t.label} constraint`);
     b.className = "toolbar-group-tool";
     b.addEventListener("click", () => {

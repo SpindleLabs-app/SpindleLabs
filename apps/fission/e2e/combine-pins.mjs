@@ -8,7 +8,8 @@
 // refused, "it has no name"). Move 1 edited to (30, 15, 10): Box 2's top is
 // x 30..70, and opened again the projected corners have followed it to
 // (30, 15), (70, 15), (70, 45), (30, 45), with no warning on the sketch's
-// row. Reloaded, the same. 1280 px with a mouse and 375 px with taps.
+// row. Reloaded, the same; and with Combine 1 suppressed, as the top is Box
+// 2's own (bug-reports #43). 1280 px with a mouse and 375 px with taps.
 // Screenshots go to E2E_SHOTS when set. Run with `npm run e2e` (after `npm
 // run build`).
 import assert from "node:assert/strict";
@@ -143,6 +144,20 @@ async function editMove(page, tap) {
   await press(page, "#row-menu-edit", tap);
   await until(page, () => document.getElementById("move-panel")?.hidden === false, null, "the Move panel open");
 }
+/** Suppress in item `id`'s menu, and the rebuild after it. */
+async function suppress(page, tap, id) {
+  await closePanels(page, tap);
+  const item = page.locator(`#timeline [data-item="${id}"]`);
+  await item.scrollIntoViewIfNeeded();
+  if (tap) {
+    if (!(await page.isVisible(`#timeline [data-more="${id}"]`))) await item.tap();
+    await page.tap(`#timeline [data-more="${id}"]`);
+  } else await item.click({ button: "right" });
+  await until(page, () => document.getElementById("row-menu").open, null, "the item's menu");
+  await press(page, "#row-menu-suppress", tap);
+  await until(page, (i) => document.querySelector(`#timeline [data-item="${i}"]`)?.dataset.suppressed === "true", id, "suppressed");
+  await rebuilt(page);
+}
 const warned = (page) => page.$$eval("#timeline li[data-item][data-failed], #timeline li[data-item][data-warned]", (rows) => rows.map((r) => r.dataset.item));
 
 let failed = 0;
@@ -197,6 +212,15 @@ try {
         assert.deepEqual(await warned(page), [], "no row warns or fails after the reload");
         await reopen(page, tap, "sketch-5");
         assert.deepEqual(await points(page), corners(30), "reloaded");
+        await finish(page, tap);
+        // Combine 1 suppressed (bug-reports #43): the top is Box 2's own, so the sketch is not turned off with it, and stays there.
+        await suppress(page, tap, "feature-4");
+        const row = page.locator('#timeline [data-item="sketch-5"]');
+        assert.equal(await row.getAttribute("data-greyed"), null, "the sketch is not turned off with Combine 1");
+        assert.deepEqual(await warned(page), [], "no row warns or fails with Combine 1 suppressed");
+        if (shots) await page.screenshot({ path: `${shots}/combine-pins-${width}-suppressed.png` });
+        await reopen(page, tap, "sketch-5");
+        assert.deepEqual(await points(page), corners(30), "with Combine 1 suppressed");
       } finally {
         await page.context().close();
       }
