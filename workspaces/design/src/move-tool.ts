@@ -196,6 +196,22 @@ export function mirrorMap(doc: DesignDocument, plane: MirrorPlane): PointMap | n
   };
 }
 
+/** An edited Move's preview carries only its bodies and later Moves and Duplicates: items after it are drawn as built. */
+export const MOVE_LATER_WORDS = "Preview: only this Move is shown at the new values. Items after it are drawn as they are now; OK builds them again on the moved bodies.";
+
+/**
+ * The words under an edited Move when a later item that builds is not carried by its preview (app hunt A2-6: an
+ * extrude on the moved box's top stayed behind while the Move was typed, and OK then moved it); null when the
+ * preview is the whole result (nothing after it builds, or only Moves and Duplicates, which it carries).
+ */
+export function laterBuildWords(doc: DesignDocument, results: Readonly<Record<string, { status: string }>>, id: string): string | null {
+  const features = doc.timeline.features;
+  const at = features.findIndex((f) => f.id === id);
+  if (at < 0) return null;
+  const others = features.slice(at + 1).some((f) => !f.suppressed && results[f.id]?.status === "built" && !isMoveItem(f) && !isDuplicateItem(f));
+  return others ? MOVE_LATER_WORDS : null;
+}
+
 /**
  * The preview of Move `id` edited to `v` (35e2c), on `scene` as `doc`
  * built it (`results`): each body it moves taken back through the built

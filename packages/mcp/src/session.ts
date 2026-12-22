@@ -6,10 +6,10 @@
 // No geometry is worked out here.
 
 import {
-  commandSchema, emptyProject, MAX_PROJECT_BYTES, parseCommand, projectFromJson, projectToJson,
-  type CommandSpec, type Feature, type KernelCalls, type Project, type SolidReport,
+  commandSchema, emptyProject, MAX_PROJECT_BYTES, parseCommand, projectFromJson, projectToJson, readProjectFile, writeProjectFile,
+  type CommandSpec, type PackageCarry, type Feature, type KernelCalls, type Project, type SolidReport,
 } from "@fission/core";
-import { readAny } from "@fission/open-format";
+import { nowRfc3339, readAny } from "@fission/open-format";
 import { DESIGN_COMMANDS, documentFor, EXTRUDE_OP } from "../../../workspaces/design/src/commands.ts";
 import { bodyHidden, bodyNumbers, readDesignDocument, type DesignDocument } from "../../../workspaces/design/src/document.ts";
 import { BodyCache, rebuildTimeline, type TimelineBuild } from "../../../workspaces/design/src/rebuild.ts";
@@ -21,7 +21,7 @@ import { argsProblem, argsSchema, type Args } from "./args.ts";
 import type { ToolAnswer, ToolHost, ToolInfo } from "./protocol.ts";
 
 /** The tool set's version: goes up whenever a tool is added, removed or changes what it takes or gives. */
-export const TOOLS_VERSION = "0.1.0-beta";
+export const TOOLS_VERSION = "0.1.1-beta";
 
 /** The file system as the tools see it (tests pass a stand-in). */
 export interface Files {
@@ -77,7 +77,8 @@ const OWN_TOOLS: Record<string, { description: string; args: Args }> = {
     },
   },
   save_project: {
-    description: "Save the open project as a plain .spindle file the app opens.",
+    description:
+      "Save the open project as a .spindle file the app opens: a plain file for a new project; for one opened from a .spindle package, a package that keeps its licence, author, remix sources and document id.",
     args: {
       path: { ...PATH, description: "absolute path of the .spindle file to write" },
       overwrite: { type: "boolean", optional: true, description: "replace a file already there (false when left out)" },
@@ -91,6 +92,8 @@ interface Open {
   project: Project;
   design: DesignDocument;
   build: TimelineBuild;
+  /** What a save carries from the package the project was opened from (core's PackageCarry); null for a plain file or a new project. */
+  carry: PackageCarry | null;
 }
 
 export class Session implements ToolHost {
@@ -137,7 +140,7 @@ export class Session implements ToolHost {
         case "export_stl":
           return await this.exportStl(args.path as string, args.bodies as string[] | undefined, args.overwrite === true);
         case "save_project":
-          return this.save(args.path as string, args.overwrite === true);
+          return await this.save(args.path as string, args.overwrite === true);
         default:
           return await this.command(name, args);
       }
@@ -163,14 +166,19 @@ export class Session implements ToolHost {
     const size = this.files.size(path);
     if (size > MAX_PROJECT_BYTES) throw new Refusal(`${path} is ${size} bytes; a SpindleLabs project may be at most ${MAX_PROJECT_BYTES}`);
     let project: Project;
+    let carry: PackageCarry | null = null;
     try {
-      const read = await readAny(readFile(this.files, path));
+      const bytes = readFile(this.files, path);
+      const read = await readAny(bytes);
       project = projectFromJson(read.history, [{ id: "design", readData: readDesignDocument }]);
+      // A package's own details (licence, author, remix sources, document id, its picture and add-ons) go with the design
+      // into a save, as the app's own save keeps them; a plain save lost them silently (app hunt A6-3).
+      if (read.kind === "package") carry = (await readProjectFile(bytes)).carry;
     } catch (e) {
       throw new Refusal(`can't open ${path}: ${fileWords(e instanceof Error ? e.message : String(e))}`);
     }
     const design = (project.workspaces.design as DesignDocument | undefined) ?? freshDesign();
-    await this.replace(project, design);
+    await this.replace(project, design, carry);
     return { ok: true, data: this.describe(this.open!) };
   }
 
@@ -181,12 +189,12 @@ export class Session implements ToolHost {
   }
 
   /** Builds `design` as the one open, letting the bodies of the one before go. */
-  private async replace(project: Project, design: DesignDocument): Promise<void> {
+  private async replace(project: Project, design: DesignDocument, carry: PackageCarry | null = null): Promise<void> {
     this.open = null;
     await this.cache.close();
     this.cache = new BodyCache(this.kernel);
     const build = await rebuildTimeline(design, this.cache, this.kernel);
-    this.open = { project, design, build };
+    this.open = { project, design, build, carry };
   }
 
   private bodies(o: Open): { body: string; name: string; item: string; feature: Feature; hidden: boolean }[] {
@@ -275,13 +283,21 @@ export class Session implements ToolHost {
     };
   }
 
-  private save(path: string, overwrite: boolean): ToolAnswer {
+  private async save(path: string, overwrite: boolean): Promise<ToolAnswer> {
     const o = this.needOpen();
     writablePath(path, ".spindle", overwrite, this.files);
     const text = projectToJson({ ...o.project, workspaces: { ...o.project.workspaces, design: o.design } });
-    const bytes = new TextEncoder().encode(text);
-    writeFile(this.files, path, bytes, overwrite);
-    return { ok: true, data: { path, bytes: bytes.length } };
+    if (o.carry === null) {
+      const bytes = new TextEncoder().encode(text);
+      writeFile(this.files, path, bytes, overwrite);
+      return { ok: true, data: { path, bytes: bytes.length } };
+    }
+    // Opened from a package: written as one, carrying its details (newId is never asked: a carry has its id).
+    const written = await writeProjectFile(text, o.carry, { now: nowRfc3339(), generator: { name: "spindlelabs-beta", version: TOOLS_VERSION }, newId: () => crypto.randomUUID() });
+    writeFile(this.files, path, written.bytes, overwrite);
+    o.carry = written.carry;
+    const doc = written.carry.manifest.document;
+    return { ok: true, data: { path, bytes: written.bytes.length, package: { licence: fileWords(doc.licence), ...(typeof doc.author?.displayName === "string" && { author: fileWords(doc.author.displayName) }) } } };
   }
 
   private async command(op: string, args: Record<string, unknown>): Promise<ToolAnswer> {

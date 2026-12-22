@@ -409,6 +409,9 @@ export class ViewportView {
   }
 
   private draw = () => {
+    // App hunt A6-7: the page's pixel ratio changed (the window moved to a sharper screen, zoom) with the view's size the
+    // same, so no resize ran and the canvas stayed blurry until a reload. One number compared a frame; resize sets it.
+    if (window.devicePixelRatio !== this.renderer.getPixelRatio()) this.resize();
     const gliding = this.glide !== null;
     this.stepGlide();
     this.controls.update();
@@ -1556,6 +1559,8 @@ export class ViewportView {
     }
     this.controls.update();
     this.clip();
+    // A press before the next frame is drawn is read by this view, not by the one drawn last.
+    this.camera.updateMatrixWorld();
   }
 
   /**
@@ -1690,6 +1695,8 @@ export class ViewportView {
   }
 
   private resize() {
+    // A6-7: the canvas's pixels follow the page's ratio now (a sharper screen, zoom); set before setSize, which sizes by it.
+    if (this.renderer.getPixelRatio() !== window.devicePixelRatio) this.renderer.setPixelRatio(window.devicePixelRatio);
     const { clientWidth: w, clientHeight: h } = this.element;
     if (w === 0 || h === 0) return;
     const box = this.element.getBoundingClientRect();
