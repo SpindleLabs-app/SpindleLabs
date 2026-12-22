@@ -153,12 +153,16 @@ export function filmCoefficient(c: Cooler): number {
 /** A number in words: up to six decimals, grouped ("1,000", "12.5"). */
 const figure = (x: number): string => x.toLocaleString("en", { maximumFractionDigits: 6 });
 
-/** A fluid's choice in words, with the range real ones fall in: "Still air, 5 W/(m²·K) (still air is usually 5 to 10; the low end, so the part never comes out too cool)". */
-export function fluidWords(fluid: Fluid, own?: number): string {
+/** A fluid's choice in words, with the range real ones fall in: "Still air, 5 W/(m²·K) (still air is usually 5 to 10; the low end, so the part never comes out too cool)".
+ * That promise holds only where the fluid takes heat away: `warms` (`mayWarm`) says instead what the low end can hide. */
+export function fluidWords(fluid: Fluid, own?: number, warms = false): string {
   if (fluid === "own") return `Your own number, ${own === undefined ? "" : `${figure(own)} `}W/(m²·K) (from ${figure(MIN_FILM)} to ${figure(MAX_FILM)})`;
   const p = FLUIDS[fluid];
-  return `${p.name}, ${figure(p.coefficient)} W/(m²·K) (${p.name.toLowerCase()} is usually ${figure(p.low)} to ${figure(p.high)}; the low end, so the part never comes out too cool)`;
+  return `${p.name}, ${figure(p.coefficient)} W/(m²·K) (${p.name.toLowerCase()} is usually ${figure(p.low)} to ${figure(p.high)}; ${warms ? `the low end: something else here is colder, so this may warm the part, and then the part can really get hotter than shown. Run it with your own number, ${figure(p.high)}, too` : "the low end, so the part never comes out too cool"})`;
 }
+
+/** Whether a fluid may warm the part: another face is held, or cooled by a fluid, at a lower temperature (bug-reports #40: PETG between 130 °C and 25 °C air read 80 °C at the low end, 97.2 °C at the high). */
+export const mayWarm = (s: Pick<HeatStudy, "held" | "cooled">, c: Pick<Cooler, "temperature">): boolean => [...s.held, ...s.cooled].some((g) => g.temperature < c.temperature);
 
 
 /** A held group in words, its temperature in `unit` (H5c2): "Held at 80 °C on 2 faces", "Held at 176 °F on 2 faces". */
@@ -183,7 +187,7 @@ export function coolerWords(c: Cooler, count?: number, unit: TemperatureUnit = "
 
 /** What a group on every other face means, said beside it. */
 export const OTHERS_WORDS =
-  "Every face not held, heated or cooled by another group, worked out again at each Run, so faces your edits add or split are in it and a face you pick for another group leaves it.";
+  "Every face not held, heated or cooled by another group, worked out again at each Run, so faces your edits add or split are in it and a face you pick for another group leaves it. The walls of a space sealed inside the part are left out: air shut in there has nowhere to take the heat.";
 
 /**
  * Why a temperature (°C, as kept) can't be a held face's or a fluid's, in words with the limits in `unit` (H5c2: the
