@@ -138,6 +138,7 @@ export const SECONDS = {
   "move.mjs": 36,
   "my-designs.mjs": 116,
   "navigation.mjs": 87,
+  "new-face.mjs": 20,
   "no-jumps.mjs": 34,
   "no-webgl.mjs": 6,
   "notice-follow.mjs": 4,

@@ -274,7 +274,7 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
           const b = button(`row-menu-${e.action}`, e.label);
           b.setAttribute("role", "menuitem");
           // "Edit feature" reads "Edit Extrude 1" (25a2), "Edit Sketch" "Edit Sketch 1" (25a3); "Move the marker here", "Move the marker to just after Sketch 1".
-          b.setAttribute("aria-label", e.action === "edit" || e.action === "edit-sketch" ? `Edit ${name}` : `${e.label.replace(" here", "")}${e.action === "marker" ? " to just after" : ""} ${name}`);
+          b.setAttribute("aria-label", e.action === "edit" || e.action === "edit-sketch" ? `Edit ${name}` : e.action === "new-face" ? `${e.label} for ${name}` : `${e.label.replace(" here", "")}${e.action === "marker" ? " to just after" : ""} ${name}`);
           if (e.off !== null) {
             // Greyed, with why under its words (a phone shows no tooltip).
             b.disabled = true;

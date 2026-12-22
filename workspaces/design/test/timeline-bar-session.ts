@@ -79,7 +79,7 @@ interface Model {
   /** "start" (nothing built), an item's id (built up to and including it), or null (everything built). */
   marker: string | null;
 }
-type Outcome = { kind: "none" } | { kind: "edit"; step: string } | { kind: "delete"; step: string; ask: boolean } | { kind: "open"; id: string } | { kind: "sketch"; id: string } | { kind: "rename"; id: string } | { kind: "refused"; message: string };
+type Outcome = { kind: "none" } | { kind: "edit"; step: string } | { kind: "delete"; step: string; ask: boolean } | { kind: "open"; id: string } | { kind: "sketch"; id: string } | { kind: "new-face"; id: string } | { kind: "rename"; id: string } | { kind: "refused"; message: string };
 
 /**
  * The names a session's Rename types (U0e2), the edge cases among them:
@@ -138,6 +138,14 @@ function modelMenu(m: Model, k: number, action: string, editing: string | null):
     if (item.suppressed) return [m, { kind: "refused", message: `${item.name} is suppressed: unsuppress it first` }];
     if (k >= place(m)) return [m, { kind: "refused", message: `${item.name} is after the marker: move the marker past it first` }];
     return [m, { kind: "sketch", id: item.id }];
+  }
+  // Pick a new face (bug-reports #44) asks for a face, for a sketch not being edited, on and before the marker; nothing changes yet.
+  if (action === "new-face") {
+    if (item.kind !== "sketch") return [m, { kind: "refused", message: `${item.name} has no new-face in its menu` }];
+    if (editing === item.id) return [m, { kind: "refused", message: editingWords(item.name) }];
+    if (item.suppressed) return [m, { kind: "refused", message: `${item.name} is suppressed: unsuppress it first` }];
+    if (k >= place(m)) return [m, { kind: "refused", message: `${item.name} is after the marker: move the marker past it first` }];
+    return [m, { kind: "new-face", id: item.id }];
   }
   if (action === "marker") {
     if (place(m) === k + 1) return [m, { kind: "refused", message: "The marker is already here" }];
@@ -298,7 +306,7 @@ export function runBarSession(bar: Bar, steps: readonly Step[], onRename?: (outc
           const entry = entries[Math.floor(b * entries.length)];
           expected = modelMenu(model, k, entry.action === "unsuppress" ? "suppress" : entry.action, editing);
           const words = model.items[k].suppressed ? "Unsuppress" : "Suppress";
-          const edit = model.items[k].kind === "sketch" ? "Edit Sketch|" : "Edit feature|";
+          const edit = model.items[k].kind === "sketch" ? "Edit Sketch|Pick a new face|" : "Edit feature|";
           if (entries.map((e) => e.label).join("|") !== `${edit}Move the marker here|${words}|Rename|Delete`) return fail(`${model.items[k].id}'s menu offers ${entries.map((e) => e.label).join(", ")}`);
           got = bar.barEdit(doc, { kind: "menu", id: model.items[k].id, action: entry.action }, editing);
         } else if (op === "button") {
@@ -343,6 +351,8 @@ export function runBarSession(bar: Bar, steps: readonly Step[], onRename?: (outc
               ? { kind: "open", id: got.id }
               : got.kind === "sketch"
                 ? { kind: "sketch", id: got.id }
+              : got.kind === "new-face"
+                ? { kind: "new-face", id: got.id }
               : got.kind === "rename"
                 ? { kind: "rename", id: got.id }
               : got.kind === "refused"
