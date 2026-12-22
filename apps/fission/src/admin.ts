@@ -143,7 +143,7 @@ export function adminCards(s: AdminStats): HTMLElement[] {
       meter("Database (free plan 500 MB)", s.health.databaseBytes, FREE_LIMITS.databaseBytes, sizeWords),
       meter("Files (free plan 1 GB)", s.health.storageBytes, FREE_LIMITS.storageBytes, sizeWords),
       meter("Active accounts this month (free plan 50,000)", u.active30, FREE_LIMITS.monthlyUsers, n),
-      tiles(tile("feedback this week", n(s.health.feedbackWeek)), tile("reports this week", n(s.health.reportsWeek), "bug reports and feedback sent")),
+      tiles(tile("feedback this week", n(s.health.feedbackWeek)), tile("latest reports", n(s.health.reportsWeek), "bug reports and feedback in the 24 hours up to the newest, if that was this week")),
     ),
   ];
 }

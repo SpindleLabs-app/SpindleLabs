@@ -245,14 +245,16 @@ export function printLogSync(deps: PrintLogSyncDeps) {
     }
     if (!current()) return { kind: "signed-out" };
     if ((bring.length || dropHere.length) && !local.apply(bring, dropHere)) return { kind: "failed", reason: "malformed" };
-    // Seen both sides now: what the account holds and wasn't deleted, and what was just kept there.
-    const both = [...there.keys()].filter((id) => !deleteThere.includes(id)).concat([...kept]);
+    // Seen both sides now: what the account holds that was here or is now, and what was just kept there. A print this
+    // app can't keep (a newer app's) was never here, so its absence is never taken for a deletion.
+    const now = new Set((local.read() ?? []).filter((p) => p.owner === userId).map((p) => p.id));
+    const both = [...there.keys()].filter((id) => here.has(id) || now.has(id)).concat([...kept]);
     try {
       store.setItem(PRINT_LOG_SEEN_PREFIX + userId, JSON.stringify({ since: account.since, ids: [...new Set(both)] }));
     } catch {
       // Storage blocked: the next round sees nothing as seen, so it only sends and brings, never deletes.
     }
-    return { kind: "done", sent: kept.size, brought: bring.length, deleted: deleted + dropHere.length, full };
+    return { kind: "done", sent: kept.size, brought: bring.filter((p) => now.has(p.id)).length, deleted: deleted + dropHere.length, full };
   }
 
   return {
