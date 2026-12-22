@@ -171,6 +171,13 @@ test("a Combine whose target is a copy too, a Duplicate, Shell and Chamfer of on
   for (const d of [wider(doc), now]) assert.deepEqual(reopened(d), d);
 });
 
+test("copies no build has numbered yet are left to the first build", () => {
+  const peg = insertPattern(partDocument("box", 4, 4, 9), ["body:feature-1"], row(3));
+  const wider = changedPattern(peg.doc, peg.id, row(5));
+  assert.deepEqual(wider.bodies, peg.doc.bodies);
+  assert.ok(!peg.doc.bodies?.some((b) => b.id.startsWith(`body:${peg.id}`)));
+});
+
 test("nothing changes for a new spacing, a joined Pattern, or items that use no copy", () => {
   const p = plate(row(4));
   const c = insertCombine(p.doc, "body:feature-1", ["body:feature-2"], "cut", true);

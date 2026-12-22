@@ -92,8 +92,7 @@ function followed(doc: DesignDocument, id: string, was: readonly Copy[], now: re
     if (!isPatternItem(f) || f.intent.parameters.join === true) continue;
     // A Pattern of these copies makes other copies in turn: its bodies' places in one list, each body it had first.
     const [before, after] = [f, changed].map((x) => x.intent.parameters.bodies as string[]);
-    const places = before.map((b) => next.get(b) ?? b);
-    for (const b of after) if (!places.includes(b)) places.push(b);
+    const places = [...before.map((b) => next.get(b) ?? b), ...after]; // each looked up at its first place
     const values = patternValuesOf(f.intent.parameters);
     out = followed(out, f.id, copiesOf(f.id, before.map((_, k) => k), values), copiesOf(f.id, after.map((b) => places.indexOf(b)), values));
   }
