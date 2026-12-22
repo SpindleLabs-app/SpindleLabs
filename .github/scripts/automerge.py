@@ -71,9 +71,11 @@ REQUIRED_CHECKS = ("kernel", "app", "e2e", "mutants-in-diff", "baseline")
 # required job gathers (e2e, mutants-in-diff; app, over "app (design)" and "app (rest)").
 SHARDS = ("e2e", "mutants-shard", "app")
 # ci.yml's jobs that run only on some heads (phone: pull requests that change the
-# app; accounts database: any head that is not docs only) and, when they ran,
+# app; accounts database: any head that is not docs only; the sketch tests in
+# Firefox and WebKit: pull requests that change the app, never the merge
+# queue's own run, so main's ruleset must not require them) and, when they ran,
 # gate the merge like a required one: a head without them is not untested.
-GATES_WHEN_RUN = ("phone", "accounts database")
+GATES_WHEN_RUN = ("phone", "accounts database", "browsers (firefox)", "browsers (webkit)")
 PASSING = ("success", "skipped", "neutral")
 # ci.yml's browser check in a quick run (only while main requires the merge
 # queue): a head with it had only the quick checks.

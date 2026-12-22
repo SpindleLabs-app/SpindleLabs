@@ -1554,6 +1554,8 @@ export class ViewportView {
     }
     this.controls.update();
     this.clip();
+    // A press before the next frame is drawn is read by this view, not by the one drawn last.
+    this.camera.updateMatrixWorld();
   }
 
   /**
