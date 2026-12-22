@@ -67,7 +67,7 @@ import { afterLanding, pageVisit, startPath, type PathTool } from "./start-path.
 import { SOLID_OVERLAY, solidBadge } from "./solid-badge.ts";
 import { bodyLabel, CONSTRUCTION_ROW, bodyRows, combineRowTags, browserTree, eyeId, failedIds, rowItem, rowReferences, type BrowserNode } from "./browser.ts";
 import { barEdit, callOffDrag, editOff, showTimelineBar, timelineBarItems, type BarAction, type MenuEntry } from "./timeline-bar.ts";
-import { dropPreviewWords, dropResult, TIMELINE_PREVIEW_MS, TIMELINE_PREVIEW_WAIT_MS, type DropPreviewState, type DropResult } from "./timeline-preview.ts";
+import { dropPreviewWords, dropResult, sketchEditResult, TIMELINE_PREVIEW_MS, TIMELINE_PREVIEW_WAIT_MS, type DropPreviewState, type DropResult } from "./timeline-preview.ts";
 import { aiPreviewWords, AI_SLOW_WORDS, AI_WORKING_WORDS, oneAtATime, sameItemsBut, sketchLiveWords, SKETCH_LIVE_MS, SKETCH_LIVE_QUIET_MS, SKETCH_LIVE_WAIT_MS, SKETCH_SLOW_WORDS, SKETCH_WORKING_WORDS, type LiveState } from "./live-bodies.ts";
 import { DEFAULT_SIZES, followUnit, panelSizeRefused, parameterRows, propertiesPanel, revertedNote, SIZE_KEYS, type SizeKey } from "./properties.ts";
 import { FOLDED_AT_START, panelShown, propertiesFold, readPinned, type FoldState, type PropertiesFold } from "./properties-fold.ts";
@@ -790,6 +790,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let missed = false;
   /** Every body drawn, with its faces' and edges' names (steps 24c, 24d3b), which the selection holds. */
   let lastScene: Scene | null = null;
+  /**
+   * The design `lastScene` was drawn for. `builtFor` moves on when a build lands while Design is off screen (asleep), but
+   * that build is not drawn: a save then stamped the scene before it as the design's mesh cache (app-wide hunt 2026-12-22, A3-1).
+   */
+  let lastSceneFor: DesignDocument | null = null;
   /** Edit feature's regions (48d4, `offerEditRegions`): the extrude edited, its sketch's regions offered, the one chosen and the one picked (null until a pick). */
   let editRegions: { id: string; sketch: string; name: string; offers: RegionOffer[]; chosen: string | null; picked: RegionRef | null } | null = null;
   /** The part's body in the last scene that showed it: the panel's numbers, marked out of date, while the part fails. */
@@ -1123,8 +1128,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** The solids drawn as a save's mesh cache holds them (.spindle plan PR 5), when they are the design as it is now; else null, at once. */
   function drawnNow(): ReturnType<NonNullable<MountedWorkspace["drawnMeshes"]>> {
-    if (putAway || showsRunning > 0 || lastScene === null || builtFor === null || designDoc() !== builtFor) return null;
-    return { design: builtFor, bodies: drawnMeshes(lastScene) };
+    if (putAway || showsRunning > 0 || lastScene === null || builtFor === null || designDoc() !== builtFor || lastSceneFor !== builtFor) return null;
+    return { design: lastSceneFor, bodies: drawnMeshes(lastScene) };
   }
   /** `follow`: the project was replaced from outside; the design it holds shown in place, from nothing when `fresh`. */
   async function followOutside(fresh: boolean): Promise<string | null> {
@@ -2084,6 +2089,19 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     void menuHost.hold!(planned).catch((err) => panel.showError(err instanceof Error ? err.message : String(err)));
   }
 
+  /** Resolves once no saved shapes show in the view (`data-saved-shapes`, viewer.ts showSavedShapes): at once when none do. */
+  function savedShapesGone(): Promise<void> {
+    const el = viewport.element;
+    if (el.dataset.savedShapes === undefined) return Promise.resolve();
+    return new Promise((done) => {
+      const watch = new MutationObserver(() => {
+        if (el.dataset.savedShapes !== undefined) return;
+        watch.disconnect();
+        done();
+      });
+      watch.observe(el, { attributes: true, attributeFilter: ["data-saved-shapes"] });
+    });
+  }
   /**
    * File > Save picture (PNG) (quick wins, Ben 2026-11-04): the view as it is
    * on screen, without the view cube, saved under the project's name (the
@@ -2091,9 +2109,17 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   async function savePicture() {
     try {
-      const picture = await viewport.picture?.();
-      if (!picture) throw new Error("This browser couldn't make a picture of the view.");
-      const r = await saveFile(ctx.toolbar.ownerDocument, { suggestedName: ctx.project.name || "Untitled", kind: PNG_KIND, bytes: picture });
+      if (!viewport.picture) throw new Error("This browser couldn't make a picture of the view.");
+      // Taken once an opened package's saved shapes (grey, its mesh cache) have given way to the design's own solids:
+      // taken at once, the picture was of the cache, with nothing in it to say so (app-wide hunt 2026-12-22, A3-3). The
+      // wait comes after the save picker, which needs the press.
+      const bytes = async () => {
+        await savedShapesGone();
+        const picture = await viewport.picture?.();
+        if (!picture) throw new Error("This browser couldn't make a picture of the view.");
+        return picture;
+      };
+      const r = await saveFile(ctx.toolbar.ownerDocument, { suggestedName: ctx.project.name || "Untitled", kind: PNG_KIND, bytes });
       if (r.status === "failed") throw new Error(r.message);
     } catch (err) {
       panel.showError(err instanceof Error ? err.message : String(err));
@@ -2265,6 +2291,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       builtFor = next;
       noteRebuild(next, failedNow);
     }
+    if (lastSceneFor === doc) lastSceneFor = next;
     ctx.history.amend(true);
   }
   async function showBuilt(doc: DesignDocument, kind: PartKind) {
@@ -2354,6 +2381,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const outlines = [...doc.profiles.map((p) => p.id), ...doc.sketches.flatMap((s) => (s.curves.length > 0 ? [s.id] : []))];
       const { kept, dropped, shared, followed } = survivors(ctx.selection.items, scene, outlines, (id) => doc.timeline.features.some((f) => f.id === id), (b) => bodyHidden(doc, b));
       lastScene = scene;
+      lastSceneFor = taken ? value.followed : doc;
       measureBox.rebuilt(); // the bodies picked may have changed
       constructBox.rebuilt(); // so may Construct's
       if (buildAreaOn) showOrigin(doc);
@@ -2434,6 +2462,16 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** True when `verb` must wait: the tool has a shape half drawn that it would drop, and this is the first press since. */
   function holdUnfinished(verb: "Extrude" | "Finish Sketch"): boolean {
     if (mode.kind !== "edit") return false;
+    // A dimension with its size typed (no Enter yet) is taken as Enter takes it, its live sketch already showing that
+    // size; then this is asked again once it has landed. Dropped, the sketch went back to the size before without a word
+    // (app-wide hunt 2026-12-22, A1-2). A size the box refuses, or the solver, keeps the sketch open with the reason.
+    if (dimensionTyped() !== null) {
+      placeDimension();
+      if (dimensionOpen()) return true; // the box refused its text: the keys are there, its reason under it
+      const again = () => void (mode.kind === "edit" && !dimensionOpen() && (verb === "Extrude" ? startExtrude() : finishSketch()));
+      clicks = clicks.then(again, again);
+      return true;
+    }
     // A click still waiting for the kernel may finish the shape, or start one: asked again once it has landed.
     if (waiting > 0) {
       const again = () => void (mode.kind === "edit" && (verb === "Extrude" ? startExtrude() : finishSketch()));
@@ -2910,6 +2948,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Line, Rectangle, Circle or an arc (3-point, centre or tangent; the buttons and Create menu, or L, R, C, A and T): what was part way through is dropped, as Escape would, except that a line chain and a tangent arc carry on from each other's last point (`switchTool`). */
   function chooseTool(kind: ToolKind) {
     if (mode.kind !== "edit" || !editingSketch) return;
+    // A dimension with its size typed is taken first, as Finish Sketch takes it (A1-2), then the tool chosen; refused, the
+    // dimension stays open with its reason, the tool as it was.
+    if (dimensionTyped() !== null) {
+      placeDimension();
+      if (dimensionOpen()) return;
+      const then = () => void (mode.kind === "edit" && !dimensionOpen() && chooseTool(kind));
+      clicks = clicks.then(then, then);
+      return;
+    }
     editingSketch.tool = kind;
     mode.tool = switchTool(designDoc(), mode.tool, kind);
     mode.snap = null;
@@ -3274,6 +3321,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const value = locks[typedFields(mode.tool)[0]];
     return value === undefined ? null : { sketch: mode.tool.sketch, pending: mode.tool.pending, changing: mode.tool.changing, value };
   }
+  /** Whether a dimension waits for its value (its box open). */
+  const dimensionOpen = () => mode.kind === "edit" && isConstraintTool(mode.tool) && !!mode.tool.pending;
   /** The solved design to draw, while it is still for the design, the dimension and the value typed now. */
   function dimensionLiveDoc(): DesignDocument | null {
     const live = dimensionLive;
@@ -5615,8 +5664,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (current()) showSketchLine(SKETCH_SLOW_WORDS, "slow");
     }, SKETCH_LIVE_MS);
     let got: DropResult | { refused: string };
+    // Settled first, as letting go settles it (timeline-preview.ts `sketchEditResult`, A1-3): the preview is the end result.
+    const before = designDoc();
     try {
-      got = await onHelper(() => dropResult(helper.kernel, helper.cache, doc));
+      got = await onHelper(() => sketchEditResult(helper.kernel, helper.cache, before, doc));
     } catch (e) {
       got = { refused: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -6849,7 +6900,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const hit = at && sketch ? constraintPickAt(sketch, tool.kind, at, PICK_PIXELS[pointer.touch ? "touch" : "mouse"] * (pointer.pixel ?? 0)) : null;
       mode.pixel = pointer.pixel;
       if (pointer.kind !== "click" || !sketch) mode.tool = { ...tool, hover: hit };
-      else {
+      else if (tool.pending && dimensionTyped() !== null) {
+        // A click while a dimension's size is typed takes it, as Enter does (A1-2: a tap on empty space dropped it); a
+        // size the box refuses keeps the keys there. The click picks nothing more: the next one starts a new dimension.
+        placeDimension();
+      } else {
         const { tool: next, add } = clickConstraint(tool, sketch, hit);
         mode.tool = next;
         sketchBox.showError("");
