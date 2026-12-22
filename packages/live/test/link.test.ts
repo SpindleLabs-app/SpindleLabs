@@ -2,7 +2,7 @@
 // sync-needed), pointers, the pen's heartbeat, presence, moving topic, ending, catching up page by page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { envelopeFrom, pieceFrom, refusalWords, POINTER_GAP_MS, RETRY_FIRST_MS, RETRY_MAX_MS, type LinkNotice } from "../src/link.ts";
+import { envelopeFrom, pieceFrom, refusalWords, POINTER_GAP_MS, RETRY_FIRST_MS, RETRY_MAX_MS, WAITING_AFTER_MS, type LinkNotice } from "../src/link.ts";
 import { encodeMessage, type ChunkMessage, type LiveMessage } from "../src/messages.ts";
 import { STEP_ANSWERS } from "@fission/account";
 import { LIVE_LIMITS } from "../src/rules.ts";
@@ -120,6 +120,58 @@ test("busy: the same step is tried again after 250, 500, 1000 ms, then sent once
     { kind: "sent", seq: 2, part: 0, at: 0, copy: false },
   ]);
   assert.equal(link.waiting(), 0);
+});
+
+/** Everything notified, "waiting" as true (said) or false (over). */
+const waits = (link: ReturnType<typeof makeLink>["link"]) => {
+  const said: (boolean | string)[] = [];
+  link.onNotice((n) => said.push(n.kind === "waiting" ? n.words !== null : n.kind));
+  return said;
+};
+
+test("busy for WAITING_AFTER_MS: said once, and over as soon as it is sent (app hunt 22 Dec, A7-7)", async () => {
+  const { link, calls, clock } = makeLink();
+  const said = waits(link);
+  calls.answer("sendStep", ...Array(8).fill(ok({ status: "busy" })), sent(1), sent(2));
+  link.post([step(1), step(2)]);
+  await settle();
+  // Tries at 0, 250, 750, 1750, 3750, 7750, 11750, 15750 (busy) and 19750 (sent). WAITING_AFTER_MS is 10 s, so the
+  // first busy answer at least 10 s after the first one is at 11750; the one at 15750 says nothing more.
+  assert.equal(WAITING_AFTER_MS, 10_000);
+  await clock.advance(11_749);
+  assert.deepEqual(said, []);
+  await clock.advance(1);
+  assert.deepEqual(said, [true]);
+  await clock.advance(4_000);
+  assert.deepEqual(said, [true]);
+  await clock.advance(4_000);
+  assert.deepEqual(said, [true, false, "sent", "sent"]);
+});
+
+test("a short busy spell says nothing; what is waiting dropped, or refused, ends the words", async () => {
+  const short = makeLink();
+  const a = waits(short.link);
+  // Two spells of 7750 ms each (six busy answers, then sent): neither reaches 10 s, and they don't add up.
+  const spell = Array(6).fill(ok({ status: "busy" }));
+  short.calls.answer("sendStep", ...spell, sent(1), ...spell, sent(2));
+  short.link.post([step(1), step(2)]);
+  await short.clock.advance(24_000);
+  assert.deepEqual(a, ["sent", "sent"]);
+
+  const dropped = makeLink();
+  const b = waits(dropped.link);
+  dropped.calls.answer("sendStep", ...Array(9).fill(ok({ status: "busy" })));
+  dropped.link.post([step(1)]);
+  await dropped.clock.advance(12_000);
+  dropped.link.clearOutbox();
+  assert.deepEqual(b, [true, false]);
+
+  const refused = makeLink();
+  const c = waits(refused.link);
+  refused.calls.answer("sendStep", ...Array(7).fill(ok({ status: "busy" })), ok({ status: "not-holder" }));
+  refused.link.post([step(1)]);
+  await refused.clock.advance(16_000);
+  assert.deepEqual(c, [true, false, "refused"]);
 });
 
 test("the wait after busy doubles up to RETRY_MAX_MS and starts afresh after a send", async () => {

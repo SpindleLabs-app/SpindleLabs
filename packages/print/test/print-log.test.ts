@@ -98,6 +98,28 @@ test("500 prints at most: at 450 nothing goes; adding past 500 drops the oldest 
   assert.equal(PRINT_LOG_LIMITS.prints, 500);
 });
 
+test("500 prints each: a shared computer's new print never drops another person's (app hunt 22 Dec, A7-8)", () => {
+  const s = memory();
+  const count = (owner: string | null) => readLog(s).prints.filter((p) => p.owner === owner).length;
+  for (let i = 0; i < 300; i++) addPrint(s, { ...made, name: `signed out ${i}` }, at(i));
+  s.setItem(PRINT_LOG_OWNER_KEY, "ann");
+  for (let i = 0; i < 300; i++) addPrint(s, { ...made, name: `ann ${i}` }, at(1000 + i));
+  s.setItem(PRINT_LOG_OWNER_KEY, "bob");
+  // Bob makes 501: only his own first goes. Ann's 300 and the 300 of nobody's account all stay.
+  const dropped: string[] = [];
+  for (let i = 0; i < 501; i++) {
+    const r = addPrint(s, { ...made, name: `bob ${i}` }, at(2000 + i));
+    if (r?.dropped) dropped.push(r.dropped.name);
+  }
+  assert.deepEqual(dropped, ["bob 0"]);
+  assert.deepEqual([count(null), count("ann"), count("bob")], [300, 300, 500]);
+  // Kept in Ann's account by choice, the 300 of nobody's make hers 600: one new print drops one, never the 101 over.
+  assert.equal(claimPrints(s, "ann", at(3000)), 300);
+  s.setItem(PRINT_LOG_OWNER_KEY, "ann");
+  assert.equal(addPrint(s, made, at(3001))?.dropped?.name, "signed out 0");
+  assert.deepEqual([count("ann"), count("bob")], [600, 500]);
+});
+
 test("two tabs: each change reads the store again, so neither undoes the other", () => {
   const s = memory();
   const a = addPrint(s, made, T0)!.print;
