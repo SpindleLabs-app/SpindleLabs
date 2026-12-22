@@ -1399,7 +1399,7 @@ function checkFaceSketch(f: Feature, content: Sketch, byId: ReadonlyMap<string, 
  * A sketch on a construction plane, checked (step 59a3): the frame it was
  * drawn with and no face's; its construction a plane made before it in the
  * timeline (or gone: deleted, the sketch is held where it was drawn, as a
- * face sketch with its face lost), and depended on.
+ * face sketch with its face lost). Depended on: a file that dropped it is read with it put back (`withConstructPlaneDependency`).
  */
 function checkConstructSketch(f: Feature, content: Sketch, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
   const at = `Design sketch ${f.id}`;
@@ -1410,7 +1410,6 @@ function checkConstructSketch(f: Feature, content: Sketch, byId: ReadonlyMap<str
   const there = byId.get(item);
   if (there === undefined ? !ID_SHAPE.test(item) : there.at > byId.get(f.id)!.at || !isConstructItem(there.item) || CONSTRUCT_KINDS[there.item.intent.parameters.make as ConstructKind]?.makes !== "plane")
     throw new Error(`${at} is on ${JSON.stringify(f.intent.parameters.plane)}, which is not a construction plane before it in the timeline`);
-  if (!Array.isArray(f.dependsOn) || !f.dependsOn.includes(item)) throw new Error(`${at} is on construction ${item} but does not depend on it`);
 }
 
 /**
@@ -2378,6 +2377,23 @@ export const COLOUR_SHAPE = /^#[0-9a-f]{6}$/;
 /** The Design data version this SpindleLabs writes; readDesignDocument upgrades older data to it. */
 export const DESIGN_VERSION = 31;
 
+/**
+ * `d` with sketch items `at`, each on a construction plane, depending on that plane, first (as `sketchInputs` lists it):
+ * an edit of such a sketch (deleting a curve or a point, pinning, projecting) dropped the plane from its dependsOn until
+ * 22 Dec 2026 (app-wide hunt, A1-1), and the file then would not open. The plane is the one the sketch names, so
+ * nothing is guessed; whether it is a construction plane before the sketch is still checked after this.
+ */
+function withConstructPlaneDependency(d: DesignDocument, at: readonly number[]): DesignDocument {
+  const features = [...d.timeline.features];
+  for (const i of at) features[i] = { ...features[i], dependsOn: [constructPlaneItem(features[i].intent.parameters.plane)!, ...features[i].dependsOn] };
+  return { ...d, timeline: { ...d.timeline, features } };
+}
+/** Whether sketch item `f` is on a construction plane it doesn't depend on (`withConstructPlaneDependency`). */
+function missesItsPlane(f: Feature): boolean {
+  const item = constructPlaneItem(f.intent.parameters.plane);
+  return item !== null && !f.dependsOn.includes(item);
+}
+
 export function readDesignDocument(data: unknown): DesignDocument {
   if (!isRecord(data)) throw new Error("Design data is missing");
   // Counted before migrating, which spreads every id of a version 1 file.
@@ -2499,6 +2515,7 @@ export function readDesignDocument(data: unknown): DesignDocument {
     // Before anything turns it into text (the id check's regular expression, the profile's own messages): issue #139.
     if (typeof profile.id !== "string") throw new Error(`Design profile ${i + 1} has no id`);
   }
+  const unplaned: number[] = [];
   for (const [i, f] of d.timeline.features.entries()) {
     const intent = (f as Partial<Feature> | null)?.intent;
     if (typeof f?.id !== "string" || typeof intent?.type !== "string" || typeof intent.summary !== "string" || typeof intent.parameters !== "object" || intent.parameters === null)
@@ -2507,7 +2524,10 @@ export function readDesignDocument(data: unknown): DesignDocument {
     // The graph, the edits and the browser panel read these on every item (file fuzz hunt 10-28: a file without them opened, then crashed).
     if (!Array.isArray(f.dependsOn)) throw new Error(`Design feature ${f.id} has no dependsOn list`);
     checkProvenance(f.provenance, f.id);
+    if (intent.type === "sketch" && missesItsPlane(f)) unplaned.push(i);
   }
+  // Read again with each sketch on a construction plane depending on it, where an edit had dropped it (A1-1).
+  if (unplaned.length > 0) return readDesignDocument(withConstructPlaneDependency(d as DesignDocument, unplaned));
   // Two items with one id are said as that first (timeline hunt, finding 12: a sketch item's id given to another item
   // was refused as "a sketch with no content", sending the reader to the wrong place); every id is checked below.
   const itemIds = new Set<string>();
@@ -2693,6 +2713,7 @@ export function readDesignDocument(data: unknown): DesignDocument {
   // Numbered as version 4 data showed, or (version 5) any body the file gives no number gets the next one.
   return numberBodies(named);
 }
+
 
 /**
  * What a sketch is built on, by id, each once: the feature whose face it is

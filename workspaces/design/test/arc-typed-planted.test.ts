@@ -33,12 +33,13 @@ const PLANTS: Plant[] = [
   { name: "tangent-end-not-typed", find: "if ((tool.kind === \"line\" || tool.kind === \"tangent\") && tool.from !== null) return [\"length\", \"angle\"];", replace: "if (tool.kind === \"line\" && tool.from !== null) return [\"length\", \"angle\"];", caught: "fields" },
 ];
 
-/** typed-entry.ts with `plant` made, loaded from a temporary copy whose relative imports point at src/. */
+/** typed-entry.ts with `plant` made, loaded from a temporary copy whose relative imports point at src/ and whose packages (@fission/core) at where this folder finds them. */
 async function planted(plant: Plant, dir: string): Promise<Entry> {
   const text = readFileSync(SOURCE, "utf8");
   const at = text.indexOf(plant.find);
   assert.ok(at >= 0 && text.indexOf(plant.find, at + 1) < 0, `${plant.name}: the text to replace must be in typed-entry.ts exactly once: ${plant.find}`);
-  const copy = (text.slice(0, at) + plant.replace + text.slice(at + plant.find.length)).replace(/from "\.\/([^"]+)"/g, (_, f) => `from "${new URL(f, SOURCE).href}"`);
+  const copy = (text.slice(0, at) + plant.replace + text.slice(at + plant.find.length)).replace(/from "\.\/([^"]+)"/g, (_, f) => `from "${new URL(f, SOURCE).href}"`)
+    .replace(/from "(@fission\/[^"]+)"/g, (_, p) => `from "${import.meta.resolve(p)}"`);
   const file = join(dir, `typed-entry-${plant.name}.ts`);
   writeFileSync(file, copy);
   return import(pathToFileURL(file).href);

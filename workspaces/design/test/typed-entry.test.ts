@@ -10,9 +10,10 @@ import type { SketchXY } from "@fission/core";
 import { partDocument } from "../src/document.ts";
 import { addSketch, sketchLines } from "../src/sketch.ts";
 import { clickAt, startTool, type LineTool, type RectangleTool, type SketchTool } from "../src/sketch-tool.ts";
-import { aimOf, anchorOf, angleOf, direction, lineEnd, liveValues, MAX_TYPED, MIN_TYPED, readAngle, readLength, rectangleCorner, shownValue, turnDegrees, typedFields, type Locks } from "../src/typed-entry.ts";
+import { aimOf, anchorOf, angleOf, direction, lineEnd, liveValues, MAX_TYPED, MIN_TYPED, readAngle, readLength, readSweep, rectangleCorner, shownValue, turnDegrees, typedFields, type Locks } from "../src/typed-entry.ts";
 import { FIELD_LABELS, typedBoxes } from "../src/typed-boxes.ts";
 import { DESIGN_SHORTCUTS, typedSizeKey } from "../src/shortcuts.ts";
+import { readLengthIn } from "../src/typed-length.ts";
 import { parseChord, ShortcutTable, SHELL_SHORTCUTS } from "@fission/core";
 
 const value = (r: ReturnType<typeof readLength>) => ("value" in r ? r.value : r.error);
@@ -54,6 +55,24 @@ test("angles read by hand: degrees from the x axis, turned into [0, 360)", () =>
   assert.ok(Object.is(value(readAngle("-0")), 0), "−0 is the angle +0");
   assert.ok(Object.is(turnDegrees(-1e-17), 0), "−1e-17 % 360 + 360 rounds to 360: that is 0");
   for (const bad of ["", "north", "1e2", "30 rad", "Infinity"]) assert.ok(refused(readAngle(bad)), `"${bad}" is not an angle`);
+});
+
+test("a decimal comma in the angle boxes, as the length box reads it (app-wide hunt 2026-12-22, A1-4)", () => {
+  assert.equal(value(readAngle("22,5")), 22.5);
+  assert.equal(value(readAngle("22,5°")), 22.5);
+  assert.equal(value(readAngle("-22,5")), 337.5, "−22.5 + 360 = 337.5");
+  assert.equal(value(readAngle(",5")), 0.5);
+  assert.equal(value(readLengthIn("12,5", "mm")), 12.5, "the length box beside it (control)");
+  assert.equal(value(readSweep("22,5")), 22.5);
+  assert.equal(value(readSweep("270,25 deg")), 270.25);
+  // A comma that could separate thousands is refused with the length boxes' words, never guessed.
+  for (const read of [readAngle, readSweep]) {
+    assert.match((read("1,000") as { error: string }).error, /could mean thousands or a decimal/);
+    for (const bad of ["1,2,3", "1,5e2", "a,5", "22,5 rad"]) assert.ok(refused(read(bad)), `"${bad}" is not an angle`);
+  }
+  // The sweep's limits hold for a comma too.
+  assert.match((readSweep("360,0") as { error: string }).error, /less than 360/);
+  assert.match((readSweep("0,0") as { error: string }).error, /more than 0/);
 });
 
 test("an angle too big to be a number is refused, not turned into NaN (security re-check N2)", () => {

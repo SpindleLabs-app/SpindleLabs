@@ -16,7 +16,7 @@
 // the pointer's pixel or snapped, so a typed 10 mm line is 10 mm to
 // within one rounding of its coordinates, not to within a pixel.
 
-import type { SketchXY } from "@fission/core";
+import { commaWords, readDecimalText, type SketchXY } from "@fission/core";
 import type { DesignDocument } from "./document.ts";
 import type { CentreArcTool, SketchTool } from "./sketch-tool.ts";
 import { sweep } from "./centre-arc.ts";
@@ -62,15 +62,29 @@ export function lengthRefused(value: number): string | null {
 }
 
 /**
+ * The number of degrees in an angle box's text ("30", "-45", "30°", "30 deg"): a plain decimal, or one with a decimal
+ * comma ("22,5"), as the length boxes read it (core `readDecimalText`; app-wide hunt 2026-12-22, A1-4: "22,5" was refused
+ * here while the length box beside it took "12,5"). "comma" for a comma that could separate thousands ("1,000"); null
+ * for anything else. An exponent stays refused, as before.
+ */
+function degreesOf(text: string): number | "comma" | null {
+  const t = text.trim().replace(/\s*(°|deg)$/i, "");
+  if (DECIMAL.test(t)) return Number(t);
+  if (!t.includes(",")) return null;
+  const read = readDecimalText(t);
+  return "value" in read ? read.value : read.why === "comma" ? "comma" : null;
+}
+
+/**
  * An angle typed in a box, in degrees counter-clockwise from the sketch's
  * x axis ("30", "-45", "30°", "30 deg"), turned into [0, 360). Any finite
  * decimal is an angle; only its remainder matters. One too big to be a
  * number is refused.
  */
 export function readAngle(text: string): Reading {
-  const t = text.trim().replace(/\s*(°|deg)$/i, "");
-  if (!DECIMAL.test(t)) return { error: `"${text.trim()}" isn't an angle: type degrees from the x axis, like 30 or -45.` };
-  const deg = Number(t);
+  const deg = degreesOf(text);
+  if (deg === "comma") return { error: commaWords(text) };
+  if (deg === null) return { error: `"${text.trim()}" isn't an angle: type degrees from the x axis, like 30 or -45.` };
   // 309 digits or more read as Infinity, whose remainder is NaN (security re-check N2).
   if (!Number.isFinite(deg)) return { error: "That number is too big for an angle: type degrees from the x axis, like 30 or -45." };
   return { value: turnDegrees(deg) };
@@ -82,9 +96,9 @@ export function readAngle(text: string): Reading {
  * circle). No sign: the pointer picks which way round.
  */
 export function readSweep(text: string): Reading {
-  const t = text.trim().replace(/\s*(°|deg)$/i, "");
-  if (!DECIMAL.test(t)) return { error: `"${text.trim()}" isn't an angle: type how far round the arc goes in degrees, like 90 or 270.` };
-  const value = Number(t);
+  const value = degreesOf(text);
+  if (value === "comma") return { error: commaWords(text) };
+  if (value === null) return { error: `"${text.trim()}" isn't an angle: type how far round the arc goes in degrees, like 90 or 270.` };
   if (value <= 0) return { error: "An arc must go round more than 0°: the pointer picks which way." };
   if (value >= 360) return { error: "An arc must go round less than 360°: a whole turn is a circle." };
   return { value };

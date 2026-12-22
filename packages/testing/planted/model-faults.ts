@@ -744,7 +744,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   "ref-not-dependency": {
     fault: "ref-not-dependency",
     what: "a pin's (or, from 27d, a projection's) feature is not one the sketch depends on, so a drag across the link is allowed and deleting the body doesn't ask",
-    edits: [{ file: SKETCH, find: "  const dependsOn = [...new Set([...(face === null ? [] : [face]), ...pins.flatMap((p) => p.feature ?? []), ...projected.map((p) => p.feature)])];", replace: "  const dependsOn = face === null ? [] : [face];" }],
+    edits: [{ file: SKETCH, find: "  const dependsOn = sketchInputs(item, { pins, projected });", replace: "  const dependsOn = sketchInputs(item, {});" }],
     run: ["naming"],
     caught: "Fusion answers",
   },
