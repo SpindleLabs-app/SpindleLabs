@@ -1521,3 +1521,24 @@ test("a press on Run straight after typing a load is not lost: the panel waits f
   // The panel drew once the press was over: the stored load shows.
   assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.value, "90");
 });
+
+test("a load typed with a decimal comma is that decimal; one with a word after it is refused in words, the load unchanged (bug-reports #33, A4-3)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle();
+  const type = async (text: string) => {
+    const box = last<HTMLInputElement>(c, "input[name=amount]")!;
+    box.value = text;
+    box.dispatchEvent(new (c.ctx.properties.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change", { bubbles: true }));
+    for (let i = 0; i < 2; i++) await c.settle();
+  };
+  assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.type, "text");
+  await type("1,5");
+  assert.equal(c.data().studies[0].loads[0].amount, 1.5);
+  await type("5 kg");
+  assert.equal(c.data().studies[0].loads[0].amount, 1.5, "unchanged");
+  assert.match(c.status(), /"5 kg" isn't a number: type the number alone/);
+  await type("2*3");
+  assert.equal(c.data().studies[0].loads[0].amount, 1.5, "unchanged");
+});

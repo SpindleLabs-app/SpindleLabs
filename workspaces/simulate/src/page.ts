@@ -47,6 +47,7 @@ import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationD
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
 import { designKey, markIfDesignChanged, markRunDone } from "./design-key.ts";
+import { numberBox } from "./number-box.ts";
 import { answerProblem, directionOf, STAGE_STEP, STAGE_WORDS, stressTestOf, TEST_STEPS } from "./run.ts";
 import { allCasesProblems, caseStage, caseVerdictsSection, partWords, sentence, worstCase, type CaseVerdict } from "./cases-run.ts";
 import { asRun, fileFaces, keptProject, type HeatRunRecord, type PartRecord, type RunRecord } from "./test-file.ts";
@@ -596,14 +597,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const row = el("fieldset", "testlab-page-load");
     row.dataset.load = l.id;
     row.append(el("legend", undefined, `Load ${i + 1}`));
-    const amount = el("input");
-    amount.type = "number";
-    amount.name = "amount";
-    amount.min = "0";
-    amount.step = "any";
-    amount.inputMode = "decimal";
-    amount.value = String(l.amount);
-    amount.setAttribute("aria-label", `Load ${i + 1} amount`);
+    // A text box read as a plain number (A4-3): "1,5" is 1.5, "5 kg" is refused in words, never read as 5.
+    const amount = numberBox(doc, { name: "amount", value: l.amount, label: `Load ${i + 1} amount`, change: (x) => change({ amount: x }), refuse: (words) => say(words) });
     const unit = el("select");
     unit.name = "unit";
     unit.setAttribute("aria-label", `Load ${i + 1} unit`);
@@ -612,6 +607,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const { select: direction, below } = aimControls(doc, l, {
       index: i,
       set: (d) => change({ direction: d }),
+      refuse: (words) => say(words),
       pick: (by) => {
         picking = by === null ? null : { kind: "aim", load: l.id, by };
         if (by !== null) result = null; // a direction is picked on the part as it is, not bent
@@ -621,6 +617,10 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       picking: aiming,
       now,
     });
+    function say(words: string) {
+      note = words;
+      draw();
+    }
     function change(c: Partial<Pick<Load, "amount" | "unit" | "direction">>) {
       const r = setLoad(data(), s.id, l.id, c);
       if ("refused" in r) {
@@ -633,7 +633,6 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       draw();
       void show(false); // a direction may follow other faces now (H5c): looked up again, and its arrow drawn
     }
-    amount.addEventListener("change", () => change({ amount: amount.value.trim() === "" ? NaN : Number(amount.value) }));
     unit.addEventListener("change", () => change({ unit: unit.value as LoadUnit }));
     const values = el("div", "testlab-page-values");
     values.append(amount, unit, direction);

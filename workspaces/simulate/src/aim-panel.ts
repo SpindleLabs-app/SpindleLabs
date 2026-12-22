@@ -9,6 +9,7 @@ import type { StudyNow } from "./faces.ts";
 import { howBigSources, howBigWords } from "./how-big.ts";
 import { directionOf, faceFacts, MEET_AT_ANGLE } from "./run.ts";
 import { DIRECTION_WORDS, DIRECTIONS, isPressure, type Direction, type HeldFace, type Load } from "./study.ts";
+import { numberBox } from "./number-box.ts";
 
 /** How a direction is picked by a tap: an edge's or a face's. */
 export type AimBy = "edge" | "face";
@@ -123,6 +124,8 @@ export interface AimUi {
   index: number;
   /** The load's direction changed, as one undo step; a refusal is said in the status. */
   set(direction: Direction | Aim): void;
+  /** Words for an angle typed that isn't a number (A4-3), said in the status; the direction is left as it was. */
+  refuse(words: string): void;
   /** Starts (an edge or a face) or ends (null) picking this load's direction by a tap. */
   pick(by: AimBy | null): void;
   /** What this load's direction is being picked by now, or null. */
@@ -179,14 +182,7 @@ export function aimControls(doc: Document, l: Load, ui: AimUi): { select: HTMLSe
     if (aim.kind === "angle") {
       const angle = (field: "around" | "up", words: string) => {
         const label = el("label", "testlab-aim-angle");
-        const input = el("input");
-        input.type = "number";
-        input.name = field;
-        input.step = "any";
-        input.inputMode = "decimal";
-        input.value = String(aim[field]);
-        input.setAttribute("aria-label", `${name}: ${words}`);
-        input.addEventListener("change", () => ui.set({ ...aim, [field]: input.value.trim() === "" ? NaN : Number(input.value) }));
+        const input = numberBox(doc, { name: field, value: aim[field], label: `${name}: ${words}`, change: (x) => ui.set({ ...aim, [field]: x }), refuse: ui.refuse });
         label.append(el("span", undefined, words), input);
         return label;
       };
