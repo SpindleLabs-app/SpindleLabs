@@ -234,12 +234,14 @@ for (const [width, height] of [[375, 667], [667, 375]]) {
   // finished the sketch). Its events, made here: a press that begins on the view, then the click on Finish. The sketch stays.
   await page.evaluate(() => {
     const canvas = document.querySelector("#viewport canvas");
-    canvas.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", clientX: 120, clientY: 270 }));
-    canvas.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch", clientX: 120, clientY: 270 }));
+    canvas.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", isPrimary: true, clientX: 120, clientY: 270 }));
+    canvas.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch", isPrimary: true, clientX: 120, clientY: 270 }));
     document.getElementById("float-finish").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, clientX: 120, clientY: 255 }));
   });
   await page.waitForTimeout(300);
   assert.equal(await page.$eval("#viewport", (v) => v.dataset.sketching), "true", "a tap on the view whose click WebKit moves onto Finish leaves the sketch open");
+  // The view heard that press as the real tap it stands for: a next rectangle's first corner. Escape drops it, or Finish would wait on it.
+  await page.keyboard.press("Escape");
   // Properties opened by hand (Ben's screenshot): the bar is still over it, and Finish closes it.
   await page.tap("#properties-toggle");
   assert.equal(await sheet(), "true");

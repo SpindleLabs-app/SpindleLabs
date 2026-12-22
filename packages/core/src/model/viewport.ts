@@ -285,9 +285,11 @@ export interface ExtrudeShow {
  * Ctrl, Cmd or Shift was held (adds or takes away a profile, as Fusion's
  * Ctrl-click; Design data version 18); or the
  * arrow dragged, with the distance where the pointer's ray passes nearest
- * the arrow's line (not snapped), `done` when the button is let go.
+ * the arrow's line (not snapped), `done` when the button is let go
+ * (`cancelled` when the browser called the drag off: `distance` is then
+ * the one at the press, to go back to).
  */
-export type ExtrudePointer = { kind: "pick"; profile: string | null; face?: number | null; add?: true } | { kind: "drag"; distance: number; done: boolean };
+export type ExtrudePointer = { kind: "pick"; profile: string | null; face?: number | null; add?: true } | { kind: "drag"; distance: number; done: boolean; cancelled?: true };
 
 /** A handle of the Move tool's gizmo (35e2c): the arrow along X, Y or Z, or the ring turning about it. */
 export type MoveHandle = "x" | "y" | "z" | "turnX" | "turnY" | "turnZ";

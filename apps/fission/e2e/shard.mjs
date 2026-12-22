@@ -258,6 +258,7 @@ export const SECONDS = {
   "timeline.mjs": 286,
   "toolbar.mjs": 21,
   "tooltip.mjs": 12,
+  "touch-fingers.mjs": 75,
   "typed-entry.mjs": 82,
   "ui-review-quiet.mjs": 6,
   "undo-open-tool.mjs": 48,
