@@ -111,11 +111,11 @@ function heldStore(kv = memoryKeyValue()) {
   };
 }
 
-function page(store: ProjectStore, journal: JournalStorage | null, first = 10) {
+function page(store: ProjectStore, journal: JournalStorage | null, first = 10, storedAt: Date | null = null) {
   let project = part(first);
   const statuses: AutosaveStatus[] = [];
   const clock = fakeTimers();
-  const autosave = startAutosave(store, "p", () => project, (s) => statuses.push(s), { timers: clock.timers, journal });
+  const autosave = startAutosave(store, "p", () => project, (s) => statuses.push(s), { timers: clock.timers, journal, stored: true, storedAt }); // opened from the store, as every page here is
   const edit = (width: number) => {
     project = part(width);
     autosave.changed();
@@ -414,7 +414,7 @@ async function run(seed: number, visits: number, journalFor: (s: ReturnType<type
   for (let v = 0; v < visits; v++) {
     outcome.visits++;
     const h = heldStore(kv);
-    const { autosave, edit, clock } = page(h.store, journal, width);
+    const { autosave, edit, clock } = page(h.store, journal, width, (await projectStore(kv, []).list())[0]!.modified); // with its save time, as the app opens one
     storage.full = r() < 0.15; // storage full for this whole visit
     if (storage.full) outcome.full++;
     for (let steps = pick(12); steps > 0; steps--) {

@@ -560,7 +560,7 @@ test("a tab whose entry was put aside takes it away once its own save lands, lea
   assert.equal(journal.items.size, 0);
 });
 
-test("only keys with a writer and an id after the aside prefix are entries; an entry with no writer stays for its owner", async () => {
+test("only keys with a writer and an id after the aside prefix are entries; one with no writer goes aside under its own time", async () => {
   const store = projectStore(memoryKeyValue(), [], () => new Date(0));
   const journal = fakeStorage();
   const entry = journalEntry(projectToJson(part(45)), new Date(5));
@@ -568,12 +568,17 @@ test("only keys with a writer and an id after the aside prefix are entries; an e
   assert.deepEqual(await recoverUnsaved(store, journal, []), []);
   assert.equal(journal.items.size, 4, "none read, none removed");
   assert.deepEqual(await store.list(), []);
-  // An entry with no writer is the kept one recovery couldn't store (the full-disk browser check, leave-save.mjs: it
-  // was put aside, then put back over the newer work once there was room). Only its owner journals there: left alone.
+  // An entry with no writer is an older build's (this one names every entry's). It was left for its owner to write over,
+  // but every tab opened from it was one (bug-reports #47): now it goes aside, and comes back only over the state it was
+  // made from. The tab opened from that very entry writes over it, holding its work (the full-disk browser check,
+  // leave-save.mjs).
   const kept = fakeStorage();
   kept.setItem(unsavedKey("p"), journalEntry(projectToJson(part(45)), new Date(5), true));
+  const raw = kept.items.get(unsavedKey("p"))!;
+  putAsideOthers(kept, "p", "tab-b", raw);
+  assert.deepEqual([...kept.items.keys()], [unsavedKey("p")], "its own: nothing goes aside");
   putAsideOthers(kept, "p", "tab-b");
-  assert.deepEqual([...kept.items.keys()], [unsavedKey("p")]);
+  assert.deepEqual([...kept.items], [[unsavedKey("p"), raw], [`${ASIDE_PREFIX}at-5/p`, raw]]);
   // Its own entry stays where it is.
   const own = fakeStorage();
   own.setItem(unsavedKey("p"), journalEntry(projectToJson(part(45)), new Date(5), false, null, "tab-b"));

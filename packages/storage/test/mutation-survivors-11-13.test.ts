@@ -425,7 +425,7 @@ test("check() says nothing when the project's summary can't be read: the next sa
   assert.deepEqual([tab.refused(), out], [false, []]);
 });
 
-test("check() on a project no longer listed (deleted in another tab) settles quietly: the next save says so (catches `holds == null` dropped)", async () => {
+test("check() on a project deleted in another tab says so at once, and the next save too (bug-reports #47: it went on saying Saved over the only copy left)", async () => {
   const clock = fakeClock();
   const store = projectStore(memoryKeyValue(), [], clock.now);
   await store.save("p", part(40), new Date(0));
@@ -434,7 +434,8 @@ test("check() on a project no longer listed (deleted in another tab) settles qui
   const tab = startAutosave(store, "p", () => p, said(out), { timers: clock.timers, stored: true, storedAt: new Date(0), now: clock.now });
   await store.remove("p");
   await tab.check();
-  assert.deepEqual([tab.refused(), out], [false, []]);
+  assert.deepEqual([tab.refused(), out], [true, ["this project was deleted in another tab, so it's no longer kept in this browser. Use Save to keep it as a file."]]);
+  assert.equal(tab.leaving(), false, "kept nowhere but on this page: it asks before going");
   p = part(41);
   tab.changed();
   await clock.advance(1000);

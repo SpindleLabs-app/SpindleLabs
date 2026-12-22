@@ -2313,7 +2313,10 @@ async function start() {
       // Its newest state, when the store had no room for it (storage full): kept in the journal, and what the user
       // last saw, so it is what opens and what Save writes (real-use hunt B1). Its autosave stores it once it can.
       const kept = keptEntry(local, newest);
-      ctx.project = kept === null ? await answered(store.open(newest)) : projectFromJson(kept, workspaces);
+      // With the save time of exactly the state read: another tab may have saved since the list was (lost-work hunt 2026-12-22, L1-7).
+      const read = kept === null ? await answered(openAsStored(store, newest)) : null;
+      if (read !== null) newestAt = read.modified;
+      ctx.project = read === null ? projectFromJson(kept!, workspaces) : read.project;
       keep(newest, kept === null, newestAt, kept !== null);
       saveStatus(kept === null ? { state: "saved" } : { state: "error", message: "this browser's storage had no room for your latest changes. They're kept until it has, and Save keeps them as a file." });
       opened = newest;
