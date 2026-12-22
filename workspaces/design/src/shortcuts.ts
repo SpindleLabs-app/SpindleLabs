@@ -28,6 +28,8 @@ export const DESIGN_SHORTCUTS: readonly ShortcutSpec[] = [
   { id: "sketch-arc", keys: "A", label: "3-point arc tool (in a sketch)" },
   // T is kept for Trim (Fusion's key, Ben 10-29), which comes with step 52; the tangent arc has no key until then (Fusion gives it none).
   // Step 27d: Project (Fusion's key).
+  // Fusion's key; an expert's D did nothing (beginner runs, 22 Dec 2026). Mod+D outside a sketch is Duplicate.
+  { id: "sketch-dimension", keys: "D", label: "Dimension tool (in a sketch)" },
   { id: "sketch-project", keys: "P", label: "Project tool (in a sketch)" },
   // Missing basics (2026-11-04): in a sketch, the Select tool's picked lines, circles and arcs; otherwise the key does what it would.
   { id: "delete-selection", keys: "Delete", label: "Delete the selected sketch curves, body or timeline item" },
@@ -42,8 +44,8 @@ export const DESIGN_SHORTCUTS: readonly ShortcutSpec[] = [
 export const typedSizeKey = (id: string): string | null => (/^type-size-[0-9.-]$/.test(id) ? id.slice(-1) : null);
 
 /** The sketch tool a shortcut chooses, or null for any other shortcut. */
-export function sketchToolKey(id: string): "line" | "rectangle" | "circle" | "arc" | "project" | null {
-  const tools = { "sketch-line": "line", "sketch-rectangle": "rectangle", "sketch-circle": "circle", "sketch-arc": "arc", "sketch-project": "project" } as const;
+export function sketchToolKey(id: string): "line" | "rectangle" | "circle" | "arc" | "dimension" | "project" | null {
+  const tools = { "sketch-line": "line", "sketch-rectangle": "rectangle", "sketch-circle": "circle", "sketch-arc": "arc", "sketch-dimension": "dimension", "sketch-project": "project" } as const;
   return Object.hasOwn(tools, id) ? tools[id as keyof typeof tools] : null;
 }
 

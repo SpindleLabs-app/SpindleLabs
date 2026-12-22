@@ -131,6 +131,9 @@ export function revertedNote(why: string, typed: string, kept: string, extrude: 
   return `${why} It is back to ${kept} mm.${flip}`;
 }
 
+/** Under a star's sizes: they are its circle's, which its five points don't fill (profiles.ts: 5 points on radius r span r + r·cos 36° by 2r·sin 72°, 45.23 × 47.55 at 50). */
+export const STAR_NOTE = "A star's points sit on a circle as wide as the smaller of these two, so it measures a little less: at 50, 45.23 × 47.55.";
+
 const HTML = `
   <h2 class="selection-quiet">Selection</h2>
   <p id="selection-empty" class="selection-quiet">Nothing selected: click a face or an edge (double-click or double-tap for its whole body), or a body in the browser.</p>
@@ -142,6 +145,7 @@ const HTML = `
   <p id="no-part" hidden>${NO_PART}</p>
   <label id="shape-row" title="${SHAPE_TITLE}">Shape <select id="shape" class="dark-select"><option value="" disabled hidden>—</option><option value="sketch-extrude" disabled hidden>${EXTRUDED_SKETCH}</option>${SHAPES.map((k) => `<option value="${k}">${SHAPE_LABELS[k]}</option>`).join("")}</select></label>
   ${SIZE_KEYS.map((k) => `<label id="${k}-row"><span id="${k}-label"></span> <input id="${k}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-undo="app" value="${DEFAULT_SIZES[k]}" /> <span class="unit-name">mm</span></label>`).join("\n  ")}
+  <p id="star-note" hidden>${STAR_NOTE}</p>
   <h2>Feature</h2>
   <dl id="feature-info">
     <dt>Feature</dt><dd id="intent">…</dd>
@@ -403,6 +407,7 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
         $(`${row.key}-label`).textContent = row.label;
         $(`${row.key}-row`).hidden = !row.shown;
       }
+      $("star-note").hidden = shape !== "star";
     },
     showFeature(feature) {
       shownFeature = feature;

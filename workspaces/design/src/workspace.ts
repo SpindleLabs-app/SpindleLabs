@@ -7517,7 +7517,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if ((id === "delete-selection" || id === "delete-selection-back") && mode.kind === "edit") return deletePicked();
       // X in a sketch with curves picked turns them into construction curves and back (47f, Fusion's key).
       if (id === "sketch-construction" && mode.kind === "edit") return constructPicked();
-      // L, R, C and A choose the line, rectangle, circle and arc tools while a sketch is edited; otherwise the key does what it would.
+      // L, R, C, A, D and P choose the line, rectangle, circle, arc, dimension and project tools while a sketch is edited; otherwise the key does what it would.
       // A digit, point or minus while a line or rectangle is part drawn starts typing its size in the first box (SF4).
       const typedKey = typedSizeKey(id);
       if (typedKey !== null) return mode.kind === "edit" && typedFields(mode.tool).length > 0 ? (typed.start(typedKey), true) : false;

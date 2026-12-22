@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { outline } from "../src/profiles.ts";
 import type { BodyView, Feature } from "@fission/core";
 import { parameterRows, propertiesPanel, sizeRefusal, WORDS_EVENT } from "../src/properties.ts";
 
@@ -221,6 +222,24 @@ test("the Feature section shows why the selected item failed, and clears it", ()
   p.showFeatureFailure("");
   assert.equal($("feature-failure").hidden, true);
   assert.equal($("feature-failure").textContent, "");
+});
+
+test("a star's sizes say they are its circle's, with the size it really measures at 50", () => {
+  const { p, $ } = panel();
+  p.setShape("star", "star");
+  assert.equal($("star-note").hidden, false);
+  const ring = outline("star", 50, 50).outer;
+  assert.ok("path" in ring);
+  const across = [0, 1].map((k) => ring.path.corners.filter((_, i) => i % 2 === k)).map((v) => (Math.max(...v) - Math.min(...v)).toFixed(2));
+  assert.equal($("star-note").textContent!.match(/at 50, (.*)\.$/)![1], across.join(" × "));
+  assert.deepEqual(across, ["45.23", "47.55"], "25 + 25 cos 36° by 50 sin 72°");
+  // The smaller of the two sizes is the circle: a star 80 × 50 is the same star.
+  const wide = outline("star", 80, 50).outer;
+  assert.ok("path" in wide);
+  const width = (c: number[]) => Math.max(...c.filter((_, i) => i % 2 === 0)) - Math.min(...c.filter((_, i) => i % 2 === 0));
+  assert.ok(Math.abs(width(wide.path.corners) - width(ring.path.corners)) < 1e-12);
+  p.setShape("box", "box");
+  assert.equal($("star-note").hidden, true);
 });
 
 test("a refused size is said just under its own box, read out with it, and the line goes home for anything else", () => {
