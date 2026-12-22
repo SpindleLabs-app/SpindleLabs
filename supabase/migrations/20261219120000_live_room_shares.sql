@@ -15,7 +15,18 @@
 -- project's busiest session being 220.4 MiB: 20261211120000_security_hunt_fixes.sql) still has 8 MiB for that echo. The pool's ceiling is unchanged, so the
 -- database is never asked to hold more than before. The room is checked one step at a time (an advisory lock), so two
 -- starters can't both become the big one at once.
+-- Two more rules (app-wide hunt 22 Dec 2026, bug-reports #35):
+--   - the echo of a broadcast counts for its starter while Realtime keeps it, also once the session is stopped (its row
+--     gone): each echo row keeps its starter (live_usage.starter). Before, a stopped session's echo filled the pool for
+--     about 12 minutes and counted for nobody, so one account could still fill the room (A7-6);
+--   - a fresh copy that frees at least what it adds (the steps and older copy it replaces, once complete) is never held
+--     back by the shares, only by the pool; and a step held back by the shares, in a session whose steps since its copy
+--     keep more than that copy, answers "sync-needed" (the page then sends a fresh copy, which frees them) rather than
+--     "busy" for ever (A7-7).
 -- supabase/test/test_live_room_shares.py checks this.
+
+-- The starter whose room an echo counts in, kept on the row (null on other kinds).
+alter table public.live_usage add column starter uuid;
 
 create or replace function public.live_guard_limits() returns jsonb
 language sql immutable set search_path = '' as $$
@@ -46,9 +57,9 @@ language sql stable security definer set search_path = '' as $$
     union all
     select s.owner_id, octet_length(sp.message)::bigint from public.live_sync_parts sp join public.live_sessions s on s.id = sp.session_id
     union all
-    select s.owner_id, u.bytes::bigint from public.live_usage u join public.live_sessions s on s.id = u.session_id
+    select coalesce(u.starter, s.owner_id), u.bytes::bigint from public.live_usage u left join public.live_sessions s on s.id = u.session_id
     where u.kind = 'echo' and u.at > now() - make_interval(mins => (public.live_guard_limits()->>'echoMinutes')::int + 2)
-  ) b group by o
+  ) b where o is not null group by o
 $$;
 
 -- Whether the sessions `p_starter` started may keep `p_add` more bytes (the rules at the top). Server only.
@@ -73,7 +84,9 @@ begin
   return mine + p_add <= pool - (g->>'liveFloorsKept')::bigint * floor_bytes;
 end $$;
 
--- live_step as in 20261216200000_live_guards.sql, the room checked by starter (live_room_ok) one step at a time.
+-- live_step as in 20261216200000_live_guards.sql, the room checked by starter (live_room_ok) one step at a time; a fresh
+-- copy that frees at least what it adds passes the shares (the pool still bounds it), and a step the shares hold back
+-- in a session whose steps keep more than its copy asks for a fresh copy ("sync-needed").
 create or replace function public.live_step(p_session uuid, p_seq bigint, p_message text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -83,6 +96,10 @@ declare
   v jsonb;
   bytes integer := coalesce(octet_length(p_message), 0);
   broadcast boolean := false;
+  adds bigint;
+  sofar bigint;
+  frees bigint;
+  steps_kept bigint;
   r jsonb;
 begin
   if me is null then
@@ -106,8 +123,29 @@ begin
           return jsonb_build_object('status', 'bad');
         end if;
         broadcast := not (v->>'type' = 'chunk' and p_seq = s.last_seq);
+        adds := (bytes + (case when broadcast then public.live_echo_bytes(bytes) else 0 end));
         perform pg_advisory_xact_lock(hashtext('public.live_room'));
-        if not public.live_room_ok(s.owner_id, bytes + (case when broadcast then public.live_echo_bytes(bytes) else 0 end)) then
+        if not broadcast then
+          -- A copy's piece: what this copy holds so far with it, against what it frees once complete (every step up to
+          -- it, and every other copy of the session).
+          select coalesce(sum(octet_length(sp.message)) filter (where (sp.seq, sp.hash) = (p_seq, v->>'hash')), 0),
+                 coalesce(sum(octet_length(sp.message)) filter (where (sp.seq, sp.hash) is distinct from (p_seq, v->>'hash')), 0)
+            into sofar, frees from public.live_sync_parts sp where sp.session_id = s.id;
+          frees := frees + coalesce((select sum(octet_length(st.message)) from public.live_steps st where st.session_id = s.id and st.seq <= p_seq), 0);
+        end if;
+        if not broadcast and sofar + bytes <= frees then
+          if public.live_all_bytes() + adds > (public.live_guard_limits()->>'liveBytesAll')::bigint then
+            return jsonb_build_object('status', 'busy');
+          end if;
+        elsif not public.live_room_ok(s.owner_id, adds) then
+          -- Held back by the shares, not the pool, a step whose session's steps keep more than its copy: a fresh copy frees them.
+          if broadcast and public.live_all_bytes() + adds <= (public.live_guard_limits()->>'liveBytesAll')::bigint then
+            select coalesce(sum(octet_length(st.message)), 0) into steps_kept from public.live_steps st where st.session_id = s.id;
+            if steps_kept > coalesce((select sum(octet_length(sp.message)) from public.live_sync_parts sp
+                                      where sp.session_id = s.id and (sp.seq, sp.hash) = (s.sync_seq, s.sync_hash)), 0) then
+              return jsonb_build_object('status', 'sync-needed');
+            end if;
+          end if;
           return jsonb_build_object('status', 'busy');
         end if;
       end if;
@@ -115,7 +153,7 @@ begin
   end if;
   r := public.live_step_kept(p_session, p_seq, p_message);
   if r->>'status' = 'sent' and broadcast then
-    insert into public.live_usage (session_id, user_id, kind, bytes) values (p_session, me, 'echo', public.live_echo_bytes(bytes));
+    insert into public.live_usage (session_id, user_id, kind, bytes, starter) values (p_session, me, 'echo', public.live_echo_bytes(bytes), s.owner_id);
   end if;
   return r;
 end $$;
