@@ -2,12 +2,15 @@
 // page in a DOM (happy-dom). The real app in Chromium: apps/fission/e2e/laser-page.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSelection, RepresentationRegistry, type Outline, type WorkspaceContext } from "@fission/core";
+import { createHistory, createSelection, RepresentationRegistry, type Outline, type WorkspaceContext } from "@fission/core";
 import { emptyBedNote, flatScene, laserWorkspace, layOut, LEFT_EACH, LEFT_NAMED, leftWords, listMm, layoutWords, mountLaserPage, OUTLINES_LISTER, pairWords, readLaserData, readParts, setLaserShown, sheetSvg, type PartsRelation, type Relate, type SaveText } from "../src/index.ts";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { partsRelation } from "../src/overlap.ts";
 
 const { Window } = await import("happy-dom");
+
+/** A history nothing is held in or recorded to. */
+const quietHistory = () => createHistory({ capture: () => "", restore: () => {} });
 
 const rect = (w: number, h: number): Outline => ({ outer: { path: { corners: [0, 0, w, 0, w, h, 0, h], bulges: [] } }, holes: [] });
 
@@ -195,6 +198,7 @@ function mount(save?: SaveText, laser?: unknown, relate?: Relate, realKernel?: u
     browser: slot(),
     properties: slot(),
     representations: registry,
+    history: quietHistory(),
     selection,
     viewport: { element, showImage: (image: unknown) => viewport.push(`showImage(${image})`), clearImage: () => viewport.push("clearImage"), showBody: refuse("showBody"), setView: refuse("setView"), fit: refuse("fit") },
   } as unknown as WorkspaceContext;
@@ -364,7 +368,7 @@ test("without ?laser the workspace is the placeholder; with it, the page", async
   const slot = () => doc.body.appendChild(doc.createElement("div"));
   const registry = fakeRegistry();
   registry.registerLister(OUTLINES_LISTER, () => []);
-  const ctx = { project: { workspaces: {} }, projectChanged: () => {}, kernel, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, selection: createSelection(), viewport: { element: slot(), showImage: () => {}, clearImage: () => {} } } as unknown as WorkspaceContext;
+  const ctx = { project: { workspaces: {} }, projectChanged: () => {}, history: quietHistory(), kernel, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, selection: createSelection(), viewport: { element: slot(), showImage: () => {}, clearImage: () => {} } } as unknown as WorkspaceContext;
   setLaserShown(false);
   const off = laserWorkspace.mount(ctx);
   assert.equal(ctx.browser.querySelector(".laser-page"), null);

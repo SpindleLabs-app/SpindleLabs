@@ -3,7 +3,7 @@
 // boundary at 0.9× and 1.1×, and bad input marking nothing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { printCheck, sectionArea, unionWork, P1S_RULES, MAX_TRIANGLES, type CheckMesh, type PrintRules } from "../src/print-check.ts";
+import { leastWall, printCheck, sectionArea, unionWork, P1S_RULES, MAX_TRIANGLES, type CheckMesh, type PrintRules } from "../src/print-check.ts";
 
 type P = [number, number, number];
 
@@ -116,6 +116,16 @@ test("bridges: 0.9 × 10 mm prints, 1.1 × 10 mm may sag, past three times the l
   assert.deepEqual(printCheck(bridge(35)).supports, [24, 25]);
 });
 
+test("hand-worked (bug-reports #39): up to 10 mm prints, over it may sag, and the span is said as long as it is", () => {
+  for (const gap of [9.3, 9.6, 9.8, 9.9, 10]) assert.deepEqual([printCheck(bridge(gap)).supports, printCheck(bridge(gap)).sag], [[], []], `${gap} mm`);
+  for (const gap of [10.1, 10.5, 12]) {
+    const r = printCheck(bridge(gap));
+    assert.deepEqual([r.supports, r.sag], [[], [24, 25]], `${gap} mm`);
+    // Measured along a direction at most 7.5° off straight across: up to 0.9 % long.
+    assert.ok(r.longestBridge >= gap - 1e-3 && r.longestBridge <= gap * 1.009, `${gap} mm: ${r.longestBridge}`);
+  }
+});
+
 test("a slab on one pillar is a ledge, not a bridge: supports", () => {
   // Held at one end only: every way across the overhanging part runs off the slab's free edge on one side.
   const r = printCheck([box(0, 0, 0, 5, 10, 10), box(0, 0, 10, 15, 10, 12)]);
@@ -129,14 +139,25 @@ test("a ledge stays a ledge beside a taller body: an end must be under the slab,
   assert.deepEqual([r.supports, r.sag], [[12, 13], []]);
 });
 
-test("walls too thin: 0.9 × 0.42 mm is lost, 1.1 × 0.42 mm prints; the thinnest by hand", () => {
+test("walls too thin: 0.9 × the least wall is lost, 1.1 × prints; the thinnest by hand", () => {
+  // Sliced: 0.64 mm walls were left out and 0.65 mm printed. By hand 1.6 × 0.42 − 0.12876 × 0.2 = 0.64625 mm; at 0.12 mm
+  // layers 0.672 − 0.01545 = 0.65655; at 0.28 as at 0.2.
+  const least = leastWall(P1S_RULES);
+  near(least, 0.64625, 1e-5);
+  near(leastWall({ lineWidth: 0.42, layerHeight: 0.12 }), 0.65655, 1e-5);
+  assert.equal(leastWall({ lineWidth: 0.42, layerHeight: 0.28 }), least);
+  // The hunt's walls, that the engine left out or refused (bug-reports #39), and the 0.65 mm it printed.
+  for (const t of [0.4, 0.45, 0.5, 0.6, 0.64]) assert.deepEqual(printCheck([box(0, 0, 0, t, 10, 10)]).thin, [8, 9, 10, 11], `${t}`);
+  assert.deepEqual(printCheck([box(0, 0, 0, 0.65, 10, 10)]).thin, []);
+  // A flat 0.5 mm plate is over a layer: a skin, not a wall, so it prints.
+  assert.deepEqual(printCheck([box(0, 0, 0, 10, 10, 0.5)]).thin, []);
   // An upright 10 × 10 mm wall t thick along x: its two big faces (left 8–9, right 10–11) are t apart along their
-  // normals (level, |n_xy| = 1), lost when t < 0.42 mm. Its ends and top are 10 mm through: never thin.
-  const lost = printCheck([box(0, 0, 0, 0.9 * 0.42, 10, 10)]);
+  // normals (level, |n_xy| = 1), lost when t < 0.646 mm. Its ends and top are 10 mm through: never thin.
+  const lost = printCheck([box(0, 0, 0, 0.9 * least, 10, 10)]);
   assert.deepEqual(lost.thin, [8, 9, 10, 11]);
-  near(lost.thinnest!, 0.9 * 0.42, 1e-9);
+  near(lost.thinnest!, 0.9 * least, 1e-9);
   near(lost.thinArea, 200); // two faces of 10 × 10 mm
-  assert.deepEqual(printCheck([box(0, 0, 0, 1.1 * 0.42, 10, 10)]).thin, []);
+  assert.deepEqual(printCheck([box(0, 0, 0, 1.1 * least, 10, 10)]).thin, []);
 });
 
 test("skins too thin: a flat plate under one layer is lost (0.9 × 0.2 mm), over it prints (1.1 ×)", () => {
@@ -265,6 +286,7 @@ test(`seeded (${SEED}): 300 piles of up to four overlapping boxes, their section
 
 test(`seeded (${SEED}): 300 boxes near the thin limits, their thin faces as t < w and t < h say`, () => {
   const r = random(SEED + 1);
+  const least = 0.64625; // by hand above
   for (let c = 0; c < 300; c++) {
     // Each size between half and twice its limit, kept 2 % or more from it (the model is exact; this keeps the case clear).
     const size = (limit: number) => {
@@ -273,9 +295,9 @@ test(`seeded (${SEED}): 300 boxes near the thin limits, their thin faces as t < 
         if (Math.abs(s / limit - 1) > 0.02) return s;
       }
     };
-    const [a, b, h] = [size(0.42), r() < 0.5 ? size(0.42) : 5 + 10 * r(), size(0.2)];
+    const [a, b, h] = [size(least), r() < 0.5 ? size(least) : 5 + 10 * r(), size(0.2)];
     const [x, y] = [r() * 50 - 25, r() * 50 - 25];
-    const want = sorted([...(h < 0.2 ? [0, 1, 2, 3] : []), ...(b < 0.42 ? [4, 5, 6, 7] : []), ...(a < 0.42 ? [8, 9, 10, 11] : [])]);
+    const want = sorted([...(h < 0.2 ? [0, 1, 2, 3] : []), ...(b < least ? [4, 5, 6, 7] : []), ...(a < least ? [8, 9, 10, 11] : [])]);
     assert.deepEqual(sorted(printCheck([box(x, y, 0, x + a, y + b, h)]).thin), want, `case ${c}: ${a} × ${b} × ${h} mm at (${x}, ${y})`);
   }
 });

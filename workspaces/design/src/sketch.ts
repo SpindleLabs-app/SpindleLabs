@@ -21,6 +21,7 @@ import { madePoints, profileCurves, projectedOpen, type EdgeShape, type SketchPr
 import { readProfileReference } from "./references.ts";
 import { followingPoints, keptConstraints, withoutCurveConstraints } from "./constraints.ts";
 import { SAME_PLACE } from "./snap.ts";
+import { plainNumbers } from "./sketch-gap.ts";
 
 /** The undo step each sketch edit is recorded as. */
 export const SKETCH_STEPS = { create: "Create sketch", draw: "Draw line", rectangle: "Draw rectangle", circle: "Draw circle", polygon: "Draw polygon", slot: "Draw slot", point: "Draw point", arc: "Draw arc", centre: "Draw centre arc", tangent: "Draw tangent arc", project: "Project", unproject: "Remove projection", delete: "Delete line", move: "Move point", join: "Join points", separate: "Separate", horizontal: "Horizontal", vertical: "Vertical", coincident: "Coincident", fix: "Fix", dimension: "Dimension", redimension: "Change dimension", unconstrain: "Delete constraint", fit: "Tag fit", unfit: "Remove fit" } as const;
@@ -644,9 +645,11 @@ export function curvesOf(points: readonly SketchPoint[], curves: readonly Sketch
  */
 export const TOUCHING_CURVES = "two of its curves cross, touch or come closer than 0.001 mm; move them apart";
 
-/** A sketch_outline answer with TOUCHING_CURVES for the kernel's words when it names two curves. */
+/** A sketch_outline answer with TOUCHING_CURVES for the kernel's words when it names two curves, and any other reason's numbers rounded (sketch-gap.ts). */
 export function plainOutline<T extends { closed: unknown } | { open: string; invalid?: readonly unknown[] }>(out: T): T {
-  return "open" in out && out.invalid?.length === 2 ? { ...out, open: TOUCHING_CURVES } : out;
+  if (!("open" in out)) return out;
+  const open = out.invalid?.length === 2 ? TOUCHING_CURVES : plainNumbers(out.open);
+  return open === out.open ? out : { ...out, open };
 }
 
 export async function askOutline(kernel: KernelCalls, curves: ReturnType<typeof sketchCurves>) {

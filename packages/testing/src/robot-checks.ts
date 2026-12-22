@@ -2,6 +2,7 @@
 // mesh closed and consistently wound, its enclosed volume agreeing with the kernel's exact volume, Euler's count
 // sensible, hand-worked volumes for parts simple enough to work by hand, and no body pushed into another.
 import type { BodyView } from "@fission/core";
+import type { Sketch } from "../../../workspaces/design/src/document.ts";
 import type { Builder } from "./robot-builder.ts";
 import { ARM } from "./demo-robot.ts";
 
@@ -228,4 +229,11 @@ export async function checkRobot(b: Builder): Promise<{ failures: string[]; line
 
   lines.push(`joined ${b.joined.length} times; kept separate by the kernel's refusal: ${b.separate.length === 0 ? "none" : "\n  " + b.separate.join("\n  ")}`);
   return { failures, lines };
+}
+
+/** The curve ends of `s` lying within 1 µm of another curve's end without being the same point: corners that come apart when dragged. */
+export function openCorners(s: Sketch): string[] {
+  const ends = [...new Set(s.curves.flatMap((c) => (c.kind === "circle" ? [] : [c.start, c.end])))].map((id) => s.points.find((p) => p.id === id)!);
+  const held = new Set(s.constraints.flatMap((c) => (c.kind === "coincident" ? [`${c.a} ${c.b}`, `${c.b} ${c.a}`] : [])));
+  return ends.flatMap((p, i) => ends.slice(i + 1).filter((q) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-3 && !held.has(`${p.id} ${q.id}`)).map((q) => `${p.id} and ${q.id}`));
 }

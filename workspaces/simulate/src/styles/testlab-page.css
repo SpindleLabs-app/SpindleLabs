@@ -14,6 +14,8 @@
 .testlab-page .testlab-page-values input { width: 6em; }
 .testlab-page .testlab-page-values select { max-width: 100%; }
 .testlab-page .testlab-page-words, .testlab-page .testlab-page-body, .testlab-page .testlab-page-status, .testlab-page .testlab-page-state { margin: var(--look-space-2) 0; font-size: 13px; }
+/* A part that may only rest where it is held: said by the held faces and on the result card. */
+.testlab-page .testlab-rest { margin: var(--look-space-1) 0 0; padding: 4px 8px; border-left: 3px solid var(--warn); font-size: 13px; }
 .testlab-page .testlab-page-state[data-stale="true"] { font-weight: 600; }
 .testlab-page .testlab-page-note { margin: var(--look-space-2) 0 0; font-size: 13px; color: var(--text-dim); }
 .testlab-page .testlab-page-material select { width: 100%; max-width: 100%; min-height: 32px; } /* width 100%: a long material name (23 since 10 Dec 2026) never widens the panel */

@@ -20,7 +20,7 @@
 // Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases), src/styles/testlab-case-verdicts.css (H5j2 every case worst first), src/styles/testlab-view-done.css (UI review R3a Done over the view), src/styles/testlab-bodies.css (R3d Body to test).
 
 import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
-import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
+import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT, workLanded } from "@fission/core";
 import { currentTemperatureUnit, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
 import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { quietLends } from "./quiet-lend.ts";
@@ -29,11 +29,11 @@ import { HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
 import { kernelRefusalWords } from "./too-big.ts";
 import { heatGroupOf, heatMaterials, heatPickHint, heatSetUpSection, heatStudyOverlays } from "./heat-panel.ts";
 import { heatCheckOf, heatCheckSection, type HeatCheck, type HeatCheckUi } from "./heat-check.ts";
-import { probeLabel, probeOn, probeSection, probeShown, withProbe, type Probe, type ProbeReads } from "./probe.ts";
+import { HEAT_PROBE_HINT, probeLabel, probeOn, probeSection, probeShown, withProbe, type Probe, type ProbeReads } from "./probe.ts";
 import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
-import { heatTestOf, othersIndices, othersProblems } from "./heat-run.ts";
+import { heatTestOf, othersIndices, othersProblems, sharedHoldWords } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
-import { JOINED_HEAT, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
+import { JOINED_HEAT, JOINED_STRESS, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
 import { groupedOptions, layerWords, materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
 import { carryTyped, typedIn, watchTyping } from "./typed-carry.ts";
@@ -46,7 +46,7 @@ import { NEXT_FACE_HINT, nextFaceHere, nextFaceWords } from "./next-face.ts";
 import { firstOpen, HEAT_STEPS, heatSummary, heldSummary, madeSummary, meshSummary, PHONE_QUERY, phoneStepsSection, pickingStep, pushedSummary, sheetBottom, STRESS_STEPS, type PhoneStep, type StepId } from "./phone-steps.ts";
 import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
-import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
+import { couldRest, drawnAt, fineResultOf, REST_WORDS, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
 import { designKey, markIfDesignChanged, markRunDone } from "./design-key.ts";
 import { numberBox } from "./number-box.ts";
 import { answerProblem, directionOf, STAGE_STEP, STAGE_WORDS, stressTestOf, TEST_STEPS } from "./run.ts";
@@ -324,7 +324,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           probeSection(doc, probesShown().map((x) => x.shown), clearProbe, () => {
             probes = null;
             draw();
-          }),
+          }, kind() === "heat" ? HEAT_PROBE_HINT : undefined),
         ];
   /** A tap on the result shown (no faces being picked): a probe at the spot tapped; a fourth lets the oldest go. */
   const tapProbe = (pick: ViewportPick) => {
@@ -860,7 +860,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     drawState();
     panel.append(kindChooser(), el("h2", undefined, s === null ? "TestLab" : `${s.name}: heat`));
     const problems = s === null ? [] : heatReady(s);
-    const status = statusAndRun(s, problems, s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : []);
+    const joinNotes = s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : [];
+    const shared = s === null || now === null || group.bodies.length > 1 ? null : sharedHoldWords(s, now);
+    const status = statusAndRun(s, problems, shared === null ? joinNotes : [...joinNotes, shared]);
     if (s === null || s.body === null) panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), status.words, ...status.run, ...heatResultParts(s));
     else {
       const setUp = (): HTMLElement[] =>
@@ -1164,7 +1166,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (s === null || s.body === null) {
       panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), status.words, ...status.run, ...stressResultParts(s));
     } else {
-      panel.append(el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`), ...roundNote(s.body.label), ...chooser(s));
+      panel.append(el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`), ...(group.bodies.length > 1 ? [el("p", "testlab-page-words testlab-stress-joined", JOINED_STRESS)] : []), ...roundNote(s.body.label), ...chooser(s));
       if (!phoneNow()) panel.append(materialSection(s), heldSection(s), loadsSection(s), meshSection(s), status.words, ...status.run, ...stressResultParts(s));
       else {
         // H5g3: one box of the set-up a step, Run the last; the same boxes as a wide screen's.
@@ -1202,6 +1204,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         pickButton(picking?.kind === "held", "Pick faces to hold", "pick-held", () => (picking = { kind: "held", fixture: fixture.id })),
         ...(picking?.kind === "held" ? [faceListFor(fixture.faces)].filter((x) => x !== null) : []),
       );
+    if (couldRest({ held: s.fixtures.flatMap((f) => f.faces), loads: s.loads })) held.append(el("p", "testlab-rest", REST_WORDS));
     return held;
   };
 
@@ -1850,6 +1853,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     void show(false);
   };
 
+  /** Said while an OK pressed in Design is still being checked by the kernel. */
+  const WAITING_WORDS = "Waiting for the last step in DesignLab to finish…";
+
   /**
    * Looks the study up on the design now and draws it; `frame` frames the body when it is a new one on screen. While the
    * latest look-up (or a join check, checkJoin) is under way the panel says so (data-looking-up), since its end draws the
@@ -1868,6 +1874,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     }
   };
   const lookUp = async (mine: number, frame: boolean) => {
+    // An OK pressed in Design and still being checked is part of the design to test: it lands first (bug-reports #46).
+    for (let landing = workLanded(ctx.history); landing !== null; landing = workLanded(ctx.history)) {
+      panel.replaceChildren(el("p", "testlab-page-note", WAITING_WORDS));
+      await landing;
+      if (!live || mine !== reading) return;
+    }
     listed = ctx.representations.objectsOf(BODIES_LISTER, ctx.project);
     let s = current();
     // Already set up (integration rule): a project whose design has one body tests it without being asked.

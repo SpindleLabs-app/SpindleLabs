@@ -8,6 +8,7 @@ import { wordsInUnit } from "@fission/core";
 import { currentUnit } from "@fission/ui";
 import { ORIGIN_PLANES, type ToolKind } from "./sketch-tool.ts";
 import type { SketchPlane } from "./document.ts";
+import { GAP_TITLE } from "./sketch-gap.ts";
 import { followUnit, sizeBox, type SizeBox } from "./properties.ts";
 
 export interface SketchPanelEvents {
@@ -23,6 +24,8 @@ export interface SketchPanelEvents {
   extrude(): void;
   /** Look At: the camera square onto the sketch again (SF2). */
   lookAt(): void;
+  /** The gap in the outline shown (sketch-gap.ts). */
+  gap(): void;
 }
 
 /** Where clicks land, under every tool's help (sketch feel SF1). */
@@ -67,6 +70,8 @@ export interface SketchPanel {
   showTool(kind: ToolKind): void;
   /** What the sketch holds and whether it makes a closed outline, or why not. */
   showStatus(text: string): void;
+  /** The button that goes to the outline's gap, named `label`; null when there is none to show. */
+  showGap(label: string | null): void;
   /** A message under the panel's buttons (so it never moves them mid-click): a grid the kernel refused, or a point it could not place; while a plane is picked, why a face can't be sketched on. Empty hides it. Its lengths, written in mm, are said in the unit chosen in Settings (SL #519). */
   showError(message: string): void;
   /** Puts `grid` (millimetres as typed) back in the grid box, shown in the unit chosen: the last size taken, after a refused one. */
@@ -99,6 +104,7 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
   let status: HTMLElement | null = null;
   let gridError: HTMLElement | null = null;
   let help: HTMLElement | null = null;
+  let gapButton: HTMLElement | null = null;
   let gridBox: SizeBox | null = null;
   // SL #519 item 2: the Grid box shows the unit chosen in Settings and follows a change, as the size boxes do. Held here,
   // since the page holds it only weakly (followUnit); false once the panel is put away.
@@ -157,6 +163,9 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
       snapLabel.append(snapBox, " Snap to grid");
       status = el("p", { id: "sketch-status", className: "sketch-status" });
       status.setAttribute("role", "status"); // read out as it changes
+      gapButton = button("", "sketch-gap", () => on.gap(), "sketch-look-at");
+      gapButton.title = GAP_TITLE;
+      gapButton.hidden = true;
       gridError = el("p", { id: "sketch-grid-error", className: "bad" });
       gridError.setAttribute("role", "alert");
       gridError.hidden = true;
@@ -170,6 +179,7 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
         snapLabel,
         button("Look at", "sketch-look-at", () => on.lookAt(), "sketch-look-at"),
         status,
+        gapButton,
         el("div", { className: "sketch-buttons" }),
         // Under the buttons, not above them: a bad grid size is judged when the box loses focus, which is the press on
         // Extrude or Finish sketch, and a message appearing above them pushed the button down before the release, so the
@@ -186,6 +196,11 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
     showStatus(text) {
       if (status) status.textContent = text;
     },
+    showGap(label) {
+      if (!gapButton) return;
+      gapButton.textContent = label ?? "";
+      gapButton.hidden = label === null;
+    },
     showError(message) {
       if (!gridError) return;
       gridError.textContent = wordsInUnit(message, currentUnit(document));
@@ -196,7 +211,7 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
       // holding the panel as hovered, and then in memory once a new design replaces it (e2e/closed-panels.mjs).
       box.replaceChildren();
       box.hidden = true;
-      status = gridError = help = gridBox = unitWatch = null;
+      status = gridError = help = gridBox = gapButton = unitWatch = null;
     },
   };
 }

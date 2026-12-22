@@ -232,7 +232,9 @@ export async function recoverUnsaved(store: ProjectStore, journal: JournalStorag
       if (e instanceof NewerFormatError) {
         if (held || aside !== null) continue; // said when it was moved here, or put aside: still kept, silently
         try {
-          journal.setItem(NEWER_PREFIX + id, raw);
+          // One place a project there: a second one goes under its own time, never over the first (bug-reports #72, C4-5d).
+          const first = journal.getItem(NEWER_PREFIX + id);
+          journal.setItem(first === null || first === raw ? NEWER_PREFIX + id : unreadableKey(journal, id, entry.written, raw), raw);
           journal.removeItem(k);
         } catch {
           // storage full or off: left where it is, which keeps it too
@@ -245,7 +247,7 @@ export async function recoverUnsaved(store: ProjectStore, journal: JournalStorag
       // reads it, never deleted (issue #627 item 12). Under its own time, so a second one never replaces the first.
       if (looksLikeProject(text)) {
         try {
-          journal.setItem(`${UNREADABLE_PREFIX}${id}/${entry.written?.getTime() ?? 0}`, raw);
+          journal.setItem(unreadableKey(journal, id, entry.written, raw), raw);
           journal.removeItem(k);
         } catch {
           // storage full or off: left where it is, which keeps it too
@@ -352,6 +354,15 @@ export function unreadableKeysOf(journal: JournalStorage, id: string): string[] 
     // storage off
   }
   return keys;
+}
+
+/** Where `raw`, written at `written`, is kept under UNREADABLE_PREFIX: under its time, or the first after it that no other entry has (two tabs closed together write in the same millisecond). */
+function unreadableKey(journal: JournalStorage, id: string, written: Date | null, raw: string): string {
+  for (let ms = written?.getTime() ?? 0; ; ms++) {
+    const key = `${UNREADABLE_PREFIX}${id}/${ms}`;
+    const there = journal.getItem(key);
+    if (there === null || there === raw) return key;
+  }
 }
 
 /** The project id of a key under UNREADABLE_PREFIX (`<prefix><id>/<ms>`), or null for any other key. */

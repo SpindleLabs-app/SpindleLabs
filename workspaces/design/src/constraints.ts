@@ -42,6 +42,7 @@ import { constraintPoints, counted, curvePoints, DIMENSION_LIMITS, idNumber, MAX
 import { constraintsFull, sketchRoom } from "./sketch-room.ts";
 import { madePoints } from "./projection.ts";
 import { withJoinedCorners } from "./sketch-join.ts";
+import { cornerTurned, fixedPoints, turnedOver } from "./point-drag.ts";
 
 /** The smallest feature the kernel builds (the kernel's MIN_FEATURE, mm): no constraint may shrink a line or an arc below it. */
 export const MIN_FEATURE = 1e-3;
@@ -316,7 +317,12 @@ async function solvedWith(kernel: KernelCalls, trial: Sketch, made: SketchConstr
       return { refused: `That ${named(made.kind)} would add nothing: ${why}.`, fighting: [] };
     }
   }
-  const solved = solvedPoints(trial, request, answer.points);
+  let solved: At = solvedPoints(trial, request, answer.points);
+  if (arcTurned(trial, pointsAt(trial), solved)) {
+    const again = await unturned(kernel, trial, made, held, part);
+    if (again === null) return { refused: `That ${named(made.kind)} would turn an arc inside out, so it can't be ${newest ? "added" : "changed"}.`, fighting: [] };
+    solved = again;
+  }
   const tiny = shrunk(trial, solved);
   if (tiny !== null) return { refused: `That ${named(made.kind)} would shrink ${curveWord(trial, tiny)} shown in red to almost nothing, so it can't be ${newest ? "added" : "changed"}.`, fighting: [tiny] };
   const points = trial.points.map((p) => {
@@ -324,6 +330,58 @@ async function solvedWith(kernel: KernelCalls, trial: Sketch, made: SketchConstr
     return x === p.x && y === p.y ? p : { ...p, x, y };
   });
   return { sketch: { ...trial, points } };
+}
+
+type At = ReadonlyMap<string, readonly [number, number]>;
+const pointsAt = (sketch: Sketch): At => new Map(sketch.points.map((p) => [p.id, [p.x, p.y] as const]));
+
+/** Whether an arc turned inside out between the points `before` and `after`, as a drag refuses it (point-drag.ts; bug-reports #75 M8-2). */
+const arcTurned = (sketch: Sketch, before: At, after: At): boolean => turnedOver(sketch, before, after) !== null || cornerTurned(sketch, before, after, true) !== null;
+
+/**
+ * `trial` with the far end of its dimension `made` (not the `held` one)
+ * moved straight to the size it asks, and what lies beyond that end taken
+ * along with it: a point between the two ends goes its part of the way,
+ * one behind the held end stays, and so does one fixed or following a body.
+ * So a plate stretched by one side keeps its far corners as they were,
+ * rounded ones too. Null when its two points are in one place, with no way
+ * to go.
+ */
+function stretched(trial: Sketch, made: Extract<SketchConstraint, { kind: "distance" }>, held: string): Sketch | null {
+  const at = pointsAt(trial);
+  const [h, o] = [at.get(held)!, at.get(held === made.a ? made.b : made.a)!];
+  const [dx, dy] = [o[0] - h[0], o[1] - h[1]];
+  const long = Math.hypot(dx, dy);
+  if (long < MIN_FEATURE) return null;
+  const more = made.value / long - 1;
+  const still = new Set([...followingPoints(trial), ...fixedPoints(trial)]);
+  return {
+    ...trial,
+    points: trial.points.map((p) => {
+      if (still.has(p.id)) return p;
+      const part = Math.min(1, Math.max(0, ((p.x - h[0]) * dx + (p.y - h[1]) * dy) / (long * long)));
+      return { ...p, x: p.x + part * more * dx, y: p.y + part * more * dy };
+    }),
+  };
+}
+
+/**
+ * `trial`'s points solved again when the first answer turned an arc over:
+ * a size from the sketch stretched to it (`stretched`), any other
+ * constraint with its other point held in place of `held`, then either
+ * with nothing held. The first answer that turns no arc over against the
+ * sketch as it was, or null when every one does.
+ */
+async function unturned(kernel: KernelCalls, trial: Sketch, made: SketchConstraint, held: string[], part: string[]): Promise<At | null> {
+  const size = made.kind === "distance" ? stretched(trial, made, held[0]) : null;
+  const tries: [Sketch, string[]][] = size !== null ? [[size, held], [size, []]] : [[trial, part.filter((p) => !held.includes(p))], [trial, []]];
+  for (const [from, still] of tries) {
+    const request = solverRequest(from, still, part);
+    const answer = readAnswer(await kernel.call("solve_sketch", request.text));
+    const next = answer.result === "solved" ? solvedPoints(trial, request, answer.points) : null;
+    if (next !== null && !arcTurned(trial, pointsAt(trial), next)) return next;
+  }
+  return null;
 }
 
 /** What changing a dimension came to: the document with the new value (its points solved), or why not. */

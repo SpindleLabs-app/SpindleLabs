@@ -32,7 +32,7 @@ import type { LiveShell } from "@fission/live";
 import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
-import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
+import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
 import { listedProjects } from "./projects.ts";
 import { startPrintLog } from "./print-log.ts";
 import { versionList, versionTime, type VersionPlace } from "@fission/ui";
@@ -260,6 +260,7 @@ const ctx: WorkspaceContext = {
     fileOwner++;
   },
   toolChanged: () => refreshUndoRedo(),
+  kept: new Map(),
   fileName: () => (projectFile === null ? null : baseNameOf(projectFile, PROJECT_KIND.extension)),
 };
 
@@ -591,6 +592,7 @@ function paneCtx(pane: PaneId, slots: Slots): WorkspaceContext {
     startedFresh: ctx.startedFresh,
     toolChanged: ctx.toolChanged,
     fileName: ctx.fileName,
+    kept: ctx.kept,
   };
 }
 /**
@@ -1153,6 +1155,7 @@ function replaceProject(project: Project) {
   endSaved(); // an opened package's saved shapes were the old project's
   useGraph(new DependencyGraph(), new ChangeNotes()); // the old notes were about the old project
   pool.forgetAll(); // every warm workspace showed the old project
+  ctx.kept!.clear(); // and what they kept beside it was for the old one
   steps.stop(); // the old project's steps kept as they were, before the history starts afresh
   show(current); // mounts the workspace on the new project
   if (split) mountSplit(split.id); // and the second one
@@ -1358,6 +1361,8 @@ async function restoreVersion(at: Date, where: VersionPlace = "browser") {
   // isn't a project, or comes from a newer SpindleLabs, is refused in the same words before anything changes.
   const text = where === "account" ? projectToJson(projectFromJson(await accountVersionText(id, at), workspaces)) : projectToJson(await store.openVersion(id, at));
   const when = versionTime(at, new Date());
+  await okLanded(); // an OK still being checked is a step of its own first, so Undo brings it back (bug-reports #46)
+  if (keptId() !== id) throw new Error("another project was opened meanwhile, so nothing was restored");
   ctx.selection.clear(); // it named faces of the project as it is now
   // One step: the remount's amend inside it is taken into the step, not into the present (it would leave nothing to undo).
   ctx.history.step(`Restore the version from ${when}`, () => restoreSnapshot(text));
@@ -1926,11 +1931,17 @@ if (__ACCOUNTS__)
             return null;
           }
         },
-        put: async (id, text, name, savedAt) => {
+        put: async (id, text, name, savedAt, was) => {
           const project = projectFromJson(text, workspaces);
           project.name = name;
           const key = id ?? newId();
-          await store.save(key, project, savedAt);
+          try {
+            // Over a project only while it is the one compared, and never at its very save time, which would hide the change from a tab open on it.
+            await store.save(key, project, was !== undefined && savedAt.getTime() === was.getTime() ? new Date(was.getTime() + 1) : savedAt, was);
+          } catch (e) {
+            if (id !== null && e instanceof ProjectChangedError) return null; // another tab saved (or deleted) it since
+            throw e;
+          }
           return key;
         },
         openId: () => (autosave === null ? null : (document.body.dataset.projectId ?? null)),
