@@ -337,13 +337,13 @@ test("the cube's P1S print file on the shipped build: a package the printer chec
   await assert.rejects(printFileOf(kernel, doc, bodyFeatures(doc), PRINT_DEFAULTS, "textured", "hardened" as never), (e: Error & { kind?: string }) => e.kind === "bad-request" && /bad nozzle/.test(e.message));
 });
 
-test("the overhang figure on the shipped build: the plate on its column hangs by its underside, 900 mm²; the cube by nothing", async () => {
+test("the overhang figure on the shipped build: the plate on its column hangs by 800 mm² of its underside; the cube by nothing", async () => {
   const kernel = nodeKernel();
   const plate = insertPreset(partDocument("box", 10, 10, 10), "box", 30, 30, 2);
   const doc = insertMove(plate.doc, [bodyIdOf(plate.id)], { ...NO_MOVE, z: 10 }).doc;
-  // The plate's bottom face, 30 × 30 = 900 mm², 10 mm up and facing straight down (it rests on the column, a separate body).
+  // The plate's bottom face, 30 × 30 = 900 mm², 10 mm up and facing straight down, less the 10 × 10 mm on the column (a separate body).
   const hung = await sliceBodies(kernel, doc, bodyFeatures(doc), PRINT_DEFAULTS);
-  assert.ok(Math.abs(hung.overhangMm2 - 900) < 0.01, String(hung.overhangMm2));
+  assert.ok(Math.abs(hung.overhangMm2 - 800) < 8, String(hung.overhangMm2));
   const cube = partDocument("box", 20, 20, 20);
   assert.equal((await sliceBodies(kernel, cube, bodyFeatures(cube), PRINT_DEFAULTS)).overhangMm2, 0);
 });

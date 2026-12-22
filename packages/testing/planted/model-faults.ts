@@ -775,7 +775,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   "projection-stays-put": {
     fault: "projection-stays-put",
     what: "a projection is never followed: its curve stays where it was projected, whatever its edge does",
-    edits: [{ file: REBUILD, find: "    projected.push({ id: q.id, ...placesOf(content, q, shape, cornerOrder(body!.view, found.edge, corners) !== null) });", replace: "    projected.push({ id: q.id, points: [] });" }],
+    edits: [{ file: REBUILD, find: "    projected.push({ id: q.id, ...placesOf(content, q, shape, edgeEnds(body!.view, found.edge, corners)) });", replace: "    projected.push({ id: q.id, points: [] });" }],
     run: ["naming"],
     caught: "Fusion answers",
   },
@@ -853,13 +853,13 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   },
   "projection-ends-nearest": {
     what: "a followed line's ends always go to the nearer places, never by its corners' names, so a corner moved past the line's other end swaps them",
-    edits: [{ file: PROJECTION, find: "    const [a, b] = named || moved(shape.a, shape.b) <= moved(shape.b, shape.a) ? [shape.a, shape.b] : [shape.b, shape.a];", replace: "    const [a, b] = moved(shape.a, shape.b) <= moved(shape.b, shape.a) ? [shape.a, shape.b] : [shape.b, shape.a];" }],
+    edits: [{ file: PROJECTION, find: "    const straight = as !== turned ? as : (p.corners === undefined && ends?.ordered === true) || moved(shape.a, shape.b) <= moved(shape.b, shape.a);", replace: "    const straight = moved(shape.a, shape.b) <= moved(shape.b, shape.a);" }],
     run: ["naming"],
     caught: "projection-hunt: C3:",
   },
   "projection-ends-swap": {
     what: "a followed line's ends go in the shape's order with no least-move check, so a round edge seen edge on whose axis turns over swaps them",
-    edits: [{ file: PROJECTION, find: "    const [a, b] = named || moved(shape.a, shape.b) <= moved(shape.b, shape.a) ? [shape.a, shape.b] : [shape.b, shape.a];", replace: "    const [a, b] = [shape.a, shape.b];" }],
+    edits: [{ file: PROJECTION, find: "    const straight = as !== turned ? as : (p.corners === undefined && ends?.ordered === true) || moved(shape.a, shape.b) <= moved(shape.b, shape.a);", replace: "    const straight = true;" }],
     run: ["naming"],
     caught: "projection-hunt: C2:",
   },

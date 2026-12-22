@@ -1,5 +1,7 @@
 // Check the mesh (step H4h): after a stress Run, the same set-up solved on the Normal and the Fine mesh (half the size,
-// about eight times the points, heat-mesh.ts) and the two biggest stresses compared. The page reuses the Run's own
+// usually about eight times the points, heat-mesh.ts) and the two biggest stresses compared: the biggest stress or the
+// biggest pull, whichever is larger, because that is what the safety factor is measured against (bug-reports #40: a post
+// "settled" on its stress while its pull rose 14.6% and the factor fell through 1). Both factors are always said. The page reuses the Run's own
 // answer when it was Normal or Fine and solves only the other; after a Coarse run it solves both.
 //
 // Why the biggest stress, and why 5%: away from trouble a tet10 mesh's stress error shrinks with the square of the
@@ -7,6 +9,10 @@
 // most SETTLED (5%) of Normal's number, Normal's error was about 4/3 of that, under 7%, and Fine's about a quarter of
 // it: "settled" for an estimate. Where the true stress has no top (a perfectly sharp inside corner, the edge of a face
 // held perfectly still), the number climbs every time the mesh gets finer, and the check says so and why.
+//
+// Fine is only a check on Normal when it really is finer. On thin walls the mesher can give Fine fewer points than Normal
+// (an L 5 mm thick: 14,373 and 6,743, and Normal was the nearer one), so under FINER times Normal's points nothing is
+// said to have settled, and neither number is called the nearer.
 //
 // H4i: when the biggest stress doesn't settle, the check also compares the stress away from the sharp spots
 // (sharp-spots.ts): more than AWAY of Normal's elements from every held face and sharp inside corner, the same distance
@@ -32,6 +38,9 @@ import { awayPeakOf, stressAt, type AwayPeak } from "./sharp-spots.ts";
 /** The biggest stress has settled when Fine's differs from Normal's by at most this share of Normal's. */
 export const SETTLED = 0.05;
 
+/** Fine is a check on Normal only with at least this many times its points (halving the size should give about eight). */
+export const FINER = 2;
+
 /** The biggest stress away from sharp spots is read more than this many of Normal's elements from them. */
 export const AWAY = 2;
 
@@ -40,8 +49,10 @@ export type Settles = "settled" | "climbs" | "drops";
 
 /** What the check keeps of one run. */
 export interface MeshCheckRun {
-  /** The biggest stress (von Mises), MPa. */
+  /** What the safety factor is measured against, MPa: the biggest stress (von Mises) or the biggest pull, the larger. */
   stress: number;
+  /** Whether that is the pull, by the three figures shown (results.ts `governingPull`). */
+  pull: boolean;
   /** The biggest bend, mm. */
   bend: number;
   points: number;
@@ -54,8 +65,10 @@ export interface MeshCheckRun {
 export interface MeshCheck {
   normal: MeshCheckRun;
   fine: MeshCheckRun;
+  /** Whether Fine has at least FINER times Normal's points; when not, the two can't show whether anything settled. */
+  finer: boolean;
   stress: Settles;
-  /** (Fine − Normal) / Normal for the biggest stress; Infinity when Normal's is 0 and Fine's is not. */
+  /** (Fine − Normal) / Normal for the biggest stress (or pull); Infinity when Normal's is 0 and Fine's is not. */
   stressChange: number;
   bend: Settles;
   bendChange: number;
@@ -125,23 +138,25 @@ export function settles(c: number): Settles {
   return c > 0 ? "climbs" : "drops";
 }
 
-const runOf = (r: StressTestResult): MeshCheckRun => ({ stress: r.maxVonMises, bend: r.maxDisplacement, points: r.nodes, size: r.size, safetyFactor: r.safetyFactor });
+const runOf = (r: StressTestResult): MeshCheckRun => ({ stress: Math.max(r.maxVonMises, r.maxPrincipal), pull: r.maxPrincipal > r.maxVonMises && figure(r.maxPrincipal) !== figure(r.maxVonMises), bend: r.maxDisplacement, points: r.nodes, size: r.size, safetyFactor: r.safetyFactor });
 
 /**
  * The check of two checked answers for one set-up, one on the Normal mesh and one on the Fine. The reason is looked for
  * around Fine's biggest stress, within one of Fine's elements (its `size`), the radius the suggestions use.
  */
 export function meshCheckOf(normal: StressTestResult, fine: StressTestResult): MeshCheck {
-  const stressChange = meshChange(normal.maxVonMises, fine.maxVonMises);
+  const [n, f] = [runOf(normal), runOf(fine)];
+  const stressChange = meshChange(n.stress, f.stress);
   const bendChange = meshChange(normal.maxDisplacement, fine.maxDisplacement);
   const stress = settles(stressChange);
   const why: MeshCheck["why"] = [];
   if (stress === "climbs") {
-    if (insideCornerNear(fine, fine.maxVonMisesAt, fine.size)) why.push("corner");
-    if (heldNear(fine, fine.maxVonMisesAt, fine.size)) why.push("held");
+    const at = fine.maxPrincipal > fine.maxVonMises ? fine.maxPrincipalAt : fine.maxVonMisesAt;
+    if (insideCornerNear(fine, at, fine.size)) why.push("corner");
+    if (heldNear(fine, at, fine.size)) why.push("held");
   }
   const away = awayOf(normal, fine);
-  return { normal: runOf(normal), fine: runOf(fine), stress, stressChange, bend: settles(bendChange), bendChange, why, away };
+  return { normal: n, fine: f, finer: f.points >= FINER * n.points, stress, stressChange, bend: settles(bendChange), bendChange, why, away };
 }
 
 /** A change as a percentage in words, without its sign ("29.5%"); "from nothing" when Normal's number was 0. */
@@ -149,14 +164,23 @@ export function meshPercentWords(c: number): string {
   return Number.isFinite(c) ? `${figure(Math.abs(c) * 100)}%` : "from nothing";
 }
 
-/** The headline: settled or not, and by how much the biggest stress moved. */
+/** What the check compares, in words: "biggest pull" when it is what either run's safety factor is measured against. */
+const compared = (c: MeshCheck) => (c.normal.pull || c.fine.pull ? "biggest pull" : "biggest stress");
+
+/** The headline: settled or not, and by how much the biggest stress moved; or that this check can't tell. */
 export function meshVerdictWords(c: MeshCheck): string {
+  if (!c.finer) return "Can't tell: on this part the Fine mesh came out hardly finer than Normal.";
   const p = meshPercentWords(c.stressChange);
-  if (c.stress === "settled") return `Settled: the biggest stress changed by ${p} from Normal to Fine, within ${figure(SETTLED * 100)}%.`;
-  return `Not settled: the biggest stress ${c.stress === "climbs" ? "rose" : "fell"} ${p} from Normal to Fine.`;
+  if (c.stress === "settled") return `Settled: the ${compared(c)} changed by ${p} from Normal to Fine, within ${figure(SETTLED * 100)}%.`;
+  return `Not settled: the ${compared(c)} ${c.stress === "climbs" ? "rose" : "fell"} ${p} from Normal to Fine.`;
 }
 
 const runWords = (name: string, r: MeshCheckRun) => `${name}: ${figure(r.stress)} MPa, ${r.points.toLocaleString("en")} points about ${figure(r.size)} mm apart.`;
+
+const bothFactors = (c: MeshCheck) => `${factorFigure(c.normal.safetyFactor!)} on Normal, ${factorFigure(c.fine.safetyFactor!)} on Fine`;
+const factorsWords = (c: MeshCheck) => `Safety factor: ${bothFactors(c)}.`;
+/** Said when one mesh says it holds and the other that it doesn't, however close the two are. */
+const crossesWords = (c: MeshCheck): string[] => (c.normal.safetyFactor! < 1 !== c.fine.safetyFactor! < 1 ? ["One of the two is below 1 and the other isn't, so don't count on it holding."] : []);
 
 /** Which run the result above the check shows: the run you made, or (H4j) the check's Fine run. */
 export type MeshShown = "run" | "fine";
@@ -174,6 +198,13 @@ export function shownWords(shown: MeshShown): string {
  */
 export function meshCheckLines(c: MeshCheck, shown: MeshShown = "run"): string[] {
   const out = [`${runWords("Normal", c.normal)} ${runWords("Fine", c.fine)}`];
+  if (compared(c) === "biggest pull") out.push("These are the biggest pull, the stress pulling the material apart: here it is more than the biggest stress, so the safety factor is measured against it.");
+  if (!c.finer) {
+    out.push("Thin walls can do that. Two meshes this alike can't show whether the numbers have settled, and neither one is the more exact.");
+    if (c.normal.safetyFactor !== null && c.fine.safetyFactor !== null) out.push(factorsWords(c), ...crossesWords(c));
+    out.push(`Biggest bend: ${figure(c.normal.bend)} mm on Normal, ${figure(c.fine.bend)} mm on Fine.`, shownWords(shown));
+    return out;
+  }
   if (c.stress === "settled") out.push("Normal's mesh is fine enough for this number.");
   else if (c.stress === "drops") out.push("Normal's mesh was too coarse to catch it well. Fine's number is the nearer of the two, though it may not have settled either.");
   else {
@@ -184,8 +215,10 @@ export function meshCheckLines(c: MeshCheck, shown: MeshShown = "run"): string[]
     if (c.why.length === 0) out.push("TestLab found no sharp inside corner or held face there, so the mesh may simply not be fine enough yet. Fine's number is the nearer of the two, and may still be low.");
   }
   if (c.stress !== "settled") out.push(awayWords(c.away));
-  if (c.stress !== "settled" && c.normal.safetyFactor !== null && c.fine.safetyFactor !== null)
-    out.push(`The safety factor is read from the biggest stress, so it hasn't settled either: ${factorFigure(c.normal.safetyFactor)} on Normal, ${factorFigure(c.fine.safetyFactor)} on Fine.`);
+  if (c.normal.safetyFactor !== null && c.fine.safetyFactor !== null) {
+    out.push(c.stress === "settled" ? factorsWords(c) : `The safety factor is read from the ${compared(c)}, so it hasn't settled either: ${bothFactors(c)}.`);
+    out.push(...crossesWords(c));
+  }
   const b = meshPercentWords(c.bendChange);
   out.push(
     c.bend === "settled"
@@ -221,7 +254,7 @@ export function meshCheckText(c: MeshCheck, shown: MeshShown = "run"): string {
  */
 export function awaySpotAt(c: MeshCheck): [number, number, number] | null {
   const a = c.away;
-  if (c.stress === "settled" || a.spot === null || a.fine === null || a.stress === null) return null;
+  if (!c.finer || c.stress === "settled" || a.spot === null || a.fine === null || a.stress === null) return null;
   return a.stress === "settled" ? a.fine.at : a.spot.at;
 }
 
@@ -257,7 +290,7 @@ export interface MeshCheckUi {
 }
 
 /** The words beside Check the mesh before a check. */
-export const MESH_CHECK_ABOUT = "Runs this set-up on the Normal and Fine meshes and says whether the biggest stress settled. Fine has about eight times the points, so this takes a while.";
+export const MESH_CHECK_ABOUT = "Runs this set-up on the Normal and Fine meshes and says whether the biggest stress settled. Fine usually has about eight times the points, so this takes a while.";
 
 /** The Check the mesh section under a stress result. */
 export function meshCheckSection(doc: Document, ui: MeshCheckUi): HTMLElement {
@@ -277,12 +310,13 @@ export function meshCheckSection(doc: Document, ui: MeshCheckUi): HTMLElement {
     p.setAttribute("role", "status");
     box.append(p);
   } else {
-    box.dataset.settles = o.stress;
+    const settled = o.finer ? o.stress : "unknown";
+    box.dataset.settles = settled;
     const head = el("p", "testlab-meshcheck-verdict");
     head.append(el("strong", undefined, meshVerdictWords(o)));
-    head.dataset.settles = o.stress;
+    head.dataset.settles = settled;
     const list = el("ul", "testlab-meshcheck-lines");
-    const away = o.stress !== "settled" ? awayWords(o.away) : null;
+    const away = o.finer && o.stress !== "settled" ? awayWords(o.away) : null;
     const spot = awaySpotAt(o);
     for (const line of meshCheckLines(o, ui.fine?.shown ?? "run")) {
       const li = el("li", undefined, line);

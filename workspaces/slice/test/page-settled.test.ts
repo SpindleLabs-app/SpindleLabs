@@ -4,8 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
-import { RepresentationRegistry, type WorkspaceContext } from "@fission/core";
+import { createHistory, RepresentationRegistry, type WorkspaceContext } from "@fission/core";
 import { mountSlicePage } from "../src/index.ts";
+
+/** A history nothing is held in or recorded to. */
+const quietHistory = () => createHistory({ capture: () => "", restore: () => {} });
 
 test("the plate is read after Design's list is settled, never from the guess before", async () => {
   const window = new Window();
@@ -23,7 +26,8 @@ test("the plate is read after Design's list is settled, never from the guess bef
   registry.registerLister("design", () => (settled ? [body(1), body(2)] : [body(1)]));
   registry.registerProducer("fake.body", "mesh", () => ({ kind: "mesh", positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] }));
   const ctx = {
-    project: {},
+    project: { workspaces: {} },
+    history: quietHistory(),
     toolbar: slot(),
     browser: slot(),
     properties: slot(),

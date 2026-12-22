@@ -11,6 +11,7 @@ import { ChangeNotes, DependencyGraph, emptyProject, materialLibrary, Representa
 import { partDocument, registerDesign, syncGraph, type DesignDocument } from "@fission/design";
 import { COLDEST_OVERLAY, HOTTEST_OVERLAY, mountTestLabPage, readTestLab, setHeatShown, temperatureWords } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
+import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -48,7 +49,7 @@ function setUp(start: DesignDocument) {
     setOverlay: (o: AnalysisOverlay) => void overlays.set(o.id, o),
     clearOverlay: (id: string) => void overlays.delete(id),
   };
-  const ctx = { project, projectChanged: () => {}, graph, changeNotes: notes, toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: () => {}, graph, changeNotes: notes, history: quietHistory(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
   const last = (sel: string) => [...ctx.properties.querySelectorAll<HTMLElement>(sel)].at(-1) ?? null;
   const click = async (sel: string) => {
     last(sel)!.click();

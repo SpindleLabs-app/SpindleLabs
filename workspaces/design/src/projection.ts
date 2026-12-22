@@ -57,13 +57,15 @@ import { SAME_PLACE, type EdgeCurve } from "./snap.ts";
  * counter), the feature whose body the edge is on, the edge's name there
  * (the part after "edge:<feature>/"), and what it made in the sketch: a
  * curve's id (a line, a circle or an arc), or a point's for an edge seen
- * end on.
+ * end on; and for a straight edge's line, from its first rebuild on, the
+ * names of the body's corners its start and end lie on (`placesOf`).
  */
 export interface SketchProjection {
   id: string;
   feature: string;
   edge: string;
   made: string;
+  corners?: [string, string];
 }
 
 /** The shortest line the kernel takes in a sketch (MIN_FEATURE, 1 µm). */
@@ -161,6 +163,19 @@ export function cornerOrder(view: BodyView, e: number, corners: readonly (string
   return n0 < n1 ? [v0, v1] : [v1, v0];
 }
 
+/** The names of the corners at a line's two ends as `edgeShape` gives them, `a`'s first (null for one with none), and whether `cornerOrder` put them in order; undefined for an edge that isn't straight. */
+export interface EdgeEnds {
+  names: readonly [string | null, string | null];
+  ordered: boolean;
+}
+
+export function edgeEnds(view: BodyView, e: number, corners: readonly (string | null)[] | undefined): EdgeEnds | undefined {
+  if (view.edge_types[e] !== "line" || corners === undefined) return undefined;
+  const order = cornerOrder(view, e, corners);
+  const [v0, v1] = order ?? view.edge_vertices[e];
+  return { names: [corners[v0] ?? null, corners[v1] ?? null], ordered: order !== null };
+}
+
 /**
  * Edge `e` of a body (its kernel view) seen straight along the normal of a
  * sketch through `plane`, in the sketch's (x, y), or why it can't be
@@ -253,23 +268,35 @@ export function madePoints(sketch: Pick<Sketch, "curves">, p: SketchProjection):
 
 /**
  * Where a projection's points go for `shape`, by id, and a circle's
- * radius: in the order its curve names them. A line's ends go in the
- * shape's order when it is by its corners' names (`named`, `cornerOrder`);
- * else (a round edge seen edge on, whose ends are no corners, or corners
- * with no names) each end goes to whichever of the two places moves the
+ * radius: in the order its curve names them. A line's ends each go to the
+ * corner they were on (`p.corners`) while the edge still has either: a
+ * corner is named after the sides that meet there, so a side beside the
+ * edge drawn again gives it a new name, and by the names' order alone the
+ * ends then swapped half the time (bug-reports #75 M2-2). A projection
+ * that never had its corners written goes in the shape's order when that
+ * is by their names (`cornerOrder`), as it was placed when it was saved.
+ * Else (a round edge seen edge on, whose ends are no corners, or no corner
+ * known) each end goes to whichever of the two places moves the
  * line's points less, the sum of their squared moves (a line slid along
  * itself keeps its order, since (t + L)² + (t − L)² > 2t²; the shape's
  * order on a tie), so a line drawn from one end is never swung onto the
- * other because the kernel runs the edge the other way now.
+ * other because the kernel runs the edge the other way now. With `ends`
+ * (`edgeEnds`) naming two corners, `corners` is the two as they now are,
+ * for the projection to hold.
  */
-export function placesOf(sketch: Pick<Sketch, "points" | "curves">, p: SketchProjection, shape: EdgeShape, named = false): { points: { point: string; at: SketchXY }[]; radius?: number } {
+export function placesOf(sketch: Pick<Sketch, "points" | "curves">, p: SketchProjection, shape: EdgeShape, ends?: EdgeEnds): { points: { point: string; at: SketchXY }[]; radius?: number; corners?: [string, string] } {
   const c = sketch.curves.find((x) => x.id === p.made);
   if (shape.kind === "point" || !c) return { points: shape.kind === "point" ? [{ point: p.made, at: shape.at }] : [] };
   if (shape.kind === "line" && c.kind === "line") {
     const [s, t] = [c.start, c.end].map((id) => sketch.points.find((q) => q.id === id));
     const moved = (a: SketchXY, b: SketchXY) => (s && t ? (s.x - a[0]) ** 2 + (s.y - a[1]) ** 2 + (t.x - b[0]) ** 2 + (t.y - b[1]) ** 2 : 0);
-    const [a, b] = named || moved(shape.a, shape.b) <= moved(shape.b, shape.a) ? [shape.a, shape.b] : [shape.b, shape.a];
-    return { points: [{ point: c.start, at: a }, { point: c.end, at: b }] };
+    const [na, nb] = ends?.names ?? [null, null];
+    const on = (n: string | null, k: 0 | 1) => n !== null && n === p.corners?.[k];
+    const [as, turned] = [on(na, 0) || on(nb, 1), on(na, 1) || on(nb, 0)];
+    const straight = as !== turned ? as : (p.corners === undefined && ends?.ordered === true) || moved(shape.a, shape.b) <= moved(shape.b, shape.a);
+    const [a, b] = straight ? [shape.a, shape.b] : [shape.b, shape.a];
+    const corners = na === null || nb === null || na === nb ? undefined : straight ? ([na, nb] as [string, string]) : ([nb, na] as [string, string]);
+    return { points: [{ point: c.start, at: a }, { point: c.end, at: b }], ...(corners && { corners }) };
   }
   if (shape.kind === "circle" && c.kind === "circle") return { points: [{ point: c.centre, at: shape.centre }], radius: shape.radius };
   if (shape.kind === "arc" && c.kind === "arc") return { points: [{ point: c.start, at: shape.start }, { point: c.end, at: shape.end }, { point: c.centre, at: shape.centre }] };

@@ -114,6 +114,9 @@ export function pickRegion<T>(items: readonly T[], nameOf: (t: T) => readonly Re
   return redrawn(items, nameOf, centroidOf, ref);
 }
 
+/** Whether two regions have one area, as a side drawn again leaves it: the outside of a square that size moved by REDRAWN_CENTROID changes it by no more. */
+const sameArea = (a: SketchRegion, b: SketchRegion): boolean => Math.abs(a.area - b.area) <= 4 * Math.sqrt(b.area) * REDRAWN_CENTROID;
+
 /** `pickRegion`'s last rule: the one item with the saved centroid that still has a curve of the old name. */
 function redrawn<T>(items: readonly T[], nameOf: (t: T) => readonly RegionPiece[] | null, centroidOf: (t: T) => readonly [number, number], ref: RegionRef): T | undefined {
   const old = new Set(ref.outer.map((p) => p.curve));
@@ -148,17 +151,30 @@ export interface RegionList {
  * - it has `ref`'s very name, fewer regions have it now than had it, and of
  *   those that had it the one nearest to it was not `ref`'s.
  * Then only a region found by its shape (`redrawn`) will do.
+ *
+ * One found by its shape must be that shape: `ref`'s own area too, not its
+ * centroid alone (bug-reports #75 M2-1). Two lines drawn evenly across a
+ * plate cut it up, and its middle strip has the plate's centroid and two of
+ * its sides.
  */
 export async function regionAfter(now: RegionList, ref: RegionRef, was: () => Promise<RegionList | undefined>): Promise<SketchRegion | undefined> {
   const found = findRegion(now.regions, now.ids, ref);
-  if (found === undefined || apart(found.centroid, ref.centroid) <= REDRAWN_CENTROID) return found;
-  const byShape = () => redrawn(now.regions, (r) => regionName(r, now.ids), (r) => r.centroid, ref);
-  const turned = !sameLoop(regionName(found, now.ids)!, ref.outer);
+  if (found === undefined) return undefined;
+  const looped = (list: RegionList, same: typeof sameLoop) => list.regions.filter((r) => same(regionName(r, list.ids) ?? [], ref.outer));
+  const nearest = (list: readonly SketchRegion[], to: readonly [number, number]) => list.reduce((a, b) => (apart(b.centroid, to) < apart(a.centroid, to) ? b : a));
+  const byShape = async () => {
+    const shaped = redrawn(now.regions, (r) => regionName(r, now.ids), (r) => r.centroid, ref);
+    const old = shaped && (await was());
+    const mine = old ? looped(old, sameLoop) : [];
+    return shaped === undefined || mine.length === 0 || sameArea(shaped, nearest(mine, ref.centroid)) ? shaped : undefined;
+  };
+  const name = regionName(found, now.ids)!;
+  const turned = !sameLoop(name, ref.outer);
+  if (turned && !mirroredLoop(name, ref.outer)) return byShape();
+  if (apart(found.centroid, ref.centroid) <= REDRAWN_CENTROID) return found;
   if (turned && ref.outer.every((p) => now.ids.circle.includes(p.curve))) return byShape();
   const old = await was();
   if (old === undefined) return found;
-  const looped = (list: RegionList, same: typeof sameLoop) => list.regions.filter((r) => same(regionName(r, list.ids) ?? [], ref.outer));
-  const nearest = (list: readonly SketchRegion[], to: readonly [number, number]) => list.reduce((a, b) => (apart(b.centroid, to) < apart(a.centroid, to) ? b : a));
   const had = looped(old, sameLoop);
   if (had.length === 0) return found;
   const another = turned

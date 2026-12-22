@@ -50,7 +50,7 @@ import { combineNames, designNames, resolveFaceName, shownFaces, type DesignName
 import { DESIGN_EDGE, heldEdgeAt, isHeldDesignName, pinNameNow, withHeldEdges } from "./design-edges.ts";
 import { copiedNames, frameOfFace, framesOfResult, namedBody, namedFrame, namesOfBody, originFrameNow, reversedOfResult } from "./built-body.ts";
 import { pieceIds } from "./boolean-names.ts";
-import { cornerOrder, edgeNamed, edgeShape, madeKind, madePoints, profileCurves, placesOf, projectedOpen, projectionWords, type HeldCause, type ProjectionWarning } from "./projection.ts";
+import { edgeEnds, edgeNamed, edgeShape, madeKind, madePoints, profileCurves, placesOf, projectedOpen, projectionWords, type HeldCause, type ProjectionWarning, type SketchProjection } from "./projection.ts";
 import { changedMove, movedBodies, moveMotions, movedSpec, moveValues } from "./move.ts";
 import { mirrorMotion, mirrorOf } from "./duplicate.ts";
 import { copyIds, CURVED_JOIN, KERNEL_INPUT_WORDS, patternRequest, patternValuesOf, turnAxisItem, type PatternRequest } from "./pattern-values.ts";
@@ -99,7 +99,7 @@ export type FeatureResult =
       pinned?: { point: string; at: SketchXY }[];
       points?: PointWarning;
       /** Step 27d: each projection that found its edge, where its points are now (and a circle's radius), and why the others are held. */
-      projected?: { id: string; points: { point: string; at: SketchXY }[]; radius?: number }[];
+      projected?: { id: string; points: { point: string; at: SketchXY }[]; radius?: number; corners?: [string, string] }[];
       projections?: ProjectionWarning;
       /**
        * Step 47d4: a sketch with constraints whose followed points moved, solved
@@ -1457,7 +1457,8 @@ async function placeSketch(f: Feature, done: Record<string, FeatureResult>, bodi
 /**
  * Sketch `content` with each of its pinned points where `r` (its result in
  * a rebuild) found it (26f), and each projection that found its edge where
- * that edge is seen now, a circle's radius too (27d); `content` itself
+ * that edge is seen now, a circle's radius too (27d), and a line's corners
+ * as they are named now (bug-reports #75 M2-2); `content` itself
  * when nothing moved; and its mark from before version 22 taken off when it changes nothing (`unmark`, SL #759 item 2).
  */
 export function followedSketch(content: Sketch, r: FeatureResult | undefined): Sketch {
@@ -1471,6 +1472,9 @@ export function followedSketch(content: Sketch, r: FeatureResult | undefined): S
     content = { ...content, face: { ...face, body: r.rebased } };
   }
   if (!r.pinned && !r.projected) return content;
+  const corners = new Map((r.projected ?? []).flatMap((q) => (q.corners ? [[q.id, q.corners] as const] : [])));
+  const other = (p: SketchProjection) => corners.has(p.id) && corners.get(p.id)!.some((n, k) => n !== p.corners?.[k]);
+  if (content.projected?.some(other)) content = { ...content, projected: content.projected.map((p) => (other(p) ? { ...p, corners: corners.get(p.id)! } : p)) };
   return movedTo(content, [...(r.pinned ?? []), ...(r.projected ?? []).flatMap((q) => q.points), ...(r.solved ?? [])], (r.projected ?? []).flatMap((q) => (q.radius === undefined ? [] : [{ projection: q.id, radius: q.radius }])));
 }
 
@@ -1656,7 +1660,7 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
     else held[now.cause]++;
   }
   // Step 27d (rule 12): each projection where its edge is seen now, when it is still seen as what it made; else held.
-  const projected: { id: string; points: { point: string; at: SketchXY }[]; radius?: number }[] = [];
+  const projected: { id: string; points: { point: string; at: SketchXY }[]; radius?: number; corners?: [string, string] }[] = [];
   const lost: { id: string; cause: HeldCause }[] = [];
   const cornersOf = new Map<string, (string | null)[]>();
   for (const q of content.projected ?? []) {
@@ -1690,7 +1694,7 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
       lost.push({ id: q.id, cause: "projection-changed" });
       continue;
     }
-    projected.push({ id: q.id, ...placesOf(content, q, shape, cornerOrder(body!.view, found.edge, corners) !== null) });
+    projected.push({ id: q.id, ...placesOf(content, q, shape, edgeEnds(body!.view, found.edge, corners)) });
   }
   const label = f.provenance.self.label;
   const followed = movedTo(content, [...pinned, ...projected.flatMap((q) => q.points)], projected.flatMap((q) => (q.radius === undefined ? [] : [{ projection: q.id, radius: q.radius }])));

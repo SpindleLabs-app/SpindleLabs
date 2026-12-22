@@ -71,3 +71,38 @@ test("a part too tall for the P1S's file is told the file's own 250 mm, never th
   assert.equal(await said(printFileOfStls(kernel, async () => [tall], PRINT_DEFAULTS, "textured")), words("300"));
   assert.match(await said(sliceStls(kernel, async () => [tall], PRINT_DEFAULTS)), /300 mm tall, and the P1S prints up to 256 mm/);
 });
+
+/** A `w` × `d` × `h` box turned `deg` about z, as a binary STL (corners by hand, wound outward). */
+function turnedBox(w: number, d: number, h: number, deg: number): Uint8Array {
+  const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+  const at = (i: number) => {
+    const [x, y] = [i & 1 ? w : 0, i & 2 ? d : 0];
+    return [c * x - s * y, s * x + c * y, i & 4 ? h : 0];
+  };
+  const tris = [[0, 2, 3], [0, 3, 1], [4, 5, 7], [4, 7, 6], [0, 1, 5], [0, 5, 4], [2, 6, 7], [2, 7, 3], [0, 4, 6], [0, 6, 2], [1, 3, 7], [1, 7, 5]];
+  const out = new Uint8Array(84 + 50 * tris.length);
+  const v = new DataView(out.buffer);
+  v.setUint32(80, tris.length, true);
+  tris.forEach((t, k) => t.flatMap(at).forEach((x, n) => v.setFloat32(84 + 50 * k + 12 + 4 * n, x, true)));
+  return out;
+}
+
+test("hand-worked (bug-reports #39): a turned plate that fits without the warm-up loop is told to turn it off, not to shrink", async () => {
+  // 200 × 150 turned 30°: 200 cos 30 + 150 sin 30 = 248.2 wide, 200 sin 30 + 150 cos 30 = 229.9 deep. Its box reaches the
+  // plate's front-left corner (over 238 wide and 228 deep), its real outline doesn't.
+  const wide = "the part with its warm-up loop, placed at (128, 128), runs from (-0.061, 9.092) to (256.061, 246.908), off the 256 × 256 mm bed";
+  assert.match(refusalWords(wide), /Make it smaller or split it into pieces\.$/, "by its box alone");
+  const kernel = { call: async () => { throw new Error(wide); } } as never;
+  const told = async (stl: Uint8Array) => refusalOf(await printFileOfStls(kernel, async () => [stl], PRINT_DEFAULTS, "textured").then(() => null, (e: unknown) => e));
+  assert.match(await told(turnedBox(200, 150, 0.6, 30)), /Without its warm-up loop it fits: turn Warm-up loop off and slice again\.$/);
+  // One whose own shape doesn't fit either way is still told to be made smaller.
+  assert.match(await told(turnedBox(260, 20, 1, 0)), /Make it smaller or split it into pieces\.$/);
+});
+
+test("tree supports reaching off the plate: what to change, no coordinates (bug-reports #39)", () => {
+  for (const m of ["(-0.211, 131.552) on layer 0 is off the 256 × 256 mm bed", "(220.247, 4.978) on layer 0 is over the prime line's strip (y < 5 mm)"]) {
+    const words = refusalWords(m);
+    assert.match(words, /Choose Normal supports, or turn Warm-up loop off/);
+    assert.doesNotMatch(words, /\d/);
+  }
+});

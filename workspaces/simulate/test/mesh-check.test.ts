@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { StressTestResult } from "@fission/core";
 import { SUGGESTS } from "./shape-words.ts";
-import { AWAY, AWAY_OVERLAY, awayOf, awayOverlay, awaySpotAt, awayWords, meshChange, meshCheckLines, meshCheckOf, meshCheckSection, meshCheckText, meshPercentWords, meshVerdictWords, MESH_CHECK_ABOUT, SETTLED, settles, shownWords, type MeshCheck, type MeshCheckUi } from "../src/mesh-check.ts";
+import { AWAY, AWAY_OVERLAY, awayOf, awayOverlay, awaySpotAt, awayWords, FINER, meshChange, meshCheckLines, meshCheckOf as checkOf, meshCheckSection, meshCheckText, meshPercentWords, meshVerdictWords, MESH_CHECK_ABOUT, SETTLED, settles, shownWords, type MeshCheck, type MeshCheckUi } from "../src/mesh-check.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -43,6 +43,9 @@ function answer(o: { stress: number; away?: number; bend?: number; size?: number
     relativeResidual: 1e-12,
   };
 }
+
+/** The check, Fine with eight times the points (half the size) unless a test gives its own count. */
+const meshCheckOf = (normal: StressTestResult, fine: StressTestResult): MeshCheck => checkOf(normal, fine.nodes === 4 ? { ...fine, nodes: 8 * normal.nodes } : fine);
 
 test("hand-worked: the L's biggest stress 0.183 → 0.237 MPa (H4g's journey) rose 29.5%, not settled", () => {
   // (0.237 − 0.183) / 0.183 = 0.054 / 0.183 = 0.29508…: shown to three figures, 29.5%.
@@ -111,6 +114,8 @@ test("hand-worked words: settled, climbing at a corner and at a hold, falling, a
   assert.equal(meshVerdictWords(settled), "Settled: the biggest stress changed by 3% from Normal to Fine, within 5%.");
   assert.deepEqual(meshCheckLines(settled).slice(1), [
     "Normal's mesh is fine enough for this number.",
+    // 35 / 1 = 35 and 35 / 1.03 = 33.98, about 34.
+    "Safety factor: 35 on Normal, 34 on Fine.",
     "The biggest bend settled: 1 mm on Normal, 1 mm on Fine (0%).",
     "The result above is still the run you made: this check only compares.",
   ]);
@@ -233,6 +238,7 @@ test("patent rule: no word of the check suggests or offers a change of shape (ha
   for (const k of ["settled:", "drops:", "climbs:", "climbs:corner", "climbs:held", "climbs:corner+held"]) assert.ok(kinds.has(k), `the seeded cases reach ${k}`);
   const awayKinds = new Set(cases.filter((c) => c.stress !== "settled").map((c) => String(c.away.stress)));
   for (const k of ["settled", "climbs", "drops", "null"]) assert.ok(awayKinds.has(k), `the seeded cases' away line reaches ${k}`);
+  cases.push(checkOf(answer({ stress: 1, nodes: 100 }), answer({ stress: 2, nodes: 90 })));
   for (const c of cases) for (const w of all(c)) assert.ok(!SUGGESTS.test(w), `"${w}" suggests a change`);
   // The rule's own test can fail: the words of the suggestions under the card (suggest.ts) would.
   assert.ok(SUGGESTS.test("Round the sharp inside corner"));
@@ -316,4 +322,38 @@ test("the section (H4j): Show Fine's result and Back to your run, off while busy
   assert.equal(meshCheckSection(doc, ui({ outcome: tiny })).querySelector("[data-testlab=show-away]"), null);
   assert.equal(meshCheckSection(doc, ui({ outcome: meshCheckOf(answer({ stress: 1, away: 0.5 }), answer({ stress: 1.01, away: 0.9 })) })).querySelector("[data-testlab=show-away]"), null);
   assert.equal(meshCheckSection(doc, ui({ showAway: undefined })).querySelector("[data-testlab=show-away]"), null);
+});
+
+test("hand-worked (bug-reports #40): what is compared is what the safety factor is measured against, the pull when it is the larger", () => {
+  // The hunt's post: PLA 35 MPa across the layers; the biggest stress 30 then 30.5 (1.7%: settled), the biggest pull 33.0
+  // then 37.82, (37.82 - 33) / 33 = 14.6%: not settled. 35 / 33 = 1.0606, 35 / 37.82 = 0.9254: it holds on one, breaks on the other.
+  const run = (stress: number, pull: number): StressTestResult => ({ ...answer({ stress, held: true, at: [5, 0, 0], safetyFactor: 35 / pull }), maxPrincipal: pull });
+  const c = meshCheckOf(run(30, 33), run(30.5, 37.82));
+  assert.equal(c.stress, "climbs");
+  assert.equal(meshVerdictWords(c), "Not settled: the biggest pull rose 14.6% from Normal to Fine.");
+  const lines = meshCheckLines(c);
+  assert.match(lines[0], /^Normal: 33 MPa, .* Fine: 37\.8 MPa, /);
+  assert.ok(lines.some((l) => l.startsWith("The safety factor is read from the biggest pull, so it hasn't settled either: 1.06 on Normal, 0.925 on Fine.")), lines.join("\n"));
+  assert.ok(lines.includes("One of the two is below 1 and the other isn't, so don't count on it holding."));
+  // Either side of 1 within 5% (1.02 and 0.98, 4.1%): settled, and still said.
+  const near = meshCheckOf(answer({ stress: 35 / 1.02 }), answer({ stress: 35 / 0.98 }));
+  assert.equal(near.stress, "settled");
+  assert.ok(meshCheckLines(near).includes("One of the two is below 1 and the other isn't, so don't count on it holding."));
+  assert.ok(!meshCheckLines(meshCheckOf(answer({ stress: 10 }), answer({ stress: 10.1 }))).some((l) => l.startsWith("One of the two")));
+});
+
+test("hand-worked (bug-reports #40): a Fine mesh hardly finer than Normal settles nothing and is never called the nearer; FINER at 0.9x and 1.1x", () => {
+  assert.equal(FINER, 2);
+  // The hunt's thin L: Normal 14,373 points, Fine 6,743; the stress alike or far apart, the answer is the same.
+  for (const fine of [1, 0.5]) {
+    const c = checkOf(answer({ stress: 1, nodes: 14373 }), answer({ stress: fine, nodes: 6743, bend: 1.2 }));
+    assert.equal(meshVerdictWords(c), "Can't tell: on this part the Fine mesh came out hardly finer than Normal.");
+    assert.doesNotMatch(meshCheckText(c), /nearer|fine enough|[Ss]ettled:|didn't settle/);
+    assert.ok(meshCheckLines(c).some((l) => l.startsWith("Safety factor: 35 on Normal, ")));
+    assert.equal(awaySpotAt(c), null);
+    const box = meshCheckSection(new Window().document as unknown as Document, { outcome: c, busy: false, stale: false, start() {} });
+    assert.equal(box.dataset.settles, "unknown");
+  }
+  assert.equal(checkOf(answer({ stress: 1, nodes: 1000 }), answer({ stress: 1, nodes: 1800 })).finer, false);
+  assert.equal(checkOf(answer({ stress: 1, nodes: 1000 }), answer({ stress: 1, nodes: 2200 })).finer, true);
 });
