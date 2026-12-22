@@ -17,7 +17,7 @@ export interface DesignsHost {
   stored?(id: string): Promise<string | null>;
   asRead?(text: string): string | null;
   /** Keeps a project's file text under `id` (null: a new id), saved at `savedAt`; gives the id. Throws when it can't. */
-  put(id: string | null, text: string, name: string, savedAt: Date): Promise<string>;
+  put(id: string | null, text: string, name: string, savedAt: Date, was?: Date): Promise<string | null>;
   /** The kept project open now, or null. */
   openId(): string | null;
   /** Opens a kept project in place of the open one (openStored). */
@@ -218,7 +218,7 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
         list: () => host.list(), // a project with a problem keeps its link, and isn't sent
         text: (id) => host.text(id),
         ...(host.stored ? { stored: (id: string) => host.stored!(id) } : {}),
-        put: (id, text, name, savedAt) => host.put(id, text, name, savedAt),
+        put: (id, text, name, savedAt, was) => host.put(id, text, name, savedAt, was),
       },
       hash: sha256,
       ...(host.asRead ? { asRead: (text: string) => host.asRead!(text) } : {}),
@@ -413,6 +413,10 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
       retry = null;
       dialog?.close();
       await syncFor(user).away().catch(() => false);
+    },
+    /** Another person, or nobody, is signed in here now: what My designs shows was the last one's. */
+    close(): void {
+      dialog?.close();
     },
     /** Deleting the account: links and remembered tags go, and nothing more is sent. */
     forget(user: string) {

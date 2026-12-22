@@ -145,7 +145,8 @@ export interface History {
   /** Whether held work is still held, a question it waits on included. */
   busy(): boolean;
   /**
-   * Called each time held work starts or ends (`busy` may have changed); returns an unsubscribe. Not `onChange`: nothing
+   * Called each time held work starts or ends (`busy` may have changed), or a question it waits on is put or answered
+   * (`working` may have); returns an unsubscribe. Not `onChange`: nothing
    * that can be undone changed, so nothing is saved for it. The shell's Undo button reads it (SL #708 item 3: grey, or
    * naming the step before, for the seconds an OK was still with the kernel, and a press then was lost).
    */
@@ -480,11 +481,13 @@ export function createHistory(options: HistoryOptions): History {
       return true;
     },
     asking(question) {
-      const done = question.then(
-        () => void asked.delete(done),
-        () => void asked.delete(done),
-      );
+      const end = () => {
+        asked.delete(done);
+        busyChanged();
+      };
+      const done = question.then(end, end);
       asked.add(done);
+      busyChanged();
       return question;
     },
     busy: () => held.size > 0,
@@ -495,4 +498,21 @@ export function createHistory(options: HistoryOptions): History {
     },
   };
   return api;
+}
+
+/**
+ * Waits until no held work runs by itself (`working`): an OK the kernel is still checking has landed in the project, or
+ * was refused. Null when none runs, so a reader goes on at once. For a workspace that reads another's data: read at once,
+ * the step just OK'd is missing from it (bug-reports #46). A question waiting for the person is not waited on: it may
+ * be in a workspace that is off screen, where nobody can answer it.
+ */
+export function workLanded(history: Pick<History, "working" | "onBusy">): Promise<void> | null {
+  if (!history.working()) return null;
+  return new Promise((resolve) => {
+    const off = history.onBusy(() => {
+      if (history.working()) return;
+      off();
+      resolve();
+    });
+  });
 }

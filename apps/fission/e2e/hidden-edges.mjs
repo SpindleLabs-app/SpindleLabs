@@ -135,7 +135,9 @@ async function fresh(width, touch) {
   await page.waitForSelector("#start-hint", { state: "visible", timeout: 15000 }); // the empty new project (U0c), ready for the file
   await page.setInputFiles("#open-file", { name: "Hidden.fission.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)) });
   await page.waitForFunction(() => document.querySelectorAll('#browser [data-node="timeline"] .tree-row').length === 3 && document.querySelector("#viewport")?.dataset.sketchLines === "5", null, { timeout: 15000 });
-  // 40 · 30 · 20 = 24,000 mm³ again, the same as the box the page opened with, so wait for the timeline instead.
+  // The sketches' lines are drawn before the kernel has built the body, so wait for the body too: 40 · 30 · 20 = 24,000 mm³
+  // (on a slow kernel start the picture was taken with no body to pass behind: Firefox, 22 Dec 2026).
+  await page.waitForFunction(() => document.querySelector("#volume")?.textContent.startsWith("24,000"), null, { timeout: 30000 });
   return page;
 }
 

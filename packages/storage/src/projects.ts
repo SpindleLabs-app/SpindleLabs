@@ -37,9 +37,21 @@ export async function bringForward(store: ProjectStore, id: string, at: Date): P
 /**
  * Deletes project `id` from `store`, then its journal entries, so the next visit can't put it back. Throws, leaving
  * everything as it was, when the store refuses (an id it doesn't hold, storage failing). A journal that can't be
- * written is passed over: storage that is off holds no entry either.
+ * written is passed over: storage that is off holds no entry either. Only the entries there when it is asked go: one
+ * another tab journals while the store deletes holds work done since, which the next visit keeps apart (lost-work hunt
+ * 2026-12-22).
  */
 export async function forget(store: ProjectStore, journal: JournalStorage | null, id: string): Promise<void> {
+  const entries = new Map<string, string>();
+  try {
+    // Another tab's change to it, put aside (clumsy hunt 2026-11-04), and changes kept for a build that reads them, too.
+    for (const key of journal ? [unsavedKey(id), NEWER_PREFIX + id, ...asideKeysOf(journal, id), ...unreadableKeysOf(journal, id)] : []) {
+      const entry = journal!.getItem(key);
+      if (entry !== null) entries.set(key, entry);
+    }
+  } catch {
+    // storage off: nothing was kept there to come back
+  }
   try {
     await store.remove(id);
   } catch (e) {
@@ -47,15 +59,9 @@ export async function forget(store: ProjectStore, journal: JournalStorage | null
     const listed = (await store.list().catch(() => [])).some((s) => s.id === id);
     if (listed || keptEntry(journal, id) === null) throw e;
   }
-  let aside: string[] = [];
-  try {
-    aside = journal ? [...asideKeysOf(journal, id), ...unreadableKeysOf(journal, id)] : []; // another tab's change to it, put aside (clumsy hunt 2026-11-04), and changes kept for a build that reads them
-  } catch {
-    // storage off: nothing was kept there to come back
-  }
-  for (const key of [unsavedKey(id), NEWER_PREFIX + id, ...aside]) {
+  for (const [key, entry] of entries) {
     try {
-      journal?.removeItem(key);
+      if (journal!.getItem(key) === entry) journal!.removeItem(key);
     } catch {
       // storage off: nothing was kept there to come back
     }

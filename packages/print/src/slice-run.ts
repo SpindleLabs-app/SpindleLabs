@@ -4,7 +4,7 @@
 // step 3); Design's dialog and Slice's page both use it, each making the bodies' STL files its own way.
 
 import type { BuildPlate, FilamentType, KernelCalls, P1sPrintFile, SlicedPrint, SliceProgress, SupportStyle } from "@fission/core";
-import { firstLayerReach, NO_EXTRAS, P1S_AREA, type FirstLayerExtras } from "./build-area.ts";
+import { buildArea, firstLayerReach, NO_EXTRAS, P1S_AREA, type FirstLayerExtras } from "./build-area.ts";
 import { FILE_DEFAULTS, filamentFor, filamentName, SUPPORT_OPTIONS, type NozzleType, type PrintChoices, type PrintFormat } from "./choices.ts";
 import { FIT_PEG, FIT_THICK, fitPieceStl } from "./fit-piece.ts";
 import { overhangArea } from "./overhang.ts";
@@ -177,23 +177,39 @@ export function stlHighestZ(stl: Uint8Array): number {
   return count > 0 ? high : NaN;
 }
 
-/** The height of the bodies a refusal was for (slicer hunt 2026-11-04, ui 2), so its words can say how tall the part really is, and the tallest the file asked for takes. */
-const refusedHeights = new WeakMap<object, { height: number; tallest?: number }>();
+/**
+ * What a refusal was for: the bodies' height (slicer hunt 2026-11-04, ui 2), so its words can say how tall the part really
+ * is, the tallest the file asked for takes, and whether the bodies fit the P1S's plate with other extras round them, by
+ * their own shape (bug-reports #39: by their box, a turned plate that fits without the loop was told to be made smaller).
+ */
+interface Refused {
+  height: number;
+  tallest?: number;
+  fits?: (extras: FirstLayerExtras) => boolean;
+}
+const refusals = new WeakMap<object, Refused>();
 
-/** Calls the engine; a refusal remembers the bodies' height, and the tallest part the file takes when it is less than the printer's own limit (the P1S's file), for refusalOf. */
-async function engine<T>(height: number, call: () => Promise<T>, tallest?: number): Promise<T> {
+/** Whether the bodies of STL files fit the P1S's plate with `extras` round them, by the build area's rule (read only when a refusal asks). */
+const fitsPlate = (files: readonly Uint8Array[]) => (extras: FirstLayerExtras): boolean =>
+  buildArea(files.map((f) => {
+    const positions = [...stlCorners(f)];
+    return { positions, indices: Array.from({ length: positions.length / 3 }, (_, i) => i) };
+  }), P1S_AREA, extras)?.outside === null;
+
+/** Calls the engine; a refusal remembers what it was for (the tallest part the file takes only when it is less than the printer's own limit: the P1S's file), for refusalOf. */
+async function engine<T>(of: Refused, call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (e) {
-    if (typeof e === "object" && e !== null && Number.isFinite(height)) refusedHeights.set(e, { height, tallest });
+    if (typeof e === "object" && e !== null && Number.isFinite(of.height)) refusals.set(e, of);
     throw e;
   }
 }
 
 /** A failed slice in words for the dialog: refusalWords of its message, with the part's own height when the engine said it is too tall. */
 export function refusalOf(e: unknown): string {
-  const of = typeof e === "object" && e !== null ? refusedHeights.get(e) : undefined;
-  return refusalWords(e instanceof Error ? e.message : String(e), of?.height, of?.tallest);
+  const of = typeof e === "object" && e !== null ? refusals.get(e) : undefined;
+  return refusalWords(e instanceof Error ? e.message : String(e), of?.height, of?.tallest, of?.fits);
 }
 
 /** A slice under way (sliceBodies, printFileOf): its kernel, and whether it was stopped before it reached the engine. */
@@ -229,10 +245,10 @@ async function asRun<T>(kernel: KernelCalls, slice: (run: SliceRun) => Promise<T
 }
 
 /** The bodies' STL files (one per body, as the kernel's export gives them) as the engine reads them: back to back, with the note on their heights, how tall they are together and the overhanging area. */
-export function bodiesOfFiles(files: readonly Uint8Array[]): { stl: Uint8Array<ArrayBuffer>; note: string; height: number; overhang: number } {
+export function bodiesOfFiles(files: readonly Uint8Array[]): { stl: Uint8Array<ArrayBuffer>; note: string; height: number; overhang: number; fits: (extras: FirstLayerExtras) => boolean } {
   if (files.length === 0) throw new Error("There is no body to slice: make or show one first.");
   const height = Math.max(...files.map((f) => stlHighestZ(f))) - Math.min(...files.map((f) => stlLowestZ(f)));
-  return { stl: stackStl(files), note: levelNoteOf(files), height, overhang: overhangArea(files) };
+  return { stl: stackStl(files), note: levelNoteOf(files), height, overhang: overhangArea(files), fits: fitsPlate(files) };
 }
 
 /** The bodies' files for `run`, or SliceDropped if it was stopped while they were made. */
@@ -245,16 +261,16 @@ async function runStl(run: SliceRun, files: () => Promise<readonly Uint8Array[]>
 /** Slices the bodies whose STL files `files` makes (in build order), as they are shown: then the engine. */
 export function sliceStls(kernel: KernelCalls, files: () => Promise<readonly Uint8Array[]>, choices: PrintChoices): Promise<SlicedPrint & { levelNote: string; overhangMm2: number }> {
   return asRun(kernel, async (run) => {
-    const { stl, note, height, overhang } = await runStl(run, files);
-    return { ...(await engine(height, () => kernel.call("slice_stl", stl, choices.layerHeight, choices.walls, choices.infill, choices.supports, choices.warmUp, choices.betterGrip, filamentFor(choices.filament, "gcode")))), levelNote: note, overhangMm2: overhang };
+    const { stl, note, height, overhang, fits } = await runStl(run, files);
+    return { ...(await engine({ height, fits }, () => kernel.call("slice_stl", stl, choices.layerHeight, choices.walls, choices.infill, choices.supports, choices.warmUp, choices.betterGrip, filamentFor(choices.filament, "gcode")))), levelNote: note, overhangMm2: overhang };
   });
 }
 
 /** The same slice as the P1S's print file for `plate` and the `nozzle` fitted. */
 export function printFileOfStls(kernel: KernelCalls, files: () => Promise<readonly Uint8Array[]>, choices: PrintChoices, plate: BuildPlate, nozzle: NozzleType = FILE_DEFAULTS.nozzle): Promise<P1sPrintFile & { levelNote: string; overhangMm2: number }> {
   return asRun(kernel, async (run) => {
-    const { stl, note, height, overhang } = await runStl(run, files);
-    return { ...(await engine(height, () => kernel.call("print_file_stl", stl, choices.layerHeight, choices.walls, choices.infill, choices.supports, plate, nozzle, choices.warmUp, choices.betterGrip, filamentFor(choices.filament, "p1s")), P1S_AREA.height)), levelNote: note, overhangMm2: overhang };
+    const { stl, note, height, overhang, fits } = await runStl(run, files);
+    return { ...(await engine({ height, fits, tallest: P1S_AREA.height }, () => kernel.call("print_file_stl", stl, choices.layerHeight, choices.walls, choices.infill, choices.supports, plate, nozzle, choices.warmUp, choices.betterGrip, filamentFor(choices.filament, "p1s")))), levelNote: note, overhangMm2: overhang };
   });
 }
 
@@ -263,7 +279,7 @@ export function testPieceFile(kernel: KernelCalls, choices: PrintChoices, plate:
   return asRun(kernel, async (run) => {
     const stl = fitPieceStl();
     if (run.stopped) throw new SliceDropped();
-    return engine(FIT_THICK + FIT_PEG, () => kernel.call("print_file_stl", stl, choices.layerHeight, choices.walls, choices.infill, "off", plate, nozzle, choices.warmUp, choices.betterGrip, filamentFor(choices.filament, "p1s")));
+    return engine({ height: FIT_THICK + FIT_PEG }, () => kernel.call("print_file_stl", stl, choices.layerHeight, choices.walls, choices.infill, "off", plate, nozzle, choices.warmUp, choices.betterGrip, filamentFor(choices.filament, "p1s")));
   });
 }
 
@@ -325,9 +341,10 @@ function fitsP1S(w: number, d: number): boolean {
 /**
  * What to do about a part w × d mm with its extras `e` round it that doesn't fit: turn the loop, the brim or both off
  * when without them it fits (the least first), else null. A width not known (null) is taken as the widest the plate
- * takes, and a part that would then fit only if narrower is told how narrow.
+ * takes, and a part that would then fit only if narrower is told how narrow. With `fits` the part's own shape says whether
+ * it fits, not its box.
  */
-function turnOffWords(e: FirstLayerExtras, w: number | null, d: number): string | null {
+function turnOffWords(e: FirstLayerExtras, w: number | null, d: number, fits?: (extras: FirstLayerExtras) => boolean): string | null {
   const reach = firstLayerReach(e);
   const tries: [FirstLayerExtras, string, string][] = [
     [{ ...e, warmUp: false }, "its warm-up loop", "Warm-up loop"],
@@ -338,7 +355,7 @@ function turnOffWords(e: FirstLayerExtras, w: number | null, d: number): string 
   for (const [less, what, turn] of tries) {
     if (less.warmUp === e.warmUp && less.betterGrip === e.betterGrip) continue;
     const shrink = 2 * (reach - firstLayerReach(less));
-    if (fitsP1S(w === null ? P1S_AREA.width : w - shrink, d - shrink)) return `Without ${what} it fits: turn ${turn} off and slice again.`;
+    if (fits ? fits(less) : fitsP1S(w === null ? P1S_AREA.width : w - shrink, d - shrink)) return `Without ${what} it fits: turn ${turn} off and slice again.`;
     const upTo = P1S_AREA.width - P1S_AREA.keepOut.x;
     if (w === null && narrower === null && fitsP1S(upTo, d - shrink)) narrower = `Without ${what} it fits if it is at most ${upTo} mm wide: turn ${turn} off and slice again.`;
   }
@@ -352,10 +369,10 @@ function turnOffWords(e: FirstLayerExtras, w: number | null, d: number): string 
  * when known, else about the layer's) and the `tallest` part the file takes, so a part refused by the printer's own limit
  * is never told a height its file refuses too (bug-reports #37); "starts in mid-air at z = 20 mm, around (35, 5), with nothing under it" says where the part hangs and what to do.
  * A part refused only with its warm-up loop or Better grip's brim round it says its own size and that size with them,
- * and to turn them off when without them it fits; so do the front strip's and the front-left corner's refusals. Any other
+ * and to turn them off when without them it fits; so do the front strip's and the front-left corner's refusals. A point off the plate names no numbers, only what to change. Any other
  * message is kept, starting with a capital.
  */
-export function refusalWords(message: string, height?: number, tallest?: number): string {
+export function refusalWords(message: string, height?: number, tallest?: number, fits?: (extras: FirstLayerExtras) => boolean): string {
   const across = new RegExp(`${PART}, placed at [^)]*\\), runs from \\((-?[\\d.]+), (-?[\\d.]+)\\) to \\((-?[\\d.]+), (-?[\\d.]+)\\), off the (\\d+) × (\\d+) mm bed`).exec(message);
   if (across) {
     const [w, d] = [Number(across[4]) - Number(across[2]), Number(across[5]) - Number(across[3])];
@@ -365,7 +382,7 @@ export function refusalWords(message: string, height?: number, tallest?: number)
     if (across[1] === undefined) return `The part is ${round1(wide)} mm ${way}, and ${plate} Make it smaller or split it into pieces.`;
     const e = extrasNamed(across[1]);
     const own = wide - 2 * firstLayerReach(e);
-    return `The part is ${round1(own)} mm ${way}, ${round1(wide)} mm with ${extrasWords(e)}, and ${plate} ${turnOffWords(e, w, d) ?? "Make it smaller or split it into pieces."}`;
+    return `The part is ${round1(own)} mm ${way}, ${round1(wide)} mm with ${extrasWords(e)}, and ${plate} ${turnOffWords(e, w, d, fits) ?? "Make it smaller or split it into pieces."}`;
   }
   const strip = new RegExp(`${PART} reaches y = -?[\\d.]+ mm, over the prime line's strip at the front of the bed \\(it must stay at y ≥ ([\\d.]+) mm\\); it is ([\\d.]+) mm deep, and fits when at most ([\\d.]+) mm deep`).exec(message);
   if (strip) {
@@ -374,7 +391,7 @@ export function refusalWords(message: string, height?: number, tallest?: number)
     if (strip[1] === undefined) return `The part is ${round1(d)} mm deep, and ${front} Make it smaller or split it into pieces.`;
     const e = extrasNamed(strip[1]);
     // Its width isn't said, so "it fits" is never said of one that might be too wide.
-    return `The part is ${round1(d - 2 * firstLayerReach(e))} mm deep, ${round1(d)} mm with ${extrasWords(e)}, and ${front} ${turnOffWords(e, null, d) ?? "Make it smaller or split it into pieces."}`;
+    return `The part is ${round1(d - 2 * firstLayerReach(e))} mm deep, ${round1(d)} mm with ${extrasWords(e)}, and ${front} ${turnOffWords(e, null, d, fits) ?? "Make it smaller or split it into pieces."}`;
   }
   const corner = new RegExp(`${PART} is ([\\d.]+) × ([\\d.]+) mm and reaches into the P1S plate's front-left corner, which must stay clear \\([^)]*\\); moving it right or back would take it off the plate\\. Make it smaller or turn it so it clears the corner \\(a part up to ([\\d.]+) mm wide or ([\\d.]+) mm deep fits\\)`).exec(message);
   if (corner) {
@@ -384,8 +401,12 @@ export function refusalWords(message: string, height?: number, tallest?: number)
     const e = extrasNamed(corner[1]);
     const r2 = 2 * firstLayerReach(e);
     const what = extrasWords(e);
-    return `The part is ${round1(w - r2)} × ${round1(d - r2)} mm, ${round1(w)} × ${round1(d)} mm with ${what}, and ${reaches} ${turnOffWords(e, w, d) ?? `Make it smaller or turn it so it clears the corner (with ${what}, up to ${round1(upW - r2)} mm wide or ${round1(upD - r2)} mm deep fits).`}`;
+    return `The part is ${round1(w - r2)} × ${round1(d - r2)} mm, ${round1(w)} × ${round1(d)} mm with ${what}, and ${reaches} ${turnOffWords(e, w, d, fits) ?? `Make it smaller or turn it so it clears the corner (with ${what}, up to ${round1(upW - r2)} mm wide or ${round1(upD - r2)} mm deep fits).`}`;
   }
+  // Off the plate only once its lines are planned: the engine places the part by its own outline, and tree supports' feet
+  // stand up to about 9 mm further out with the loop round them (bug-reports #39, a 240 mm shelf that "fits").
+  if (/^\(-?[\d.]+, -?[\d.]+\) on layer \d+ is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/.test(message))
+    return "What prints round the part's first layer (tree supports' feet, the warm-up loop) reaches off the plate. Choose Normal supports, or turn Warm-up loop off, and slice again; if it still doesn't fit, make the part smaller.";
   const over = /reaches z = ([\d.]+) mm, above the printer's ([\d.]+) mm/.exec(message);
   const file = /the part is taller than the P1S's ([\d.]+) mm: layer \d+ cuts it at z = ([\d.]+) mm/.exec(message);
   const tall = over ? { at: over[1], most: tallest === undefined ? over[2] : String(Math.min(tallest, Number(over[2]))) } : file ? { at: file[2], most: file[1] } : null;

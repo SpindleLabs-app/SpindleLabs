@@ -12,7 +12,7 @@
 
 import type { Fetch } from "./http.ts";
 import { browserKeyStore, type ApiKeyStore } from "./keys.ts";
-import { builtInProvider, IN_BROWSER_MODEL, inBrowserDownloadBytes, inBrowserProvider, RUNNER_NOT_LOADED, type BuiltInModelLike, type GpuLike, type WebLLMLike } from "./local.ts";
+import { builtInProvider, IN_BROWSER_MODEL, inBrowserDownloadBytes, inBrowserProvider, pinnedModels, RUNNER_NOT_LOADED, type BuiltInModelLike, type GpuLike, type WebLLMLike } from "./local.ts";
 import { DEFAULT_MODELS, hostedProvider, listHostedModels } from "./hosted.ts";
 import { hasModel, isThisComputer, OLLAMA_ENDPOINT, ollamaModels, ollamaProvider } from "./ollama.ts";
 
@@ -179,7 +179,7 @@ export async function inBrowserDownloadSize(model: string = IN_BROWSER_MODEL, de
   });
   const info = webllm.prebuiltAppConfig.model_list.find((m) => m.model_id === model);
   if (!info) throw new Error(`${model} isn't a model the in-browser runner knows`);
-  return inBrowserDownloadBytes(info, deps.fetch ?? browserFetch);
+  return inBrowserDownloadBytes(pinnedModels([info])[0]!, deps.fetch ?? browserFetch);
 }
 
 /** What `detectProviders` says about one provider. */

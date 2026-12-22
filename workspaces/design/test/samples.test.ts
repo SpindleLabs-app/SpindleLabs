@@ -118,10 +118,10 @@ test("an example's colours come with it, under its moved ids; the open design's 
   const beside = insertedDesign(insertPreset(freshDesign(), "box", 40, 30, 20).doc, robot).doc;
   assert.equal(Object.keys(beside.colours ?? {}).length, Object.keys(robot.colours ?? {}).length);
   assert.equal(Object.keys(robot.colours ?? {}).length, 91);
-  // And the gingerbread house's 207.
+  // And the gingerbread house's 234.
   const house = exampleDesign(readFileSync(new URL("../src/samples/gingerbread-house.spindle", import.meta.url), "utf8"));
   const houseBeside = insertedDesign(insertPreset(freshDesign(), "box", 40, 30, 20).doc, house).doc;
-  assert.equal(Object.keys(houseBeside.colours ?? {}).length, 207);
+  assert.equal(Object.keys(houseBeside.colours ?? {}).length, 234);
   // And the starship's 666.
   const ship = exampleDesign(readFileSync(new URL("../src/samples/starship.spindle", import.meta.url), "utf8"));
   const shipBeside = insertedDesign(insertPreset(freshDesign(), "box", 40, 30, 20).doc, ship).doc;

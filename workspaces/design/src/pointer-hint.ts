@@ -9,6 +9,9 @@ import type { SketchTool } from "./sketch-tool.ts";
 import { constraintHint } from "./constraint-tool.ts";
 import { isShapeTool, shapeHint } from "./sketch-shapes.ts";
 
+/** While a dragged point is over one it would join. */
+export const LET_GO = "Let go to join them";
+
 /** What the tool's next click places, in a few words. */
 export function hintOf(tool: SketchTool): string {
   if (isShapeTool(tool)) return shapeHint(tool);
@@ -28,6 +31,7 @@ export function hintOf(tool: SketchTool): string {
     case "project":
       return "Click an edge or a face to project";
     case "select":
+      if (tool.separate) return "Drag a corner to pull the lit line's end off it";
       return tool.picked.length === 0 ? "Click a line, circle or arc" : "Delete removes the selection";
     case "horizontal":
     case "vertical":

@@ -6,7 +6,9 @@
 // - With only clamps and forces or pressures, the stress in a part of one material
 //   does not depend on its stiffness at all, only (a little) on its Poisson's ratio,
 //   so another material's safety factor is about SF times its strength over this
-//   one's ("about", and Run again to be sure).
+//   one's ("about", and Run again to be sure). That ratio was up to a fifth out in the
+//   hunt of 22 Dec 2026 (bug-reports #40: steel at 0.970 was told 6061 gives 1.08, and
+//   gave 0.936), so only a material past MATERIAL_MARGIN is named: never a weaker one.
 // - A printed part is tested with its weaker strength, across the layers; along the
 //   layers it is stronger, so the safety factor is at most SF times along / across,
 //   reached only if all the stress ran along the layers (TestLab can't yet tell).
@@ -104,9 +106,19 @@ export function heldNear(r: Pick<StressTestResult, "points" | "displacement">, a
   return false;
 }
 
-/** A number to three significant figures with thousands commas ("1,780", "892", "0.091"). */
-function threeFigures(x: number): string {
-  return Number(x.toPrecision(3)).toLocaleString("en", { maximumSignificantDigits: 3 });
+/** How many times this result's safety factor another material must give, by its strength, to be suggested: a fifth out, it still gives as much. */
+export const MATERIAL_MARGIN = 1.25;
+
+/**
+ * A load rounded down to three significant figures with thousands commas ("1,780", "892", "0.091"): rounded up, the load
+ * said to hold with a factor of 2 gave 1.99 (bug-reports #40). A number that is three figures but for round-off keeps them.
+ */
+export function atMost(x: number): string {
+  const exact = Number(x.toPrecision(12));
+  if (!(exact > 0) || !Number.isFinite(exact)) return "0";
+  const step = 10 ** (Math.floor(Math.log10(exact)) - 2);
+  const down = Number((Math.floor(Number((exact / step).toPrecision(12))) * step).toPrecision(3));
+  return down.toLocaleString("en", { maximumSignificantDigits: 3 });
 }
 
 const verbOf = (m: Mechanical) => (m.strengthKind === "yield" ? "bend for good" : "break");
@@ -134,14 +146,14 @@ export function suggestionsOf(r: Result): Suggestion[] {
   const better = testMaterials()
     .filter((x) => x.name !== r.material.name && x.mechanical!.printed === m.printed)
     .map((x) => ({ name: x.name, mechanical: x.mechanical!, then: (sf * weakerWay(x.mechanical!).strength) / strength }))
-    .filter((x) => x.then > sf)
+    .filter((x) => x.then >= MATERIAL_MARGIN * sf)
     .sort((a, b) => b.then - a.then)
     .slice(0, MOST_MATERIALS);
   if (better.length > 0)
     out.push({
       id: "material",
       title: "Use a stronger material",
-      words: `${better.map((x) => `${x.name}: about ${figure(x.then)}`).join("; ")}. The stress in this test hardly depends on how stiff the material is, so each is this result's safety factor times that material's strength over ${r.material.name}'s (${mpaWords(strength)}). Choose it in Made of and Run again to be sure.`,
+      words: `${better.map((x) => `${x.name}: about ${figure(x.then)}`).join("; ")}. The stress in this test depends little on the material, so each is this result's safety factor times that material's strength over ${r.material.name}'s (${mpaWords(strength)}). It can be out by a fifth: choose it in Made of and Run again to be sure.`,
       gain: gainWords(true, false, sf, better[0].then),
     });
   if (m.printed && m.strength.alongLayers > m.strength.acrossLayers) {
@@ -156,7 +168,7 @@ export function suggestionsOf(r: Result): Suggestion[] {
   if (safetyBand(sf) !== "safe") {
     const share = sf / TARGET;
     const loads = r.setUp.loads;
-    const keep = loads.length === 1 ? `${threeFigures(loads[0].amount * share)} ${loads[0].unit}` : `${threeFigures(share)} times these loads`;
+    const keep = loads.length === 1 ? `${atMost(loads[0].amount * share)} ${loads[0].unit}` : `${atMost(share)} times these loads`;
     out.push({
       id: "load",
       title: "Or load it less",
