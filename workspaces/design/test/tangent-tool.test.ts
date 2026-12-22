@@ -131,12 +131,12 @@ test("switching: the line chain and the tangent arc hand over their last point; 
   const g = fresh();
   const line = clicks(g.doc, startTool("line", g.sketch) as LineTool, [[0, 0], [10, 0]]);
   const t = switchTool(line.doc, line.tool, "tangent");
-  assert.deepEqual(t, { kind: "tangent", sketch: g.sketch, from: idAt(line.doc, [10, 0]) });
+  assert.deepEqual(t, { kind: "tangent", sketch: g.sketch, from: idAt(line.doc, [10, 0]), chained: true });
   // A first click not yet a point has no direction: the tangent arc starts afresh.
   const first = clicks(g.doc, startTool("line", g.sketch) as LineTool, [[0, 0]]);
   assert.deepEqual(switchTool(first.doc, first.tool, "tangent"), { kind: "tangent", sketch: g.sketch, from: null });
   // Back to the line from a tangent arc's start.
-  assert.deepEqual(switchTool(line.doc, t, "line"), { kind: "line", sketch: g.sketch, from: idAt(line.doc, [10, 0]) });
+  assert.deepEqual(switchTool(line.doc, t, "line"), { kind: "line", sketch: g.sketch, from: idAt(line.doc, [10, 0]), chained: true });
   assert.deepEqual(switchTool(line.doc, t, "circle"), { kind: "circle", sketch: g.sketch, centre: null });
   assert.deepEqual(switchTool(line.doc, line.tool, "arc"), { kind: "arc", sketch: g.sketch, start: null, end: null });
   // A chain ending on a corner (two lines meet) has no single way out.
