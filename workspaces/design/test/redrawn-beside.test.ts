@@ -113,3 +113,31 @@ test("a design saved before projections held their corners: its ends stay where 
     assert.deepEqual(ends(sketch(next.doc, at.on)), ends(sketch(at.doc, at.on)), `from ${from}`);
   }
 });
+
+test("the reader holds a projected line's corners to their rules, and older data to having none", async () => {
+  const at = await plate(2, false);
+  const saved = JSON.parse(JSON.stringify(at.doc));
+  const line = (d: any) => d.sketches.find((s: any) => s.id === at.on).projected[0];
+  assert.equal(line(saved).corners.length, 2);
+  assert.deepEqual(readDesignDocument(structuredClone(saved)), at.doc);
+  const refused = (change: (d: any) => void, why: RegExp) => {
+    const d = structuredClone(saved);
+    change(d);
+    assert.throws(() => readDesignDocument(d), why);
+  };
+  const [a, b] = line(saved).corners;
+  for (const corners of [null, "ab", [], [a], [a, b, a], [a, a], [a, ""], [a, 3], undefined]) refused((d) => (line(d).corners = corners), /projection-\d+ has corners that are not two different names/);
+  // Version 33 data holding them is refused, and without them opens with the ends where they were saved.
+  refused((d) => (d.version = 33), /says version 33 but has a projected line naming the corners its ends are on, which version 34 brought/);
+  const old = structuredClone(saved);
+  old.version = 33;
+  delete line(old).corners;
+  assert.deepEqual(ends(sketch(readDesignDocument(old), at.on)), ends(sketch(at.doc, at.on)));
+  // An edge seen end on makes a point, which has no two ends.
+  const point = structuredClone(saved);
+  const s = point.sketches.find((q: any) => q.id === at.on);
+  const made = s.curves.find((c: any) => c.id === line(point).made);
+  s.curves = [];
+  line(point).made = made.start;
+  assert.throws(() => readDesignDocument(point), /has corners but made no line/);
+});
