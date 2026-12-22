@@ -32,7 +32,7 @@ import type { LiveShell } from "@fission/live";
 import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
-import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
+import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
 import { listedProjects } from "./projects.ts";
 import { startPrintLog } from "./print-log.ts";
 import { versionList, versionTime, type VersionPlace } from "@fission/ui";
@@ -1905,11 +1905,17 @@ if (__ACCOUNTS__)
             return null;
           }
         },
-        put: async (id, text, name, savedAt) => {
+        put: async (id, text, name, savedAt, was) => {
           const project = projectFromJson(text, workspaces);
           project.name = name;
           const key = id ?? newId();
-          await store.save(key, project, savedAt);
+          try {
+            // Over a project only while it is the one compared, and never at its very save time, which would hide the change from a tab open on it.
+            await store.save(key, project, was !== undefined && savedAt.getTime() === was.getTime() ? new Date(was.getTime() + 1) : savedAt, was);
+          } catch (e) {
+            if (id !== null && e instanceof ProjectChangedError) return null; // another tab saved (or deleted) it since
+            throw e;
+          }
           return key;
         },
         openId: () => (autosave === null ? null : (document.body.dataset.projectId ?? null)),
