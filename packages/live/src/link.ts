@@ -94,6 +94,8 @@ export type LinkNotice =
   | { kind: "refused"; seq: number; status: string; words: string }
   /** The server needs a fresh full copy before step `seq` (resend with the copy's chunks first). */
   | { kind: "sync-needed"; seq: number }
+  /** The server has been too busy to keep our changes for WAITING_AFTER_MS (`words` say so), or no longer is (null). */
+  | { kind: "waiting"; words: string | null }
   /** Someone joined or left: fetch the people (live_state). */
   | { kind: "members" }
   | { kind: "ended"; reason: EndReason };
@@ -107,6 +109,10 @@ export const POINTER_GAP_MS = 250;
 /** The first wait after "busy" or a lost answer; doubles each time up to RETRY_MAX_MS. */
 export const RETRY_FIRST_MS = 250;
 export const RETRY_MAX_MS = 4_000;
+/** How long one piece is answered "busy" before the holder is told that their changes are waiting (it goes on trying). */
+export const WAITING_AFTER_MS = 10_000;
+/** Said then: the design is still theirs, and nothing they did is lost. */
+export const WAITING_WORDS = "The live service is full right now, so the others can't see your latest changes yet. They'll be sent as soon as there's room. Keep this page open.";
 /** Most pages one catch-up reads (20 MB of steps at most are kept since a copy: 10 pages of 2 MB). */
 export const MAX_PAGES = 64;
 /** Times a copy is started again when a newer one replaces it while being read. */
@@ -248,6 +254,9 @@ export class LiveLink implements Transport {
 
   private outbox: Outgoing[] = [];
   private sending = false;
+  /** When the piece now first in the outbox was first answered "busy", and whether that has been said. */
+  private busySince: number | null = null;
+  private waitSaid = false;
   private paused = false;
   private retryMs = RETRY_FIRST_MS;
   private stopRetry: (() => void) | null = null;
@@ -430,6 +439,7 @@ export class LiveLink implements Transport {
     if (!this.sending) this.outbox = [];
     else this.outbox.splice(1); // its answer is still to come
     this.paused = false;
+    this.waitOver();
   }
 
   /**
@@ -734,7 +744,15 @@ export class LiveLink implements Transport {
     if (r.kind !== "ok") return this.retry(o, true); // the step may or may not have been kept
     const a = r.value;
     if (a.status === "sent") return this.done(o, a.part, a.at);
-    if (a.status === "busy") return this.retry(o, unsure);
+    if (a.status === "busy") {
+      this.busySince ??= this.clock.now();
+      if (!this.waitSaid && this.clock.now() - this.busySince >= WAITING_AFTER_MS) {
+        this.waitSaid = true;
+        this.notice({ kind: "waiting", words: WAITING_WORDS });
+        if (this.isClosed()) return;
+      }
+      return this.retry(o, unsure);
+    }
     if (unsure && (a.status === "bad-seq" || a.status === "bad-part")) {
       // An earlier try whose answer was lost may have been kept. Only the holder sends, in order, so "bad-part" for a
       // chunk sent again means the server holds that part already (it refuses a part it has; a half-sent change can't
@@ -745,6 +763,7 @@ export class LiveLink implements Transport {
       if (kept) return this.done(o, kept.part, kept.at);
     }
     this.sending = false;
+    this.waitOver();
     if (a.status === "sync-needed") {
       const again = this.syncAsk;
       if (again && again.resent && again.seq === o.seq && again.part === o.part) {
@@ -775,8 +794,17 @@ export class LiveLink implements Transport {
     return row && row.seq === o.seq && row.part === o.part && row.message === o.text ? { part: row.part, at: row.at } : false;
   }
 
+  /** What was waiting has been answered, or dropped. */
+  private waitOver() {
+    this.busySince = null;
+    if (!this.waitSaid) return;
+    this.waitSaid = false;
+    this.notice({ kind: "waiting", words: null });
+  }
+
   private done(o: Outgoing, part: number, at: number) {
     this.sending = false;
+    this.waitOver();
     this.retryMs = RETRY_FIRST_MS;
     if (this.outbox[0] === o) this.outbox.shift();
     if (this.syncAsk && this.syncAsk.seq === o.seq && this.syncAsk.part === o.part) this.syncAsk = null;
