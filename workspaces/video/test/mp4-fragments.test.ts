@@ -234,6 +234,7 @@ test("seeded (2028): 200 random fragmented files agree with a simple model sampl
   const rand = mulberry32(2028);
   const int = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
   const maybe = <T,>(v: () => T) => (rand() < 0.5 ? v() : undefined);
+  let refusedEmpty = 0;
   for (let n = 0; n < 200; n++) {
     let time = 0;
     const fragments: TrafSpec[][] = [];
@@ -254,9 +255,18 @@ test("seeded (2028): 200 random fragmented files agree with a simple model sampl
     }
     const spec: FragmentedSpec = { tracks: [empty()], trex: { 1: [1, 13, int(1, 5), [0, 0x10000][int(0, 1)]] }, fragments };
     const f = buildFragmented(spec);
+    // The model's one refusal (app hunt A6-8): a run of more than one sample with no sizes of its own whose default size
+    // (the traf's, else the trex's) is 0, the first such run in file order.
+    const emptyRun = fragments.some(([t]) => t.runs.some((r) => r.samples.length > 1 && r.samples.every((x) => x.size === undefined) && (t.size ?? spec.trex![1][2]) === 0));
+    if (emptyRun) {
+      await refuses(f, "mp4-fragment", /samples of 0 bytes each\. A sample holds at least one byte\.$/);
+      refusedEmpty++;
+      continue;
+    }
     const got = samples((await read(f)).tracks[0]).map(({ dts, cts, duration, offset, size, key }) => ({ dts, cts, duration, offset, size, key }));
     assert.deepEqual(got, model(spec, f), `case ${n}`);
   }
+  assert.ok(refusedEmpty > 0 && refusedEmpty < 100, `both kinds met: ${refusedEmpty} of 200 refused`);
 });
 
 // ------------------------------------------------------------ breaks
@@ -423,8 +433,10 @@ test("break: fragment times past exact whole numbers, through the earliest time 
 });
 
 test("exactly MAX_SAMPLES across fragments reads", async () => {
-  const f = buildFragmented({ tracks: [empty()], trex: { 1: [1, 1, 0, 0] }, fragments: [[{ trackId: 1, runs: [{ samples: [{}] }, { dataOffset: false, count: MAX_SAMPLES - 1, samples: [] }] }]] });
-  assert.equal((await read(f)).tracks[0].samples.count, MAX_SAMPLES);
+  // Samples of 1 byte (a run of empty ones is refused since app hunt A6-8), with a free box after the fragment so the
+  // run's MAX_SAMPLES − 1 bytes lie inside the file.
+  const f = buildFragmented({ tracks: [empty()], trex: { 1: [1, 1, 1, 0] }, fragments: [[{ trackId: 1, runs: [{ samples: [{}] }, { dataOffset: false, count: MAX_SAMPLES - 1, samples: [] }] }]] });
+  assert.equal((await read(concat(f, box("free", new Uint8Array(MAX_SAMPLES))))).tracks[0].samples.count, MAX_SAMPLES);
 });
 
 test("break: a run of default-size samples past the end of the file is refused before room is made (merge review D4)", async () => {
@@ -436,4 +448,20 @@ test("break: a run of default-size samples past the end of the file is refused b
   const f = buildFragmented({ tracks: [empty()], trex: { 1: [1, 1, 1, 0] }, fragments: [[{ trackId: 1, runs: [{ samples: [{}] }, { dataOffset: false, count: MAX_SAMPLES - 1, samples: [] }] }]] });
   assert.ok(f.length < 2048, String(f.length));
   await refuses(f, "mp4-chunk-offset", new RegExp(`lists ${MAX_SAMPLES - 1} samples of 1 bytes from byte \\d+, past the end of the ${f.length}-byte file`));
+});
+
+test("break (app hunt A6-8): a run of empty samples by default is refused before room is made for them", async () => {
+  // trex's default size 0 and a run with no sizes of its own: two samples of 0 bytes each.
+  const two = oneTrack({}, [1, 10, 0, 0]);
+  await refuses(two, "mp4-fragment", "Track 1's fragment at byte " + find(two, "moof") + " lists 2 samples of 0 bytes each. A sample holds at least one byte.");
+  // The hunt's file: the same run made to claim 20,000,000 samples. Refused at once, with no room reserved (it took ~600 MB).
+  const many = oneTrack({}, [1, 10, 0, 0]);
+  const trun = find(many, "trun");
+  new DataView(many.buffer, many.byteOffset, many.byteLength).setUint32(trun + 12, 20_000_000);
+  const before = process.memoryUsage().arrayBuffers;
+  await refuses(many, "mp4-fragment", /lists 20000000 samples of 0 bytes each/);
+  assert.ok(process.memoryUsage().arrayBuffers - before < 50e6, "no room made for 20 million samples");
+  // The same run with sizes of its own (1 byte each) still reads: the rule is only about the default.
+  const sized = oneTrack({ runs: [{ samples: [{ size: 1 }, { size: 1 }] }] }, [1, 10, 0, 0]);
+  assert.deepEqual(samples((await read(sized)).tracks[0]).map((s) => s.size), [1, 1]);
 });

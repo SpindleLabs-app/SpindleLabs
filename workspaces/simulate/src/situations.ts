@@ -14,11 +14,18 @@ import type { TemperatureUnit } from "@fission/core";
 /** Which faces a step's taps go to: a stress study's held and pushed faces, a heat study's heated faces and faces held hot. */
 export type Role = "held" | "pushed" | "heated" | "hot";
 
-/** Which way a guided load pushes: a named direction, or "away", straight away from the first face held (square into it). */
-export type Way = Direction | "away";
+/** Which way a guided load pushes: a named direction, "away", straight away from the first face held (square into it), or "onto", square into the first face pushed (one way for the whole weight, following that face). */
+export type Way = Direction | "away" | "onto";
 
 /** The ways a guided load can be given, in the order offered. */
 export const WAYS: readonly Way[] = ["away", ...DIRECTIONS];
+
+/**
+ * The ways down can be when the part is in use, in the order offered: a part is often drawn lying flat, so the drawing's
+ * down is only one of them, and none is chosen for the person (beginner run 22 Dec 2026: the same bracket under the same
+ * 10 kg "Holds, 3.76" the way it was drawn and "Would break, 0.999" the way it hangs, and nobody had asked).
+ */
+export const DOWN_WAYS: readonly Way[] = ["onto", "down", "up", "+x", "-x", "+y", "-y"];
 
 /** The units a guided load can be typed in: a force or a mass hanging (a pressure is set up by hand). */
 export const GUIDE_UNITS: readonly LoadUnit[] = ["kg", "lb", "N", "kN", "lbf"];
@@ -27,6 +34,7 @@ export type Step =
   | { kind: "pick"; role: Role; ask: string }
   | { kind: "load"; ask: string }
   | { kind: "way"; ask: string }
+  | { kind: "down"; ask: string }
   | { kind: "power"; ask: string }
   | { kind: "hot"; ask: string }
   | { kind: "around"; ask: string }
@@ -54,10 +62,12 @@ export interface Situation {
 }
 
 const MADE_OF: Step = { kind: "material", ask: "What is it made of?" };
+/** Asked last of every weight, over the arrow it draws; Set it up waits for it. */
+const WHICH_DOWN: Step = { kind: "down", ask: "Which way is down when it's in use?" };
 
 /**
  * The situations, stress first, then heat. A load that falls (a shelf, a weight hanging, something pressing from
- * above) is a mass pushing down; a pull or a push from the side asks which way. Heat situations heat or hold faces and
+ * above) is a mass, and which way is down is asked; a pull or a push from the side asks which way. Heat situations heat or hold faces and
  * cool every other face (H5b's rule) by the fluid around the part.
  */
 export const SITUATIONS: readonly Situation[] = [
@@ -71,8 +81,9 @@ export const SITUATIONS: readonly Situation[] = [
       { kind: "pick", role: "held", ask: "Tap the face or faces screwed to the wall." },
       { kind: "pick", role: "pushed", ask: "Tap the face the shelf rests on." },
       { kind: "load", ask: "How heavy is what sits on the shelf?" },
+      WHICH_DOWN,
     ],
-    starts: { amount: 5, unit: "kg", way: "down" },
+    starts: { amount: 5, unit: "kg" },
   },
   {
     id: "hook",
@@ -84,8 +95,9 @@ export const SITUATIONS: readonly Situation[] = [
       { kind: "pick", role: "held", ask: "Tap the face or faces fixed to the wall or ceiling." },
       { kind: "pick", role: "pushed", ask: "Tap the face the weight hangs from." },
       { kind: "load", ask: "How heavy is what hangs on it?" },
+      WHICH_DOWN,
     ],
-    starts: { amount: 2, unit: "kg", way: "down" },
+    starts: { amount: 2, unit: "kg" },
   },
   {
     id: "shelf",
@@ -97,8 +109,9 @@ export const SITUATIONS: readonly Situation[] = [
       { kind: "pick", role: "held", ask: "Tap the faces it rests on at its ends." },
       { kind: "pick", role: "pushed", ask: "Tap the face things sit on." },
       { kind: "load", ask: "How heavy is everything on it?" },
+      WHICH_DOWN,
     ],
-    starts: { amount: 10, unit: "kg", way: "down" },
+    starts: { amount: 10, unit: "kg" },
   },
   {
     id: "handle",
@@ -124,8 +137,9 @@ export const SITUATIONS: readonly Situation[] = [
       { kind: "pick", role: "held", ask: "Tap the face or faces standing on the floor." },
       { kind: "pick", role: "pushed", ask: "Tap the face pressed from above." },
       { kind: "load", ask: "How heavy is what presses on it?" },
+      WHICH_DOWN,
     ],
-    starts: { amount: 20, unit: "kg", way: "down" },
+    starts: { amount: 20, unit: "kg" },
   },
   {
     id: "sideways",
@@ -210,7 +224,8 @@ export interface Answers {
   faces: Record<Role, HeldFace[]>;
   amount: number;
   unit: LoadUnit;
-  way: Way;
+  /** Null until a weight's "Which way is down?" is answered. */
+  way: Way | null;
   /** W. */
   power: number;
   /** °C. */
@@ -229,7 +244,7 @@ export function startAnswers(sit: Situation, material: string | null): Answers {
     faces: { held: [], pushed: [], heated: [], hot: [] },
     amount: sit.starts.amount ?? 10,
     unit: sit.starts.unit ?? "N",
-    way: sit.starts.way ?? "down",
+    way: sit.starts.way ?? null,
     power: sit.starts.power ?? 1,
     hot: sit.starts.hot ?? 20,
     around: AROUND_START,
@@ -260,16 +275,26 @@ export function tapFace(a: Answers, role: Role, face: HeldFace): { answers: Answ
 /** Each role as words for a face taken off it. */
 export const ROLE_WORDS: Readonly<Record<Role, string>> = { held: "the held faces", pushed: "the pushed faces", heated: "the heated faces", hot: "the faces resting on the hot thing" };
 
-/** A guided load's direction as a study keeps it: "away" is square into the first held face (the push of a hand pulling away from it). */
-export function wayDirection(way: Way, held: readonly HeldFace[]): Direction | Aim | null {
-  if (way !== "away") return way;
-  return held.length === 0 ? null : { kind: "face", face: held[0], reversed: false };
+/** A guided load's direction as a study keeps it: "away" is square into the first held face (the push of a hand pulling away from it), "onto" into the first pushed one; null with no such face, or not answered yet. */
+export function wayDirection(way: Way | null, held: readonly HeldFace[], pushed: readonly HeldFace[] = []): Direction | Aim | null {
+  if (way !== "away" && way !== "onto") return way;
+  const face = (way === "away" ? held : pushed)[0];
+  return face === undefined ? null : { kind: "face", face, reversed: false };
 }
 
 /** A way in words: the named ones as the load's choice says them, "away" naming the face it is square to. */
 export function wayWords(way: Way, held: readonly HeldFace[]): string {
+  if (way === "onto") return "square into the first face pushed";
   if (way !== "away") return way === "into" ? "square into the faces pushed" : DIRECTION_WORDS[way];
   return held.length === 0 ? "straight away from the face held" : `straight away from ${held[0].label} (square into it)`;
+}
+
+/** A way down in words: "onto" naming the face it is square into, up and down as the drawing has them. */
+export function downWords(way: Way, pushed: readonly HeldFace[]): string {
+  if (way === "onto") return pushed.length === 0 ? "Straight onto the face tapped" : `Straight onto ${pushed[0].label}`;
+  if (way === "down") return "Down, as drawn (−Z)";
+  if (way === "up") return "Up, as drawn (+Z)";
+  return `${wayWords(way, []).charAt(0).toUpperCase()}${wayWords(way, []).slice(1)}`;
 }
 
 /** Why the answer to `step` can't be used yet, in words (temperatures said in `unit`); null when it can. */
@@ -281,8 +306,11 @@ export function stepProblem(step: Step, a: Answers, unit: TemperatureUnit = "C")
       if (!GUIDE_UNITS.includes(a.unit)) return "Choose a force or a weight.";
       return amountRefusal(a.amount, a.unit);
     case "way":
-      if (!WAYS.includes(a.way)) return "Choose which way.";
+      if (a.way === null || !WAYS.includes(a.way)) return "Choose which way.";
       return a.way === "away" && a.faces.held.length === 0 ? "Tap the faces held first: the pull is straight away from them." : null;
+    case "down":
+      if (a.way === null || !DOWN_WAYS.includes(a.way)) return "Choose which way is down.";
+      return a.way === "onto" && a.faces.pushed.length === 0 ? "Tap the face the weight is on first." : null;
     case "power":
       return heatRefusal(a.power, "W");
     case "hot":
@@ -331,8 +359,9 @@ export function situationData(data: TestLabData, studyId: string, sit: Situation
       const added = addLoad(d, studyId);
       d = added.data;
       for (const f of a.faces.pushed) d = togglePushed(d, studyId, added.load.id, f);
-      const direction = wayDirection(has(sit, "way") ? a.way : (sit.starts.way ?? "down"), a.faces.held);
-      if (direction === null) return { refused: "Tap the faces held first: the pull is straight away from them." };
+      if (a.way === null) return { refused: "Choose which way is down." };
+      const direction = wayDirection(a.way, a.faces.held, a.faces.pushed);
+      if (direction === null) return { refused: a.way === "onto" ? "Tap the face the weight is on first." : "Tap the faces held first: the pull is straight away from them." };
       if (unitKind(a.unit) === "pressure") return { refused: "Choose a force or a weight." };
       const r = setLoad(d, studyId, added.load.id, { amount: a.amount, unit: a.unit, direction });
       if ("refused" in r) return r;
@@ -376,11 +405,13 @@ export function situationData(data: TestLabData, studyId: string, sit: Situation
  * out of range, a pull away from no face) is drawn with the situation's starting number instead, so the faces tapped
  * always show; the panel says what is wrong with the answer.
  */
-export function situationDraft(data: TestLabData, studyId: string, sit: Situation, a: Answers): TestLabData {
+export function situationDraft(data: TestLabData, studyId: string, sit: Situation, answers: Answers): TestLabData {
+  // Which way is down not answered yet: the load needs some way to be drawn at all, and the page draws no arrow for it.
+  const a: Answers = answers.way === null ? { ...answers, way: "down" } : answers;
   const r = situationData(data, studyId, sit, a);
   if ("data" in r) return r.data;
   const start = startAnswers(sit, a.material);
-  const safe = { ...start, faces: a.faces, way: start.way === "away" && a.faces.held.length === 0 ? ("down" as const) : start.way };
+  const safe = { ...start, faces: a.faces, way: start.way === null || (start.way === "away" && a.faces.held.length === 0) ? ("down" as const) : start.way };
   const again = situationData(data, studyId, sit, safe);
   return "data" in again ? again.data : data;
 }

@@ -139,6 +139,12 @@ export function designBodies(document: DesignDocument, failed: ReadonlySet<strin
 /** In what the last rebuild said (`failedIds`): body `body` is still a body after Extrude Join `join`. No item's or body's id reads so. */
 const stays = (join: string, body: string) => `stays:${join}>${body}`;
 
+/** In what the last rebuild said (`failedIds`): item `id` built, but from its kept shape (its sketch no longer makes one, or is gone). No item's or body's id reads so. */
+const old = (id: string) => `old-shape:${id}`;
+
+/** The names of the items the last rebuild built from their kept shapes, in timeline order: what is on screen, and in any file, is older than the design. */
+export const oldShapes = (document: DesignDocument, failed: ReadonlySet<string>): string[] => document.timeline.features.filter((f) => failed.has(old(f.id))).map((f) => f.provenance.self.label);
+
 /** The earliest made of `bodies` (section 8's rule 1 for an Extrude Join): by its item's place in the timeline, then the item's own body before its pieces, by number. */
 function earliestMade(document: DesignDocument, bodies: readonly string[]): string {
   const key = (b: string): [number, number] => [document.timeline.features.findIndex((f) => f.id === bodyItem(b)), isPiece(b) ? Number(b.slice(b.lastIndexOf(":") + 1)) : 0];
@@ -148,6 +154,8 @@ function earliestMade(document: DesignDocument, bodies: readonly string[]): stri
 /**
  * What the last rebuild said that the data alone can't, as `designBodies`
  * reads it: the ids of the items whose result is failed; a mark for each
+ * item built from its kept shape (its result's `warning`, `oldShapes`: it
+ * has its body, so it is not failed); a mark for each
  * body an Extrude Join that built picked and left a body (its result's
  * `bodies`: a body it does not reach, and the earliest made of each lot it
  * joins); and the ids of the numbered pieces (a Combine's, an Extrude
@@ -159,14 +167,15 @@ function earliestMade(document: DesignDocument, bodies: readonly string[]): stri
  * pieces the design's bodies would hold with nothing but the failed items
  * left out are looked for.
  */
-export function failedIds(document: DesignDocument, results: Readonly<Record<string, { status: string; bodies?: readonly string[] }>>, built: ReadonlySet<string>): Set<string> {
+export function failedIds(document: DesignDocument, results: Readonly<Record<string, { status: string; bodies?: readonly string[]; warning?: unknown }>>, built: ReadonlySet<string>): Set<string> {
   const failed = Object.keys(results).filter((id) => results[id].status === "failed");
   const makers = new Map(document.timeline.features.map((f) => [f.id, f] as const));
   const left = document.timeline.features.flatMap((f) => {
     const [op, r] = [extrudeOperation(f), results[f.id]];
     return op?.operation === "join" && r?.status === "built" ? op.bodies.filter((b) => r.bodies?.includes(b)).map((b) => stays(f.id, b)) : [];
   });
-  const items = [...failed, ...left];
+  const kept = Object.keys(results).filter((id) => results[id].status === "built" && results[id].warning !== undefined).map(old);
+  const items = [...failed, ...left, ...kept];
   const absent = designBodies(document, new Set(items)).flatMap(({ body }) => (numberedWhenBuilt(body, makers.get(bodyItem(body)!)) && results[bodyItem(body)!]?.status === "built" && !built.has(body) ? [body] : []));
   return new Set([...items, ...absent]);
 }

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, preview } from "vite";
-import { chosen, launch } from "./browser.mjs";
+import { chosen, launch, listenErrors } from "./browser.mjs";
 import { chooseFile, startWithBox } from "./start.mjs";
 
 const SERVICE = "https://test-accounts.supabase.co";

@@ -164,9 +164,11 @@ test("hand-worked: a Cut whose extrude only touches the bodies ticked says it po
   assert.deepEqual(operationNote("cut", one, touchingOnly(down, bodies)), { text: "The extrude is cut from Body 1.", ready: true });
   // Join onto a face is what a sketch on a face is for: touching only is right there, so Join's words don't change.
   assert.deepEqual(operationNote("join", one, touchingOnly(up, bodies)), { text: "The extrude is joined to Body 1.", ready: true });
-  // Two ticked, one reached properly: the Cut does something, so no warning (OK's own question covers the one it misses).
+  // Two ticked, one reached properly: the Cut does something, so no warning, but only the body it goes into is "cut
+  // from" (it said "cut from Body 1 and Body 2" with Body 1 left whole: beginner run 22 Dec 2026).
   const two = [...one, { body: "body:feature-4", label: "Body 2", ticked: true }];
-  assert.deepEqual(operationNote("cut", two, new Set(["body:feature-1"])).text, "The extrude is cut from Body 1 and Body 2.");
+  assert.deepEqual(operationNote("cut", two, new Set(["body:feature-1"])).text, "The extrude is cut from Body 2. It only touches Body 1, which it doesn't cut.");
+  assert.deepEqual(operationNote("cut", two).text, "The extrude is cut from Body 1 and Body 2.");
   // The boundary: sinking into the top by 0.9 × REACH still counts as touching only, 1.1 × REACH counts as reaching in.
   for (const [k, only] of [[0.9, true], [1.1, false]] as const) {
     assert.equal(touchingOnly(box([2, 2, 5 - k * REACH], [6, 6, 25]), bodies).size === 1, only, `${k} × REACH into the top`);
