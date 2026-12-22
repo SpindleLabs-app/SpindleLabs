@@ -102,3 +102,11 @@ test("a refused size says why just under its box while typed and after it goes b
   assert.equal(a.$("#stale-note")!.nextElementSibling!.id, "error");
   assert.ok(await a.close());
 });
+
+test("put away once its project has given way to a new one with no design yet, it goes without an error", async () => {
+  // The shell swaps the project before it puts Design away: unmount read the design that was gone and threw, so a new
+  // tab, a new project or Start fresh never opened (merge queue, 22 Dec 2026).
+  const a = await app(boxes().doc);
+  a.changeDesign(undefined as never);
+  assert.ok(await a.close());
+});

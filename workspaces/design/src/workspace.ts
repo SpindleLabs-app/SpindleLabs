@@ -5328,13 +5328,17 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }),
   );
   function showHiddenSteps() {
+    if (putAway) return;
     hiddenNote.show(toolOpen() !== null ? null : hiddenSteps(designDoc(), justSuppressed?.id ?? null));
   }
   /** The step the person has just suppressed, named over the view for a few seconds or until the next step. */
   let justSuppressed: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
-  function sayJustSuppressed(before: DesignDocument, next: DesignDocument | null) {
+  function forgetJustSuppressed() {
     if (justSuppressed) clearTimeout(justSuppressed.timer);
     justSuppressed = null;
+  }
+  function sayJustSuppressed(before: DesignDocument, next: DesignDocument | null) {
+    forgetJustSuppressed();
     const was = new Set(before.timeline.features.flatMap((f) => (f.suppressed ? [f.id] : [])));
     const f = next?.timeline.features.find((x) => x.suppressed && !was.has(x.id));
     if (f) justSuppressed = { id: f.id, timer: setTimeout(() => ((justSuppressed = null), showHiddenSteps()), COMBINE_DONE_MS) };
@@ -7637,7 +7641,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       closePreviewHelper(); // its worker stopped with Design
       sayCombineDone(null);
       combineDone.remove();
-      sayJustSuppressed(designDoc(), null);
+      forgetJustSuppressed(); // reads no design: the project may already be another, with none yet
       hiddenNote.element.remove();
       measureBox.dispose();
       constructBox.dispose();
