@@ -40,7 +40,7 @@ export function problemMeaning(kind: SolidProblemKind): string {
 }
 
 export interface Badge {
-  /** "touching": every body is solid alone and the file's problems lie between them; "missing": solid, but timeline items failed and are not in it. */
+  /** "touching": every body is solid alone and the file's problems lie between them; "missing": solid, but timeline items failed and are not in it, or keep an old shape. */
   state: "solid" | "problems" | "unfinished" | "touching" | "missing";
   /** The card's heading. */
   title: string;
@@ -74,6 +74,8 @@ export function volumeWords(mm3: number): string {
  */
 export interface ExportNotes {
   missing?: string;
+  /** `missing` only names items that keep their old shape (`oldShapesNote`): the whole design is in the file, but not its latest changes. */
+  old?: true;
   touching?: number;
   separate?: boolean;
 }
@@ -95,7 +97,7 @@ export function touchingWords(bodies: number, separate = false): { title: string
 export function badgeFor(report: SolidReport, notes: ExportNotes = {}): Badge {
   const b = checkedBadge(report, notes.touching, notes.separate);
   if (!notes.missing) return b;
-  if (b.state === "solid") return { state: "missing", title: "Not the whole design", detail: `${notes.missing} What was built is solid.`, facts: b.facts, items: [] };
+  if (b.state === "solid") return { state: "missing", title: notes.old ? "An old shape is in this file" : "Not the whole design", detail: `${notes.missing} What was built is solid.`, facts: b.facts, items: [] };
   return { ...b, detail: `${notes.missing} ${b.detail}` };
 }
 

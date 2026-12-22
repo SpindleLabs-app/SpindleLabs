@@ -83,6 +83,13 @@ for ((i = 0; i < ${#KEEP_OUT[@]}; i += 2)); do
   case ${KEEP_OUT[i+1]} in GH_TOKEN|CODE_TOKEN) ;; *) QUIET_OUT+=(-u "${KEEP_OUT[i+1]}") ;; esac
 done
 
+# The names the workflows give their sealed-NAME artifacts: a lower-case letter
+# or digit first, then those, - and _ (sealed-fuzz-kernel-brep_cache).
+plain_name() {
+  local LC_ALL=C
+  [[ $1 =~ ^[a-z0-9][a-z0-9_-]*$ ]]
+}
+
 results_url() {
   echo "https://github.com/SpindleLabs-app/kernel-results/tree/main/ci/$LABEL/$HEAD_SHA/$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}"
 }
@@ -90,7 +97,7 @@ results_url() {
 case ${1:-} in
 status)
   context=$2 state=$3 description=$4 url=${5:-$(results_url)}
-  body=$(python3 -c 'import json,sys; print(json.dumps({"state": sys.argv[1], "context": sys.argv[2], "description": sys.argv[3][:140], "target_url": sys.argv[4]}))' \
+  body=$(python3 -I -c 'import json,sys; print(json.dumps({"state": sys.argv[1], "context": sys.argv[2], "description": sys.argv[3][:140], "target_url": sys.argv[4]}))' \
     "$state" "$context" "$description" "$url")
   curl -sS --fail -o /dev/null -X POST \
     -H "Authorization: Bearer $KERNEL_READ" -H "Accept: application/vnd.github+json" \
@@ -175,8 +182,8 @@ save-sealed)
   for d in "$root"/sealed-*/; do
     [ -d "$d" ] || continue
     name=$(basename "$d"); name=${name#sealed-}
-    [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || { echo "skipped a folder with an odd name"; bad=1; continue; }
-    if python3 "$(dirname "${BASH_SOURCE[0]}")/seal.py" unseal "$d" "$out/$name" "$key" 2>/dev/null; then
+    plain_name "$name" || { echo "skipped a folder with an odd name"; bad=1; continue; }
+    if python3 -I "$(dirname "${BASH_SOURCE[0]}")/seal.py" unseal "$d" "$out/$name" "$key" 2>/dev/null; then
       "${BASH_SOURCE[0]}" save "$name" "$out/$name" || bad=1
     else
       echo "could not open $name"; bad=1
@@ -198,8 +205,8 @@ open-sealed)
   for d in "$root"/sealed-*/; do
     [ -d "$d" ] || continue
     name=$(basename "$d"); name=${name#sealed-}
-    [[ $name =~ ^[A-Za-z0-9._-]+$ ]] || { echo "skipped a folder with an odd name"; bad=1; continue; }
-    if python3 "$(dirname "${BASH_SOURCE[0]}")/seal.py" unseal "$d" "$out/$name" "$key" 2>/dev/null; then
+    plain_name "$name" || { echo "skipped a folder with an odd name"; bad=1; continue; }
+    if python3 -I "$(dirname "${BASH_SOURCE[0]}")/seal.py" unseal "$d" "$out/$name" "$key" 2>/dev/null; then
       echo "opened $name"
     else
       echo "could not open $name"; bad=1
@@ -290,7 +297,7 @@ filter)
   grep -E '^(RESULT [a-z0-9-]+ (PASS|FAIL) [0-9]+|count ([0-9]+|error)|shards \[[0-9,]*\]|missed [0-9]+|crates (none|(kernel|slice|fea|iga)(,(kernel|slice|fea|iga))*))$' || true
   ;;
 keygen|seal|seal-tar|unseal)
-  exec python3 "$(dirname "${BASH_SOURCE[0]}")/seal.py" "$@"
+  exec python3 -I "$(dirname "${BASH_SOURCE[0]}")/seal.py" "$@"
   ;;
 *)
   echo "usage: kernel_ci.sh status|save|run|checkout|describe|filter"; exit 2 ;;

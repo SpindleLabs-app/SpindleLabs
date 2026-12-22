@@ -38,7 +38,8 @@ import { groupedOptions, layerWords, materialWords, sourceLines, testMaterials }
 import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
 import { carryTyped, typedIn, watchTyping } from "./typed-carry.ts";
 import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
-import { aimArrows, loadArrows } from "./load-arrows.ts";
+import { aimArrows, downArrow, loadArrows } from "./load-arrows.ts";
+import { hasRoundFaces, roundFacesWords } from "./round-faces.ts";
 import { guideSection, situationChooser } from "./situation-panel.ts";
 import { faceChoices, faceListSection } from "./face-choice.ts";
 import { NEXT_FACE_HINT, nextFaceHere, nextFaceWords } from "./next-face.ts";
@@ -144,6 +145,9 @@ const shownKinds = new WeakMap<object, ShownKind>();
  * step not filled in (phone-steps.ts `firstOpen`).
  */
 const openSteps = new WeakMap<object, Map<string, StepId | null>>();
+
+/** The guide's big arrow for "Which way is down when it's in use?". */
+export const DOWN_OVERLAY = "testlab.down";
 
 /** The overlays for a study on the body as it is now: its held faces (info) and each load's (warning), only the faces found. Pure. */
 export function studyOverlays(study: Study, now: StudyNow): AnalysisOverlay[] {
@@ -943,6 +947,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     return [el("p", "testlab-page-note", "A simulation of the part once it has warmed up fully: it doesn't say how long that takes.")];
   };
 
+  /** Said at the start, before any question: Run can't test a part with round faces yet (it said so only after the whole set-up). */
+  const roundNote = (label: string): HTMLElement[] => (now !== null && hasRoundFaces(now.faces.mesh) ? [el("p", "testlab-page-note testlab-page-round", roundFacesWords(group.bodies.length > 1 ? "This part" : label))] : []);
+
   /** H5f: "What is it for?" over a study with nothing set up yet (its material aside); closed by Set it up myself. */
   const chooser = (s: TestStudy): HTMLElement[] =>
     !isEmptyStudy(anyStudyOf(data(), s.id)) // the whole study: a study with load cases is set up, even with none of its loads shown
@@ -990,13 +997,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
   /**
    * H5f: why a pull "straight away" from the first held face can't be worked out on the part now (that face curved, or
-   * lost), as the hand set-up's "square to a face" refuses such a tap; null when it can, or the way is a named one.
+   * lost), or straight onto the first pushed one, as the hand set-up's "square to a face" refuses such a tap; null when it can, or the way is a named one.
    */
   const awayProblem = (g: NonNullable<typeof guide>): string | null => {
-    if (now === null || !g.sit.steps.some((x) => x.kind === "way")) return null;
-    const aim = wayDirection(g.answers.way, g.answers.faces.held);
+    const asks = g.sit.steps.find((x) => x.kind === "way" || x.kind === "down");
+    if (now === null || asks === undefined) return null;
+    const aim = wayDirection(g.answers.way, g.answers.faces.held, g.answers.faces.pushed);
     if (aim === null || typeof aim === "string") return null;
-    const d = directionOf(aim, { mesh: now.faces.mesh, found: now.found }, "The pull");
+    const d = directionOf(aim, { mesh: now.faces.mesh, found: now.found }, asks.kind === "down" ? "The weight" : "The pull");
     return "refused" in d ? d.refused.replace(/: choose its direction again\.$/, ": choose another way.") : null;
   };
   /** H5f: the guide's own screen: its step in the panel, the answers so far painted on the part. */
@@ -1027,7 +1035,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         back: () => guideStep(Math.max(0, g.step - 1)),
         next: () => {
           if (stepProblem(g.sit.steps[g.step], g.answers, temperatureUnit()) !== null) return;
-          const away = g.sit.steps[g.step].kind === "way" ? awayProblem(g) : null;
+          const away = ["way", "down"].includes(g.sit.steps[g.step].kind) ? awayProblem(g) : null;
           if (away !== null) {
             guide = { ...g, note: away };
             return draw();
@@ -1143,7 +1151,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (s === null || s.body === null) {
       panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), status.words, ...status.run, ...stressResultParts(s));
     } else {
-      panel.append(el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`), ...chooser(s));
+      panel.append(el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`), ...roundNote(s.body.label), ...chooser(s));
       if (!phoneNow()) panel.append(materialSection(s), heldSection(s), loadsSection(s), meshSection(s), status.words, ...status.run, ...stressResultParts(s));
       else {
         // H5g3: one box of the set-up a step, Run the last; the same boxes as a wide screen's.
@@ -1592,10 +1600,22 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (s === null || now === null) return [];
     if (viewShows !== now) ctx.viewport.showBody(now.faces.mesh);
     viewShows = now;
+    // A guided weight's way down: no arrow until the person says it (the draft's own is only to draw the faces), then a big one.
+    const asksDown = guide !== null && guide.sit.steps.some((x) => x.kind === "down");
+    const ownArrow = !asksDown || (guide!.answers.way !== null && guide!.sit.steps[guide!.step].kind !== "down");
     for (const o of studyOverlays(s, now)) {
       if (o.marks.length === 0) continue; // a tag over the body with nothing held or pushed there misleads (SL #820 D-6)
-      ctx.viewport.setOverlay(o);
+      ctx.viewport.setOverlay(ownArrow ? o : { ...o, places: [] });
       shownOverlays.push(o.id);
+    }
+    const down = asksDown && guide!.sit.steps[guide!.step].kind === "down" ? wayDirection(guide!.answers.way, guide!.answers.faces.held, guide!.answers.faces.pushed) : null;
+    if (down !== null && down !== "into") {
+      const at = guide!.answers.faces.pushed.flatMap((f) => { const r = now!.found.get(f.ref.id); return r?.status === "found" ? [r.face] : []; });
+      const places = downArrow(down, at, { mesh: now.faces.mesh, found: now.found });
+      if (places.length > 0) {
+        ctx.viewport.setOverlay({ id: DOWN_OVERLAY, label: "Down in use", detail: "The way the weight pulls when the part is in use.", marks: [], places });
+        shownOverlays.push(DOWN_OVERLAY);
+      }
     }
     return picking === null ? aimArrows(s.loads, { mesh: now.faces.mesh, found: now.found }) : [];
   };
