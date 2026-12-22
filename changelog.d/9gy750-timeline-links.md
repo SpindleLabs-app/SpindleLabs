@@ -5,4 +5,5 @@ fix
 - A design with a sketch snapped to a chamfered, shelled or patterned body, or to a cut later changed to a new body, opens again after saving, and files already saved that way open (part of bug-reports #60). A Pattern's copies share their names, so points line up with them but are not pinned to them.
 - Changing a Pattern's count changes the later Cuts, Joins, Moves and Patterns that used every one of its copies too, so a drilled plate gets the holes (bug-reports #45); ones that used some copies keep those.
 
-public: none
+public:
+- A project with a sketch snapped to a chamfered, hollowed or patterned body, as in some of the examples, opens again after saving. Projects already saved that way open too.

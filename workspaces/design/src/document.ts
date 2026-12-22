@@ -1396,6 +1396,9 @@ function checkFaceSketch(f: Feature, content: Sketch, byId: ReadonlyMap<string, 
   if (!Array.isArray(f.dependsOn) || !f.dependsOn.includes(feature)) throw new Error(`${at} is on a face of ${feature} but does not depend on it`);
 }
 
+/** Whether `item` is a construction that makes a plane. */
+const isPlaneMaker = (item: Feature): boolean => isConstructItem(item) && CONSTRUCT_KINDS[item.intent.parameters.make as ConstructKind]?.makes === "plane";
+
 /**
  * A sketch on a construction plane, checked (step 59a3): the frame it was
  * drawn with and no face's; its construction a plane made before it in the
@@ -1409,7 +1412,7 @@ function checkConstructSketch(f: Feature, content: Sketch, byId: ReadonlyMap<str
   if (!Object.hasOwn(content, "drawn")) throw new Error(`${at} is on a construction plane but has no frame it was drawn with`);
   checkPlane(content.drawn, `${at}'s frame`);
   const there = byId.get(item);
-  if (there === undefined ? !ID_SHAPE.test(item) : there.at > byId.get(f.id)!.at || !isConstructItem(there.item) || CONSTRUCT_KINDS[there.item.intent.parameters.make as ConstructKind]?.makes !== "plane")
+  if (there === undefined ? !ID_SHAPE.test(item) : there.at > byId.get(f.id)!.at || !isPlaneMaker(there.item))
     throw new Error(`${at} is on ${JSON.stringify(f.intent.parameters.plane)}, which is not a construction plane before it in the timeline`);
 }
 
@@ -2391,11 +2394,50 @@ export const DESIGN_VERSION = 32;
  * an edit of such a sketch (deleting a curve or a point, pinning, projecting) dropped the plane from its dependsOn until
  * 22 Dec 2026 (app-wide hunt, A1-1), and the file then would not open. The plane is the one the sketch names, so
  * nothing is guessed; whether it is a construction plane before the sketch is still checked after this.
+ *
+ * With the plane forgotten, that SpindleLabs also let the plane or the sketch be dragged past the other (lost work hunt
+ * 2026-12-22, L2-2). A sketch whose plane now stands after it is read as if its plane were deleted: it stays where it
+ * was drawn and says its plane is lost. It names an id nothing has or will have, since the plane's own is still in use.
  */
 function withConstructPlaneDependency(d: DesignDocument, at: readonly number[]): DesignDocument {
   const features = [...d.timeline.features];
-  for (const i of at) features[i] = { ...features[i], dependsOn: [constructPlaneItem(features[i].intent.parameters.plane)!, ...features[i].dependsOn] };
-  return { ...d, timeline: { ...d.timeline, features } };
+  const place = new Map(features.map((f, k) => [f.id, k]));
+  let nextId = d.nextId;
+  for (const i of at) {
+    const f = features[i];
+    const plane = constructPlaneItem(f.intent.parameters.plane)!;
+    const k = place.get(plane) ?? i;
+    const after = k > i && isPlaneMaker(features[k]);
+    const on = after ? `feature-${nextId++}` : plane;
+    const intent = after ? { ...f.intent, parameters: { ...f.intent.parameters, plane: `construct:${on}` } } : f.intent;
+    features[i] = { ...f, intent, dependsOn: [on, ...f.dependsOn] };
+  }
+  return { ...d, nextId, timeline: { ...d.timeline, features } };
+}
+
+/**
+ * `d` without the pins whose point is gone, or `d` itself when it has none: deleting a projected edge took the sketch's
+ * own points on their own but left their pins until 22 Dec 2026 (lost work hunt, L4-1), and the file then would not open.
+ * The point was off the screen when the file was saved and its place is not in the file, so only the pin goes, with the
+ * feature it was on when nothing else in the sketch needs that. Only a pin naming a point this design once made: any
+ * other is still refused (`checkPins`), as is one wrong in another way.
+ */
+function withoutLostPins(d: DesignDocument, items: readonly Feature[], sketches: ReadonlyMap<string, Sketch>): DesignDocument {
+  const mended = new Map<string, { item: Feature; sketch: Sketch }>();
+  for (const f of items) {
+    const s = sketches.get(f.id);
+    if (s === undefined || ![s.pins, s.projected ?? []].every((list) => Array.isArray(list) && list.every(isRecord))) continue;
+    const points = new Set(s.points.map((p) => p.id));
+    const lost = s.pins!.filter((p) => typeof p.point === "string" && /^point-\d+$/.test(p.point) && idNumber(p.point)! < d.nextId && !points.has(p.point));
+    if (lost.length === 0) continue;
+    const { pins, ...rest } = s;
+    const left = pins!.filter((p) => !lost.includes(p));
+    const next: Sketch = left.length === 0 ? rest : { ...rest, pins: left };
+    const needed = sketchInputs(f, next);
+    mended.set(s.id, { sketch: next, item: { ...f, dependsOn: f.dependsOn.filter((id) => needed.includes(id) || !lost.some((p) => p.feature === id)) } });
+  }
+  if (mended.size === 0) return d;
+  return { ...d, sketches: d.sketches.map((s) => mended.get(s.id)?.sketch ?? s), timeline: { ...d.timeline, features: d.timeline.features.map((f) => mended.get(f.id)?.item ?? f) } };
 }
 /** Whether sketch item `f` is on a construction plane it doesn't depend on (`withConstructPlaneDependency`). */
 function missesItsPlane(f: Feature): boolean {
@@ -2569,6 +2611,9 @@ export function readDesignDocument(data: unknown): DesignDocument {
     sketchIds.set(s.id, s);
   }
   const items = d.timeline.features.filter(isSketchItem);
+  // Read again without the pins of points a deleted projection had taken (L4-1).
+  const unpinned = withoutLostPins(d as DesignDocument, items, sketchIds);
+  if (unpinned !== d) return readDesignDocument(before32 ? { ...unpinned, version: 31 } : unpinned); // still as version 31 data: its held names are moved over at the end
   for (const f of items) {
     const content = sketchIds.get(f.id);
     if (content === undefined) throw new Error(`Design timeline item ${f.id} is a sketch with no content in the sketches list`);
