@@ -149,3 +149,40 @@ test('a view part that is not JSON with version 1 is dropped', async () => {
   assert.deepEqual(codes(await readPackage(await view(json({ version: 2 })))), ['bad-view']);
   assert.deepEqual(codes(await readPackage(await view(enc('{"a":1,"a":1}')))), ['bad-view']);
 });
+
+test('mesh ranges that share bytes are dropped, before any number in them is read', () => {
+  // Two triangles laid out as the writer does: 36 + 12 + 4 = 52 bytes a body, the second from byte 52.
+  const one = meshFiles('a'.repeat(64));
+  const j = one.json as any;
+  const bin = new Uint8Array(104);
+  bin.set(one.bin);
+  bin.set(one.bin, 52);
+  const body = (n: number, from: number) => ({
+    ...j.bodies[0], id: `body:feature-${n}`, number: n,
+    positions: { offset: from, count: 3 }, indices: { offset: from + 36, count: 3 }, triangleFaces: { offset: from + 48, count: 1 },
+  });
+  const problem = (...bodies: unknown[]) => meshProblem({ ...j, bodies }, bin, 'mesh.bin');
+  assert.equal(problem(body(1, 0), body(2, 52)), null);
+  assert.equal(problem(body(2, 52), body(1, 0)), null); // in any order
+  assert.match(problem(body(1, 0), body(2, 0))!, /bodies\[1\]\.positions shares bytes with bodies\[0\]\.positions/);
+  // One number shared (4 bytes, the least there is): the second body's points start in the first's last index.
+  assert.match(problem(body(1, 0), { ...body(2, 52), positions: { offset: 48, count: 3 } })!, /shares bytes/);
+  // Within one body: its triangle's face read from its last index.
+  assert.match(problem({ ...body(1, 0), triangleFaces: { offset: 44, count: 1 } })!, /triangleFaces shares bytes with bodies\[0\]\.indices/);
+  // Empty ranges hold no byte, wherever they say they are.
+  const empty = { ...body(2, 52), positions: { offset: 0, count: 0 }, indices: { offset: 0, count: 0 }, triangleFaces: { offset: 0, count: 0 } };
+  assert.equal(problem(body(1, 0), empty), null);
+});
+
+test('many bodies over the same points cost no more than one', () => {
+  const count = 1_000_000;
+  const bin = new Uint8Array(12 * count);
+  const bodies = Array.from({ length: 40 }, (_, k) => ({
+    id: `body:feature-${k + 1}`, number: 1, faces: [], min: [0, 0, 0], max: [0, 0, 0],
+    positions: { offset: 0, count }, indices: { offset: 0, count: 0 }, triangleFaces: { offset: 0, count: 0 },
+  }));
+  const from = performance.now();
+  assert.match(meshProblem({ version: 1, data: 'mesh.bin', bodies }, bin, 'mesh.bin')!, /shares bytes/);
+  const took = performance.now() - from;
+  assert.ok(took < 500, `${took} ms`); // the points alone take seconds to read 40 times
+});

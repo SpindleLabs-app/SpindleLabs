@@ -114,7 +114,9 @@ function span(v: unknown): Span | null {
  * "id", "number", "faces" (face names, null for a face with no name), "positions" {offset (bytes), count
  * (vertices, 3 little-endian float32 each, mm)}, "indices" {offset, count
  * (uint32, a multiple of 3)}, "triangleFaces" {offset, count (one uint32 per
- * triangle: an index into faces)} and "min"/"max" (its bounding box).
+ * triangle: an index into faces)} and "min"/"max" (its bounding box). No two
+ * spans share a byte, so reading every body is never more work than reading
+ * the data part once.
  */
 export function meshProblem(json: unknown, bin: Uint8Array, dataPath: string): string | null {
   if (!isObject(json)) return 'not a JSON object';
@@ -123,6 +125,9 @@ export function meshProblem(json: unknown, bin: Uint8Array, dataPath: string): s
   if (!Array.isArray(json.bodies)) return '"bodies" is not a list';
   const view = new DataView(bin.buffer, bin.byteOffset, bin.byteLength);
   const fits = (s: Span, width: number): boolean => s.offset + s.count * width <= bin.length;
+  // Every body's shape and spans first; the numbers in them are read only once all of it holds.
+  const spans: { at: string; from: number; to: number }[] = [];
+  const read: { at: string; faces: number; positions: Span; indices: Span; triangleFaces: Span }[] = [];
   for (const [b, body] of json.bodies.entries()) {
     const at = `bodies[${b}]`;
     if (!isObject(body)) return `${at} is not an object`;
@@ -147,6 +152,16 @@ export function meshProblem(json: unknown, bin: Uint8Array, dataPath: string): s
     if (!fits(triangleFaces, 4)) return `${at}.triangleFaces runs past the data part`;
     if (indices.count % 3 !== 0) return `${at}.indices count is not a multiple of 3`;
     if (triangleFaces.count !== indices.count / 3) return `${at}.triangleFaces count is not one per triangle`;
+    for (const [name, s, width] of [['positions', positions, 12], ['indices', indices, 4], ['triangleFaces', triangleFaces, 4]] as const) {
+      if (s.count > 0) spans.push({ at: `${at}.${name}`, from: s.offset, to: s.offset + s.count * width });
+    }
+    read.push({ at, faces: faces.length, positions, indices, triangleFaces });
+  }
+  spans.sort((a, b) => a.from - b.from);
+  for (let k = 1; k < spans.length; k++) {
+    if (spans[k]!.from < spans[k - 1]!.to) return `${spans[k]!.at} shares bytes with ${spans[k - 1]!.at}`;
+  }
+  for (const { at, faces, positions, indices, triangleFaces } of read) {
     for (let k = 0; k < positions.count * 3; k++) {
       const x = view.getFloat32(positions.offset + 4 * k, true);
       if (!Number.isFinite(x) || Math.abs(x) > MAX_COORDINATE) return `${at} has a position not finite or beyond 1 km`;
@@ -155,7 +170,7 @@ export function meshProblem(json: unknown, bin: Uint8Array, dataPath: string): s
       if (view.getUint32(indices.offset + 4 * k, true) >= positions.count) return `${at}.indices[${k}] is not a vertex index`;
     }
     for (let k = 0; k < triangleFaces.count; k++) {
-      if (view.getUint32(triangleFaces.offset + 4 * k, true) >= faces.length) return `${at}.triangleFaces[${k}] is not a face index`;
+      if (view.getUint32(triangleFaces.offset + 4 * k, true) >= faces) return `${at}.triangleFaces[${k}] is not a face index`;
     }
   }
   return null;
