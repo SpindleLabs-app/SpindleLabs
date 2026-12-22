@@ -259,6 +259,7 @@ const ctx: WorkspaceContext = {
     fileOwner++;
   },
   toolChanged: () => refreshUndoRedo(),
+  kept: new Map(),
   fileName: () => (projectFile === null ? null : baseNameOf(projectFile, PROJECT_KIND.extension)),
 };
 
@@ -590,6 +591,7 @@ function paneCtx(pane: PaneId, slots: Slots): WorkspaceContext {
     startedFresh: ctx.startedFresh,
     toolChanged: ctx.toolChanged,
     fileName: ctx.fileName,
+    kept: ctx.kept,
   };
 }
 /**
@@ -1132,6 +1134,7 @@ function replaceProject(project: Project) {
   endSaved(); // an opened package's saved shapes were the old project's
   useGraph(new DependencyGraph(), new ChangeNotes()); // the old notes were about the old project
   pool.forgetAll(); // every warm workspace showed the old project
+  ctx.kept!.clear(); // and what they kept beside it was for the old one
   steps.stop(); // the old project's steps kept as they were, before the history starts afresh
   show(current); // mounts the workspace on the new project
   if (split) mountSplit(split.id); // and the second one
@@ -1337,6 +1340,8 @@ async function restoreVersion(at: Date, where: VersionPlace = "browser") {
   // isn't a project, or comes from a newer SpindleLabs, is refused in the same words before anything changes.
   const text = where === "account" ? projectToJson(projectFromJson(await accountVersionText(id, at), workspaces)) : projectToJson(await store.openVersion(id, at));
   const when = versionTime(at, new Date());
+  await okLanded(); // an OK still being checked is a step of its own first, so Undo brings it back (bug-reports #46)
+  if (keptId() !== id) throw new Error("another project was opened meanwhile, so nothing was restored");
   ctx.selection.clear(); // it named faces of the project as it is now
   // One step: the remount's amend inside it is taken into the step, not into the present (it would leave nothing to undo).
   ctx.history.step(`Restore the version from ${when}`, () => restoreSnapshot(text));

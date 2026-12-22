@@ -14,6 +14,8 @@
 // Triangles lying on the plate (every corner within 0.01 mm of the lowest
 // point of all the bodies, which the engine puts on the plate) rest on it.
 
+import { restingShare } from "./print-check.ts";
+
 /** The overhang angle the engine's supports use: degrees a wall may lean out from upright and print without them. */
 export const OVERHANG_ANGLE = 45;
 /** How close to the lowest point (mm) a triangle counts as lying on the plate: levelNote's 0.01 mm. */
@@ -71,9 +73,9 @@ function* triangles(files: readonly Uint8Array[]): Generator<number[]> {
  * The area (mm²) of the bodies' faces that hang out more than `angle` degrees from upright with the plate not under
  * them: what supports would hold up. Faces are oriented by their corners' order (outward by the right-hand rule, as
  * the kernel writes them), never by the file's stored normal. Triangles with no area, or a corner that is not a
- * number, add nothing. 0 for no triangles, and for an angle that is not a number in 0–90. Each body is its own mesh, so
- * a face resting on another body (a plate on a column, before Combine) counts as hanging: the hint words carry no
- * figure for that reason.
+ * number, add nothing. 0 for no triangles, and for an angle that is not a number in 0–90. Of a face over another body (a
+ * plate on a column, before Combine) only the part with nothing under it counts, sampled (print-check.ts's
+ * `restingShare`); past its 50,000 triangles the whole face does.
  */
 export function overhangArea(files: readonly Uint8Array[], angle: number = OVERHANG_ANGLE): number {
   if (!(angle >= 0 && angle <= 90)) return 0;
@@ -81,6 +83,7 @@ export function overhangArea(files: readonly Uint8Array[], angle: number = OVERH
   for (const c of triangles(files)) for (const z of [c[2], c[5], c[8]]) if (Number.isFinite(z)) floor = Math.min(floor, z);
   if (!Number.isFinite(floor)) return 0;
   let area = 0;
+  let share: ReturnType<typeof restingShare> | undefined;
   for (const c of triangles(files)) {
     if (!c.every(Number.isFinite)) continue;
     if (Math.max(c[2], c[5], c[8]) - floor <= ON_PLATE_MM) continue; // on the plate
@@ -89,7 +92,10 @@ export function overhangArea(files: readonly Uint8Array[], angle: number = OVERH
     const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     const len = Math.hypot(n[0], n[1], n[2]);
     if (!(len > 0)) continue;
-    if (leansPast(n[2] / len, c, angle)) area += len / 2;
+    if (!leansPast(n[2] / len, c, angle)) continue;
+    // The bodies are read as solids only once something hangs.
+    share ??= files.length < 2 ? null : restingShare(files.map((f) => [...triangles([f])]));
+    area += (len / 2) * (share === null ? 1 : share(c));
   }
   return area;
 }
