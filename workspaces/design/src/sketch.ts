@@ -569,7 +569,7 @@ export function projectEdges(doc: DesignDocument, sketchId: string, edges: reado
   };
   for (const e of edges) {
     const on = features.findIndex((f) => f.id === e.feature);
-    if (on < 0 || on > at || !pinnable(features[on], e.edge)) throw new Error(`${shown(e.feature)} is not a solid item before ${sketchItem(doc, sketchId).provenance.self.label} in the timeline, so its edges can't be projected into it`);
+    if (on < 0 || on > at || !pinnable(features[on], e.edge)) throw new Error(`${features[on]?.provenance.self.label ?? shown(e.feature)} is not a solid item before ${sketchItem(doc, sketchId).provenance.self.label} in the timeline, so its edges can't be projected into it`);
     if (projected.some((p) => p.feature === e.feature && p.edge === e.edge)) continue;
     const [id, after] = take(next, "projection");
     next = after;
