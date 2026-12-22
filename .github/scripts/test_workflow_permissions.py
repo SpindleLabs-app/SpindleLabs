@@ -26,13 +26,14 @@ import glob
 import os
 import re
 import unittest
+import unittest.mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORKFLOWS = os.path.join(os.path.dirname(HERE), "workflows")
 
 TRIGGERS = {
     "ai-eval.yml": {"pull_request", "workflow_dispatch"},
-    "auto-merge.yml": {"pull_request_target", "schedule", "workflow_dispatch", "workflow_run"},
+    "auto-merge.yml": {"schedule", "workflow_dispatch", "workflow_run"},
     "ci.yml": {"merge_group", "pull_request", "schedule", "workflow_dispatch"},
     "fuzz.yml": {"schedule", "workflow_dispatch"},
     "kernel-ci.yml": {"workflow_dispatch"},
@@ -41,7 +42,7 @@ TRIGGERS = {
     "kernel-nightly.yml": {"workflow_dispatch"},
     "nightly.yml": {"schedule", "workflow_dispatch"},
     "pages.yml": {"push", "workflow_dispatch"},
-    "stop-testing.yml": {"pull_request_target"},
+    "stop-testing.yml": {"schedule", "workflow_dispatch"},
 }
 
 # (workflow, job) -> the scopes it may write; job "" is the workflow's own
@@ -58,6 +59,9 @@ WRITES = {
 
 ENVIRONMENTS = {
     ("auto-merge.yml", "merge"): "merge",
+    # The bot's token for the private tracker: main's runs only (a branch's own run names no environment).
+    ("fuzz.yml", "collect"): "${{ github.ref == 'refs/heads/main' && 'bot-issues' || '' }}",
+    ("nightly.yml", "collect"): "${{ github.ref == 'refs/heads/main' && 'bot-issues' || '' }}",
     ("fuzz.yml", "sessions-oracle"): "kernel",
     # The oracle's full findings, sealed for kernel-results (H3c): the run's key pair, then the save.
     ("fuzz.yml", "oracle-key"): "kernel",
@@ -239,7 +243,9 @@ class ReaderTest(unittest.TestCase):
         self.assertEqual(writes(read("on: push\npermissions: write-all\n")["permissions"]), {"*"})
 
     def _only(self, text, name="stop-testing.yml"):
-        return problems(name, text)
+        # Read as a workflow started for others' pull requests, the strictest kind (none is left here since 22 Dec 2026).
+        with unittest.mock.patch.dict(TRIGGERS, {name: {"pull_request_target"}}):
+            return problems(name, text)
 
     def test_a_listed_workflow_passes(self):
         text = "on:\n  pull_request_target:\npermissions: {}\njobs:\n  cancel:\n    permissions:\n      actions: write\n"

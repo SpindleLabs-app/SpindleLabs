@@ -30,7 +30,7 @@ export interface ShownBody {
   reversed?: readonly boolean[];
   /** A Combine's result (35f1): its faces named by its Combine. */
   combined?: true;
-  /** A Combine's result (35f1f2b): the Combine that made it, the item a pin or projection on it names (`madeBy`). */
+  /** A Combine's result (35f1f2b): the Combine that made it, the last item to change it (`madeBy`); a pin on it names the item its corner comes from (pin-maker.ts). */
   by?: string;
   /** Once a Combine has built (35f1e): every body of the design named as one (`SceneDesign`), and this body's place in it. */
   design?: { of: SceneDesign; at: number };
@@ -47,7 +47,7 @@ export interface SceneDesign {
   names: DesignNames;
 }
 
-/** The item a pin or projection on a shown body names (35f1f2b): a Combine's result's Combine, else the item that built it. */
+/** The item that last changed a shown body (35f1f2b): a Combine's result's Combine, else the item that built it. What a pin or projection on it names is worked out from there (pin-maker.ts). */
 export const madeBy = (b: Pick<ShownBody, "feature" | "by">): string => b.by ?? b.feature;
 
 /** The bodies shown, in build order, and their joined mesh. */

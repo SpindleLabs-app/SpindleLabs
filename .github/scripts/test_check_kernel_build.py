@@ -63,6 +63,35 @@ class Folder(unittest.TestCase):
         os.remove(self.key_file)
         self.assertEqual(self.problems(), ["kernel-key.ts has no 32-digit KERNEL_KEY"])
 
+    def test_the_other_files_are_held_to_their_list(self):
+        # Each holds "x": printf x | sha256sum, by hand.
+        x = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+        self.key_file = os.path.join(tempfile.mkdtemp(), "kernel-key.ts")
+        self.addCleanup(shutil.rmtree, os.path.dirname(self.key_file))
+        os.replace(os.path.join(self.dir, "kernel-key.ts"), self.key_file)
+        others = [n for n in ckb.FILES if n not in ("kernel.json", "fission_kernel_bg.wasm")]
+        self.info["files"] = {n: x for n in others}
+        self.write()
+        self.assertEqual(self.problems(), [])
+        for name in others:
+            with open(os.path.join(self.dir, name), "a") as f:
+                f.write(" ")
+            self.assertEqual(self.problems(), [f"{name} is not the file kernel.json lists: not the released build"])
+            with open(os.path.join(self.dir, name), "w") as f:
+                f.write("x")
+        # One more file, one not listed, one listed and gone, and a list that is none.
+        with open(os.path.join(self.dir, "extra.js"), "w") as f:
+            f.write("x")
+        self.assertEqual(self.problems(), ["extra.js is not the file kernel.json lists: not the released build"])
+        os.remove(os.path.join(self.dir, "extra.js"))
+        self.info["files"]["gone.js"] = x
+        del self.info["files"]["fission_kernel.js"]
+        self.write()
+        self.assertEqual(self.problems(), ["fission_kernel.js is not the file kernel.json lists: not the released build", "gone.js is in kernel.json's files and missing here"])
+        self.info["files"] = None
+        self.write()
+        self.assertEqual(len(self.problems()), len(others))
+
     def test_another_wasm_fails(self):
         with open(os.path.join(self.dir, "fission_kernel_bg.wasm"), "ab") as f:
             f.write(b"\0")

@@ -17,6 +17,7 @@ import { isFit, type Fit } from "@fission/print";
 import { NewerFormatError, XY_PLANE } from "@fission/core";
 import { faceFeature, isFacePlane, squared, worldFrame, type SketchFace, type SketchPlacement } from "./face-sketch.ts";
 import { isHeldDesignName, ruleFiveName } from "./design-edges.ts";
+import { faceItems, namesFaceOf, withMakers } from "./pin-maker.ts";
 import { answerProblem, constructPlaneItem, CONSTRUCT_ANGLE_MAX, CONSTRUCT_REF, CONSTRUCT_DISTANCE_MAX, CONSTRUCT_KINDS, constructInputs, isConstructKind, kindNumber, readConstructRef, type ConstructAnswer, type ConstructKind } from "./construct-data.ts";
 import type { SketchPin } from "./face-edges.ts";
 import type { SketchProjection } from "./projection.ts";
@@ -283,7 +284,7 @@ export type Marker = string;
 
 export interface DesignDocument {
   /** Version of this part of the project file (see docs/project-format.md). */
-  version: 31;
+  version: 32;
   /** The number the next new id gets. Ids are never reused, even after a delete (docs/document-model.md, section 2). */
   nextId: number;
   profiles: ReadyProfile[];
@@ -1395,6 +1396,9 @@ function checkFaceSketch(f: Feature, content: Sketch, byId: ReadonlyMap<string, 
   if (!Array.isArray(f.dependsOn) || !f.dependsOn.includes(feature)) throw new Error(`${at} is on a face of ${feature} but does not depend on it`);
 }
 
+/** Whether `item` is a construction that makes a plane. */
+const isPlaneMaker = (item: Feature): boolean => isConstructItem(item) && CONSTRUCT_KINDS[item.intent.parameters.make as ConstructKind]?.makes === "plane";
+
 /**
  * A sketch on a construction plane, checked (step 59a3): the frame it was
  * drawn with and no face's; its construction a plane made before it in the
@@ -1408,7 +1412,7 @@ function checkConstructSketch(f: Feature, content: Sketch, byId: ReadonlyMap<str
   if (!Object.hasOwn(content, "drawn")) throw new Error(`${at} is on a construction plane but has no frame it was drawn with`);
   checkPlane(content.drawn, `${at}'s frame`);
   const there = byId.get(item);
-  if (there === undefined ? !ID_SHAPE.test(item) : there.at > byId.get(f.id)!.at || !isConstructItem(there.item) || CONSTRUCT_KINDS[there.item.intent.parameters.make as ConstructKind]?.makes !== "plane")
+  if (there === undefined ? !ID_SHAPE.test(item) : there.at > byId.get(f.id)!.at || !isPlaneMaker(there.item))
     throw new Error(`${at} is on ${JSON.stringify(f.intent.parameters.plane)}, which is not a construction plane before it in the timeline`);
 }
 
@@ -1423,13 +1427,20 @@ function checkConstructSketch(f: Feature, content: Sketch, byId: ReadonlyMap<str
  * the sketch (or gone: deleted, the point is held) that the sketch depends
  * on.
  */
-/** Whether a pin or projection named `name` can be on item `item`'s body: one with its own faces, or (35f1f2b, version 15) a Combine, by a name its result gives (design-edges.ts). */
-export const pinnable = (item: Feature, name: string): boolean => namesOwnBodyFaces(item) || ((isCombineItem(item) || isShellItem(item)) && isHeldDesignName(name));
+/** Whether a pin or projection named `name` can be on item `item`'s body: one with its own faces, or (35f1f2b, version 15) an item that changes a body, by a name its result gives (design-edges.ts): a Combine, a Shell, and (#43) a Chamfer or a Pattern, which snapping to the body they left named in a file that then would not open (a Pattern by any name, as snapping to a copy of a plain body once wrote the copy's own, and its Join can be turned off: its pins are lost, not the file). */
+export const pinnable = (item: Feature, name: string): boolean => namesOwnBodyFaces(item) || ((isCombineItem(item) || isShellItem(item) || isChamferItem(item)) && isHeldDesignName(name)) || isPatternItem(item);
 
-/** Whether an item's body can be a Combine's result whose edges pins hold by their design names (35f1f2b): a Combine, (35f1f2c) a Duplicate of one, or (Combine hunt 2) an extrude that joins, cuts or intersects, by which snapping to a body it changed names it; or (SL #611, broken-solids hunt D5) an extrude of several profiles, whose bodies are a join's result. */
-const holdsDesignNames = (item: Feature): boolean => isCombineItem(item) || isDuplicateItem(item) || makesPieces(item);
+/** Whether an item's body can be a Combine's result whose edges pins hold by their design names (35f1f2b): a Combine, (35f1f2c) a Duplicate of one, or (Combine hunt 2) an extrude that joins, cuts or intersects, by which snapping to a body it changed names it; or (SL #611, broken-solids hunt D5) an extrude of several profiles, whose bodies are a join's result. Any extrude of a sketch, as one that cut can be made a new body in Edit feature (#43): its pins are then lost, not the file. */
+const holdsDesignNames = (item: Feature): boolean => isCombineItem(item) || isDuplicateItem(item) || isChamferItem(item) || isSketchExtrude(item) || makesPieces(item);
 
-function checkPins(f: Feature, content: Sketch, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
+/**
+ * Whether data from before version 32 can hold name `name` on a plain item (bug-reports #60): snapping to a shelled body
+ * wrote it on the body's own item, in a file that then would not open. Its faces are of items before sketch `sketch`, or
+ * gone; the upgrade (pin-maker.ts `withMakers`) moves it to the item the corner is from.
+ */
+const oldHeld = (name: string, sketch: string, byId: ReadonlyMap<string, { item: Feature; at: number }>): boolean => faceItems(name)?.every((id) => (byId.get(id)?.at ?? -1) < byId.get(sketch)!.at) ?? false;
+
+function checkPins(f: Feature, content: Sketch, byId: ReadonlyMap<string, { item: Feature; at: number }>, before32: boolean): void {
   const at = `Design sketch ${f.id}`;
   const pins = content.pins as unknown;
   if (!Array.isArray(pins) || pins.length === 0) throw new Error(`${at}'s pins must be a list of at least one pin, or left out`);
@@ -1450,7 +1461,7 @@ function checkPins(f: Feature, content: Sketch, byId: ReadonlyMap<string, { item
     if (typeof feature !== "string" || feature.length === 0) throw new Error(`${at}'s pin on ${pin.point} names no feature`);
     const there = byId.get(feature);
     if (there !== undefined && (there.at > byId.get(f.id)!.at || !pinnable(there.item, pin.name))) throw new Error(`${at}'s pin on ${pin.point} is on ${shown(feature)}, which is not a solid item before it in the timeline`);
-    if (there !== undefined && !holdsDesignNames(there.item) && isHeldDesignName(pin.name)) throw new Error(`${at}'s pin on ${pin.point} has a Combine result's name but is on ${shown(feature)}, which is not a Combine or a Duplicate, or an extrude that joins, cuts or intersects`);
+    if (there !== undefined && isHeldDesignName(pin.name) && !holdsDesignNames(there.item) && !namesFaceOf(pin.name, there.item.id) && !(before32 && oldHeld(pin.name, f.id, byId))) throw new Error(`${at}'s pin on ${pin.point} has a Combine result's name but is on ${shown(feature)}, which is not a Combine or a Duplicate, or an extrude that joins, cuts or intersects`);
     if (!Array.isArray(f.dependsOn) || !f.dependsOn.includes(feature)) throw new Error(`${at} has a point pinned to ${feature} but does not depend on it`);
   }
 }
@@ -1465,7 +1476,7 @@ function checkPins(f: Feature, content: Sketch, byId: ReadonlyMap<string, { item
  * line's end), never another projection's. No edge is projected twice, no point is made by two
  * projections, and none is pinned too (it follows its edge already).
  */
-function checkProjections(f: Feature, content: Sketch, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
+function checkProjections(f: Feature, content: Sketch, byId: ReadonlyMap<string, { item: Feature; at: number }>, before32: boolean): void {
   const at = `Design sketch ${f.id}`;
   const list = content.projected as unknown;
   if (!Array.isArray(list) || list.length === 0) throw new Error(`${at}'s projections must be a list of at least one, or left out`);
@@ -1480,7 +1491,7 @@ function checkProjections(f: Feature, content: Sketch, byId: ReadonlyMap<string,
     if (typeof p.feature !== "string" || p.feature.length === 0) throw new Error(`${name} names no feature`);
     const there = byId.get(p.feature);
     if (there !== undefined && (there.at > byId.get(f.id)!.at || !pinnable(there.item, typeof p.edge === "string" ? p.edge : ""))) throw new Error(`${name} is of ${shown(p.feature)}, which is not a solid item before it in the timeline`);
-    if (there !== undefined && typeof p.edge === "string" && !holdsDesignNames(there.item) && isHeldDesignName(p.edge)) throw new Error(`${name} has a Combine result's edge name but is of ${shown(p.feature)}, which is not a Combine or a Duplicate, or an extrude that joins, cuts or intersects`);
+    if (there !== undefined && typeof p.edge === "string" && isHeldDesignName(p.edge) && !holdsDesignNames(there.item) && !namesFaceOf(p.edge, there.item.id) && !(before32 && oldHeld(p.edge, f.id, byId))) throw new Error(`${name} has a Combine result's edge name but is of ${shown(p.feature)}, which is not a Combine or a Duplicate, or an extrude that joins, cuts or intersects`);
     if (!Array.isArray(f.dependsOn) || !f.dependsOn.includes(p.feature)) throw new Error(`${at} projects an edge of ${p.feature} but does not depend on it`);
     if (typeof p.edge !== "string" || p.edge.length === 0 || p.edge.includes("/")) throw new Error(`${name} has no edge name`);
     if (edges.has(`${p.feature}/${p.edge}`)) throw new Error(`${at} projects the edge ${p.edge} of ${p.feature} twice`);
@@ -2375,18 +2386,57 @@ function checkMore(more: unknown, f: Feature, i: number, byId: ReadonlyMap<strin
 export const COLOUR_SHAPE = /^#[0-9a-f]{6}$/;
 
 /** The Design data version this SpindleLabs writes; readDesignDocument upgrades older data to it. */
-export const DESIGN_VERSION = 31;
+export const DESIGN_VERSION = 32;
 
 /**
  * `d` with sketch items `at`, each on a construction plane, depending on that plane, first (as `sketchInputs` lists it):
  * an edit of such a sketch (deleting a curve or a point, pinning, projecting) dropped the plane from its dependsOn until
  * 22 Dec 2026 (app-wide hunt, A1-1), and the file then would not open. The plane is the one the sketch names, so
  * nothing is guessed; whether it is a construction plane before the sketch is still checked after this.
+ *
+ * With the plane forgotten, that SpindleLabs also let the plane or the sketch be dragged past the other (lost work hunt
+ * 2026-12-22, L2-2). A sketch whose plane now stands after it is read as if its plane were deleted: it stays where it
+ * was drawn and says its plane is lost. It names an id nothing has or will have, since the plane's own is still in use.
  */
 function withConstructPlaneDependency(d: DesignDocument, at: readonly number[]): DesignDocument {
   const features = [...d.timeline.features];
-  for (const i of at) features[i] = { ...features[i], dependsOn: [constructPlaneItem(features[i].intent.parameters.plane)!, ...features[i].dependsOn] };
-  return { ...d, timeline: { ...d.timeline, features } };
+  const place = new Map(features.map((f, k) => [f.id, k]));
+  let nextId = d.nextId;
+  for (const i of at) {
+    const f = features[i];
+    const plane = constructPlaneItem(f.intent.parameters.plane)!;
+    const k = place.get(plane) ?? i;
+    const after = k > i && isPlaneMaker(features[k]);
+    const on = after ? `feature-${nextId++}` : plane;
+    const intent = after ? { ...f.intent, parameters: { ...f.intent.parameters, plane: `construct:${on}` } } : f.intent;
+    features[i] = { ...f, intent, dependsOn: [on, ...f.dependsOn] };
+  }
+  return { ...d, nextId, timeline: { ...d.timeline, features } };
+}
+
+/**
+ * `d` without the pins whose point is gone, or `d` itself when it has none: deleting a projected edge took the sketch's
+ * own points on their own but left their pins until 22 Dec 2026 (lost work hunt, L4-1), and the file then would not open.
+ * The point was off the screen when the file was saved and its place is not in the file, so only the pin goes, with the
+ * feature it was on when nothing else in the sketch needs that. Only a pin naming a point this design once made: any
+ * other is still refused (`checkPins`), as is one wrong in another way.
+ */
+function withoutLostPins(d: DesignDocument, items: readonly Feature[], sketches: ReadonlyMap<string, Sketch>): DesignDocument {
+  const mended = new Map<string, { item: Feature; sketch: Sketch }>();
+  for (const f of items) {
+    const s = sketches.get(f.id);
+    if (s === undefined || ![s.pins, s.projected ?? []].every((list) => Array.isArray(list) && list.every(isRecord))) continue;
+    const points = new Set(s.points.map((p) => p.id));
+    const lost = s.pins!.filter((p) => typeof p.point === "string" && /^point-\d+$/.test(p.point) && idNumber(p.point)! < d.nextId && !points.has(p.point));
+    if (lost.length === 0) continue;
+    const { pins, ...rest } = s;
+    const left = pins!.filter((p) => !lost.includes(p));
+    const next: Sketch = left.length === 0 ? rest : { ...rest, pins: left };
+    const needed = sketchInputs(f, next);
+    mended.set(s.id, { sketch: next, item: { ...f, dependsOn: f.dependsOn.filter((id) => needed.includes(id) || !lost.some((p) => p.feature === id)) } });
+  }
+  if (mended.size === 0) return d;
+  return { ...d, sketches: d.sketches.map((s) => mended.get(s.id)?.sketch ?? s), timeline: { ...d.timeline, features: d.timeline.features.map((f) => mended.get(f.id)?.item ?? f) } };
 }
 /** Whether sketch item `f` is on a construction plane it doesn't depend on (`withConstructPlaneDependency`). */
 function missesItsPlane(f: Feature): boolean {
@@ -2501,10 +2551,15 @@ export function readDesignDocument(data: unknown): DesignDocument {
   const v30 = v29.version === 29 ? migrateDesignV29(v29) : v29;
   // Version 31 (step 66b) gives bodies their own colours, which no version 30 reader shows; other version 30 data is read as it is.
   if (v30.version === 30 && hasVersion31Fields(v30)) throw new Error(`Design data says version ${shown(given)} but gives a body a colour, which version 31 brought`);
-  const d = (v30.version === 30 ? { ...v30, version: 31 } : v30) as Partial<DesignDocument>;
+  const v31 = v30.version === 30 ? { ...v30, version: 31 } : v30;
+  // Version 32 (bug-reports #43): a point or edge taken from a body names the item its corner or edge comes from, not the
+  // last to change the body, so a held name may be on a plain body, which no version 31 reader takes; those of version 31
+  // data are named so at the end, once the data is checked (pin-maker.ts `withMakers`).
+  const before32 = v31.version === 31;
+  const d = (before32 ? { ...v31, version: 32 } : v31) as Partial<DesignDocument>;
   // Text quoted, so "5" (text) never reads as the 5 it is not (app sweep, finding 25).
   // A whole number above DESIGN_VERSION is from a newer SpindleLabs (kept by the unsaved-changes journal for it); anything else is wrong.
-  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30 or 31)`);
+  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 or 32)`);
   // An empty timeline is an empty design (24f4: everything deleted), shown with no body.
   if (!Array.isArray(d.profiles) || !Array.isArray(d.timeline?.features)) throw new Error("Design data has no timeline");
   if (!Array.isArray(d.sketches)) throw new Error("Design data has no sketches list");
@@ -2527,7 +2582,7 @@ export function readDesignDocument(data: unknown): DesignDocument {
     if (intent.type === "sketch" && missesItsPlane(f)) unplaned.push(i);
   }
   // Read again with each sketch on a construction plane depending on it, where an edit had dropped it (A1-1).
-  if (unplaned.length > 0) return readDesignDocument(withConstructPlaneDependency(d as DesignDocument, unplaned));
+  if (unplaned.length > 0) return readDesignDocument(withConstructPlaneDependency((before32 ? { ...d, version: 31 } : d) as DesignDocument, unplaned));
   // Two items with one id are said as that first (timeline hunt, finding 12: a sketch item's id given to another item
   // was refused as "a sketch with no content", sending the reader to the wrong place); every id is checked below.
   const itemIds = new Set<string>();
@@ -2555,6 +2610,9 @@ export function readDesignDocument(data: unknown): DesignDocument {
     sketchIds.set(s.id, s);
   }
   const items = d.timeline.features.filter(isSketchItem);
+  // Read again without the pins of points a deleted projection had taken (L4-1).
+  const unpinned = withoutLostPins(d as DesignDocument, items, sketchIds);
+  if (unpinned !== d) return readDesignDocument(before32 ? { ...unpinned, version: 31 } : unpinned); // still as version 31 data: its held names are moved over at the end
   for (const f of items) {
     const content = sketchIds.get(f.id);
     if (content === undefined) throw new Error(`Design timeline item ${f.id} is a sketch with no content in the sketches list`);
@@ -2564,9 +2622,9 @@ export function readDesignDocument(data: unknown): DesignDocument {
     else if (Object.hasOwn(content, "face")) throw new Error(`Design sketch ${f.id} is on the ${shown(f.intent.parameters.plane)} plane but keeps a face's frame`);
     else if (!(SKETCH_PLANES as readonly unknown[]).includes(f.intent.parameters.plane)) throw new Error(`Design sketch ${f.id} is on ${shown(f.intent.parameters.plane)}, not a plane this SpindleLabs knows (XY, XZ, YZ, a face or a construction plane)`);
     // Any sketch's points may be pinned to an earlier body's edges (27c), checked once its plane is.
-    if (Object.hasOwn(content, "pins")) checkPins(f, content, byId);
+    if (Object.hasOwn(content, "pins")) checkPins(f, content, byId, before32);
     // And its projections (27d).
-    if (Object.hasOwn(content, "projected")) checkProjections(f, content, byId);
+    if (Object.hasOwn(content, "projected")) checkProjections(f, content, byId, before32);
   }
   const sketchItemIds = new Set(items.map((f) => f.id));
   for (const s of d.sketches) if (!sketchItemIds.has(s.id)) throw new Error(`Design sketch ${s.id} has no place in the timeline`);
@@ -2711,7 +2769,7 @@ export function readDesignDocument(data: unknown): DesignDocument {
   const short = old ? withShortNames(read) : read;
   const named = pieceNames ? withKindPieces(short) : short;
   // Numbered as version 4 data showed, or (version 5) any body the file gives no number gets the next one.
-  return numberBodies(named);
+  return numberBodies(before32 ? withMakers(named) : named);
 }
 
 

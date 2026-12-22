@@ -76,7 +76,9 @@ export function propertyNames(source: string, name: string): string[] {
 // carried as before until a rebuild writes its frame by today's rule; a version 29 reader would carry a new one wrong.
 // Design data version 31 (step 66b): a body may have its own colour (`colours`, by body id, "#rrggbb" in lower case),
 // which a version 30 reader would drop on its next save.
-const LEDGER_VERSION = 31;
+// Design data version 32 (bug-reports #43): a pin or projection on a body names the item its corner or edge comes from, not
+// the last to change the body, in fields already listed; a version 31 reader refuses a design-wide name on a plain item.
+const LEDGER_VERSION = 32;
 const LEDGER: { file: string; type: string; names: string[] }[] = [
   { file: "workspaces/design/src/document.ts", type: "DesignDocument", names: ["version", "nextId", "profiles", "sketches", "timeline", "kept", "bodies", "nextBody", "hidden", "shownPlanes", "colours"] },
   { file: "workspaces/design/src/document.ts", type: "Sketch", names: ["id", "points", "curves", "constraints", "face", "drawn", "pins", "projected"] },

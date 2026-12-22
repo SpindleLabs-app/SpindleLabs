@@ -28,12 +28,12 @@ import { curveAt, curveNear, lonePointNear, toSegment } from "./sketch-select.ts
 export type ConstraintKind = Exclude<SketchConstraint["kind"], "distance" | "diameter"> | "dimension";
 
 /** The constraint kinds the toolbar offers, in its order, with their names. */
-export const CONSTRAINT_TOOLS: readonly { kind: ConstraintKind; label: string }[] = [
+export const CONSTRAINT_TOOLS: readonly { kind: ConstraintKind; label: string; key?: string }[] = [
   { kind: "horizontal", label: "Horizontal" },
   { kind: "vertical", label: "Vertical" },
   { kind: "coincident", label: "Coincident" },
   { kind: "fix", label: "Fix" },
-  { kind: "dimension", label: "Dimension" },
+  { kind: "dimension", label: "Dimension", key: "D" },
 ];
 
 /** What a constraint tool's pointer is over: a point, (Horizontal and Vertical) a line, or (Dimension) a line, arc or circle. */

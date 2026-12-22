@@ -496,7 +496,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     );
     words.textContent = bedRefused ?? layoutWords(layout, offered.length, d.bed, pairs);
     for (const b of buttons) b.disabled = bedRefused !== null || layout.placed.length === 0;
-    arrange.hidden = Object.keys(d.placed).length === 0;
+    arrange.disabled = Object.keys(d.placed).length === 0;
     partBox.hidden = part === null;
     if (part) {
       partBox.querySelector("legend")!.textContent = part.label;
