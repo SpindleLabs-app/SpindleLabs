@@ -57,7 +57,7 @@ permissions:
 # runners behind several branches' runs at once): one runs at a time, and a
 # newer one waits for it (GitHub keeps one waiting run per group: a newer
 # dispatch replaces the one already waiting). Nothing is cancelled here;
-# stop-testing.yml cancels a branch's runs when its pull request merges or
+# stop-testing.yml cancels a branch's runs soon after its pull request merges or
 # closes. (The kernel's random rounds, which gave way to CI, are in
 # kernel-nightly.yml now.) Tested in .github/scripts/test_ci_concurrency.py.
 concurrency:
@@ -559,6 +559,8 @@ jobs:
     # Also when the gate itself failed: its red job is filed like any other (it was red on the Actions tab only).
     if: always() && (needs.gate.outputs.run == 'true' || needs.gate.result == 'failure')
     runs-on: ubuntu-latest
+    # Main's runs file issues; a branch's own run only adds its results.
+    environment: ${{ github.ref == 'refs/heads/main' && 'bot-issues' || '' }}
     timeout-minutes: 15
     permissions:
       contents: write
@@ -584,7 +586,7 @@ jobs:
           # with Issues read and write on bug-reports alone; without it file_issues.py turns this step red and files
           # nothing. The test-results branch stays here: issues link to it through RESULTS_REPO.
           GH_TOKEN: ${{ secrets.BUG_REPORTS_WRITE }}
-          GH_REPO: SpindleLabs-app/bug-reports
+          GH_REPO: ${{ github.ref == 'refs/heads/main' && 'SpindleLabs-app/bug-reports' || '' }}
           RESULTS_REPO: ${{ github.repository }}
           # Each job's result: a red one with no failure folder files an issue too.
           JOBS: ${{ toJSON(needs) }}

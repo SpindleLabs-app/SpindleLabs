@@ -326,7 +326,7 @@ test("the version 31 upgrade marks only sketches with a body frame on a face nam
   };
   refused((d) => (d.sketches[0].face.unchamfered = false), /unchamfered must be true, on a sketch with a body frame, not false/);
   refused((d) => delete d.sketches[0].face.body, /unchamfered must be true, on a sketch with a body frame/);
-  refused((d) => (d.version = 31), /version 31 but has a kept shape marked as on an origin plane or a sketch marked as drawn before version 32/);
+  refused((d) => (d.version = 31), /version 31 but has a kept shape marked as on an origin plane or a sketch marked as drawn before version 33/);
   // Drawn on the box's own top instead: left as it is.
   const top = structuredClone(saved);
   const item = top.timeline.features.find((f: any) => f.id === "sketch-4");
@@ -446,4 +446,32 @@ test("originFrameNow by hand: a slope merged with a level one, carried by a Move
   const slope: BodyFrame = { ...at(30), chamfer: at(20) };
   assert.deepEqual(originFrameNow(at(5), at(0), slope), { ...at(35), chamfer: at(20) });
   assert.deepEqual(originFrameNow(at(0), at(0), slope), slope, "not moved since");
+});
+
+test("a version 31 file with a sketch on a Chamfer's face and one on a construction plane it doesn't depend on opens: the reader's second reading starts from the file, not from its own marks", () => {
+  const saved = file("v31-peg-on-chamfer.json");
+  // As a file saved by the fault that dropped it (A1-1): Sketch 9 on Plane 1, its dependsOn empty.
+  const plane = insertConstruct(readDesignDocument(structuredClone(saved)), "offset_plane", { plane: "XY" }, 5, { kind: "plane", point: [0, 0, 5], normal: [0, 0, 1], near: [0, 0, 5] } as never);
+  const k = addConstructSketch(plane.doc, plane.id);
+  const data = JSON.parse(JSON.stringify(k.doc));
+  data.version = 31;
+  for (const s of data.sketches) delete s.face?.unchamfered;
+  data.timeline.features.find((f: any) => f.id === k.id).dependsOn = [];
+  const doc = readDesignDocument(data);
+  assert.equal(doc.sketches[0].face!.unchamfered, true);
+  assert.deepEqual(doc.timeline.features.find((f) => f.id === k.id)!.dependsOn, [plane.id]);
+});
+
+test("a version 31 file with a sketch on a Chamfer's face and a pin on a point that is gone opens the same way: without the pin, the sketch marked", () => {
+  const data: any = structuredClone(file("v31-peg-on-chamfer.json"));
+  assert.equal(data.version, 31);
+  // As the fault that left it saved it (L4-1): the point was made (its number is under nextId), then deleted, its pin not.
+  const gone = `point-${data.nextId++}`;
+  const sketch = data.sketches[0];
+  const plane = data.timeline.features.find((f: any) => f.id === sketch.id);
+  sketch.pins = [{ point: gone, kind: "endpoint", name: "side:left+top&side:front+top&side:front+side:left", feature: "feature-1" }];
+  if (!plane.dependsOn.includes("feature-1")) plane.dependsOn.push("feature-1");
+  const doc = readDesignDocument(data);
+  assert.equal(doc.sketches[0].pins, undefined);
+  assert.equal(doc.sketches[0].face!.unchamfered, true);
 });

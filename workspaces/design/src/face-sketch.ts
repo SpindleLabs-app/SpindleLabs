@@ -68,7 +68,7 @@ export type BodyFrame = Plane & {
    */
   base?: Plane;
   /**
-   * On a Chamfer's sloping face (Design data version 32, bug-reports #61 L3-4): the frame its body had when the Chamfer
+   * On a Chamfer's sloping face (Design data version 33, bug-reports #61 L3-4): the frame its body had when the Chamfer
    * cut it, which the face's frame starts from. Before, such a face had none, so what was drawn on it stayed behind
    * when a Move before the Chamfer changed. Kept through every Move and never written to a file, as `base` is, so a
    * sketch drawn before can be carried as it was (`offChamfer`, `onChamfer`).
@@ -123,7 +123,7 @@ export interface SketchFace {
    */
   unbased?: true;
   /**
-   * Drawn on a Chamfer's sloping face (or one named after it) before Design data version 32 (set as it is read,
+   * Drawn on a Chamfer's sloping face (or one named after it) before Design data version 33 (set as it is read,
    * bug-reports #61 L3-4): its `body` left out the frame its body had when it was chamfered (`BodyFrame.chamfer`).
    * Carried as before (`offChamfer`) until a rebuild writes its `body` again by today's rule (`onChamfer`), which takes
    * the mark off, so an old design opens as it was saved.
@@ -292,7 +292,7 @@ function inFrame(outer: BodyFrame, inner: BodyFrame): BodyFrame {
   return size === 1 ? frame : { ...frame, size };
 }
 
-/** The frame `now` of a Chamfer's face as it was before Design data version 32: the motion of the Moves after the Chamfer alone (`now`∘`chamfer`⁻¹), from the world's; null when `now` starts from no chamfered body's frame. */
+/** The frame `now` of a Chamfer's face as it was before Design data version 33: the motion of the Moves after the Chamfer alone (`now`∘`chamfer`⁻¹), from the world's; null when `now` starts from no chamfered body's frame. */
 export function offChamfer(now: BodyFrame): BodyFrame | null {
   if (now.chamfer === undefined) return null;
   const to = bodyMap(now.chamfer, now);

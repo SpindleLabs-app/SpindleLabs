@@ -4,6 +4,7 @@ Times are worked by hand from one clock: NOW is 2026-10-26 04:00:00 UTC,
 1792987200 (2026-10-26 is day 20752 since 1970: 20752 x 86400 = 1792972800,
 plus 4 h = 14400)."""
 
+import json
 import os
 import subprocess
 import tempfile
@@ -208,6 +209,26 @@ class Command(unittest.TestCase):
         self.assertEqual(calls[0], "api -X GET repos/o/r/actions/workflows/nightly.yml/runs -f event=workflow_dispatch -f per_page=50 -f branch=claude/a")
         self.assertEqual(calls[1:], ["api -X POST repos/o/r/actions/runs/11/cancel", "api -X POST repos/o/r/actions/runs/13/cancel"])
         self.assertIn("cancelled random-testing run 13 on claude/a", out.stdout)
+
+    def test_cancel_closed_cancels_only_the_runs_of_finished_branches(self):
+        # By hand: a merged after its run started; b still open; c closed, but its run was started since; d closed once and
+        # open again; e has no pull request; f's run is finished.
+        def run(i, branch, status="in_progress"):
+            return {"id": i, "head_branch": branch, "status": status, "event": "workflow_dispatch", "created_at": "2026-12-22T10:00:00Z", "head_repository": {"full_name": "o/r"}}
+        def pull(state, closed=None):
+            return {"state": state, "closed_at": closed}
+        late, early = "2026-12-22T10:30:00Z", "2026-12-22T09:00:00Z"
+        pulls = {"a": [pull("closed", late), pull("closed", early)], "b": [pull("open")], "c": [pull("closed", early)],
+                 "d": [pull("closed", late), pull("open")], "e": []}
+        runs = [run(11, "a"), run(12, "b"), run(13, "c"), run(14, "d", "pending"), run(15, "e"), run(16, "f", "completed")]
+        body = "case \"$*\" in *POST*) ;; " + "".join(f"*head=o:{b}\\ *) echo '{json.dumps(p)}';; " for b, p in pulls.items())
+        body += "*nightly.yml*) echo '" + json.dumps({"workflow_runs": runs}) + "';; *) exit 1;; esac\n"
+        out, calls = self.cli(body, "cancel-closed")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual([c for c in calls if "POST" in c], ["api -X POST repos/o/r/actions/runs/11/cancel"])
+        self.assertEqual(out.stdout, "cancelled random-testing run 11 on a\n5 random-testing run(s) on branches looked at\n")
+        out, _ = self.cli("exit 1\n", "cancel-closed")
+        self.assertNotEqual(out.returncode, 0)
 
     def test_cancel_with_a_failed_lookup_fails(self):
         out, _ = self.cli("exit 1\n", "cancel", "claude/a")
