@@ -219,7 +219,7 @@ export function playbackButtons(doc: DesignDocument, editing: string | null = nu
 
 /** An entry of an item's menu: what it does, its words, and why it is off (null when it can be chosen). */
 export interface MenuEntry {
-  action: "edit" | "edit-sketch" | "marker" | "suppress" | "unsuppress" | "rename" | "delete";
+  action: "edit" | "edit-sketch" | "new-face" | "marker" | "suppress" | "unsuppress" | "rename" | "delete";
   label: string;
   off: string | null;
 }
@@ -246,6 +246,13 @@ function sketchOff(doc: DesignDocument, at: number, editing: string | null): str
   return null;
 }
 
+/** Why Pick a new face is off for the sketch at place `at`: suppressed, or after the marker, where nothing shows it. One greyed can: its face's item may be what is off. */
+function newFaceOff(doc: DesignDocument, at: number): string | null {
+  const item = doc.timeline.features[at];
+  if (item.suppressed) return `${itemName(item)} is suppressed: unsuppress it first`;
+  return at >= timelineBarItems(doc).marker ? `${itemName(item)} is after the marker: move the marker past it first` : null;
+}
+
 /**
  * Why Edit feature is off for `item`, in words true of what it is; null
  * when it opens an editor (workspace.ts `openEdit`: a solid's sizes, a
@@ -268,7 +275,7 @@ export function editOff(item: Feature): string | null {
  * Item `id`'s menu (a right-click on it, or its ⋯ on a phone): Edit
  * feature (a solid feature's sizes, step 25a2; off with why for an item
  * with nothing to edit, `editOff`) or Edit Sketch (a sketch
- * opened again, step 25a3), Move the marker here, Suppress or Unsuppress,
+ * opened again, step 25a3) and Pick a new face (bug-reports #44), Move the marker here, Suppress or Unsuppress,
  * Rename (U0e2) and Delete. Edit Sketch is off for the sketch already open, a suppressed
  * one and one after the marker (`sketchOff`). Moving the marker is off
  * when it is already just after the item, or when it would put the sketch
@@ -284,6 +291,7 @@ export function itemMenu(doc: DesignDocument, id: string, editing: string | null
   const edit: MenuEntry = isSketchItem(item) ? { action: "edit-sketch", label: "Edit Sketch", off: sketchOff(doc, at, editing) } : { action: "edit", label: "Edit feature", off: editOff(item) };
   return [
     edit,
+    ...(isSketchItem(item) ? [{ action: "new-face", label: "Pick a new face", off: busy ?? newFaceOff(doc, at) } as const] : []),
     { action: "marker", label: "Move the marker here", off: marker === at + 1 ? "The marker is already here" : rollsBack(doc, editing, at + 1) },
     item.suppressed ? { action: "unsuppress", label: "Unsuppress", off: busy } : { action: "suppress", label: "Suppress", off: busy },
     { action: "rename", label: "Rename", off: busy },
@@ -321,7 +329,8 @@ export type BarAction =
  * with kept shapes settled) and which asks first when other items are
  * built from it; an item's Edit feature panel to open (step 25a2: nothing
  * changes until its OK); a sketch to open again (Edit Sketch, step 25a3:
- * nothing changes until something is drawn); an item's name to type
+ * nothing changes until something is drawn) or to put on another face
+ * (Pick a new face: nothing changes until its OK); an item's name to type
  * (Rename, U0e2: nothing changes until its box saves one); or refused,
  * with the message the bar shows.
  */
@@ -331,6 +340,7 @@ export type BarResult =
   | { kind: "delete"; step: string; doc: DesignDocument; ask: boolean }
   | { kind: "open"; id: string }
   | { kind: "sketch"; id: string }
+  | { kind: "new-face"; id: string }
   | { kind: "rename"; id: string }
   | { kind: "refused"; message: string };
 
@@ -370,6 +380,7 @@ export function barEdit(doc: DesignDocument, a: BarAction, editing: string | nul
   if (entry.off) return { kind: "refused", message: entry.off };
   if (a.action === "edit") return { kind: "open", id: a.id };
   if (a.action === "edit-sketch") return { kind: "sketch", id: a.id };
+  if (a.action === "new-face") return { kind: "new-face", id: a.id };
   if (a.action === "rename") return { kind: "rename", id: a.id };
   if (a.action === "marker") return markerTo(doc, k + 1, editing);
   if (a.action === "delete") return { kind: "delete", step: TIMELINE_STEPS.delete(name), doc: deleteItem(doc, a.id), ask: features.some((f) => f.dependsOn.includes(a.id)) };

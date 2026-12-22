@@ -4,7 +4,7 @@ import { insertPreset, partDocument, type DesignDocument } from "../src/document
 import { insertDuplicates } from "../src/duplicate.ts";
 import { insertMove, NO_MOVE } from "../src/move.ts";
 import { insertCombine } from "../src/combine.ts";
-import { renameItem } from "../src/timeline-edits.ts";
+import { moveMarker, renameItem, suppressItem } from "../src/timeline-edits.ts";
 import { addSketch } from "../src/sketch.ts";
 import { extrudeSketch } from "../src/extrude.ts";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -218,7 +218,7 @@ test("each item's menu: the marker here, suppress or unsuppress, delete, and why
   assert.deepEqual(offs("feature-1"), [["Edit feature", null], ["Move the marker here", null], ["Suppress", null], ["Rename", null], ["Delete", null]]);
   // Editing Sketch 1 (sketch-2): its own suppress, rename and delete are off; the marker on feature-1 would put Sketch 1 after it.
   const busy = "Sketch 1 is being edited: finish the sketch first";
-  assert.deepEqual(offs("sketch-2", "sketch-2"), [["Edit Sketch", "Sketch 1 is open: you are editing it"], ["Move the marker here", null], ["Suppress", busy], ["Rename", busy], ["Delete", busy]]);
+  assert.deepEqual(offs("sketch-2", "sketch-2"), [["Edit Sketch", "Sketch 1 is open: you are editing it"], ["Pick a new face", busy], ["Move the marker here", null], ["Suppress", busy], ["Rename", busy], ["Delete", busy]]);
   assert.deepEqual(offs("feature-3", "sketch-2")[3], ["Rename", null], "another item can be renamed while a sketch is open");
   assert.deepEqual(offs("feature-1", "sketch-2")[0], ["Edit feature", null], "editing a sketch leaves Edit feature on: opening it finishes the sketch");
   assert.deepEqual(offs("feature-1", "sketch-2")[1], ["Move the marker here", "The marker can't go before Sketch 1 while it is being edited: finish the sketch first"]);
@@ -227,6 +227,20 @@ test("each item's menu: the marker here, suppress or unsuppress, delete, and why
   const sup = { ...doc, timeline: { features: doc.timeline.features.map((f) => (f.id === "feature-1" ? { ...f, suppressed: true } : f)) } };
   assert.deepEqual(itemMenu(sup, "feature-1").map((e) => e.action), ["edit", "marker", "unsuppress", "rename", "delete"]);
   assert.throws(() => itemMenu(doc, "feature-9"), /there is no item feature-9 in the timeline/);
+});
+
+test("Pick a new face (bug-reports #44): on every sketch, one greyed by a suppressed item too, off while it is suppressed or after the marker; no solid has it", () => {
+  const doc = threeItems();
+  const off = (d: DesignDocument, id: string) => itemMenu(d, id).find((e) => e.action === "new-face")?.off;
+  assert.equal(off(doc, "sketch-2"), null);
+  assert.equal(off(doc, "feature-1"), undefined);
+  assert.equal(off(suppressItem(doc, "sketch-2", true), "sketch-2"), "Sketch 1 is suppressed: unsuppress it first");
+  assert.equal(off(moveMarker(doc, "feature-1"), "sketch-2"), "Sketch 1 is after the marker: move the marker past it first");
+  assert.equal(off(moveMarker(doc, "sketch-2"), "sketch-2"), null);
+  // On a face of the box, which is suppressed: a new face is the way out.
+  const held = suppressItem({ ...doc, timeline: { features: doc.timeline.features.map((f) => (f.id === "sketch-2" ? { ...f, dependsOn: ["feature-1"] } : f)) } }, "feature-1", true);
+  assert.equal(off(held, "sketch-2"), null);
+  assert.deepEqual(barEdit(doc, { kind: "menu", id: "sketch-2", action: "new-face" }), { kind: "new-face", id: "sketch-2" });
 });
 
 test("a menu choice, button or drag becomes the 24e edit with its undo step's name", () => {

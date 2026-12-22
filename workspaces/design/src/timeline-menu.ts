@@ -44,6 +44,8 @@ export interface MenuHost {
   edit(id: string): void;
   /** Opens sketch `id` again to draw in (Edit Sketch, step 25a3); Finish Sketch rebuilds what is built from it. */
   editSketch(id: string): void;
+  /** Asks for the face or plane sketch `id` goes on (sketch-replane.ts). */
+  newFace(id: string): void;
   /** Opens the box that names item `id` (U0e2); its save is `renameEntry`. */
   rename(id: string): void;
   /**
@@ -70,6 +72,7 @@ export async function chooseEntry(host: MenuHost, id: string, action: MenuEntry[
   if (r.kind === "edit") return host.record(r.step, r.doc);
   if (r.kind === "open") return host.edit(r.id);
   if (r.kind === "sketch") return host.editSketch(r.id);
+  if (r.kind === "new-face") return host.newFace(r.id);
   if (r.kind === "rename") return host.rename(r.id);
   // Held until the delete is recorded or its question is open, not only while the kernel plans it: Undo pressed
   // meanwhile then finds the delete made (hunt 2026-11-11 D2: it took back the step before, and the delete was dropped).
