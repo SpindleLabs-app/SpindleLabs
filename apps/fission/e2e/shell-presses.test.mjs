@@ -57,6 +57,19 @@ test("Undo pressed for an OK that recorded nothing is dropped; pressed after a l
   assert.equal(later.at.project.name, "c", "d was recorded since, so Undo is for it");
 });
 
+test("with a sketch shape half drawn Undo drops only the shape; Redo and a jump go ahead", () => {
+  const { at, presses } = shell();
+  let dropped = 0;
+  presses.undoRedo("undo"); // at b, with c to redo
+  at.tool = { name: "the shape being drawn", cancel: () => void dropped++, drawing: true };
+  presses.undoRedo("undo");
+  assert.deepEqual([dropped, at.project.name], [1, "b"], "no step taken back");
+  presses.undoRedo("redo");
+  assert.deepEqual([dropped, at.project.name], [1, "c"]);
+  presses.jump(0);
+  assert.deepEqual([at.project.name, at.said], ["a", []]);
+});
+
 test("with a tool open Undo cancels only the tool, Redo does nothing, and a jump says to finish it first", () => {
   const { at, presses } = shell();
   let cancelled = 0;

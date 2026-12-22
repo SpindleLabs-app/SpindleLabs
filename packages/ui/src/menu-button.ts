@@ -211,6 +211,8 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
     doc.addEventListener("pointerdown", outside, true);
     doc.defaultView?.addEventListener("resize", place); // turned sideways or the window resized: placed again, never left off the screen
     if (focusFirst) usable()[0]?.focus();
+    // Safari on a Mac gives a clicked button no focus, so the menu heard no key: Escape cancelled the tool behind it (B1-1).
+    else if (!element.contains(doc.activeElement)) button.focus();
   }
   function close(refocus = false) {
     if (!isOpen) return;
@@ -240,7 +242,8 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
     else if (e.key === "Tab" && isOpen) {
       close(false);
       handled = false; // the focus moves on as Tab says
-    } else if (isOpen && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    } else if (isOpen && e.key === " ") handled = false; // the browser presses the item, as Enter does (B5-4)
+    else if (isOpen && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       // A letter typed with the menu open goes to the next item starting with it (as native menus), never to the app's shortcuts.
       const typed = e.key.toLowerCase();
       const next = [...list.slice(at + 1), ...list.slice(0, at + 1)].find((b) => (b.querySelector(".menu-button-name")?.textContent ?? "").trim().toLowerCase().startsWith(typed));
@@ -249,7 +252,11 @@ export function menuButton(doc: Document, options: MenuButtonOptions): MenuButto
     if (handled) {
       e.preventDefault();
       e.stopPropagation(); // the menu's keys are its own: Escape here never also clears Design's selection
-    } else if (isOpen && e.key !== "Tab") e.stopPropagation(); // while the menu is open, no key is the app's shortcut (Ctrl+Z under an open menu would undo unseen)
+    } else if (isOpen && e.key !== "Tab") {
+      // Nor the browser's own undo, which untyped a number in the panel behind (C6-6).
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y")) e.preventDefault();
+      e.stopPropagation();
+    } // while the menu is open, no key is the app's shortcut (Ctrl+Z under an open menu would undo unseen)
   });
   return {
     element,

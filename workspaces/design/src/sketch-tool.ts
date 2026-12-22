@@ -193,6 +193,21 @@ export function startTool(kind: ToolKind, sketch: string): SketchTool {
 export const toolBusy = (tool: SketchTool): boolean =>
   tool.kind === "line" || tool.kind === "tangent" ? tool.from !== null : isConstraintTool(tool) && tool.kind === "dimension" ? tool.first !== null || !!tool.pending : pendingClicks(tool).length > 0;
 
+/**
+ * Whether the tool holds a shape begun and not drawn, which Undo drops alone, as Escape does (C6-1: Ctrl+Z took the
+ * finished shape before it too). A chain is not one: its last line or arc is drawn, its next only offered from that
+ * end, so Undo takes the drawn one back.
+ */
+export function shapeBegun(tool: SketchTool, sketch: Pick<Sketch, "curves"> | null | undefined): boolean {
+  if (!toolBusy(tool)) return false;
+  if ((tool.kind !== "line" && tool.kind !== "tangent") || typeof tool.from !== "string") return true;
+  const last = sketch?.curves.at(-1);
+  return !(last !== undefined && (last.kind === "line" || last.kind === "arc") && (last.start === tool.from || last.end === tool.from));
+}
+
+/** The tool with what it had begun dropped (Escape, or Undo): a shape keeps its polygon's sides, as the panel says (hunt 2026-11-12). */
+export const dropBegun = (tool: SketchTool): SketchTool => (isShapeTool(tool) ? { ...tool, clicks: [] } : startTool(tool.kind, tool.sketch));
+
 /** The tool's clicks while they are not yet points of the sketch's own (a chain's first click, a first corner, a centre, an arc's ends). */
 function pendingClicks(tool: SketchTool): SketchXY[] {
   if (tool.kind === "line") return tool.from !== null && typeof tool.from !== "string" ? [tool.from] : [];

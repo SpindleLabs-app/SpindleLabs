@@ -426,6 +426,12 @@ export function sketchToolbar(slot: HTMLElement, on: SketchToolbarEvents): Sketc
       e.stopPropagation();
       closeMenu();
       menuButton.focus();
+    } else if (e.key === "Tab") closeMenu(); // the focus moves on as Tab says
+    else {
+      // No other key is a shortcut while the menu is open (C6-2: Ctrl+Z, Delete and E acted on the sketch behind it),
+      // nor the browser's own undo of a typed size. Enter and Space press the row by themselves.
+      if ((e.ctrlKey || e.metaKey) && ["z", "y"].includes(e.key.toLowerCase())) e.preventDefault();
+      e.stopPropagation();
     }
   });
 

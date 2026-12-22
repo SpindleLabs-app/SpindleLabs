@@ -6,8 +6,8 @@ import { projectToJson, type History, type Project } from "@fission/core";
 
 export interface ShellPressesHost {
   history: History;
-  /** The tool whose panel is open in a pane on screen (issue #520): Undo cancels just it, Redo and History's jumps wait until it closes. */
-  openTool(): { name: string; cancel(): void } | null;
+  /** The tool whose panel is open in a pane on screen (issue #520): Undo cancels just it, Redo and History's jumps wait until it closes; a sketch shape half drawn (`drawing`) holds up neither. */
+  openTool(): { name: string; cancel(): void; drawing?: true } | null;
   project(): Project;
   /** Said in the top bar for a while. */
   say(words: string): void;
@@ -41,7 +41,7 @@ export function shellPresses(host: ShellPressesHost): ShellPresses {
   };
   const undoRedoNow = (which: "undo" | "redo") => {
     const tool = host.openTool();
-    if (tool) {
+    if (tool && !(tool.drawing && which === "redo")) {
       if (which === "undo") tool.cancel();
       return host.changed();
     }
@@ -70,7 +70,7 @@ export function shellPresses(host: ShellPressesHost): ShellPresses {
       inLine(() => {
         const tool = host.openTool();
         // Going back would close the tool and lose what is typed in it (issue #520): it waits until the tool closes.
-        if (tool) return host.say(`Finish or cancel ${tool.name} first (OK or Cancel), then go back in History.`);
+        if (tool && !tool.drawing) return host.say(`Finish or cancel ${tool.name} first (OK or Cancel), then go back in History.`);
         try {
           // Refused while a sketch is open, for a step from before it (its own steps only, issue #520).
           if (history.jumpTo(step) === null && target !== undefined && target.state !== "current") return host.say("While a sketch is open, History goes back only through the sketch's own steps: Finish Sketch first.");

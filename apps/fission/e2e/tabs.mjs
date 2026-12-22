@@ -156,6 +156,18 @@ if (!WITH_TABS) {
   const undoOn = (page) => page.$eval("#undo", (b) => !b.disabled);
   const camera = (page) => page.evaluate(() => window.fissionTest.camera());
 
+  await check("Delete on a tab closes that tab and leaves the body picked in the design on screen", async () => {
+    const { context, page } = await two();
+    await startWithBox(page);
+    await page.click('#browser [data-node="body-1"]');
+    await page.evaluate(() => /** @type {HTMLElement} */ (document.querySelectorAll(".design-tabs-main")[0]).focus());
+    await page.keyboard.press("Delete");
+    await until(page, () => document.querySelectorAll(".design-tabs-tab").length === 1, null, "the first tab closed");
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(() => window.fissionTest.bodyCount()), 1);
+    await context.close();
+  });
+
   await check("each tab keeps its own undo steps: undoing in one tab never touches the other", async () => {
     const { context, page } = await two();
     assert.equal(await undoOn(page), false, "the new tab starts with nothing to undo");
