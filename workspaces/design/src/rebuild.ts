@@ -43,7 +43,8 @@ import { bodyIdOf, bodyItem, bodyNumbers, buildingItems, chamferOf, constructOf,
 import { centredSpec, isSymmetricParams } from "./extrude-symmetric.ts";
 import { isThroughParams, throughDistance, throughWords, withDistance } from "./extrude-through.ts";
 import { carried, faceFeature, faceReference, frameNow, frameOf, isFaceSketch, movedFrame, offBase, onBase, planeWords, sketchMiddle, squared, type BodyFrame, type PlaneWarning, type SketchPlacement } from "./face-sketch.ts";
-import { pinNow, pointWords, vertexNames, type PinNow, type PointWarning } from "./face-edges.ts";
+import { inSketch, pinNow, pointWords, vertexNames, type PinNow, type PointWarning, type SketchPin } from "./face-edges.ts";
+import { cornerByFaces, edgeByFaces, facePairs, type FoundAt } from "./pin-maker.ts";
 import type { BodyNames } from "./naming.ts";
 import { combineNames, designNames, resolveFaceName, shownFaces, type DesignNames, type FaceNames, type NamedBody } from "./boolean-names.ts";
 import { DESIGN_EDGE, heldEdgeAt, isHeldDesignName, pinNameNow, withHeldEdges } from "./design-edges.ts";
@@ -1562,17 +1563,36 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
   };
   // 35f1f2b (design-edges.ts): a pin or projection on a Combine's result holds rule 5's name, found over every body
   // built so far, as the screen names them, on whichever body has it now; its item (the Combine) must have built.
-  let design: { ids: string[]; names: DesignNames; seen: Map<number, Seen> } | undefined;
-  const designBody = async (feature: string, name: string): Promise<{ body: Seen; name: string } | { cause: "point-lost" | "point-ambiguous" }> => {
-    if (done[feature]?.status !== "built") return { cause: "point-lost" };
+  let design: { list: NamedBody[]; names: DesignNames; seen: Seen[] } | undefined;
+  const designNow = async () => {
     if (design === undefined) {
       const ids = Object.keys(built);
       const list = await Promise.all(ids.map((k) => namedOf(k, built[k], cache, 0)));
       const names = designNames(list);
-      design = { ids, names, seen: new Map(list.map((n, k) => [k, { key: `${DESIGN_EDGE}${k}`, view: n.view, names: withHeldEdges(namesOfBody(built[ids[k]], n.view), names, k) }])) };
+      design = { list, names, seen: list.map((n, k) => ({ key: `${DESIGN_EDGE}${k}`, view: n.view, names: withHeldEdges(namesOfBody(built[ids[k]], n.view), names, k) })) };
     }
-    const now = pinNameNow(name, design.names);
-    return "cause" in now ? now : { body: design.seen.get(now.body)!, name: now.name };
+    return design;
+  };
+  const designBody = async (feature: string, name: string): Promise<{ body: Seen; name: string } | { cause: "point-lost" | "point-ambiguous" }> => {
+    if (done[feature]?.status !== "built") return { cause: "point-lost" };
+    const { names, seen } = await designNow();
+    const now = pinNameNow(name, names);
+    return "cause" in now ? now : { body: seen[now.body], name: now.name };
+  };
+  // #43 (pin-maker.ts): a plain body's own name on a body a Combine, Cut, Chamfer or Shell put in before the sketch has
+  // changed since: its corners and edges have none of those names now, so it is found by the faces meeting there.
+  const changedSince = (feature: string, name: string) => !isHeldDesignName(name) && done[feature]?.status === "built" && built[bodyIdOf(feature)]?.spec === null;
+  const pinByFaces = async (feature: string, pin: SketchPin): Promise<PinNow> => {
+    const pairs = facePairs(pin.name, feature);
+    if (pairs === null) return { cause: "point-lost" };
+    const { list } = await designNow();
+    const at = pin.kind === "endpoint" ? cornerByFaces(list, pairs) : edgeByFaces(list, pairs[0]);
+    if ("cause" in at) return at;
+    const { view } = list[at.body];
+    if (pin.kind === "endpoint") return { at: inSketch(view.vertex_points[at.index], plane) };
+    const [v0, v1] = view.edge_vertices[at.index];
+    const p = pin.kind === "centre" ? view.edge_centres[at.index] : v0 === v1 ? null : view.edge_middles[at.index];
+    return p ? { at: inSketch(p, plane) } : { cause: "point-lost" };
   };
   const pinned: { point: string; at: SketchXY }[] = [];
   const held = { "point-lost": 0, "point-ambiguous": 0 };
@@ -1582,6 +1602,13 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
     if (feature !== null && isHeldDesignName(pin.name)) {
       const on = await designBody(feature, pin.name);
       now = "cause" in on ? on : pinNow({ ...pin, name: on.name }, on.body.view, on.body.names, plane);
+      // A corner of a face cut in pieces since, or whole again, holds the name it had then: found by the faces that meet there.
+      if ("cause" in now && pin.kind === "endpoint" && done[feature]?.status === "built") {
+        const corner = await pinByFaces(feature, pin);
+        if ("at" in corner) now = corner;
+      }
+    } else if (feature !== null && changedSince(feature, pin.name)) {
+      now = await pinByFaces(feature, pin);
     } else {
       const body = feature === null ? null : await bodyOf(feature);
       now = body === null ? { cause: "point-lost" } : pinNow(pin, body.view, body.names, plane);
@@ -1596,10 +1623,19 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
   for (const q of content.projected ?? []) {
     let body: Seen | null;
     let found: { edge: number } | { cause: HeldCause };
+    let byFaces = false;
     if (isHeldDesignName(q.edge)) {
       const on = await designBody(q.feature, q.edge);
       body = "cause" in on ? null : on.body;
       found = "cause" in on ? { cause: on.cause === "point-lost" ? "projection-lost" : "projection-ambiguous" } : edgeNamed(on.body.names, on.body.view.edges, on.name);
+    } else if (changedSince(q.feature, q.edge)) {
+      const pairs = facePairs(q.edge, q.feature);
+      const { list, seen } = await designNow();
+      const at: FoundAt = pairs === null ? { cause: "point-lost" } : edgeByFaces(list, pairs[0]);
+      body = "cause" in at ? null : seen[at.body];
+      found = "cause" in at ? { cause: at.cause === "point-lost" ? "projection-lost" : "projection-ambiguous" } : { edge: at.index };
+      // Its corners' names are not the ones its line's ends were put in order by, so each end goes to the nearer place.
+      byFaces = true;
     } else {
       body = await bodyOf(q.feature);
       found = body === null ? ({ cause: "projection-lost" } as const) : edgeNamed(body.names, body.view.edges, q.edge);
@@ -1609,7 +1645,7 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
       continue;
     }
     if (!cornersOf.has(body!.key)) cornersOf.set(body!.key, vertexNames(body!.view, body!.names).vertices);
-    const corners = cornersOf.get(body!.key)!;
+    const corners = byFaces ? undefined : cornersOf.get(body!.key)!;
     const shape = edgeShape(body!.view, found.edge, plane, corners);
     if ("refused" in shape || shape.kind !== madeKind(content, q)) {
       lost.push({ id: q.id, cause: "projection-changed" });

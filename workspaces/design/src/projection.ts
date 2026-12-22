@@ -44,6 +44,7 @@ import type { BodyView, Plane, SketchXY, StableId } from "@fission/core";
 import type { DesignDocument, Sketch, SketchCurve, SketchPoint } from "./document.ts";
 import { faceHeld, inSketch, partName, unordered, vertexNames } from "./face-edges.ts";
 import type { BodyNames } from "./naming.ts";
+import { pinMaker } from "./pin-maker.ts";
 import { sharedBy } from "./references.ts";
 import { madeBy, sceneHit, type Scene } from "./scene.ts";
 import type { EdgeToProject } from "./sketch.ts";
@@ -498,12 +499,13 @@ export function projectPick(doc: DesignDocument, sketchId: string, scene: Scene 
   const edges: EdgeToProject[] = [];
   const refused: string[] = [];
   const corners = vertexNames(body.view, body.names).vertices;
+  const maker = pinMaker(doc); // #43: the item the edge comes from, not the last to change the body
   for (const e of picked) {
     const name = edgeName(body.names, e);
     const shape = edgeShape(body.view, e, plane, corners);
     if (name === null) refused.push(PROJECT_UNNAMED);
     else if ("refused" in shape) refused.push(shape.message);
-    else edges.push({ feature: madeBy(body), edge: name, shape });
+    else edges.push({ feature: maker(madeBy(body), name, false), edge: name, shape });
   }
   if (refused.length === 0) return { edges, note: null };
   if (kind === "edge") return { edges, note: refused[0] };

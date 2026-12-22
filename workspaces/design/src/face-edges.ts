@@ -52,6 +52,7 @@ import { bodyHidden, bodyIdOf, type DesignDocument } from "./document.ts";
 import { faceFeature, faceReference, isFacePlane } from "./face-sketch.ts";
 import type { BodyNames } from "./naming.ts";
 import { sharedBy } from "./references.ts";
+import { pinMaker } from "./pin-maker.ts";
 import { findInScene, madeBy, type Scene } from "./scene.ts";
 import { SAME_PLACE } from "./snap.ts";
 
@@ -298,7 +299,12 @@ function placedBefore(doc: DesignDocument, sketchId: string, scene: Scene | null
   if (scene === null || plane === undefined || at < 0) return [];
   if (faceHeld(doc, sketchId, scene)) return [];
   const before = new Set(features.slice(0, at).map((f) => f.id));
-  const all = scene.bodies.filter((b) => before.has(madeBy(b))).flatMap((b) => placedTargets(b.view, b.names, plane, undefined, madeBy(b)));
+  const maker = pinMaker(doc);
+  const all = scene.bodies.filter((b) => before.has(madeBy(b))).flatMap((b) => {
+    const by = madeBy(b);
+    // #43: each names the item its corner or edge comes from, not the last to change the body.
+    return placedTargets(b.view, b.names, plane, undefined, by).map((t) => ({ ...t, feature: maker(by, t.name, t.kind === "endpoint") }));
+  });
   const key = (t: Placed) => `${t.feature}/${t.name}`;
   all.sort((a, b) => a.off - b.off || (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
   return all;
