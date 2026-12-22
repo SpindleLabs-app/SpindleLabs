@@ -10,6 +10,7 @@ import { ChangeNotes, DependencyGraph, emptyProject, RepresentationRegistry, typ
 import { mountTestLabPage, readTestLab, setHeatShown } from "../src/index.ts";
 import { FACE_LIST_WORDS, faceChoices } from "../src/face-choice.ts";
 import type { HeldFace } from "../src/picks.ts";
+import { quietHistory } from "./quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -86,7 +87,7 @@ function context() {
   const steps: string[] = [];
   const project = emptyProject();
   const concealed: number[] = [];
-  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel: {} } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, history: quietHistory(), changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel: {} } as unknown as WorkspaceContext;
   ctx.properties.addEventListener("properties-conceal", () => concealed.push(1));
   const q = <T extends Element = HTMLElement>(sel: string) => ctx.properties.querySelector(sel) as unknown as T | null;
   const all = <T extends Element = HTMLElement>(sel: string) => [...ctx.properties.querySelectorAll(sel)] as unknown as T[];

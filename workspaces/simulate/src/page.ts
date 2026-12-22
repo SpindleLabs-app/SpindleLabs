@@ -20,7 +20,7 @@
 // Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases), src/styles/testlab-case-verdicts.css (H5j2 every case worst first), src/styles/testlab-view-done.css (UI review R3a Done over the view), src/styles/testlab-bodies.css (R3d Body to test).
 
 import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
-import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT } from "@fission/core";
+import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT, workLanded } from "@fission/core";
 import { currentTemperatureUnit, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
 import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { quietLends } from "./quiet-lend.ts";
@@ -1818,6 +1818,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     void show(false);
   };
 
+  /** Said while an OK pressed in Design is still being checked by the kernel. */
+  const WAITING_WORDS = "Waiting for the last step in DesignLab to finish…";
+
   /**
    * Looks the study up on the design now and draws it; `frame` frames the body when it is a new one on screen. While the
    * latest look-up (or a join check, checkJoin) is under way the panel says so (data-looking-up), since its end draws the
@@ -1836,6 +1839,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     }
   };
   const lookUp = async (mine: number, frame: boolean) => {
+    // An OK pressed in Design and still being checked is part of the design to test: it lands first (bug-reports #46).
+    for (let landing = workLanded(ctx.history); landing !== null; landing = workLanded(ctx.history)) {
+      panel.replaceChildren(el("p", "testlab-page-note", WAITING_WORDS));
+      await landing;
+      if (!live || mine !== reading) return;
+    }
     listed = ctx.representations.objectsOf(BODIES_LISTER, ctx.project);
     let s = current();
     // Already set up (integration rule): a project whose design has one body tests it without being asked.

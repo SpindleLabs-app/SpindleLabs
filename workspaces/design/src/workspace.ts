@@ -1616,12 +1616,18 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     moveAfterStep = true;
   }
 
+  /** The example being fetched for Insert, null when none is. */
+  let exampleComing: ExampleModel | null = null;
+  const comingWords = (example: ExampleModel) => `Loading ${example.label}…`;
   /**
    * Insert ▾ > Example models (samples.ts): the example's project file fetched, its items put in at the marker as new
    * bodies, one undo step. Refused in words (Design's error line) when the file can't be fetched or read, or the
-   * design can't hold that many more ids; a design changed while it was fetched gets it on top of the change.
+   * design can't hold that many more ids; a design changed while it was fetched gets it on top of the change. While it
+   * is fetched the Feature section says so and a second press does nothing: it landed twice (bug-reports #46, B7-5). A
+   * Design put away meanwhile (another file opened, an Undo) gets nothing.
    */
   async function insertExample(example: ExampleModel) {
+    if (exampleComing) return panel.showActionNote(comingWords(exampleComing), false);
     leaveExtrude();
     leaveEdit();
     leaveMove();
@@ -1630,10 +1636,18 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     ctx.selection.clear();
     let added: DesignDocument;
     try {
-      const sample = exampleDesign(await example.load());
+      exampleComing = example;
+      panel.showActionNote(comingWords(example), false);
+      const text = await example.load().finally(() => {
+        exampleComing = null;
+        if (!putAway) panel.showActionNote("", false);
+      });
+      if (putAway) return;
+      const sample = exampleDesign(text);
       added = insertedDesign(designDoc(), sample).doc;
       counted(added.nextId);
     } catch (e) {
+      if (putAway) return;
       panel.showError(`${example.label} couldn't be added: ${e instanceof Error ? e.message : String(e)}`);
       return;
     }

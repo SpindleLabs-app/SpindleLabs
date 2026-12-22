@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ChangeNotes, DependencyGraph, emptyProject, RepresentationRegistry, type AnalysisOverlay, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type StableId, type ViewportPick, type WorkspaceContext } from "@fission/core";
 import { HELD_OVERLAY, heatGroupOverlay, loadOverlay, mountTestLabPage, readTestLab, setHeatShown, SITUATIONS, situationOf, type Situation, type Study } from "../src/index.ts";
+import { quietHistory } from "./quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -64,7 +65,7 @@ function context(bent = -1) {
   const steps: string[] = [];
   const project = emptyProject();
   const concealed: number[] = [];
-  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel: {} } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, history: quietHistory(), changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel: {} } as unknown as WorkspaceContext;
   ctx.properties.addEventListener("properties-conceal", () => concealed.push(1));
   const q = <T extends Element = HTMLElement>(sel: string) => ctx.properties.querySelector(sel) as unknown as T | null;
   const settle = async () => {

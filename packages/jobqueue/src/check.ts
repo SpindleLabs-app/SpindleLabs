@@ -8,7 +8,7 @@
 // `checkAction` turns that into the queue's own check action. Nothing here touches the network or a person's data.
 
 import type { KernelCalls } from "@fission/core";
-import { buildArea, NO_EXTRAS, overhangArea, P1S_AREA, PRINT_DEFAULTS, printCheck, refusalOf, sliceStls, supportsHint, timeWords, unprintedWords, type PrintChoices } from "@fission/print";
+import { buildArea, NO_EXTRAS, leastWall, overhangArea, P1S_AREA, P1S_RULES, PRINT_DEFAULTS, printCheck, refusalOf, sliceStls, supportsHint, timeWords, unprintedWords, type PrintChoices } from "@fission/print";
 import { readDxf } from "./dxf.ts";
 import { QUEUE_LIMITS, type Action, type JobKind, type Use } from "./queue.ts";
 import { binaryStlOf, isBinaryStl, readStl } from "./stl.ts";
@@ -114,7 +114,7 @@ export async function checkPrintFile(fileName: string, bytes: Uint8Array, setup:
   // The print check: what to look at before approving, not refusals (a teacher may know the part prints fine).
   const found = printCheck([mesh]);
   if (found.skipped) notes.push("The part has too many triangles for the print check (over 50,000), so supports, thin walls and weak spots weren't checked.");
-  if (found.thinnest !== null) notes.push(`Thin walls: the thinnest is ${found.thinnest.toFixed(2)} mm, under the 0.42 mm line the printer lays, over ${mm1(found.thinArea)} mm² of the surface.`);
+  if (found.thinnest !== null) notes.push(`Thin walls: the thinnest is ${found.thinnest.toFixed(2)} mm, thinner than the slicer prints (walls under about ${leastWall(P1S_RULES).toFixed(2)} mm, skins under a layer), over ${mm1(found.thinArea)} mm² of the surface.`);
   if (found.longestBridge > 0) notes.push(`A bridge of about ${mm1(found.longestBridge)} mm may sag (over about 10 mm sags).`);
   if (found.weakest !== null) notes.push(`A weak spot ${mm1(found.weakest.z - (lo[2] as number))} mm up: a section of ${mm1(found.weakest.area)} mm² holds ${mm1(found.weakest.above)} mm² above it, so it may snap there.`);
 

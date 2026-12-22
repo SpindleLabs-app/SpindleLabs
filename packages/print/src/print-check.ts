@@ -8,12 +8,13 @@
 // - Needs supports: faces leaning out further than the overhang angle from
 //   upright (the engine's 45°: overhang.ts), not on the plate and not
 //   resting on a body under them, that no bridge holds up.
-// - Too thin: walls narrower than one outer line (0.42 mm, the engine's
-//   `external_width`), or flat skins thinner than one layer. A wall whose
-//   two sides are t apart along its normal n has a strip t / |n_xy| wide in
-//   each layer and is t / |n_z| tall, so it is lost when t < w·|n_xy| (the
-//   strip is narrower than a line, the engine leaves it out) or
-//   t < h·|n_z| (it falls between layers).
+// - Too thin: walls narrower than the engine prints (`leastWall`, about
+//   0.65 mm: a loop has two sides, not one 0.42 mm line), or flat skins
+//   thinner than one layer. A wall whose two sides are t apart along its
+//   normal n has a strip t / |n_xy| wide in each layer and is t / |n_z|
+//   tall, so it is lost when t < w·|n_xy| (the strip is narrower than the
+//   least wall, the engine leaves it out) or t < h·|n_z| (it falls between
+//   layers).
 // - Bridge may sag: a flat underside (within 5° of level) held up at both
 //   ends, but further than 10 mm from end to end. A shorter bridge prints
 //   without supports, so it is not marked.
@@ -38,7 +39,7 @@ export interface CheckMesh {
 export interface PrintRules {
   /** Degrees a wall may lean out from upright and print without supports. */
   overhangAngle: number;
-  /** The narrowest line the printer lays (mm): the outer wall's width. */
+  /** The outer wall's line width (mm); the least wall is worked from it (`leastWall`). */
   lineWidth: number;
   /** One layer's height (mm). */
   layerHeight: number;
@@ -55,6 +56,20 @@ export interface PrintRules {
  */
 export const P1S_RULES: PrintRules = { overhangAngle: 45, lineWidth: 0.42, layerHeight: 0.2, bridgeLimit: 10, weakRatio: 0.5 };
 
+/** The first layer's height (mm), whatever the others': the engine's. */
+export const FIRST_LAYER = 0.2;
+
+/**
+ * The thinnest wall (mm) the engine prints on every layer (its `thinnest_wall`; bug-reports #39: 0.5 mm walls, wider than
+ * one line, were left out with "nothing to fix"). A wall is a loop, so two lines side by side, whose centres may come as
+ * near as 0.6 of a spacing (walls.rs MIN_WALL_GAP): w + 0.6·(w − h·(1 − π/4)), a line's rounded sides taking h·(1 − π/4)
+ * off its width. The 0.2 mm first layer counts too, so layers thicker than it don't make the least smaller. By hand at
+ * w = 0.42: 0.646 mm at 0.2 mm layers, 0.657 mm at 0.12.
+ */
+export function leastWall(r: Pick<PrintRules, "lineWidth" | "layerHeight">): number {
+  return r.lineWidth + 0.6 * (r.lineWidth - Math.min(r.layerHeight, FIRST_LAYER) * (1 - Math.PI / 4));
+}
+
 /** How close to the lowest point (mm) a triangle counts as lying on the plate: overhang.ts's ON_PLATE_MM. */
 const ON_PLATE_MM = 0.01;
 /** How far (mm) under a face material counts as holding it up, and over it as the part above. */
@@ -63,6 +78,8 @@ export const TOUCH_MM = 0.05;
 export const BRIDGE_TILT = 5;
 /** The step (mm) a bridge is walked in to find its ends: half a line. */
 export const BRIDGE_STEP = 0.2;
+/** How closely (mm) a bridge's end is found within that step. */
+const END_MM = 1e-4;
 /** Directions a bridge is tried in, spread over a half turn. */
 export const BRIDGE_DIRECTIONS = 12;
 /** Triangles past this many (all bodies) are not checked, so the view never stalls (about a second and a half at this many); a part's mesh is usually a few thousand. */
@@ -312,6 +329,7 @@ export function printCheck(meshes: readonly CheckMesh[], rules: PrintRules = P1S
   if (!Number.isFinite(floor)) return { ...EMPTY };
   const out: PrintCheck = { ...EMPTY, supports: [], thin: [], sag: [] };
   const level = Math.cos((BRIDGE_TILT * Math.PI) / 180);
+  const least = leastWall(rules);
   let offset = 0;
   solids.forEach((solid) => {
     for (let t = 0; t < solid.count; t++) {
@@ -323,7 +341,7 @@ export function printCheck(meshes: readonly CheckMesh[], rules: PrintRules = P1S
       // Too thin: from the middle of the face straight in, to where the solid ends.
       const thickness = wallThickness(solid, t, centre, n);
       const nxy = Math.hypot(n[0], n[1]);
-      if (thickness !== null && (thickness < rules.lineWidth * nxy || thickness < rules.layerHeight * Math.abs(n[2]))) {
+      if (thickness !== null && (thickness < least * nxy || thickness < rules.layerHeight * Math.abs(n[2]))) {
         out.thin.push(offset + t);
         out.thinArea += area;
         out.thinnest = out.thinnest === null ? thickness : Math.min(out.thinnest, thickness);
@@ -391,6 +409,20 @@ export function hangingShare(solids: readonly Solid[], c: Point[]): number {
   return rough === 1 || n <= 4 ? rough : share(n);
 }
 
+/**
+ * How much of a triangle (nine numbers) has nothing under it, for the supports hint (overhang.ts's `overhangArea`), of
+ * bodies each its own mesh: a post standing on a plate it isn't combined with rests on it (bug-reports #39). Null when
+ * nothing can rest on another body (one body) or there are more than MAX_TRIANGLES to look through.
+ */
+export function restingShare(bodies: readonly (readonly (readonly number[])[])[]): ((c: readonly number[]) => number) | null {
+  if (bodies.length < 2 || bodies.reduce((n, b) => n + b.length, 0) > MAX_TRIANGLES) return null;
+  const solids = bodies.map((b) => {
+    const positions = b.flat();
+    return new Solid({ positions, indices: positions.map((_, i) => i).slice(0, positions.length / 3) });
+  });
+  return (c) => hangingShare(solids, [0, 3, 6].map((i) => [c[i], c[i + 1], c[i + 2]] as Point));
+}
+
 /** Material just under `p` (TOUCH_MM down), in any body: the face rests on it. */
 function restsOn(solids: readonly Solid[], p: Point): boolean {
   return insideAny(solids, [p[0], p[1], p[2] - TOUCH_MM]);
@@ -414,35 +446,66 @@ export function wallThickness(solid: Solid, t: number, centre: Point, n: Point):
  * Whether a flat underside at `p` (outward normal `n`, within BRIDGE_TILT of straight down) is held up: resting on
  * material, bridged between two ends no more than the limit apart ("fine"), bridged further ("sag", with the span),
  * or not held at both ends in any direction within three times the limit ("supports"). Each direction is walked
- * both ways along the face's own plane in BRIDGE_STEP steps: an end is where material appears under the walk; the
- * walk is free (no end) where the part is no longer over it.
+ * both ways along the face's own plane in BRIDGE_STEP steps: an end is where material appears under the walk (found to
+ * END_MM); the walk is free (no end) where the part is no longer over it. A span just over the limit is measured again
+ * along the directions beside its own, since one tried up to half a gap off straight across reads long: a 10 mm bridge
+ * is within a 10 mm limit (bug-reports #39).
  */
 function bridged(solids: readonly Solid[], p: Point, n: Point, rules: PrintRules): { kind: "fine" | "sag" | "supports"; span: number } {
   if (restsOn(solids, p)) return { kind: "fine", span: 0 };
   const reach = 3 * rules.bridgeLimit;
   let best = Infinity;
-  for (let k = 0; k < BRIDGE_DIRECTIONS; k++) {
-    const a = (Math.PI * k) / BRIDGE_DIRECTIONS + 0.0123;
+  let along = 0;
+  /** The span through `p` at angle `a`, when shorter than `most`; Infinity for longer or for an end not held. */
+  const spanAt = (a: number, most: number): number => {
     // Along the face's plane: horizontal direction (cos a, sin a), z rising as the plane does.
     const dz = -(n[0] * Math.cos(a) + n[1] * Math.sin(a)) / n[2];
     const dir: Point = [Math.cos(a), Math.sin(a), dz];
     // Only a span shorter than the best so far matters, so walk no further than that.
-    const there = walk(solids, p, dir, Math.min(reach, best));
-    if (there === null) continue;
-    const back = walk(solids, p, [-dir[0], -dir[1], -dir[2]], Math.min(reach, best) - there);
-    if (back === null) continue;
-    best = Math.min(best, there + back);
-    if (best <= rules.bridgeLimit) break; // bridged: no need for a shorter way
+    const there = walk(solids, p, dir, Math.min(reach, most));
+    if (there === null) return Infinity;
+    const back = walk(solids, p, [-dir[0], -dir[1], -dir[2]], Math.min(reach, most) - there);
+    return back === null ? Infinity : there + back;
+  };
+  const limit = rules.bridgeLimit + 2 * END_MM;
+  const gap = Math.PI / BRIDGE_DIRECTIONS;
+  for (let k = 0; k < BRIDGE_DIRECTIONS; k++) {
+    const a = gap * k + 0.0123;
+    const span = spanAt(a, best);
+    if (span < best) [best, along] = [span, a];
+    if (best <= limit) break; // bridged: no need for a shorter way
   }
   if (!Number.isFinite(best)) return { kind: "supports", span: 0 };
-  return best > rules.bridgeLimit ? { kind: "sag", span: best } : { kind: "fine", span: best };
+  // Between two straight ends d apart, a line ε off straight across is d / cos ε long, and ε is at most half a gap: only a
+  // span no longer than that over the limit can come within it. Narrowed by thirds round the best direction.
+  if (best > limit && best * Math.cos(gap / 2) <= limit) {
+    let [lo, hi] = [along - gap / 2, along + gap / 2];
+    for (let i = 0; i < 20 && best > limit; i++) {
+      const [a, b] = [lo + (hi - lo) / 3, hi - (hi - lo) / 3];
+      const [atA, atB] = [spanAt(a, 2 * best), spanAt(b, 2 * best)];
+      best = Math.min(best, atA, atB);
+      if (atA < atB) hi = b;
+      else lo = a;
+    }
+  }
+  return best > limit ? { kind: "sag", span: best } : { kind: "fine", span: best };
 }
 
 /** How far (horizontally, mm) from `p` along `dir` material first appears under the face, or null when the part ends first or it is further than `reach`. */
 function walk(solids: readonly Solid[], p: Point, dir: Point, reach: number): number | null {
-  for (let s = BRIDGE_STEP; s <= reach + 1e-9; s += BRIDGE_STEP) {
+  for (let from = 0; from < reach; from += BRIDGE_STEP) {
+    const s = Math.min(from + BRIDGE_STEP, reach); // the last step ends at the reach, so an end just within it is found
     const q: Point = [p[0] + s * dir[0], p[1] + s * dir[1], p[2] + s * dir[2]];
-    if (restsOn(solids, q)) return s;
+    if (restsOn(solids, q)) {
+      // Where the material starts, within the last step: halved until END_MM apart.
+      let [free, held] = [from, s];
+      while (held - free > END_MM) {
+        const m = (free + held) / 2;
+        if (restsOn(solids, [p[0] + m * dir[0], p[1] + m * dir[1], p[2] + m * dir[2]])) held = m;
+        else free = m;
+      }
+      return held;
+    }
     if (!insideAny(solids, [q[0], q[1], q[2] + TOUCH_MM])) return null;
   }
   return null;

@@ -124,8 +124,7 @@ function turnedBridge(gap: number, deg: number, width = 10, dx = 0, dy = 0): Che
 
 test("hand-worked: a 9.5 mm bridge turned 22.5° prints (12 directions), as it does along x", () => {
   // The directions tried are 0.7°, 15.7°, 30.7°, … (15° apart, 0.0123 rad on). The bridge runs at 22.5°: the nearest
-  // direction is 15.7°, 6.8° off, so the walk across is 9.5 / cos 6.8° = 9.567 mm, and with the 0.2 mm steps at
-  // most 9.967 mm: under 10, it prints. With only 4 directions (0.7°, 45.7°, …) the nearest is 21.8° off:
+  // direction is 15.7°, 6.8° off, so the walk across is 9.5 / cos 6.8° = 9.567 mm: under 10, it prints. With only 4 directions (0.7°, 45.7°, …) the nearest is 21.8° off:
   // 9.5 / cos 21.8° = 10.23 mm, over 10: "may sag", wrongly.
   const r = printCheck(turnedBridge(9.5, 22.5));
   assert.deepEqual([r.supports, r.sag], [[], []]);
@@ -134,6 +133,12 @@ test("hand-worked: a 9.5 mm bridge turned 22.5° prints (12 directions), as it d
   // And 11 mm turned 22.5° still may sag: 11 mm is the shortest way across, over 10.
   const long = printCheck(turnedBridge(11, 22.5));
   assert.deepEqual([long.supports, long.sag], [[], [24, 25]]);
+  // Exactly 10 mm prints whichever way it runs, though the nearest direction tried reads up to 10 / cos 7.5° = 10.086;
+  // 10.05 mm turned the same may sag.
+  for (const deg of [0, 5, 7.5, 8.2, 22.5, 45, 61]) {
+    assert.deepEqual(printCheck(turnedBridge(9.999, deg)).sag, [], `${deg}°`);
+    assert.deepEqual(printCheck(turnedBridge(10.05, deg)).sag, [24, 25], `${deg}°`);
+  }
 });
 
 /** mulberry32: the same seed gives the same parts. */
