@@ -1602,10 +1602,10 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     viewShows = now;
     // A guided weight's way down: no arrow until the person says it (the draft's own is only to draw the faces), then a big one.
     const asksDown = guide !== null && guide.sit.steps.some((x) => x.kind === "down");
-    const unsaid = asksDown && guide!.answers.way === null;
+    const ownArrow = !asksDown || (guide!.answers.way !== null && guide!.sit.steps[guide!.step].kind !== "down");
     for (const o of studyOverlays(s, now)) {
       if (o.marks.length === 0) continue; // a tag over the body with nothing held or pushed there misleads (SL #820 D-6)
-      ctx.viewport.setOverlay(unsaid ? { ...o, places: [] } : o);
+      ctx.viewport.setOverlay(ownArrow ? o : { ...o, places: [] });
       shownOverlays.push(o.id);
     }
     const down = asksDown && guide!.sit.steps[guide!.step].kind === "down" ? wayDirection(guide!.answers.way, guide!.answers.faces.held, guide!.answers.faces.pushed) : null;

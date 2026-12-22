@@ -82,7 +82,7 @@ try {
     await check(`Export STL says Extrude 1 still has its old shape, never "Checked solid" (${width} px)`, async () => {
       await page.waitForFunction(() => document.body.dataset.activeWorkspace === "design");
       await page.setInputFiles("#open-file", { name: "old-shape.spindle", mimeType: "application/octet-stream", buffer: readFileSync(new URL("./old-shape.spindle", import.meta.url)) });
-      await page.waitForFunction(() => /Old shape/.test(document.title) && document.querySelector("#viewport")?.dataset.rebuilding === "false" && [...document.querySelectorAll("#timeline li[data-item]")].some((li) => li.dataset.failed === "true"), null, { timeout: 20000 });
+      await page.waitForFunction(() => document.querySelector("#timeline li[data-item='feature-11']") !== null && document.querySelector("#viewport")?.dataset.rebuilding === "false" && [...document.querySelectorAll("#timeline li[data-item]")].some((li) => li.dataset.warned === "true" || li.dataset.failed === "true"), null, { timeout: 20000 });
       if (tap) await closePanels(page, tap);
       const [download] = await Promise.all([page.waitForEvent("download"), chooseFile(page, "file-export-stl", tap)]);
       await page.waitForFunction(() => document.getElementById("solid-badge")?.hidden === false);

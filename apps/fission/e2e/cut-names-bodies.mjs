@@ -88,7 +88,7 @@ try {
     await press(page, "#cut-ask-go", tap);
     await until(page, () => document.querySelectorAll("#timeline li[data-item]").length === 5, null, "recorded");
     await rebuilt(page);
-    const row = await page.$eval("#timeline li[data-item]:last-of-type", (li) => li.title);
+    const row = await page.$$eval("#timeline li[data-item]", (all) => all.at(-1).title);
     assert.match(row, /Extrude 1 cuts Body 2 but doesn't reach Body 1\./);
     assert.equal(await stlVolume(page, tap), 47680);
     await context.close();

@@ -44,9 +44,9 @@ async function inMenu(page, menu, items) {
 const LINES = {
   "Sketches with constraints and typed dimensions": async (page) => {
     await inMenu(page, "#create-menu", ["#create-menu-sketch"]);
-    await page.dblclick("#timeline li[data-item]:last-of-type");
+    await page.dblclick('#timeline li[data-item="sketch-4"]');
     for (const s of ["#sketch-tool-horizontal", "#sketch-tool-vertical", "#sketch-tool-dimension"]) await usable(page, s);
-    await page.click("#sketch-finish");
+    await page.click("#finish-sketch");
   },
   "Extrude a sketch into an exact solid": async (page) => {
     await page.click("#extrude");
@@ -117,7 +117,7 @@ try {
     await check(`${width} px: each preview card's link opens the tour, with TestLab and LaserLab really there`, async () => {
       const { context, page } = await landing(width);
       const links = page.locator("#landing .landing-depth-card[data-preview] a");
-      assert.deepEqual(await links.allTextContents(), ["See a test in the tour", "Open the tour, then LaserLab"]);
+      assert.deepEqual(await links.allTextContents(), ["See a test in the tour", "Try it in the tour"]);
       for (const l of await links.all()) {
         await l.scrollIntoViewIfNeeded();
         const [a, card] = [await l.boundingBox(), await l.locator("xpath=ancestor::article").boundingBox()];

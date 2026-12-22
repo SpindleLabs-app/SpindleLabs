@@ -385,7 +385,9 @@ test("which way is down: no arrow suggests one before it is said, then a big one
     const v = shaft(c.overlays.get(DOWN_OVERLAY));
     const l = Math.hypot(...v);
     assert.ok(v.every((x, k) => Math.abs(x / l - d[k]) < 1e-9), `${way}: ${v}`);
-    assert.ok(l > 2 * Math.hypot(...shaft(c.overlays.get(load))), `${way}: far bigger than a load's own arrow`);
+    // The body is 6 × 1 mm, so 0.6 of its size is over 3.6 mm: three times a load's own arrow, which steps aside.
+    assert.ok(l > 3.6, `${way}: big (${l})`);
+    assert.deepEqual(c.overlays.get(load)!.places, []);
   }
   await c.click("[data-testlab=guide-finish]");
   assert.equal(c.overlays.has(DOWN_OVERLAY), false, "gone once set up");
