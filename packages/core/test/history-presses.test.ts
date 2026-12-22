@@ -56,3 +56,22 @@ test("the shell hears of a press that failed and of one nothing takes", () => {
   door.go();
   assert.deepEqual(told, ["Rename broke", "Eye lost"]);
 });
+
+test("calledOffHere: true from a call-off until a step is recorded", () => {
+  let text = "a";
+  const h = createHistory({ capture: () => text, restore: (s) => (text = s) });
+  assert.equal(h.calledOffHere(), false);
+  h.callOff();
+  assert.equal(h.calledOffHere(), true);
+  text = "b";
+  h.record("Later step");
+  assert.equal(h.calledOffHere(), false, "a press made now is for the later step");
+});
+
+test("a press nothing takes, with nobody to tell, is no error", () => {
+  const h = createHistory({ capture: () => "s", restore: () => {} });
+  const handlers = { go() {} };
+  const door = h.presses.door("design", handlers);
+  h.presses.shut("design", handlers);
+  assert.equal(door.go(), true);
+});

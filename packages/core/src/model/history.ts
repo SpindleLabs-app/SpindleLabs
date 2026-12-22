@@ -135,6 +135,8 @@ export interface History {
   callOff(): void;
   /** How many times `callOff` was called. */
   callsOff(): number;
+  /** Whether nothing was recorded since the work last called off: a press made while that work ran was for it, and one made for a later step is not (`callsOff` alone can't tell). */
+  calledOffHere(): boolean;
   /** The present step, for `amendStep` to name later: the same step until a record merges into it or an amend changes it. */
   present(): HistoryStep;
   /**
@@ -285,6 +287,8 @@ export function createHistory(options: HistoryOptions): History {
   // The line's own wait is held as any work is, but is no work the line waits for.
   const presses = createPresses({ ...options.presses, hold: (work) => keepHeld(work, true) });
   let calledOff = 0;
+  /** The step that stood when work was last called off. */
+  let calledOffAt: HistoryStep | null = null;
   const listeners = new Set<() => void>();
   let last: HistoryChange = { kind: "start" };
   const changed = (change: HistoryChange) => {
@@ -478,8 +482,12 @@ export function createHistory(options: HistoryOptions): History {
       busyListeners.add(listener);
       return () => busyListeners.delete(listener);
     },
-    callOff: () => void calledOff++,
+    callOff() {
+      calledOff++;
+      calledOffAt = entries[index];
+    },
     callsOff: () => calledOff,
+    calledOffHere: () => calledOffAt !== null && calledOffAt === entries[index],
     present: () => entries[index],
     amendStep(step, rewrite) {
       if (restoring || grouping > 0) return false;

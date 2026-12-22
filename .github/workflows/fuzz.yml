@@ -21,7 +21,10 @@ name: Fuzzing
 # each 5 to 8 prisms sketched on random faces of the ones before and
 # extruded, then edited, every step checked against an exact model, saved
 # and reopened, undone and redone; failures shrunk to the fewest prisms and
-# edits), with a self-test that a bug planted in it is caught. The kernel's
+# edits), with a self-test that a bug planted in it is caught. Quick presses
+# (packages/testing/fuzz/press-pairs.ts: every action in Design after every
+# other, pressed while the kernel still works, and longer random rows, each
+# judged against the same presses made slowly). The kernel's
 # own fuzzing (the STL reader, the coverage-guided targets) moved with the
 # kernel to its private repo and runs in kernel-fuzz.yml (2026-10-27).
 #
@@ -213,6 +216,47 @@ jobs:
         if: always()
         with:
           name: fuzz-timeline
+          path: ${{ runner.temp }}/fuzz/
+          if-no-files-found: ignore
+
+  presses:
+    needs: idle
+    if: needs.idle.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      # Four processes, one per core. The kernel's answers let through between two presses turn 0, 1, 2 by the day.
+      - name: Every pair of quick presses
+        env:
+          FISSION_FUZZ_OUT: ${{ runner.temp }}/fuzz
+          PRESS_CACHE: ${{ runner.temp }}/slow
+        run: |
+          through=$(( $(date +%s) / 86400 % 3 )); pids=(); code=0
+          for part in 1 2 3 4; do npm run presses -w @fission/testing -- all "$through" "$part/4" & pids+=($!); done
+          for pid in "${pids[@]}"; do wait "$pid" || code=1; done
+          exit $code
+      - name: Longer rows by seed until the time is up
+        if: always()
+        env:
+          MINUTES: ${{ inputs.minutes || '45' }}
+          FISSION_FUZZ_OUT: ${{ runner.temp }}/fuzz
+        run: |
+          case $MINUTES in ""|*[!0-9]*) echo "minutes must be a whole number"; exit 1;; esac
+          pids=(); code=0
+          for part in 1 2 3 4; do FISSION_FUZZ_SECONDS=$(( MINUTES * 20 )) npm run presses -w @fission/testing & pids+=($!); done
+          for pid in "${pids[@]}"; do wait "$pid" || code=1; done
+          exit $code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fuzz-presses
           path: ${{ runner.temp }}/fuzz/
           if-no-files-found: ignore
 
@@ -424,7 +468,7 @@ jobs:
           exit $code
 
   collect:
-    needs: [idle, project, sessions, oracle-key, sessions-oracle, oracle-save, timeline, stack]
+    needs: [idle, project, sessions, oracle-key, sessions-oracle, oracle-save, timeline, stack, presses]
     # Not when the gate skipped the night (nothing to collect).
     if: always() && needs.idle.outputs.go != 'false'
     runs-on: ubuntu-latest

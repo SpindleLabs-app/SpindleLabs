@@ -74,8 +74,10 @@ export function proposeAction(commands: readonly Command[], o: ProposeOptions): 
     },
     async accept() {
       decide();
-      if (o.state() !== at) throw new Error("the project changed after this preview, so it no longer shows what would happen; nothing was changed. Ask again.");
-      acceptCommands(o.history, o.label, list, o.run);
+      await o.history.presses.ask(() => {
+        if (o.state() !== at) throw new Error("the project changed after this preview, so it no longer shows what would happen; nothing was changed. Ask again.");
+        acceptCommands(o.history, o.label, list, o.run);
+      }, { what: withPrefix(o.label) });
     },
     reject() {
       decide();
@@ -98,11 +100,24 @@ export const AI_LABEL = "AI: ";
  * project is put back as it was before the first and the error passes on,
  * so the AI never leaves half a change. `label` gets the "AI: " prefix if
  * it lacks one. An empty list is refused: there is nothing to accept.
+ * While an earlier press is still being worked out they wait their turn.
  */
 export function acceptCommands(history: History, label: string, commands: readonly Command[], run: (command: Command) => void): void {
   if (commands.length === 0) throw new Error("no commands to accept");
   if (label.trim() === "") throw new Error("an accepted AI change needs a label for its undo step");
-  history.step(withPrefix(label), () => {
-    for (const command of commands) run(command);
-  });
+  // One press in the one line (core's presses.ts), so its commands run together, after whatever was pressed before.
+  let failed: { error: unknown } | null = null;
+  let pressed = false;
+  history.presses.press(() => {
+    try {
+      history.step(withPrefix(label), () => {
+        for (const command of commands) run(command);
+      });
+    } catch (error) {
+      if (pressed) throw error; // its turn came later: the line says it
+      failed = { error };
+    }
+  }, { what: withPrefix(label) });
+  pressed = true;
+  if (failed !== null) throw (failed as { error: unknown }).error;
 }

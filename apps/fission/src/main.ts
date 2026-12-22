@@ -11,6 +11,7 @@
 // each pane's viewport, for the workspace in that pane.
 /// <reference types="vite/client" />
 // First, before any module that starts work: a framed page stops here (audit S10).
+import { shellPresses } from "./shell-presses.ts";
 import { checkMeshCache, type CacheCheck } from "./mesh-cache-check.ts";
 import { showSavedShapes, type SavedShapesShown } from "./saved-shapes.ts";
 import type { ReadMeshCache } from "@fission/open-format";
@@ -104,28 +105,31 @@ for (const w of workspaces) w.registerRepresentations?.(representations, kernel)
 representations.registerImporter({
   formats: ["project"],
   workspace: null,
-  open: async (name, bytes) => {
-    // A browser that can't keep projects holds the design on screen nowhere else: Open asks before it replaces one
-    // with changes (it was gone without a question, export hunt 2026-11-12, #644 item 2). A file that can't be read
-    // is refused first, in its own words, so no one is asked about an Open that won't happen.
-    await okLanded();
-    if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
-    // A package (.spindle plan PR 3) opens from its history part's exact bytes, its caches ignored; a damaged one is
-    // refused here, naming its error code, before anything is asked or replaced. A plain file goes on as it always has.
-    const file = await readProjectFile(bytes);
-    if (!canKeep && ctx.history.canUndo()) {
-      projectFromJson(file.history, workspaces);
-      if (!window.confirm(`Open "${name}" in place of your design? This browser can't keep projects, so the design on screen is saved nowhere: Cancel, then use Save to keep it as a file first.`)) return;
-    }
-    openProject(file.history, name, notKeptWords(file.notKept), file.carry);
-    // Its mesh cache always loses (.spindle plan PR 5): shown at once while Design rebuilds the design from its history
-    // (5a2), taken away the moment the rebuild is drawn, then the two compared.
-    if (file.mesh !== null) {
-      if (current === "design") showSaved(file.mesh);
-      void compareMeshCache(file.mesh, ctx.project.workspaces.design);
-    }
-  },
+  // In its turn (shell-presses.ts): an OK the kernel is still checking lands before another project takes the open one's
+  // place (opened at once, the step was dropped from the project left behind without a word: app-wide hunt 2026-11-14,
+  // S-1), and what is pressed meanwhile is for the project it brings.
+  open: (name, bytes) => presses.replacing(() => openFile(name, bytes)),
 });
+async function openFile(name: string, bytes: Uint8Array) {
+  // A browser that can't keep projects holds the design on screen nowhere else: Open asks before it replaces one
+  // with changes (it was gone without a question, export hunt 2026-11-12, #644 item 2). A file that can't be read
+  // is refused first, in its own words, so no one is asked about an Open that won't happen.
+  if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
+  // A package (.spindle plan PR 3) opens from its history part's exact bytes, its caches ignored; a damaged one is
+  // refused here, naming its error code, before anything is asked or replaced. A plain file goes on as it always has.
+  const file = await readProjectFile(bytes);
+  if (!canKeep && ctx.history.canUndo()) {
+    projectFromJson(file.history, workspaces);
+    if (!window.confirm(`Open "${name}" in place of your design? This browser can't keep projects, so the design on screen is saved nowhere: Cancel, then use Save to keep it as a file first.`)) return;
+  }
+  openProject(file.history, name, notKeptWords(file.notKept), file.carry);
+  // Its mesh cache always loses (.spindle plan PR 5): shown at once while Design rebuilds the design from its history
+  // (5a2), taken away the moment the rebuild is drawn, then the two compared.
+  if (file.mesh !== null) {
+    if (current === "design") showSaved(file.mesh);
+    void compareMeshCache(file.mesh, ctx.project.workspaces.design);
+  }
+}
 /** The opened package's saved shapes while its design rebuilds (5a2); null when none show. */
 let savedShown: SavedShapesShown | null = null;
 /** Shows `cache` in place of the opening skeleton until the opened design is on screen, or another project replaces it. */
@@ -264,7 +268,16 @@ const ctx: WorkspaceContext = {
 
 // The one undo history (step 20): whole-project snapshots, put back the way
 // a file is opened, then every workspace on screen is mounted afresh on it.
-ctx.history = createHistory({ capture: () => projectToJson(ctx.project), restore: restoreSnapshot });
+ctx.history = createHistory({
+  capture: () => projectToJson(ctx.project),
+  restore: restoreSnapshot,
+  presses: {
+    failed: (e) => passingStatus(e instanceof Error ? e.message : String(e)),
+    lost: (what) => passingStatus(`DesignLab closed before ${what ?? "your last click or key"} was carried out, so it changed nothing.`),
+  },
+});
+/** The shell's own presses, in one line with every other (shell-presses.ts). */
+const presses = shellPresses({ history: ctx.history, openTool, project: () => ctx.project, say: (words) => passingStatus(words), changed: () => refreshUndoRedo() });
 /** Mounts in progress: a change a workspace makes while being mounted is a default filled in, not an undo step. */
 let mounting = 0;
 /**
@@ -966,34 +979,48 @@ function fileOf(text: string, file: ProjectFileKept) {
 let fileOwner = 0;
 /** A Save is asking where or under what name: Save and Save As pressed again meanwhile (Ctrl+S held or mashed, the menu, the key behind the name box) do nothing, so there is one question and one file (export hunt 2026-11-12, SL #644 item 4; the Save icon's repeat guard only covered the icon). */
 let saveAsking = false;
+/** The project as a Save pressed while another was being written would save it. */
+let saveAgain: ReturnType<typeof presses.reading> | null = null;
 /** A project's name that is no name of its own: it takes its file's name (export hunt 2026-11-12, #644 item 3). */
 const neverNamed = (name: string) => name === "" || name === "Untitled";
 /** The project name a file's name gives: its ending off, trimmed, at most MAX_PROJECT_NAME characters. */
 const nameFromFile = (fileName: string) => fileName.replace(/(\.spindlelabs|\.panosolid|\.fission)?\.json$|\.spindle$/i, "").trim().slice(0, MAX_PROJECT_NAME);
 async function save(asNew = false) {
-  if (saveAsking) return;
+  if (saveAsking) return void (saveAgain = presses.reading());
   saveAsking = true;
   try {
-    await started; // the project shown, not the empty one the app starts with
+    while (await saveOnce(asNew)) asNew = false;
+  } finally {
+    saveAsking = false;
+    saveAgain = null;
+  }
+}
+/** One file written; true when Save was pressed again meanwhile with more in the design than the file holds (#62, L8-5), and there is a file to write it to. */
+async function saveOnce(asNew: boolean): Promise<boolean> {
+  // The project once everything pressed before this Save is in it, and nothing pressed after (shell-presses.ts): read at
+  // once, the file missed the step being worked out and the page said Saved (app-wide hunt 2026-12-22, A3-2).
+  const reading = started.then(() => presses.reading()); // the project shown, not the empty one the app starts with
+  reading.catch(() => {}); // heard where it is awaited, after the picker, which needs the press
+  try {
+    await started;
     const owner = fileOwner;
     // A project never named is saved under its file's name, inside the file too: it kept "Untitled" there, so the
     // file opened in another browser was "Untitled" again (#644 item 3). Made once the picker or the box gave the name.
-    const before = ctx.project;
     const from = carry;
+    let saved = "";
     let naming = null as string | null;
     let written = null as PackageCarry | null;
     // A .spindle package (.spindle plan PR 4): the history part, straight after the manifest, is the very text Save as
     // plain JSON writes; what the package this design came from holds beside it is carried (core package-file.ts).
     const bytes = async (fileName: string) => {
-      // Read once an OK the kernel is still checking has landed (okLanded): read at once, the file missed that step and
-      // the page said Saved (app-wide hunt 2026-12-22, A3-2). Waited for here, after the picker, which needs the press.
-      // `before` is the project Save was pressed on, its last step in once landed, even if another opened meanwhile.
-      await designSettled();
+      if (!ctx.history.presses.clear()) fileStatus("Saving once the step being checked is done…");
+      const { project: before, text: asIs } = await reading;
       const name = nameFromFile(fileName);
       // The default name again ("Untitled.spindle" for an Untitled project) is no new name: nothing changes, so nothing is
       // left to store (a change here made leaving journal it over a stale tab's kept change: projects.mjs A3).
       naming = neverNamed(before.name) && name !== "" && name !== (before.name || "Untitled") ? name : null;
-      const text = projectToJson(naming === null ? before : { ...before, name: naming });
+      const text = naming === null ? asIs : projectToJson({ ...before, name: naming });
+      saved = asIs;
       // The solids drawn go in as the mesh cache (.spindle plan PR 5) only when they are this very design, read in the
       // same moment as its text: during a rebuild, or before the kernel answered, the file has no cache rather than a wrong one.
       const drawn = pool.entries().find((e) => e.id === "design")?.instance.view.drawnMeshes?.() ?? null;
@@ -1004,7 +1031,7 @@ async function save(asNew = false) {
       return file.bytes as Uint8Array<ArrayBuffer>; // writeZip's own buffer, never a shared one
     };
     const result = await saveFile(document, { suggestedName: projectFile || ctx.project.name || "Untitled", kind: PROJECT_KIND, bytes, handle: asNew ? null : savedTo });
-    if (result.status === "failed") return fileStatus(result.message);
+    if (result.status === "failed") return fileStatus(result.message), false;
     // Another project opened while this save was asking: the file holds the last project, so it is not kept as
     // this one's, or the next Save would write this project over it without asking (SL #644 item 5).
     if (result.status === "saved" && owner === fileOwner) {
@@ -1028,10 +1055,14 @@ async function save(asNew = false) {
       fileOf(projectToJson(ctx.project), { handle: savedTo, name: projectFile, carry }); // an Undo back to here finds this file
     }
     fileStatus("");
+    const again = saveAgain;
+    saveAgain = null;
+    if (result.status !== "saved" || again === null || owner !== fileOwner || (await again).text === saved || owner !== fileOwner) return false;
+    if (result.handle === null) fileStatus("The last change is not in that file: press Save again.");
+    return result.handle !== null;
   } catch (e) {
     fileStatus(e instanceof Error ? e.message : String(e));
-  } finally {
-    saveAsking = false;
+    return false;
   }
 }
 /**
@@ -1043,11 +1074,12 @@ async function savePlain() {
   if (saveAsking) return;
   saveAsking = true;
   try {
+    const reading = started.then(() => presses.reading()); // as `save` reads it
+    reading.catch(() => {}); // heard where it is awaited
     await started;
     // Named as the design's file is, its ending swapped: "Bracket.spindle" gives "Bracket.spindlelabs.json".
     const suggestedName = (projectFile === null ? "" : nameFromFile(projectFile)) || ctx.project.name || "Untitled";
-    const project = ctx.project;
-    const result = await saveFile(document, { suggestedName, kind: PLAIN_PROJECT_KIND, bytes: async () => (await designSettled(), projectToJson(project)) });
+    const result = await saveFile(document, { suggestedName, kind: PLAIN_PROJECT_KIND, bytes: async () => (await reading).text });
     fileStatus(result.status === "failed" ? result.message : "");
   } finally {
     saveAsking = false;
@@ -1138,21 +1170,6 @@ function replaceProject(project: Project) {
   ctx.history.reset(); // a new start: nothing from the old project to undo
   assistant.projectReplaced(); // an AI answer asked about the old project never reaches this one (tabs hunt E1)
   tabs?.landed();
-}
-/**
- * An OK the kernel is still checking lands before another project takes the open one's place (Open, Projects in this
- * browser, a shared link's copy), as the design tabs wait before a switch: opened at once, the step was dropped from the
- * project left behind without a word (app-wide hunt 2026-11-14, S-1). A question waiting for the person is not waited on.
- */
-async function okLanded() {
-  if (ctx.history.working()) await ctx.history.whenIdle();
-}
-/** Before a save reads the project: an OK still being checked has landed (A3-2), said in the top bar while it waits. */
-async function designSettled() {
-  if (ctx.history.working()) {
-    fileStatus("Saving once the step being checked is done…");
-    await okLanded();
-  }
 }
 /**
  * Replaces the open project with the one in `text`; throws, leaving the
@@ -1264,14 +1281,13 @@ let openingStored = 0;
 async function openStored(id: string) {
   openingStored++;
   try {
-    await openStoredNow(id);
+    await started;
+    await presses.replacing(() => openStoredNow(id));
   } finally {
     openingStored--;
   }
 }
 async function openStoredNow(id: string) {
-  await started;
-  await okLanded();
   if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
   // The last project's own last saves first (the tab just left): read before they land, the project's save time would
   // be older than the state the store then holds, and every save of it refused as "changed in another tab" (#627 item 9).
@@ -1331,6 +1347,9 @@ const keptId = () => (autosave === null ? null : (document.body.dataset.projectI
  */
 async function restoreVersion(at: Date, where: VersionPlace = "browser") {
   await started;
+  return presses.replacing(() => restoreVersionNow(at, where));
+}
+async function restoreVersionNow(at: Date, where: VersionPlace) {
   const id = keptId();
   if (id === null) throw new Error("this project isn't kept in this browser yet, so it has no earlier versions");
   // A version kept only in the account (account features 2) is read from there, and opened as a file is, so one that
@@ -1362,9 +1381,11 @@ const projects = listedProjects(document, {
 /** A new, empty project in place of the open one (the home screen's New, and "+" on the design tabs). */
 async function startNewProject(keepNow = false) {
   await started;
-  // An OK still being checked lands in the project left behind first, as Open waits (app bug hunt 2026-11-18, E-3:
-  // the home screen's New project dropped it without a word).
-  await okLanded();
+  // In its turn: an OK still being checked lands in the project left behind first (app bug hunt 2026-11-18, E-3: the home
+  // screen's New project dropped it without a word), and what is pressed after New is for the new one.
+  return presses.replacing(() => startNewProjectNow(keepNow));
+}
+async function startNewProjectNow(keepNow: boolean) {
   if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
   openings++; // a project still opening is never kept or counted as reopened
   endOffer();
@@ -1876,8 +1897,7 @@ function liveShell(): LiveShell {
       })),
     design: () => pool.entries().find((e) => e.id === "design")?.instance.view ?? null,
     async open(text) {
-      await okLanded();
-      openProject(text, "", "", null, liveCopies, keptLiveCopy);
+      await presses.replacing(() => openProject(text, "", "", null, liveCopies, keptLiveCopy));
       await shownOnScreen();
     },
   };
@@ -1932,12 +1952,17 @@ if (__ACCOUNTS__)
       }, {
         // Sharing links (community C2): the open design's text, a picture of it, and a link's copy opened as a new project.
         current: () => (ctx.project ? { name: ctx.project.name || "Untitled", text: projectToJson(ctx.project) } : null),
+        // Read once everything pressed before is in it, so a link never shows the design without its last step (private bug-reports #72, C3-7).
+        landed: async () => {
+          const { project, text } = await presses.reading();
+          return { name: project.name || "Untitled", text };
+        },
         picture: pictureOfView,
         openText: async (text) => {
           await started;
-          await okLanded();
-          if (!(await leaveLiveFirst())) return; // in a live session: asked to leave first, and stayed
-          openProject(text, "");
+          await presses.replacing(async () => {
+            if (await leaveLiveFirst()) openProject(text, ""); // in a live session: asked to leave first, and stayed
+          });
         },
       }, {
         // Live design (LV1e, ?live): the open design's name and this page's kernel release; started once the kernel has
@@ -1957,33 +1982,12 @@ if (__ACCOUNTS__)
 // Undo and Redo (step 20b): the top bar's buttons and the keys above. Each
 // button says what it would take back or do again, and is off when there is
 // nothing; a snapshot that can't be put back says why and moves nothing.
-// An OK the kernel still checks (Extrude, Move, Edit feature) is held in the history: Undo or Redo pressed meanwhile
-// waits for it, in the order pressed, so it takes back that OK and not the step before (clumsy hunt 2026-11-04).
-let pressesWaiting = 0;
-let pressed: Promise<void> = Promise.resolve();
-/** The presses of each button still waiting (clumsy-user hunt 2026-11-04: a waiting Undo looked as if nothing had happened). */
-const waitingOn = { undo: 0, redo: 0 };
+// Each waits in the app's one line of presses (shell-presses.ts), so pressed while an OK is still checked it takes back
+// that OK and not the step before (clumsy hunt 2026-11-04), and what is pressed after it is for the design it brings.
 function undoRedo(which: "undo" | "redo") {
   // Pressed while a design tab opens, it was meant for the design being left: carried out, it took a step out of that
   // design or the one coming (tabs hunt A1, A2), so it is ignored.
-  if (tabs?.switching()) return;
-  if (pressesWaiting === 0 && !ctx.history.busy()) return undoRedoNow(which);
-  pressesWaiting++;
-  waitingOn[which]++;
-  showUndoRedo();
-  // What it waits for may end with nothing recorded (an OK refused, a question cancelled or still open: the history's
-  // `callOff`). The press was for that, so it is dropped: carried out, it took back the step before (#622). So is a
-  // press whose project was replaced meanwhile (another tab, Open, New): it was for that project (tabs hunt A2).
-  const calledOff = ctx.history.callsOff();
-  const owner = fileOwner;
-  pressed = pressed
-    .then(() => ctx.history.whenIdle())
-    .then(() => {
-      pressesWaiting--;
-      waitingOn[which]--;
-      if (ctx.history.callsOff() === calledOff && fileOwner === owner) undoRedoNow(which);
-      showUndoRedo();
-    });
+  if (!tabs?.switching()) presses.undoRedo(which);
 }
 /**
  * The tool whose panel is open in a pane on screen (issue #520, as Fusion's): Undo cancels just it, taking back no older
@@ -1996,19 +2000,6 @@ function openTool(): { name: string; cancel(): void } | null {
   }
   return null;
 }
-function undoRedoNow(which: "undo" | "redo") {
-  const tool = openTool();
-  if (tool) {
-    if (which === "undo") tool.cancel();
-    return showUndoRedo();
-  }
-  try {
-    ctx.history[which]();
-  } catch (e) {
-    return passingStatus(`Couldn't ${which}: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  ctx.history.amend(); // defaults the remounted workspaces filled in
-}
 function showUndoRedo() {
   // An OK still with the kernel (held) is the tool finishing: Undo and Redo wait for it and then act on the project.
   const tool = ctx.history.busy() ? null : openTool();
@@ -2020,7 +2011,7 @@ function showUndoRedo() {
     const b = $<HTMLButtonElement>(id);
     // Pressed while an OK is still being worked out, it waits for it (History.whenIdle) and says so: lit and pulsing
     // (styles/undo-redo.css), its title saying why, until the press has been carried out.
-    const waiting = waitingOn[id] > 0;
+    const waiting = presses.waitingOn(id) > 0;
     b.toggleAttribute("aria-busy", waiting);
     if (waiting) b.setAttribute("aria-busy", "true");
     // What it says of the project's own steps, tool or none: the browser checks read it to see that nothing was recorded.
@@ -2068,10 +2059,14 @@ showUndoRedo();
 const nameBox = projectNameBox(document, {
   name: () => ctx.project.name,
   // Keys typed in the box rename at once (SL #764 item 4), folded into one undo step like a size box's.
-  rename: (name, typing) => {
-    ctx.project.name = name;
-    projectChanged("Rename project", typing ? "project-name" : undefined);
-  },
+  rename: (name, typing) =>
+    void ctx.history.presses.press(
+      () => {
+        ctx.project.name = name;
+        projectChanged("Rename project", typing ? "project-name" : undefined);
+      },
+      { key: "project-name" },
+    ),
   maxLength: MAX_PROJECT_NAME,
 });
 $("workspaces").after(nameBox.element);
@@ -2079,31 +2074,7 @@ ctx.history.onChange(nameBox.refresh);
 // History: every step kept, to go back (or forward) to any of them at once. Waits for an OK the kernel still checks
 // like Undo and Redo do, so it goes back from the finished step.
 function jumpHistory(step: number) {
-  const now = () => {
-    const tool = openTool();
-    // Going back would close the tool and lose what is typed in it (issue #520): it waits until the tool closes.
-    if (tool) return passingStatus(`Finish or cancel ${tool.name} first (OK or Cancel), then go back in History.`);
-    const target = ctx.history.steps()[step];
-    try {
-      // Refused while a sketch is open, for a step from before it (its own steps only, issue #520).
-      if (ctx.history.jumpTo(step) === null && target !== undefined && target.state !== "current") return passingStatus("While a sketch is open, History goes back only through the sketch's own steps: Finish Sketch first.");
-    } catch (e) {
-      return passingStatus(`Couldn't go back: ${e instanceof Error ? e.message : String(e)}`);
-    }
-    ctx.history.amend(); // defaults the remounted workspaces filled in
-  };
-  if (tabs?.switching()) return; // meant for the design being left, as Undo (tabs hunt A1)
-  if (pressesWaiting === 0 && !ctx.history.busy()) return now();
-  pressesWaiting++;
-  showUndoRedo();
-  const owner = fileOwner;
-  pressed = pressed
-    .then(() => ctx.history.whenIdle())
-    .then(() => {
-      pressesWaiting--;
-      if (fileOwner === owner) now(); // not in a project that replaced it meanwhile (tabs hunt A2)
-      showUndoRedo();
-    });
+  if (!tabs?.switching()) presses.jump(step); // meant for the design being left, as Undo (tabs hunt A1)
 }
 const historyUi = historyPanel(document, { steps: () => ctx.history.steps(), jump: jumpHistory, now: () => Date.now(), isPhone: () => phone.matches });
 $("redo").after(historyUi.button);
@@ -2383,8 +2354,7 @@ finishLandingPicks({
   load: loadRobotArm,
   open: async (text) => {
     await started;
-    await okLanded();
-    openProject(text, ROBOT_ARM_FILE);
+    await presses.replacing(() => openProject(text, ROBOT_ARM_FILE));
     if (location.hash !== "#design") location.hash = "#design";
     await shownOnScreen();
   },

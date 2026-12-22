@@ -14,7 +14,7 @@ type Failed = { kind: "failed"; reason: keyof typeof FAILURE_WORDS } | { kind: "
 const words = (r: Failed) => (r.kind === "signed-out" ? "You're signed out. Sign in again to publish." : FAILURE_WORDS[r.reason]);
 
 /** The two dialogs' requests (pure of the page, so test/library-app.test.ts in @fission/account drives them on the fake). */
-export function libraryParts(client: Client, host: Pick<ShareHost, "current" | "picture">): { publish: PublishParts; mine: MyLibraryParts } {
+export function libraryParts(client: Client, host: Pick<ShareHost, "current" | "landed" | "picture">): { publish: PublishParts; mine: MyLibraryParts } {
   const api = libraryApi(client);
   const publish: PublishParts = {
     name: () => host.current()?.name ?? "",
@@ -26,7 +26,7 @@ export function libraryParts(client: Client, host: Pick<ShareHost, "current" | "
       return p ? PUBLISH_WORDS.bad[p] : null;
     },
     async publish(f: PublishForm) {
-      const now = host.current();
+      const now = await (host.landed?.() ?? host.current());
       if (!now) throw new Error("there is nothing to publish yet. Make something first.");
       const text = await textForShare(now.text);
       const r = await api.publish({ ...f, body: text });

@@ -208,9 +208,11 @@ function pendingClicks(tool: SketchTool): SketchXY[] {
  * ends): pressed once, the shape was dropped without a word (beginner
  * play-test 2026-10-28). Null when nothing would be lost: a line's start
  * alone is only where a line would begin, and a chain going has drawn its
- * lines already.
+ * lines already; with a length or angle `typed` for the next one, that line
+ * would be lost (private bug-reports #62, L4-5).
  */
-export function unfinishedWords(tool: SketchTool, verb: string): string | null {
+export function unfinishedWords(tool: SketchTool, verb: string, typed = false): string | null {
+  if (tool.kind === "line" && typed && pendingClicks(tool).length > 0) return `The line isn't finished: press Enter to draw it at the size typed, or press ${verb} again to go on without it.`;
   if (tool.kind === "line" || pendingClicks(tool).length === 0) return null;
   const next = (): [string, string] => {
     if (isShapeTool(tool)) return [SHAPE_NAMES[tool.kind], shapeStillNeeds(tool)];
