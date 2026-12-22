@@ -290,7 +290,7 @@ export type Marker = string;
 
 export interface DesignDocument {
   /** Version of this part of the project file (see docs/project-format.md). */
-  version: 33;
+  version: 34;
   /** The number the next new id gets. Ids are never reused, even after a delete (docs/document-model.md, section 2). */
   nextId: number;
   profiles: ReadyProfile[];
@@ -1507,6 +1507,10 @@ function checkProjections(f: Feature, content: Sketch, byId: ReadonlyMap<string,
     const curve = curves.get(p.made);
     // A point (an edge seen end on) may be one a curve is drawn from: the sketch tool shares a point it lands on (27e).
     if (curve === undefined && !points.has(p.made)) throw new Error(`${name} made ${shown(p.made)}, which is not one of the sketch's curves or points`);
+    if (Object.hasOwn(p, "corners")) {
+      if (!Array.isArray(p.corners) || p.corners.length !== 2 || !p.corners.every((n) => typeof n === "string" && n.length > 0) || p.corners[0] === p.corners[1]) throw new Error(`${name} has corners that are not two different names`);
+      if (curve?.kind !== "line") throw new Error(`${name} has corners but made no line`);
+    }
     for (const q of [p.made, ...(curve ? curvePoints(curve) : [])]) {
       if (owned.has(q)) throw new Error(`${at}: ${q} is made by two projections`);
       if (pinned.has(q)) throw new Error(`${at}: ${q} is projected, so it can't be pinned too`);
@@ -2204,6 +2208,11 @@ export function migrateDesignV32(d: Record<string, unknown>): Record<string, unk
   return { ...d, sketches, version: 33 };
 }
 
+/** Whether older data has a projection naming the corners its line's ends are on, which only version 34 has. */
+function hasVersion34Fields(d: Record<string, unknown>): boolean {
+  return Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && Array.isArray(s.projected) && s.projected.some((p) => isRecord(p) && Object.hasOwn(p, "corners")));
+}
+
 /** Whether version 29 data has a face sketch marked `unbased`, which only version 30 marks. */
 function hasVersion30Fields(d: Record<string, unknown>): boolean {
   return Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && isRecord(s.face) && Object.hasOwn(s.face, "unbased"));
@@ -2414,7 +2423,7 @@ function checkMore(more: unknown, f: Feature, i: number, byId: ReadonlyMap<strin
 export const COLOUR_SHAPE = /^#[0-9a-f]{6}$/;
 
 /** The Design data version this SpindleLabs writes; readDesignDocument upgrades older data to it. */
-export const DESIGN_VERSION = 33;
+export const DESIGN_VERSION = 34;
 
 /**
  * `d` with sketch items `at`, each on a construction plane, depending on that plane, first (as `sketchInputs` lists it):
@@ -2588,10 +2597,15 @@ export function readDesignDocument(data: unknown): DesignDocument {
   // sketch on a Chamfer's sloping face records the frame of the body it was cut on; one from before is marked.
   if ((v31.version === 31 || v31.version === 32) && hasVersion33Fields(v31)) throw new Error(`Design data says version ${shown(given)} but has a kept shape marked as on an origin plane or a sketch marked as drawn before version 33, which only version 33 marks`);
   const v32 = before32 ? { ...v31, version: 32 } : v31;
-  const d = (v32.version === 32 ? migrateDesignV32(v32) : v32) as Partial<DesignDocument>;
+  const v33 = v32.version === 32 ? migrateDesignV32(v32) : v32;
+  // Version 34 (bug-reports #75 M2-2) lets a projected line hold the corners its ends are on, which version 33 never held
+  // (a version 33 reader would swap its ends when a side beside its edge is drawn again); other version 33 data is read as
+  // it is, its ends where they were saved, and its next rebuild writes them.
+  if (v33.version === 33 && hasVersion34Fields(v33)) throw new Error(`Design data says version ${shown(given)} but has a projected line naming the corners its ends are on, which version 34 brought`);
+  const d = (v33.version === 33 ? { ...v33, version: 34 } : v33) as Partial<DesignDocument>;
   // Text quoted, so "5" (text) never reads as the 5 it is not (app sweep, finding 25).
   // A whole number above DESIGN_VERSION is from a newer SpindleLabs (kept by the unsaved-changes journal for it); anything else is wrong.
-  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 or 33)`);
+  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33 or 34)`);
   // An empty timeline is an empty design (24f4: everything deleted), shown with no body.
   if (!Array.isArray(d.profiles) || !Array.isArray(d.timeline?.features)) throw new Error("Design data has no timeline");
   if (!Array.isArray(d.sketches)) throw new Error("Design data has no sketches list");
