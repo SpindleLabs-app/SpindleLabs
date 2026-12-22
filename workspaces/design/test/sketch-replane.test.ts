@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ViewportPick } from "@fission/core";
+import { XY_PLANE, type ViewportPick } from "@fission/core";
 import { seeded } from "../../../packages/testing/src/index.ts";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { insertCombine } from "../src/combine.ts";
@@ -14,10 +14,11 @@ import { extrudeSketch } from "../src/extrude.ts";
 import { sketchEdgeTargets } from "../src/face-edges.ts";
 import { sketchSpot } from "../src/face-pick.ts";
 import { insertMove, NO_MOVE } from "../src/move.ts";
+import { projectPick } from "../src/projection.ts";
 import { BodyCache, rebuildTimeline, settleKept } from "../src/rebuild.ts";
 import { joinBodies, shownBodies, type Scene } from "../src/scene.ts";
-import { addFaceSketch, addSketch, drawCircle, pinNewPoints, sketchPlane } from "../src/sketch.ts";
-import { madeLater, placesFor, placeUnder, replanedSketch, type SketchPlace } from "../src/sketch-replane.ts";
+import { addFaceSketch, addSketch, drawCircle, pinNewPoints, projectEdges, sketchPlane } from "../src/sketch.ts";
+import { beforeSketch, madeLater, placesFor, placeUnder, replanedSketch, type SketchPlace } from "../src/sketch-replane.ts";
 import { deleteItem } from "../src/timeline-edits.ts";
 
 const kernel = nodeKernel();
@@ -175,9 +176,56 @@ test("on an origin or a construction plane: laid on it as a new sketch would be;
   const up = reopened(replanedSketch(e.doc, s.id, place as SketchPlace));
   near(await boundsOf(up, e.id), [3, 3, 12, 7, 7, 18]);
   assert.deepEqual(itemOf(up, s.id).dependsOn, [made.id]);
+  // And from it onto the box's top, the plane's frame gone with it.
+  near(await boundsOf((await put(up, s.id, "body:feature-1", [0, 0, 1])) as DesignDocument, e.id), [3, 3, 20, 7, 7, 26]);
   const after = insertConstruct(e.doc, "offset_plane", { plane: "XY" }, 12, { kind: "plane", near: [0, 0, 12], point: [0, 0, 12], normal: [0, 0, 1] });
   const no = placeUnder(after.doc, s.id, new Map(), { plane: `construct:${after.id}`, face: null, shift: false }, null)!;
   assert.match((no as { message: string }).message, /comes after Sketch 1 in the timeline/);
+});
+
+test("the design a sketch's faces are looked for in ends just before it, at the start for the first item", async () => {
+  const s = addSketch(partDocument("box", 40, 30, 20));
+  assert.equal(beforeSketch(s.doc, s.id).timeline.marker, "feature-1");
+  const first = { ...s.doc, timeline: { features: [...s.doc.timeline.features].reverse() } };
+  assert.equal(beforeSketch(first, s.id).timeline.marker, "start");
+  assert.equal((await places(first, s.id)).size, 0);
+  assert.throws(() => beforeSketch(s.doc, "sketch-99"), /there is no sketch sketch-99/);
+});
+
+test("hand-worked: an empty sketch moves; one with an edge projected into it is not put at the face's middle", async () => {
+  const s = addSketch(partDocument("box", 40, 30, 20));
+  const left = (await put(s.doc, s.id, "body:feature-1", [-1, 0, 0])) as DesignDocument;
+  assert.deepEqual([left.sketches[0].points, itemOf(left, s.id).dependsOn], [[], ["feature-1"]]);
+  // On the ground with the box's right edge there, (40, 0) to (40, 30), and a circle at (35, 25), off the 30 × 20 left side.
+  const { scene } = await built(s.doc);
+  const bottom = scene.bodies[0].view.face_normals.findIndex((n) => n?.[2] === -1);
+  assert.ok(bottom >= 0);
+  const { edges } = projectPick(s.doc, s.id, scene, XY_PLANE, { face: scene.faceStart[0] + bottom });
+  const right = edges.find((e) => e.shape.kind === "line" && e.shape.a[0] === 40 && e.shape.b[0] === 40)!;
+  const drawn = drawCircle(projectEdges(s.doc, s.id, [right]).doc, s.id, [35, 25], 2).doc;
+  const there = await places(drawn, s.id);
+  const side = [...there.values()].find((p) => p.kind === "face" && p.middle[0] === 0)!;
+  assert.deepEqual(replanedSketch(drawn, s.id, side).sketches[0].points, drawn.sketches[0].points);
+});
+
+test("hand-worked: a face of a box scaled twice as big, and a pocket's wall, are recorded as a sketch drawn there records them", async () => {
+  // 40 × 30 × 20 twice as big about the origin: its top is at z = 40, 80 × 60, and (10, 10) of it stays (10, 10).
+  const box = partDocument("box", 40, 30, 20);
+  const big = insertMove(box, ["body:feature-1"], { ...NO_MOVE, scale: 2 }, "scale");
+  const s = addSketch(big.doc);
+  const peg = extrudeSketch(drawCircle(s.doc, s.id, [10, 10], 2).doc, s.id, 6);
+  const up = (await put(peg.doc, s.id, "body:feature-1", [0, 0, 1])) as DesignDocument;
+  near(await boundsOf(up, peg.id), [8, 8, 40, 12, 12, 46]);
+  assert.deepEqual([up.sketches[0].face!.body!.size, up.sketches[0].face!.reversed], [2, false]);
+  // A slot 10 × 10 × 60 cut down through the box at x and y 10..20: its wall at x = 10 looks towards +x, the tool's own face turned round.
+  const tool = insertPreset(box, "box", 10, 10, 60);
+  const moved = insertMove(tool.doc, [`body:${tool.id}`], { ...NO_MOVE, x: 10, y: 10, z: -10 });
+  const cut = insertCombine(moved.doc, "body:feature-1", [`body:${tool.id}`], "cut");
+  const t = addSketch(cut.doc);
+  const wall = [...(await places(t.doc, t.id)).values()].find((p) => p.kind === "face" && Math.abs(p.middle[0] - 10) < 1e-9 && Math.abs(p.middle[1] - 15) < 1e-9)!;
+  const inside = reopened(replanedSketch(t.doc, t.id, wall));
+  assert.equal(inside.sketches[0].face!.reversed, true);
+  assert.equal(await planeWarning(inside, t.id), undefined);
 });
 
 const SEEDS = 60;
