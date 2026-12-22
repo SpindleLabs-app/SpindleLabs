@@ -333,6 +333,7 @@ test("a phone: a situation set up opens Run, the steps say what it wrote", async
   for (const [i, step] of sit.steps.entries()) {
     if (step.kind === "pick") await c.tap(step.role === "held" ? 4 : 0);
     if (step.kind === "material") await c.choose("select[name=guide-material]", "pla");
+      if (step.kind === "down") await c.click("[data-testlab=guide-down-down]");
     if (i < sit.steps.length - 1) await c.click("[data-testlab=guide-next]");
   }
   await c.click("[data-testlab=guide-finish]");
@@ -398,6 +399,7 @@ test("R2c: on a phone every way picking starts leaves the sheet open; the view's
         await c.tap(step.role === "held" ? 4 : 0);
       }
       if (step.kind === "material") await c.choose("select[name=guide-material]", "pla");
+      if (step.kind === "down") await c.click("[data-testlab=guide-down-down]");
       if (i < sit.steps.length - 1) await c.click("[data-testlab=guide-next]");
     }
     await c.click("[data-testlab=guide-finish]");
