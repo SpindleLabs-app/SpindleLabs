@@ -114,6 +114,23 @@ test("C4-4: after an update, another device's newer state is brought into the sa
   }
 });
 
+test("a newer state goes over its own project, checked against that one's save time, not another's; a copy stays one", async () => {
+  const acc = fakeAccount();
+  const pc = browser(acc, "pc");
+  pc.save("Other", "v1:7"); // listed first, saved at another time
+  pc.save("Bracket", "v1:40");
+  const tab = pc.tab(1);
+  await tab.syncAll();
+  const links = JSON.parse(pc.store.getItem(LINKS_PREFIX + "ada")!) as Record<string, { copy?: true; remote: string }>;
+  links.Bracket!.copy = true;
+  pc.store.setItem(LINKS_PREFIX + "ada", JSON.stringify(links));
+  const row = acc.rows.find((r) => r.name === "Bracket")!;
+  Object.assign(row, { body: "v1:60", revision: 2 });
+  assert.deepEqual(await tab.bring(row.id), { kind: "ok", value: "Bracket" });
+  assert.deepEqual([...pc.projects].map(([id, p]) => `${id} ${p.text}`), ["Other v1:7", "Bracket v1:60"]);
+  assert.equal(readLinks(pc.store, "ada").get("Bracket")!.copy, true);
+});
+
 test("a link whose second hash is damaged is dropped, as any damaged link", () => {
   const store = memoryStore();
   store.setItem(LINKS_PREFIX + "ada", JSON.stringify({ a: { remote: "r", revision: 1, hash: "h", now: 5 }, b: { remote: "r", revision: 1, hash: "h", now: "n" } }));
