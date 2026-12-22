@@ -3,6 +3,7 @@
 // with their validation, staleness and STL notes. The workspace drives it;
 // the panel only shows what it is given.
 
+import { GAP_TITLE } from "./sketch-gap.ts";
 import { areaIn, boxShown, commaWords, describeProvenance, readSizeText, summaryInUnit, volumeIn, type BodyView, type Feature, type Unit } from "@fission/core";
 import { currentUnit, downstreamChip, formatQuantity as fmt, UNIT_EVENT, type ChipInfo } from "@fission/ui";
 import { densityWords, massMaterials, massShown, readMassMaterial, SOLID_NOTE, writeMassMaterial } from "./body-mass.ts";
@@ -136,7 +137,7 @@ export const STAR_NOTE = "A star's points sit on a circle as wide as the smaller
 
 const HTML = `
   <h2 class="selection-quiet">Selection</h2>
-  <p id="selection-empty" class="selection-quiet">Nothing selected: click a face or an edge (double-click or double-tap for its whole body), or a body in the browser.</p>
+  <p id="selection-empty" class="selection-quiet">Nothing selected: click a face or an edge (double-click or double-tap for its whole body), or a body in the browser.<span id="selection-about"></span></p>
   <ul id="selection-list" class="selection-list"></ul>
   <p id="selection-note" class="bad" role="alert" hidden></p>
   <div id="selection-actions" class="verbs" role="group" aria-label="Actions for the selection" hidden></div>
@@ -166,6 +167,7 @@ const HTML = `
   <p id="stale-note" role="status" hidden>Out of date: these numbers are for the last part that built.</p>
   <p id="error" role="alert"></p>
   <p id="kept-warning" class="kept kept-warning" role="status" hidden></p>
+  <button id="kept-gap" class="sketch-look-at" type="button" title="${GAP_TITLE}" hidden></button>
   <section id="downstream" hidden>
     <h2>Downstream</h2>
     <div id="downstream-chips" role="group" aria-label="What other workspaces make from this design"></div>
@@ -293,8 +295,8 @@ export interface PropertiesPanel {
   showNoBody(): void;
   /** Why the last rebuild failed, or "" once one builds; `box`: a size refused, said just under that size's box and not at the panel's foot, out of sight (beginner runs, 22 Dec 2026). */
   showError(message: string, box?: SizeKey): void;
-  /** An extrude built from its kept shape (step 24d2): what happened and why, or "" for none. */
-  showWarning(message: string): void;
+  /** An extrude built from its kept shape (step 24d2): what happened and why, or "" for none; `gap` the button that goes to the gap it is about. */
+  showWarning(message: string, gap?: { label: string; go: () => void } | null): void;
   /** Dims the body's numbers while stale; says so in words when the rebuild failed. */
   markStale(stale: boolean, failed: boolean): void;
   /** The verbs the action registry offers for the selection, as buttons (none hides the row). */
@@ -414,6 +416,8 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
       drawIntent();
       $("provenance").textContent = feature === null ? NONE : describeProvenance(feature.provenance);
       $("no-part").hidden = feature !== null;
+      // With nothing selected the rest of the panel is about the last body made: said, or its sizes read as nobody's (Ben 2026-12-22).
+      $("selection-about").textContent = feature === null ? "" : ` The sizes and numbers below are for ${feature.provenance.self.label}.`;
     },
     showFeatureFailure(why) {
       $("feature-failure").textContent = why === "" ? "" : `Couldn't be made: ${why}`;
@@ -476,9 +480,13 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
         if (box !== undefined) line.scrollIntoView?.({ block: "nearest" });
       }
     },
-    showWarning(message) {
+    showWarning(message, gap = null) {
       $("kept-warning").textContent = message;
       $("kept-warning").hidden = message === "";
+      const go = $("kept-gap");
+      go.hidden = gap === null;
+      go.textContent = gap?.label ?? "";
+      go.onclick = gap?.go ?? null;
       markProblem();
     },
     markStale(stale, failed) {

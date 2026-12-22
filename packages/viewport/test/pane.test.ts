@@ -259,6 +259,17 @@ test("looking at a place (TestLab's heat card) turns only the pane's own view; a
   assert.deepEqual(calls, ["left.lookAtPlace 1,2,3"]);
 });
 
+test("gliding to a point (Design's Show the gap) turns only the pane's own view; a view without it offers none", () => {
+  const { scene, calls } = fakeScene();
+  const pane = paneViewports(scene);
+  const framed: Framing = { centre: [1, 2, 3], radius: 2 };
+  const left = pane({ ...fakeView("left", calls), glideToPoint: (p, size) => (calls.push(`left.glideToPoint ${p.join(",")} ${size}`), framed) });
+  const right = pane(fakeView("right", calls));
+  assert.deepEqual(left.glideToPoint?.([1, 2, 3], 4), framed);
+  assert.equal(right.glideToPoint, undefined);
+  assert.deepEqual(calls, ["left.glideToPoint 1,2,3 4"]);
+});
+
 test("gliding to a standard view (the demo tour) turns only the pane's own view, at its pace; a view without it offers none", () => {
   // Nightly survivors (11 Dec run by hand): the pane's glide was never called in a test.
   const { scene, calls } = fakeScene();
