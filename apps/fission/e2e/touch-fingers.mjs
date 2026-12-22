@@ -337,6 +337,8 @@ for (const [width, height, touch] of [[375, 667, true], [1280, 800, false]]) awa
   await page.tap("#move-panel .sign-key");
   assert.equal(await page.inputValue("#move-x"), "-20");
   assert.equal(await page.evaluate(() => document.activeElement?.id), "move-x", "the box keeps the focus, so the keyboard stays up");
+  // At its full size: a pressed button is drawn a little smaller for a moment (motion.css).
+  await page.locator("#move-panel .sign-key").evaluate((k) => Promise.all(k.getAnimations().map((a) => a.finished)));
   const key = await page.locator("#move-panel .sign-key").boundingBox();
   assert.ok(key.width >= 44 && key.height >= 44 && key.x >= 0 && key.x + key.width <= width, `a finger's size and on the screen (${JSON.stringify(key)})`);
   await page.tap("#float-finish");
