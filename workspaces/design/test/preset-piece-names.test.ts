@@ -121,7 +121,10 @@ async function pinnedAndProjected() {
 }
 
 test("an old file (version 6) naming the L-bracket's side, a pin and a projected edge by piece number alone opens on the same face, pin and edge", async () => {
-  const today = await pinnedAndProjected();
+  const made = await pinnedAndProjected();
+  // No file before version 34 names the corners a projected line's ends are on.
+  const bare = made.doc.sketches.map((s) => (s.projected ? { ...s, projected: s.projected.map(({ corners: _, ...p }) => p) } : s));
+  const today = { ...made, doc: { ...made.doc, sketches: bare } };
   const sketch = today.doc.sketches.find((s) => s.id === today.sketch)!;
   const [pin, projected] = [sketch.pins![0], sketch.projected![0]];
   // Today's names say the shape; the same file as version 6 wrote it says the piece alone.
