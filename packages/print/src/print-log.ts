@@ -57,7 +57,7 @@ export const PRINT_LOGGED_EVENT = "spindlelabs-print-logged";
 /** The stored shape's version: a store with a higher one was written by a newer app, which this one never overwrites. */
 export const PRINT_LOG_VERSION = 1;
 
-/** The limits, the same as the account's (supabase print_log.sql `print_log_limits`, checked by the tests). */
+/** The limits (`prints`: for each person), the same as the account's (supabase print_log.sql `print_log_limits`, checked by the tests). */
 export const PRINT_LOG_LIMITS = { prints: 500, name: 100, settings: 200, note: 500 } as const;
 
 /** The log as kept: the prints this app reads (newest made first), the entries it keeps without reading, and
@@ -172,16 +172,16 @@ export function printOf(made: PrintMade, now: Date, owner: string | null, id = n
   return { id, madeAt: at, name, settings: cut(made.settings, PRINT_LOG_LIMITS.settings), grams, minutes, result: "waiting", problem: null, note: "", updatedAt: at, owner };
 }
 
-/** Adds a print for `made` to the log in `storage` (the oldest goes when 500 are kept); gives it, or null when the
- * log can't be written. */
+/** Adds a print for `made` to the log in `storage`; gives it, or null when the log can't be written. Each account's
+ * prints here, and those of no account, count to 500 on their own: the oldest of the same owner goes when a new one is
+ * over, never another person's on a shared computer (their account would take it as deleted when they sign in again). */
 export function addPrint(storage: Store | null, made: PrintMade, now: Date, id?: string): { print: PrintEntry; dropped: PrintEntry | null } | null {
   let log = readLog(storage);
   const print = printOf(made, now, currentOwner(storage), id);
-  let dropped: PrintEntry | null = null;
-  while (log.prints.length >= PRINT_LOG_LIMITS.prints) {
-    dropped = log.prints[log.prints.length - 1];
-    log = without(log, dropped);
-  }
+  const theirs = log.prints.filter((p) => p.owner === print.owner);
+  // One for one, even when more than 500 are here (prints of no account kept in this one by choice).
+  const dropped = theirs.length >= PRINT_LOG_LIMITS.prints ? theirs[theirs.length - 1] : null;
+  if (dropped) log = without(log, dropped);
   log = { ...log, prints: [print, ...log.prints] };
   return writeLog(storage, log) ? { print, dropped } : null;
 }
