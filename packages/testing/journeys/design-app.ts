@@ -52,7 +52,12 @@ export function chooseShape(a: { window: { document: unknown; Event: unknown } }
   choice.dispatchEvent(new (a.window.Event as typeof Event)("change", { bubbles: true }));
 }
 
-export async function app(start: DesignDocument, plugin: WorkspacePlugin = designWorkspace, options: { actions?: ActionRegistry } = {}) {
+/**
+ * `options.helper`: Design gets a helper kernel (the shell's second kernel for live previews), here the same node kernel
+ * behind a second handle, so the exact previews (Combine's result, a sketch's live bodies, a timeline drop, the AI's
+ * change) are built as in the app. Off by default: the journeys written before it run as they did.
+ */
+export async function app(start: DesignDocument, plugin: WorkspacePlugin = designWorkspace, options: { actions?: ActionRegistry; helper?: boolean } = {}) {
   await previous?.close();
   const window = new Window({ width: 1280, height: 800 });
   const document = window.document as unknown as Document;
@@ -149,6 +154,7 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
     changeNotes: new ChangeNotes(),
     openWorkspace() {},
     workspaceTitle: (id) => id,
+    ...(options.helper === true && { helperKernel: () => ({ call: ((op: string, ...args: unknown[]) => (kernel.call as (op: string, ...a: unknown[]) => Promise<unknown>)(op, ...args)) as KernelCalls["call"], close() {} }) }),
   };
   // The shell's restore: the snapshot read like an opened file, the workspace mounted afresh on it.
   const history = createHistory({

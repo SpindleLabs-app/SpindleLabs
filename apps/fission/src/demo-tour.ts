@@ -103,6 +103,8 @@ export function demoTour(host: TourHost) {
   let busy = false;
   let ended = true;
   let sixArms = false;
+  /** The undo step step 11's OK recorded (its button's words then), for sixArmsOff to check it is still the last. */
+  let sixArmsStep: string | null = null;
   let ticket = 0;
   /** Step 12's test started early (as step 11 is read): still working, and the watch that drops it if the design is edited. */
   let earlyWorking = false;
@@ -365,22 +367,35 @@ export function demoTour(host: TourHost) {
   }
 
   /** Step 11's edit: the pattern's count typed as 6 in its own Edit feature panel, and OK; then the panel opened again so the 6 stays in view until the step is left. */
-  async function sixArmsOn() {
+  async function sixArmsOn(mine: number) {
+    // The tour ended (Escape, its x) or moved on during a wait (app hunt A6-4): it stops there and changes nothing more.
+    const gone = () => mine !== ticket;
     await openPattern();
+    if (gone()) return closePattern();
     const count = document.getElementById("pattern-count3") as HTMLInputElement;
     await sleep(500); // seen before it changes
+    if (gone()) return closePattern();
     count.value = "6";
     count.dispatchEvent(new Event("input", { bubbles: true }));
     count.dispatchEvent(new Event("change", { bubbles: true }));
     await sleep(700);
-    await until(() => !(document.getElementById("pattern-ok") as HTMLButtonElement | null)?.disabled, "The pattern's preview", 10_000);
+    await until(() => gone() || !(document.getElementById("pattern-ok") as HTMLButtonElement | null)?.disabled, "The pattern's preview", 10_000);
+    if (gone()) return closePattern(); // its Cancel: the count typed is never recorded
     press("#pattern-ok", "OK");
     // OK waits for the kernel's check before the edit lands: wait for the edit itself, then its rebuild.
     await until(() => armCount() === 6 && (document.getElementById("pattern-panel")?.hidden ?? true) !== false, "The six arms", REBUILD_WAIT_MS);
     sixArms = true;
+    sixArmsStep = undoStep(); // the undo step OK recorded, so sixArmsOff undoes that step and no other
     await rebuilt();
+    if (gone()) return;
     // OK closes the panel and Properties takes its place; open it again so the 6 stays on screen (Ben, 10 Dec).
     await openPattern();
+    if (gone()) closePattern();
+  }
+
+  /** What Undo would take back now, as its button says it (main.ts showUndoRedo's data-project-step). */
+  function undoStep(): string | null {
+    return document.getElementById("undo")?.dataset.projectStep ?? null;
   }
 
   /** Puts the four arms back with Undo, when step 11 changed them. */
@@ -392,6 +407,11 @@ export function demoTour(host: TourHost) {
     // With a tool open, Undo only cancels the tool: close the panel first, then Undo takes the 6 back.
     closePattern();
     await until(() => !patternOpen(), "The pattern's panel closed", 5000);
+    // A step of the person's own came after the six arms (a box inserted at step 11): Undo would take that back, not
+    // the arms (app hunt A6-4), so the arms are left and the card says so.
+    const step = sixArmsStep;
+    sixArmsStep = null;
+    if (step === null || undoStep() !== step) throw new Error("The six arms were left as they are: Undo would take back your own change first");
     press("#undo", "Undo");
     await until(() => armCount() === 4, "The four arms back", REBUILD_WAIT_MS);
     await rebuilt(() => earlyWorking);
@@ -493,7 +513,7 @@ export function demoTour(host: TourHost) {
         // Design changes the open project in place (its workspaces' data): the four arms are kept as they are now.
         const now = host.project();
         const fourArms: Project = { ...now, workspaces: { ...now.workspaces } };
-        await sixArmsOn();
+        await sixArmsOn(mine);
         // Already under way (or done) on the helper since the demo opened; else started now, on the app's kernel.
         if (mine === ticket && aside === null) startEarly(fourArms);
       }
