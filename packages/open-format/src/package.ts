@@ -105,6 +105,7 @@ export async function readPackage(bytes: Uint8Array): Promise<ReadResult> {
   if (!second || second.name !== 'manifest.json' || byOffset[1] !== second) {
     throw new FormatError('manifest-not-second', 'the second entry must be "manifest.json"');
   }
+  if (second.uncompressedSize > MAX_PLAIN_BYTES) throw new FormatError('part-too-large', `manifest.json is over ${MAX_PLAIN_BYTES} bytes`);
   const parsed = validateManifest(parseStrictJsonBytes(await readEntryData(bytes, second), 'manifest.json'));
 
   // the manifest against the zip
@@ -121,6 +122,10 @@ export async function readPackage(bytes: Uint8Array): Promise<ReadResult> {
     if (!e) throw new FormatError('missing-part', `${part.path} is listed in the manifest but not in the file`);
     if (e.uncompressedSize !== part.size) {
       throw new FormatError('size-mismatch-manifest', `${part.path} is ${e.uncompressedSize} bytes; the manifest says ${part.size}`);
+    }
+    // A plain project's own limit, before a byte of it is unpacked.
+    if (part.role === 'history' && e.uncompressedSize > MAX_PLAIN_BYTES) {
+      throw new FormatError('part-too-large', `${part.path} is over ${MAX_PLAIN_BYTES} bytes`);
     }
   }
   const listed = new Set(parsed.parts.map((p) => p.path));
@@ -233,6 +238,7 @@ export async function writePackage(contents: PackageContents): Promise<Uint8Arra
   }
   validateManifest(manifest);
   const historyPart = manifest.parts.find((p) => p.role === 'history')!;
+  if (historyPart.size > MAX_PLAIN_BYTES) throw new FormatError('part-too-large', `${historyPart.path} is over ${MAX_PLAIN_BYTES} bytes`);
   readHistory(contents.parts.get(historyPart.path)!, 'bad-history', historyPart.path);
   const inputs: ZipInput[] = [
     { name: 'mimetype', data: encoder.encode(PACKAGE_MEDIA_TYPE), method: 0 },

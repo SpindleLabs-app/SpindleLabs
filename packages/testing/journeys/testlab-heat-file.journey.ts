@@ -13,6 +13,7 @@ import { insertMove, insertPreset, partDocument, registerDesign, syncGraph, type
 import { mountTestLabPage, readTestFile, setHeatShown, type HeatTestFile } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 import { rerunTestFile, type RerunReport } from "../src/testlab-rerun.ts";
+import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -52,7 +53,7 @@ async function exportedHeatRun(design: DesignDocument, join: boolean, groups: (g
     setOverlay: (_o: AnalysisOverlay) => {},
     clearOverlay: () => {},
   };
-  const ctx = { project, projectChanged: () => {}, graph, changeNotes: notes, toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: () => {}, graph, changeNotes: notes, history: quietHistory(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
   doc.body.append(ctx.properties);
   const last = (root: HTMLElement, sel: string) => [...root.querySelectorAll<HTMLElement>(sel)].at(-1) ?? null;
   const Ev = (win as unknown as typeof globalThis).Event;

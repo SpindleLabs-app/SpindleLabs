@@ -9,7 +9,7 @@
 // Nothing is saved in the design: it is a view of it.
 
 import { areaIn, fromMm, type AnalysisOverlay, type OverlayPlace, type Unit } from "@fission/core";
-import { printCheck, P1S_RULES, PRESET_PICKED_KEY, presetSettingsOf, readPresets, type CheckMesh, type PrintCheck, type PrintRules } from "@fission/print";
+import { leastWall, printCheck, P1S_RULES, PRESET_PICKED_KEY, presetSettingsOf, readPresets, type CheckMesh, type PrintCheck, type PrintRules } from "@fission/print";
 
 /** Where the on/off choice is kept (this browser only). */
 export const PRINT_CHECK_KEY = "spindlelabs.design.print-check";
@@ -89,7 +89,7 @@ export function printCheckOverlays(found: PrintCheck, rules: PrintRules, unit: U
     out.push({
       id: PRINT_CHECK_IDS.thin,
       label: `Too thin to print: ${mm(found.thinnest ?? 0, 2)} thinnest`,
-      detail: `Walls under ${mm(rules.lineWidth, 2)} (one line from the 0.4 mm nozzle) and skins under one ${mm(rules.layerHeight, 2)} layer are left out by the slicer. Make them thicker.`,
+      detail: `Walls under about ${mm(leastWall(rules), 2)} (a wall is two lines from the 0.4 mm nozzle, side by side) and skins under one ${mm(rules.layerHeight, 2)} layer are left out by the slicer. Make them thicker.`,
       marks: [{ target: { triangles: found.thin }, severity: "warning" }],
     });
   if (found.sag.length > 0)
@@ -114,7 +114,7 @@ export function printCheckOverlays(found: PrintCheck, rules: PrintRules, unit: U
     out.push({
       id: PRINT_CHECK_IDS.clear,
       label: `Print check: nothing to fix (P1S, ${mm(rules.layerHeight, 2)} layers)`,
-      detail: `No overhangs past ${rules.overhangAngle}°, no walls under ${mm(rules.lineWidth, 2)}, no bridges over ${mm(rules.bridgeLimit, 0)} and no narrow necks.`,
+      detail: `No overhangs past ${rules.overhangAngle}°, no walls under ${mm(leastWall(rules), 2)}, no bridges over ${mm(rules.bridgeLimit, 0)} and no narrow necks.`,
       marks: [{ target: { triangles: [] }, severity: "info" }],
     });
   return out;

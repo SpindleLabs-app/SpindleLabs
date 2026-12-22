@@ -1,5 +1,5 @@
 // What Design offers Laser to list (representations.ts DESIGN_OUTLINES): every ready-made profile and every sketch with
-// curves that is not suppressed, by its browser name, handed over as an exact outline. Read from the project's data alone;
+// curves that the design builds now, by its browser name, handed over as an exact outline. Read from the project's data alone;
 // the bodies' own list (lister.test.ts) stays bodies only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +7,7 @@ import { emptyProject, RepresentationRegistry, type KernelCalls } from "@fission
 import { partDocument } from "../src/document.ts";
 import { DESIGN_OUTLINES, registerDesign } from "../src/representations.ts";
 import { addSketch, drawRectangle } from "../src/sketch.ts";
-import { suppressItem } from "../src/timeline-edits.ts";
+import { moveMarker, suppressItem } from "../src/timeline-edits.ts";
 
 /** A stand-in kernel: sketch_outline answers one closed 60 × 40 rectangle, whatever it is given. */
 const RECT = { outer: { path: { corners: [0, 0, 60, 0, 60, 40, 0, 40], bulges: [0, 0, 0, 0] } }, holes: [] };
@@ -64,4 +64,17 @@ test("each listed sketch and profile is picked in the one selection as Design pi
   const profiles = registry().objectsOf(DESIGN_OUTLINES, projectWith(partDocument("slot", 60, 20, 5))).filter((o) => o.type === "design.profile");
   assert.equal(profiles.length, 1);
   assert.deepEqual(profiles[0].selectAs, { kind: "outline", id: "outline:profile-1" });
+});
+
+test("a shape rolled back past the marker, or a suppressed plate's profile, is not listed: the laser cuts what DesignLab shows (bug-reports #41)", () => {
+  const names = (d: unknown) => registry().objectsOf(DESIGN_OUTLINES, projectWith(d)).map((o) => o.id);
+  // A slot plate (feature-1, from profile-1), then two drawn sketches after it.
+  const a = addSketch(partDocument("slot", 60, 20, 5));
+  const one = drawRectangle(a.doc, a.id, [0, 0], [60, 40]).doc;
+  const b = addSketch(one);
+  const all = drawRectangle(b.doc, b.id, [0, 0], [30, 10]).doc;
+  assert.deepEqual(names(all), ["profile-1", a.id, b.id]);
+  assert.deepEqual(names(moveMarker(all, a.id)), ["profile-1", a.id]);
+  assert.deepEqual(names(moveMarker(all, "start")), []);
+  assert.deepEqual(names(suppressItem(all, "feature-1", true)), [a.id, b.id]);
 });

@@ -45,14 +45,17 @@ test("a box on the plate hangs nowhere; lifted alone it still sits on the plate 
   assert.equal(overhangArea([stl(box(0, 0, 5, 10, 10, 15))]), 0);
 });
 
-test("a 30 × 30 mm plate held 10 mm up hangs by its whole underside: 900 mm², worked by hand", () => {
+test("a 30 × 30 mm plate held 10 mm up hangs by all of its underside but what rests on the column: 800 mm², worked by hand", () => {
   // The column (10 × 10 × 10) stands on the plate; the plate (30 × 30 × 2) sits on it as its own body. Its bottom
-  // face, 30 × 30 = 900 mm², faces straight down 10 mm up; the column's own faces are upright or on the plate or up.
+  // face, 30 × 30 = 900 mm², faces straight down 10 mm up, 10 × 10 = 100 mm² of it on the column (bug-reports #39);
+  // the column's own faces are upright or on the plate or up. Sampled every half millimetre: within 1 %.
   const column = stl(box(10, 10, 0, 20, 20, 10));
   const plate = stl(box(0, 0, 10, 30, 30, 12));
-  assert.ok(Math.abs(overhangArea([column, plate]) - 900) < 1e-3);
+  assert.ok(Math.abs(overhangArea([column, plate]) - 800) < 8);
   // Its files in either order: the same.
-  assert.ok(Math.abs(overhangArea([plate, column]) - 900) < 1e-3);
+  assert.ok(Math.abs(overhangArea([plate, column]) - 800) < 8);
+  // The plate alone in mid-air over a speck on the bed: all of it hangs.
+  assert.ok(Math.abs(overhangArea([stl(box(100, 0, 0, 101, 1, 1)), plate]) - 900) < 1e-3);
 });
 
 test("the 45° boundary: a strip leaning 0.9 × 45° prints without, 1.1 × 45° needs support (100 mm²)", () => {
@@ -77,10 +80,10 @@ test("bad input adds nothing and never throws", () => {
   assert.equal(overhangArea([new Uint8Array(10)]), 0);
   // A count larger than the bytes hold reads only the triangles there.
   assert.equal(overhangArea([stl(box(0, 0, 0, 10, 10, 10), 1000)]), 0);
-  // A corner that is not a number: that triangle skipped, the rest counted (the plate's 900 mm² stays).
+  // A corner that is not a number: that triangle skipped, the rest counted (the plate's 800 mm² stays).
   const plate = box(0, 0, 10, 30, 30, 12);
   const broken = [[[Number.NaN, 0, 20], [1, 0, 20], [0, 1, 19]] as P[], ...plate];
-  assert.ok(Math.abs(overhangArea([stl(box(10, 10, 0, 20, 20, 10)), stl(broken)]) - 900) < 1e-3);
+  assert.ok(Math.abs(overhangArea([stl(box(10, 10, 0, 20, 20, 10)), stl(broken)]) - 800) < 8);
   // A triangle with no area.
   assert.equal(overhangArea([stl([[[0, 0, 0], [1, 0, 0], [2, 0, 0]], [[0, 0, 5], [1, 0, 5], [2, 0, 5]]])]), 0);
   for (const angle of [Number.NaN, -1, 91]) assert.equal(overhangArea([strip(90)], angle), 0, String(angle));
@@ -157,4 +160,18 @@ test("192 flares leaning exactly 45° ask for no supports, in the file's 32-bit 
             if (overhangArea([stl(flat)]) > 0 && printCheck([mesh(flat)]).supportsArea > 0) steeper++;
           }
   assert.deepEqual({ hung, marked, steeper }, { hung: 0, marked: 0, steeper: 192 });
+});
+
+test("hand-worked (bug-reports #39): a body standing on another, uncombined, needs no supports", () => {
+  const words = (files: Uint8Array[]) => supportsHint(overhangArea(files), false)!;
+  const base = stl(box(0, 0, 0, 40, 40, 5));
+  // The hunt's post, 10 × 10 × 20 on a 40 × 40 × 5 plate: its whole foot rests. And the same sunk 2 mm into the plate.
+  for (const z of [5, 3]) assert.equal(overhangArea([base, stl(box(15, 15, z, 25, 25, 25))]), 0, `foot at ${z}`);
+  assert.equal(words([base, stl(box(15, 15, 5, 25, 25, 25))]).recommended, false);
+  // A 20 × 20 post half off the plate's edge: 20 × 10 = 200 mm² hangs.
+  const half = overhangArea([base, stl(box(30, 10, 5, 50, 30, 25))]);
+  assert.ok(Math.abs(half - 200) < 4, String(half));
+  assert.equal(words([base, stl(box(30, 10, 5, 50, 30, 25))]).recommended, true);
+  // Held 0.1 mm over it (past TOUCH_MM, 0.05) nothing rests.
+  assert.ok(Math.abs(overhangArea([base, stl(box(15, 15, 5.1, 25, 25, 25))]) - 100) < 1e-3);
 });

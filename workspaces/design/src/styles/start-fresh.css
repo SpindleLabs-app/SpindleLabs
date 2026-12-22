@@ -10,8 +10,8 @@
 .start-fresh h2 { margin: 0 0 8px; font-size: 1.1em; }
 .start-fresh p { margin: 0 0 14px; line-height: 1.45; color: var(--text-c4cbd5); }
 .start-fresh .start-fresh-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.start-fresh #start-fresh-confirm:not(#none) { background: var(--fill-6b2328); border-color: var(--line-e0656d); font-weight: 600; }
-.start-fresh #start-fresh-confirm:not(#none):hover { background: var(--fill-82292f); }
+.start-fresh #start-fresh-confirm:not(#none) { background: var(--fill-6b2328); color: var(--white); border-color: var(--line-e0656d); font-weight: 600; }
+.start-fresh #start-fresh-confirm:not(#none):hover { background: var(--fill-82292f); color: var(--white); }
 @media (max-width: 640px) {
   .start-fresh button:not(#none) { min-height: 44px; }
 }

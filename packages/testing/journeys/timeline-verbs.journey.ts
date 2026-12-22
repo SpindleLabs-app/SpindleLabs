@@ -84,10 +84,10 @@ test("hand-worked: a box and an extruded rectangle download as one STL of 24 tri
   const bodies = shownBodyRefs(doc);
   assert.deepEqual(bodies.map((b) => b.id), ["body:feature-1", `body:${extrude}`]);
   // Both from z = 0, the extrude inside the box: the file's surfaces cross, but each body alone is solid, so the export
-  // says the bodies overlap and offers Combine > Join, never "Not solid" (export hunt 2026-11-12 D; the file is still
+  // says the bodies overlap and what to do, never "Not solid" (export hunt 2026-11-12 D; the file is still
   // saved, its header unstamped, and the file's own check is kept).
   const out = await a.run(DOWNLOAD_STL, bodies);
-  assert.equal(out.message, "Exported Verbs.stl. The 2 bodies touch or overlap: each body is solid on its own, but where they meet their surfaces cross, and some slicers refuse such a file (Slice for printing sends them one by one, which is safe). Combine > Join makes them one part.");
+  assert.equal(out.message, "Exported Verbs.stl. 2 pieces in the file touch or overlap. If your print program refuses it, use File, then Export 3MF or OBJ.");
   assert.deepEqual((out as { notes?: unknown }).notes, { touching: 2 });
   assert.equal(out.bad, true);
   assert.equal(out.solid?.verdict, "problems");

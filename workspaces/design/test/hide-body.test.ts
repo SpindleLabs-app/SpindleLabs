@@ -15,7 +15,7 @@ import { addSketch, drawRectangle } from "../src/sketch.ts";
 import { extrudeSketch } from "../src/extrude.ts";
 import { deleteItem, hideBody, moveMarker, reorderItem, suppressItem, TIMELINE_STEPS } from "../src/timeline-edits.ts";
 import { browserTree, rowReference, type BrowserNode } from "../src/browser.ts";
-import { ALL_HIDDEN_STL, NO_BODY_STL, noBodyWords, shownBodyFeature, shownBodyRefs } from "../src/actions.ts";
+import { ALL_HIDDEN_STL, NO_BODY_STL, STEPS_HIDDEN_STL, noBodyWords, shownBodyFeature, shownBodyRefs } from "../src/actions.ts";
 import { bodyReference } from "../src/references.ts";
 import { BodyCache, rebuildTimeline } from "../src/rebuild.ts";
 import { shownBodies } from "../src/scene.ts";
@@ -174,7 +174,8 @@ test("a hidden body is not selected from its rows, offered a verb, or in the who
   // Why it is empty: every body hidden says so and how to show one; nothing built says that instead.
   assert.equal(noBodyWords(both), ALL_HIDDEN_STL);
   assert.equal(ALL_HIDDEN_STL, "There is no body to download: every body is hidden. Show one with its eye in the browser.");
-  assert.equal(noBodyWords(moveMarker(d, "start")), NO_BODY_STL);
+  // Stepped back to the start, the steps are there and only not shown: it says that, and how to bring them back.
+  assert.equal(noBodyWords(moveMarker(d, "start")), STEPS_HIDDEN_STL);
   // Both failed, one of them hidden: nothing would build if shown, so nothing builds.
   assert.equal(noBodyWords(both, new Set(["feature-1", "feature-11"])), NO_BODY_STL);
   // One hidden, the other failed: the hidden one would download if shown.
@@ -220,7 +221,7 @@ test("hand-worked: a version 5 file's eyes list items' ids; opened, each solid i
   // folder; version 6 lists the two bodies as body:feature-1 and body:feature-11, the rest unchanged, in the same order.
   const v5 = { ...structuredClone(part()), version: 5, hidden: ["feature-1", "sketch-2", "feature-11", "folder-bodies"] };
   const read = readDesignDocument(v5);
-  assert.equal(read.version, 31);
+  assert.equal(read.version, 34);
   assert.deepEqual(read.hidden, ["body:feature-1", "sketch-2", "body:feature-11", "folder-bodies"]);
   assert.deepEqual([bodyHiddenIn(read, "body:feature-1"), bodyHiddenIn(read, "body:feature-11")], [true, true]);
   // A version 5 list holding what version 5 refused is still refused, in version 6's words.

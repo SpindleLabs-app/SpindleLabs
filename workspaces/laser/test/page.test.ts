@@ -2,12 +2,15 @@
 // page in a DOM (happy-dom). The real app in Chromium: apps/fission/e2e/laser-page.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSelection, RepresentationRegistry, type Outline, type WorkspaceContext } from "@fission/core";
+import { createHistory, createSelection, RepresentationRegistry, type Outline, type WorkspaceContext } from "@fission/core";
 import { emptyBedNote, flatScene, laserWorkspace, layOut, LEFT_EACH, LEFT_NAMED, leftWords, listMm, layoutWords, mountLaserPage, OUTLINES_LISTER, pairWords, readLaserData, readParts, setLaserShown, sheetSvg, type PartsRelation, type Relate, type SaveText } from "../src/index.ts";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { partsRelation } from "../src/overlap.ts";
 
 const { Window } = await import("happy-dom");
+
+/** A history nothing is held in or recorded to. */
+const quietHistory = () => createHistory({ capture: () => "", restore: () => {} });
 
 const rect = (w: number, h: number): Outline => ({ outer: { path: { corners: [0, 0, w, 0, w, h, 0, h], bulges: [] } }, holes: [] });
 
@@ -195,6 +198,7 @@ function mount(save?: SaveText, laser?: unknown, relate?: Relate, realKernel?: u
     browser: slot(),
     properties: slot(),
     representations: registry,
+    history: quietHistory(),
     selection,
     viewport: { element, showImage: (image: unknown) => viewport.push(`showImage(${image})`), clearImage: () => viewport.push("clearImage"), showBody: refuse("showBody"), setView: refuse("setView"), fit: refuse("fit") },
   } as unknown as WorkspaceContext;
@@ -364,7 +368,7 @@ test("without ?laser the workspace is the placeholder; with it, the page", async
   const slot = () => doc.body.appendChild(doc.createElement("div"));
   const registry = fakeRegistry();
   registry.registerLister(OUTLINES_LISTER, () => []);
-  const ctx = { project: { workspaces: {} }, projectChanged: () => {}, kernel, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, selection: createSelection(), viewport: { element: slot(), showImage: () => {}, clearImage: () => {} } } as unknown as WorkspaceContext;
+  const ctx = { project: { workspaces: {} }, projectChanged: () => {}, history: quietHistory(), kernel, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, selection: createSelection(), viewport: { element: slot(), showImage: () => {}, clearImage: () => {} } } as unknown as WorkspaceContext;
   setLaserShown(false);
   const off = laserWorkspace.mount(ctx);
   assert.equal(ctx.browser.querySelector(".laser-page"), null);
@@ -461,7 +465,7 @@ test("hand-worked: a picked part shows its place; a typed X moves it there, ever
   assert.equal(box.querySelector("legend")!.textContent, "Sketch b");
   assert.deepEqual([field("x").value, field("y").value, field("angle").value], ["66", "3", "0"]);
   assert.equal(partWords(), "In the rows. Move or turn it and every part stays where it is.");
-  assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-arrange]")!.hidden, true); // nothing placed by hand yet
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, true); // nothing placed by hand yet
   assert.equal(placed(), undefined); // picking changes nothing in the project
   assert.deepEqual(changes, []);
   type("x", "100");
@@ -470,7 +474,7 @@ test("hand-worked: a picked part shows its place; a typed X moves it there, ever
   assert.deepEqual(changes, ["Move Sketch b on the laser bed"]);
   assert.deepEqual(drawn(), ["M3 -3L63 -3L63 -43L3 -43Z", "M100 -3L130 -3L130 -13L100 -13Z"]);
   assert.equal(partWords(), "");
-  assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-arrange]")!.hidden, false);
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, false);
   press("button[data-save=svg]");
   await new Promise((r) => setTimeout(r, 0));
   assert.match(saved, /<path id="part-b" d="M100 -3L130 -3L130 -13L100 -13Z"/);
@@ -572,7 +576,7 @@ test("hand-worked: Back in the rows gives one part back to the rows, round the p
   assert.deepEqual(placed(), {});
   assert.equal(changes.at(-1), "Arrange the laser parts in rows");
   assert.deepEqual(drawn(), ["M3 -3L63 -3L63 -43L3 -43Z", "M66 -3L96 -3L96 -13L66 -13Z"]);
-  assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-arrange]")!.hidden, true);
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, true);
   mounted.unmount();
 });
 

@@ -336,6 +336,8 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
     changeDesign(doc: DesignDocument) {
       ctx.project = { ...ctx.project, workspaces: { ...ctx.project.workspaces, design: doc } };
     },
+    /** Design put to sleep, as the shell does before it puts it away for another project. */
+    sleep: () => view.sleep?.(),
     /** Another workspace shown, then Design again (X7: asleep, then woken). */
     async away() {
       view.sleep?.();

@@ -85,8 +85,8 @@ try {
       assert.ok(!header(bytes).includes("checked solid"), header(bytes));
       const b = await badge(page);
       assert.equal(b.state, "touching");
-      assert.equal(b.title, "The 2 bodies touch or overlap");
-      assert.match(b.detail, /^Each body is solid on its own, .* Combine > Join makes them one part\.$/);
+      assert.equal(b.title, "2 pieces in the file touch or overlap");
+      assert.equal(b.detail.trim(), "If your print program refuses it, use File, then Export 3MF or OBJ.");
       assert.match(await places(page), /^points [1-9]/);
       // A tap on the card's middle goes through to the view under it (only ✕ takes taps), so a card left open never
       // stops the next pick.

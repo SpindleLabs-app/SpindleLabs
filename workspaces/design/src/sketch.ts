@@ -21,6 +21,7 @@ import { madePoints, profileCurves, projectedOpen, type EdgeShape, type SketchPr
 import { readProfileReference } from "./references.ts";
 import { followingPoints, keptConstraints, withoutCurveConstraints } from "./constraints.ts";
 import { SAME_PLACE } from "./snap.ts";
+import { plainNumbers } from "./sketch-gap.ts";
 
 /** The undo step each sketch edit is recorded as. */
 export const SKETCH_STEPS = { create: "Create sketch", draw: "Draw line", rectangle: "Draw rectangle", circle: "Draw circle", polygon: "Draw polygon", slot: "Draw slot", point: "Draw point", arc: "Draw arc", centre: "Draw centre arc", tangent: "Draw tangent arc", project: "Project", unproject: "Remove projection", delete: "Delete line", move: "Move point", horizontal: "Horizontal", vertical: "Vertical", coincident: "Coincident", fix: "Fix", dimension: "Dimension", redimension: "Change dimension", unconstrain: "Delete constraint", fit: "Tag fit", unfit: "Remove fit" } as const;
@@ -590,7 +591,9 @@ export function projectEdges(doc: DesignDocument, sketchId: string, edges: reado
  * (27d: deleted whole): its curve, and its points no other curve shares
  * (a line drawn from a projected corner keeps that corner, now an
  * ordinary point); its feature no longer depended on when nothing else
- * names it.
+ * names it. The sketch's own points on their own (`drawPoint`) stay with
+ * their pins, as in `deleteCurve` (lost work hunt 2026-12-22, L4-1: they
+ * went, their pins stayed, and the project would not open again).
  */
 export function unproject(doc: DesignDocument, sketchId: string, projectionId: string): DesignDocument {
   const sketch = sketchIn(doc, sketchId);
@@ -598,8 +601,8 @@ export function unproject(doc: DesignDocument, sketchId: string, projectionId: s
   if (!p) throw new Error(`sketch ${sketchId} holds no projection ${shown(projectionId)}`);
   const projected = sketch.projected!.filter((x) => x !== p);
   const curves = sketch.curves.filter((c) => c.id !== p.made);
-  const used = usedPoints(curves, projected);
-  return withRefs(doc, { ...sketch, curves, points: sketch.points.filter((q) => used.has(q.id)) }, sketch.pins ?? [], projected);
+  const used = new Set([...usedPoints(curves, projected), ...lonePoints(sketch)]);
+  return withRefs(doc, { ...sketch, curves, points: sketch.points.filter((q) => used.has(q.id)) }, sketch.pins?.filter((q) => used.has(q.point)) ?? [], projected);
 }
 
 /** The sketch's lines as the kernel takes them, rebuilt from point ids (its circles and arcs are in `sketchCurves`). */
@@ -642,9 +645,11 @@ export function curvesOf(points: readonly SketchPoint[], curves: readonly Sketch
  */
 export const TOUCHING_CURVES = "two of its curves cross, touch or come closer than 0.001 mm; move them apart";
 
-/** A sketch_outline answer with TOUCHING_CURVES for the kernel's words when it names two curves. */
+/** A sketch_outline answer with TOUCHING_CURVES for the kernel's words when it names two curves, and any other reason's numbers rounded (sketch-gap.ts). */
 export function plainOutline<T extends { closed: unknown } | { open: string; invalid?: readonly unknown[] }>(out: T): T {
-  return "open" in out && out.invalid?.length === 2 ? { ...out, open: TOUCHING_CURVES } : out;
+  if (!("open" in out)) return out;
+  const open = out.invalid?.length === 2 ? TOUCHING_CURVES : plainNumbers(out.open);
+  return open === out.open ? out : { ...out, open };
 }
 
 export async function askOutline(kernel: KernelCalls, curves: ReturnType<typeof sketchCurves>) {

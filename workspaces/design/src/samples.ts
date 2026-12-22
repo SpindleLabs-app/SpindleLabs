@@ -29,7 +29,7 @@ export const EXAMPLES: readonly ExampleModel[] = [
   {
     id: "gingerbread-house",
     label: "Gingerbread house",
-    title: "Add a Christmas gingerbread house on a snowy cake board (about 42 cm across, 207 bodies), built step by step in the timeline",
+    title: "Add a Christmas gingerbread house on a snowy cake board (about 42 cm across, 234 bodies), built step by step in the timeline",
     load: async () => (await import("./samples/gingerbread-house.spindle?raw")).default,
   },
   {

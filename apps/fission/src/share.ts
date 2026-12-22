@@ -60,9 +60,18 @@ export function likeParts(client: Pick<AuthClient, "asPerson" | "asAnyone" | "st
   };
 }
 
+/** Said when a dialog opened for one person is used after another signed in (in another tab). */
+export const PERSON_CHANGED = "someone else is signed in here now. Close this and open it again.";
+
 export function startShares(client: AuthClient, host: ShareHost, signInWords: (words: string) => void) {
   const api = sharesApi(client);
   const base = () => location.origin + location.pathname;
+  const person = () => {
+    const s = client.state();
+    return s.kind === "signed-in" ? s.user.id : null;
+  };
+  /** Who the Share dialog was opened for. */
+  let openedFor: string | null = null;
   let dialog: ShareDialog | null = null;
   const parts: ShareParts = {
       name: () => host.current()?.name ?? "",
@@ -71,6 +80,7 @@ export function startShares(client: AuthClient, host: ShareHost, signInWords: (w
         if (!now) throw new Error("there is nothing to share yet. Make something first.");
         // Nothing personal leaves the browser in a shared copy (the open format's share export, see share-text.ts).
         const text = await textForShare(now.text);
+        if (person() !== openedFor) throw new Error(PERSON_CHANGED);
         const r = await api.share(now.name, text, host.picture());
         if (r.kind !== "ok") throw new Error(words(r));
         if (r.value.status !== "shared") throw new Error(SHARE_REFUSALS[r.value.status]);
@@ -111,13 +121,19 @@ export function startShares(client: AuthClient, host: ShareHost, signInWords: (w
   return {
     /** File > Share…: the dialog, or Sign in when signed out. */
     show(): void {
-      if (client.state().kind === "signed-in") void dialogFor().show();
+      openedFor = person();
+      if (openedFor !== null) void dialogFor().show();
       else signInWords("Sign in to make a sharing link. People opening a link don't need an account.");
     },
     /** Account dialog > My links: just the list of links that are on, or Sign in when signed out. */
     links(): void {
       if (client.state().kind === "signed-in") void linksFor().show();
       else signInWords("Sign in to see your sharing links.");
+    },
+    /** Another person, or nobody, is signed in here now: what these dialogs show was the last one's. */
+    close(): void {
+      dialog?.close();
+      linksDialog?.close();
     },
     /** A link opened: its frozen copy with Open my own copy and Report, or why there is none. */
     async openLink(id: string): Promise<void> {

@@ -19,7 +19,7 @@
 import { KERNEL_BOOLEAN_STOPPED, KernelError, type KernelCalls } from "@fission/core";
 import { bodyNumbers, type DesignDocument } from "./document.ts";
 import { BodyCache, rebuildTimeline, takenInDoc } from "./rebuild.ts";
-import { listWords, orWords, type Miss } from "./misses.ts";
+import { joinParts, listWords, orWords, type Miss } from "./misses.ts";
 
 /** What OK's check found: the rebuild's refusal, else the tools that change nothing (none: record at once). */
 export interface Checked {
@@ -42,6 +42,8 @@ export interface Checked {
    * is asked about first (`breaksWords`). Empty when nothing is given to compare with.
    */
   breaks?: string[];
+  /** How many separate bodies a Combine's or an extrude's boolean left (a Join of bodies that don't meet leaves more than one). */
+  pieces?: number;
 }
 
 /** The results a build gave each item, as `checkedItem` compares them: failed, or how many bodies a Move left out. */
@@ -88,7 +90,7 @@ export async function checkedItem(kernel: KernelCalls, next: DesignDocument, id:
     const r = build.results[id];
     if (r?.status === "failed") return { refused: r.message, misses: [], ...(r.bodies !== undefined ? { bodies: r.bodies } : {}) };
     const breaks = brokenLater(next, id, before, build.results);
-    return { refused: null, misses: r?.status === "built" ? (r.misses?.list ?? []) : [], numbered: takenInDoc(next, build), breaks };
+    return { refused: null, misses: r?.status === "built" ? (r.misses?.list ?? []) : [], numbered: takenInDoc(next, build), breaks, ...(r?.status === "built" && r.bodies !== undefined && { pieces: r.bodies.length }) };
   } finally {
     await cache.close();
   }
@@ -114,6 +116,15 @@ export function bodyNamer(doc: DesignDocument, fallback: (body: string) => strin
 export function askWords(op: "cut" | "join", misses: readonly Miss[], name: (body: string) => string, asking: Asking): AskWords {
   const targets = [...new Set(misses.map((m) => m.target))].map(name);
   const or = orWords(targets);
+  const join = asking.kind === "extrude" && op === "join" ? joinParts(misses, asking.own) : null;
+  if (asking.kind === "extrude" && join !== null) {
+    const turn = "It may point the wrong way: Flip turns it round.";
+    if (join.inside) return { heading: "The join adds nothing", words: `${asking.label} lies wholly inside ${orWords(join.inside.map(name))}, so joining it adds nothing. ${turn} Join anyway, or cancel and change it?`, go: "Join anyway" };
+    const missed = orWords(join.apart.map(name));
+    if (join.joined.length === 0) return { heading: "The join adds nothing", words: `${asking.label} doesn't reach ${missed}, so it stays a separate piece. ${turn} Join anyway, or cancel and change it?`, go: "Join anyway" };
+    const joined = listWords(join.joined.map(name));
+    return { heading: `This joins ${joined}, not ${missed}`, words: `${asking.label} doesn't reach ${missed}, so it is joined to ${joined} only. Join ${joined} anyway, or cancel and change it?`, go: `Join ${joined}` };
+  }
   if (asking.kind === "extrude" && misses.every((m) => m.tools.length === 1 && m.tools[0] === asking.own)) {
     const turn = "It may point the wrong way: Flip turns it round.";
     // SL #583 item 3: none of its faces left, it lies wholly inside, so it neither reaches nothing nor stays apart.
