@@ -137,6 +137,12 @@ export interface WorkspaceContext {
   toolChanged?(): void;
   /** The name of the file the project was opened from or last saved to, without its ending; null when it has none. Print files take it when the project has no name of its own. */
   fileName?(): string | null;
+  /**
+   * What a workspace keeps for the open project while the page is open, by its id: never saved, not part of undo (Slice's
+   * print choices, bug-reports #39: Undo mounts every workspace afresh, and they went back to their defaults). The shell
+   * empties it when another project is opened. Left out where nothing is kept (tests).
+   */
+  kept?: Map<WorkspaceId, unknown>;
 }
 
 /**

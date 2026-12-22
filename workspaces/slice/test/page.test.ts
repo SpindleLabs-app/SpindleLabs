@@ -2,12 +2,15 @@
 // in a DOM (happy-dom). The real app in Chromium: apps/fission/e2e/slice-page.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RepresentationRegistry, type WorkspaceContext } from "@fission/core";
+import { createHistory, RepresentationRegistry, type WorkspaceContext } from "@fission/core";
 import { leftOutWords, mountSlicePage, plateFiles, plateMesh, plateWords, previewWords, printPanel, readPlate, sliceWords, slicePageWorkspace } from "../src/index.ts";
 import { PRINT_DEFAULTS, SUPPORT_OPTIONS } from "@fission/print";
 import { LIVE_WORKING_WORDS } from "../src/print-panel.ts";
 
 const { Window } = await import("happy-dom");
+
+/** A history nothing is held in or recorded to. */
+const quietHistory = () => createHistory({ capture: () => "", restore: () => {} });
 
 test("hand-worked: one triangle (0,0,0), (1,0,0), (0,1,0) lies flat, so its normal is +z, at all three corners", () => {
   // u = (1,0,0), v = (0,1,0), u × v = (0·0−0·1, 0·0−1·0, 1·1−0·0) = (0,0,1).
@@ -72,7 +75,8 @@ test("the page is a working workspace that takes meshes, and lists the plate in 
   const registry = fakeRegistry();
   registry.registerLister("design", () => objects);
   const ctx = {
-    project: {},
+    project: { workspaces: {} },
+    history: quietHistory(),
     toolbar: slot(),
     browser: slot(),
     properties: slot(),
@@ -686,7 +690,7 @@ test("a design change while another workspace was shown marks the last slice out
   const one = [{ type: "fake.body", id: "a", label: "Body a" }];
   registry.registerLister("design", () => one);
   const result = { layers: 100, filamentMm: 2730, filamentG: 8.1, printTimeS: 720, unprintedVolume: 0, package: new Uint8Array(0) };
-  const ctx = { project: {}, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call: async () => result, stopSlicing: () => undefined }, viewport: { showBody: () => null, fit: () => null } } as unknown as WorkspaceContext;
+  const ctx = { project: { workspaces: {} }, history: quietHistory(), toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call: async () => result, stopSlicing: () => undefined }, viewport: { showBody: () => null, fit: () => null } } as unknown as WorkspaceContext;
   const page = mountSlicePage(ctx);
   await page.ready;
   const words = () => ctx.properties.querySelector(".slice-page-slice-words")!.textContent!;
@@ -855,7 +859,7 @@ test("Preview, Slice and download pressed the moment the page is back wait for t
     asked.push(layers);
     return { layers, filamentMm: 2730, filamentG: 8.1, printTimeS: 720, unprintedVolume: 0, package: new Uint8Array(0) };
   };
-  const ctx = { project: {}, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call, stopSlicing: () => undefined }, viewport: { showBody: () => null, fit: () => null } } as unknown as WorkspaceContext;
+  const ctx = { project: { workspaces: {} }, history: quietHistory(), toolbar: slot(), browser: slot(), properties: slot(), representations: registry, kernel: { call, stopSlicing: () => undefined }, viewport: { showBody: () => null, fit: () => null } } as unknown as WorkspaceContext;
   const page = mountSlicePage(ctx);
   await page.ready;
   const words = () => ctx.properties.querySelector(".slice-page-slice-words")!.textContent!;

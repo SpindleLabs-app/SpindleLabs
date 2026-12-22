@@ -739,7 +739,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   });
   // A Cut or Join whose tools change nothing asks before OK records it (Ben, 11 Nov).
   const missAsk = cutAsk(ctx.toolbar);
-  const fresh = startFresh(ctx.toolbar, { current: () => designDoc(), confirm: () => (ctx.startedFresh?.(), void clearDesign()) });
+  const fresh = startFresh(ctx.toolbar, { current: () => designDoc(), confirm: () => afterOk(() => (ctx.startedFresh?.(), void clearDesign())) }); // after an OK still being checked, so Undo brings that step back too (bug-reports #46)
   /** Draws the build area again (set once the build area's own state exists below; wake() calls it, after the Slice page may have ticked the warm-up loop or Better grip). */
   let refreshArea = () => {};
   /** File ▾ > Slice for printing (and DESIGN ▾'s Slice with the page off): the Slice page, unless a tool is still open (#639), which it says (SP5b2c). */
