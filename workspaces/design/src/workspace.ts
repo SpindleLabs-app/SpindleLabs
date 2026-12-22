@@ -1186,8 +1186,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       ctx.viewport.clearOverlay(SOLID_OVERLAY);
       solidFor = undefined;
     }
-    if (shown) panel.showActionNote([outcome.message, note].filter(Boolean).join(" "), outcome.bad, !outcome.bad);
-    if (verb !== undefined && !outcome.bad) firstPath.exported(); // Start here's last step: a file saved
+    const mild = (outcome as DesignOutcome).mild === true;
+    if (shown) panel.showActionNote([outcome.message, note].filter(Boolean).join(" "), outcome.bad, !outcome.bad, mild);
+    if (verb !== undefined && (!outcome.bad || mild)) firstPath.exported(); // Start here's last step: a file saved
   }
 
   // The body is built from the part's feature intent (document.ts); an extrude of a sketch asks the kernel for the outline (extrude.ts).
@@ -3663,7 +3664,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const chosen = items.find((f) => f.id === editing)?.id ?? items.find((f) => f.id === selected)?.id ?? (wanted ? undefined : items.at(-1)?.id) ?? null;
     extruding = { usable: new Set(items.map((f) => f.id)), faces: new Map(), refusedFaces: new Map(), wanted, sketch: chosen, closed: false, checked: null, offered: [], regions: new Map(), offer: null, region: null, distance: DEFAULT_DISTANCE, base: null, preview: null, arrow: null, operation: "new", choices: [], unticked: new Set(), more: [], moreBases: new Map(), pickMany: false };
     leaveExplode(); // a tool works on the bodies where they are
-    extrudeBox.show(chosen ? sketchLabel(chosen) : null, String(DEFAULT_DISTANCE), combineShown());
+    extrudeBox.show(chosen ? sketchLabel(chosen) : null, String(DEFAULT_DISTANCE), combineShown(), profileOnFace());
     toolsChanged();
     // No usable sketch: say why (a body's flat faces are still offered to click, UX1c); with no sketch at all and a body, just how to pick.
     if (items.length > 0 ? !chosen : sketches.length === 0 && (lastScene?.bodies.length ?? 0) > 0) extrudeBox.showStatus(PICK_PROFILE_STATUS, false);
@@ -3832,7 +3833,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // A face with holes extrudes its region (48d2), saved like a sketch region's.
     Object.assign(e, { sketch, offer: offer?.id ?? null, region: offer?.ref ?? (sketch === null ? null : e.faces.get(sketch)?.region) ?? null, closed: false, checked: null, base: null, preview: null, arrow: null });
     id = sketch;
-    extrudeBox.showProfile(picksLabel());
+    extrudeBox.showProfile(picksLabel(), profileOnFace());
     extrudeBox.showError("");
     if (id) void checkExtrude(id);
     else extrudeBox.showStatus(PICK_PROFILE_STATUS, false);
@@ -4072,7 +4073,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function showPicks() {
     const e = extruding;
     if (!e) return;
-    extrudeBox.showProfile(picksLabel());
+    extrudeBox.showProfile(picksLabel(), profileOnFace());
     if (e.more.length > 0 && e.closed) extrudeBox.showStatus(severalWords(e.more.length + 1), true);
     showExtrudeView();
   }
@@ -6206,7 +6207,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (combineAsked() !== asked) return combineBox.showError(COMBINE_PICKS_CHANGED);
     }
     // Named as the panel named them, before the Combine uses them up and the selection lets them go.
-    const words = combineDoneWords(next.timeline.features.find((f) => f.id === made)?.provenance.self.label ?? "Combine", op, combineLabel(combineTarget), combineTools.map(combineLabel), combineBox.keepTools);
+    const words = combineDoneWords(next.timeline.features.find((f) => f.id === made)?.provenance.self.label ?? "Combine", op, combineLabel(combineTarget), combineTools.map(combineLabel), combineBox.keepTools, checked.pieces);
     if (id === null) ctx.selection.clear();
     // Its pieces numbered as the check built them, in this step (SL #622 item 7).
     menuHost.record(id === null ? COMBINE_STEP : editStep(before, id), checked.numbered ?? next);

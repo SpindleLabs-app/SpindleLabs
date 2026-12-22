@@ -286,9 +286,9 @@ export interface PropertiesPanel {
   showActions(verbs: readonly Verb[], onRun: (id: string) => void): void;
   /**
    * What the last action said: a warning or an error, or "" for nothing. A `passing` note (a refusal, such as an export
-   * asked while a tool was open) goes away after 20 s and at `clearPassingNote`; any other stays until replaced.
+   * asked while a tool was open) goes away after 20 s and at `clearPassingNote`; any other stays until replaced. A `mild` warning is amber, not red.
    */
-  showActionNote(text: string, bad: boolean, passing?: boolean): void;
+  showActionNote(text: string, bad: boolean, passing?: boolean, mild?: boolean): void;
   /** Takes the passing note away, if that is what shows (a tool closed, or the selection changed). */
   clearPassingNote(): void;
   /** What other workspaces make from the design, one chip each; a click opens the chip's workspace. None hides the whole section. */
@@ -473,13 +473,13 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
         }),
       );
     },
-    showActionNote(text, bad, passing = false) {
+    showActionNote(text, bad, passing = false, mild = false) {
       const note = $("action-note");
       if (passingTimer !== null) clearTimeout(passingTimer);
       passingTimer = null;
       passingText = null;
       note.textContent = text;
-      note.className = bad ? "bad" : "";
+      note.className = !bad ? "" : mild ? "action-note-mild" : "bad";
       if (text !== "") said();
       if (passing && text !== "") {
         passingText = text;
