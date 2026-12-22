@@ -23,10 +23,20 @@
 //     else's first round here takes their account's settings and sends none of what the browser has that their account
 //     lacks (a shared computer: it may be the last person's); that stays here, set aside in the base, never sent;
 //   - signing out notes, for every setting, the value this browser and the account last agreed on and the value here
-//     (SETTINGS_UNSENT_PREFIX): at the same person's next sign-in here, while nobody else synced settings here since,
-//     each is merged three ways against that note, so a change made here before or after signing out is sent instead
-//     of being replaced by the account's older value (issue #628 item 6); after someone else synced here, only a change
-//     still as they left it counts as theirs. A round still running when they sign out writes nothing (`current`).
+//     (SETTINGS_UNSENT_PREFIX), with what is set aside as someone else's: at the same person's next sign-in here, while
+//     nobody else synced settings here since, they carry on as if they had never signed out, so a change made here
+//     before or after signing out is sent instead of being replaced by the account's older value (issue #628 item 6)
+//     and nothing set aside is ever sent; after someone else synced here, what the note holds is theirs, whatever the
+//     browser shows now, and the rest is set aside. A round still running when they sign out writes nothing (`current`);
+//   - the first round after signing in notes what the browser held then (SETTINGS_FOUND_PREFIX) until a round works, so
+//     what this person changes meanwhile counts as theirs, and as newer than the account's.
+//
+// And two for answers that never come and text that can't be read (lost-work hunt 2026-12-22):
+//   - what a save sends is noted before it goes (`sending`), with a random id the account keeps too (SETTINGS_SAVES):
+//     when its answer is lost, the next round sees whether it arrived, so a value here still as sent never goes back over
+//     another device's newer one, and one that never arrived is sent again;
+//   - a value that should be JSON and isn't (damaged) counts as unchanged: it is never sent, never taken, and is
+//     replaced by the other side's good one.
 
 import type { SmallStore } from "./auth.ts";
 import type { DataResult } from "./data.ts";
@@ -240,6 +250,34 @@ export function mergeSettings(specs: readonly SettingSpec[], base: Values, local
 }
 
 
+/** A structured setting's text that can't be read at all: damaged, on whichever side it is. */
+const damaged = (kind: SettingKind, text: string | undefined) => kind !== "text" && text !== undefined && !isObject(parse(text));
+
+/** `values` with each damaged one replaced by `instead`'s (none there: left out). */
+function sound(specs: readonly SettingSpec[], values: Values, instead: Values): Record<string, string> {
+  const out: Record<string, string> = { ...values };
+  for (const s of specs) {
+    if (!damaged(s.kind, out[s.key])) continue;
+    const v = instead[s.key];
+    if (v === undefined || damaged(s.kind, v)) delete out[s.key];
+    else out[s.key] = v;
+  }
+  return out;
+}
+
+/** The changes made between `was` and `now`, put on top of `onto`, setting by setting (a change of the same entry wins). */
+function carry(specs: readonly SettingSpec[], was: Values, now: Values, onto: Values): Record<string, string> {
+  // Where `onto` has nothing, only what is new or changed since `was` goes there, not the entries left as they were.
+  const changed: Record<string, string> = { ...now };
+  for (const s of specs) {
+    if (onto[s.key] !== undefined) continue;
+    const v = strip(s.kind, now[s.key], was[s.key]);
+    if (v === undefined) delete changed[s.key];
+    else changed[s.key] = v;
+  }
+  return mergeSettings(specs, was, changed, onto, "local");
+}
+
 // The rounds
 
 /** A setting the account keeps for itself: a random id given when its copy is first made, so a device can tell a copy
@@ -247,11 +285,19 @@ export function mergeSettings(specs: readonly SettingSpec[], base: Values, local
  * Never in this browser's storage, never shown. */
 export const SETTINGS_HISTORY = "spindlelabs.account.history";
 
+/** The other one the account keeps for itself: a random id for each of the last `SAVES_KEPT` saves (joined by spaces),
+ * so a device whose save's answer was lost can tell whether it arrived. An older app carries it along untouched. */
+export const SETTINGS_SAVES = "spindlelabs.account.saves";
+export const SAVES_KEPT = 50;
+
 /** Where this browser keeps a code for the last account it synced settings with (see `personTag`); it stays on sign out. */
 export const SETTINGS_LAST_KEY = "spindle.account.settings-last";
 
 /** Where this browser keeps, per person, each setting's agreed value and its value here when they signed out (see the top). */
 export const SETTINGS_UNSENT_PREFIX = "spindle.account.settings-unsent/";
+
+/** Where this browser keeps, per person, the settings it held when they signed in, until a round works (see the top). */
+export const SETTINGS_FOUND_PREFIX = "spindle.account.settings-found/";
 
 /**
  * A short code for an account id (two 32-bit FNV-1a hashes with different starting values), so this browser can tell
@@ -273,6 +319,11 @@ function newHistory(): string {
   return typeof c?.randomUUID === "function" ? c.randomUUID() : `h${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
 }
 
+const newSave = () => Math.floor(Math.random() * 2 ** 40).toString(36);
+const savesIn = (v: Values) => (v[SETTINGS_SAVES] ?? "").split(" ").filter(Boolean);
+/** Whether the save that sent `sent` is among those `there` was made by; so many later ones that it can't be told count as yes. */
+const arrived = (sent: Values, there: Values) => savesIn(there).length >= SAVES_KEPT || savesIn(there).includes(savesIn(sent).at(-1) ?? "");
+
 interface Base {
   readonly revision: number;
   /** What this browser and the account agreed on at `revision` (a setting changed here while that round ran keeps the
@@ -282,6 +333,14 @@ interface Base {
   readonly held?: Values;
   /** Settings, or parts of them, left in this browser by someone else (see `notIn`): kept here, never sent. */
   readonly aside?: Values;
+  /** What a save made over the account's copy at `revision` (`settings`) sent, until its answer comes, and this
+   * person's own settings here when it went. */
+  readonly sending?: { readonly settings: Values; readonly from: Values };
+}
+
+function sendingFrom(v: unknown): Base["sending"] {
+  const [settings, from] = isObject(v) ? [valuesFrom(v.settings), valuesFrom(v.from)] : [null, null];
+  return settings && from ? { settings, from } : undefined;
 }
 
 function readBase(store: SmallStore, userId: string): Base | null {
@@ -292,26 +351,69 @@ function readBase(store: SmallStore, userId: string): Base | null {
     const settings = valuesFrom(v?.settings);
     const held = v?.held === undefined ? undefined : valuesFrom(v.held);
     const aside = v?.aside === undefined ? undefined : valuesFrom(v.aside);
-    return isCount(v?.revision) && settings && held !== null && aside !== null ? { revision: v.revision, settings, ...(held ? { held } : {}), ...(aside ? { aside } : {}) } : null;
+    const sending = sendingFrom(v?.sending);
+    return isCount(v?.revision) && settings && held !== null && aside !== null ? { revision: v.revision, settings, ...(held ? { held } : {}), ...(aside ? { aside } : {}), ...(sending ? { sending } : {}) } : null;
   } catch {
     return null; // damaged: start again as if new here, which never loses a setting
   }
 }
 
-/** Per setting: [the value agreed before, the value here] when signing out (null: none). */
-type Unsent = Map<string, readonly [string | undefined, string | undefined]>;
+/** The entry of a sign-out note that isn't a setting: what the base held besides the agreed values. */
+const NOTE_REST = "+";
 
-function readUnsent(store: SmallStore, userId: string): Unsent {
-  const out: Unsent = new Map();
+/** What a sign-out note says: the base then (null: this browser and the account had never agreed), the person's own settings here and the ones set aside. */
+interface Left {
+  readonly base: Base | null;
+  readonly own: Values;
+  readonly aside: Values;
+}
+
+/**
+ * A note is JSON: per setting [the value agreed before, the person's own value here] when signing out (null: none), and
+ * NOTE_REST: {revision (null: never agreed), history, aside, held, sending}. Null when there is none, or it is damaged.
+ */
+function readLeft(store: SmallStore, userId: string, specs: readonly SettingSpec[]): Left | null {
+  let v: Json;
   try {
-    const v = JSON.parse(store.getItem(SETTINGS_UNSENT_PREFIX + userId) ?? "null") as unknown;
-    if (!isObject(v)) return out;
-    const text = (x: unknown) => (typeof x === "string" ? x : undefined);
-    for (const [k, pair] of Object.entries(v)) if (Array.isArray(pair) && pair.length === 2 && pair.every((x) => x === null || typeof x === "string")) out.set(k, [text(pair[0]), text(pair[1])]);
+    v = JSON.parse(store.getItem(SETTINGS_UNSENT_PREFIX + userId) ?? "null");
   } catch {
-    // Damaged or blocked: nothing noted.
+    return null;
   }
-  return out;
+  if (!isObject(v)) return null;
+  const agreed: Record<string, string> = {};
+  const own: Record<string, string> = {};
+  for (const [k, pair] of Object.entries(v)) {
+    if (!Array.isArray(pair) || pair.length !== 2) continue;
+    if (typeof pair[0] === "string") agreed[k] = pair[0];
+    if (typeof pair[1] === "string") own[k] = pair[1];
+  }
+  const rest = v[NOTE_REST];
+  if (!isObject(rest)) {
+    // An older build's note, which didn't say what was set aside: what the account had never had may be someone else's
+    // (a preset of theirs, say), so it stays here. A value changed here is still known by the one agreed before it.
+    const aside: Record<string, string> = {};
+    for (const s of specs) {
+      const v = notIn(s.kind, own[s.key], agreed[s.key]);
+      if (v !== undefined) aside[s.key] = v;
+      const mine = strip(s.kind, own[s.key], v);
+      if (mine === undefined) delete own[s.key];
+      else own[s.key] = mine;
+    }
+    return { base: { revision: 0, settings: agreed, aside }, own, aside };
+  }
+  const aside = valuesFrom(rest.aside) ?? {};
+  if (!isCount(rest.revision)) return { base: null, own, aside };
+  if (typeof rest.history === "string") agreed[SETTINGS_HISTORY] = rest.history;
+  const [held, sending] = [valuesFrom(rest.held), sendingFrom(rest.sending)];
+  return { base: { revision: rest.revision, settings: agreed, aside, ...(held ? { held } : {}), ...(sending ? { sending } : {}) }, own, aside };
+}
+
+function readFound(store: SmallStore, userId: string): Values | null {
+  try {
+    return valuesFrom(JSON.parse(store.getItem(SETTINGS_FOUND_PREFIX + userId) ?? "null"));
+  } catch {
+    return null;
+  }
 }
 
 /** Forgets what this browser and `userId`'s account last agreed on (signing out, turning it off, deleting the account). */
@@ -425,14 +527,85 @@ export function settingsSync(deps: SettingsSyncDeps) {
     return out;
   }
 
+  /** Where this person stands in this browser, before the account is asked. */
+  interface Standing {
+    readonly base: Base | null;
+    /** Their own settings when they signed in here (now, when a base says what was agreed): on a first round, only what
+     * changed since wins over the account's. */
+    readonly start: Values;
+    /** Their own settings now. */
+    readonly mine: Values;
+    /** What this browser holds that isn't theirs: kept here, never sent. */
+    readonly aside: Values;
+  }
+
+  function standing(local: Values): Standing {
+    const here = (aside: Values, base: Base | null) => sound(specs, own(local, aside), base?.sending?.from ?? base?.settings ?? {});
+    const base = readBase(store, userId);
+    if (base !== null) {
+      const mine = here(base.aside ?? {}, base);
+      return { base, start: mine, mine, aside: base.aside ?? {} };
+    }
+    const lastHere = store.getItem(SETTINGS_LAST_KEY);
+    const left = readLeft(store, userId, specs);
+    const found = readFound(store, userId) ?? local;
+    if (left !== null && lastHere === tag) {
+      // Signed out here, and nobody else synced settings here since: carry on, so a change made here before or after
+      // signing out is theirs (#628 item 6).
+      const mine = here(left.aside, left.base);
+      return { base: left.base, start: left.base ? mine : sound(specs, own(found, left.aside), {}), mine, aside: left.aside };
+    }
+    if (left === null && (lastHere === null || lastHere === tag)) return { base: null, start: sound(specs, found, {}), mine: here({}, null), aside: {} };
+    // Someone else synced settings here since (or this person never did): theirs are the ones they left, with what
+    // they changed here since signing in. The rest may be the last person's (a shared computer).
+    const theirs = left?.own ?? {};
+    const mine = carry(specs, found, sound(specs, local, found), theirs);
+    return { base: left?.base ?? null, start: theirs, mine, aside: own(local, mine) };
+  }
+
+  /** Notes what this browser holds as this person signs in, once, until a round works or they sign out. */
+  function arrive(): void {
+    if (readBase(store, userId) !== null || readFound(store, userId) !== null) return;
+    store.setItem(SETTINGS_FOUND_PREFIX + userId, JSON.stringify(localNow()));
+  }
+
+  /**
+   * Notes where this person stands (see the top) and forgets the base: signing out, or keeping settings turned off.
+   * What is set aside stays known, so it is never sent when they are back.
+   */
+  function leave(): void {
+    try {
+      const { base, mine, aside } = standing(localNow());
+      const note: Record<string, unknown> = {};
+      // Every setting, changed or not: one changed after signing out is merged against the value agreed (#628 item 6).
+      for (const s of specs) {
+        const [agreed, here] = [base?.settings[s.key] ?? null, mine[s.key] ?? null];
+        if (agreed !== null || here !== null) note[s.key] = [agreed, here];
+      }
+      note[NOTE_REST] = { revision: base?.revision ?? null, history: base?.settings[SETTINGS_HISTORY] ?? null, aside, held: base?.held, sending: base?.sending };
+      store.setItem(SETTINGS_UNSENT_PREFIX + userId, JSON.stringify(note)); // even empty: it marks this person signed out here (#628 item 6)
+      // With no round of theirs that worked since they signed in, nothing else says they used this browser last.
+      const worked = readBase(store, userId);
+      if (worked === null || worked.sending) store.setItem(SETTINGS_LAST_KEY, tag);
+    } catch {
+      // Storage blocked: nothing noted.
+    }
+    forgetSettingsBase(store, userId);
+    try {
+      store.removeItem(SETTINGS_FOUND_PREFIX + userId);
+    } catch {
+      // Storage blocked: nothing was kept.
+    }
+  }
+
   /** True when a setting here differs from what this browser and the account last agreed on (or they never have). */
   function changedHere(): boolean {
     const base = readBase(store, userId);
-    if (!base) return true;
+    if (!base || base.sending) return true; // (or a save's answer never came)
     try {
-      const now = own(localNow(), base.aside);
-      if (base.held && specs.every((s) => now[s.key] === base.held![s.key])) return false; // refused as too big, unchanged since
-      return specs.some((s) => now[s.key] !== base.settings[s.key]);
+      const { mine } = standing(localNow());
+      if (base.held && specs.every((s) => mine[s.key] === base.held![s.key])) return false; // refused as too big, unchanged since
+      return specs.some((s) => mine[s.key] !== base.settings[s.key]);
     } catch {
       return false; // storage blocked: nothing to send
     }
@@ -441,89 +614,82 @@ export function settingsSync(deps: SettingsSyncDeps) {
   /** The base's copy and the account's are not the same history: the account's copy was deleted and made again since. */
   function madeAgain(base: Base, remote: AccountSettings): boolean {
     if (remote.revision < base.revision) return true;
+    // A first save whose answer was lost, and the copy there now is another device's.
+    if (base.revision === 0 && base.sending && remote.revision > 0) return base.sending.settings[SETTINGS_HISTORY] !== remote.settings[SETTINGS_HISTORY];
     // A copy gets its history id only when it is made, so a different one (or one where there was none) is another copy.
     return base.revision > 0 && remote.revision > 0 && base.settings[SETTINGS_HISTORY] !== remote.settings[SETTINGS_HISTORY];
   }
 
+  /** The person's settings and the account's put together. */
+  function mergeWith(st: Standing, remote: AccountSettings): Record<string, string> {
+    const { base } = st;
+    const there = sound(specs, remote.settings, base?.settings ?? {});
+    // The first time here: the account's value wins where both have one, except over what was changed here since
+    // signing in.
+    if (base === null) return carry(specs, st.start, st.mine, mergeSettings(specs, {}, st.start, there, "remote"));
+    // After a save whose answer was lost: this browser's settings as they would be had it come.
+    const mine = base.sending ? carry(specs, base.sending.from, st.mine, base.sending.settings) : st.mine;
+    // The account's copy was made again since (turned off and on): what it lacks isn't deleted. The same rule, with
+    // what was changed here since the copy before.
+    if (madeAgain(base, remote)) return carry(specs, base.sending?.settings ?? base.settings, mine, mergeSettings(specs, {}, mine, there, "remote"));
+    const agreed = base.sending && arrived(base.sending.settings, remote.settings) ? base.sending.settings : base.settings;
+    return mergeSettings(specs, agreed, mine, there, "local");
+  }
+
   /** One round: take the account's changes, send this browser's, and put the merged settings here. */
   function round(): Promise<SettingsReport> {
+    try {
+      arrive(); // before waiting for anything: what changes from now on is this person's
+    } catch {
+      // Storage blocked: the round says so.
+    }
     return deps.lock(async () => {
       let local: Record<string, string>;
-      let lastHere: string | null;
+      let st: Standing;
+      let hadBase: boolean;
       try {
         local = localNow();
-        lastHere = store.getItem(SETTINGS_LAST_KEY);
+        st = standing(local);
+        hadBase = readBase(store, userId) !== null;
       } catch {
         return { kind: "failed", reason: "storage" };
       }
-      const base = readBase(store, userId);
-      const unsent = base === null ? readUnsent(store, userId) : new Map() as Unsent;
-      // Signed out here, and nobody else synced settings here since: every setting noted is merged against what was
-      // agreed then, so a change made here before or after signing out is theirs (#628 item 6). After someone else
-      // synced here, only a setting still as this person left it is.
-      // (A setting with no value then, either agreed or here, isn't written in the note: it counts as none on both.)
-      let noted = false;
-      try {
-        noted = base === null && store.getItem(SETTINGS_UNSENT_PREFIX + userId) !== null;
-      } catch {
-        // Storage blocked: no note.
-      }
-      const backAgain = noted && lastHere === tag;
-      const theirs = backAgain ? new Set(specs.map((s) => s.key)) : new Set([...unsent].filter(([k, [, here]]) => local[k] === here).map(([k]) => k));
-      // The first round here for someone who isn't the last person who synced settings in this browser: what this browser
-      // has that their account doesn't may be someone else's (a shared computer), so it stays here and isn't sent.
-      const stranger = base === null && lastHere !== null && lastHere !== tag;
-      const stillHere = () => current() && (base === null || readBase(store, userId) !== null);
-      const markHere = () => {
-        try {
-          store.setItem(SETTINGS_LAST_KEY, tag);
-        } catch {
-          // Storage blocked: nothing kept.
-        }
-      };
+      const stillHere = () => current() && (!hadBase || readBase(store, userId) !== null);
       for (let attempt = 0; attempt < SETTINGS_TRIES; attempt++) {
         const got = await api.read();
         if (got.kind !== "ok") return got;
         const remote = got.value;
         if (!stillHere()) return { kind: "signed-out" }; // signed out (or turned off) while the account answered
         if (!remote.keep) {
-          forgetSettingsBase(store, userId);
-          markHere();
+          leave();
           return { kind: "off" };
         }
-        // The first time here (no base), or the account's copy made again since (turned off and on): no shared past, so
-        // the account's value wins where both have one.
-        const fresh = base === null || madeAgain(base, remote);
-        const aside: Record<string, string> = { ...(base?.aside ?? {}) };
-        if (stranger) for (const s of specs) {
-          const v = theirs.has(s.key) ? undefined : notIn(s.kind, local[s.key], remote.settings[s.key]);
-          if (v !== undefined) aside[s.key] = v;
-        }
-        const mine = own(local, aside);
-        const merged = mergeSettings(specs, fresh ? {} : base.settings, mine, remote.settings, fresh ? "remote" : "local");
-        for (const s of specs) {
-          if (!theirs.has(s.key)) continue;
-          const [was] = unsent.get(s.key) ?? [undefined, undefined];
-          const v = mergeSettings([s], was === undefined ? {} : { [s.key]: was }, local, remote.settings, "local")[s.key];
-          if (v === undefined) delete merged[s.key];
-          else merged[s.key] = v;
-        }
+        const { base } = st;
+        const merged = mergeWith(st, remote);
         let kept: Base = { revision: remote.revision, settings: remote.settings };
         let sent = false;
         let tooBig = false;
-        const heldStill = base !== null && !fresh && base.held !== undefined && base.revision === remote.revision && same(sortKeys(base.held), sortKeys(merged));
+        const heldStill = base !== null && base.held !== undefined && base.revision === remote.revision && !madeAgain(base, remote) && same(sortKeys(base.held), sortKeys(merged));
         if (heldStill) tooBig = true; // refused before and nothing changed on either side: not sent again
         else if (!same(sortKeys(merged), sortKeys(remote.settings))) {
           // A copy made now gets its history id (see SETTINGS_HISTORY).
-          const send = remote.revision === 0 ? { ...merged, [SETTINGS_HISTORY]: newHistory() } : merged;
+          const saves = [...savesIn(remote.settings), newSave()].slice(-SAVES_KEPT).join(" ");
+          const send = { ...merged, [SETTINGS_SAVES]: saves, ...(remote.revision === 0 ? { [SETTINGS_HISTORY]: newHistory() } : {}) };
+          try {
+            // Noted before it goes, in case its answer never comes (or the tab closes first).
+            const noted: Base = { ...kept, sending: { settings: send, from: st.mine }, ...(Object.keys(st.aside).length ? { aside: st.aside } : {}) };
+            store.setItem(SETTINGS_BASE_PREFIX + userId, JSON.stringify(noted));
+            hadBase = true;
+          } catch {
+            return { kind: "failed", reason: "storage" };
+          }
           const s = await api.save(send, remote.revision);
           if (s.kind !== "ok") return s;
           const a = s.value;
           if (a.status === "changed") continue; // another device saved meanwhile: merge again from its copy
           if (!stillHere()) return { kind: "signed-out" };
           if (a.status === "off") {
-            forgetSettingsBase(store, userId);
-            markHere();
+            leave();
             return { kind: "off" };
           }
           if (a.status === "invalid") return malformed;
@@ -532,32 +698,27 @@ export function settingsSync(deps: SettingsSyncDeps) {
             sent = true;
           } else tooBig = true; // the account keeps what it had; this browser's changes stay here and are tried again when they change
         }
-        // Put the merged settings here, except one changed here while the round ran: that newer change stays, and goes
-        // next round, merged against what was agreed before (so the other entries it holds still count as unchanged).
+        // Put the merged settings here, with what was changed here while the round ran on top: that goes next round.
         const changed: string[] = [];
-        const agreed: Record<string, string> = { ...kept.settings };
         const asideNow: Record<string, string> = {};
         try {
+          const now = localNow();
+          const theirsIn = (v: Values) => sound(specs, own(v, st.aside), st.mine);
+          const want = carry(specs, theirsIn(local), theirsIn(now), merged);
+          const notTheirs = own(now, own(now, st.aside));
           for (const s of specs) {
-            const now = store.getItem(s.key) ?? undefined;
-            if (now !== local[s.key]) {
-              const before = fresh ? undefined : base.settings[s.key];
-              if (before === undefined) delete agreed[s.key];
-              else agreed[s.key] = before;
-              if (aside[s.key] !== undefined) asideNow[s.key] = aside[s.key]!;
-              continue;
-            }
-            const left = notIn(s.kind, aside[s.key], merged[s.key]);
+            const left = notIn(s.kind, notTheirs[s.key], want[s.key]);
             if (left !== undefined) asideNow[s.key] = left;
-            const want = withAside(s.kind, merged[s.key], left);
-            if (now === want) continue;
-            if (want === undefined) store.removeItem(s.key);
-            else store.setItem(s.key, want);
+            const v = withAside(s.kind, want[s.key], left);
+            if (now[s.key] === v || (v === undefined && damaged(s.kind, now[s.key]))) continue;
+            if (v === undefined) store.removeItem(s.key);
+            else store.setItem(s.key, v);
             changed.push(s.key);
           }
-          const next: Base = { revision: kept.revision, settings: agreed, ...(tooBig ? { held: merged } : {}), ...(Object.keys(asideNow).length ? { aside: asideNow } : {}) };
+          const next: Base = { ...kept, ...(tooBig ? { held: merged } : {}), ...(Object.keys(asideNow).length ? { aside: asideNow } : {}) };
           store.setItem(SETTINGS_BASE_PREFIX + userId, JSON.stringify(next));
           store.removeItem(SETTINGS_UNSENT_PREFIX + userId);
+          store.removeItem(SETTINGS_FOUND_PREFIX + userId);
           store.setItem(SETTINGS_LAST_KEY, tag);
         } catch {
           return { kind: "failed", reason: "storage" };
@@ -568,31 +729,24 @@ export function settingsSync(deps: SettingsSyncDeps) {
     });
   }
 
-  /**
-   * Signing out: what this browser and the account last agreed on goes, but a setting changed here and not sent yet (in
-   * the seconds before a round, or offline) is noted with the value agreed before it, so the next time this person
-   * signs in here it is sent instead of being replaced by the account's older one. Settings here stay.
-   */
-  function signOut(): void {
-    const base = readBase(store, userId);
-    if (base !== null) {
+  /** Whether this browser holds settings set aside as maybe someone else's, which only `includeAside` sends. */
+  function hasAside(): boolean {
+    return Object.keys(readBase(store, userId)?.aside ?? {}).length > 0;
+  }
+
+  /** The person says they are theirs: the next round sends them. False when that can't be kept. */
+  function includeAside(): Promise<boolean> {
+    return deps.lock(async () => {
+      const base = readBase(store, userId);
+      if (base === null || !current()) return false;
+      const { aside: _theirs, ...rest } = base;
       try {
-        const now = own(localNow(), base.aside);
-        const raw = localNow();
-        const unsent: Record<string, [string | null, string | null]> = {};
-        const refused = base.held !== undefined && specs.every((s) => now[s.key] === base.held![s.key]);
-        // Every setting, changed or not: one changed after signing out is merged against the value agreed (#628 item 6).
-        // A change the account refused as too big is noted as agreed, so it isn't sent again unchanged.
-        for (const s of specs) {
-          const agreed = (refused ? raw[s.key] : base.settings[s.key]) ?? null;
-          if (agreed !== null || raw[s.key] !== undefined) unsent[s.key] = [agreed, raw[s.key] ?? null];
-        }
-        store.setItem(SETTINGS_UNSENT_PREFIX + userId, JSON.stringify(unsent)); // even empty: it marks this person signed out here (#628 item 6)
+        store.setItem(SETTINGS_BASE_PREFIX + userId, JSON.stringify(rest));
+        return true;
       } catch {
-        // Storage blocked: nothing noted.
+        return false;
       }
-    }
-    forgetSettingsBase(store, userId);
+    });
   }
 
   /** Deleting the account: everything this browser keeps for this person's settings goes, the unsent ones too. */
@@ -600,12 +754,13 @@ export function settingsSync(deps: SettingsSyncDeps) {
     forgetSettingsBase(store, userId);
     try {
       store.removeItem(SETTINGS_UNSENT_PREFIX + userId);
+      store.removeItem(SETTINGS_FOUND_PREFIX + userId);
     } catch {
       // Storage blocked: nothing was kept.
     }
   }
 
-  return { round, changedHere, signOut, forgetAll };
+  return { round, changedHere, arrive, signOut: leave, turnedOff: leave, hasAside, includeAside, forgetAll };
 }
 
 const sortKeys = (v: Values) => Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
