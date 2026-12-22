@@ -45,7 +45,7 @@ import { NEXT_FACE_HINT, nextFaceHere, nextFaceWords } from "./next-face.ts";
 import { firstOpen, HEAT_STEPS, heatSummary, heldSummary, madeSummary, meshSummary, PHONE_QUERY, phoneStepsSection, pickingStep, pushedSummary, sheetBottom, STRESS_STEPS, type PhoneStep, type StepId } from "./phone-steps.ts";
 import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
-import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
+import { couldRest, drawnAt, fineResultOf, REST_WORDS, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
 import { designKey, markIfDesignChanged, markRunDone } from "./design-key.ts";
 import { numberBox } from "./number-box.ts";
 import { answerProblem, directionOf, STAGE_STEP, STAGE_WORDS, stressTestOf, TEST_STEPS } from "./run.ts";
@@ -1181,6 +1181,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         pickButton(picking?.kind === "held", "Pick faces to hold", "pick-held", () => (picking = { kind: "held", fixture: fixture.id })),
         ...(picking?.kind === "held" ? [faceListFor(fixture.faces)].filter((x) => x !== null) : []),
       );
+    if (couldRest({ held: s.fixtures.flatMap((f) => f.faces), loads: s.loads })) held.append(el("p", "testlab-results-rest", REST_WORDS));
     return held;
   };
 

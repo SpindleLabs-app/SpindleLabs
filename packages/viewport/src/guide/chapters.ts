@@ -430,7 +430,7 @@ export const CHAPTERS: Chapter[] = [
     status: "built",
     text: [
       "TestLab pushes on a part in the computer and shows where it is most stressed, how far it bends and its safety factor. It is built, but not open to everyone yet.",
-      "Every answer is an estimate of one kind: a linear static test. The load comes on slowly and stays, and the part bends only a little. Buckling, fatigue, contact between parts, big bends and impacts are left out.",
+      "Every answer is an estimate of one kind: a linear static test. The load comes on slowly and stays, and the part bends only a little. The part's own weight, buckling, fatigue, contact between parts, big bends and impacts are left out.",
       "Printed parts are weaker across their layers, and the stress at sharp inside corners and held edges reads higher the finer the mesh. For a part that matters, test a real print too.",
     ],
     detail: [

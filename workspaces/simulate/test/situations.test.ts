@@ -139,7 +139,7 @@ test("every situation writes data the project reader takes back unchanged, and n
 });
 
 test("each kind has its own situations; every situation asks its material first (as the set-up by hand does, UI review R3g), then its faces", () => {
-  assert.deepEqual(situationsFor("static").map((s) => s.id), ["shelf-bracket", "hook", "shelf", "handle", "stand", "sideways"]);
+  assert.deepEqual(situationsFor("static").map((s) => s.id), ["shelf-bracket", "hook", "handle", "stand", "sideways"]);
   assert.deepEqual(situationsFor("heat").map((s) => s.id), ["warm-room", "on-hot", "fan", "water"]);
   for (const s of SITUATIONS) {
     assert.equal(s.steps[0].kind, "material", s.id);

@@ -103,7 +103,6 @@ type Page = ReturnType<typeof context>;
 const PLAN: Record<string, { held?: string[]; pushed?: string[]; heated?: string[]; hot?: string[]; amount?: string; unit?: string; way?: string; power?: string; hotT?: string; around?: string; room?: string; material: string }> = {
   "shelf-bracket": { held: ["back", "left"], pushed: ["top"], amount: "7.5", unit: "kg", material: "pla" },
   hook: { held: ["back"], pushed: ["bottom"], amount: "3", unit: "lb", material: "petg" },
-  shelf: { held: ["left", "right"], pushed: ["top"], amount: "12", material: "abs" },
   handle: { held: ["back"], pushed: ["front"], amount: "80", unit: "N", way: "away", material: "aluminium-6061" },
   stand: { held: ["bottom"], pushed: ["top"], amount: "0.2", unit: "kN", material: "steel-a36" },
   sideways: { held: ["back"], pushed: ["left"], amount: "15", unit: "lbf", way: "+x", material: "pla" },
@@ -215,11 +214,11 @@ for (const sit of SITUATIONS) {
 test("What is it for? shows over an empty study only; Set it up myself closes it to one button that opens it again", async () => {
   const { c, page } = await mounted("static");
   assert.match(c.q(".testlab-situations")!.textContent!, /What is it for\?/);
-  assert.equal(c.ctx.properties.querySelectorAll("[data-testlab^=situation-]").length, 6 + 1, "six situations and Set it up myself");
+  assert.equal(c.ctx.properties.querySelectorAll("[data-testlab^=situation-]").length, 5 + 1, "five situations and Set it up myself");
   await c.click("[data-testlab=situation-skip]");
-  assert.equal(c.q("[data-testlab=situation-shelf]"), null);
+  assert.equal(c.q("[data-testlab=situation-stand]"), null);
   await c.click("[data-testlab=situation-open]");
-  assert.ok(c.q("[data-testlab=situation-shelf]"));
+  assert.ok(c.q("[data-testlab=situation-stand]"));
   // A face held by hand: the study isn't empty, so no situation is offered.
   await c.click("[data-testlab=pick-held]");
   await c.tap("back");
@@ -286,7 +285,7 @@ test("while answering, other bodies and Strength/Heat wait: no body to switch to
   setHeatShown(true);
   try {
     const { c, page } = await mounted("static");
-    await c.click("[data-testlab=situation-shelf]");
+    await c.click("[data-testlab=situation-stand]");
     // One body, already the one tested: no Body to test list at all (R3d), so nothing to switch to mid-guide.
     assert.equal(c.ctx.browser.querySelectorAll("input[type=radio]").length, 0);
     assert.equal(c.q("[data-testlab=kind-heat]"), null, "no kind switch inside the guide");

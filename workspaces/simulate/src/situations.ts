@@ -56,9 +56,12 @@ export interface Situation {
 const MADE_OF: Step = { kind: "material", ask: "What is it made of?" };
 
 /**
- * The situations, stress first, then heat. A load that falls (a shelf, a weight hanging, something pressing from
+ * The situations, stress first, then heat. A load that falls (a weight on a bracket, a weight hanging, something pressing from
  * above) is a mass pushing down; a pull or a push from the side asks which way. Heat situations heat or hold faces and
  * cool every other face (H5b's rule) by the fluid around the part.
+ *
+ * No situation for a shelf or plate resting on supports at its ends: a hold clamps a face solid, which makes such a shelf
+ * read far stronger than it is (bug-reports #40). It comes back once a support can stop only up and down movement.
  */
 export const SITUATIONS: readonly Situation[] = [
   {
@@ -86,19 +89,6 @@ export const SITUATIONS: readonly Situation[] = [
       { kind: "load", ask: "How heavy is what hangs on it?" },
     ],
     starts: { amount: 2, unit: "kg", way: "down" },
-  },
-  {
-    id: "shelf",
-    kind: "static",
-    name: "Shelf or plate carrying things",
-    about: "Resting on supports at its ends, things on top.",
-    steps: [
-      MADE_OF,
-      { kind: "pick", role: "held", ask: "Tap the faces it rests on at its ends." },
-      { kind: "pick", role: "pushed", ask: "Tap the face things sit on." },
-      { kind: "load", ask: "How heavy is everything on it?" },
-    ],
-    starts: { amount: 10, unit: "kg", way: "down" },
   },
   {
     id: "handle",

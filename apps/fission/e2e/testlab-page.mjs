@@ -356,7 +356,7 @@ async function exported(page, tap, width) {
  */
 async function scopeOpensGuide(page, tap, width) {
   const scope = page.locator(".testlab-results-card .testlab-results-scope");
-  assert.equal(await scope.textContent(), "Linear static estimate: no buckling, fatigue, contact, big bends or impacts. What it leaves out");
+  assert.equal(await scope.textContent(), "Linear static estimate: no own weight, buckling, fatigue, contact, big bends or impacts. What it leaves out");
   assert.ok(await scope.isVisible(), "the scope line is on the card");
   if (shots) await page.locator(".testlab-results-card").screenshot({ path: `${shots}/testlab-scope-${width}.png` });
   const link = scope.locator("a[data-guide=testlab]");

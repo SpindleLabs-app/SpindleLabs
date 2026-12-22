@@ -73,7 +73,8 @@ export function standInAnswer(test: StressTest, bend = 0.002): StressTestResult 
     applied,
     reaction: [-applied[0], -applied[1], -applied[2]],
     size: 0.5,
-    nodes: 10,
+    // Fine's elements are half the size: eight times the points.
+    nodes: test.size === 1.44 ? 80 : 10,
     elements: 1,
     worstQuality: 0.8,
     method: "direct",
