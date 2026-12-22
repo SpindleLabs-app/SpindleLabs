@@ -130,6 +130,7 @@ Contents of `apps/fission`; the rules are in packages/CLAUDE.md and the root CLA
 - `e2e/chamfer.mjs` (port 4953): without `?chamfer` only a greyed Chamfer; with it, edge picks, volumes by hand, the bar's Finish Chamfer (`phone-float.ts`). main.ts opens the sheet for Chamfer's boxes as for Combine's.
 - `e2e/chamfer-arrow.mjs` (port 4957): Chamfer's drag arrow (volume 24,000 − 20 d² by hand), a too-wide size drawn red with the kernel's words.
 - `e2e/chamfer-face-sketch.mjs` (port 4961) on `e2e/chamfer-face-sketch.spindle`: a sketch on the chamfer's slanted face.
+- `e2e/no-jumps.mjs` (port 4988) on `e2e/no-jumps-wall.spindle` and `e2e/no-jumps-crescent.spindle` (saved by Design data version 31): bodies stay put when a sketch before them is deleted or drawn across.
 - `e2e/construct.mjs` (port 4965): without `?construct` only greyed tools; with it, 14 kinds, offset plane, point, axis, refusals, the bar's Finish Construct.
 - `e2e/construct-use.mjs` (port 4966): sketching on and mirroring across a construction plane (`phone-float.ts` proxies the panel's plane buttons); the Construction folder's eye.
 - No 3D drawing: `src/no-3d.ts` (`webglWorks`, `showNo3d`, `src/styles/no-3d.css`): with no WebGL 2 main.ts puts plain words where the loading shapes were and starts nothing. Tests `e2e/no-3d.test.mjs`, `e2e/no-webgl.mjs`.
