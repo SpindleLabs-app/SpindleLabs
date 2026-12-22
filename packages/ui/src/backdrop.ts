@@ -19,6 +19,28 @@ function onBackdrop(box: HTMLElement, e: MouseEvent): boolean {
   return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
 }
 
+/** What to run as each box opens, by document. */
+const opened = new WeakMap<Document, WeakMap<Element, () => void>>();
+
+/**
+ * Runs `run` each time `box`, a <dialog>, opens. One watch on the page serves every box and holds none of them: with a
+ * watch for each, every workspace put away in the journeys stayed in memory, until they ran out of it (SL #1118).
+ */
+function whenOpened(box: HTMLElement, run: () => void): void {
+  const doc = box.ownerDocument;
+  const Observer = doc.defaultView?.MutationObserver;
+  if (!Observer) return;
+  let runs = opened.get(doc);
+  if (!runs) {
+    const byBox = (runs = new WeakMap());
+    opened.set(doc, runs);
+    new Observer((changes) => {
+      for (const { target } of changes) if ((target as Element).hasAttribute("open")) byBox.get(target as Element)?.();
+    }).observe(doc, { attributes: true, attributeFilter: ["open"], subtree: true });
+  }
+  runs.set(box, run);
+}
+
 /**
  * Calls `close` for a press and its release on the backdrop of `box`: a <dialog>, or a layer over the whole page that is
  * made anew each time it opens. Presses in the first REPEAT_MS after it opens are the tail of the press that opened it.
@@ -27,13 +49,11 @@ export function closeOnBackdrop(box: HTMLElement, close: () => void, parts: Back
   const now = parts.now ?? (() => performance.now());
   let openedAt = now();
   let began = false;
-  const Observer = box.ownerDocument.defaultView?.MutationObserver;
-  if (box.localName === "dialog" && Observer)
-    new Observer(() => {
-      if (!box.hasAttribute("open")) return;
+  if (box.localName === "dialog")
+    whenOpened(box, () => {
       openedAt = now();
       began = false;
-    }).observe(box, { attributes: true, attributeFilter: ["open"] });
+    });
   // After a drag of picked text WebKit sends the next press as a mousedown with no pointerdown before it.
   let dragged = false;
   const pressed = (e: MouseEvent) => {

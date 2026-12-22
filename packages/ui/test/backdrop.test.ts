@@ -110,3 +110,37 @@ test("dialog: opened again, it waits again", async () => {
   b.click(b.box, 50, 50);
   assert.equal(b.closed(), 1);
 });
+
+test("a hundred boxes on a page, made and thrown away, take one watch between them, and each still hears its own opening (SL #1118)", async () => {
+  const window = new Window();
+  const document = window.document as unknown as Document;
+  let watches = 0;
+  const Real = window.MutationObserver;
+  (window as unknown as { MutationObserver: unknown }).MutationObserver = class extends Real {
+    constructor(run: ConstructorParameters<typeof Real>[0]) {
+      super(run);
+      watches++;
+    }
+  };
+  let t = 0;
+  const closed: number[] = [];
+  const boxes = Array.from({ length: 100 }, (_, i) => {
+    const box = document.createElement("dialog");
+    document.body.append(box);
+    box.getBoundingClientRect = () => ({ left: 100, top: 100, right: 300, bottom: 200 }) as DOMRect;
+    closeOnBackdrop(box, () => void closed.push(i), { now: () => t });
+    return box;
+  });
+  assert.equal(watches, 1);
+  const Mouse = (window as unknown as { MouseEvent: new (type: string, init: object) => Event }).MouseEvent;
+  const tap = (box: Element) => ["pointerdown", "click"].forEach((type) => box.dispatchEvent(new Mouse(type, { bubbles: true, clientX: 50, clientY: 50 })));
+  t = 5000;
+  boxes[7].setAttribute("open", "");
+  await new Promise((r) => setTimeout(r, 0));
+  tap(boxes[7]); // it opened just now
+  tap(boxes[8]); // made 5 s ago, and the other's opening is nothing to it
+  assert.deepEqual(closed, [8]);
+  t += 1.1 * REPEAT_MS;
+  tap(boxes[7]);
+  assert.deepEqual(closed, [8, 7]);
+});
