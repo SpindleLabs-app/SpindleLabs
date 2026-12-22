@@ -41,6 +41,9 @@ export const AXIS: Readonly<Record<Exclude<Direction, "into">, [number, number, 
  */
 export const FLAT_FACE = 1e-6;
 
+/** A copied summary's second line when the design changed since the Run (bug-reports #33, A4-6), stress or heat. */
+export const STALE_SUMMARY = "Out of date: the design changed since this was run.";
+
 /** The largest relative residual an answer may have to be shown: 1e-6, ten thousand times the solver's own target (1e-10), so only an answer that did not converge is refused. */
 export const MAX_RESIDUAL = 1e-6;
 

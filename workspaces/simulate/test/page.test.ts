@@ -1424,3 +1424,71 @@ test("H5c3: an angle-aimed load's arrow dragged: each move snaps to 15° and is 
   assert.deepEqual(c.viewport.aims, { arrows: [], onAim: null });
   page.unmount();
 });
+
+// bug-reports #33 (A4-1, A4-2): the study's graph node reads the features there when it was last looked up, so a feature
+// ADDED after a Run (or a body hidden, which changes what Join all joins) marked nothing, and a Run whose design was edited
+// while it worked marked itself up to date over the edit. Each answer now keeps the Design data it was worked out from.
+const designState = (c: ReturnType<typeof context>) => last(c, ".testlab-page-state")!.textContent;
+const freshDesign = () => ({ version: 31, nextId: 2, profiles: [], sketches: [], timeline: { features: [{ id: "feature-1", kind: "box" }] } });
+
+test("a feature added in Design after a Run marks the result out of date; a colour or an origin plane shown does not (A4-1)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  c.ctx.project.workspaces.design = freshDesign();
+  const page = await setUp(c);
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(designState(c), "Up to date with the design.");
+  // Only the look changes (a body's colour, an origin plane's eye): the part tested is the same, so still up to date.
+  const d = c.ctx.project.workspaces.design as ReturnType<typeof freshDesign> & { colours?: object; shownPlanes?: string[]; hidden?: string[] };
+  d.colours = { "body:feature-1": "#ff0000" };
+  d.shownPlanes = ["origin-xy"];
+  page.sleep!();
+  page.wake!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(designState(c), "Up to date with the design.");
+  assert.equal(c.graph.isStale(studyNode("study-1")), false);
+  // A Scale added: a new feature id nothing reads, so the graph alone hears nothing (graph.changed is never called here).
+  d.timeline.features.push({ id: "feature-3", kind: "scale" });
+  page.sleep!();
+  page.wake!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(c.graph.isStale(studyNode("study-1")), true);
+  assert.match(designState(c)!, /^Out of date: the design changed/);
+  assert.equal(last<HTMLElement>(c, ".testlab-results")?.dataset.stale, "true");
+  // Run again: up to date with the design as it is now.
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(designState(c), "Up to date with the design.");
+  // Hiding a body changes what Join all joins: out of date too.
+  d.hidden = ["body:feature-2"];
+  page.sleep!();
+  page.wake!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.match(designState(c)!, /^Out of date: the design changed/);
+});
+
+test("a design edit made while Run works leaves the answer out of date, never up to date (A4-2)", async () => {
+  for (const how of ["added", "edited"] as const) {
+    const c = context(1);
+    design.names["body:feature-1"] = ["top", "bottom", "front", null];
+    c.ctx.project.workspaces.design = freshDesign();
+    await setUp(c);
+    c.kernel.hold = true;
+    c.click("[data-testlab=run]");
+    for (let i = 0; i < 4; i++) await c.settle();
+    assert.equal(c.kernel.tests.length, 1, "the Run is under way");
+    const d = c.ctx.project.workspaces.design as ReturnType<typeof freshDesign>;
+    if (how === "added") d.timeline.features.push({ id: "feature-3", kind: "scale" });
+    else {
+      (d.timeline.features[0] as { height?: number }).height = 5;
+      c.graph.changed("feature-1");
+    }
+    c.kernel.release!();
+    for (let i = 0; i < 4; i++) await c.settle();
+    assert.ok(last(c, ".testlab-results"), `${how}: the answer is kept`);
+    assert.equal(c.graph.isStale(studyNode("study-1")), true, `${how}: the study stays out of date`);
+    assert.match(designState(c)!, /^Out of date: the design changed/, how);
+    c.kernel.hold = false;
+  }
+});

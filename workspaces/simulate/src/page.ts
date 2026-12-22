@@ -46,6 +46,7 @@ import { firstOpen, HEAT_STEPS, heatSummary, heldSummary, madeSummary, meshSumma
 import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
+import { designKey, markIfDesignChanged, markRunDone } from "./design-key.ts";
 import { answerProblem, directionOf, STAGE_STEP, STAGE_WORDS, stressTestOf, TEST_STEPS } from "./run.ts";
 import { allCasesProblems, caseStage, caseVerdictsSection, partWords, sentence, worstCase, type CaseVerdict } from "./cases-run.ts";
 import { asRun, fileFaces, keptProject, type HeatRunRecord, type PartRecord, type RunRecord } from "./test-file.ts";
@@ -1806,6 +1807,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       now = got;
       refused = null;
       keepNode(s, got.faces.inputs);
+      markIfDesignChanged(ctx.graph, studyNode(s.id), designKey(ctx.project)); // A4-1: a feature added or a body hidden since its last Run
       const framing = g.bodies.map((b) => b.ref.id).join(" ");
       if (awake && ((kind() === "heat" ? heatResult : result) === null || picking !== null || staleNow())) {
         ctx.viewport.showBody(got.faces.mesh);
@@ -1884,6 +1886,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const thermal = material?.thermal;
     if (!material || !thermal) return; // heatProblems asks for a material with a conductivity
     const asked = JSON.stringify(s);
+    const from = designKey(ctx.project); // what Design said when it began (A4-2)
     picking = null;
     heatResult = null;
     note = "";
@@ -1934,7 +1937,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     note = said;
     if (got) {
       heatResult = got;
-      if (ctx.graph.has(studyNode(same.id))) ctx.graph.markFresh(studyNode(same.id));
+      markRunDone(ctx.graph, studyNode(same.id), from, designKey(ctx.project));
     }
     draw();
     if (got) ctx.properties.querySelector<HTMLElement>(".testlab-results")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
@@ -2039,6 +2042,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const mechanical = material?.mechanical;
     if (!material || !mechanical) return; // readyProblems asks for a material; the library's materials all have numbers
     const asked = JSON.stringify(s);
+    const from = designKey(ctx.project); // what Design said when it began (A4-2)
     // H5j2: this Run marks the study up to date, so the other cases' answers kept from before the design changed go.
     if (staleNow()) dropKept();
     picking = null;
@@ -2092,7 +2096,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     note = said;
     if (got) {
       result = got;
-      if (ctx.graph.has(studyNode(same.id))) ctx.graph.markFresh(studyNode(same.id));
+      markRunDone(ctx.graph, studyNode(same.id), from, designKey(ctx.project));
       ran = true;
     }
     draw();
@@ -2135,6 +2139,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const mechanical = material?.mechanical;
     if (!material || !mechanical) return; // readyProblems asks for a material; the library's materials all have numbers
     const asked = JSON.stringify(full);
+    const from = designKey(ctx.project); // what Design said when it began (A4-2)
     const cases = full.cases;
     // Answers kept from before the design changed are not this design's: none is kept beside the new ones.
     if (staleNow()) dropKept();
@@ -2213,7 +2218,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       fineShownFor = back.fineShownFor;
       ran = true;
       probes = null;
-      if (got.size === cases.length && ctx.graph.has(studyNode(same.id))) ctx.graph.markFresh(studyNode(same.id));
+      // Every case worked out on the design as it is still: up to date; the design changed meanwhile: out of date (A4-2).
+      if (got.size === cases.length) markRunDone(ctx.graph, studyNode(same.id), from, designKey(ctx.project));
+      else if (from !== designKey(ctx.project) && ctx.graph.has(studyNode(same.id))) ctx.graph.markStale(studyNode(same.id));
     }
     note = said;
     draw();

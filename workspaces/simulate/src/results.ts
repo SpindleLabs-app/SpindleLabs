@@ -16,7 +16,7 @@
 import type { AnalysisOverlay, DisplayMesh, Mechanical, StressTest, StressTestResult } from "@fission/core";
 import { weakerWay } from "@fission/core";
 import { mpaWords } from "./materials.ts";
-import { bends, bentMesh, boxDiagonal, loadSize, drawnScale, ESTIMATE, factorFigure, figure, FROM_CHECK, safetyBand, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
+import { bends, bentMesh, boxDiagonal, loadSize, drawnScale, ESTIMATE, factorFigure, figure, FROM_CHECK, safetyBand, STALE_SUMMARY, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
 import { amountWords, directionWords, isPressure, type HeldFace, type Load, type MeshSize, type Study } from "./study.ts";
 import { downloadTestFile, fineRecordOf, testFileOf, type RunRecord } from "./test-file.ts";
 import { suggestSection } from "./suggest.ts";
@@ -265,10 +265,11 @@ export function cardLines(r: Result): { label: string; words: string }[] {
 }
 
 /** The card as plain text, for Copy summary. */
-export function summaryText(r: Result): string {
+export function summaryText(r: Result, stale = false): string {
   const limit = limitWords(r);
   return [
     `TestLab result: ${verdictWords(r)} (safety factor ${factorWords(r.answer.safetyFactor)})`,
+    ...(stale ? [STALE_SUMMARY] : []),
     ...cardLines(r).map((l) => `${l.label}: ${l.words}`),
     ...(limit === null ? [] : [limit]),
     SCOPE_WORDS,
@@ -365,7 +366,7 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
     const failed = () => void (copied.textContent = "Couldn't copy: select the card's words and copy them instead.");
     const clip = doc.defaultView?.navigator.clipboard;
     if (!clip) return failed();
-    clip.writeText(summaryText(r)).then(() => void (copied.textContent = "Copied."), failed);
+    clip.writeText(summaryText(r, stale)).then(() => void (copied.textContent = "Copied."), failed);
   });
   foot.append(el("span", "testlab-results-estimate", "An estimate, not a promise."), copy);
   // Export test file (Ben, 19 Nov): the whole run in one file to send for checking: the design, the set-up, the test as
