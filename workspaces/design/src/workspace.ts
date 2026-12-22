@@ -926,7 +926,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * step ("Hide Body 1"), in any mode (a sketch being drawn stays open, as
    * in Fusion). Hiding clears the selection: what was picked may be on it.
    */
-  function toggleHidden(node: string) {
+  function toggleHidden(node: string): void {
     const doc = designDoc();
     // The build area's eye is a view setting, not a design change: no undo step.
     if (node === BUILD_AREA_ROW) {
@@ -938,6 +938,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (buildAreaOn && area) viewport.fit();
       return;
     }
+    // An OK the kernel still checks goes first: hiding a body then called the OK off and dropped its picks (beginner runs, 22 Dec 2026).
+    if (okChecks.size > 0) return afterOk(() => toggleHidden(node));
     const flat = (nodes: readonly BrowserNode[]): BrowserNode[] => nodes.flatMap((n) => [n, ...flat(n.children ?? [])]);
     const n = flat(browserTree(doc, failedNow)).find((r) => r.id === node);
     const id = eyeId(doc, node, failedNow);
