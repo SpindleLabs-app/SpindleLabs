@@ -28,8 +28,8 @@ export interface OutlineBox {
 }
 
 /**
- * The outline's path data as core's `outlineToSvg` writes it (outer loop then
- * holes, y flipped, arcs as quarter-turn pieces) and its exact box, read from
+ * The outline's path data as core's `outlineToSvg` writes it (holes then
+ * the outer loop, y flipped, arcs as quarter-turn pieces) and its exact box, read from
  * that file: its viewBox starts at (min x, −max y), rounded to 1e-6 mm as the
  * file writes it, and its width and height are the box's exact size. Read from core's public writer rather than
  * worked out again here, so the arc maths stays in one place (it moves to
@@ -167,6 +167,17 @@ export function layOut(parts: readonly SheetPart[], bed: Bed, gap: number): Layo
   return { placed, left };
 }
 
+/**
+ * The parts in the order to cut them: a part lying in another's hole before that one, whose hole's piece would drop
+ * with it still uncut; otherwise as they stand. A part in a hole has its box inside the other's box, so the parts whose
+ * boxes lie in the most others go first (two parts with the very same box are not inside each other).
+ */
+export function cutOrder<P extends Pick<PlacedPart, "x" | "y" | "width" | "height">>(parts: readonly P[]): P[] {
+  const within = (a: P, b: P) => a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height && (a.width < b.width || a.height < b.height);
+  const depth = new Map(parts.map((p) => [p, parts.filter((q) => within(p, q)).length]));
+  return [...parts].sort((a, b) => depth.get(b)! - depth.get(a)!); // a stable sort: equals keep their places
+}
+
 /** Escapes text for an SVG element's content or attribute. */
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -174,17 +185,18 @@ const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").rep
 /**
  * The bed as an SVG file: the page is the bed (width and height in mm, so
  * one user unit is one mm, and a laser program places every part where it
- * sits on the bed), one <path> per part (its outer loop and holes, closed),
+ * sits on the bed), one <path> per part (its holes, then its outer loop, closed),
  * titled with the part's name. Parts are grouped by layer (ops.ts), engrave
  * first, then score, then cut, each group named and painted as laser
  * programs read colours: cut a red hairline, score a blue hairline, engrave
  * filled black (even-odd, so holes stay clear). A group with no part is
- * left out. `ops` gives each part's layer by its id; a part not in it is cut.
+ * left out, and in a group a part lying in another's hole comes before it
+ * (cutOrder). `ops` gives each part's layer by its id; a part not in it is cut.
  */
 export function sheetSvg(layout: Layout, bed: Bed, title = "Laser sheet", ops: Readonly<Record<string, LaserOp>> = {}): string {
   const [w, h] = [svgNumber(bed.width), svgNumber(bed.height)];
   const groups = OPS.flatMap((op) => {
-    const parts = layout.placed.filter((p) => opOf(ops, p.id) === op);
+    const parts = cutOrder(layout.placed.filter((p) => opOf(ops, p.id) === op));
     if (parts.length === 0) return [];
     const look = OP_LOOK[op];
     return [

@@ -56,12 +56,15 @@ test("print time in words rounds to the nearest minute, worked by hand", () => {
 test("plastic left out is warned about from half a hundredth of a mm³ (it rounds to 0.01): 0.9× stays quiet, 1.1× warns", () => {
   assert.equal(unprintedWords(print()), null);
   assert.equal(unprintedWords(print({ unprintedVolume: 0.005 * 0.9 })), null);
-  assert.equal(unprintedWords(print({ unprintedVolume: 0.005 * 1.1 })), "Some walls are thinner than about 0.65 mm, which can't be printed yet, so about 0.01 mm³ of the part won't print: make them at least 0.65 mm thick.");
+  assert.equal(unprintedWords(print({ unprintedVolume: 0.005 * 1.1 })), "Some walls can't be printed full yet, so about 0.01 mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 1.3 mm thick print full.");
   assert.match(unprintedWords(print({ unprintedVolume: 12.345 }))!, /about 12\.35 mm³/);
   // Slicer hunt 2026-11-04 (SH2): walls from 0.43 to 0.64 mm are left out too, though wider than one 0.4 mm line, so the
-  // words name the thickness that prints (0.65 mm), never "thinner than one printed line".
+  // words name a thickness that prints, never "thinner than one printed line". App hunt 2026-12-22 (bug-reports #37): a
+  // 1.2 mm wall keeps a gap too, so the words never tell it to be "at least 0.65 mm" (which at 0.08 mm layers isn't
+  // printed either): they name both causes and two thicknesses that print (unprinted-walls.journey.ts).
   assert.doesNotMatch(unprintedWords(print({ unprintedVolume: 90 }))!, /one printed line/);
-  assert.match(unprintedWords(print({ unprintedVolume: 90 }))!, /at least 0\.65 mm thick\.$/);
+  assert.doesNotMatch(unprintedWords(print({ unprintedVolume: 90 }))!, /0\.65/);
+  assert.match(unprintedWords(print({ unprintedVolume: 90 }))!, /Walls 0\.7 mm or 1\.3 mm thick print full\.$/);
   // Not a number (an engine fault) gives no figure to warn with.
   assert.equal(unprintedWords(print({ unprintedVolume: Number.NaN })), null);
 });
@@ -596,7 +599,8 @@ test("a part refused only with its warm-up loop or brim round it: the words give
 test("a part too tall for the P1S is called by its own height, not by the first layer over the limit (slicer hunt 11-04, ui 2)", async () => {
   // Given the part's height, the words use it: a box from z 0 to 400 is 400 mm tall, whatever layer the engine names.
   assert.equal(refusalWords("layer 1280 reaches z = 256.2 mm, above the printer's 256 mm", 400), "The part is 400 mm tall, and the P1S prints up to 256 mm. Make it shorter or split it into pieces.");
-  // On the shipped build: boxes 260, 300 and 400 mm tall (from z 0, so the height is the box's) are each called by theirs.
+  // On the shipped build: boxes 260, 300 and 400 mm tall (from z 0, so the height is the box's) are each called by theirs,
+  // and told the 250 mm the P1S's file takes, not the printer's own 256 (bug-reports #37).
   const kernel = nodeKernel();
   for (const h of [260, 300, 400]) {
     const doc = partDocument("box", 20, 20, h);
@@ -605,7 +609,7 @@ test("a part too tall for the P1S is called by its own height, not by the first 
       () => assert.fail(`${h} mm sliced`),
       (e) => (words = refusalOf(e)),
     );
-    assert.equal(words, `The part is ${h} mm tall, and the P1S prints up to 256 mm. Make it shorter or split it into pieces.`);
+    assert.equal(words, `The part is ${h} mm tall, and the P1S prints up to 250 mm. Make it shorter or split it into pieces.`);
   }
   // The plain slice says the same.
   const doc = partDocument("box", 20, 20, 300);

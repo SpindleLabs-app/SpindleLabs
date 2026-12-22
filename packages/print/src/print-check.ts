@@ -26,6 +26,8 @@
 // the bodies' meshes (a ray's crossings, odd inside), so bodies not yet
 // combined count together: a plate resting on a column rests on it.
 
+import { leansPast } from "./overhang.ts";
+
 /** A body's display mesh: corners [x, y, z, …] in mm and three corner indices a triangle, wound outward (right-hand rule). */
 export interface CheckMesh {
   positions: readonly number[];
@@ -309,7 +311,6 @@ export function printCheck(meshes: readonly CheckMesh[], rules: PrintRules = P1S
   for (const s of solids) for (let i = 2; i < s.tri.length; i += 3) if (Number.isFinite(s.tri[i]) && s.tri[i] < floor) floor = s.tri[i];
   if (!Number.isFinite(floor)) return { ...EMPTY };
   const out: PrintCheck = { ...EMPTY, supports: [], thin: [], sag: [] };
-  const lean = Math.sin((rules.overhangAngle * Math.PI) / 180);
   const level = Math.cos((BRIDGE_TILT * Math.PI) / 180);
   let offset = 0;
   solids.forEach((solid) => {
@@ -328,7 +329,7 @@ export function printCheck(meshes: readonly CheckMesh[], rules: PrintRules = P1S
         out.thinnest = out.thinnest === null ? thickness : Math.min(out.thinnest, thickness);
       }
       // Overhangs: leaning out past the angle, off the plate.
-      if (!(-n[2] > lean)) continue;
+      if (!leansPast(n[2], corners.flat(), rules.overhangAngle)) continue;
       if (Math.max(corners[0][2], corners[1][2], corners[2][2]) - floor <= ON_PLATE_MM) continue;
       const samples = -n[2] >= level ? [centre, ...corners.map((c) => [0, 1, 2].map((a) => (c[a] + centre[a]) / 2) as Point)] : [centre];
       let worst: "fine" | "sag" | "supports" = "fine";

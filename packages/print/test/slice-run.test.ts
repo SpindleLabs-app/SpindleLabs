@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { KernelCalls } from "@fission/core";
-import { bodiesOfFiles, PRINT_DEFAULTS, refusalWords, SliceDropped, sliceStls, stopSlices } from "../src/index.ts";
+import { bodiesOfFiles, PRINT_DEFAULTS, printFileOfStls, refusalOf, refusalWords, SliceDropped, sliceStls, stopSlices } from "../src/index.ts";
 
 /** A binary STL of one triangle with the three given z values (x, y fixed): 80-byte header, count 1, then 50 bytes. */
 function triangle(z0: number, z1: number, z2: number): Uint8Array {
@@ -48,4 +48,26 @@ test("a part too thin for the first layer is said with its height rounded and a 
   assert.equal(refusalWords(engine), "The part is 0.05 mm high, lower than half the first layer (0.1 mm), so no layer cuts it. Make it at least 0.1 mm tall.");
   // Three significant figures keep a very thin part's size (0.004 mm is not rounded to 0): 0.00412345 -> 0.00412.
   assert.equal(refusalWords("the part is 0.00412345 mm high, lower than half the first layer (0.06000000000000001 mm), so no layer cuts it"), "The part is 0.00412 mm high, lower than half the first layer (0.06 mm), so no layer cuts it. Make it at least 0.06 mm tall.");
+});
+
+test("a part too tall for the P1S's file is told the file's own 250 mm, never the printer's 256 (bug-reports #37)", async () => {
+  // The engine checks its 256 mm first, then the file's 250: a 300 mm part once heard "up to 256 mm", was cut to 255 and
+  // was refused again. Both messages, as the engine words them, give 250 and the part's own height.
+  const at256 = "layer 1280 reaches z = 256.2 mm, above the printer's 256 mm";
+  const at250 = "the part is taller than the P1S's 250 mm: layer 893 cuts it at z = 250.1 mm";
+  const words = (h: string) => `The part is ${h} mm tall, and the P1S prints up to 250 mm. Make it shorter or split it into pieces.`;
+  assert.equal(refusalWords(at256, 300, 250), words("300"));
+  assert.equal(refusalWords(at250, 255, 250), words("255"));
+  assert.equal(refusalWords(at250), words("about 250.1"), "with no height known, about the layer's");
+  // Plain G-code takes the printer's whole 256 mm.
+  assert.equal(refusalWords(at256, 300), "The part is 300 mm tall, and the P1S prints up to 256 mm. Make it shorter or split it into pieces.");
+  // Through the two slices themselves: a tetrahedron 300 mm tall, refused by a kernel that words it as the engine does.
+  const tall = new Uint8Array(84 + 50);
+  const v = new DataView(tall.buffer);
+  v.setUint32(80, 1, true);
+  [0, 0, 0, 1, 0, 0, 0, 1, 300].forEach((x, k) => v.setFloat32(96 + 4 * k, x, true));
+  const kernel = { call: async () => Promise.reject(new Error(at256)) } as unknown as KernelCalls;
+  const said = (p: Promise<unknown>) => p.then(() => "sliced", refusalOf);
+  assert.equal(await said(printFileOfStls(kernel, async () => [tall], PRINT_DEFAULTS, "textured")), words("300"));
+  assert.match(await said(sliceStls(kernel, async () => [tall], PRINT_DEFAULTS)), /300 mm tall, and the P1S prints up to 256 mm/);
 });

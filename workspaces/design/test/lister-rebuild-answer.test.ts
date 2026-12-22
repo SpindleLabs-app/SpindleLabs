@@ -125,3 +125,21 @@ test("the registry says which items failed and which bodies are hidden", async (
   noteRebuild(shut, failedIds(shut, build.results, new Set(Object.keys(build.bodies))));
   assert.deepEqual(r.leftOutOf("design", { ...project, workspaces: { design: shut } }), { failed: [extrude], hidden: ["Body 1"] });
 });
+
+// bug-reports #37: a hole tagged "clearance for an M3 bolt" prints 3.00 mm, so the page taking the bodies must be able to
+// say so. Only a sketch an extrude now builds from counts.
+test("the registry names the sketches whose tagged holes are at the size typed", async () => {
+  const { drawCircle } = await import("../src/sketch.ts");
+  const r = new RepresentationRegistry();
+  registerDesign(r, kernel);
+  const unfitted = (design: unknown) => r.leftOutOf("design", { ...emptyProject(), workspaces: { design } } as never).unfitted;
+  const s = addSketch(partDocument("box", 40, 30, 20));
+  const name = s.doc.timeline.features.at(-1)!.provenance.self.label;
+  const fit = { kind: "bolt-normal", role: "hole" } as const;
+  const tagged = drawCircle(s.doc, s.id, [100, 0], 1.5, fit).doc;
+  assert.equal(unfitted(tagged), undefined, "nothing is made from it yet");
+  const made = extrudeSketch(tagged, s.id, 5).doc;
+  assert.deepEqual(unfitted(made), [name]);
+  assert.equal(unfitted(extrudeSketch(drawCircle(s.doc, s.id, [100, 0], 1.5).doc, s.id, 5).doc), undefined, "no tag");
+  assert.equal(unfitted({ ...made, timeline: { ...made.timeline, marker: s.id } }), undefined, "the extrude is past the marker");
+});

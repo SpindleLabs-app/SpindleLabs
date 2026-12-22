@@ -490,6 +490,9 @@ export function booleanUnits(target: BodySize, tools: BodySize[]): number {
   return units;
 }
 
+/** The longest wait one browser timer holds (a 32-bit count of ms, about 24.8 days): asked for more, it fires at once. */
+export const LONGEST_TIMER_MS = 2 ** 31 - 1;
+
 /** The time limit, in ms, of a call of `units` on a device where a unit takes `unitMs`, no shorter than `floorMs`. */
 export function limitMs(units: number, unitMs: number, floorMs: number = LIMIT_FLOOR_MS): number {
   return Math.max(floorMs, units * unitMs * HEADROOM);
