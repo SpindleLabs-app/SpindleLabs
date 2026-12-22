@@ -1429,7 +1429,7 @@ test("H5c3: an angle-aimed load's arrow dragged: each move snaps to 15° and is 
 // ADDED after a Run (or a body hidden, which changes what Join all joins) marked nothing, and a Run whose design was edited
 // while it worked marked itself up to date over the edit. Each answer now keeps the Design data it was worked out from.
 const designState = (c: ReturnType<typeof context>) => last(c, ".testlab-page-state")!.textContent;
-const freshDesign = () => ({ version: 31, nextId: 2, profiles: [], sketches: [], timeline: { features: [{ id: "feature-1", kind: "box" }] } });
+const freshDesign = () => ({ version: 32, nextId: 2, profiles: [], sketches: [], timeline: { features: [{ id: "feature-1", kind: "box" }] } });
 
 test("a feature added in Design after a Run marks the result out of date; a colour or an origin plane shown does not (A4-1)", async () => {
   const c = context(1);

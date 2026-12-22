@@ -145,8 +145,13 @@ async function openChamfer(page, tap) {
   await opened(page);
 }
 
-/** The arrow's foot and tip on screen, as the main view says. */
+/**
+ * The arrow's foot and tip on screen, as the main view says. The view says it as it draws, so it is read two frames on:
+ * with an edge just taken out, the panel already says so while the view still names the arrow's place on the old edge,
+ * and a press there misses it (merge queue 2026-12-22, 375 px).
+ */
 async function arrow(page) {
+  await nextFrame(page);
   await until(page, () => (document.querySelector("#viewport").dataset.arrow ?? "") !== "", null, "the arrow drawn");
   const [foot, tip] = (await view(page, "arrow")).split(" ").map((xy) => xy.split(",").map(Number));
   return { foot, tip };
