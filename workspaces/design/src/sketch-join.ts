@@ -15,14 +15,15 @@
 //   drag, a constraint, a dimension) on the sketch they edit, inside their
 //   own undo step; a saved sketch nobody edits is left as it is. Left out:
 //   points that follow a body (what they are tied to is the body's to say),
-//   points on their own (the Point tool's), and a spot where joining would
-//   give a curve one point twice or shut a dimension to nothing.
+//   points on their own (the Point tool's), ends a coincident constraint
+//   ties already (it stays), and a spot where joining would give a curve
+//   one point twice or shut a dimension to nothing.
 // - `joinPoints`: one point let go on another (the drop of a drag).
 // - `separated`: one curve's end taken off its corner on purpose (Separate).
 
 import type { DesignDocument, Sketch, SketchConstraint, SketchCurve } from "./document.ts";
 import { counted, curvePoints, heldByBody } from "./document.ts";
-import { followingPoints } from "./constraints.ts";
+import { coincidentRoot, followingPoints } from "./constraints.ts";
 import { madePoints } from "./projection.ts";
 import { lonePoints, movePoint } from "./sketch.ts";
 import { toCurve } from "./sketch-select.ts";
@@ -85,7 +86,15 @@ export function joinedCorners(sketch: Sketch): { sketch: Sketch; into: ReadonlyM
     const at = ps.flatMap((p) => spotOf.get(p) ?? []);
     for (const [k, s] of at.entries()) if (at.indexOf(s) !== k) spots.delete(s);
   }
-  for (const ids of spots.values()) for (const p of ids.slice(1)) into.set(p, ids[0]);
+  // Ends a coincident ties already move as one: they stay two points, so no constraint the user made goes away.
+  const root = coincidentRoot(sketch);
+  for (const ids of spots.values()) {
+    const tied = new Set([root(ids[0])]);
+    for (const p of ids.slice(1)) {
+      if (!tied.has(root(p))) into.set(p, ids[0]);
+      tied.add(root(p));
+    }
+  }
   return into.size === 0 ? { sketch, into } : { sketch: merged(sketch, into), into };
 }
 

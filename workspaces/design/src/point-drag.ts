@@ -53,7 +53,7 @@
 
 import type { KernelCalls } from "@fission/core";
 import { curvePoints, type DesignDocument, type Sketch } from "./document.ts";
-import { curveWord, followingPoints, MIN_FEATURE, readAnswer, shrunk, solvedPoints, solverRequest } from "./constraints.ts";
+import { coincidentRoot, curveWord, followingPoints, MIN_FEATURE, readAnswer, shrunk, solvedPoints, solverRequest } from "./constraints.ts";
 import { lonePoints, movePoint, movePointOnto, PROJECTED_POINT } from "./sketch.ts";
 import { madePoints } from "./projection.ts";
 import type { EdgeTarget } from "./face-edges.ts";
@@ -100,22 +100,6 @@ export function dragSteps(from: XY, to: XY, pixel: number | undefined): [number,
 function tiedTo(sketch: Sketch, pointId: string): Set<string> {
   const root = coincidentRoot(sketch);
   return new Set(sketch.points.map((p) => p.id).filter((p) => root(p) === root(pointId)));
-}
-
-/** Each point's group, by one point of it: the points coincident constraints tie, through any chain. */
-function coincidentRoot(sketch: Sketch): (p: string) => string {
-  const parent = new Map<string, string>();
-  const root = (p: string): string => {
-    let r = p;
-    while (parent.has(r)) r = parent.get(r)!;
-    return r;
-  };
-  for (const c of sketch.constraints) {
-    if (c.kind !== "coincident") continue;
-    const [a, b] = [root(c.a), root(c.b)];
-    if (a !== b) parent.set(a, b);
-  }
-  return root;
 }
 
 /** The points a Fix constraint keeps still: each fixed one and every point coincident with it, through any chain. */

@@ -95,22 +95,32 @@ test("what a join leaves out: a body's points, a point on its own, a curve's own
   assert.equal(joinedCorners({ ...s, constraints: [{ id: "k", kind: "distance", a: "c", b: "b", value: 3 }] }).into.has("c"), false);
 });
 
-test("constraints follow a join: one between the two goes, one said twice stays once, a dimension is never dropped", () => {
+test("constraints follow a join: a coincident the user made stays, one said twice stays once, a dimension is never dropped", () => {
   const { doc, id } = loose([
     { id: "k1", kind: "coincident", a: "b", b: "c" },
     { id: "k2", kind: "fix", point: "a" },
     { id: "k3", kind: "fix", point: "h" },
     { id: "k4", kind: "vertical", a: "c", b: "d" },
-    { id: "k5", kind: "vertical", a: "e", b: "b" },
+    { id: "k5", kind: "vertical", a: "e", b: "c" },
     { id: "k6", kind: "distance", a: "b", b: "d", value: 10 },
     { id: "k7", kind: "distance", a: "c", b: "e", value: 10 },
   ]);
-  assert.deepEqual(joinedCorners(sketchOf(doc, id)).sketch.constraints, [
+  // b and c are tied by k1 already, so they stay two points; e becomes d and h becomes a, so k5 says what k4 does and k3 what k2 does.
+  const tied: SketchConstraint = { id: "k1", kind: "coincident", a: "b", b: "c" };
+  const joined = joinedCorners(sketchOf(doc, id)).sketch;
+  assert.deepEqual(joined.constraints, [
+    tied,
     { id: "k2", kind: "fix", point: "a" },
-    { id: "k4", kind: "vertical", a: "b", b: "d" },
+    { id: "k4", kind: "vertical", a: "c", b: "d" },
     { id: "k6", kind: "distance", a: "b", b: "d", value: 10 },
-    { id: "k7", kind: "distance", a: "b", b: "d", value: 10 },
+    { id: "k7", kind: "distance", a: "c", b: "d", value: 10 },
   ]);
+  // Made one point by hand (a drop), the two need no coincident between them.
+  assert.ok(!joinPoints(joined, "c", "b").constraints.some((c) => c.id === "k1"));
+  // A third end that only touches the tied pair joins it, and the coincident still stands.
+  const three = design({ a: [0, 0], b: [10, 0], c: [10, 0], d: [10, 10], e: [10, 0], f: [20, 5] }, [line("one", "a", "b"), line("two", "c", "d"), line("three", "e", "f")], [tied]);
+  assert.deepEqual([...joinedCorners(sketchOf(three.doc, three.id)).into], [["e", "b"]]);
+  assert.deepEqual(joinedCorners(sketchOf(three.doc, three.id)).sketch.constraints, [tied]);
 });
 
 /** An open corner: up (0, 0)–(0, 10) and across (4, 10)–(10, 10), apart by 4 mm. */

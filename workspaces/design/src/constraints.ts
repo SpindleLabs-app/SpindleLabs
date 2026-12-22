@@ -69,6 +69,22 @@ export type SolveAnswer =
   | { result: "conflict"; blame: number; group: number[] }
   | { result: "refused"; message: string };
 
+/** Each point's group, by one point of it: the points coincident constraints tie, through any chain. */
+export function coincidentRoot(sketch: Sketch): (p: string) => string {
+  const parent = new Map<string, string>();
+  const root = (p: string): string => {
+    let r = p;
+    while (parent.has(r)) r = parent.get(r)!;
+    return r;
+  };
+  for (const c of sketch.constraints) {
+    if (c.kind !== "coincident") continue;
+    const [a, b] = [root(c.a), root(c.b)];
+    if (a !== b) parent.set(a, b);
+  }
+  return root;
+}
+
 /** The points of the sketch that follow a body: pinned to an edge (26f) or made by a projection (27d). */
 export function followingPoints(sketch: Sketch): Set<string> {
   return new Set([...(sketch.pins ?? []).map((p) => p.point), ...(sketch.projected ?? []).flatMap((p) => madePoints(sketch, p))]);
