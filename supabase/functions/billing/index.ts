@@ -29,6 +29,8 @@ export const APP_ORIGINS = ["https://spindlelabs.app", "https://www.spindlelabs.
 export const STRIPE_VERSION = "2024-06-20";
 /** How old a webhook's signed time may be, in seconds (Stripe's own default). */
 export const SIGNATURE_TOLERANCE_S = 300;
+/** The longest webhook body read (Stripe's events are a few KB). */
+export const MAX_EVENT_BYTES = 1024 * 1024;
 /** Stripe's subscription statuses that keep a paid plan, Pro or Supporter (the database maps them the same way). */
 export const PRO_STATUSES = ["active", "trialing", "past_due"];
 /** Stripe's statuses of a subscription that was never paid: the first try's card was never confirmed. */
@@ -270,41 +272,94 @@ export function billing(deps: Deps) {
     return done === undefined ? reply(req, 502, { error: "unavailable" }) : reply(req, 200, { deleted: true });
   }
 
+  type Sub = { id: string; status: string; current_period_end?: unknown; cancel_at_period_end?: unknown; livemode?: unknown };
+
   /**
-   * Reads the subscription back from Stripe (never trusting the event's copy, which may be stale or out of order),
-   * then sets the plan from all of its customer's subscriptions, not this one alone: a customer with one that keeps
-   * a paid plan keeps it (the one ending last), whatever a dead one's late event says (an abandoned first try
-   * expiring a day after a second checkout was paid). Which plan, Pro or Supporter, comes from that subscription's
-   * price, never from metadata a dashboard edit could change.
+   * Sets `customer`'s plan from all of their subscriptions as Stripe has them now, not from one alone: a customer with
+   * one that keeps a paid plan keeps it (the one ending last), whatever a dead one's late event says (an abandoned
+   * first try expiring a day after a second checkout was paid). Which plan, Pro or Supporter, comes from that
+   * subscription's price, never from metadata a dashboard edit could change. `about` is the subscription asked about.
+   *
+   * After writing, Stripe is read again, until what was written is what Stripe says: two events handled at the same
+   * moment can write in either order, and whichever writes last then sees the truth after its own write.
+   * "none": no account has this customer. False: ask again later.
    */
+  async function syncCustomer(customer: string, about: Sub | null): Promise<boolean | "none"> {
+    let written = "";
+    for (let turn = 0; turn < 5; turn++) {
+      const all = await stripe("GET", `subscriptions?customer=${encodeURIComponent(customer)}&status=all&limit=100`);
+      if (!Array.isArray(all?.data)) return false;
+      const subs = (all.data as Sub[]).filter((s) => typeof s?.id === "string" && typeof s.status === "string");
+      const paid = subs
+        .filter((s) => PRO_STATUSES.includes(s.status) && (s.livemode !== true || liveAllowed) && planOf(s, prices) !== null)
+        .sort((a, b) => (typeof b.current_period_end === "number" ? b.current_period_end : 0) - (typeof a.current_period_end === "number" ? a.current_period_end : 0));
+      const best: Sub | null = paid[0] ?? subs.find((s) => s.id === about?.id) ?? about ?? subs[0] ?? null;
+      const end = typeof best?.current_period_end === "number" ? new Date(best.current_period_end * 1000).toISOString() : null;
+      const plan = best && planOf(best, prices);
+      if (best && plan === null && PRO_STATUSES.includes(best.status)) {
+        // A paid subscription to a price that is neither Pro's nor Supporter's: never a plan. Logged for Ben to look at.
+        deps.log?.(`billing: subscription ${best.id} has no known price; no plan given`);
+        return true;
+      }
+      // Not paid: the plan goes to free whatever it was for ("pro" only fills the argument).
+      const args = { p_customer: customer, p_subscription: best?.id ?? null, p_status: best?.status ?? "canceled", p_renews_at: end, p_cancels: best?.cancel_at_period_end === true, p_plan: plan ?? "pro" };
+      const now = JSON.stringify(args);
+      if (now === written) return true;
+      const known = await rpc("set_paid_plan_from_stripe", args);
+      if (known === undefined) return false;
+      if (known === false) return "none";
+      written = now;
+    }
+    return false; // changing under us every time: Stripe sends the event again
+  }
+
+  /** Reads the event's subscription back from Stripe (never trusting its copy, which may be stale), then its customer's plan. */
   async function sync(subscriptionId: string): Promise<boolean> {
     const sub = await stripe("GET", `subscriptions/${encodeURIComponent(subscriptionId)}`);
     if (!sub || typeof sub.id !== "string" || typeof sub.customer !== "string" || typeof sub.status !== "string") return false;
     if (sub.livemode === true && !liveAllowed) return true; // never acted on while in test mode
-    const all = await stripe("GET", `subscriptions?customer=${encodeURIComponent(sub.customer)}&status=all&limit=100`);
-    if (!Array.isArray(all?.data)) return false;
-    type Sub = { id: string; status: string; current_period_end?: unknown; cancel_at_period_end?: unknown; livemode?: unknown };
-    const paid = (all.data as Sub[])
-      .filter((s) => typeof s?.id === "string" && typeof s.status === "string" && PRO_STATUSES.includes(s.status) && (s.livemode !== true || liveAllowed) && planOf(s, prices) !== null)
-      .sort((a, b) => (typeof b.current_period_end === "number" ? b.current_period_end : 0) - (typeof a.current_period_end === "number" ? a.current_period_end : 0));
-    const best: Sub = paid[0] ?? (sub as Sub);
-    const end = typeof best.current_period_end === "number" ? new Date(best.current_period_end * 1000).toISOString() : null;
-    const plan = planOf(best, prices);
-    if (plan === null && PRO_STATUSES.includes(best.status)) {
-      // A paid subscription to a price that is neither Pro's nor Supporter's: never a plan. Logged for Ben to look at.
-      deps.log?.(`billing: subscription ${best.id} has no known price; no plan given`);
-      return true;
-    }
-    // Not paid: the plan goes to free whatever it was for ("pro" only fills the argument).
-    const known = await rpc("set_paid_plan_from_stripe", { p_customer: sub.customer, p_subscription: best.id, p_status: best.status, p_renews_at: end, p_cancels: best.cancel_at_period_end === true, p_plan: plan ?? "pro" });
-    if (known === undefined) return false;
+    const done = await syncCustomer(sub.customer, sub as Sub);
+    if (done !== "none") return done;
     // A subscription whose person no longer has an account: end it so it is never charged again.
-    if (known === false && PRO_STATUSES.includes(sub.status)) return (await stripe("DELETE", `subscriptions/${encodeURIComponent(sub.id)}`)) !== null;
-    return true;
+    return PRO_STATUSES.includes(sub.status) ? (await stripe("DELETE", `subscriptions/${encodeURIComponent(sub.id)}`)) !== null : true;
+  }
+
+  /** A few paid plans long past their renewal date, whose event never came, looked up again. Never changes an answer. */
+  async function lookAgain(): Promise<void> {
+    const customers = await rpc("lapsed_customers", { p_limit: 3 });
+    if (!Array.isArray(customers)) return;
+    for (const c of customers) if (typeof c === "string") await syncCustomer(c, null);
+  }
+
+  /** The request's text, reading no further than MAX_EVENT_BYTES; null past it. */
+  async function eventText(req: Request): Promise<string | null> {
+    if (!req.body) return "";
+    const reader = req.body.getReader();
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > MAX_EVENT_BYTES) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      parts.push(value);
+    }
+    const whole = new Uint8Array(size);
+    let at = 0;
+    for (const p of parts) {
+      whole.set(p, at);
+      at += p.length;
+    }
+    return new TextDecoder().decode(whole);
   }
 
   async function webhook(req: Request): Promise<Response> {
-    const raw = await req.text();
+    if (!req.headers.get("stripe-signature")) return reply(req, 400, { error: "signature" });
+    const raw = await eventText(req);
+    if (raw === null) return reply(req, 413, { error: "too-big" });
     if (!(await signatureOk(req.headers.get("stripe-signature"), raw, env.STRIPE_WEBHOOK_SECRET ?? "", Math.floor(deps.now() / 1000)))) return reply(req, 400, { error: "signature" });
     let event: { type?: unknown; livemode?: unknown; data?: { object?: Record<string, unknown> } };
     try {
@@ -320,7 +375,9 @@ export function billing(deps: Deps) {
     else return reply(req, 200, { ignored: event.type });
     if (typeof subId !== "string" || !subId.startsWith("sub_")) return reply(req, 200, { ignored: "no subscription" });
     // A failure answers 500 so Stripe tries again later.
-    return (await sync(subId)) ? reply(req, 200, { ok: true }) : reply(req, 500, { error: "retry" });
+    if (!(await sync(subId))) return reply(req, 500, { error: "retry" });
+    await lookAgain();
+    return reply(req, 200, { ok: true });
   }
 
   return async function handle(req: Request): Promise<Response> {

@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import unittest
 
+from test_database import MIGRATIONS
 from test_live import ANN, BOB, CAT, DAN, LIVE_FILES, STEP_FIELDS, LiveBase, chunk_text, q, step_text, tab
 
 MIB = 1024 * 1024
@@ -637,14 +638,14 @@ class Closed(LiveBase):
 
 
 def broken(find, replace):
-    """The guards file with `find` replaced (it must be there once), and the later live files that carry the same
+    """The guards file with `find` replaced (it must be there once), and the later files that carry the same
     text (20261219120000_live_room_shares.sql replaces live_step, so a break of its body is made in both)."""
     with open(GUARDS_SQL, encoding="utf-8") as f:
         text = f.read()
     out = {}
     if text.count(find) == 1:
         out[GUARDS_SQL] = text.replace(find, replace)
-    for path in LIVE_FILES:
+    for path in MIGRATIONS:
         if os.path.basename(path) > os.path.basename(GUARDS_SQL):
             with open(path, encoding="utf-8") as f:
                 later = f.read()

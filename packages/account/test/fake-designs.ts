@@ -28,6 +28,8 @@ export interface FakeAccount {
   /** "up" answers; "down" fails as with no network; a function replaces the next answer's body. */
   mode: "up" | "down";
   nextBody?: unknown;
+  /** Answers a save of this text instead of keeping it (null: kept as usual), as the account's limits on what is sent do. */
+  refuse?: (text: string) => unknown;
   calls: string[];
   /** A client for person `user`, as AuthClient.asPerson would act for them. */
   as(user: string | null): Pick<AuthClient, "asPerson" | "state">;
@@ -96,6 +98,8 @@ export function fakeAccount(seed = 1): FakeAccount {
               if ((acc.keep.get(user) ?? true) !== true) return answer({ status: "off" });
               const text = String(a.p_body);
               const picture = (a.p_picture as string | null) ?? null;
+              const refused = acc.refuse?.(text) ?? null;
+              if (refused !== null) return answer(refused);
               if (text.length > LIMITS.maxDesignBytes || (picture?.length ?? 0) > LIMITS.maxPictureBytes) return answer({ status: "too-big" });
               const used = mine.reduce((s, r) => s + bytes(r), 0);
               const now = new Date((clock += 1000)).toISOString();

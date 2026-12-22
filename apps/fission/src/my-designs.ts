@@ -4,7 +4,7 @@
 // Loaded with the account code only. Nothing here is ever needed for CAD or saving: signed out, offline or with the
 // account service down, projects are kept in the browser exactly as before, and are sent once it can be done.
 
-import { type AuthClient, type DataResult, designSync, designsApi, forgetLinks, isSource, LIMITS, type SmallStore, type Source, type SyncReport } from "@fission/account";
+import { type AuthClient, type DataResult, designSync, designsApi, forgetLinks, isSource, type Later, LIMITS, type SmallStore, type Source, type SyncReport } from "@fission/account";
 import { type AccountVersions, myDesigns, type MyDesigns } from "@fission/ui";
 
 /** What the shell lends the account code (main.ts). */
@@ -37,6 +37,9 @@ export const SOURCES_KEY = "spindle.account.design-sources";
 export const RETRY_FIRST_MS = 30_000;
 export const RETRY_MAX_MS = 10 * 60_000;
 
+/** With no time given (everyone's room is nearly used up), designs that weren't kept are tried again this long after. */
+export const LATER_MS = 30 * 60_000;
+
 type RequestFailure = Extract<DataResult<never>, { kind: "failed" }>["reason"];
 
 /** What My designs says when a request to the account fails (never the sign-in words: the person is signed in). */
@@ -60,8 +63,22 @@ const ROUND_WORDS: Readonly<Record<RequestFailure, string>> = {
 /** The session ended under the app (the service's time limit, the account's sessions ended elsewhere): said at the foot of the page by account.ts, and by a round that found nobody signed in (#628 item 4). */
 export const SIGNED_OUT_WORDS = "You're signed out, so your changes are no longer kept in your account. Sign in again to keep them.";
 
+/** A time for the person reading: "3:40 pm", with the day when it isn't today. */
+function clock(at: Date, now: Date): string {
+  const time = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return at.toDateString() === now.toDateString() ? time : `${time} on ${at.toLocaleDateString([], { weekday: "long" })}`;
+}
+
+const OWN_FULL_WORDS = "Your account's space is full, so your latest changes are kept only in this browser. Delete designs you don't need to make room.";
+
+/** What designs that wait in this browser are waiting for. */
+function laterWords(l: Later, now: Date): string {
+  if (l.why === "service") return "SpindleLabs' space for everyone's accounts is nearly full, so some of your latest changes are kept only in this browser for now. It isn't about your own space, and everything already in your account is still there. SpindleLabs will try again by itself; use Save if you want a file as well.";
+  return `You've sent a lot to your account in a short time, so some of your latest changes are kept only in this browser for now. Nothing is lost: they'll be sent by themselves${l.at ? ` after ${clock(l.at, now)}` : " later"}, or the next time you open SpindleLabs after that.`;
+}
+
 /** The words about a sending round, for the My designs dialog. "" when there is nothing to say. */
-export function reportWords(r: SyncReport | null): string {
+export function reportWords(r: SyncReport | null, now = new Date()): string {
   if (r === null) return "";
   switch (r.kind) {
     case "done": {
@@ -75,7 +92,7 @@ export function reportWords(r: SyncReport | null): string {
       return words.join(" ");
     }
     case "full":
-      return "Your account's space is full, so your latest changes are kept only in this browser. Delete designs you don't need to make room.";
+      return [r.later && !r.own ? "" : OWN_FULL_WORDS, r.later ? laterWords(r.later, now) : ""].filter(Boolean).join(" ");
     case "off":
       return "";
     case "signed-out":
@@ -176,7 +193,7 @@ async function sha256(text: string): Promise<string> {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function startDesigns(client: AuthClient, host: DesignsHost, store: SmallStore) {
+export function startDesigns(client: AuthClient, host: DesignsHost, store: SmallStore, onRound: (r: SyncReport) => void = () => {}) {
   const api = designsApi(client);
   const userId = () => {
     const s = client.state();
@@ -208,6 +225,8 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
     return isSource(kept) ? kept : "design";
   }
   const leaseLock = storageLock(store);
+  /** What the last round was told to keep for later, and until when (per person: another's sign-in starts afresh). */
+  let later: { user: string; what: Later; until: number } | null = null;
   function syncFor(user: string) {
     return designSync({
       api,
@@ -224,6 +243,7 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
       ...(host.asRead ? { asRead: (text: string) => host.asRead!(text) } : {}),
       source: (id) => sourceOf(id),
       picture: (id) => (id === host.openId() ? host.picture() : null),
+      later: later !== null && later.user === user && Date.now() < later.until ? later.what : null,
       lock: (fn) => (globalThis.navigator?.locks ? navigator.locks.request("spindle-design-sync", fn) : leaseLock(fn)),
     });
   }
@@ -234,9 +254,23 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
   let retry: ReturnType<typeof setTimeout> | null = null;
   let retryMs = 0;
   /** After a round that couldn't reach the account: the next one by itself, later each time (bounded); none otherwise. */
-  function retryAfter(r: SyncReport): void {
+  function retryAfter(r: SyncReport, user: string): void {
     if (retry) clearTimeout(retry);
     retry = null;
+    if (r.kind === "full" && r.later) {
+      retryMs = 0;
+      // The same wait still standing keeps its time; a new refusal sets a new one (never sooner than RETRY_FIRST_MS).
+      if (later === null || later.what !== r.later) {
+        const now = Date.now();
+        later = { user, what: r.later, until: r.later.at ? Math.max(r.later.at.getTime(), now + RETRY_FIRST_MS) : now + LATER_MS };
+      }
+      retry = setTimeout(() => {
+        retry = null;
+        void sendNow();
+      }, Math.max(0, later.until - Date.now()));
+      return;
+    }
+    if (r.kind === "done" || r.kind === "full") later = null; // nothing waits any more
     if (r.kind !== "failed" || r.reason === "storage") {
       retryMs = 0;
       return;
@@ -259,7 +293,8 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
       } finally {
         running = null;
       }
-      retryAfter(last);
+      retryAfter(last, user);
+      onRound(last);
     })();
     return running;
   }
@@ -332,6 +367,7 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
       remove: async (id) => {
         const r = await api.remove(id);
         if (r.kind !== "ok") throw failure(r);
+        if (later?.what.why === "service") later = null; // the person made room: what waits is tried at the next round
       },
       space: async () => {
         const r = await api.space();

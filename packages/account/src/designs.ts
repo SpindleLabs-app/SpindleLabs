@@ -56,7 +56,9 @@ export interface SaveDesign {
 export type SaveAnswer =
   | { readonly status: "saved"; readonly id: string; readonly revision: number }
   | { readonly status: "changed"; readonly revision: number }
-  | { readonly status: "gone" | "too-big" | "full" | "off" };
+  | { readonly status: "gone" | "too-big" | "off" }
+  /** Not kept: the person's own space, or (`why`) everyone's together, or what one person may send in an hour or a day, with when it fits. */
+  | { readonly status: "full"; readonly why?: "service" | "rate"; readonly retryAt?: Date };
 
 export interface Space {
   readonly designs: number;
@@ -90,7 +92,11 @@ export function saveAnswerFrom(v: unknown): SaveAnswer | null {
   const r = v as Record<string, unknown>;
   if (r.status === "saved") return isId(r.id) && isRevision(r.revision) ? { status: "saved", id: r.id, revision: r.revision } : null;
   if (r.status === "changed") return isRevision(r.revision) ? { status: "changed", revision: r.revision } : null;
-  if (r.status === "gone" || r.status === "too-big" || r.status === "full" || r.status === "off") return { status: r.status };
+  if (r.status === "gone" || r.status === "too-big" || r.status === "off") return { status: r.status };
+  if (r.status === "full") {
+    const retryAt = time(r.retry_at);
+    return { status: "full", ...(r.why === "service" || r.why === "rate" ? { why: r.why } : {}), ...(r.why === "rate" && retryAt ? { retryAt } : {}) };
+  }
   return null;
 }
 

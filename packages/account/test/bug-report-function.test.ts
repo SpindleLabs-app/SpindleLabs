@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import zlib from "node:zlib";
 import { repoFile } from "./repo-file.ts";
 
-const { addressHeaders, bugReport, crc32, ipv6Prefix, pictureBytes, pngOk, quiet, senderAddress, MAX_DESIGN_BYTES, MAX_BODY_CHARS, MAX_PICTURE_BYTES, MAX_TITLE_CHARS } = (await import(repoFile("supabase/functions/bug-report/index.ts").href)) as typeof import("../../../supabase/functions/bug-report/index.ts");
+const { addressHeaders, bugReport, crc32, ipv6Prefix, pictureBytes, pngOk, quiet, senderAddress, MAX_DESIGN_BYTES, MAX_BODY_CHARS, MAX_PICTURE_BYTES, MAX_PICTURE_UNPACKED, MAX_TITLE_CHARS } = (await import(repoFile("supabase/functions/bug-report/index.ts").href)) as typeof import("../../../supabase/functions/bug-report/index.ts");
 
 const APP = "https://spindlelabs.app";
 const IP = "203.0.113.7";
@@ -307,7 +307,7 @@ test("the PNG check refuses anything else: a file behind the signature, text chu
     const { handle, calls } = world();
     const res = await handle(post(feedback({ name: "view.png", base64: b64(bytes) })));
     assert.equal(res.status, 400, why);
-    assert.equal(calls.length, 0, `${why}: nothing asked or stored`);
+    assert.ok(calls.every((c) => c.url.startsWith("https://db.test/")), `${why}: nothing stored (whether the sender may send is asked first)`);
   }
 });
 
@@ -354,4 +354,19 @@ test("a picture that GitHub won't store files nothing", async () => {
   const { handle, calls } = world({ github: "down" });
   assert.equal((await handle(post(feedback({ name: "view.png", base64: PNG1X1 })))).status, 502);
   assert.ok(!calls.some((c) => c.url.endsWith("/issues")));
+});
+
+test("a sender over the limit is refused before the picture is looked into", async () => {
+  // Bytes behind the signature that are no PNG: looked into, this would answer 400.
+  const broken = { name: "view.png", base64: b64(Buffer.concat([SIGNATURE, Buffer.from("not a picture")])) };
+  assert.equal((await world({ allowed: false }).handle(post(feedback(broken)))).status, 429);
+  assert.equal((await world().handle(post(feedback(broken)))).status, 400);
+});
+
+test("a picture may unpack to 64 MiB, one row more is refused on its stated size", async () => {
+  // 4096 RGBA pixels and the filter byte are 16,385 bytes a row: 4,095 rows are 67,096,575 bytes, 4,096 are 67,112,960.
+  const flat = (rows: number) => Buffer.concat([SIGNATURE, ihdr(4096, rows), chunk("IDAT", zlib.deflateSync(Buffer.alloc(rows * 16_385))), chunk("IEND")]);
+  assert.equal(MAX_PICTURE_UNPACKED, 67_108_864);
+  assert.equal(await pngOk(flat(4095)), true);
+  assert.equal(await pngOk(flat(4096)), false);
 });

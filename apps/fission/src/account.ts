@@ -5,11 +5,11 @@
 // The service is contacted only when the person signs in, returns from
 // signing in, or uses their session; a visit with no account sends nothing.
 
-import { accountData, type AccountData, authClient, type AuthClient, checkConfig, type DataResult, FAILURE_WORDS, PENDING_EMAIL_KEY, type Plan, SESSION_KEY, type SmallStore } from "@fission/account";
+import { accountData, type AccountData, authClient, type AuthClient, checkConfig, type DataResult, FAILURE_WORDS, PENDING_EMAIL_KEY, type Plan, SESSION_KEY, type SmallStore, type SyncReport } from "@fission/account";
 import { type AccountVersions, withIcon } from "@fission/ui";
 import { displayNameRow } from "./display-name.ts";
 import { hideNotice, showNotice } from "./app-notice.ts";
-import { type Designs, type DesignsHost, SIGNED_OUT_WORDS, startDesigns } from "./my-designs.ts";
+import { type Designs, type DesignsHost, reportWords, SIGNED_OUT_WORDS, startDesigns } from "./my-designs.ts";
 import { pageShareSwitch } from "./share-switch.ts";
 import { startLibrary } from "./library.ts";
 import { pageFriendsSwitch } from "./friends-switch.ts";
@@ -119,7 +119,18 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   const store = browserStore();
   const data = accountData(client, store);
   // Read by sessionLost above, which is only called from a request, and the first one is made after this line.
-  const designs: Designs | null = host ? startDesigns(client, host, store) : null;
+  const designs: Designs | null = host ? startDesigns(client, host, store, (r) => notKept(r)) : null;
+  /** Changes the account couldn't take are said at the foot of the page too, once until a round takes everything. */
+  let saidNotKept = false;
+  function notKept(r: SyncReport): void {
+    if (r.kind === "done" || r.kind === "off") {
+      saidNotKept = false;
+      hideNotice("not-kept");
+    }
+    if (r.kind !== "full" || saidNotKept) return;
+    saidNotKept = true;
+    showNotice("not-kept", reportWords(r), { label: "My designs", title: "Open the designs kept in your account", press: () => (hideNotice("not-kept"), void designs?.show()) }, { label: "OK", title: "Close this message", press: () => hideNotice("not-kept") });
+  }
   const settings = settingsHost ? startSettings(client, store, settingsHost) : null;
   // The print log kept in the account (account features 5): the log itself works without an account (src/print-log.ts).
   const printLog = startPrintLogSync(client, store, localStorageOrNull());

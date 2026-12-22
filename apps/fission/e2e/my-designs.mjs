@@ -11,7 +11,9 @@
 //   - the account dialog's delete words name My designs;
 //   - at 375 px with touch the dialog fills the screen, every button is 44 px tall, nothing runs off the side;
 //   - signed out on a shared computer, a project made meanwhile is asked about at the next sign-in (#628 item 5), and a
-//     design deleted from the account but changed here is offered back, Keep in my account again (#628 item 2).
+//     design deleted from the account but changed here is offered back, Keep in my account again (#628 item 2);
+//   - a change the account can't take now is said at the foot of the page, once, in words that fit why; it stays saved in
+//     this browser, isn't sent over and over, and goes after the person makes room (desktop).
 // Run with `npm run e2e` (it builds its own copy with accounts pointed at the fake). SHOTS=dir saves screenshots.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -98,6 +100,7 @@ function fakeService() {
       }
       if (req.method() === "POST" && what === "rpc/save_design") {
         svc.saves.push(body);
+        if (svc.refuse) return json(route, 200, svc.refuse);
         if (!svc.keep) return json(route, 200, { status: "off" });
         const now = new Date().toISOString();
         if (body.p_id !== null) {
@@ -374,6 +377,61 @@ try {
     await c.page.click("#my-designs-close");
     await c.context.close();
   });
+
+  for (const phone of [false, true])
+    await check(`a change the account can't take now is said once at the foot of the page and stays here (${phone ? "375 px with touch" : "1280 px"})`, async () => {
+      const svc3 = fakeService();
+      svc3.rows.push({ id: "00000000-0000-4000-8000-0000000000ff", name: "Old one", source: "design", body: "{}", picture: null, saved_at: new Date(0).toISOString(), updated_at: new Date(0).toISOString(), revision: 1 });
+      // The desktop is told the shared space is nearly full; the phone, that it sent a lot, and when to try again.
+      svc3.refuse = phone ? { status: "full", why: "rate", retry_at: new Date(Date.now() + 40 * 60_000).toISOString() } : { status: "full", why: "service" };
+      const width = phone ? 375 : 1280;
+      const { page, context } = await device(svc3, width, phone);
+      await startWithBox(page, phone);
+      await until(page, () => document.getElementById("save-status")?.dataset.state === "saved", undefined, "saved");
+      await signIn(page, phone);
+      await until(page, () => document.getElementById("my-designs")?.open, undefined, "asks");
+      await page.click(".my-designs-keep-others");
+      await until(page, () => document.querySelector('#app-update[data-kind="not-kept"]') !== null, undefined, "the notice");
+      const said = await page.textContent("#app-update span");
+      assert.match(said, phone ? /sent a lot to your account in a short time.*Nothing is lost.* after \d/ : /everyone's accounts is nearly full/);
+      await until(page, () => (document.getElementById("my-designs-status")?.textContent ?? "") !== "", undefined, "the dialog says it too");
+      if (shots) await page.screenshot({ path: `${shots}/not-kept-dialog-${width}.png` });
+      await page.click("#my-designs-close");
+      const box = await page.locator("#app-update").boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= width + 0.5, `inside the screen ${JSON.stringify(box)}`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
+      if (phone) for (const b of await page.$$("#app-update button")) assert.ok((await b.boundingBox()).height >= 44, "44 px buttons");
+      if (shots) await page.screenshot({ path: `${shots}/not-kept-${width}.png` });
+      await page.locator("#app-update button", { hasText: "OK" }).click();
+      assert.equal(await page.locator("#app-update").count(), 0, "closed");
+      // Kept in this browser: still there after a reload, though the account never took it.
+      const sent = svc3.saves.length;
+      const volume = await page.textContent("#volume");
+      await page.reload();
+      await until(page, (v) => document.querySelector("#volume")?.textContent === v, volume, "the design is still here after a reload", 30000);
+      if (phone) return void (await context.close());
+      await until(page, () => document.querySelector('#app-update[data-kind="not-kept"]') !== null, undefined, "said again on a new visit");
+      assert.equal(svc3.saves.length, sent + 1, "tried once on the new visit");
+      // Its button opens My designs; deleting one there makes room, and the next change sends what waited.
+      await page.locator("#app-update button", { hasText: "My designs" }).click();
+      await until(page, () => document.querySelectorAll("#my-designs-items .my-design").length === 1, undefined, "listed");
+      await page.click("#my-designs-close");
+      await insertPreset(page, "cylinder");
+      await until(page, () => document.getElementById("save-status")?.dataset.state === "saved", undefined, "saved");
+      await page.waitForTimeout(6000); // past the 4 s after which a change is sent
+      assert.equal(svc3.saves.length, sent + 1, "a change meanwhile isn't sent into a refusal again");
+      svc3.refuse = undefined;
+      await chooseFile(page, "file-my-designs");
+      await page.click("#my-designs-items .my-design-delete");
+      await page.click("#my-designs-items .my-design-delete-sure");
+      for (let i = 0; i < 100 && svc3.rows.some((r) => r.name === "Old one"); i++) await page.waitForTimeout(100);
+      await until(page, () => !/Old one/.test(document.getElementById("my-designs-items")?.textContent ?? ""), undefined, "deleted");
+      await page.click("#my-designs-close");
+      await insertPreset(page, "sphere");
+      for (let i = 0; i < 150 && svc3.rows.length < 1; i++) await page.waitForTimeout(100);
+      assert.deepEqual(svc3.rows.map((r) => r.name), ["Untitled"], "sent once there was room");
+      await context.close();
+    });
 
   await check("the service ends the session: the next change says so at the foot of the page, and the button offers Sign in (issue #628 item 4)", async () => {
     // The account's sessions ended from the service's side: its tokens are refused, and so is their renewal.

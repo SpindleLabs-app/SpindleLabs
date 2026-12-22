@@ -93,13 +93,26 @@ export interface SyncDeps {
   source(id: string, text: string): Source;
   /** A fresh picture of project `id`, when this tab can take one. */
   picture(id: string): string | null;
+  /** What an earlier round was told to keep for later (its report's `later`), while that still stands: such designs aren't sent again before then. */
+  readonly later?: Later | null;
   /** Runs `fn` while no other tab of this browser is syncing. */
   lock<T>(fn: () => Promise<T>): Promise<T>;
 }
 
+/** Designs the account can't take just now, though the person's own space has room: they wait in this browser. */
+export interface Later {
+  /** "rate": a lot was sent in the last hour or day; "service": everyone's room together is nearly used up. */
+  readonly why: "service" | "rate";
+  /** When to try again, when the account said. */
+  readonly at?: Date;
+  /** The shortest text refused: one as long or longer isn't tried before then, a shorter one still goes. */
+  readonly length: number;
+}
+
 export type SyncReport =
   | { readonly kind: "done"; readonly sent: number; readonly copies: readonly string[]; readonly tooBig: readonly string[]; readonly waiting?: true; readonly refused?: readonly string[]; /** Changed here, but deleted from the account: not kept there (#628 item 2). */ readonly gone?: readonly string[] }
-  | { readonly kind: "full"; readonly sent: number }
+  /** Some designs weren't kept: for the person's own space (no `later`, or `own` beside it), or until later. */
+  | { readonly kind: "full"; readonly sent: number; readonly later?: Later; readonly own?: true }
   | { readonly kind: "off" }
   | Exclude<DataResult<never>, { kind: "ok" }>;
 
@@ -205,6 +218,9 @@ export function designSync(deps: SyncDeps) {
       /** A big design's save that ran out of time, passed over so the others still go (said at the end of the round). */
       let slow: DataResult<never> | null = null;
       let full = false;
+      let later: Later | null = deps.later ?? null;
+      /** Whether any design waits for `later` this round (one from an earlier round may have none left). */
+      let waits = false;
       const copies: string[] = [];
       const tooBig: string[] = [];
       const refused: string[] = [];
@@ -268,6 +284,11 @@ export function designSync(deps: SyncDeps) {
         }
         if (link?.skip === "gone") gone.push(p.name); // changed here since: said every round, never sent
         if (link?.skip === "gone" || link?.skip === "left") continue; // deleted from the account, or left out: never sent
+        if (later !== null && text.length >= later.length) {
+          restore();
+          waits = true;
+          continue; // still too soon: not sent only to be refused again
+        }
         const asCopy = link?.copy === true || pendingCopy;
         const base = { name: asCopy ? copyName(p.name) : p.name, source: deps.source(p.id, text), body: text, picture: deps.picture(p.id), savedAt: p.modified };
         // The design to save over: the linked one, also when it was too big or refused before (it goes back over its own design).
@@ -337,13 +358,18 @@ export function designSync(deps: SyncDeps) {
           if (!keep()) return storage;
         } else if (a.status === "full") {
           restore(); // not added; edits to designs already there may still fit
-          full = true;
+          if (a.why === undefined) full = true;
+          else {
+            waits = true;
+            later = { why: a.why, length: text.length, ...(a.retryAt ? { at: a.retryAt } : {}) };
+          }
         } else if (a.status === "off") {
           restore();
           return done({ kind: "off" });
         } else restore(); // "changed" on a brand new design can't happen; left for the next round
       }
       if (slow !== null) return done(slow); // said and tried again later, as any request that couldn't reach the account
+      if (waits && later !== null) return done({ kind: "full", sent, later, ...(full ? { own: true as const } : {}) });
       return done(full ? { kind: "full", sent } : { kind: "done", sent, copies, tooBig, ...(arrived.size ? { waiting: true as const } : {}), ...(refused.length ? { refused } : {}), ...(gone.length ? { gone } : {}) });
     });
   }
