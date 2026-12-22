@@ -7,6 +7,7 @@
 import type { PatternSpec } from "@fission/core";
 import type { DesignDocument } from "./document.ts";
 import { constructPlaneItem, CONSTRUCT_REF, type ConstructAnswer } from "./construct-data.ts";
+import { isHeldDesignName } from "./design-edges.ts";
 
 /** A value from a file, for a message (document.ts `shown`'s rule): text as it is, anything else by kind, never its own toString. */
 const shown = (x: unknown): string => (typeof x === "object" && x !== null ? (Array.isArray(x) ? "a list" : "an object") : String(x));
@@ -252,6 +253,12 @@ export function savedValues(v: PatternValues): PatternValues {
  */
 export function patternCopyMakers(doc: DesignDocument): Set<string> {
   return new Set(doc.timeline.features.filter((f) => f.intent.type === "pattern" && f.intent.parameters.join !== true).map((f) => f.id));
+}
+
+/** Whether edge or corner name `name` on body `body`, as a sketch would hold it, is a Pattern's copy's: its own plain name, which every copy has, or one made from its faces (`copyShared`). */
+export function onCopy(body: string, name: string, copied: ReadonlySet<string>): boolean {
+  const maker = /^body:([^/]+)\/piece:\d+$/.exec(body)?.[1];
+  return maker !== undefined && copied.has(maker) && (!isHeldDesignName(name) || copyShared(body, name, copied));
 }
 
 /** Whether `name` (a face's, or an edge's held name, which may be URI-encoded) on body `body` is made from the names of a copy of a Pattern in `copied`. */

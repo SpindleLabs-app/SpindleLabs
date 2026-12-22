@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { XY_PLANE } from "@fission/core";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { partDocument, readDesignDocument, type DesignDocument } from "../src/document.ts";
-import { extrudeSketch } from "../src/extrude.ts";
+import { extrudeSketch, setExtrudeOperation } from "../src/extrude.ts";
 import { sketchEdgeTargets } from "../src/face-edges.ts";
 import { projectPick } from "../src/projection.ts";
 import { BodyCache, rebuildTimeline } from "../src/rebuild.ts";
@@ -35,11 +35,11 @@ async function boxWithOperation(op: "cut" | "join") {
 async function pinnedOnCorner(op: "cut" | "join") {
   const b = await boxWithOperation(op);
   // The box's bottom front left corner is (0, 0, 0); seen from above, (0, 0). The extrude changed the box, so the
-  // last item that made this body is the extrude, and the corner is named design-wide.
+  // corner is named design-wide; its three faces are the box's (feature-1), so that is the item it hangs on.
   const corner = sketchEdgeTargets(b.doc, b.sketch, b.scene, XY_PLANE).find((t) => t.kind === "endpoint" && t.at[0] === 0 && t.at[1] === 0);
   await b.cache.close();
   assert.ok(corner);
-  assert.equal(corner.feature, b.extrude);
+  assert.equal(corner.feature, "feature-1");
   return { ...b, doc: pinNewPoints(b.doc, drawCircle(b.doc, b.sketch, corner.at, 2).doc, b.sketch, [corner]) };
 }
 
@@ -62,18 +62,30 @@ for (const op of ["cut", "join"] as const) {
     const pick = projectPick(b.doc, b.sketch, b.scene, XY_PLANE, { face: b.scene.faceStart[0] });
     await b.cache.close();
     assert.equal(pick.note, null);
-    assert.ok(pick.edges.length > 0 && pick.edges.every((e) => e.feature === b.extrude));
+    // Face 0 is one of the box's: an edge along two of its own faces hangs on the box, one along the extrude's side on the extrude.
+    assert.ok(pick.edges.length > 0);
+    for (const e of pick.edges) assert.equal(e.feature, e.edge.includes(encodeURIComponent(`face:${b.extrude}/`)) ? b.extrude : "feature-1", e.edge);
     const doc = projectEdges(b.doc, b.sketch, pick.edges).doc;
     assert.deepEqual(reopened(doc), doc);
   });
 }
 
-test("a design-wide name on an extrude that makes a new body is still refused: only a Combine or a joining or cutting extrude gives one", async () => {
-  const b = await pinnedOnCorner("cut");
-  const data = JSON.parse(JSON.stringify(b.doc));
-  // Turn the cutting extrude into one making a new body: its pin's held name now names nothing it can give.
-  const extrude = data.timeline.features.find((f: { id: string }) => f.id === b.extrude);
-  delete extrude.intent.parameters.operation;
-  delete extrude.intent.parameters.bodies;
-  assert.throws(() => readDesignDocument(data), /pin on point-\d+ has a Combine result.s name but is on feature-\d+, which is not a Combine or a Duplicate, or an extrude that joins, cuts or intersects/);
+test("a cutting extrude made a new body (Edit feature): the file still opens, its own corner's point held with a warning, the box's corner still followed", async () => {
+  // Before #43 the file saved after this edit would not open: "has a Combine result's name but is on" the extrude.
+  const b = await boxWithOperation("cut");
+  const targets = sketchEdgeTargets(b.doc, b.sketch, b.scene, XY_PLANE);
+  // The hole's corner at the box's bottom, (5, 5), where the box's bottom meets two of the square's sides: the extrude's.
+  // The box's corner (0, 0): the box's.
+  const [hole, box] = [5, 0].map((v) => targets.find((t) => t.kind === "endpoint" && t.at[0] === v && t.at[1] === v)!);
+  assert.deepEqual([hole.feature, box.feature], [b.extrude, "feature-1"]);
+  for (const [corner, pinned] of [[hole, []], [box, [[0, 0]]]] as const) {
+    const doc = setExtrudeOperation(pinNewPoints(b.doc, drawCircle(b.doc, b.sketch, corner.at, 2).doc, b.sketch, [corner]), b.extrude, null);
+    const back = reopened(doc);
+    assert.deepEqual(back, doc);
+    const r = (await rebuildTimeline(back, b.cache, kernel)).results[b.sketch];
+    assert.ok(r.status === "built");
+    assert.deepEqual(r.pinned?.map((p) => p.at), pinned);
+    assert.equal(r.points?.cause, pinned.length === 0 ? "point-lost" : undefined);
+  }
+  await b.cache.close();
 });
