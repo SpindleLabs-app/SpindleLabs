@@ -27,6 +27,7 @@ export const TIMELINE_STEPS = {
   unsuppress: (name: string) => `Unsuppress ${name}`,
   marker: "Move the rollback marker",
   edit: (name: string) => `Edit ${name}`,
+  newFace: (name: string) => `Pick a new face for ${name}`,
   rename: (name: string) => `Rename ${name}`,
   hide: (name: string) => `Hide ${name}`,
   show: (name: string) => `Show ${name}`,

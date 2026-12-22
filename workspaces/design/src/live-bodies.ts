@@ -20,6 +20,7 @@ export type LiveState = { kind: "exact"; failed: readonly string[] } | { kind: "
 
 export const SKETCH_WORKING_WORDS = "Working out the bodies built from this sketch…";
 export const SKETCH_SLOW_WORDS = "Too big to work out while sketching: Finish Sketch shows the bodies.";
+export const NEW_FACE_SLOW_WORDS = "Too big to work out before OK: OK shows the bodies.";
 export const AI_EXACT_WORDS = "Preview: the design as Accept leaves it.";
 export const AI_WORKING_WORDS = "Working out the design as Accept leaves it…";
 export const AI_SLOW_WORDS = "Too big to work out before Accept: the panel's list says what changes.";

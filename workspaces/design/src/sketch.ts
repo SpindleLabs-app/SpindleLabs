@@ -165,6 +165,16 @@ export function constructXAxis(n: readonly number[]): [number, number, number] {
   return [x[0] / len + 0, x[1] / len + 0, x[2] / len + 0];
 }
 
+/** The frame a sketch on construction `on` is drawn with (`addConstructSketch`'s words); refused in words for an axis or a point. */
+export function constructDrawn(on: Feature): Plane {
+  const answer = constructOf(on).answer;
+  const label = on.provenance.self.label;
+  if (answer.kind !== "plane") throw new Error(`${label} is ${answer.kind === "axis" ? "an axis" : "a point"}, not a plane: pick a plane or a face to sketch on.`);
+  const drawn = squared({ origin: answer.point, xAxis: constructXAxis(answer.normal), normal: answer.normal });
+  if (drawn === null) throw new Error(`${label} has no frame to sketch in`);
+  return drawn;
+}
+
 /**
  * A new empty sketch on construction plane `item` (step 59a3), put in at the
  * marker like `addSketch`: its plane "construct:<item>", depending on the
@@ -178,13 +188,10 @@ export function addConstructSketch(doc: DesignDocument, item: string): { doc: De
   const at = doc.timeline.features.findIndex((f) => f.id === item);
   const on = doc.timeline.features[at];
   if (on === undefined || !isConstructItem(on)) throw new Error("That construction is no longer in the design: pick another plane or a face.");
-  const answer = constructOf(on).answer;
   const label = on.provenance.self.label;
-  if (answer.kind !== "plane") throw new Error(`${label} is ${answer.kind === "axis" ? "an axis" : "a point"}, not a plane: pick a plane or a face to sketch on.`);
+  const drawn = constructDrawn(on);
   if (at >= insertAt(doc)) throw new Error(`${label} comes after the rollback marker, so a sketch put in at the marker can't be on it`);
   if (on.suppressed) throw new Error(`${label} is suppressed: turn it back on to sketch on it.`);
-  const drawn = squared({ origin: answer.point, xAxis: constructXAxis(answer.normal), normal: answer.normal });
-  if (drawn === null) throw new Error(`${label} has no frame to sketch in`);
   return newSketch(doc, (n) => `Sketch ${n} on ${label}`, { plane: `${CONSTRUCT_REF}${item}` }, [item], [{ workspace: "design", id: item, label }], undefined, drawn);
 }
 

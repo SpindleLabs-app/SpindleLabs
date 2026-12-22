@@ -12,6 +12,8 @@ import { followUnit, sizeBox, type SizeBox } from "./properties.ts";
 
 export interface SketchPanelEvents {
   pickPlane(id: SketchPlane): void;
+  /** OK while a new face is picked for a sketch. */
+  placed(): void;
   /** A construction plane's button pressed (59a3): its timeline item's id. */
   pickConstruct(item: string): void;
   cancel(): void;
@@ -60,7 +62,9 @@ export interface SketchPanel {
    * offered, each a button after the origin's: on a phone one may be off
    * screen, so the panel is the way to it that always works.
    */
-  showPick(constructs?: readonly { item: string; label: string }[]): void;
+  showPick(constructs?: readonly { item: string; label: string }[], again?: string): void;
+  /** While a new face is picked for a sketch: whether one is (its OK on). */
+  showPicked(picked: boolean): void;
   /** The sketch being edited, its grid as typed, whether points snap to it, the tool in use. */
   showEditing(name: string, grid: string, gridSnap: boolean, tool: ToolKind): void;
   /** The tool in use: its help shown. */
@@ -107,7 +111,7 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
     if (help) help.textContent = TOOL_HELP[kind];
   };
   return {
-    showPick(constructs = []) {
+    showPick(constructs = [], again) {
       const planes = el("div", { className: "sketch-planes" });
       planes.setAttribute("role", "group");
       planes.setAttribute("aria-label", "Planes");
@@ -118,15 +122,20 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
       refused.hidden = true;
       refused.setAttribute("role", "alert");
       box.replaceChildren(
-        el("h2", { textContent: "Create sketch" }),
-        el("p", { className: "sketch-prompt", id: "sketch-prompt", textContent: "Pick a plane or a flat face of a body: click it in the view, or choose a plane here." }),
+        el("h2", { textContent: again === undefined ? "Create sketch" : `New face for ${again}` }),
+        el("p", { className: "sketch-prompt", id: "sketch-prompt", textContent: again === undefined ? "Pick a plane or a flat face of a body: click it in the view, or choose a plane here." : `Pick the flat face or plane ${again} goes on: click it in the view, or choose a plane here. The view shows the result before you press OK.` }),
         planes,
         refused,
+        ...(again === undefined ? [] : [Object.assign(button("OK", "new-face-ok", () => on.placed()), { disabled: true })]),
         button("Cancel", "sketch-cancel", () => on.cancel()),
       );
       status = help = gridBox = unitWatch = null;
       gridError = refused;
       box.hidden = false;
+    },
+    showPicked(picked) {
+      const ok = box.querySelector<HTMLButtonElement>("#new-face-ok");
+      if (ok !== null) ok.disabled = !picked;
     },
     showTool,
     showEditing(name, grid, gridSnap, tool) {
