@@ -871,3 +871,21 @@ test("the °F page check can fail: a bare °C is caught, a quote with its °F or
   assert.deepEqual(bareCelsius("Fridges are kept at 5 °C (41 °F) or colder"), []);
   assert.deepEqual(bareCelsius("Melting temperature 160 °C (320 °F), DSC at 10 °C/min"), []);
 });
+
+test("a feature added in Design while a heat Run works leaves its answer out of date, never up to date (bug-reports #33, A4-2)", async () => {
+  setHeatShown(true);
+  const c = context();
+  c.ctx.project.workspaces.design = { timeline: { features: [{ id: "feature-1" }] } };
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  c.kernel.hold = true;
+  await c.click("[data-testlab=run]");
+  assert.equal(c.kernel.tests.length, 1, "the Run is under way");
+  (c.ctx.project.workspaces.design as { timeline: { features: object[] } }).timeline.features.push({ id: "feature-2" });
+  c.kernel.release!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.ok(c.q(".testlab-heat-card"), "the answer is kept");
+  assert.equal(c.graph.isStale(studyNode(c.heat()!.id)), true);
+  assert.match(c.q(".testlab-page-state")!.textContent!, /^Out of date: the design changed/);
+});

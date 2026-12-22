@@ -10,6 +10,7 @@ import { groupedOptions, testMaterials } from "./materials.ts";
 import { UNIT_WORDS, type TestStudy } from "./study.ts";
 import type { HeldFace } from "./picks.ts";
 import { GUIDE_UNITS, WAYS, aroundFluidWords, firstProblem, situationsFor, stepProblem, wayWords, type Answers, type Role, type Situation, type Way } from "./situations.ts";
+import { numberBox } from "./number-box.ts";
 
 /** The line under "What is it for?": what a situation does, and what it never does. */
 export const CHOOSER_WORDS = "Pick the closest and it asks for each part of the set-up, step by step. You tap every face yourself, and everything it sets stays in the usual boxes to check.";
@@ -82,8 +83,7 @@ export interface GuideUi {
   cancel: () => void;
 }
 
-/** A number box: its value as typed, NaN when empty or not a number (the step's problem says so in words). */
-const numberOf = (box: HTMLInputElement): number => (box.value.trim() === "" ? Number.NaN : Number(box.value));
+
 
 /** The guide: the situation's name, which step, its question, the answer's boxes, what is wrong with it, Back, Next or Set it up, Cancel. */
 export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
@@ -94,17 +94,10 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
   box.setAttribute("aria-label", sit.name);
   box.dataset.step = String(ui.step + 1);
   box.append(el("h3", undefined, sit.name), el("p", "testlab-situations-guide-count", `Step ${ui.step + 1} of ${sit.steps.length}`), el("p", "testlab-situations-guide-ask", step.ask));
-  const number = (name: string, value: number, set: (v: number) => void, label: string) => {
-    const input = el("input");
-    input.type = "number";
-    input.name = name;
-    input.step = "any";
-    input.inputMode = "decimal";
-    input.value = Number.isFinite(value) ? String(value) : "";
-    input.setAttribute("aria-label", label);
-    input.addEventListener("change", () => set(numberOf(input)));
-    return input;
-  };
+  // A text box read as a plain number (A4-3): a decimal comma is a decimal; what isn't a number is NaN here, which the
+  // step's problem says in words, never another number.
+  const number = (name: string, value: number, set: (v: number) => void, label: string) =>
+    numberBox(doc, { name, value: Number.isFinite(value) ? value : "", label, change: set, refuse: () => set(Number.NaN) });
   const select = (name: string, label: string, options: readonly { value: string; words: string }[], chosen: string, set: (v: string) => void, grouped?: readonly { id: string; name: string }[]) => {
     const s = el("select");
     s.name = name;

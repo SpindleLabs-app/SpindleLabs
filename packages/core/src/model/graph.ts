@@ -179,6 +179,16 @@ export class DependencyGraph {
     return this.staleIds.has(id);
   }
 
+  /**
+   * `id`'s own result no longer matches what it was worked out from, in a way its inputs can't show (a feature added
+   * after it was last linked reads as a new id nothing reads): marks it out of date. An id not in the graph is left alone.
+   */
+  markStale(id: string): void {
+    if (!this.nodes.has(id) || this.staleIds.has(id)) return;
+    this.staleIds.add(id);
+    this.notify();
+  }
+
   /** A result was rebuilt from its current inputs. */
   markFresh(id: string): void {
     if (this.staleIds.delete(id)) this.notify();
