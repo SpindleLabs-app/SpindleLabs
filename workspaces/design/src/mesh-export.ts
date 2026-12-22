@@ -173,7 +173,7 @@ function meshAction(format: Format, save: SaveFile): Action {
         const left = [...nothingWords(nothing, format.name, true), ...flatWords(flat, format.name, true)];
         const message = [`Exported ${typeof saved === "string" && saved !== "" ? saved : file}.`, missing, checkWords(solid, unchecked, missing, touching, true), ...left, ...warnings, format.note].filter(Boolean).join(" ");
         const notes = exportNotes(without, old, touching, true);
-        const outcome: DesignOutcome = { message, bad: warnings.length > 0 || left.length > 0 || solid?.verdict !== "solid" || missing !== "", ...(solid && { solid }), ...(notes && { notes }) };
+        const outcome: DesignOutcome = { message, bad: warnings.length > 0 || left.length > 0 || solid?.verdict !== "solid" || missing !== "", ...(solid && { solid }), ...(notes && { notes }), ...(touching !== undefined && !missing && warnings.length === 0 && left.length === 0 && { mild: true as const }) };
         return outcome;
       } catch (e) {
         return { message: e instanceof Error ? e.message : String(e), bad: true };

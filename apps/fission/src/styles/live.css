@@ -124,7 +124,7 @@
 .live-panel .live-done { animation: live-pop 220ms ease-out; }
 @keyframes live-pop { 40% { transform: scale(1.05); } }
 .live-panel .live-danger:not(#none) { color: var(--danger); border-color: var(--danger); background: transparent; }
-.live-panel .live-danger:not(#none):hover:not(:disabled) { color: var(--danger); border-color: var(--danger); background: var(--look-active-fill); }
+.live-panel .live-danger:not(#none):hover:not(:disabled) { color: var(--danger); border-color: var(--danger); background: var(--fill-3a2226); }
 .live-panel .live-remove:not(#none) { min-height: 32px; padding: 0 var(--look-space-3); font-size: 13px; }
 .live-panel .live-status { margin: 0; padding: 0 var(--look-space-4) var(--look-space-4); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 @keyframes live-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

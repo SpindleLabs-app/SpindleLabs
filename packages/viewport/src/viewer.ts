@@ -63,7 +63,7 @@ interface ViewHost {
   corners(): readonly (readonly number[])[] | null;
   bodyFraming(): Framing;
   /** The body and the finished sketches drawn: what Fit and the standard views frame. */
-  fitFraming(): Framing;
+  fitFraming(edited?: boolean): Framing;
   /** The plane of the sketch being edited, while a workspace listens to the pointer on it; else null. */
   sketchPlane(): Plane | null;
   /** Which way the edited sketch faces against its plane's normal (SketchDrawing.side), for Look At. */
@@ -1355,15 +1355,17 @@ export class ViewportView {
   }
 
   /**
-   * Fit with nothing selected: frames the whole body (and sketches) from the direction this view already looks from,
+   * Fit with nothing selected: frames the whole body (and sketches, the one being drawn too) from the direction this view already looks from,
    * so only the pan and zoom change; Home (fit) is the one that turns the camera. While this view shows an image it
    * frames the image like every view. Returns what it framed (null if none).
    */
   fitKeepAngle(): Framing | null {
     if (this.image) return this.frameImage();
-    const framing = this.host.fitFraming();
-    // Nothing to frame (an empty project): no angle of a part to keep, so the home view of the printer's plate (framingOrPlate).
-    if (!(framing.radius > 0)) return this.setView("home");
+    const all = this.host.fitFraming(true);
+    // Nothing to frame (an empty project): no angle of a part to keep, so the home view of the printer's plate
+    // (framingOrPlate). In a sketch with nothing drawn yet the plate is framed as it is looked at: Fit never tips a sketch.
+    if (!(all.radius > 0) && this.host.sketchPlane() === null) return this.setView("home");
+    const framing = framingOrPlate(all);
     const towardCamera = this.camera.position.clone().sub(this.controls.target);
     const { position, target } = keepAngleBasis(towardCamera.toArray(), framing, this.camera.fov, this.camera.aspect);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
@@ -1957,7 +1959,7 @@ export class Viewer implements SharedViewport {
       setHover: (face, edge, corner) => this.setHover(face, edge, corner ?? null),
       corners: () => (this.picker ? this.cornerPoints : null),
       bodyFraming: () => this.bodyFraming(),
-      fitFraming: () => this.fitFraming(),
+      fitFraming: (edited) => this.fitFraming(edited),
       sketchPlane: () => (this.sketchHandler ? this.editedPlane : null),
       sketchSide: () => this.editedSide,
       sketchPointer: (pointer) => this.sketchHandler?.(pointer),
@@ -2800,8 +2802,8 @@ export class Viewer implements SharedViewport {
    * (hunt 26h). Not what a change must keep in view (bodyFraming): finishing
    * a sketch never moves the camera.
    */
-  fitFraming(): Framing {
-    return partFraming([...this.bodyCorners(), ...this.finishedWorld, ...this.areaCorners]);
+  fitFraming(edited = false): Framing {
+    return partFraming([...this.bodyCorners(), ...this.finishedWorld, ...(edited ? this.editedWorld : []), ...this.areaCorners]);
   }
 
   private bodyCorners(): number[][] {

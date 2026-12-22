@@ -46,13 +46,13 @@ export interface ExtrudePanelEvents {
 
 export interface ExtrudePanel {
   /** Opens the panel with the profile chosen (its name; null for none yet) and the distance as typed; `operations` adds the Operation row (New body chosen). */
-  show(chosen: string | null, distance: string, operations?: boolean): void;
+  show(chosen: string | null, distance: string, operations?: boolean, onFace?: boolean): void;
   /** The bodies Join, Cut or Intersect would work on, and the words under them; `ready` says whether OK can work on them. */
   showBodies(list: readonly BodyChoice[], note: string, ready: boolean): void;
   /** The operation chosen now: "new" unless the Operation row says otherwise. */
   readonly operation: ExtrudeOperation;
   /** The profile chosen now (its name; null for none), as a click in the view or ✕ left it. */
-  showProfile(chosen: string | null): void;
+  showProfile(chosen: string | null, onFace?: boolean): void;
   /** The distance box set to `typed` (an arrow drag); the caret and focus are left alone. */
   showDistance(typed: string): void;
   /** The distance box glows softly while the view's arrow is dragged (Ben, 2026-10-28), so it is clear which value changes. */
@@ -78,6 +78,8 @@ export const SYMMETRIC_TITLE = "Extrude half the distance each way from the sket
 
 /** What the panel says an extrude makes with New body chosen (or no Operation row). */
 export const NEW_BODY_NOTE = "The extrude is a new body, put in the timeline at the marker.";
+/** The same for a profile on a body's face, where people take a circle pushed in for a hole (5 of 16 beginner runs, 22 Dec 2026). */
+export const FACE_NEW_BODY_NOTE = "This adds a separate piece. It does not cut a hole.";
 
 /** Pick several's tooltip: what it does, and the keys that do the same with a mouse. */
 export const SEVERAL_TITLE = "Pick several profiles: each click or tap adds a profile, or takes one away. With a mouse, hold Ctrl (⌘ on a Mac) or Shift while clicking to do the same.";
@@ -120,11 +122,14 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
   let closed = false;
   let bodiesReady = true;
   const operationOf = () => (parts?.select?.value as ExtrudeOperation | undefined) ?? "new";
+  /** Whether the profile chosen lies on a body's face (`showProfile`). */
+  let onFace = false;
+  const newBodyNote = () => (onFace ? FACE_NEW_BODY_NOTE : NEW_BODY_NOTE);
   const okNow = () => {
     if (parts) parts.ok.disabled = !(closed && (operationOf() === "new" || bodiesReady));
   };
   return {
-    show(chosen, distance, operations = false) {
+    show(chosen, distance, operations = false, face = false) {
       const profile = el("span", "extrude-profile", "extrude-profile");
       const clear = el("button", "extrude-clear", "extrude-clear", "✕");
       clear.type = "button";
@@ -247,7 +252,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
         select.addEventListener("change", () => {
           const op = select!.value as ExtrudeOperation;
           bodies.hidden = op === "new";
-          if (op === "new") note.textContent = NEW_BODY_NOTE;
+          if (op === "new") note.textContent = newBodyNote();
           // A new body or a Join has nothing to go through: Through all lets go, and says why it is off.
           const let_go = !cuts() && through.getAttribute("aria-pressed") === "true";
           if (let_go) setThrough(false);
@@ -285,7 +290,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       };
       parts = { status, error, ok, input, field, profile, clear, onUnit, note, select, bodies, both, through }; // `onUnit` is held here: the page's listener holds it only weakly
       followUnit(document, onUnit);
-      this.showProfile(chosen);
+      this.showProfile(chosen, face);
       box.hidden = false;
       // With a mouse the cursor waits in the Distance box, its number selected, so typing a distance and Enter make the
       // extrude with no click on the box first (UI audit 2026-11-12, Fusion's feel). Never on a touch screen: its keyboard
@@ -295,8 +300,10 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
         input.select();
       }
     },
-    showProfile(chosen) {
+    showProfile(chosen, face = false) {
       if (!parts) return;
+      onFace = face;
+      if (operationOf() === "new") parts.note.textContent = newBodyNote();
       parts.profile.textContent = chosen ?? PICK_PROFILE;
       parts.profile.classList.toggle("extrude-unpicked", chosen === null);
       parts.clear.hidden = chosen === null;
