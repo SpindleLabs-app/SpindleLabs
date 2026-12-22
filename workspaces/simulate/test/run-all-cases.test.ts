@@ -430,3 +430,19 @@ test("the page: a study with one case has no Run all and no list", async () => {
   assert.equal(p.factor(), "3.5");
   assert.equal(p.q(".testlab-case-verdicts"), null);
 });
+
+test("the page: a feature added in Design while Run all cases works leaves the cases out of date, never up to date (bug-reports #33, A4-2)", async () => {
+  const p = await page(withCases([10, 40]).data);
+  p.ctx.project.workspaces.design = { timeline: { features: [{ id: "feature-1" }] } };
+  p.kernel.hold = true;
+  const running = p.click("[data-testlab=run-all]");
+  for (let i = 0; i < 4; i++) await p.settle();
+  (p.ctx.project.workspaces.design as { timeline: { features: object[] } }).timeline.features.push({ id: "feature-2" });
+  p.kernel.hold = false;
+  p.kernel.release!();
+  await running;
+  for (let i = 0; i < 4; i++) await p.settle();
+  assert.equal(p.verdicts().length, 2, "both answers are kept");
+  assert.equal(p.graph.isStale(studyNode(p.study().id)), true);
+  assert.equal(p.q(".testlab-case-verdicts-words")?.textContent, "Out of date: the design changed since these were run.");
+});

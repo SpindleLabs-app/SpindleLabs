@@ -51,15 +51,15 @@ async function check(spec: ShapeSpec, held: (m: DisplayMesh) => number, pushed: 
     assert.equal(typeof fineSize, "number");
     const normal = await kernel.call("stress_test", body, testOf());
     const fine = await kernel.call("stress_test", body, testOf(fineSize as number));
-    assert.equal(answerProblem(normal, 35), null);
-    assert.equal(answerProblem(fine, 35), null);
+    assert.equal(answerProblem(normal, 35, testOf().loads), null);
+    assert.equal(answerProblem(fine, 35, testOf().loads), null);
     assert.equal(fine.size, fineSize);
     assert.ok(fine.nodes > normal.nodes);
     const c = meshCheckOf(normal, fine);
     for (const w of [meshVerdictWords(c), ...meshCheckLines(c)]) assert.ok(!SUGGESTS.test(w), `"${w}" suggests a change`);
     // The judge for H4i: a run at half Fine's size (a quarter of Normal's), about 8 times Fine's points again.
     const judge = quarter ? await kernel.call("stress_test", body, testOf((fineSize as number) / 2)) : null;
-    if (judge !== null) assert.equal(answerProblem(judge, 35), null);
+    if (judge !== null) assert.equal(answerProblem(judge, 35, testOf().loads), null);
     return Object.assign(c, { judge });
   } finally {
     await kernel.call("body_free", body);

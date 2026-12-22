@@ -16,7 +16,7 @@
 import type { AnalysisOverlay, DisplayMesh, Mechanical, StressTest, StressTestResult } from "@fission/core";
 import { weakerWay } from "@fission/core";
 import { mpaWords } from "./materials.ts";
-import { bends, bentMesh, boxDiagonal, drawnScale, ESTIMATE, factorFigure, figure, FROM_CHECK, safetyBand, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
+import { bends, bentMesh, boxDiagonal, loadSize, drawnScale, ESTIMATE, factorFigure, figure, FROM_CHECK, safetyBand, STALE_SUMMARY, safetyWords, scaleColour, vertexColours, type SafetyBand } from "./run.ts";
 import { amountWords, directionWords, isPressure, type HeldFace, type Load, type MeshSize, type Study } from "./study.ts";
 import { downloadTestFile, fineRecordOf, testFileOf, type RunRecord } from "./test-file.ts";
 import { suggestSection } from "./suggest.ts";
@@ -176,7 +176,9 @@ export function factorWords(factor: number | null): string {
 /** How the answer was worked out, in one sentence (the panel's details). */
 export function methodWords(r: Result): string {
   const a = r.answer;
-  const off = Math.hypot(a.applied[0] + a.reaction[0], a.applied[1] + a.reaction[1], a.applied[2] + a.reaction[2]) / Math.hypot(...a.applied);
+  // Measured against the loads' sizes as sent (loadSize; loads that cancel out sum to round-off, A4-4), or the sum the kernel applied where no record was kept.
+  const size = r.record !== null ? loadSize(r.record.sent.loads, a) : Math.hypot(...a.applied);
+  const off = Math.hypot(a.applied[0] + a.reaction[0], a.applied[1] + a.reaction[1], a.applied[2] + a.reaction[2]) / size;
   const which = r.setUp.mesh === "fine" ? "A fine mesh" : r.setUp.mesh === "coarse" ? "A coarse mesh" : "A mesh";
   return `${which} of ${a.elements.toLocaleString("en")} tetrahedra (ten points each) with ${a.nodes.toLocaleString("en")} points, about ${figure(a.size)} mm apart, solved ${a.method === "direct" ? "directly" : "step by step"}; the loads and what holds the part balance to within ${off < 1e-9 ? "a billionth" : `${figure(off * 100)}%`}.`;
 }
@@ -263,10 +265,11 @@ export function cardLines(r: Result): { label: string; words: string }[] {
 }
 
 /** The card as plain text, for Copy summary. */
-export function summaryText(r: Result): string {
+export function summaryText(r: Result, stale = false): string {
   const limit = limitWords(r);
   return [
     `TestLab result: ${verdictWords(r)} (safety factor ${factorWords(r.answer.safetyFactor)})`,
+    ...(stale ? [STALE_SUMMARY] : []),
     ...cardLines(r).map((l) => `${l.label}: ${l.words}`),
     ...(limit === null ? [] : [limit]),
     SCOPE_WORDS,
@@ -363,7 +366,7 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
     const failed = () => void (copied.textContent = "Couldn't copy: select the card's words and copy them instead.");
     const clip = doc.defaultView?.navigator.clipboard;
     if (!clip) return failed();
-    clip.writeText(summaryText(r)).then(() => void (copied.textContent = "Copied."), failed);
+    clip.writeText(summaryText(r, stale)).then(() => void (copied.textContent = "Copied."), failed);
   });
   foot.append(el("span", "testlab-results-estimate", "An estimate, not a promise."), copy);
   // Export test file (Ben, 19 Nov): the whole run in one file to send for checking: the design, the set-up, the test as
