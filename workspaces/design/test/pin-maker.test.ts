@@ -17,7 +17,7 @@ import { extrudeSketch } from "../src/extrude.ts";
 import { sketchEdgeTargets, sketchPlaneCorners, vertexNames, type EdgeTarget } from "../src/face-edges.ts";
 import { insertMove, NO_MOVE } from "../src/move.ts";
 import { insertPattern } from "../src/pattern.ts";
-import { cornerByFaces, edgeByFaces, facePairs, pinMaker } from "../src/pin-maker.ts";
+import { cornerByFaces, edgeByFaces, faceItems, facePairs, pinMaker } from "../src/pin-maker.ts";
 import { projectPick } from "../src/projection.ts";
 import { BodyCache, rebuildTimeline, settleKept } from "../src/rebuild.ts";
 import { joinBodies, madeBy, shownBodies } from "../src/scene.ts";
@@ -150,6 +150,14 @@ test("bug-reports #60: files saved with points on a shelled or patterned body's 
     bad.timeline.features.find((f: { id: string }) => f.id === s.id).dependsOn = ["feature-1"];
     assert.throws(() => reopened(bad, 31), /has a Combine result's name but is on feature-1/);
   }
+  // An edge of the Shell's inside walls projected, held on Box 1 the same way.
+  const { scene } = await built(s.doc);
+  const inside = scene.bodies[0].view.face_types.flatMap((_, f) => projectPick(s.doc, s.id, scene, XY_PLANE, { face: f }).edges).find((e) => e.feature === shell.id && !faceItems(e.edge)!.includes("feature-1"))!;
+  const projected = projectEdges(s.doc, s.id, [inside]).doc;
+  const old = JSON.parse(JSON.stringify(projected).replace(`"feature":"${shell.id}","edge"`, '"feature":"feature-1","edge"')) as DesignDocument;
+  (old.timeline.features.find((f) => f.id === s.id) as { dependsOn: string[] }).dependsOn = ["feature-1"];
+  assert.equal(old.sketches.find((q) => q.id === s.id)!.projected![0].feature, "feature-1");
+  assert.deepEqual(reopened(old, 31), projected);
   // A Pattern's copy: its corner's plain name, on the Pattern. The copies share it, so the point is held with a warning.
   const p = insertPattern(partDocument("box", 40, 30, 20), ["body:feature-1"], { kind: "linear", direction: "X", spacing: 60, count: 2, join: false });
   const q = addSketch(p.doc);
@@ -319,6 +327,16 @@ test("every corner and middle of a chamfered, shelled, patterned (joined or not)
         assert.equal((await sketchNow(doc, s.id)).lost, undefined, `${words}: face ${f}`);
       }
   }
+});
+
+test("a Pattern's copy hollowed out by a Shell still shares its names with the other copies: nothing is pinned to it", async () => {
+  // Box 40 × 30 × 20 and two copies, 60 and 120 to the right; the first copy hollowed.
+  const p = insertPattern(partDocument("box", 40, 30, 20), ["body:feature-1"], { kind: "linear", direction: "X", spacing: 60, count: 3, join: false });
+  const s = addSketch(insertShell(numberPieces(p.doc, [`body:${p.id}/piece:1`, `body:${p.id}/piece:2`]), `body:${p.id}/piece:1`, [], 2).doc);
+  const { build, scene } = await built(s.doc);
+  assert.equal(build.results[s.doc.timeline.features[2].id].status, "built");
+  const targets = sketchEdgeTargets(s.doc, s.id, scene, XY_PLANE);
+  assert.ok(targets.length > 0 && targets.every((t) => t.at[0] <= 40));
 });
 
 // ---- The rules, on names alone.
