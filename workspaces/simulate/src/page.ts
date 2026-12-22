@@ -1099,7 +1099,24 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (pressTimer !== null) clearTimeout(pressTimer);
     pressTimer = setTimeout(pressOver, 0);
   };
+  // The click a press makes ends it before its own handler runs (the capture phase), so the handler's draw is made at
+  // once, as before; the event's path is fixed when it is sent, so the button pressed still hears it. A draw held for
+  // the press and not made by the handler follows straight after.
+  const onClick = () => {
+    if (!pressing) return;
+    if (pressTimer !== null) clearTimeout(pressTimer);
+    pressTimer = null;
+    pressing = false;
+    if (drawWaits)
+      queueMicrotask(() => {
+        if (drawWaits && live && !pressing) {
+          drawWaits = false;
+          draw();
+        }
+      });
+  };
   panel.addEventListener("pointerdown", onPress);
+  panel.addEventListener("click", onClick, true);
   doc.addEventListener("pointerup", onRelease);
   doc.addEventListener("pointercancel", onRelease);
   const draw = () => {

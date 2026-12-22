@@ -1560,3 +1560,19 @@ test("a press whose release is never heard holds the panel's redraws for PRESS_H
   assert.equal(c.ctx.properties.contains(run), false, "drawn once the press is over by the clock");
   assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.value, "33");
 });
+
+test("a click that ends a press draws at once, as before: its handler's draw is not held (bug-reports #33, A4-5)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle();
+  const win = c.ctx.properties.ownerDocument.defaultView as unknown as { PointerEvent?: typeof Event; Event: typeof Event };
+  const pointer = (type: string) => new (win.PointerEvent ?? win.Event)(type, { bubbles: true });
+  // A tap on Pick faces (Held here): press, release, click; the panel says it is picking straight after the click.
+  const pick = last<HTMLButtonElement>(c, "[data-testlab=pick-held]")!;
+  pick.dispatchEvent(pointer("pointerdown"));
+  pick.dispatchEvent(pointer("pointerup"));
+  pick.click();
+  assert.equal(c.ctx.properties.contains(pick), false, "redrawn by the click's own handler, at once");
+  assert.ok(last(c, "[data-testlab=pick-held]"), "the panel is drawn");
+});
