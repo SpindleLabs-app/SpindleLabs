@@ -95,6 +95,10 @@ export interface SyncDeps {
   picture(id: string): string | null;
   /** What an earlier round was told to keep for later (its report's `later`), while that still stands: such designs aren't sent again before then. */
   readonly later?: Later | null;
+  /** Whether changed project `id`, `length` characters long, isn't to be sent this round (a big design sent a moment ago): it stays changed here and goes in a later one. */
+  hold?(id: string, length: number): boolean;
+  /** Project `id` was just kept by the account, in this many bytes. */
+  sent?(id: string, bytes: number): void;
   /** Runs `fn` while no other tab of this browser is syncing. */
   lock<T>(fn: () => Promise<T>): Promise<T>;
 }
@@ -289,6 +293,7 @@ export function designSync(deps: SyncDeps) {
           waits = true;
           continue; // still too soon: not sent only to be refused again
         }
+        if (deps.hold?.(p.id, text.length)) continue; // its turn comes later
         const asCopy = link?.copy === true || pendingCopy;
         const base = { name: asCopy ? copyName(p.name) : p.name, source: deps.source(p.id, text), body: text, picture: deps.picture(p.id), savedAt: p.modified };
         // The design to save over: the linked one, also when it was too big or refused before (it goes back over its own design).
@@ -346,6 +351,7 @@ export function designSync(deps: SyncDeps) {
         const a = r.value;
         if (a.status === "saved") {
           links.set(p.id, { remote: a.id, revision: a.revision, hash, ...(copy ? { copy: true as const } : {}) });
+          deps.sent?.(p.id, new Blob([text, base.picture ?? ""]).size);
           sent++;
           if (!keep()) return storage;
         } else if (a.status === "gone") {

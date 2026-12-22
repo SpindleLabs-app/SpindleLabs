@@ -40,6 +40,42 @@ export const RETRY_MAX_MS = 10 * 60_000;
 /** With no time given (everyone's room is nearly used up), designs that weren't kept are tried again this long after. */
 export const LATER_MS = 30 * 60_000;
 
+/**
+ * Big designs are sent less often while someone works on them, so steady work never meets the account's hourly limit
+ * (40 MiB; save_limits in supabase/migrations/20261222190000_account_limits.sql). Every change is still kept in this
+ * browser at once. A design goes again by itself once its last send has "worn off" at STEADY_BYTES_PER_HOUR: 12 minutes
+ * for 4 MiB, under SEND_AFTER_MS for 20 KB. Save, leaving the page and My designs don't wait for that; together with
+ * everything else sent they stop at HOUR_BYTES in any hour, and the rest goes as the hour moves on.
+ */
+export const STEADY_BYTES_PER_HOUR = 20 * 1024 * 1024;
+export const HOUR_BYTES = 36 * 1024 * 1024;
+const HOUR_MS = 3_600_000;
+
+/** What was sent and when, and from it when a design may go (times in ms). */
+export function sendPace() {
+  let log: { at: number; bytes: number }[] = [];
+  const last = new Map<string, { at: number; bytes: number }>();
+  return {
+    sent(id: string, bytes: number, now: number): void {
+      log.push({ at: now, bytes });
+      last.set(id, { at: now, bytes });
+    },
+    /** When design `id` of `bytes` may go: `now` or before when it may already. `asked`: the person saved or is leaving. */
+    due(id: string, bytes: number, asked: boolean, now: number): number {
+      log = log.filter((e) => e.at + HOUR_MS > now);
+      const before = last.get(id);
+      let at = asked || !before ? now : before.at + (before.bytes / STEADY_BYTES_PER_HOUR) * HOUR_MS;
+      let total = bytes + log.reduce((s, e) => s + e.bytes, 0);
+      for (const e of log) {
+        if (total <= HOUR_BYTES) break;
+        total -= e.bytes;
+        at = Math.max(at, e.at + HOUR_MS);
+      }
+      return at;
+    },
+  };
+}
+
 type RequestFailure = Extract<DataResult<never>, { kind: "failed" }>["reason"];
 
 /** What My designs says when a request to the account fails (never the sign-in words: the person is signed in). */
@@ -227,7 +263,13 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
   const leaseLock = storageLock(store);
   /** What the last round was told to keep for later, and until when (per person: another's sign-in starts afresh). */
   let later: { user: string; what: Later; until: number } | null = null;
-  function syncFor(user: string) {
+  const pace = sendPace();
+  /** The person asked for what is changed to go by pressing Save, and it hasn't gone yet. */
+  let asked = false;
+  /** When the first design held back by the last round may go; Infinity when none was. */
+  let heldUntil = Infinity;
+  let heldTimer: ReturnType<typeof setTimeout> | null = null;
+  function syncFor(user: string, now = true) {
     return designSync({
       api,
       userId: user,
@@ -244,6 +286,13 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
       source: (id) => sourceOf(id),
       picture: (id) => (id === host.openId() ? host.picture() : null),
       later: later !== null && later.user === user && Date.now() < later.until ? later.what : null,
+      hold: (id, length) => {
+        const at = pace.due(id, length, now, Date.now());
+        if (at <= Date.now()) return false;
+        heldUntil = Math.min(heldUntil, at);
+        return true;
+      },
+      sent: (id, bytes) => pace.sent(id, bytes, Date.now()),
       lock: (fn) => (globalThis.navigator?.locks ? navigator.locks.request("spindle-design-sync", fn) : leaseLock(fn)),
     });
   }
@@ -266,7 +315,7 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
       }
       retry = setTimeout(() => {
         retry = null;
-        void sendNow();
+        void send(false);
       }, Math.max(0, later.until - Date.now()));
       return;
     }
@@ -278,36 +327,56 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
     retryMs = Math.min(RETRY_MAX_MS, retryMs === 0 ? RETRY_FIRST_MS : retryMs * 2);
     retry = setTimeout(() => {
       retry = null;
-      void sendNow();
+      void send(false);
     }, retryMs);
   }
-  async function sendNow(): Promise<void> {
+  const sendNow = (): Promise<void> => send(true);
+  /** A round: `now` when the person asked for it, else a big design sent a moment ago waits its turn (sendPace). */
+  async function send(now: boolean): Promise<void> {
     const user = userId();
     if (!user) return;
-    if (running) return running.then(sendNow); // one round at a time in this tab; the next one sees every change
+    if (running) return running.then(() => send(now)); // one round at a time in this tab; the next one sees every change
+    if (heldTimer) clearTimeout(heldTimer);
+    heldTimer = null;
+    heldUntil = Infinity;
+    if (now) asked = false;
     running = (async () => {
       try {
-        last = await syncFor(user).syncAll();
+        last = await syncFor(user, now).syncAll();
       } catch {
         last = { kind: "failed", reason: "storage" };
       } finally {
         running = null;
       }
       retryAfter(last, user);
+      if (heldUntil !== Infinity) heldTimer = setTimeout(() => ((heldTimer = null), void send(false)), Math.max(0, heldUntil - Date.now()));
       onRound(last);
     })();
     return running;
   }
-  /** After a save: send a few seconds later, once, however many saves came meanwhile. */
-  function saved(): void {
+  /**
+   * After a save: send a few seconds later, once, however many saves came meanwhile. `pressed`: the person pressed Save,
+   * so it doesn't wait its turn; with the page hidden it goes at once, as the tab may not come back.
+   */
+  function saved(pressed = false): void {
     if (!userId()) return;
+    if (pressed) asked = true;
     if (timer) clearTimeout(timer);
+    timer = null;
+    if (hidden()) return void sendNow();
     timer = setTimeout(() => {
       timer = null;
-      void sendNow();
+      void send(asked);
     }, SEND_AFTER_MS);
   }
-  addEventListener("online", () => void sendNow());
+  const hidden = () => globalThis.document?.visibilityState === "hidden";
+  addEventListener("online", () => void send(false));
+  addEventListener("visibilitychange", () => {
+    if (!hidden() || (timer === null && heldTimer === null)) return;
+    if (timer) clearTimeout(timer);
+    timer = null;
+    void sendNow();
+  });
 
   /** Projects from before this person first signed in here (see sync.ts firstTime), as the dialog shows them. */
   let others: { state: "ask" | "left"; count: number } | null = null;

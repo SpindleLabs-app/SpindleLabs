@@ -433,6 +433,46 @@ try {
       await context.close();
     });
 
+  await check("a big design goes less often while it is worked on; Save, and leaving the page, send it at once", async () => {
+    const svc4 = fakeService();
+    const { page, context } = await device(svc4);
+    await page.evaluate(() => (window.showSaveFilePicker = undefined)); // Save downloads, asking a name on the page
+    await signIn(page);
+    await page.setInputFiles("#open-file", new URL("../../../workspaces/design/src/samples/starship.spindle", import.meta.url).pathname);
+    await until(page, () => document.getElementById("save-status")?.dataset.state === "saved" && document.querySelectorAll('[id="volume"]').length === 1 && document.getElementById("volume").textContent !== "—", undefined, "opened", 90000);
+    const sent = async (n, what, ms = 20000) => {
+      for (let t = 0; t < ms && svc4.saves.length < n; t += 100) await page.waitForTimeout(100);
+      assert.equal(svc4.saves.length, n, what);
+    };
+    const change = async (kind) => {
+      await insertPreset(page, kind);
+      await until(page, () => document.getElementById("save-status")?.dataset.state === "saved", undefined, "saved in this browser");
+    };
+    await change("sphere"); // kept at its first change
+    await sent(1, "its first time: at once");
+    const size = svc4.saves[0].p_body.length;
+    assert.ok(size > 500_000, `a big design (${size} bytes)`);
+    await change("box");
+    await page.waitForTimeout(7000);
+    assert.equal(svc4.saves.length, 1, "held back, though saved in this browser");
+    assert.equal(await page.locator("#app-update").count(), 0, "nothing said");
+    const file = page.waitForEvent("download");
+    await page.keyboard.press("Control+s");
+    const ask = page.locator("dialog[open] button", { hasText: /^Save$/ });
+    if (await ask.waitFor({ timeout: 3000 }).then(() => true, () => false)) await ask.click();
+    await file;
+    await sent(2, "Save sends it");
+    await change("cylinder");
+    await page.waitForTimeout(6000);
+    assert.equal(svc4.saves.length, 2, "held again");
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    });
+    await sent(3, "leaving sends it", 5000);
+    await context.close();
+  });
+
   await check("the service ends the session: the next change says so at the foot of the page, and the button offers Sign in (issue #628 item 4)", async () => {
     // The account's sessions ended from the service's side: its tokens are refused, and so is their renewal.
     svc.tokens.clear();
