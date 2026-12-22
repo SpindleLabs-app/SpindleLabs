@@ -1183,7 +1183,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         pickButton(picking?.kind === "held", "Pick faces to hold", "pick-held", () => (picking = { kind: "held", fixture: fixture.id })),
         ...(picking?.kind === "held" ? [faceListFor(fixture.faces)].filter((x) => x !== null) : []),
       );
-    if (couldRest({ held: s.fixtures.flatMap((f) => f.faces), loads: s.loads })) held.append(el("p", "testlab-results-rest", REST_WORDS));
+    if (couldRest({ held: s.fixtures.flatMap((f) => f.faces), loads: s.loads })) held.append(el("p", "testlab-rest", REST_WORDS));
     return held;
   };
 

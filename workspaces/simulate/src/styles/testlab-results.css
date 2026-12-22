@@ -20,7 +20,6 @@
 .testlab-results .testlab-results-bend { margin: 2px 0 0; }
 .testlab-results .testlab-results-sum { margin: 2px 0 0; font-size: 13px; }
 /* TV3: the kind of answer this is, with a link to the guide's TestLab chapter. */
-.testlab-results-rest { margin: var(--look-space-1) 0 0; padding: 4px 8px; border-left: 3px solid var(--warn); font-size: 13px; }
 .testlab-results .testlab-results-scope { margin: var(--look-space-1) 0 0; font-size: 12px; color: var(--text-dim); }
 .testlab-results .testlab-results-scope a { color: inherit; text-decoration: underline; }
 .testlab-results .testlab-results-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--look-space-1) var(--look-space-2); margin: var(--look-space-2) 0 0; font-size: 12px; }

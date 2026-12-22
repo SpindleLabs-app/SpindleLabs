@@ -76,10 +76,13 @@ test("an edit beside the page (split view) is on the bed by itself, what is type
   await wait(40);
   assert.deepEqual(t.widths(), [[65]]);
   t.type("height", "0"); // refused, still in its box
+  const seen = t.reads();
   t.edit([70, 30]);
   await wait(40);
+  assert.equal(t.reads() - seen, 2, "both sketches read, with nothing pressed");
   assert.equal(t.box("height"), "0");
   t.type("height", "300");
+  assert.match(t.words(), /^2 parts on the bed/);
   t.button.click();
   await wait(40);
   assert.deepEqual(t.widths()[1], [70, 30]);

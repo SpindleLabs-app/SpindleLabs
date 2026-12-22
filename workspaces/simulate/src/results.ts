@@ -381,7 +381,7 @@ export function resultSection(doc: Document, r: Result, by: ColourBy, stale: boo
   if (band !== "fails") card.append(el("p", "testlab-results-bend", `Bends at most ${figure(r.answer.maxDisplacement)} mm.`));
   const sum = factorSum(r);
   if (sum !== null) card.append(el("p", "testlab-results-sum", sum));
-  if (couldRest(r.setUp)) card.append(el("p", "testlab-results-rest", REST_WORDS));
+  if (couldRest(r.setUp)) card.append(el("p", "testlab-rest", REST_WORDS));
   const scope = el("p", "testlab-results-scope", `${SCOPE_WORDS} `);
   const guide = el("a", undefined, SCOPE_LINK);
   guide.href = `?guide=${SCOPE_CHAPTER}`;
