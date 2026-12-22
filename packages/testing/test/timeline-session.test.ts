@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { MODEL_FAULTS, type ModelFault } from "../src/timeline-model.ts";
 import { MODEL_KNOWS } from "../src/landed.ts";
-import { close, failureOf, MATCH_REL, modelSubject, randomSession, runSession, shrinkSession, TimelineFailure, type SessionCounts, type SessionOp, type TimelineSubject } from "../src/timeline-session.ts";
+import { close, failureOf, MATCH_REL, modelSubject, randomSession, rebuildDiff, runSession, shrinkSession, TimelineFailure, type SessionCounts, type SessionOp, type TimelineSubject } from "../src/timeline-session.ts";
 
 // 24 seeds from 35e2: with Moves drawn too, a reference lost on a built feature first happens at seed 18.
 const SEEDS = process.env.FISSION_SEED ? [BigInt(process.env.FISSION_SEED)] : Array.from({ length: 24 }, (_, k) => BigInt(k + 1));
@@ -222,4 +222,56 @@ test("saved timeline regressions replay", { skip: !existsSync(REGRESSIONS) && "n
     const saved: { seed: string; check: string; steps: SessionOp[] } = JSON.parse(readFileSync(new URL(file, REGRESSIONS), "utf8"));
     await assert.doesNotReject(() => runSession(modelSubject(), saved.steps), file);
   }
+});
+
+// bug-reports #21 (nightly timeline fuzzing, seed 15267233024303234807): a box's back+bottom edge cut in two by a kept
+// tool's notch, both pieces named alike (rule 5 tells them apart only by their ends, which the model's names leave out).
+// The comparer matched such twins by sorting on raw centroid x then y: Design measures on the display mesh, so x read
+// 24.99999999999999 for one twin and 24.9999999999999945 for the other, the model's both 25, and the y order lost.
+test("rebuildDiff matches faces and edges carrying one name by where they are, not by rounding in x", () => {
+  const back = { feature: "feature-14", role: "back" } as const;
+  const bottom = { feature: "feature-14", role: "bottom" } as const;
+  const name = { feature: "feature-14", faces: [back, bottom] as [typeof back, typeof bottom], ordered: false };
+  const body = (edges: { length: number; centroid: [number, number, number] }[]) => ({
+    volume: 1000,
+    faces: [
+      { name: back, area: 10, centroid: [25, 8.5, 18.5] as [number, number, number] },
+      { name: bottom, area: 20, centroid: [2.5, 8.5, 0] as [number, number, number] },
+    ],
+    edges: edges.map((e) => ({ name, ...e })),
+  });
+  const of = (b: ReturnType<typeof body>) => ({ order: ["feature-14"], results: { "feature-14": { status: "built" as const, body: b } } });
+  // The model: exact. Design: the long twin's x a hair below the short one's (as measured), both well within MATCH_REL.
+  const model = of(body([{ length: 21, centroid: [25, 17.5, 0] }, { length: 11, centroid: [25, -5.5, 0] }]));
+  const design = of(body([{ length: 21, centroid: [24.99999999999999, 17.5, 0] }, { length: 11, centroid: [24.9999999999999945, -5.5, 0] }]));
+  assert.equal(rebuildDiff(design, model), null);
+  assert.equal(rebuildDiff(model, design), null);
+  // Listed the other way round: the same.
+  const listed = of(body([{ length: 11, centroid: [24.9999999999999945, -5.5, 0] }, { length: 21, centroid: [24.99999999999999, 17.5, 0] }]));
+  assert.equal(rebuildDiff(listed, model), null);
+  // Really swapped (the long twin where the short one is): still a difference, named.
+  const swapped = of(body([{ length: 11, centroid: [25, 17.5, 0] }, { length: 21, centroid: [25, -5.5, 0] }]));
+  assert.equal(rebuildDiff(swapped, model), "feature-14: feature-14/back+bottom length 11 vs 21, centroid (25, 17.5, 0) vs (25, 17.5, 0)");
+  // Both twins differ, the second in length alone (it pairs first, at distance 0), the first moved off 0.5 in y: the
+  // difference named is the first's, in the order the body lists them, whatever order they were paired in.
+  const both = of(body([{ length: 21, centroid: [25, 18, 0] }, { length: 12, centroid: [25, -5.5, 0] }]));
+  assert.equal(rebuildDiff(both, model), "feature-14: feature-14/back+bottom length 21 vs 21, centroid (25, 18, 0) vs (25, 17.5, 0)");
+  // One twin moved off by more than MATCH_REL: a difference.
+  const off = of(body([{ length: 21, centroid: [25, 17.5 + 1e-4, 0] }, { length: 11, centroid: [25, -5.5, 0] }]));
+  assert.notEqual(rebuildDiff(off, model), null);
+  // Twins at one centroid (two round edges about one axis at one height): told apart by length, in either order.
+  const rings = (ls: [number, number]) => of(body(ls.map((length) => ({ length, centroid: [3, 4, 0] as [number, number, number] }))));
+  assert.equal(rebuildDiff(rings([10, 20]), rings([20, 10])), null);
+  assert.equal(rebuildDiff(rings([20, 10]), rings([10, 20])), null);
+  assert.notEqual(rebuildDiff(rings([10, 30]), rings([20, 10])), null);
+  // Twin faces too: two pieces of the bottom, x a hair apart the wrong way, y telling them apart.
+  const twins = (xs: [number, number]) => of({ ...body([]), faces: [
+    { name: bottom, area: 30, centroid: [xs[0], 20, 0] as [number, number, number] },
+    { name: bottom, area: 5, centroid: [xs[1], -3, 0] as [number, number, number] },
+  ] });
+  assert.equal(rebuildDiff(twins([0, 1e-15]), twins([0, 0])), null);
+  assert.notEqual(rebuildDiff(twins([0, 1e-15]), of({ ...body([]), faces: [
+    { name: bottom, area: 5, centroid: [0, 20, 0] as [number, number, number] },
+    { name: bottom, area: 30, centroid: [0, -3, 0] as [number, number, number] },
+  ] })), null);
 });
