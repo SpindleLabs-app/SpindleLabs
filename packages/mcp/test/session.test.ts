@@ -235,7 +235,7 @@ test("a package holding a detail this version doesn't know: opening it says so, 
   await ok(s, "save_project", { path: "/w/plain.spindle" });
   assert.equal("alsoHolds" in (await ok(s, "open_project", { path: "/w/plain.spindle" })), false);
   const pkg = await readPackage(await plainToPackage(files.map.get("/w/plain.spindle")!, { documentId: "urn:uuid:11111111-2222-4333-8444-555555555555", created: "2026-12-01T10:00:00Z" }));
-  files.map.set("/w/more.spindle", await writePackage({ ...pkg.manifest, "x-note": "hello" }, pkg.parts));
+  files.map.set("/w/more.spindle", await writePackage({ manifest: { ...pkg.manifest, "x-note": "hello" }, parts: pkg.parts }));
   const said = await ok(s, "open_project", { path: "/w/more.spindle" });
   assert.match(said.alsoHolds as string, /x-note/);
 });

@@ -108,7 +108,7 @@ def problems(config, headers, redirects):
     if assets.get("not_found_handling", "none") != "none":
         out.append(f"not_found_handling is {assets.get('not_found_handling')!r}: a missing file must be a 404")
     if assets.get("run_worker_first"):
-        out.append("run_worker_first: requests would be billed and _headers skipped")
+        out.append("run_worker_first: every file would count towards the daily limit, and _headers be skipped")
     lines = [l.split() for l in redirects.splitlines() if l.strip() and not l.lstrip().startswith("#")]
     if ["/", "/index.html", "200"] not in lines:
         out.append("_redirects does not answer / with index.html (200)")
@@ -183,7 +183,7 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(broken(html_handling="auto-trailing-slash"), ["html_handling is 'auto-trailing-slash': /index.html and /privacy.html would redirect"])
         self.assertEqual(broken(not_found_handling="single-page-application"), ["not_found_handling is 'single-page-application': a missing file must be a 404"])
         self.assertEqual(broken(directory="dist"), ["assets.directory is 'dist', not the built app"])
-        self.assertEqual(broken(run_worker_first=True), ["run_worker_first: requests would be billed and _headers skipped"])
+        self.assertEqual(broken(run_worker_first=True), ["run_worker_first: every file would count towards the daily limit, and _headers be skipped"])
         self.assertEqual(broken(redirects="/ /index.html 301\n"), ["_redirects does not answer / with index.html (200)", "_redirects has another rule: / /index.html 301"])
         self.assertEqual(broken(redirects="/ /index.html 200\n/* /index.html 200\n"), ["_redirects has another rule: /* /index.html 200"])
         self.assertEqual(
