@@ -76,17 +76,21 @@ export function propertyNames(source: string, name: string): string[] {
 // carried as before until a rebuild writes its frame by today's rule; a version 29 reader would carry a new one wrong.
 // Design data version 31 (step 66b): a body may have its own colour (`colours`, by body id, "#rrggbb" in lower case),
 // which a version 30 reader would drop on its next save.
-const LEDGER_VERSION = 31;
+// Design data version 32 (bug-reports #61): an extrude's kept shape says when it lay on an origin plane (`origin`), so
+// what is drawn on it stays put, and a sketch on a Chamfer's sloping face records the frame of the body it was cut on;
+// one drawn before is marked `unchamfered` as it is read and carried as before until a rebuild writes its frame by
+// today's rule. A version 31 reader would move what is drawn on either.
+const LEDGER_VERSION = 32;
 const LEDGER: { file: string; type: string; names: string[] }[] = [
   { file: "workspaces/design/src/document.ts", type: "DesignDocument", names: ["version", "nextId", "profiles", "sketches", "timeline", "kept", "bodies", "nextBody", "hidden", "shownPlanes", "colours"] },
   { file: "workspaces/design/src/document.ts", type: "Sketch", names: ["id", "points", "curves", "constraints", "face", "drawn", "pins", "projected"] },
-  { file: "workspaces/design/src/document.ts", type: "KeptShape", names: ["points", "curves", "placement"] },
+  { file: "workspaces/design/src/document.ts", type: "KeptShape", names: ["points", "curves", "placement", "origin"] },
   { file: "workspaces/design/src/document.ts", type: "SketchLineCurve", names: ["id", "kind", "start", "end", "construction"] },
   { file: "workspaces/design/src/document.ts", type: "SketchCircleCurve", names: ["id", "kind", "centre", "radius", "construction", "fit"] },
   { file: "workspaces/design/src/document.ts", type: "SketchArcCurve", names: ["id", "kind", "start", "end", "centre", "construction"] },
   { file: "workspaces/design/src/document.ts", type: "SketchDistance", names: ["id", "kind", "a", "b", "value"] },
   { file: "workspaces/design/src/document.ts", type: "SketchDiameter", names: ["id", "kind", "circle", "value"] },
-  { file: "workspaces/design/src/face-sketch.ts", type: "SketchFace", names: ["frame", "side", "held", "body", "reversed", "first", "unbased"] },
+  { file: "workspaces/design/src/face-sketch.ts", type: "SketchFace", names: ["frame", "side", "held", "body", "reversed", "first", "unbased", "unchamfered"] },
   { file: "workspaces/design/src/regions.ts", type: "RegionRef", names: ["outer", "centroid"] },
   { file: "workspaces/design/src/regions.ts", type: "RegionPiece", names: ["curve", "reversed"] },
   { file: "workspaces/design/src/document.ts", type: "BodyRecord", names: ["id", "number", "faces"] },

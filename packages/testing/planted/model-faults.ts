@@ -317,14 +317,14 @@ export const PLANTS: Record<ModelFault, Plant> = {
   },
   "lost-sketch-fails": {
     what: "settleKept never keeps a lost sketch's shape (the rule before 24d2)",
-    edits: [{ file: REBUILD, find: "    else if (was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f))))", replace: "    else if (false && was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f))))" }],
+    edits: [{ file: REBUILD, find: "    else if (was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f), made)))", replace: "    else if (false && was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f), made)))" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
   "kept-not-forgotten": {
     what: "settleKept never forgets a kept shape and extrudeSpec builds from it even when the sketch is whole again",
     edits: [
-      { file: REBUILD, find: "        if (await makesOutline(kernel, doc, sketch, regionOf(f))) {", replace: "        if (keptOf(doc, f) === undefined && (await makesOutline(kernel, doc, sketch, regionOf(f)))) {" },
+      { file: REBUILD, find: "        if (await makesOutline(kernel, doc, sketch, regionOf(f), made)) {", replace: "        if (keptOf(doc, f) === undefined && (await makesOutline(kernel, doc, sketch, regionOf(f), made))) {" },
       {
         file: REBUILD,
         find: "  const lost = (cause: LostCause, message: string, curves: string[]) => keptSpec(keptOf(doc, f), distance, flip, { cause, sketch: sketchId, message, curves }, kernel, region, both);",
@@ -343,7 +343,7 @@ export const PLANTS: Record<ModelFault, Plant> = {
   },
   "warning-dropped": {
     what: "an extrude built from its kept shape carries no warning",
-    edits: [{ file: REBUILD, find: "curves: idsOf(kept), warning, ...baseOf(kept.placement) };", replace: "curves: idsOf(kept), ...baseOf(kept.placement) };" }],
+    edits: [{ file: REBUILD, find: "curves: idsOf(kept), warning, ...(kept.origin === true", replace: "curves: idsOf(kept), ...(kept.origin === true" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
@@ -629,7 +629,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   },
   "kept-lies-flat": {
     what: "an extrude keeping a deleted sketch that was not on XY keeps its points only, so it is laid on XY",
-    edits: [{ file: REBUILD, find: "        next[f.id] = placement ? { ...shape, placement } : shape;", replace: "        next[f.id] = shape;" }],
+    edits: [{ file: REBUILD, find: "        next[f.id] = placement ? { ...shape, placement, ...(!isPlacedSketch(item) && { origin: true as const }) } : shape;", replace: "        next[f.id] = shape;" }],
     run: ["naming"],
     caught: "hand-worked: the XZ sketch deleted",
     why: "the hand-worked XZ delete comes first in the journey; the seeded sessions catch it too (a face sketch deleted under its cylinder)",

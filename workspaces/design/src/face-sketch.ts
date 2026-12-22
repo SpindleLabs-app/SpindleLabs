@@ -67,6 +67,13 @@ export type BodyFrame = Plane & {
    * frame worked out in a rebuild holds it, so an old sketch's frame can be told apart from it (`onBase`, `offBase`).
    */
   base?: Plane;
+  /**
+   * On a Chamfer's sloping face (Design data version 32, bug-reports #61 L3-4): the frame its body had when the Chamfer
+   * cut it, which the face's frame starts from. Before, such a face had none, so what was drawn on it stayed behind
+   * when a Move before the Chamfer changed. Kept through every Move and never written to a file, as `base` is, so a
+   * sketch drawn before can be carried as it was (`offChamfer`, `onChamfer`).
+   */
+  chamfer?: BodyFrame;
 };
 
 /**
@@ -115,6 +122,13 @@ export interface SketchFace {
    * same way by today's rule (`onBase`), which takes the mark off.
    */
   unbased?: true;
+  /**
+   * Drawn on a Chamfer's sloping face (or one named after it) before Design data version 32 (set as it is read,
+   * bug-reports #61 L3-4): its `body` left out the frame its body had when it was chamfered (`BodyFrame.chamfer`).
+   * Carried as before (`offChamfer`) until a rebuild writes its `body` again by today's rule (`onChamfer`), which takes
+   * the mark off, so an old design opens as it was saved.
+   */
+  unchamfered?: true;
 }
 
 /** The origin planes in the order a tie is broken (sketch.ts PLANES; the model's ORIGIN_FRAMES). */
@@ -260,11 +274,38 @@ export function bodyFrame(spec: BodySpec, base?: Plane): BodyFrame | null {
   return movedFrame(base === undefined ? null : { ...base, base }, "moved" in spec ? spec.moved.moves : []);
 }
 
-/** A body frame as a sketch records it (`SketchFace.body`): without the rebuild's `base`. */
+/** A body frame as a sketch records it (`SketchFace.body`): without the rebuild's `base` and `chamfer`. */
 export function bareFrame(f: BodyFrame): BodyFrame {
-  if (f.base === undefined) return f;
-  const { base: _, ...bare } = f;
+  if (f.base === undefined && f.chamfer === undefined) return f;
+  const { base: _, chamfer: __, ...bare } = f;
   return bare;
+}
+
+/** The frame of a new face a Chamfer cut on a body whose own frame there is `body`: that frame, and that it starts from it. */
+export const chamferFrame = (body: BodyFrame | null): BodyFrame | null => (body === null ? null : { ...body, chamfer: bareFrame(body) });
+
+/** Frame `inner` carried on by the motion that put the world's own frame at `outer`. */
+function inFrame(outer: BodyFrame, inner: BodyFrame): BodyFrame {
+  const turn = (v: readonly number[]) => sub(atLocal({ ...outer, size: 1 }, v), outer.origin);
+  const size = (outer.size ?? 1) * (inner.size ?? 1);
+  const frame = squared({ origin: atLocal(outer, inner.origin), xAxis: turn(inner.xAxis), normal: turn(inner.normal) })!;
+  return size === 1 ? frame : { ...frame, size };
+}
+
+/** The frame `now` of a Chamfer's face as it was before Design data version 32: the motion of the Moves after the Chamfer alone (`now`∘`chamfer`⁻¹), from the world's; null when `now` starts from no chamfered body's frame. */
+export function offChamfer(now: BodyFrame): BodyFrame | null {
+  if (now.chamfer === undefined) return null;
+  const to = bodyMap(now.chamfer, now);
+  const turn = carried(now.chamfer, now) ?? ((v: readonly number[]): Vec3 => [v[0], v[1], v[2]]);
+  const size = (now.size ?? 1) / (now.chamfer.size ?? 1);
+  return { ...squared({ origin: to([0, 0, 0]), xAxis: turn([1, 0, 0], true), normal: turn([0, 0, 1], true) })!, ...(size !== 1 && { size }) };
+}
+
+/** An old sketch's body frame `p` (`SketchFace.unchamfered`) as today's rule records it on a face starting from `chamfer`: p∘chamfer, so the motion carrying the sketch stays the same. It holds a size when `p` does, as every frame recorded since SL #539. */
+export function onChamfer(p: BodyFrame, chamfer: BodyFrame): BodyFrame {
+  const frame = inFrame(p, chamfer);
+  const { size: _, ...bare } = frame;
+  return p.size === undefined ? bare : { ...bare, size: p.size * (chamfer.size ?? 1) };
 }
 
 /**
@@ -348,7 +389,7 @@ export function movedFrame(from: BodyFrame | null, moves: readonly Motion[]): Bo
   }
   const frame = squared({ origin: o, xAxis: x, normal: n });
   // SL #759 item 4: the frame it started from stays with it, so a sketch drawn before version 30 can be told how.
-  const based = frame === null || from?.base === undefined ? frame : { ...frame, base: from.base };
+  const based = frame === null || from === null ? frame : { ...frame, ...(from.base && { base: from.base }), ...(from.chamfer && { chamfer: from.chamfer }) };
   return based === null || size === 1 ? based : { ...based, size };
 }
 

@@ -68,7 +68,7 @@ export function originFrameNow(now: BodyFrame | null | undefined, then: BodyFram
   // origin still gives it the new size (it was dropped when the face's frame kept its origin and axes).
   const size = (origin?.size ?? 1) * k;
   const turn = move ?? ((v: readonly number[]) => [v[0], v[1], v[2]] as [number, number, number]);
-  return { origin: bodyMap(then, now)(o.origin), xAxis: turn(o.xAxis, true), normal: turn(o.normal, true), ...(size !== 1 && { size }), ...(origin?.base && { base: origin.base }) };
+  return { origin: bodyMap(then, now)(o.origin), xAxis: turn(o.xAxis, true), normal: turn(o.normal, true), ...(size !== 1 && { size }), ...(origin?.base && { base: origin.base }), ...(origin?.chamfer && { chamfer: origin.chamfer }) };
 }
 
 /**
