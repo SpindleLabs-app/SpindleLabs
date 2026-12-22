@@ -98,3 +98,18 @@ test("on a touch screen (pointer: coarse) a new Move or Rotate leaves the focus 
   assert.notEqual(doc.activeElement?.id, "move-turnX", "Rotate: the X angle box is not focused");
   // The same panel with a mouse (the first test): the X box has the focus, so the check above can fail.
 });
+
+test("app hunt A2-6: the line saying what an edited Move's preview leaves out shows and hides, and a new show clears it", () => {
+  const { doc, panel } = setup();
+  const later = doc.getElementById("move-later") as HTMLElement;
+  panel.show(show({ id: "feature-2", name: "Move 1", values: { x: 10 } }));
+  assert.equal(later.hidden, true, "nothing said until asked");
+  panel.showLater("Preview: only this Move is shown.");
+  assert.equal(later.hidden, false);
+  assert.equal(later.textContent, "Preview: only this Move is shown.");
+  panel.showLater(null);
+  assert.equal(later.hidden, true);
+  panel.showLater("x");
+  panel.show(show({}));
+  assert.equal(later.hidden, true, "a new Move opens with no line from the last one");
+});
