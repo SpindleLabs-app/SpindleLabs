@@ -60,7 +60,7 @@ import { carriedAlong } from "./follow-start.ts";
 import { curveWord, followingPoints, readAnswer, shrunk, solvedPoints, solverRequest } from "./constraints.ts";
 import { cornerTurned, HELD_STILL, turnedOver } from "./point-drag.ts";
 import { findRegion, refusalReason, regionCurveIds, regionName, regionNow, regionOutline, regionRef, sameLoop, type RegionRef } from "./regions.ts";
-import { cutBodies, joinsInside, leavesNoFace, listWords, mayJoinInside, missedTools, missWords, type Miss } from "./misses.ts";
+import { cutBodies, joinedWith, joinsInside, leavesNoFace, listWords, mayJoinInside, missedTools, missWords, type Miss } from "./misses.ts";
 
 /** Why an extrude's sketch gives it no outline (the model's causes). */
 export type LostCause = "deleted-input" | "open-outline" | "invalid-outline";
@@ -2554,7 +2554,18 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
           missed.push(i);
           inside.push(step.tools[i]);
         }
-    if (missed.length > 0) misses.push({ target: step.target, tools: missed.map((i) => step.tools[i]), ...(inside.length > 0 && { inside }) });
+    // An extrude joined to several bodies: which of them it is one body with, as it may reach only some.
+    let reach: Pick<Miss, "joined" | "apart"> = {};
+    if (joins && !grouped && step.tools.length > 1 && missed.length > 0) {
+      const mine = ts[ts.length - 1].handle;
+      const others = [t, ...ts.slice(0, -1)];
+      const at = joinedWith(mine, others.map((x) => x.handle), result);
+      reach = { joined: at.map((i) => others[i].id), apart: others.filter((_, i) => !at.includes(i)).map((x) => x.id) };
+      // Wholly inside one of the others and flush with it: it adds nothing there either (the first body is asked above).
+      for (const i of at)
+        if (i > 0 && !inside.includes(own!) && mayJoinInside(others[i].handle, mine, result) && joinsInside(others[i].handle, (await cache.view(others[i].handle)).faces, mine, result)) inside.push(own!);
+    }
+    if (missed.length > 0) misses.push({ target: step.target, tools: missed.map((i) => step.tools[i]), ...(inside.length > 0 && { inside }), ...reach });
     // The same step's names for this very answer, else worked out from the meshes and kept (SL #677 item 2).
     const key = cache.namingKey(f.id, op, pending, firstPiece, own);
     let named = cache.naming(result, key);

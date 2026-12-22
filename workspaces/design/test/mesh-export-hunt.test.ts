@@ -51,12 +51,12 @@ test("F1: two cubes sharing a face are two solid objects in a 3MF or OBJ, which 
   const { r, ctx } = setUp(twoCubes(10), real.call.bind(real));
   for (const id of [DOWNLOAD_3MF, DOWNLOAD_OBJ]) {
     const outcome = await r.get(id)!.run(both, ctx);
-    assert.match(outcome.message, /\. The 2 bodies touch or overlap: each body is solid on its own and is its own object in the file/, outcome.message);
+    assert.match(outcome.message, /\. 2 pieces in the file touch or overlap\. Check the marked places before you print\./, outcome.message);
     assert.equal(outcome.bad, true);
     assert.equal((outcome as { notes?: { touching?: number } }).notes?.touching, 2);
   }
   const stl = await r.get(DOWNLOAD_STL)!.run(both, ctx);
-  assert.match(stl.message, /The 2 bodies touch or overlap/);
+  assert.match(stl.message, /2 pieces in the file touch or overlap\. If your print program refuses it, use File, then Export 3MF or OBJ\./);
 });
 
 /** A closed tetrahedron's binary STL (legs of 10 mm), its header `name`. */

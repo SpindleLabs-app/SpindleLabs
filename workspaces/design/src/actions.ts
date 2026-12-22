@@ -90,9 +90,12 @@ export const NO_BODY_STL = "There is no body to download: nothing in the timelin
 /** Why the whole design's STL has nothing in it when every body built is hidden by its eye (U0f3). */
 export const ALL_HIDDEN_STL = "There is no body to download: every body is hidden. Show one with its eye in the browser.";
 
+/** The same when the timeline is stepped back before every step that makes a body: they are there, only not shown. */
+export const STEPS_HIDDEN_STL = "There is no body to download: the steps that make your part are not shown. Press Go to the end in the timeline to bring them back.";
+
 /** Why the whole design's STL is empty (`shownBodyRefs` lists none): every body built is hidden, or nothing builds. */
 export const noBodyWords = (doc: DesignDocument, failed: ReadonlySet<string> = NONE_FAILED): string =>
-  designBodies(doc, failed).length > 0 ? ALL_HIDDEN_STL : NO_BODY_STL;
+  designBodies(doc, failed).length > 0 ? ALL_HIDDEN_STL : doc.timeline.marker !== undefined && designBodies({ ...doc, timeline: { features: doc.timeline.features } }, failed).length > 0 ? STEPS_HIDDEN_STL : NO_BODY_STL;
 
 /** The reference to the part's body (the last solid feature that builds); null for a design with no body (24f4). */
 export function partBody(doc: DesignDocument): Selected | null {
@@ -173,7 +176,7 @@ export function oldShapesNote(doc: DesignDocument, failed: ReadonlySet<string> =
 export function checkWords(solid: SolidReport | undefined, unchecked: string, missing: string, touching: number | undefined, separate = false): string {
   if (touching !== undefined) {
     const between = touchingWords(touching, separate);
-    return `${between.title}: ${between.detail.charAt(0).toLowerCase()}${between.detail.slice(1)}`;
+    return `${between.title}. ${between.detail}`;
   }
   if (!solid) return unchecked;
   return missing && solid.verdict === "solid" ? "What was built is checked solid." : `${badgeFor(solid).title}.`;
@@ -189,6 +192,8 @@ export function exportNotes(failed: string, old: string, touching: number | unde
 /** What Download STL returns in Design (35f1 export hunt D): the outcome, with what its export badge says beyond the file's check (`ExportNotes`), when anything. */
 export interface DesignOutcome extends ActionOutcome {
   notes?: ExportNotes;
+  /** The one thing to say is that bodies touch or overlap: the file is whole and saved, so its words are amber like its card, not red. */
+  mild?: true;
 }
 
 /**
@@ -325,7 +330,7 @@ export function designActions(save: SaveFile = download, copy: CopySvg = copyToC
         // Touching bodies: their own words in place of the badge's and the several-bodies note (which they say again).
         const badge = checkWords(solid, unchecked, missing, touching);
         const message = [`Exported ${typeof saved === "string" && saved !== "" ? saved : file}.`, missing, badge, ...warnings, touching !== undefined ? "" : manyBodiesStlNote(features.length)].filter(Boolean).join(" "); // the person sees that it happened, and what the file is called
-        const outcome: DesignOutcome = { message, bad: warned.length > 0 || solid?.verdict !== "solid" || missing !== "", ...(solid && { solid }), ...(notes && { notes }) };
+        const outcome: DesignOutcome = { message, bad: warned.length > 0 || solid?.verdict !== "solid" || missing !== "", ...(solid && { solid }), ...(notes && { notes }), ...(touching !== undefined && !missing && warned.length === 0 && { mild: true as const }) };
         return outcome;
       } catch (e) {
         return { message: e instanceof Error ? e.message : String(e), bad: true };

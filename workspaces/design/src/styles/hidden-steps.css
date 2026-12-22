@@ -1,0 +1,11 @@
+/* The line over the top of the view while the timeline hides steps (hidden-steps.ts): one quiet pill with one button. It
+   lies under the export's card and a tool's own line, which come to the same place, and only its button takes a press. */
+.hidden-steps { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 5px 6px 5px 14px; font-size: 13px; color: var(--text); background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); box-shadow: var(--look-shadow-1); pointer-events: none; }
+.hidden-steps[hidden] { display: none; }
+.hidden-steps #hidden-steps-go:not(#none) { flex: none; padding: 4px 12px; font-size: 13px; color: var(--accent-text); background: transparent; border: 1px solid var(--line-strong); border-radius: var(--look-radius-pill); pointer-events: auto; }
+.hidden-steps #hidden-steps-go:not(#none):hover { border-color: var(--accent); }
+/* On a phone: under the floating pills and the view cube, as the other lines over the view; a finger's 44 px button. */
+@media (max-width: 640px) {
+  .hidden-steps { top: 122px; padding: 2px 4px 2px 14px; }
+  .hidden-steps #hidden-steps-go:not(#none) { min-height: 44px; }
+}
