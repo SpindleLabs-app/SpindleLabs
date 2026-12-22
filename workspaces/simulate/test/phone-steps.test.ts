@@ -563,3 +563,44 @@ test("the panel says so while a join check is under way too (its end draws the p
   }
   page.unmount();
 });
+
+test("A6-1 (app hunt 22 Dec): on a phone the sheet TestLab opened goes when TestLab sleeps, and only that one", async () => {
+  // The tour (or ?all) went TestLab -> DesignLab on a phone: TestLab had opened the Properties sheet and lifted it above
+  // the bar; asleep it dropped the lift but left the sheet open, covering all six of DesignLab's bar buttons.
+  // A stand-in shell answers as main.ts does: "opened" when the sheet was shut, and puts it away on "properties-conceal".
+  const run = async (shutBefore: boolean, shutByHand: boolean) => {
+    const c = context(375);
+    let open = !shutBefore;
+    let conceals = 0;
+    const sheet = (now: boolean) => {
+      open = now;
+      c.ctx.properties.dispatchEvent(new c.win.CustomEvent("properties-sheet", { detail: { open: now } }) as unknown as Event);
+    };
+    c.ctx.properties.addEventListener("properties-reveal", (e) => {
+      const asked = (e as CustomEvent<{ opened?: boolean } | null>).detail;
+      if (!open) {
+        if (asked) asked.opened = true;
+        sheet(true);
+      }
+    });
+    c.ctx.properties.addEventListener("properties-conceal", () => {
+      conceals++;
+      sheet(false);
+    });
+    const page = mountTestLabPage(c.ctx);
+    await page.ready;
+    await c.settle();
+    assert.equal(open, true, "on a phone TestLab opens its set-up sheet");
+    if (shutByHand) sheet(false);
+    page.sleep();
+    await c.settle();
+    page.unmount();
+    return { conceals, open };
+  };
+  // Shut before TestLab: TestLab opened it, so it goes (one conceal, the sheet shut).
+  assert.deepEqual(await run(true, false), { conceals: 1, open: false });
+  // Already open before TestLab (the person opened it): not TestLab's to put away.
+  assert.deepEqual(await run(false, false), { conceals: 0, open: true });
+  // Shut by hand inside TestLab: nothing left to put away, no conceal.
+  assert.deepEqual(await run(true, true), { conceals: 0, open: false });
+});

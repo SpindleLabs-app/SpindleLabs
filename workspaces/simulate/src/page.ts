@@ -485,8 +485,21 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   /** Opens a phone's Properties sheet when it is shut (main.ts's "properties-reveal"; a wide screen's panel is always there).
    * The page's own window's Event, so a test's stand-in page takes it too (a Node Event threw there). */
   const reveal = () => {
+    const PageEvent = (doc.defaultView as (Window & typeof globalThis) | null)?.CustomEvent ?? CustomEvent;
+    const asked: { opened?: boolean; phone?: boolean } = {};
+    panel.dispatchEvent(new PageEvent("properties-reveal", { bubbles: true, detail: asked }));
+    if (asked.opened === true) openedSheet = true;
+  };
+  /** App hunt 22 Dec (A6-1): TestLab opened the phone's sheet itself (main.ts says so in the reveal's detail), so leaving
+   * TestLab puts it away again; else the sheet, no longer lifted, covers the view's bottom bar in the next workspace. */
+  let openedSheet = false;
+  /** Asks the shell to put away the sheet TestLab opened ("properties-conceal", main.ts), once, while it is still open. */
+  const concealOwnSheet = () => {
+    const was = openedSheet;
+    openedSheet = false;
+    if (!was || sheetShut) return;
     const PageEvent = (doc.defaultView as (Window & typeof globalThis) | null)?.Event ?? Event;
-    panel.dispatchEvent(new PageEvent("properties-reveal", { bubbles: true }));
+    panel.dispatchEvent(new PageEvent("properties-conceal", { bubbles: true }));
   };
   /** Picking faces now: for a hold, a load, an aim or a heat group, or a situation's step that taps faces (H5f). */
   const pickingNow = () => picking !== null || guide?.sit.steps[guide.step]?.kind === "pick";
@@ -2352,6 +2365,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       ctx.viewport.showAimArrows?.([], null); // and the loads' drag arrows (H5c3)
       aimDrag = null;
       viewShows = null; // the next workspace draws its own body
+      concealOwnSheet(); // A6-1: the sheet TestLab opened goes with TestLab
       liftSheet(); // asleep: the sheet's place is the shell's again, for the next workspace
     },
     wake() {
