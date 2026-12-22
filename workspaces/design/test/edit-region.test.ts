@@ -8,12 +8,12 @@
 // apps/fission/e2e/extrude-regions.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { app } from "../../../packages/testing/journeys/design-app.ts";
+import { app, kernel } from "../../../packages/testing/journeys/design-app.ts";
 import { addSketch, drawCircle, drawRectangle, extrudeSketch, partDocument, type DesignDocument } from "../src/index.ts";
 import { setExtrudeRegion } from "../src/extrude.ts";
 import { editFeature } from "../src/feature-edit.ts";
 import { editRegionWords } from "../src/extrude-regions.ts";
-import type { RegionRef } from "../src/regions.ts";
+import { regionRef, sketchRegions, type RegionRef } from "../src/regions.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
 /** The view's volume against the exact one: the mesh draws the circle as straight pieces, so it may be off by up to 1 % of the circle's own 250π mm³ (10 mm high). */
@@ -144,6 +144,70 @@ test("an old extrude with no region, its sketch now making two: none chosen, and
   await a.settle();
   assert.equal(region(a)!.outer.length, 4);
   near(a.volume(), 1000 + PLATE, "the box and the plate");
+  assert.ok(await a.close());
+});
+
+test("two overlapping circles, the left crescent extruded, then a circle drawn across it: Edit feature shows no region as chosen (the right crescent has the same curves but isn't the one), and a pick extrudes that one", async () => {
+  // Circles of 20 at (0, 0) and 15 at (25, 0), 10 high. Their lens by the two-circle formula; each crescent is its circle less the lens.
+  const [R, S, D] = [20, 15, 25];
+  const [t, u] = [Math.acos((D * D + R * R - S * S) / (2 * D * R)), Math.acos((D * D + S * S - R * R) / (2 * D * S))];
+  const lens = R * R * (t - Math.sin(2 * t) / 2) + S * S * (u - Math.sin(2 * u) / 2);
+  const s = addSketch(partDocument("box", 10, 10, 10));
+  const two = drawCircle(drawCircle(s.doc, s.id, [0, 0], R).doc, s.id, [D, 0], S).doc;
+  const found = await sketchRegions(kernel, two.sketches[0]);
+  const e = extrudeSketch(two, s.id, 10, false, regionRef(found.regions.find((r) => r.centroid[0] < 0)!, found.ids));
+  const a = await app(e.doc);
+  await a.doubleClick(s.id);
+  a.$("#sketch-tool-circle")!.click();
+  await a.settle();
+  for (const [x, y] of [[-20, 0], [-15, 0]]) await a.click(x, y, {}, false, false, 0.01);
+  while (a.sketching()) await a.finish();
+  near(a.volume(), 1000 + (Math.PI * R * R - lens) * 10, "the left crescent kept");
+  assert.equal(await a.menu(e.id, "edit"), null);
+  await a.settle();
+  assert.ok(offered(a).length > 1);
+  assert.equal(a.extrudeShown()!.chosen, null, "none chosen");
+  const right = (offered(a) as unknown as { id: string; ref: RegionRef }[]).find((o) => o.ref.centroid[0] > D)!;
+  await a.extrudePointer({ kind: "pick", profile: right.id });
+  (a.$("#feature-edit-ok") as HTMLButtonElement).click();
+  await a.settle();
+  near(a.volume(), 1000 + (Math.PI * S * S - lens) * 10, "the right crescent, picked");
+  assert.ok(await a.close());
+});
+
+test("a circle pinned to a box's corner is carried across the crescent extruded by a narrower box: the extrude stays that crescent and says so, and Undo has it whole", async () => {
+  // Circles of 20 at (25, 0.5) and 15 at (50, 0.5) cross at x 25 + 16 = 41: the left crescent is x 5..41 (the right one 41..65).
+  const s = addSketch(partDocument("box", 80, 20, 5));
+  const two = drawCircle(drawCircle(s.doc, s.id, [25, 0.5], 20).doc, s.id, [50, 0.5], 15).doc;
+  const g = await sketchRegions(kernel, two.sketches[0]);
+  const e = extrudeSketch(two, s.id, 10, false, regionRef([...g.regions].sort((x, y) => x.centroid[0] - y.centroid[0])[0], g.ids));
+  const a = await app(e.doc);
+  const stands = (what: string) => {
+    // Above the box (z 5) there is only the extrude.
+    const p = a.mesh()!.positions;
+    const xs: number[] = [];
+    for (let i = 0; i < p.length; i += 3) if (p[i + 2] > 5.5) xs.push(p[i]);
+    assert.ok(Math.abs(Math.min(...xs) - 5) < 0.05 && Math.abs(Math.max(...xs) - 41) < 0.05, `${what}: x ${Math.min(...xs)}..${Math.max(...xs)}, not 5..41`);
+  };
+  await a.doubleClick(s.id);
+  a.$("#sketch-tool-circle")!.click();
+  await a.settle();
+  await a.click(80, 0);
+  await a.click(83, 0);
+  while (a.sketching()) await a.finish();
+  assert.equal(a.doc().sketches[0].pins?.length, 1, "its centre holds the box's corner");
+  stands("as drawn");
+  assert.equal(await a.menu("feature-1", "edit"), null);
+  const width = a.$("#edit-width") as HTMLInputElement;
+  width.value = "35";
+  width.dispatchEvent(new a.window.Event("input", { bubbles: true }) as unknown as Event);
+  a.$("#feature-edit-ok")!.click();
+  await a.settle();
+  stands("the box 35 wide");
+  assert.match(a.warning() ?? "", /no longer has the region this extrude uses/);
+  await a.undo();
+  stands("undone");
+  assert.equal(a.doc().kept, undefined);
   assert.ok(await a.close());
 });
 

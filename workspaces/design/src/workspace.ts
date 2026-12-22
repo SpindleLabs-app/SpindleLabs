@@ -8,7 +8,7 @@ import type { ShapeKind } from "./profiles.ts";
 import { leavable } from "./left-behind.ts";
 import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-fingerprint.ts";
 import { drawnMeshes } from "./drawn-meshes.ts";
-import { bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, bodyNumbers, combineBodies, EYE_FOLDERS, CHAMFER_MAX, isChamferItem, isShellItem, shellOf, isCombineItem, extrudeOperation, insertAt, isHidden, isMoveItem, isOperationExtrude, isPiece, isSketchExtrude, isSketchItem, ORIGIN_AXES, ORIGIN_PLANES as EYE_PLANES, builds, counted, ownShape, originDrawn, partFeature, partOf, readDesignDocument, shapeOf, withPartAt, SKETCH_PLANES, type ChamferSizing, type DesignDocument, type MoveParam, type PartKind, isPatternItem } from "./document.ts";
+import { keptOf, bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, bodyNumbers, combineBodies, EYE_FOLDERS, CHAMFER_MAX, isChamferItem, isShellItem, shellOf, isCombineItem, extrudeOperation, insertAt, isHidden, isMoveItem, isOperationExtrude, isPiece, isSketchExtrude, isSketchItem, ORIGIN_AXES, ORIGIN_PLANES as EYE_PLANES, builds, counted, ownShape, originDrawn, partFeature, partOf, readDesignDocument, shapeOf, withPartAt, SKETCH_PLANES, type ChamferSizing, type DesignDocument, type MoveParam, type PartKind, isPatternItem } from "./document.ts";
 import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, previewSpec, setExtrudeDistance, setExtrudeOperation, setExtrudeSymmetric, setExtrudeThrough, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
 import { extrudePanel } from "./extrude-panel.ts";
 import { isThroughParams, throughDistance, throughWords, withDistance } from "./extrude-through.ts";
@@ -6391,7 +6391,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // Closed, opened on another item, or the design changed while the kernel looked: out of date.
     if (editBox.editing !== id || designDoc() !== doc || offers.length === 0) return;
     const saved = f.intent.parameters.region as RegionRef | undefined;
-    const chosen = saved !== undefined ? (offerOf(offers, sketchId, saved)?.id ?? null) : offers.length === 1 ? offers[0].id : null;
+    const found = saved === undefined ? (offers.length === 1 ? offers[0] : undefined) : offerOf(offers, sketchId, saved);
+    // Bug-reports #61 L4-2: while the extrude keeps a last shape its sketch doesn't make its region, so one that can be
+    // extruded and has the same curves is another, never shown as the one it extrudes.
+    const chosen = found === undefined || (saved !== undefined && found.refused === undefined && keptOf(doc, f) !== undefined) ? null : found.id;
     // The sketch's one region, the one it extrudes: nothing to pick, so nothing shaded and its body stays drawn.
     if (offers.length === 1 && chosen !== null) return;
     editRegions = { id, sketch: sketchId, name: sketchLabel(sketchId), offers, chosen, picked: null };
