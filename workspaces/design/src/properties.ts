@@ -52,22 +52,33 @@ export function parameterRows(shape: PartKind): ParameterRow[] {
  * which must be at least the 0.001 mm the modeller keeps.
  */
 export function panelSizeRefused(kind: PartKind, typed: Record<SizeKey, string>): string | null {
-  for (const r of parameterRows(kind)) {
-    if (!r.shown) continue;
-    const text = typed[r.key];
-    const label = kind === "sketch-extrude" ? "distance" : r.label.toLowerCase();
-    // The boxes give millimetres as text, or the text typed when it is no size (`sizeBox`): read strictly, never by Number ("0x10").
-    const read = readSizeText(text, "mm");
-    if ("why" in read) return read.why === "comma" ? `The ${label}: ${commaWords(text)}` : `Type the ${label} in mm.`;
-    const v = read.mm;
-    if (v <= 0) return `The ${label} must be more than 0 mm.`;
-    const refused = lengthRefused(v);
-    if (refused !== null) return `The ${label}${refused.slice("A length".length)}`;
-    if (r.label === "Diameter" && v / 2 < MIN_TYPED) return `The diameter must be at least ${2 * MIN_TYPED} mm: its radius can't be under ${MIN_TYPED} mm, the smallest piece the modeller keeps.`;
-  }
-  if (kind === "slot" && Number(typed.width) - Number(typed.depth) < MIN_TYPED)
-    return `A slot's depth must be less than its width, by at least ${MIN_TYPED} mm: its round ends are as wide as it is deep.`;
-  return presetTooSmall(kind, Number(typed.width), Number(typed.depth));
+  return sizeRefusal(kind, typed)?.why ?? null;
+}
+
+/** `panelSizeRefused`'s reason with the box it is about, where the panel says it; the lower one for a rule about both the width and the depth. */
+export function sizeRefusal(kind: PartKind, typed: Record<SizeKey, string>): { why: string; box: SizeKey } | null {
+  let box: SizeKey = "depth";
+  const why = ((): string | null => {
+    for (const r of parameterRows(kind)) {
+      if (!r.shown) continue;
+      box = r.key;
+      const text = typed[r.key];
+      const label = kind === "sketch-extrude" ? "distance" : r.label.toLowerCase();
+      // The boxes give millimetres as text, or the text typed when it is no size (`sizeBox`): read strictly, never by Number ("0x10").
+      const read = readSizeText(text, "mm");
+      if ("why" in read) return read.why === "comma" ? `The ${label}: ${commaWords(text)}` : `Type the ${label} in mm.`;
+      const v = read.mm;
+      if (v <= 0) return `The ${label} must be more than 0 mm.`;
+      const refused = lengthRefused(v);
+      if (refused !== null) return `The ${label}${refused.slice("A length".length)}`;
+      if (r.label === "Diameter" && v / 2 < MIN_TYPED) return `The diameter must be at least ${2 * MIN_TYPED} mm: its radius can't be under ${MIN_TYPED} mm, the smallest piece the modeller keeps.`;
+    }
+    box = "depth";
+    if (kind === "slot" && Number(typed.width) - Number(typed.depth) < MIN_TYPED)
+      return `A slot's depth must be less than its width, by at least ${MIN_TYPED} mm: its round ends are as wide as it is deep.`;
+    return presetTooSmall(kind, Number(typed.width), Number(typed.depth));
+  })();
+  return why === null ? null : { why, box };
 }
 
 /**
@@ -121,6 +132,9 @@ export function revertedNote(why: string, typed: string, kept: string, extrude: 
   return `${why} It is back to ${kept} mm.${flip}`;
 }
 
+/** Under a star's sizes: they are its circle's, which its five points don't fill (profiles.ts: 5 points on radius r span r + r·cos 36° by 2r·sin 72°, 45.23 × 47.55 at 50). */
+export const STAR_NOTE = "A star's points sit on a circle as wide as the smaller of these two, so it measures a little less: at 50, 45.23 × 47.55.";
+
 const HTML = `
   <h2 class="selection-quiet">Selection</h2>
   <p id="selection-empty" class="selection-quiet">Nothing selected: click a face or an edge (double-click or double-tap for its whole body), or a body in the browser.<span id="selection-about"></span></p>
@@ -132,6 +146,7 @@ const HTML = `
   <p id="no-part" hidden>${NO_PART}</p>
   <label id="shape-row" title="${SHAPE_TITLE}">Shape <select id="shape" class="dark-select"><option value="" disabled hidden>—</option><option value="sketch-extrude" disabled hidden>${EXTRUDED_SKETCH}</option>${SHAPES.map((k) => `<option value="${k}">${SHAPE_LABELS[k]}</option>`).join("")}</select></label>
   ${SIZE_KEYS.map((k) => `<label id="${k}-row"><span id="${k}-label"></span> <input id="${k}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-undo="app" value="${DEFAULT_SIZES[k]}" /> <span class="unit-name">mm</span></label>`).join("\n  ")}
+  <p id="star-note" hidden>${STAR_NOTE}</p>
   <h2>Feature</h2>
   <dl id="feature-info">
     <dt>Feature</dt><dd id="intent">…</dd>
@@ -278,8 +293,8 @@ export interface PropertiesPanel {
   showBody(view: BodyView, name: string): void;
   /** No body to describe (24f4): the numbers blank and the Parameters' note on how to add one. */
   showNoBody(): void;
-  /** Why the last rebuild failed, or "" once one builds. */
-  showError(message: string): void;
+  /** Why the last rebuild failed, or "" once one builds; `box`: a size refused, said just under that size's box and not at the panel's foot, out of sight (beginner runs, 22 Dec 2026). */
+  showError(message: string, box?: SizeKey): void;
   /** An extrude built from its kept shape (step 24d2): what happened and why, or "" for none; `gap` the button that goes to the gap it is about. */
   showWarning(message: string, gap?: { label: string; go: () => void } | null): void;
   /** Dims the body's numbers while stale; says so in words when the rebuild failed. */
@@ -288,9 +303,9 @@ export interface PropertiesPanel {
   showActions(verbs: readonly Verb[], onRun: (id: string) => void): void;
   /**
    * What the last action said: a warning or an error, or "" for nothing. A `passing` note (a refusal, such as an export
-   * asked while a tool was open) goes away after 20 s and at `clearPassingNote`; any other stays until replaced.
+   * asked while a tool was open) goes away after 20 s and at `clearPassingNote`; any other stays until replaced. A `mild` warning is amber, not red.
    */
-  showActionNote(text: string, bad: boolean, passing?: boolean): void;
+  showActionNote(text: string, bad: boolean, passing?: boolean, mild?: boolean): void;
   /** Takes the passing note away, if that is what shows (a tool closed, or the selection changed). */
   clearPassingNote(): void;
   /** What other workspaces make from the design, one chip each; a click opens the chip's workspace. None hides the whole section. */
@@ -394,6 +409,7 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
         $(`${row.key}-label`).textContent = row.label;
         $(`${row.key}-row`).hidden = !row.shown;
       }
+      $("star-note").hidden = shape !== "star";
     },
     showFeature(feature) {
       shownFeature = feature;
@@ -446,11 +462,23 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
       $("body-problems").textContent = "";
       $("body-problems").hidden = true;
     },
-    showError(message) {
-      const was = $("error").textContent;
-      $("error").textContent = message;
+    showError(message, box) {
+      const line = $("error");
+      const was = line.textContent;
+      // One line, moved: under the box it is about, else back at the foot of the body's numbers.
+      const above = $(message !== "" && box !== undefined ? `${box}-row` : "stale-note");
+      if (above.nextElementSibling !== line) above.after(line);
+      for (const [i, k] of SIZE_KEYS.entries()) {
+        if (message !== "" && k === box) boxes[i].el.setAttribute("aria-describedby", "error");
+        else boxes[i].el.removeAttribute("aria-describedby");
+      }
+      line.textContent = message;
       markProblem();
-      if (message !== "" && message !== was) said();
+      if (message !== "" && message !== was) {
+        said();
+        // On a phone the box may be the last thing its sheet shows: the words under it come into view too.
+        if (box !== undefined) line.scrollIntoView?.({ block: "nearest" });
+      }
     },
     showWarning(message, gap = null) {
       $("kept-warning").textContent = message;
@@ -481,13 +509,13 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
         }),
       );
     },
-    showActionNote(text, bad, passing = false) {
+    showActionNote(text, bad, passing = false, mild = false) {
       const note = $("action-note");
       if (passingTimer !== null) clearTimeout(passingTimer);
       passingTimer = null;
       passingText = null;
       note.textContent = text;
-      note.className = bad ? "bad" : "";
+      note.className = !bad ? "" : mild ? "action-note-mild" : "bad";
       if (text !== "") said();
       if (passing && text !== "") {
         passingText = text;

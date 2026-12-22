@@ -1,0 +1,3 @@
+/* The Properties panel's note after an export whose bodies only touch or overlap (properties.ts `showActionNote`): amber,
+   as its card in the view is; every other warning there is red. */
+.action-note-mild { color: var(--warn); }

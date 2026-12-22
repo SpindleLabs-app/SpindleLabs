@@ -15,6 +15,7 @@
 import { notABody } from "./body-uses.ts";
 import type { Feature } from "@fission/core";
 import { bodyItem, constructOf, counted, freshName, insertAt, insertItem, isConstructItem, isPatternItem, isPiece, makesBody, shown, takenNames, type DesignDocument } from "./document.ts";
+import { recounted } from "./pattern-recount.ts";
 import { CONSTRUCT_KINDS, CONSTRUCT_REF } from "./construct-data.ts";
 import { patternProblem, patternSummary, patternValuesOf, savedValues, turnAxisItem, type PatternValues, type TurnAxis } from "./pattern-values.ts";
 
@@ -132,6 +133,7 @@ export const EDIT_BODIES_NOTE = "Its bodies stay as they were picked: to pattern
  * nothing, for values `patternProblem` refuses. Changing what it turns
  * round (59a3b) changes what it depends on: its bodies' items, then a
  * construction axis before it (`turnAxisProblem`), named in its `from`.
+ * Later items that work on its copies follow a new count (`recounted`).
  */
 export function changedPattern(doc: DesignDocument, id: string, values: PatternValues): DesignDocument {
   const at = doc.timeline.features.findIndex((x) => x.id === id);
@@ -160,5 +162,5 @@ export function changedPattern(doc: DesignDocument, id: string, values: PatternV
   const changed: Feature = { ...f, intent: { ...f.intent, parameters: { bodies, ...saved } as unknown as Feature["intent"]["parameters"], summary: patternSummary(names, saved, axisLabel) }, provenance: { ...f.provenance, from }, dependsOn: [...makers, ...(axisId === null ? [] : [axisId])] };
   const features = [...doc.timeline.features];
   features[at] = changed;
-  return { ...doc, timeline: { ...doc.timeline, features } };
+  return recounted({ ...doc, timeline: { ...doc.timeline, features } }, id, was);
 }
