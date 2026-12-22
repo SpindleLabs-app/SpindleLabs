@@ -203,6 +203,17 @@ test("Separate: ends that only touch part too, a coincident is taken off, a fixe
   assert.equal(curveToSeparate(sketchOf(projected, o.id), "q", "up", [0, 10]), null);
 });
 
+test("Coincident on two ends that already touch is taken, and the corner moves as one afterwards", async () => {
+  const { doc, id } = loose();
+  const tied = await addConstraint(kernel, doc, id, { kind: "coincident", a: "d", b: "e" });
+  assert.ok("doc" in tied, "refused" in tied ? tied.refused : "");
+  assert.equal(sketchOf(tied.doc, id).constraints.length, 1);
+  assert.deepEqual(ends(sketchOf(tied.doc, id)), ends(sketchOf(doc, id)), "nothing moved");
+  const start = ok(startDrag(tied.doc, id, "e"));
+  const got = await dragTo(kernel, start.doc, id, start.point, [14, 12], 0.05);
+  assert.deepEqual([ends(sketchOf(got.doc, id)).right[1], ends(sketchOf(got.doc, id)).top[0]], [[14, 12], [14, 12]]);
+});
+
 test("Separate: a press on the corner itself takes the later drawn line, each new point has an id of its own", () => {
   // (10, 10) is on right and on top alike, so the later one, top, comes off; the next id was 1000.
   const { doc, id } = loose();

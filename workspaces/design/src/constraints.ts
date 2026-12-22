@@ -245,7 +245,10 @@ export function heldEnd(sketch: Sketch, a: string, b: string): string {
  * on one line's two ends: Fusion refuses it). One undo step for the caller.
  */
 export async function addConstraint(kernel: KernelCalls, given: DesignDocument, sketchId: string, asked: NewConstraint): Promise<Added> {
-  const { doc, into } = withJoinedCorners(given, sketchId);
+  const joined = withJoinedCorners(given, sketchId);
+  // Two ends that only touch, tied by hand: the constraint asked for is what ties them, so the corners stay as they are for it.
+  const byHand = asked.kind === "coincident" && asked.a !== asked.b && (joined.into.get(asked.a) ?? asked.a) === (joined.into.get(asked.b) ?? asked.b);
+  const { doc, into } = byHand ? { doc: given, into: new Map<string, string>() } : joined;
   const now = (p: string) => into.get(p) ?? p;
   const c: NewConstraint = asked.kind === "diameter" ? asked : asked.kind === "fix" ? { ...asked, point: now(asked.point) } : { ...asked, a: now(asked.a), b: now(asked.b) };
   const sketch = doc.sketches.find((s) => s.id === sketchId)!;
