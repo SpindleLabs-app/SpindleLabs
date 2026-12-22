@@ -8,6 +8,5 @@ fix
 public:
 - When the timeline is stepped back or a step is suppressed, the view says so, with a button that brings it back.
 - A size that can't be used says why right under its box.
-- Join says when it leaves separate pieces, and which bodies it didn't reach.
 - Downloading an STL whose bodies touch or overlap explains what that means and what to do.
 - In the light theme, words on coloured buttons and boxes are easier to read.
