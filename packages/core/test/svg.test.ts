@@ -80,8 +80,9 @@ test("hand-worked: the plate, a rectangle with two round holes in one path", () 
   const svg = outlineToSvg(plate);
   assert.equal(
     attr(svg.text, "d"),
-    "M0 0L80 0L80 -40L0 -40Z" + "M26 -20A6 6 0 0 0 20 -26A6 6 0 0 0 14 -20A6 6 0 0 0 20 -14A6 6 0 0 0 26 -20Z" +
-      "M66 -20A6 6 0 0 0 60 -26A6 6 0 0 0 54 -20A6 6 0 0 0 60 -14A6 6 0 0 0 66 -20Z",
+    "M26 -20A6 6 0 0 0 20 -26A6 6 0 0 0 14 -20A6 6 0 0 0 20 -14A6 6 0 0 0 26 -20Z" +
+      "M66 -20A6 6 0 0 0 60 -26A6 6 0 0 0 54 -20A6 6 0 0 0 60 -14A6 6 0 0 0 66 -20Z" +
+      "M0 0L80 0L80 -40L0 -40Z", // last: a laser cutting in file order cuts the holes while the plate still holds them (bug-reports #37)
   );
   assert.equal(attr(svg.text, "viewBox"), "0 -40 80 40");
   assert.equal(attr(svg.text, "fill-rule"), "evenodd");
@@ -299,7 +300,7 @@ test("seeded random outlines: every piece and the viewBox agree with an independ
         box.maxY = Math.max(box.maxY, y);
       };
       const read = readPath(attr(svg.text, "d")!);
-      const loops = [outline.outer, ...outline.holes];
+      const loops = [...outline.holes, outline.outer]; // the holes first
       assert.equal(read.length, loops.length, `seed ${seed} case ${n}: one subpath per loop`);
       for (const [li, l] of loops.entries()) {
         const got = read[li];

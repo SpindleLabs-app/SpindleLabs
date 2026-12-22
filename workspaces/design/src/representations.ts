@@ -8,7 +8,7 @@
 
 import type { BodyFaces, BodyReference, BodySpec, FaceFound, FaceReference, KernelCalls, LentBody, Outline, Plane, Producible, Producer, Project, RepresentationRegistry, SourceLookup } from "@fission/core";
 import { bodyFeatures, designBodies, failedIds } from "./browser.ts";
-import { bodyHidden, bodyIdOf, bodyItem, bodyNumbers, kernelHeld, profileLabel, readDesignDocument, type DesignDocument } from "./document.ts";
+import { bodyHidden, bodyIdOf, bodyItem, bodyNumbers, buildingItems, isSketchExtrude, kernelHeld, profileLabel, readDesignDocument, type DesignDocument } from "./document.ts";
 import { endSpec, endStls } from "./move-tool.ts";
 import { BodyCache, rebuildTimeline } from "./rebuild.ts";
 import { bodyWords } from "./body-uses.ts";
@@ -274,6 +274,13 @@ export function registerDesign(registry: RepresentationRegistry, kernel: KernelC
     settling.set(data, work);
     return work;
   });
+  // The sketches an extrude now builds from that have a circle tagged with a fit (fit-tag.ts), by their names: the bodies
+  // have it at the size typed, whatever fit it is for (bug-reports #37).
+  const fittedSketches = (doc: DesignDocument): string[] => {
+    const used = new Set([...buildingItems(doc)].filter(isSketchExtrude).flatMap((f) => f.dependsOn));
+    const fitted = new Set(doc.sketches.filter((s) => used.has(s.id) && s.curves.some((c) => c.kind === "circle" && c.fit !== undefined)).map((s) => s.id));
+    return doc.timeline.features.filter((f) => fitted.has(f.id)).map((f) => f.provenance.self.label);
+  };
   // What that list leaves out, for a workspace that takes it to say so (SL #761 follow-up): the timeline items the last
   // rebuild failed, by their names in the timeline, and the built bodies their eyes hide, by their browser names.
   registry.registerLeftOut("design", (project) => {
@@ -286,7 +293,8 @@ export function registerDesign(registry: RepresentationRegistry, kernel: KernelC
     const failed = rebuilt.get(project.workspaces.design as object) ?? NO_FAILED;
     const numbers = bodyNumbers(doc);
     const hidden = designBodies(doc, failed).flatMap(({ body }) => (bodyHidden(doc, body) && numbers.has(body) ? [numbers.get(body)!] : [])).sort((a, b) => a - b);
-    return { failed: doc.timeline.features.filter((f) => failed.has(f.id)).map((f) => f.provenance.self.label), hidden: hidden.map((n) => `Body ${n}`) };
+    const unfitted = fittedSketches(doc);
+    return { failed: doc.timeline.features.filter((f) => failed.has(f.id)).map((f) => f.provenance.self.label), hidden: hidden.map((n) => `Body ${n}`), ...(unfitted.length > 0 && { unfitted }) };
   });
   // What Laser (and any workspace that takes flat shapes) can list: every ready-made profile and every sketch with
   // curves that is not suppressed, by its name in the browser, as exact outlines (a sketch's found by the kernel when
