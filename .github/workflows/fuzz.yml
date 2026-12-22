@@ -428,6 +428,8 @@ jobs:
     # Not when the gate skipped the night (nothing to collect).
     if: always() && needs.idle.outputs.go != 'false'
     runs-on: ubuntu-latest
+    # Main's runs file issues; a branch's own run only adds its results.
+    environment: ${{ github.ref == 'refs/heads/main' && 'bot-issues' || '' }}
     timeout-minutes: 15
     permissions:
       contents: write
@@ -453,7 +455,7 @@ jobs:
           # with Issues read and write on bug-reports alone; without it file_issues.py turns this step red and files
           # nothing. The test-results branch stays here: issues link to it through RESULTS_REPO.
           GH_TOKEN: ${{ secrets.BUG_REPORTS_WRITE }}
-          GH_REPO: SpindleLabs-app/bug-reports
+          GH_REPO: ${{ github.ref == 'refs/heads/main' && 'SpindleLabs-app/bug-reports' || '' }}
           RESULTS_REPO: ${{ github.repository }}
           # Each job's result: a red one with no failure folder (a fuzzer that
           # crashed or ran out of time) files an issue too.
