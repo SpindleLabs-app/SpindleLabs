@@ -386,6 +386,8 @@ try {
           ["sketch-delete", "delete"],
           // Construction (step 47f) turns the picked curves.
           ["sketch-construction", "construction"],
+          // Separate takes a line off a corner on purpose.
+          ["sketch-separate", "separate"],
           // Then the constraint tools (step 47d2), and Dimension (47e).
           ["sketch-tool-horizontal", "horizontal"],
           ["sketch-tool-vertical", "vertical"],

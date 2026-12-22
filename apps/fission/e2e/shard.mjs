@@ -201,6 +201,7 @@ export const SECONDS = {
   "sketch-constraints.mjs": 18,
   "sketch-construction.mjs": 10,
   "sketch-dimensions.mjs": 24,
+  "sketch-join.mjs": 40,
   "sketch-pixels.mjs": 9,
   "sketch-select.mjs": 10,
   "sketch-session.mjs": 163,

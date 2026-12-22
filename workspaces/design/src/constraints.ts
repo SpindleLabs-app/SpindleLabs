@@ -31,11 +31,17 @@
 // that circle's free radius from the count (`circles`), since the solver
 // knows circles only as one free radius each. A dimension's value can be
 // changed later (`changeDimension`), solved again the same way.
+//
+// Corners whose ends only touch (each line with a point of its own on the
+// same spot, as our samples were made) are joined first, in the same step
+// (sketch-join.ts), so a size or a constraint on one line can't pull its
+// corner apart.
 
 import type { KernelCalls } from "@fission/core";
 import { constraintPoints, counted, curvePoints, DIMENSION_LIMITS, idNumber, MAX_SKETCH_CONSTRAINTS, type DesignDocument, type Sketch, type SketchConstraint } from "./document.ts";
 import { constraintsFull, sketchRoom } from "./sketch-room.ts";
 import { madePoints } from "./projection.ts";
+import { withJoinedCorners } from "./sketch-join.ts";
 
 /** The smallest feature the kernel builds (the kernel's MIN_FEATURE, mm): no constraint may shrink a line or an arc below it. */
 export const MIN_FEATURE = 1e-3;
@@ -238,9 +244,11 @@ export function heldEnd(sketch: Sketch, a: string, b: string): string {
  * would shrink a line or arc below MIN_FEATURE (horizontal and vertical
  * on one line's two ends: Fusion refuses it). One undo step for the caller.
  */
-export async function addConstraint(kernel: KernelCalls, doc: DesignDocument, sketchId: string, c: NewConstraint): Promise<Added> {
-  const sketch = doc.sketches.find((s) => s.id === sketchId);
-  if (!sketch) throw new Error(`there is no sketch ${sketchId} in the design`);
+export async function addConstraint(kernel: KernelCalls, given: DesignDocument, sketchId: string, asked: NewConstraint): Promise<Added> {
+  const { doc, into } = withJoinedCorners(given, sketchId);
+  const now = (p: string) => into.get(p) ?? p;
+  const c: NewConstraint = asked.kind === "diameter" ? asked : asked.kind === "fix" ? { ...asked, point: now(asked.point) } : { ...asked, a: now(asked.a), b: now(asked.b) };
+  const sketch = doc.sketches.find((s) => s.id === sketchId)!;
   const problem = namingProblem(sketch, c);
   if (problem !== null) return { refused: problem, fighting: [] };
   // A sketch at the reader's limit takes no more (#641 item 2), said before the solver is asked.
@@ -311,14 +319,17 @@ export type Changed = { doc: DesignDocument } | { refused: string; fighting: str
 export async function changeDimension(kernel: KernelCalls, doc: DesignDocument, sketchId: string, id: string, value: number): Promise<Changed> {
   const sketch = doc.sketches.find((s) => s.id === sketchId);
   if (!sketch) throw new Error(`there is no sketch ${sketchId} in the design`);
-  const old = sketch.constraints.find((c) => c.id === id);
-  if (old?.kind !== "distance" && old?.kind !== "diameter") throw new Error(`sketch ${sketchId} has no dimension ${id}`);
+  const saved = sketch.constraints.find((c) => c.id === id);
+  if (saved?.kind !== "distance" && saved?.kind !== "diameter") throw new Error(`sketch ${sketchId} has no dimension ${id}`);
   const problem = dimensionProblem(value);
   if (problem !== null) return { refused: problem, fighting: [] };
-  if (value === old.value) return { doc };
+  if (value === saved.value) return { doc };
+  // The corners joined first (sketch-join.ts); the dimension may name the points they became.
+  const joined = withJoinedCorners(doc, sketchId).doc.sketches.find((s) => s.id === sketchId)!;
+  const old = joined.constraints.find((c) => c.id === id) as typeof saved; // a join never drops a dimension
   const made: SketchConstraint = { ...old, value };
-  const trial: Sketch = { ...sketch, constraints: sketch.constraints.map((c) => (c.id === id ? made : c)) };
-  const got = await solvedWith(kernel, trial, made, made.kind === "distance" ? [heldEnd(sketch, made.a, made.b)] : [], false);
+  const trial: Sketch = { ...joined, constraints: joined.constraints.map((c) => (c.id === id ? made : c)) };
+  const got = await solvedWith(kernel, trial, made, made.kind === "distance" ? [heldEnd(joined, made.a, made.b)] : [], false);
   if ("refused" in got) return got;
   return { doc: { ...doc, sketches: doc.sketches.map((s) => (s.id === sketchId ? got.sketch : s)) } };
 }

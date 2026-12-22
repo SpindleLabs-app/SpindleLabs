@@ -142,6 +142,8 @@ export interface SelectTool {
   sketch: string;
   picked: readonly string[];
   hover: string | null;
+  /** Separate is pressed: the next drag of a corner takes one curve's end off it (sketch-join.ts `separated`). */
+  separate?: true;
 }
 
 export type { CentreArcTool, ShapeTool };

@@ -100,7 +100,8 @@ import { colourRow } from "./body-colour-row.ts";
 import { bodyReference, readProfileReference } from "./references.ts";
 import { addConstructSketch, addFaceSketch, addSketch, askOutline, outlineSourceOf, pinNewPoints, planeOf, projectEdges, setCircleFit, SKETCH_STEPS, sketchCurves, sketchItem, sketchPlane, sketchSide } from "./sketch.ts";
 import { fitPicker } from "./fit-tag.ts";
-import { dragTo, grabProblem } from "./point-drag.ts";
+import { dragTo, dropTarget, grabProblem, landOn, lostPins, startDrag, type DropTarget } from "./point-drag.ts";
+import { curveToSeparate, curvesAt, SEPARATE_PROJECTED } from "./sketch-join.ts";
 import { PROJECT_AGAIN, projectedOpen, projectPick, sketchEdgeCurves } from "./projection.ts";
 import { sketchEdgeTargets, sketchPlaneCorners } from "./face-edges.ts";
 import { sketchableFaces, sketchSpot, type SketchSpot } from "./face-pick.ts";
@@ -111,7 +112,7 @@ import { rounding, SNAP_PIXELS, snapOnSketch, snapsNow, withSnap, type BodySnaps
 import { aimOf, anchorOf, lengthRefused, liveValues, NO_AIM, typedFields, withLocks, type Locks } from "./typed-entry.ts";
 import { isShapeTool } from "./sketch-shapes.ts";
 import { typedBoxes } from "./typed-boxes.ts";
-import { hintOf, pointerHint } from "./pointer-hint.ts";
+import { hintOf, LET_GO, pointerHint } from "./pointer-hint.ts";
 import { clickAt, CONSTRAINT_MARK_PIXELS, curveCount, hoverTool, DEFAULT_GRID_SNAP, drawStep, GRID_ATE_RADIUS, NO_RADIUS, ORIGIN_PLANES, originPlanes, sketchDrawings, startTool, switchTool, toolBusy, unfinishedWords, type SketchTool, type ToolKind } from "./sketch-tool.ts";
 import { sketchPanel } from "./sketch-panel.ts";
 import { sketchToolbar } from "./sketch-toolbar.ts";
@@ -2486,7 +2487,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     return true;
   }
   /** The sketch's own toolbar (SF3b), standing in for the modelling buttons while a sketch is edited; Extrude stays. */
-  const sketchBar = sketchToolbar(ctx.toolbar, { tool: (kind) => chooseTool(kind), finish: () => finishSketch(), snap: (on) => setSnapOn(on), type: () => typed.start(""), remove: () => void deletePicked(), construction: () => void constructPicked() });
+  const sketchBar = sketchToolbar(ctx.toolbar, { tool: (kind) => chooseTool(kind), finish: () => finishSketch(), snap: (on) => setSnapOn(on), type: () => typed.start(""), remove: () => void deletePicked(), construction: () => void constructPicked(), separate: () => toggleSeparate() });
   /** Typed sizes (SF4): what the boxes by the pointer lock, and where the pointer is over the view (px), where they float. */
   let locks: Locks = {};
   let screen = { x: 0, y: 0 };
@@ -2577,7 +2578,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function drawSketches() {
     // A point being dragged (47d3) shows the sketch as its last solved step left it, until it is let go and recorded.
     // A dimension's value being typed (batch 3) shows the sketch as the solver puts it at that value, until Enter or Escape.
-    const doc = pointDrag && dragStillFor(pointDrag) ? pointDrag.doc : (dimensionLiveDoc() ?? (ctx.project.workspaces.design as DesignDocument | undefined));
+    const doc = pointDrag && dragStillFor(pointDrag) ? (pointDrag.landed?.doc ?? pointDrag.doc) : (dimensionLiveDoc() ?? (ctx.project.workspaces.design as DesignDocument | undefined));
     if (!doc) return;
     noteSketchLive(doc); // the bodies built from the sketch follow it as drawn (batch 4b)
     const editing = mode.kind === "edit" ? mode : null;
@@ -2594,6 +2595,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     viewport.showSketches(withSnap(sketchDrawings(doc, editing && { ...editing, pixel, tool: withLocks(editing.tool, locks, editing.pointer), pointer: aim, gridSnap, unit: currentUnit(ctx.properties.ownerDocument) }, placedNow, lostSketches()), locked ? null : (editing?.snap ?? null), editing?.pixel));
     const anchor = editing && anchorOf(doc, editing.tool);
     sketchBar.showPicked(editing?.tool.kind === "select" ? stillPicked(doc.sketches.find((s) => s.id === editing.tool.sketch), editing.tool.picked).length : 0);
+    sketchBar.showSeparate(editing?.tool.kind === "select" && editing.tool.separate === true);
     if (!editing) return (typed.hide(), sketchBar.showType(false), hint.hide());
     const width = viewport.element.clientWidth;
     sketchBar.showType(typedFields(editing.tool).length > 0);
@@ -2611,7 +2613,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     typed.under("diameter", tool.kind === "circle" || pending?.kind === "diameter" ? fitList.element : null);
     typed.show(typedFields(tool), live, Math.min(box.x, Math.max(0, width - 200)), box.y, pending ? undefined : viewport.editedScreenPoints());
     // A note shows where the pointer last was even once it has left the view (a finger lifted, the mouse gone to Extrude).
-    if (editing.pointer || sketchNote) hint.show(sketchNote || hintOf(editing.tool), Math.min(screen.x, Math.max(0, width - 200)), screen.y, sketchNote !== "");
+    if (editing.pointer || sketchNote) hint.show(sketchNote || (pointDrag?.landed ? LET_GO : hintOf(editing.tool)), Math.min(screen.x, Math.max(0, width - 200)), screen.y, sketchNote !== "");
     else hint.hide();
   }
 
@@ -3107,7 +3109,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     /** The design when its turn came (after the clicks, deletes and drags before it landed); null until then. */
     before: DesignDocument | null;
     doc: DesignDocument | null;
+    /** What the drag started from (point-drag.ts `startDrag`: the corner joined, or parted): nothing is recorded while `doc` is still it. */
+    start: DesignDocument | null;
+    /** The curve Separate takes off the corner, and where the corner is: let go there again, nothing was separated. */
+    off: { curve: string; at: SketchXY } | null;
+    /** The point or body corner the pointer is over, and the design with the dragged point joined to it, as letting go would record it. */
+    landed: { target: DropTarget; from: DesignDocument; doc: DesignDocument } | null;
     want: SketchXY | null;
+    /** A finger: it lands on a point from further away. */
+    touch: boolean;
     pixel: number | undefined;
     running: boolean;
     dropped: "drop" | "cancel" | null;
@@ -3142,21 +3152,33 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const pointId = pointer.grab === undefined ? undefined : grabbable[pointer.grab];
       const point = pointId === undefined ? undefined : sketch?.points.find((p) => p.id === pointId);
       // A point a delete has taken since it was drawn: nothing to drag (the delete may still be in line, and then the drag waits for it).
-      const problem = !sketch || pointId === undefined ? "" : point ? grabProblem(sketch, pointId) : null;
+      const separate = mode.tool.separate === true;
+      const curve = separate && sketch && point ? curveToSeparate(sketch, point.id, mode.tool.hover, pointer.at) : null;
+      // Separate on a corner only projected curves meet at: none of them comes off. A point on its own has nothing to part, and is dragged.
+      const stuck = separate && curve === null && sketch && point && curvesAt(sketch, point.id).length > 0 ? SEPARATE_PROJECTED : null;
+      const problem = !sketch || pointId === undefined ? "" : !point ? null : curve !== null ? null : (stuck ?? grabProblem(sketch, pointId, lostPinsOf(sketch)));
       if (problem === "") return void (viewport.element.dataset.pointDrags = String(++dragsEnded));
       sketchBox.showError(problem ?? "");
       // Refused: nothing moves, and the drag counts as ended at once (its moves and release go nowhere).
       if (problem !== null) return void (viewport.element.dataset.pointDrags = String(++dragsEnded));
       let finished = () => {};
       const done = new Promise<void>((resolve) => (finished = resolve));
-      const drag: PointDrag = { sketch: sketchId, point: pointId!, before: null, doc: null, want: null, pixel: pointer.pixel, running: false, dropped: null, changes: toolChanges, ended: false, finished };
+      const drag: PointDrag = { sketch: sketchId, point: pointId!, before: null, doc: null, start: null, off: curve !== null && point ? { curve, at: [point.x, point.y] } : null, landed: null, want: null, touch: pointer.touch === true, pixel: pointer.pixel, running: false, dropped: null, changes: toolChanges, ended: false, finished };
       liveDrag = drag;
       inTurn(async () => {
         // Its turn: what came before it has landed. Gone with the sketch, the tool, or the point (a delete before it took it): it comes to nothing.
         const now = designDoc();
         const there = now.sketches.find((s) => s.id === sketchId)?.points.some((p) => p.id === pointId);
         if (drag.ended || mode.kind !== "edit" || toolChanges !== drag.changes || !there || drag.dropped === "cancel") return endDrag(drag);
-        drag.before = drag.doc = now;
+        // The corner joined as one point (or, with Separate, one curve's end taken off it) before anything moves.
+        const start = startDrag(now, sketchId, drag.point, drag.off?.curve ?? null);
+        if ("refused" in start) {
+          sketchBox.showError(start.refused);
+          return endDrag(drag);
+        }
+        drag.point = start.point;
+        drag.before = now;
+        drag.doc = drag.start = start.doc;
         pointDrag = drag;
         void pumpDrag(drag);
         await done;
@@ -3172,6 +3194,40 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       liveDrag = null;
     }
     void pumpDrag(drag);
+  }
+
+  /** The sketch's pinned points whose edge the last rebuild didn't find: they can be dragged (bug-reports #44). */
+  function lostPinsOf(sketch: Sketch): Set<string> {
+    const found = resultsNow[sketch.id] as { status: string; pinned?: { point: string }[] } | undefined;
+    return lostPins(sketch, shownDoc?.sketches.find((s) => s.id === sketch.id), found?.status === "built" ? found.pinned : undefined);
+  }
+
+  /** Separate pressed: on until the next drag (the Select tool chosen first), or off again. */
+  function toggleSeparate() {
+    if (mode.kind !== "edit") return;
+    if (mode.tool.kind !== "select") chooseTool("select");
+    if (mode.tool.kind !== "select") return; // a typed dimension refused keeps its tool
+    const { separate, ...tool } = mode.tool;
+    mode.tool = separate ? tool : { ...tool, separate: true };
+    sketchBox.showError("");
+    drawSketches();
+  }
+
+  /** What the dragged point would be joined to with the pointer at `at`: a point of the sketch or a body's corner in reach, unless snapping is off or Ctrl (Cmd) is held. */
+  function dropTargetAt(drag: PointDrag & { doc: DesignDocument }, at: SketchXY): DropTarget | null {
+    if (drag.pixel === undefined || !(drag.pixel > 0) || !snapsNow(snapOn, modHeld, gridSnap).points) return null;
+    return dropTarget(drag.doc.sketches.find((s) => s.id === drag.sketch)!, drag.point, at, PICK_PIXELS[drag.touch ? "touch" : "mouse"] * drag.pixel, edgeTargets(drag.sketch));
+  }
+
+  /** Marks what a dragged point would join, as drawing marks what it snaps to; null takes the mark away. */
+  function markJoin(drag: PointDrag, target: DropTarget | null) {
+    if (mode.kind !== "edit") return;
+    mode.pixel = drag.pixel;
+    if (target === null) return void (mode.snap = null);
+    const at: SketchXY = [target.at[0], target.at[1]];
+    if ("edge" in target) return void (mode.snap = { kind: target.edge.kind, at, edge: true, joins: true });
+    const ends = drag.doc!.sketches.find((s) => s.id === drag.sketch)!.curves.some((c) => c.kind !== "circle" && (c.start === target.point || c.end === target.point));
+    mode.snap = { kind: ends ? "endpoint" : "centre", at, joins: true };
   }
 
   /** A drag called off (Escape, the sketch left, a new press): nothing it did is kept. */
@@ -3192,17 +3248,48 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         if (to === null) return drag.dropped ? await finishDrag(drag) : undefined;
         drag.want = null;
         const stale = () => !dragStillFor(drag);
-        try {
-          const got = await dragTo(kernel, drag.doc, drag.sketch, drag.point, to, drag.pixel, () => drag.want !== null || stale(), (doc) => {
+        const goTo = (at: SketchXY) =>
+          dragTo(kernel, drag.doc!, drag.sketch, drag.point, at, drag.pixel, () => drag.want !== null || stale(), (doc) => {
             if (stale()) return;
             drag.doc = doc;
+            drag.landed = null; // the point has moved on: the join shown was for where it was
+            if (mode.kind === "edit") mode.snap = null;
             // Counted on the view at once: the drag's end (pointDrags) can be said before this loop's finally runs.
             viewport.element.dataset.dragSolves = String(++dragSolves);
             drawSketches();
           });
-          if (stale()) return endDrag(drag);
-          drag.doc = got.doc;
-          sketchBox.showError(got.refused ?? "");
+        try {
+          const target = dropTargetAt(drag, to);
+          // The pointer still over what it was joined to: nothing to work out again.
+          const same = (a: DropTarget, b: DropTarget) => a.at[0] === b.at[0] && a.at[1] === b.at[1] && ("point" in a ? "point" in b && a.point === b.point : "edge" in b && a.edge.name === b.edge.name && a.edge.feature === b.edge.feature);
+          if (target !== null && drag.landed !== null && drag.landed.from === drag.doc && same(target, drag.landed.target)) continue;
+          let refused: string | null = null;
+          let landed: PointDrag["landed"] = null;
+          if (target !== null) {
+            // Joined as letting go would record it, from where the drag has got to: what is shown is what is kept.
+            let got = await landOn(kernel, drag.doc, drag.sketch, drag.point, target);
+            if (stale()) return endDrag(drag);
+            if ("refused" in got) {
+              // A long jump turns an arc over where small steps don't (dragSteps): walked there first, then joined.
+              const walked = await goTo([target.at[0], target.at[1]]);
+              if (stale()) return endDrag(drag);
+              drag.doc = walked.doc;
+              if (drag.want !== null) continue;
+              got = await landOn(kernel, drag.doc, drag.sketch, drag.point, target);
+              if (stale()) return endDrag(drag);
+            }
+            if ("doc" in got) landed = { target, from: drag.doc, doc: got.doc };
+            else refused = got.refused;
+          }
+          if (landed === null) {
+            const got = await goTo(to);
+            if (stale()) return endDrag(drag);
+            drag.doc = got.doc;
+            refused ??= got.refused;
+          }
+          drag.landed = landed;
+          markJoin(drag, landed?.target ?? null);
+          sketchBox.showError(refused ?? "");
         } catch (e) {
           sketchBox.showError(e instanceof Error ? e.message : String(e));
         }
@@ -3216,17 +3303,20 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
 
   /** A drag let go: nothing recorded for one called off or that moved nothing; else settled as a click is (an extrude it breaks keeps its shape) and recorded as one undo step. */
   async function finishDrag(drag: PointDrag & { before: DesignDocument; doc: DesignDocument }) {
-    if (drag.dropped === "cancel" || drag.doc === drag.before) return endDrag(drag);
+    const { landed, off } = drag;
+    // Let go on the corner it was just separated from: nothing was separated.
+    const back = landed !== null && off !== null && landed.target.at[0] === off.at[0] && landed.target.at[1] === off.at[1];
+    if (drag.dropped === "cancel" || back || (landed === null && drag.doc === drag.start)) return endDrag(drag);
     let next: DesignDocument;
     try {
-      next = await settleKept(kernel, drag.before, drag.doc, bodies);
+      next = await settleKept(kernel, drag.before, landed?.doc ?? drag.doc, bodies);
     } catch (e) {
       sketchBox.showError(e instanceof Error ? e.message : String(e));
       return endDrag(drag);
     }
     if (!dragStillFor(drag)) return endDrag(drag);
     pointDrag = null;
-    applySketchEdit(next, SKETCH_STEPS.move, drag.sketch);
+    applySketchEdit(next, off !== null ? SKETCH_STEPS.separate : landed !== null ? SKETCH_STEPS.join : SKETCH_STEPS.move, drag.sketch);
     endDrag(drag);
     await showOutline();
   }
@@ -3236,6 +3326,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (drag.ended) return;
     drag.ended = true;
     if (pointDrag === drag) pointDrag = null;
+    if (mode.kind === "edit") {
+      mode.snap = null;
+      if (mode.tool.kind === "select" && mode.tool.separate) {
+        const { separate: _once, ...tool } = mode.tool; // one press parts one corner
+        mode.tool = tool;
+      }
+    }
     viewport.element.dataset.pointDrags = String(++dragsEnded);
     drag.finished();
     if (!putAway) drawSketches();
@@ -7468,6 +7565,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         for (const d of [pointDrag, liveDrag]) if (d) cancelDrag(d);
         return true;
       }
+      // Escape with Separate pressed takes only that off.
+      if (id === "clear-selection" && mode.kind === "edit" && mode.tool.kind === "select" && mode.tool.separate) return toggleSeparate(), true;
       // Escape with nothing half drawn (missing basics, 2026-11-04, as in Fusion): the picks go, else the Select tool is chosen.
       if (id === "clear-selection" && mode.kind === "edit" && mode.tool.kind === "select" && mode.tool.picked.length > 0) {
         mode.tool = { ...mode.tool, picked: [] };
