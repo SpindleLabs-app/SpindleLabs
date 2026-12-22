@@ -9,7 +9,7 @@ import { howBigWords } from "./how-big.ts";
 import { groupedOptions, testMaterials } from "./materials.ts";
 import { UNIT_WORDS, type TestStudy } from "./study.ts";
 import type { HeldFace } from "./picks.ts";
-import { GUIDE_UNITS, WAYS, aroundFluidWords, firstProblem, situationsFor, stepProblem, wayWords, type Answers, type Role, type Situation, type Way } from "./situations.ts";
+import { DOWN_WAYS, GUIDE_UNITS, WAYS, aroundFluidWords, downWords, firstProblem, situationsFor, stepProblem, wayWords, type Answers, type Role, type Situation, type Way } from "./situations.ts";
 import { numberBox } from "./number-box.ts";
 
 /** The line under "What is it for?": what a situation does, and what it never does. */
@@ -136,8 +136,20 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
       if (stepProblem(step, a) === null) row.append(el("p", "testlab-page-words testlab-situations-guide-howbig", howBigWords(a)));
       break;
     case "way":
-      row.append(select("guide-way", "Which way", WAYS.map((w) => ({ value: w, words: wayWords(w, a.faces.held) })), a.way, (v) => ui.set({ ...a, way: (WAYS.find((w) => w === v) ?? a.way) as Way })));
+      row.append(select("guide-way", "Which way", WAYS.map((w) => ({ value: w, words: wayWords(w, a.faces.held) })), a.way ?? "", (v) => ui.set({ ...a, way: (WAYS.find((w) => w === v) ?? a.way) as Way })));
       break;
+    case "down": {
+      const ways = el("div", "testlab-situations-guide-ways");
+      ways.setAttribute("role", "group");
+      ways.setAttribute("aria-label", step.ask);
+      for (const w of DOWN_WAYS) {
+        const b = buttonOf(doc, downWords(w, a.faces.pushed), `guide-down-${w}`, () => ui.set({ ...a, way: w }));
+        b.setAttribute("aria-pressed", String(a.way === w));
+        ways.append(b);
+      }
+      row.append(ways, el("p", "testlab-page-words", a.way === null ? "Think of it in place, not as it lies on the screen. The big arrow then shows the way you choose." : "The big arrow shows the way the weight pulls."));
+      break;
+    }
     case "power":
       row.append(number("guide-power", a.power, (v) => ui.set({ ...a, power: v }), "Heat in watts"), el("span", "testlab-situations-guide-unit", " W"));
       break;
