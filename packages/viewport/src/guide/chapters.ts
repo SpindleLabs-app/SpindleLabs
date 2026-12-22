@@ -59,6 +59,11 @@ export interface Chapter {
   /** The sky colour behind this chapter's scene. */
   tint: string;
 }
+export const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** A card's plain words as HTML. "guided tour" is a link to it (the words promised a tour with no way to it), in a tab of its own: the tour opens its own design, so the one open here stays. */
+export const cardText = (c: Pick<Chapter, "text">): string =>
+  c.text.map((t) => `<p>${escapeHtml(t).replace("guided tour", '<a href="./?demo" target="_blank" rel="noopener">guided tour</a>')}</p>`).join("");
 
 export const CHAPTERS: Chapter[] = [
   {
@@ -378,7 +383,7 @@ export const CHAPTERS: Chapter[] = [
     status: "partly",
     text: [
       "A boolean combines two solids. Join keeps both. Cut takes one away from the other, which is how a hole is drilled. Intersect keeps only the part they share. Scroll through all three.",
-      "Booleans are the hardest part of any kernel: the two skins must be cut exactly where they cross, and the pieces stitched back into one valid skin. Joins and cuts of flat-sided solids work today, through Extrude. Round shapes are being built: some cases work, and the rest are refused with a reason.",
+      "Booleans are the hardest part of any kernel: the two skins must be cut exactly where they cross, and the pieces stitched back into one valid skin. Joining and cutting flat-sided solids is built and can be tried in the guided tour, but is not open to everyone yet. Round shapes are being built: some cases work, and the rest are refused with a reason.",
     ],
     terms: [{ term: "boolean", meaning: "Combining two solids by join, cut or intersect." }],
     scene: "boolean",

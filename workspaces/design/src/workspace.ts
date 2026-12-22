@@ -25,7 +25,8 @@ import { movePanel } from "./move-panel.ts";
 import { changedCombine, COMBINE_STEP, forgetPieces, insertCombine, OPERATION_WORDS, refusedHere } from "./combine.ts";
 import { combineDoneWords, combineHintWords, combinePanel } from "./combine-panel.ts";
 import { askWords, bodyNamer, breaksWords, checkedItem, cutAsk, stoppable, type Checked } from "./cut-ask.ts";
-import type { Miss } from "./misses.ts";
+import { isFaceSketch } from "./face-sketch.ts";
+import { cutBodies, type Miss } from "./misses.ts";
 import { combineShown } from "./combine-flag.ts";
 import { chamferShown } from "./chamfer-flag.ts";
 import { shellShown } from "./shell-flag.ts";
@@ -3590,9 +3591,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       extrudeDistance(signedDistance(typed));
     },
     // Through all (version 23): the preview as long as the bodies ticked reach, built afresh; the arrow is put away meanwhile.
-    through: (_on, typed) => {
+    // Pressed for a profile on a body's face it starts into that body (a positive distance goes out of a face): out of it,
+    // it reached nothing, or went on to cut the next body. Flip turns it round as ever.
+    through: (on, typed) => {
       if (extruding) extruding.distance = null;
-      extrudeDistance(signedDistance(typed));
+      const into = on && profileOnFace() && Number(typed) > 0 ? String(-Number(typed)) : typed;
+      if (into !== typed) extrudeBox.showDistance(into);
+      extrudeDistance(signedDistance(into));
     },
     clear: () => chooseProfile(null),
     ok: (typed) => void holdAsked(finishExtrude(typed)),
@@ -3635,6 +3640,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const sourceOf = (id: string): { doc: DesignDocument; sketch: string; label: string; face: FaceProfile | null } => {
     const face = extruding?.faces.get(id) ?? null;
     return face ? { doc: face.doc, sketch: face.sketch, label: face.label, face } : { doc: designDoc(), sketch: id, label: sketchLabel(id), face: null };
+  };
+
+  /** Whether the profile chosen lies on a body's flat face: a face picked itself, or a sketch drawn on one. */
+  const profileOnFace = (): boolean => {
+    const id = extruding?.sketch ?? null;
+    if (id === null) return false;
+    const { doc, sketch } = sourceOf(id);
+    return isFaceSketch(sketchItem(doc, sketch));
   };
 
   /**
@@ -4190,7 +4203,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       return item === undefined ? b : isPiece(b) ? `a piece of ${itemName(item)}` : itemName(item);
     });
     // A wait for the person, not work (SL #397): the OK asking stays held, but nothing runs until the answer.
-    return ctx.history.asking(missAsk.ask(askWords(op, misses, name, { kind: "extrude", label, own })));
+    return ctx.history.asking(missAsk.ask(askWords(op, misses, name, { kind: "extrude", label, own, cuts: cutBodies(extrudeOperation(f)?.bodies ?? [], misses) })));
   }
 
   /** What the bodies list says before the preview shows where the extrude reaches. */

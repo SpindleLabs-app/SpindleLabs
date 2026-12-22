@@ -21,7 +21,11 @@ test("the shelf as the old situation set it up says so, and so does a plate held
   assert.equal(couldRest({ held: [left, right], loads: [load("into", "kPa")] }), true, "a pressure");
   assert.equal(couldRest({ held: [bottom], loads: [load("down")] }), true, "the underside clamped whole");
   assert.equal(couldRest({ held: [back], loads: [load("down")] }), false, "one face screwed to a wall");
-  assert.equal(couldRest({ held: [left, right], loads: [load("up")] }), false, "pulled up, it can't be resting");
+  assert.equal(couldRest({ held: [left, right], loads: [load("up", "N")] }), false, "pulled up, it can't be resting");
+  // A weight falls whichever way the part was drawn ("Which way is down when it's in use?"): a shelf drawn on its side.
+  for (const way of ["-y", "+x", "up"] as const) for (const unit of ["kg", "lb"] as const) assert.equal(couldRest({ held: [left, right], loads: [load(way, unit)] }), true, `${unit} falling ${way}`);
+  assert.equal(couldRest({ held: [left, right], loads: [load("-y", "N")] }), false, "a push sideways");
+  assert.equal(couldRest({ held: [bottom], loads: [load("-y")] }), false, "a weight falling along the held bottom doesn't rest on it");
   assert.equal(couldRest({ held: [left, right], loads: [] }), false);
   assert.equal(couldRest({ held: [], loads: [load("down")] }), false);
 });

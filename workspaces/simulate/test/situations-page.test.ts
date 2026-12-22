@@ -1,5 +1,5 @@
 // Start from a situation (H5f) on the TestLab page (page.ts) in a DOM (happy-dom) over a stand-in Design. Each of the
-// ten situations is answered through the guide and, in a second page, set up by hand with the usual boxes and taps:
+// nine situations is answered through the guide and, in a second page, set up by hand with the usual boxes and taps:
 // the two projects' TestLab data must be deep-equal (no hidden setting), the guide one undo step against the hand's
 // many. Cancel half-way stores nothing; Back keeps the answers; the faces tapped are painted as a hand set-up's.
 // The recipes alone: test/situations.test.ts; the browser: apps/fission/e2e/testlab-situations.mjs.
@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { ChangeNotes, DependencyGraph, emptyProject, RepresentationRegistry, type AnalysisOverlay, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type StableId, type ViewportPick, type WorkspaceContext } from "@fission/core";
 import { HELD_OVERLAY, heatGroupOverlay, loadOverlay, mountTestLabPage, readTestLab, setHeatShown, SITUATIONS, situationOf, type Situation, type Study } from "../src/index.ts";
 import { quietHistory } from "./quiet-history.ts";
+import { DOWN_OVERLAY } from "../src/page.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -102,10 +103,10 @@ type Page = ReturnType<typeof context>;
 
 /** What each situation is answered with in these tests: the faces by role and the numbers typed. */
 const PLAN: Record<string, { held?: string[]; pushed?: string[]; heated?: string[]; hot?: string[]; amount?: string; unit?: string; way?: string; power?: string; hotT?: string; around?: string; room?: string; material: string }> = {
-  "shelf-bracket": { held: ["back", "left"], pushed: ["top"], amount: "7.5", unit: "kg", material: "pla" },
-  hook: { held: ["back"], pushed: ["bottom"], amount: "3", unit: "lb", material: "petg" },
+  "shelf-bracket": { held: ["back", "left"], pushed: ["top"], amount: "7.5", unit: "kg", way: "onto", material: "pla" },
+  hook: { held: ["back"], pushed: ["bottom"], amount: "3", unit: "lb", way: "down", material: "petg" },
   handle: { held: ["back"], pushed: ["front"], amount: "80", unit: "N", way: "away", material: "aluminium-6061" },
-  stand: { held: ["bottom"], pushed: ["top"], amount: "0.2", unit: "kN", material: "steel-a36" },
+  stand: { held: ["bottom"], pushed: ["top"], amount: "0.2", unit: "kN", way: "up", material: "steel-a36" },
   sideways: { held: ["back"], pushed: ["left"], amount: "15", unit: "lbf", way: "+x", material: "pla" },
   "warm-room": { heated: ["top"], power: "3.5", room: "summer", material: "pla" },
   "on-hot": { hot: ["bottom", "left"], hotT: "85", around: "25", material: "aluminium-6061" },
@@ -142,6 +143,10 @@ async function byGuide(c: Page, sit: Situation) {
       if (p.unit) await c.set("select[name=guide-unit]", p.unit);
     }
     if (step.kind === "way") await c.set("select[name=guide-way]", p.way!);
+    if (step.kind === "down") {
+      assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-finish]")!.disabled, true, "Set it up waits for which way is down");
+      await c.click(`[data-testlab="guide-down-${p.way}"]`);
+    }
     if (step.kind === "power") await c.set("input[name=guide-power]", p.power!);
     if (step.kind === "hot") await c.set("input[name=guide-hot]", p.hotT!);
     if (step.kind === "around") {
@@ -169,6 +174,9 @@ async function byHand(c: Page, sit: Situation) {
     if (way === "away") {
       await c.set("select[name=direction]", "face");
       await c.tap(p.held![0]);
+    } else if (way === "onto") {
+      await c.set("select[name=direction]", "face");
+      await c.tap(p.pushed![0]);
     } else await c.set("select[name=direction]", way!);
     await c.set("select[name=material]", p.material);
     return;
@@ -270,11 +278,18 @@ test("Back keeps every answer; Next waits for a face, and a face tapped for the 
   assert.match(c.q(".testlab-situations-guide")!.textContent!, /Back face/, "the face kept from before");
   await c.click("[data-testlab=guide-next]");
   await c.set("input[name=guide-amount]", "0");
-  assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-finish]")!.disabled, true, "0 kg is refused");
+  assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-next]")!.disabled, true, "0 kg is refused");
   await c.set("input[name=guide-amount]", "2");
   assert.match(c.q(".testlab-situations-guide")!.textContent!, /How big is that\?|about|bag/i);
-  assert.ok(c.q<HTMLButtonElement>("[data-testlab=guide-finish]"), "the load is the last step now");
+  await c.click("[data-testlab=guide-next]");
+  assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-finish]")!.disabled, true, "which way is down is asked last, and waited for");
+  assert.match(c.q(".testlab-situations-guide-status")!.textContent!, /Choose which way is down\./);
+  await c.click("[data-testlab=guide-down-down]");
   assert.equal(c.q<HTMLButtonElement>("[data-testlab=guide-finish]")!.disabled, false, "every answer given");
+  await c.click("[data-testlab=guide-back]");
+  await c.click("[data-testlab=guide-next]");
+  assert.equal(c.q("[data-testlab=guide-down-down]")!.getAttribute("aria-pressed"), "true", "Back keeps the way down");
+  await c.click("[data-testlab=guide-back]");
   await c.click("[data-testlab=guide-back]");
   await c.click("[data-testlab=guide-back]");
   await c.click("[data-testlab=guide-back]");
@@ -337,4 +352,68 @@ test("a pull straight away from a face that isn't flat is refused at its step, i
   assert.equal(c.q(".testlab-situations-guide")!.dataset.step, "5");
   assert.equal(c.steps.length, steps, "nothing stored");
   page.unmount();
+});
+
+/** The guide of the bracket up to "Which way is down?": the back held, `on` pushed. */
+async function toDown(bent = -1, on = "top") {
+  const m = await mounted("static", bent);
+  await m.c.click("[data-testlab=situation-shelf-bracket]");
+  await madeOf(m.c);
+  for (const f of ["back", on]) {
+    await m.c.tap(f);
+    await m.c.click("[data-testlab=guide-next]");
+  }
+  await m.c.click("[data-testlab=guide-next]");
+  assert.equal(m.c.q(".testlab-situations-guide")!.dataset.step, "5");
+  return m;
+}
+/** How far an overlay's arrow goes, root to tip: its longest line, as a vector. */
+const shaft = (o: AnalysisOverlay | undefined) =>
+  (o?.places ?? []).flatMap((p) => ("from" in p ? [p.to.map((x, k) => x - p.from[k])] : [])).sort((a, b) => Math.hypot(...b) - Math.hypot(...a))[0];
+
+test("which way is down: no arrow suggests one before it is said, then a big one follows each answer, and it goes with the guide", async () => {
+  const { c, page } = await toDown();
+  assert.match(c.q(".testlab-situations-guide")!.textContent!, /Which way is down when it's in use\?/);
+  assert.deepEqual([...c.ctx.properties.querySelectorAll("[data-testlab^=guide-down-]")].map((b) => b.getAttribute("aria-pressed")), Array(7).fill("false"), "none chosen for the person");
+  const load = loadOverlay("load-3");
+  assert.equal(c.overlays.get(load)!.marks.length, 1, "the face pushed is painted");
+  assert.deepEqual(c.overlays.get(load)!.places ?? [], [], "with no arrow");
+  assert.equal(c.overlays.has(DOWN_OVERLAY), false);
+  // The stand-in's faces lie in z = 0 facing +z: straight onto one is -z.
+  for (const [way, d] of [["down", [0, 0, -1]], ["+x", [1, 0, 0]], ["-y", [0, -1, 0]], ["onto", [0, 0, -1]]] as const) {
+    await c.click(`[data-testlab="guide-down-${way}"]`);
+    const v = shaft(c.overlays.get(DOWN_OVERLAY));
+    const l = Math.hypot(...v);
+    assert.ok(v.every((x, k) => Math.abs(x / l - d[k]) < 1e-9), `${way}: ${v}`);
+    // The body is 6 × 1 mm, so 0.6 of its size is over 3.6 mm: three times a load's own arrow, which steps aside.
+    assert.ok(l > 3.6, `${way}: big (${l})`);
+    assert.deepEqual(c.overlays.get(load)!.places, []);
+  }
+  await c.click("[data-testlab=guide-finish]");
+  assert.equal(c.overlays.has(DOWN_OVERLAY), false, "gone once set up");
+  page.unmount();
+});
+
+test("straight onto a face that isn't flat is refused at its step, in words; a named way down goes on", async () => {
+  const { c, page } = await toDown(NAMES.indexOf("top"));
+  const steps = c.steps.length;
+  await c.click("[data-testlab=guide-down-onto]");
+  assert.equal(c.overlays.has(DOWN_OVERLAY), false, "no arrow for a way that can't be worked out");
+  await c.click("[data-testlab=guide-finish]");
+  assert.match(c.q(".testlab-situations-guide-status")!.textContent!, /The weight's direction follows Top face, which isn't flat/);
+  assert.equal(c.steps.length, steps, "nothing stored");
+  await c.click("[data-testlab=guide-down-down]");
+  await c.click("[data-testlab=guide-finish]");
+  assert.equal(c.steps.length, steps + 1);
+  page.unmount();
+});
+
+test("a part with a round face is told at the start, before any question, that it can't be tested yet; a flat one isn't", async () => {
+  const round = await mounted("static", NAMES.indexOf("top"));
+  assert.ok(round.c.q(".testlab-situations"), "still offered: the set-up is kept for when it can");
+  assert.equal(round.c.q(".testlab-page-round")?.textContent, "Body 1 has a hole or another curved face. TestLab can only test parts whose faces are all flat so far, so Run will refuse it.");
+  round.page.unmount();
+  const flat = await mounted("static");
+  assert.equal(flat.c.q(".testlab-page-round"), null);
+  flat.page.unmount();
 });

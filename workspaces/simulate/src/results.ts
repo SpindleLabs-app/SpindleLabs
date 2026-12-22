@@ -264,12 +264,14 @@ export function factorSum(r: Result): string | null {
 export const REST_WORDS = "Held faces are fixed solid: they can't move or tilt. A shelf or plate that only rests on its ends bends much more, and breaks at a smaller load, than TestLab says: it can't test that yet.";
 
 /**
- * Whether a set-up could be a part resting on what holds it: something pushes down (or square into a face), and it is
- * held by two faces or more, or by its bottom. One face screwed to a wall, or a part only pulled, can't be.
+ * Whether a set-up could be a part resting on what holds it: something pushes down (or square into a face) and it is held
+ * by two faces or more, or by its bottom; or a weight falls any way, as the part may be drawn on its side, and it is held
+ * by two faces or more. One face screwed to a wall, or a part only pulled, can't be.
  */
 export function couldRest(s: { held: readonly HeldFace[]; loads: readonly Pick<Load, "direction" | "unit">[] }): boolean {
-  if (!s.loads.some((l) => isPressure(l.unit) || l.direction === "down" || l.direction === "into")) return false;
-  return s.held.length >= 2 || s.held.some((f) => /^bottom face/i.test(f.label));
+  const pressed = s.loads.some((l) => isPressure(l.unit) || l.direction === "down" || l.direction === "into");
+  const weighed = s.loads.some((l) => l.unit === "kg" || l.unit === "lb");
+  return ((pressed || weighed) && s.held.length >= 2) || (pressed && s.held.some((f) => /^bottom face/i.test(f.label)));
 }
 
 /** The card's set-up lines, each a label and its parts (a face named is a part of its own): the part, what it is made of, each load, what holds it. */

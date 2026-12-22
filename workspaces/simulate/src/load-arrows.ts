@@ -84,6 +84,21 @@ export function loadArrows(load: Load, faces: readonly number[], now: AimNow, na
   });
 }
 
+/** The guide's "Which way is down?" arrow as a share of the part's size: far longer than a load's own, to be seen at a glance. */
+export const DOWN_ARROW_SHARE = 0.6;
+
+/** The arrow for the way down chosen, onto the first of `faces` it can stand on, as `loadArrows` works the way out; none when it can't. */
+export function downArrow(direction: Exclude<Load["direction"], "into">, faces: readonly number[], now: AimNow): OverlayPlace[] {
+  const len = DOWN_ARROW_SHARE * meshSize(now.mesh);
+  const d = directionOf(direction, now, "The weight");
+  if (!(len > 0) || "refused" in d) return [];
+  for (const f of faces) {
+    const at = pointOnFace(now.mesh, f);
+    if (at !== null) return arrowLines(at, d, faceFacts(now.mesh, f).normal, len);
+  }
+  return [];
+}
+
 /**
  * The drag arrows of a study's loads (H5c3): one for each load aimed at an angle (not a pressure, which pushes square
  * into its faces), standing on its first face found now (pointOnFace) along the way it pushes, its id the load's. A

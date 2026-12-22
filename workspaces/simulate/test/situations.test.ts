@@ -9,6 +9,8 @@ import {
   addHeatStudy,
   addStudy,
   directionOf,
+  DOWN_WAYS,
+  downWords,
   emptyTestLab,
   firstProblem,
   isEmptyStudy,
@@ -35,10 +37,13 @@ import {
   type HeatStudy,
   type HeldFace,
   type Role,
+  type Situation,
   type Study,
   type TestLabData,
+  type Way,
 } from "../src/index.ts";
 import { CHOOSER_WORDS, MYSELF } from "../src/situation-panel.ts";
+import { roundFacesWords } from "../src/round-faces.ts";
 import { SUGGESTS } from "./shape-words.ts";
 
 const face = (name: string): HeldFace => ({ ref: { kind: "face", id: `body:feature-1/${name}` as StableId } as FaceReference, label: `${name[0].toUpperCase()}${name.slice(1)} face` });
@@ -60,13 +65,16 @@ const answer = (id: string, over: Partial<Answers>, faces: Partial<Record<Role, 
   return { ...a, ...over, faces: { ...a.faces, ...faces } };
 };
 
+/** `a` with a weight's "Which way is down?" answered, as nothing is set up until it is. */
+const answered = (sit: Situation, a: Answers, way: Way = "down"): Answers => (sit.steps.some((s) => s.kind === "down") ? { ...a, way } : a);
+
 test("a shelf bracket, worked by hand: the back face held, the top pushed by 5 kg down, in PLA", () => {
   const { data, id } = stressBase();
-  const a = answer("shelf-bracket", { material: "pla" }, { held: [face("back")], pushed: [face("top")] });
+  const a = answer("shelf-bracket", { material: "pla", way: "down" }, { held: [face("back")], pushed: [face("top")] });
   const r = situationData(data, id, situationOf("shelf-bracket"), a);
   assert.ok("data" in r);
   // Written out by hand, as a person would make it: study-1 and its first hold fixture-2 came with the study; the
-  // load is the counter's next id, load-3; 5 kg hanging pushes down; the counter ends at 4.
+  // load is the counter's next id, load-3; 5 kg hanging pushes the way down was said to be; the counter ends at 4.
   const expected: Study = {
     id: "study-1",
     name: "Study 1",
@@ -131,7 +139,7 @@ test("every situation writes data the project reader takes back unchanged, and n
   for (const sit of SITUATIONS) {
     const { data, id } = sit.kind === "heat" ? heatBase() : stressBase();
     const faces = sit.kind === "heat" ? { heated: [face("top")], hot: [face("bottom")] } : { held: [face("back")], pushed: [face("top")] };
-    const r = situationData(data, id, sit, answer(sit.id, { material: "pla" }, faces));
+    const r = situationData(data, id, sit, answered(sit, answer(sit.id, { material: "pla" }, faces)));
     assert.ok("data" in r, sit.id);
     assert.deepEqual(readTestLab(JSON.parse(JSON.stringify(r.data))), r.data, sit.id);
     assert.equal(isEmptyStudy(r.data.studies[0]), false, `${sit.id} set something up`);
@@ -213,10 +221,45 @@ test("Set it up waits for every answer: no face, no material, a pull away from n
   assert.equal(wayWords("away", [face("back")]), "straight away from Back face (square into it)");
 });
 
+test("a weight asks which way is down last: nothing is chosen for the person, and nothing is set up until they say", () => {
+  for (const id of ["shelf-bracket", "hook", "stand"]) {
+    const sit = situationOf(id);
+    assert.deepEqual(sit.steps.at(-1), { kind: "down", ask: "Which way is down when it's in use?" }, id);
+    const a = answer(id, { material: "pla" }, { held: [face("back")], pushed: [face("top")] });
+    assert.equal(a.way, null, `${id}: no way chosen for the person`);
+    assert.deepEqual(firstProblem(sit, a), { step: 4, words: "Choose which way is down." });
+    const base = stressBase();
+    assert.deepEqual(situationData(base.data, base.id, sit, a), { refused: "Choose which way is down." });
+    assert.equal(firstProblem(sit, { ...a, way: "+x" }), null, id);
+    // A way that is never down (a handle's "away") isn't an answer here.
+    assert.deepEqual(firstProblem(sit, { ...a, way: "away" }), { step: 4, words: "Choose which way is down." });
+  }
+  // The two that ask which way it is pulled or pushed ask that alone.
+  for (const id of ["handle", "sideways"]) assert.deepEqual(situationOf(id).steps.map((s) => s.kind), ["material", "pick", "pick", "load", "way"], id);
+});
+
+test("the same bracket under the same 10 kg, drawn upright or lying flat: each way down writes its own direction, worked by hand", () => {
+  const top = face("top");
+  const want: [Way, unknown][] = [
+    ["onto", { kind: "face", face: top, reversed: false }], // square into the face the weight is on, whichever way it is drawn
+    ["down", "down"], ["up", "up"], ["+x", "+x"], ["-x", "-x"], ["+y", "+y"], ["-y", "-y"],
+  ];
+  assert.deepEqual(want.map(([w]) => w), DOWN_WAYS, "every way offered");
+  for (const [way, direction] of want) {
+    const { data, id } = stressBase();
+    const r = situationData(data, id, situationOf("shelf-bracket"), answer("shelf-bracket", { material: "pla", amount: 10, way }, { held: [face("back")], pushed: [top, face("side")] }));
+    assert.ok("data" in r, way);
+    assert.deepEqual((r.data.studies[0] as Study).loads, [{ id: "load-3", faces: [top, face("side")], amount: 10, unit: "kg", direction }], way);
+    assert.deepEqual(readTestLab(JSON.parse(JSON.stringify(r.data))), r.data, `${way} is read back unchanged`);
+  }
+  assert.deepEqual(DOWN_WAYS.map((w) => downWords(w, [top])), ["Straight onto Top face", "Down, as drawn (−Z)", "Up, as drawn (+Z)", "Along +X", "Along −X", "Along +Y", "Along −Y"]);
+  assert.equal(wayDirection("onto", [face("back")], []), null, "no face to be straight onto");
+});
+
 test("refused: a study already set up, the other kind of study, a pull away from no face, a pressure", () => {
   const { data, id } = stressBase();
   const shelf = situationOf("shelf-bracket");
-  const a = answer("shelf-bracket", {}, { held: [face("back")], pushed: [face("top")] });
+  const a = answer("shelf-bracket", { way: "down" }, { held: [face("back")], pushed: [face("top")] });
   const set = toggleHeld(data, id, "fixture-2", face("side"));
   assert.deepEqual(situationData(set, id, shelf, a), { refused: "This study is set up already: a situation starts only an empty one." });
   assert.match((situationData(data, id, situationOf("on-hot"), answer("on-hot", {}, {})) as { refused: string }).refused, /heat situation, and this is a strength study/);
@@ -236,6 +279,8 @@ test("the view's draft: an answer not usable yet is drawn with the starting numb
   assert.deepEqual(s.fixtures[0].faces, [face("back")]);
   assert.deepEqual(s.loads[0].faces, [face("top")]);
   assert.equal(s.loads[0].amount, 5);
+  // Which way is down not said yet: the amount typed is still the one drawn.
+  assert.equal((situationDraft(data, id, shelf, { ...a, amount: 7 }).studies[0] as Study).loads[0].amount, 7);
   assert.equal(JSON.stringify(data), before, "the saved data is never changed");
   // A pull away from no face is drawn pushing down until a face is held.
   const h = situationDraft(data, id, situationOf("handle"), answer("handle", {}, { pushed: [face("top")] }));
@@ -264,7 +309,7 @@ test("seeded taps against a simple model: 400 seeds of 30 taps, the faces each r
     const roles: Role[] = sit.kind === "heat" ? (sit.steps.some((s) => s.kind === "pick" && s.role === "hot") ? ["hot"] : ["heated"]) : ["held", "pushed"];
     // The model: one set a role, a face in at most one of the roles that can't share (held/pushed, hot/heated).
     const model = new Map<Role, string[]>(roles.map((r) => [r, []]));
-    let a = startAnswers(sit, "pla");
+    let a = answered(sit, startAnswers(sit, "pla"), DOWN_WAYS[seed % DOWN_WAYS.length]);
     for (let i = 0; i < 30; i++) {
       const role = roles[Math.floor(rand() * roles.length)];
       const name = names[Math.floor(rand() * names.length)];
@@ -298,6 +343,9 @@ test("patent rule: no situation's words suggest a change of shape or of the hold
     ...SITUATIONS.flatMap((s) => [s.name, s.about, situationStepName(s), situationDoneWords(s), ...s.steps.map((x) => x.ask)]),
     ...Object.values(ROLE_WORDS),
     ...WAYS.map((w) => wayWords(w, [face("back")])),
+    ...DOWN_WAYS.map((w) => downWords(w, [face("top")])),
+    roundFacesWords("Body 1"),
+    "Choose which way is down.",
     "Tap at least one face of the part.",
     "Tap the faces held first: the pull is straight away from them.",
   ];

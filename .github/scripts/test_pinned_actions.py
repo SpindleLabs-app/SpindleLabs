@@ -18,7 +18,8 @@ The same goes for anything else a job runs from the internet: a container
 image is named by its sha256 digest, never a tag, and nothing downloaded is
 piped straight into a shell (`curl ... | sh`), whose script whoever serves
 it can change between two runs (security hunt 2026-12-11, H5: ai-eval.yml
-installed Ollama that way)."""
+installed Ollama that way). A Rust tool built from crates.io names its exact
+version and uses its own lock file, so two nights run the same tool."""
 
 import glob
 import os
@@ -59,6 +60,18 @@ def unpinned_downloads(text):
             found.append(f"{number}: image {image.group(1)} is not pinned by digest")
         if PIPED.search(line):
             found.append(f"{number}: a download piped into a shell")
+    return found
+
+
+def unpinned_tools(text):
+    """`cargo install` lines of a workflow without an exact --version, or without --locked."""
+    found = []
+    for number, line in enumerate(text.split("\n"), 1):
+        if line.lstrip().startswith("#"):
+            continue
+        for args in re.findall(r"\bcargo (?:\+\S+ )?(?:install|binstall)\b([^|;&>]*)", line):
+            if not re.search(r"(?:--version[ =]|@)=?\d+\.\d+\.\d+(?=\s|$)", args) or not re.search(r"--locked\b", args):
+                found.append(f"{number}: cargo install without an exact --version and --locked")
     return found
 
 
@@ -118,7 +131,29 @@ class DownloadCheckerTest(unittest.TestCase):
             self.assertEqual(unpinned_downloads(line), ["1: a download piped into a shell"], line)
 
 
+class ToolCheckerTest(unittest.TestCase):
+    def test_an_exact_version_with_its_lock_file_passes(self):
+        for line in ["- run: cargo install cargo-fuzz --version 0.13.2 --locked >/dev/null 2>&1", "cargo install --locked cargo-fuzz@0.13.2",
+                     "cargo +nightly install cargo-fuzz --version =0.13.2 --locked", "# cargo install cargo-fuzz", "cargo build"]:
+            self.assertEqual(unpinned_tools(line), [], line)
+
+    def test_anything_looser_fails(self):
+        for line in ["cargo install cargo-fuzz --locked", "cargo install cargo-fuzz --version 0.13.2", "cargo install cargo-fuzz",
+                     "cargo install cargo-fuzz --version 0.13 --locked", "cargo install cargo-fuzz --version ^0.13.2 --locked"]:
+            self.assertEqual(unpinned_tools(line), ["1: cargo install without an exact --version and --locked"], line)
+
+
 class WorkflowsTest(unittest.TestCase):
+    def test_every_cargo_tool_is_pinned(self):
+        bad, seen = [], 0
+        for path in sorted(glob.glob(os.path.join(WORKFLOWS, "*.yml"))):
+            with open(path) as f:
+                text = f.read()
+            seen += text.count("cargo install ")
+            bad += [f"{os.path.basename(path)}:{p}" for p in unpinned_tools(text)]
+        self.assertGreater(seen, 0)
+        self.assertEqual(bad, [])
+
     def test_no_tagged_image_or_download_into_a_shell(self):
         bad = []
         for path in sorted(glob.glob(os.path.join(WORKFLOWS, "*.yml"))):

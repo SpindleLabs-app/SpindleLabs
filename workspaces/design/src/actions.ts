@@ -8,7 +8,7 @@ import { outlineToSvg, type Action, type ActionOutcome, type ActionRegistry, typ
 import { saveFile, STL_KIND } from "@fission/ui";
 import { nameLead, printLead } from "@fission/print";
 import { planeSeenAs } from "@fission/viewport";
-import { designBodies } from "./browser.ts";
+import { designBodies, oldShapes } from "./browser.ts";
 import { bodiesChanged } from "./body-uses.ts";
 import { bodyHidden, bodyIdOf, bodyNumbers, isDuplicateItem, makesPieces, partFeature, shapeOf, type DesignDocument } from "./document.ts";
 import { endStls } from "./move-tool.ts";
@@ -122,11 +122,11 @@ export function hiddenStlNote(doc: DesignDocument, failed: ReadonlySet<string> =
 
 /**
  * What Slice for printing and its preview say the print leaves out (SL #675 item 3): the failed timeline items
- * (`failedItemsNote`), then the bodies their eyes hide (`hiddenStlNote`), in the print's words; the print takes the
+ * (`failedItemsNote`), those that still have their old shape (`oldShapesNote`), then the bodies their eyes hide (`hiddenStlNote`), in the print's words; the print takes the
  * shown bodies only, as the whole design's STL does. Empty when nothing is left out.
  */
 export function printMissingNote(doc: DesignDocument, failed: ReadonlySet<string> = NONE_FAILED): string {
-  return [failedItemsNote(doc, failed, "print"), hiddenStlNote(doc, failed, "print")].filter(Boolean).join(" ");
+  return [failedItemsNote(doc, failed, "print"), oldShapesNote(doc, failed, "print"), hiddenStlNote(doc, failed, "print")].filter(Boolean).join(" ");
 }
 
 /** "Extrude 1", "Extrude 1 and Combine 2", "Extrude 1, Extrude 2 and Combine 3", "Extrude 1, Extrude 2, Extrude 3 and 2 more". */
@@ -152,11 +152,23 @@ export function failedItemsNote(doc: DesignDocument, failed: ReadonlySet<string>
 }
 
 /**
+ * What an export or the print says of the items that keep their last shape (browser.ts `oldShapes`: a sketch that no
+ * longer makes a closed outline, or was deleted): the file holds that old shape, not the latest changes. It was saved
+ * byte for byte as before, "Checked solid", with no word (beginner run 22 Dec 2026). Empty when there are none.
+ */
+export function oldShapesNote(doc: DesignDocument, failed: ReadonlySet<string> = NONE_FAILED, what: "STL" | "3MF" | "OBJ" | "print" = "STL"): string {
+  const names = oldShapes(doc, failed);
+  if (names.length === 0) return "";
+  const one = names.length === 1;
+  return `${namesWords(names)} still ${one ? "has its old shape" : "have their old shapes"}, and so does the ${what}. Fix ${one ? "it" : "them"} in the timeline (red) to ${what === "print" ? "print" : "export"} your latest changes.`;
+}
+
+/**
  * What an export's message says of its file's check, the same for Download STL, 3MF and OBJ (export hunt 2026-11-12 B:
  * the 3MF and OBJ, written beside the STL, missed its words for failed items and touching bodies): the touching words
  * when every body is solid alone but they cross (`touching`, how many bodies; `separate`, each its own object in the
  * file), else the check's own title, "What was
- * built is checked solid." when timeline items failed (`missing`), or why the check could not run (`unchecked`).
+ * built is checked solid." when timeline items failed or are out of date (`missing`), or why the check could not run (`unchecked`).
  */
 export function checkWords(solid: SolidReport | undefined, unchecked: string, missing: string, touching: number | undefined, separate = false): string {
   if (touching !== undefined) {
@@ -167,9 +179,10 @@ export function checkWords(solid: SolidReport | undefined, unchecked: string, mi
   return missing && solid.verdict === "solid" ? "What was built is checked solid." : `${badgeFor(solid).title}.`;
 }
 
-/** The export card's notes beyond the file's check (`ExportNotes`), shared by the three exports; undefined when none. */
-export function exportNotes(missing: string, touching: number | undefined, separate = false): ExportNotes | undefined {
-  const notes: ExportNotes = { ...(missing && { missing }), ...(touching !== undefined && { touching, ...(separate && { separate }) }) };
+/** The export card's notes beyond the file's check (`ExportNotes`), shared by the three exports; undefined when none. `failed` and `old`: `failedItemsNote`'s and `oldShapesNote`'s words. */
+export function exportNotes(failed: string, old: string, touching: number | undefined, separate = false): ExportNotes | undefined {
+  const missing = [failed, old].filter(Boolean).join(" ");
+  const notes: ExportNotes = { ...(missing && { missing }), ...(old && !failed && { old: true as const }), ...(touching !== undefined && { touching, ...(separate && { separate }) }) };
   return Object.keys(notes).length > 0 ? notes : undefined;
 }
 
@@ -293,8 +306,10 @@ export function designActions(save: SaveFile = download, copy: CopySvg = copyToC
           if (alone.every((v) => v === "solid")) touching = files.length;
         }
         // Timeline items that failed are not in the file: never stamped or said "checked solid" as if it were the design.
-        const missing = failedItemsNote(doc, failed, "STL");
-        const notes = exportNotes(missing, touching);
+        // Nor are items that keep their old shape the design as it is now.
+        const [without, old] = [failedItemsNote(doc, failed, "STL"), oldShapesNote(doc, failed, "STL")];
+        const missing = [without, old].filter(Boolean).join(" ");
+        const notes = exportNotes(without, old, touching);
         const saved = await save(solid?.verdict === "solid" && !missing ? stampChecked(bytes, name) : bytes, file);
         if (saved === false) return { message: "Export STL cancelled: nothing was saved.", bad: false };
         const marked = solid ? solidOverlay(solid, touching !== undefined) : null;
