@@ -2129,24 +2129,115 @@
   },
   {
     "file": "packages/print/src/print-check.ts",
-    "mutator": "MethodExpression",
-    "original": "Math.min(reach, best)",
-    "replacement": "Math.max(reach, best)",
-    "why": "Walking out to the larger of the reach and the best so far changes nothing: the walk back gets min(reach, best) − there, which is negative when `there` went past it, so that direction still finds no span."
+    "mutator": "ArithmeticOperator",
+    "original": "positions.length / 3",
+    "replacement": "positions.length * 3",
+    "why": "The extra indices are past the last corner, so their triangles have undefined corners (NaN) and no ray or box test ever meets them."
   },
   {
     "file": "packages/print/src/print-check.ts",
-    "mutator": "ConditionalExpression",
-    "original": "best <= rules.bridgeLimit",
-    "replacement": "false",
-    "why": "Only skips the early stop: walking more directions can only lower best, and best ≤ the limit already gives 'fine' (the span of a 'fine' verdict is not used)."
+    "mutator": "MethodExpression",
+    "original": "Math.min(reach, most)",
+    "replacement": "Math.max(reach, most)",
+    "why": "Walking out to the larger of the reach and the longest span wanted changes nothing: the walk back gets the smaller of the two less `there`, which is negative when `there` went past it, so that direction still finds no span."
   },
   {
     "file": "packages/print/src/print-check.ts",
     "mutator": "EqualityOperator",
-    "original": "best <= rules.bridgeLimit",
-    "replacement": "best < rules.bridgeLimit",
-    "why": "Only skips the early stop: walking more directions can only lower best, and best ≤ the limit already gives 'fine' (the span of a 'fine' verdict is not used)."
+    "original": "span < best",
+    "replacement": "span <= best",
+    "why": "An equal span leaves best as it is and only moves the later look to the other of two equally short directions; straight across lies midway between them, inside both looks."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "ConditionalExpression",
+    "original": "best <= limit",
+    "replacement": "false",
+    "why": "Only skips the early stop: walking more directions can only lower best, and best within the limit already gives 'fine' (the span of a 'fine' verdict is not used)."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "best <= limit",
+    "replacement": "best < limit",
+    "why": "Only skips the early stop: walking more directions can only lower best, and best within the limit already gives 'fine' (the span of a 'fine' verdict is not used)."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "best * Math.cos(gap / 2) <= limit",
+    "replacement": "best * Math.cos(gap / 2) < limit",
+    "why": "Differs only for a span equal to the limit (10.0002 mm) to the bit; spans are found to 1e-4 mm, so which side that lands on is below what is measured."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "ArithmeticOperator",
+    "original": "gap / 2",
+    "replacement": "gap * 2",
+    "why": "Only widens the look round the best direction: every span found is a real one, so none can come out shorter than the hole is, and 20 rounds of thirds still narrow the wider look (at most 60°) to 0.02°, where a 10 mm span reads under 1e-6 mm long."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "ArithmeticOperator",
+    "original": "gap / 2",
+    "replacement": "gap * 2",
+    "why": "Only widens the look round the best direction: every span found is a real one, so none can come out shorter than the hole is, and 20 rounds of thirds still narrow the wider look (at most 60°) to 0.02°, where a 10 mm span reads under 1e-6 mm long."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "ArithmeticOperator",
+    "original": "gap / 2",
+    "replacement": "gap * 2",
+    "why": "Only widens the look round the best direction: every span found is a real one, so none can come out shorter than the hole is, and 20 rounds of thirds still narrow the wider look (at most 60°) to 0.02°, where a 10 mm span reads under 1e-6 mm long."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "i < 20",
+    "replacement": "i <= 20",
+    "why": "One round of thirds more, after 20 have narrowed the direction to 0.005°: a 10 mm span moves by under 1e-7 mm."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "ConditionalExpression",
+    "original": "best > limit",
+    "replacement": "true",
+    "why": "Only skips the early stop: more rounds can only lower best, and best within the limit already gives 'fine'."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "best > limit",
+    "replacement": "best >= limit",
+    "why": "Differs only for a span equal to the limit (10.0002 mm) to the bit; spans are found to 1e-4 mm, so which side that lands on is below what is measured."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "atA < atB",
+    "replacement": "atA <= atB",
+    "why": "With both thirds equally long the shortest direction lies between them, inside whichever part is kept."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "best > limit",
+    "replacement": "best >= limit",
+    "why": "Differs only for a span equal to the limit (10.0002 mm) to the bit; spans are found to 1e-4 mm, so which side that lands on is below what is measured."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "from < reach",
+    "replacement": "from <= reach",
+    "why": "One pass more, from the reach itself: its step ends at the reach again, the place the pass before already looked."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "held - free > END_MM",
+    "replacement": "held - free >= END_MM",
+    "why": "The step halves from 0.2 mm (0.000195, then 0.0000977), never exactly 1e-4, and one halving more is finer still."
   },
   {
     "file": "packages/print/src/print-check.ts",
@@ -2161,13 +2252,6 @@
     "original": "\"fine\"",
     "replacement": "\"\"",
     "why": "The verdict object is read only by its kind: `{}` or \"\" is neither 'supports' nor 'sag', as 'fine' is."
-  },
-  {
-    "file": "packages/print/src/print-check.ts",
-    "mutator": "EqualityOperator",
-    "original": "s <= reach + 1e-9",
-    "replacement": "s < reach + 1e-9",
-    "why": "Differs only when s, a sum of 0.2 steps, equals reach + 1e-9 to the bit; the 1e-9 is there only to let a step that lands on the reach through rounding count, and either way that step is within rounding of the reach."
   },
   {
     "file": "packages/print/src/print-check.ts",
