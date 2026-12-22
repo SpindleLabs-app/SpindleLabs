@@ -7,7 +7,7 @@
 // this same producer, so there is no sketch-only path.
 
 import type { BodyFaces, BodyReference, BodySpec, FaceFound, FaceReference, KernelCalls, LentBody, Outline, Plane, Producible, Producer, Project, RepresentationRegistry, SourceLookup } from "@fission/core";
-import { bodyFeatures, designBodies, failedIds } from "./browser.ts";
+import { bodyFeatures, designBodies, failedIds, oldShapes } from "./browser.ts";
 import { bodyHidden, bodyIdOf, bodyItem, bodyNumbers, buildingItems, isSketchExtrude, kernelHeld, profileLabel, readDesignDocument, type DesignDocument } from "./document.ts";
 import { endSpec, endStls } from "./move-tool.ts";
 import { BodyCache, rebuildTimeline } from "./rebuild.ts";
@@ -294,7 +294,8 @@ export function registerDesign(registry: RepresentationRegistry, kernel: KernelC
     const numbers = bodyNumbers(doc);
     const hidden = designBodies(doc, failed).flatMap(({ body }) => (bodyHidden(doc, body) && numbers.has(body) ? [numbers.get(body)!] : [])).sort((a, b) => a - b);
     const unfitted = fittedSketches(doc);
-    return { failed: doc.timeline.features.filter((f) => failed.has(f.id)).map((f) => f.provenance.self.label), hidden: hidden.map((n) => `Body ${n}`), ...(unfitted.length > 0 && { unfitted }) };
+    const old = oldShapes(doc, failed);
+    return { failed: doc.timeline.features.filter((f) => failed.has(f.id)).map((f) => f.provenance.self.label), hidden: hidden.map((n) => `Body ${n}`), ...(old.length > 0 && { old }), ...(unfitted.length > 0 && { unfitted }) };
   });
   // What Laser (and any workspace that takes flat shapes) can list: every ready-made profile and every sketch with
   // curves that is not suppressed, by its name in the browser, as exact outlines (a sketch's found by the kernel when
