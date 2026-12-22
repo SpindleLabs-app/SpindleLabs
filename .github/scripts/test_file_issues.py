@@ -916,7 +916,7 @@ class PrivateTracker(unittest.TestCase):
             step = text[text.index("RUN_URL:", text.index("\n  collect:\n")):]
             step = step[:step.index("run: |")]
             self.assertIn("GH_TOKEN: ${{ secrets.BUG_REPORTS_WRITE }}", step, name)
-            self.assertIn("GH_REPO: SpindleLabs-app/bug-reports", step, name)
+            self.assertIn("GH_REPO: ${{ github.ref == 'refs/heads/main' && 'SpindleLabs-app/bug-reports' || '' }}", step, name)
             self.assertIn("RESULTS_REPO: ${{ github.repository }}", step, name)
             self.assertNotIn("github.token", step, name)
             job = text[text.index("\n  collect:\n"):]
