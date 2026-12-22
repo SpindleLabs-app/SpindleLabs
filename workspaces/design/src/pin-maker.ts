@@ -139,14 +139,14 @@ export function pinMaker(doc: DesignDocument): PinMaker {
   const ask = (by: string, owners: readonly string[]): string => {
     const end = places.get(by);
     if (end === undefined || owners.some((o) => (places.get(o) ?? Infinity) > end)) return by;
-    const made = owners.length === 1 ? [owners[0]] : [];
+    const made = new Set(owners.length === 1 ? owners : []);
     for (const { item, at, inputs } of (steps ??= stepsOf(doc))) {
       if (at > end || !owners.every((o) => inputs.some((s) => s.has(o)))) continue;
       // An item's faces brought in twice (a tool kept and used again) can meet themselves: which step made the edge can't be told.
       if (owners.some((o) => inputs.filter((s) => s.has(o)).length > 1)) return by;
-      if (!inputs.some((s) => owners.every((o) => s.has(o)))) made.push(item.id);
+      if (!inputs.some((s) => owners.every((o) => s.has(o)))) made.add(item.id);
     }
-    return made.length === 1 ? made[0] : by;
+    return made.size === 1 ? [...made][0] : by;
   };
   const maker: PinMaker = (by, name, corner) => {
     if (!isHeldDesignName(name)) return by;
@@ -209,6 +209,9 @@ export function edgeByFaces(list: readonly NamedBody[], pair: FacePair): FoundAt
   return only(found);
 }
 
+/** The items whose faces held name `name` has in it; null when it is no such name. */
+export const faceItems = (name: string): string[] | null => (isHeldDesignName(name) ? (facePairs(name, "")?.flatMap((p) => p.faces.map((f) => itemOf(f)!)) ?? null) : null);
+
 /** Whether held name `name` has a face of item `id` in it. */
 export const namesFaceOf = (name: string, id: string): boolean => facePairs(name, id)?.some((p) => p.faces.some((f) => itemOf(f) === id)) ?? false;
 
@@ -225,7 +228,16 @@ export function withMakers(doc: DesignDocument): DesignDocument {
   const items = new Map(doc.timeline.features.map((f) => [f.id, f] as const));
   const greyed = greyedItems(doc);
   const maker = pinMaker(doc);
-  const now = (by: string, name: string, corner: boolean): string => {
+  const places = new Map(doc.timeline.features.map((f, k) => [f.id, k] as const));
+  const now = (on: string, name: string, corner: boolean): string => {
+    // A shelled body's was on the body's own item, before the Shell whose face it is on (bug-reports #60): asked about
+    // the last item in its name, or a deleted one, whose corner is gone with it.
+    let by = on;
+    if (items.has(on))
+      for (const id of faceItems(name) ?? []) {
+        if (!items.has(id)) return id;
+        if (places.get(id)! > places.get(by)!) by = id;
+      }
     const item = items.get(by);
     return item === undefined || item.suppressed || greyed.has(item) ? by : maker(by, name, corner);
   };

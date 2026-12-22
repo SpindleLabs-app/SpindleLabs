@@ -2240,7 +2240,9 @@ async function shellRun(doc: DesignDocument, f: Feature, done: Record<string, Fe
       named: { faces: nb.faces, made: nb.made },
       ...(frames && { frames }),
       ...(reversed && { reversed }),
-      ...(piece ? { by: f.id, from: s.body } : { ...(b.by !== undefined && { by: b.by }), ...(b.from !== undefined && { from: b.from }) }),
+      // The Shell's, as a Chamfer's result is the Chamfer's: a point snapped to it must name an item that can give its names (bug-reports #60).
+      by: f.id,
+      ...(piece ? { from: s.body } : b.from !== undefined && { from: b.from }),
     };
     if (piece) {
       pieceFaces[nb.id] = shownFaces(nb.faces);
