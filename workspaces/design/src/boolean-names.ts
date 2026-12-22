@@ -436,9 +436,30 @@ export interface DesignNames {
  * refuses curved faces in a boolean until steps 37 and 38a; two straight
  * sides cross in one line, so the edges they share on a boolean's result
  * lie at the same corner and its name would not tell them apart either.
+ *
+ * Each part is worked out when first read: a rebuild asks for every sketch on a
+ * face, over every body built before it, and mostly reads no part of it (a
+ * face one body carries needs no tag), so a design of 60 linked sketches
+ * spent most of its rebuild naming edges nobody asked about.
  */
 export function designNames(bodies: readonly NamedBody[]): DesignNames {
-  const table = faceTable(bodies);
+  let table: ReturnType<typeof faceTable> | undefined;
+  let all: Pick<DesignNames, "full" | "edges"> | undefined;
+  const faces = () => (table ??= faceTable(bodies));
+  const named = () => (all ??= namesAcross(bodies));
+  return {
+    get full() {
+      return named().full;
+    },
+    get edges() {
+      return named().edges;
+    },
+    tagFor: (body, face, name) => faces().tagOf(faces().at[body][face], name),
+  };
+}
+
+/** Rule 3 and 5's names (`designNames`), worked out. */
+function namesAcross(bodies: readonly NamedBody[]): Pick<DesignNames, "full" | "edges"> {
   const full = fullNames(bodies);
   const raw = bodies.map((b, bi) => {
     const view = b.view;
@@ -467,7 +488,7 @@ export function designNames(bodies: readonly NamedBody[]): DesignNames {
   const count = new Map<string, number>();
   for (const body of said) for (const n of body) if (n !== null) count.set(n, (count.get(n) ?? 0) + 1);
   const edges = raw.map((body, bi) => body.map((e, k) => (e === null ? null : { ...e, name: count.get(said[bi][k]!) === 1 ? said[bi][k] : null })));
-  return { full, edges, tagFor: (body, face, name) => table.tagOf(table.at[body][face], name) };
+  return { full, edges };
 }
 
 /** A face reference by name (a sketch's plane): the name it holds, the tag it was made with on a piece, and the sketch's origin. */

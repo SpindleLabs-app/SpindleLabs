@@ -316,6 +316,37 @@ class ResultsClone(unittest.TestCase):
         self.assertIn("invalid body", files["fuzz/failures/seed-5/fuzz-report.txt"])
         self.assertIn("boolean,5,10,1,60", files["fuzz/log.csv"])
 
+    def test_the_collect_scripts_run_with_pythons_own_modules(self):
+        # Python's own is used, and the night is still collected.
+        ran = os.path.join(self.tmp, "ran")
+        with open(os.path.join(self.tmp, "json.py"), "w") as f:
+            f.write(f"open({ran!r}, 'a').write('x')\nraise SystemExit(3)\n")
+        probe = subprocess.run(["python3", os.path.join(self.tmp, "json.py")])
+        self.assertEqual((probe.returncode, os.path.exists(ran)), (3, True))
+        os.remove(ran)
+        incoming = os.path.join(self.tmp, "in")
+        os.makedirs(os.path.join(incoming, "endless-a-0"))
+        with open(os.path.join(incoming, "endless-a-0", "markers.txt"), "w") as f:
+            f.write("union.disjoint 3\n")
+        os.makedirs(os.path.join(incoming, "fuzz-timeline"))
+        with open(os.path.join(incoming, "fuzz-timeline", "numbers.jsonl"), "w") as f:
+            f.write("{}\n")
+        with open(os.path.join(incoming, "fuzz-timeline", "log.csv"), "w") as f:
+            f.write("target,seed,cases,failures,seconds\ntimeline,5,10,0,60\n")
+        files = self.run_collect("collect-results.sh", incoming, ("file_issues.py", "coverage_issue.py", "mutant_rotation.py", "dump_pictures.sh"))
+        self.assertIn("union.disjoint 3", files["markers/latest.txt"])
+        shutil.rmtree(os.path.join(self.tmp, "work"))
+        files = self.run_collect("collect-fuzz.sh", incoming, ("file_issues.py", "sim_numbers.py", "dump_pictures.sh"))
+        self.assertIn("timeline,5,10,0,60", files["fuzz/log.csv"])
+        self.assertFalse(os.path.exists(ran))
+
+    def test_every_python_of_the_keyed_scripts_is_isolated(self):
+        # -I: only Python's own modules, none from the script's folder or the current one (the scripts import no others).
+        for name, count in (("kernel_ci.sh", 4), ("collect-fuzz.sh", 3), ("collect-results.sh", 5)):
+            with open(os.path.join(os.path.dirname(SCRIPT), name)) as f:
+                calls = re.findall(r"\bpython3 +(\S+)", "\n".join(line for line in f.read().split("\n") if not line.lstrip().startswith("#")))
+            self.assertEqual(calls, ["-I"] * count, name)
+
     def test_every_collect_clones_this_way(self):
         # Both collect steps clone through results-clone, and no workflow clones the whole of kernel-results.
         workflows = os.path.join(os.path.dirname(SCRIPT), "..", "workflows")
@@ -449,6 +480,38 @@ class Save(unittest.TestCase):
         env = dict(env, RESULTS_PATH="runs")
         self.assertEqual(subprocess.run(["bash", SCRIPT, "save", "9-1", opened], capture_output=True, text=True, env=env).returncode, 0)
         self.assertIn("runs/9-1/mutants-1/tests.log", self.saved())
+
+    def test_only_the_names_the_workflows_give_are_opened(self):
+        keys = os.path.join(self.tmp.name, "keys")
+        subprocess.run(["bash", SCRIPT, "keygen", keys], check=True)
+        odd = ["..", ".", "...", ".hidden", "-x", "_x", "a.b", "A", "a b", "a\nb", "\u00e9", ""]
+        good = ["checks", "endless-a-0", "fuzz-kernel-brep_cache"]
+        for cmd in ("open-sealed", "save-sealed"):
+            box = os.path.join(self.tmp.name, "box-" + cmd)
+            root, opened = os.path.join(box, "downloaded"), os.path.join(box, "opened")
+            for name in odd + good:
+                subprocess.run(["bash", SCRIPT, "seal", self.logs, os.path.join(root, "sealed-" + name), os.path.join(keys, "public.pem")], check=True)
+            env = dict(os.environ, RESULTS_REPO=self.remote, RESULTS_PATH="runs/" + cmd, SAVE_WAIT_SCALE="0")
+            out = subprocess.run(["bash", SCRIPT, cmd, root, os.path.join(keys, "private.pem"), opened], capture_output=True, text=True, env=env)
+            self.assertEqual(out.returncode, 1, cmd)
+            self.assertEqual(out.stdout.count("skipped a folder with an odd name\n"), len(odd), cmd)
+            self.assertEqual(sorted(os.listdir(opened)), good, cmd)
+            self.assertEqual(sorted(os.listdir(box)), ["downloaded", "opened"], cmd)
+            self.assertEqual(sorted(os.listdir(os.path.join(opened, "checks"))), ["release", "tests.log"], cmd)
+        saved = [f for f in self.saved() if f != "README"]
+        self.assertEqual(saved, [f"runs/save-sealed/{name}/tests.log" for name in good])
+
+    def test_every_name_the_workflows_give_is_opened(self):
+        # The rule in kernel_ci.sh, held against every sealed artifact a workflow makes (a matrix value counts as "a").
+        with open(SCRIPT) as f:
+            rule = re.search(r"\[\[ \$1 =~ (\S+) \]\]", f.read()).group(1)
+        workflows = os.path.join(os.path.dirname(SCRIPT), "..", "workflows")
+        names = []
+        for flow in sorted(os.listdir(workflows)):
+            with open(os.path.join(workflows, flow)) as f:
+                names += re.findall(r"\bname: sealed-(.+)", re.sub(r"\$\{\{ matrix\.\w+ \}\}", "a", f.read()))
+        self.assertGreater(len(names), 9)
+        self.assertEqual([n for n in names if not re.fullmatch(rule, n)], [])
 
     def test_a_lone_artifact_downloaded_flat_is_named_not_passed_over(self):
         # download-artifact unpacks a pattern that matches one artifact straight
@@ -905,11 +968,11 @@ class SecretsOnlyOnMain(unittest.TestCase):
     NPM_OK = {"cloudfare"}  # the environment's name in the settings, spelled so (Ben 2026-12-11)
     # Secrets that are no key: GitHub's own per-run token.
     PLAIN = {"GITHUB_TOKEN"}
-    # Secrets with no environment, as plain repository secrets (so a branch's random-testing run can still collect),
-    # that still never sit beside npm: BUG_REPORTS_WRITE (2026-12-11) only files the bot's issues in the private
-    # bug-reports tracker (a fine-grained token, Issues on that repository alone; it can't read the kernel or the
-    # reports' designs, which are files, not issues). Only the random-testing collect jobs name it.
-    NO_ENVIRONMENT = {"BUG_REPORTS_WRITE": {("fuzz.yml", "collect"), ("nightly.yml", "collect")}}
+    # BUG_REPORTS_WRITE (2026-12-11) only files the bot's issues in the private bug-reports tracker (a fine-grained
+    # token, Issues on that repository alone). Its environment is main's too, but the random-testing collect jobs also
+    # run for a branch, whose run names no environment and so gets no token: exactly this line, in exactly these jobs.
+    ON_MAIN = {"BUG_REPORTS_WRITE": {("fuzz.yml", "collect"), ("nightly.yml", "collect")}}
+    ON_MAIN_ENVIRONMENT = "    environment: ${{ github.ref == 'refs/heads/main' && 'bot-issues' || '' }}"
     SECRET = re.compile(r"""secrets\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*['"]([^'"]+)['"]\s*\])""")
 
     @classmethod
@@ -927,13 +990,15 @@ class SecretsOnlyOnMain(unittest.TestCase):
             if re.search(r"(?m)^\s*secrets:\s*inherit\b", code):
                 out.append(f"{name} {job}: passes every secret on (secrets: inherit)")
             named = self.secrets(code)
-            for unknown in sorted(named - set(self.NEEDS) - self.PLAIN - set(self.NO_ENVIRONMENT)):
+            for unknown in sorted(named - set(self.NEEDS) - self.PLAIN - set(self.ON_MAIN)):
                 out.append(f"{name} {job}: uses {unknown}, which this check doesn't know")
-            for secret in sorted(named & set(self.NO_ENVIRONMENT)):
-                if (name, job) not in self.NO_ENVIRONMENT[secret]:
-                    out.append(f"{name} {job}: uses {secret}, which only {sorted(self.NO_ENVIRONMENT[secret])} may")
+            for secret in sorted(named & set(self.ON_MAIN)):
+                if (name, job) not in self.ON_MAIN[secret]:
+                    out.append(f"{name} {job}: uses {secret}, which only {sorted(self.ON_MAIN[secret])} may")
                 elif re.search(r"(?<![\w-])(npm (ci|install|run|exec)|npx|yarn|pnpm|node)(?![\w-])", code):
                     out.append(f"{name} {job}: runs npm beside {secret}")
+                elif self.ON_MAIN_ENVIRONMENT not in code.split("\n"):
+                    out.append(f"{name} {job}: {secret} without its main-only environment")
             used = {env for secret, env in self.NEEDS.items() if secret in named}
             if not used:
                 continue
@@ -976,10 +1041,13 @@ class SecretsOnlyOnMain(unittest.TestCase):
         self.assertEqual(self.problems("w", wf("    environment:\n      name: kernel\n" + key)), [], "the mapping form names it too")
         self.assertEqual(self.problems("w", wf(key.replace("KERNEL_READ", "SOME_NEW_KEY"))), ["w a: uses SOME_NEW_KEY, which this check doesn't know"])
         self.assertEqual(self.problems("w", wf(key.replace("KERNEL_READ", "GITHUB_TOKEN"))), [])
-        # The bug-reports token: no environment, only in the random-testing collect jobs, never beside npm.
-        bugs = "    steps:\n      - env:\n          T: ${{ secrets.BUG_REPORTS_WRITE }}\n"
+        # The bug-reports token: its environment on main, only in the random-testing collect jobs, never beside npm.
+        bugs = self.ON_MAIN_ENVIRONMENT + "\n" + "    steps:\n      - env:\n          T: ${{ secrets.BUG_REPORTS_WRITE }}\n"
         collect = "on: push\njobs:\n  collect:\n    runs-on: x\n" + bugs
         self.assertEqual(self.problems("nightly.yml", collect), [])
+        for other in ("", "    environment: kernel\n", self.ON_MAIN_ENVIRONMENT.replace("''","'bot-issues'") + "\n", "    #" + self.ON_MAIN_ENVIRONMENT + "\n"):
+            self.assertEqual(self.problems("nightly.yml", collect.replace(self.ON_MAIN_ENVIRONMENT + "\n", other)),
+                             ["nightly.yml collect: BUG_REPORTS_WRITE without its main-only environment"], other)
         self.assertEqual(self.problems("other.yml", collect), ["other.yml collect: uses BUG_REPORTS_WRITE, which only [('fuzz.yml', 'collect'), ('nightly.yml', 'collect')] may"])
         self.assertEqual(self.problems("nightly.yml", wf(bugs)), ["nightly.yml a: uses BUG_REPORTS_WRITE, which only [('fuzz.yml', 'collect'), ('nightly.yml', 'collect')] may"])
         self.assertEqual(self.problems("fuzz.yml", collect + "      - run: npm ci\n"), ["fuzz.yml collect: runs npm beside BUG_REPORTS_WRITE"])

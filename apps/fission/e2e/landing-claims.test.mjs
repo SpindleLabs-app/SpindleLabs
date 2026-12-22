@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { existsSync } from "node:fs";
 import { COMING_SOON } from "../../../workspaces/design/src/coming-soon.ts";
-import { PREVIEW_SWITCHES, stillPreview } from "./public-claims.mjs";
+import { extrudeClaims, PREVIEW_SWITCHES, stillPreview } from "./public-claims.mjs";
+import { CHAPTERS } from "../../../packages/viewport/src/guide/chapters.ts";
 
 const HTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
@@ -66,6 +67,37 @@ test("In preview names the previews as previews, each still behind its switch, a
 test("the In preview checks can fail: each break is named", () => {
   assert.match(previewListProblems(HTML.replace("In preview, in the tour", "Also works")).join(), /headed In preview/);
   assert.match(previewListProblems(HTML, (f) => (f.includes("shell-flag") ? null : readRoot(f))).join(), /Shell is no longer behind/);
-  assert.match(previewListProblems(HTML.replace("<li>Extrude to add, cut or intersect</li>", "<li>Extrude, Combine and more</li>")).join(), /Combine.*outside In preview/);
+  assert.match(previewListProblems(HTML.replace("<li>Extrude a sketch into an exact solid</li>", "<li>Extrude, Combine and more</li>")).join(), /Combine.*outside In preview/);
   assert.match(previewListProblems(HTML.replace('<h3 class="landing-status-preview">', "<h3>")).join(), /no In preview list/);
+});
+
+/** The public texts that say what the app does today, without the parts headed as previews. */
+const cutOut = (text, from, to) => {
+  const at = text.indexOf(from);
+  assert.ok(at >= 0, `no "${from}"`);
+  return text.slice(0, at) + text.slice(text.indexOf(to, at));
+};
+const README = readRoot("README.md");
+const TODAY = {
+  "the home page": cutOut(HTML.slice(HTML.indexOf('<div id="landing"'), HTML.indexOf('<header id="topbar">')), '<h3 class="landing-status-preview">', "</ul>"),
+  "the README": cutOut(README, "In preview: built and tested", "Not built yet:"),
+  "llms.txt": cutOut(readRoot("apps/fission/public/llms.txt"), "### In preview", "### Not built yet"),
+  "the guide": CHAPTERS.flatMap((c) => [...c.text, ...(c.detail ?? [])]).join("\n"),
+};
+
+for (const [name, text] of Object.entries(TODAY))
+  test(`${name} doesn't say Extrude joins or cuts today while that is behind Combine's switch`, () => assert.deepEqual(extrudeClaims(text, readRoot), []));
+
+test("the Extrude check can fail: each claim made before 22 Dec 2026 is caught, and none once the switch is gone", () => {
+  for (const claim of ["<li>Extrude to add, cut or intersect</li>", "dimensions; Extrude to join, cut or intersect; Move", "Joins and cuts of flat-sided solids work today, through Extrude. Round"]) {
+    assert.equal(extrudeClaims(claim, readRoot).length, 1, claim);
+    assert.deepEqual(extrudeClaims(claim, () => null), [], "released");
+  }
+  assert.deepEqual(extrudeClaims("In preview, Extrude can join or cut as it goes.", readRoot), []);
+});
+
+test("each preview card on the home page has somewhere to go: the tour, where it is switched on", () => {
+  const cards = [...HTML.matchAll(/<article [^>]*data-preview=""[^>]*>[\s\S]*?<\/article>/g)].map((m) => m[0]);
+  assert.equal(cards.length, 2);
+  for (const c of cards) assert.match(c, /<a class="landing-inline" href="\.\/\?demo" data-landing="tour">/);
 });

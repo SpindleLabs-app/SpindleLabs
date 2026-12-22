@@ -2126,6 +2126,7 @@ const setAssistant = (open: boolean) => {
   $("assistant-toggle").setAttribute("aria-pressed", String(open));
   document.body.classList.toggle("assistant-narrow", open); // styles/assistant-narrow.css
   if (open) assistant.opened();
+  else assistant.closed(); // the AI's preview leaves the view with its Accept and Reject (app hunt A6-5)
 };
 $("assistant-toggle").addEventListener("click", () => {
   const open = !!$("assistant").hidden;
