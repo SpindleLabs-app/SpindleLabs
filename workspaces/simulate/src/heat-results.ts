@@ -298,9 +298,12 @@ export function heatLimitWords(r: Pick<HeatTestResult, "hottest">, material: str
   if (limits === undefined || !(r.hottest > limits.softens)) return null;
   const hot = temperatureWords(r.hottest, unit);
   const soft = temperatureWords(limits.softens, unit);
+  const melts = temperatureWords(limits.melts, unit);
+  // Past it by less than the words show ("57 °C, is past 57 °C", bug-reports #40): "just past".
+  const past = (limit: string) => (hot === limit ? "just past" : "past");
   if (r.hottest > limits.melts)
-    return `Far too hot for ${material}: the hottest place, ${hot}, is past where ${material} melts (${temperatureWords(limits.melts, unit)}), and it starts to soften at ${soft}. The test treats the part as solid at any temperature, so a real part would soften and melt long before it got this hot. Read this as much more heat than the part can take, not as a temperature it would reach.`;
-  return `Hot for ${material}: the hottest place, ${hot}, is past ${soft}, where ${material} starts to soften and lose strength. The test treats the part as solid at any temperature, so a real part may sag or bend out of shape where it is this hot.`;
+    return `Far too hot for ${material}: the hottest place, ${hot}, is ${past(melts)} where ${material} melts (${melts}), and it starts to soften at ${soft}. The test treats the part as solid at any temperature, so a real part would soften and melt long before it got this hot. Read this as much more heat than the part can take, not as a temperature it would reach.`;
+  return `Hot for ${material}: the hottest place, ${hot}, is ${past(soft)} ${soft}, where ${material} starts to soften and lose strength. The test treats the part as solid at any temperature, so a real part may sag or bend out of shape where it is this hot.`;
 }
 
 /** The card's lines, each a label and its words: the part, what it is made of, each group with the heat it moved. */

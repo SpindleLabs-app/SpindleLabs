@@ -7,7 +7,7 @@
 //   the held end, where a perfectly still face has no top to its stress, so it climbs (about 10%) and the check says
 //   where it is held;
 // - H4g's L (30 × 20, legs 6 thick, 10 deep) held on the bottom of its foot and pushed on the top of its upright: the
-//   biggest stress sits in the sharp inside corner and climbs (about 22%), said as a sharp inside corner.
+//   biggest pull climbs, in the sharp inside corner when the push opens it, at the held foot when pushed across.
 // H4i: the stress away from sharp spots (more than 2 Normal elements from any held face or sharp inside corner, both
 // meshes read at the same spots) on the same runs: it settles on the cantilever, checked against beam theory where it
 // was read, and on the L and the browser's 40 × 30 × 20 box, each checked against a run at a quarter of Normal's size.
@@ -40,13 +40,13 @@ function faceWith(mesh: DisplayMesh, normal: [number, number, number], area: num
 
 const SUGGESTS = /\b(fillets?|round(ed|ing|s)?|chamfers?|radius|radii|thick(er|en)|reshape|redesign|smooth(er)?|blend|add(ing)?|change it|try)\b/i;
 
-/** PLA across its layers (2160 MPa, ν 0.35, 35 MPa): the check of `held` and 10 N down z on `pushed`, Normal against Fine. */
-async function check(spec: ShapeSpec, held: (m: DisplayMesh) => number, pushed: (m: DisplayMesh) => number, quarter = false) {
+/** PLA across its layers (2160 MPa, ν 0.35, 35 MPa): the check of `held` and 10 N (down z unless said) on `pushed`, Normal against Fine. */
+async function check(spec: ShapeSpec, held: (m: DisplayMesh) => number, pushed: (m: DisplayMesh) => number, quarter = false, force: [number, number, number] = [0, 0, -10]) {
   const before = await kernel.call("body_count");
   const body = await kernel.call("body_build", spec);
   try {
     const view = await kernel.call("body_view", body);
-    const testOf = (size?: number): StressTest => ({ youngsModulus: 2160, poissonsRatio: 0.35, strength: 35, held: [held(view.mesh)], loads: [{ faces: [pushed(view.mesh)], force: [0, 0, -10] }], ...(size !== undefined ? { size } : {}) });
+    const testOf = (size?: number): StressTest => ({ youngsModulus: 2160, poissonsRatio: 0.35, strength: 35, held: [held(view.mesh)], loads: [{ faces: [pushed(view.mesh)], force }], ...(size !== undefined ? { size } : {}) });
     const fineSize = meshSizeOf("fine", view.mesh);
     assert.equal(typeof fineSize, "number");
     const normal = await kernel.call("stress_test", body, testOf());
@@ -60,7 +60,7 @@ async function check(spec: ShapeSpec, held: (m: DisplayMesh) => number, pushed: 
     // The judge for H4i: a run at half Fine's size (a quarter of Normal's), about 8 times Fine's points again.
     const judge = quarter ? await kernel.call("stress_test", body, testOf((fineSize as number) / 2)) : null;
     if (judge !== null) assert.equal(answerProblem(judge, 35, testOf().loads), null);
-    return Object.assign(c, { judge });
+    return Object.assign(c, { judge, answer: fine });
   } finally {
     await kernel.call("body_free", body);
     assert.equal(await kernel.call("body_count"), before, "every body freed");
@@ -97,12 +97,25 @@ test("the bar as a cantilever: the biggest stress climbs at the held end, and is
   }
 });
 
-test("H4g's L held on its foot and pushed on top of its upright: the biggest stress climbs in the sharp inside corner", async () => {
-  const c = await check(L, (m) => faceWith(m, [0, -1, 0], 300), (m) => faceWith(m, [0, 1, 0], 60));
+test("H4g's L held on its foot, pushed sideways so its inside corner opens: the biggest pull climbs in that corner", async () => {
+  // 10 N towards −x on the top of the upright (x 0–6) bends it away from the leg along x: the corner at (6, 6) is pulled.
+  const c = await check(L, (m) => faceWith(m, [0, -1, 0], 300), (m) => faceWith(m, [0, 1, 0], 60), false, [-10, 0, 0]);
   assert.equal(c.stress, "climbs", JSON.stringify(c));
   assert.ok(c.stressChange > 1.5 * SETTLED, `clearly climbing: ${c.stressChange}`);
   assert.deepEqual(c.why, ["corner"]);
   assert.ok(meshCheckLines(c).some((l) => l.startsWith("It is at a sharp inside corner.")));
+});
+
+test("the same L pushed down z: its corner has the biggest stress, but the safety factor reads the pull at its held foot, so that is where it is said to be", async () => {
+  // bug-reports #40: the check speaks of what the safety factor is measured against, the larger of the two.
+  const c = await check(L, (m) => faceWith(m, [0, -1, 0], 300), (m) => faceWith(m, [0, 1, 0], 60));
+  const a = c.answer;
+  assert.ok(Math.abs(a.maxVonMisesAt[0] - 6) < 1e-9 && a.maxVonMisesAt[1] > 6 && a.maxVonMisesAt[1] < 7.5, `the corner: ${a.maxVonMisesAt}`);
+  assert.equal(a.maxPrincipalAt[1], 0, `the held foot: ${a.maxPrincipalAt}`);
+  assert.ok(a.maxPrincipal > 1.1 * a.maxVonMises, `${a.maxPrincipal} against ${a.maxVonMises}`);
+  assert.equal(c.fine.stress, a.maxPrincipal);
+  assert.equal(c.stress, "climbs", JSON.stringify(c));
+  assert.deepEqual(c.why, ["held"]);
 });
 
 /** H4i: away from sharp spots settled, and at each spot Fine within 2% of the quarter-size judge (so the check's "settled" is near the truth). */

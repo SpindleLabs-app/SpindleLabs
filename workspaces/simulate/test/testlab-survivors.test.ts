@@ -191,10 +191,10 @@ test("the strongest material is offered nothing stronger, and never itself", () 
     );
   }
   // Steel at SF 0.00117: its own "gain" 0.00117 × 248211262.554061 / 248211262.554061 rounds to 0.0011700000000000002,
-  // one step above SF in floating point, so only the name keeps steel from suggesting itself. 7075:
-  // 0.00117 × 430 / 248.2113 = 0.0020269, 0.00203; 6061: 0.00117 × 276 / 248.2113 = 0.001301, 0.0013.
+  // one step above SF in floating point: steel still never suggests itself. 7075: 0.00117 × 430 / 248.2113 =
+  // 0.0020269, 0.00203; 6061 is only 276 / 248.2113 = 1.112 times as strong, under MATERIAL_MARGIN.
   const st = suggestionsOf(resultOf({ ...crease(-Math.PI / 2), safetyFactor: 0.00117 }, steel, setUp)).find((x) => x.id === "material")!;
-  assert.match(st.words, /^Aluminium 7075-T6: about 0\.00203; Aluminium 6061-T6: about 0\.0013\. /);
+  assert.match(st.words, /^Aluminium 7075-T6: about 0\.00203\. /);
 });
 
 test("layers are suggested only for a printed material that is stronger along them", () => {

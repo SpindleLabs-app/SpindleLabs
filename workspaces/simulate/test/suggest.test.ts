@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { materialLibrary, type StableId, type StressTestResult } from "@fission/core";
 import { resultOf, resultSection, type RunSetUp } from "../src/results.ts";
-import { heldNear, insideCornerNear, SHARP_TURN, suggestionsOf, suggestSection, TARGET } from "../src/suggest.ts";
+import { atMost, heldNear, insideCornerNear, MATERIAL_MARGIN, SHARP_TURN, suggestionsOf, suggestSection, TARGET } from "../src/suggest.ts";
 import type { Load } from "../src/study.ts";
 import { SUGGESTS } from "./shape-words.ts";
 
@@ -96,9 +96,9 @@ test("hand-worked: Ben's 9,800 N PLA run gets every suggestion, with the numbers
   // Along PLA's layers 39 MPa against 35 across: at most 0.182 × 39 / 35 = 0.20280, 0.203.
   assert.equal(by("layers").gain, "up to 0.203 (now 0.182)");
   assert.match(by("layers").words, /across the layers \(35 MPa\)\. Along the layers it is 39 MPa/);
-  // Linear: SF 2 at 9,800 × 0.182 / 2 = 891.8 N, to three figures 892 N.
+  // Linear: SF 2 at 9,800 × 0.182 / 2 = 891.8 N, rounded down to three figures 891 N (892 would give under 2).
   assert.equal(by("load").gain, `${TARGET} (now 0.182)`);
-  assert.match(by("load").words, /keep the load to about 892 N\./);
+  assert.match(by("load").words, /keep the load to about 891 N\./);
 });
 
 test("hand-worked: a safe steel part is offered only what helps, with nothing open", () => {
@@ -106,14 +106,14 @@ test("hand-worked: a safe steel part is offered only what helps, with nothing op
   const r = resultOf(safe, steel, { ...bens, loads: [load({ amount: 1000 })] });
   const s = suggestionsOf(r);
   // A metal (no layers), already safe (no load cut). Only other stock that isn't printed is offered, stronger than
-  // A36's 248.21 MPa: 7075-T6 23 × 430 / 248.2113 = 39.845, about 39.8; 6061-T6 23 × 276 / 248.2113 = 25.575, about
-  // 25.6. 304 (205), 5052 (180), brass (124), acrylic (71) and copper (68.9) are weaker.
+  // A36's 248.21 MPa: 7075-T6 23 × 430 / 248.2113 = 39.845, about 39.8. 6061-T6 is only 276 / 248.2113 = 1.112 times as
+  // strong, under MATERIAL_MARGIN (1.25), so it isn't offered. 304 (205), 5052 (180), brass (124), acrylic (71) and copper (68.9) are weaker.
   assert.deepEqual(
     s.map((x) => x.id),
     ["material"],
   );
   assert.equal(s[0].gain, "about 39.8 (now 23)");
-  assert.match(s[0].words, /^Aluminium 7075-T6: about 39\.8; Aluminium 6061-T6: about 25\.6\. /);
+  assert.match(s[0].words, /^Aluminium 7075-T6: about 39\.8\. /);
   const doc = new Window().document as unknown as Document;
   const box = suggestSection(doc, r)!;
   assert.equal((box as HTMLDetailsElement).open, false, "closed when it holds with room to spare");
@@ -213,4 +213,29 @@ test("patent rule: no suggestion offers a change of shape or of the hold (hand c
     "for a change of shape, make the change and Run again",
   ])
     assert.ok(SUGGESTS.test(old), old);
+});
+
+test("hand-worked (bug-reports #40): the load to keep to is rounded down, never up past the factor promised", () => {
+  // The hunt's: 42.150 kg said "about 42.2", which gives under 2.
+  const cases: [number, string][] = [[42.15, "42.1"], [891.8, "891"], [1783.6, "1,780"], [999.9, "999"], [0.09199, "0.0919"], [100, "100"], [2, "2"], [0, "0"]];
+  for (const [x, words] of cases) assert.equal(atMost(x), words, String(x));
+  // Round-off under a whole three-figure number keeps it: 0.07 * 100 is 7.000000000000001 and 0.29 * 100 is 28.999999999999996.
+  assert.equal(atMost(0.29 * 100), "29");
+  for (let i = 1; i <= 2000; i++) {
+    const x = 1.0137 ** i * 1e-3;
+    const said = Number(atMost(x).replaceAll(",", ""));
+    assert.ok(said <= x * (1 + 1e-11) && said > x * 0.99, `${x}: ${said}`);
+  }
+});
+
+test("hand-worked (bug-reports #40): only a material stronger by MATERIAL_MARGIN is offered, at 0.9x and 1.1x of it", () => {
+  assert.equal(MATERIAL_MARGIN, 1.25);
+  // Stand-in part materials whose strength puts 7075-T6 (430 MPa, the strongest unprinted one) at 1.125 and 1.375 times theirs.
+  const of = (times: number) => {
+    const strength = 430e6 / times;
+    const mechanical = { ...steel.mechanical, strength: { ...steel.mechanical.strength, alongLayers: strength, acrossLayers: strength } };
+    return suggestionsOf(resultOf({ ...crease(0), safetyFactor: 1 }, { name: "Mine", mechanical }, { ...bens })).map((x) => x.id);
+  };
+  assert.ok(!of(0.9 * 1.25).includes("material"));
+  assert.ok(of(1.1 * 1.25).includes("material"));
 });
