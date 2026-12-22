@@ -1,13 +1,13 @@
 # SpindleLabs
 
-A free, open-source suite for making things: parametric CAD at its heart, with rendering, simulation, CNC, laser cutting and 3D printing as workspaces of the same app, sharing one project. Professional tools without the subscription. The owner is a student learning the maths behind every algorithm. Correctness beats speed: geometry bugs are silent (a face 0.0001 mm off looks fine until a boolean fails three operations later), so nothing is done until it is checked automatically.
+A free, source-available suite for making things: parametric CAD at its heart, with rendering, simulation, CNC, laser cutting and 3D printing as workspaces of the same app, sharing one project. Professional tools without the subscription. The owner is a student learning the maths behind every algorithm. Correctness beats speed: geometry bugs are silent (a face 0.0001 mm off looks fine until a boolean fails three operations later), so nothing is done until it is checked automatically.
 
 End goal, a world-class free CAD suite anyone can use instead of a paid subscription:
 - A kernel trusted like a commercial one: exact B-rep geometry, booleans, fillets, NURBS, STEP in and out, every result validated, crashes as rare as possible, tests that stay ahead of the features.
 - Parametric Design good enough for real parts: constrained sketches, a feature timeline that survives edits (topological naming), assemblies and drawings.
 - The best integration of any creative and making tools: ten workspaces (Design, Render, Simulate, Manufacture, Laser, Slice, Circuit, Vector, Image, Layout) sharing one project, live-linked, with lossless round trips and no exporting files between them. This is the flagship, so moving a design between workspaces should feel like one tool; it never comes at the cost of CAD reliability or slows the kernel roadmap (rules: packages/CLAUDE.md, "Ecosystem"; reasons: the private plan's `docs/app/integration.md`).
 - An optional AI assistant that costs us nothing to run (the user picks the provider), only issues the same commands a user could, previews everything, and never controls a machine.
-- Free community sharing, no payments anywhere. A licence is chosen once the CAD is decent (the owner's call; not yet).
+- Free community sharing, no payments anywhere. The code is source-available under PolyForm Strict 1.0.0 (Ben, 2026-12-16): free to read, not to reuse; never call it open source or open core.
 - Headline features, launch-critical ("the CAD that knows your printer"): a print check toggle while designing (supports needed, thin walls, weak spots), a print preview with a time-lapse, slice and send to the printer in one go (the file always works), a strength check labelled an estimate, and AI that builds simple parts fast. They are H1–H5 at the top of the private plan's `docs/roadmap.md`: a step that moves one forward says so in its pull request, and a step that would delay or shrink one stops and tells the coordinator.
 
 ## Top rules
