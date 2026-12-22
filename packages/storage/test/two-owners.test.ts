@@ -407,6 +407,19 @@ test("told it was opened from a kept entry that is gone before it looks, a tab w
   assert.equal(sizeOf(JSON.parse(readJournalEntry(b.journal.items.get(unsavedKey("p"))!).text)), "50x20");
 });
 
+test("a tab opened from a kept entry starts, and saves, when the browser's storage can't be read any more", async () => {
+  const b = await storedOnce();
+  b.room.full = false;
+  let project = part(50);
+  const off = { ...b.journal, getItem: () => { throw new Error("storage is off"); } };
+  const said: string[] = [];
+  const tab = startAutosave(b.store, "p", () => project, (s) => said.push(s.state), { timers: b.timers, journal: off, now: b.now, storedAt: new Date(500), fromKept: true, writer: "tab" });
+  project = part(51);
+  tab.changed();
+  await b.advance(1000);
+  assert.deepEqual([said.at(-1), await b.all()], ["saved", { p: "51x20" }]);
+});
+
 test("an untouched tab whose design was deleted in another keeps what it shows: in the journal on leaving, as a copy on Open", async () => {
   for (const how of ["leaving", "finish", "finish finds out"] as const) {
     const b = await storedOnce();
