@@ -229,3 +229,41 @@ test("hand-worked: the lines' words", () => {
   assert.equal(aiPreviewWords(doc, none, { kind: "slow" }), AI_SLOW_WORDS);
   assert.equal(aiPreviewWords(doc, none, { kind: "refused", why: "no flat face XY." }), "No preview: no flat face XY.");
 });
+
+test("a corner dragged across the far side (a bow-tie): the live bodies are what letting go leaves, the extrude kept (app-wide hunt 2026-12-22, A1-3)", async () => {
+  // Box 1 40 × 30 × 20 (24,000 mm³) and, apart, four free lines making a quad (100, 0) (130, 1) (131, 20) (99, 21),
+  // extruded 10 mm: by the shoelace formula its area is 620 mm², so 6,200 mm³ and 30,200 in all. Corner 1 dragged to
+  // (115, 40) crosses the far side: the outline crosses itself, so letting go keeps the extrude's last shape (settleKept).
+  const { dragTo } = await import("../src/point-drag.ts");
+  const { drawLine } = await import("../src/sketch.ts");
+  const { settleKept } = await import("../src/rebuild.ts");
+  const { sketchEditResult } = await import("../src/timeline-preview.ts");
+  const { doc: s1, id } = addSketch(partDocument("box", 40, 30, 20), "XY");
+  const pts = (d: DesignDocument) => d.sketches.find((s) => s.id === id)!.points;
+  let d = drawLine(s1, id, [100, 0], [130, 1]).doc;
+  const [p0, p1] = pts(d).map((p) => p.id);
+  d = drawLine(d, id, p1, [131, 20]).doc;
+  const p2 = pts(d)[2].id;
+  d = drawLine(d, id, p2, [99, 21]).doc;
+  d = drawLine(d, id, pts(d)[3].id, p0).doc;
+  const before = extrudeSketch(d, id, 10).doc;
+  const helperCache = new BodyCache(helper);
+  try {
+    const was = await dropResult(helper, helperCache, before);
+    assert.ok(Math.abs(was.volume - 30200) < 1e-6, `before: ${was.volume}`);
+    const dragged = await dragTo(kernel, before, id, p0, [115, 40], 0.5);
+    assert.equal(dragged.refused, null);
+    // Built raw (the bug): the extrude fails and only the box is left. The check that this test can fail.
+    const raw = await dropResult(helper, helperCache, dragged.doc);
+    assert.deepEqual(raw.failed.length, 1);
+    // Live: settled first, as letting go records it.
+    const live = await sketchEditResult(helper, helperCache, before, dragged.doc);
+    const end = await finished(await settleKept(kernel, before, dragged.doc));
+    assert.deepEqual(live.failed, [], "nothing said to fail");
+    assert.deepEqual(end.failed, []);
+    assert.ok(Math.abs(live.volume - 30200) < 1e-6 && Math.abs(end.volume - 30200) < 1e-6, `live ${live.volume}, let go ${end.volume}: the last shape kept`);
+    assert.deepEqual(live.scene.bodies.map((b) => [b.body, b.view.volume]), end.scene.bodies.map((b) => [b.body, b.view.volume]));
+  } finally {
+    await helperCache.close();
+  }
+});

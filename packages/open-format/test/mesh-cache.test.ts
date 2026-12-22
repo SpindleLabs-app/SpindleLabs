@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { meshProblem } from '../src/caches.ts';
 import { decodeMeshCache, encodeMeshCache, MeshCacheError, meshDifference, type MeshBody, type MeshCache } from '../src/mesh-cache.ts';
+import { MAX_PART_BYTES } from '../src/zip.ts';
 
 const SHA = 'a'.repeat(64);
 const SOURCE = { historySha256: SHA, kernel: '0.33.102' };
@@ -259,4 +260,17 @@ test('seeded: random bodies of random 32-bit numbers go encode, check, decode wi
     const rebuilt = read.bodies.map((b) => (b === body ? { ...b, positions: moved } : b));
     assert.match(meshDifference(read.bodies, rebuilt)!, new RegExp(`^${body.id} positions\\[${k}\\]`), `seed ${SEED + c}`);
   }
+});
+
+test('a mesh-data part past MAX_PART_BYTES is refused as a MeshCacheError before anything is read or made', () => {
+  // App-wide hunt 2026-12-22, A3-4. Sizes only claimed: every number read would throw, so passing means none was.
+  const claims = (length: number) => new Proxy({ length }, { get: (t, k) => (k === 'length' ? t.length : assert.fail(`read ${String(k)}`)) }) as unknown as number[];
+  // Exactly at the limit is a part a package may hold (4 bytes a number): positions 3k numbers, then 3 indices and 1 face.
+  const at = (MAX_PART_BYTES / 4 - 4) - ((MAX_PART_BYTES / 4 - 4) % 3);
+  const over = { ...TRIANGLE, positions: claims(at + 3), indices: claims(3), triangleFaces: claims(1) };
+  assert.ok(4 * (at + 3 + 4) > MAX_PART_BYTES);
+  assert.throws(() => encodeMeshCache({ source: SOURCE, bodies: [over] }), (e: unknown) => e instanceof MeshCacheError && /too large/.test(e.message));
+  // Split over two bodies, the sum counts.
+  const half = { ...TRIANGLE, positions: claims(at / 3 - ((at / 3) % 3) + 3), indices: claims(3), triangleFaces: claims(1) };
+  assert.throws(() => encodeMeshCache({ source: SOURCE, bodies: [half, half, half, { ...half, id: 'body:x' }] }), (e: unknown) => e instanceof MeshCacheError && /too large/.test(e.message));
 });
