@@ -5,6 +5,7 @@
 //     same fingerprint (SHA-256 of the drawn meshes) as Ada's;
 //   - Ada's steps land in place on Sam's page: his camera, his selection and his pinned Properties stay as they were;
 //     the volume and the size box follow; the step is named "Ada Maker: Change width" in his history;
+//   - a server with no room: Ada is told after 10 s that her changes are waiting, and they arrive once there is room;
 //   - Ada's Undo reaches Sam;
 //   - Sam can't change the design without the pen: his change is put back at once and he is told why, for a moment;
 //   - the pen passes to Sam (the server moves it, as LV2a's hand-over will): his change reaches Ada, Ada's camera stays;
@@ -320,6 +321,28 @@ try {
     assert.equal(await text(sam.page), await text(ada.page));
     assert.equal(await fingerprint(sam.page), await fingerprint(ada.page));
     if (shots) await sam.page.screenshot({ path: `${shots}/live-design-step-sam-1280.png` });
+  });
+
+  await check("no room on the server: after 10 s Ada is told her changes are waiting, and they arrive once there is room", async () => {
+    live.full = true;
+    try {
+      await ada.page.fill("#width", "60"); // 60 · 30 · 20 = 36,000 mm³
+      await untilVolume(ada.page, "36,000 mm³", "Ada's own box");
+      const waiting = () => ada.page.evaluate(() => { const n = document.getElementById("app-update"); return n && !n.hidden && n.dataset.kind === "live-waiting" ? n.textContent : null; });
+      await ada.page.waitForTimeout(5000);
+      assert.equal(await waiting(), null, "a short wait says nothing");
+      await until(ada.page, () => { const n = document.getElementById("app-update"); return n && !n.hidden && n.dataset.kind === "live-waiting"; }, undefined, "Ada is told");
+      assert.match(await waiting(), /can't see your latest changes yet/);
+      await noticeClear(ada.page, "changes waiting");
+      if (shots) await ada.page.screenshot({ path: `${shots}/live-design-waiting-ada-1280.png` });
+      assert.equal(await volume(sam.page), "30,000 mm³", "nothing reached Sam");
+    } finally {
+      live.full = false;
+    }
+    await untilVolume(sam.page, "36,000 mm³", "Sam gets the waiting change");
+    await until(ada.page, () => { const n = document.getElementById("app-update"); return !n || n.hidden || n.dataset.kind !== "live-waiting"; }, undefined, "the words go");
+    await ada.page.click("#undo");
+    await untilVolume(sam.page, "30,000 mm³", "and back");
   });
 
   await check("Ada's Undo reaches Sam", async () => {

@@ -89,6 +89,8 @@ export class FakeLiveServer {
    * after it out of turn and must catch up through live_since. Cleared once used.
    */
   loseNextStepFor: string | null = null;
+  /** While true, live_step answers "busy" (no room for anyone's steps right now). */
+  full = false;
   /** LV2e: how long live_since takes to answer, ms (a slow line to the server); the check's route waits it out. */
   sinceDelayMs = 0;
   /** Access token -> account id (set by the sign-in fake). */
@@ -302,6 +304,7 @@ export class FakeLiveServer {
   /** live_step: a step or a copy's chunk from the holder, kept and broadcast as the SQL does. */
   private step(s: Session, member: string, seq: number, message: string) {
     if (s.pen.holder !== member) return { status: "not-holder" };
+    if (this.full) return { status: "busy" };
     if (bytes(message) > 204_800) return { status: "too-big" };
     const p = parseMessage(message);
     if (!p.ok || (p.message.type !== "step" && p.message.type !== "chunk") || p.message.session !== s.id || p.message.seq !== seq) return { status: "bad" };

@@ -119,6 +119,8 @@ export interface DesignLink extends FollowLink {
 export interface DesignLiveOptions {
   /** A refused step: the server's words, to show. */
   onRefused?(words: string): void;
+  /** Our changes have been waiting for the server (words to show), or no longer are (null). */
+  onWaiting?(words: string | null): void;
   /** A change made here while following was taken back (only the pen holder changes the design). */
   onTakenBack?(): void;
   /** A fingerprint that differed, to keep. */
@@ -209,6 +211,8 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
     /** Counts starts: a step worked out before the last start (a refusal starts again from a copy) is dropped. */
     let epoch = 0;
     let ready = false;
+    /** Whether "your changes are waiting" is said now. */
+    let waiting = false;
 
     /** A whole text as chunks numbered `n` (a copy at the server's last step, or a big change at the next). */
     const chunks = async (n: number, text: string) => toChunks(link.session, n, text, await hash(text));
@@ -329,12 +333,17 @@ export function designLive(app: DesignApp, options: DesignLiveOptions = {}) {
           // Everything queued is dropped (the link cleared it): start again from a fresh copy at the server's last step.
           texts.clear();
           void start(true);
+        } else if (n.kind === "waiting") {
+          waiting = n.words !== null;
+          options.onWaiting?.(n.words);
         } else if (n.kind === "ended") stop();
       }),
     ];
 
     function stop() {
       stopped = true;
+      if (waiting) options.onWaiting?.(null); // no longer ours to say
+      waiting = false;
       for (const s of stops) s();
     }
     void start(false);

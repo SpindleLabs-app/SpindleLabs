@@ -1297,3 +1297,17 @@ test("LV7 B6: a step whose text doesn't read as a project is never kept as the s
   assert.equal(page.text(), t0);
   assert.equal(takenBack, 1);
 });
+
+test("changes waiting for the server are said while we hold the pen, and taken back when over or the pen goes (A7-7)", async () => {
+  const said: (string | null)[] = [];
+  const link = new Link();
+  const stop = designLive(new Page(P(1)), { onWaiting: (w) => said.push(w) }).hold(link);
+  link.notice({ kind: "waiting", words: "Waiting." });
+  link.notice({ kind: "waiting", words: null });
+  assert.deepEqual(said, ["Waiting.", null]);
+  link.notice({ kind: "waiting", words: "Waiting." });
+  stop();
+  assert.deepEqual(said, ["Waiting.", null, "Waiting.", null]);
+  stop(); // nothing said now: nothing to take back
+  assert.equal(said.length, 4);
+});
