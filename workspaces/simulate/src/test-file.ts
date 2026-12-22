@@ -293,10 +293,12 @@ function answerShape(answer: unknown, strength: number, loads: StressTest["loads
   // The largest tension came with kernel 0.33.102, which measures the safety factor against it too. A file from an
   // older kernel has none: its factor was measured against the von Mises stress alone, so it is checked as one with
   // no tension (0), the rule that kernel kept; a file that has one must give it as a number and where.
-  if (answer.maxPrincipal === undefined && answer.maxPrincipalAt === undefined) return answerProblem({ ...(answer as unknown as StressTestResult), maxPrincipal: 0, maxPrincipalAt: [0, 0, 0] }, strength, loads);
+  if (answer.maxPrincipal === undefined && answer.maxPrincipalAt === undefined) return answerProblem({ ...(answer as unknown as StressTestResult), maxPrincipal: 0, maxPrincipalAt: [0, 0, 0] }, strength, loads, false);
   if (!isNumber(answer.maxPrincipal)) return "answer.maxPrincipal is not a number";
   if (!numbers(answer.maxPrincipalAt, 3)) return "answer.maxPrincipalAt is not three numbers";
-  return answerProblem(answer as unknown as StressTestResult, strength, loads);
+  // The answer's own checks, the balance against the loads' sizes; whether it applied the loads the file says were sent
+  // is the re-run's own check ("file's loads add up", packages/testing testlab-rerun.ts), so a file off there still reads.
+  return answerProblem(answer as unknown as StressTestResult, strength, loads, false);
 }
 
 /**

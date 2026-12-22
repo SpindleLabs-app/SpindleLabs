@@ -256,9 +256,10 @@ export function loadSum(loads: readonly StressLoad[], r: Pick<StressTestResult, 
  * of the largest stress and the largest tension (so it is measured against
  * the highest stress found anywhere, the safe side, never a lower one), the
  * solver converged (MAX_RESIDUAL), and the loads it says it applied are those sent (`loads`, `loadSum`) and the holds'
- * reactions balance them, each to MAX_IMBALANCE of the loads' sizes (`loadSize`).
+ * reactions balance them, each to MAX_IMBALANCE of the loads' sizes (`loadSize`). `checkApplied` false leaves out
+ * the applied-against-sent check: a saved test file's own (test-file.ts), whose re-run reports it as a check of its own.
  */
-export function answerProblem(r: StressTestResult, strength: number, loads: readonly StressLoad[]): string | null {
+export function answerProblem(r: StressTestResult, strength: number, loads: readonly StressLoad[], checkApplied = true): string | null {
   const bad = (why: string) => `TestLab's answer didn't check out (${why}), so it is not shown. Please report this.`;
   const n = r.points.length / 3;
   if (!Number.isInteger(n) || n === 0 || r.displacement.length !== r.points.length || r.vonMises.length !== n) return bad("its lists don't fit together");
@@ -279,7 +280,7 @@ export function answerProblem(r: StressTestResult, strength: number, loads: read
   const size = loadSize(loads, r);
   const sent = loadSum(loads, r);
   const lost = length([r.applied[0] - sent[0], r.applied[1] - sent[1], r.applied[2] - sent[2]]);
-  if (!(size > 0) || !(lost <= MAX_IMBALANCE * size)) return bad("the loads and what holds the part don't balance");
+  if (!(size > 0) || (checkApplied && !(lost <= MAX_IMBALANCE * size))) return bad("the loads and what holds the part don't balance");
   const off = length([r.applied[0] + r.reaction[0], r.applied[1] + r.reaction[1], r.applied[2] + r.reaction[2]]);
   if (off > MAX_IMBALANCE * size) return bad("the loads and what holds the part don't balance");
   return null;

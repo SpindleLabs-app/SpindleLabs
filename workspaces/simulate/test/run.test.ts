@@ -377,3 +377,13 @@ test("the progress bar's steps: getting ready, then the kernel's stages in the o
   for (const [stage, step] of Object.entries(STAGE_STEP)) assert.ok(step > 0 && step < TEST_STEPS, `${stage} on step ${step}`);
   assert.deepEqual(Object.keys(STAGE_STEP).sort(), Object.keys(STAGE_WORDS).sort(), "every stage has words and a step");
 });
+
+test("checkApplied false leaves out only the applied-against-sent check (a test file's, its re-run checks it): the balance still counts", () => {
+  // The sound pull of 1000 N with the answer saying it applied 1001 N and the holds took 1001 N: off from the sent
+  // 1000 N by 1 N, far past 1e-6 × 1000 N; balanced in itself.
+  const off = { ...sound(), applied: [1001, 0, 0] as [number, number, number], reaction: [-1001, 0, 0] as [number, number, number] };
+  assert.match(answerProblem(off, 250, PULL)!, /don't balance/);
+  assert.equal(answerProblem(off, 250, PULL, false), null);
+  // Unbalanced in itself is refused either way.
+  assert.match(answerProblem({ ...off, reaction: [-1000, 0, 0] }, 250, PULL, false)!, /don't balance/);
+});
