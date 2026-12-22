@@ -6,7 +6,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addFaceSketch, addSketch, drawnFrame, drawRectangle, facePlane, insertMove, insertPreset, NO_MOVE, partDocument, setCombineShown, type DesignDocument } from "@fission/design";
-import { app, close } from "./design-app.ts";
+import { extrudeSketch } from "../../../workspaces/design/src/extrude.ts";
+import { BodyCache, rebuildTimeline } from "../../../workspaces/design/src/rebuild.ts";
+import { app, close, kernel } from "./design-app.ts";
 
 setCombineShown(true); // the Operation row shows only with Combine shown (`?combine`)
 
@@ -145,3 +147,34 @@ test("a Cut that reaches no body still says it removes nothing", async () => {
   await press(a, "#cut-ask-cancel");
   assert.ok(await a.close());
 });
+
+for (const flip of [false, true])
+  test(`a Through all saved before this ${flip ? "into" : "out of"} the face rebuilds the way it was saved, and Edit feature keeps it`, async () => {
+    // Only pressing Through all in a new Extrude chooses a way; a saved step keeps its own. Out of Body 1's top it cuts
+    // Body 2 alone, into it Body 1 alone: 16 × 20 = 320 mm³ less either way, so the body cut is told by its own volume.
+    const doc = design(true);
+    const [b1, b2] = ["body:feature-1", `body:${doc.timeline.features[1].id}`];
+    const saved = extrudeSketch(doc, doc.sketches[0].id, 5, flip, undefined, { operation: "cut", bodies: [b1, b2] });
+    // The step as such a file holds it (Design data version 23): `through` beside its distance.
+    const doc2: DesignDocument = { ...saved.doc, timeline: { ...saved.doc.timeline, features: saved.doc.timeline.features.map((f) => (f.id === saved.id ? { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, through: true } } } : f)) } };
+    const a = await app(doc2);
+    const cut = async () => {
+      const cache = new BodyCache(kernel);
+      try {
+        const build = await rebuildTimeline(a.doc(), cache, kernel);
+        return await Promise.all(Object.values(build.bodies).map(async (b) => Math.round((await cache.view(b.handle)).volume)));
+      } finally {
+        await cache.close();
+      }
+    };
+    const want = flip ? [23_680, 24_000] : [24_000, 23_680];
+    volume(a, 47_680);
+    assert.deepEqual(await cut(), want, "as saved");
+    await a.menu(saved.id, "edit");
+    assert.equal((a.$("#edit-through") as HTMLInputElement).checked, true);
+    await press(a, "#feature-edit-ok");
+    if (asked(a).open) await press(a, "#cut-ask-go");
+    assert.deepEqual(a.doc().timeline.features.at(-1)!.intent.parameters, doc2.timeline.features.at(-1)!.intent.parameters);
+    assert.deepEqual(await cut(), want, "after Edit feature");
+    assert.ok(await a.close());
+  });
