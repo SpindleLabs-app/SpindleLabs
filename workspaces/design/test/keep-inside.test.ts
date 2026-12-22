@@ -114,3 +114,34 @@ test("the pointer hint by the right edge comes back inside too", () => {
   assert.equal(hint.element.style.top, "30px");
   assert.equal(hint.element.style.left, "400px");
 });
+
+test("a phone held sideways: the size boxes stay above the view's bottom bar (B3-3), worked by hand; a taller view leaves them beside it", () => {
+  // The view 852 × 300 px, its bar's top at y 240. The boxes placed at 220 are drawn from 220 + 14 = 234 to
+  // 234 + 52 = 286. They must end 4 px above the bar, at 236: 50 px up, so top 170.
+  const { host, draw } = setup(0, 0, 852, 300);
+  const view = host.ownerDocument.defaultView as unknown as { matchMedia: (q: string) => { matches: boolean } };
+  let short = true;
+  view.matchMedia = (q) => (assert.equal(q, "(max-height: 500px)"), { matches: short });
+  const bar = host.ownerDocument.createElement("div");
+  bar.className = "view-controls";
+  bar.getBoundingClientRect = () => rect(300, 240, 250, 48) as DOMRect;
+  host.append(bar);
+  const boxes = typedBoxes(host, { locks: () => {}, enter: () => {}, escape: () => {} });
+  draw(boxes.element, 18, 14, 186, 52);
+  boxes.show(["length"], {}, 300, 220);
+  assert.equal(boxes.element.style.top, "170px");
+  // Ending exactly 4 px above it (170 + 14 + 52 = 236) is left alone; 1 px lower moves up 1.
+  boxes.show(["length"], {}, 300, 170);
+  assert.equal(boxes.element.style.top, "170px");
+  boxes.show(["length"], {}, 300, 171);
+  assert.equal(boxes.element.style.top, "170px");
+  // Not a short view: only the view's own edge counts. 220 + 14 + 52 = 286 is inside 300.
+  short = false;
+  boxes.show(["length"], {}, 300, 220);
+  assert.equal(boxes.element.style.top, "220px");
+  // A short view whose bar is at its top (y 0 to 48) is no floor.
+  short = true;
+  bar.getBoundingClientRect = () => rect(300, 0, 250, 48) as DOMRect;
+  boxes.show(["length"], {}, 300, 220);
+  assert.equal(boxes.element.style.top, "220px");
+});

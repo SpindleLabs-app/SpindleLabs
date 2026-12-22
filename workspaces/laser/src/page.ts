@@ -22,7 +22,7 @@
 // marked on both parts. Styles: src/styles/laser-page.css.
 
 import { NewerFormatError, type GeometryReference, type ListedObject, type MountedWorkspace, type Outline, type RepresentationRegistry, type WorkspaceContext } from "@fission/core";
-import { saveFile, type SaveKind } from "@fission/ui";
+import { saveFile, signKey, type SaveKind } from "@fission/ui";
 import { planeSeenAs } from "@fission/viewport";
 import { sheetDxf } from "./dxf.ts";
 import { createFlatView, type FlatScene } from "./flat-view.ts";
@@ -505,6 +505,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     if (name === "angle") return turn(p.id, 0, typed);
     put(p, { x: name === "x" ? typed : p.x, y: name === "y" ? typed : p.y, angle: p.angle, ...(p.flip && { flip: true as const }) }, `Move ${p.label} on the laser bed`);
   };
+  panel.querySelector(".laser-page-turns")!.append(signKey(["x", "y", "angle"].map(input)));
   for (const name of ["x", "y", "angle"]) input(name).addEventListener("change", () => onPart(name));
   for (const b of panel.querySelectorAll<HTMLButtonElement>("button[data-turn]")) b.addEventListener("click", () => picked !== null && turn(picked, Number(b.dataset.turn)));
   panel.querySelector<HTMLButtonElement>("button[data-flip]")!.addEventListener("click", () => picked !== null && flip(picked));

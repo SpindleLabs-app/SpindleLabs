@@ -2029,6 +2029,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     deleting.menu(itemName(item), at, entries);
   }
 
+  /** Whether an open tool takes the view's clicks and holds for its own picks, so no menu opens over it and Delete is not the body's (Measure and Construct were left out: a slow tap opened the body's menu, C1-2). */
+  const clicksTaken = () => [moveBox, combineBox, chamferBox, patternBox, shellBox, measureBox, constructBox].some((b) => b.shown);
+
   /**
    * The menu on a body in the view (missing basics, Ben 2026-11-04): a right-click or a held finger on a body's face
    * or edge selects it, as a click does (unless it is selected already, so a Shift-picked set stays), and opens its
@@ -2037,7 +2040,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   function openViewMenu(pick: Parameters<NonNullable<SharedViewport["onMenu"]>>[0], at: { x: number; y: number }): boolean {
     const doc = ctx.project.workspaces.design as DesignDocument | undefined;
-    if (!doc || mode.kind !== "none" || extruding || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || deleting.open !== null) return false;
+    if (!doc || mode.kind !== "none" || extruding || clicksTaken() || deleting.open !== null) return false;
     const target = viewMenuTarget(doc, lastScene, pick, failedNow);
     const item = doc.timeline.features.find((f) => f.id === target?.feature);
     if (!target || !item) return false;
@@ -2072,7 +2075,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   function deleteKey(): boolean {
     const doc = ctx.project.workspaces.design as DesignDocument | undefined;
-    if (!doc || extruding || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || deleting.open !== null) return false;
+    if (!doc || extruding || clicksTaken() || deleting.open !== null) return false;
     const on = document.activeElement;
     const barItem = on instanceof HTMLElement ? on.closest<HTMLElement>("[data-item]") : null;
     const row = on instanceof HTMLElement && ctx.browser.contains(on) ? on.closest<HTMLElement>("[data-node], [data-more]") : null;
@@ -3876,9 +3879,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
 
   // The pointer while Extrude is shown (UX1b): a click on an offered outline chooses it (one on
   // none keeps the choice, as Fusion does); the arrow dragged sets the distance in whole mm.
+  /** What the arrow's drag now under way began from, in which Extrude; null between drags. */
+  let arrowFrom: { of: object; typed: string; distance: number | null } | null = null;
   const onExtrudePointer: SharedViewport["onExtrudePointer"] = (pointer) => {
     // Chamfer's arrow (Ben, 2026-11-16): its drag sets the distance; its clicks pick edges through onPick.
-    if (chamferBox.shown && chamferShowing) return void (pointer.kind === "drag" && chamferDrag(pointer.distance, pointer.done));
+    if (chamferBox.shown && chamferShowing) return void (pointer.kind === "drag" && chamferDrag(pointer.distance, pointer.done, pointer.cancelled === true));
     if (!extruding) {
       if (editRegions !== null && pointer.kind === "pick" && pointer.profile !== null) pickEditRegion(pointer.profile);
       return;
@@ -3893,9 +3898,17 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (why) extrudeBox.showError(why);
       return;
     }
+    const from = arrowFrom?.of === extruding ? arrowFrom : { of: extruding, typed: extrudeBox.typed, distance: extruding.distance };
+    arrowFrom = pointer.done ? null : from;
     // Through all has no arrow (a drag begun before it was pressed changes nothing).
     if (extrudeBox.through) return;
     extrudeBox.dragging(!pointer.done); // the distance box glows while the arrow is held
+    // A drag called off (a call, a pinch that began on the arrow) puts back what was typed, word for word.
+    if (pointer.cancelled) {
+      if (extruding.distance === from.distance) return;
+      extrudeBox.showDistance(from.typed);
+      return extrudeDistance(from.distance);
+    }
     // Symmetric (53a1): the arrow is half the thickness long, so its tip at s is a distance of 2s.
     const d = extrudeBox.symmetric ? symmetricDrag(pointer.distance, snapDistance) : snapDistance(pointer.distance);
     if (d === extruding.distance) return;
@@ -4549,6 +4562,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Ends the wait of the OK being checked at once, as stopped (set while one is). */
   let stopCombineCheck: () => void = () => {};
   // Measure (35e2l2, measure-view.ts): Inspect ▾ Measure's panel; while open the view's clicks pick what to measure, and select nothing.
+  /** Whether the Properties sheet on show is one Measure opened (a phone's). */
+  let measureSheet = false;
   const measureBox = measureView({
     slot: ctx.properties,
     scene: () => lastScene,
@@ -4563,11 +4578,18 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     changed: () => {
       measureButton.setAttribute("aria-pressed", String(measureBox.shown));
       toolsChanged();
-      if (measureBox.shown) fold?.reveal(); // the folded panel opens at it (U0b)
+      if (measureBox.shown) return fold?.reveal(); // the folded panel opens at it (U0b)
+      // Closed: a phone's sheet it opened goes with it, or it lay over the whole bottom bar (C2-1).
+      if (measureSheet) ctx.properties.dispatchEvent(new Event("properties-conceal", { bubbles: true }));
+      measureSheet = false;
     },
     over: viewport.element,
     // A phone opens its Properties sheet (main.ts) once there is a distance to read, not before: the view stays clear for the picks.
-    reveal: () => ctx.properties.dispatchEvent(new Event("properties-reveal", { bubbles: true })),
+    reveal: () => {
+      const asked: FactsReveal = { opened: false, phone: false };
+      ctx.properties.dispatchEvent(new CustomEvent("properties-reveal", { bubbles: true, detail: asked }));
+      measureSheet ||= asked.opened;
+    },
     offerCorners: (corners) => viewport.showCorners(corners), // corners to pick (35e2l3)
   });
   // Chamfer (step 44a-app2, behind ?chamfer and ?all): straight edges of one body picked one click at a time (the
@@ -4636,13 +4658,19 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** The arrow dragged (`onExtrudePointer`): the first distance snapped to 0.1 mm, put in the box, previewed live. */
   let chamferDragMoved = false;
-  function chamferDrag(distance: number, done: boolean) {
+  /** The first size as typed when the arrow's drag now under way began, or null between drags. */
+  let chamferFrom: string | null = null;
+  function chamferDrag(distance: number, done: boolean, cancelled: boolean) {
     chamferBox.dragging(!done);
+    chamferFrom ??= chamferBox.typed.first;
+    const from = Number(chamferFrom);
+    if (done) chamferFrom = null;
     // A press on the arrow let go where it was is a click (the view picks under it): the typed size stays as typed.
     const moved = chamferDragMoved || !done;
     chamferDragMoved = !done;
     if (!moved) return;
-    const d = snapChamfer(distance, CHAMFER_MAX);
+    // Called off (as Extrude's arrow): back to the size at the press, exactly.
+    const d = cancelled ? from : snapChamfer(distance, CHAMFER_MAX);
     const typed = chamferBox.typed;
     if (Number(typed.first) === d) return;
     chamferBox.setFirst(d);
@@ -4797,6 +4825,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (mode.kind !== "none") leaveSketch();
     leaveCombine(); // which puts an open Chamfer and Measure away too
     chamferOpenings++;
+    chamferDragMoved = false; // a drag the last Chamfer closed under is no part of this one
+    chamferFrom = null;
     if (id !== null) {
       const edit = editableChamfer(designDoc(), id);
       chamferPicks = [];
@@ -6248,7 +6278,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // The panel folds away until something is selected or a tool's box is in it (U0b); the user's pin is kept across mounts.
   fold = propertiesFold(
     ctx.properties,
-    ["sketch-panel", "extrude-panel", "feature-edit", "move-panel", "combine-panel"].map((id) => ctx.properties.querySelector<HTMLElement>(`#${id}`)!),
+    ["sketch-panel", "extrude-panel", "feature-edit", "move-panel", "combine-panel", "chamfer-panel", "shell-panel", "pattern-panel", "construct-panel", "measure-panel"].map((id) => ctx.properties.querySelector<HTMLElement>(`#${id}`)!),
     foldKept ?? { ...FOLDED_AT_START, pinned: readPinned() },
   );
   fold.update({ selected: ctx.selection.items.length > 0 });

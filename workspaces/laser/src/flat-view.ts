@@ -390,6 +390,7 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
       press.moved = true;
     }
     if (press?.id === e.pointerId && press.drags && press.part) {
+      pointers.set(e.pointerId, now); // where it is, for a second finger's pinch: measured from the press, the view leapt
       const part = scene.parts.find((p) => p.id === press!.part);
       if (!part) return;
       // The part follows the pointer, its box's lower-left corner landing on whole mm (y up on the bed, down on screen).

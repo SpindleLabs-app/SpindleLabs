@@ -40,3 +40,7 @@
   .print-log .print-log-question { text-align: left; }
   .print-log .print-log-button:not(#none), .print-log .print-log-problem, .print-log .print-log-account label { min-height: var(--look-target-touch); }
 }
+/* 16 px to type in on a touch screen: smaller text makes iOS Safari zoom the page in on a tap. */
+@media (pointer: coarse), (max-width: 640px) {
+  .print-log .print-log-problem, .print-log .print-log-note-box { font-size: 16px; }
+}

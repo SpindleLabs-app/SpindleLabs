@@ -81,6 +81,16 @@ export interface TypedBoxes {
 
 export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
   const document = host.ownerDocument;
+  /**
+   * On a phone held sideways the view is so short that the boxes opened over its bottom bar (Fit, Home, Top): there
+   * they stay above it (B3-3). A taller view has room beside the bar.
+   */
+  const barTop = (): number => {
+    if (document.defaultView?.matchMedia?.("(max-height: 500px)").matches !== true) return Infinity;
+    const bar = host.querySelector(".view-controls")?.getBoundingClientRect();
+    const view = host.getBoundingClientRect();
+    return bar && bar.height > 0 && bar.top > view.top + view.height / 2 ? bar.top - 4 : Infinity;
+  };
   const root = document.createElement("div");
   root.className = "typed-entry";
   root.id = "typed-entry"; // read by the e2e test
@@ -255,7 +265,7 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
       const place = (px: number, py: number) => {
         root.style.left = `${Math.round(px)}px`;
         root.style.top = `${Math.round(py)}px`;
-        keepInside(root, host);
+        keepInside(root, host, barTop());
       };
       place(x, y);
       // The point just placed is at the pointer, which the boxes sit beside by design; the others are what a later tap may need.

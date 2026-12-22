@@ -183,6 +183,19 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
       bar.append(words);
     }
   };
-  new MutationObserver(update).observe(workspace, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "disabled"], characterData: true });
+  /**
+   * While words are over the view (Print check's), where the bar and the tool's hint under it end, px down the view:
+   * the words go below (overlay-legend.css). Measured only then, as both wrap by the screen's width.
+   */
+  const placeWords = () => {
+    const words = viewport.querySelector<HTMLElement>(".overlay-legend:not([hidden])");
+    if (!words) return;
+    const top = viewport.getBoundingClientRect().top;
+    const ends = [bar, ...viewport.querySelectorAll<HTMLElement>(".move-panel-hint")].filter(shown).map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.bottom - top);
+    const end = `${Math.ceil(Math.max(0, ...ends))}px`;
+    if (words.style.getPropertyValue("--view-tools-end") !== end) words.style.setProperty("--view-tools-end", end);
+  };
+  globalThis.addEventListener?.("resize", placeWords);
+  new MutationObserver(() => (update(), placeWords())).observe(workspace, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "disabled"], characterData: true });
   update();
 }
