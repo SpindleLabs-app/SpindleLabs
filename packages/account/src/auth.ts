@@ -231,11 +231,12 @@ export function authClient(deps: AuthDeps) {
      * checks every request against the bucket's policies, run as the person.
      */
     async asPersonStorage(method: "POST" | "DELETE", path: string, body: StorageBody): Promise<StorageReply> {
-      let t = await token(true);
+      const who = session()?.user.id;
+      let t = await tokenOf(who);
       if (t.kind !== "ok") return t;
       let reply = await storageRequest(method, path, body, t.token);
       if (reply.kind === "token") {
-        t = await token(true, t.token);
+        t = await tokenOf(who, t.token);
         if (t.kind !== "ok") return t;
         reply = await storageRequest(method, path, body, t.token);
       }
@@ -433,6 +434,16 @@ export function authClient(deps: AuthDeps) {
   }
 
   /**
+   * A token for the person `who` (one other than `refused`, when the service refused that one): signed out when someone
+   * else is signed in here by now (another tab), since what the request holds is `who`'s.
+   */
+  async function tokenOf(who: string | undefined, refused?: string): Promise<TokenResult> {
+    if (session()?.user.id !== who) return { kind: "signed-out" };
+    const t = await token(true, refused);
+    return t.kind === "ok" && session()?.user.id !== who ? { kind: "signed-out" } : t;
+  }
+
+  /**
    * The renewal of `s`, shared with any request in this tab already renewing it. Its answer is not stored here. With a
    * lock, tabs renew one at a time per person; holding it, the stored session is read again (unless `fromStore` is
    * false): another tab that renewed meanwhile has stored a session with a new refresh token, which is then used as
@@ -471,11 +482,12 @@ export function authClient(deps: AuthDeps) {
 
   /** A request as the signed-in person; one refused as unauthorised (401) is renewed once and sent again. */
   async function asPersonTo(method: "GET" | "POST" | "PATCH", path: string, body: unknown, extra: Record<string, string>, answerUpTo = 0): Promise<PersonReply> {
-    let t = await token(true);
+    const who = session()?.user.id;
+    let t = await tokenOf(who);
     if (t.kind !== "ok") return t;
     let reply = await request(method, path, body ?? {}, t.token, extra, answerUpTo);
     if (!reply.ok && reply.status === 401) {
-      t = await token(true, t.token);
+      t = await tokenOf(who, t.token);
       if (t.kind !== "ok") return t;
       reply = await request(method, path, body ?? {}, t.token, extra, answerUpTo);
     }

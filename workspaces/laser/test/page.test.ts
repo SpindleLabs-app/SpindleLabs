@@ -461,7 +461,7 @@ test("hand-worked: a picked part shows its place; a typed X moves it there, ever
   assert.equal(box.querySelector("legend")!.textContent, "Sketch b");
   assert.deepEqual([field("x").value, field("y").value, field("angle").value], ["66", "3", "0"]);
   assert.equal(partWords(), "In the rows. Move or turn it and every part stays where it is.");
-  assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-arrange]")!.hidden, true); // nothing placed by hand yet
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, true); // nothing placed by hand yet
   assert.equal(placed(), undefined); // picking changes nothing in the project
   assert.deepEqual(changes, []);
   type("x", "100");
@@ -470,7 +470,7 @@ test("hand-worked: a picked part shows its place; a typed X moves it there, ever
   assert.deepEqual(changes, ["Move Sketch b on the laser bed"]);
   assert.deepEqual(drawn(), ["M3 -3L63 -3L63 -43L3 -43Z", "M100 -3L130 -3L130 -13L100 -13Z"]);
   assert.equal(partWords(), "");
-  assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-arrange]")!.hidden, false);
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, false);
   press("button[data-save=svg]");
   await new Promise((r) => setTimeout(r, 0));
   assert.match(saved, /<path id="part-b" d="M100 -3L130 -3L130 -13L100 -13Z"/);
@@ -572,7 +572,7 @@ test("hand-worked: Back in the rows gives one part back to the rows, round the p
   assert.deepEqual(placed(), {});
   assert.equal(changes.at(-1), "Arrange the laser parts in rows");
   assert.deepEqual(drawn(), ["M3 -3L63 -3L63 -43L3 -43Z", "M66 -3L96 -3L96 -13L66 -13Z"]);
-  assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-arrange]")!.hidden, true);
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, true);
   mounted.unmount();
 });
 
