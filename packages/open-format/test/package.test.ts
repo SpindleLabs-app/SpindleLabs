@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PLAIN_MEDIA_TYPE } from '../src/manifest.ts';
-import { identify, plainToPackage, readAny, readPackage, sha256Hex, writePackage } from '../src/package.ts';
+import { identify, MAX_PLAIN_BYTES, plainToPackage, readAny, readPackage, sha256Hex, writePackage } from '../src/package.ts';
 import { stored } from './helpers.ts';
 import { brepJson, build, COMBINED, dec, enc, historySha, json, png, refuses, SAVED } from './helpers.ts';
 
@@ -297,4 +297,30 @@ test('a manifest field holding -0 comes back -0 through write and read', async (
   const kept = again.manifest.futureField as number[];
   assert.ok(Object.is(kept[0], -0));
   assert.ok(Object.is(kept[1], 0));
+});
+
+/** A package whose manifest and zip both say `path` holds `size` bytes, though what is packed there doesn't unpack. */
+async function claims(path: 'manifest.json' | 'project.json', size: number): Promise<Uint8Array> {
+  return build({
+    edit: (m) => { if (path === 'project.json') m.parts[0].size = size; },
+    raw: (entries) => {
+      const e = entries.find((x) => x.name === path)!;
+      // 0xff is no DEFLATE stream; 70,000 of them keep 64 MiB under 1000 : 1 (67,108,865 / 70,000 = 958.7).
+      Object.assign(e, { method: 8, data: new Uint8Array(70_000).fill(0xff), uncompressedSize: size });
+    },
+  });
+}
+
+test('the history part and manifest.json are at most 64 MiB, refused before a byte is unpacked', async () => {
+  for (const path of ['project.json', 'manifest.json'] as const) {
+    await refuses(readPackage(await claims(path, MAX_PLAIN_BYTES)), 'bad-deflate'); // exactly the limit: unpacked, and found broken
+    await refuses(readPackage(await claims(path, MAX_PLAIN_BYTES + 1)), 'part-too-large');
+  }
+});
+
+test('the writer refuses a history part over the limit its reader has', async () => {
+  const read = await readPackage(await build());
+  const parts = new Map(read.parts);
+  parts.set('project.json', new Uint8Array(MAX_PLAIN_BYTES + 1).fill(0x20));
+  await refuses(writePackage({ manifest: read.manifest, parts }), 'part-too-large');
 });

@@ -6,13 +6,13 @@
 // No geometry is worked out here.
 
 import {
-  commandSchema, emptyProject, MAX_PROJECT_BYTES, parseCommand, projectFromJson, projectToJson,
+  commandSchema, emptyProject, KernelError, MAX_PROJECT_BYTES, parseCommand, projectFromJson, projectToJson,
   type CommandSpec, type Feature, type KernelCalls, type Project, type SolidReport,
 } from "@fission/core";
 import { readAny } from "@fission/open-format";
 import { DESIGN_COMMANDS, documentFor, EXTRUDE_OP } from "../../../workspaces/design/src/commands.ts";
 import { bodyHidden, bodyNumbers, readDesignDocument, type DesignDocument } from "../../../workspaces/design/src/document.ts";
-import { BodyCache, rebuildTimeline, type TimelineBuild } from "../../../workspaces/design/src/rebuild.ts";
+import { BodyCache, rebuildTimeline, SlowItems, type TimelineBuild } from "../../../workspaces/design/src/rebuild.ts";
 import { designBodies, failedIds } from "../../../workspaces/design/src/browser.ts";
 import { endStls } from "../../../workspaces/design/src/move-tool.ts";
 import { joinStl } from "../../../workspaces/design/src/actions.ts";
@@ -85,6 +85,9 @@ const OWN_TOOLS: Record<string, { description: string; args: Args }> = {
   },
 };
 
+/** Builds in a row on fresh kernels before the design is shown as it is, its failed items red. */
+const HEALS = 3;
+
 const BETA = "Beta: SpindleLabs' tool set may change between versions. ";
 
 interface Open {
@@ -98,9 +101,19 @@ export class Session implements ToolHost {
   private cache: BodyCache;
   private kernel: KernelCalls;
   private files: Files;
+  /** Items that took the kernel too long, not tried again until something they are built from changes. */
+  private slow = new SlowItems();
+  /** Kernel restarts so far (a call past its time limit, or one that crashed): the bodies went with the old kernel. */
+  private restarts = 0;
+  /** The restarts when the open design was last built: another since, and it is built again before it is read. */
+  private builtAt = 0;
 
   constructor(kernel: KernelCalls, files: Files) {
     this.kernel = kernel;
+    kernel.onRestart?.(() => {
+      this.restarts++;
+      this.cache.forget();
+    });
     this.files = files;
     this.cache = new BodyCache(kernel);
   }
@@ -125,6 +138,8 @@ export class Session implements ToolHost {
       if (problem) return { ok: false, error: problem };
     } else if (!COMMAND_SPECS.some((c) => c.op === name)) return null;
     try {
+      // The call before this one cost the kernel, and the open design's bodies with it.
+      if (this.open !== null && this.builtAt !== this.restarts && name !== "open_project" && name !== "new_project") this.open.build = await this.build(this.open.design);
       switch (name) {
         case "open_project":
           return await this.openProject(args.path as string);
@@ -143,6 +158,7 @@ export class Session implements ToolHost {
       }
     } catch (e) {
       if (e instanceof Refusal) return { ok: false, error: e.message };
+      if (e instanceof KernelError && e.kind === "timed-out") return { ok: false, error: `${name} took too long: ${e.message}` };
       throw e;
     }
   }
@@ -151,6 +167,18 @@ export class Session implements ToolHost {
   async close(): Promise<void> {
     await this.cache.close();
     this.open = null;
+  }
+
+  /** Builds `design`, and again on the fresh kernel each time one was replaced meanwhile, at most HEALS times (as Design does). */
+  private async build(design: DesignDocument): Promise<TimelineBuild> {
+    for (let heals = 0; ; heals++) {
+      const at = this.restarts;
+      const build = await rebuildTimeline(design, this.cache, this.kernel, this.slow);
+      if (at === this.restarts || heals === HEALS) {
+        this.builtAt = at;
+        return build;
+      }
+    }
   }
 
   private needOpen(): Open {
@@ -185,7 +213,8 @@ export class Session implements ToolHost {
     this.open = null;
     await this.cache.close();
     this.cache = new BodyCache(this.kernel);
-    const build = await rebuildTimeline(design, this.cache, this.kernel);
+    this.slow = new SlowItems();
+    const build = await this.build(design);
     this.open = { project, design, build };
   }
 
@@ -295,11 +324,11 @@ export class Session implements ToolHost {
       throw new Refusal(`${op} refused: ${e instanceof Error ? e.message : String(e)}`);
     }
     const before = new Set(Object.entries(o.build.results).filter(([, r]) => r.status !== "failed").map(([id]) => id));
-    const build = await rebuildTimeline(design, this.cache, this.kernel);
+    const build = await this.build(design);
     // Refused when an item that built before fails now, or the item the command added fails: nothing is recorded.
     const broke = design.timeline.features.filter((f) => build.results[f.id]?.status === "failed" && (before.has(f.id) || !(f.id in o.build.results)));
     if (broke.length > 0) {
-      o.build = await rebuildTimeline(o.design, this.cache, this.kernel);
+      o.build = await this.build(o.design);
       const words = broke.map((f) => `${f.provenance.self.label}: ${fileWords((build.results[f.id] as { message: string }).message)}`).join("; ");
       throw new Refusal(`${op} refused, nothing changed: ${words}`);
     }

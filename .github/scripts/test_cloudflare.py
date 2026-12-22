@@ -1,6 +1,6 @@
 """The live site's Cloudflare set-up: python3 -m unittest discover -s .github/scripts
 
-The site is an assets-only Worker (.github/cloudflare/wrangler.jsonc) whose
+The site is static files on a Worker (.github/cloudflare/wrangler.jsonc) whose
 header and path rules are the build's _headers and _redirects
 (apps/fission/public/). What a mistake there costs is silent until a visitor
 hits it, so the rules that matter are checked here:
@@ -22,7 +22,11 @@ hits it, so the rules that matter are checked here:
   ours can't steer it), cross-origin isolation (COOP same-origin with COEP
   require-corp, 2026-12-17: shared memory for the kernel's threads), camera,
   microphone and location refused, HTTPS kept;
-- no code of ours runs there (no "main"), and wrangler is pinned exactly by
+- the only code of ours there is missing.js, run only for an address with no
+  file: it answers 404, kept by nobody, with the same security headers, and
+  reads nothing of the request and calls nothing;
+- the site has one address: no workers.dev copy, no preview addresses;
+- wrangler is pinned exactly by
   its own lock file, which the deploy installs with npm ci --ignore-scripts.
 .github/cloudflare/check-site.mjs checks a deployed copy in a real browser."""
 
@@ -66,12 +70,37 @@ PAGE_CACHE = "public, max-age=0, must-revalidate, no-transform"
 PAGE_LINES = "".join(f"{p}\n  Cache-Control: {PAGE_CACHE}\n" for p in PAGES)
 
 
+def missing_headers(script):
+    """{name lower-cased: value} of the headers missing.js writes."""
+    return {k.lower(): v for k, v in re.findall(r'^\s+"([A-Za-z-]+)": "([^"]*)",$', script, flags=re.M)}
+
+
+def script_problems(script):
+    """What is wrong with missing.js, as plain lines (none: [])."""
+    out = []
+    code = re.sub(r"^\s*//.*$", "", script, flags=re.M)
+    # With its header lines taken out, the code is exactly this and nothing more.
+    bare = re.sub(r"\s+", " ", re.sub(r'^\s+"[A-Za-z-]+": "[^"]*",$', "", code, flags=re.M)).strip()
+    if bare != 'export default { fetch() { return new Response("Not found\\n", { status: 404, headers: { }, }); }, };':
+        out.append("missing.js does more than answer 404")
+    wanted = dict(SECURITY, **{"x-content-type-options": "nosniff", "cache-control": "no-store", "content-type": "text/plain; charset=utf-8"})
+    found = missing_headers(script)
+    for name in sorted(wanted.keys() | found.keys()):
+        if wanted.get(name) != found.get(name):
+            out.append(f"missing.js sends {name}: {found.get(name)}, not {wanted.get(name)}")
+    return out
+
+
 def problems(config, headers, redirects):
     """What is wrong with the three files' contents, as plain lines (none: [])."""
     out = []
     assets = config.get("assets", {})
-    if "main" in config:
-        out.append("wrangler.jsonc runs code (main); the site is assets only")
+    if config.get("main") != "missing.js":
+        out.append(f"main is {config.get('main')!r}: the only code there is missing.js")
+    if config.get("workers_dev") is not False or config.get("preview_urls") is not False:
+        out.append("workers_dev and preview_urls must be false: the site has one address")
+    for name in sorted(config.keys() - {"name", "compatibility_date", "main", "assets", "workers_dev", "preview_urls"}):
+        out.append(f"wrangler.jsonc has {name}, which the site doesn't need")
     if assets.get("directory") != "../../apps/fission/dist":
         out.append(f"assets.directory is {assets.get('directory')!r}, not the built app")
     if assets.get("html_handling") != "none":
@@ -127,7 +156,7 @@ def read(path):
 
 
 GOOD = dict(
-    config={"name": "s", "assets": {"directory": "../../apps/fission/dist", "html_handling": "none", "not_found_handling": "none"}},
+    config={"name": "s", "main": "missing.js", "workers_dev": False, "preview_urls": False, "assets": {"directory": "../../apps/fission/dist", "html_handling": "none", "not_found_handling": "none"}},
     headers="/*\n  X-Content-Type-Options: nosniff\n" + SECURITY_LINES + "/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n" + PAGE_LINES,
     redirects="# c\n/ /index.html 200\n",
 )
@@ -173,7 +202,23 @@ class RulesTest(unittest.TestCase):
         old = GOOD["headers"].replace("cross-origin-opener-policy: same-origin\n", "cross-origin-opener-policy: same-origin-allow-popups\n").replace("require-corp", "credentialless")
         self.assertEqual(broken(headers=old), ["/* lacks cross-origin-opener-policy: same-origin", "/* lacks cross-origin-embedder-policy: require-corp"])
         config = dict(GOOD["config"], main="src/index.js")
-        self.assertEqual(problems(config, GOOD["headers"], GOOD["redirects"]), ["wrangler.jsonc runs code (main); the site is assets only"])
+        self.assertEqual(problems(config, GOOD["headers"], GOOD["redirects"]), ["main is 'src/index.js': the only code there is missing.js"])
+        without = {k: v for k, v in GOOD["config"].items() if k != "main"}
+        self.assertEqual(problems(without, GOOD["headers"], GOOD["redirects"]), ["main is None: the only code there is missing.js"])
+        for name in ("workers_dev", "preview_urls"):
+            self.assertEqual(problems(dict(GOOD["config"], **{name: True}), GOOD["headers"], GOOD["redirects"]), ["workers_dev and preview_urls must be false: the site has one address"])
+        # Left out, workers_dev is on by default when there is no route: it must be said.
+        unsaid = {k: v for k, v in GOOD["config"].items() if k != "workers_dev"}
+        self.assertEqual(problems(unsaid, GOOD["headers"], GOOD["redirects"]), ["workers_dev and preview_urls must be false: the site has one address"])
+        self.assertEqual(problems(dict(GOOD["config"], vars={"A": "b"}), GOOD["headers"], GOOD["redirects"]), ["wrangler.jsonc has vars, which the site doesn't need"])
+
+    def test_the_missing_file_answer(self):
+        script = read(os.path.join(CLOUDFLARE, "missing.js"))
+        self.assertEqual(script_problems(script), [])
+        self.assertEqual(script_problems(script.replace('"no-store"', '"public, max-age=31536000"')), ["missing.js sends cache-control: public, max-age=31536000, not no-store"])
+        self.assertEqual(script_problems(script.replace('        "X-Frame-Options": "DENY",\n', "")), ["missing.js sends x-frame-options: None, not DENY"])
+        self.assertEqual(script_problems(script.replace("fetch() {", "fetch(request) {")), ["missing.js does more than answer 404"])
+        self.assertEqual(script_problems(script + 'import "./more.js";\n'), ["missing.js does more than answer 404"])
 
     def test_pages_must_forbid_rewriting(self):
         no_index = GOOD["headers"].replace(f"/index.html\n  Cache-Control: {PAGE_CACHE}\n", "")
