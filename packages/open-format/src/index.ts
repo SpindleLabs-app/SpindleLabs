@@ -24,3 +24,4 @@ export { canonicalJson, identify, MAX_PLAIN_BYTES, nowRfc3339, plainToPackage, r
 export type { AnyRead, ConvertOptions, PackageContents, ReadResult } from './package.ts';
 export { LOCAL_EXTENSION_PREFIX, PERSONAL_FIELDS, stripForShare } from './share.ts';
 export type { ShareOptions } from './share.ts';
+export { unknownIn, withoutUnknown } from './unknown.ts';

@@ -26,10 +26,10 @@ export function loadKernel(): ReturnType<typeof wasm.initSync> {
   return loaded;
 }
 
-export function nodeKernel(): KernelCalls {
+/** Every kernel call, run at once on this thread and throwing as the kernel throws; `told` hears a test's stages. */
+export function nodeOps(told: (stage: TestStage) => void): { [K in keyof KernelOps]: (...a: KernelOps[K]["args"]) => KernelOps[K]["result"] } {
   loadKernel();
-  const testListeners = new Set<(stage: TestStage) => void>();
-  const ops: { [K in keyof KernelOps]: (...a: KernelOps[K]["args"]) => KernelOps[K]["result"] } = {
+  return {
     kernel_version: () => (entry.kernel_version(), releaseVersion), // the release's version, as the app's worker answers (a TestLab test file keeps it)
     make_box: (w, d, h) => entry.make_box(w, d, h),
     make_cylinder: (r, h) => entry.make_cylinder(r, h),
@@ -58,10 +58,15 @@ export function nodeKernel(): KernelCalls {
     body_construct: (make) => entry.body_construct(make),
     slice_stl: (stl, layerHeight, wallCount, infillPercent, supports, warmUp, betterGrip, filament) => entry.slice_stl(stl, layerHeight, wallCount, infillPercent, supports, warmUp, betterGrip, undefined, filament),
     print_file_stl: (stl, layerHeight, wallCount, infillPercent, supports, plate, nozzle, warmUp, betterGrip, filament) => entry.print_file_stl(stl, layerHeight, wallCount, infillPercent, supports, plate, nozzle, warmUp, betterGrip, undefined, filament),
-    stress_test: (body, test) => entry.stress_test(body, test, (stage: TestStage) => testListeners.forEach((l) => l(stage))),
-    heat_test: (body, test) => entry.heat_test(body, test, (stage: TestStage) => testListeners.forEach((l) => l(stage))),
+    stress_test: (body, test) => entry.stress_test(body, test, told),
+    heat_test: (body, test) => entry.heat_test(body, test, told),
     wasm_bytes: () => loaded!.memory.buffer.byteLength,
   };
+}
+
+export function nodeKernel(): KernelCalls {
+  const testListeners = new Set<(stage: TestStage) => void>();
+  const ops = nodeOps((stage) => testListeners.forEach((l) => l(stage)));
   return {
     // Async like the worker, and errors become KernelError rejections as
     // the app's client gives them (through the same plain-data form).
