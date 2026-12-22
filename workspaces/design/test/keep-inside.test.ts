@@ -117,7 +117,8 @@ test("the pointer hint by the right edge comes back inside too", () => {
 
 test("a phone held sideways: the size boxes stay above the view's bottom bar (B3-3), worked by hand; a taller view leaves them beside it", () => {
   // The view 852 × 300 px, its bar's top at y 240. The boxes placed at 220 are drawn from 220 + 14 = 234 to
-  // 234 + 52 = 286. They must end 4 px above the bar, at 236: 50 px up, so top 170.
+  // 234 + 52 = 286, past the 236 that is 4 px above the bar. So they go over the point with the same 14 px gap: drawn
+  // from 220 - 14 - 52 = 154 to 206, which is top 154 - 14 = 140. Pushed up only as far as the bar they covered the point.
   const { host, draw } = setup(0, 0, 852, 300);
   const view = host.ownerDocument.defaultView as unknown as { matchMedia: (q: string) => { matches: boolean } };
   let short = true;
@@ -129,12 +130,20 @@ test("a phone held sideways: the size boxes stay above the view's bottom bar (B3
   const boxes = typedBoxes(host, { locks: () => {}, enter: () => {}, escape: () => {} });
   draw(boxes.element, 18, 14, 186, 52);
   boxes.show(["length"], {}, 300, 220);
-  assert.equal(boxes.element.style.top, "170px");
-  // Ending exactly 4 px above it (170 + 14 + 52 = 236) is left alone; 1 px lower moves up 1.
+  assert.equal(boxes.element.style.top, "140px");
+  // Ending exactly 4 px above it (170 + 14 + 52 = 236) is left alone; 1 px lower goes over: 171 - 28 - 52 = 91.
   boxes.show(["length"], {}, 300, 170);
   assert.equal(boxes.element.style.top, "170px");
   boxes.show(["length"], {}, 300, 171);
-  assert.equal(boxes.element.style.top, "170px");
+  assert.equal(boxes.element.style.top, "91px");
+  // No room over the point: boxes 120 px tall at 130 would start at 130 - 14 - 120 = -4, off the view. Drawn from 144 to
+  // 264 they go up the 28 px to 236 instead: top 102. At 134 they just fit over it, from 0: top -14.
+  draw(boxes.element, 18, 14, 186, 120);
+  boxes.show(["length"], {}, 300, 130);
+  assert.equal(boxes.element.style.top, "102px");
+  boxes.show(["length"], {}, 300, 134);
+  assert.equal(boxes.element.style.top, "-14px");
+  draw(boxes.element, 18, 14, 186, 52);
   // Not a short view: only the view's own edge counts. 220 + 14 + 52 = 286 is inside 300.
   short = false;
   boxes.show(["length"], {}, 300, 220);

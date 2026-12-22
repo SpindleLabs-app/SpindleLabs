@@ -83,7 +83,7 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
   const document = host.ownerDocument;
   /**
    * On a phone held sideways the view is so short that the boxes opened over its bottom bar (Fit, Home, Top): there
-   * they stay above it (B3-3). A taller view has room beside the bar.
+   * they go above the point instead (B3-3), or, with no room there, just above the bar. A taller view has room beside it.
    */
   const barTop = (): number => {
     if (document.defaultView?.matchMedia?.("(max-height: 500px)").matches !== true) return Infinity;
@@ -265,7 +265,13 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
       const place = (px: number, py: number) => {
         root.style.left = `${Math.round(px)}px`;
         root.style.top = `${Math.round(py)}px`;
-        keepInside(root, host, barTop());
+        const floor = barTop();
+        const drawn = root.getBoundingClientRect();
+        const view = host.getBoundingClientRect();
+        const gap = drawn.top - view.top - Math.round(py); // the style sheet's step down from the point
+        const above = Math.round(py) - 2 * gap - drawn.height;
+        if (drawn.bottom > floor && above + gap >= 0) root.style.top = `${Math.floor(above)}px`; // the same gap over the point
+        keepInside(root, host, floor);
       };
       place(x, y);
       // The point just placed is at the pointer, which the boxes sit beside by design; the others are what a later tap may need.
