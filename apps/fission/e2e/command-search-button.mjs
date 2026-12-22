@@ -76,6 +76,7 @@ try {
     // Tapping outside the card closes the box, nothing run.
     await press("#command-search-button");
     await page.waitForSelector("#command-search-input", { state: "visible" });
+    await page.waitForTimeout(600); // a press sooner is the tail of the one that opened it (backdrop.ts)
     await page.mouse.click(width / 2, height - 4);
     await page.waitForSelector("#command-search-input", { state: "detached" });
     // Hidden while a sketch is edited (S does nothing there), shown again once it is finished (test audit 2026-11-18 E-6:

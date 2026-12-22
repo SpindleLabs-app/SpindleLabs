@@ -29,7 +29,8 @@ import.meta.glob(["../../../packages/ui/src/styles/*.css", "../../../packages/pr
 import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, leaveOutUnknown, notKeptWords, projectFromJson, readProjectFile, writeProjectFile, type PackageCarry, routeFiles, unknownQuestion, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
 import { ProjectGone, shellTabs, StayedLive, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
-import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { keepTyping } from "./keep-typing.ts";
+import { closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
@@ -298,6 +299,7 @@ function mountingDone<T>(run: () => T): T {
 }
 /** Puts an undo snapshot back: read like an opened file, so a snapshot that doesn't read cleanly leaves everything as it was. */
 function restoreSnapshot(text: string) {
+  const putBack = keepTyping(document);
   const project = projectFromJson(text, workspaces);
   ctx.project = project;
   const file = filesOf.get(text);
@@ -309,6 +311,7 @@ function restoreSnapshot(text: string) {
   pool.forgetAll(); // every warm workspace showed the project as it was
   show(current);
   if (split) mountSplit(split.id);
+  putBack();
   autosave?.changed();
 }
 
@@ -1684,16 +1687,38 @@ const shellShortcuts: Record<string, (e: Event) => boolean> = {
     return true;
   },
 };
+/** Keys that go on while held; any other shortcut runs once a press (B5-6: Ctrl+S held a second saved 20 files, M held typed "mmmm" into Move's box). */
+const HELD_KEYS = UNDO_KEYS;
+/** The key held since it ran a shortcut that runs once a press. */
+let ranBy: string | null = null;
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (!e.repeat) return void (ranBy = null);
+    // A held Enter pressed a button again and again: one press of the key is one press of the button.
+    const pressing = e.key === "Enter" && e.target instanceof HTMLButtonElement;
+    if (!pressing && (ranBy === null || e.code !== ranBy)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  },
+  true,
+);
 function runShortcut(chord: Chord, e: Event) {
+  // Taken already by what the key was pressed in (a list's own Escape, a panel's Enter): one press does one thing (B5-1, B5-5).
+  if (e.defaultPrevented) return;
   // Every dialog the app opens is modal (the key list, the guide, Design's item menu and its questions): while one is
   // open no shortcut runs, so Escape is the dialog's own and the browser closes it, wherever the focus went
   // (timeline hunt, finding 13: the item menu stayed open once the focus had left it).
   if (document.querySelector("dialog[open]")) return;
   const panes = panesInUse();
   const entry = shortcuts.lookup(chord, panes.map((p) => pool.showing(p)!));
-  if (!entry || (!entry.inText && inText(e.target) && !(UNDO_KEYS.has(entry.id) && undoIsOurs(e.target)))) return;
+  // WebKit sends copy, cut and paste to the box the text caret was last in, even one hidden since: with the focus in no text box they are the app's (B1-2).
+  const on = e.type === "keydown" || inText(document.activeElement) ? e.target : document.activeElement;
+  if (!entry || (!entry.inText && inText(on) && !(UNDO_KEYS.has(entry.id) && undoIsOurs(on)))) return;
   const done = entry.scope === "app" ? shellShortcuts[entry.id]?.(e) : pool.awake(panes.find((p) => pool.showing(p) === entry.scope)!)?.view.shortcut?.(entry.id, e);
-  if (done !== false && done !== undefined) e.preventDefault();
+  if (done === false || done === undefined) return;
+  e.preventDefault();
+  if (e instanceof KeyboardEvent && !HELD_KEYS.has(entry.id)) ranBy = e.code;
 }
 const clipboardChords = new Set<string>(Object.values(CLIPBOARD_CHORDS));
 document.addEventListener("keydown", (e) => {
@@ -1840,9 +1865,7 @@ ctx.history.onChange(() => {
   if (bodiesSeen >= 0 && firstBodyMade(bodiesSeen, now, ctx.history.canUndo())) countUsage(window, "first-body");
   bodiesSeen = now;
 });
-settingsDialog.addEventListener("click", (e) => {
-  if (e.target === settingsDialog) settingsDialog.close(); // the backdrop belongs to the dialog element
-});
+closeOnBackdrop(settingsDialog, () => settingsDialog.close());
 /** The kernel's release, once it has started (the top bar shows it; live design waits for it). */
 const kernelVersion = ctx.kernel.call("kernel_version") as Promise<string>;
 /**
@@ -2021,7 +2044,7 @@ function undoRedo(which: "undo" | "redo") {
  * The tool whose panel is open in a pane on screen (issue #520, as Fusion's): Undo cancels just it, taking back no older
  * step (it recorded nothing before its OK); Redo and History's jumps wait until it closes, so nothing typed is lost.
  */
-function openTool(): { name: string; cancel(): void } | null {
+function openTool(): { name: string; cancel(): void; drawing?: true } | null {
   for (const p of panesInUse()) {
     const tool = pool.awake(p)?.view.openTool?.() ?? null;
     if (tool) return tool;
@@ -2030,7 +2053,7 @@ function openTool(): { name: string; cancel(): void } | null {
 }
 function undoRedoNow(which: "undo" | "redo") {
   const tool = openTool();
-  if (tool) {
+  if (tool && !(tool.drawing && which === "redo")) {
     if (which === "undo") tool.cancel();
     return showUndoRedo();
   }
@@ -2057,7 +2080,7 @@ function showUndoRedo() {
     if (waiting) b.setAttribute("aria-busy", "true");
     // What it says of the project's own steps, tool or none: the browser checks read it to see that nothing was recorded.
     b.dataset.projectStep = label === null ? `Nothing to ${id}` : `${verb} ${label} (${chordLabel(chord, mac)})`;
-    if (tool && !waiting) {
+    if (tool && !waiting && !(tool.drawing && id === "redo")) {
       // A tool open: Undo cancels it alone, Redo waits until it closes (issue #520).
       b.disabled = id === "redo";
       b.title = id === "undo" ? `Undo: cancel ${tool.name} (${chordLabel(chord, mac)})` : `Redo waits until ${tool.name} is closed (OK or Cancel)`;
@@ -2114,7 +2137,7 @@ function jumpHistory(step: number) {
   const now = () => {
     const tool = openTool();
     // Going back would close the tool and lose what is typed in it (issue #520): it waits until the tool closes.
-    if (tool) return passingStatus(`Finish or cancel ${tool.name} first (OK or Cancel), then go back in History.`);
+    if (tool && !tool.drawing) return passingStatus(`Finish or cancel ${tool.name} first (OK or Cancel), then go back in History.`);
     const target = ctx.history.steps()[step];
     try {
       // Refused while a sketch is open, for a step from before it (its own steps only, issue #520).

@@ -60,6 +60,7 @@ try {
   await check("1280 px: a click outside the card closes it", async () => {
     const page = await fresh(1280);
     await openSettings(page, false);
+    await page.waitForTimeout(600); // a press sooner is the tail of the one that opened it (backdrop.ts)
     await page.mouse.click(5, 400);
     assert.equal(await isOpen(page), false);
     await page.context().close();

@@ -102,6 +102,7 @@ export const SECONDS = {
   "insert.mjs": 27,
   "item-kinds.mjs": 26,
   "journeys.mjs": 203,
+  "key-reach.mjs": 75,
   "kept-history.mjs": 36,
   "kernel-lost.mjs": 40,
   "kernel-quiet.mjs": 21,

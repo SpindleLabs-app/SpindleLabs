@@ -4,6 +4,7 @@
 // belongs to a workspace not on screen: "Open in Image?" with Cancel and
 // Open in Image. Cancel, Escape or a click outside keep you where you were
 // and open nothing. Styles: src/styles/open-elsewhere.css.
+import { closeOnBackdrop } from "./backdrop.ts";
 
 /** The words of the question: the heading and the line under it. */
 export function openElsewhereWords(fileName: string, kind: string, workspace: string, from: string | null): { heading: string; words: string; confirm: string } {
@@ -59,12 +60,7 @@ export function openElsewhere(doc: Document): OpenElsewhere {
     e.preventDefault();
     finish(false);
   });
-  dialog.addEventListener("click", (e) => {
-    if (e.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    const { clientX: x, clientY: y } = e as MouseEvent;
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) finish(false);
-  });
+  closeOnBackdrop(dialog, () => finish(false));
   // The app's shortcuts listen on the document: keys pressed here stay here.
   dialog.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {

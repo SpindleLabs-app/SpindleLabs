@@ -113,10 +113,9 @@ import { editRegionWords, offerOf, pickRegionWords, regionChosenWords, regionOff
 import { sketchRegions, type RegionRef } from "./regions.ts";
 import { rounding, SNAP_PIXELS, snapOnSketch, snapsNow, withSnap, type BodySnaps, type Snap } from "./snap.ts";
 import { aimOf, anchorOf, lengthRefused, liveValues, NO_AIM, typedFields, withLocks, type Locks } from "./typed-entry.ts";
-import { isShapeTool } from "./sketch-shapes.ts";
 import { typedBoxes } from "./typed-boxes.ts";
 import { hintOf, LET_GO, pointerHint } from "./pointer-hint.ts";
-import { clickAt, CONSTRAINT_MARK_PIXELS, curveCount, hoverTool, DEFAULT_GRID_SNAP, drawStep, GRID_ATE_RADIUS, NO_RADIUS, ORIGIN_PLANES, originPlanes, sketchDrawings, startTool, switchTool, toolBusy, unfinishedWords, type SketchTool, type ToolKind } from "./sketch-tool.ts";
+import { clickAt, CONSTRAINT_MARK_PIXELS, curveCount, hoverTool, DEFAULT_GRID_SNAP, drawStep, GRID_ATE_RADIUS, NO_RADIUS, ORIGIN_PLANES, originPlanes, sketchDrawings, startTool, dropBegun, shapeBegun, switchTool, toolBusy, unfinishedWords, type SketchTool, type ToolKind } from "./sketch-tool.ts";
 import { gapLabel, gapLook, outlineGap } from "./sketch-gap.ts";
 import { sketchPanel } from "./sketch-panel.ts";
 import { sketchToolbar } from "./sketch-toolbar.ts";
@@ -489,6 +488,9 @@ function lightRows(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<s
   }
 }
 
+/** The Browser row last pressed with a pointer, or null once a key pressed one: only a row pressed so counts as the view for Enter. */
+let rowPressed: string | null = null;
+
 /**
  * Fills the browser slot with the document's tree: groups fold (native
  * details/summary). A row for selectable geometry (Body 1, a profile) is a button
@@ -501,9 +503,10 @@ function lightRows(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<s
  * double-click on it or a Timeline row opens the item (`onOpen`, 25a3).
  * The items the last rebuild failed (`failed`) have no Body row and their
  * Timeline rows select nothing. Rebuilt on every edit and after every
- * rebuild that changes `failed`; folding is kept by id.
+ * rebuild that changes `failed`; folding is kept by id. While `picking`
+ * says a tool takes the picks, a double-click picks and opens nothing.
  */
-function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<string>, onSelect: (ref: GeometryReference, kind: ClickKind, rows: readonly GeometryReference[]) => void, onMenu: (node: string, at: { x: number; y: number }) => void, onOpen: (node: string) => void, onEye: (node: string) => void, onSelectAll: () => void, buildAreaShown = false) {
+function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<string>, onSelect: (ref: GeometryReference, kind: ClickKind, rows: readonly GeometryReference[]) => void, onMenu: (node: string, at: { x: number; y: number }) => void, onOpen: (node: string) => void, onEye: (node: string) => void, onSelectAll: () => void, picking: () => boolean, buildAreaShown = false) {
   // Rows with the timeline's item menu (24f3): every Timeline row by its item's id, and each sketch's row in Sketches.
   const items = new Set(doc.timeline.features.map((f) => f.id));
   const refOf = rowReferences(doc, failed);
@@ -568,9 +571,17 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
         row.dataset.label = n.label;
         row.dataset.tip = row.title;
         row.dataset.node = n.id;
-        if (ref) row.addEventListener("click", (e) => onSelect(ref, clickKind(e as MouseEvent), rows)); // Ctrl or Cmd toggles (SL #524), Shift adds a range (Ben, 2026-12-10)
+        if (ref) row.addEventListener("click", (e) => {
+          // Safari on a Mac gives a pressed button no focus, and Delete is for the row that has it (B1-3).
+          if (document.activeElement !== row) row.focus({ preventScroll: true });
+          const { detail } = e as MouseEvent;
+          rowPressed = detail > 0 ? n.id : null;
+          // With a tool open that picks bodies, a double-click is one pick: its second click would take it back (C6-5).
+          if (detail > 1 && picking()) return;
+          onSelect(ref, clickKind(e as MouseEvent), rows);
+        }); // Ctrl or Cmd toggles (SL #524), Shift adds a range (Ben, 2026-12-10)
         if (items.has(n.id) || n.id.startsWith("sketches/") || n.id.startsWith(CONSTRUCTION_ROW) || n.id.startsWith("body-")) {
-          row.addEventListener("dblclick", () => onOpen(n.id));
+          row.addEventListener("dblclick", () => !picking() && onOpen(n.id)); // never throwing away what an open tool holds (C6-5)
           // The row's menu: a right-click at the pointer, or the ⋯ button under itself.
           row.addEventListener("contextmenu", (e) => {
             e.preventDefault();
@@ -821,7 +832,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Draws the browser for `doc` with the last rebuild's failed items (no Body row for them). */
   function drawBrowser(doc: DesignDocument) {
     rowsFailed = failedNow;
-    browser(ctx.browser, doc, failedNow, selectRow, openRowMenu, (node) => openItem(itemOfRow(node)), toggleHidden, () => void selectAllBodies(), buildAreaOn);
+    browser(ctx.browser, doc, failedNow, selectRow, openRowMenu, (node) => openItem(itemOfRow(node)), toggleHidden, () => void selectAllBodies(), () => clicksTaken(), buildAreaOn);
     showBuildAreaWords();
     afterBrowser();
   }
@@ -2502,12 +2513,18 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (message === sketchNote) return;
       sketchNote = message;
       if (mode.kind === "edit") drawSketches();
+      else showPickNote();
     },
     // A panel shown afresh has no note, and neither has the pointer.
-    showPick: (constructs) => ((sketchNote = ""), sketchPanelBox.showPick(constructs)),
+    showPick: (constructs) => ((sketchNote = ""), showPickNote(), sketchPanelBox.showPick(constructs)),
     showEditing: (...args) => ((sketchNote = ""), sketchPanelBox.showEditing(...args)),
     hide: () => ((sketchNote = ""), sketchPanelBox.hide()),
   };
+  /** Why Create sketch refused the face picked, by the pointer too: on a phone the panel's words wait in the shut sheet. */
+  function showPickNote() {
+    if (mode.kind !== "pick" || sketchNote === "") return hint.hide();
+    hint.show(sketchNote, Math.min(screen.x, Math.max(0, viewport.element.clientWidth - 200)), screen.y, true);
+  }
   /** The tool whose unfinished shape Extrude or Finish sketch last warned of: pressed again with it unchanged, it goes on (`unfinishedWords`). */
   let warnedUnfinished: SketchTool | null = null;
   /** True when `verb` must wait: the tool has a shape half drawn that it would drop, and this is the first press since. */
@@ -2624,8 +2641,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     return across > 0 && Number.isFinite(across) ? 1 / across : undefined;
   }
 
+  /** Whether the shell was last told a shape is half drawn (its Undo button says what it would do). */
+  let toldDrawing = false;
   /** Draws every sketch, the edited one with its grid, points and preview. */
   function drawSketches() {
+    if (drawingBegun() !== toldDrawing) {
+      toldDrawing = !toldDrawing;
+      queueMicrotask(() => putAway || ctx.toolChanged?.());
+    }
     // A point being dragged (47d3) shows the sketch as its last solved step left it, until it is let go and recorded.
     // A dimension's value being typed (batch 3) shows the sketch as the solver puts it at that value, until Enter or Escape.
     const doc = pointDrag && dragStillFor(pointDrag) ? (pointDrag.landed?.doc ?? pointDrag.doc) : (dimensionLiveDoc() ?? (ctx.project.workspaces.design as DesignDocument | undefined));
@@ -2646,7 +2669,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const anchor = editing && anchorOf(doc, editing.tool);
     sketchBar.showPicked(editing?.tool.kind === "select" ? stillPicked(doc.sketches.find((s) => s.id === editing.tool.sketch), editing.tool.picked).length : 0);
     sketchBar.showSeparate(editing?.tool.kind === "select" && editing.tool.separate === true);
-    if (!editing) return (typed.hide(), sketchBar.showType(false), hint.hide());
+    if (!editing) return (typed.hide(), sketchBar.showType(false), showPickNote());
     const width = viewport.element.clientWidth;
     sketchBar.showType(typedFields(editing.tool).length > 0);
     // A dimension waiting for its value (47e): its box by its label, starting at the size as drawn.
@@ -3858,8 +3881,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * recorded before its OK, so cancelling it takes back everything it did. A Move that Insert or Duplicate opened on
    * what it made is that command's own (`moveAfterStep`): Undo takes the command back.
    */
-  function toolToCancel(): { name: string; cancel(): void } | null {
+  function toolToCancel(): { name: string; cancel(): void; drawing?: true } | null {
     if (!shown) return null;
+    if (mode.kind === "edit" && drawingBegun()) return { name: "the shape being drawn", cancel: dropDrawing, drawing: true };
     if (mode.kind === "pick") return { name: "Create sketch", cancel: () => leaveSketch() };
     if (extruding || extrudeBox.shown) return { name: "Extrude", cancel: () => leaveExtrude() };
     if (editBox.editing !== null) return { name: "Edit feature", cancel: () => leaveEdit() };
@@ -3871,6 +3895,23 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (measureBox.shown) return { name: "Measure", cancel: () => measureBox.close() };
     if (constructBox.shown) return { name: "Construct", cancel: () => constructBox.close() };
     return null;
+  }
+
+  /** Whether a sketch shape is begun and not drawn (sketch-tool.ts `shapeBegun`). */
+  function drawingBegun(): boolean {
+    if (mode.kind !== "edit") return false;
+    const { tool } = mode;
+    return shapeBegun(tool, designDoc().sketches.find((s) => s.id === tool.sketch));
+  }
+  /** Drops what the sketch tool had begun, the tool still lit: Escape's, and Undo's with a shape half drawn. */
+  function dropDrawing() {
+    if (mode.kind !== "edit") return;
+    mode.tool = dropBegun(mode.tool);
+    mode.snap = null;
+    toolChanges++;
+    unlock();
+    sketchBox.showError("");
+    drawSketches();
   }
 
   /** Each opening and closing of the Extrude panel counted: an OK whose build lands after it changed is out of date (bug hunt 11-04, E2). */
@@ -7642,7 +7683,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (id === "extrude-ok") {
         const active = ctx.properties.ownerDocument.activeElement;
         // A browser row clicked to pick a body or sketch keeps the focus; it counts as the view, or Enter would click it again and let the pick go (bug hunt 11-04, E3).
-        const onView = !active || active === active.ownerDocument.body || viewport.element.contains(active) || (ctx.browser.contains(active) && active.matches(".tree-row"));
+        // One reached with Tab takes its Enter, as Space, to pick its body (B5-3).
+        const onView = !active || active === active.ownerDocument.body || viewport.element.contains(active) || (ctx.browser.contains(active) && active.matches(".tree-row") && (active as HTMLElement).dataset.node === rowPressed);
         // Enter is the Move panel's OK the same way (35e2b).
         if (moveBox.shown && !extrudeBox.shown) {
           if (!onView) return false;
@@ -7701,14 +7743,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (id === "command-search") return mode.kind === "none" ? (searchBox.open(), true) : false;
       if (id === "rotate-tool") return mode.kind === "none" ? (startMove(null, "rotate"), true) : false;
       if (id === "clear-selection" && mode.kind === "edit" && toolBusy(mode.tool)) {
-        // A shape drops its clicks and keeps its polygon's sides, as the panel says (hunt 2026-11-12).
-        mode.tool = isShapeTool(mode.tool) ? { ...mode.tool, clicks: [] } : startTool(mode.tool.kind, mode.tool.sketch);
-        mode.snap = null;
-        toolChanges++;
-        unlock();
-        sketchBox.showError("");
-        drawSketches();
-        return true;
+        return dropDrawing(), true;
       }
       // Escape while a sketch point is held (47d3): the drag comes to nothing, the point back where it was pressed.
       if (id === "clear-selection" && (pointDrag || liveDrag)) {

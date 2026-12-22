@@ -4,6 +4,7 @@
 // a click outside closing it; its keys never reach the app's shortcuts.
 // Styles: styles/export-choice.css.
 
+import { closeOnBackdrop } from "@fission/ui";
 import { DOWNLOAD_3MF, DOWNLOAD_OBJ } from "./mesh-export.ts";
 
 /** The formats offered, in order: the action each runs and the words under its name. */
@@ -60,12 +61,7 @@ export function exportChoice(slot: HTMLElement, choose: (format: (typeof EXPORT_
   actions.append(cancel);
   dialog.append(heading, list, actions);
   slot.append(dialog);
-  dialog.addEventListener("click", (e) => {
-    if (e.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    const { clientX: x, clientY: y } = e as MouseEvent;
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) close();
-  });
+  closeOnBackdrop(dialog, () => close());
   dialog.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       e.preventDefault();

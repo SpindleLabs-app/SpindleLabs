@@ -7,6 +7,7 @@
 // issue on SpindleLabs' public GitHub page instead (it needs a free GitHub
 // account) and downloads the design as a file to drag into it, since a link
 // can't carry a file. Pure, but for the dialog (`bugReportDialog`).
+import { closeOnBackdrop } from "./backdrop.ts";
 
 /** The report service (supabase/functions/bug-report): files the report in SpindleLabs' private bug-reports repo. */
 export const BUG_REPORT_SERVICE = "https://lowohzkaxhtlpfdnfaol.supabase.co/functions/v1/bug-report";
@@ -292,9 +293,7 @@ export function bugReportDialog(doc: Document, hooks: BugDialogHooks): { show():
 
   setMode(firstMode());
   cancel.addEventListener("click", () => dialog.close());
-  dialog.addEventListener("click", (e) => {
-    if (e.target === dialog) dialog.close();
-  });
+  closeOnBackdrop(dialog, () => dialog.close());
   // Its keys stay in it: a tool key can't act behind the form.
   dialog.addEventListener("keydown", (e) => e.stopPropagation());
   go.addEventListener("click", () => void send());
