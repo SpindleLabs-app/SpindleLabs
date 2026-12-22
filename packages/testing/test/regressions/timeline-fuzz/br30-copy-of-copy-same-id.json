@@ -1,0 +1,72 @@
+{
+ "seed": "7047406090910031257",
+ "check": "the rebuild differs from a rebuild from scratch",
+ "issue": "SpindleLabs-app/bug-reports#30",
+ "what": "Design's box cut by a kept box (a Combine), its result duplicated, the design's box resized, the marker moved back, the result duplicated again (feature-14) and undone, then the first copy duplicated (feature-14 again). Both Duplicates of a Combine's result keep the same kernel body, so the harness's reading of feature-14 (timeline-design.ts measureBody, keyed by body id, handle and curves) handed back the first copy's names ('top:feature-11') where Design's rebuild named the face of the copy of a copy 'top:feature-13~feature-11', as a rebuild from scratch did. Harness bug: its key now holds the body's names too. Design was right. Shrunk by hand from the nightly's 362 steps (22 Dec).",
+ "steps": [
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      -40,
+      9
+     ],
+     [
+      -42,
+      -1
+     ],
+     [
+      -30,
+      -2
+     ],
+     [
+      2,
+      -32
+     ]
+    ]
+   }
+  },
+  {
+   "op": "add-preset",
+   "kind": "box",
+   "sizes": [
+    53,
+    41,
+    10
+   ]
+  },
+  {
+   "op": "add-combine",
+   "target": 0.31867863273839003,
+   "tool": 0.3852396769545974,
+   "operation": "cut",
+   "keep": true
+  },
+  {
+   "op": "add-duplicate",
+   "pick": 0.09737457999628207
+  },
+  {
+   "op": "set-size",
+   "pick": 0.23741889734840715,
+   "value": 28
+  },
+  {
+   "op": "marker",
+   "pick": 0.014550740351365499
+  },
+  {
+   "op": "add-duplicate",
+   "pick": 0.12240297347158569
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "add-duplicate",
+   "pick": 0.3913482266167665
+  }
+ ]
+}

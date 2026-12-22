@@ -582,11 +582,38 @@ function resultDiff(a: ItemResult, b: ItemResult, edgeClose: EdgeClose = exactEd
 }
 
 /**
+ * Faces or edges of one name in `a` each paired with one in `b` (as many of
+ * each): again and again the two nearest by centroid of those left, a tie
+ * (within MATCH_REL, `close`) to the pair nearer in `size` (area or length),
+ * so the pairing depends on neither list's order; returned in `a`'s order.
+ * Sorting both by raw coordinates paired twins wrongly when one side's x
+ * differed by rounding alone (bug-reports #21: an edge cut in two, measured
+ * on the display mesh); a pair that really differs still differs.
+ */
+export function twins<T extends { centroid: readonly number[] }>(a: readonly T[], b: readonly T[], size: (x: T) => number): [T, T][] {
+  const far = (x: T, y: T) => Math.hypot(...x.centroid.map((c, k) => c - y.centroid[k]));
+  const [ia, ib] = [a.map((_, i) => i), b.map((_, j) => j)];
+  const pairs: [number, number][] = [];
+  while (ia.length > 0 && ib.length > 0) {
+    let best: [number, number] = [0, 0];
+    for (let p = 0; p < ia.length; p++)
+      for (let q = 0; q < ib.length; q++) {
+        const [d, e] = [far(a[ia[p]], b[ib[q]]), far(a[ia[best[0]]], b[ib[best[1]]])];
+        const nearer = close(d, e) ? Math.abs(size(a[ia[p]]) - size(b[ib[q]])) < Math.abs(size(a[ia[best[0]]]) - size(b[ib[best[1]]])) : d < e;
+        if (nearer) best = [p, q];
+      }
+    pairs.push([ia.splice(best[0], 1)[0], ib.splice(best[1], 1)[0]]);
+  }
+  return pairs.sort((p, q) => p[0] - q[0]).map(([i, j]) => [a[i], b[j]]);
+}
+
+/**
  * The first difference between two bodies, or null: volume; each face by
  * its full name (with its tag, rule 3) with its other names (rule 4), area
  * and centroid; each edge by its name with its length and centroid. Two
  * faces or edges may carry one name (pieces tagged alike, rule 3; the same
- * two faces meeting twice, rule 5): those are matched by where they are.
+ * two faces meeting twice, rule 5): those are matched by where they are
+ * (`twins`), never by an order that rounding in a coordinate can turn.
  */
 function bodyDiff(a: ModelBody, b: ModelBody, edgeClose: EdgeClose): string | null {
   if (!close(a.volume, b.volume)) return `volume ${a.volume} vs ${b.volume}`;
@@ -594,12 +621,8 @@ function bodyDiff(a: ModelBody, b: ModelBody, edgeClose: EdgeClose): string | nu
   const keysA = a.faces.map((f) => faceKey(f.name)).sort();
   const keysB = b.faces.map((f) => faceKey(f.name)).sort();
   if (keysA.join() !== keysB.join()) return `faces [${keysA.join(", ")}] vs [${keysB.join(", ")}]`;
-  const byPlace = <T extends { centroid: readonly number[] }>(xs: T[]) => [...xs].sort((p, q) => p.centroid[0] - q.centroid[0] || p.centroid[1] - q.centroid[1] || p.centroid[2] - q.centroid[2]);
   for (const key of new Set(keysA)) {
-    const fa = byPlace(a.faces.filter((x) => faceKey(x.name) === key));
-    const fb = byPlace(b.faces.filter((x) => faceKey(x.name) === key));
-    for (const [k, f] of fa.entries()) {
-      const g = fb[k];
+    for (const [f, g] of twins(a.faces.filter((x) => faceKey(x.name) === key), b.faces.filter((x) => faceKey(x.name) === key), (x) => x.area)) {
       if (also(f) !== also(g)) return `${key} also named [${also(f)}] vs [${also(g)}]`;
       if (!close(f.area, g.area)) return `${key} area ${f.area} vs ${g.area}`;
       if (!f.centroid.every((x, i) => close(x, g.centroid[i]))) return `${key} centroid (${f.centroid.join(", ")}) vs (${g.centroid.join(", ")})`;
@@ -609,10 +632,7 @@ function bodyDiff(a: ModelBody, b: ModelBody, edgeClose: EdgeClose): string | nu
   const edgesB = b.edges.map((e) => edgeKey(e.name)).sort();
   if (edgesA.join() !== edgesB.join()) return `edges [${edgesA.join(", ")}] vs [${edgesB.join(", ")}]`;
   for (const key of new Set(edgesA)) {
-    const ea = byPlace(a.edges.filter((x) => edgeKey(x.name) === key));
-    const eb = byPlace(b.edges.filter((x) => edgeKey(x.name) === key));
-    for (const [k, e] of ea.entries()) {
-      const g = eb[k];
+    for (const [e, g] of twins(a.edges.filter((x) => edgeKey(x.name) === key), b.edges.filter((x) => edgeKey(x.name) === key), (x) => x.length)) {
       if (!edgeClose(e, g)) return `${key} length ${e.length} vs ${g.length}, centroid (${e.centroid.join(", ")}) vs (${g.centroid.join(", ")})`;
     }
   }

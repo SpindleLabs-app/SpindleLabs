@@ -430,7 +430,10 @@ export function designSubject(kernel: KernelCalls, faults: Iterable<DesignFault>
     const measureBody = (bodyId: string): ModelBody => {
       const b = build.bodies[bodyId];
       // Planted bug ("cache-by-feature"): a body read once per feature id, so later edits never reach it.
-      const key = fs.has("cache-by-feature") ? b.feature : `${bodyId}|${b.handle}|${JSON.stringify(b.curves ?? null)}`;
+      // A Combine's result and its copies share one kernel body (handle) while their names differ (a copy of a copy
+      // names a face "top:feature-13~feature-11", a copy of the original "top:feature-11"), so its names are part of the key
+      // too (bug-reports #30: a Duplicate undone and made again of another copy, its id the same, read the first one's names).
+      const key = fs.has("cache-by-feature") ? b.feature : `${bodyId}|${b.handle}|${JSON.stringify(b.curves ?? null)}|${JSON.stringify(b.named?.faces ?? null)}`;
       let body = keep ? bodies.get(key) : undefined;
       if (body === undefined) {
         // 35e2: a moved body's sides are named by the shape inside the move.
