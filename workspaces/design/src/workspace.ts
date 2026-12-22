@@ -753,6 +753,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const quietBoxes = () => void typed.element.toggleAttribute("inert", toolsWaiting > 0);
   const toolWaits = (atOnce: boolean) => void (atOnce || (toolsWaiting++, quietBoxes()));
   const toolIn = () => void (toolsWaiting > 0 && (toolsWaiting--, quietBoxes()));
+  /** Clicks in the open sketch still in line. */
+  let clicksWaiting = 0;
+  /**
+   * A line's chain with nothing but its own clicks before a digit: the boxes are up and stay the chain's, so the digit
+   * opens them at once, and the Tab and the angle after it find them (what is typed waits there for the next side).
+   */
+  const typingOnLine = () => mode.kind === "edit" && mode.tool.kind === "line" && mode.tool.from !== null && !leavingSketch && presses.waiting() === clicksWaiting;
   /** Clicks on bodies still in line: a size typed after one is for the body it brings. */
   let pickedFirst = 0;
   const pressPick = (atOnce: boolean) => void (atOnce || pickedFirst++);
@@ -816,7 +823,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     pickLabel,
     placeDimension,
     placeTyped,
-    sketchClick: (pointer: SketchPointer, how: ClickWith) => sketchPointer(pointer, how),
+    sketchClick: (pointer: SketchPointer, how: ClickWith) => ((clicksWaiting = Math.max(0, clicksWaiting - 1)), sketchPointer(pointer, how)),
     // The tools' OKs, and a Cancel that has to wait.
     okExtrude: (...typed: Parameters<typeof finishExtrude>) => okHeld(finishExtrude(...typed)),
     okEdit: (...typed: Parameters<typeof finishEdit>) => okHeld(finishEdit(...typed)),
@@ -7026,7 +7033,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const onSketchPointer = (pointer: SketchPointer) => {
     if (mode.kind !== "edit") return;
     const how = { took: locks, held: modHeld, movedAt: moves };
-    if (pointer.kind === "click") return void press.sketchClick(pointer, how);
+    if (pointer.kind === "click") return void (press.sketchClick(pointer, how) || clicksWaiting++);
     sketchPointer(pointer, how);
     // A move made while presses wait, a tool among them perhaps: an Enter after it places from here, whatever the tool now makes of it.
     if (pointer.kind === "move" && pointer.at && presses.waiting() > 0) {
@@ -7522,6 +7529,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       data.setData("text/plain", token);
       return void press.copyLater(token), true;
     }
+    if (typedSizeKey(id) !== null && typingOnLine()) return shortcutNow(id, e);
     const atOnce = press.key(id, id === "paste-bodies" ? clipboardText(e) : null, deleteFocus());
     if (TOOL_KEY.test(id)) toolWaits(atOnce);
     return true;
