@@ -64,6 +64,24 @@ export async function handleLine(line: string, host: ToolHost, info: ServerInfo)
   return JSON.stringify(await answer(id, msg.method, params, host, info));
 }
 
+/** A ping's answer, which waits for nothing; null for any other line (`handleLine` answers those, a ping too). */
+export function handlePing(line: string): string | null {
+  // Most lines are no ping, and one may be long: only a short one is read twice.
+  if (line.length > 1000 || !line.includes('"ping"')) return null;
+  let msg: unknown;
+  try {
+    msg = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (!isObject(msg) || msg.jsonrpc !== "2.0" || msg.method !== "ping") return null;
+  if (typeof msg.id !== "string" && typeof msg.id !== "number") return null;
+  if (msg.params !== undefined && !isObject(msg.params)) return null;
+  return JSON.stringify(PONG(msg.id));
+}
+
+const PONG = (id: string | number): Reply => ({ jsonrpc: "2.0", id, result: {} });
+
 async function answer(id: string | number, method: string, params: Record<string, unknown>, host: ToolHost, info: ServerInfo): Promise<Reply> {
   switch (method) {
     case "initialize": {
@@ -76,7 +94,7 @@ async function answer(id: string | number, method: string, params: Record<string
       };
     }
     case "ping":
-      return { jsonrpc: "2.0", id, result: {} };
+      return PONG(id);
     case "tools/list":
       return { jsonrpc: "2.0", id, result: { tools: host.tools() } };
     case "tools/call": {

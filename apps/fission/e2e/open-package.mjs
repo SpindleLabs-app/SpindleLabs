@@ -11,9 +11,9 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { preview } from "vite";
-import { assembleZip, crc32, plainToPackage } from "../../../packages/open-format/src/index.ts";
+import { assembleZip, crc32, plainToPackage, readPackage, writePackage } from "../../../packages/open-format/src/index.ts";
 import { launch } from "./browser.mjs";
-import { historyBytes, isPackage } from "./saved-project.mjs";
+import { historyBytes, isPackage, manifestOf } from "./saved-project.mjs";
 import { pinProperties } from "./properties.mjs";
 import { chooseFile, closePanels, openPanel, startWithBox } from "./start.mjs";
 import { REPEAT_MS } from "../../../packages/ui/src/press-guard.ts";
@@ -191,6 +191,40 @@ try {
         assert.ok(dropped, "the drop was taken");
         await volume(page, "30,000 mm³");
         assert.equal(await status(page), "");
+      } finally {
+        await page.context().close();
+      }
+    });
+  }
+
+  for (const [width, tap] of [[1280, false], [375, true]]) {
+    await check(`a package's parts and details this app doesn't know are asked about: kept by a save, or left out of it (${width} px${tap ? ", taps" : ""})`, async () => {
+      const page = await fresh(width, tap);
+      try {
+        const read = await readPackage(await plainToPackage(new Uint8Array(historyBytes(await save(page, tap)))));
+        read.manifest.document.colour = "red";
+        read.manifest.parts.push({ path: "extra.bin", role: "com-example", mediaType: "application/octet-stream", size: 0, sha256: "" });
+        const theirs = Buffer.from(await writePackage({ manifest: read.manifest, parts: new Map([...read.parts, ["extra.bin", new Uint8Array([1])]]) }));
+        const question = "This file also holds a part SpindleLabs doesn't know (extra.bin) and a detail SpindleLabs doesn't know (document.colour). Save keeps such things, so they go to whoever you give the file to. Leave them out?";
+        const holds = (bytes) => [manifestOf(bytes).document.colour, manifestOf(bytes).parts.some((p) => p.path === "extra.bin")];
+        const press = (id) => (tap ? page.tap(id) : page.click(id));
+        for (const [button, left] of [["#app-update-other", ["red", true]], ["#app-update-reload", [undefined, false]]]) {
+          await open(page, "theirs.spindle", theirs);
+          await page.waitForSelector("#app-update[data-kind=unknown-parts]");
+          assert.equal(await page.textContent("#app-update span"), question);
+          // Whole on the screen, both buttons with it.
+          const box = await page.locator("#app-update").boundingBox();
+          assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= (tap ? 812 : 800), JSON.stringify(box));
+          if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/unknown-parts-${width}.png` });
+          await press(button);
+          await page.waitForSelector("#app-update", { state: "detached" });
+          assert.deepEqual(holds(await save(page, tap)), left);
+        }
+        // Unanswered, the question goes when another file opens.
+        await open(page, "theirs.spindle", theirs);
+        await page.waitForSelector("#app-update[data-kind=unknown-parts]");
+        await open(page, "plain.spindle", Buffer.from(historyBytes(theirs)));
+        await page.waitForSelector("#app-update", { state: "detached" });
       } finally {
         await page.context().close();
       }

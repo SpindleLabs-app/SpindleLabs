@@ -78,3 +78,15 @@ test("My library: taken down after a report says so; an off design with its file
   assert.equal(lib.objects.size, 0);
   assert.deepEqual(await mine.list(), []);
 });
+
+test("Publish does nothing for a dialog opened for someone else than who is signed in now", async () => {
+  const lib = fakeLibrary();
+  let same = true;
+  const { publish } = libraryParts(lib.as("ada"), host(), () => same);
+  same = false;
+  await assert.rejects(publish.publish(form), /someone else is signed in/);
+  assert.equal(lib.entries.length, 0);
+  same = true;
+  await publish.publish(form);
+  assert.equal(lib.entries.length, 1);
+});

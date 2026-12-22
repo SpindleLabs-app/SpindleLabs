@@ -4,7 +4,9 @@
 // assets/ gets a new name, and every reference to it changes, so the old
 // names answer 404, as on the live site after a deploy); `dropKernel(n)`
 // cuts the connection on the next `n` requests for the kernel's .wasm (a
-// phone's network failing; Infinity, until `dropKernel(0)`). `capMib` caps
+// phone's network failing; Infinity, until `dropKernel(0)`); `blip(re)`
+// answers the next request matching `re` with a 404 the browser may keep a
+// year, then the file as always. `capMib` caps
 // the kernel's memory (kernel-cap.mjs). Files are read from disk on every
 // request, so a deploy shows at once. `browserCache()` is what a browser
 // kept of the build served now (a phone opening the app from before a
@@ -29,7 +31,7 @@ const TYPES = {
 };
 const TEXT = new Set([".html", ".js", ".css"]);
 
-/** Serves a copy of dist/ on `port`: { url, deploy, browserCache, dropKernel, kernelRequests, close }. */
+/** Serves a copy of dist/ on `port`: { url, deploy, browserCache, dropKernel, blip, kernelRequests, close }. */
 export async function liveSite(port, { capMib } = {}) {
   const dist = process.env.E2E_DIST || fileURLToPath(new URL("../dist/", import.meta.url));
   const root = mkdtempSync(join(tmpdir(), "live-site-"));
@@ -43,6 +45,7 @@ export async function liveSite(port, { capMib } = {}) {
   }
   let drops = 0;
   let kernelRequests = 0;
+  let blipped = null;
   let deploys = 0;
 
   const server = createServer((req, res) => {
@@ -55,6 +58,11 @@ export async function liveSite(port, { capMib } = {}) {
         res.writeHead(503, { "content-type": "text/plain" }).end("unavailable");
         return;
       }
+    }
+    if (blipped?.test(path)) {
+      blipped = null;
+      res.writeHead(404, { "content-type": "text/plain", "cache-control": "public, max-age=31536000, immutable" }).end("not found");
+      return;
     }
     const file = normalize(join(root, path.endsWith("/") ? `${path}index.html` : path));
     if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) {
@@ -101,6 +109,7 @@ export async function liveSite(port, { capMib } = {}) {
     deploy,
     browserCache,
     dropKernel: (n) => void (drops = n),
+    blip: (re) => void (blipped = re),
     kernelRequests: () => kernelRequests,
     close: () => new Promise((resolve) => server.close(resolve)),
   };

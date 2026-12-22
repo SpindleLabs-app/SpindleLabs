@@ -18,7 +18,10 @@
 //   file is gone: the example is refused in words, the notice says updated,
 //   Reload opens the new build with the design;
 // - the network drops that file (same build): the notice says part of the
-//   app couldn't download; the design stays.
+//   app couldn't download; the design stays;
+// - the site answers 404 once with an answer the browser may keep a year
+//   (same build): Reload gets the file all the same, and the kernel's own
+//   file is had without a reload.
 // 393 px (Ben's phone, taps) and 1280 px. `E2E_SHOTS` saves screenshots.
 // Run with `npm run e2e` (after `npm run build`); a deliberate break (the
 // live start's failure passed on again, src/live-switch.ts `liveStarted`)
@@ -178,6 +181,31 @@ for (const width of [393, 1280]) {
     }
   });
 }
+
+await check("a 404 the browser may keep: the kernel starts by itself, and an example's file is had after Reload", async () => {
+  const site = await liveSite(port++);
+  const context = await browser.newContext(screen(1280));
+  const page = await context.newPage();
+  const count = (n, more) => page.waitForFunction(([k, m]) => { const have = document.querySelectorAll("#timeline li[data-item]").length; return m ? have > k : have === k; }, [n, more], { timeout: 20000 });
+  try {
+    site.blip(/\.wasm$/);
+    await page.goto(`${site.url}?test-hooks#design`);
+    await page.waitForFunction(() => /kernel v/.test(document.querySelector("#version")?.textContent ?? ""), null, { timeout: 20000 });
+    await open(page);
+    site.blip(/gingerbread-house-.*\.js$/);
+    await press(page, "#insert", 1280);
+    await press(page, "#insert-example-gingerbread-house", 1280);
+    assert.equal(await notice(page, "part-missing"), PART_MISSING);
+    await Promise.all([page.waitForNavigation(), page.click("#app-update-reload")]);
+    await count(ITEMS, false);
+    await press(page, "#insert", 1280);
+    await press(page, "#insert-example-gingerbread-house", 1280);
+    await count(ITEMS, true);
+  } finally {
+    await context.close();
+    await site.close();
+  }
+});
 
 await browser.close();
 if (failed) process.exit(1);

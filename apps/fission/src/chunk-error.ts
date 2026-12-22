@@ -27,6 +27,23 @@ export const CHUNK_FAILURES = [
   /unable to preload css/i,
 ] as const;
 
+/**
+ * The address of the file that didn't load, when the browser's words name one of the app's own in assets/ (against
+ * `page`); null otherwise (WebKit names none).
+ */
+export function lostFile(e: unknown, page: string): string | null {
+  const message = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+  const named = /(?:module: |CSS for )(\S+)$/i.exec(message)?.[1];
+  if (named === undefined || !isChunkLoadError(e)) return null;
+  try {
+    const url = new URL(named, page);
+    const assets = new URL("assets/", page.split(/[?#]/)[0]);
+    return url.origin === assets.origin && url.pathname.startsWith(assets.pathname) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Whether `e` (anything thrown or rejected, or an event's payload) is a chunk of the app's code that couldn't be loaded. */
 export function isChunkLoadError(e: unknown): boolean {
   const message = e instanceof Error ? e.message : typeof e === "string" ? e : null;

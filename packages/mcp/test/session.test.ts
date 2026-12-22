@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { commandSchema, emptyProject, projectToJson } from "@fission/core";
-import { plainToPackage, readAny } from "@fission/open-format";
+import { plainToPackage, readAny, readPackage, writePackage } from "@fission/open-format";
 import { COMMAND_SPECS, MAX_PATH } from "../src/session.ts";
 import { kernel, near, ok, refused, session } from "./helpers.ts";
 
@@ -227,4 +227,15 @@ test("A6-3 (app hunt 22 Dec): a package opened and saved over keeps its licence,
   assert.equal((await readAny(ff.map.get("/p.spindle")!)).kind, "plain");
   await s.close();
   await fresh.close();
+});
+
+test("a package holding a detail this version doesn't know: opening it says so, and an ordinary one says nothing", async () => {
+  const { s, files } = session();
+  await ok(s, "new_project", { name: "Plain" });
+  await ok(s, "save_project", { path: "/w/plain.spindle" });
+  assert.equal("alsoHolds" in (await ok(s, "open_project", { path: "/w/plain.spindle" })), false);
+  const pkg = await readPackage(await plainToPackage(files.map.get("/w/plain.spindle")!, { documentId: "urn:uuid:11111111-2222-4333-8444-555555555555", created: "2026-12-01T10:00:00Z" }));
+  files.map.set("/w/more.spindle", await writePackage({ manifest: { ...pkg.manifest, "x-note": "hello" }, parts: pkg.parts }));
+  const said = await ok(s, "open_project", { path: "/w/more.spindle" });
+  assert.match(said.alsoHolds as string, /x-note/);
 });

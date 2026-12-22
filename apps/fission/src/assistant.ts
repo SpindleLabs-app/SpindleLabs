@@ -29,6 +29,7 @@ import {
   vendorFromKey,
   DEFAULT_MODELS,
   IN_BROWSER_MODEL,
+  inBrowserDownloadKey,
   inBrowserDownloadMB,
   inBrowserDownloadSize,
   apiOrigin,
@@ -65,6 +66,8 @@ const SETTINGS_KEY = "fission.ai.settings";
 /** The model list's "type a name" choice. */
 const TYPED = "";
 const CONSENT_KEY = "fission.ai.consent:";
+/** After CONSENT_KEY: a yes only to sending the key to list the models it can use, never to a request with words in it. */
+const MODELS_ONLY = "models:";
 /** What the AI may use when Design's view names no list of its own: set_part (export_stl downloads, so it stays the user's). From AI7a Design's view lists its commands, create_sketch with the faces on screen. */
 const AI_COMMANDS = DESIGN_COMMANDS.filter((c) => c.op === "set_part");
 const SHORT: Record<AIProviderKind, string> = { "in-browser": "in browser", ollama: "Ollama", "api-key": "API key", "browser-built-in": "built-in" };
@@ -270,6 +273,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
         <button id="ai-key-remove" type="button">Remove key</button>
         <p id="ai-key-state" class="ai-note"></p>
       </div>
+      <div id="ai-models-ask" aria-live="polite"></div>
       <button id="ai-check" type="button">Check</button>
       <p id="ai-check-result" class="ai-note"></p>
       <details class="ai-about"><summary>About the providers</summary>
@@ -404,7 +408,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
             ? "Give the provider's https address first."
             : keys.get(origin)
               ? `A key is saved for ${origin}, in this browser only.`
-              : `No key saved for ${origin}. Pasting or saving one asks ${origin} which models it can use; only the key is sent, nothing from your project.`;
+              : `No key saved for ${origin}. Once one is saved, SpindleLabs asks you before it is sent to ${origin} to list the models it can use.`;
     const info = s && PROVIDERS.find((p) => p.kind === s.kind)!;
     // Where requests go is the settings' answer, not the kind's: Ollama at another computer's address sends them there (audit S3).
     const away = s !== null && sendsAway(s);
@@ -479,15 +483,23 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     const s = settings;
     const key = s ? JSON.stringify({ ...s, model: undefined }) : "";
     if (key === modelsFor && !again) return render();
+    closeModelsAsk?.(); // asked for the settings before these
     modelsFor = key;
     models = [];
     modelNote = "";
     const ticket = ++listing;
     if (!s || s.kind === "browser-built-in" || (s.kind === "api-key" && !(keyOrigin(s) && keys?.get(keyOrigin(s)!)))) return render();
+    if (!(await mayListModels(s))) {
+      if (ticket !== listing) return;
+      // A no stands for these settings (`modelsFor` is kept), so it isn't asked again at every look.
+      modelNote = "You chose not to send your key, so the models weren't listed. Type the model's name instead.";
+      return render();
+    }
+    if (ticket !== listing) return;
     modelNote = "Looking for models…";
     render();
     try {
-      const list = await listModels(s, { fetch: (url, init) => fetch(url, init), keys: keys ?? undefined });
+      const list = await listModels(s, { fetch: guardedFetch, keys: keys ?? undefined });
       if (ticket !== listing) return;
       models = list;
       modelNote = list.length ? "" : s.kind === "ollama" ? "Ollama has no models yet: run `ollama pull qwen2.5:1.5b`, then Look again." : "";
@@ -573,18 +585,58 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
    * address and the body; a key's header is named, not shown) and chosen
    * Send. Asking another computer's Ollama which models it has sends
    * nothing of the user's, so only a request with a body asks there
-   * (`askBeforeSending`).
+   * (`askBeforeSending`). Asking a hosted API which models a key can use
+   * sends only the key: it has a yes of its own, asked beside the key, and
+   * that yes never stands in for seeing the first real request.
    */
   const guardedFetch: Fetch = async (url, init) => {
     const s = settings;
     const origin = new URL(url).origin;
     if (s && askBeforeSending(s, init) && store.get(CONSENT_KEY + origin) !== "1") {
-      const ok = await confirmSend(url, init);
+      const only = init.body == null; // which models, or whether the key works
+      const ok = await (only ? mayListModels(s) : confirmSend(url, init));
       if (!ok) throw new AIError("declined", "you chose not to send it, so nothing was sent");
-      store.set(CONSENT_KEY + origin, "1");
+      if (!only) store.set(CONSENT_KEY + origin, "1");
     }
     return fetch(url, init);
   };
+
+  /**
+   * Whether the saved key may go to its provider to ask which models it can use; asks the first time. Called before
+   * the request itself, whose time limit would otherwise run while the person reads.
+   */
+  async function mayListModels(s: ProviderSettings): Promise<boolean> {
+    const origin = keyOrigin(s);
+    if (s.kind !== "api-key" || !origin || !keys?.get(origin)) return true; // no key goes anywhere
+    if (store.get(CONSENT_KEY + origin) === "1" || store.get(CONSENT_KEY + MODELS_ONLY + origin) === "1") return true;
+    const ok = await confirmModels(origin);
+    if (ok) store.set(CONSENT_KEY + MODELS_ONLY + origin, "1");
+    return ok;
+  }
+
+  /** Takes the question about the list of models away, answering no; null when it isn't up. */
+  let closeModelsAsk: (() => void) | null = null;
+  /** The question before a key is first sent with nothing else, beside the key. One at a time: a new one answers the last no. */
+  function confirmModels(origin: string): Promise<boolean> {
+    closeModelsAsk?.();
+    return new Promise((resolve) => {
+      const box = document.createElement("div");
+      box.id = "ai-models-consent";
+      box.className = "ai-consent";
+      box.innerHTML = `<p>Ask <strong>${escape(origin)}</strong> which models your key can use? Only your key is sent, nothing from your project.</p><button id="ai-models-send" type="button">Send my key</button> <button id="ai-models-cancel" type="button">Don't send</button>`;
+      const done = (yes: boolean) => {
+        closeModelsAsk = null;
+        box.remove();
+        resolve(yes);
+      };
+      closeModelsAsk = () => done(false);
+      box.querySelector("#ai-models-send")!.addEventListener("click", () => done(true));
+      box.querySelector("#ai-models-cancel")!.addEventListener("click", () => done(false));
+      $("ai-models-ask").replaceChildren(box);
+      // Brought into view for someone busy in Settings, never by opening the panel.
+      if (el.querySelector(".ai-settings")!.contains(document.activeElement)) box.scrollIntoView({ block: "nearest" });
+    });
+  }
 
   function confirmSend(url: string, init: RequestInit): Promise<boolean> {
     return new Promise((resolve) => {
@@ -616,7 +668,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
    */
   async function confirmDownload(s: ProviderSettings): Promise<boolean> {
     const id = s.model ?? IN_BROWSER_MODEL;
-    if (store.get(`fission.ai.downloaded:${id}`) === "1") return true;
+    if (store.get(`fission.ai.downloaded:${inBrowserDownloadKey(id)}`) === "1") return true;
     const known = inBrowserDownloadMB(id);
     let ok: boolean;
     if (known !== undefined) ok = window.confirm(`${id} is downloaded once from huggingface.co to run in your browser: about ${known} MB. Download it now?`);
@@ -625,7 +677,7 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
       const bytes = await inBrowserDownloadSize(id);
       ok = window.confirm(`${id} is downloaded once to run in your browser: ${(bytes / 1e6).toFixed(0)} MB. Download it now?`);
     }
-    if (ok) store.set(`fission.ai.downloaded:${id}`, "1");
+    if (ok) store.set(`fission.ai.downloaded:${inBrowserDownloadKey(id)}`, "1");
     return ok;
   }
 
@@ -640,10 +692,14 @@ export function createAssistant(el: HTMLElement, host: AssistantHost, status: HT
     const s = fromForm();
     const out = $("ai-check-result");
     if (!s) return void (out.textContent = "AI is off.");
+    out.textContent = "";
+    if (!(await mayListModels(s))) return void (out.textContent = "Not checked: you chose not to send your key, so nothing was sent.");
     out.textContent = "Checking…";
     try {
       const r = await provider(s).check();
       out.textContent = r.ok ? "Ready." : `Not ready: ${r.reason}`;
+      // A list turned down earlier can be had now that the key may go.
+      if (r.ok && s.kind === "api-key" && models.length === 0) void refreshModels(true);
     } catch (e) {
       out.textContent = `Not ready: ${(e as Error).message}`;
     }

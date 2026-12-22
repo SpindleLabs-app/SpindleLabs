@@ -19,14 +19,15 @@ import type { BodyHandle, BodySpec, BooleanOp, Motion, BooleanResult, BuildPlate
 // download that fails is tried again twice, after half a second and two
 // seconds, so a phone's network blinking never leaves the kernel out
 // (blind spots B2); then the replies say `missing`, and the client tells
-// the app (kernel-client.ts, onMissing).
+// the app (kernel-client.ts, onMissing). Each later try asks past the
+// browser's cache: a failed answer kept there would answer every one.
 let memory: WebAssembly.Memory | null = null;
 let missing = false;
 const DOWNLOAD_RETRIES_MS = [500, 2000];
 async function download() {
-  for (const wait of [...DOWNLOAD_RETRIES_MS, null]) {
+  for (const [tries, wait] of [...DOWNLOAD_RETRIES_MS, null].entries()) {
     try {
-      return await init();
+      return await (tries === 0 ? init() : init({ module_or_path: fetch(new URL("./wasm/fission_kernel_bg.wasm", import.meta.url), { cache: "reload" }) }));
     } catch {
       if (wait === null) break;
       await new Promise((resolve) => setTimeout(resolve, wait));
