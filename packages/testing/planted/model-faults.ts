@@ -775,7 +775,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   "projection-stays-put": {
     fault: "projection-stays-put",
     what: "a projection is never followed: its curve stays where it was projected, whatever its edge does",
-    edits: [{ file: REBUILD, find: "    projected.push({ id: q.id, ...placesOf(content, q, shape, cornerOrder(body!.view, found.edge, corners) !== null) });", replace: "    projected.push({ id: q.id, points: [] });" }],
+    edits: [{ file: REBUILD, find: "    projected.push({ id: q.id, ...placesOf(content, q, shape, edgeEnds(body!.view, found.edge, corners)) });", replace: "    projected.push({ id: q.id, points: [] });" }],
     run: ["naming"],
     caught: "Fusion answers",
   },

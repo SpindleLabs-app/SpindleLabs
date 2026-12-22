@@ -92,8 +92,8 @@ test("hand-worked (27e): a followed line's ends go by its corners' names when it
   const q = s.projected![0];
   const [start, end] = [s.points[0].id, s.points[1].id];
   // The line is (0, 0) to (40, 0). Seen now from (0, 0) to (−60, 0) (its far end moved past its near one), by names: as given.
-  const named = placesOf(s, q, { kind: "line", a: [0, 0], b: [-60, 0] }, true);
-  assert.deepEqual(named.points, [{ point: start, at: [0, 0] }, { point: end, at: [-60, 0] }]);
+  const named = placesOf(s, q, { kind: "line", a: [0, 0], b: [-60, 0] }, { names: ["a", "b"], ordered: true });
+  assert.deepEqual(named, { points: [{ point: start, at: [0, 0] }, { point: end, at: [-60, 0] }], corners: ["a", "b"] });
   // With no names, the moves: as given, 0² + (40 + 60)² = 10000; swapped, (0 + 60)² + (40 − 0)² = 3600 + 1600 = 5200. Swapped.
   const free = placesOf(s, q, { kind: "line", a: [0, 0], b: [-60, 0] });
   assert.deepEqual(free.points, [{ point: start, at: [-60, 0] }, { point: end, at: [0, 0] }]);
@@ -101,6 +101,31 @@ test("hand-worked (27e): a followed line's ends go by its corners' names when it
   assert.deepEqual(placesOf(s, q, { kind: "line", a: [140, 0], b: [100, 0] }).points, [{ point: start, at: [100, 0] }, { point: end, at: [140, 0] }]);
   // Turned half a turn about its middle: 40² + 40² both ways, a tie: the shape's order.
   assert.deepEqual(placesOf(s, q, { kind: "line", a: [20, 20], b: [20, -20] }).points, [{ point: start, at: [20, 20] }, { point: end, at: [20, -20] }]);
+});
+
+test("hand-worked (bug-reports #75 M2-2): a followed line's ends go to the corners they were on while either is there, whatever the names' order", () => {
+  const { doc, id, front } = onGround();
+  const s = sketchOf(projectEdges(doc, id, [front]).doc, id);
+  const [start, end] = [s.points[0].id, s.points[1].id];
+  const on = (corners: [string, string] | undefined, names: [string | null, string | null], ordered = true) => {
+    const got = placesOf(s, { ...s.projected![0], ...(corners && { corners }) }, { kind: "line", a: [0, 0], b: [40, 0] }, { names, ordered });
+    const at = (p: string) => got.points.find((q) => q.point === p)!.at[0];
+    return { ends: [at(start), at(end)], corners: got.corners };
+  };
+  const [stay, swap] = [[0, 40], [40, 0]];
+  // The line is (0, 0) to (40, 0), its start on "k". Both corners as they were, either way round.
+  assert.deepEqual(on(["k", "z"], ["k", "z"]), { ends: stay, corners: ["k", "z"] });
+  assert.deepEqual(on(["k", "z"], ["z", "k"]), { ends: swap, corners: ["k", "z"] });
+  // One corner has a new name (a side there drawn again): the other says which end is which, and the new name is held.
+  assert.deepEqual(on(["k", "z"], ["k", "b"]), { ends: stay, corners: ["k", "b"] });
+  assert.deepEqual(on(["k", "z"], ["b", "k"]), { ends: swap, corners: ["k", "b"] });
+  assert.deepEqual(on(["k", "z"], ["b", "z"]), { ends: stay, corners: ["b", "z"] });
+  assert.deepEqual(on(["k", "z"], ["z", "b"]), { ends: swap, corners: ["b", "z"] });
+  // Neither is there: the ends that move less, not the names' order.
+  assert.deepEqual(on(["k", "z"], ["a", "b"]), { ends: stay, corners: ["a", "b"] });
+  // A corner with no name: the one known still tells, and what was held stays held.
+  assert.deepEqual(on(["k", "z"], [null, "k"], false), { ends: swap, corners: undefined });
+  assert.deepEqual(on(["k", "z"], [null, null], false), { ends: stay, corners: undefined });
 });
 
 test("hand-worked: a 20 mm upright seen from a plane tilted to cos 0.8 is 12 mm long (a 3-4-5 triangle)", () => {
