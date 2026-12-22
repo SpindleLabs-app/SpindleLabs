@@ -46,6 +46,8 @@ import { firstOpen, HEAT_STEPS, heatSummary, heldSummary, madeSummary, meshSumma
 import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { drawnAt, fineResultOf, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
+import { designKey, markIfDesignChanged, markRunDone } from "./design-key.ts";
+import { numberBox } from "./number-box.ts";
 import { answerProblem, directionOf, STAGE_STEP, STAGE_WORDS, stressTestOf, TEST_STEPS } from "./run.ts";
 import { allCasesProblems, caseStage, caseVerdictsSection, partWords, sentence, worstCase, type CaseVerdict } from "./cases-run.ts";
 import { asRun, fileFaces, keptProject, type HeatRunRecord, type PartRecord, type RunRecord } from "./test-file.ts";
@@ -107,6 +109,9 @@ export const studyNode = (studyId: string) => `simulate.${studyId}`;
 
 /** How long a face shown from the results card stays lit, in ms. */
 export const FACE_FLASH_MS = 2000;
+
+/** The longest a press in the panel holds its redraws (bug-reports #33, A4-5) when its release is never heard: 1 s. */
+export const PRESS_HOLD_MS = 1000;
 
 /**
  * Why a face the results card names can't be shown in the view now, in words, or null when it can: one an edit took away
@@ -608,14 +613,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const row = el("fieldset", "testlab-page-load");
     row.dataset.load = l.id;
     row.append(el("legend", undefined, `Load ${i + 1}`));
-    const amount = el("input");
-    amount.type = "number";
-    amount.name = "amount";
-    amount.min = "0";
-    amount.step = "any";
-    amount.inputMode = "decimal";
-    amount.value = String(l.amount);
-    amount.setAttribute("aria-label", `Load ${i + 1} amount`);
+    // A text box read as a plain number (A4-3): "1,5" is 1.5, "5 kg" is refused in words, never read as 5.
+    const amount = numberBox(doc, { name: "amount", value: l.amount, label: `Load ${i + 1} amount`, change: (x) => change({ amount: x }), refuse: (words) => say(words) });
     const unit = el("select");
     unit.name = "unit";
     unit.setAttribute("aria-label", `Load ${i + 1} unit`);
@@ -624,6 +623,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const { select: direction, below } = aimControls(doc, l, {
       index: i,
       set: (d) => change({ direction: d }),
+      refuse: (words) => say(words),
       pick: (by) => {
         picking = by === null ? null : { kind: "aim", load: l.id, by };
         if (by !== null) result = null; // a direction is picked on the part as it is, not bent
@@ -633,6 +633,10 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       picking: aiming,
       now,
     });
+    function say(words: string) {
+      note = words;
+      draw();
+    }
     function change(c: Partial<Pick<Load, "amount" | "unit" | "direction">>) {
       const r = setLoad(data(), s.id, l.id, c);
       if ("refused" in r) {
@@ -645,7 +649,6 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       draw();
       void show(false); // a direction may follow other faces now (H5c): looked up again, and its arrow drawn
     }
-    amount.addEventListener("change", () => change({ amount: amount.value.trim() === "" ? NaN : Number(amount.value) }));
     unit.addEventListener("change", () => change({ unit: unit.value as LoadUnit }));
     const values = el("div", "testlab-page-values");
     values.append(amount, unit, direction);
@@ -1081,7 +1084,60 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * Draws the panel, the list and the view from the data and the last look-up, keeping what is typed in a box and not
    * yet entered (typed-carry.ts, merge review C4: a redraw between the keys and Enter threw a typed angle away).
    */
+  // bug-reports #33 (A4-5): a mouse press on a button straight after typing takes the box's focus away, so its change
+  // stores and draws between the press and the release; a button replaced then takes no click (the press and the
+  // release land on two elements). While a press in the panel lasts, a draw waits, and is made once its click is over.
+  // A release the document never hears (the element pressed taken away, so the release's path misses the document)
+  // must not hold the panel still: a press is over PRESS_HOLD_MS after it began at the latest.
+  let pressing = false;
+  let drawWaits = false;
+  let pressTimer: ReturnType<typeof setTimeout> | null = null;
+  const pressOver = () => {
+    if (pressTimer !== null) clearTimeout(pressTimer);
+    pressTimer = null;
+    pressing = false;
+    if (drawWaits && live) {
+      drawWaits = false;
+      draw();
+    }
+  };
+  const onPress = () => {
+    pressing = true;
+    if (pressTimer !== null) clearTimeout(pressTimer);
+    pressTimer = setTimeout(pressOver, PRESS_HOLD_MS);
+  };
+  const onRelease = () => {
+    if (!pressing) return;
+    // The click comes after the release, in the same task: the waiting draw goes after it.
+    if (pressTimer !== null) clearTimeout(pressTimer);
+    pressTimer = setTimeout(pressOver, 0);
+  };
+  // The click a press makes ends it before its own handler runs (the capture phase), so the handler's draw is made at
+  // once, as before; the event's path is fixed when it is sent, so the button pressed still hears it. A draw held for
+  // the press and not made by the handler follows straight after.
+  const onClick = () => {
+    if (!pressing) return;
+    if (pressTimer !== null) clearTimeout(pressTimer);
+    pressTimer = null;
+    pressing = false;
+    if (drawWaits)
+      queueMicrotask(() => {
+        if (drawWaits && live && !pressing) {
+          drawWaits = false;
+          draw();
+        }
+      });
+  };
+  panel.addEventListener("pointerdown", onPress);
+  panel.addEventListener("click", onClick, true);
+  doc.addEventListener("pointerup", onRelease);
+  doc.addEventListener("pointercancel", onRelease);
   const draw = () => {
+    if (pressing) {
+      drawWaits = true;
+      return;
+    }
+    drawWaits = false;
     const typed = typedIn(panel);
     drawNow();
     carryTyped(panel, typed);
@@ -1819,6 +1875,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       now = got;
       refused = null;
       keepNode(s, got.faces.inputs);
+      markIfDesignChanged(ctx.graph, studyNode(s.id), designKey(ctx.project)); // A4-1: a feature added or a body hidden since its last Run
       const framing = g.bodies.map((b) => b.ref.id).join(" ");
       if (awake && ((kind() === "heat" ? heatResult : result) === null || picking !== null || staleNow())) {
         ctx.viewport.showBody(got.faces.mesh);
@@ -1897,6 +1954,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const thermal = material?.thermal;
     if (!material || !thermal) return; // heatProblems asks for a material with a conductivity
     const asked = JSON.stringify(s);
+    const from = designKey(ctx.project); // what Design said when it began (A4-2)
     picking = null;
     heatResult = null;
     note = "";
@@ -1947,7 +2005,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     note = said;
     if (got) {
       heatResult = got;
-      if (ctx.graph.has(studyNode(same.id))) ctx.graph.markFresh(studyNode(same.id));
+      markRunDone(ctx.graph, studyNode(same.id), from, designKey(ctx.project));
     }
     draw();
     if (got) ctx.properties.querySelector<HTMLElement>(".testlab-results")?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
@@ -2052,6 +2110,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const mechanical = material?.mechanical;
     if (!material || !mechanical) return; // readyProblems asks for a material; the library's materials all have numbers
     const asked = JSON.stringify(s);
+    const from = designKey(ctx.project); // what Design said when it began (A4-2)
     // H5j2: this Run marks the study up to date, so the other cases' answers kept from before the design changed go.
     if (staleNow()) dropKept();
     picking = null;
@@ -2073,7 +2132,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         // A joined part's record is the union's: its STEP and faces, which the test's face numbers are on.
         const record = await runRecord(s, lent, test, { id: material.id, name: material.name, mechanical });
         if (run.cancelled) return { stopped: true as const };
-        return { answer: await ctx.kernel.call("stress_test", lent.handle, test), strength: test.strength, record };
+        return { answer: await ctx.kernel.call("stress_test", lent.handle, test), strength: test.strength, loads: test.loads, record };
       };
       const out = tested
         ? await withJoined(lends, ctx.kernel, ctx.project, s, tested, test)
@@ -2081,7 +2140,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       if (run.cancelled || "stopped" in out) said = STOPPED;
       else if ("refused" in out) said = `Not run: ${out.refused}`;
       else {
-        const wrong = answerProblem(out.answer, out.strength);
+        const wrong = answerProblem(out.answer, out.strength, out.loads);
         if (wrong !== null) said = wrong;
         else {
           const part = tested ? { ...s, body: { ref: s.body.ref, label: `${listWords(tested.map((b) => b.label))}, joined` } } : s;
@@ -2105,7 +2164,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     note = said;
     if (got) {
       result = got;
-      if (ctx.graph.has(studyNode(same.id))) ctx.graph.markFresh(studyNode(same.id));
+      markRunDone(ctx.graph, studyNode(same.id), from, designKey(ctx.project));
       ran = true;
     }
     draw();
@@ -2148,6 +2207,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const mechanical = material?.mechanical;
     if (!material || !mechanical) return; // readyProblems asks for a material; the library's materials all have numbers
     const asked = JSON.stringify(full);
+    const from = designKey(ctx.project); // what Design said when it began (A4-2)
     const cases = full.cases;
     // Answers kept from before the design changed are not this design's: none is kept beside the new ones.
     if (staleNow()) dropKept();
@@ -2182,7 +2242,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           }
           // Cancel pressed while this case worked, and the kernel finished it anyway: it is not kept (Cancel wins).
           if (run.cancelled) return { stopped: true };
-          const wrong = answerProblem(answer, sent.strength);
+          const wrong = answerProblem(answer, sent.strength, sent.loads);
           if (wrong !== null) return { refused: `${c.name}: ${wrong}` };
           const record = part && { ...asRun(part, s), material: { id: material.id, name: material.name, mechanical }, sent: structuredClone(sent) };
           const shownAs = label !== null ? { ...s, body: { ref: s.body!.ref, label } } : s;
@@ -2226,7 +2286,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       fineShownFor = back.fineShownFor;
       ran = true;
       probes = null;
-      if (got.size === cases.length && ctx.graph.has(studyNode(same.id))) ctx.graph.markFresh(studyNode(same.id));
+      // Every case worked out on the design as it is still: up to date; the design changed meanwhile: out of date (A4-2).
+      if (got.size === cases.length) markRunDone(ctx.graph, studyNode(same.id), from, designKey(ctx.project));
+      else if (from !== designKey(ctx.project) && ctx.graph.has(studyNode(same.id))) ctx.graph.markStale(studyNode(same.id));
     }
     note = said;
     draw();
@@ -2285,7 +2347,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
             if (e instanceof KernelError) return { refused: kernelRefusalWords(e.message, m) };
             throw e;
           }
-          const wrong = answerProblem(answer, sent.strength);
+          const wrong = answerProblem(answer, sent.strength, sent.loads);
           if (wrong !== null) return { refused: wrong };
           got[m] = answer;
           if (m === "fine") fineSent = sent;
@@ -2376,6 +2438,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     },
     unmount() {
       doc.removeEventListener(TEMPERATURE_EVENT, onTemperature);
+      if (pressTimer !== null) clearTimeout(pressTimer);
+      doc.removeEventListener("pointerup", onRelease);
+      doc.removeEventListener("pointercancel", onRelease);
       phoneQuery?.removeEventListener?.("change", onPhone);
       doc.defaultView?.removeEventListener("resize", liftSheet);
       ctx.properties.removeEventListener("properties-sheet", liftSheet);

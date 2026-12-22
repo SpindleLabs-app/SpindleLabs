@@ -87,3 +87,22 @@ test("onChange: told after each change that can alter what is shown, and not oth
   g.set(node("c"));
   assert.equal(calls, 6);
 });
+
+test("markStale marks a node itself out of date (its inputs unchanged, bug-reports #33): once, heard once, fresh again on markFresh", () => {
+  const g = new DependencyGraph();
+  let calls = 0;
+  g.set({ id: "a", label: "A", workspace: "design", cost: "cheap" });
+  g.set({ id: "b", label: "B", workspace: "simulate", cost: "expensive" }, ["a"]);
+  const stop = g.onChange(() => calls++);
+  g.markStale("b");
+  assert.equal(g.isStale("b"), true);
+  assert.equal(g.isStale("a"), false, "only the node itself, not what it reads");
+  assert.equal(calls, 1);
+  g.markStale("b");
+  assert.equal(calls, 1, "already stale: nothing to hear");
+  g.markStale("nobody");
+  assert.equal(g.isStale("nobody"), false, "an id not in the graph is not marked");
+  g.markFresh("b");
+  assert.equal(g.isStale("b"), false);
+  stop();
+});

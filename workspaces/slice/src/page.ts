@@ -56,7 +56,7 @@ const nameList = (names: readonly string[]): string => {
 
 /**
  * What the page says the plate leaves out (SL #761): the Design items that failed to build, so the print is without
- * what they would make, and the bodies Design hides. Empty when nothing is left out.
+ * what they would make, and the bodies Design hides; and that tagged fits are not put in yet (bug-reports #37). Empty when nothing is left out.
  */
 export function leftOutWords(left: LeftOut): string {
   const parts: string[] = [];
@@ -65,6 +65,7 @@ export function leftOutWords(left: LeftOut): string {
     parts.push(`${nameList(left.failed)} failed in Design, so the print is without ${left.failed.length === 1 ? "what it makes" : "what they make"}. Fix ${them} in the Design timeline (red) to include ${them}.`);
   }
   if (left.hidden.length > 0) parts.push(`${nameList(left.hidden)} ${left.hidden.length === 1 ? "is" : "are"} hidden in Design, so ${left.hidden.length === 1 ? "it is" : "they are"} not on the plate.`);
+  if (left.unfitted && left.unfitted.length > 0) parts.push(`The holes and pegs tagged with + Fit in ${nameList(left.unfitted)} print at the size drawn: fitting them to your printer is coming next, so draw them at the size you want printed.`);
   return parts.join(" ");
 }
 
@@ -117,8 +118,17 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
   } catch {
     storage = null; // storage off: the choices start from their defaults
   }
+  /** The newest read of the plate still running, for the panel to wait on; null when none is. */
+  let underWay: Promise<void> | null = null;
   const panel: PrintPanel = printPanel(doc, { kernel: ctx.kernel, registry: ctx.representations, objects: objectsNow,
     storage,
+    // A press waits for the newest read, also one that began while it waited.
+    reading: () =>
+      underWay === null
+        ? null
+        : (async () => {
+            while (underWay !== null) await underWay;
+          })(),
     save: (request) => saveFile(doc, request),
     openPreview: (gcode, words, warning) => void openPrintPreview(ctx.toolbar, playback(gcode), words, (host, p) => printView(host, p), warning, () => doc.getElementById("slice-page-preview")),
     // Printer fits (P13): the fit test piece's P1S print file, saved like a slice's.
@@ -138,7 +148,7 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
 
   /** The plate read last, to tell on waking whether the design changed under the panel's result. */
   let lastPlate: PlateBody[] | null = null;
-  const show = async () => {
+  const read = async () => {
     const mine = ++reading;
     // Design's list is the truth only once that very design has been rebuilt: after a reload, an Open or an Undo here,
     // Design is not on screen (app bug hunt 2026-11-18, C-1), so the registry is asked to bring it up to date first.
@@ -160,6 +170,13 @@ export function mountSlicePage(ctx: WorkspaceContext): MountedWorkspace {
       ctx.viewport.showBody(plateMesh(bodies));
       ctx.viewport.fit();
     }
+  };
+  const show = (): Promise<void> => {
+    const mine = read().finally(() => {
+      if (underWay === mine) underWay = null;
+    });
+    underWay = mine;
+    return mine;
   };
   const ready = show();
   return {

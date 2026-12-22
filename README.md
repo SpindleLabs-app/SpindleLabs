@@ -175,4 +175,12 @@ Accuracy comes before speed on this project, so testing is the larger part of th
 
 ### Why the kernel is private
 
-SpindleLabs is planned as open core. The kernel's source is kept private for now, so that a young engine is not easy to copy; it ships in this repository only as a compiled WebAssembly file under its own licence (`packages/core/src/kernel/wasm/LICENSE-KERNEL.txt`). This repository has no open-source licence yet, so it is not open source.
+The kernel's source is kept private, so that a young engine is not easy to copy. It ships in this repository only as a compiled WebAssembly file under its own licence (`packages/core/src/kernel/wasm/LICENSE-KERNEL.txt`), and its source is not published.
+
+## Licence
+
+SpindleLabs is free to use at [spindlelabs.app](https://spindlelabs.app), and the app's source code is available here to read under the [PolyForm Strict License 1.0.0](LICENSE). It is source-available, not open source: you may read the code and run it for personal study, hobby projects and other noncommercial use, but you may not change it, build on it, use it in another project or share copies of it. [NOTICE](NOTICE) lists what the licence doesn't cover:
+
+- **The geometry kernel** (`packages/core/src/kernel/wasm/`) is proprietary and covered only by [its own licence](packages/core/src/kernel/wasm/LICENSE-KERNEL.txt), and so is every earlier build of it, or any of its source, in this repository's history.
+- **The SpindleLabs name and logo** are not licensed.
+- **Third-party code** keeps its own licence. The built app lists it in `third-party-licences.txt`.

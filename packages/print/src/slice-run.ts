@@ -177,23 +177,23 @@ export function stlHighestZ(stl: Uint8Array): number {
   return count > 0 ? high : NaN;
 }
 
-/** The height of the bodies a refusal was for (slicer hunt 2026-11-04, ui 2), so its words can say how tall the part really is. */
-const refusedHeights = new WeakMap<object, number>();
+/** The height of the bodies a refusal was for (slicer hunt 2026-11-04, ui 2), so its words can say how tall the part really is, and the tallest the file asked for takes. */
+const refusedHeights = new WeakMap<object, { height: number; tallest?: number }>();
 
-/** Calls the engine; a refusal remembers the bodies' height for refusalOf. */
-async function engine<T>(height: number, call: () => Promise<T>): Promise<T> {
+/** Calls the engine; a refusal remembers the bodies' height, and the tallest part the file takes when it is less than the printer's own limit (the P1S's file), for refusalOf. */
+async function engine<T>(height: number, call: () => Promise<T>, tallest?: number): Promise<T> {
   try {
     return await call();
   } catch (e) {
-    if (typeof e === "object" && e !== null && Number.isFinite(height)) refusedHeights.set(e, height);
+    if (typeof e === "object" && e !== null && Number.isFinite(height)) refusedHeights.set(e, { height, tallest });
     throw e;
   }
 }
 
 /** A failed slice in words for the dialog: refusalWords of its message, with the part's own height when the engine said it is too tall. */
 export function refusalOf(e: unknown): string {
-  const height = typeof e === "object" && e !== null ? refusedHeights.get(e) : undefined;
-  return refusalWords(e instanceof Error ? e.message : String(e), height);
+  const of = typeof e === "object" && e !== null ? refusedHeights.get(e) : undefined;
+  return refusalWords(e instanceof Error ? e.message : String(e), of?.height, of?.tallest);
 }
 
 /** A slice under way (sliceBodies, printFileOf): its kernel, and whether it was stopped before it reached the engine. */
@@ -254,7 +254,7 @@ export function sliceStls(kernel: KernelCalls, files: () => Promise<readonly Uin
 export function printFileOfStls(kernel: KernelCalls, files: () => Promise<readonly Uint8Array[]>, choices: PrintChoices, plate: BuildPlate, nozzle: NozzleType = FILE_DEFAULTS.nozzle): Promise<P1sPrintFile & { levelNote: string; overhangMm2: number }> {
   return asRun(kernel, async (run) => {
     const { stl, note, height, overhang } = await runStl(run, files);
-    return { ...(await engine(height, () => kernel.call("print_file_stl", stl, choices.layerHeight, choices.walls, choices.infill, choices.supports, plate, nozzle, choices.warmUp, choices.betterGrip, filamentFor(choices.filament, "p1s")))), levelNote: note, overhangMm2: overhang };
+    return { ...(await engine(height, () => kernel.call("print_file_stl", stl, choices.layerHeight, choices.walls, choices.infill, choices.supports, plate, nozzle, choices.warmUp, choices.betterGrip, filamentFor(choices.filament, "p1s")), P1S_AREA.height)), levelNote: note, overhangMm2: overhang };
   });
 }
 
@@ -348,12 +348,14 @@ function turnOffWords(e: FirstLayerExtras, w: number | null, d: number): string 
 /**
  * The engine's refusal in words for a beginner: "the part ... runs from (-22, 118) to (278, 138), off the 256 × 256 mm bed"
  * becomes how wide the part is and what the plate takes; "layer 1280 reaches z = 256.2 mm, above the printer's 256 mm"
- * becomes how tall (the part's `height` when known, else about the layer's); "starts in mid-air at z = 20 mm, around (35, 5), with nothing under it" says where the part hangs and what to do.
+ * and "the part is taller than the P1S's 250 mm: layer 893 cuts it at z = 250.1 mm" become how tall (the part's `height`
+ * when known, else about the layer's) and the `tallest` part the file takes, so a part refused by the printer's own limit
+ * is never told a height its file refuses too (bug-reports #37); "starts in mid-air at z = 20 mm, around (35, 5), with nothing under it" says where the part hangs and what to do.
  * A part refused only with its warm-up loop or Better grip's brim round it says its own size and that size with them,
  * and to turn them off when without them it fits; so do the front strip's and the front-left corner's refusals. Any other
  * message is kept, starting with a capital.
  */
-export function refusalWords(message: string, height?: number): string {
+export function refusalWords(message: string, height?: number, tallest?: number): string {
   const across = new RegExp(`${PART}, placed at [^)]*\\), runs from \\((-?[\\d.]+), (-?[\\d.]+)\\) to \\((-?[\\d.]+), (-?[\\d.]+)\\), off the (\\d+) × (\\d+) mm bed`).exec(message);
   if (across) {
     const [w, d] = [Number(across[4]) - Number(across[2]), Number(across[5]) - Number(across[3])];
@@ -384,10 +386,12 @@ export function refusalWords(message: string, height?: number): string {
     const what = extrasWords(e);
     return `The part is ${round1(w - r2)} × ${round1(d - r2)} mm, ${round1(w)} × ${round1(d)} mm with ${what}, and ${reaches} ${turnOffWords(e, w, d) ?? `Make it smaller or turn it so it clears the corner (with ${what}, up to ${round1(upW - r2)} mm wide or ${round1(upD - r2)} mm deep fits).`}`;
   }
-  const tall = /reaches z = ([\d.]+) mm, above the printer's ([\d.]+) mm/.exec(message);
+  const over = /reaches z = ([\d.]+) mm, above the printer's ([\d.]+) mm/.exec(message);
+  const file = /the part is taller than the P1S's ([\d.]+) mm: layer \d+ cuts it at z = ([\d.]+) mm/.exec(message);
+  const tall = over ? { at: over[1], most: tallest === undefined ? over[2] : String(Math.min(tallest, Number(over[2]))) } : file ? { at: file[2], most: file[1] } : null;
   // The engine names the first layer over the limit, not the part's top: given the part's height, say that (slicer hunt 2026-11-04, ui 2).
-  if (tall && height !== undefined && Number.isFinite(height) && height > 0) return `The part is ${Math.round(height * 10) / 10} mm tall, and the P1S prints up to ${tall[2]} mm. Make it shorter or split it into pieces.`;
-  if (tall) return `The part is about ${tall[1]} mm tall, and the P1S prints up to ${tall[2]} mm. Make it shorter or split it into pieces.`;
+  if (tall && height !== undefined && Number.isFinite(height) && height > 0) return `The part is ${Math.round(height * 10) / 10} mm tall, and the P1S prints up to ${tall.most} mm. Make it shorter or split it into pieces.`;
+  if (tall) return `The part is about ${tall.at} mm tall, and the P1S prints up to ${tall.most} mm. Make it shorter or split it into pieces.`;
   const air = /starts in mid-air at z = (-?[\d.]+) mm, around \((-?[\d.]+), (-?[\d.]+)\), with nothing under it/.exec(message);
   if (air) return `Part of the model hangs in the air ${air[1]} mm above the plate, around (${air[2]}, ${air[3]}) mm, with nothing under it. Turn Supports on, or move it down onto the plate or the part.`;
   // The engine says the float32 mesh's height in full (0.05000000074505806): three significant figures, and a full stop.
@@ -484,15 +488,19 @@ export function printWords(print: PrintFacts, filament?: FilamentType): string {
 }
 
 /**
- * The warning for plastic the slice leaves out, or null: walls under about
- * 0.65 mm aren't printed yet (not only those thinner than one 0.4 mm line:
- * slicer hunt 2026-11-04, SH2), so the words say what thickness prints.
+ * The warning for plastic the slice leaves out, or null. Walls under about
+ * 0.7 mm aren't printed yet (not only those thinner than one 0.4 mm line:
+ * slicer hunt 2026-11-04, SH2), and some thicker ones, about 0.9 to 1.2 mm
+ * with two walls, keep a gap no line fits in (bug-reports #37: a 1.2 mm wall
+ * was told to be at least 0.65 mm). The engine gives only the volume, so the
+ * words name both causes and two thicknesses that print at every quality and
+ * wall count (unprinted-walls.journey.ts slices them).
  * Under a hundredth of a mm³ rounds to nothing in the words, so it is not
  * worth a warning.
  */
 export function unprintedWords(print: Pick<PrintFacts, "unprintedVolume">): string | null {
   if (!(print.unprintedVolume >= 0.005)) return null;
-  return `Some walls are thinner than about 0.65 mm, which can't be printed yet, so about ${print.unprintedVolume.toFixed(2)} mm³ of the part won't print: make them at least 0.65 mm thick.`;
+  return `Some walls can't be printed full yet, so about ${print.unprintedVolume.toFixed(2)} mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 1.3 mm thick print full.`;
 }
 
 /**

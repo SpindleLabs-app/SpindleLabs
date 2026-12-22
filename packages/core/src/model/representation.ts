@@ -165,10 +165,11 @@ const nouns: Record<RepresentationKind, string> = {
   data: "data",
 };
 
-/** What a workspace's list leaves out, by the names its owner shows: items that failed to build, and bodies hidden by their eye. Each workspace words it itself. */
+/** What a workspace's list leaves out, by the names its owner shows: items that failed to build, and bodies hidden by their eye; and the items whose holes or pegs carry a fit the bodies don't have (they are at the size typed), when there are any. Each workspace words it itself. */
 export interface LeftOut {
   readonly failed: readonly string[];
   readonly hidden: readonly string[];
+  readonly unfitted?: readonly string[];
 }
 export type LeftOutOf = (project: Project) => LeftOut;
 /** Brings what a workspace's list says up to date with the project's data (a rebuild no one has made yet), for `settled`. */

@@ -3,7 +3,8 @@
 // the hint's 5 mm² boundary at 0.9× and 1.1×, and bad input adding nothing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { overhangArea, supportsHint, OVERHANG_ANGLE, SUPPORTS_MIN_MM2 } from "../src/overhang.ts";
+import { leansPast, MOST_ROUNDING, overhangArea, roundingTilt, supportsHint, OVERHANG_ANGLE, SUPPORTS_MIN_MM2 } from "../src/overhang.ts";
+import { printCheck } from "../src/print-check.ts";
 
 type P = [number, number, number];
 /** A binary STL of `tris` (each three corners, in order), the stored normal left 0 (the code must not read it). */
@@ -101,4 +102,59 @@ test("the hint: recommended from 5 mm² (0.9× says not needed, 1.1× recommende
   assert.deepEqual(supportsHint(0, true), { recommended: false, words: "Supports not needed: nothing hangs out more than 45°.", flip: { to: "off", label: "Turn supports off" } });
   // Nothing known: no hint.
   for (const bad of [Number.NaN, -1, Number.POSITIVE_INFINITY]) assert.equal(supportsHint(bad, false), null, String(bad));
+});
+
+test("a face's rounding by hand: 2δ over its shortest height, never more than a degree (bug-reports #37)", () => {
+  // Corners (0,0,100) (100,0,100) (0,100,100): the largest x, y and z are 100, so δ = 2⁻²⁴ · 100√3 = 1.03239e-5 mm. The
+  // longest side is 100√2, twice the area 10,000, so the shortest height is 100/√2 = 70.7107 mm: 2δ / 70.7107 = 2.92002e-7.
+  const c = [0, 0, 100, 100, 0, 100, 0, 100, 100];
+  assert.ok(Math.abs(roundingTilt(c) - 2.92002e-7) < 1e-12, String(roundingTilt(c)));
+  // A sliver (2 nm high) and a triangle with no area: at most a degree, never not a number.
+  assert.equal(roundingTilt([0, 0, 100, 100, 0, 100, 50, 2e-6, 100]), (MOST_ROUNDING * Math.PI) / 180);
+  assert.ok(Number.isFinite(roundingTilt([1, 1, 1, 1, 1, 1, 1, 1, 1])));
+  assert.equal(roundingTilt([0, 0, 0, 0, 0, 0, 0, 0, 0]), 0);
+  // The boundary: past 45° by 0.9 × that rounding is still 45°, by 1.1 × it is not.
+  const nz = (over: number) => -Math.sin(Math.PI / 4 + over * roundingTilt(c));
+  assert.equal(leansPast(nz(0.9), c, 45), false);
+  assert.equal(leansPast(nz(1.1), c, 45), true);
+  // The rule itself is not moved: a hundredth of a degree past it still hangs.
+  assert.equal(leansPast(-Math.sin((45.01 * Math.PI) / 180), c, 45), true);
+  assert.equal(leansPast(-1, c, 45), true, "a flat underside");
+  assert.equal(leansPast(1, c, 45), false, "a top");
+});
+
+/** A square flare: side `a` up to height `b`, then exactly 45° out by `c` over a height of `c`, then 2 mm upright, turned `deg` and moved `dx`. */
+function flare(a: number, b: number, c: number, deg: number, dx: number): P[][] {
+  const [cos, sin] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+  const ring = (h: number, z: number): P[] => [[-h, -h], [h, -h], [h, h], [-h, h]].map(([x, y]) => [x * cos - y * sin + dx, x * sin + y * cos, z]);
+  const rings = [ring(a / 2, 0), ring(a / 2, b), ring(a / 2 + c, b + c), ring(a / 2 + c, b + c + 2)];
+  const out: P[][] = [];
+  for (let i = 0; i < 3; i++)
+    for (let j = 0; j < 4; j++) {
+      const k = (j + 1) % 4;
+      out.push([rings[i][j], rings[i][k], rings[i + 1][k]], [rings[i][j], rings[i + 1][k], rings[i + 1][j]]);
+    }
+  out.push([rings[0][0], rings[0][2], rings[0][1]], [rings[0][0], rings[0][3], rings[0][2]], [rings[3][0], rings[3][1], rings[3][2]], [rings[3][0], rings[3][2], rings[3][3]]);
+  return out;
+}
+
+test("192 flares leaning exactly 45° ask for no supports, in the file's 32-bit numbers and on the print check's mesh; the same leaning 45.1° all do", () => {
+  let hung = 0;
+  let marked = 0;
+  let steeper = 0;
+  for (const a of [10, 20, 25.4, 33.3])
+    for (const b of [2, 5, 7.3])
+      for (const c of [1, 3, 5, 8.7])
+        for (const deg of [0, 30])
+          for (const dx of [0, 12.7]) {
+            const tris = flare(a, b, c, deg, dx);
+            if (overhangArea([stl(tris)]) > 0) hung++;
+            const mesh = (t: P[][]) => ({ positions: t.flat(2), indices: t.flat().map((_, i) => i) });
+            if (printCheck([mesh(tris)]).supportsArea > 0) marked++;
+            // Squashed in z about the flare's foot by tan 45° / tan 45.1°, so it leans out 45.1°.
+            const squash = 1 / Math.tan((45.1 * Math.PI) / 180);
+            const flat = tris.map((t) => t.map(([x, y, z]): P => [x, y, z * squash]));
+            if (overhangArea([stl(flat)]) > 0 && printCheck([mesh(flat)]).supportsArea > 0) steeper++;
+          }
+  assert.deepEqual({ hung, marked, steeper }, { hung: 0, marked: 0, steeper: 192 });
 });

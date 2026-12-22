@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bulgeNumber, sheetDxf } from "../src/dxf.ts";
-import type { Layout } from "../src/sheet.ts";
+import { cutOrder, sheetSvg, type Layout } from "../src/sheet.ts";
 
 const BED = { width: 100, height: 50 };
 
@@ -18,7 +18,8 @@ test("hand-worked: a slot with a round hole is one closed POLYLINE with its bulg
   const v = (x: number, y: number) => `0\nVERTEX\n8\nCUT\n10\n${x}\n20\n${y}\n30\n0\n`;
   assert.equal(
     entities,
-    "0\nPOLYLINE\n8\nCUT\n66\n1\n10\n0\n20\n0\n30\n0\n70\n1\n" + v(10, 0) + v(50, 0) + "42\n1\n" + v(50, 20) + v(10, 20) + "42\n1\n" + "0\nSEQEND\n8\nCUT\n" + "0\nCIRCLE\n8\nCUT\n10\n30\n20\n10\n30\n0\n40\n4\n",
+    "0\nCIRCLE\n8\nCUT\n10\n30\n20\n10\n30\n0\n40\n4\n" + // the hole first, while the sheet still holds the slot (bug-reports #37)
+      "0\nPOLYLINE\n8\nCUT\n66\n1\n10\n0\n20\n0\n30\n0\n70\n1\n" + v(10, 0) + v(50, 0) + "42\n1\n" + v(50, 20) + v(10, 20) + "42\n1\n" + "0\nSEQEND\n8\nCUT\n",
   );
 });
 
@@ -61,13 +62,34 @@ test("hand-worked: each part's loops on its layer, engrave first, then score, th
   };
   const dxf = sheetDxf(layout, BED, { e: "engrave", s: "score" });
   const entities = dxf.slice(dxf.indexOf("ENTITIES\n"));
-  // Each entity's type and layer, in order: the engraved square and its hole, the scored circle, the cut square.
+  // Each entity's type and layer, in order: the engraved square's hole and the square, the scored circle, the cut square.
   const kinds = [...entities.matchAll(/0\n(POLYLINE|CIRCLE)\n8\n(\w+)\n/g)].map((m) => `${m[1]} ${m[2]}`);
-  assert.deepEqual(kinds, ["POLYLINE ENGRAVE", "CIRCLE ENGRAVE", "CIRCLE SCORE", "POLYLINE CUT"]);
+  assert.deepEqual(kinds, ["CIRCLE ENGRAVE", "POLYLINE ENGRAVE", "CIRCLE SCORE", "POLYLINE CUT"]);
   // Every VERTEX and SEQEND sits on its POLYLINE's layer.
   assert.deepEqual([...entities.matchAll(/0\nVERTEX\n8\n(\w+)\n10\n(\d+)\n/g)].map((m) => `${m[1]} ${m[2]}`), ["ENGRAVE 20", "ENGRAVE 30", "ENGRAVE 30", "ENGRAVE 20", "CUT 0", "CUT 10", "CUT 10", "CUT 0"]);
   assert.deepEqual([...entities.matchAll(/0\nSEQEND\n8\n(\w+)\n/g)].map((m) => m[1]), ["ENGRAVE", "CUT"]);
   // Nothing named: all three on CUT, in the bed's order.
   const plain = sheetDxf(layout, BED);
-  assert.deepEqual([...plain.slice(plain.indexOf("ENTITIES\n")).matchAll(/0\n(POLYLINE|CIRCLE)\n8\n(\w+)\n/g)].map((m) => `${m[1]} ${m[2]}`), ["POLYLINE CUT", "POLYLINE CUT", "CIRCLE CUT", "CIRCLE CUT"]);
+  assert.deepEqual([...plain.slice(plain.indexOf("ENTITIES\n")).matchAll(/0\n(POLYLINE|CIRCLE)\n8\n(\w+)\n/g)].map((m) => `${m[1]} ${m[2]}`), ["POLYLINE CUT", "CIRCLE CUT", "POLYLINE CUT", "CIRCLE CUT"]);
+});
+
+test("a part lying in another's hole is cut before it, in the DXF and the SVG; parts side by side keep their order (bug-reports #37)", () => {
+  // A 60 mm frame with a 40 mm window; a 20 mm tile in the window with a 5 mm hole; a 10 mm square beside them. In the
+  // file's order, by hand: the tile's hole and the tile (inside the window), then the window, the frame, the square.
+  const sq = (x: number, y: number, s: number) => ({ path: { corners: [x, y, x + s, y, x + s, y + s, x, y + s], bulges: [] } });
+  const placed = [
+    { id: "frame", label: "Frame", x: 0, y: 0, width: 60, height: 60, outline: { outer: sq(0, 0, 60), holes: [sq(10, 10, 40)] } },
+    { id: "side", label: "Side", x: 70, y: 0, width: 10, height: 10, outline: { outer: sq(70, 0, 10), holes: [] } },
+    { id: "tile", label: "Tile", x: 20, y: 20, width: 20, height: 20, outline: { outer: sq(20, 20, 20), holes: [sq(27, 27, 5)] } },
+  ];
+  const bed = { width: 100, height: 100 };
+  const starts = [...sheetDxf({ placed, left: [] }, bed).matchAll(/0\nPOLYLINE\n[^]*?0\nVERTEX\n8\nCUT\n10\n(\d+)\n/g)].map((m) => Number(m[1]));
+  assert.deepEqual(starts, [27, 20, 10, 0, 70]);
+  const svg = [...sheetSvg({ placed, left: [] }, bed).matchAll(/M(\d+) -/g)].map((m) => Number(m[1]));
+  // The frame starts at "M0 0", with no minus: only the four loops off the bottom edge are caught, in the same order.
+  assert.deepEqual(svg, [27, 20, 10]);
+  assert.deepEqual(cutOrder(placed).map((p) => p.id), ["tile", "frame", "side"]);
+  // Boxes that only overlap, and two that are the same, keep the bed's order.
+  const at = (id: string, x: number, width: number) => ({ id, x, y: 0, width, height: 10 });
+  assert.deepEqual(cutOrder([at("a", 0, 10), at("b", 5, 10), at("c", 0, 10)]).map((p) => p.id), ["a", "b", "c"]);
 });

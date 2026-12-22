@@ -1,6 +1,8 @@
 // Outline → SVG (X6b): what "Copy as SVG" puts on the clipboard, and later
 // what Laser and Vector export. One <path> holds the outer loop and every
-// hole (fill-rule evenodd), so other programs see one shape with holes.
+// hole (fill-rule evenodd), so other programs see one shape with holes. The
+// holes are written first: a laser program that cuts in the file's order
+// must cut them while the part is still held by the sheet (bug-reports #37).
 //
 // Conventions, each checked by a hand-worked test:
 // - Units are millimetres: width="…mm" and height="…mm" match the viewBox,
@@ -181,7 +183,7 @@ export function outlineToSvg(outline: Outline, title?: string, seen?: SeenAs): S
   outline.holes.forEach((h, i) => check(h, `hole ${i + 1}`));
   if (seen && !([1, -1].includes(seen.right) && [1, -1].includes(seen.up))) throw new Error(`the outline can't be written as SVG: it is seen with x ${seen.right} and y ${seen.up}, and each must be 1 or -1`);
   const box: Box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
-  const loops = [outline.outer, ...outline.holes].map((l) => (seen ? seenLoop(l, seen) : l));
+  const loops = [...outline.holes, outline.outer].map((l) => (seen ? seenLoop(l, seen) : l));
   const data = loops.map((l) => loopPath(l, box)).join("");
   const width = box.maxX - box.minX;
   const height = box.maxY - box.minY;

@@ -2,8 +2,9 @@
 // 2026-10-28): a small "+ Fit" under the number tags the circle with what the
 // hole or peg it makes is for (an M3 bolt's clearance, a 6 mm pin's slide
 // fit). The number stays the design's size, visible and editable; the tag
-// only records the purpose, and Slice for printing prints it at the size
-// that fits (FK3, from Printer fits' measures). A native list, so a phone
+// only records the purpose. Printing it at the size that fits (FK3, from
+// Printer fits' measures) is not built yet, so the tooltip and SliceLab say
+// tagged holes print at the size typed (bug-reports #37). A native list, so a phone
 // shows its own picker. Styles: src/styles/fit-tag.css.
 
 import { FIT_CHOICES, fitId, fitOfId, type Fit } from "@fission/print";
@@ -27,7 +28,7 @@ export function fitPicker(document: Document, picked: (fit: Fit | null) => void)
   const select = document.createElement("select");
   select.id = "typed-fit";
   select.className = "fit-tag";
-  select.title = "What this hole or peg is for: it stays this size in the design, and is printed at the size that fits on your printer (Slice for printing ▸ Printer fits).";
+  select.title = "What this hole or peg is for: a note on the design for now. It prints at the size typed here; printing it at the size that fits your printer is coming next.";
   select.setAttribute("aria-label", "Fit: what this hole or peg is for");
   const none = document.createElement("option");
   none.value = "";
