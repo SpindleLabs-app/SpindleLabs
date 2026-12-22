@@ -22,6 +22,9 @@
 .testlab-situations.testlab-situations-guide .testlab-situations-guide-howbig { font-size: 12px; color: var(--text-dim); }
 .testlab-situations.testlab-situations-guide .testlab-situations-guide-rooms { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px; }
 .testlab-situations.testlab-situations-guide .testlab-situations-guide-rooms button[aria-pressed="true"]:not(#none) { border-color: var(--accent); }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-ways { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-ways button:first-child:not(#none) { grid-column: 1 / -1; }
+.testlab-situations.testlab-situations-guide .testlab-situations-guide-ways button[aria-pressed="true"]:not(#none) { border-color: var(--accent); }
 .testlab-situations.testlab-situations-guide .testlab-situations-guide-status p { margin: var(--look-space-1, 6px) 0 0; font-size: 13px; }
 .testlab-situations.testlab-situations-guide .testlab-situations-guide-buttons { display: flex; flex-wrap: wrap; gap: var(--look-space-1, 6px); margin-top: var(--look-space-2, 10px); }
 .testlab-situations.testlab-situations-guide button:not(#none) { min-height: 32px; }

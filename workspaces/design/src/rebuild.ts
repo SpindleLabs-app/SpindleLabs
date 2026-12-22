@@ -59,7 +59,7 @@ import { carriedAlong } from "./follow-start.ts";
 import { curveWord, followingPoints, readAnswer, shrunk, solvedPoints, solverRequest } from "./constraints.ts";
 import { cornerTurned, HELD_STILL, turnedOver } from "./point-drag.ts";
 import { findRegion, refusalReason, regionCurveIds, regionName, regionNow, regionOutline, regionRef, sameLoop, type RegionRef } from "./regions.ts";
-import { joinsInside, leavesNoFace, listWords, mayJoinInside, missedTools, missWords, type Miss } from "./misses.ts";
+import { cutBodies, joinsInside, leavesNoFace, listWords, mayJoinInside, missedTools, missWords, type Miss } from "./misses.ts";
 
 /** Why an extrude's sketch gives it no outline (the model's causes). */
 export type LostCause = "deleted-input" | "open-outline" | "invalid-outline";
@@ -2592,7 +2592,7 @@ export function missesMessage(doc: DesignDocument, f: Feature, misses: readonly 
   const nameOf = (id: string) => f.provenance.from.find((x) => x.id === id)?.label ?? id;
   const numbers = bodyNumbers(doc);
   const bodyWords = (b: string) => (numbers.has(b) ? `Body ${numbers.get(b)}` : bodyItem(b) === f.id ? label : nameOf(bodyItem(b)!));
-  return missWords(label, operation, misses, bodyWords, isOperationExtrude(f) ? bodyIdOf(f.id) : undefined);
+  return missWords(label, operation, misses, bodyWords, isOperationExtrude(f) ? bodyIdOf(f.id) : undefined, isOperationExtrude(f) ? cutBodies(extrudeOperation(f)!.bodies, misses) : []);
 }
 
 /**

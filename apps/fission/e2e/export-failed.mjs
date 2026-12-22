@@ -3,7 +3,8 @@
 // touches the side wall x = 0 side on, a contact the kernel refuses for now; until curved Combine the circle sat at
 // (20, 15), which builds now) exports a box without its hole. Export STL must say that Extrude 1 failed and is not in the file
 // (amber card "Not the whole design", never "Checked solid", the file unstamped), and Slice for printing must say it
-// as the dialog opens. At 1280 and 375 px (taps). SHOTS=<dir> also saves screenshots.
+// as the dialog opens. The same for a step that kept its last shape (old-shape.spindle, beginner run 22 Dec 2026: a 10 mm
+// box, and Extrude 1, 20 × 10 × 5, whose sketch then lost a side): the file still has the old Extrude 1 in it, and says so. At 1280 and 375 px (taps). SHOTS=<dir> also saves screenshots.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { launch } from "./browser.mjs";
@@ -30,6 +31,7 @@ async function check(name, fn) {
 }
 
 const MISSING_STL = "Extrude 1 failed, so it is not in the STL: the part is saved without it. Fix it in the timeline (red) to include it.";
+const OLD_STL = "Extrude 1 still has its old shape, and so does the STL. Fix it in the timeline (red) to export your latest changes.";
 const MISSING_PRINT = "Extrude 1 failed in Design, so the print is without what it makes. Fix it in the Design timeline (red) to include it.";
 
 try {
@@ -75,6 +77,23 @@ try {
       assert.ok(await page.isVisible(".slice-page-words"));
       if (shots) await page.screenshot({ path: `${shots}/slice-failed-${width}.png` });
       await page.evaluate(() => (location.hash = "#design"));
+    });
+
+    await check(`Export STL says Extrude 1 still has its old shape, never "Checked solid" (${width} px)`, async () => {
+      await page.waitForFunction(() => document.body.dataset.activeWorkspace === "design");
+      await page.setInputFiles("#open-file", { name: "old-shape.spindle", mimeType: "application/octet-stream", buffer: readFileSync(new URL("./old-shape.spindle", import.meta.url)) });
+      await page.waitForFunction(() => document.querySelector("#timeline li[data-item='feature-11']") !== null && document.querySelector("#viewport")?.dataset.rebuilding === "false" && [...document.querySelectorAll("#timeline li[data-item]")].some((li) => li.dataset.warned === "true" || li.dataset.failed === "true"), null, { timeout: 20000 });
+      if (tap) await closePanels(page, tap);
+      const [download] = await Promise.all([page.waitForEvent("download"), chooseFile(page, "file-export-stl", tap)]);
+      await page.waitForFunction(() => document.getElementById("solid-badge")?.hidden === false);
+      const bytes = readFileSync(await download.path());
+      // Both boxes, 12 triangles each: 80 + 4 + 24 · 50 = 1,284 bytes; its header never says checked.
+      assert.equal(bytes.length, 1284);
+      assert.ok(!bytes.subarray(0, 80).toString("latin1").includes("checked solid"));
+      const b = await page.evaluate(() => ({ title: document.querySelector("#solid-badge h2").textContent, detail: document.querySelector("#solid-badge .solid-badge-detail").textContent }));
+      assert.equal(b.title, "An old shape is in this file");
+      assert.ok(b.detail.startsWith(OLD_STL), b.detail);
+      if (shots) await page.screenshot({ path: `${shots}/export-old-shape-${width}.png` });
     });
     await context.close();
   }

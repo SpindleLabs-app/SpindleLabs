@@ -92,26 +92,35 @@ function targetFacesKept(target: BodyHandle, tool: BodyHandle, result: Pick<Bool
   });
 }
 
+/** Of the bodies an extrude's Cut was given (`picked`), those it takes something from: each picked body is a boolean of its own, and `misses` lists the ones it leaves whole. */
+export function cutBodies(picked: readonly string[], misses: readonly Miss[]): string[] {
+  const missed = new Set(misses.map((m) => m.target));
+  return picked.filter((b) => !missed.has(b));
+}
+
 /** "Body 2", "Body 2 and Body 3", "Body 2, Body 3 and Body 4". */
 export function listWords(names: readonly string[]): string {
   return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /** "Body 2 or Body 3": the targets an extrude misses. */
-const orWords = (names: readonly string[]) => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`);
+export const orWords = (names: readonly string[]) => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`);
 
 /**
  * The row's warning for an item whose Cut or Join changes nothing (no
  * full stop): "Combine 1: Body 2 removes nothing from Body 1",
  * "Extrude 2 cuts nothing: it doesn't reach Body 1", "Extrude 2 adds nothing: it
  * lies wholly inside Body 1" (a Join's own body none of whose faces is left). `name` gives a body
- * id's words; `own` is an operation extrude's own body.
+ * id's words; `own` is an operation extrude's own body, and `cuts` the
+ * bodies its Cut does take something from: with any, "Extrude 2 cuts Body 2
+ * but doesn't reach Body 1", never that it cuts nothing.
  */
-export function missWords(label: string, op: "cut" | "join", misses: readonly Miss[], name: (body: string) => string, own?: string): string {
+export function missWords(label: string, op: "cut" | "join", misses: readonly Miss[], name: (body: string) => string, own?: string, cuts: readonly string[] = []): string {
   if (own !== undefined && misses.every((m) => m.tools.length === 1 && m.tools[0] === own)) {
     // An extrude whose own body is what misses (Cut: each target its own boolean; Join: into the first body picked).
     const targets = misses.map((m) => name(m.target));
     if (op === "join" && misses.every((m) => m.inside?.includes(own))) return `${label} adds nothing: it lies wholly inside ${orWords(targets)}`;
+    if (op === "cut" && cuts.length > 0) return `${label} cuts ${listWords(cuts.map(name))} but doesn't reach ${orWords(targets)}`;
     return op === "cut" ? `${label} cuts nothing: it doesn't reach ${orWords(targets)}` : `${label} adds nothing: it doesn't reach ${orWords(targets)}`;
   }
   const parts = misses.map((m) => {
