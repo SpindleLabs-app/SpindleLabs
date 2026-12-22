@@ -40,6 +40,7 @@ check TypeScript mutants: survivors no test kills in packages/viewport/src/views
 check TypeScript mutants: survivors no test kills in workspaces/design/src/boolean-names.ts
 check TypeScript mutants: survivors no test kills in workspaces/design/src/document.ts
 check TypeScript mutants: survivors no test kills in workspaces/simulate/src/suggest.ts
+check TypeScript mutants: the print leg stopped before its report
 check TypeScript mutants: the testlab leg left no report
 check TypeScript mutants: the testlab leg stopped before its report
 check app plants: the monkey's planted bugs: reuse-ids not caught as recorded
