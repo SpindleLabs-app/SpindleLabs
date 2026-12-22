@@ -968,11 +968,11 @@ class SecretsOnlyOnMain(unittest.TestCase):
     NPM_OK = {"cloudfare"}  # the environment's name in the settings, spelled so (Ben 2026-12-11)
     # Secrets that are no key: GitHub's own per-run token.
     PLAIN = {"GITHUB_TOKEN"}
-    # Secrets with no environment, as plain repository secrets (so a branch's random-testing run can still collect),
-    # that still never sit beside npm: BUG_REPORTS_WRITE (2026-12-11) only files the bot's issues in the private
-    # bug-reports tracker (a fine-grained token, Issues on that repository alone; it can't read the kernel or the
-    # reports' designs, which are files, not issues). Only the random-testing collect jobs name it.
-    NO_ENVIRONMENT = {"BUG_REPORTS_WRITE": {("fuzz.yml", "collect"), ("nightly.yml", "collect")}}
+    # BUG_REPORTS_WRITE (2026-12-11) only files the bot's issues in the private bug-reports tracker (a fine-grained
+    # token, Issues on that repository alone). Its environment is main's too, but the random-testing collect jobs also
+    # run for a branch, whose run names no environment and so gets no token: exactly this line, in exactly these jobs.
+    ON_MAIN = {"BUG_REPORTS_WRITE": {("fuzz.yml", "collect"), ("nightly.yml", "collect")}}
+    ON_MAIN_ENVIRONMENT = "    environment: ${{ github.ref == 'refs/heads/main' && 'bot-issues' || '' }}"
     SECRET = re.compile(r"""secrets\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*['"]([^'"]+)['"]\s*\])""")
 
     @classmethod
@@ -990,13 +990,15 @@ class SecretsOnlyOnMain(unittest.TestCase):
             if re.search(r"(?m)^\s*secrets:\s*inherit\b", code):
                 out.append(f"{name} {job}: passes every secret on (secrets: inherit)")
             named = self.secrets(code)
-            for unknown in sorted(named - set(self.NEEDS) - self.PLAIN - set(self.NO_ENVIRONMENT)):
+            for unknown in sorted(named - set(self.NEEDS) - self.PLAIN - set(self.ON_MAIN)):
                 out.append(f"{name} {job}: uses {unknown}, which this check doesn't know")
-            for secret in sorted(named & set(self.NO_ENVIRONMENT)):
-                if (name, job) not in self.NO_ENVIRONMENT[secret]:
-                    out.append(f"{name} {job}: uses {secret}, which only {sorted(self.NO_ENVIRONMENT[secret])} may")
+            for secret in sorted(named & set(self.ON_MAIN)):
+                if (name, job) not in self.ON_MAIN[secret]:
+                    out.append(f"{name} {job}: uses {secret}, which only {sorted(self.ON_MAIN[secret])} may")
                 elif re.search(r"(?<![\w-])(npm (ci|install|run|exec)|npx|yarn|pnpm|node)(?![\w-])", code):
                     out.append(f"{name} {job}: runs npm beside {secret}")
+                elif self.ON_MAIN_ENVIRONMENT not in code.split("\n"):
+                    out.append(f"{name} {job}: {secret} without its main-only environment")
             used = {env for secret, env in self.NEEDS.items() if secret in named}
             if not used:
                 continue
@@ -1039,10 +1041,13 @@ class SecretsOnlyOnMain(unittest.TestCase):
         self.assertEqual(self.problems("w", wf("    environment:\n      name: kernel\n" + key)), [], "the mapping form names it too")
         self.assertEqual(self.problems("w", wf(key.replace("KERNEL_READ", "SOME_NEW_KEY"))), ["w a: uses SOME_NEW_KEY, which this check doesn't know"])
         self.assertEqual(self.problems("w", wf(key.replace("KERNEL_READ", "GITHUB_TOKEN"))), [])
-        # The bug-reports token: no environment, only in the random-testing collect jobs, never beside npm.
-        bugs = "    steps:\n      - env:\n          T: ${{ secrets.BUG_REPORTS_WRITE }}\n"
+        # The bug-reports token: its environment on main, only in the random-testing collect jobs, never beside npm.
+        bugs = self.ON_MAIN_ENVIRONMENT + "\n" + "    steps:\n      - env:\n          T: ${{ secrets.BUG_REPORTS_WRITE }}\n"
         collect = "on: push\njobs:\n  collect:\n    runs-on: x\n" + bugs
         self.assertEqual(self.problems("nightly.yml", collect), [])
+        for other in ("", "    environment: kernel\n", self.ON_MAIN_ENVIRONMENT.replace("''","'bot-issues'") + "\n", "    #" + self.ON_MAIN_ENVIRONMENT + "\n"):
+            self.assertEqual(self.problems("nightly.yml", collect.replace(self.ON_MAIN_ENVIRONMENT + "\n", other)),
+                             ["nightly.yml collect: BUG_REPORTS_WRITE without its main-only environment"], other)
         self.assertEqual(self.problems("other.yml", collect), ["other.yml collect: uses BUG_REPORTS_WRITE, which only [('fuzz.yml', 'collect'), ('nightly.yml', 'collect')] may"])
         self.assertEqual(self.problems("nightly.yml", wf(bugs)), ["nightly.yml a: uses BUG_REPORTS_WRITE, which only [('fuzz.yml', 'collect'), ('nightly.yml', 'collect')] may"])
         self.assertEqual(self.problems("fuzz.yml", collect + "      - run: npm ci\n"), ["fuzz.yml collect: runs npm beside BUG_REPORTS_WRITE"])

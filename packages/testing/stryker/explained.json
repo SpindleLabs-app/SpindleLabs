@@ -6487,5 +6487,12 @@
     "original": "\"\"",
     "replacement": "\"Stryker was here!\"",
     "why": "The mesh-data part's sha256 in writeProjectFile's cache entries: writePackage works on a structured clone of the manifest and sets every part's sha256 from its bytes, so the file holds the true hash whatever this placeholder says, and the entries themselves are left out of the carry the call returns, so no caller sees the placeholder."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "EqualityOperator",
+    "original": "k > i",
+    "replacement": "k >= i",
+    "why": "k is i only when the plane is not in the timeline or is the sketch itself, and item i is a sketch, which isPlaneMaker refuses: the answer is false either way."
   }
 ]

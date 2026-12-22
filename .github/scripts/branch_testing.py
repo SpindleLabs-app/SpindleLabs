@@ -1,6 +1,6 @@
 """Random testing started on a branch (nightly.yml's workflow_dispatch) shares
 the account's runners (60 jobs at once on GitHub Team since 2026-10-29) with every pull request's CI, and merges come first
-(Ben, 2026-10-26, after merges waited half an hour behind day runs). Three
+(Ben, 2026-10-26, after merges waited half an hour behind day runs). Four
 commands:
 
   branch_testing.py yield <branch> <started>
@@ -23,11 +23,16 @@ commands:
       IDLE_POLL_SECONDS (default 60); a failed lookup counts as busy.
 
   branch_testing.py cancel <branch>
-      Run by stop-testing.yml when a pull request merges or closes: cancels
-      every random-testing run on its branch still running or waiting.
+      Cancels every random-testing run on this branch still running or
+      waiting (the kernel repository runs it when a pull request closes).
       Cancelled jobs still upload what they finished and collect still
       files it (both run `if: always()`); tonight's run on main tests the
       merged code.
+
+  branch_testing.py cancel-closed
+      Run by stop-testing.yml twice an hour: the same for every branch
+      whose pull requests are all merged or closed, the last of them after
+      the run was started (one started since is wanted).
 
 The private kernel's random testing (kernel-nightly.yml) runs from this
 repository's main and names the kernel branch it tests in its title
@@ -36,7 +41,7 @@ both commands work on those runs and their titles' branches, and `cancel` is
 run by the kernel repository when its pull request merges or closes.
 
 Both need GH_TOKEN and GITHUB_REPOSITORY. A failed lookup is no answer:
-`yield` prints nothing and asks again next time, `cancel` exits 1.
+`yield` prints nothing and asks again next time, the cancels exit 1.
 Tests: test_branch_testing.py."""
 
 import datetime
@@ -130,6 +135,11 @@ def to_cancel(runs, branch, repo):
     return [r["id"] for r in branch_runs(runs, repo) if run_branch(r) == branch and r["status"] != "completed"]
 
 
+def closed_since(run, pulls):
+    """Whether this run's branch is done with: it has pull requests, none open, and one closed after the run was started."""
+    return bool(pulls) and all(p["state"] == "closed" for p in pulls) and any(stamp(p["closed_at"]) >= stamp(run["created_at"]) for p in pulls)
+
+
 def gh(*args):
     return json.loads(subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True, timeout=60).stdout)
 
@@ -162,6 +172,17 @@ def main(argv):
             print(f"cancelled random-testing run {i} on {argv[2]}")
         if not ids:
             print(f"no random-testing run on {argv[2]} to cancel")
+        return 0
+    if len(argv) == 2 and argv[1] == "cancel-closed":
+        runs = gh("-X", "GET", f"repos/{repo}/actions/workflows/{workflow}/runs", "-f", "event=workflow_dispatch", "-f", "per_page=50")["workflow_runs"]
+        going = [r for r in branch_runs(runs, repo) if r["status"] != "completed"]
+        pulls = {b: gh("-X", "GET", f"repos/{repo}/pulls", "-f", "state=all", "-f", f"head={repo.split('/')[0]}:{b}", "-f", "per_page=100")
+                 for b in sorted({run_branch(r) for r in going})}
+        for r in going:
+            if closed_since(r, pulls[run_branch(r)]):
+                subprocess.run(["gh", "api", "-X", "POST", f"repos/{repo}/actions/runs/{r['id']}/cancel"], check=False, timeout=60)
+                print(f"cancelled random-testing run {r['id']} on {run_branch(r)}")
+        print(f"{len(going)} random-testing run(s) on branches looked at")
         return 0
     print(__doc__)
     return 2
