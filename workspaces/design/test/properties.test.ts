@@ -260,6 +260,8 @@ test("a refused size is said just under its own box, read out with it, and the l
   p.showError("The depth must be more than 0 mm.", "depth");
   p.showError("");
   assert.equal($("stale-note").nextElementSibling?.id, "error");
+  p.showError("", "depth");
+  assert.equal($("stale-note").nextElementSibling?.id, "error");
 });
 
 test("the box a refusal is about: the first shown one that can't be taken, or the lower of two that don't fit together", () => {
