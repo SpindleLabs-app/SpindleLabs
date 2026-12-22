@@ -410,7 +410,7 @@ label input:is([type="checkbox"], [type="radio"]) { flex: none; } /* a tick box 
 #stale-note { color: var(--warn); }
 #status.ok { color: var(--ok); }
 #status.bad { color: var(--danger); }
-#error { color: var(--danger); min-height: 1em; margin: 0; white-space: pre-wrap; }
+#error { color: var(--danger); min-height: 1em; margin: 0; white-space: pre-wrap; scroll-margin: 8px; }
 #viewport, #split-viewport { min-width: 0; position: relative; }
 #workspace #split-bar button { padding: 5px 8px; background: var(--fill-29-37-51-09); font-size: 13px; }
 .view-cube { position: absolute; top: 8px; right: 8px; width: 96px; height: 96px; touch-action: none; }

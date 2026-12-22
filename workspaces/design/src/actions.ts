@@ -90,9 +90,12 @@ export const NO_BODY_STL = "There is no body to download: nothing in the timelin
 /** Why the whole design's STL has nothing in it when every body built is hidden by its eye (U0f3). */
 export const ALL_HIDDEN_STL = "There is no body to download: every body is hidden. Show one with its eye in the browser.";
 
+/** The same when the timeline is stepped back before every step that makes a body: they are there, only not shown. */
+export const STEPS_HIDDEN_STL = "There is no body to download: the steps that make your part are not shown. Press Go to the end in the timeline to bring them back.";
+
 /** Why the whole design's STL is empty (`shownBodyRefs` lists none): every body built is hidden, or nothing builds. */
 export const noBodyWords = (doc: DesignDocument, failed: ReadonlySet<string> = NONE_FAILED): string =>
-  designBodies(doc, failed).length > 0 ? ALL_HIDDEN_STL : NO_BODY_STL;
+  designBodies(doc, failed).length > 0 ? ALL_HIDDEN_STL : doc.timeline.marker !== undefined && designBodies({ ...doc, timeline: { features: doc.timeline.features } }, failed).length > 0 ? STEPS_HIDDEN_STL : NO_BODY_STL;
 
 /** The reference to the part's body (the last solid feature that builds); null for a design with no body (24f4). */
 export function partBody(doc: DesignDocument): Selected | null {

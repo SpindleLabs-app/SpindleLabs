@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BodyView, Feature } from "@fission/core";
-import { parameterRows, propertiesPanel, WORDS_EVENT } from "../src/properties.ts";
+import { parameterRows, propertiesPanel, sizeRefusal, WORDS_EVENT } from "../src/properties.ts";
 
 /** Each row as "label" when shown, null when hidden, in width/depth/height order. */
 const rows = (shape: Parameters<typeof parameterRows>[0]) => parameterRows(shape).map((r) => (r.shown ? r.label : null));
@@ -221,4 +221,35 @@ test("the Feature section shows why the selected item failed, and clears it", ()
   p.showFeatureFailure("");
   assert.equal($("feature-failure").hidden, true);
   assert.equal($("feature-failure").textContent, "");
+});
+
+test("a refused size is said just under its own box, read out with it, and the line goes home for anything else", () => {
+  const { p, $ } = panel();
+  p.setShape("box", "box");
+  p.showError("The depth must be more than 0 mm.", "depth");
+  assert.equal($("depth-row").nextElementSibling?.id, "error");
+  assert.equal($("depth").getAttribute("aria-describedby"), "error");
+  assert.equal($("width").hasAttribute("aria-describedby"), false);
+  p.showError("Type the width in mm.", "width");
+  assert.equal($("width-row").nextElementSibling?.id, "error");
+  assert.equal($("depth").hasAttribute("aria-describedby"), false);
+  // A rebuild's failure is about the body: under its numbers, as before.
+  p.showError("Extrude 1 can't be built");
+  assert.equal($("stale-note").nextElementSibling?.id, "error");
+  assert.equal($("width").hasAttribute("aria-describedby"), false);
+  // Cleared, it leaves no gap among the boxes.
+  p.showError("The depth must be more than 0 mm.", "depth");
+  p.showError("");
+  assert.equal($("stale-note").nextElementSibling?.id, "error");
+});
+
+test("the box a refusal is about: the first shown one that can't be taken, or the lower of two that don't fit together", () => {
+  const typed = (width: string, depth: string, height: string) => ({ width, depth, height });
+  assert.equal(sizeRefusal("box", typed("40", "0", "x"))?.box, "depth");
+  assert.equal(sizeRefusal("box", typed("40", "30", ""))?.box, "height");
+  // A cylinder has no depth: what its hidden box holds is nothing to do with it.
+  assert.deepEqual(sizeRefusal("cylinder", typed("40", "x", "-1")), { why: "The height must be more than 0 mm.", box: "height" });
+  // A 20 × 20 slot is a circle: its depth must be less than its width.
+  assert.equal(sizeRefusal("slot", typed("20", "20", "5"))?.box, "depth");
+  assert.equal(sizeRefusal("box", typed("40", "30", "20")), null);
 });
