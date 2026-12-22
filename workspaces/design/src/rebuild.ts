@@ -1909,11 +1909,12 @@ async function moveBodies(doc: DesignDocument, f: Feature, done: Record<string, 
   return { status: "built", holds, ...missing, ...(takes.length > 0 ? { takes } : {}) };
 }
 
-/** The bodies item `id`'s booleans split pieces from (SL #583 item 2): a Combine's target, an operation extrude's bodies. */
+/** The bodies item `id` splits pieces from (SL #583 item 2): a Combine's target, an operation extrude's bodies, the body a Shell hollows. */
 function splitBy(doc: DesignDocument, id: string): string[] {
   const item = doc.timeline.features.find((x) => x.id === id);
   if (item === undefined) return [];
   if (isCombineItem(item)) return [combineBodies(item).target];
+  if (isShellItem(item)) return [shellOf(item).body];
   return isOperationExtrude(item) ? [...extrudeOperation(item)!.bodies] : [];
 }
 

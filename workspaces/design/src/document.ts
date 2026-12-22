@@ -1639,6 +1639,7 @@ export function withRuledNames(doc: DesignDocument): DesignDocument {
     if (isDuplicateItem(f)) return "Copy";
     if (isSketchExtrude(f)) return "Extrude";
     if (isChamferItem(f)) return "Chamfer";
+    if (isShellItem(f)) return "Shell";
     const kind = kindOf(f);
     return kind === null ? "Item" : SHAPE_LABELS[kind];
   };

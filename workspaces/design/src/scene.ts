@@ -68,6 +68,8 @@ export interface Scene {
    * is the rebuild's verdict (face-edges.ts `faceHeld`).
    */
   placed?: ReadonlySet<string>;
+  /** The Patterns that built, when the scene was joined with its rebuild: a face named after one takes no sketch (face-pick.ts `COPY_FACE`). */
+  patterns?: ReadonlySet<string>;
 }
 
 /**
@@ -139,6 +141,9 @@ export async function shownBodies(doc: DesignDocument, build: TimelineBuild, cac
 const placedSketches = (build: Pick<TimelineBuild, "results">): ReadonlySet<string> =>
   new Set(Object.entries(build.results).flatMap(([id, r]) => (r.status === "built" && r.placement !== undefined && (r.plane === undefined || r.plane.cause === "plane-split") ? [id] : [])));
 
+/** The Patterns a rebuild built (Scene `patterns`): the results holding the bodies they copied. */
+const builtPatterns = (build: Pick<TimelineBuild, "results">): ReadonlySet<string> => new Set(Object.entries(build.results).flatMap(([id, r]) => (r.status === "built" && r.patterned !== undefined ? [id] : [])));
+
 /**
  * Joins the bodies' display meshes: positions and normals one after
  * another, each body's triangle corners moved past the previous bodies'
@@ -175,7 +180,7 @@ export function joinBodies(bodies: readonly ShownBody[], build?: Pick<TimelineBu
     edges += view.edges;
   }
   const of = bodies.find((b) => b.design !== undefined)?.design?.of;
-  const placed = build === undefined ? {} : { placed: placedSketches(build) };
+  const placed = build === undefined ? {} : { placed: placedSketches(build), patterns: builtPatterns(build) };
   if (of === undefined) return { bodies, mesh, faceStart, edgeStart, ...placed };
   const shown = of.bodies.map((nb) => bodies.findIndex((b) => b.body === nb.id));
   return { bodies, mesh, faceStart, edgeStart, design: { ...of, shown }, ...placed };

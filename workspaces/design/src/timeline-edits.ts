@@ -119,7 +119,7 @@ export function checkBodyOf(doc: DesignDocument, bodyId: string, verb: string): 
   } else if (isSketchItem(item)) throw new Error(`${itemName(item)} is a sketch, which has no body to ${verb}`);
   else if (isConstructItem(item)) throw new Error(`${itemName(item)} is a construction, which has no body to ${verb}`);
   else if (isOperationExtrude(item)) throw new Error(`${itemName(item)} joins, cuts or intersects other bodies, so it has no body of its own to ${verb}`);
-  else if (!makesBody(item)) throw new Error(`${itemName(item)} is a move, which has no body of its own to ${verb}`);
+  else if (!makesBody(item)) throw new Error(`${itemName(item)} is a ${item.intent.type}, which has no body of its own to ${verb}`);
 }
 
 /** The document with `ids` (body ids) given no colour (step 66b); `colours` left out once it holds none. */
