@@ -5,7 +5,7 @@
 // planted bug (in the audit's D/plants.json) and goes red with it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { printCheck, P1S_RULES, type CheckMesh } from "../src/print-check.ts";
+import { printCheck, restingShare, MAX_TRIANGLES, P1S_RULES, type CheckMesh } from "../src/print-check.ts";
 
 type P = [number, number, number];
 
@@ -139,6 +139,8 @@ test("hand-worked: a 9.5 mm bridge turned 22.5° prints (12 directions), as it d
     assert.deepEqual(printCheck(turnedBridge(9.999, deg)).sag, [], `${deg}°`);
     assert.deepEqual(printCheck(turnedBridge(10.05, deg)).sag, [24, 25], `${deg}°`);
   }
+  // Every half degree of one 15° gap: 9.9999 mm leaves the direction 10.0002 / 9.9999, about 0.44°, to be found within.
+  for (let deg = 0; deg < 15; deg += 0.5) assert.deepEqual(printCheck(turnedBridge(9.9999, deg)).sag, [], `${deg}°`);
 });
 
 /** mulberry32: the same seed gives the same parts. */
@@ -186,4 +188,35 @@ test("hand-worked: one underside over an 11 mm and a 15 mm gap reports the 15 mm
   const r = printCheck([box(0, 0, 0, 12, 10, 10), box(23, 0, 0, 42, 10, 10), box(57, 0, 0, 60, 10, 10), box(0, 0, 10, 60, 10, 12)]);
   assert.deepEqual([r.supports, r.sag], [[], [36, 37]]);
   assert.ok(r.longestBridge >= 15 && r.longestBridge <= 15.4 + 1e-9, `${r.longestBridge}`);
+});
+
+test("hand-worked: a 15 mm bridge climbing 4.5° along its own length is measured along the slope", () => {
+  // Pillars x 0–5 and 20–25 whose tops, and the slab over them, climb along x: held at x = 5 and x = 20 along the slope.
+  // The nearest direction tried is 0.0123 rad off x: 15 / cos 0.0123 = 15.0011 mm.
+  const t = Math.tan((4.5 * Math.PI) / 180);
+  const climbing = (x0: number, x1: number, lo: (x: number) => number, hi: (x: number) => number): CheckMesh => {
+    const positions = [lo, hi].flatMap((z) => [[x0, 0], [x1, 0], [x1, 10], [x0, 10]].flatMap(([x, y]) => [x, y, z(x)]));
+    return { positions, indices: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7] };
+  };
+  const top = (x: number) => 10 + x * t;
+  const r = printCheck([climbing(0, 5, () => 0, top), climbing(20, 25, () => 0, top), climbing(0, 25, top, (x) => top(x) + 2)]);
+  assert.deepEqual([r.supports, r.sag], [[], [24, 25]]);
+  assert.ok(Math.abs(r.longestBridge - 15.0011) < 5e-4, `${r.longestBridge}`);
+});
+
+test("what rests on another body: half a triangle over a plate's edge, and given up past MAX_TRIANGLES", () => {
+  // A plate's top at z = 0 and, over it, triangles at z = 0: one wholly on it, one wholly off it.
+  const t = (...c: number[]) => c;
+  const [a, b, c, d] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+  const quad = (p: number[], q: number[], r: number[], s: number[]) => [t(...p, ...q, ...r), t(...p, ...r, ...s)];
+  const [lo, hi] = [[a, b, c, d].map((p) => [...p, -2]), [a, b, c, d].map((p) => [...p, 0])];
+  const plate = [...quad(lo[0], lo[3], lo[2], lo[1]), ...quad(hi[0], hi[1], hi[2], hi[3]), ...[0, 1, 2, 3].flatMap((i) => quad(lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]))];
+  const share = restingShare([plate, [t(1, 1, 0, 1, 4, 0, 4, 1, 0)]])!;
+  assert.equal(share([1, 1, 0, 1, 4, 0, 4, 1, 0]), 0);
+  assert.equal(share([21, 1, 0, 21, 4, 0, 24, 1, 0]), 1);
+  // Only the counts matter to the limit, so the triangles are left empty: one more than the most, across two bodies.
+  const empty = (n: number): number[][] => new Array(n).fill([]);
+  assert.notEqual(restingShare([empty(MAX_TRIANGLES - 1), empty(1)]), null);
+  assert.equal(restingShare([empty(MAX_TRIANGLES), empty(1)]), null);
+  assert.equal(restingShare([empty(1), empty(MAX_TRIANGLES)]), null);
 });

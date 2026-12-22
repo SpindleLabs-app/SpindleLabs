@@ -6351,9 +6351,9 @@
   {
     "file": "workspaces/simulate/src/suggest.ts",
     "mutator": "EqualityOperator",
-    "original": "x.then > sf",
-    "replacement": "x.then >= sf",
-    "why": "Another material gives exactly the same safety factor only if it is exactly as strong across the layers as this one; no two of the library's materials are (PLA 35, PETG 23, ABS 32, aluminium 276, steel 248.21 MPa), and the same material is kept out by name."
+    "original": "x.then >= MATERIAL_MARGIN * sf",
+    "replacement": "x.then > MATERIAL_MARGIN * sf",
+    "why": "Another material gives exactly 1.25 times the safety factor only if it is exactly 1.25 times as strong the weaker way; no two of the library's materials are (PLA 35, PETG 23, ABS 32, aluminium 276, steel 248.21 MPa), and the same material is kept out by name."
   },
   {
     "file": "workspaces/simulate/src/suggest.ts",

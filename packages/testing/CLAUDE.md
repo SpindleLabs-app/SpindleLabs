@@ -89,3 +89,4 @@ Traps:
 - `test/sketch-outline-holes.test.ts` (SL #639): Design's `sketchOutline` gives a plate with holes as one outline with holes, and still refuses side-by-side shapes and nested circles.
 - SL #538 in the Design app: `extrude-cut-two-bodies`, `join-bodies-list` (every body built keeps a Bodies row and goes into Export STL), `join-reorder`, `face-panel-piece`; `slice-page-bodies` (SL #761: the Slice page holds every body the view shows).
 - OK then something at once (the OK recorded first, as when pressed slowly): `ok-then-bar` (SL #819 B-2), `ok-then-export` and `stale-solid-card` (SL #764: an export whose check_solid fails puts the earlier "Checked solid" card away).
+- `journeys/insert-example-wait.journey.ts` (bug-reports #46): Insert > Example models says it is loading, ignores a second press, and drops the example when another design opens first.

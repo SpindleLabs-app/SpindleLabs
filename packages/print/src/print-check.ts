@@ -412,13 +412,13 @@ export function hangingShare(solids: readonly Solid[], c: Point[]): number {
 /**
  * How much of a triangle (nine numbers) has nothing under it, for the supports hint (overhang.ts's `overhangArea`), of
  * bodies each its own mesh: a post standing on a plate it isn't combined with rests on it (bug-reports #39). Null when
- * nothing can rest on another body (one body) or there are more than MAX_TRIANGLES to look through.
+ * there are more than MAX_TRIANGLES to look through.
  */
 export function restingShare(bodies: readonly (readonly (readonly number[])[])[]): ((c: readonly number[]) => number) | null {
-  if (bodies.length < 2 || bodies.reduce((n, b) => n + b.length, 0) > MAX_TRIANGLES) return null;
+  if (bodies.reduce((n, b) => n + b.length, 0) > MAX_TRIANGLES) return null;
   const solids = bodies.map((b) => {
     const positions = b.flat();
-    return new Solid({ positions, indices: positions.map((_, i) => i).slice(0, positions.length / 3) });
+    return new Solid({ positions, indices: Array.from({ length: positions.length / 3 }, (_, i) => i) });
   });
   return (c) => hangingShare(solids, [0, 3, 6].map((i) => [c[i], c[i + 1], c[i + 2]] as Point));
 }
@@ -478,7 +478,7 @@ function bridged(solids: readonly Solid[], p: Point, n: Point, rules: PrintRules
   if (!Number.isFinite(best)) return { kind: "supports", span: 0 };
   // Between two straight ends d apart, a line ε off straight across is d / cos ε long, and ε is at most half a gap: only a
   // span no longer than that over the limit can come within it. Narrowed by thirds round the best direction.
-  if (best > limit && best * Math.cos(gap / 2) <= limit) {
+  if (best * Math.cos(gap / 2) <= limit) {
     let [lo, hi] = [along - gap / 2, along + gap / 2];
     for (let i = 0; i < 20 && best > limit; i++) {
       const [a, b] = [lo + (hi - lo) / 3, hi - (hi - lo) / 3];
