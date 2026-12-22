@@ -20,7 +20,7 @@ import { copiedText, copiesOf, DUPLICATE_STEP, insertDuplicates, MIRROR_STEP, mi
 import { MIRROR_TOO_BIG, mirroredMesh, mirrorPreviewWords } from "./mirror-preview.ts";
 import { changedMove, factorOf, insertMove, MOVE_STEP, MOVE_VERBS, moveKindOf, movedBodies, movedWords, moveValues, NO_MOVE, ROTATE_STEP, SCALE_STEP, type MoveBox, type MoveValues } from "./move.ts";
 import { EXPLODE_DEFAULT, explodedMesh, readSpread } from "./explode.ts";
-import { draggedValues, editedBodies, editedMoveMesh, handlesCentre, heldBefore, MOVE_BOX_WORDS, movedMesh, pickedBodies, previewable, readMoveBoxes, refusedMove, startPivot, boxCentre } from "./move-tool.ts";
+import { draggedValues, editedBodies, editedMoveMesh, laterBuildWords, handlesCentre, heldBefore, MOVE_BOX_WORDS, movedMesh, pickedBodies, previewable, readMoveBoxes, refusedMove, startPivot, boxCentre } from "./move-tool.ts";
 import { movePanel } from "./move-panel.ts";
 import { changedCombine, COMBINE_STEP, forgetPieces, insertCombine, OPERATION_WORDS, refusedHere } from "./combine.ts";
 import { combineDoneWords, combineHintWords, combinePanel } from "./combine-panel.ts";
@@ -4227,7 +4227,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!current()) return;
     const item = doc.timeline.features.find((f) => f.id === id)!;
     const op = editOps?.id === id ? editBox.operation : (extrudeOperation(item)?.operation ?? null);
-    const plan = editPreviewPlan(op, laterChanges(doc, id));
+    const plan = editPreviewPlan(op, laterChanges(doc, id), { profiles: 1 + moreProfiles(item).length, drawn: lastScene?.bodies.some((b) => bodyItem(b.body) === id) ?? false });
     setEditDrawn({ id, view, way: plan.way, op }, plan.words);
   }
   /** The boxes of the bodies built just before item `id` of `doc`, by body id (`loadEditBodies`' rolled-back build), kept for the design and item asked. */
@@ -5441,7 +5441,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }, COMBINE_PREVIEW_MS);
     let got: CombineResult;
     try {
-      got = await onHelper(() => combineResult(helper.kernel, helper.cache, next, made));
+      got = await onHelper(async () => combineResult(helper.kernel, helper.cache, await settleKept(helper.kernel, before, next, helper.cache), made)); // A2-2: a sketch whose face this edit removes stays where it last was, as OK settles it
     } catch (e) {
       got = { refused: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -5536,7 +5536,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }, TIMELINE_PREVIEW_MS);
     let got: Awaited<ReturnType<typeof dropResult>> | { refused: string };
     try {
-      got = await onHelper(() => dropResult(helper.kernel, helper.cache, next));
+      got = await onHelper(async () => dropResult(helper.kernel, helper.cache, await settleKept(helper.kernel, base, next, helper.cache))); // settled as OK settles it (app hunt A2-2)
     } catch (e) {
       got = { refused: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -5639,7 +5639,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }, SKETCH_LIVE_MS);
     let got: DropResult | { refused: string };
     try {
-      got = await onHelper(() => dropResult(helper.kernel, helper.cache, doc));
+      // Settled as letting go settles it (finishDrag): an extrude whose outline the drag breaks keeps its last shape, so
+      // the line no longer says it "would fail" while the drop then keeps it (app hunt A2-3).
+      const before = designDoc();
+      got = await onHelper(async () => dropResult(helper.kernel, helper.cache, await settleKept(helper.kernel, before, doc, helper.cache)));
     } catch (e) {
       got = { refused: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -5716,7 +5719,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }, TIMELINE_PREVIEW_MS);
     let got: DropResult | { refused: string };
     try {
-      got = await onHelper(() => dropResult(helper.kernel, helper.cache, next));
+      got = await onHelper(async () => dropResult(helper.kernel, helper.cache, await settleKept(helper.kernel, base, next, helper.cache))); // settled as OK settles it (app hunt A2-2)
     } catch (e) {
       got = { refused: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -6566,6 +6569,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const v = moveBox.shown && "values" in read && previewable(read.values) ? read.values : null;
     const id = moveBox.editing;
     viewport.showBody(v === null ? lastScene.mesh : id === null ? movedMesh(lastScene, moveBodies, v) : editedMoveMesh(lastScene, designDoc(), resultsNow, id, v, moveBodies));
+    moveBox.showLater(id === null || v === null ? null : laterBuildWords(designDoc(), resultsNow, id)); // A2-6: what the preview leaves out
     viewport.showFaceColours?.(faceColours(lastScene.bodies, designDoc())); // a Move's preview keeps every face where it was in the list
     showMoveHandles();
   }
