@@ -2143,9 +2143,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     bodies,
     current: () => designDoc(),
     record(step, next) {
-      sayJustSuppressed(designDoc(), next);
       leaveExtrude();
       leaveEdit();
+      sayJustSuppressed(designDoc(), next);
       leaveMove();
       leaveCombine();
       if (mode.kind !== "none") leaveSketch(false); // update() below shows the new design
