@@ -3,11 +3,18 @@
 // later (the view looked up again), so a box typed in and not yet entered was replaced by a new one showing the stored
 // value: an angle typed between a redraw's start and Enter was thrown away. Pure DOM: the page calls `typedIn` before
 // it empties the panel and `carryTyped` after it has drawn it, and `watchTyping` once.
+// A box the cursor was put in and nothing typed yet keeps the cursor too: a redraw just then took it away, and the
+// typing that followed went nowhere (a load case's new name, on a slow machine).
 
-/** A box typed in and not yet entered: its text, and where the caret was if it had the focus. */
-export type Typed = { value: string; focused: boolean; start: number | null; end: number | null };
+/**
+ * A box to carry: its text (null when nothing was typed in it, so the redrawn box keeps the stored value), and where
+ * the caret was if it had the focus.
+ */
+export type Typed = { value: string | null; focused: boolean; start: number | null; end: number | null };
 
 const TYPED = "testlabTyped";
+/** On a box whose change is being entered: its handler draws the panel again, and the cursor leaves the box as ever. */
+const ENTERED = "testlabEntered";
 
 /** The boxes whose text can be typed (number and text boxes; a select or a tick box is entered as it changes). */
 function boxes(root: ParentNode): HTMLInputElement[] {
@@ -36,11 +43,15 @@ function unique(list: readonly HTMLInputElement[]): Map<string, HTMLInputElement
 export function watchTyping(panel: HTMLElement): () => void {
   const typed = (e: Event) => {
     const t = e.target as HTMLInputElement | null;
-    if (t && t.tagName === "INPUT") t.dataset[TYPED] = "";
+    if (!t || t.tagName !== "INPUT") return;
+    t.dataset[TYPED] = "";
+    delete t.dataset[ENTERED];
   };
   const entered = (e: Event) => {
     const t = e.target as HTMLInputElement | null;
-    if (t && t.tagName === "INPUT") delete t.dataset[TYPED];
+    if (!t || t.tagName !== "INPUT") return;
+    delete t.dataset[TYPED];
+    t.dataset[ENTERED] = "";
   };
   panel.addEventListener("input", typed);
   panel.addEventListener("change", entered, true);
@@ -50,13 +61,14 @@ export function watchTyping(panel: HTMLElement): () => void {
   };
 }
 
-/** The boxes in `panel` typed in and not yet entered, by `boxKey`. */
+/** The boxes in `panel` typed in and not yet entered, and the one the cursor is in, by `boxKey`. */
 export function typedIn(panel: HTMLElement): Map<string, Typed> {
   const out = new Map<string, Typed>();
   const active = panel.ownerDocument.activeElement;
   for (const [k, b] of unique(boxes(panel))) {
-    if (b.dataset[TYPED] === undefined) continue;
+    const typed = b.dataset[TYPED] !== undefined;
     const focused = b === active;
+    if (!typed && !(focused && b.dataset[ENTERED] === undefined)) continue;
     let start: number | null = null;
     let end: number | null = null;
     try {
@@ -65,20 +77,22 @@ export function typedIn(panel: HTMLElement): Map<string, Typed> {
     } catch {
       // A number box has no caret to read in some browsers.
     }
-    out.set(k, { value: b.value, focused, start, end });
+    out.set(k, { value: typed ? b.value : null, focused, start, end });
   }
   return out;
 }
 
-/** Puts each typed box's text back in the redrawn box of the same key (still marked typed), with the focus it had. */
+/** Puts each typed box's text back in the redrawn box of the same key (still marked typed), and the focus a box had. */
 export function carryTyped(panel: HTMLElement, typed: ReadonlyMap<string, Typed>) {
   if (typed.size === 0) return;
   const now = unique(boxes(panel));
   for (const [k, t] of typed) {
     const b = now.get(k);
     if (!b || b.disabled) continue;
-    b.value = t.value;
-    b.dataset[TYPED] = "";
+    if (t.value !== null) {
+      b.value = t.value;
+      b.dataset[TYPED] = "";
+    }
     if (t.focused) {
       b.focus();
       try {

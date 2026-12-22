@@ -1564,6 +1564,29 @@ test("a press whose release is never heard holds the panel's redraws for PRESS_H
   assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.value, "33");
 });
 
+test("a name half typed while an OK in Design is still being checked is there again once it lands (bug-reports #46)", async () => {
+  const history = quietHistory();
+  const c = context(1, bodyMesh, history);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle();
+  last<HTMLButtonElement>(c, "[data-testlab=add-case]")!.click();
+  for (let i = 0; i < 4; i++) await c.settle();
+  const win = c.ctx.properties.ownerDocument.defaultView as unknown as { Event: typeof Event };
+  const box = () => last<HTMLInputElement>(c, "[data-testlab=case-name]");
+  box()!.value = "Both at o";
+  box()!.dispatchEvent(new win.Event("input", { bubbles: true }));
+  let land!: () => void;
+  void history.hold(new Promise<void>((r) => (land = r)), true);
+  last<HTMLButtonElement>(c, ".testlab-case")!.click(); // the case shown already: looks the study up again
+  for (let i = 0; i < 3; i++) await c.settle();
+  assert.match(c.ctx.properties.textContent!, /Waiting for the last step in DesignLab to finish…/);
+  assert.equal(box() ?? null, null, "the note is in the boxes' place");
+  land();
+  for (let i = 0; i < 6; i++) await c.settle();
+  assert.equal(box()!.value, "Both at o");
+});
+
 test("a click that ends a press draws at once, as before: its handler's draw is not held (bug-reports #33, A4-5)", async () => {
   const c = context(1);
   design.names["body:feature-1"] = ["top", "bottom", "front", null];

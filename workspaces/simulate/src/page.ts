@@ -36,7 +36,7 @@ import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from ".
 import { JOINED_HEAT, JOINED_STRESS, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
 import { groupedOptions, layerWords, materialWords, sourceLines, testMaterials } from "./materials.ts";
 import { aimControls, aimFromPick, aimPickHint, type AimBy } from "./aim-panel.ts";
-import { carryTyped, typedIn, watchTyping } from "./typed-carry.ts";
+import { carryTyped, typedIn, watchTyping, type Typed } from "./typed-carry.ts";
 import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
 import { aimArrows, downArrow, loadArrows } from "./load-arrows.ts";
 import { hasRoundFaces, roundFacesWords } from "./round-faces.ts";
@@ -1142,13 +1142,16 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   panel.addEventListener("click", onClick, true);
   doc.addEventListener("pointerup", onRelease);
   doc.addEventListener("pointercancel", onRelease);
+  /** What was typed when the note of a wait (lookUp) took the boxes' place: put back by the draw after it. */
+  let typedBefore: ReadonlyMap<string, Typed> = new Map();
   const draw = () => {
     if (pressing) {
       drawWaits = true;
       return;
     }
     drawWaits = false;
-    const typed = typedIn(panel);
+    const typed = new Map([...typedBefore, ...typedIn(panel)]);
+    typedBefore = new Map();
     drawNow();
     carryTyped(panel, typed);
   };
@@ -1876,6 +1879,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const lookUp = async (mine: number, frame: boolean) => {
     // An OK pressed in Design and still being checked is part of the design to test: it lands first (bug-reports #46).
     for (let landing = workLanded(ctx.history); landing !== null; landing = workLanded(ctx.history)) {
+      typedBefore = new Map([...typedBefore, ...typedIn(panel)]);
       panel.replaceChildren(el("p", "testlab-page-note", WAITING_WORDS));
       await landing;
       if (!live || mine !== reading) return;
