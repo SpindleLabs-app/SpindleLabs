@@ -6487,5 +6487,33 @@
     "original": "\"\"",
     "replacement": "\"Stryker was here!\"",
     "why": "The mesh-data part's sha256 in writeProjectFile's cache entries: writePackage works on a structured clone of the manifest and sets every part's sha256 from its bytes, so the file holds the true hash whatever this placeholder says, and the entries themselves are left out of the carry the call returns, so no caller sees the placeholder."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "ConditionalExpression",
+    "original": "raw === null",
+    "replacement": "false",
+    "why": "found: a journal with nothing under the key reads as an entry with no text, time, base or writer, so the function returns raw, which is null: the same answer."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "ConditionalExpression",
+    "original": "source !== null",
+    "replacement": "true",
+    "why": "sourceThere(): its one caller asks only after finding source not null; the check here is for the types."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "ConditionalExpression",
+    "original": "read === null",
+    "replacement": "false",
+    "why": "dropOwnEntries(): with no entry read is null and read.written throws inside the function's own try, whose catch leaves the journal as it is, as the return does."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "ConditionalExpression",
+    "original": "source !== null",
+    "replacement": "true",
+    "why": "finish(): with source null, source.raw throws inside the try around the mark, whose catch leaves the entry as it was, as the condition being false does."
   }
 ]

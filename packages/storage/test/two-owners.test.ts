@@ -14,6 +14,7 @@ import {
   listWithHeld,
   memoryKeyValue,
   projectStore,
+  putAsideOthers,
   readJournalEntry,
   recoverUnsaved,
   RETRY_MS,
@@ -354,6 +355,210 @@ test("store.deleted: only a project deleted here, not one never stored or cleare
   assert.equal(await b.real.deleted("p"), true);
   await b.kv.delete("summary/p");
   assert.equal(await b.real.deleted("p"), false);
+});
+
+// ---- which entry is whose (found by the mutation run) ----
+
+/** A project stored at 500 (40x20) whose newer 50x20, made from it at 900, storage has no room for. */
+async function storedOnce() {
+  const b = browser();
+  await b.real.save("p", part(40), new Date(500));
+  b.journal.setItem(unsavedKey("p"), journalEntry(projectToJson(part(50)), new Date(900), false, new Date(500), "first"));
+  b.room.full = true;
+  await b.visit();
+  return b;
+}
+
+test("an untouched tab leaves the kept entry it was opened from exactly as it is, under its key or put aside", async () => {
+  const b = await storedOnce();
+  const raw = b.journal.items.get(unsavedKey("p"))!;
+  const two = await b.tab("two");
+  two.edit(part(50)); // nothing new
+  assert.equal(two.autosave.leaving(), true);
+  assert.deepEqual([...b.journal.items], [[unsavedKey("p"), raw]]);
+  b.journal.removeItem(unsavedKey("p"));
+  b.journal.setItem(asideKey("p", "first"), raw);
+  two.edit(part(50));
+  assert.equal(two.autosave.leaving(), true);
+  assert.deepEqual([...b.journal.items], [[asideKey("p", "first"), raw]]);
+  // Once this tab has stored that work, the entry goes from there too.
+  b.room.full = false;
+  await b.advance(1000);
+  assert.deepEqual([await b.all(), b.journal.items.size], [{ p: "50x20" }, 0]);
+});
+
+test("an untouched tab writes its state down when the entry it was opened from is gone and nothing says where it went", async () => {
+  const b = await storedOnce();
+  const two = await b.tab("two");
+  b.journal.items.clear();
+  two.edit(part(50));
+  assert.equal(two.autosave.leaving(), true);
+  const e = readJournalEntry(b.journal.items.get(unsavedKey("p"))!);
+  assert.deepEqual([sizeOf(JSON.parse(e.text)), e.writer, e.kept], ["50x20", "two", true]);
+});
+
+test("told it was opened from a kept entry that is gone before it looks, a tab writes its state down on leaving", async () => {
+  const b = await storedOnce();
+  b.journal.items.clear();
+  const project = part(50);
+  const tab = startAutosave(b.store, "p", () => project, () => {}, { timers: b.timers, journal: b.journal, now: b.now, storedAt: new Date(500), fromKept: true, writer: "tab" });
+  tab.changed();
+  assert.equal(tab.leaving(), true);
+  assert.equal(sizeOf(JSON.parse(readJournalEntry(b.journal.items.get(unsavedKey("p"))!).text)), "50x20");
+});
+
+test("an untouched tab whose design was deleted in another keeps what it shows: in the journal on leaving, as a copy on Open", async () => {
+  for (const how of ["leaving", "finish", "finish finds out"] as const) {
+    const b = await storedOnce();
+    const two = await b.tab("two");
+    b.room.full = false;
+    await forget(b.store, b.journal, "p");
+    if (how !== "finish finds out") await two.autosave.check();
+    assert.equal(two.autosave.refused(), how !== "finish finds out");
+    two.edit(part(50));
+    if (how === "leaving") {
+      assert.equal(two.autosave.leaving(), true);
+      assert.equal(readJournalEntry(b.journal.items.get(unsavedKey("p"))!).writer, "two");
+    } else {
+      assert.equal(two.autosave.finish(), how === "finish" ? "Box (kept copy)" : null);
+      await two.autosave.settled();
+      assert.deepEqual([await b.all(), b.journal.items.size], [{ "apart-two": "50x20" }, 0]);
+    }
+  }
+});
+
+test("an untouched tab overtaken by another makes no copy when another project is opened in it", async () => {
+  for (const told of [true, false]) {
+    const b = await storedOnce();
+    const one = await b.tab("one");
+    const two = await b.tab("two");
+    b.room.full = false;
+    one.edit(part(60));
+    await b.advance(1000);
+    if (told) await two.autosave.check();
+    assert.equal(two.autosave.refused(), told);
+    two.edit(part(50));
+    assert.equal(two.autosave.finish(), null);
+    await two.autosave.settled();
+    assert.deepEqual([await b.all(), b.journal.items.size], [{ p: "60x20" }, 0]);
+  }
+});
+
+test("opened with no save time given, a kept entry's own is expected (File > Projects opens one so)", async () => {
+  const b = await storedOnce();
+  let project = part(50);
+  const said: string[] = [];
+  const tab = startAutosave(b.store, "p", () => project, (s) => said.push(s.state), { timers: b.timers, journal: b.journal, now: b.now, fromKept: true, writer: "tab" });
+  b.room.full = false;
+  project = part(55);
+  tab.changed();
+  await b.advance(1000);
+  assert.deepEqual([said.at(-1), await b.all()], ["saved", { p: "55x20" }]);
+});
+
+test("a save removes no entry it doesn't hold: one naming its state or its writer stays for the next visit", async () => {
+  for (const [base, writer] of [[new Date(300), null], [null, "other"]] as const) {
+    const b = browser();
+    await b.real.save("p", part(40), new Date(500));
+    const left = journalEntry(projectToJson(part(45)), new Date(5000), false, base, writer);
+    b.journal.setItem(unsavedKey("p"), left);
+    const tab = await b.tab("tab");
+    tab.edit(part(41));
+    await b.advance(1000);
+    assert.equal(tab.said(), "saved");
+    assert.equal(b.journal.items.get(unsavedKey("p")), left);
+  }
+});
+
+test("a tab's own entry, marked kept by another visit while it stays open, doesn't hold back its save", async () => {
+  const b = browser();
+  await b.real.save("p", part(40), new Date(500));
+  const tab = await b.tab("tab");
+  b.room.full = true;
+  tab.edit(part(41));
+  assert.equal(tab.autosave.leaving(), true);
+  await b.advance(0);
+  await b.visit();
+  assert.equal(readJournalEntry(b.journal.items.get(unsavedKey("p"))!).kept, true);
+  b.room.full = false;
+  tab.edit(part(42));
+  await b.advance(1000);
+  assert.deepEqual([tab.said(), await b.all(), b.journal.items.size], ["saved", { p: "42x20" }, 0]);
+});
+
+test("a save with the clock standing at the stored time is one past it, so another tab sees it", async () => {
+  const b = browser();
+  await b.real.save("p", part(40), new Date(2000));
+  const tab = await b.tab("tab");
+  tab.edit(part(41));
+  await b.advance(1000); // 1000 + the quiet second = 2000 exactly
+  assert.equal((await b.real.list())[0]!.modified.getTime(), 2001);
+});
+
+test("an older build's entry stamped at the very time it was made from is put back one past it", async () => {
+  const b = browser();
+  await b.real.save("p", part(40), new Date(900));
+  b.journal.setItem(unsavedKey("p"), journalEntry(projectToJson(part(50)), new Date(900), false, new Date(900), "old"));
+  assert.deepEqual(await b.visit(), []);
+  assert.deepEqual([await b.all(), (await b.real.list())[0]!.modified.getTime()], [{ p: "50x20" }, 901]);
+});
+
+test("a refused tab with no room to journal: once its copy is stored, the entry it was opened from goes too", async () => {
+  const b = await storedOnce();
+  const two = await b.tab("two");
+  b.room.full = false;
+  await b.real.save("p", part(70), new Date(950)); // not from that entry
+  b.journal.full = true;
+  two.edit(part(50, 25));
+  await b.advance(1000);
+  assert.equal(two.autosave.refused(), true);
+  assert.equal(two.autosave.finish(), "Box (kept copy)");
+  await two.autosave.settled();
+  assert.deepEqual([await b.all(), b.journal.items.size], [{ p: "70x20", "apart-two": "50x25" }, 0]);
+});
+
+test("finish with neither store taking the change writes it over the entry it was opened from once there is room, and over no other", async () => {
+  for (const other of [false, true]) {
+    const b = await storedOnce();
+    const two = await b.tab("two");
+    two.edit(part(52));
+    b.journal.full = true;
+    const left = journalEntry(projectToJson(part(99)), new Date(990), false, new Date(500), "other");
+    if (other) b.journal.items.set(unsavedKey("p"), left);
+    two.autosave.finish();
+    b.journal.full = false;
+    await two.autosave.settled();
+    const raw = b.journal.items.get(unsavedKey("p"))!;
+    if (other) assert.equal(raw, left);
+    else {
+      const e = readJournalEntry(raw);
+      assert.deepEqual([sizeOf(JSON.parse(e.text)), e.kept, e.base?.getTime(), e.writer], ["52x20", true, 500, "two"]);
+    }
+  }
+});
+
+test("a design opened with its save time unknown claims no time as its own", () => {
+  const b = browser();
+  const tab = startAutosave(b.store, "p", () => part(40), () => {}, { timers: b.timers, stored: true, now: b.now });
+  assert.deepEqual(tab.ownTimes(), []);
+});
+
+test("check() stopped while it asks says nothing", async () => {
+  const b = browser();
+  await b.real.save("p", part(40), new Date(500));
+  const tab = await b.tab("tab");
+  await b.real.save("p", part(60), new Date(700));
+  const asking = tab.autosave.check();
+  tab.autosave.stop();
+  await asking;
+  assert.equal(tab.autosave.refused(), false);
+});
+
+test("an entry with neither time nor writer goes aside as at-0", () => {
+  const { journal } = browser();
+  journal.setItem(unsavedKey("p"), projectToJson(part(1)));
+  putAsideOthers(journal, "p", "tab");
+  assert.equal(journal.items.get(asideKey("p", "at-0")), projectToJson(part(1)));
 });
 
 // Seeded: one to three tabs on one store and journal, opened, edited, hidden, closed and killed at random while each

@@ -93,7 +93,7 @@ export function putAsideOthers(journal: JournalStorage, id: string, writer: stri
   const entry = journal.getItem(unsavedKey(id));
   if (entry == null || entry === mine) return;
   const read = readJournalEntry(entry);
-  if (read.writer !== undefined && read.writer === writerId(writer)) return;
+  if (read.writer === writerId(writer)) return;
   journal.setItem(asideKey(id, read.writer ?? `at-${read.written?.getTime() ?? 0}`), entry);
 }
 
@@ -223,7 +223,7 @@ export async function recoverUnsaved(store: ProjectStore, journal: JournalStorag
       over = holds;
     }
     // Never the save time it replaces: that time is how a tab knows the project changed under it.
-    const when = entry.written !== null && holds !== undefined && over === holds && entry.written.getTime() <= holds.getTime() ? new Date(holds.getTime() + 1) : (entry.written ?? undefined);
+    const when = entry.written !== null && entry.written.getTime() === holds?.getTime() ? new Date(holds.getTime() + 1) : (entry.written ?? undefined);
     text = entry.text;
     let project;
     try {

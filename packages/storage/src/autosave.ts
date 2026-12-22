@@ -276,7 +276,7 @@ export function startAutosave(
     try {
       const raw = journal?.getItem(key) ?? null;
       const read = raw === null ? null : readJournalEntry(raw);
-      return read === null || read.kept || read.base !== null || read.writer !== undefined ? null : raw;
+      return read === null || read.base !== null || read.writer !== undefined ? null : raw;
     } catch {
       return null;
     }
@@ -285,7 +285,7 @@ export function startAutosave(
   const sourceThere = () => source !== null && (journal?.getItem(key) === source.raw || journal?.getItem(source.at) === source.raw);
   /** Removes that entry, and `found`: this tab has stored what they hold. Throws as the storage does. */
   const dropSource = () => {
-    if (found !== null && journal?.getItem(key) === found) journal.removeItem(key);
+    if (journal?.getItem(key) === found) journal?.removeItem(key);
     if (source === null) return;
     for (const k of [key, source.at]) if (journal?.getItem(k) === source.raw) journal.removeItem(k);
   };
@@ -339,7 +339,7 @@ export function startAutosave(
         const entry = at === null ? null : journal?.getItem(key);
         const read = entry == null ? null : readJournalEntry(entry);
         // One that names the state it was made from is a change this tab never saw: the next visit keeps it (unsaved.ts).
-        if (read === null || read.kept || read.written === null || read.base !== null || read.written.getTime() >= at!.getTime()) return;
+        if (read === null || read.written === null || read.base !== null || read.written.getTime() >= at!.getTime()) return;
       }
       journal?.removeItem(key);
       journalVersion = null;
@@ -664,7 +664,7 @@ export function startAutosave(
       try {
         const summary = (await store.list()).find((s) => s.id === id);
         holds = summary === undefined ? null : summary.problem !== undefined ? undefined : summary.modified;
-        gone = summary === undefined && (await store.deleted(id));
+        gone = await store.deleted(id);
       } catch {
         return; // can't be read: the next save says what is wrong
       }
