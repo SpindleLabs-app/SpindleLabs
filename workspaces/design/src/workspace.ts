@@ -6,7 +6,7 @@ import { KERNEL_BOOLEAN_STOPPED, KernelError, chordLabel, parseChord, summaryInU
 import { needsRefit, snapDistance } from "@fission/viewport";
 import type { ShapeKind } from "./profiles.ts";
 import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-fingerprint.ts";
-import { drawnMeshes } from "./drawn-meshes.ts";
+import { drawnMeshes, drawnSolids } from "./drawn-meshes.ts";
 import { bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, bodyNumbers, combineBodies, EYE_FOLDERS, CHAMFER_MAX, isChamferItem, isShellItem, shellOf, isCombineItem, extrudeOperation, insertAt, isHidden, isMoveItem, isOperationExtrude, isPiece, isSketchExtrude, isSketchItem, ORIGIN_AXES, ORIGIN_PLANES as EYE_PLANES, builds, counted, ownShape, originDrawn, partFeature, partOf, readDesignDocument, shapeOf, withPartAt, SKETCH_PLANES, type ChamferSizing, type DesignDocument, type MoveParam, type PartKind, isPatternItem } from "./document.ts";
 import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, previewSpec, setExtrudeDistance, setExtrudeOperation, setExtrudeSymmetric, setExtrudeThrough, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
 import { extrudePanel } from "./extrude-panel.ts";
@@ -1125,6 +1125,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function drawnNow(): ReturnType<NonNullable<MountedWorkspace["drawnMeshes"]>> {
     if (putAway || showsRunning > 0 || lastScene === null || builtFor === null || designDoc() !== builtFor) return null;
     return { design: builtFor, bodies: drawnMeshes(lastScene) };
+  }
+  /** The same solids as the kernel holds them, for the save's solid cache (.spindle plan PR 5c); null exactly when drawnNow is (or a shown body has no handle). */
+  function solidsNow(): ReturnType<NonNullable<MountedWorkspace["drawnSolids"]>> {
+    if (putAway || showsRunning > 0 || lastScene === null || builtFor === null || designDoc() !== builtFor) return null;
+    const bodies = drawnSolids(lastScene, handlesNow);
+    return bodies === null ? null : { design: builtFor, bodies };
   }
   /** `follow`: the project was replaced from outside; the design it holds shown in place, from nothing when `fresh`. */
   async function followOutside(fresh: boolean): Promise<string | null> {
@@ -7275,6 +7281,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     follow: followOutside,
     fingerprint: drawnFingerprint,
     drawnMeshes: drawnNow,
+    drawnSolids: solidsNow,
     sleep,
     run,
     check: aiCheck,

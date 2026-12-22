@@ -15,6 +15,7 @@
 
 import type { MeshBody } from "@fission/open-format";
 import type { KernelCalls } from "../kernel/kernel-client.ts";
+import type { SolidCacheBody } from "../kernel/kernel-types.ts";
 import type { ActionRegistry } from "./actions.ts";
 import type { ChangeNotes } from "./change-notes.ts";
 import type { Command, CommandSpec } from "./commands.ts";
@@ -211,6 +212,12 @@ export interface MountedWorkspace {
    * save during a rebuild writes no cache rather than a wrong one. Leave out when the workspace draws no solids.
    */
   drawnMeshes?(): { design: unknown; bodies: MeshBody[] } | null;
+  /**
+   * The same solids as `drawnMeshes`, read in the same moment, as the kernel holds them (.spindle plan PR 5c): each
+   * body's handle, id, number and the names of its faces and edges in the order its view counts them (null for one
+   * with no name of its own), for `body_brep_cache` to write the save's solid cache. Null exactly when `drawnMeshes` is.
+   */
+  drawnSolids?(): { design: unknown; bodies: SolidCacheBody[] } | null;
   /** Gone for good (a project opened, its pane closed): stops listening if awake, and empties every slot it filled. */
   unmount(): void;
   /**

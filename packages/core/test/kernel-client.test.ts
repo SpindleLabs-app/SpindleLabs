@@ -811,6 +811,29 @@ test("body_measure with the app's handles: the kernel's numbers sent for each pi
     assert.equal(worker.posted.length, sent);
   }));
 
+test("body_brep_cache with the app's handles (.spindle plan PR 5c): each body's kernel number sent, ids, numbers and names as given; an unknown body refused before sending", () =>
+  withFakeWorker(async (client, worker) => {
+    worker.ready(1);
+    const a = client.call("body_build", { box: { width: 10, depth: 10, height: 10 } });
+    worker.answer(1, 11);
+    const b = client.call("body_build", CUBE_MOVED);
+    worker.answer(2, 12);
+    assert.deepEqual([await a, await b], [1, 2]);
+    const source = { historySha256: "a".repeat(64), kernel: "0.33.999" };
+    const body = (handle: number, number: number) => ({ handle, id: `body:feature-${number}`, number, faceNames: ["face:x", null], edgeNames: [null] });
+    const written = client.call("body_brep_cache", { source, bodies: [body(2, 1), body(1, 2)] });
+    assert.deepEqual(worker.posted.at(-1), { id: 3, op: "body_brep_cache", args: [{ source, bodies: [body(12, 1), body(11, 2)] }] });
+    worker.answer(3, { text: "{}" });
+    assert.deepEqual(await written, { text: "{}" });
+    // A refusal is an answer, handed on as it came.
+    const refused = client.call("body_brep_cache", { source, bodies: [body(1, 1)] });
+    worker.answer(4, { refused: "unsupported", message: "unsupported: a cone" });
+    assert.deepEqual(await refused, { refused: "unsupported", message: "unsupported: a cone" });
+    const sent = worker.posted.length;
+    await assert.rejects(client.call("body_brep_cache", { source, bodies: [body(1, 1), body(9, 2)] }), (e: KernelError) => e.kind === "unknown-body" && e.message === UNKNOWN_BODY_WORDS);
+    assert.equal(worker.posted.length, sent);
+  }));
+
 test("body_construct with the app's handles (step 59): each pick's kernel number sent, values and the kind as given; an unknown body refused before sending", () =>
   withFakeWorker(async (client, worker) => {
     worker.ready(1);

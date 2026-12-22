@@ -3,13 +3,14 @@
 // reference reader (@fission/open-format readPackage), which refuses anything breaking a rule with one error code; its
 // history part's exact bytes are then opened as a plain file is (projectFromJson). The design is always rebuilt from its
 // history, so a cache can never change what opens: a fresh mesh cache is handed back only to be compared with the
-// rebuild (.spindle plan PR 5), and Save writes one afresh from what is drawn.
+// rebuild (.spindle plan PR 5), and Save writes one afresh from what is drawn. The solid cache (brep.json, PR 5c) is
+// the kernel's exact text of the bodies drawn: written on Save, handed back on open to be compared with the rebuild's.
 // Saving writes a package (.spindle plan PR 4, writeProjectFile below): an opened package's own things (licence,
 // author, remix sources, view, add-on parts, unknown manifest fields) are carried into the next save of it.
 
 import {
-  decodeMeshCache, encodeMeshCache, FORMAT_NAME, FormatError, identify, MESH_DATA_PATH, MeshCacheError, MAX_TITLE, PLAIN_MEDIA_TYPE, READER_VERSION, readPackage, sha256Hex, UNITS, writePackage,
-  type FormatErrorCode, type Manifest, type MeshBody, type PartEntry, type ReadMeshCache, type ReadResult,
+  brepProblem, decodeMeshCache, encodeMeshCache, parseStrictJsonBytes, sourceProblem, FORMAT_NAME, FormatError, identify, MESH_DATA_PATH, MeshCacheError, MAX_TITLE, PLAIN_MEDIA_TYPE, READER_VERSION, readPackage, sha256Hex, UNITS, writePackage,
+  type CacheSource, type FormatErrorCode, type Manifest, type MeshBody, type PartEntry, type ReadMeshCache, type ReadResult,
 } from "@fission/open-format";
 
 /** A package refused: `code` is the open format's error code (one per rule), the message says it in plain words. */
@@ -98,6 +99,11 @@ export interface ProjectFileRead {
    * (open-format meshDifference), the rebuild winning.
    */
   mesh: ReadMeshCache | null;
+  /**
+   * The package's solid cache (.spindle plan PR 5c, spec section 12) as its exact text, when it holds one made from this
+   * very history that reads cleanly; null otherwise. Never the design either: compared with the rebuild's own text.
+   */
+  brep: { source: CacheSource; text: string } | null;
   /** What the reader dropped and why (a stale or damaged cache, a damaged picture), in its words; empty when nothing was. */
   dropped: string[];
 }
@@ -133,7 +139,7 @@ function notKeptBySave(read: ReadResult): string[] {
  * when it breaks any rule. Never half-reads: a package either gives its whole history or throws.
  */
 export async function readProjectFile(bytes: Uint8Array): Promise<ProjectFileRead> {
-  if (identify(bytes) === "plain") return { kind: "plain", history: bytes, notKept: [], carry: null, mesh: null, dropped: [] };
+  if (identify(bytes) === "plain") return { kind: "plain", history: bytes, notKept: [], carry: null, mesh: null, brep: null, dropped: [] };
   let read: ReadResult;
   try {
     read = await readPackage(bytes);
@@ -145,7 +151,7 @@ export async function readProjectFile(bytes: Uint8Array): Promise<ProjectFileRea
   const parts = new Map<string, Uint8Array>();
   for (const p of read.manifest.parts) if (p.role !== "history" && !CACHE_PARTS.includes(p.role)) parts.set(p.path, read.parts.get(p.path)!);
   const manifest = { ...read.manifest, parts: read.manifest.parts.filter((p) => p.role === "history" || parts.has(p.path)) };
-  return { kind: "package", history: read.parts.get(part.path)!, notKept: notKeptBySave(read), carry: { manifest, parts }, mesh: meshOf(read), dropped: read.warnings.map((w) => w.message) };
+  return { kind: "package", history: read.parts.get(part.path)!, notKept: notKeptBySave(read), carry: { manifest, parts }, mesh: meshOf(read), brep: brepOf(read), dropped: read.warnings.map((w) => w.message) };
 }
 
 /** The mesh cache readPackage kept (fresh, and checked), read; null when it kept none. */
@@ -156,6 +162,14 @@ function meshOf(read: ReadResult): ReadMeshCache | null {
   // readPackage parsed and checked it already (it would have dropped it otherwise), so this neither throws nor differs.
   const json: unknown = JSON.parse(new TextDecoder().decode(read.parts.get(mesh.path)!));
   return decodeMeshCache(json, read.parts.get(data.path)!, data.path);
+}
+
+/** The solid cache readPackage kept (fresh, and checked), as its exact text; null when it kept none. */
+function brepOf(read: ReadResult): { source: CacheSource; text: string } | null {
+  const part = read.manifest.parts.find((p) => p.role === "brep");
+  if (part === undefined) return null;
+  // readPackage read it as strict UTF-8 JSON already, so this decodes it exactly.
+  return { source: { ...part.source! }, text: new TextDecoder().decode(read.parts.get(part.path)!) };
 }
 
 /** The cache roles (spec 7): left behind by a save, as the design is rebuilt from its history. */
@@ -183,6 +197,45 @@ export interface WriteOptions {
    * text's design (a rebuild under way): a cache is only ever written for the history it shows.
    */
   mesh?: { kernel: string; bodies: readonly MeshBody[] } | null;
+  /**
+   * The same bodies' solid cache (.spindle plan PR 5c): `write` is asked for the text under the history's source (the
+   * kernel's `body_brep_cache`), once the history's SHA-256 is known. Its refusal, or a text a reader would drop, leaves
+   * the file without a solid cache (`brepLeftOut` says why); it never stops the save. Leave out (or null) exactly when
+   * `mesh` is.
+   */
+  brep?: { kernel: string; write: (source: CacheSource) => Promise<{ text: string } | { refused: string; message: string }> } | null;
+}
+
+/** The solid cache's part's path (spec section 12). */
+export const BREP_PATH = "brep.json";
+
+/** The most bytes of solid cache a save writes: what the kernel reads back (brep_cache::MAX_BYTES, 64 MiB). */
+export const MAX_BREP_BYTES = 64 << 20;
+
+/**
+ * The solid cache's bytes for this history, or why the file goes without one: the kernel's refusal, an error on the
+ * way (a body freed by a rebuild started since), or a text that breaks a reader's rules (checked here as readPackage
+ * checks it, so a save never writes a cache a reader drops).
+ */
+async function brepBytes(brep: NonNullable<WriteOptions["brep"]>, source: CacheSource): Promise<{ bytes: Uint8Array } | { leftOut: string }> {
+  let answer: { text: string } | { refused: string; message: string };
+  try {
+    answer = await brep.write(source);
+  } catch (e) {
+    return { leftOut: `the kernel couldn't write it: ${e instanceof Error ? e.message : String(e)}` };
+  }
+  if ("refused" in answer) return { leftOut: `the kernel refused it (${answer.refused}): ${answer.message}` };
+  const bytes = new TextEncoder().encode(answer.text);
+  if (bytes.length > MAX_BREP_BYTES) return { leftOut: `it is ${bytes.length} bytes, over the ${MAX_BREP_BYTES} a reader takes` };
+  let json: unknown;
+  try {
+    json = parseStrictJsonBytes(bytes, BREP_PATH);
+  } catch (e) {
+    if (!(e instanceof FormatError)) throw e;
+    return { leftOut: e.message };
+  }
+  const problem = sourceProblem(json, source)?.message ?? brepProblem(json);
+  return problem === null ? { bytes } : { leftOut: problem };
 }
 
 /** The mesh cache's parts' paths (spec section 9). */
@@ -200,7 +253,7 @@ export const HISTORY_PATH = "project.json";
  * goes once the history changes (it would show a design that is no longer there). Returns the bytes and the carry for
  * the next save of this design. The same text, carry and options give the same bytes from the same compressor.
  */
-export async function writeProjectFile(text: string, carry: PackageCarry | null, options: WriteOptions): Promise<{ bytes: Uint8Array; carry: PackageCarry; meshLeftOut?: string }> {
+export async function writeProjectFile(text: string, carry: PackageCarry | null, options: WriteOptions): Promise<{ bytes: Uint8Array; carry: PackageCarry; meshLeftOut?: string; brepLeftOut?: string }> {
   const history = new TextEncoder().encode(text);
   const sha = await sha256Hex(history);
   const parsedName = (JSON.parse(text) as { name?: unknown }).name;
@@ -221,6 +274,18 @@ export async function writeProjectFile(text: string, carry: PackageCarry | null,
   // them behind). A carried part already under a cache's path (an older writer's) keeps it, and no cache is written.
   const caches: PartEntry[] = [];
   let meshLeftOut: string | undefined;
+  let brepLeftOut: string | undefined;
+  if (options.brep && parts.has(BREP_PATH)) {
+    brepLeftOut = `the file already holds a part named ${BREP_PATH}`;
+  } else if (options.brep) {
+    const source = { historySha256: sha, kernel: options.brep.kernel };
+    const made = await brepBytes(options.brep, source);
+    if ("leftOut" in made) brepLeftOut = made.leftOut;
+    else {
+      parts.set(BREP_PATH, made.bytes);
+      caches.push({ path: BREP_PATH, role: "brep", mediaType: "application/json", size: made.bytes.length, sha256: "", source });
+    }
+  }
   if (options.mesh && (parts.has(MESH_PATH) || parts.has(MESH_DATA_PATH))) {
     meshLeftOut = `the file already holds a part named ${MESH_PATH} or ${MESH_DATA_PATH}`;
   } else if (options.mesh) {
@@ -262,7 +327,7 @@ export async function writeProjectFile(text: string, carry: PackageCarry | null,
   const keptParts = new Map(parts);
   for (const path of [historyPath, ...caches.map((p) => p.path)]) keptParts.delete(path);
   const next = { ...manifest, parts: manifest.parts.filter((p) => !caches.includes(p)) };
-  return { bytes, carry: { manifest: next, parts: keptParts }, ...(meshLeftOut !== undefined && { meshLeftOut }) };
+  return { bytes, carry: { manifest: next, parts: keptParts }, ...(meshLeftOut !== undefined && { meshLeftOut }), ...(brepLeftOut !== undefined && { brepLeftOut }) };
 }
 
 /** "A", "A and B", "A, B and C" (never given an empty list). */

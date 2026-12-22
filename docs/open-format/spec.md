@@ -247,7 +247,7 @@ No extension is defined in draft 0.1.
 These are fixed for the whole file. They are not choices.
 
 - **Length:** millimetres, everywhere, in every part.
-- **Angle:** degrees, everywhere in the package: the history part (a Move's turns, section 10.6) has always stored degrees, and any angle in a cache or later geometry part is in degrees too, so a reader meets one unit throughout.
+- **Angle:** degrees, everywhere in the package: the history part (a Move's turns, section 10.6) has always stored degrees, and any angle in a cache or later geometry part is in degrees too, so a reader meets one unit throughout. The one exception is the B-rep cache's curve and surface parameters (section 12: an edge's `t`, a p-curve's u): they are parameters, as in STEP, not angles a person reads, and are in radians, because only radians give every 64-bit bit back.
 - **Axes:** right-handed, Z up. X runs left to right, Y away from the viewer, Z up, seen from the default front view. The XY plane is the ground; its normal is +Z.
 - **Linear tolerance:** 10 nm (0.00001 mm). Two points closer than this are the same point. Where this document says "within 10 nm", this is the value.
 - **Sizes:** the smallest meaningful length is 1 µm (0.001 mm); the largest size of anything is 1 km (1,000,000 mm). A writer MUST NOT write a part size, feature length or coordinate outside those limits in a part this document gives limits for. The app refuses typed lengths outside 1 µm to 1 km.
@@ -652,35 +652,59 @@ The view part is personal (section 16): it may hold device names. A share export
 
 ## 12. The B-rep cache part
 
-> **Draft.** Shapes allowed today: planes, cylinders and spheres for faces; lines, circles and ellipses for edges. More shapes come with later minor versions.
+> **Draft.** Shapes allowed today: planes, cylinders and spheres for faces; lines, circles and ellipses for edges. More shapes come with later minor versions. A body with any other shape has no B-rep cache: SpindleLabs saves the file without one.
 
-`brep.json`, optional: the exact shape of every body, as last built, so a reader can show and measure a design without rebuilding it. It is our own documented format, not a copy of any program's internal data. It is a cache: the history is always the truth (section 14).
+`brep.json`, optional: the exact shape of every body shown, as last built, every number a 64-bit float, so a reader can show and measure a design without rebuilding it, and SpindleLabs can read each body back exactly as it was. It is our own documented format, not a copy of any program's internal data; its extra fields carry the same facts a STEP file does. It is a cache: the history is always the truth (section 14).
 
 ```json
 {
-  "version": 1,
-  "source": { "historySha256": "<64 hex>", "kernel": "0.33.45" },
   "bodies": [
     {
+      "edges": [
+        { "curve": { "direction": [1, 0, 0], "origin": [0, 0, 0], "type": "line" }, "end": 1, "name": "edge:face:feature-1/bottom+face:feature-1/front", "start": 0, "t": [0, 40], "tolerance": 0.00001 }
+      ],
+      "faces": [
+        { "loops": [[-4, -3, -2, -1]], "name": "face:feature-1/bottom", "pcurves": [[null, null, null, null]], "surface": { "normal": [0, 0, -1], "origin": [0, 0, 0], "sense": true, "type": "plane", "xAxis": [1, 0, 0] } }
+      ],
       "id": "body:feature-1",
       "number": 1,
-      "vertices": [[0, 0, 0], [40, 0, 0]],
-      "edges": [ { "name": "edge:face:feature-1/bottom+face:feature-1/front", "curve": { "type": "line" }, "start": 0, "end": 1 } ],
-      "faces": [ { "name": "face:feature-1/bottom", "surface": { "type": "plane", "origin": [0, 0, 0], "xAxis": [1, 0, 0], "normal": [0, 0, -1] }, "loops": [[0, 1, 2, 3]] } ]
+      "shells": [[0, 1, 2, 3, 4, 5]],
+      "vertexTolerances": [0.00001, 0.00001],
+      "vertices": [[0, 0, 0], [40, 0, 0]]
     }
-  ]
+  ],
+  "source": { "historySha256": "<64 hex>", "kernel": "0.33.45" },
+  "version": 1
 }
 ```
 
+(Cut short: a whole body lists every vertex, edge and face.)
+
 - `version`: 1. `source`: the same object as the part's `source` in the manifest.
-- `bodies`: each built body, with its `id` and `number` from the history (10.9).
-- `vertices`: points in world mm.
-- `edges`: each with a `name` (starting `edge:`), a `curve`, and `start` and `end` vertex indices. Curve types: `line` (straight between its vertices), `circle` (`centre`, `normal`, `radius`), `ellipse` (`centre`, `normal`, `majorAxis` (a vector whose length is the major radius), `minorRadius`). A closed curve has `start` equal to `end`. Edge direction is from `start` to `end`; round curves run counter-clockwise about `normal`.
-- `faces`: each with a `name` (starting `face:`), a `surface`, and `loops`. Surface types: `plane` (a frame as in 10.4.6; the face's outward normal is `normal`), `cylinder` (`origin`, `axis`, `radius`), `sphere` (`centre`, `radius`). `loops` lists edge loops by edge index, the outer loop first; a negative index `-(i + 1)` means edge i used backwards. Loops run counter-clockwise seen from outside the body.
+- `bodies`: each body shown (a hidden body is not drawn, so not listed, as in section 13), with its `id` and `number` from the history (10.9).
+- `vertices`: points in world mm. `vertexTolerances`: one per vertex, in mm, above 0: how far the edges meeting there may miss the point (STEP's uncertainty).
+- `edges`: each with a `name` (starting `edge:`, or `null` for an edge with no name of its own, which no reference may hold), a `curve`, `start` and `end` vertex indices, `t` and `tolerance`.
+  - Curve types: `line` (`origin`, `direction`, a unit vector), `circle` (`centre`, `normal`, `xAxis`, `radius`), `ellipse` (`centre`, `normal`, `majorAxis` (a vector whose length is the major radius), `minorRadius`, and its exact frame: `base`, `baseAngle`, `xAxis`, `yAxis`, `majorRadius`; `centre`, `normal` and `majorAxis` are worked from the exact frame, and a reader that reads the exact frame MAY refuse a cache whose two disagree in any bit).
+  - `t`: `[t0, t1]`, where the edge starts and ends on its curve's own parameter, as STEP's: mm along a line from `origin`; **radians** round a circle from `xAxis` (counter-clockwise about `normal`) and round an ellipse from its own frame. These are parameters, not angles a person reads (section 7): only radians give every bit back.
+  - `tolerance`: in mm, above 0: how far the edge may stray from its curve.
+  - A closed curve has `start` equal to `end`. Edge direction is from `start` to `end`.
+- `faces`: each with a `name` (starting `face:`, or `null`), a `surface`, `loops` and `pcurves`.
+  - Surface types: `plane` (`origin`, `xAxis`, `normal`: a frame as in 10.4.6; the face's outward normal is `normal`), `cylinder` (`origin`, `axis`, `xAxis`, `radius`), `sphere` (`centre`, `axis`, `xAxis`, `radius`). Each has `sense`: true when the surface's own normal (away from the axis or the centre, or a plane's `normal` turned round when false) points out of the solid, as STEP's same_sense; a hole's cylinder has `sense` false.
+  - `loops` lists edge loops by edge index, the outer loop first; a negative index `-(i + 1)` means edge i used backwards. Loops run counter-clockwise seen from outside the body.
+  - `pcurves`: one list per loop, one entry per edge use: where the edge runs in the surface's own (u, v), STEP's PCURVE; `null` on a plane, whose (u, v) is plain from its frame. u is the angle in radians round the axis from `xAxis` (counter-clockwise about `axis`); v is mm along a cylinder's axis, or a sphere's latitude in radians from its equator. Each entry has `turn`, a whole number (a 32-bit signed integer) of 2π added to u, and is, at the edge's parameter t (section 12's `t`):
+    - `line` (`u`, `v0`, `dv`): (u + 2π·turn, v0 + dv·t);
+    - `circle` (`u0`, `du`, `v`): (u0 + du·t + 2π·turn, v);
+    - `sine` (`u0`, `du`, `v0`, `t0`, `amp`): (u0 + du·t + 2π·turn, v0 + amp·(cos(t0 + t) − cos t0)), an ellipse's t from its base;
+    - `chart` (`u`, `t`, `half`, `wind`, -1, 0 or 1): the edge's own points read in (u, v), u being `u` + 2π·turn at the edge's parameter `t`, `half` and `wind` saying which whole turn the rest of the edge lies on. A reader that only shows or measures the body can work every p-curve out from the edge's curve and needs none of them; SpindleLabs keeps them so a body read back is exactly the body written.
+- `shells`: lists of face indices, one per closed shell; a body with a hollow inside has two.
 
-Numbers are JSON numbers written in shortest round-trip form, so every 64-bit float survives exactly.
+Keys are written sorted, two spaces to a level, each number in shortest round-trip form (`-0` kept), so every 64-bit float survives exactly and the same bodies always give the same bytes.
 
-A reader validates the structure only: every index in range, every name starting `face:` or `edge:`, every number finite, every coordinate and radius at most 1,000,000 mm in size. A reader MUST drop the part with a warning when any check fails. It does not need to check that the shape is a valid solid; that is the job of the program that made it.
+A reader validates the structure only: every field a type needs there, of its kind; every index in range; every name `null` or starting `face:` or `edge:`; every number finite; every coordinate, frame number and radius at most 1,000,000 mm in size (`t` and p-curve numbers are parameters and may be any finite number); every tolerance above 0. A reader MUST drop the part with a warning when any check fails. It does not need to check that the shape is a valid solid; that is the job of the program that made it (SpindleLabs checks every body it reads back).
+
+A writer MUST NOT write a B-rep cache that breaks these checks. SpindleLabs writes it, as the mesh cache, only when the bodies drawn were built from the very history being saved, checks it with the reader's rules first, and saves the file without one when a check fails, when a body has a shape the layout has no form for yet, or when it would be over 64 MiB.
+
+**The cache always loses.** Once SpindleLabs has rebuilt an opened design and drawn it, it writes the rebuild's own B-rep cache and compares the two texts: the same kernel writes the same text for the same bodies, so equal texts mean every number of every body is the same to the bit. The first difference (the body, the place in it and both values) is logged with how many bodies differ. A difference is never a reason to refuse the file, and the next save writes the rebuild's cache.
 
 ## 13. The mesh cache parts
 
@@ -982,7 +1006,7 @@ Converting a plain file into a package is lossless: the history part's bytes are
 |---|---|---|
 | 0 (done) | This draft spec and the reference reader (`packages/open-format/`). | The app is unchanged: it saves and opens plain JSON only. |
 | 1 (done, .spindle plan PR 3) | The app opens packages: it reads the history part and ignores the caches. Needs only the reader. A damaged package is refused naming its error code (section 3 onwards). | |
-| 2 (now, .spindle plan PR 4; mesh cache PR 5) | The app saves packages: the history straight after the manifest, and what an opened package carries (licence, author, remix sources, view, extension parts, unknown fields; its thumbnail while the design is unchanged). PR 5 adds the mesh cache of the bodies drawn (section 13), compared with the rebuild on open; the B-rep cache waits for the kernel to write and read exact bodies. "Save as plain JSON" stays for good as a debugging export. | Plain JSON opens for ever. |
+| 2 (now, .spindle plan PR 4; mesh cache PR 5, B-rep cache PR 5c) | The app saves packages: the history straight after the manifest, and what an opened package carries (licence, author, remix sources, view, extension parts, unknown fields; its thumbnail while the design is unchanged). PR 5 adds the mesh cache of the bodies drawn (section 13), compared with the rebuild on open; PR 5c adds their B-rep cache (section 12), written by the kernel and compared with the rebuild's on open the same way. "Save as plain JSON" stays for good as a debugging export. | Plain JSON opens for ever. |
 | 3 | A new Design data version moves view state (`hidden`, `shownPlanes`) to the view part. A JSON Schema is published for every Design version. The media types are registered with IANA. Double-click opening through the web app's file handlers (installed desktop Chromium only) and the OS icon. | Old files still open and upgrade. |
 
 ### 21.3 Data version history

@@ -10,7 +10,7 @@ import { paddedArgs } from "./slice-args.ts";
 import type { KernelTestProgress, ProgressCallback } from "./kernel-client.ts";
 import { isTrap, KERNEL_NOT_DOWNLOADED, kernelFailure, progressPoster, type KernelReady, type KernelRequest, type KernelResponse } from "./kernel-client.ts";
 import { calibrate } from "./time-limit.ts";
-import type { BodyHandle, BodySpec, BooleanOp, Motion, BooleanResult, BuildPlate, ChamferResult, ChamferSize, ShellResult, ConstructMade, ConstructMake, Measured, MeasurePick, FilamentType, NozzleType, Outline, SketchArc, SketchCircle, SketchLine, SupportStyle, PatternSpec, StressStage, StressTest, HeatStage, HeatTest, TestStage } from "./kernel-types.ts";
+import type { BodyHandle, BodySpec, BooleanOp, Motion, BooleanResult, BuildPlate, ChamferResult, ChamferSize, ShellResult, ConstructMade, ConstructMake, Measured, MeasurePick, FilamentType, NozzleType, Outline, SketchArc, SketchCircle, SketchLine, SupportStyle, PatternSpec, StressStage, StressTest, HeatStage, HeatTest, TestStage, SolidCacheAnswer, SolidCacheRequest } from "./kernel-types.ts";
 
 // A .wasm that didn't download or compile fails every call with the app's
 // words, not the browser's; a build that doesn't take the app's key keeps
@@ -82,6 +82,7 @@ const ops = {
   body_view: (body: BodyHandle) => kernel.body_view(body),
   body_stl: (body: BodyHandle, name: string) => kernel.body_stl(body, name),
   body_step: (body: BodyHandle) => kernel.body_step(body),
+  body_brep_cache: (request: SolidCacheRequest): SolidCacheAnswer => kernel.body_brep_cache(request),
   body_free: (body: BodyHandle) => kernel.body_free(body),
   body_hide: (body: BodyHandle) => kernel.body_hide(body),
   body_boolean: (target: BodyHandle, tools: BodyHandle[], op: BooleanOp): BooleanResult => kernel.body_boolean(target, tools, op),
