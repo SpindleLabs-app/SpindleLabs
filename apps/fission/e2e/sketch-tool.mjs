@@ -284,6 +284,36 @@ try {
     await page.context().close();
   });
 
+  await check("a tap made before the turned view is first drawn lands by the new view, not the old one", async () => {
+    // (Firefox in CI, 22 Dec: on a slow machine the first corner went where the view before the sketch had it, so the outline never closed.)
+    const page = await fresh(375, true);
+    await page.tap("#create-sketch");
+    await page.locator("#float-plane-XY").waitFor();
+    // From here no frame is drawn until `drawAgain`: the view has turned, and nothing has shown it yet.
+    await page.evaluate(() => {
+      const real = window.requestAnimationFrame;
+      const held = [];
+      window.requestAnimationFrame = (f) => held.push(f);
+      window.drawAgain = () => {
+        window.requestAnimationFrame = real;
+        for (const f of held) real.call(window, f);
+      };
+      return new Promise((done) => {
+        const look = () => (document.querySelector("#viewport").dataset.sketching === "true" ? done() : setTimeout(look, 5));
+        // Two real frames first: the one asked for before frames were held is drawn, still with the old view.
+        real.call(window, () => real.call(window, () => {
+          document.querySelector("#float-plane-XY").click();
+          look();
+        }));
+      });
+    });
+    await at(page, [0, 0], TOP, true);
+    await page.evaluate(() => window.drawAgain());
+    for (const p of [[30, 0], [30, 20], [0, 0]]) await at(page, p, TOP, true);
+    await status(page, "3 lines, a closed outline.");
+    await page.context().close();
+  });
+
   await check("at 375 px wide with taps: the typed Length/Angle box keeps clear of the corners, so a four-sided outline closes by tapping the first corner again (beginner hunt 10-28)", async () => {
     const page = await fresh(375, true);
     await page.tap("#create-sketch");
