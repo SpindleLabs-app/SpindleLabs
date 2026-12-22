@@ -6,7 +6,7 @@
 .testlab-probe[hidden] { display: none; }
 /* The dot on the spot read, under the label's middle: 10 px below its bottom edge. */
 .testlab-probe::after { content: ""; position: absolute; left: 50%; bottom: -15px; width: 8px; height: 8px; margin-left: -5px; border: 1px solid var(--look-accent, var(--accent)); border-radius: 50%; background: var(--text); pointer-events: none; }
-.testlab-probe .testlab-probe-number { min-width: 16px; padding: 0 3px; border-radius: 8px; text-align: center; font-size: 11px; color: var(--look-accent-text, var(--accent-text)); background: var(--look-accent, var(--accent)); }
+.testlab-probe .testlab-probe-number { min-width: 16px; padding: 0 3px; border-radius: 8px; text-align: center; font-size: 11px; color: var(--surface); background: var(--look-accent, var(--accent)); }
 .testlab-probe .testlab-probe-value { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
 .testlab-probe .testlab-probe-note { overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--warn); }
 .testlab-probe.testlab-probe-near { border-color: var(--warn); }
