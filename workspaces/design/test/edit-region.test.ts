@@ -175,6 +175,42 @@ test("two overlapping circles, the left crescent extruded, then a circle drawn a
   assert.ok(await a.close());
 });
 
+test("a circle pinned to a box's corner is carried across the crescent extruded by a narrower box: the extrude stays that crescent and says so, and Undo has it whole", async () => {
+  // Circles of 20 at (25, 0.5) and 15 at (50, 0.5) cross at x 25 + 16 = 41: the left crescent is x 5..41 (the right one 41..65).
+  const s = addSketch(partDocument("box", 80, 20, 5));
+  const two = drawCircle(drawCircle(s.doc, s.id, [25, 0.5], 20).doc, s.id, [50, 0.5], 15).doc;
+  const g = await sketchRegions(kernel, two.sketches[0]);
+  const e = extrudeSketch(two, s.id, 10, false, regionRef([...g.regions].sort((x, y) => x.centroid[0] - y.centroid[0])[0], g.ids));
+  const a = await app(e.doc);
+  const stands = (what: string) => {
+    // Above the box (z 5) there is only the extrude.
+    const p = a.mesh()!.positions;
+    const xs: number[] = [];
+    for (let i = 0; i < p.length; i += 3) if (p[i + 2] > 5.5) xs.push(p[i]);
+    assert.ok(Math.abs(Math.min(...xs) - 5) < 0.05 && Math.abs(Math.max(...xs) - 41) < 0.05, `${what}: x ${Math.min(...xs)}..${Math.max(...xs)}, not 5..41`);
+  };
+  await a.doubleClick(s.id);
+  a.$("#sketch-tool-circle")!.click();
+  await a.settle();
+  await a.click(80, 0);
+  await a.click(83, 0);
+  while (a.sketching()) await a.finish();
+  assert.equal(a.doc().sketches[0].pins?.length, 1, "its centre holds the box's corner");
+  stands("as drawn");
+  assert.equal(await a.menu("feature-1", "edit"), null);
+  const width = a.$("#edit-width") as HTMLInputElement;
+  width.value = "35";
+  width.dispatchEvent(new a.window.Event("input", { bubbles: true }) as unknown as Event);
+  a.$("#feature-edit-ok")!.click();
+  await a.settle();
+  stands("the box 35 wide");
+  assert.match(a.warning() ?? "", /no longer has the region this extrude uses/);
+  await a.undo();
+  stands("undone");
+  assert.equal(a.doc().kept, undefined);
+  assert.ok(await a.close());
+});
+
 test("setExtrudeRegion by hand: the region set, everything else kept; the same region gives the same document; a preset is refused", () => {
   const { doc, sketch } = plateWithHole();
   const e = extrudeSketch(doc, sketch, 7, true);

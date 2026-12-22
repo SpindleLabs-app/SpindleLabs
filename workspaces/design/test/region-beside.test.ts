@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
-import { keptOf, partDocument, type DesignDocument } from "../src/document.ts";
+import { keptOf, partDocument, readDesignDocument, type DesignDocument } from "../src/document.ts";
 import { extrudeSketch } from "../src/extrude.ts";
 import { BodyCache, rebuildTimeline, regionOf, settleKept } from "../src/rebuild.ts";
 import { findRegion, regionAfter, regionName, regionRef, sketchRegions, type RegionList, type RegionRef } from "../src/regions.ts";
@@ -97,6 +97,25 @@ test("hand-worked: a line through both centres makes loops not of whole circles 
     doc = await settleKept(kernel, doc, drawCircle(doc, s.id, [0, y], 5).doc);
     assert.deepEqual(keptOf(doc, itemOf(doc, e.id)), keptOf(lost, itemOf(lost, e.id)), "still kept");
     near(await built(doc, e.id), "another edit after");
+  }
+});
+
+test("all three regions of the two circles in one extrude, a line drawn across the left crescent: the other two are untouched, whichever was picked first, and the design opens again as it was", async () => {
+  // Before: the left crescent became the right one, so the extrude held the right one twice, which the reader refuses.
+  const s = addSketch(partDocument("box", 4, 3, 2));
+  const circles = drawCircle(drawCircle(s.doc, s.id, [0, 0], 20).doc, s.id, [25, 0], 15).doc;
+  const g = await sketchRegions(kernel, circles.sketches[0]);
+  const [left, lens, right] = [...g.regions].sort((x, y) => x.centroid[0] - y.centroid[0]).map((r) => regionRef(r, g.ids));
+  for (const [first, ...more] of [[left, lens, right], [lens, left, right], [right, lens, left]]) {
+    const e = extrudeSketch(circles, s.id, 10, false, first, null, more.map((region) => ({ sketch: s.id, region })));
+    const after = await settleKept(kernel, e.doc, drawLine(e.doc, s.id, [-10, -30], [-10, 30]).doc);
+    const { region, more: rest } = itemOf(after, e.id).intent.parameters as unknown as { region: RegionRef; more: { region: RegionRef }[] };
+    assert.deepEqual([region, ...rest.map((x) => x.region)].map((r) => r.centroid), [first, ...more].map((r) => r.centroid));
+    assert.equal(Object.keys(after.kept ?? {}).length, 1, "the left crescent alone keeps its last shape");
+    assert.deepEqual(readDesignDocument(JSON.parse(JSON.stringify(after))), after);
+    // The two circles together, 10 high: both areas less the lens they share.
+    const [got, want] = [(await built(after, e.id)).volume, (Math.PI * (400 + 225) - LENS) * 10];
+    assert.ok(Math.abs(got - want) < 1e-6 * want, `${got}, not ${want}`);
   }
 });
 
