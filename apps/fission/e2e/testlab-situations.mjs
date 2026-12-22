@@ -1,7 +1,7 @@
 // Browser check of "Start from a situation" (TestLab H5f, behind ?testlab and ?heat), in a real Chromium on the real
 // kernel, at 1280 px with a mouse and 375 px with taps.
 // - The 40 × 30 × 20 box (x 0..40, y 0..30, z 0..20) from Design is tested without being asked; its study is empty, so
-//   "What is it for?" is offered with six situations and Set it up myself.
+//   "What is it for?" is offered with five situations and Set it up myself.
 // - Shelf bracket on a wall: PLA first (UI review R3g: the material comes first, as in the set-up by hand); Next; the
 //   hint over the view asks for the face screwed to the wall; the front (y = 0) tapped; Next; the top (z = 20) tapped;
 //   Next; 5 kg (the starting number); Set it up. The usual boxes then hold
@@ -117,7 +117,7 @@ async function shelfBracket(width) {
   await page.evaluate(() => (location.hash = "#simulate"));
   await until(page, () => document.querySelector(".testlab-situations h3")?.textContent === "What is it for?", null, "What is it for? offered");
   await openPanel(page, "properties", tap);
-  assert.equal(await page.locator(".testlab-situations-pick").count(), 6);
+  assert.equal(await page.locator(".testlab-situations-pick").count(), 5);
   await fits(page, "the chooser");
   await openPanel(page, "properties", tap);
   await shot(page, "chooser", width);

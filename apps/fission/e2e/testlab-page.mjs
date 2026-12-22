@@ -582,7 +582,7 @@ try {
   }
 
   // Check the mesh (H4h): after a Normal Run the box's set-up is solved on Fine too (4.99 mm, as the Mesh choice's) and
-  // the two biggest stresses compared: the panel says Settled or Not settled with both runs' numbers, the result above
+  // the two biggest stresses (or pulls, when a pull sets the safety factor) compared: the panel says Settled or Not settled with both runs' numbers, the result above
   // unchanged, the study's own Mesh still Normal; no word of it suggests a change of shape (Ben's patent rule).
   for (const width of [1280, 375]) {
     await check(`${width} px: Check the mesh compares Normal with Fine and says whether the biggest stress settled (H4h)`, async () => {
@@ -601,7 +601,7 @@ try {
       await until(page, () => document.querySelector(".testlab-meshcheck[data-settles]") !== null || document.querySelector(".testlab-meshcheck-refused") !== null || /^Stopped/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "the mesh check", 240000);
       assert.equal(await page.locator(".testlab-meshcheck-refused").count(), 0, await page.locator(".testlab-meshcheck").textContent());
       const verdict = await page.locator(".testlab-meshcheck-verdict").textContent();
-      assert.match(verdict, /^(Settled: the biggest stress changed by [\d.]+% from Normal to Fine, within 5%\.|Not settled: the biggest stress (rose|fell) [\d.]+% from Normal to Fine\.)$/);
+      assert.match(verdict, /^(Settled: the biggest (stress|pull) changed by [\d.]+% from Normal to Fine, within 5%\.|Not settled: the biggest (stress|pull) (rose|fell) [\d.]+% from Normal to Fine\.)$/);
       const lines = await page.locator(".testlab-meshcheck-lines li").allTextContents();
       assert.match(lines[0], /^Normal: [\d.,]+ MPa, [\d,]+ points about 10 mm apart\. Fine: [\d.,]+ MPa, [\d,]+ points about 4\.99 mm apart\.$/);
       // H4i: when it didn't settle, the stress away from held faces and sharp inside corners, at 2 × Normal's 10 mm.

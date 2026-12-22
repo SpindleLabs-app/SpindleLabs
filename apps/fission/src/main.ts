@@ -591,6 +591,7 @@ function paneCtx(pane: PaneId, slots: Slots): WorkspaceContext {
     startedFresh: ctx.startedFresh,
     toolChanged: ctx.toolChanged,
     fileName: ctx.fileName,
+    kept: ctx.kept,
   };
 }
 /**
