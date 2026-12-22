@@ -169,7 +169,7 @@ export interface PrintLogSyncDeps {
   readonly local: LocalPrints;
   /** Runs `fn` while no other tab of this browser is syncing the print log. */
   lock<T>(fn: () => Promise<T>): Promise<T>;
-  /** False once this person signed out here: a round still running then writes nothing here. */
+  /** False once this person signed out here: a round still running then sends nothing more and writes nothing here. */
   current?(): boolean;
 }
 

@@ -980,11 +980,37 @@ try {
     try {
       await useOllama(page);
       await page.selectOption("#ai-provider", "api-key");
-      assert.match(await page.textContent("#ai-key-state"), /No key saved for https:\/\/api.anthropic.com. Pasting or saving one asks https:\/\/api.anthropic.com which models it can use; only the key is sent, nothing from your project\./);
+      assert.match(await page.textContent("#ai-key-state"), /No key saved for https:\/\/api.anthropic.com. Once one is saved, SpindleLabs asks you before it is sent to https:\/\/api.anthropic.com to list the models it can use\./);
       await page.fill("#ai-key", KEY);
       assert.match(await page.textContent("#ai-key-state"), /This is an Anthropic key: Save key to use it/, "a typed key waits for Save key");
       assert.equal(listed.length, 0);
       await page.click("#ai-key-save");
+      // The question is beside the key, on screen, and nothing is sent while it waits.
+      await page.waitForSelector("#ai-models-consent");
+      const ask0 = await page.$eval("#ai-models-consent", (box) => {
+        const r = box.getBoundingClientRect();
+        return { text: box.querySelector("p").textContent, seen: box.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2)) };
+      });
+      assert.deepEqual(ask0, { text: "Ask https://api.anthropic.com which models your key can use? Only your key is sent, nothing from your project.", seen: true });
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/key-question.png` });
+      assert.equal(listed.length, 0);
+      // No: said so, a name can be typed, and looking again (the panel closed and opened) doesn't ask again.
+      await page.click("#ai-models-cancel");
+      await page.waitForFunction(() => /You chose not to send your key/.test(document.querySelector("#ai-model-note").textContent));
+      assert.equal(await page.isVisible("#ai-model"), true);
+      await page.click("#assistant-toggle");
+      await page.click("#assistant-toggle");
+      await page.waitForTimeout(300);
+      assert.equal(await page.isVisible("#ai-models-consent"), false);
+      assert.equal(listed.length, 0);
+      // Another provider chosen while the question is up takes it away, unanswered.
+      await page.click("#ai-check");
+      await page.waitForSelector("#ai-models-consent");
+      await page.selectOption("#ai-vendor", "openai");
+      await page.waitForSelector("#ai-models-consent", { state: "detached" });
+      await page.selectOption("#ai-vendor", "anthropic");
+      await page.waitForSelector("#ai-models-consent");
+      await page.click("#ai-models-send");
       await page.waitForFunction(() => document.querySelector("#ai-model-pick").value === "claude-haiku-5-5");
       assert.deepEqual(listed.map((l) => [l.url, l.headers["x-api-key"]]), [["https://api.anthropic.com/v1/models?limit=1000", KEY]]);
       assert.match(await page.textContent("#ai-key-state"), /A key is saved for https:\/\/api.anthropic.com, in this browser only/);
@@ -1257,6 +1283,7 @@ try {
       await page.selectOption("#ai-provider", "api-key");
       assert.equal(await page.inputValue("#ai-vendor"), "anthropic");
       await paste(page, "#ai-key", OPENAI_KEY);
+      await page.click("#ai-models-send");
       await page.waitForFunction(() => document.querySelector("#ai-model-pick").value === "gpt-5-mini");
       assert.equal(await page.inputValue("#ai-vendor"), "openai");
       assert.match(await page.textContent("#ai-key-state"), /A key is saved for https:\/\/api.openai.com/);

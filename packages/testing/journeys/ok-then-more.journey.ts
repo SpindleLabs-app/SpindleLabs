@@ -58,6 +58,22 @@ for (const [what, next] of NEXT) {
   });
 }
 
+test("Combine's OK then Body 1's eye at once: the Cut is made, then its result hidden", async () => {
+  const a = await app(start(), designWorkspace);
+  await cutReady(a);
+  (a.$("#combine-ok") as HTMLButtonElement).click();
+  const eyes = [...a.window.document.querySelectorAll<HTMLElement>("[data-eye]")];
+  const eye = eyes.find((e) => e.dataset.eye === "body-1");
+  assert.ok(eye, eyes.map((e) => e.dataset.eye).join(" "));
+  eye.click();
+  await a.settle();
+  // It said "The design changed while the Combine was checked: … Press OK again", with OK grey and the picks gone.
+  assert.equal(a.$("#combine-error")?.textContent ?? "", "");
+  assert.equal(combines(a), 1, types(a));
+  assert.equal(a.history.undoLabel(), "Hide Body 1");
+  await a.close();
+});
+
 test("Edit feature's OK then a depth typed in the Size boxes at once: the edit is recorded", async () => {
   const a = await app(start(), designWorkspace);
   await a.menu("feature-1", "edit");

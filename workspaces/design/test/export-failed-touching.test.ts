@@ -96,12 +96,15 @@ test("regression (hunt D 2): a body sitting on another, each solid alone, is sai
   assert.deepEqual(outcome.notes, { touching: 2 });
   assert.equal(
     outcome.message,
-    "Exported spindlelabs-2-bodies.stl. The 2 bodies touch or overlap: each body is solid on its own, but where they meet their surfaces cross, and some slicers refuse such a file (Slice for printing sends them one by one, which is safe). Combine > Join makes them one part.",
+    "Exported spindlelabs-2-bodies.stl. 2 pieces in the file touch or overlap. If your print program refuses it, use File, then Export 3MF or OBJ.",
   );
   assert.doesNotMatch(outcome.message, /Not solid/);
   assert.equal(outcome.bad, true, "still a warning: our own slicer refuses touching bodies in one file");
+  // Amber, as its card: the file is whole and saved. And never "join them": a lid resting on its box would be welded shut.
+  assert.equal(outcome.mild, true);
+  assert.doesNotMatch(JSON.stringify([outcome.message, badgeFor(outcome.solid!, outcome.notes)]), /join|combine/i);
   const b = badgeFor(outcome.solid!, outcome.notes);
-  assert.deepEqual([b.state, b.title], ["touching", "The 2 bodies touch or overlap"]);
+  assert.deepEqual([b.state, b.title], ["touching", "2 pieces in the file touch or overlap"]);
   assert.ok(!header(saved[0]).startsWith(CHECKED_HEADER));
 });
 

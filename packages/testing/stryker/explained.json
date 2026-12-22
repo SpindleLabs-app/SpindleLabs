@@ -261,9 +261,58 @@
   {
     "file": "packages/storage/src/autosave.ts",
     "mutator": "ConditionalExpression",
-    "original": "summary === undefined",
+    "original": "raw === null",
     "replacement": "false",
-    "why": "check(), project not listed: reading .problem of undefined throws inside the same try, whose catch returns, as holds = null does a few lines on."
+    "why": "found: a journal with nothing under the key reads as an entry with no text, time, base or writer, so the function returns raw, which is null: the same answer."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "ConditionalExpression",
+    "original": "source !== null",
+    "replacement": "true",
+    "why": "sourceThere(): its one caller asks only after finding source not null; the check here is for the types."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "ConditionalExpression",
+    "original": "read === null",
+    "replacement": "false",
+    "why": "dropOwnEntries(): with no entry read is null and read.written throws inside the function's own try, whose catch leaves the journal as it is, as the return does."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "ConditionalExpression",
+    "original": "source !== null",
+    "replacement": "true",
+    "why": "finish(): with source null, source.raw throws inside the try around the mark, whose catch leaves the entry as it was, as the condition being false does."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "OptionalChaining",
+    "original": "journal?.getItem",
+    "replacement": "journal.getItem",
+    "why": "source and found: with no journal the call throws inside the try, whose catch gives the same null."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "OptionalChaining",
+    "original": "journal?.getItem",
+    "replacement": "journal.getItem",
+    "why": "sourceThere(): asked only when source is not null, which needs a journal."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "OptionalChaining",
+    "original": "journal?.getItem",
+    "replacement": "journal.getItem",
+    "why": "dropSource(): with no journal the call throws, which its callers catch around it as they do a failing storage; with no journal there is nothing to remove."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "BlockStatement",
+    "original": "{ return null; }",
+    "replacement": "{}",
+    "why": "found: undefined in place of null when the journal can't be read: no entry's text and no missing entry (null) equals it, so dropSource removes nothing for it, as with null."
   },
   {
     "file": "packages/storage/src/autosave.ts",
@@ -5895,13 +5944,6 @@
   },
   {
     "file": "packages/storage/src/unsaved.ts",
-    "mutator": "ConditionalExpression",
-    "original": "entry == null",
-    "replacement": "false",
-    "why": "keptEntry (issue #277): with no entry, readJournalEntry(null) throws inside the same try, whose catch returns null, as the guard does."
-  },
-  {
-    "file": "packages/storage/src/unsaved.ts",
     "mutator": "MethodExpression",
     "original": "x.startsWith(ASIDE_PREFIX)",
     "replacement": "x.endsWith(ASIDE_PREFIX)",
@@ -5965,13 +6007,6 @@
   },
   {
     "file": "packages/storage/src/autosave.ts",
-    "mutator": "ConditionalExpression",
-    "original": "entry == null",
-    "replacement": "false",
-    "why": "rebase (issue #275): with no entry, readJournalEntry(null) throws inside the try, whose catch returns, as the guard does."
-  },
-  {
-    "file": "packages/storage/src/autosave.ts",
     "mutator": "BooleanLiteral",
     "original": "false",
     "replacement": "true",
@@ -6000,13 +6035,6 @@
   },
   {
     "file": "packages/storage/src/autosave.ts",
-    "mutator": "ConditionalExpression",
-    "original": "entry != null",
-    "replacement": "true",
-    "why": "dropOwnEntries: readJournalEntry never throws (getItem gives null or text; null is read as the text \"null\", no entry head) and gives a writer only for 1 to 64 letters, digits, \"-\" or \"_\", so with no entry or an ownName of \"\" the writer test is false whatever the first two tests say."
-  },
-  {
-    "file": "packages/storage/src/autosave.ts",
     "mutator": "OptionalChaining",
     "original": "journal?.removeItem",
     "replacement": "journal.removeItem",
@@ -6018,27 +6046,6 @@
     "original": "journal?.removeItem",
     "replacement": "journal.removeItem",
     "why": "dropOwnEntries and the removal after a kept copy run only while journalVersion is not null, which is only ever set when a journal was given (its first value reads the journal, leaving() sets it after journal.setItem), so journal is never undefined there."
-  },
-  {
-    "file": "packages/storage/src/autosave.ts",
-    "mutator": "ConditionalExpression",
-    "original": "entry != null && ownName !== \"\"",
-    "replacement": "true",
-    "why": "dropOwnEntries: readJournalEntry never throws (getItem gives null or text; null is read as the text \"null\", no entry head) and gives a writer only for 1 to 64 letters, digits, \"-\" or \"_\", so with no entry or an ownName of \"\" the writer test is false whatever the first two tests say."
-  },
-  {
-    "file": "packages/storage/src/autosave.ts",
-    "mutator": "LogicalOperator",
-    "original": "entry != null && ownName !== \"\"",
-    "replacement": "entry != null || ownName !== \"\"",
-    "why": "dropOwnEntries: readJournalEntry never throws (getItem gives null or text; null is read as the text \"null\", no entry head) and gives a writer only for 1 to 64 letters, digits, \"-\" or \"_\", so with no entry or an ownName of \"\" the writer test is false whatever the first two tests say."
-  },
-  {
-    "file": "packages/storage/src/autosave.ts",
-    "mutator": "ConditionalExpression",
-    "original": "ownName !== \"\"",
-    "replacement": "true",
-    "why": "dropOwnEntries: readJournalEntry never throws (getItem gives null or text; null is read as the text \"null\", no entry head) and gives a writer only for 1 to 64 letters, digits, \"-\" or \"_\", so with no entry or an ownName of \"\" the writer test is false whatever the first two tests say."
   },
   {
     "file": "packages/storage/src/autosave.ts",
@@ -6046,13 +6053,6 @@
     "original": "\"no stale state to name\"",
     "replacement": "\"\"",
     "why": "leaving(): the error is thrown only to reach the catch, which reads nothing from it."
-  },
-  {
-    "file": "packages/storage/src/autosave.ts",
-    "mutator": "ConditionalExpression",
-    "original": "journalVersion !== null",
-    "replacement": "true",
-    "why": "finish(): with journalVersion null this autosave has no entry: under its key only another writer's or the last visit's can be, which dropOwnEntries leaves, and aside under its own writer (a random id per tab) nothing, so dropping finds nothing to take."
   },
   {
     "file": "packages/testing/src/boolean-naming-model.ts",
@@ -6487,5 +6487,12 @@
     "original": "\"\"",
     "replacement": "\"Stryker was here!\"",
     "why": "The mesh-data part's sha256 in writeProjectFile's cache entries: writePackage works on a structured clone of the manifest and sets every part's sha256 from its bytes, so the file holds the true hash whatever this placeholder says, and the entries themselves are left out of the carry the call returns, so no caller sees the placeholder."
+  },
+  {
+    "file": "workspaces/design/src/document.ts",
+    "mutator": "EqualityOperator",
+    "original": "k > i",
+    "replacement": "k >= i",
+    "why": "k is i only when the plane is not in the timeline or is the sketch itself, and item i is a sketch, which isPlaneMaker refuses: the answer is false either way."
   }
 ]

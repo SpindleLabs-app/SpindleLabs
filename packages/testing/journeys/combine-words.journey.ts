@@ -33,8 +33,8 @@ function design(): DesignDocument {
   return extrudeSketch(drawRectangle(s.doc, s.id, [1, 1], [3, 3]).doc, s.id, 1, false, undefined, { operation: "join", bodies: ["body:feature-1", `body:${box2.id}`] }).doc;
 }
 
-test("an Extrude Join that reaches nothing names its own block Body 3 on the first build, after a remount and opened fresh (SL #677 item 5)", async () => {
-  const want = "Extrude 1: Body 2 and Body 3 add nothing to Body 1.";
+test("an Extrude Join that reaches nothing names the bodies it missed, never its own block, on the first build, after a remount and opened fresh (SL #677 item 5)", async () => {
+  const want = "Extrude 1 adds nothing: it doesn't reach Body 1 or Body 2.";
   const a = await app(design(), designWorkspace);
   assert.equal(a.warning(), want, "first build");
   await a.remount();

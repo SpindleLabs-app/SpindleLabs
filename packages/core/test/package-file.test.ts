@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ERROR_CODES, PACKAGE_MEDIA_TYPE, plainToPackage, writePackage, type Manifest } from "@fission/open-format";
 import { readZipDirectory } from "@fission/open-format";
-import { HISTORY_PATH, laterVersion, notKeptWords, PackageRefused, readProjectFile, REFUSAL_WORDS, writeProjectFile, type PackageCarry, type WriteOptions } from "../src/model/package-file.ts";
+import { HISTORY_PATH, laterVersion, leaveOutUnknown, notKeptWords, PackageRefused, readProjectFile, REFUSAL_WORDS, unknownQuestion, writeProjectFile, type PackageCarry, type WriteOptions } from "../src/model/package-file.ts";
 import { emptyProject, projectToJson } from "../src/model/project.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -454,4 +454,38 @@ test("a stale mesh cache (another history's) is dropped on open with the reader'
   assert.deepEqual(stale.dropped, ["mesh.json (mesh) dropped: it was made from another history (stale)", "mesh.bin (mesh-data) dropped: its mesh part is missing or dropped"]);
   // The design opens all the same: the history, byte for byte.
   assert.deepEqual([...stale.history], [...HISTORY]);
+});
+
+test("what this app doesn't know in a package is said, kept by a save, and left out once asked to", async () => {
+  const bytes = await pkg((m, parts) => {
+    drop(m, parts, "a-view.json");
+    m.parts.push({ path: "extra.bin", role: "com-example", mediaType: "application/octet-stream", size: 0, sha256: "" });
+    parts.set("extra.bin", enc("x"));
+    m.document.colour = "red";
+    m.generator.build = "7"; // a save writes its own generator, so this never goes on
+  });
+  const read = await readProjectFile(bytes);
+  const unknown = ["a part SpindleLabs doesn't know (extra.bin)", "a detail SpindleLabs doesn't know (document.colour)"];
+  assert.deepEqual(read.unknown, unknown);
+  assert.deepEqual(read.notKept, [], "asked about on its own, not said twice");
+  const options: WriteOptions = { now: "2026-12-22T00:00:00Z", generator: { name: "SpindleLabs", version: "1" }, newId: () => "x" };
+  const text = new TextDecoder().decode(HISTORY);
+  const kept = await readProjectFile((await writeProjectFile(text, read.carry, options)).bytes);
+  assert.deepEqual(kept.unknown, unknown, "kept unless asked");
+  const left = await writeProjectFile(text, leaveOutUnknown(read.carry!), options);
+  const again = await readProjectFile(left.bytes);
+  assert.deepEqual(again.unknown, []);
+  assert.deepEqual([...again.history], [...HISTORY]);
+  assert.equal(again.carry!.manifest.document.id, read.carry!.manifest.document.id, "still the same document");
+  assert.equal("colour" in left.carry.manifest.document, false);
+});
+
+test("the names of unknown things are cut to plain, short words, and only three are named", async () => {
+  const read = await readProjectFile(await pkg((m, parts) => {
+    drop(m, parts, "a-view.json");
+    for (const key of ["a", "b\n\u202e<b>", "c".repeat(60), "d", "e"]) m[key] = 1;
+  }));
+  // 5 fields: three named (the second's line break, turn-around mark and brackets shown as ?), the third cut at 40.
+  assert.deepEqual(read.unknown, [`5 details SpindleLabs doesn't know (a, b???b?, ${"c".repeat(39)}… and 2 more)`]);
+  assert.equal(unknownQuestion(["a part SpindleLabs doesn't know (x)"]), "This file also holds a part SpindleLabs doesn't know (x). Save keeps such things, so they go to whoever you give the file to. Leave them out?");
 });

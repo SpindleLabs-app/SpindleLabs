@@ -522,8 +522,8 @@ try {
       await openPanel(page, "properties", tap);
       assert.deepEqual(await stl(verb), ["spindlelabs-2-bodies.stl", 12 + tris, 24000 + vol]);
       // The extrude sits inside the box (both from 0, not combined), so the file's surfaces cross; each body alone is
-      // solid, so the note says they overlap and offers Combine > Join, never "Not solid" (export hunt 2026-11-12 D).
-      assert.equal(await page.textContent("#action-note"), "Exported spindlelabs-2-bodies.stl. The 2 bodies touch or overlap: each body is solid on its own, but where they meet their surfaces cross, and some slicers refuse such a file (Slice for printing sends them one by one, which is safe). Combine > Join makes them one part.");
+      // solid, so the note says they overlap and what to do, never "Not solid" (export hunt 2026-11-12 D).
+      assert.equal(await page.textContent("#action-note"), "Exported spindlelabs-2-bodies.stl. 2 pieces in the file touch or overlap. If your print program refuses it, use File, then Export 3MF or OBJ.");
       if (shots) await page.screenshot({ path: `${shots}/two-body-stl-${width}.png`, fullPage: true });
       if (width === 375) assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 375), "no sideways scrolling");
       await page.context().close();
