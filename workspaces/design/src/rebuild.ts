@@ -1966,11 +1966,12 @@ function mergedInto(targets: readonly string[], bodies: Bodies, held: readonly s
   return here.length > 0 && here.every((t) => held.includes(t));
 }
 
-/** The bodies item `id`'s booleans split pieces from (SL #583 item 2): a Combine's target, an operation extrude's bodies. */
+/** The bodies item `id` splits pieces from (SL #583 item 2): a Combine's target, an operation extrude's bodies, the body a Shell hollows. */
 function splitBy(doc: DesignDocument, id: string): string[] {
   const item = doc.timeline.features.find((x) => x.id === id);
   if (item === undefined) return [];
   if (isCombineItem(item)) return [combineBodies(item).target];
+  if (isShellItem(item)) return [shellOf(item).body];
   return isOperationExtrude(item) ? [...extrudeOperation(item)!.bodies] : [];
 }
 

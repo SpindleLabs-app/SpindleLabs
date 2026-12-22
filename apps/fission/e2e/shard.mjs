@@ -100,6 +100,7 @@ export const SECONDS = {
   "hunt-22dec-view.mjs": 45,
   "image.mjs": 29,
   "insert.mjs": 27,
+  "item-kinds.mjs": 26,
   "journeys.mjs": 203,
   "kept-history.mjs": 36,
   "kernel-lost.mjs": 40,
