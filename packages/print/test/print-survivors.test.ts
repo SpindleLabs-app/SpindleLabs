@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { overhangArea, supportsHint, SUPPORTS_MIN_MM2 } from "../src/overhang.ts";
-import { hangingShare, printCheck, rulesProblem, sectionArea, sectionSegments, shoelace, Solid, unionWork, P1S_RULES, type CheckMesh, type PrintRules } from "../src/print-check.ts";
+import { hangingShare, leastWall, printCheck, rulesProblem, sectionArea, sectionSegments, shoelace, Solid, unionWork, P1S_RULES, type CheckMesh, type PrintRules } from "../src/print-check.ts";
 
 type P = [number, number, number];
 /** A binary STL of `tris` (three corners each, in order), its count field `count` (little-endian, as the format says). */
@@ -517,35 +517,33 @@ test("print check bridges: over 30 mm (three times the limit) needs supports, ne
   assert.deepEqual([r.supports, r.sag], [[24, 25], []]);
 });
 
-test("print check bridges: a span of exactly the 30 mm reach, walked in 0.2 mm steps, still sags", () => {
-  // Pillars to x = 15.1 and from x = 44.9 under a 60 × 10 plate at z = 10. The underside's samples over the gap are at
-  // x = 20 and 40 (the triangles' middles and corner midpoints). From x = 20 the walk along 0.0123 rad off x meets the
-  // right pillar after 24.9 / cos(0.0123) / 0.2 = 124.51 steps (125 steps, 25.0 mm) and the left after 24.50 (25 steps,
-  // 5.0 mm): 30.0 mm, no more than the reach 3 × 10, though the steps add up to a hair over 25 and 5. From x = 40 the
-  // same the other way round. So both triangles may sag, the longest bridge 30 mm.
+test("print check bridges: a span just within the 30 mm reach still sags, just past it needs supports", () => {
+  // Pillars to x = 15.1 and from x = 44.9 under a 60 × 10 plate at z = 10: a 29.8 mm gap, walked 0.0123 rad off x, so
+  // 29.8 / cos(0.0123) = 29.80225 mm, under the reach 3 × 10. With the right pillar from 45.2, 30.1 mm: past it.
   const r = printCheck([boxMesh(0, 0, 0, 15.1, 10, 10), boxMesh(44.9, 0, 0, 60, 10, 10), boxMesh(0, 0, 10, 60, 10, 11)]);
   assert.deepEqual([r.supports, r.sag], [[], [24, 25]]);
-  assert.ok(Math.abs(r.longestBridge - 30) < 1e-6, `${r.longestBridge}`);
+  assert.ok(Math.abs(r.longestBridge - 29.80225) < 3e-4, `${r.longestBridge}`);
+  const past = printCheck([boxMesh(0, 0, 0, 15.1, 10, 10), boxMesh(45.2, 0, 0, 60, 10, 10), boxMesh(0, 0, 10, 60, 10, 11)]);
+  assert.deepEqual([past.supports, past.sag], [[24, 25], []]);
 });
 
 test("print check bridges: the 12 directions are turned 0.0123 rad anticlockwise from the axes", () => {
   // The scene above made asymmetric and turned 0.0123 rad about z, so the first direction runs straight across the
-  // gap: from the samples, 4.9 and 24.996 mm to the pillars (25 and 125 steps: 30.0 mm). Turned the other way (−0.0123)
-  // it would cross at 0.0246 rad and need 24.996 / cos(0.0246) = 25.0036 mm, 126 steps: 30.2, past the reach.
+  // gap: 29.997 mm, within the 30 mm reach. Turned the other way (−0.0123) it would cross at 0.0246 rad and need
+  // 29.997 / cos(0.0246) = 30.006 mm, past the reach.
   const t = 0.0123;
-  const r = printCheck([slabMesh(0, 0, 15.1, 10, flat(0), flat(10), t), slabMesh(44.996, 0, 60, 10, flat(0), flat(10), t), slabMesh(0, 0, 60, 10, flat(10), flat(11), t)]);
+  const r = printCheck([slabMesh(0, 0, 15.1, 10, flat(0), flat(10), t), slabMesh(45.097, 0, 60, 10, flat(0), flat(10), t), slabMesh(0, 0, 60, 10, flat(10), flat(11), t)]);
   assert.deepEqual([r.supports, r.sag], [[], [24, 25]]);
 });
 
 test("print check bridges: an underside tilted 2.6° is walked along its own slope, both ways", () => {
   // A 20 × 14 plate whose underside is the plane z = 10 + 0.035x + 0.03y, 1 mm thick, on two walls under y 0..2 and
-  // 12..14 whose tops are that plane: a 10 mm gap along y, nothing under it along x. The walk must rise as the plane
+  // 12.3..14 whose tops are that plane: a 10.3 mm gap along y, nothing under it along x. The walk must rise as the plane
   // does in every direction (dz = −(n_x cos a + n_y sin a)/n_z): along x it runs off the plate, across it meets a wall
-  // each way, so nothing needs supports. Any way across the 10 mm gap, rounded up to whole 0.2 mm steps past each
-  // wall, is over 10 mm, so the middle may sag. Off the slope by more than 0.05 mm, the walk leaves the plate (or
+  // each way, so nothing needs supports, and 10.3 mm is over 10, so the middle may sag. Off the slope by more than 0.05 mm, the walk leaves the plate (or
   // sinks into the walls' side) and finds no end, and the middle would need supports instead.
   const plane = (x: number, y: number) => 10 + 0.035 * x + 0.03 * y;
-  const r = printCheck([slabMesh(0, 0, 20, 2, flat(-5), plane), slabMesh(0, 12, 20, 14, flat(-5), plane), slabMesh(0, 0, 20, 14, plane, (x, y) => plane(x, y) + 1)]);
+  const r = printCheck([slabMesh(0, 0, 20, 2, flat(-5), plane), slabMesh(0, 12.3, 20, 14, flat(-5), plane), slabMesh(0, 0, 20, 14, plane, (x, y) => plane(x, y) + 1)]);
   assert.deepEqual([r.supports, r.sag], [[], [24, 25]]);
 });
 
@@ -678,19 +676,21 @@ test("print check bridges: the walk keeps to the 5° slope exactly, so walls 0.0
   assert.deepEqual([r.supports, r.sag], [[], [24, 25]]);
 });
 
-test("print check thin walls: exactly the line width or the layer height prints, a tenth under is lost", () => {
-  // With a 0.5 mm line and 0.25 mm layers (both exact in binary): a wall standing 0.5 mm thick (its sides face along y,
-  // n_xy = 1) is exactly one line, and a plate lying 0.25 mm thick (top and bottom face along z) exactly one layer: a
-  // wall is too thin only when thinner than that, so neither is marked. At 0.9× (0.45 and 0.225) both are.
+test("print check thin walls: exactly the least wall or the layer height prints, a tenth under is lost", () => {
+  // With a 0.5 mm line and 0.25 mm layers: a wall standing exactly the least wall thick (its sides face along y, n_xy = 1;
+  // by hand 1.6 × 0.5 − 0.12876 × 0.2 = 0.77425 mm, 0.25 mm layers counting as 0.2), and a plate lying 0.25 mm thick (top and bottom face along z) exactly one layer: a
+  // wall is too thin only when thinner than that, so neither is marked. At 0.9× both are.
   const rules: PrintRules = { ...RULES_OK, lineWidth: 0.5, layerHeight: 0.25 };
-  const at = (k: number) => printCheck([boxMesh(0, 0, 0, 10, 0.5 * k, 10), boxMesh(20, 0, 0, 30, 10, 0.25 * k)], rules);
+  const least = leastWall(rules);
+  assert.ok(Math.abs(least - 0.77425) < 1e-5);
+  const at = (k: number) => printCheck([boxMesh(0, 0, 0, 10, least * k, 10), boxMesh(20, 0, 0, 30, 10, 0.25 * k)], rules);
   assert.deepEqual(at(1).thin, []);
   // The wall's two big sides (its triangles 4, 5 and 6, 7: y low and high) and the plate's bottom and top (12 + 0, 1, 2, 3).
   assert.deepEqual(at(0.9).thin, [4, 5, 6, 7, 12, 13, 14, 15]);
 });
 
 test("print check thin walls: the thinnest is the least of them, whatever order they come in", () => {
-  // Two walls standing apart, 0.125 mm and then 0.25 mm thick (both under the 0.42 mm line): the thinnest is 0.125.
+  // Two walls standing apart, 0.125 mm and then 0.25 mm thick (both under the least wall): the thinnest is 0.125.
   const r = printCheck([boxMesh(0, 0, 0, 10, 0.125, 10), boxMesh(0, 5, 0, 10, 5.25, 10)], RULES_OK);
   assert.equal(r.thinnest, 0.125);
 });

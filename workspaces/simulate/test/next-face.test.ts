@@ -11,6 +11,7 @@ import { mountTestLabPage, readTestLab, setHeatShown } from "../src/index.ts";
 import { nextFaceHere, nextFaceWords, NEXT_FACE_HINT } from "../src/next-face.ts";
 import type { HeatStudy } from "../src/heat-study.ts";
 import type { TestStudy } from "../src/study.ts";
+import { quietHistory } from "./quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -84,7 +85,7 @@ function context() {
   graph.set({ id: "feature-1", label: "Box 1", workspace: "design", cost: "cheap" });
   const steps: string[] = [];
   const project = emptyProject();
-  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel: {} } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, history: quietHistory(), changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel: {} } as unknown as WorkspaceContext;
   const q = <T extends Element = HTMLElement>(sel: string) => ctx.properties.querySelector(sel) as unknown as T | null;
   const settle = async () => {
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));

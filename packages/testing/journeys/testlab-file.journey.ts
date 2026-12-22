@@ -13,6 +13,7 @@ import { partDocument, registerDesign, syncGraph } from "@fission/design";
 import { mountTestLabPage, readTestFile, readTestLab, setLoad, TEST_FILE_FORMAT, type TestFile } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 import { rerunTestFile, type RerunReport } from "../src/testlab-rerun.ts";
+import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -53,7 +54,7 @@ async function exportedRun(fine = false): Promise<{ text: string; name: string; 
     setOverlay: (o: AnalysisOverlay) => void overlays.set(o.id, o),
     clearOverlay: (id: string) => void overlays.delete(id),
   };
-  const ctx = { project, projectChanged: () => {}, graph, changeNotes: notes, toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: () => {}, graph, changeNotes: notes, history: quietHistory(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
   doc.body.append(ctx.properties);
   const last = (sel: string) => [...ctx.properties.querySelectorAll<HTMLElement>(sel)].at(-1) ?? null;
   const click = (sel: string) => last(sel)!.click();

@@ -27,13 +27,13 @@ import "@fission/ui/theme.css";
 // Every feature's own styles (src/styles/<feature>.css in packages/ui and the
 // workspaces), loaded without a list, so two features never edit one file.
 import.meta.glob(["../../../packages/ui/src/styles/*.css", "../../../packages/print/src/styles/*.css", "../../../workspaces/*/src/styles/*.css"], { eager: true });
-import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, notKeptWords, projectFromJson, readProjectFile, writeProjectFile, type PackageCarry, routeFiles, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
+import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf, parseChord, SHELL_SHORTCUTS, ShortcutTable, type Chord, ChangeNotes, DependencyGraph, DownstreamRegistry, emptyProject, FILE_FORMATS, formatInfo, headBytesFor, leaveOutUnknown, notKeptWords, projectFromJson, readProjectFile, writeProjectFile, type PackageCarry, routeFiles, unknownQuestion, unreadableMessage, type FileHead, projectToJson, RepresentationRegistry, createHistory, KernelClient, createSelection, type ChangeNote, type MountedWorkspace, type Project, type SavedHistory, type GeometryReference, type SharedViewport, type WorkspaceContext, type WorkspaceId, type WorkspacePlugin, workspaceName, previews } from "@fission/core";
 import { ProjectGone, shellTabs, StayedLive, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
-import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
+import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
 import { listedProjects } from "./projects.ts";
 import { startPrintLog } from "./print-log.ts";
 import { versionList, versionTime, type VersionPlace } from "@fission/ui";
@@ -123,6 +123,7 @@ async function openFile(name: string, bytes: Uint8Array) {
     if (!window.confirm(`Open "${name}" in place of your design? This browser can't keep projects, so the design on screen is saved nowhere: Cancel, then use Save to keep it as a file first.`)) return;
   }
   openProject(file.history, name, notKeptWords(file.notKept), file.carry);
+  if (file.unknown.length > 0) askUnknown(file.unknown);
   // Its mesh cache always loses (.spindle plan PR 5): shown at once while Design rebuilds the design from its history
   // (5a2), taken away the moment the rebuild is drawn, then the two compared.
   if (file.mesh !== null) {
@@ -263,6 +264,7 @@ const ctx: WorkspaceContext = {
     fileOwner++;
   },
   toolChanged: () => refreshUndoRedo(),
+  kept: new Map(),
   fileName: () => (projectFile === null ? null : baseNameOf(projectFile, PROJECT_KIND.extension)),
 };
 
@@ -603,6 +605,7 @@ function paneCtx(pane: PaneId, slots: Slots): WorkspaceContext {
     startedFresh: ctx.startedFresh,
     toolChanged: ctx.toolChanged,
     fileName: ctx.fileName,
+    kept: ctx.kept,
   };
 }
 /**
@@ -1150,11 +1153,34 @@ shellCommands(document, () => [
 ]);
 /** What Open says when the last project's changes, refused because another tab saved, were kept as project `name`. */
 const keptApartWords = (name: string) => `Your changes in this tab couldn't be saved, because the project was changed in another tab meanwhile. Nothing is lost: they're kept in this browser as a separate project, “${name}” (File > Projects in this browser opens it).`;
+/** Asks whether what the opened package holds that this app doesn't know stays in its saves (it does until answered). */
+function askUnknown(unknown: readonly string[]) {
+  showNotice(
+    "unknown-parts",
+    unknownQuestion(unknown),
+    {
+      label: "Leave them out",
+      title: "Save this design without them from now on. The file you opened isn't changed until you save over it.",
+      press: () => {
+        hideNotice("unknown-parts");
+        // In its turn: a Save pressed before it still holds them, one pressed after it doesn't.
+        ctx.history.presses.press(() => {
+          if (carry !== null) carry = leaveOutUnknown(carry);
+          // An Undo back to how a file was opened or saved brings its carry back: without them too.
+          for (const [text, file] of filesOf) if (file.carry !== null) filesOf.set(text, { ...file, carry: leaveOutUnknown(file.carry) });
+        });
+      },
+    },
+    { label: "Keep them", title: "Save keeps them in the file", press: () => hideNotice("unknown-parts") },
+  );
+}
+
 /** Puts `project` in place of the open one: every workspace mounted afresh on it, nothing to undo. */
 function replaceProject(project: Project) {
   savedTo = null; // the file belonged to the old project
   projectFile = null; // and so did its name
   carry = null; // and what its package held
+  hideNotice("unknown-parts"); // and the question about it
   filesOf.clear(); // and nothing of the old project can be undone back to
   freshPending = false;
   fileOwner++;
@@ -1164,6 +1190,7 @@ function replaceProject(project: Project) {
   endSaved(); // an opened package's saved shapes were the old project's
   useGraph(new DependencyGraph(), new ChangeNotes()); // the old notes were about the old project
   pool.forgetAll(); // every warm workspace showed the old project
+  ctx.kept!.clear(); // and what they kept beside it was for the old one
   steps.stop(); // the old project's steps kept as they were, before the history starts afresh
   show(current); // mounts the workspace on the new project
   if (split) mountSplit(split.id); // and the second one
@@ -1356,6 +1383,7 @@ async function restoreVersionNow(at: Date, where: VersionPlace) {
   // isn't a project, or comes from a newer SpindleLabs, is refused in the same words before anything changes.
   const text = where === "account" ? projectToJson(projectFromJson(await accountVersionText(id, at), workspaces)) : projectToJson(await store.openVersion(id, at));
   const when = versionTime(at, new Date());
+  if (keptId() !== id) throw new Error("another project was opened meanwhile, so nothing was restored");
   ctx.selection.clear(); // it named faces of the project as it is now
   // One step: the remount's amend inside it is taken into the step, not into the present (it would leave nothing to undo).
   ctx.history.step(`Restore the version from ${when}`, () => restoreSnapshot(text));
@@ -1925,11 +1953,17 @@ if (__ACCOUNTS__)
             return null;
           }
         },
-        put: async (id, text, name, savedAt) => {
+        put: async (id, text, name, savedAt, was) => {
           const project = projectFromJson(text, workspaces);
           project.name = name;
           const key = id ?? newId();
-          await store.save(key, project, savedAt);
+          try {
+            // Over a project only while it is the one compared, and never at its very save time, which would hide the change from a tab open on it.
+            await store.save(key, project, was !== undefined && savedAt.getTime() === was.getTime() ? new Date(was.getTime() + 1) : savedAt, was);
+          } catch (e) {
+            if (id !== null && e instanceof ProjectChangedError) return null; // another tab saved (or deleted) it since
+            throw e;
+          }
           return key;
         },
         openId: () => (autosave === null ? null : (document.body.dataset.projectId ?? null)),
@@ -2284,7 +2318,10 @@ async function start() {
       // Its newest state, when the store had no room for it (storage full): kept in the journal, and what the user
       // last saw, so it is what opens and what Save writes (real-use hunt B1). Its autosave stores it once it can.
       const kept = keptEntry(local, newest);
-      ctx.project = kept === null ? await answered(store.open(newest)) : projectFromJson(kept, workspaces);
+      // With the save time of exactly the state read: another tab may have saved since the list was (lost-work hunt 2026-12-22, L1-7).
+      const read = kept === null ? await answered(openAsStored(store, newest)) : null;
+      if (read !== null) newestAt = read.modified;
+      ctx.project = read === null ? projectFromJson(kept!, workspaces) : read.project;
       keep(newest, kept === null, newestAt, kept !== null);
       saveStatus(kept === null ? { state: "saved" } : { state: "error", message: "this browser's storage had no room for your latest changes. They're kept until it has, and Save keeps them as a file." });
       opened = newest;

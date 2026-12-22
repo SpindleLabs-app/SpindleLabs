@@ -27,3 +27,7 @@
   .bug-report .bug-report-progress-run { width: 100%; animation: bug-report-wait 2s ease-in-out infinite alternate; }
   @keyframes bug-report-wait { from { opacity: 1; } to { opacity: 0.5; } }
 }
+/* 16 px to type in on a touch screen: smaller text makes iOS Safari zoom the page in on a tap. */
+@media (pointer: coarse), (max-width: 640px) {
+  .bug-report .bug-report-field textarea { font-size: 16px; }
+}

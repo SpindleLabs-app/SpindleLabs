@@ -44,7 +44,7 @@
 .start-path li[data-state="now"] { color: var(--text); font-weight: 600; }
 .start-path li[data-state="now"] .start-path-dot { border-color: var(--look-accent); color: var(--look-accent-text); box-shadow: var(--look-glow); }
 .start-path li[data-state="ticked"] { color: var(--text); }
-.start-path li[data-state="ticked"] .start-path-dot { background: var(--ok); border-color: var(--ok); color: var(--look-on-accent); animation: start-path-tick 420ms cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.start-path li[data-state="ticked"] .start-path-dot { background: var(--ok); border-color: var(--ok); color: var(--surface); animation: start-path-tick 420ms cubic-bezier(0.3, 1.6, 0.5, 1) both; }
 .start-path li[data-state="ticked"] .start-path-dot::before { content: "✓"; font-size: 13px; }
 @keyframes start-path-tick { from { transform: scale(0.6); } to { transform: scale(1); } }
 /* A narrow card (a tablet's band between Browser and cube): only the step now keeps its name. */

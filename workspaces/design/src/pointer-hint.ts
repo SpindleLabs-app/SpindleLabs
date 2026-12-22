@@ -9,6 +9,9 @@ import type { SketchTool } from "./sketch-tool.ts";
 import { constraintHint } from "./constraint-tool.ts";
 import { isShapeTool, shapeHint } from "./sketch-shapes.ts";
 
+/** While a dragged point is over one it would join. */
+export const LET_GO = "Let go to join them";
+
 /** What the tool's next click places, in a few words. */
 export function hintOf(tool: SketchTool): string {
   if (isShapeTool(tool)) return shapeHint(tool);
@@ -28,6 +31,7 @@ export function hintOf(tool: SketchTool): string {
     case "project":
       return "Click an edge or a face to project";
     case "select":
+      if (tool.separate) return "Drag a corner to pull the lit line's end off it";
       return tool.picked.length === 0 ? "Click a line, circle or arc" : "Delete removes the selection";
     case "horizontal":
     case "vertical":
@@ -51,9 +55,10 @@ export interface PointerHint {
  * an edge: drawing by the view's right edge, the typed-size boxes stuck out
  * past the window and the page scrolled sideways (hunt 3f). Whole pixels,
  * rounded outwards so no part pixel stays out; an element bigger than the
- * host keeps its left and top edges in.
+ * host keeps its left and top edges in. `floor` is the lowest client y its
+ * bottom may reach (the host's own bottom unless given).
  */
-export function keepInside(el: HTMLElement, host: HTMLElement): void {
+export function keepInside(el: HTMLElement, host: HTMLElement, floor = Infinity): void {
   const b = el.getBoundingClientRect();
   const h = host.getBoundingClientRect();
   const shift = (start: number, end: number, from: number, to: number) => {
@@ -62,7 +67,7 @@ export function keepInside(el: HTMLElement, host: HTMLElement): void {
     return d;
   };
   const dx = shift(b.left, b.right, h.left, h.right);
-  const dy = shift(b.top, b.bottom, h.top, h.bottom);
+  const dy = shift(b.top, b.bottom, h.top, Math.min(h.bottom, floor));
   if (dx !== 0) el.style.left = `${parseFloat(el.style.left) + dx}px`;
   if (dy !== 0) el.style.top = `${parseFloat(el.style.top) + dy}px`;
 }

@@ -49,7 +49,7 @@ type Menu = typeof menu;
 function host(m: Menu, start: DesignDocument, closed = true) {
   let doc = start;
   const history = createHistory({ capture: () => JSON.stringify(doc), restore: (s) => (doc = JSON.parse(s)) });
-  const log = { records: [] as string[], refused: [] as string[], asked: [] as DeleteQuestion[], opened: [] as string[], sketches: [] as string[], renaming: [] as string[], confirm: null as null | (() => void) };
+  const log = { records: [] as string[], refused: [] as string[], asked: [] as DeleteQuestion[], opened: [] as string[], sketches: [] as string[], faces: [] as string[], renaming: [] as string[], confirm: null as null | (() => void) };
   const h = {
     kernel: kernel(closed),
     current: () => doc,
@@ -65,6 +65,7 @@ function host(m: Menu, start: DesignDocument, closed = true) {
     refuse: (message: string) => void log.refused.push(message),
     edit: (id: string) => void log.opened.push(id),
     editSketch: (id: string) => void log.sketches.push(id),
+    newFace: (id: string) => void log.faces.push(id),
     rename: (id: string) => void log.renaming.push(id),
   };
   return { h, log, history, doc: () => doc, set: (d: DesignDocument) => (doc = d), run: (id: string, action: Parameters<Menu["chooseEntry"]>[2], editing: string | null = null) => m.chooseEntry(h, id, action, editing) };
@@ -85,9 +86,9 @@ test("hand-worked: the menu of each item of the box, Sketch 1 and Extrude 1, wit
     { action: "delete", label: "Delete", off: null },
   ]);
   // Sketch 1 suppressed: Extrude 1 fails (its sketch is suppressed), the box still builds.
-  assert.equal(menu.menuEntries(d, "sketch-2")[1].off, null);
+  assert.equal(menu.menuEntries(d, "sketch-2")[2].off, null);
   // A sketch has Edit Sketch in Edit feature's place (25a3), on: it is built and not open.
-  assert.deepEqual(menu.menuEntries(d, "sketch-2").map((e) => [e.action, e.off]), [["edit-sketch", null], ["marker", null], ["suppress", null], ["rename", null], ["delete", null]]);
+  assert.deepEqual(menu.menuEntries(d, "sketch-2").map((e) => [e.action, e.off]), [["edit-sketch", null], ["new-face", null], ["marker", null], ["suppress", null], ["rename", null], ["delete", null]]);
   // Extrude 1: the marker is already just after it.
   assert.equal(menu.menuEntries(d, "feature-11")[1].off, "The marker is already here");
 });
@@ -131,7 +132,7 @@ const DESIGNS: [string, () => DesignDocument][] = [
   ["unused Sketch 2 last", withSketch2],
   ["only sketches left", () => deleteItem(deleteItem(withSketch2(), "feature-11"), "feature-1")],
 ];
-const ACTIONS = ["edit", "edit-sketch", "marker", "suppress", "unsuppress", "rename", "delete"] as const;
+const ACTIONS = ["edit", "edit-sketch", "new-face", "marker", "suppress", "unsuppress", "rename", "delete"] as const;
 
 /** Runs every entry of every item of every design through `m`, confirming every ask; the first broken rule, or null. */
 async function everyEntry(m: Menu): Promise<string | null> {
@@ -156,6 +157,12 @@ async function everyEntry(m: Menu): Promise<string | null> {
             const opened = entry.off === null ? id : "";
             if (t.log.sketches.join() !== opened || t.log.records.length > 0 || t.log.opened.length > 0 || after !== before) return `${where}: Edit Sketch opened ${t.log.sketches.join() || "nothing"} and recorded ${t.log.records.length}`;
             if (entry.off !== null && t.log.refused[0] !== entry.off) return `${where}: Edit Sketch refused with "${t.log.refused[0]}", not its words "${entry.off}"`;
+            continue;
+          }
+          // Pick a new face (bug-reports #44) only asks for it: nothing recorded, the document as it was; off, refused with its words.
+          if (action === "new-face") {
+            if (t.log.faces.join() !== (entry.off === null ? id : "") || t.log.records.length > 0 || t.log.sketches.length > 0 || after !== before) return `${where}: Pick a new face asked for ${t.log.faces.join() || "nothing"} and recorded ${t.log.records.length}`;
+            if (entry.off !== null && t.log.refused[0] !== entry.off) return `${where}: Pick a new face refused with "${t.log.refused[0]}", not its words "${entry.off}"`;
             continue;
           }
           // Rename (U0e2) only opens the name's box: nothing recorded, nothing refused, the document as it was; its save

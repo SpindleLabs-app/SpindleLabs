@@ -51,3 +51,8 @@
 }
 /* Select and Delete end the tools' row (sketch-toolbar.ts), after a thin divider. */
 .sketchbar .sketchbar-divider { display: inline-block; width: 1px; align-self: stretch; margin: 6px 4px; background: var(--look-edge); }
+/* A narrow tablet or split screen by touch (641 to 760 px): the 44 px tools are 722 px in one row, so the page was wider than
+   the screen and slid sideways, with Dimension cut off. The tools wrap to a second row there. */
+@media (pointer: coarse) and (min-width: 641px) and (max-width: 760px) and (min-height: 501px) {
+  .sketchbar.sketchbar-create .toolbar-group-row { flex-wrap: wrap; }
+}

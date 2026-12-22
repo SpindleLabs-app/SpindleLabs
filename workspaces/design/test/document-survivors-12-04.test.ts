@@ -11,6 +11,7 @@ import { insertCombine } from "../src/combine.ts";
 import { insertConstruct } from "../src/construct.ts";
 import type { ConstructAnswer } from "../src/construct-data.ts";
 import { insertPreset, migrateDesignV15, partDocument, readDesignDocument, type DesignDocument } from "../src/document.ts";
+import { insertMove, NO_MOVE } from "../src/move.ts";
 import { insertPattern } from "../src/pattern.ts";
 import { insertShell } from "../src/shell.ts";
 import { addConstructSketch, addSketch, drawCircle } from "../src/sketch.ts";
@@ -213,18 +214,29 @@ test("a sketch's plane that is not text, kept with a construction plane's frame,
   assert.throws(read(d), { message: `Design sketch ${s.id} is on an object but keeps a construction plane's frame` });
 });
 
-// ------------------------------------------------------------------------------------------- pins on a Pattern
+// ------------------------------------------------------------------------------------------- pins on a Move and a Pattern
 
-test("a pin holding a Combine result's name on a Pattern is refused: a Pattern is no Combine or Shell (isCombineItem || isShellItem => true)", () => {
-  // Pattern 1 (feature-2) of Box 1, then a sketch (sketch-3) whose circle's centre is pinned by a rule 5 name (a
-  // Combine result's, design-edges.ts) to the Pattern, which it depends on.
+test("a pin holding a Combine result's name on a Move is refused, as a Move is no Combine or Shell; on a Pattern it opens, joined or not", () => {
+  // Item 2 on Box 1, then a sketch whose circle's centre is pinned by a rule 5 name (a Combine result's,
+  // design-edges.ts) to that item, which it depends on.
+  const held = (doc: DesignDocument, id: string) => {
+    const s = addSketch(doc);
+    const d = raw(drawCircle(s.doc, s.id, [0, 0], 2).doc);
+    const sketch = d.sketches.find((x: Raw) => x.id === s.id);
+    sketch.pins = [{ point: sketch.points[0].id, kind: "endpoint", name: "design:face%3Afeature-1%2Ftop%2Bface%3Afeature-1%2Fright", feature: id }];
+    item(d, s.id).dependsOn = [id];
+    return { d, sketch };
+  };
+  const move = insertMove(partDocument("box", 10, 10, 10), ["body:feature-1"], { ...NO_MOVE, x: 5 });
+  const on = held(move.doc, move.id);
+  assert.throws(read(on.d), { message: `Design sketch ${on.sketch.id}'s pin on ${on.sketch.points[0].id} is on ${move.id}, which is not a solid item before it in the timeline` });
+  // A joined Pattern gives such names, and its Join can be turned off afterwards: the file must still open (#43).
   const { doc, id } = linear();
-  const s = addSketch(doc);
-  const d = raw(drawCircle(s.doc, s.id, [0, 0], 2).doc);
-  const sketch = d.sketches.find((x: Raw) => x.id === s.id);
-  sketch.pins = [{ point: sketch.points[0].id, kind: "endpoint", name: "design:face%3Afeature-1%2Ftop%2Bface%3Afeature-1%2Fright", feature: id }];
-  item(d, s.id).dependsOn = [id];
-  assert.throws(read(d), { message: `Design sketch ${s.id}'s pin on ${sketch.points[0].id} is on ${id}, which is not a solid item before it in the timeline` });
+  for (const join of [true, false]) {
+    const { d } = held(doc, id);
+    item(d, id).intent.parameters.join = join;
+    assert.doesNotThrow(read(d), `join ${join}`);
+  }
 });
 
 // ---------------------------------------------------------------------- version 15: a description's words renamed

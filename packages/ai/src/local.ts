@@ -12,6 +12,29 @@ export const IN_BROWSER_MODEL = "Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
 
 /** Where the pinned runner (WebLLM 0.2.86) downloads the default model's files from; its test fails if a runner update moves them. */
 export const IN_BROWSER_FILES = "https://huggingface.co/mlc-ai/Qwen2.5-1.5B-Instruct-q4f16_1-MLC";
+/** The version (commit) of those files used, so what is downloaded is what was tried, not whatever the site holds that day. */
+export const IN_BROWSER_REVISION = "9bd564b064631febf14deadcac492efb761d60c3";
+
+/** The version (commit) of the runner's own model programs (WebAssembly), for every model. */
+export const MODEL_PROGRAMS_COMMIT = "b8abdcc3cf23f1ad9ad72c865377d246961ffdc4";
+const PROGRAMS_AT_MAIN = "https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/main/";
+const PROGRAMS_PINNED = `https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/${MODEL_PROGRAMS_COMMIT}/`;
+/** The default model's program and its SHA-256: one that differs is refused, not run. */
+export const IN_BROWSER_PROGRAM = `${PROGRAMS_PINNED}web-llm-models/v0_2_86/base/Qwen2-1.5B-Instruct-q4f16_1_cs1k-webgpu.wasm`;
+export const IN_BROWSER_PROGRAM_HASH = "sha256-Q2Rira1AfgkU0jUP1FKlo9mD4AMdd8lAxD6jUcjNMAA=";
+
+/** The runner's model list with every address fixed to one version, and the default model's program checked by its hash. */
+export function pinnedModels(list: readonly WebLLMModel[]): WebLLMModel[] {
+  return list.map((m) => {
+    const lib = m.model_lib?.startsWith(PROGRAMS_AT_MAIN) ? PROGRAMS_PINNED + m.model_lib.slice(PROGRAMS_AT_MAIN.length) : m.model_lib;
+    const pinned = lib === undefined ? { ...m } : { ...m, model_lib: lib };
+    if (m.model_id !== IN_BROWSER_MODEL) return pinned;
+    return { ...pinned, model: `${IN_BROWSER_FILES}/resolve/${IN_BROWSER_REVISION}/`, model_lib: IN_BROWSER_PROGRAM, integrity: { model_lib: IN_BROWSER_PROGRAM_HASH, onFailure: "error" } };
+  });
+}
+
+/** What stands for one download of `model` in the page's record of the ones agreed to: another version asks again. */
+export const inBrowserDownloadKey = (model: string) => (model === IN_BROWSER_MODEL ? `${model}@${IN_BROWSER_REVISION}` : model);
 
 /**
  * Download sizes known ahead, in MB rounded to the nearest 100, so the
@@ -40,6 +63,10 @@ export interface WebLLMModel {
   model_id: string;
   /** The model's files, e.g. https://huggingface.co/mlc-ai/<id>. */
   model: string;
+  /** Its program (WebAssembly). */
+  model_lib?: string;
+  /** Hashes a downloaded file must have. */
+  integrity?: { model_lib?: string; onFailure?: "error" | "warn" };
   vram_required_MB?: number;
   low_resource_required?: boolean;
 }
@@ -53,8 +80,11 @@ export interface WebLLMLike {
   prebuiltAppConfig: { model_list: WebLLMModel[] };
   CreateMLCEngine(
     model: string,
-    config?: { initProgressCallback?: (report: { progress: number; text: string }) => void },
+    config?: { initProgressCallback?: (report: { progress: number; text: string }) => void; appConfig?: { model_list: WebLLMModel[] } },
   ): Promise<{ chat: { completions: { create(request: object): Promise<WebLLMReply | AsyncIterable<WebLLMChunk>> } }; interruptGenerate?(): void }>;
+  /** Whether a model's files are kept in this browser, and deleting them (with the runner's own list: from its addresses). */
+  hasModelInCache?(model: string): Promise<boolean>;
+  deleteModelAllInfoInCache?(model: string): Promise<void>;
 }
 
 /**
@@ -95,7 +125,9 @@ const mib = (bytes: number) => `${Math.round(bytes / 2 ** 20)} MiB`;
 
 /** The download size of a WebLLM model in bytes: the sum over its weight files, from the model's ndarray-cache.json. */
 export async function inBrowserDownloadBytes(model: WebLLMModel, fetch: Fetch): Promise<number> {
-  const reply = await requestJson({ fetch, url: `${model.model.replace(/\/+$/, "")}/resolve/main/ndarray-cache.json`, timeoutMs: CHECK_TIMEOUT_MS * 5, who: "the model's download site" });
+  // As the runner reads the address: one with no version means the newest.
+  const files = model.model.replace(/\/+$/, "");
+  const reply = await requestJson({ fetch, url: `${/\/resolve\/[^/]+$/.test(files) ? files : `${files}/resolve/main`}/ndarray-cache.json`, timeoutMs: CHECK_TIMEOUT_MS * 5, who: "the model's download site" });
   const records = (reply as { records?: { nbytes?: unknown }[] }).records;
   if (!Array.isArray(records) || records.length === 0) throw new Error("the model's file list is empty");
   let total = 0;
@@ -114,6 +146,15 @@ export function webllmRequest(r: AIRequest): object {
     ...(r.onText ? { stream: true } : {}),
     ...(r.jsonSchema ? { response_format: { type: "json_object", schema: JSON.stringify(r.jsonSchema) } } : {}),
   };
+}
+
+/** The default model's files kept from before they were fixed to one version: about 900 MB nothing reads any more. */
+async function dropUnpinned(webllm: WebLLMLike): Promise<void> {
+  try {
+    if (await webllm.hasModelInCache?.(IN_BROWSER_MODEL)) await webllm.deleteModelAllInfoInCache?.(IN_BROWSER_MODEL);
+  } catch {
+    // Only space: the model loads without it.
+  }
 }
 
 export function inBrowserProvider(o: {
@@ -153,7 +194,8 @@ export function inBrowserProvider(o: {
         const { webllm, model } = await info();
         const can = await gpuCanRun(o.gpu, model);
         if (!can.ok) throw new Error(can.reason);
-        engine = webllm.CreateMLCEngine(id, { initProgressCallback: (p) => o.onProgress?.(p.progress, p.text) });
+        const appConfig = { ...webllm.prebuiltAppConfig, model_list: pinnedModels(webllm.prebuiltAppConfig.model_list) };
+        engine = (id === IN_BROWSER_MODEL ? dropUnpinned(webllm) : Promise.resolve()).then(() => webllm.CreateMLCEngine(id, { initProgressCallback: (p) => o.onProgress?.(p.progress, p.text), appConfig }));
         engine.catch(() => (engine = undefined)); // a failed load is tried again next time
       }
       const running = await engine;

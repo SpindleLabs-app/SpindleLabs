@@ -28,7 +28,7 @@ export { resolveReference } from "./model/references.ts";
 export type { History, Selection } from "./model/session.ts";
 export { createSelection, historyNotBuilt } from "./model/session.ts";
 export { createPresses, type Door, type DoorOptions, type Presses, type PressesOptions, type PressOptions } from "./model/presses.ts";
-export { createHistory, MERGE_MS, UNDO_LIMIT, type HistoryChange, type HistoryOptions, type HistoryStep, type HistoryStepInfo, type SavedHistory } from "./model/history.ts";
+export { createHistory, MERGE_MS, UNDO_LIMIT, workLanded, type HistoryChange, type HistoryOptions, type HistoryStep, type HistoryStepInfo, type SavedHistory } from "./model/history.ts";
 export type { AimArrow, AimPointer, BuildAreaShown, CornerView, ExtrudeArrow, ExtrudePointer, ExtrudeShow, Framing, MoveHandle, MoveHandlesShow, MoveKind, MovePointer, OfferedProfile, OriginPlane, OriginShown, PickWants, SharedViewport, SketchDrawing, SketchPointer, SketchXY, ViewName, ViewPin, ViewportHighlight, ViewportPick } from "./model/viewport.ts";
 export { NO_HIGHLIGHT, ORIGIN_AT_FIRST } from "./model/viewport.ts";
 export type { AnalysisOverlay, OverlayMark, OverlayPlace, OverlaySeverity, OverlayTarget } from "./model/overlay.ts";
@@ -47,7 +47,7 @@ export { describeProvenance, WORKSPACE_NAMES, workspaceName } from "./model/feat
 export type { FileFormat, FileFormatInfo, FileHead, FileImporter, FileRoute, Identified } from "./model/files.ts";
 export { claimedFormat, FILE_FORMATS, formatInfo, HEAD_BYTES, identifyFile, routeFiles } from "./model/files.ts";
 export { headBytesFor, MAX_IMAGE_BYTES, unreadableMessage } from "./model/files.ts";
-export { HISTORY_PATH, laterVersion, notKeptWords, PackageRefused, readProjectFile, REFUSAL_WORDS, writeProjectFile, type PackageCarry, type ProjectFileRead, type WriteOptions } from "./model/package-file.ts";
+export { HISTORY_PATH, laterVersion, leaveOutUnknown, notKeptWords, PackageRefused, readProjectFile, REFUSAL_WORDS, unknownQuestion, writeProjectFile, type PackageCarry, type ProjectFileRead, type WriteOptions } from "./model/package-file.ts";
 export type { SeenAs, SvgFile } from "./model/svg.ts";
 export { outlineToSvg, svgNumber } from "./model/svg.ts";
 export { EXACTNESS, isExact, RepresentationRegistry, XY_PLANE } from "./model/representation.ts";

@@ -63,14 +63,14 @@ export class Builder {
   /** What could not be joined, in words, for the report. */
   readonly separate: string[] = [];
   readonly joined: string[] = [];
-  private readonly cache: BodyCache;
+  protected readonly cache: BodyCache;
   readonly kernel: KernelCalls;
   constructor(kernel: KernelCalls) {
     this.kernel = kernel;
     this.cache = new BodyCache(kernel);
   }
 
-  private named(id: string, name: string): void {
+  protected named(id: string, name: string): void {
     // A name already used gets the next free number, as the app's own names do ("Hose clamp 2").
     for (let n = 1; n < 1000; n++) {
       const r = renameItem(this.doc, id, n === 1 ? name : `${name} ${n}`);
@@ -88,21 +88,28 @@ export class Builder {
     const s = addSketch(this.doc, plane);
     this.doc = s.doc;
     const id = s.id;
+    // A line or arc ending where another does shares its point, as a click there does: two points in one place come apart
+    // when one is dragged (Ben 2026-12-22).
+    const end = (at: P2): P2 | string => {
+      const s = this.doc.sketches.find((x) => x.id === id)!;
+      const ends = new Set(s.curves.flatMap((c) => (c.kind === "circle" ? [] : [c.start, c.end])));
+      return s.points.find((p) => ends.has(p.id) && close([p.x, p.y], at))?.id ?? at;
+    };
     const pen: Pen = {
       loop: (pts) => {
-        for (let i = 0; i < pts.length; i++) this.doc = drawLine(this.doc, id, pts[i], pts[(i + 1) % pts.length]).doc;
+        for (let i = 0; i < pts.length; i++) this.doc = drawLine(this.doc, id, end(pts[i]), end(pts[(i + 1) % pts.length])).doc;
       },
       path: (start, pieces) => {
         let at = start;
         for (const p of pieces) {
           if ("line" in p) {
-            this.doc = drawLine(this.doc, id, at, p.line).doc;
+            this.doc = drawLine(this.doc, id, end(at), end(p.line)).doc;
             at = p.line;
           } else if ("cw" in p) {
-            this.doc = drawArc(this.doc, id, p.cw, at, p.centre).doc;
+            this.doc = drawArc(this.doc, id, end(p.cw), end(at), p.centre).doc;
             at = p.cw;
           } else {
-            this.doc = drawArc(this.doc, id, at, p.arc, p.centre).doc;
+            this.doc = drawArc(this.doc, id, end(at), end(p.arc), p.centre).doc;
             at = p.arc;
           }
         }
@@ -122,10 +129,10 @@ export class Builder {
       hexagon: (c, across) => pen.polygon(c, across / Math.sqrt(3), 6),
       rect: (a, b) => pen.loop([[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]),
       line: (a, b) => {
-        this.doc = drawLine(this.doc, id, a, b).doc;
+        this.doc = drawLine(this.doc, id, end(a), end(b)).doc;
       },
       arc: (a, b, c) => {
-        this.doc = drawArc(this.doc, id, a, b, c).doc;
+        this.doc = drawArc(this.doc, id, end(a), end(b), c).doc;
       },
     };
     draw(pen);
