@@ -32,7 +32,7 @@ add_run() {
   for d in "$IN"/fuzz-*/; do
     [ -d "$d" ] || continue
     [ -f "$d/log.csv" ] && tail -n +2 "$d/log.csv" | sed "s|\$|,$RUN_URL,$short,$BRANCH|" >>fuzz/log.csv
-    [ -f "$d/numbers.jsonl" ] && COMMIT="$short" python3 "$here/sim_numbers.py" --append "$d/numbers.jsonl" fuzz/numbers.jsonl
+    [ -f "$d/numbers.jsonl" ] && COMMIT="$short" python3 -I "$here/sim_numbers.py" --append "$d/numbers.jsonl" fuzz/numbers.jsonl
     for f in "$d"seed-*; do
       [ -d "$f" ] || continue
       mkdir -p fuzz/failures && cp -r "$f" fuzz/failures/
@@ -50,7 +50,7 @@ add_run() {
       print "fuzz/log.csv has one line per round; fuzz/failures/seed-<seed>/ has each failing round'\''s"
       print "fuzz-report.txt and its shrunk failing inputs."
     }' fuzz/log.csv >fuzz/summary.txt
-  { echo; python3 "$here/sim_numbers.py" fuzz/numbers.jsonl "$today UTC"; } >>fuzz/summary.txt
+  { echo; python3 -I "$here/sim_numbers.py" fuzz/numbers.jsonl "$today UTC"; } >>fuzz/summary.txt
   # summary.txt: the random-testing part (everything before the fuzzing
   # section) stays as collect-results.sh wrote it.
   if [ -f summary.txt ]; then
@@ -95,7 +95,7 @@ done
 # A kind that couldn't be filed turns the job red at the end (the results are on test-results all the same), so a
 # night's unfiled kinds are seen on the Actions tab instead of passing quietly (weak-spot hunt 10-29).
 filing=0
-RUN_URL="$RUN_URL" COMMIT="$short" BRANCH="$BRANCH" python3 "$here/file_issues.py" "$IN" || {
+RUN_URL="$RUN_URL" COMMIT="$short" BRANCH="$BRANCH" python3 -I "$here/file_issues.py" "$IN" || {
   filing=1
   echo "Filing issues failed; the results are on test-results all the same."
 }

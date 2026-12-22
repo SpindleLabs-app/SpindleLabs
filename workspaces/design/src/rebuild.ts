@@ -55,7 +55,8 @@ import { mirrorMotion, mirrorOf } from "./duplicate.ts";
 import { copyIds, CURVED_JOIN, KERNEL_INPUT_WORDS, patternRequest, patternValuesOf, turnAxisItem, type PatternRequest } from "./pattern-values.ts";
 import { readDesignReference, resolveReference, sharedBy } from "./references.ts";
 import { planeOf, plainOutline, sketchCurves } from "./sketch.ts";
-import { curveWord, readAnswer, shrunk, solvedPoints, solverRequest } from "./constraints.ts";
+import { carriedAlong } from "./follow-start.ts";
+import { curveWord, followingPoints, readAnswer, shrunk, solvedPoints, solverRequest } from "./constraints.ts";
 import { cornerTurned, HELD_STILL, turnedOver } from "./point-drag.ts";
 import { findRegion, refusalReason, regionAfter, regionCurveIds, regionName, regionNow, regionOutline, regionRef, sameLoop, type RegionList, type RegionRef } from "./regions.ts";
 import { joinsInside, leavesNoFace, listWords, mayJoinInside, missedTools, missWords, type Miss } from "./misses.ts";
@@ -1695,7 +1696,19 @@ export const constraintsWords = (label: string, why: string): string => `${label
  * rather than taken.
  */
 async function solvedAgain(kernel: KernelCalls, followed: Sketch, before: Sketch, label: string): Promise<{ solved: { point: string; at: SketchXY }[] } | { message: string }> {
-  const got = await solvedOnce(kernel, followed, label);
+  // From the sketch's own points carried along with the followed ones, so a distance keeps the side it was drawn on
+  // (follow-start.ts); only when that can't be solved, from where they are, as before.
+  const start = followed === before ? followed : carriedAlong(before, followed, followingPoints(followed));
+  if (start !== followed) {
+    const got = await solvedFrom(kernel, start, followed, before, label);
+    if ("solved" in got) return got;
+  }
+  return solvedFrom(kernel, followed, followed, before, label);
+}
+
+/** `followed` solved from where `start` has its points (solvedAgain): the points it moved and where to, or why it can't hold. */
+async function solvedFrom(kernel: KernelCalls, start: Sketch, followed: Sketch, before: Sketch, label: string): Promise<{ solved: { point: string; at: SketchXY }[] } | { message: string }> {
+  const got = await solvedOnce(kernel, start, label);
   if ("message" in got) return got;
   const { at } = got;
   const was = new Map(before.points.map((p) => [p.id, [p.x, p.y] as const]));
