@@ -23,7 +23,7 @@ function made(start = "Untitled") {
   const renamed: string[] = [];
   const box = projectNameBox(doc, { name: () => name, rename: (n) => { name = n; renamed.push(n); }, maxLength: 100 });
   doc.body.append(box.element);
-  const key = (k: string) => box.element.dispatchEvent(new window.KeyboardEvent("keydown", { key: k, bubbles: true }) as unknown as Event);
+  const key = (k: string, isComposing = false) => box.element.dispatchEvent(new window.KeyboardEvent("keydown", { key: k, bubbles: true, isComposing }) as unknown as Event);
   const change = () => box.element.dispatchEvent(new window.Event("change", { bubbles: true }) as unknown as Event);
   return { box, renamed, key, change, set: (n: string) => (name = n) };
 }
@@ -58,6 +58,15 @@ test("Escape puts the name back without renaming; Enter commits it", () => {
   box.element.value = "Hinge";
   key("Enter");
   assert.deepEqual(renamed, ["Hinge"]);
+});
+
+test("the Enter that takes a Japanese word leaves the box as it is; the next Enter commits (private bug-reports #50)", () => {
+  const { box, renamed, key } = made("Bracket");
+  box.element.value = "歯車";
+  key("Enter", true);
+  assert.deepEqual(renamed, []);
+  key("Enter");
+  assert.deepEqual(renamed, ["歯車"]);
 });
 
 test("refresh shows a name changed elsewhere (an undo, another project opened), but never under the person's typing", () => {

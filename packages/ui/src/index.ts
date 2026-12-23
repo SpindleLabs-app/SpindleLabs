@@ -22,6 +22,7 @@ export { fileMenu, fileSections, noExport, noNew, EXPORT_STL_ID, NEW_ID, type Fi
 export { openElsewhere, openElsewhereWords, type OpenElsewhere } from "./open-elsewhere.ts";
 export { commandSearch, matchCommands, shellCommands, type Command, type CommandSearch } from "./command-search.ts";
 export { signKey, turnSign } from "./sign-key.ts";
+export { arrowKeys, startKeyFocus } from "./key-focus.ts";
 export { closeOnBackdrop, type BackdropParts } from "./backdrop.ts";
 export { REPEAT_MS, repeatGuard, type RepeatGuard } from "./press-guard.ts";
 export { keepTypingVisible, takesTyping, typingHidden } from "./keep-typing-visible.ts";
