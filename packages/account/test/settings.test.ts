@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AuthClient } from "../src/auth.ts";
-import { accountSettingsFrom, mergeSettings, personTag, saveSettingsAnswerFrom, SETTINGS_BASE_PREFIX, SETTINGS_HISTORY, SETTINGS_LAST_KEY, SETTINGS_LIMITS, SETTINGS_TRIES, SETTINGS_UNSENT_PREFIX, type SettingSpec, settingsApi, type SettingsApi, settingsSync } from "../src/settings.ts";
+import { accountSettingsFrom, mergeSettings, personTag, saveSettingsAnswerFrom, SETTINGS_BASE_PREFIX, SETTINGS_HISTORY, SETTINGS_LAST_KEY, SETTINGS_LIMITS, SETTINGS_SAVES, SETTINGS_TRIES, SETTINGS_UNSENT_PREFIX, type SettingSpec, settingsApi, type SettingsApi, settingsSync } from "../src/settings.ts";
 import { memoryStore } from "./fake-service.ts";
 import { fakeSettingsAccount, type FakeSettingsAccount } from "./fake-settings.ts";
 
@@ -35,6 +35,12 @@ function browser(acc: FakeSettingsAccount, user = "ada", first = false) {
     },
   });
   return { store, sync, get: (k: string) => store.getItem(k), set: (k: string, v: string) => store.setItem(k, v) };
+}
+
+/** What the account keeps for `user`, without the ids of its saves (random). */
+function theirs(acc: FakeSettingsAccount, user = "ada") {
+  const { [SETTINGS_SAVES]: _ids, ...settings } = acc.rows.get(user)!.settings;
+  return settings;
 }
 
 // The merge, worked by hand
@@ -119,7 +125,9 @@ test("two devices: each one's change reaches the other, and both end the same", 
   // The laptop made the account's copy, so it carries a history id (SETTINGS_HISTORY) besides the two settings.
   const history = acc.rows.get("ada")!.settings[SETTINGS_HISTORY];
   assert.match(history ?? "", /^[0-9a-f-]{36}$/);
-  assert.deepEqual(acc.rows.get("ada"), { settings: { [NOZZLE]: "0.6", [SETTINGS_HISTORY]: history!, [GRIP]: "on" }, revision: 2 });
+  assert.deepEqual(theirs(acc), { [NOZZLE]: "0.6", [SETTINGS_HISTORY]: history!, [GRIP]: "on" });
+  assert.equal(acc.rows.get("ada")!.revision, 2);
+  assert.equal(acc.rows.get("ada")!.settings[SETTINGS_SAVES]!.split(" ").length, 2, "and an id for each of the two saves");
   // Nothing changed anywhere: a round only reads.
   acc.calls.length = 0;
   assert.deepEqual(await phone.sync.round(), { kind: "done", changed: [], sent: false });
@@ -168,7 +176,8 @@ test("a save that crossed another device's is merged again from the newer copy",
   // Between this browser's read and its save, another device saves grip on.
   acc.beforeSave = () => acc.put("ada", { [GRIP]: "on" });
   assert.deepEqual(await laptop.sync.round(), { kind: "done", changed: [GRIP], sent: true });
-  assert.deepEqual(acc.rows.get("ada"), { settings: { [NOZZLE]: "0.6", [GRIP]: "on" }, revision: 2 });
+  assert.deepEqual(theirs(acc), { [NOZZLE]: "0.6", [GRIP]: "on" });
+  assert.equal(acc.rows.get("ada")!.revision, 2);
   assert.deepEqual(acc.calls, ["POST rpc/my_settings", "POST rpc/save_settings", "POST rpc/my_settings", "POST rpc/save_settings"]);
 });
 
@@ -217,11 +226,14 @@ test("the size limit at 0.9x is kept and at 1.1x stays in this browser, not sent
   const name = "spindlelabs.slice.presets"; // 25 characters
   const acc = fakeSettingsAccount();
   const laptop = browser(acc);
+  /** A slicer presets list `n` characters long: {"version":1,"presets":[{"id":"…"}]} is 35 characters around its id. */
+  const list = (fill: string, n: number) => JSON.stringify({ version: 1, presets: [{ id: fill.repeat(n - 35) }] });
+  assert.equal(list("x", 1000).length, 1000);
   // 0.9 x 262144 = 235929.6: a value of 235904 characters + the 25 of its name = 235929: kept.
-  laptop.set(name, "x".repeat(235904));
+  laptop.set(name, list("x", 235904));
   assert.deepEqual(await laptop.sync.round(), { kind: "done", changed: [], sent: true });
   // 1.1 x 262144 = 288358.4: a value of 288334 + 25 = 288359: refused, and this browser keeps it.
-  laptop.set(name, "y".repeat(288334));
+  laptop.set(name, list("y", 288334));
   assert.deepEqual(await laptop.sync.round(), { kind: "done", changed: [], sent: false, tooBig: true });
   assert.equal(laptop.get(name)!.length, 288334);
   assert.equal(acc.rows.get("ada")!.settings[name]!.length, 235904, "the account keeps what it had");
@@ -229,7 +241,7 @@ test("the size limit at 0.9x is kept and at 1.1x stays in this browser, not sent
   acc.calls.length = 0;
   assert.equal((await laptop.sync.round()).kind, "done");
   assert.deepEqual(acc.calls, ["POST rpc/my_settings"], "not sent again");
-  laptop.set(name, "z".repeat(1000));
+  laptop.set(name, list("z", 1000));
   assert.equal(laptop.sync.changedHere(), true);
   assert.deepEqual(await laptop.sync.round(), { kind: "done", changed: [], sent: true });
   assert.equal(SETTINGS_LIMITS.maxBytes, 262144);
@@ -319,7 +331,7 @@ test("a damaged base here is treated as a first round, which never loses a setti
   laptop.set(SETTINGS_BASE_PREFIX + "ada", "{damaged");
   laptop.set(NOZZLE, "0.6");
   await laptop.sync.round();
-  assert.deepEqual(acc.rows.get("ada")!.settings, { [GRIP]: "on", [NOZZLE]: "0.6" });
+  assert.deepEqual(theirs(acc), { [GRIP]: "on", [NOZZLE]: "0.6" });
   assert.equal(laptop.get(GRIP), "on");
 });
 
@@ -638,7 +650,7 @@ test("item 5: a setting changed just before signing out is sent on signing in ag
   here.set(NOZZLE, "high-flow"); // the round waits 4 s, or the person is offline
   here.sync.signOut();
   assert.equal(here.get(SETTINGS_BASE_PREFIX + "ada"), undefined, "the base goes on sign out");
-  assert.deepEqual(JSON.parse(here.get(SETTINGS_UNSENT_PREFIX + "ada")!), { [NOZZLE]: ["standard", "high-flow"] });
+  assert.deepEqual(JSON.parse(here.get(SETTINGS_UNSENT_PREFIX + "ada")!), { [NOZZLE]: ["standard", "high-flow"], "+": { revision: 1, history: null, aside: {} } });
   await device(acc, "ada", { store: here.store }).sync.round();
   assert.equal(here.get(NOZZLE), "high-flow");
   assert.equal(acc.rows.get("ada")!.settings[NOZZLE], "high-flow");
@@ -653,8 +665,10 @@ test("item 5, can fail: a setting changed after signing out (by anyone) is not t
   here.sync.signOut();
   here.set(NOZZLE, "other"); // changed again while signed out
   await device(acc, "ada", { store: here.store }).sync.round();
-  // Hand-worked: no longer as noted, so it's a first round here: the account's value wins where both have one.
-  assert.equal(here.get(NOZZLE), "standard");
+  // Hand-worked: "other" is nobody's to send. Ada left "high-flow", not sent yet, over the "standard" agreed, which the
+  // account still has: her own change goes, not the older value back (lost-work hunt 2026-12-22, M4-3).
+  assert.equal(here.get(NOZZLE), "high-flow");
+  assert.equal(acc.rows.get("ada")!.settings[NOZZLE], "high-flow");
 });
 
 // Item 6: signing out during a round left the base behind.
