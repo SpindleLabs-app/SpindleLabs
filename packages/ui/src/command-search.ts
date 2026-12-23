@@ -82,7 +82,7 @@ export function commandSearch(doc: Document, commands: () => readonly Command[])
     list.setAttribute("aria-label", "Commands");
     const empty = doc.createElement("p");
     empty.className = "command-search-none";
-    empty.textContent = "No command by that name.";
+    empty.setAttribute("role", "status");
     box.append(input, list, empty);
     root.append(box);
     let shown: Command[] = [];
@@ -141,7 +141,7 @@ export function commandSearch(doc: Document, commands: () => readonly Command[])
           return li;
         }),
       );
-      empty.hidden = shown.length > 0;
+      empty.textContent = shown.length > 0 ? "" : "No command by that name."; // the box stays, so a screen reader hears its words come
       mark();
     };
     input.addEventListener("input", show);

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { ActionRegistry } from "@fission/core";
 import { DOWNLOAD_STL, insertMove, insertPreset, NO_MOVE, partDocument, registerDesignActions, setCombineShown, type DesignDocument } from "@fission/design";
 import { registerMeshActions } from "../../../workspaces/design/src/mesh-export.ts";
-import { app } from "./design-app.ts";
+import { app, kernel } from "./design-app.ts";
 
 setCombineShown(true);
 type App = Awaited<ReturnType<typeof app>>;
@@ -116,3 +116,48 @@ test("control: Export with the Combine still open and no OK pressed is refused i
   assert.match(a.$("#combine-error")?.textContent ?? a.$("#combine-panel")?.textContent ?? "", /Combine is still open/);
   await a.close();
 });
+
+/** The export's own check held back until `go`: on a big part it takes seconds, and the design can change under it. */
+function heldCheck() {
+  const call = kernel.call;
+  let go = () => {};
+  const gate = new Promise<void>((r) => (go = r));
+  let asked = () => {};
+  const reached = new Promise<void>((r) => (asked = r));
+  (kernel as { call: unknown }).call = (op: string, ...x: unknown[]) =>
+    op === "check_solid" ? (asked(), gate.then(() => (call as (...a: unknown[]) => unknown).call(kernel, op, ...x))) : (call as (...a: unknown[]) => unknown).call(kernel, op, ...x);
+  return { go, reached, back: () => void ((kernel as { call: unknown }).call = call) };
+}
+
+for (const edit of [true, false])
+  test(`bug-reports #66 (D1-1): a size ${edit ? "changed" : "left alone"} while an export is checked: the file is the design at the press, ${edit ? "and it says so, with no Checked solid card beside the new part" : "and its card shows (control)"}`, async () => {
+    saved.length = 0;
+    const a = await opened();
+    a.selection.set([body("body:feature-1")]);
+    await a.settle();
+    const check = heldCheck();
+    try {
+      const done = a.command({ op: "export_stl" });
+      await check.reached;
+      if (edit) {
+        const height = a.$("#height") as HTMLInputElement;
+        height.value = "30";
+        for (const e of ["input", "change", "blur"]) height.dispatchEvent(new a.window.Event(e, { bubbles: true }) as never);
+        for (let i = 0; i < 100 && a.doc().timeline.features[0].intent.parameters.height !== 30; i++) await new Promise((r) => setTimeout(r, 10));
+        assert.equal(a.doc().timeline.features[0].intent.parameters.height, 30, "Box 1 is 30 high now");
+      }
+      check.go();
+      await done;
+      await a.settle();
+    } finally {
+      check.back();
+    }
+    assert.equal(saved.length, 1);
+    // Both boxes as they were at the press: 10 · 4 · 2 + 2 · 6 · 4 = 80 + 48 = 128 mm³.
+    assert.ok(Math.abs(stlVolume(saved[0].bytes) - 128) < 1e-3, `volume ${stlVolume(saved[0].bytes)}`);
+    assert.equal(a.$("#solid-badge")!.hidden, edit);
+    const note = a.$("#action-note")?.textContent ?? "";
+    if (edit) assert.match(note, /The design changed while the file was being made: the file holds it as it was when you pressed Export\./);
+    else assert.doesNotMatch(note, /design changed/);
+    await a.close();
+  });

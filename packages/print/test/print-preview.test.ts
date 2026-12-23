@@ -231,3 +231,20 @@ test("closing the preview puts focus where the caller says (the Slice page's Pre
     await window.happyDOM.close();
   }
 });
+
+test("a screen reader: Play has no pressed state beside its changing name, the layer's words are quiet while it plays, and both sliders say words (bug-reports #52)", async () => {
+  const t = panel(TWO_LAYERS);
+  const words = t.$("print-preview-layer-words");
+  const play = t.$("print-preview-play");
+  assert.equal(words.getAttribute("aria-live"), "polite", "a layer chosen by hand is said");
+  play.click();
+  assert.deepEqual([play.textContent, play.getAttribute("aria-pressed"), play.dataset.playing, words.getAttribute("aria-live")], ["Pause", null, "true", "off"]);
+  // 0.51 s of the print's 2.04 s is a quarter of it.
+  t.preview.advance(510);
+  assert.equal(t.$("print-preview-scrub").getAttribute("aria-valuetext"), "25 % of the print");
+  assert.equal(t.$("print-preview-layers").getAttribute("aria-valuetext"), words.textContent);
+  t.preview.advance(10000); // past the end: stopped
+  assert.deepEqual([play.textContent, play.dataset.playing, words.getAttribute("aria-live")], ["Play", undefined, "polite"]);
+  t.preview.close();
+  await t.window.happyDOM.close();
+});

@@ -130,6 +130,8 @@ export interface AimUi {
   pick(by: AimBy | null): void;
   /** What this load's direction is being picked by now, or null. */
   picking: AimBy | null;
+  /** The faces the part is held at, for the words of a load aimed by one. */
+  held: readonly HeldFace[];
   /** The body now, for an angle's start from an edge or face, or null. */
   now: StudyNow | null;
 }
@@ -188,7 +190,7 @@ export function aimControls(doc: Document, l: Load, ui: AimUi): { select: HTMLSe
       };
       box.append(angle("around", "From +X towards +Y (°)"), angle("up", "Up from level (°)"), el("p", "testlab-aim-words", `Pushes ${aimWords(aim)}.`), el("p", "testlab-aim-drag", dragWords(l)));
     } else {
-      box.append(el("p", "testlab-aim-words", `Pushes ${aimWords(aim)}.`), button("Flip", "aim-flip", () => ui.set({ ...aim, reversed: !aim.reversed })));
+      box.append(el("p", "testlab-aim-words", `Pushes ${aimWords(aim, ui.held)}.`), button("Flip", "aim-flip", () => ui.set({ ...aim, reversed: !aim.reversed })));
     }
     below.push(box);
   }

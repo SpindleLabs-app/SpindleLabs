@@ -162,7 +162,8 @@ test("too big waits until it changes; a full account stops the round and says so
   a.edit("big", "x".repeat(Math.round(LIMITS.maxDesignBytes * 1.1)), "Big");
   assert.deepEqual(await a.sync.syncAll(), { kind: "done", sent: 0, copies: [], tooBig: ["Big"] });
   const calls = acc.calls.length;
-  assert.deepEqual(await a.sync.syncAll(), { kind: "done", sent: 0, copies: [], tooBig: [] });
+  // Said again each round while it is so (bug-reports #63, L5-4: once, it was gone before the person looked).
+  assert.deepEqual(await a.sync.syncAll(), { kind: "done", sent: 0, copies: [], tooBig: ["Big"] });
   assert.equal(acc.calls.length, calls, "not sent again unchanged");
   // Made smaller (0.9 x the limit), it goes.
   a.edit("big", "x".repeat(Math.round(LIMITS.maxDesignBytes * 0.9)));

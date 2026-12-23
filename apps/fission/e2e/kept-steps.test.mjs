@@ -297,6 +297,51 @@ test("SL #764 item 5: steps already kept that don't fit are not written over at 
   assert.deepEqual(await s.stored("p"), ["", "Width 20"], "and never by a refused tab");
 });
 
+test("bug-reports #80 (M7-1): steps put back with the change that came back from the journal are kept at once, with no save to wait for", async () => {
+  // Reloaded within a second of w=40, looked at, reloaded again: no change, so no save lands. The next visit opens
+  // w=40 as stored (nothing in the journal now), and must find steps that end there.
+  const kv = memoryKeyValue();
+  await stepsStore(kv).write("p", two, 1);
+  const first = setup(kv);
+  first.app.project = "w=40";
+  first.history.reset();
+  first.kept.follow("p", true);
+  await first.kept.settled();
+  await tick();
+  assert.deepEqual(await first.stored("p"), ["", "Width 20", LEFT_LABEL], "nothing saved, flushed or stopped");
+  const second = setup(kv);
+  second.app.project = "w=40";
+  second.history.reset();
+  second.kept.follow("p");
+  await second.kept.settled();
+  assert.deepEqual(second.history.steps().map((e) => e.label), ["", "Width 20", LEFT_LABEL]);
+  // A tab whose saves are refused still writes none.
+  const kv2 = memoryKeyValue();
+  await stepsStore(kv2).write("p", two, 1);
+  const stale = setup(kv2);
+  stale.app.refused = true;
+  stale.app.project = "w=40";
+  stale.history.reset();
+  stale.kept.follow("p", true);
+  await stale.kept.settled();
+  await tick();
+  assert.deepEqual(await stale.stored("p"), ["", "Width 20"]);
+});
+
+test("steps put back just as they were kept are not written again", async () => {
+  const kv = memoryKeyValue();
+  await stepsStore(kv).write("p", two, 1);
+  let writes = 0;
+  const s = setup({ ...kv, get: (k) => kv.get(k), set: (k, v) => (writes++, kv.set(k, v)), update: (...a) => (writes++, kv.update(...a)) });
+  s.app.project = "w=20";
+  s.history.reset();
+  s.kept.follow("p");
+  await s.kept.settled();
+  await tick();
+  assert.equal(s.history.undoLabel(), "Width 20");
+  assert.equal(writes, 0);
+});
+
 /** A localStorage stand-in. */
 const words = () => {
   const map = new Map();

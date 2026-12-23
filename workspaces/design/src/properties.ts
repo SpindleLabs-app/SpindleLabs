@@ -297,6 +297,8 @@ export interface PropertiesPanel {
   showError(message: string, box?: SizeKey): void;
   /** An extrude built from its kept shape (step 24d2): what happened and why, or "" for none; `gap` the button that goes to the gap it is about. */
   showWarning(message: string, gap?: { label: string; go: () => void } | null): void;
+  /** Whether any step of the design failed in the last rebuild: the folded panel's button wears its mark (bug-reports #52). */
+  showFailedItems(any: boolean): void;
   /** Dims the body's numbers while stale; says so in words when the rebuild failed. */
   markStale(stale: boolean, failed: boolean): void;
   /** The verbs the action registry offers for the selection, as buttons (none hides the row). */
@@ -337,8 +339,9 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
     slot.dispatchEvent(new PageEvent(WORDS_EVENT));
   };
   /** The slot says when it holds a failed rebuild's words or a warning, so its folded button can show it (U0b, properties-fold.css). */
+  let anyFailed = false;
   const markProblem = () => {
-    if ($("error").textContent !== "" || !$("kept-warning").hidden) slot.dataset.problem = "";
+    if (anyFailed || $("error").textContent !== "" || !$("kept-warning").hidden) slot.dataset.problem = "";
     else delete slot.dataset.problem;
   };
   const doc = slot.ownerDocument;
@@ -422,6 +425,10 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
     showFeatureFailure(why) {
       $("feature-failure").textContent = why === "" ? "" : `Couldn't be made: ${why}`;
       $("feature-failure").hidden = why === "";
+    },
+    showFailedItems(any) {
+      anyFailed = any;
+      markProblem();
     },
     showSelection(rows) {
       const document = slot.ownerDocument;

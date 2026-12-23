@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addSketch, drawCircle, drawRectangle, insertMove, insertPreset, NO_MOVE, partDocument, setCombineShown, type DesignDocument } from "@fission/design";
 import { EXTRUDE_TINT_WORDS } from "../../../workspaces/design/src/preview-tint.ts";
+import { NEW_BODY_WORDS, OPERATION_WORDS } from "../../../workspaces/design/src/edit-preview.ts";
 import { extrudeSeveral, fresh, offerAt, reopen, type, type App } from "./several-hunt-a-lib.ts";
 import { r6, typeIn } from "./several-hunt-d-lib.ts";
 import { app } from "./design-app.ts";
@@ -73,6 +74,7 @@ test("four screw holes through a plate: one Cut, one item, one Undo", async () =
   await a.settle();
   near(Number(a.$("#feature-edit")!.dataset.previewVolume), 4 * HOLE * 4, "the edit's preview");
   assert.equal(a.$("#feature-edit")!.dataset.previewWay, "see-through");
+  assert.ok(text(a, "#feature-edit").includes(OPERATION_WORDS.cut), text(a, "#feature-edit"));
   await press(a, "#feature-edit-ok");
   near(await volume(a), 24_000 - 4 * HOLE * 4, "edited");
   await a.close();
@@ -99,6 +101,28 @@ test("a body standing in the gap between two shapes is not listed, and isn't cut
   assert.equal(await a.menu(a.doc().timeline.features.at(-1)!.id, "edit"), null);
   await a.settle();
   assert.deepEqual(listed(a, "#feature-edit"), ["Body 1", "Body 3"]);
+  await a.close();
+});
+
+test("Edit feature on a Cut that split a body keeps both halves in view, also while it is made a new body", async () => {
+  // A 30 × 10 × 10 bar with slots x 8..10 and x 20..22 right across: 800, 1,000 and 800 left.
+  const s = addSketch(partDocument("box", 30, 10, 10));
+  const a = await app(drawRectangle(drawRectangle(s.doc, s.id, [8, -1], [10, 11]).doc, s.id, [20, -1], [22, 11]).doc);
+  await pickAll(a, [[9, 5], [21, 5]], "20", "cut");
+  await press(a, "#extrude-ok");
+  assert.equal(r6(a.volume()), 2_600);
+  assert.equal(await a.menu(a.doc().timeline.features.at(-1)!.id, "edit"), null);
+  const again = async () => {
+    a.$("#feature-edit input[inputmode=decimal]")!.dispatchEvent(new a.window.Event("input", { bubbles: true }) as unknown as Event);
+    await new Promise((r) => setTimeout(r, 300));
+    await a.settle();
+  };
+  await again();
+  assert.equal(r6(a.volume()), 2_600, "every piece of the bar still drawn");
+  await choose(a, "new", "#edit-operation");
+  await again();
+  assert.equal(r6(a.volume()), 2_600, "and as a new body");
+  assert.ok(text(a, "#feature-edit").includes(NEW_BODY_WORDS), text(a, "#feature-edit"));
   await a.close();
 });
 

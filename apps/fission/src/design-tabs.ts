@@ -52,11 +52,11 @@ export class ProjectGone extends Error {
   }
 }
 
-/** A switch the person called off: asked to leave a live session first, they stayed (nothing changed, nothing to say). */
-export class StayedLive extends Error {
+/** A switch the person called off: asked first (a live session to leave, changes this browser has no room for), they stayed (nothing changed, nothing to say). */
+export class Stayed extends Error {
   constructor() {
-    super("stayed in the live session");
-    this.name = "StayedLive";
+    super("stayed with the open design");
+    this.name = "Stayed";
   }
 }
 
@@ -195,7 +195,7 @@ export function shellTabs(doc: Document, parts: ShellTabsParts): ShellTabs {
       }
       expected = null;
       parts.preselect(before); // the page on screen stays as it was (tabs hunt B1)
-      if (e instanceof StayedLive) {
+      if (e instanceof Stayed) {
         strip.render(state); // the tab on screen stays chosen, and nothing is said: the person chose to stay
         return "failed";
       }

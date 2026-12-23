@@ -366,7 +366,7 @@
     button.hidden = false;
     button.addEventListener("click", function () {
       paused = !paused;
-      button.setAttribute("aria-pressed", paused ? "true" : "false");
+      button.setAttribute("data-paused", paused ? "true" : "false");
       button.setAttribute("aria-label", paused ? "Play the robot arm's animation" : "Pause the robot arm's animation");
       button.title = button.getAttribute("aria-label");
       wake();

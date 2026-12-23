@@ -148,7 +148,7 @@ const convertRun = (run: string, unit: Unit): string => run.replace(new RegExp(N
 /**
  * An item's summary (the intent's words, always saved in millimetres: "Box: 40 × 30 × 20 mm", "Extrude Sketch 1 by 10 mm",
  * "Move Box 1 by (10, 0, 0) mm, turned 90° about Z") said in `unit` for the browser, the timeline and the Feature line
- * (U2c3). Only the places the summaries put a length are touched (a part's sizes at the start, ` by N mm`, ` by (a, b, c) mm`, a Chamfer's size),
+ * (U2c3). Only the places the summaries put a length are touched (a part's sizes at the start, ` by N mm`, ` by (a, b, c) mm`, a Chamfer's size, a Pattern's spacing, a Shell's walls),
  * never a name that happens to hold a number and "mm"; the angle (°) is left alone. Millimetres give the text back as it was.
  */
 export function summaryInUnit(text: string, unit: Unit): string {
@@ -157,7 +157,15 @@ export function summaryInUnit(text: string, unit: Unit): string {
     .replace(new RegExp(String.raw`^(Box|Cylinder|Sphere): (${RUN}) mm`), (_, kind: string, run: string) => `${kind}: ${convertRun(run, unit)} in`)
     .replace(new RegExp(String.raw`^(Extrude: .*?) (${RUN}) mm, by (${NUM}) mm$`), (_, head: string, run: string, by: string) => `${head} ${convertRun(run, unit)} in, by ${inUnit(by, unit)} in`)
     .replace(new RegExp(String.raw` by \((${NUM}), (${NUM}), (${NUM})\) mm`), (_, x: string, y: string, z: string) => ` by (${inUnit(x, unit)}, ${inUnit(y, unit)}, ${inUnit(z, unit)}) in`)
-    .replace(new RegExp(String.raw`^(Extrude .*) by (${NUM}) mm(, flipped)?$`), (_, head: string, by: string, flip: string | undefined) => `${head} by ${inUnit(by, unit)} in${flip ?? ""}`)
+    // An Extrude's distance and what follows it (Design extrude.ts summary): the first " by N mm" with only those words after it, so no name is touched.
+    .replace(new RegExp(String.raw`^(Extrude .*?) by (${NUM}) mm((?:, flipped)?(?:, symmetric)?(?:, (?:joined to|cut from|intersected with) .*)?)$`), (_, head: string, by: string, tail: string) => `${head} by ${inUnit(by, unit)} in${tail}`)
+    // What a Move, Rotate or Scale grows about (Design move.ts moveSummary).
+    .replace(new RegExp(String.raw`^((?:Move|Rotate|Scale) .*× about) \((${NUM}), (${NUM}), (${NUM})\) mm`), (_, head: string, x: string, y: string, z: string) => `${head} (${inUnit(x, unit)}, ${inUnit(y, unit)}, ${inUnit(z, unit)}) in`)
+    // A Pattern's spacing, a Shell's walls and an offset plane's distance (Design pattern-values.ts, shell.ts, construct.ts).
+    .replace(new RegExp(String.raw`^(\d+(?: × \d+)? of .* in a (?:row|grid) along .*), (${NUM}) mm(?: and (${NUM}) mm)? apart(, joined)?$`), (_, head: string, a: string, b: string | undefined, joined: string | undefined) =>
+      `${head}, ${inUnit(a, unit)} in${b === undefined ? "" : ` and ${inUnit(b, unit)} in`} apart${joined ?? ""}`)
+    .replace(new RegExp(String.raw`^(Shell .*), (${NUM}) mm walls, (sealed|\d+ faces? open)$`), (_, head: string, walls: string, open: string) => `${head}, ${inUnit(walls, unit)} in walls, ${open}`)
+    .replace(new RegExp(String.raw`^Offset plane, (${NUM}) mm$`), (_, d: string) => `Offset plane, ${inUnit(d, unit)} in`)
     // A Chamfer's size (Design chamfer.ts chamferSummary): ", 2 mm", ", 2 mm × 3 mm" or ", 2 mm at 45°", maybe ", flipped".
     .replace(new RegExp(String.raw`^(Chamfer \d+ edges? of .*), (${NUM}) mm(?: × (${NUM}) mm)?( at [^,]*°)?(, flipped)?$`), (_, head: string, a: string, b: string | undefined, at: string | undefined, flip: string | undefined) =>
       `${head}, ${inUnit(a, unit)} in${b === undefined ? "" : ` × ${inUnit(b, unit)} in`}${at ?? ""}${flip ?? ""}`);

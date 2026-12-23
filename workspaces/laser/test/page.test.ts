@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHistory, createSelection, RepresentationRegistry, type Outline, type WorkspaceContext } from "@fission/core";
+import { boxNumber, readBox } from "../src/page.ts";
 import { emptyBedNote, flatScene, laserWorkspace, layOut, LEFT_EACH, LEFT_NAMED, leftWords, listMm, layoutWords, mountLaserPage, OUTLINES_LISTER, pairWords, readLaserData, readParts, setLaserShown, sheetSvg, type PartsRelation, type Relate, type SaveText } from "../src/index.ts";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { partsRelation } from "../src/overlap.ts";
@@ -284,6 +285,41 @@ test("a bed size typed in is kept; one that can't be used is refused in words an
   assert.equal(changes.length, 1); // the width; the refused number was not kept
   assert.deepEqual((project.workspaces.laser as { bed: unknown }).bed, { width: 50, height: 400 });
   mounted.unmount();
+});
+
+test("bug-reports #53: a decimal comma is a decimal in every box, one that could be thousands is refused, and nothing is stored for it", async () => {
+  const { ctx, changes, project, mounted } = mount();
+  await mounted.ready;
+  const field = (n: string) => ctx.properties.querySelector<HTMLInputElement>(`input[name="${n}"]`)!;
+  for (const n of ["width", "height", "gap", "x", "y", "angle"]) assert.deepEqual([field(n).type, field(n).inputMode], ["text", "decimal"], n); // a browser's number box dropped the comma
+  const change = (n: string, v: string) => {
+    field(n).value = v;
+    field(n).dispatchEvent(new ctx.properties.ownerDocument.defaultView!.Event("change"));
+  };
+  const bed = () => (project.workspaces.laser as { bed: unknown }).bed;
+  const words = () => ctx.properties.querySelector(".laser-page-words")!.textContent!;
+  change("width", "300,5");
+  assert.deepEqual(bed(), { width: 300.5, height: 400 });
+  for (const [typed, says] of [["1,000", /could mean thousands or a decimal/], ["5 kg", /^"5 kg" isn't a number/], ["", /^Type a number of mm in each box/]] as const) {
+    change("width", typed);
+    assert.match(words(), says);
+    assert.equal(field("width").value, typed, "kept, to be put right");
+    assert.ok([...ctx.properties.querySelectorAll<HTMLButtonElement>("button[data-save]")].every((b) => b.disabled));
+  }
+  assert.deepEqual(bed(), { width: 300.5, height: 400 });
+  assert.equal(changes.length, 1);
+  mounted.unmount();
+});
+
+test("bug-reports #53: readBox and boxNumber, by hand", () => {
+  assert.equal(readBox("22,5"), 22.5);
+  assert.equal(readBox(" -3.25 "), -3.25);
+  assert.ok(Number.isNaN(readBox("")));
+  assert.match(String(readBox("1,000")), /thousands/);
+  // 11.1 three times over is 33.3 with a last bit wrong (33.300000000000004); the box shows 33.3, and a size of 0.0001 mm stays.
+  assert.equal(boxNumber(11.1 + 11.1 + 11.1), "33.3");
+  assert.equal(boxNumber(33.30000000000001), "33.3");
+  assert.equal(boxNumber(100.0001), "100.0001");
 });
 
 test("the sheet thickness has no box while nothing uses it, and a thickness a project already holds is kept through a change", async () => {
