@@ -39,6 +39,10 @@ export const KIND_WORDS: Record<MeasureFacts["kind"], string> = {
   line: "Straight edge",
   arc: "Arc edge",
   circle: "Circle edge",
+  ellipse: "Ellipse edge",
+  "elliptic arc": "Ellipse arc edge",
+  "crossing loop": "Closed curved edge",
+  "crossing curve": "Curved edge",
   plane: "Flat face",
   cylinder: "Round face",
   sphere: "Ball face",
@@ -47,7 +51,10 @@ export const KIND_WORDS: Record<MeasureFacts["kind"], string> = {
 
 /** "Flat face of Body 2", "Body 1". */
 export function pickWords(facts: MeasureFacts, bodyName: string): string {
-  return facts.kind === "body" ? bodyName : `${KIND_WORDS[facts.kind]} of ${bodyName}`;
+  if (facts.kind === "body") return bodyName;
+  // A kind this page has no words for (a newer kernel's) is still an edge or a face: only a face has an area.
+  const words = KIND_WORDS[facts.kind] ?? (facts.area !== undefined ? "Face" : "Edge");
+  return `${words} of ${bodyName}`;
 }
 
 /** One row of the panel: its id (for tests and styles), its label and its value in words. */
@@ -93,7 +100,11 @@ export function factRows(f: MeasureFacts, unit: Unit, prefix: string, named = fa
   const row = (key: string, label: string, value: string) => rows.push({ id: `${prefix}-${key}`, label: whose === "" ? label : whose + label.toLowerCase(), value });
   if (f.point) row("point", "Position", point(f.point, unit));
   if (f.length !== undefined) row("length", "Length", formatLength(f.length, unit));
-  if (f.radius !== undefined) {
+  if (f.minor !== undefined && f.radius !== undefined) {
+    // An ellipse: its two half-axes, the long one first; it has no one radius or diameter.
+    row("radius", "Long radius", formatLength(f.radius, unit));
+    row("minor", "Short radius", formatLength(f.minor, unit));
+  } else if (f.radius !== undefined) {
     row("radius", "Radius", formatLength(f.radius, unit));
     row("diameter", "Diameter", formatLength(2 * f.radius, unit));
   }

@@ -1655,6 +1655,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** set_part on the body the boxes describe: this shape, and the sizes the command names (the rest kept). */
   function setPart(command: Command) {
+    leaveEdit(); // as a typed size: an Edit feature panel left open holds the sizes from before, and its OK would write them back
     const kind = command.shape as ShapeKind;
     shape = kind;
     for (const [i, key] of SIZE_KEYS.entries()) if (typeof command[key] === "number") inputs[i].value = String(command[key]);
