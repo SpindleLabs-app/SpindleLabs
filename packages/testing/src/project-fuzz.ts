@@ -66,6 +66,7 @@ import {
   type EdgeToProject,
   type KeptShape,
 } from "@fission/design";
+import { DESIGN_VERSION } from "../../../workspaces/design/src/document.ts";
 import { renderWorkspace } from "@fission/render";
 import { simulateWorkspace } from "@fission/simulate";
 import { manufactureWorkspace } from "@fission/manufacture";
@@ -604,6 +605,9 @@ function guard<T>(stage: string, f: () => T): T | Problem {
 }
 const isProblem = (x: unknown): x is Problem => isObj(x) && typeof x.kind === "string" && typeof x.detail === "string" && Object.keys(x).length === 2;
 
+/** Whether Design data `d` is at version `version` or a later one this SpindleLabs reads. */
+const reached = (d: { version?: unknown }, version: number): boolean => Number.isInteger(d.version) && (d.version as number) >= version && (d.version as number) <= DESIGN_VERSION;
+
 /** null if the loader behaves on this text; otherwise what went wrong. */
 export function checkText(text: string, readers: readonly DataReader[] = READERS, rules: BuildRules = DESIGN_RULES): Problem | null {
   let parsed: unknown;
@@ -680,27 +684,30 @@ export function checkText(text: string, readers: readonly DataReader[] = READERS
   // Version 4 to 5 numbers the bodies as the file showed them, and version 5 is settled as an edit would settle it:
   // a body with no number gets the next, a gone item's number goes (35e).
   const v4 = upgraded.workspaces.design;
-  if (isObj(v4) && (v4.version === 4 || v4.version === 5 || v4.version === 6 || v4.version === 7 || v4.version === 8 || v4.version === 9 || v4.version === 10 || v4.version === 11 || v4.version === 12 || v4.version === 13 || v4.version === 14 || v4.version === 15 || v4.version === 16 || v4.version === 17 || v4.version === 18 || v4.version === 19 || v4.version === 20 || v4.version === 21 || v4.version === 22 || v4.version === 23 || v4.version === 24 || v4.version === 25 || v4.version === 26 || v4.version === 27 || v4.version === 28 || v4.version === 29 || v4.version === 30 || v4.version === 31 || v4.version === 32 || v4.version === 33 || v4.version === 34)) {
+  if (isObj(v4) && reached(v4, 4)) {
     // Version 5 to 6 lists bodies by body id (35ec): the eyes' and each Move's.
     // Version 4 data's sketches on faces get the world's frame for their bodies first (issue #541: nothing had Moves then).
-    const v5 = v4.version === 6 || v4.version === 7 || v4.version === 8 || v4.version === 9 || v4.version === 10 || v4.version === 11 || v4.version === 12 || v4.version === 13 || v4.version === 14 || v4.version === 15 || v4.version === 16 || v4.version === 17 || v4.version === 18 || v4.version === 19 || v4.version === 20 || v4.version === 21 || v4.version === 22 || v4.version === 23 || v4.version === 24 || v4.version === 25 || v4.version === 26 || v4.version === 27 || v4.version === 28 || v4.version === 29 || v4.version === 30 || v4.version === 31 || v4.version === 32 || v4.version === 33 || v4.version === 34 ? v4 : migrateDesignV5(v4.version === 4 ? withDrawnBodies({ ...v4, version: 5 }) : { ...v4, version: 5 });
+    const v5 = reached(v4, 6) ? v4 : migrateDesignV5(v4.version === 4 ? withDrawnBodies({ ...v4, version: 5 }) : { ...v4, version: 5 });
     // Version 6 to 7 names a ready-made profile's pieces with its shape (face hunt 11-01); 7 to 8 (47f), 8 to 9 (48), 9 to 10 (Extrude's operations) 10 to 11 (Duplicate) 11 to 12 (Scale, Mirror body) 12 to 13 (pieces' faces, given on their next build) 13 to 14 (circles' fits) and 14 to 15 (Combine results' edge names) change no field.
-    const v6 = v5.version === 7 || v5.version === 8 || v5.version === 9 || v5.version === 10 || v5.version === 11 || v5.version === 12 || v5.version === 13 || v5.version === 14 || v5.version === 15 || v5.version === 16 || v5.version === 17 || v5.version === 18 || v5.version === 19 || v5.version === 20 || v5.version === 21 || v5.version === 22 || v5.version === 23 || v5.version === 24 || v5.version === 25 || v5.version === 26 || v5.version === 27 || v5.version === 28 || v5.version === 29 || v5.version === 30 || v5.version === 31 || v5.version === 32 || v5.version === 33 || v5.version === 34 ? v5 : withKindPieces({ ...v5, version: 7 } as unknown as DesignDocument);
+    const v6 = reached(v5, 7) ? v5 : withKindPieces({ ...v5, version: 7 } as unknown as DesignDocument);
     // Version 15 to 16 names an Extrude Join's piece holding only the extrude by the extrude's own id (hunt 11-08).
-    const v16 = v6.version === 16 || v6.version === 17 || v6.version === 18 || v6.version === 19 || v6.version === 20 || v6.version === 21 || v6.version === 22 || v6.version === 23 || v6.version === 24 || v6.version === 25 || v6.version === 26 || v6.version === 27 || v6.version === 28 || v6.version === 29 || v6.version === 30 || v6.version === 31 || v6.version === 32 || v6.version === 33 || v6.version === 34 ? v6 : migrateDesignV15({ ...v6, version: 15 } as unknown as Record<string, unknown>);
+    const v16 = reached(v6, 16) ? v6 : migrateDesignV15({ ...v6, version: 15 } as unknown as Record<string, unknown>);
     // Version 16 to 17 (#517), 17 to 18 (an extrude's more profiles) and 18 to 19 (SL #583 item 3: a face sketch may record
     // which way its face was drawn) change no field; 19 to 20 files each profile's kept shape under its own key (SL #632);
     // 20 to 21 (step 53a1: a symmetric extrude) changes no field; 21 to 22 marks each face sketch with a body frame as drawn
     // before (`first`, SL #707).
-    const v20 = v16.version === 20 || v16.version === 21 || v16.version === 22 || v16.version === 23 || v16.version === 24 || v16.version === 25 || v16.version === 26 || v16.version === 27 || v16.version === 28 || v16.version === 29 || v16.version === 30 || v16.version === 31 || v16.version === 32 || v16.version === 33 || v16.version === 34 ? v16 : migrateDesignV19({ ...v16, version: 19 } as unknown as Record<string, unknown>);
-    const v22 = v20.version === 22 || v20.version === 23 || v20.version === 24 || v20.version === 25 || v20.version === 26 || v20.version === 27 || v20.version === 28 || v20.version === 29 || v20.version === 30 || v20.version === 31 || v20.version === 32 || v20.version === 33 || v20.version === 34 ? v20 : migrateDesignV21({ ...v20, version: 21 } as unknown as Record<string, unknown>);
+    const v20 = reached(v16, 20) ? v16 : migrateDesignV19({ ...v16, version: 19 } as unknown as Record<string, unknown>);
+    const v22 = reached(v20, 22) ? v20 : migrateDesignV21({ ...v20, version: 21 } as unknown as Record<string, unknown>);
     // 22 to 23 (a Through all extrude), 23 to 24 (step 44a: a Chamfer) 24 to 25 (step 61: a Pattern), 25 to 26 (step 59a1: a construction) 26 to 27 (step 35h2c: a Shell) 27 to 28 (step 59a3: a construction plane used) and 28 to 29 (step 59a3b: a Pattern round a construction axis) change no field.
     // 29 to 30 marks each face sketch with a body frame as drawn before (`unbased`, SL #759 item 4).
-    const v30 = v22.version === 30 || v22.version === 31 || v22.version === 32 || v22.version === 33 || v22.version === 34 ? v22 : migrateDesignV29({ ...v22, version: 30 } as unknown as Record<string, unknown>);
+    const v30 = reached(v22, 30) ? v22 : migrateDesignV29({ ...v22, version: 30 } as unknown as Record<string, unknown>);
     // 30 to 31 (step 66b: bodies' colours) changes no field; 31 to 32 (#43) names each pin's and projection's item anew; 32 to 33 marks each
     // sketch on a Chamfer's face as drawn before (`unchamfered`, bug-reports #61). 33 to 34 (a projected line's corners, #75) changes no field.
-    const v33 = v30.version === 33 || v30.version === 34 ? v30 : migrateDesignV32({ ...v30, version: 32 } as unknown as Record<string, unknown>);
-    upgraded.workspaces.design = numberBodies(v30.version === 32 || v30.version === 33 || v30.version === 34 ? (v33 as unknown as DesignDocument) : withMakers(v33 as unknown as DesignDocument));
+    const v33 = reached(v30, 33) ? v30 : migrateDesignV32({ ...v30, version: 32 } as unknown as Record<string, unknown>);
+    const settled = numberBodies(reached(v30, 32) ? (v33 as unknown as DesignDocument) : withMakers(v33 as unknown as DesignDocument));
+    // A version that changes no field still raises the number, so what opened is at the one Design writes: a later such
+    // version needs nothing here, one that changes a field needs its own line above (bug-reports #86).
+    upgraded.workspaces.design = { ...settled, version: DESIGN_VERSION };
   }
   if (canonical(JSON.parse(saved)) !== canonical(upgraded)) return { kind: "saving lost or changed something the file had", detail: "" };
   return null;
