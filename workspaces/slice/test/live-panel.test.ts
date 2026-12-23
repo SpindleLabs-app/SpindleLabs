@@ -173,7 +173,7 @@ test("hand-worked: a refusal for the new settings shows the same words Slice wou
   const infill = p.doc.getElementById("slice-page-infill") as unknown as HTMLSelectElement;
   p.set("walls", 5);
   p.set("infill", infill.options.length - 1);
-  await p.wait(10);
+  await p.landed();
   const live = p.words();
   assert.match(live, /tall/);
   assert.equal(p.line(), LIVE_LINE_REFUSED);
@@ -218,7 +218,7 @@ test("a design change re-slices by itself, saying so meanwhile; a kept result is
   assert.equal(engine.calls.length, 1);
   p.panel.designChanged();
   assert.equal(p.words(), DESIGN_CHANGED_WORDS);
-  await p.wait(10);
+  await p.landed();
   assert.equal(engine.calls.length, 2, "sliced again for the changed design");
   assert.match(p.words(), /^\d+ layers, /);
   p.panel.designChanged();

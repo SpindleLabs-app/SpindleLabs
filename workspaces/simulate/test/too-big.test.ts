@@ -6,6 +6,7 @@
 // here by hand; any other refusal is passed on as before. 500 seeded refusals against a simple model of the rule.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { UNKNOWN_BODY_WORDS } from "@fission/core";
 import { FINE_REFUSED } from "../src/heat-mesh.ts";
 import { kernelRefusalWords } from "../src/too-big.ts";
 import type { HeatMesh } from "../src/heat-study.ts";
@@ -61,6 +62,10 @@ test("H4q: a mesh that never settles and a size under the floor, in TestLab's wo
   assert.equal(kernelRefusalWords("The surface mesh would need more than many points; choose a larger mesh size.", "normal"), "The surface mesh would need more than many points; choose a larger mesh size.");
   assert.equal(kernelRefusalWords("The surface mesh kept changing after 40 rounds.", "normal"), "The surface mesh kept changing after 40 rounds.");
   assert.equal(kernelRefusalWords("The mesh size must be a number of at least e mm.", "normal"), "The mesh size must be a number of at least e mm.");
+});
+
+test("a body lost to a kernel started again: run it again, nothing to reload (private bug-reports #73)", () => {
+  for (const mesh of ["coarse", "normal", "fine"] as HeatMesh[]) assert.equal(kernelRefusalWords(UNKNOWN_BODY_WORDS, mesh), "The design was built again while this ran. Run it again.");
 });
 
 test("every other refusal is passed on as before: the kernel's words, Fine's line after them", () => {

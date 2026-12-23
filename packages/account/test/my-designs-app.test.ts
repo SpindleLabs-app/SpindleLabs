@@ -15,7 +15,7 @@ import { repoFile } from "./repo-file.ts";
 const g = globalThis as unknown as { addEventListener?: unknown };
 g.addEventListener ??= () => {};
 const app = (await import(repoFile("apps/fission/src/my-designs.ts").href)) as typeof import("../../../apps/fission/src/my-designs.ts");
-const { startDesigns, reportWords, REQUEST_WORDS, RETRY_FIRST_MS, RETRY_MAX_MS, storageLock, LEASE_KEY, LEASE_MS } = app;
+const { SOURCES_KEY, startDesigns, reportWords, REQUEST_WORDS, RETRY_FIRST_MS, RETRY_MAX_MS, storageLock, LEASE_KEY, LEASE_MS } = app;
 
 type Projects = Map<string, { name: string; text: string; modified: Date }>;
 function host(projects: Projects) {
@@ -306,4 +306,15 @@ test("in the app, a project unreadable for one round keeps its 'left out' mark a
   text = "sibling changed";
   await d.sendNow();
   assert.deepEqual(acc.rows, [], "the left-out project isn't sent");
+});
+
+test("deleting the account here also forgets which workspace each project was saved from", () => {
+  const acc = fakeAccount();
+  const store = memoryStore();
+  store.setItem(LINKS_PREFIX + "ada", "{}");
+  store.setItem(SOURCES_KEY, JSON.stringify({ p1: "laser" }));
+  const d = startDesigns(acc.as("ada") as AuthClient, host(new Map()), store);
+  d.forget("ada");
+  assert.equal(store.getItem(LINKS_PREFIX + "ada"), null);
+  assert.equal(store.getItem(SOURCES_KEY), null);
 });

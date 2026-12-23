@@ -57,6 +57,19 @@ async function fresh(width, tap) {
  */
 const canvasPicture = (page) => page.$eval("#print-preview-view canvas", (c) => c.toDataURL("image/png"));
 
+/** 3D drawing taken away and given back, as when a laptop wakes: the same picture, shadows too, with nothing touched. */
+async function comesBack(page) {
+  const before = await canvasPicture(page);
+  const f = await frames(page);
+  await page.$eval("#print-preview-view canvas", (c) => {
+    const lose = c.getContext("webgl2").getExtension("WEBGL_lose_context");
+    c.addEventListener("webglcontextlost", () => setTimeout(() => lose.restoreContext(), 50), { once: true });
+    lose.loseContext();
+  });
+  await page.waitForFunction((n) => Number(document.querySelector("#print-preview-view canvas").dataset.frames) > n, f, { timeout: 15000 }).catch(() => assert.fail("never drawn again"));
+  assert.equal((await canvasPicture(page)) === before, true, "the picture it had");
+}
+
 /** Frames the view has drawn (print-view.ts counts them on its canvas). */
 const frames = (page) => page.$eval("#print-preview-view canvas", (c) => Number(c.dataset.frames ?? 0));
 /**
@@ -165,6 +178,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       const whole = await coloured(page);
       assert.ok(whole > 2000, `the finished box is drawn: ${whole} coloured pixels`);
       if (shots) await page.screenshot({ path: `${shots}/print-preview-${width}-done.png` });
+      if (width === 1280) await comesBack(page);
 
       // The Show card: no supports in this slice, so both supports choices are off and say why.
       assert.equal(await page.$eval("#print-preview-preset-only-supports", (b) => b.disabled), true);

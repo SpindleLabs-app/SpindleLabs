@@ -55,9 +55,6 @@ export function allCasesProblems(study: Study, lost: readonly string[]): string[
 /** The progress line's start while Run all works on one case: "Books (2 of 3): ". */
 export const caseStage = (name: string, i: number, n: number): string => `${name} (${(i + 1).toLocaleString("en")} of ${n.toLocaleString("en")}): `;
 
-/** Words ended as a sentence (a full stop added when they end in none), so the next sentence reads apart from them. */
-export const sentence = (words: string): string => (/[.!?…]$/.test(words.trimEnd()) ? words.trimEnd() : `${words.trimEnd()}.`);
-
 /** What the status says when Run all stopped part way (Cancel or a refusal): how many cases have an answer. */
 export function partWords(done: number, n: number): string {
   if (done === 0) return "No case was worked out.";

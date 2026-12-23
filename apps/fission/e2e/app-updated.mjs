@@ -27,7 +27,7 @@ import { launch, untilBodies, listenErrors } from "./browser.mjs";
 import { liveSite } from "./live-site.mjs";
 
 const UPDATED = "SpindleLabs was updated while this page was open. Reload to get the new version; your design is kept."; // src/kernel-lost.ts
-const UNREACHABLE = "The geometry engine couldn't download, so parts can't be built. Check the connection; your design is kept."; // src/kernel-lost.ts
+const UNREACHABLE = "The geometry engine couldn't download, so parts can't be built. Check the connection, and that this browser is up to date; your design is kept."; // src/kernel-lost.ts
 const project = readFileSync(new URL("./regressions/phone-project-all-red.spindle", import.meta.url));
 const ALL = ["sketch-1", "feature-10", "sketch-11", "sketch-12", "feature-35", "sketch-36", "feature-42", "feature-43"];
 const BODIES = 4; // one kept body per feature, as a page that never lost its kernel holds once it has built (the first check)

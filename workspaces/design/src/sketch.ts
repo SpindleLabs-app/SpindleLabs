@@ -22,6 +22,7 @@ import { readProfileReference } from "./references.ts";
 import { followingPoints, keptConstraints, withoutCurveConstraints } from "./constraints.ts";
 import { SAME_PLACE } from "./snap.ts";
 import { plainNumbers } from "./sketch-gap.ts";
+import { lengthOf } from "./same-bits.ts";
 
 /** The undo step each sketch edit is recorded as. */
 export const SKETCH_STEPS = { create: "Create sketch", draw: "Draw line", rectangle: "Draw rectangle", circle: "Draw circle", polygon: "Draw polygon", slot: "Draw slot", point: "Draw point", arc: "Draw arc", centre: "Draw centre arc", tangent: "Draw tangent arc", project: "Project", unproject: "Remove projection", delete: "Delete line", move: "Move point", join: "Join points", separate: "Separate", horizontal: "Horizontal", vertical: "Vertical", coincident: "Coincident", fix: "Fix", dimension: "Dimension", redimension: "Change dimension", unconstrain: "Delete constraint", fit: "Tag fit", unfit: "Remove fit" } as const;
@@ -161,8 +162,8 @@ export function constructXAxis(n: readonly number[]): [number, number, number] {
     return [a[0] - k * n[0], a[1] - k * n[1], a[2] - k * n[2]];
   };
   let x = seen([1, 0, 0]);
-  if (Math.hypot(...x) < 0.5) x = seen([0, 1, 0]);
-  const len = Math.hypot(...x);
+  if (lengthOf(...x) < 0.5) x = seen([0, 1, 0]);
+  const len = lengthOf(...x);
   return [x[0] / len + 0, x[1] / len + 0, x[2] / len + 0];
 }
 

@@ -1,0 +1,7 @@
+/* The words when the app's own code couldn't start (public/start-lost.js), in place of the loading shapes: shown at
+   once, still, and pressable (the skeleton's own rules keep it invisible for 200 ms and let presses through). Linked
+   from index.html, since no script is there to load it. */
+.start-lost:is(#app-skeleton) { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; padding: 24px; text-align: center; opacity: 1; animation: none; pointer-events: auto; }
+.start-lost p { margin: 0; max-width: 34rem; font-size: 15px; line-height: 1.5; }
+.start-lost p:first-child { font-size: 17px; font-weight: 600; }
+.start-lost button { min-height: 44px; margin-top: 6px; padding: 0 20px; border: 1px solid var(--line-4b84d6); border-radius: var(--look-radius-s); background: var(--fill-2f63ad); color: var(--white); font: inherit; cursor: pointer; }

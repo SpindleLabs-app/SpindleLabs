@@ -11,7 +11,7 @@ export { WarmPool, type WarmHooks } from "./warm.ts";
 export { CUSTOM_KEYS, applyCustom, readCustom, THEME_CHOICES, THEME_COLOURS, THEME_SETTING, applyTheme, isThemeChoice, readThemeChoice, resolveTheme, startTheme, type Theme, type ThemeChoice } from "./theme-choice.ts";
 export { SETTINGS_KEY, SETTINGS_SECTIONS, SettingsStore, fillSettings, type SettingsParts, type SettingsSection, type SettingsStorage, type SettingValue } from "./settings.ts";
 export { base64Of, emailOk, FEEDBACK_BAD_EMAIL, FEEDBACK_EMPTY, FEEDBACK_KINDS, FEEDBACK_TOO_LONG, feedbackBody, feedbackDialog, feedbackIssueUrl, feedbackPayload, feedbackTitle, MAX_FEEDBACK_CHARS, MAX_PICTURE_BYTES, PICTURE_WIDTH, sendFeedback, shrinkPicture, type Feedback, type FeedbackFacts, type FeedbackHooks, type FeedbackKind, type FeedbackPayload } from "./feedback.ts";
-export { COUNT_EVENT, COUNTED, COUNTS_KEY, countingAllowed, countUsage, firstBodyMade, makeCounter, makePresence, PRESENCE_CHECK_MS, PRESENCE_SLOT_MS, savedFileEvent, startCounts, startPresence } from "./usage-counts.ts";
+export { COUNT_EVENT, COUNTED, COUNTS_KEY, countingAllowed, countUsage, firstBodyMade, makeCounter, makePresence, PRESENCE_CHECK_MS, PRESENCE_SLOT_MS, savedFileEvent, startCounts, startPresence, type PrivacySignals } from "./usage-counts.ts";
 export { BUG_REPORT_EMPTY, BUG_REPORT_ORIGINS, BUG_REPORT_SERVICE, bugReportEndpoint, ISSUES_NEW, MAX_DESIGN_BYTES, MAX_REPORT_URL, bugDesignFile, bugReportBody, bugReportDialog, bugReportPayload, bugReportTitle, bugReportUrl, sendBugReport, type BugDialogHooks, type BugFacts, type BugPayload, type BugReport, type DesignFile } from "./bug-report.ts";
 export { shortcutList, type ShortcutGroup } from "./shortcut-list.ts";
 export { menuButton, menuPlace, MENU_GAP, type MenuButton, type MenuItem, type MenuSection } from "./menu-button.ts";
@@ -22,6 +22,7 @@ export { fileMenu, fileSections, noExport, noNew, EXPORT_STL_ID, NEW_ID, type Fi
 export { openElsewhere, openElsewhereWords, type OpenElsewhere } from "./open-elsewhere.ts";
 export { commandSearch, matchCommands, shellCommands, type Command, type CommandSearch } from "./command-search.ts";
 export { signKey, turnSign } from "./sign-key.ts";
+export { arrowKeys, startKeyFocus } from "./key-focus.ts";
 export { closeOnBackdrop, type BackdropParts } from "./backdrop.ts";
 export { REPEAT_MS, repeatGuard, type RepeatGuard } from "./press-guard.ts";
 export { keepTypingVisible, takesTyping, typingHidden } from "./keep-typing-visible.ts";

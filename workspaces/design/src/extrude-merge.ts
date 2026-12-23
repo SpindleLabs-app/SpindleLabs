@@ -19,6 +19,7 @@
 
 import type { Loop, Outline, OutlinePiece } from "@fission/core";
 import { REACH } from "./extrude-operation.ts";
+import { lengthOf } from "./same-bits.ts";
 
 type Bounds = readonly [readonly number[], readonly number[]];
 
@@ -111,9 +112,13 @@ export function outlineArea(o: Outline): number | null {
 
 /** Two arcs of one circle in a row as one: their turns added (null when the turn reaches a whole circle). */
 function joinArcs(x: Side, y: Side): Side | null {
-  const turn = 4 * Math.atan(x.bulge) + 4 * Math.atan(y.bulge);
-  if (Math.abs(turn) >= 2 * Math.PI - 1e-9) return null;
-  return { a: x.a, b: y.b, bulge: Math.tan(turn / 4), piece: x.piece };
+  // A bulge is the tangent of a quarter of the turn, so the two join by tan(p + q) = (tan p + tan q) / (1 − tan p tan q),
+  // the same to the last bit in every browser (same-bits.ts). The turn reaches a whole circle as p + q reaches 90°, where
+  // the denominator is 0: within 1e-9 of the turn is within 2.5e-10 of p + q.
+  const sum = x.bulge + y.bulge;
+  const under = 1 - x.bulge * y.bulge;
+  if (under <= 2.5e-10 * Math.abs(sum)) return null;
+  return { a: x.a, b: y.b, bulge: sum / under, piece: x.piece };
 }
 
 const samePiece = (p: OutlinePiece, q: OutlinePiece) => p.curve === q.curve && p.index === q.index && p.reversed === q.reversed;
@@ -135,10 +140,10 @@ function tidied(sides: Side[]): Side[] | Omit<Ring, "sign"> | null {
         if (joined === null) {
           // The whole circle, in two arcs.
           if (loop.length !== 2 || x.piece.curve !== "circle") return null;
-          const c = Math.hypot(x.b[0] - x.a[0], x.b[1] - x.a[1]);
-          const t = 4 * Math.atan(x.bulge);
-          const r = c / (2 * Math.sin(Math.abs(t) / 2));
-          const h = (c / 2) / Math.tan(t / 2);
+          // Half the turn t has the bulge b for tan(t/4): sin(t/2) = 2b/(1 + b²) and tan(t/2) = 2b/(1 − b²).
+          const c = lengthOf(x.b[0] - x.a[0], x.b[1] - x.a[1]);
+          const r = (c * (1 + x.bulge * x.bulge)) / (4 * Math.abs(x.bulge));
+          const h = (c * (1 - x.bulge * x.bulge)) / (4 * x.bulge);
           const ux = (x.b[0] - x.a[0]) / c;
           const uy = (x.b[1] - x.a[1]) / c;
           return { center: [(x.a[0] + x.b[0]) / 2 - uy * h, (x.a[1] + x.b[1]) / 2 + ux * h], radius: r, piece: { ...x.piece, reversed: false } };

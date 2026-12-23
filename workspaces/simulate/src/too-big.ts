@@ -5,6 +5,7 @@
 // Only those refusals are reworded, found by the cap they name; every other refusal is the kernel's words, as before.
 // H4q adds the other mesh refusals whose words ask for a mesh size: the surface mesh's own cap (a 40 × 30 × 0.2 mm box
 // on Normal, where no size was chosen at all), a mesh that never settles, and a size under the mesher's floor.
+import { UNKNOWN_BODY_WORDS } from "@fission/core";
 import { FINE_REFUSED } from "./heat-mesh.ts";
 import type { HeatMesh } from "./heat-study.ts";
 
@@ -36,6 +37,8 @@ const THIN_WHY =
  * `message`, with `FINE_REFUSED` after it for a Fine run.
  */
 export function kernelRefusalWords(message: string, mesh: HeatMesh): string {
+  // The kernel was started again under the run, and the design with it: the file is as it was, so there is nothing to reload.
+  if (message === UNKNOWN_BODY_WORDS) return "The design was built again while this ran. Run it again.";
   const why = mesh === "fine" ? FINE_EIGHTH : THIN_WHY;
   const volume = VOLUME_CAP.exec(message);
   if (volume) return `This part's ${MESH_NAME[mesh]} mesh needs more than ${Number(volume[1]).toLocaleString("en")} corner points, more than TestLab can mesh.${why}`;

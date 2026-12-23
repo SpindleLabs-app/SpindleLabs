@@ -37,7 +37,7 @@
 import type { ItemTiming } from "./build-times.ts";
 import { extrudeSketches, hasMoreProfiles, moreProfiles, profileParts, sameProfile, type ProfileRef } from "./extrude-profiles.ts";
 import { contactGroups, mergedOutline } from "./extrude-merge.ts";
-import { KERNEL_TOOK_TOO_LONG, KernelError, type BodyHandle, type BodySpec, type BodyView, type BooleanOp, type BooleanResult, type ChamferResult, type ChamferSize, type ConstructGiven, type ConstructMake, type ShellResult, SHELL_INSIDE, type Motion, type KernelTouch, type KernelThin, type Feature, type KernelCalls, type KernelInput, type Outline, type Plane, type SketchRegion, type SketchXY } from "@fission/core";
+import { KERNEL_RESTARTED, KERNEL_TOOK_TOO_LONG, KernelError, type BodyHandle, type BodySpec, type BodyView, type BooleanOp, type BooleanResult, type ChamferResult, type ChamferSize, type ConstructGiven, type ConstructMake, type ShellResult, SHELL_INSIDE, type Motion, type KernelTouch, type KernelThin, type Feature, type KernelCalls, type KernelInput, type Outline, type Plane, type SketchRegion, type SketchXY } from "@fission/core";
 import { CONSTRUCT_KINDS, constructPlaneItem, isConstructPlane, readConstructRef, sameAnswer, type ConstructAnswer } from "./construct-data.ts";
 import { bodyIdOf, bodyItem, bodyNumbers, buildingItems, chamferOf, constructOf, isChamferItem, isConstructItem, insideWallName, isShellItem, shellOf, isPatternItem, isPiece, numberPieces, combineBodies, duplicatedBody, extrudeOperation, isCombineItem, isDuplicateItem, isOperationExtrude, isMoveItem, isSketchExtrude, isSketchItem, keptOf, ownShape, profileSizeRefused, sketchInputs, specOf, type CombineOperation, type DesignDocument, type KeptShape, type Sketch, type SketchPlane } from "./document.ts";
 import { centredSpec, isSymmetricParams } from "./extrude-symmetric.ts";
@@ -155,7 +155,7 @@ export type FeatureResult =
    */
   | {
       status: "failed";
-      cause: LostCause | "failed-input" | "error" | "timed-out";
+      cause: LostCause | "failed-input" | "error" | "timed-out" | "stopped";
       input?: string;
       message: string;
       curves?: string[];
@@ -177,9 +177,21 @@ export type FeatureResult =
  * sketches. A rebuild fails such an item at once, without asking the
  * kernel, while that is unchanged; an edit to it or to anything before it,
  * or `retry`, lets the next rebuild try it again.
+ *
+ * The items the kernel stopped on (out of memory, say) are kept the same
+ * way (private bug-reports #73: each fresh kernel was sent the same item
+ * again, and after three the whole design was gone). One stop may be the
+ * moment's, so an item is left out from its second stop on the same
+ * input; once one is, any other is from its first. From `STOPS_TOLD` of
+ * them on, the design is more than the device can hold: every solid after
+ * the first is left out, with words of its own.
  */
 export class SlowItems {
   private items = new Map<string, string>();
+  /** The items the kernel stopped on, each with what it was built from; `out` once it is left out. */
+  private stops = new Map<string, { from: string; out: boolean }>();
+  /** The solids after them left out of the last rebuild too. */
+  private rest: ReadonlySet<string> = new Set();
 
   /** `f` took too long, built as `doc` has it. */
   note(doc: DesignDocument, f: Feature): void {
@@ -194,7 +206,42 @@ export class SlowItems {
 
   /** The next rebuild tries `id` again; false when it hadn't taken too long. */
   retry(id: string): boolean {
-    return this.items.delete(id);
+    if (this.rest.has(id)) {
+      this.stops.clear();
+      return true;
+    }
+    return [this.items.delete(id), this.stops.delete(id)].includes(true);
+  }
+
+  /** The kernel stopped on `f`, built as `doc` has it. */
+  noteStop(doc: DesignDocument, f: Feature): void {
+    const from = builtFrom(doc, f.id);
+    const out = this.stops.get(f.id)?.from === from || this.left(doc).length > 0;
+    this.stops.set(f.id, { from, out });
+  }
+
+  /** `build` of `doc` was drawn: a stop before on an item it built was the moment's. */
+  drawn(build: TimelineBuild): void {
+    for (const id of this.stops.keys()) if (build.results[id]?.status === "built") this.stops.delete(id);
+  }
+
+  /** The items left out of `doc` because the kernel stopped on them, in timeline order. */
+  left(doc: DesignDocument): Feature[] {
+    return doc.timeline.features.filter((f) => {
+      const was = this.stops.get(f.id);
+      return was !== undefined && was.out && was.from === builtFrom(doc, f.id);
+    });
+  }
+
+  /** Why each item of `doc` that a stop leaves out of its rebuild is not built, by id. */
+  leftOut(doc: DesignDocument): Map<string, string> {
+    const left = this.left(doc);
+    const out = new Map(left.map((f) => [f.id, stoppedOn(f.provenance.self.label)]));
+    const { features } = doc.timeline;
+    const rest = left.length < STOPS_TOLD ? [] : features.slice(features.indexOf(left[0])).filter((f) => !out.has(f.id) && !isSketchItem(f) && !isConstructItem(f));
+    for (const f of rest) out.set(f.id, tooMuch(f.provenance.self.label, left[0].provenance.self.label));
+    this.rest = new Set(rest.map((f) => f.id));
+    return out;
   }
 
   /** The ids noted, in the order they were. */
@@ -213,6 +260,18 @@ function builtFrom(doc: DesignDocument, id: string): string {
 
 /** A failed item's words when it took the kernel too long (35d4). */
 export const tookTooLong = (label: string) => `${label} took too long: ${KERNEL_TOOK_TOO_LONG} Retry on its row tries it again.`;
+
+/** From this many items the kernel stopped on, the solids after the first are not tried (`SlowItems`). */
+const STOPS_TOLD = 3;
+
+/** A failed item's words when the kernel stopped on it. */
+export const stoppedOn = (label: string) => `${label} stopped the geometry kernel: it may need more memory than this device has. Retry on its row tries it again.`;
+
+/** A solid's words when the design is more than the kernel could hold from `first` on. */
+const tooMuch = (label: string, first: string) => `${label} is not built: from ${first} on, this design seems to need more memory than this device has. Nothing is lost from the file. Retry on its row tries again.`;
+
+/** Whether `e` is the kernel call the kernel stopped in the middle of (its mark, never its words). */
+export const stoppedKernel = (e: unknown): boolean => e instanceof KernelError && e.stoppedKernel === true;
 
 /** Whether `e` is a kernel call that ran past its time limit (its kind, never its words). */
 export const timedOut = (e: unknown): boolean => e instanceof KernelError && e.kind === "timed-out";
@@ -1203,18 +1262,28 @@ async function buildTimeline(doc: DesignDocument, cache: BodyCache, calls: Kerne
   const kernel = outlinesAtOnce(calls, [doc], timing);
   const index = indexOf(doc);
   // 35d4: an item that took too long is failed below without asking the kernel, so nothing of it is asked ahead either.
-  const skipped = new Set(slow ? doc.timeline.features.filter((f) => slow.has(doc, f)) : []);
-  const aheadSlow = bodiesAtOnce(doc, cache, kernel, index, skipped, timing);
+  const leftOut = slow?.leftOut(doc) ?? new Map<string, string>(); // and one the kernel stopped on
+  const skipped = new Set(slow ? doc.timeline.features.filter((f) => leftOut.has(f.id) || slow.has(doc, f)) : []);
+  const ahead = bodiesAtOnce(doc, cache, kernel, index, skipped, timing);
   // No prototype: every id is an entry, even one named like an object's own (results["__proto__"], re-check N1).
   const results: Record<string, FeatureResult> = Object.create(null);
   const bodies: Bodies = Object.create(null);
   const { features, marker } = doc.timeline;
   let rolled = marker === "start";
+  // The kernel stopped under this build: its bodies are gone and the design is built again (`SlowItems`), so nothing
+  // more is asked of the fresh kernel here, which the next item would only stop too.
+  let over = false;
+  let stop: Feature | null = null;
   for (const f of features) {
     if (rolled) results[f.id] = { status: "rolled-back" };
     else if (f.suppressed) results[f.id] = { status: "suppressed" };
+    else if (leftOut.has(f.id)) results[f.id] = { status: "failed", cause: "stopped", message: leftOut.get(f.id)! };
     else if (skipped.has(f)) results[f.id] = { status: "failed", cause: "timed-out", message: tookTooLong(f.provenance.self.label) };
-    else if (aheadSlow.has(f)) {
+    else if (ahead.stopped.has(f)) {
+      over = slow !== undefined;
+      results[f.id] = { status: "failed", cause: "stopped", message: stoppedOn(f.provenance.self.label) };
+    } else if (over) results[f.id] = { status: "failed", cause: "error", message: KERNEL_RESTARTED };
+    else if (ahead.slow.has(f)) {
       // Its body, asked ahead, took too long while an item before it was built: asked again it would stop the fresh kernel too.
       slow?.note(doc, f);
       results[f.id] = { status: "failed", cause: "timed-out", message: tookTooLong(f.provenance.self.label) };
@@ -1223,6 +1292,7 @@ async function buildTimeline(doc: DesignDocument, cache: BodyCache, calls: Kerne
       try {
         const r = await buildFeature(doc, f, results, bodies, cache, kernel, index);
         if (r.status === "failed" && r.cause === "timed-out") slow?.note(doc, f);
+        if (r.status === "failed" && r.cause === "stopped") [stop, over] = [f, slow !== undefined];
         results[f.id] = r;
       } finally {
         timing?.leave();
@@ -1230,6 +1300,8 @@ async function buildTimeline(doc: DesignDocument, cache: BodyCache, calls: Kerne
     }
     if (marker === f.id) rolled = true;
   }
+  for (const f of ahead.stopped) stop = f; // one kernel, one stop
+  if (stop !== null) slow?.noteStop(doc, stop);
   return { order: features.map((f) => f.id), results, bodies };
 }
 
@@ -1243,12 +1315,13 @@ const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
  * very bodies `buildFeature` asks for, so nothing extra is built; the loop
  * then finds each one asked or answered (`BodyCache.body`). A refusal is
  * read there, with its words. Returns the items whose ask took too long
- * (35d4), filled as the answers come: such an ask is gone from the cache
+ * (35d4) and those the kernel stopped on, filled as the answers come: such an ask is gone from the cache
  * by the time the loop reaches its item, and asked again would run on the
  * fresh kernel, as long.
  */
-function bodiesAtOnce(doc: DesignDocument, cache: BodyCache, kernel: KernelCalls, index: DocIndex, skipped: ReadonlySet<Feature>, timing?: ItemTiming): Set<Feature> {
+function bodiesAtOnce(doc: DesignDocument, cache: BodyCache, kernel: KernelCalls, index: DocIndex, skipped: ReadonlySet<Feature>, timing?: ItemTiming): { slow: Set<Feature>; stopped: Set<Feature> } {
   const slow = new Set<Feature>();
+  const stopped = new Set<Feature>();
   const building = buildingItems(doc);
   for (const f of doc.timeline.features) {
     // A profile size outside the limits is never asked for (the kernel built a negative one mirrored): `buildFeature` fails it.
@@ -1266,9 +1339,9 @@ function bodiesAtOnce(doc: DesignDocument, cache: BodyCache, kernel: KernelCalls
     const ask = isSketchExtrude(f)
       ? extrudeSpec(kernel, doc, f, index, on && originPlacement(on)).then((made) => ("status" in made ? undefined : asked(made.spec)))
       : Promise.resolve().then(() => asked(specOf(doc, f)));
-    ask.catch((e) => void (timedOut(e) && slow.add(f)));
+    ask.catch((e) => void (timedOut(e) ? slow.add(f) : stoppedKernel(e) && stopped.add(f)));
   }
-  return slow;
+  return { slow, stopped };
 }
 
 /** Whether sketch item `f` is placed by the rebuild: on a face (26c) or on a construction plane (59a3), never on an origin plane. */
@@ -1848,6 +1921,7 @@ async function buildFeature(doc: DesignDocument, f: Feature, done: Record<string
     return made(self, rest);
   } catch (e) {
     if (timedOut(e)) return { status: "failed", cause: "timed-out", message: tookTooLong(f.provenance.self.label) };
+    if (stoppedKernel(e)) return { status: "failed", cause: "stopped", message: stoppedOn(f.provenance.self.label) };
     return { status: "failed", cause: "error", message: words(e) };
   }
 }
@@ -2289,7 +2363,7 @@ async function shellRun(doc: DesignDocument, f: Feature, done: Record<string, Fe
   try {
     out = await cache.shelled(b.handle, open, s.thickness);
   } catch (e) {
-    if (timedOut(e)) throw e;
+    if (timedOut(e) || stoppedKernel(e)) throw e;
     if (e instanceof KernelError && (e.kind === "invalid-input" || e.kind === "non-manifold-result" || e.kind === "thin-result")) return { status: "failed", cause: "error", message: `${label} can't be made: ${e.message}`, ...(e.touches.length > 0 ? { touches: e.touches } : {}), ...(e.thin.length > 0 ? { thin: e.thin } : {}) };
     throw e;
   }
@@ -2592,7 +2666,7 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
       for (let copy = 1; result.bodies.some((h) => taken.has(h)); copy++) result = await cache.boolean(t.handle, ts.map((x) => x.handle), op, copy);
       }
     } catch (e) {
-      if (timedOut(e)) throw e;
+      if (timedOut(e) || stoppedKernel(e)) throw e;
       if (e instanceof KernelError && (e.kind === "invalid-input" || e.kind === "non-manifold-result" || e.kind === "thin-result")) {
         // Refused, it still holds the bodies it made for an equal pick, so the next rebuild needn't build them again
         // (a body cut by its own Duplicate, then joined with it: SL #360's seed 11).
