@@ -140,7 +140,7 @@ export function navBar(actions: NavBarActions, signal?: AbortSignal): { element:
     full.dataset.view = "full-screen";
     const show = () => {
       const on = document.fullscreenElement !== null;
-      full.setAttribute("aria-pressed", String(on));
+      full.dataset.on = String(on);
       full.setAttribute("aria-label", on ? "Exit full screen" : "Full screen");
       full.title = on ? "Exit full screen (Escape)" : "Full screen: the whole window for SpindleLabs";
       full.innerHTML = svg(on ? "exit-full-screen" : "full-screen");

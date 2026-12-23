@@ -21,7 +21,7 @@
 
 import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT, workLanded } from "@fission/core";
-import { currentTemperatureUnit, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
+import { announcer, currentTemperatureUnit, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
 import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { quietLends } from "./quiet-lend.ts";
 import { heatShown } from "./flag.ts";
@@ -30,7 +30,7 @@ import { kernelRefusalWords } from "./too-big.ts";
 import { heatGroupOf, heatMaterials, heatPickHint, heatSetUpSection, heatStudyOverlays } from "./heat-panel.ts";
 import { heatCheckOf, heatCheckSection, type HeatCheck, type HeatCheckUi } from "./heat-check.ts";
 import { HEAT_PROBE_HINT, probeLabel, probeOn, probeSection, probeShown, withProbe, type Probe, type ProbeReads } from "./probe.ts";
-import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, type HeatResult } from "./heat-results.ts";
+import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, temperatureWords, type HeatResult } from "./heat-results.ts";
 import { heatTestOf, othersIndices, othersProblems, sharedHoldWords } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
 import { JOINED_HEAT, JOINED_STRESS, joinedNow, joinGroup, joinWords, listWords, withJoined, type JoinGroup } from "./join.ts";
@@ -46,7 +46,7 @@ import { NEXT_FACE_HINT, nextFaceHere, nextFaceWords } from "./next-face.ts";
 import { firstOpen, HEAT_STEPS, heatSummary, heldSummary, madeSummary, meshSummary, PHONE_QUERY, phoneStepsSection, pickingStep, pushedSummary, sheetBottom, STRESS_STEPS, type PhoneStep, type StepId } from "./phone-steps.ts";
 import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
-import { couldRest, drawnAt, fineResultOf, REST_WORDS, resultColours, resultOf, resultOverlays, resultSection, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
+import { couldRest, drawnAt, fineResultOf, REST_WORDS, resultColours, resultOf, resultOverlays, resultSection, resultWords, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
 import { designKey, markIfDesignChanged, markRunDone } from "./design-key.ts";
 import { numberBox } from "./number-box.ts";
 import { answerProblem, directionOf, STAGE_STEP, STAGE_WORDS, stressTestOf, TEST_STEPS } from "./run.ts";
@@ -234,6 +234,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   /** H5j: the stress study's load case shown (by id; its first when this one is gone, after Undo), in memory only. */
   let shownCase: string | null = null;
   let note = "";
+  /** Says a finished run's answer to a screen reader (@fission/ui announcer.ts): the status told its progress and then nothing. */
+  const announce = announcer(doc);
   let shownOverlays: string[] = [];
   let framedBody: string | null = null;
   /** Whether Run checked the study, as it is now, against the design on screen since this mount (a remount starts not run: nothing is saved). */
@@ -780,10 +782,10 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       problems.forEach((p, i) => list.append(...(i > 0 ? [" "] : []), el("li", undefined, p)));
       words.append(list);
     }
-    const run = button("Run", "run", () => void runStudy());
+    const run = button("Run", "run", () => void keepFocus("run", runStudy));
     run.disabled = s === null || s.body === null || running !== null;
     // H5j2: a stress study with load cases runs them all too, one after another.
-    const all = kind() !== "heat" && stressStudy()?.cases !== undefined ? [button("Run all cases", "run-all", () => void runAllCases())] : [];
+    const all = kind() !== "heat" && stressStudy()?.cases !== undefined ? [button("Run all cases", "run-all", () => void keepFocus("run-all", runAllCases))] : [];
     for (const b of all) b.disabled = run.disabled;
     if (!running) return { words, run: [stateLine, run, ...all] };
     bar.resume(); // back in the page: its clock goes on
@@ -1977,6 +1979,17 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * now, with the progress bar and Cancel as for stress. The answer is checked (heat-results.ts `heatAnswerProblem`:
    * the heat books balance) before it is shown; a refusal is said in words; a set-up changed meanwhile shows nothing.
    */
+  /**
+   * Runs `run` from its button `data`, and gives the button the focus back once it ends: the progress bar takes the
+   * button's place meanwhile, so the focus fell to the page (bug-reports #52). Not when the person has moved on.
+   */
+  const keepFocus = async (data: string, run: () => Promise<void>) => {
+    const had = panel.contains(doc.activeElement);
+    await run();
+    if (!had || !live || !awake || (doc.activeElement !== null && doc.activeElement !== doc.body)) return;
+    panel.querySelector<HTMLElement>(`[data-testlab="${data}"]`)?.focus({ preventScroll: true });
+  };
+
   const runHeat = async () => {
     await show(false);
     const s = heatStudy();
@@ -2042,6 +2055,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     note = said;
     if (got) {
       heatResult = got;
+      const unit = currentTemperatureUnit(doc);
+      announce(`Result: hottest ${temperatureWords(got.answer.hottest, unit)}, coldest ${temperatureWords(got.answer.coldest, unit)}.`);
       markRunDone(ctx.graph, studyNode(same.id), from, designKey(ctx.project));
     }
     draw();
@@ -2201,6 +2216,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     note = said;
     if (got) {
       result = got;
+      announce(resultWords(got));
       markRunDone(ctx.graph, studyNode(same.id), from, designKey(ctx.project));
       ran = true;
     }
@@ -2319,6 +2335,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       kept.delete(worst.id);
       shownCase = worst.id;
       result = back.result;
+      announce(`${cases.length > 1 ? `Worst case, ${worst.name}. ` : ""}${resultWords(back.result)}`);
       meshCheck = back.meshCheck;
       fineShownFor = back.fineShownFor;
       ran = true;

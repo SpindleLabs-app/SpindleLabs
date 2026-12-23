@@ -733,12 +733,12 @@ try {
     const steps = ys.map((y, k) => y - (k ? ys[k - 1] : still[0]));
     assert.ok(steps.every((d) => d >= 0 && d <= 3), `uneven steps: ${steps.join(",")}`);
     for (let k = 31; k < 125; k += 31) assert.ok(Math.abs(ys[k] - ys[k - 31] - 59.52) <= 1, `half a second moved ${ys[k] - ys[k - 31]} px, not 59.5`);
-    assert.equal(await page.$eval(".guide-play", (b) => b.getAttribute("aria-pressed")), "true");
+    assert.equal(await page.$eval(".guide-play", (b) => [b.getAttribute("aria-label"), b.getAttribute("aria-pressed")].join()), "Pause,");
     // Space again pauses, and it stays put.
     await page.keyboard.press(" ");
     const after = await page.evaluate(() => window.stepper.run(40));
     assert.ok(after.every((y) => y === after[0]), "still moving after Space paused it");
-    assert.equal(await page.$eval(".guide-play", (b) => b.getAttribute("aria-pressed")), "false");
+    assert.equal(await page.$eval(".guide-play", (b) => [b.getAttribute("aria-label"), b.getAttribute("aria-pressed")].join()), "Play,");
     await page.evaluate(() => window.stepper.release());
     assert.equal(await page.$eval(".guide-hint", (h) => h.hasAttribute("data-shown")), false, "the hint should go once the guide has played");
     await page.waitForFunction(() => getComputedStyle(document.querySelector(".guide-hint")).opacity === "0", null, { timeout: 4000 }); // its fade-out

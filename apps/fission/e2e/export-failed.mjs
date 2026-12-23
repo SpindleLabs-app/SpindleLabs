@@ -30,9 +30,9 @@ async function check(name, fn) {
   }
 }
 
-const MISSING_STL = "Extrude 1 failed, so it is not in the STL: the part is saved without it. Fix it in the timeline (red) to include it.";
-const OLD_STL = "Extrude 1 still has its old shape, and so does the STL. Fix it in the timeline (red) to export your latest changes.";
-const MISSING_PRINT = "Extrude 1 failed in Design, so the print is without what it makes. Fix it in the Design timeline (red) to include it.";
+const MISSING_STL = "Extrude 1 failed, so it is not in the STL: the part is saved without it. Fix it in the timeline (red, marked failed) to include it.";
+const OLD_STL = "Extrude 1 still has its old shape, and so does the STL. Fix it in the timeline (red, marked failed) to export your latest changes.";
+const MISSING_PRINT = "Extrude 1 failed in Design, so the print is without what it makes. Fix it in the Design timeline (red, marked failed) to include it.";
 
 try {
   for (const width of [1280, 375]) {
