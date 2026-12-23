@@ -21,7 +21,7 @@
 // shapes themselves do (overlap.ts), and the answer is said in words and
 // marked on both parts. Styles: src/styles/laser-page.css.
 
-import { NewerFormatError, workLanded, type GeometryReference, type ListedObject, type MountedWorkspace, type Outline, type RepresentationRegistry, type WorkspaceContext } from "@fission/core";
+import { commaWords, NewerFormatError, readDecimalText, workLanded, type GeometryReference, type ListedObject, type MountedWorkspace, type Outline, type RepresentationRegistry, type WorkspaceContext } from "@fission/core";
 import { saveFile, signKey, type SaveKind } from "@fission/ui";
 import { planeSeenAs } from "@fission/viewport";
 import { sheetDxf } from "./dxf.ts";
@@ -155,6 +155,21 @@ export function pairWords(aLabel: string, bLabel: string, r: PartsRelation): { w
 
 /** A part's size in the parts list: to 0.01 mm, enough to tell parts apart (the words that refuse a size keep mmWords' 0.0001 mm, where 0.001 mm decides). */
 export const listMm = (v: number) => `${Number(v.toFixed(2))}`;
+
+/**
+ * The number typed in a box (NaN when it is empty), or in words why it can't be read. Text boxes read by core's
+ * `readDecimalText`, as Design's and TestLab's are: a browser's own number box dropped a decimal comma, so 50,5 became
+ * 505 and was stored (bug-reports #53).
+ */
+export function readBox(text: string): number | string {
+  if (text.trim() === "") return Number.NaN;
+  const read = readDecimalText(text);
+  if (!("why" in read)) return read.value;
+  return read.why === "comma" ? commaWords(text) : `"${text.trim()}" isn't a number: type the number alone (a decimal point or one decimal comma is fine).`;
+}
+
+/** A place or an angle as its box shows it: to 12 significant digits, so the last bit of a sum is not read as a size (33.3, not 33.30000000000001). */
+export const boxNumber = (v: number): string => String(Number(v.toPrecision(12)));
 
 /** The words under the bed: how many parts are on it, each one left off with why, and (given the bed) each one reaching past its edge and each pair that overlaps or touches. */
 export function layoutWords(layout: Layout, offered: number, bed?: Bed, pairs: readonly PairRelation[] = []): string {
@@ -318,16 +333,16 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
   panel.className = "laser-page";
   panel.setAttribute("aria-label", "Laser bed");
   panel.innerHTML = `<h2>Laser bed</h2>
-<label class="laser-page-field">Width <input name="width" type="number" min="1" max="3000" step="any" inputmode="decimal"> mm</label>
-<label class="laser-page-field">Height <input name="height" type="number" min="1" max="3000" step="any" inputmode="decimal"> mm</label>
-<label class="laser-page-field">Gap between parts <input name="gap" type="number" min="0" step="any" inputmode="decimal"> mm</label>
+<label class="laser-page-field">Width <input name="width" type="text" inputmode="decimal" autocomplete="off"> mm</label>
+<label class="laser-page-field">Height <input name="height" type="text" inputmode="decimal" autocomplete="off"> mm</label>
+<label class="laser-page-field">Gap between parts <input name="gap" type="text" inputmode="decimal" autocomplete="off"> mm</label>
 <p class="laser-page-words" role="status"></p>
 <button type="button" class="laser-page-arrange" data-arrange>Arrange in rows</button>
 <fieldset class="laser-page-part" hidden>
 <legend></legend>
-<label class="laser-page-field">X <input name="x" type="number" step="any" inputmode="decimal"> mm</label>
-<label class="laser-page-field">Y <input name="y" type="number" step="any" inputmode="decimal"> mm</label>
-<label class="laser-page-field">Angle <input name="angle" type="number" step="any" inputmode="decimal"> °</label>
+<label class="laser-page-field">X <input name="x" type="text" inputmode="decimal" autocomplete="off"> mm</label>
+<label class="laser-page-field">Y <input name="y" type="text" inputmode="decimal" autocomplete="off"> mm</label>
+<label class="laser-page-field">Angle <input name="angle" type="text" inputmode="decimal" autocomplete="off"> °</label>
 <p class="laser-page-part-words" role="status"></p>
 <div class="laser-page-turns"><button type="button" data-turn="90">Turn left</button><button type="button" data-turn="-90">Turn right</button><button type="button" data-flip>Flip</button><button type="button" data-rows>Back in the rows</button></div>
 </fieldset>
@@ -500,9 +515,9 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     partBox.hidden = part === null;
     if (part) {
       partBox.querySelector("legend")!.textContent = part.label;
-      input("x").value = String(part.x);
-      input("y").value = String(part.y);
-      input("angle").value = String(part.angle);
+      input("x").value = boxNumber(part.x);
+      input("y").value = boxNumber(part.y);
+      input("angle").value = boxNumber(part.angle);
       const at = layout.placed.indexOf(part);
       const meets = pairs.flatMap((p) => (p.a === at || p.b === at ? (pairWords(layout.placed[p.a].label, layout.placed[p.b].label, p.relation)?.words ?? []) : []));
       const said = [offBedWords(part, d.bed) ?? [], meets].flat();
@@ -516,7 +531,11 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
   const onPart = (name: string) => {
     const p = layout.placed.find((x) => x.id === picked);
     if (!p) return;
-    const typed = input(name).value.trim() === "" ? NaN : Number(input(name).value);
+    const typed = readBox(input(name).value);
+    if (typeof typed === "string") {
+      partWords.textContent = typed; // the box keeps its text, to be put right
+      return;
+    }
     if (name === "angle") return turn(p.id, 0, typed);
     put(p, { x: name === "x" ? typed : p.x, y: name === "y" ? typed : p.y, angle: p.angle, ...(p.flip && { flip: true as const }) }, `Move ${p.label} on the laser bed`);
   };
@@ -538,11 +557,10 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
   });
 
   const onBed = () => {
-    const width = Number(input("width").value);
-    const height = Number(input("height").value);
-    const gap = Number(input("gap").value);
-    const empty = ["width", "height", "gap"].some((n) => input(n).value.trim() === "");
-    const why = empty ? "Type a number of mm in each box." : bedRefusal({ width, height }, gap);
+    const read = ["width", "height", "gap"].map((n) => readBox(input(n).value));
+    const unread = read.find((r) => typeof r === "string");
+    const [width, height, gap] = read as number[]; // every one a number once `unread` is none
+    const why = unread !== undefined ? String(unread) : read.some(Number.isNaN) ? "Type a number of mm in each box." : bedRefusal({ width, height }, gap);
     bedRefused = why;
     if (why) {
       words.textContent = why;

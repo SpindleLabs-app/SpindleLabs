@@ -226,6 +226,9 @@ export function verdictWords(r: Result): string {
   return band === "close" ? "Holds, just" : "Holds";
 }
 
+/** What a screen reader hears when a run ends: "Result: Holds, safety factor 72." */
+export const resultWords = (r: Result): string => `Result: ${verdictWords(r)}, safety factor ${factorWords(r.answer.safetyFactor)}.`;
+
 /**
  * Where it would start to break, or null when nothing is stressed. The answer is linear, so every stress grows in step
  * with the loads, and the biggest reaches the strength when the loads are the safety factor times what they are. One

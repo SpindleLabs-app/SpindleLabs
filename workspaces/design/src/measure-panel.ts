@@ -5,6 +5,7 @@
 // panel shows what it is given and reports what was pressed. Styles:
 // src/styles/measure-panel.css.
 
+import { announcer } from "@fission/ui";
 import type { MeasureRow } from "./measure-tool.ts";
 
 export interface MeasureEvents {
@@ -67,6 +68,9 @@ export function measurePanel(slot: HTMLElement, on: MeasureEvents): MeasurePanel
   buttons.append(close);
   box.append(title, first.value.parentElement!, second.value.parentElement!, hint, table, error, buttons);
   let open = false;
+  /** The answer last said to a screen reader: said again only when it changes. */
+  let answerSaid = "";
+  const say = announcer(document);
   const fill = (p: { value: HTMLElement; drop: HTMLButtonElement }, words: string | null) => {
     p.value.textContent = words ?? NOTHING_PICKED;
     p.value.classList.toggle("measure-panel-empty", words === null);
@@ -85,6 +89,11 @@ export function measurePanel(slot: HTMLElement, on: MeasureEvents): MeasurePanel
     setRows(rows) {
       // A pick's own facts are marked, so a phone can leave them out under a distance (measure-panel.css).
       table.classList.toggle("measure-pair", rows.some((r) => r.id === "distance"));
+      // The answer said, not only shown: a distance without the picks' own facts, or those facts while there is one pick.
+      const pair = rows.some((r) => r.id === "distance");
+      const words = rows.filter((r) => !pair || !/^(first|second)-/.test(r.id)).map((r) => `${r.label} ${r.value}`).join(", ");
+      if (open && words !== "" && words !== answerSaid) say(words);
+      answerSaid = words;
       table.replaceChildren(
         ...rows.flatMap((r) => {
           const own = /^(first|second)-/.test(r.id) ? "measure-own" : "";

@@ -104,6 +104,19 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
   /** Another workspace shows: what was typed waits here, and still follows the unit. */
   let asleep = false;
   const unitNow = (): Unit => currentUnit(document);
+  /**
+   * The exact length of a box a change of unit wrote, with the rounded text it shows: 10 mm shows 0.394 in, which read
+   * back is 10.0076 (bug-reports #75 M8-4). It holds while the box says that text and no one has typed in it.
+   */
+  let exact = new Map<TypedField, { text: string; value: number }>();
+  /** The ones `clear` last took with their boxes' texts, for `restore`. */
+  let cleared: typeof exact = new Map();
+  /** What box `f` holds in `unit`, or null when empty. */
+  const held = (f: TypedField, unit: Unit): Reading | null => {
+    const text = boxes.get(f)!.input.value.trim();
+    const kept = exact.get(f);
+    return text === "" ? null : kept?.text === text ? { value: kept.value } : read(f, text, unit);
+  };
   const extras = new Map<TypedField, HTMLElement>();
   /** Each extra right under its box's row, when its box shows. */
   const placeExtras = () => {
@@ -128,26 +141,24 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
 
   const locks = (): Locks => {
     const out: Locks = {};
-    for (const [f, b] of boxes) {
-      if (!fields.includes(f) || b.input.value.trim() === "") continue;
-      const r = read(f, b.input.value, unitNow());
-      if ("value" in r) out[f] = r.value;
+    for (const f of boxes.keys()) {
+      const r = fields.includes(f) ? held(f, unitNow()) : null;
+      if (r && "value" in r) out[f] = r.value;
     }
     return out;
   };
   /** The first shown box whose text is not empty and reads as no size (shown red), or null. */
   const refused = (): HTMLInputElement | null => {
     for (const f of fields) {
-      const input = boxes.get(f)!.input;
-      if (input.value.trim() !== "" && "error" in read(f, input.value, unitNow())) return input;
+      const r = held(f, unitNow());
+      if (r && "error" in r) return boxes.get(f)!.input;
     }
     return null;
   };
   /** Shows each box's padlock or its reason, from its text now. */
   function mark(f: TypedField) {
     const b = boxes.get(f)!;
-    const text = b.input.value.trim();
-    const r = text === "" ? null : read(f, text, unitNow());
+    const r = held(f, unitNow());
     const locked = r !== null && "value" in r;
     b.lock.hidden = !locked;
     b.row.classList.toggle("typed-entry-locked", locked);
@@ -190,6 +201,7 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
     error.hidden = true;
     row.append(name, input, unit, lock, error);
     input.addEventListener("input", () => {
+      exact.delete(f);
       mark(f);
       on.locks(locks());
     });
@@ -233,8 +245,11 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
       if (label !== to || !fields.includes(f)) continue;
       const text = b.input.value.trim();
       const was: Unit = to === "mm" ? "in" : "mm";
-      const r = text === "" ? null : read(f, text, was);
-      if (r && "value" in r) b.input.value = boxShown(r.value, to);
+      const r = held(f, was);
+      if (r && "value" in r) {
+        b.input.value = boxShown(r.value, to);
+        exact.set(f, { text: b.input.value, value: r.value });
+      }
       else if (text !== "") b.input.value = ""; // a refused text has no length to convert
       b.input.placeholder = "";
       mark(f);
@@ -262,6 +277,7 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
         for (const b of boxes.values()) b.row.remove();
         for (const f of fields) root.append(boxes.get(f)?.row ?? box(f));
         placeExtras();
+        exact.clear();
         for (const f of fields) {
           boxes.get(f)!.input.value = "";
           mark(f);
@@ -298,12 +314,15 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
       if (fields.length === 0) return;
       const input = boxes.get(fields[0])!.input;
       input.focus();
+      exact.delete(fields[0]);
       input.value = text;
       mark(fields[0]);
       on.locks(locks());
     },
     clear(keepFocus = false) {
       const had = api.focused;
+      cleared = exact;
+      exact = new Map();
       for (const f of fields) {
         boxes.get(f)!.input.value = "";
         mark(f);
@@ -320,6 +339,8 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
       if (back.length === 0) return false;
       for (const f of back) {
         boxes.get(f)!.input.value = texts[f]!;
+        const was = cleared.get(f);
+        if (was) exact.set(f, was);
         mark(f);
       }
       on.locks(locks());
@@ -333,6 +354,7 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
     hide() {
       asleep = false;
       if (api.focused) (document.activeElement as HTMLElement | null)?.blur();
+      exact.clear();
       for (const f of fields) boxes.get(f)!.input.value = "";
       fields = [];
       for (const b of boxes.values()) b.row.remove();

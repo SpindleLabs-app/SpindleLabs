@@ -319,7 +319,7 @@ test("one design the service refuses is marked and passed over: every other proj
   assert.deepEqual(bodies(acc), ["Fine part=fine", "Other part=also fine"]);
   assert.equal(readLinks(a.store, "ada").get("bad")?.skip, "refused");
   const before = saves(acc);
-  assert.deepEqual(await a.sync.syncAll(), { kind: "done", sent: 0, copies: [], tooBig: [] });
+  assert.deepEqual(await a.sync.syncAll(), { kind: "done", sent: 0, copies: [], tooBig: [], refused: ["Odd file"] }, "said while it is so (bug-reports #63, L5-4)");
   assert.equal(saves(acc), before, "not tried again unchanged");
   a.edit("bad", "now clean");
   await a.sync.syncAll();

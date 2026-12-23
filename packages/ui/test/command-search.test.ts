@@ -77,7 +77,7 @@ test("an off command is listed but never runs (the first runnable one is marked)
   assert.equal(rows()[0], "Extrude *", "the first that can run is marked");
   type("nothing like it");
   assert.deepEqual(rows(), []);
-  assert.equal((doc.querySelector(".command-search-none") as HTMLElement).hidden, false);
+  assert.equal(doc.querySelector(".command-search-none")!.textContent, "No command by that name.");
 });
 
 test("Escape and a press outside close it, running nothing; the commands are read afresh at each open", (t) => {
@@ -171,4 +171,15 @@ test("a command runs as the workspace has it when it is run, not as it was when 
   assert.equal(box.isOpen, true, "the box stays, showing what can be run now");
   assert.equal(doc.getElementById("command-search-extrude"), null);
   box.close();
+});
+
+test("nothing matching is heard: the line is a status that is there from the start, its words coming and going (bug-reports #52)", () => {
+  const { doc, type } = page();
+  commandSearch(doc, () => COMMANDS).open();
+  const line = doc.querySelector<HTMLElement>(".command-search-none")!;
+  assert.deepEqual([line.getAttribute("role"), line.hidden, line.textContent], ["status", false, ""]);
+  type("zzz");
+  assert.equal(line.textContent, "No command by that name.");
+  type("mo");
+  assert.equal(line.textContent, "");
 });

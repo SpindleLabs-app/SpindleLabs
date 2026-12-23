@@ -29,7 +29,7 @@
   .move-panel button, .move-panel .move-panel-box input { min-height: 44px; }
   .move-panel .move-panel-pivot summary { min-height: 44px; display: flex; align-items: center; }
   /* Short enough for a phone's sheet: the longer words go, the boxes stay. */
-  .move-panel > .move-panel-note:not(#move-pick) { display: none; }
+  .move-panel > .move-panel-note:not(#move-pick, #move-later) { display: none; }
 }
 @media (max-width: 640px) {
   /* In the phone's Properties sheet the Move panel is alone, so the sheet is only as tall as it. */

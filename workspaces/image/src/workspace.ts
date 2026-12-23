@@ -4,8 +4,10 @@
 // viewport, seen from above. The open image is kept
 // while other workspaces are shown, but not saved with the project yet (G6).
 
-import { MAX_IMAGE_BYTES, type MountedWorkspace, type WorkspaceContext } from "@fission/core";
+import { CANVAS_BLOCKED, canvasReads, MAX_IMAGE_BYTES, PATTERN_SIDE, type MountedWorkspace, type WorkspaceContext } from "@fission/core";
 import { setBrightness, setDpi, setLayerVisible, setMmPerPixel, toImageRep, type ImageDocument, type Pixels } from "./document.ts";
+import { checkPicture, withoutColourProfile } from "./damage.ts";
+import { ImageError } from "./errors.ts";
 import { openImage } from "./open.ts";
 import { imageObjects } from "./representations.ts";
 import { brightnessView, layerRows, NOT_SAVED_NOTE, parseBrightnessInput, parseSizeInput, sizeView } from "./panels.ts";
@@ -17,10 +19,15 @@ import type { PhysicalSize } from "./physical-size.ts";
  * the file with its EXIF orientation already set to 1 (open.ts,
  * orientation.ts), so the browser has nothing to turn: imageOrientation
  * "none" no longer stops current Chromium turning a photo, and
- * "from-image" is the value every browser accepts.
+ * "from-image" is the value every browser accepts. Checked first and given
+ * without its colour profile (damage.ts): WebKit and Firefox draw a damaged
+ * file blank instead of refusing it, and WebKit applies a profile whatever
+ * colorSpaceConversion says.
  */
 async function browserDecode(bytes: Uint8Array, format: PhysicalSize["format"]): Promise<Pixels> {
-  const blob = new Blob([bytes as BlobPart], { type: `image/${format}` });
+  await checkPicture(bytes, format);
+  if (!canvasReads(new OffscreenCanvas(PATTERN_SIDE, PATTERN_SIDE).getContext("2d")!)) throw new ImageError("unsupported", CANVAS_BLOCKED);
+  const blob = new Blob([withoutColourProfile(bytes, format) as BlobPart], { type: `image/${format}` });
   const bitmap = await createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none", imageOrientation: "from-image" });
   try {
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -193,7 +200,6 @@ export function mountImage(ctx: WorkspaceContext, decode = browserDecode): Mount
         eye.className = "layer-visibility";
         eye.textContent = r.visible ? "Hide" : "Show";
         eye.setAttribute("aria-label", `${r.visible ? "Hide" : "Show"} ${r.name}`);
-        eye.setAttribute("aria-pressed", String(!r.visible)); // pressed = hidden
         eye.addEventListener("click", () => {
           if (!current) return;
           current = setLayerVisible(current, r.id, !r.visible);

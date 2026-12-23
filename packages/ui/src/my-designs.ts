@@ -27,6 +27,8 @@ export interface DesignRowWords {
   picture: string | null;
   /** The one open in this browser now. */
   open: boolean;
+  /** Open here, and the account holds a newer one, saved on another device. */
+  newer: boolean;
 }
 
 /** The workspaces' names as tags ("SliceLab"); a tag this build doesn't know shows as it is, capitalised. */
@@ -34,11 +36,12 @@ const TAGS: Readonly<Record<string, string>> = WORKSPACE_NAMES;
 export const tagOf = (source: string) => TAGS[source] ?? source.replace(/^./, (c) => c.toUpperCase());
 
 /** The rows, in the order given (the account's: newest first). Pure, so it is tested by hand. */
-export function designRows(designs: readonly AccountDesign[], openRemote: string | null, now: Date, date?: (d: Date) => string): DesignRowWords[] {
+export function designRows(designs: readonly AccountDesign[], openRemote: string | null, now: Date, date?: (d: Date) => string, newerRemote: string | null = null): DesignRowWords[] {
   return designs.map((d) => {
     const open = d.id === openRemote;
+    const newer = open && d.id === newerRemote;
     const saved = savedWhen(d.savedAt, now, date);
-    return { id: d.id, name: d.name || "Untitled", tag: tagOf(d.source), when: open ? `${saved} · open now` : saved, picture: d.picture, open };
+    return { id: d.id, name: d.name || "Untitled", tag: tagOf(d.source), when: newer ? `${saved} on another device · an older one is open now` : open ? `${saved} · open now` : saved, picture: d.picture, open, newer };
   });
 }
 
@@ -62,7 +65,7 @@ export const KEEPING_OFF_NOTE = "Keeping designs in your account is off. Nothing
 export function othersWords(state: "ask" | "left", count: number): string {
   const n = count === 1 ? "1 project was" : `${count} projects were`;
   return state === "ask"
-    ? `${n} in this browser before you signed in. Keep ${count === 1 ? "it" : "them"} in your account too? On a shared computer ${count === 1 ? "it" : "they"} may be someone else's. Nothing is sent until you choose.`
+    ? `${n} in this browser before you signed in. Keep ${count === 1 ? "it" : "them"} in your account too? On a shared computer ${count === 1 ? "it" : "they"} may be someone else's. ${count === 1 ? "It isn't" : "They aren't"} sent until you choose.`
     : `${n} in this browser before you signed in and ${count === 1 ? "isn't" : "aren't"} kept in your account.`;
 }
 /** The offer to keep again projects whose designs were deleted from the account but changed here since. */
@@ -79,6 +82,8 @@ export interface MyDesignsParts {
   list(): Promise<AccountDesign[]>;
   /** The account's id for the design open in this browser now, if it is kept there. */
   openRemote(): string | null;
+  /** The same, when the account holds a newer one than is open here (saved on another device): its row offers to open it. Read once the list is. */
+  newer?(): string | null;
   /** Brings design `id` into this browser and opens it; a refusal is said in the dialog, which stays. */
   open(id: string): Promise<void>;
   /** Deletes design `id` from the account. */
@@ -135,7 +140,6 @@ export function myDesigns(doc: Document, parts: MyDesignsParts): MyDesigns {
   const goneRow = el("div", { id: "my-designs-gone", className: "my-designs-others my-designs-gone" });
   const status = el("p", { id: "my-designs-status", className: "my-designs-status" });
   status.setAttribute("role", "status"); // read out as it changes
-  status.setAttribute("role", "status");
   const items = el("ul", { id: "my-designs-items", className: "my-designs-items" });
   const body = el("div", { className: "my-designs-body" });
   body.append(note, keepRow, space, others, goneRow, status, items);
@@ -162,10 +166,10 @@ export function myDesigns(doc: Document, parts: MyDesignsParts): MyDesigns {
       items.replaceChildren();
       return say(`Your designs can't be listed right now. ${message(listed.e)}`, true);
     }
-    const rows = designRows(listed.v, parts.openRemote(), (parts.now ?? (() => new Date()))());
+    const rows = designRows(listed.v, parts.openRemote(), (parts.now ?? (() => new Date()))(), undefined, parts.newer?.() ?? null);
     items.replaceChildren(...rows.map(rowFor));
     if (status.classList.contains("bad")) return;
-    say(on === false ? KEEPING_OFF_NOTE : rows.length === 0 ? NO_DESIGNS : parts.syncWords(), false);
+    say(on === false ? KEEPING_OFF_NOTE : parts.syncWords() || (rows.length === 0 ? NO_DESIGNS : ""), false);
   }
 
   /** The question about projects from before signing in, or the offer to keep the ones left out after all. */
@@ -206,11 +210,11 @@ export function myDesigns(doc: Document, parts: MyDesignsParts): MyDesigns {
     const actions = el("div", { className: "my-design-actions" });
     const plain = () => {
       actions.replaceChildren();
-      const open = el("button", { type: "button", className: "my-designs-button my-design-open", textContent: "Open", title: `Open “${row.name}” in this browser` });
+      const open = el("button", { type: "button", className: "my-designs-button my-design-open", textContent: row.newer ? "Open newer" : "Open", title: row.newer ? `Open the newer “${row.name}” in place of the one open here` : `Open “${row.name}” in this browser` });
       const del = el("button", { type: "button", className: "my-designs-button my-design-delete", textContent: "Delete", title: `Delete “${row.name}” from your account (asks first)` });
       open.addEventListener("click", () => void act(() => parts.open(row.id), true));
       del.addEventListener("click", asking);
-      if (!row.open) actions.append(open);
+      if (!row.open || row.newer) actions.append(open);
       actions.append(del);
     };
     const asking = () => {

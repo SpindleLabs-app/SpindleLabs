@@ -1622,6 +1622,22 @@ test("opened while an OK in Design is still being checked: says so, then lists t
   page.unmount();
 });
 
+test("bug-reports #52: a finished run says its answer, and Run, whose place the progress bar took, has the focus again", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = await setUp(c, "pla");
+  const doc = c.ctx.properties.ownerDocument;
+  doc.body.append(c.ctx.properties); // on the page, so a button can hold the focus
+  const said = () => [...doc.querySelectorAll("#said p")].map((p) => p.textContent);
+  last<HTMLElement>(c, "[data-testlab=run]")!.focus();
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 6; i++) await c.settle();
+  // PLA across the layers: 35 MPa over the stand-in's 10 MPa is 3.5, over the 1.5 that Holds asks.
+  assert.deepEqual(said(), ["Result: Holds, safety factor 3.5."]);
+  assert.equal((doc.activeElement as HTMLElement | null)?.dataset.testlab, "run");
+  page.unmount();
+});
+
 test("Tab straight after typing a load: the panel waits until the focus has moved, then redraws with it there (bug-reports #67, T1-2)", async () => {
   const c = context(1);
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
