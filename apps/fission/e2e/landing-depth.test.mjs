@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { STARTER_MATERIALS, MORE_MATERIALS } from "../../../packages/core/src/model/material.ts";
-import { PREVIEW_SWITCHES, stillPreview } from "./public-claims.mjs";
+import { openSteps, PREVIEW_SWITCHES, stillPreview } from "./public-claims.mjs";
 
 const ROOT = new URL("../../../", import.meta.url);
 const read = (f) => (existsSync(new URL(f, ROOT)) ? readFileSync(new URL(f, ROOT), "utf8") : null);
@@ -43,7 +43,9 @@ export function depthProblems(html, readme, arm, readFile = read) {
   const samples = readFile("workspaces/design/src/samples.ts") ?? "";
   const bodies = /(\d+) bodies/.exec(history)?.[1];
   if (!bodies || !samples.includes(`${bodies} bodies`)) out.push(`the arm card's ${bodies} bodies isn't what the example says`);
-  if (!/editable/.test(history) || !/turns red and says why/.test(history)) out.push("the history card doesn't say steps stay editable and failures say why");
+  const open = /(\d+) sketches, extrudes and moves/.exec(history)?.[1];
+  if (Number(open) !== openSteps(arm)) out.push(`the arm card says ${open} steps can be changed, its file has ${openSteps(arm)}`);
+  if (!/rebuilds/.test(history) || !/turns red and says why/.test(history)) out.push("the history card doesn't say edits rebuild and failures say why");
   const materials = /(\d+) materials/.exec(testlab)?.[1];
   const library = STARTER_MATERIALS.length + MORE_MATERIALS.length;
   if (Number(materials) !== library) out.push(`TestLab card says ${materials} materials, the library has ${library}`);
@@ -99,6 +101,7 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   };
   assert.match(depthProblems(swap(HTML, "91 bodies from 272 steps", "91 bodies from 300 steps"), README, ARM).join(), /says 300 steps/);
   assert.match(depthProblems(swap(HTML, "91 bodies from 272 steps", "95 bodies from 272 steps"), README, ARM).join(), /95 bodies/);
+  assert.match(depthProblems(swap(HTML, "any of its 226 sketches", "any of its 272 sketches"), README, ARM).join(), /says 272 steps can be changed, its file has 226/);
   assert.match(depthProblems(swap(HTML, "23 materials", "40 materials"), README, ARM).join(), /says 40 materials/);
   assert.match(depthProblems(swap(HTML, 'tests <span class="landing-depth-tag">Preview</span>', "tests"), README, ARM).join(), /TestLab card not tagged/);
   assert.match(depthProblems(HTML, README, ARM, (f) => (f.includes("laser/src/flag") ? null : read(f))).join(), /LaserLab is no longer behind/);
@@ -109,5 +112,5 @@ test("deliberate breaks: each rule finds the fault it is for", () => {
   assert.match(depthProblems(swap(HTML, "handed back no wrong part and never crashed.", "handed back no wrong part, never crashed and never refused a part it could have built."), README, ARM).join(), /false refusal count isn't kept/);
   assert.match(depthProblems(HTML, swap(README, "| **Wrong solid handed back** | **0** |", "| **Wrong solid handed back** | **1** |"), ARM).join(), /no wrong part isn't backed/);
   assert.match(depthProblems(swap(HTML, "Every result is an estimate.", "Every result is exact."), README, ARM).join(), /estimates/);
-  assert.match(depthProblems(swap(HTML, "and every one stays editable.", "and every one stays editable, strength tested."), README, ARM).join(), /preview named in an untagged card/);
+  assert.match(depthProblems(swap(HTML, "all kept in the timeline.", "all kept in the timeline, strength tested."), README, ARM).join(), /preview named in an untagged card/);
 });
