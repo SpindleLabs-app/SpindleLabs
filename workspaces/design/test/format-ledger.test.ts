@@ -84,10 +84,14 @@ export function propertyNames(source: string, name: string): string[] {
 // today's rule. A version 32 reader would move what is drawn on either.
 // Design data version 34 (bug-reports #75): a projected line names the corners its two ends are on (`corners`), so a side
 // drawn again beside its edge leaves them where they were; a version 33 reader would drop the names and swap the ends.
-const LEDGER_VERSION = 34;
+// Design data version 35 (bug-reports #75): a construction keeps the way its line runs (`way`) and its body's frame (`base`),
+// a sketch on its plane that body's frame (`drawnOn`), a Chamfer the faces its distances are along (`sides`), and an item
+// working on whole bodies the pieces that came off them since (`splits`); a version 34 reader would drop them and turn,
+// swap or leave out what they hold.
+const LEDGER_VERSION = 35;
 const LEDGER: { file: string; type: string; names: string[] }[] = [
   { file: "workspaces/design/src/document.ts", type: "DesignDocument", names: ["version", "nextId", "profiles", "sketches", "timeline", "kept", "bodies", "nextBody", "hidden", "shownPlanes", "colours"] },
-  { file: "workspaces/design/src/document.ts", type: "Sketch", names: ["id", "points", "curves", "constraints", "face", "drawn", "pins", "projected"] },
+  { file: "workspaces/design/src/document.ts", type: "Sketch", names: ["id", "points", "curves", "constraints", "face", "drawn", "drawnOn", "pins", "projected"] },
   { file: "workspaces/design/src/document.ts", type: "KeptShape", names: ["points", "curves", "placement", "origin"] },
   { file: "workspaces/design/src/document.ts", type: "SketchLineCurve", names: ["id", "kind", "start", "end", "construction"] },
   { file: "workspaces/design/src/document.ts", type: "SketchCircleCurve", names: ["id", "kind", "centre", "radius", "construction", "fit"] },

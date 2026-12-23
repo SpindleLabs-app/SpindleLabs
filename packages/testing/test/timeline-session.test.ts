@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { MODEL_FAULTS, type ModelFault } from "../src/timeline-model.ts";
 import { MODEL_KNOWS } from "../src/landed.ts";
-import { close, failureOf, MATCH_REL, modelSubject, randomSession, rebuildDiff, runSession, shrinkSession, TimelineFailure, type SessionCounts, type SessionOp, type TimelineSubject } from "../src/timeline-session.ts";
+import { close, failureOf, MATCH_REL, modelSubject, randomSession, splitSession, rebuildDiff, runSession, shrinkSession, TimelineFailure, type SessionCounts, type SessionOp, type TimelineSubject } from "../src/timeline-session.ts";
 
 // 24 seeds from 35e2: with Moves drawn too, a reference lost on a built feature first happens at seed 18.
 const SEEDS = process.env.FISSION_SEED ? [BigInt(process.env.FISSION_SEED)] : Array.from({ length: 24 }, (_, k) => BigInt(k + 1));
@@ -141,6 +141,9 @@ const CAUGHT_BY: Record<ModelFault, string> = {
   "combine-tool-kept": "two faces share a name",
   "combine-not-held": "the rebuild differs from the model",
   "combine-pieces-dropped": "the rebuild differs from the model",
+  // Bug-reports #75 M2-6: caught by the sessions of bodies coming apart (`splitSession`), which the plain ones hardly reach.
+  "split-copied-in-half": "the rebuild differs from the model",
+  "split-combined-in-half": "the rebuild differs from the model",
   "combine-op-ignored": "outcome differs from the model",
   "combine-refusal-changes": "the rebuild differs from the model",
   // Pieces of one face left untagged carry one name: the subject's own rebuild shows it.
@@ -170,18 +173,22 @@ const CAUGHT_BY: Record<ModelFault, string> = {
 const LATE_SEEDS: Partial<Record<ModelFault, bigint[]>> = { "combine-face-moves-with-target": [77n], "reorder-past-reader": [49n], "extrude-base-dropped": [26n], "combine-first-piece": [64n] };
 
 /** The first seed whose session the planted bug fails, and how. */
-async function firstFailure(make: () => TimelineSubject, late: readonly bigint[] = []): Promise<{ seed: bigint; failure: TimelineFailure } | null> {
+async function firstFailure(make: () => TimelineSubject, late: readonly bigint[] = [], session = (seed: bigint) => randomSession(seed, 150, MODEL_KNOWS)): Promise<{ seed: bigint; failure: TimelineFailure } | null> {
   // 24 seeds from 35e2: the rarest catches (a reference falling back, a lost plane not held) come at seeds 18 and 19.
   for (const seed of [...Array.from({ length: 24 }, (_, k) => BigInt(k + 1)), ...late]) {
-    const failure = await failureOf(make, randomSession(seed, 150, MODEL_KNOWS));
+    const failure = await failureOf(make, session(seed));
     if (failure) return { seed, failure };
   }
   return null;
 }
 
+test("the model passes its own checks over sessions of bodies coming apart (seeds 1 to 24)", async () => {
+  for (let seed = 1n; seed <= 24n; seed++) assert.equal((await failureOf(() => modelSubject(), splitSession(seed, 40)))?.message, undefined, `seed ${seed}`);
+});
+
 for (const fault of MODEL_FAULTS)
   test(`planted bug "${fault}" is caught: ${CAUGHT_BY[fault]}`, async () => {
-    const found = await firstFailure(() => modelSubject([fault]), LATE_SEEDS[fault]);
+    const found = await firstFailure(() => modelSubject([fault]), LATE_SEEDS[fault], fault.startsWith("split-") ? (seed) => splitSession(seed, 40) : undefined);
     assert.ok(found, `no session caught ${fault}`);
     assert.equal(found.failure.check, CAUGHT_BY[fault], found.failure.message);
   });

@@ -146,9 +146,9 @@ export type ModelItem =
   /** A Move (35e2): `bodies` turned `turnZ` degrees about the upright line through `pivot`, then shifted by `shift` (mm); it makes no body. */
   | { id: string; kind: "move"; bodies: string[]; shift: Vec3; turnZ: number; pivot: Point; suppressed: boolean; pieces?: string[] }
   /** A Combine (35f1d2): `target`'s body with `tool`'s (the bodies of those items), the tool used up unless `keep` (timeline-combine.ts). */
-  | { id: string; kind: "combine"; target: string; tool: string; operation: CombineOperation; keep: boolean; suppressed: boolean }
+  | { id: string; kind: "combine"; target: string; tool: string; operation: CombineOperation; keep: boolean; suppressed: boolean; splits?: ModelSplit[] }
   /** A Duplicate (35e2): a copy of `body` (an item's body) where it is at the Duplicate, a body of its own named by the Duplicate. */
-  | { id: string; kind: "duplicate"; body: string; suppressed: boolean };
+  | { id: string; kind: "duplicate"; body: string; suppressed: boolean; splits?: ModelSplit[] };
 
 type MoveItem = Extract<ModelItem, { kind: "move" }>;
 type CombineItem = Extract<ModelItem, { kind: "combine" }>;
@@ -160,6 +160,12 @@ export interface Kept {
   curves: string[];
   lift?: number;
   turn?: Turn;
+}
+
+/** A piece (`pieceKey`) that came off body `of` (an item's id, or such a piece's key) since the item holding it was made (bug-reports #75 M2-6). */
+export interface ModelSplit {
+  piece: string;
+  of: string;
 }
 
 /** null: everything is built; "start": nothing is; an id: built up to and including that item. */
@@ -176,7 +182,7 @@ export interface ModelDoc {
   seen?: string[];
 }
 
-/** A Combine's piece k (from 1, its place in `pieces`), as a Move holds it and `seen` lists it (SL #583 item 2). */
+/** Piece k of a Combine, or of a Duplicate of a body in parts, by its number (`numbers`), as a Move holds it and `seen` lists it (SL #583 item 2). */
 export const pieceKey = (combine: string, k: number): string => `${combine}#${k}`;
 
 /**
@@ -274,11 +280,14 @@ export interface KeptWarning {
 
 export type ItemResult =
   /**
+   * `numbers`: each of `pieces`' number and the body it came off; `takes` and `splits`: the pieces a Move, and a
+   * Combine or Duplicate, took in this rebuild.
+   *
    * A sketch on a face says the height it lies at (`lift`) and, while held
    * there, "plane-lost"; an extrude of a held sketch names it as its lost
    * `source` (26e).
    */
-  | { status: "built"; body?: ModelBody; warning?: KeptWarning; lift?: number; turn?: Turn; plane?: PlaneCause; source?: string; pieces?: ModelBody[]; down?: true; missing?: string[]; takes?: string[] }
+  | { status: "built"; body?: ModelBody; warning?: KeptWarning; lift?: number; turn?: Turn; plane?: PlaneCause; source?: string; pieces?: ModelBody[]; numbers?: { k: number; of: string }[]; down?: true; missing?: string[]; takes?: string[]; splits?: ModelSplit[] }
   | { status: "suppressed" }
   /** Built on a suppressed item (`by`), directly or through others: off, with no warning (Q3, 26e). */
   | { status: "greyed"; by: string }
@@ -380,6 +389,8 @@ export type ModelFault =
   | "combine-tool-kept"
   | "combine-not-held"
   | "combine-pieces-dropped"
+  | "split-copied-in-half"
+  | "split-combined-in-half"
   | "combine-op-ignored"
   | "combine-refusal-changes"
   | "combine-tags-dropped"
@@ -435,6 +446,8 @@ export const MODEL_FAULTS: readonly ModelFault[] = [
   "combine-tool-kept",
   "combine-not-held",
   "combine-pieces-dropped",
+  "split-copied-in-half",
+  "split-combined-in-half",
   "combine-op-ignored",
   "combine-refusal-changes",
   "combine-tags-dropped",
@@ -755,8 +768,8 @@ const greyedBy = (input: ItemResult | undefined, id: string): string | null => (
 function build(item: ModelItem, byId: Map<string, ModelItem>, seen: ReadonlySet<string>, done: Record<string, ItemResult>, faults: ReadonlySet<ModelFault>, place: number): ItemResult {
   if (item.kind === "sketch") return placeSketch(item, done, faults);
   if (item.kind === "move") return moveBodies(item, byId, seen, done, faults, place);
-  if (item.kind === "combine") return combineRun(item, done, faults, place);
-  if (item.kind === "duplicate") return copyBody(item, done, faults, place);
+  if (item.kind === "combine") return combineRun(item, seen, done, faults, place);
+  if (item.kind === "duplicate") return copyBody(item, seen, done, faults, place);
   if (item.kind === "box") return { status: "built", body: boxForm(presetBody(item, faults), item.id, item.width, item.depth, item.height, place) };
   if (item.kind !== "extrude") return { status: "built", body: curvedBody(presetBody(item, faults), item.kind === "sphere") };
   const sketch = byId.get(item.sketch);
@@ -794,6 +807,92 @@ function lost(item: Extract<ModelItem, { kind: "extrude" }>, cause: LostCause, f
   return faults.has("warning-dropped") ? { status: "built", body } : { status: "built", body, warning: { cause, input: item.sketch } };
 }
 
+// The bodies of a rebuild by reference: an item's id for its own body, `pieceKey` for a piece.
+
+const isKey = (ref: string): boolean => ref.includes("#");
+const makerOf = (ref: string): string => (isKey(ref) ? ref.slice(0, ref.lastIndexOf("#")) : ref);
+const numberIn = (key: string): number => Number(key.slice(key.lastIndexOf("#") + 1));
+
+/** The body `ref` names as it is now, or undefined when there is none. */
+function bodyAt(done: Record<string, ItemResult>, ref: string): ModelBody | undefined {
+  const r = done[makerOf(ref)];
+  if (r?.status !== "built") return undefined;
+  if (!isKey(ref)) return r.body;
+  const at = (r.numbers ?? []).findIndex((n) => n.k === numberIn(ref));
+  return at < 0 ? undefined : r.pieces![at];
+}
+
+/** Puts `body` where `ref` is, or takes that body away (null). */
+function putAt(done: Record<string, ItemResult>, ref: string, body: ModelBody | null): void {
+  const id = makerOf(ref);
+  const r = done[id] as Extract<ItemResult, { status: "built" }>;
+  if (!isKey(ref)) {
+    const { body: _, ...rest } = r;
+    done[id] = body === null ? rest : { ...rest, body };
+    return;
+  }
+  const at = r.numbers!.findIndex((n) => n.k === numberIn(ref));
+  const { pieces, numbers, ...rest } = r;
+  const left = pieces!.flatMap((b, i) => (i !== at ? [b] : body === null ? [] : [body]));
+  done[id] = left.length === 0 ? rest : { ...rest, pieces: left, numbers: body === null ? numbers!.filter((_, i) => i !== at) : numbers! };
+}
+
+/** Every piece there is now, with the body it came off. */
+const piecesNow = (done: Record<string, ItemResult>): ModelSplit[] =>
+  Object.entries(done).flatMap(([id, r]) => (r.status === "built" ? (r.numbers ?? []).map((n) => ({ piece: pieceKey(id, n.k), of: n.of })) : []));
+
+/** The pieces of `now` no rebuild has shown yet that came off one of `held`, or off such a piece. */
+function freshParts(held: readonly string[], seen: ReadonlySet<string>, now: readonly ModelSplit[]): ModelSplit[] {
+  const out: ModelSplit[] = [];
+  const mine = new Set(held);
+  for (let more = true; more; ) {
+    const next = now.filter((s) => !seen.has(s.piece) && !mine.has(s.piece) && mine.has(s.of));
+    for (const s of next) mine.add(s.piece);
+    out.push(...next);
+    more = next.length > 0;
+  }
+  return out;
+}
+
+/** The bodies piece `key` of item `by` comes off when it makes it: a Combine's target and its parts, or the copy of the body the copied piece came off. */
+function wouldComeOff(by: ModelItem | undefined, key: string): string[] {
+  if (by?.kind === "combine") return [by.target, ...partsIn(by.splits ?? [], by.target).map((s) => s.piece)];
+  if (by?.kind !== "duplicate") return [];
+  const s = (by.splits ?? [])[numberIn(key) - 1];
+  return s === undefined ? [] : [copyRef(by, by.splits!, s.of)];
+}
+
+/** Those of `splits` that came off body `root`, through one another. */
+function partsIn(splits: readonly ModelSplit[], root: string): ModelSplit[] {
+  const rootOf = (ref: string, left = splits.length): string => {
+    const s = left < 0 ? undefined : splits.find((x) => x.piece === ref);
+    return s === undefined ? ref : rootOf(s.of, left - 1);
+  };
+  return splits.filter((s) => rootOf(s.of) === root);
+}
+
+/** What Duplicate `d` calls its copy of `ref`: its own body for the body it copies, its piece k for the k-th of `splits`. */
+const copyRef = (d: DuplicateItem, splits: readonly ModelSplit[], ref: string): string => (ref === d.body ? d.id : pieceKey(d.id, splits.findIndex((s) => s.piece === ref) + 1));
+
+/**
+ * The parts Combine or Duplicate `item` works on beside the bodies it was
+ * given (bug-reports #75 M2-6): the pieces that came off them since it was
+ * made. `all`: those it held and those it takes now; `here`: those there
+ * are now that came off a body it works on, each with the nearest such
+ * body still there. A piece seen before the item was made was there to be
+ * picked, so it is never one.
+ */
+function partsNow(item: CombineItem | DuplicateItem, seen: ReadonlySet<string>, done: Record<string, ItemResult>): { all: ModelSplit[]; here: ModelSplit[]; fresh: ModelSplit[] } {
+  const given = item.kind === "combine" ? [item.target, item.tool] : [item.body];
+  const now = piecesNow(done);
+  const fresh = freshParts([...given, ...(item.splits ?? []).map((s) => s.piece)], seen, now);
+  const all = [...(item.splits ?? []), ...fresh];
+  const mine = new Set([...given, ...all.map((s) => s.piece)]);
+  const at = new Map(now.filter((s) => all.some((x) => x.piece === s.piece) && mine.has(s.of)).map((s) => [s.piece, s.of]));
+  const nearest = (ref: string): string => (given.includes(ref) || at.has(ref) ? ref : nearest(all.find((s) => s.piece === ref)!.of));
+  return { all, here: all.flatMap((s) => (at.has(s.piece) ? [{ piece: s.piece, of: nearest(at.get(s.piece)!) }] : [])), fresh };
+}
+
 /**
  * A Move's result (35e2): greyed while a body it moves is suppressed or
  * greyed (Q3); failed naming the first body that is deleted or not built;
@@ -821,39 +920,30 @@ function moveBodies(item: MoveItem, byId: Map<string, ModelItem>, seen: Readonly
   // Planted bug ("move-all-or-none"): one body missing fails the whole Move, as before #506, so the others drop back.
   if (first !== null && faults.has("move-all-or-none")) return first;
   const there = item.bodies.filter((id) => !missing.includes(id));
-  // SL #583 item 2: the pieces it holds, and each piece not yet seen of a Combine whose target it moves (split from it
-  // since the Move was made: `takes`). A piece held that its Combine no longer makes is no failure while the Move moves
-  // that Combine's target, which holds it again. A piece whose Combine was deleted or isn't built is missing like a body
-  // (SL #760 item 4: Design moves the rest with a warning).
-  const pieces: [string, number][] = [];
+  // SL #583 item 2: the pieces it holds, and each piece not yet seen that came off a body it moves (split from it since
+  // the Move was made: `takes`). A piece held that its item no longer makes is no failure while the Move moves a body it
+  // would come off, which holds it again. A piece whose item was deleted or isn't built is missing like a body (SL #760
+  // item 4: Design moves the rest with a warning).
+  const pieces: string[] = [];
+  const held = [...item.bodies, ...(item.pieces ?? [])];
   for (const key of item.pieces ?? []) {
-    const c = key.slice(0, key.lastIndexOf("#"));
-    const k = Number(key.slice(key.lastIndexOf("#") + 1));
+    const c = makerOf(key);
     const r = done[c];
-    const from = byId.get(c);
     const failed: ItemResult | null =
       r === undefined ? { status: "failed", cause: "deleted-input", input: c }
       : r.status !== "built" ? { status: "failed", cause: "failed-input", input: c }
-      : r.pieces?.[k - 1] !== undefined || (from?.kind === "combine" && there.includes(from.target)) ? null
+      : bodyAt(done, key) !== undefined || wouldComeOff(byId.get(c), key).some((of) => held.includes(of) && bodyAt(done, of) !== undefined) ? null
       : { status: "failed", cause: "failed-input", input: c };
     if (failed === null) {
-      if (r!.status === "built" && r!.pieces?.[k - 1] !== undefined) pieces.push([c, k]);
+      if (bodyAt(done, key) !== undefined) pieces.push(key);
       continue;
     }
     first ??= failed;
     missing.push(c);
   }
   // SL #430, #760 item 1: taken whether or not the target is still there to move (an earlier Combine used it up).
-  const takes: string[] = [];
-  for (const [c, r] of Object.entries(done)) {
-    const from = byId.get(c);
-    if (from?.kind !== "combine" || !item.bodies.includes(from.target) || r.status !== "built") continue;
-    for (const k of (r.pieces ?? []).keys())
-      if (!seen.has(pieceKey(c, k + 1)) && !(item.pieces ?? []).includes(pieceKey(c, k + 1))) {
-        pieces.push([c, k + 1]);
-        takes.push(pieceKey(c, k + 1));
-      }
-  }
+  const takes = freshParts(held, seen, piecesNow(done)).map((s) => s.piece);
+  pieces.push(...takes);
   // With nothing at all left to move, not even a piece taken, it fails naming the first missing.
   if (first !== null && there.length === 0 && pieces.length === 0) return first;
   // 35f1f2a: a Combine's result moves like any body (Design asks the kernel's body_move), each face carrying its own motion.
@@ -866,11 +956,9 @@ function moveBodies(item: MoveItem, byId: Map<string, ModelItem>, seen: Readonly
       done[id] = { ...r, body: movedForm(r.body!, moved(r.body!, item, faults), item, place) };
     }
   if (!faults.has("move-not-held"))
-    for (const [c, k] of pieces) {
-      const r = done[c] as Extract<ItemResult, { status: "built" }>;
-      const all = [...r.pieces!];
-      all[k - 1] = movedForm(all[k - 1], moved(all[k - 1], item, faults), item, place);
-      done[c] = { ...r, pieces: all };
+    for (const key of pieces) {
+      const b = bodyAt(done, key)!;
+      putAt(done, key, movedForm(b, moved(b, item, faults), item, place));
     }
   return { status: "built", ...(missing.length > 0 && { missing }), ...(takes.length > 0 && { takes }) };
 }
@@ -889,22 +977,41 @@ function moveBodies(item: MoveItem, byId: Map<string, ModelItem>, seen: Readonly
  * built-body.ts `copiedFaceName`, `copiedNames`).
  * What is done to the source after it never reaches it.
  */
-function copyBody(item: DuplicateItem, done: Record<string, ItemResult>, faults: ReadonlySet<ModelFault>, place: number): ItemResult {
+function copyBody(item: DuplicateItem, seen: ReadonlySet<string>, done: Record<string, ItemResult>, faults: ReadonlySet<ModelFault>, place: number): ItemResult {
   const by = greyedBy(done[item.body], item.body);
   if (by !== null) return { status: "greyed", by };
   const r = done[item.body];
   if (r === undefined) return { status: "failed", cause: "deleted-input", input: item.body };
   if (r.status !== "built" || r.body === undefined) return { status: "failed", cause: "failed-input", input: item.body };
+  const parts = partsNow(item, seen, done);
+  const whole = copyOne(item, item.body, r.body, done, faults, place);
+  if (whole.status !== "built" || parts.fresh.length + parts.here.length === 0) return whole;
+  // Planted bug ("split-copied-in-half"): only the part keeping the body's id is copied, as before bug-reports #75 M2-6.
+  if (faults.has("split-copied-in-half")) return whole;
+  // Each part copied as a body of its own, off the copy of what it came off.
+  const pieces: ModelBody[] = [];
+  const numbers: { k: number; of: string }[] = [];
+  for (const s of parts.here) {
+    const copy = copyOne(item, makerOf(s.piece), bodyAt(done, s.piece)!, done, faults, place);
+    if (copy.status !== "built" || copy.body === undefined) return copy;
+    pieces.push(copy.body);
+    numbers.push({ k: numberIn(copyRef(item, parts.all, s.piece)), of: copyRef(item, parts.all, s.of) });
+  }
+  return { ...whole, ...(pieces.length > 0 && { pieces, numbers }), ...(parts.fresh.length > 0 && { splits: parts.fresh }) };
+}
+
+/** One body `from`, of item `by`, copied by a Duplicate (`copyBody`). */
+function copyOne(item: DuplicateItem, by: string, from: ModelBody, done: Record<string, ItemResult>, faults: ReadonlySet<ModelFault>, place: number): ItemResult {
   // Planted bug ("combine-copy-refused"): a Combine's result can't be copied, as before 35f1f2c.
-  if (r.body.combined && faults.has("combine-copy-refused")) return { status: "failed", cause: "error" };
+  if (from.combined && faults.has("combine-copy-refused")) return { status: "failed", cause: "error" };
   // Planted bug ("duplicate-source-names"): the copy keeps its source's names.
   const owner = faults.has("duplicate-source-names") ? null : item.id;
   // Planted bug ("combine-copy-roles-merged"): a Combine's result's copy names each face by its role alone, as a plain copy's,
   // so two inputs' faces of one role (both cubes' tops) read the same.
-  const keep = r.body.combined && owner !== null && !faults.has("combine-copy-roles-merged");
-  // SL #538 item 5: a face of the source's own item (item.body) whose curve names no item is named as a plain copy's
+  const keep = from.combined && owner !== null && !faults.has("combine-copy-roles-merged");
+  // SL #538 item 5: a face of the source's own item (by) whose curve names no item is named as a plain copy's
   // ("face:<dup>/top"), so it keeps its name whether or not a Combine changed the source; the old name stays held after it.
-  const own = (n: FaceName) => keep && n.feature === item.body && (n.curve === undefined || !Object.hasOwn(done, n.curve.split("~")[0]));
+  const own = (n: FaceName) => keep && n.feature === by && (n.curve === undefined || !Object.hasOwn(done, n.curve.split("~")[0]));
   const old = (n: FaceName): FaceName => ({
     ...n,
     feature: owner ?? n.feature,
@@ -917,19 +1024,19 @@ function copyBody(item: DuplicateItem, done: Record<string, ItemResult>, faults:
   // Each name copied, then the old name of a renamed own face after it (built-body.ts `copiedNames`'s order).
   const names = (n: FaceName): FaceName[] => (own(n) ? [name(n), old(n)] : [name(n)]);
   const copy: ModelBody = {
-    ...r.body,
+    ...from,
     // A face two inputs' faces made keeps every name, each copied so (rule 4).
-    faces: r.body.faces.map((f) => {
+    faces: from.faces.map((f) => {
       const seen = new Set<string>();
       const [shown, ...rest] = [f.name, ...(f.also ?? [])].flatMap(names).filter((n) => !seen.has(faceKey({ ...n, tag: undefined })) && !!seen.add(faceKey({ ...n, tag: undefined })));
       const { alsoMotion: _, ...plain } = f;
       return { ...plain, name: shown, ...(rest.length > 0 ? { also: rest } : {}) };
     }),
-    edges: r.body.edges.map((e) => ({ ...e, name: { ...e.name, feature: owner ?? e.name.feature, faces: [name(e.name.faces[0]), name(e.name.faces[1])] } })),
+    edges: from.edges.map((e) => ({ ...e, name: { ...e.name, feature: owner ?? e.name.feature, faces: [name(e.name.faces[0]), name(e.name.faces[1])] } })),
   };
   // Planted bug ("duplicate-no-body"): the Duplicate builds but makes no body, as a Move.
   if (faults.has("duplicate-no-body")) return { status: "built" };
-  return { status: "built", body: copiedForm(r.body, copy, item.id, place) };
+  return { status: "built", body: copiedForm(from, copy, item.id, place) };
 }
 
 /**
@@ -943,7 +1050,7 @@ function copyBody(item: DuplicateItem, done: Record<string, ItemResult>, faults:
  * target's body replaced by the result in `done`, the tool's used up
  * unless kept, and the new pieces its own (`pieces`). All or none.
  */
-function combineRun(item: CombineItem, done: Record<string, ItemResult>, faults: ReadonlySet<ModelFault>, place: number): ItemResult {
+function combineRun(item: CombineItem, seen: ReadonlySet<string>, done: Record<string, ItemResult>, faults: ReadonlySet<ModelFault>, place: number): ItemResult {
   for (const id of dependsOn(item)) {
     const by = greyedBy(done[id], id);
     if (by !== null) return { status: "greyed", by };
@@ -953,32 +1060,78 @@ function combineRun(item: CombineItem, done: Record<string, ItemResult>, faults:
     if (r === undefined) return { status: "failed", cause: "deleted-input", input: id };
     if (r.status !== "built" || r.body === undefined) return { status: "failed", cause: "failed-input", input: id };
   }
-  const target = done[item.target] as Extract<ItemResult, { status: "built" }>;
-  const tool = done[item.tool] as Extract<ItemResult, { status: "built" }>;
-  const useUp = () => {
-    const { body: _, ...rest } = tool;
-    done[item.tool] = rest;
-  };
+  const parts = partsNow(item, seen, done);
+  // Planted bug ("split-combined-in-half"): only the part keeping a body's id is worked on, as before bug-reports #75 M2-6.
+  const here = faults.has("split-combined-in-half") ? [] : parts.here;
+  const targets = [item.target, ...partsIn(here, item.target).map((s) => s.piece)];
+  const tools = [item.tool, ...partsIn(here, item.tool).map((s) => s.piece)];
+  const useUp = () => tools.forEach((ref) => putAt(done, ref, null));
   // Planted bug ("combine-refusal-changes"): a refused Combine still uses its tool up.
   const refused = (): ItemResult => {
     if (faults.has("combine-refusal-changes") && !item.keep) useUp();
     return { status: "failed", cause: "error" };
   };
+  const was = new Map([...targets, ...tools].map((ref) => [ref, bodyAt(done, ref)!]));
   // Curved Combine: a cylinder, circle or slot builds (kernel 0.33.88), and a sphere too (kernel 0.33.102: a ball with
   // a box, a rod on its axis or another ball), but the model has no exact boolean for a round face, so the sessions
   // leave such a Combine out (checked by hand in Design's combine-round and round-refusal tests).
-  if (isCurved(target.body!) || isCurved(tool.body!)) throw new UnmodelledCombine(`${item.id} combines a round body the model has no exact boolean for`);
-  if (!combinable(target.body!) || !combinable(tool.body!) || !formOf(target.body!) || !formOf(tool.body!))
-    throw new UnmodelledCombine(`${item.id} combines a flat body the model has no exact boolean for`);
+  if ([...was.values()].some(isCurved)) throw new UnmodelledCombine(`${item.id} combines a round body the model has no exact boolean for`);
+  if ([...was.values()].some((b) => !combinable(b) || !formOf(b))) throw new UnmodelledCombine(`${item.id} combines a flat body the model has no exact boolean for`);
   // Planted bug ("combine-face-moves-with-target"): every face of the result carried by the target's Moves.
-  const made = combineBodies(target.body!, tool.body!, item, place, faults.has("combine-face-moves-with-target"));
-  if ("failed" in made) return refused();
+  const targetMoves = faults.has("combine-face-moves-with-target");
+  // A body in parts is worked on part by part, so the answer is the one the whole body would give: Join takes the
+  // target's parts in with it; Cut takes every part of the tool out of each part of the target; Intersect keeps what each
+  // part of the target shares with each part of the tool (the parts of one body never meet, so nor do these).
+  const several = targets.length + tools.length > 2;
+  const steps =
+    item.operation === "join" ? [{ target: item.target, tools, joined: targets.slice(1), again: false }]
+    : item.operation === "cut" ? targets.map((target) => ({ target, tools, joined: [] as string[], again: false }))
+    : targets.flatMap((target) => tools.map((tool, i) => ({ target, tools: [tool], joined: [] as string[], again: i > 0 })));
+  const left = new Map<string, ModelBody>();
+  let made: { body: ModelBody; of: string }[] = [];
+  for (const [i, s] of steps.entries()) {
+    const c = combineBodies(was.get(s.target)!, s.tools.map((t) => was.get(t)!), several ? { ...item, keep: true } : item, place, targetMoves, { step: i + 1, parts: s.joined.map((p) => was.get(p)!), again: s.again });
+    // Nothing left of one part is no refusal while another part is left (below).
+    if ("failed" in c && c.nothing && several) continue;
+    if ("failed" in c) return refused();
+    if (s.again) made.push({ body: c.target, of: s.target });
+    else left.set(s.target, c.target);
+    s.joined.forEach((p, k) => c.parts[k] !== null && left.set(p, c.parts[k]!));
+    made.push(...c.pieces.map((body) => ({ body, of: s.target })));
+  }
+  // A part with nothing left where it was, but something of it made elsewhere, is that; with nothing at all it is gone,
+  // and what came off it came off what it came off. Then the body itself is the first of its parts left.
+  const cameOff = new Map(here.map((s) => [s.piece, s.of]));
+  const rename: [string, string][] = [];
+  if (item.operation !== "join")
+    for (const ref of [...targets.slice(1), item.target]) {
+      if (left.has(ref)) continue;
+      const part = ref === item.target ? targets.slice(1).find((p) => left.has(p)) : undefined;
+      const from = part === undefined ? made.find((m) => m.of === ref) : undefined;
+      if (part !== undefined) {
+        left.set(ref, left.get(part)!);
+        left.delete(part);
+        rename.push([part, ref]);
+      } else if (from !== undefined) {
+        left.set(ref, from.body);
+        made = made.filter((m) => m !== from);
+      } else if (ref === item.target) return refused();
+      else rename.push([ref, cameOff.get(ref)!]);
+    }
+  for (const [gone, onto] of rename) {
+    made = made.map((m) => (m.of === gone ? { ...m, of: onto } : m));
+    for (const [id, r] of Object.entries(done)) if (r.status === "built" && r.numbers?.some((n) => n.of === gone)) done[id] = { ...r, numbers: r.numbers.map((n) => (n.of === gone && pieceKey(id, n.k) !== onto ? { ...n, of: onto } : n)) };
+  }
   // Planted bug ("combine-not-held"): the target's row keeps its body as it was.
-  if (!faults.has("combine-not-held")) done[item.target] = { ...target, body: made.target };
+  if (!faults.has("combine-not-held")) for (const ref of targets) putAt(done, ref, left.get(ref) ?? null);
   // Planted bug ("combine-tool-kept"): a tool is never used up.
   if (!item.keep && !faults.has("combine-tool-kept")) useUp();
   // Planted bug ("combine-pieces-dropped"): pieces apart from the target are left out.
-  return { status: "built", ...(made.pieces.length > 0 && !faults.has("combine-pieces-dropped") && { pieces: made.pieces }) };
+  return {
+    status: "built",
+    ...(made.length > 0 && !faults.has("combine-pieces-dropped") && { pieces: made.map((m) => m.body), numbers: made.map((m, i) => ({ k: i + 1, of: m.of })) }),
+    ...(parts.fresh.length > 0 && { splits: parts.fresh }),
+  };
 }
 
 /**
@@ -1587,24 +1740,29 @@ export function resolveFace(r: Rebuild, name: FaceName, faults: ReadonlySet<Mode
 export function takeIn(doc: ModelDoc): ModelDoc {
   const r = rebuild(doc);
   const seen = new Set(doc.seen ?? []);
-  for (const [id, res] of Object.entries(r.results)) if (res.status === "built") (res.pieces ?? []).forEach((_, k) => seen.add(pieceKey(id, k + 1)));
+  for (const { piece } of piecesNow(r.results)) seen.add(piece);
   const takes = new Map(Object.entries(r.results).flatMap(([id, res]) => (res.status === "built" && res.takes ? [[id, res.takes] as const] : [])));
-  // SL #624 item 2: a Move that is off (suppressed, rolled back, greyed or failed) when a Combine before it first shows a
-  // piece split from a body it holds takes the piece too, though it moved nothing: it holds the whole body.
+  const splits = new Map(Object.entries(r.results).flatMap(([id, res]) => (res.status === "built" && res.splits ? [[id, res.splits] as const] : [])));
+  // SL #624 item 2: a Move that is off (suppressed, rolled back, greyed or failed) when an item before it first shows a
+  // piece split from a body it holds takes the piece too, though it moved nothing: it holds the whole body. A Combine and
+  // a Duplicate that are off do the same (bug-reports #75 M2-6).
   const before = new Set(doc.seen ?? []);
   for (const [at, item] of doc.items.entries()) {
-    if (item.kind !== "move" || r.results[item.id]?.status === "built") continue;
-    const fresh = doc.items.slice(0, at).flatMap((c) => {
-      const res = r.results[c.id];
-      if (c.kind !== "combine" || !item.bodies.includes(c.target) || res?.status !== "built") return [];
-      return (res.pieces ?? []).map((_, k) => pieceKey(c.id, k + 1)).filter((key) => !before.has(key) && !(item.pieces ?? []).includes(key));
-    });
-    if (fresh.length > 0) takes.set(item.id, fresh);
+    if (r.results[item.id]?.status === "built" || (item.kind !== "move" && item.kind !== "combine" && item.kind !== "duplicate")) continue;
+    const earlier = new Set(doc.items.slice(0, at).map((i) => i.id));
+    const held = item.kind === "move" ? [...item.bodies, ...(item.pieces ?? [])] : [...(item.kind === "combine" ? [item.target, item.tool] : [item.body]), ...(item.splits ?? []).map((s) => s.piece)];
+    const fresh = freshParts(held, before, piecesNow(r.results).filter((s) => earlier.has(makerOf(s.piece))));
+    if (fresh.length === 0) continue;
+    if (item.kind === "move") takes.set(item.id, fresh.map((s) => s.piece));
+    else splits.set(item.id, fresh);
   }
-  if (takes.size === 0 && seen.size === (doc.seen ?? []).length) return doc;
+  if (takes.size === 0 && splits.size === 0 && seen.size === (doc.seen ?? []).length) return doc;
   return {
     ...doc,
     seen: [...seen].sort(),
-    items: doc.items.map((i) => (i.kind === "move" && takes.has(i.id) ? { ...i, pieces: [...(i.pieces ?? []), ...takes.get(i.id)!] } : i)),
+    items: doc.items.map((i) => {
+      if (i.kind === "move" && takes.has(i.id)) return { ...i, pieces: [...(i.pieces ?? []), ...takes.get(i.id)!] };
+      return (i.kind === "combine" || i.kind === "duplicate") && splits.has(i.id) ? { ...i, splits: [...(i.splits ?? []), ...splits.get(i.id)!] } : i;
+    }),
   };
 }

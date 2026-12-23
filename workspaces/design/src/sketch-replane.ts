@@ -26,7 +26,8 @@ import { sketchInputs, type DesignDocument, type Sketch } from "./document.ts";
 import { sketchSpot, type SketchSpot } from "./face-pick.ts";
 import { faceFeature, isFacePlane, sketchMiddle } from "./face-sketch.ts";
 import { inSketch } from "./face-edges.ts";
-import { ownPoints, rebuildTimeline, type BodyCache } from "./rebuild.ts";
+import { ownPoints } from "./own-points.ts";
+import { rebuildTimeline, type BodyCache } from "./rebuild.ts";
 import { joinBodies, shownBodies, type Scene } from "./scene.ts";
 import { constructDrawn, sketchItem } from "./sketch.ts";
 
@@ -99,11 +100,11 @@ function ontoFace(content: Sketch, plane: Plane, place: Extract<SketchPlace, { k
 export function replanedSketch(doc: DesignDocument, id: string, place: SketchPlace): DesignDocument {
   const item = sketchItem(doc, id);
   const was = item.intent.parameters.plane;
-  const { face: _face, drawn: _drawn, pins: _pins, ...rest } = doc.sketches.find((s) => s.id === id)!;
+  const { face: _face, drawn: _drawn, drawnOn: _drawnOn, pins: _pins, ...rest } = doc.sketches.find((s) => s.id === id)!;
   const old = doc.sketches.find((s) => s.id === id)!;
   let plane: string;
   let on: Feature | undefined;
-  let laid: Pick<Sketch, "face" | "drawn"> = {};
+  let laid: Pick<Sketch, "face" | "drawn" | "drawnOn"> = {};
   let shift: readonly [number, number] = [0, 0];
   if (place.kind === "face") {
     const { plane: frame, side, body } = place.drawn;
@@ -114,7 +115,7 @@ export function replanedSketch(doc: DesignDocument, id: string, place: SketchPla
   } else if (place.kind === "construct") {
     on = doc.timeline.features.find((f) => f.id === place.item);
     plane = `${CONSTRUCT_REF}${place.item}`;
-    laid = { drawn: constructDrawn(on!) };
+    laid = constructDrawn(on!);
   } else plane = place.plane;
 
   const [before, now] = [was, plane].map((p) => (isFacePlane(p) ? faceFeature(p) : null));

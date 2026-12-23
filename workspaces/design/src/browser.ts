@@ -7,6 +7,7 @@ import { summaryInUnit, type Feature, type GeometryReference, type Unit } from "
 import { ICONS, type IconName } from "@fission/ui";
 import { BUILD_AREA_LABEL, BUILD_AREA_ROW, BUILD_AREA_TITLE } from "@fission/print";
 import { bodyHidden, bodyIdOf, bodyItem, bodyNumbers, buildingItems, combineBodies, EYE_FOLDERS, extrudeOperation, isCombineItem, isConstructItem, isPiece, isHidden, isSketchItem, makesBody, numberedWhenBuilt, ORIGIN_PLANES, presetKinds, profileLabel, type DesignDocument, isPatternItem, isShellItem, shellOf } from "./document.ts";
+import { withSplits } from "./splits.ts";
 import { CONSTRUCT_KINDS, isConstructKind } from "./construct-data.ts";
 import { bodyReference, profileReference } from "./references.ts";
 import { sketchItem } from "./sketch.ts";
@@ -110,7 +111,7 @@ export function designBodies(document: DesignDocument, failed: ReadonlySet<strin
     else if (isCombineItem(f)) {
       const { target, tools, keepTools } = combineBodies(f);
       if (![target, ...tools].every((b) => out.has(b))) continue;
-      if (!keepTools) for (const t of tools) out.delete(t);
+      if (!keepTools) for (const t of withSplits(f, tools)) out.delete(t);
       for (const piece of pieces.get(f.id) ?? []) if (!failed.has(piece)) out.set(piece, { body: piece, feature: f });
     } else if (isShellItem(f)) {
       // A Shell (35h2c) keeps the body it hollows under its own id, and adds the pieces its walls fell apart into, once numbered.

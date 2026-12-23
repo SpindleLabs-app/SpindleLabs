@@ -4,6 +4,7 @@
 
 import type { Feature, GeometryReference, ViewportHighlight } from "@fission/core";
 import { bodyIdOf, bodyItem, builds, combineBodies, extrudeOperation, isCombineItem, ownShape, partFeature, type DesignDocument } from "./document.ts";
+import { withSplits } from "./splits.ts";
 import { readDesignReference, readProfileReference } from "./references.ts";
 import { bodyOf, findInScene, resolveInScene, sceneHit, type Scene, type ShownBody } from "./scene.ts";
 import { outlineSourceOf } from "./sketch.ts";
@@ -161,12 +162,12 @@ function holderOf(doc: DesignDocument, scene: Scene, body: string, after: string
     const f = features[i];
     const op = extrudeOperation(f);
     if (op !== null) {
-      if (op.operation === "join" && op.bodies.includes(id)) id = op.bodies.find((b) => scene.bodies.some((x) => x.body === b)) ?? op.bodies[0];
+      if (op.operation === "join" && withSplits(f, op.bodies).includes(id)) id = op.bodies.find((b) => scene.bodies.some((x) => x.body === b)) ?? op.bodies[0];
       continue;
     }
     if (!isCombineItem(f)) continue;
     const { target, tools, keepTools } = combineBodies(f);
-    if (!keepTools && tools.includes(id)) id = target;
+    if (!keepTools && withSplits(f, tools).includes(id)) id = target;
   }
   return scene.bodies.find((b) => b.body === id) ?? null;
 }

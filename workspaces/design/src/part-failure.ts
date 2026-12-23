@@ -9,16 +9,17 @@
 import type { Feature } from "@fission/core";
 import { bodyIdOf, combineBodies, extrudeOperation, isCombineItem } from "./document.ts";
 import type { TimelineBuild } from "./rebuild.ts";
+import { withSplits } from "./splits.ts";
 
 /** Whether a Combine or an Extrude Join that built took `body` in: a Combine's target or a tool it didn't keep, a Join's body it put into another (only one after the body's item can: the timeline's own rule). An Extrude Cut or Intersect keeps every body it works on. */
 function usedUp(features: readonly Feature[], body: string, results: TimelineBuild["results"]): boolean {
   return features.some((f) => {
     if (results[f.id]?.status !== "built") return false;
     const op = extrudeOperation(f);
-    if (op !== null) return op.operation === "join" && op.bodies.includes(body);
+    if (op !== null) return op.operation === "join" && withSplits(f, op.bodies).includes(body);
     if (!isCombineItem(f)) return false;
     const { target, tools, keepTools } = combineBodies(f);
-    return target === body || (!keepTools && tools.includes(body));
+    return withSplits(f, [target]).includes(body) || (!keepTools && withSplits(f, tools).includes(body));
   });
 }
 

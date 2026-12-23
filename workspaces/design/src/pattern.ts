@@ -15,6 +15,7 @@
 import { notABody } from "./body-uses.ts";
 import type { Feature } from "@fission/core";
 import { bodyItem, constructOf, counted, freshName, insertAt, insertItem, isConstructItem, isPatternItem, isPiece, makesBody, numberedWhenBuilt, shown, takenNames, type DesignDocument } from "./document.ts";
+import { splitParameters, splitsOf } from "./splits.ts";
 import { recounted } from "./pattern-recount.ts";
 import { CONSTRUCT_KINDS, CONSTRUCT_REF } from "./construct-data.ts";
 import { patternProblem, patternSummary, patternValuesOf, savedValues, turnAxisItem, type PatternValues, type TurnAxis } from "./pattern-values.ts";
@@ -160,7 +161,7 @@ export function changedPattern(doc: DesignDocument, id: string, values: PatternV
   const axisNow = axisId === null ? undefined : doc.timeline.features.find((x) => x.id === axisId);
   const axisLabel = axisId === null ? undefined : (axisNow?.provenance.self.label ?? f.provenance.from.find((r) => r.id === axisId)?.label);
   const from = [...f.provenance.from.filter((r) => makers.includes(r.id)), ...(axisId === null ? [] : [{ workspace: "design" as const, id: axisId, label: axisLabel ?? axisId }])];
-  const changed: Feature = { ...f, intent: { ...f.intent, parameters: { bodies, ...saved } as unknown as Feature["intent"]["parameters"], summary: patternSummary(names, saved, axisLabel) }, provenance: { ...f.provenance, from }, dependsOn: [...makers, ...(axisId === null ? [] : [axisId])] };
+  const changed: Feature = { ...f, intent: { ...f.intent, parameters: splitParameters({ bodies, ...saved } as unknown as Feature["intent"]["parameters"], splitsOf(f)), summary: patternSummary(names, saved, axisLabel) }, provenance: { ...f.provenance, from }, dependsOn: [...makers, ...(axisId === null ? [] : [axisId])] };
   const features = [...doc.timeline.features];
   features[at] = changed;
   return recounted({ ...doc, timeline: { ...doc.timeline, features } }, id, was);

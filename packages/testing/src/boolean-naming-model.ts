@@ -73,6 +73,10 @@ export interface CombineFeature {
   tools: readonly string[];
   operation: "join" | "cut" | "intersect";
   keepTools?: boolean;
+  /** A join's tools that came off its target since (bug-reports #75 M2-6): the piece holding the earliest listed of them, and not the target, keeps its id. */
+  parts?: readonly string[];
+  /** The result's body id, the target left as it is beside it (an Intersect with another part of a tool that came apart). */
+  as?: string;
 }
 
 export type BooleanFeature = BlockFeature | CombineFeature;
@@ -787,9 +791,10 @@ export function rebuildBooleans(features: readonly BooleanFeature[], faults: Ite
       if (tools.length === 0) throw new Failed("no tool bodies");
       if (tools.includes(target)) throw new Failed("the target is also a tool");
       if (new Set(tools).size !== tools.length) throw new Failed("a tool is picked twice");
-      const out = split(target, tools.map((t) => t.solid), f.operation, f.id, 1, f.operation === "join" && fs.has("tool-keeps-id") ? tools : undefined);
-      const gone = f.keepTools ? [] : tools;
-      bodies = bodies.flatMap((b) => (b === target ? out : gone.includes(b) ? [] : [b]));
+      const out = split(target, tools.map((t) => t.solid), f.operation, f.id, 1, f.operation === "join" && fs.has("tool-keeps-id") ? tools : f.parts?.map(find));
+      const gone = f.keepTools ? tools.filter((t) => f.parts?.includes(t.id)) : tools;
+      if (f.as !== undefined) out[0] = { ...out[0], id: f.as };
+      bodies = bodies.flatMap((b) => (b === target ? (f.as === undefined ? out : [b, ...out]) : gone.includes(b) ? [] : [b]));
     } catch (e) {
       if (!(e instanceof Failed)) throw e;
       failed.set(f.id, e.message);
@@ -811,11 +816,12 @@ export function rebuildBooleans(features: readonly BooleanFeature[], faults: Ite
     const holder = op === "join" ? pieces.of[body.solid.cells.indexOf(1)] : -1;
     const { keeper, order } = ranked(g, facesOf(g, body.solid, NONE), after, pieces, made, fs, holder);
     const out: Body[] = [{ id: body.id, solid: pieceSolid(after, pieces, keeper) }];
-    order.forEach((p, i) => {
-      // The planted F2 bug: a tool's apart lump keeps the tool's own id.
+    let next = firstPiece;
+    for (const p of order) {
+      // A join's own parts keep their ids; the planted F2 bug: any tool's apart lump keeps the tool's own id.
       const tool = toolIds?.find((t) => t.solid.cells.some((x, c) => x === 1 && pieces.of[c] === p));
-      out.push({ id: tool?.id ?? bodyName(feature, firstPiece + i), solid: pieceSolid(after, pieces, p) });
-    });
+      out.push({ id: tool?.id ?? bodyName(feature, next++), solid: pieceSolid(after, pieces, p) });
+    }
     return out;
   }
 

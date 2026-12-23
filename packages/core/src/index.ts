@@ -43,7 +43,7 @@ export type { ChangeCause, ChangeNote, ChangeNoteState } from "./model/change-no
 export { ChangeNotes, noteText } from "./model/change-notes.ts";
 export type { Command, CommandSpec, ParamSpec, Parsed } from "./model/commands.ts";
 export { commandListSchema, commandSchema, MAX_EXPLANATION, parseCommand, parseCommandList } from "./model/commands.ts";
-export type { AnswerParameter, Feature, Intent, NamesParameter, Origin, ParameterValue, ProfilesParameter, Provenance, RegionParameter, Timeline } from "./model/feature.ts";
+export type { AnswerParameter, BaseParameter, Feature, Intent, NamesParameter, Origin, ParameterValue, ProfilesParameter, Provenance, RegionParameter, SplitParameter, Timeline, WayParameter } from "./model/feature.ts";
 export { describeProvenance, WORKSPACE_NAMES, workspaceName } from "./model/feature.ts";
 export type { FileFormat, FileFormatInfo, FileHead, FileImporter, FileRoute, Identified } from "./model/files.ts";
 export { claimedFormat, FILE_FORMATS, formatInfo, HEAD_BYTES, identifyFile, routeFiles } from "./model/files.ts";

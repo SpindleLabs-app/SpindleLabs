@@ -219,7 +219,7 @@ const CONSTRUCT_TURN_KEYS = ["kind", "axis", "count", "angle", "join"] as const;
  * values `patternProblem` takes.
  */
 export function patternParamsProblem(p: Record<string, unknown>): string | null {
-  const keys = Object.keys(p).filter((k) => k !== "bodies");
+  const keys = Object.keys(p).filter((k) => k !== "bodies" && k !== "splits");
   const want: readonly string[] = p.kind === "linear" ? [...LINEAR_KEYS, ...(Object.hasOwn(p, "direction2") ? GRID_KEYS : [])] : p.kind === "circular" ? (turnAxisItem(p.axis) !== null ? CONSTRUCT_TURN_KEYS : CIRCULAR_KEYS) : [];
   if (want.length === 0) return `its kind ${shown(p.kind)} is not linear or circular`;
   // An axis that is neither kind says so before its keys are judged by it (a misspelt construction is no origin axis lacking a centre).
@@ -233,9 +233,9 @@ export function patternParamsProblem(p: Record<string, unknown>): string | null 
   return patternProblem(p as unknown as PatternValues);
 }
 
-/** A Pattern item's values (its parameters less `bodies`), as `insertPattern` saved them. */
+/** A Pattern item's values (its parameters less `bodies` and `splits`), as `insertPattern` saved them. */
 export function patternValuesOf(p: Record<string, unknown>): PatternValues {
-  const { bodies: _bodies, ...values } = p;
+  const { bodies: _bodies, splits: _splits, ...values } = p;
   return values as unknown as PatternValues;
 }
 

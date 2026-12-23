@@ -18,9 +18,13 @@ import type { Feature } from "@fission/core";
 import { bodyItem, bodyNumbers, chamferOf, combineBodies, extrudeOperation, isChamferItem, isCombineItem, isDuplicateItem, isMoveItem, isPatternItem, isPiece, isShellItem, isSketchItem, shellOf, sketchInputs, type DesignDocument } from "./document.ts";
 import { faceFeature, isFacePlane } from "./face-sketch.ts";
 import { listWords } from "./misses.ts";
+import { withSplits } from "./splits.ts";
 
-/** The bodies item `f` works on, by body id: a Move's, a Combine's target and tools, a Duplicate's (Combine bug hunt 11-08), a Pattern's (step 61b), an extrude's operation's. */
-export function bodiesUsed(f: Feature): string[] {
+/** The bodies item `f` works on, by body id (`bodiesGiven`), with the pieces that came off them since (splits.ts). */
+export const bodiesUsed = (f: Feature): string[] => withSplits(f, bodiesGiven(f));
+
+/** The bodies item `f` was given, by body id: a Move's, a Combine's target and tools, a Duplicate's (Combine bug hunt 11-08), a Pattern's (step 61b), an extrude's operation's. */
+export function bodiesGiven(f: Feature): string[] {
   if (isDuplicateItem(f)) return typeof f.intent.parameters.body === "string" ? [f.intent.parameters.body] : [];
   if (isChamferItem(f)) return [chamferOf(f).body];
   if (isShellItem(f)) return [shellOf(f).body];
@@ -42,11 +46,11 @@ export function bodiesChanged(f: Feature): string[] {
   if (isMoveItem(f) || isChamferItem(f) || isShellItem(f)) return bodiesUsed(f);
   if (isCombineItem(f)) {
     const c = combineBodies(f);
-    return c.keepTools ? [c.target] : [c.target, ...c.tools];
+    return withSplits(f, c.keepTools ? [c.target] : [c.target, ...c.tools]);
   }
   if (isDuplicateItem(f)) return [];
   if (isPatternItem(f)) return f.intent.parameters.join === true ? bodiesUsed(f) : [];
-  return extrudeOperation(f)?.bodies ?? [];
+  return bodiesUsed(f);
 }
 
 /** One item shaping a body a later item works on. */
@@ -123,7 +127,7 @@ export function bodyWords(doc: DesignDocument, body: string): string {
  * bodies' (`sketchHolds`): those it changes, but of a Combine only its
  * target, its tools being used up; none for a Move, which makes no face.
  */
-const comesOut = (f: Feature): string[] => (isMoveItem(f) ? [] : isCombineItem(f) ? [combineBodies(f).target] : bodiesChanged(f));
+const comesOut = (f: Feature): string[] => (isMoveItem(f) ? [] : isCombineItem(f) ? withSplits(f, [combineBodies(f).target]) : bodiesChanged(f));
 
 /** How a sketch hangs on a body (SL #676 item 3): drawn on one of its faces, or following one of its edges (a pin or a projection). */
 export type SketchHold = "drawn on" | "following an edge of";

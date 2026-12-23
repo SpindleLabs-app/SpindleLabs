@@ -13,7 +13,8 @@
 
 import type { Feature } from "@fission/core";
 import { combineBodies, isChamferItem, isCombineItem, isDuplicateItem, isMoveItem, isOperationExtrude, isPatternItem, isShellItem, numberPieces, type DesignDocument } from "./document.ts";
-import { bodiesUsed } from "./body-uses.ts";
+import { bodiesGiven, bodiesUsed } from "./body-uses.ts";
+import { splitParameters, splitsOf, type Split } from "./splits.ts";
 import { copyIds, patternValuesOf, type PatternValues } from "./pattern-values.ts";
 import { renamedSummary } from "./summary-names.ts";
 
@@ -86,12 +87,36 @@ function followed(doc: DesignDocument, id: string, was: readonly Copy[], now: re
       const fresh = all ? now.filter((c) => !old.has(c.source)).map((c) => c.id) : [];
       return [...picked, ...fresh].filter((b) => !taken.has(b));
     };
-    const changed = withBodies(f, list, one);
+    // The pieces it keeps beside its bodies (splits.ts): for each copy it works on now, the copies of the same pieces in the same place.
+    const splits = (from: Feature, to: Feature): Split[] => {
+      const kept = splitsOf(from);
+      const has = new Set(bodiesGiven(to));
+      const out: Split[] = [];
+      const add = (s: Split) => {
+        if (has.has(s.piece)) return;
+        has.add(s.piece);
+        out.push(s);
+      };
+      for (const s of kept) {
+        const [piece, of] = [copy.get(s.piece), copy.get(s.of)];
+        if (piece === undefined || of === undefined) {
+          add({ piece: one(s.piece), of: one(s.of) });
+          continue;
+        }
+        for (const c of now) if (c.source === piece.source) {
+          const root = now.find((x) => x.source === of.source && x.step === c.step);
+          if (root !== undefined && has.has(root.id)) add({ piece: c.id, of: root.id });
+        }
+      }
+      return out;
+    };
+    const given = withBodies(f, list, one);
+    const changed = { ...given, intent: { ...given.intent, parameters: splitParameters(given.intent.parameters, splits(f, given)) } };
     if (JSON.stringify(changed.intent.parameters) === JSON.stringify(f.intent.parameters)) continue;
     out = { ...out, timeline: { ...out.timeline, features: out.timeline.features.map((x) => (x.id === f.id ? changed : x)) } };
     if (!isPatternItem(f) || f.intent.parameters.join === true) continue;
     // A Pattern of these copies makes other copies in turn: its bodies' places in one list, each body it had first.
-    const [before, after] = [f, changed].map((x) => x.intent.parameters.bodies as string[]);
+    const [before, after] = [f, changed].map(bodiesUsed);
     const places = [...before.map((b) => next.get(b) ?? b), ...after]; // each looked up at its first place
     const values = patternValuesOf(f.intent.parameters);
     out = followed(out, f.id, copiesOf(f.id, before.map((_, k) => k), values), copiesOf(f.id, after.map((b) => places.indexOf(b)), values));
@@ -111,7 +136,7 @@ function renumbered(doc: DesignDocument, id: string, next: ReadonlyMap<string, s
     ...(doc.colours && { colours: Object.fromEntries(Object.entries(doc.colours).flatMap(([b, c]) => to(b).map((k) => [k, c]))) }),
   };
   const pattern = moved.timeline.features.find((f) => f.id === id)!;
-  const bodies = pattern.intent.parameters.bodies as string[];
+  const bodies = bodiesUsed(pattern);
   const each = now.length / bodies.length;
   // Numbered only where the design had numbered its copies already: one not built yet is numbered by its first build.
   if (!before.bodies?.some((b) => next.has(b.id))) return moved;
@@ -131,7 +156,7 @@ export function recounted(doc: DesignDocument, id: string, was: PatternValues): 
   const f = doc.timeline.features.find((x) => x.id === id)!;
   const now = patternValuesOf(f.intent.parameters);
   if (was.join || now.join) return doc;
-  const sources = (f.intent.parameters.bodies as string[]).map((_, k) => k);
+  const sources = bodiesUsed(f).map((_, k) => k);
   const [a, b] = [copiesOf(id, sources, was), copiesOf(id, sources, now)];
   if (JSON.stringify(a) === JSON.stringify(b)) return doc;
   return followed(doc, id, a, b);

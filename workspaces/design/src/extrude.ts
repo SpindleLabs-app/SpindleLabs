@@ -10,9 +10,10 @@
 // Every extrude is a new body ("New body", step 24d1) until booleans join
 // them: it is added to the timeline at the marker and replaces nothing.
 
-import { bodiesUsed, refuseUsedUpLater, notABody } from "./body-uses.ts";
+import { bodiesGiven, refuseUsedUpLater, notABody } from "./body-uses.ts";
 import type { BodySpec, BodyView, ExtrudeArrow, Feature, KernelCalls } from "@fission/core";
 import { bodyIdOf, bodyItem, bodyNumbers, COMBINE_OPERATIONS, counted, extrudeOperation, freshName, insertAt, insertItem, isPiece, isSketchExtrude, makesBody, makesPieces, numberBodies, numberedWhenBuilt, takenNames, partFeature, shown, specOf, type CombineOperation, type DesignDocument } from "./document.ts";
+import { pickedApart, splitParameters, splitsOf, type Split } from "./splits.ts";
 import { extrudeSpec, type CurveIds } from "./rebuild.ts";
 import { sketchItem } from "./sketch.ts";
 import { lengthRefused } from "./typed-entry.ts";
@@ -134,9 +135,9 @@ function makersFor(doc: DesignDocument, bodies: readonly string[], end: number, 
 }
 
 /** An extrude's parameters, dependencies and provenance with `choice` (null: a new body), for sketch `sketchId` named `label`. */
-function withOperation(base: Feature, sketchId: string, label: string, choice: OperationChoice | null, makers: readonly Feature[]): Feature {
+function withOperation(base: Feature, sketchId: string, label: string, choice: OperationChoice | null, makers: readonly Feature[], splits: readonly Split[] = []): Feature {
   // Through all (version 23) stays only on a Cut or Intersect: a new body or a Join has nothing to go through.
-  const { operation: _o, bodies: _b, ...kept } = base.intent.parameters;
+  const { operation: _o, bodies: _b, splits: _s, ...kept } = base.intent.parameters;
   const { through: _t, ...plain } = kept;
   const rest = choice === null || choice.operation === "join" ? plain : kept;
   // A new body depends on its sketches only (several with version 18's profiles, `extrudeSketches`).
@@ -146,7 +147,7 @@ function withOperation(base: Feature, sketchId: string, label: string, choice: O
   if (sketches.length > 1 || hasMoreProfiles(base)) throw new Error("Join, Cut and Intersect take one profile for now: make it a new body, or extrude one profile");
   const ids = [...new Set(makers.map((m) => m.id))].filter((m) => m !== sketchId);
   const from = [{ workspace: "design" as const, id: sketchId, label }, ...ids.map((id) => ({ workspace: "design" as const, id, label: makers.find((m) => m.id === id)!.provenance.self.label }))];
-  return { ...base, intent: { ...base.intent, parameters: { ...rest, operation: choice.operation, bodies: [...choice.bodies] } }, dependsOn: [sketchId, ...ids], provenance: { ...base.provenance, from } };
+  return { ...base, intent: { ...base.intent, parameters: splitParameters({ ...rest, operation: choice.operation, bodies: [...choice.bodies] }, splits) }, dependsOn: [sketchId, ...ids], provenance: { ...base.provenance, from } };
 }
 
 /** Whether an extrude of a sketch goes the other way from its sketch's plane (step 26c; Fusion's Flip). */
@@ -320,27 +321,31 @@ export function setExtrudeRegion(doc: DesignDocument, region: RegionRef, id: str
  * extrude's choice is, a body made after it counting as one after the
  * marker does. The same document back when nothing changes.
  */
-export function setExtrudeOperation(doc: DesignDocument, id: string, choice: OperationChoice | null): DesignDocument {
+export function setExtrudeOperation(doc: DesignDocument, id: string, asked: OperationChoice | null): DesignDocument {
   const at = doc.timeline.features.findIndex((f) => f.id === id);
   const old = doc.timeline.features[at];
   if (!old) throw new Error(`there is no feature ${shown(id)} in the design`);
   if (!isSketchExtrude(old)) throw new Error(`${old.intent.summary} is not an extrude of a sketch, so it has no operation to change`);
-  if (choice !== null && !(COMBINE_OPERATIONS as readonly string[]).includes(choice.operation)) throw new Error(`${shown(choice.operation)} is not join, cut or intersect`);
+  if (asked !== null && !(COMBINE_OPERATIONS as readonly string[]).includes(asked.operation)) throw new Error(`${shown(asked.operation)} is not join, cut or intersect`);
   const was = extrudeOperation(old);
-  if (was === null ? choice === null : choice !== null && was.operation === choice.operation && was.bodies.join() === choice.bodies.join()) return doc;
+  // Its panel ticks the pieces it keeps with its bodies (splits.ts): one still ticked stays such a piece, one unticked is let go.
+  const { bodies: given, splits } = pickedApart(splitsOf(old), asked?.bodies ?? []);
+  const choice = asked === null ? null : { ...asked, bodies: given };
+  if (was === null ? choice === null : choice !== null && was.operation === choice.operation && was.bodies.join() === choice.bodies.join() && splits.length === splitsOf(old).length) return doc;
   const sketchId = old.intent.parameters.sketch as string;
   const there = doc.timeline.features.some((f) => f.id === sketchId);
   const label = there ? sketchItem(doc, sketchId).provenance.self.label : (old.provenance.from.find((p) => p.id === sketchId)?.label ?? sketchId);
   if (choice?.bodies.includes(bodyIdOf(id))) throw new Error(`${old.provenance.self.label} can't join, cut or intersect its own body`);
   const makers = choice === null ? [] : makersFor(doc, choice.bodies, at, `${old.provenance.self.label}, so it`);
-  const made = withOperation(old, sketchId, label, choice, makers);
+  const made = withOperation(old, sketchId, label, choice, makers, splits);
   const feature: Feature = { ...made, intent: { ...made.intent, summary: summary(label, old.intent.parameters.distance as number, isFlipped(old), made) } };
   // The bodies it stops making: its own (a new body becoming Join, Cut or Intersect), or its pieces (back to a new body).
   // A later item working on one of them refuses the change; an eye shut on one goes with it (else the file would not open).
   // A Join's own body (version 16) goes when it stops being a Join: as a new body again it is that body, so it stays.
   const gone = was === null ? [bodyIdOf(id)] : choice === null ? (doc.bodies ?? []).map((b) => b.id).filter((b) => isPiece(b) && bodyItem(b) === id) : was.operation === "join" && choice.operation !== "join" ? [bodyIdOf(id)] : [];
   for (const later of doc.timeline.features.slice(at + 1)) {
-    const used = bodiesUsed(later).find((b) => gone.includes(b));
+    // A piece a later item only keeps since a body it was given came apart is no loss: that body is whole again (splits.ts).
+    const used = bodiesGiven(later).find((b) => gone.includes(b));
     if (used !== undefined) {
       const name = `Body ${bodyNumbers(doc).get(used) ?? "?"}`;
       throw new Error(`${later.provenance.self.label} uses ${name}, which ${old.provenance.self.label} would no longer make: change or delete ${later.provenance.self.label} first`);

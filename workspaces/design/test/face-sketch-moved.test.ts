@@ -17,7 +17,7 @@ import { sketchSpot } from "../src/face-pick.ts";
 import { joinBodies, type ShownBody } from "../src/scene.ts";
 import { nameBody } from "../src/naming.ts";
 import { boxView } from "./views.ts";
-import { ownPoints } from "../src/rebuild.ts";
+import { ownPoints } from "../src/own-points.ts";
 import type { Sketch } from "../src/document.ts";
 
 type Vec3 = [number, number, number];

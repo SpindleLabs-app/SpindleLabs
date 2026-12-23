@@ -20,18 +20,19 @@
 // The workspace drives it.
 
 import type { BodyHandle, BodyView, ChamferResult, ChamferSize, DisplayMesh, KernelCalls } from "@fission/core";
+import { chamferSided } from "./chamfer-sides.ts";
 import { joinBodies, type Scene } from "./scene.ts";
 
 /** What the preview reads of a Chamfer's rebuild result (rebuild.ts `FeatureResult`). */
 export interface ChamferBuilt {
   status: string;
   holds?: readonly BodyHandle[];
-  chamfered?: { edges: readonly number[]; body: BodyHandle };
+  chamfered?: { edges: readonly number[]; body: BodyHandle; turned?: readonly boolean[] };
 }
 
-/** The view of `handle` chamfered on its kernel edges `edges` at `size` and `flip`, and where each face came from; the chamfered body is freed before it returns. A refusal is the kernel's error. */
-export async function previewChamfer(kernel: KernelCalls, handle: BodyHandle, edges: readonly number[], size: ChamferSize, flip: boolean): Promise<{ view: BodyView; faces: ChamferResult["faces"] }> {
-  const out = await kernel.call("body_chamfer", handle, [...edges], size, flip);
+/** The view of `handle` chamfered on its kernel edges `edges` at `size` and `flip` (one for all, or one for each edge), and where each face came from; the chamfered body is freed before it returns. A refusal is the kernel's error. */
+export async function previewChamfer(kernel: KernelCalls, handle: BodyHandle, edges: readonly number[], size: ChamferSize, flip: boolean | readonly boolean[]): Promise<{ view: BodyView; faces: ChamferResult["faces"] }> {
+  const out = await chamferSided(kernel, handle, edges, size, typeof flip === "boolean" ? edges.map(() => flip) : flip);
   try {
     return { view: await kernel.call("body_view", out.body), faces: out.faces };
   } finally {
@@ -63,14 +64,14 @@ export const FAILED_NO_PREVIEW = "No preview while this Chamfer has failed: pres
 
 /**
  * What an edited Chamfer's preview chamfers: the body as it was before the
- * Chamfer (`holds`) and the kernel edges the rebuild cut, when the body
+ * Chamfer (`holds`) and the kernel edges the rebuild cut (with those that have turned round since the Chamfer was made, `turned`), when the body
  * shown now (`now`, its handle in the last build) is still the one the
  * Chamfer made; else why not (a later item changed the body, or the Chamfer failed), or null when the rebuild has no answer for it.
  */
-export function editPreviewInput(result: ChamferBuilt | undefined, now: BodyHandle | undefined): { handle: BodyHandle; edges: number[]; later: boolean } | { why: string } | null {
+export function editPreviewInput(result: ChamferBuilt | undefined, now: BodyHandle | undefined): { handle: BodyHandle; edges: number[]; turned?: boolean[]; later: boolean } | { why: string } | null {
   if (result?.status === "failed") return { why: FAILED_NO_PREVIEW };
   if (result?.status !== "built" || result.chamfered === undefined || result.holds === undefined || result.holds.length !== 1) return null;
-  return { handle: result.holds[0], edges: [...result.chamfered.edges], later: now !== result.chamfered.body };
+  return { handle: result.holds[0], edges: [...result.chamfered.edges], ...(result.chamfered.turned && { turned: [...result.chamfered.turned] }), later: now !== result.chamfered.body };
 }
 
 /** How near (mm, a share of the body's size) a preview edge's end must lie to a body edge's line to be on it. */
