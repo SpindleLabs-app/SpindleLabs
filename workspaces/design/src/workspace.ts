@@ -113,6 +113,9 @@ import { FACE_NEW_BODY, faceOpen, faceProfile, faceRegion, onPlane, type FacePro
 import { editRegionWords, offerOf, pickRegionWords, regionChosenWords, regionOffers, regionRefusedWords, type RegionOffer } from "./extrude-regions.ts";
 import { sketchRegions, type RegionRef } from "./regions.ts";
 import { rounding, SNAP_PIXELS, snapOnSketch, snapsNow, withSnap, type BodySnaps, type Snap } from "./snap.ts";
+import { keepTyped } from "./typed-sizes.ts";
+import { ownPoints } from "./helper-points.ts";
+import { addBodyDimension, bodyPickAt, type BodyDimension } from "./body-dimension.ts";
 import { aimOf, anchorOf, lengthRefused, liveValues, NO_AIM, typedFields, withLocks, type Locks } from "./typed-entry.ts";
 import { typedBoxes } from "./typed-boxes.ts";
 import { hintOf, LET_GO, pointerHint } from "./pointer-hint.ts";
@@ -2865,7 +2868,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const editing = mode.kind === "edit" ? mode : null;
     // The points a press drags, as drawn (sketch-tool.ts editing.grab): a grab names one by its place here, which a delete landing
     // since may have shifted in the document (47d4 review).
-    grabbable = editing?.tool.kind === "select" ? (doc.sketches.find((s) => s.id === editing.tool.sketch)?.points.map((p) => p.id) ?? []) : [];
+    grabbable = editing?.tool.kind === "select" ? doc.sketches.filter((s) => s.id === editing.tool.sketch).flatMap((s) => ownPoints(s).map((p) => p.id)) : [];
     // With a size typed the preview goes where the locks put it, and the snap marks (which the locks overrule) are left out.
     const locked = Object.keys(locks).length > 0;
     const aim = editing && aimOf(doc, editing.tool, editing.pointer, locks);
@@ -2886,7 +2889,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const sketch = pending ? doc.sketches.find((s) => s.id === tool.sketch) : undefined;
     const spot = pending && sketch ? dimensionLine(sketch, pending, 10 * (editing.pixel ?? 0.1)) : null;
     const box = (spot && viewport.sketchScreenPoint(spot.label)) || screen;
-    const live = pending ? { [typedFields(tool)[0]]: pending.value } : anchor && aim ? liveValues(anchor, aim, tool) : {};
+    const live = pending ? drawnSizes(tool, pending) : anchor && aim ? liveValues(anchor, aim, tool) : {};
     // A dimension's box stays by its label: the next thing is typing, not a tap on a point, and moving it off the points sent it
     // to the view's far corner on almost any small sketch (the solver bug hunt, 2026-11-06).
     fitList.set(fitNow());
@@ -3695,25 +3698,24 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (mode.kind !== "edit" || !isConstraintTool(mode.tool) || !mode.tool.pending) return;
     const tool = mode.tool;
     const pending = tool.pending!;
-    const field = typedFields(tool)[0];
-    const texts = typed.texts();
     // A box holding text it refused keeps the keys there: its reason shows under it.
-    if ((texts[field] ?? "").trim() !== "" && locks[field] === undefined) return;
-    const value = locks[field] ?? pending.value;
+    if (dimensionRefused() !== null) return;
+    const asked = withTyped(pending, locks);
     const changes = toolChanges;
     // The live sketch at this value, if drawn, stays drawn until what Enter records lands (no flash back meanwhile).
     const live = dimensionLiveDoc();
-    dimensionHeld = live !== null && dimensionLive?.value === value ? { doc: live, for: designDoc(), changes } : null;
+    dimensionHeld = live !== null && dimensionLive?.value === sizesOf(asked) ? { doc: live, for: designDoc(), changes } : null;
     mode.tool = { ...tool, pending: null, changing: undefined };
     unlock();
     scheduleDimensionLive(); // its live sketch put away: what Enter records is drawn once it lands
     drawSketches();
     // Refused: the box opens again with the value typed, so it can be corrected (the solver bug hunt, 2026-11-06: it closed and lost it).
     const reopen = () => {
-      if (mode.kind === "edit" && isConstraintTool(mode.tool) && !mode.tool.pending) mode.tool = { ...mode.tool, pending: { ...pending, value }, pendingField: tool.pendingField, changing: tool.changing };
+      if (mode.kind === "edit" && isConstraintTool(mode.tool) && !mode.tool.pending) mode.tool = { ...mode.tool, pending: asked, pendingField: tool.pendingField, changing: tool.changing };
     };
-    if (tool.changing === undefined) return constrain(tool.sketch, { ...pending, value } as NewConstraint, reopen);
+    if (tool.changing === undefined || asked.kind === "body") return constrain(tool.sketch, asked, reopen);
     const id = tool.changing;
+    const value = asked.value;
     inTurn(async () => {
       if (mode.kind !== "edit" || toolChanges !== changes) return;
       const before = designDoc();
@@ -3747,7 +3749,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * sketch drawn as it is and says why, as Enter would. `for`: the design and the dimension it was solved for, so a
    * preview is never drawn over anything else.
    */
-  let dimensionLive: { doc: DesignDocument; for: DesignDocument; pending: object; value: number } | null = null;
+  let dimensionLive: { doc: DesignDocument; for: DesignDocument; pending: object; value: string } | null = null;
   let dimensionAsks = 0;
   /**
    * The live sketch held from Enter until what Enter records lands (batch 3b: the sketch flashed back to its old sizes
@@ -3758,18 +3760,33 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let dimensionTimer: ReturnType<typeof setTimeout> | null = null;
   /** Typing waits this long after the last key before the sketch is solved again (Pattern's and Edit feature's pause). */
   const DIMENSION_TYPING_MS = 120;
-  /** The pending dimension and its typed value now, or null (no dimension waiting, nothing typed that reads). */
-  function dimensionTyped(): { sketch: string; pending: NonNullable<ConstraintTool["pending"]>; changing: string | undefined; value: number } | null {
+  /** A waiting dimension's sizes as drawn, by the box each is typed in: one, or a body's corner's two (across and up). */
+  function drawnSizes(tool: SketchTool, d: NonNullable<ConstraintTool["pending"]>): Locks {
+    const fields = typedFields(tool);
+    return d.kind !== "body" ? { [fields[0]]: d.value } : fields.length === 2 ? { across: d.across, up: d.up } : { length: d.across ?? d.up };
+  }
+  /** The waiting dimension with the sizes typed in its boxes in place of the ones drawn. */
+  function withTyped(d: NonNullable<ConstraintTool["pending"]>, typedNow: Locks): NonNullable<ConstraintTool["pending"]> {
+    if (d.kind === "diameter") return { ...d, value: typedNow.diameter ?? d.value };
+    if (d.kind === "distance") return { ...d, value: typedNow.length ?? typedNow.radius ?? d.value };
+    const [across, up] = [typedNow.across ?? typedNow.length, typedNow.up ?? typedNow.length];
+    return { ...d, ...(d.across === undefined ? {} : { across: across ?? d.across }), ...(d.up === undefined ? {} : { up: up ?? d.up }) };
+  }
+  /** A dimension's sizes as one text, to tell whether they changed. */
+  const sizesOf = (d: NonNullable<ConstraintTool["pending"]>) => (d.kind === "body" ? `${d.across} ${d.up}` : String(d.value));
+  /** The pending dimension with what is typed now, or null (no dimension waiting, nothing typed that reads); `value` its sizes as text. */
+  function dimensionTyped(): { sketch: string; pending: NonNullable<ConstraintTool["pending"]>; asked: NonNullable<ConstraintTool["pending"]>; changing: string | undefined; value: string } | null {
     if (mode.kind !== "edit" || !isConstraintTool(mode.tool) || !mode.tool.pending) return null;
-    const value = locks[typedFields(mode.tool)[0]];
-    return value === undefined ? null : { sketch: mode.tool.sketch, pending: mode.tool.pending, changing: mode.tool.changing, value };
+    if (!typedFields(mode.tool).some((f) => locks[f] !== undefined)) return null;
+    const asked = withTyped(mode.tool.pending, locks);
+    return { sketch: mode.tool.sketch, pending: mode.tool.pending, asked, changing: mode.tool.changing, value: sizesOf(asked) };
   }
   /** What is typed in the pending dimension's box when it reads as no size there ("1/2"), or null. */
   function dimensionRefused(): string | null {
     if (mode.kind !== "edit" || !isConstraintTool(mode.tool) || !mode.tool.pending) return null;
-    const field = typedFields(mode.tool)[0];
-    const text = (typed.texts()[field] ?? "").trim();
-    return text !== "" && locks[field] === undefined ? text : null;
+    const texts = typed.texts();
+    const field = typedFields(mode.tool).find((f) => (texts[f] ?? "").trim() !== "" && locks[f] === undefined);
+    return field === undefined ? null : texts[field]!.trim();
   }
   /** Whether a dimension waits for its value (its box open). */
   const dimensionOpen = () => mode.kind === "edit" && isConstraintTool(mode.tool) && !!mode.tool.pending;
@@ -3804,7 +3821,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const before = designDoc();
     let got: { doc: DesignDocument } | { refused: string };
     try {
-      got = now.changing === undefined ? await addConstraint(kernel, before, now.sketch, { ...now.pending, value: now.value } as NewConstraint) : await changeDimension(kernel, before, now.sketch, now.changing, now.value);
+      got = now.changing === undefined || now.asked.kind === "body" ? await addPicked(before, now.sketch, now.asked) : await changeDimension(kernel, before, now.sketch, now.changing, now.asked.value);
     } catch (e) {
       got = { refused: e instanceof Error ? e.message : String(e) };
     }
@@ -3812,7 +3829,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (asked !== dimensionAsks || designDoc() !== before || still === null || still.pending !== now.pending || still.value !== now.value) return;
     dimensionLive = "refused" in got ? null : { doc: got.doc, for: before, pending: now.pending, value: now.value };
     sketchBox.showError("refused" in got ? got.refused : "");
-    viewport.element.dataset.dimensionLive = "refused" in got ? "refused" : String(now.value); // read by the e2e test
+    viewport.element.dataset.dimensionLive = "refused" in got ? "refused" : now.value; // read by the e2e test
     drawSketches();
   }
 
@@ -3872,14 +3889,17 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     drawSketches();
   }
 
-  function constrain(sketchId: string, add: NewConstraint, refused: () => void = () => {}) {
+  /** A constraint or a dimension put in sketch `sketchId`, one from a body with the points it needs (body-dimension.ts). */
+  const addPicked = (doc: DesignDocument, sketchId: string, add: NewConstraint | BodyDimension) => (add.kind === "body" ? addBodyDimension(kernel, doc, sketchId, add) : addConstraint(kernel, doc, sketchId, add));
+
+  function constrain(sketchId: string, add: NewConstraint | BodyDimension, refused: () => void = () => {}) {
     const changes = toolChanges;
     inTurn(async () => {
       if (mode.kind !== "edit" || !isConstraintTool(mode.tool) || toolChanges !== changes) return;
       const before = designDoc();
       let got: Awaited<ReturnType<typeof addConstraint>>;
       try {
-        got = await addConstraint(kernel, before, sketchId, add);
+        got = await addPicked(before, sketchId, add);
         // Settled as a drag or a delete is before it is recorded (timeline hunt 2026-11-11): an extrude whose outline
         // the solved sketch no longer makes keeps its last shape, and one whose outline it closes again forgets it.
         if (!("refused" in got)) got = { ...got, doc: await settleKept(kernel, before, got.doc, bodies) };
@@ -7469,7 +7489,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       mode.pointer = at;
       const tool = mode.tool;
       const sketch = designDoc().sketches.find((s) => s.id === tool.sketch);
-      const hit = at && sketch ? constraintPickAt(sketch, tool.kind, at, PICK_PIXELS[pointer.touch ? "touch" : "mouse"] * (pointer.pixel ?? 0)) : null;
+      const reach = PICK_PIXELS[pointer.touch ? "touch" : "mouse"] * (pointer.pixel ?? 0);
+      const mine = at && sketch ? constraintPickAt(sketch, tool.kind, at, reach) : null;
+      // Dimension takes a body's corner or edge too, where nothing of the sketch is, shown with the snaps' own marks.
+      const body = at && sketch && mine === null && tool.kind === "dimension" ? bodyPickAt(edgeTargets(tool.sketch), bodySnaps(tool.sketch).curves, at, reach) : null;
+      const hit = body === null ? mine : { body };
+      if (body !== null) mode.snap = body.on === "edge" ? { kind: "on", at: body.at } : { kind: body.target.kind, at: body.at, edge: true };
       mode.pixel = pointer.pixel;
       if (pointer.kind !== "click" || !sketch) mode.tool = { ...tool, hover: hit };
       else if (tool.pending && dimensionTyped() !== null) {
@@ -7477,12 +7502,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         // size the box refuses keeps the keys there. The click picks nothing more: the next one starts a new dimension.
         placeDimension();
       } else {
-        const { tool: next, add } = clickConstraint(tool, sketch, hit);
+        const { tool: next, add, note } = clickConstraint(tool, sketch, hit);
         mode.tool = next;
-        sketchBox.showError("");
+        sketchBox.showError(note ?? "");
         if (add) constrain(tool.sketch, add);
         // A dimension's picks done (47e): the keys go to its value's box, which starts at the size as drawn.
-        if (next.pending && !tool.pending) {
+        if (next.pending && next.pending !== tool.pending) {
           unlock();
           drawSketches();
           if (!pointer.touch) return typed.start("");
@@ -7548,7 +7573,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       let next = pinNewPoints(before, done.doc, done.tool.sketch, edges);
       if (done.drew) {
         try {
-          next = await settleKept(kernel, before, next, bodies);
+          next = await settleKept(kernel, before, await keepTyped(kernel, before, next, given, took), bodies); // a size typed for it stays as a dimension (typed-sizes.ts)
         } catch (e) {
           return sketchBox.showError(e instanceof Error ? e.message : String(e));
         }
@@ -7657,7 +7682,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       let next = pinNewPoints(before, done.doc, done.tool.sketch, edgeTargets(done.tool.sketch));
       if (done.drew) {
         try {
-          next = await settleKept(kernel, before, next, bodies);
+          next = await settleKept(kernel, before, await keepTyped(kernel, before, next, given, took), bodies); // a size typed for it stays as a dimension (typed-sizes.ts)
         } catch (e) {
           return (sketchBox.showError(e instanceof Error ? e.message : String(e)), giveBack());
         }

@@ -22,6 +22,7 @@ import { readProfileReference } from "./references.ts";
 import { followingPoints, keptConstraints, withoutCurveConstraints } from "./constraints.ts";
 import { SAME_PLACE } from "./snap.ts";
 import { plainNumbers } from "./sketch-gap.ts";
+import { ownPoints } from "./helper-points.ts";
 import { lengthOf } from "./same-bits.ts";
 
 /** The undo step each sketch edit is recorded as. */
@@ -338,9 +339,9 @@ export function deletePoint(doc: DesignDocument, sketchId: string, pointId: stri
   return withRefs(doc, { ...sketch, points: sketch.points.filter((p) => p.id !== pointId) }, (sketch.pins ?? []).filter((p) => p.point !== pointId));
 }
 
-/** The sketch's point exactly at `at`, by id, or null. */
+/** The sketch's point exactly at `at`, by id, or null; never one a dimension put in for itself (helper-points.ts). */
 export function pointAt(sketch: Sketch, at: readonly [number, number]): string | null {
-  return sketch.points.find((p) => p.x === at[0] && p.y === at[1])?.id ?? null;
+  return ownPoints(sketch).find((p) => p.x === at[0] && p.y === at[1])?.id ?? null;
 }
 
 /**
@@ -359,7 +360,7 @@ export function pointNear(sketch: Sketch, at: readonly [number, number]): string
   if (exact !== null) return exact;
   let best: SketchPoint | null = null;
   let bestD = SAME_PLACE;
-  for (const p of sketch.points) {
+  for (const p of ownPoints(sketch)) {
     const d = Math.sqrt((p.x - at[0]) ** 2 + (p.y - at[1]) ** 2);
     if (d < bestD || (d === bestD && best === null)) [best, bestD] = [p, d];
   }

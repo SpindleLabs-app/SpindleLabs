@@ -88,6 +88,7 @@ import type { DesignDocument, Sketch } from "./document.ts";
 import type { EdgeTarget } from "./face-edges.ts";
 import type { EdgeShape } from "./projection.ts";
 import type { SketchTool } from "./sketch-tool.ts";
+import { ownPoints } from "./helper-points.ts";
 
 /** How near on screen (px) the pointer must come to a point, or to a point's column or row, to snap to it. */
 export const SNAP_PIXELS = 10;
@@ -192,7 +193,7 @@ export function snapTargets(sketch: Sketch, tool: SketchTool, edges: readonly Ed
   const own = ownClicks(sketch, tool);
   const isEnd = new Set(sketch.curves.flatMap((c) => (c.kind === "circle" ? [] : [c.start, c.end])));
   const at = new Map(sketch.points.map((p) => [p.id, [p.x, p.y] as SketchXY]));
-  const points: SnapTarget[] = sketch.points.map((p) => ({ at: [p.x, p.y], kind: isEnd.has(p.id) ? "endpoint" : "centre" }));
+  const points: SnapTarget[] = ownPoints(sketch).map((p) => ({ at: [p.x, p.y], kind: isEnd.has(p.id) ? "endpoint" : "centre" }));
   for (const c of sketch.curves) {
     if (c.kind !== "line") continue;
     const a = at.get(c.start)!;
@@ -205,7 +206,7 @@ export function snapTargets(sketch: Sketch, tool: SketchTool, edges: readonly Ed
   for (const c of body.constructs ?? []) points.push({ at: c, kind: "construction" });
   // The origin last, so a sketch point or a body corner at (0, 0) is the one taken there (SAME_PLACE ties go to the first listed).
   points.push({ at: ORIGIN, kind: "origin" });
-  const refs: SketchXY[] = sketch.points.map((p) => [p.x, p.y]);
+  const refs: SketchXY[] = ownPoints(sketch).map((p) => [p.x, p.y]);
   for (const o of own) if (!refs.some((r) => same(r, o))) refs.push(o);
   for (const c of body.corners) if (!refs.some((r) => same(r, c))) refs.push(c);
   if (!refs.some((r) => same(r, ORIGIN))) refs.push(ORIGIN);

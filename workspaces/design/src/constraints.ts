@@ -42,7 +42,7 @@ import { constraintPoints, counted, curvePoints, DIMENSION_LIMITS, idNumber, MAX
 import { constraintsFull, sketchRoom } from "./sketch-room.ts";
 import { madePoints } from "./projection.ts";
 import { withJoinedCorners } from "./sketch-join.ts";
-import { cornerTurned, fixedPoints, turnedOver } from "./point-drag.ts";
+import { cornerTurned, fixedPoints, HELD_STILL, turnedOver } from "./point-drag.ts";
 
 /** The smallest feature the kernel builds (the kernel's MIN_FEATURE, mm): no constraint may shrink a line or an arc below it. */
 export const MIN_FEATURE = 1e-3;
@@ -201,7 +201,7 @@ export function curveWord(sketch: Sketch, id: string, article: "the" | "a" = "th
 }
 
 /** What adding a constraint came to: the document with it (its points solved), or why not, with the constraints and arcs that fight it (by id). */
-export type Added = { doc: DesignDocument; id: string } | { refused: string; fighting: string[] };
+export type Added = { doc: DesignDocument; id: string } | { refused: string; fighting: string[]; /** Refused only because the others hold it already. */ redundant?: true };
 
 /** Why a new constraint can't name these points, or null: the points must be the sketch's, two different ones, none following a body. */
 export function namingProblem(sketch: Sketch, c: NewConstraint): string | null {
@@ -282,11 +282,26 @@ export async function addConstraint(kernel: KernelCalls, given: DesignDocument, 
 }
 
 /**
+ * The document with dimension `c` kept on what was just drawn to that size (typed-sizes.ts): nothing moves and no corner is joined.
+ * The document itself when the sketch would not take it: what others hold already, what follows a body, a full sketch, or a size that
+ * is not the one drawn.
+ */
+export async function keepSize(kernel: KernelCalls, doc: DesignDocument, sketchId: string, c: Extract<NewConstraint, { kind: "distance" | "diameter" }>): Promise<DesignDocument> {
+  const sketch = doc.sketches.find((s) => s.id === sketchId)!;
+  if (namingProblem(sketch, c) !== null || sketch.constraints.length >= MAX_SKETCH_CONSTRAINTS) return doc;
+  const made: SketchConstraint = { id: `constraint-${doc.nextId}`, ...c };
+  const trial: Sketch = { ...sketch, constraints: [...sketch.constraints, made] };
+  const got = await solvedWith(kernel, trial, made, made.kind === "distance" ? [heldEnd(sketch, made.a, made.b)] : [], true);
+  if ("refused" in got || got.sketch.points.some((p, k) => Math.hypot(p.x - sketch.points[k].x, p.y - sketch.points[k].y) > HELD_STILL)) return doc;
+  return { ...doc, nextId: counted(doc.nextId + 1), sketches: doc.sketches.map((s) => (s === sketch ? trial : s)) };
+}
+
+/**
  * `trial` (holding `made`, its newest or changed constraint) solved, with
  * `held` kept still if they can be; or why not. A new constraint that adds
  * nothing is refused (`newest`); a changed dimension is not checked for it.
  */
-async function solvedWith(kernel: KernelCalls, trial: Sketch, made: SketchConstraint, held: string[], newest: boolean): Promise<{ sketch: Sketch } | { refused: string; fighting: string[] }> {
+async function solvedWith(kernel: KernelCalls, trial: Sketch, made: SketchConstraint, held: string[], newest: boolean): Promise<{ sketch: Sketch } | { refused: string; fighting: string[]; redundant?: true }> {
   if (made.kind === "diameter") {
     // The circle takes the size; the solver is still asked, so a sketch it can't solve is refused as any constraint's is.
     trial = { ...trial, curves: trial.curves.map((q) => (q.id === made.circle && q.kind === "circle" ? { ...q, radius: made.value / 2 } : q)) };
@@ -303,7 +318,7 @@ async function solvedWith(kernel: KernelCalls, trial: Sketch, made: SketchConstr
   const redundantAxes = new Set(answer.redundant.filter(([j]) => j === k).map(([, axis]) => axis));
   if (newest && made.kind !== "diameter" && AXES[made.kind].every((axis) => redundantAxes.has(axis))) {
     const why = made.kind === "distance" ? "the others already set that size" : "it already holds";
-    return { refused: `That ${named(made.kind)} would add nothing: ${why}.`, fighting: [] };
+    return { refused: `That ${named(made.kind)} would add nothing: ${why}.`, fighting: [], redundant: true };
   }
   if (newest && made.kind !== "diameter" && made.kind !== "distance") {
     // Wholly redundant through a size (the solver bug hunt, 2026-11-06): a second Fix on a corner a size and a Fix already hold
@@ -314,7 +329,7 @@ async function solvedWith(kernel: KernelCalls, trial: Sketch, made: SketchConstr
     const was = readAnswer(await kernel.call("solve_sketch", solverRequest(before, [...held, ...constraintPoints(made)], part).text));
     if (was.result === "solved" && answer.free >= was.free) {
       const why = made.kind === "fix" ? "the others already hold that point" : "the others already hold it";
-      return { refused: `That ${named(made.kind)} would add nothing: ${why}.`, fighting: [] };
+      return { refused: `That ${named(made.kind)} would add nothing: ${why}.`, fighting: [], redundant: true };
     }
   }
   let solved: At = solvedPoints(trial, request, answer.points);
@@ -451,10 +466,23 @@ export function keptConstraints(sketch: Pick<Sketch, "points" | "constraints" | 
 }
 
 /**
+ * How far (mm) from level or upright a line may be and still have been drawn so: what rounding leaves, never a slope a person
+ * could draw. A body's point seen in a sketch comes through the sketch's frame, so an edge's middle can read
+ * -13.000000000000009 where the click beside it reads -13 (bug-reports #87). At the modelling range's end, 1,000,000 mm, a
+ * double's last place is 1.2e-10 and the frame rounds a few times.
+ */
+export const LEVEL_ROUNDING = 1e-9;
+
+/** Whether points `a` and `b` are level (Horizontal) or upright (Vertical) as drawn, to within `LEVEL_ROUNDING`; null for neither. */
+export function levelKind(a: { x: number; y: number }, b: { x: number; y: number }): "horizontal" | "vertical" | null {
+  return Math.abs(a.y - b.y) <= LEVEL_ROUNDING ? "horizontal" : Math.abs(a.x - b.x) <= LEVEL_ROUNDING ? "vertical" : null;
+}
+
+/**
  * The document with Horizontal on each level side of a rectangle just
  * drawn (`sides`, line ids) and Vertical on each upright one, as Fusion
  * gives a rectangle (the beginner check, 2026-11-06: without them a size
- * on one side made a trapezoid). Only where it holds exactly as drawn, so
+ * on one side made a trapezoid). Only where it holds as drawn (`levelKind`), so
  * the sketch stays solved without a solve and nothing can fight; a side
  * with both ends following a body (#517: one end is fine), or already level or upright by its
  * own constraint, gets none. The ids from the one counter.
@@ -470,7 +498,7 @@ export function squaredRectangle(doc: DesignDocument, sketchId: string, sides: r
     const line = sketch.curves.find((c) => c.id === id);
     if (line?.kind !== "line" || (follows.has(line.start) && follows.has(line.end))) continue;
     const [a, b] = [at.get(line.start)!, at.get(line.end)!];
-    const kind = a.y === b.y ? "horizontal" : a.x === b.x ? "vertical" : null;
+    const kind = levelKind(a, b);
     if (kind === null) continue;
     const same = (c: SketchConstraint) => c.kind === kind && ((c.a === line.start && c.b === line.end) || (c.a === line.end && c.b === line.start));
     if ([...sketch.constraints, ...added].some(same)) continue;

@@ -52,13 +52,13 @@ test("the Dimension tool's picks: a line's length, an arc's radius, a circle's d
   assert.equal(arc.kind, "arc");
   if (arc.kind !== "arc") return;
   const tool = startConstraintTool("dimension", id);
-  assert.equal(constraintHint(tool), "Click a line, arc or circle to size it, or a point to measure from");
+  assert.equal(constraintHint(tool), "Click a line, arc or circle to size it, or a point or a body's edge to measure from");
   // The line (0, 0)–(4, 2): its length √(16 + 4) = √20 = 4.4721…, start then end.
   const line = clickConstraint(tool, s, { curve: "line-5" });
   assert.equal(line.add, null, "nothing is added until the value is typed");
   assert.deepEqual(line.tool.pending, { kind: "distance", a: "point-3", b: "point-4", value: Math.sqrt(20) });
   assert.deepEqual(typedFields(line.tool), ["length"]);
-  assert.equal(constraintHint(line.tool), "Type the size and press Enter, or Escape to leave it");
+  assert.equal(constraintHint(line.tool), "Type the size and press Enter, or click a body's edge to measure to it instead, or Escape to leave it");
   assert.equal(dimensionWord(s, line.tool.pending!), "Length");
   // The arc: centre to start, 4.
   const r = clickConstraint(tool, s, { curve: a.id });
@@ -75,7 +75,7 @@ test("the Dimension tool's picks: a line's length, an arc's radius, a circle's d
   const p1 = clickConstraint(tool, s, { point: "point-3" });
   assert.equal(p1.tool.first, "point-3");
   assert.equal(p1.tool.pending, null);
-  assert.equal(constraintHint(p1.tool), "Click the point to measure to (not a line: a point to a line comes later)");
+  assert.equal(constraintHint(p1.tool), "Click the point, or the body's edge or corner, to measure to (not a line: a point to a line comes later)");
   const p2 = clickConstraint(p1.tool, s, { point: centre.centre });
   assert.deepEqual(p2.tool.pending, { kind: "distance", a: "point-3", b: centre.centre, value: 20 });
   assert.equal(p2.tool.first, null);

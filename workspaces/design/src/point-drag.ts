@@ -57,6 +57,7 @@ import { coincidentRoot, curveWord, followingPoints, MIN_FEATURE, readAnswer, sh
 import { lonePoints, movePoint, movePointOnto, PROJECTED_POINT } from "./sketch.ts";
 import { madePoints } from "./projection.ts";
 import type { EdgeTarget } from "./face-edges.ts";
+import { ownPoints } from "./helper-points.ts";
 import { joinPoints, joinProblem, separated, withJoinedCorners } from "./sketch-join.ts";
 
 type XY = readonly [number, number];
@@ -179,7 +180,7 @@ export function dropTarget(sketch: Sketch, pointId: string, at: XY, reach: numbe
   };
   if (!lonePoints(sketch).has(pointId)) {
     const own = new Set([...sketch.curves.filter((c) => curvePoints(c).includes(pointId)).flatMap(curvePoints), ...tiedTo(sketch, pointId)]);
-    for (const p of sketch.points) if (!own.has(p.id)) near([p.x, p.y], { at: [p.x, p.y], point: p.id });
+    for (const p of ownPoints(sketch)) if (!own.has(p.id)) near([p.x, p.y], { at: [p.x, p.y], point: p.id });
   }
   for (const e of edges) near([e.at[0], e.at[1]], { at: [e.at[0], e.at[1]], edge: e });
   return best;
