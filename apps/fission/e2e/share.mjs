@@ -133,10 +133,11 @@ async function signIn(page) {
   await until(page, () => document.getElementById("account-open")?.textContent === "Ada", undefined, "signed in");
   // Signing in where a project is already kept may open My designs to ask about it: not what is checked here.
   // Wait for the app's answer rather than a fixed time (a 500 ms wait let the dialog open after it, 1 run in 5):
-  // either My designs opens to ask, or there was nothing to ask and the account's project links get written.
+  // either My designs opens to ask, or there was nothing to ask and the account's project links get written
+  // (with a note of the projects to ask about beside them, the question is about to open).
   await until(
     page,
-    () => document.getElementById("my-designs")?.open || Object.keys(localStorage).some((k) => k.startsWith("spindle.account.designs/")),
+    () => document.getElementById("my-designs")?.open || (Object.keys(localStorage).some((k) => k.startsWith("spindle.account.designs/")) && !Object.keys(localStorage).some((k) => k.startsWith("spindle.account.designs-arrived/"))),
     undefined,
     "My designs asked, or nothing to ask",
   );

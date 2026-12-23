@@ -157,7 +157,9 @@ export function keptSteps(history: History, steps: StepsStore, capture: () => st
         // Steps that couldn't go back are replaced by this history at the next save; ones put back are already kept.
         dirty = loaded ? changed : saved !== null || history.steps().length > 1;
         none = saved === null;
-        if (none && history.steps().length > 1) write();
+        // Put back changed, they are written now: with no new change no save comes, and the steps still kept end before
+        // the project, so the next visit dropped them all (bug-reports #80: reload within a second, look, reload).
+        if ((loaded && changed) || (none && history.steps().length > 1)) write();
       });
     },
     saved: write,

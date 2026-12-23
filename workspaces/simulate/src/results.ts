@@ -207,16 +207,16 @@ function listParts(faces: readonly HeldFace[]): CardPart[] {
 const brokenVerb = (m: Mechanical) => (m.strengthKind === "yield" ? "bend for good" : "break");
 
 /** A load as the card says it, its faces as parts: "9,800 N down on " + Top face, "20 kPa pressing square into " + Top face. */
-export function pushedParts(load: Load): CardPart[] {
+export function pushedParts(load: Load, held: readonly HeldFace[] = []): CardPart[] {
   const faces = listParts(load.faces);
   const amount = amountWords(load);
   if (isPressure(load.unit)) return [`${amount} pressing square into `, ...faces];
-  return load.direction === "into" ? [`${amount} square into `, ...faces] : [`${amount} ${directionWords(load.direction)} on `, ...faces];
+  return load.direction === "into" ? [`${amount} square into `, ...faces] : [`${amount} ${directionWords(load.direction, held)} on `, ...faces];
 }
 
 /** A load as the card says it, with its faces by name: "9,800 N down on Top face", "20 kPa pressing square into Top face". */
-export function pushedWords(load: Load): string {
-  return partsWords(pushedParts(load));
+export function pushedWords(load: Load, held: readonly HeldFace[] = []): string {
+  return partsWords(pushedParts(load, held));
 }
 
 /** The card's one-word verdict, from the safety factor's band. */
@@ -280,7 +280,7 @@ export function cardParts(r: Result): { label: string; parts: CardPart[] }[] {
   return [
     { label: "Part", parts: [r.setUp.body] },
     { label: "Made of", parts: [m.printed ? `${r.material.name}, printed` : r.material.name] },
-    ...r.setUp.loads.map((l) => ({ label: "Pushed", parts: pushedParts(l) })),
+    ...r.setUp.loads.map((l) => ({ label: "Pushed", parts: pushedParts(l, r.setUp.held) })),
     { label: "Held", parts: listParts(r.setUp.held) },
     ...(r.fromCheck ? [{ label: "Mesh", parts: [FROM_CHECK] }] : []),
   ];
