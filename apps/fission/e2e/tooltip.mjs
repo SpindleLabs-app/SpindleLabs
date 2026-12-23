@@ -128,6 +128,23 @@ await check("375 px with a finger: a tap shows no hover box", async () => {
   await page.context().close();
 });
 
+await check("375 px with a finger: a tap on the sketch's greyed Delete says what to do", async () => {
+  const page = await fresh("dark", { width: 375, touch: true });
+  await page.evaluate(() => document.getElementById("create-sketch").click());
+  await page.evaluate(() => document.getElementById("sketch-plane-XY").click());
+  await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching === "true");
+  await page.waitForTimeout(500);
+  const bin = page.locator("#sketch-delete");
+  await bin.scrollIntoViewIfNeeded();
+  const b = await bin.boundingBox();
+  await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  await page.waitForTimeout(200);
+  assert.equal(await box(page).isVisible(), true);
+  assert.match(await box(page).textContent(), /pick|select|click/i);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.context().close();
+});
+
 await browser.close();
 await server.close();
 if (errors.length) {

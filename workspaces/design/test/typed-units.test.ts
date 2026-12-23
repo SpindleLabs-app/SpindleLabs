@@ -119,3 +119,13 @@ test("bug-reports #75 M8-4: 10 mm typed, the unit switched to inches before Ente
   type("typed-height", "0.394");
   assert.ok(Math.abs(boxes.locks.height! - 10.0076) < 1e-9);
 });
+
+test("bug-reports #75 M8-4: the unit switched while another workspace shows, the typed 10 mm is still 10 mm on the way back", () => {
+  const { boxes, choose, type } = setup();
+  boxes.show(["width", "height"], { width: 1, height: 1 }, 0, 0);
+  type("typed-width", "10");
+  boxes.sleep();
+  choose("in");
+  boxes.show(["width", "height"], { width: 1, height: 1 }, 0, 0);
+  assert.equal(boxes.locks.width, 10);
+});

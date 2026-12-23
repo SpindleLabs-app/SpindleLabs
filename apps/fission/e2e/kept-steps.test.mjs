@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHistory } from "@fission/core";
 import { memoryKeyValue, stepsStore } from "@fission/storage";
-import { keptSteps, LEFT_LABEL } from "../src/kept-steps.ts";
+import { BEHIND_PREFIX, keptSteps, LEFT_LABEL } from "../src/kept-steps.ts";
 
 const tick = () => new Promise((r) => setImmediate(r));
 function setup(kv = memoryKeyValue(), extra = {}) {
@@ -340,4 +340,58 @@ test("steps put back just as they were kept are not written again", async () => 
   await tick();
   assert.equal(s.history.undoLabel(), "Width 20");
   assert.equal(writes, 0);
+});
+
+/** A localStorage stand-in. */
+const words = () => {
+  const map = new Map();
+  return { map, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, String(v)), removeItem: (k) => void map.delete(k) };
+};
+/** The store with every write of steps never finished, as a page gone in that moment leaves it. */
+const cutOff = (kv) => ({ ...kv, update: () => new Promise(() => {}) });
+
+test("L1-8 (lost-work hunt 22 Dec): a page reloaded between a save landing and its steps written keeps its history", async () => {
+  const kv = memoryKeyValue();
+  await stepsStore(kv).write("p", two, 1);
+  const word = words();
+  const savedAt = new Date(5000);
+  const first = setup(cutOff(kv), { word, ownTimes: () => [savedAt] });
+  first.app.project = "w=20";
+  first.history.reset();
+  first.kept.follow("p", false, new Date(1));
+  await first.kept.settled();
+  first.edit(30);
+  first.kept.saved(); // the save of w=30 landed at 5000; the page goes before the steps do
+  assert.equal(word.map.get(BEHIND_PREFIX + "p"), "5000", "word is left at once, in the same task as the save's mark");
+  const reopen = async (storedAt, project = "w=30") => {
+    const s = setup(kv, { word });
+    s.app.project = project;
+    s.history.reset();
+    s.kept.follow("p", false, storedAt);
+    await s.kept.settled();
+    return s;
+  };
+  const again = await reopen(savedAt);
+  assert.deepEqual(again.history.steps().map((x) => x.label), ["", "Width 20", LEFT_LABEL]);
+  again.history.undo();
+  assert.equal(again.app.project, "w=20", "one Undo goes to the state before the last change");
+  // Another tab stored the project since (another save time): these steps are not one change behind it.
+  assert.deepEqual((await reopen(new Date(6000), "w=99")).history.steps().map((x) => x.label), [""]);
+});
+
+test("the word goes once the steps are written; one that can't be left changes nothing", async () => {
+  const word = words();
+  const s = setup(memoryKeyValue(), { word, ownTimes: () => [new Date(5000)] });
+  s.kept.follow("p");
+  await s.kept.settled();
+  s.edit(20);
+  assert.equal(word.map.size, 1);
+  await tick();
+  assert.equal(word.map.size, 0);
+  const off = setup(memoryKeyValue(), { word: { getItem: () => { throw new Error("off"); }, setItem: () => { throw new Error("full"); }, removeItem: () => { throw new Error("off"); } }, ownTimes: () => [new Date(5000)] });
+  off.kept.follow("p", false, new Date(5000));
+  await off.kept.settled();
+  off.edit(20);
+  await tick();
+  assert.deepEqual(await off.stored("p"), ["", "Width 20"]);
 });

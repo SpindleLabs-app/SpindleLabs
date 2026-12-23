@@ -3,7 +3,7 @@
 // when the project is kept again after a reload or opened again from this browser, so the History panel and Undo carry
 // on where they were. Only while the history is still as the project opened (nothing recorded yet), and only when the
 // steps end at the project as it opens (`alignSteps`; `History.load` checks again): otherwise the history starts afresh.
-// Two cases still fit (lost-work hunt 2026-11-12, issue #627 items 6 and 7; each emptied the History without a word):
+// Three cases still fit (the third, `word` below: the page gone between a save and its steps); two of them (lost-work hunt 2026-11-12, issue #627 items 6 and 7; each emptied the History without a word):
 // steps written by an older SpindleLabs, whose snapshots are brought up to date first (`upgrade`), and steps that stop
 // one change short of the project because that change came back from the unsaved-changes journal (`follow`'s `left`).
 // A tab whose saves are refused because another tab stored the project since writes none (save/load hunt C6: a stale
@@ -19,8 +19,10 @@ export interface KeptSteps {
    * From now on the history is project `id`'s: its kept steps are read and put back if they fit, then kept as it changes.
    * `left`: the project opens with a change the last visit left with before its save landed, put back from the journal,
    * so steps that end before it get it as one more step (LEFT_LABEL) instead of being dropped.
+   * `storedAt`: when the state it opens with was stored. A page gone after that save landed and before its steps were
+   * written left word of it (`KeptStepsOptions.word`), and its steps get the change as one more step the same way.
    */
-  follow(id: string, left?: boolean): void;
+  follow(id: string, left?: boolean, storedAt?: Date | null): void;
   /** The project's save landed: the steps changed since are written. */
   saved(): void;
   /** Writes the steps changed since the last write now (the page hidden or going), unless this tab's saves are refused. */
@@ -48,7 +50,16 @@ export interface KeptStepsOptions {
    * snapshot that can't be read; then the steps are not put back.
    */
   upgrade?(snapshot: string): string;
+  /**
+   * Where word is left, at once, that a save landed whose steps are still being written (localStorage; null: nowhere).
+   * The steps go to the browser's database a moment after the save, and a page reloaded in that moment had the design
+   * right and its whole undo history gone (lost-work hunt 2026-12-22, L1-8).
+   */
+  word?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
 }
+
+/** The word left for project `id` (`KeptStepsOptions.word`): the save time its steps are one change behind of. */
+export const BEHIND_PREFIX = "spindlelabs.steps-behind.";
 
 /** The History's name for a change put back from the unsaved-changes journal, whose own name went with the page. */
 export const LEFT_LABEL = "Change before leaving";
@@ -70,7 +81,26 @@ export function keptSteps(history: History, steps: StepsStore, capture: () => st
     if (id === null || !ready || !dirty || refused()) return;
     dirty = false;
     none = false;
-    void steps.write(id, history.save(), now(), options.ownTimes?.());
+    const own = options.ownTimes?.();
+    const key = BEHIND_PREFIX + id;
+    const word = own?.[0] === undefined ? null : String(own[0].getTime());
+    if (word !== null) leaveWord(key, word);
+    void steps.write(id, history.save(), now(), own).then(() => word !== null && readWord(key) === word && leaveWord(key, null));
+  };
+  const readWord = (key: string): string | null => {
+    try {
+      return options.word?.getItem(key) ?? null;
+    } catch {
+      return null; // storage off
+    }
+  };
+  const leaveWord = (key: string, value: string | null) => {
+    try {
+      if (value === null) options.word?.removeItem(key);
+      else options.word?.setItem(key, value);
+    } catch {
+      // storage full or off: a page gone in that moment starts its history afresh, as before
+    }
   };
   /**
    * Nothing is kept for the project followed yet (none read, none written since). Its first change is then written at
@@ -85,10 +115,12 @@ export function keptSteps(history: History, steps: StepsStore, capture: () => st
   });
 
   const api: KeptSteps = {
-    follow(next, left = false) {
+    follow(next, left = false, storedAt = null) {
       if (id === next) return;
       api.stop();
       id = next;
+      // Only for the very save it tells of: another tab's since, and the steps are not one change behind the project.
+      const behind = left || (storedAt !== null && readWord(BEHIND_PREFIX + next) === String(storedAt.getTime()));
       const mine = ++generation;
       reading = steps.read(next).then((saved) => {
         if (mine !== generation) return;
@@ -110,7 +142,7 @@ export function keptSteps(history: History, steps: StepsStore, capture: () => st
                 current = null; // a snapshot today's readers refuse: the history starts afresh
               }
             }
-            if (fits === null && left && current !== null) fits = extendSteps(current, present, now(), LEFT_LABEL);
+            if (fits === null && behind && current !== null) fits = extendSteps(current, present, now(), LEFT_LABEL);
             changed = fits !== null;
           }
           if (fits !== null) {

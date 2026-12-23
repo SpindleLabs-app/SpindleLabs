@@ -333,6 +333,59 @@ for (const [what, width, height, touch] of [["a phone", 375, 700, true], ["a wid
     assert.equal(await page.locator("#sketch-hint").isHidden(), true, "gone with the tool");
   });
 
+await check("Tab after a tool closes goes back to its button; Tab after Create sketch goes to the XY button", async () => {
+  const page = await fresh();
+  await page.click(row(1));
+  for (const close of ["#move-ok", "#move-cancel"]) {
+    await focus(page, "#move");
+    await page.keyboard.press("Enter");
+    await until(page, () => !document.getElementById("move-panel").hidden, null, "Move open");
+    await page.fill("#move-x", "5");
+    await settle(page);
+    await focus(page, close);
+    await page.keyboard.press("Enter");
+    await until(page, () => document.getElementById("move-panel").hidden, null, "Move shut");
+    await settle(page);
+    await page.keyboard.press("Tab");
+    assert.equal(await focused(page), "move", close);
+  }
+  await focus(page, "#create-sketch");
+  await page.keyboard.press("Enter");
+  await page.locator("#sketch-plane-XY").waitFor();
+  await page.keyboard.press("Tab");
+  assert.equal(await focused(page), "sketch-plane-XY");
+  await page.keyboard.press("Tab");
+  assert.equal(await focused(page), "sketch-plane-XZ", "then the browser's own order");
+});
+
+await check("Ctrl+S, Ctrl+O and Ctrl+D over Settings are kept from the browser; arrows move in the right-click menu and Settings' choices", async () => {
+  const page = await fresh();
+  await page.evaluate(() => {
+    window.kept = [];
+    addEventListener("keydown", (e) => e.ctrlKey && e.key !== "Control" && window.kept.push([e.key, e.defaultPrevented]));
+  });
+  await page.click(row(1), { button: "right" });
+  await page.locator("#row-menu[open]").waitFor();
+  const first = await focused(page);
+  await page.keyboard.press("ArrowDown");
+  assert.notEqual(await focused(page), first);
+  await page.keyboard.press("ArrowUp");
+  assert.equal(await focused(page), first);
+  await page.keyboard.press("Escape");
+  await focus(page, "#settings-open");
+  await page.keyboard.press("Enter");
+  await page.locator("dialog[open] [data-choice=light]").waitFor();
+  for (const k of ["s", "o", "d"]) await page.keyboard.press(`Control+${k}`);
+  assert.deepEqual(await page.evaluate(() => window.kept), [["s", true], ["o", true], ["d", true]]);
+  assert.equal(await page.locator(".save-name").count(), 0, "nothing saved behind Settings");
+  const choice = () => page.evaluate(() => [document.activeElement.dataset.choice, document.activeElement.getAttribute("aria-checked")]);
+  await focus(page, "dialog[open] [data-choice=light]");
+  await page.keyboard.press("ArrowRight");
+  const [next, on] = await choice();
+  assert.notEqual(next, "light");
+  assert.equal(on, "true");
+});
+
 await browser.close();
 await server.close();
 assert.deepEqual(errors, [], "no page errors");
