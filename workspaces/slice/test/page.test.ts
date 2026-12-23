@@ -472,11 +472,11 @@ test("leftOutWords names the failed items and the hidden bodies, and says nothin
   assert.equal(leftOutWords({ failed: [], hidden: [], unfitted: ["Sketch 1", "Sketch 3"] }), "The holes and pegs tagged with + Fit in Sketch 1 and Sketch 3 print at the size drawn: fitting them to your printer is coming next, so draw them at the size you want printed.");
   assert.equal(leftOutWords({ failed: [], hidden: [], unfitted: [] }), "");
   assert.equal(leftOutWords({ failed: [], hidden: [] }), "");
-  assert.equal(leftOutWords({ failed: ["Extrude 2"], hidden: [] }), "Extrude 2 failed in Design, so the print is without what it makes. Fix it in the Design timeline (red) to include it.");
-  assert.equal(leftOutWords({ failed: ["Extrude 2", "Combine 1"], hidden: [] }), "Extrude 2 and Combine 1 failed in Design, so the print is without what they make. Fix them in the Design timeline (red) to include them.");
+  assert.equal(leftOutWords({ failed: ["Extrude 2"], hidden: [] }), "Extrude 2 failed in Design, so the print is without what it makes. Fix it in the Design timeline (red, marked failed) to include it.");
+  assert.equal(leftOutWords({ failed: ["Extrude 2", "Combine 1"], hidden: [] }), "Extrude 2 and Combine 1 failed in Design, so the print is without what they make. Fix them in the Design timeline (red, marked failed) to include them.");
   assert.equal(leftOutWords({ failed: ["A", "B", "C", "D"], hidden: [] }).slice(0, 25), "A, B and 2 more failed in");
-  assert.equal(leftOutWords({ failed: [], hidden: [], old: ["Extrude 2"] }), "Extrude 2 still has its old shape in Design, and so does the print. Fix it in the Design timeline (red) to print your latest changes.");
-  assert.equal(leftOutWords({ failed: [], hidden: [], old: ["Extrude 2", "Extrude 3"] }), "Extrude 2 and Extrude 3 still have their old shapes in Design, and so does the print. Fix them in the Design timeline (red) to print your latest changes.");
+  assert.equal(leftOutWords({ failed: [], hidden: [], old: ["Extrude 2"] }), "Extrude 2 still has its old shape in Design, and so does the print. Fix it in the Design timeline (red, marked failed) to print your latest changes.");
+  assert.equal(leftOutWords({ failed: [], hidden: [], old: ["Extrude 2", "Extrude 3"] }), "Extrude 2 and Extrude 3 still have their old shapes in Design, and so does the print. Fix them in the Design timeline (red, marked failed) to print your latest changes.");
   assert.equal(leftOutWords({ failed: [], hidden: [], old: [] }), "");
   assert.equal(leftOutWords({ failed: [], hidden: ["Body 2"] }), "Body 2 is hidden in Design, so it is not on the plate.");
   assert.equal(leftOutWords({ failed: [], hidden: ["Body 1", "Body 3"] }), "Body 1 and Body 3 are hidden in Design, so they are not on the plate.");

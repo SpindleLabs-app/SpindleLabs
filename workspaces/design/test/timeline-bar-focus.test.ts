@@ -44,3 +44,11 @@ test("a redraw takes no focus when the bar had none, and none for an item that i
   showTimelineBar(slot, partDocument("box", 40, 30, 20));
   assert.equal(focused(), null);
 });
+
+test("the picked item says it is the current one, and only that one (bug-reports #52: it was told by its colour alone)", () => {
+  const { slot, doc } = setUp();
+  const current = () => [...slot.querySelectorAll<HTMLElement>("[aria-current]")].map((li) => li.dataset.item);
+  assert.deepEqual(current(), []);
+  showTimelineBar(slot, doc, { picked: "sketch-2" } as never);
+  assert.deepEqual(current(), ["sketch-2"]);
+});

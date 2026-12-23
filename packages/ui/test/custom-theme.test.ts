@@ -67,7 +67,7 @@ test("a colour that is not hex is refused in words and the standard one kept", (
   assert.match(r.notes[0], /Primary "navy" is not a hex colour/);
 });
 
-test("a primary too close to the words is nudged until text has 4.5 : 1 and dim text 3 : 1 on every panel, and says so", () => {
+test("a primary too close to the words is nudged until text and dim text have 4.5 : 1 on every panel, and says so", () => {
   const r = deriveCustom({ ...DEFAULT_CUSTOM, primary: "#808080" }, tokens);
   assert.equal(r.base, "light");
   assert.equal(r.notes.filter((n) => n.startsWith("Primary")).length, 1); // (the standard blue is also too faint on a light panel, and is lifted too)
@@ -77,7 +77,19 @@ test("a primary too close to the words is nudged until text has 4.5 : 1 and dim 
   const dim = rgb(light.get("text-dim")!);
   for (const g of ["page", "surface", "surface-raised"]) {
     assert.ok(contrast(text, rgb(r.vars[`--${g}`])) >= 4.5, `${g} text`);
-    assert.ok(contrast(dim, rgb(r.vars[`--${g}`])) >= 3, `${g} dim text`);
+    assert.ok(contrast(dim, rgb(r.vars[`--${g}`])) >= 4.5, `${g} dim text`);
+  }
+});
+
+test("the bars' gradients count as panels: every mid grey ends with its text and dim text at 4.5 : 1 on them too (bug-reports #52)", () => {
+  // #7a7a7a said it was now readable, and the top bar's dim words were at 2.7 to 4.0 : 1.
+  for (const primary of ["#7a7a7a", "#808080", "#757575", "#606060", "#a0a0a0", "#5a6b7c", "#8c7a6a"]) {
+    const r = deriveCustom({ ...DEFAULT_CUSTOM, primary }, tokens);
+    const own = tokens[r.base];
+    for (const g of ["fill-1b2332", "fill-121824", "surface", "page"]) {
+      const c = rgb(r.vars[`--${g}`] ?? own.get(g)!);
+      for (const words of ["text", "text-dim"]) assert.ok(contrast(rgb(own.get(words)!), c) >= 4.5, `${primary}: ${words} on ${g} is ${contrast(rgb(own.get(words)!), c)}`);
+    }
   }
 });
 
@@ -104,6 +116,10 @@ test("highlight words (accent-text) reach 4.5 : 1 and the words on its fill are 
   for (const h of ["#4aa8ff", "#ffd400", "#ff3b6b", "#7fffd4", "#9b59ff"]) {
     const r = deriveCustom({ ...DEFAULT_CUSTOM, highlight: h }, tokens);
     assert.ok(contrast(rgb(r.vars["--accent-text"]), rgb(r.vars["--surface-raised"])) >= 4.5, `${h} words`);
+    // A chosen button's fill is the highlight at 0.16 over the panel: each channel 0.84 of the panel's and 0.16 of the highlight's.
+    const [panel, hi] = [rgb(r.vars["--surface-raised"]), rgb(r.vars["--accent"])];
+    const chosen = [0, 1, 2].map((i) => 0.84 * panel[i] + 0.16 * hi[i]) as [number, number, number];
+    assert.ok(contrast(rgb(r.vars["--accent-text"]), chosen) >= 4.5 - 0.05, `${h} words on a chosen button`); // the words' colour is rounded to whole channels
     assert.ok(contrast(rgb(r.vars["--on-accent"]), rgb(r.vars["--accent-bright"])) >= 4.5, `${h} on its fill`);
   }
   // Yellow's fill is bright, so near-black words; a deep violet's fill is dark, so white.

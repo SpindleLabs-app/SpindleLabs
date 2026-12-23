@@ -62,11 +62,11 @@ export function leftOutWords(left: LeftOut): string {
   const parts: string[] = [];
   if (left.failed.length > 0) {
     const them = left.failed.length === 1 ? "it" : "them";
-    parts.push(`${nameList(left.failed)} failed in Design, so the print is without ${left.failed.length === 1 ? "what it makes" : "what they make"}. Fix ${them} in the Design timeline (red) to include ${them}.`);
+    parts.push(`${nameList(left.failed)} failed in Design, so the print is without ${left.failed.length === 1 ? "what it makes" : "what they make"}. Fix ${them} in the Design timeline (red, marked failed) to include ${them}.`);
   }
   if (left.old && left.old.length > 0) {
     const one = left.old.length === 1;
-    parts.push(`${nameList(left.old)} still ${one ? "has its old shape" : "have their old shapes"} in Design, and so does the print. Fix ${one ? "it" : "them"} in the Design timeline (red) to print your latest changes.`);
+    parts.push(`${nameList(left.old)} still ${one ? "has its old shape" : "have their old shapes"} in Design, and so does the print. Fix ${one ? "it" : "them"} in the Design timeline (red, marked failed) to print your latest changes.`);
   }
   if (left.hidden.length > 0) parts.push(`${nameList(left.hidden)} ${left.hidden.length === 1 ? "is" : "are"} hidden in Design, so ${left.hidden.length === 1 ? "it is" : "they are"} not on the plate.`);
   if (left.unfitted && left.unfitted.length > 0) parts.push(`The holes and pegs tagged with + Fit in ${nameList(left.unfitted)} print at the size drawn: fitting them to your printer is coming next, so draw them at the size you want printed.`);

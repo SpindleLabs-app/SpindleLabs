@@ -243,11 +243,14 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
     const layer = at ? Math.max(at.layer, 0) : 0;
     layerSlider.value = String(layer + 1);
     layerText.textContent = layerWords(p, layer);
+    layerSlider.setAttribute("aria-valuetext", layerWords(p, layer));
+    scrub.setAttribute("aria-valuetext", `${p.seconds > 0 ? Math.round((time / p.seconds) * 100) : 100} % of the print`);
   };
   const stop = () => {
     playing = false;
     play.textContent = "Play";
-    play.setAttribute("aria-pressed", "false");
+    delete play.dataset.playing;
+    layerText.setAttribute("aria-live", "polite");
     if (frame) window.cancelAnimationFrame(frame);
     frame = 0;
   };
@@ -262,7 +265,9 @@ export function openPrintPreview(slot: HTMLElement, p: Playback, words: string, 
     if (time >= p.seconds) time = 0;
     playing = true;
     play.textContent = "Pause";
-    play.setAttribute("aria-pressed", "true");
+    // Its name says what a press does ("Pause"); a pressed state beside it read as paused. The layers going by are not read out one after another.
+    play.dataset.playing = "true";
+    layerText.setAttribute("aria-live", "off");
     last = 0;
     show();
     frame = window.requestAnimationFrame(tick);

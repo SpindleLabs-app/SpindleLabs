@@ -151,7 +151,7 @@ export function failedItemsNote(doc: DesignDocument, failed: ReadonlySet<string>
   if (names.length === 0) return "";
   const they = names.length === 1 ? "it" : "them";
   const made = what === "print" ? `the part is printed without ${they}` : `the part is saved without ${they}`;
-  return `${namesWords(names)} failed, so ${names.length === 1 ? "it is" : "they are"} not in the ${what}: ${made}. Fix ${they} in the timeline (red) to include ${they}.`;
+  return `${namesWords(names)} failed, so ${names.length === 1 ? "it is" : "they are"} not in the ${what}: ${made}. Fix ${they} in the timeline (red, marked failed) to include ${they}.`;
 }
 
 /**
@@ -163,7 +163,7 @@ export function oldShapesNote(doc: DesignDocument, failed: ReadonlySet<string> =
   const names = oldShapes(doc, failed);
   if (names.length === 0) return "";
   const one = names.length === 1;
-  return `${namesWords(names)} still ${one ? "has its old shape" : "have their old shapes"}, and so does the ${what}. Fix ${one ? "it" : "them"} in the timeline (red) to ${what === "print" ? "print" : "export"} your latest changes.`;
+  return `${namesWords(names)} still ${one ? "has its old shape" : "have their old shapes"}, and so does the ${what}. Fix ${one ? "it" : "them"} in the timeline (red, marked failed) to ${what === "print" ? "print" : "export"} your latest changes.`;
 }
 
 /**
