@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
-import { launch } from "./browser.mjs";
+import { assertNoErrors, launch, watchErrors } from "./browser.mjs";
 
 const DIST = process.env.E2E_DIST ? process.env.E2E_DIST.replace(/\/?$/, "/") : fileURLToPath(new URL("../dist/", import.meta.url));
 const PORT = 4986;
@@ -17,12 +17,20 @@ let failed = 0;
 async function check(name, fn) {
   try {
     await fn();
+    assertNoErrors();
     console.log(`ok - ${name}`);
   } catch (e) {
     failed++;
+    try {
+      assertNoErrors(); // this check's own, never left for the next
+    } catch (seen) {
+      console.log(`  ${seen.message}`);
+    }
     console.log(`not ok - ${name}\n  ${String(e.stack ?? e).split("\n").slice(0, 5).join("\n  ")}`);
   }
 }
+/** What refusing the start file causes on purpose: the refused request and the console's line for it. */
+const REFUSED = [/net::ERR_INTERNET_DISCONNECTED/, /index-[^/]*\.js/];
 const ENTRY = /\/assets\/index-[^/]*\.js$/;
 const started = (page) => page.waitForSelector("#app-skeleton", { state: "detached", timeout: 30000 });
 
@@ -32,6 +40,7 @@ for (const [width, height] of [[1280, 800], [375, 667]]) {
     await check(`${width} px, ${landing ? "from the landing page" : "the app's page"}: a start file that didn't download says so; Reload opens the app`, async () => {
       const context = await browser.newContext({ landing, viewport: { width, height }, hasTouch: tap, isMobile: tap });
       const page = await context.newPage();
+      watchErrors(page, REFUSED);
       await page.route(ENTRY, (route) => route.abort("internetdisconnected"));
       await page.goto(landing ? url : `${url}#design`);
       const press = (selector) => (tap ? page.tap(selector) : page.click(selector));
@@ -51,6 +60,7 @@ for (const [width, height] of [[1280, 800], [375, 667]]) {
 
 await check("code this browser can't read says the browser is too old", async () => {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  watchErrors(page, [/SyntaxError|Unexpected|expected|keyword|let is disallowed/i]); // the unreadable script's own
   await page.route(ENTRY, (route) => route.fulfill({ contentType: "text/javascript", body: "let = = ;" }));
   await page.goto(`${url}#design`);
   await page.locator("#app-skeleton.start-lost").waitFor({ timeout: 10000 });
@@ -59,6 +69,7 @@ await check("code this browser can't read says the browser is too old", async ()
 
 await check("control: untouched, the app starts and says none of it", async () => {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  watchErrors(page);
   await page.goto(`${url}#design`);
   await started(page);
   assert.equal(await page.locator(".start-lost").count(), 0);
