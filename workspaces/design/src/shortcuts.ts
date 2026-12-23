@@ -25,17 +25,17 @@ export const DESIGN_SHORTCUTS: readonly ShortcutSpec[] = [
   { id: "sketch-line", keys: "L", label: "Line tool (in a sketch)" },
   { id: "sketch-rectangle", keys: "R", label: "Rectangle tool (in a sketch)" },
   { id: "sketch-circle", keys: "C", label: "Circle tool (in a sketch)" },
-  { id: "sketch-arc", keys: "A", label: "3-point arc tool (in a sketch)" },
+  { id: "sketch-arc", keys: "A", label: "3-point arc tool (in a sketch); in Extrude, Add to it" },
   // T is kept for Trim (Fusion's key, Ben 10-29), which comes with step 52; the tangent arc has no key until then (Fusion gives it none).
   // Step 27d: Project (Fusion's key).
   // Fusion's key; an expert's D did nothing (beginner runs, 22 Dec 2026). Mod+D outside a sketch is Duplicate.
   { id: "sketch-dimension", keys: "D", label: "Dimension tool (in a sketch)" },
-  { id: "sketch-project", keys: "P", label: "Project tool (in a sketch)" },
+  { id: "sketch-project", keys: "P", label: "Project tool (in a sketch); in Extrude, Separate piece" },
   // Missing basics (2026-11-04): in a sketch, the Select tool's picked lines, circles and arcs; otherwise the key does what it would.
   { id: "delete-selection", keys: "Delete", label: "Delete the selected sketch curves, body or timeline item" },
   { id: "delete-selection-back", keys: "Backspace", label: "Delete the selected sketch curves, body or timeline item" },
   // Step 47f (Fusion's key): the Select tool's picked curves become construction lines, or back; otherwise the key does what it would.
-  { id: "sketch-construction", keys: "X", label: "Turn the selected sketch curves into construction lines, or back (in a sketch)" },
+  { id: "sketch-construction", keys: "X", label: "Turn the selected sketch curves into construction lines, or back (in a sketch); in Extrude, Cut away" },
   // Sketch feel SF4: while a line or rectangle is part drawn, a digit, point or minus starts typing its size; otherwise the key does what it would.
   ...[..."0123456789.-"].map((k) => ({ id: `type-size-${k}`, keys: k, label: "Type a length or width (while drawing a line or rectangle)" })),
 ];

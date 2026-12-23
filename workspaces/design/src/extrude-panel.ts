@@ -10,16 +10,17 @@
 // reason it doesn't; and OK or Cancel. OK stays off until the kernel says
 // the outline is closed. The workspace drives it; the panel only shows what
 // it is given and reports what was typed and clicked.
-// With Combine shown (`?combine`, combine-flag.ts), an Operation row as
-// Fusion's: New body (the default), Join, Cut or Intersect, and for the
-// last three the bodies the extrude reaches, each to tick or untick
+// With Combine shown (`?combine`, combine-flag.ts), the Operation row:
+// Separate piece (the default), Add to it, Cut away (operation-pictures.ts)
+// or Intersect, and for the last three the bodies the extrude reaches, each to tick or untick
 // (extrude-operation.ts); OK stays off until one is ticked.
 // Styles: src/styles/extrude.css.
 
 import { wordsInUnit } from "@fission/core";
 import { currentUnit } from "@fission/ui";
 import { followUnit, sizeBox, type SizeBox } from "./properties.ts";
-import { EXTRUDE_OPERATION_WORDS, EXTRUDE_OPERATIONS, type BodyChoice, type ExtrudeOperation } from "./extrude-operation.ts";
+import type { BodyChoice, ExtrudeOperation } from "./extrude-operation.ts";
+import { operationOfKey, operationPictures, type OperationPictures } from "./operation-pictures.ts";
 import { THROUGH_ONLY_CUT, THROUGH_TITLE, THROUGH_WORDS } from "./extrude-through.ts";
 
 export interface ExtrudePanelEvents {
@@ -51,6 +52,8 @@ export interface ExtrudePanel {
   showBodies(list: readonly BodyChoice[], note: string, ready: boolean): void;
   /** The operation chosen now: "new" unless the Operation row says otherwise. */
   readonly operation: ExtrudeOperation;
+  /** Letter `key` pressed: picks its operation as a press on its picture does; false when there is no Operation row or no such letter. */
+  pickKey(key: string): boolean;
   /** The Operation row set to what Extrude chose by itself (extrude-auto.ts); nothing is reported back. */
   showOperation(operation: ExtrudeOperation): void;
   /** The profile chosen now (its name; null for none), as a click in the view or ✕ left it. */
@@ -119,18 +122,25 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
     return e;
   };
   /** The distance is millimetres everywhere outside the box (`field.value`); the box shows the unit chosen in Settings (U2c3). */
-  let parts: { status: HTMLElement; error: HTMLElement; ok: HTMLButtonElement; input: HTMLInputElement; field: SizeBox; profile: HTMLElement; clear: HTMLButtonElement; onUnit: () => boolean; note: HTMLElement; select: HTMLSelectElement | null; bodies: HTMLElement; both: HTMLButtonElement; through: HTMLButtonElement; operationShown: () => boolean } | null = null;
+  let parts: { status: HTMLElement; error: HTMLElement; ok: HTMLButtonElement; input: HTMLInputElement; field: SizeBox; profile: HTMLElement; clear: HTMLButtonElement; onUnit: () => boolean; note: HTMLElement; pictures: OperationPictures | null; bodies: HTMLElement; both: HTMLButtonElement; through: HTMLButtonElement; operationShown: () => boolean } | null = null;
   // OK needs both: the kernel's closed outline, and (Join, Cut, Intersect) a body ticked.
   let closed = false;
   let bodiesReady = true;
-  const operationOf = () => (parts?.select?.value as ExtrudeOperation | undefined) ?? "new";
+  const operationOf = () => parts?.pictures?.value ?? "new";
   /** Whether the profile chosen lies on a body's face (`showProfile`). */
   let onFace = false;
   const newBodyNote = () => (onFace ? FACE_NEW_BODY_NOTE : NEW_BODY_NOTE);
   const okNow = () => {
     if (parts) parts.ok.disabled = !(closed && (operationOf() === "new" || bodiesReady));
   };
+  const pickKey = (key: string): boolean => {
+    const op = parts?.pictures ? operationOfKey(key) : null;
+    if (op === null) return false;
+    parts!.pictures!.element.querySelector<HTMLInputElement>(`input[value="${op}"]`)!.click();
+    return true;
+  };
   return {
+    pickKey,
     show(chosen, distance, operations = false, face = false) {
       const profile = el("span", "extrude-profile", "extrude-profile");
       const clear = el("button", "extrude-clear", "extrude-clear", "✕");
@@ -164,6 +174,8 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       // Enter in the box is OK, as in any dialog.
       input.addEventListener("keydown", (e) => {
         if (e.key === "Enter" && !ok.disabled) on.ok(field.value);
+        // The pictures' letters are in no size, so they pick from here too.
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && pickKey(e.key)) e.preventDefault();
       });
       const flip = el("button", "extrude-flip", "extrude-flip", "Flip");
       flip.type = "button";
@@ -191,8 +203,8 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       });
       // Through all (version 23, Fusion's All extent): only with the Operation row, pressable for a Cut or Intersect. While
       // pressed the box steps aside for its words (the distance typed is kept, for when it is let go) and Symmetric is off.
-      // The Operation list is this panel's own `select` (made below; read only once it is): `parts` is still the last panel's.
-      const cuts = () => select !== null && (select.value === "cut" || select.value === "intersect");
+      // The Operation row is this panel's own `pictures` (made below; read only once it is): `parts` is still the last panel's.
+      const cuts = () => pictures !== null && (pictures.value === "cut" || pictures.value === "intersect");
       const through = el("button", "extrude-through", "extrude-through", THROUGH_WORDS);
       through.type = "button";
       through.dataset.part = "button"; // styles/extrude-through.css: every selector starts with .extrude-through
@@ -237,27 +249,20 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       const cancel = el("button", "extrude-cancel", "", "Cancel");
       cancel.type = "button";
       cancel.addEventListener("click", () => on.cancel());
-      const buttons = el("div", "", "extrude-buttons");
+      // With the Operation row the panel is longer than a laptop's screen: OK and Cancel stay in view at its foot.
+      const buttons = el("div", "", operations ? "extrude-buttons extrude-buttons-kept" : "extrude-buttons");
       buttons.append(ok, cancel);
       const note = el("p", "extrude-what", "extrude-note", NEW_BODY_NOTE);
       // The Operation row (Fusion's), only while Combine is shown: hidden, an extrude is always a new body, as before.
-      let select: HTMLSelectElement | null = null;
+      let pictures: OperationPictures | null = null;
       /** The panel follows the operation in its row; true when Through all let go. */
       let operationShown = () => false;
       const rows: HTMLElement[] = [];
       const bodies = el("fieldset", "extrude-bodies", "extrude-bodies");
       bodies.hidden = true;
       if (operations) {
-        select = el("select", "extrude-operation", "extrude-operation");
-        select.setAttribute("aria-label", "Operation");
-        for (const op of EXTRUDE_OPERATIONS) {
-          const option = el("option", "", "", EXTRUDE_OPERATION_WORDS[op]);
-          option.value = op;
-          select.append(option);
-        }
-        select.value = "new";
         operationShown = () => {
-          const op = select!.value as ExtrudeOperation;
+          const op = pictures!.value;
           bodies.hidden = op === "new";
           if (op === "new") note.textContent = newBodyNote();
           // A new body or a Join has nothing to go through: Through all lets go, and says why it is off.
@@ -267,14 +272,12 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
           okNow();
           return let_go;
         };
-        select.addEventListener("change", () => {
+        pictures = operationPictures(document, "extrude-operation", "new", (op) => {
           const let_go = operationShown();
-          on.operation?.(select!.value as ExtrudeOperation);
+          on.operation?.(op);
           if (let_go) on.through?.(false, field.value);
         });
-        const operationRow = el("label", "", "extrude-row");
-        operationRow.append(el("span", "", "extrude-label", "Operation"), select);
-        rows.push(operationRow, bodies);
+        rows.push(pictures.element, bodies);
       }
       throughNow();
       box.replaceChildren(
@@ -299,7 +302,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
         input.setAttribute("aria-label", `Distance in ${currentUnit(document)}`);
         return true;
       };
-      parts = { status, error, ok, input, field, profile, clear, onUnit, note, select, bodies, both, through, operationShown }; // `onUnit` is held here: the page's listener holds it only weakly
+      parts = { status, error, ok, input, field, profile, clear, onUnit, note, pictures, bodies, both, through, operationShown }; // `onUnit` is held here: the page's listener holds it only weakly
       followUnit(document, onUnit);
       this.showProfile(chosen, face);
       box.hidden = false;
@@ -354,8 +357,8 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       return operationOf();
     },
     showOperation(op) {
-      if (!parts?.select || parts.select.value === op) return;
-      parts.select.value = op;
+      if (!parts?.pictures || parts.pictures.value === op) return;
+      parts.pictures.value = op;
       parts.operationShown();
     },
     showError(message) {

@@ -110,10 +110,9 @@ export async function extrudeSketchInApp(a: App, sketch: string, distance: numbe
   assert.ok(p, `sketch ${sketch} offered among ${offered.map((o) => o.id).join(" ")}`);
   await a.extrudePointer({ kind: "pick", profile: p.id });
   if (operation) {
-    const sel = a.$("#extrude-operation") as HTMLSelectElement;
+    const sel = a.$(`#extrude-operation input[value="${operation}"]`) as HTMLElement;
     assert.ok(sel, "an operation choice");
-    sel.value = operation;
-    sel.dispatchEvent(new a.window.Event("change", { bubbles: true }) as unknown as Event);
+    sel.click();
     await a.settle();
   }
   typeIn(a, "#extrude-distance", distance);

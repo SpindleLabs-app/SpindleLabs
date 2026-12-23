@@ -18,7 +18,7 @@ function drilled(circles: [number, number, number][] = [[30, 20, 5]], from: Desi
 const BOX = 72_000;
 const HOLE = Math.PI * 25; // radius 5
 
-const op = (a: App) => (a.$("#extrude-operation") as HTMLSelectElement).value;
+const op = (a: App) => (a.$("#extrude-operation input:checked") as HTMLInputElement).value;
 const note = (a: App) => a.$("#extrude-what")!.textContent!;
 const ticks = (a: App) => [...a.$("#extrude-bodies")!.querySelectorAll("input")].map((i) => [i.parentElement!.textContent!.trim(), i.checked]);
 async function press(a: App, sel: string) {
@@ -26,9 +26,7 @@ async function press(a: App, sel: string) {
   await a.settle();
 }
 async function pick(a: App, operation: string) {
-  const el = a.$("#extrude-operation") as HTMLSelectElement;
-  el.value = operation;
-  el.dispatchEvent(new a.window.Event("change", { bubbles: true }) as unknown as Event);
+  (a.$(`#extrude-operation input[value="${operation}"]`) as HTMLElement).click();
   await a.settle();
 }
 const volumes = async (doc: DesignDocument) => Object.values((await fresh(doc)).bodies).map((b) => b.vol).sort((p, q) => p - q);

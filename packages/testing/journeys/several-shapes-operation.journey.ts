@@ -24,9 +24,7 @@ const near = (got: number, want: number, what: string) => assert.ok(Math.abs(got
 const text = (a: App, sel: string) => (a.$(sel)?.textContent ?? "").trim().replace(/\s+/g, " ");
 const listed = (a: App, panel = "#extrude-panel") => [...a.$(panel)!.querySelectorAll("label")].map((l) => l.textContent!.trim()).filter((t) => /^Body \d+$/.test(t));
 async function choose(a: App, op: string, sel = "#extrude-operation") {
-  const el = a.$(sel) as HTMLSelectElement;
-  el.value = op;
-  el.dispatchEvent(new a.window.Event("change", { bubbles: true }) as unknown as Event);
+  (a.$(`${sel} input[value="${op}"]`) as HTMLElement).click();
   await a.settle();
 }
 async function press(a: App, sel: string) {

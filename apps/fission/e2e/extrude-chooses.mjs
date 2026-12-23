@@ -21,7 +21,7 @@ const s = addFaceSketch(partDocument("box", 60, 40, 30), { plane: facePlane("fea
 const file = projectToJson({ ...emptyProject("Hole"), workspaces: { design: drawCircle(s.doc, s.id, [30, 20], 5).doc } });
 
 const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 15000 }).catch(() => assert.fail(`${what}: timed out`));
-const operationIs = (page, op, what) => until(page, (v) => document.getElementById("extrude-operation")?.value === v, op, what);
+const operationIs = (page, op, what) => until(page, (v) => document.querySelector("#extrude-operation input:checked")?.value === v, op, what);
 const rebuilt = (page) => until(page, () => document.querySelector("#viewport")?.dataset.rebuilding === "false", null, "the rebuild landed");
 
 /** The volume the STL holds: the signed tetrahedra from the origin. */
@@ -67,12 +67,33 @@ try {
       assert.match(await page.textContent("#extrude-what"), /^The extrude is cut from Body 1\./);
       assert.equal(await page.inputValue("#extrude-distance"), "-10");
       await shot("into");
+      // On a laptop OK and Cancel stay whole and in reach however long the panel is.
+      const reach = await page.$eval("#extrude-ok", (ok) => {
+        const [r, panel] = [ok.getBoundingClientRect(), document.getElementById("properties").getBoundingClientRect()];
+        return { inside: r.bottom <= panel.bottom && r.top >= panel.top, onTop: ok.contains(document.elementFromPoint((r.left + r.right) / 2, r.bottom - 2)) };
+      });
+      if (!tap) {
+        assert.deepEqual(reach, { inside: true, onTop: true }, "OK in view");
+        // One key each, from the Distance box and with the cursor nowhere.
+        await page.focus("#extrude-distance");
+        await page.keyboard.press("a");
+        await operationIs(page, "join", "A in the box: Add to it");
+        assert.equal(await page.inputValue("#extrude-distance"), "-10", "the letter is not typed");
+        await page.evaluate(() => document.activeElement?.blur());
+        await page.keyboard.press("x");
+        await operationIs(page, "cut", "X: Cut away");
+        if (shots) {
+          await page.evaluate(() => (document.documentElement.dataset.theme = "light"));
+          await shot("light");
+          await page.evaluate(() => delete document.documentElement.dataset.theme);
+        }
+      }
       // Picked by hand, New body stays through Flip and back.
-      await page.selectOption("#extrude-operation", "new");
+      await page.click('#extrude-operation input[value="new"]');
       await press("#extrude-flip");
       await press("#extrude-flip");
       await until(page, () => document.querySelector("#viewport").dataset.previewTint === "", null, "no tint");
-      assert.equal(await page.inputValue("#extrude-operation"), "new");
+      assert.equal(await page.inputValue("#extrude-operation input:checked"), "new");
       // Opened again it chooses again; OK straight after typing.
       await press("#extrude-cancel");
       await closePanels(page, tap);

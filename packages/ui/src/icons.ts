@@ -46,6 +46,10 @@ export const ICONS = {
   scale: [tone("M4 13H11V20H4Z"), line("M4 13H11V20H4ZM4 9V4H20V20H15M13 11 19 5M15 5H19V9")],
   // A triangle and its mirror image either side of an upright line: Mirror body (step 35e2).
   mirror: [tone("M4 18 10 6V18Z"), line("M4 18 10 6V18ZM20 18 14 6V18ZM12 3V21")],
+  // What an extrude does (Extrude, Edit feature): a block with a piece standing clear of it, one grown on it, and one with a notch taken out.
+  "piece-separate": [tone("M8 3H16V8H8Z"), line("M8 3H16V8H8ZM3 12H21V21H3Z")],
+  "piece-add": [tone("M8 4H16V12H8Z"), line("M3 12H8V4H16V12H21V21H3Z")],
+  "piece-cut": [tone("M3 9H8V15H16V9H21V21H3Z"), line("M3 9H8V15H16V9H21V21H3ZM12 3V11M9.5 8.5 12 11 14.5 8.5")],
   insert: [tone("M4 4H20V20H4Z"), line("M4 4H20V20H4ZM12 8V16M8 12H16")],
   inspect: [tone("M10.5 4A6.5 6.5 0 1 1 10.5 17A6.5 6.5 0 1 1 10.5 4Z"), line("M10.5 4A6.5 6.5 0 1 1 10.5 17A6.5 6.5 0 1 1 10.5 4ZM15.5 15.5 20 20")],
   // A lens with two lines of text inside it: the command search button (the S key's box, for a touch screen).

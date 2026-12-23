@@ -159,10 +159,10 @@ try {
       try {
         near(await stl(page, tap), AS_MADE.volume, AS_MADE.bounds, "as made");
         await extrude(page, tap);
-        assert.equal(await page.$eval("#extrude-operation", (s) => s.value), "new", "New body first");
+        assert.equal(await page.$eval("#extrude-operation input:checked", (s) => s.value), "new", "New body first");
         assert.equal(await page.$eval("#extrude-bodies", (f) => f.hidden), true, "no list for a new body");
         if (shots) await page.screenshot({ path: `${shots}/extrude-operation-${width}-new.png` });
-        await page.selectOption("#extrude-operation", operation);
+        await page.click(`#extrude-operation input[value="${operation}"]`);
         await until(page, () => document.querySelectorAll("#extrude-bodies input[type=checkbox]").length === 1, null, "Box 1 listed");
         assert.deepEqual(await ticks(page), ["Body 1:true"]);
         // Batch 3: what OK does, then the preview's colour and what it means.
@@ -199,7 +199,7 @@ try {
     const page = await fresh(1280, 800, false, "&combine");
     try {
       await extrude(page, false);
-      await page.selectOption("#extrude-operation", "cut");
+      await page.click('#extrude-operation input[value="cut"]');
       await until(page, () => document.querySelectorAll("#extrude-bodies input[type=checkbox]").length === 1, null, "Box 1 listed");
       await press(page, "#extrude-ok", false);
       await until(page, () => document.getElementById("extrude-panel")?.hidden === true, null, "the panel closes");
@@ -213,18 +213,18 @@ try {
         await until(page, () => document.getElementById("feature-edit")?.hidden === false, null, "Edit feature open");
       };
       await edit();
-      assert.equal(await page.$eval("#edit-operation", (s) => s.value), "cut", "its operation shown");
+      assert.equal(await page.$eval("#edit-operation input:checked", (s) => s.value), "cut", "its operation shown");
       await until(page, () => document.querySelectorAll("#edit-bodies input[type=checkbox]").length === 1, null, "its body listed");
       assert.deepEqual(await page.$$eval("#edit-bodies input", (els) => els.map((e) => `${e.parentElement.textContent.trim()}:${e.checked}`)), ["Body 1:true"]);
       if (shots) await page.screenshot({ path: `${shots}/extrude-operation-1280-edit.png` });
-      await page.selectOption("#edit-operation", "intersect");
+      await page.click('#edit-operation input[value="intersect"]');
       await page.click("#feature-edit-ok");
       await until(page, () => document.getElementById("feature-edit")?.hidden !== false, null, "Edit feature closes");
       await rebuilt(page);
       near(await stl(page, false), RESULTS.intersect.volume, RESULTS.intersect.bounds, "edited to Intersect");
       // New body: the box whole again (1,000) beside the extrude's own 320 mm³, overlapping: 1,320 in the STL.
       await edit();
-      await page.selectOption("#edit-operation", "new");
+      await page.click('#edit-operation input[value="new"]');
       assert.equal(await page.$eval("#edit-bodies", (f) => f.hidden), true);
       await page.click("#feature-edit-ok");
       await until(page, () => document.getElementById("feature-edit")?.hidden !== false, null, "Edit feature closes");
@@ -245,7 +245,7 @@ try {
       await closePanels(page, false);
       await press(page, "#extrude", false);
       await until(page, () => /Sketch 1 makes a closed outline/.test(document.getElementById("extrude-status")?.textContent ?? ""), null, "Sketch 1 closed");
-      await page.selectOption("#extrude-operation", "cut");
+      await page.click('#extrude-operation input[value="cut"]');
       await until(page, () => /^Type a distance or drag the arrow/.test(document.getElementById("extrude-what")?.textContent ?? ""), null, "waits for a distance");
       assert.equal(await page.isDisabled("#extrude-ok"), true);
       // The sketch's plane z = 0 is inside the box (z −5..5), so going down (z 0..−2) reaches it too.

@@ -8283,6 +8283,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (id === "move-tool") return mode.kind === "none" ? (void press.startMove(), true) : false;
     // E is Extrude (Fusion's key), in a sketch too (Extrude leaves it, as its toolbar button does); not while a plane is
     // being picked, nor with Extrude already open. S opens the command search box outside a sketch (Ben's keys 10-29).
+    // The letters of Extrude's pictures (operation-pictures.ts), which are a sketch's tools while one is drawn.
+    const letter = mode.kind === "none" && extrudeBox.shown ? DESIGN_SHORTCUTS.find((k) => k.id === id)?.keys : undefined;
+    if (letter?.length === 1 && extrudeBox.pickKey(letter)) return true;
     if (id === "extrude-tool") return mode.kind === "pick" || extrudeBox.shown ? false : (void press.startExtrude(), true);
     if (id === "command-search") return mode.kind === "none" ? (searchBox.open(), true) : false;
     if (id === "rotate-tool") return mode.kind === "none" ? (void press.startMove(null, "rotate"), true) : false;

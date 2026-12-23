@@ -79,10 +79,9 @@ async function setUp(op: "join" | "new", cx: number) {
   assert.ok(right, `the right face is offered: ${a.extrudeShown()!.profiles.map((p) => p.id).join(" ")}`);
   await a.extrudePointer({ kind: "pick", profile: right.id });
   if (op === "join") {
-    const sel = a.$("#extrude-operation") as HTMLSelectElement;
+    const sel = a.$('#extrude-operation input[value="join"]') as HTMLElement;
     assert.ok(sel, "Extrude has an Operation choice");
-    sel.value = "join";
-    sel.dispatchEvent(new a.window.Event("change", { bubbles: true }) as unknown as Event);
+    sel.click();
     await a.settle();
   }
   const box = a.$("#extrude-distance") as HTMLInputElement;
