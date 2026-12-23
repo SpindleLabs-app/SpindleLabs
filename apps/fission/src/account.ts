@@ -481,11 +481,26 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
     text.append(el("span", undefined, "Keep my settings in my account, so the theme, units and slicer presets are the same on every device."), hint);
     row.append(input, text);
     row.hidden = true;
+    // Settings left here from before this person signed in: sent only once they say they are theirs.
+    const others = el("p", "account-small", "Some settings in this browser, such as slicer presets or printer fits, are from before you signed in, so they are kept only here. On a shared computer they may be someone else's. ");
+    others.id = "account-settings-others";
+    const theirs = el("button", "account-action", "Keep these in my account");
+    theirs.type = "button";
+    theirs.addEventListener("click", async () => {
+      theirs.disabled = true;
+      const ok = await s.keepOthers();
+      others.replaceChildren(ok ? "Saved: these settings are in your account too." : "That couldn't be sent just now. It will be tried again soon.");
+    });
+    others.append(theirs);
+    others.hidden = true;
+    const box = el("div");
+    box.append(row, others);
     void s.keeping().then((on) => {
       if (on === null) return; // can't say now (offline, or not kept by this account service yet): no box to get wrong
       row.hidden = false;
       input.checked = on;
       input.disabled = false;
+      others.hidden = !on || !s.othersHere();
     });
     input.addEventListener("change", async () => {
       const want = input.checked;
@@ -498,8 +513,9 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
         hint.textContent = `Not saved. ${(e as Error).message}`;
       }
       input.disabled = false;
+      others.hidden = !input.checked || !s.othersHere();
     });
-    return row;
+    return box;
   }
 
   /** Waiting for Stripe's confirmation after a checkout: the plan is read again a few times. */

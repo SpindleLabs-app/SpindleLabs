@@ -3,9 +3,12 @@
 // kept in their account too, so every device they sign in on shows the same log.
 //
 // A round compares three things: this browser's prints of this person, the account's, and the prints this browser
-// last saw both sides hold (`PRINT_LOG_SEEN_PREFIX` + user id, with the account copy's `since`). A print on one side only
-// is new there when it was never seen (sent, or brought here), and deleted on the other side when it was (deleted
-// there, or here). A print on both sides takes the later change. When the account's copy was started afresh
+// last saw both sides hold (`PRINT_LOG_SEEN_PREFIX` + user id, with the account copy's `since`), each with the time of
+// its last change here then. A print only here was deleted on another device when it was seen, else it is new and sent.
+// One only in the account is deleted there when this browser noted its deletion, and brought here otherwise: a print
+// that is merely missing (a damaged log) is never taken for a deletion, and one here that can't be read (a newer app's)
+// is left alone on both sides. A print on both sides: one not changed here since it was seen takes the account's copy
+// whatever the times say (a computer's clock may run ahead; the account's times never do), else the later change wins. When the account's copy was started afresh
 // (keeping turned back on, or deleted: `since` changed), nothing seen counts, so a print is never deleted here because a
 // fresh copy lacks it; the person's prints here are sent again.
 
@@ -96,8 +99,11 @@ export function savePrintsAnswerFrom(v: unknown): SavePrintsAnswer | "invalid" |
   return saved && older && full ? { status: "done", saved, older, full } : null;
 }
 
+/** `s` with what the database can't keep as text (a zero character, half an emoji) replaced, one for one. */
+const keepable = (s: string) => Array.from(s, (ch) => (ch === "\u0000" || (ch.length === 1 && ch >= "\ud800" && ch <= "\udfff") ? "\ufffd" : ch)).join("");
+
 /** A print as save_prints takes it; grams to at most three decimals, as the account keeps them. */
-export const wirePrint = (p: AccountPrint) => ({ id: p.id, made_at: p.madeAt, name: p.name, settings: p.settings, grams: p.grams === null ? null : Math.round(p.grams * 1000) / 1000, minutes: p.minutes, result: p.result, problem: p.problem, note: p.note, updated_at: p.updatedAt });
+export const wirePrint = (p: AccountPrint) => ({ id: p.id, made_at: p.madeAt, name: keepable(p.name), settings: keepable(p.settings), grams: p.grams === null ? null : Math.round(p.grams * 1000) / 1000, minutes: p.minutes, result: p.result, problem: p.problem, note: keepable(p.note), updated_at: p.updatedAt });
 
 export function printLogApi(client: Pick<AuthClient, "asPerson">) {
   return {
@@ -132,16 +138,27 @@ export function printLogApi(client: Pick<AuthClient, "asPerson">) {
 
 export type PrintLogApi = ReturnType<typeof printLogApi>;
 
+/** What this browser's log holds. */
+export interface LocalLog {
+  /** Every print kept here (any owner). */
+  readonly prints: readonly LoggedPrint[];
+  /** The deletions noted here that their owners' accounts may not know of. */
+  readonly deleted: readonly { readonly id: string; readonly owner: string }[];
+  /** The ids of prints here this app can't read (a newer app's). */
+  readonly unread: readonly string[];
+}
+
 /** This browser's log, as the round needs it. */
 export interface LocalPrints {
-  /** Every print kept here (any owner), or null when the log can't be read. */
-  read(): readonly LoggedPrint[] | null;
+  /** The log, or null when it can't be read. */
+  read(): LocalLog | null;
   /**
-   * Puts these prints in (replacing one with the same id only when it hasn't changed here since: its `updatedAt` not
-   * later than the one put) and deletes these ids (only while unchanged since `asOf`, the `updatedAt` the round read),
-   * reading the log afresh first; false when the log can't be written.
+   * Puts these prints in, deletes these ids (only while unchanged since `asOf`, the `updatedAt` the round read) and
+   * forgets the noted deletions `settled`, reading the log afresh first; false when the log can't be written. A print
+   * put replaces one with the same id only when that one is as the round read it (`over`, its `updatedAt` then) or its
+   * `updatedAt` isn't later than the one put.
    */
-  apply(put: readonly LoggedPrint[], drop: readonly { id: string; asOf: string }[]): boolean;
+  apply(put: readonly LoggedPrint[], drop: readonly { id: string; asOf: string }[], more?: { over?: ReadonlyMap<string, string>; settled?: readonly string[] }): boolean;
 }
 
 export interface PrintLogSyncDeps {
@@ -158,20 +175,22 @@ export interface PrintLogSyncDeps {
 
 export type PrintLogReport =
   /** sent: prints kept in the account this round; brought: prints put here; deleted: here or there; full: prints the account had no room for. */
-  | { readonly kind: "done"; readonly sent: number; readonly brought: number; readonly deleted: number; readonly full: number }
+  | { readonly kind: "done"; readonly sent: number; readonly brought: number; readonly deleted: number; readonly full: number; /** Prints the account wouldn't take on their own (left out when none). */ readonly refused?: number }
   | { readonly kind: "off" }
   | Exclude<DataResult<never>, { kind: "ok" }>;
 
 interface Seen {
   since: string;
   ids: string[];
+  /** By id, the print's `updatedAt` here then (none for one noted by an older build). */
+  times: Record<string, string>;
 }
 
 /** The prints this browser last saw both sides hold for `userId`, when the account's copy began at `since`. */
 export function readSeen(store: SmallStore, userId: string): Seen | null {
   try {
     const v = JSON.parse(store.getItem(PRINT_LOG_SEEN_PREFIX + userId) ?? "null") as Partial<Seen> | null;
-    return v && typeof v.since === "string" && Array.isArray(v.ids) && v.ids.every((x) => typeof x === "string") ? { since: v.since, ids: v.ids } : null;
+    return v && typeof v.since === "string" && Array.isArray(v.ids) && v.ids.every((x) => typeof x === "string") ? { since: v.since, ids: v.ids, times: Object.fromEntries(Object.entries(v.times ?? {}).filter(([, t]) => typeof t === "string")) } : null;
   } catch {
     return null;
   }
@@ -189,6 +208,12 @@ export function forgetPrintLogSeen(store: SmallStore, userId: string): void {
 const later = (a: string, b: string) => Date.parse(a) > Date.parse(b);
 const chunks = <T>(xs: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
+/** Whether two copies of a print say the same about it (all that can change). */
+const sameSaid = (a: AccountPrint, b: AccountPrint) => a.result === b.result && a.problem === b.problem && a.note === b.note;
+
+/** This many prints refused on their own in one round means the account isn't taking prints, not that these are odd. */
+const MAX_REFUSED = 5;
+
 export function printLogSync(deps: PrintLogSyncDeps) {
   const { api, store, userId, local } = deps;
   const current = () => deps.current?.() ?? true;
@@ -204,27 +229,40 @@ export function printLogSync(deps: PrintLogSyncDeps) {
     const all = local.read();
     if (all === null) return { kind: "failed", reason: "malformed" };
     const seenThen = readSeen(store, userId);
-    const seen = new Set(seenThen && seenThen.since === account.since ? seenThen.ids : []);
-    const here = new Map(all.filter((p) => p.owner === userId).map((p) => [p.id, p]));
+    const known = seenThen && seenThen.since === account.since ? seenThen : null;
+    const seen = new Set(known?.ids);
+    const times = new Map(Object.entries(known?.times ?? {}));
+    const deletedHere = new Set(all.deleted.filter((d) => d.owner === userId).map((d) => d.id));
+    const unread = new Set(all.unread);
+    const here = new Map(all.prints.filter((p) => p.owner === userId).map((p) => [p.id, p]));
     const there = new Map(account.prints.map((p) => [p.id, p]));
 
     const send: AccountPrint[] = [];
     const dropHere: { id: string; asOf: string }[] = [];
     const deleteThere: string[] = [];
     const bring: LoggedPrint[] = [];
+    const seenAt = new Map<string, string>(); // for the next round
     for (const p of here.values()) {
       const t = there.get(p.id);
       if (!t) {
         if (seen.has(p.id)) dropHere.push({ id: p.id, asOf: p.updatedAt }); // deleted on another device
         else send.push(withoutOwner(p)); // new here
-      } else if (later(p.updatedAt, t.updatedAt)) send.push(withoutOwner(p));
-      else if (later(t.updatedAt, p.updatedAt)) bring.push({ ...t, owner: userId });
+        continue;
+      }
+      if (p.updatedAt === t.updatedAt && sameSaid(p, t)) seenAt.set(p.id, p.updatedAt);
+      else if (times.get(p.id) === p.updatedAt || sameSaid(p, t) || !later(p.updatedAt, t.updatedAt)) {
+        bring.push({ ...t, owner: userId }); // not changed here since, the same but for the time, or changed later elsewhere
+        seenAt.set(p.id, t.updatedAt);
+      } else send.push(withoutOwner(p));
     }
     for (const t of there.values()) {
-      if (here.has(t.id)) continue;
+      if (here.has(t.id) || unread.has(t.id)) continue;
+      if (deletedHere.has(t.id)) deleteThere.push(t.id);
       // Another account's print with the same id here is left alone; it can't be this person's.
-      if (seen.has(t.id)) deleteThere.push(t.id); // deleted here
-      else if (!all.some((p) => p.id === t.id)) bring.push({ ...t, owner: userId }); // new from another device
+      else if (!all.prints.some((p) => p.id === t.id)) {
+        bring.push({ ...t, owner: userId }); // new from another device, or lost here
+        seenAt.set(t.id, t.updatedAt);
+      }
     }
 
     let deleted = 0;
@@ -236,27 +274,38 @@ export function printLogSync(deps: PrintLogSyncDeps) {
     }
     const kept = new Set<string>();
     let full = 0;
-    for (const part of chunks(send, PRINT_LOG_ACCOUNT_LIMITS.maxBatch)) {
+    let refused = 0;
+    const waiting = chunks(send, PRINT_LOG_ACCOUNT_LIMITS.maxBatch);
+    for (let part = waiting.shift(); part; part = waiting.shift()) {
       if (!current()) return { kind: "signed-out" };
       const r = await api.save(part);
-      if (r.kind !== "ok") return r;
-      if (r.value === "off") return { kind: "off" };
-      if (r.value === "invalid") return { kind: "failed", reason: "malformed" };
-      for (const id of r.value.saved) kept.add(id);
-      full += r.value.full.length;
+      const a = r.kind === "ok" ? r.value : null;
+      if (a === "off") return { kind: "off" };
+      if (a !== null && a !== "invalid") {
+        for (const id of a.saved) kept.add(id);
+        full += a.full.length;
+        continue;
+      }
+      // One print the account won't take refuses its whole batch: the halves are tried apart, so the others still go.
+      const whole: PrintLogReport = r.kind === "ok" ? { kind: "failed", reason: "malformed" } : r;
+      if (r.kind !== "ok" && !(r.kind === "failed" && r.reason === "rejected")) return whole;
+      if (part.length > 1) waiting.unshift(part.slice(0, part.length >> 1), part.slice(part.length >> 1));
+      else if (++refused >= MAX_REFUSED) return whole; // not one odd print: the account takes none
     }
     if (!current()) return { kind: "signed-out" };
-    if ((bring.length || dropHere.length) && !local.apply(bring, dropHere)) return { kind: "failed", reason: "malformed" };
+    const settled = [...deletedHere]; // the account holds none of them now
+    if ((bring.length || dropHere.length || settled.length) && !local.apply(bring, dropHere, { over: new Map([...here.values()].map((p) => [p.id, p.updatedAt])), settled })) return { kind: "failed", reason: "malformed" };
     // Seen both sides now: what the account holds that was here or is now, and what was just kept there. A print this
     // app can't keep (a newer app's) was never here, so its absence is never taken for a deletion.
-    const now = new Set((local.read() ?? []).filter((p) => p.owner === userId).map((p) => p.id));
+    for (const p of send) if (kept.has(p.id)) seenAt.set(p.id, p.updatedAt);
+    const now = new Set((local.read()?.prints ?? []).filter((p) => p.owner === userId).map((p) => p.id));
     const both = [...there.keys()].filter((id) => here.has(id) || now.has(id)).concat([...kept]);
     try {
-      store.setItem(PRINT_LOG_SEEN_PREFIX + userId, JSON.stringify({ since: account.since, ids: [...new Set(both)] }));
+      store.setItem(PRINT_LOG_SEEN_PREFIX + userId, JSON.stringify({ since: account.since, ids: [...new Set(both)], times: Object.fromEntries(both.filter((id) => seenAt.has(id)).map((id) => [id, seenAt.get(id)])) }));
     } catch {
       // Storage blocked: the next round sees nothing as seen, so it only sends and brings, never deletes.
     }
-    return { kind: "done", sent: kept.size, brought: bring.filter((p) => now.has(p.id)).length, deleted: deleted + dropHere.length, full };
+    return { kind: "done", sent: kept.size, brought: bring.filter((p) => now.has(p.id)).length, deleted: deleted + dropHere.length, full, ...(refused ? { refused } : {}) };
   }
 
   return {

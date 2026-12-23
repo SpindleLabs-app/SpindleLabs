@@ -111,7 +111,7 @@ test("a missing config, a renamed source file or test, a target check.mjs doesn'
   assert.deepEqual(targetProblems(stryker, without("packages/core/test/links.test.ts")), ["model.json runs test/links.test.ts, which is not in packages/core"]);
   const [problem] = targetProblems(stryker, edited("check.mjs", ', svg: "packages/core"', ""));
   assert.match(problem, /^run\.sh's targets .* differ from check\.mjs's /);
-  assert.deepEqual(targetProblems(stryker, edited("run.sh", "targets=(core design storage account model svg viewport ai naming combine print slice kernel testlab)", "targets=(core design)")), ['run.sh runs "core design" by default, not every target']);
+  assert.deepEqual(targetProblems(stryker, edited("run.sh", "targets=(core design storage account model svg viewport ai naming combine print solid slice kernel testlab)", "targets=(core design)")), ['run.sh runs "core design" by default, not every target']);
 });
 
 test("the nightly ts-mutants job runs every target run.sh knows, one job each, and collect-results.sh reports each", () => {
@@ -196,15 +196,17 @@ test("a test file dropped from a target's run is caught, naming what it imports;
   assert.ok(!readFileSync(join(stryker, "design.json"), "utf8").includes("test/insert.test.ts"));
 });
 
-test("AU-5: print and slice split one target's mutants and keep its command word for word, so no verdict can change", () => {
+test("AU-5: print, solid and slice split one target's mutants and keep its command word for word, so no verdict can change", () => {
   // Stryker's command runner runs the whole command for every mutant, and a mutant's timeout is the dry run's time
   // × timeoutFactor + timeoutMS: the same command, factor and limit give each mutant the same tests, order and
-  // timeout as when print.json held all three files. Split on 5 Dec so the two run on separate runners (#199).
+  // timeout as when print.json held all three files. Split on 5 Dec so the parts run on separate runners (#199), solid.ts (out of print-check.ts) on 23 Dec (bug-reports#85).
   const config = (t: string) => JSON.parse(readFileSync(join(stryker, `${t}.json`), "utf8")) as { mutate: string[]; commandRunner: { command: string }; timeoutFactor: number; timeoutMS: number; inPlace: boolean };
-  const [print, slice] = [config("print"), config("slice")];
-  assert.equal(slice.commandRunner.command, print.commandRunner.command);
-  assert.deepEqual([slice.timeoutFactor, slice.timeoutMS, slice.inPlace], [print.timeoutFactor, print.timeoutMS, print.inPlace]);
-  assert.deepEqual([...print.mutate, ...slice.mutate].sort(), ["src/overhang.ts", "src/print-check.ts", "src/slice-run.ts"]);
+  const [print, ...rest] = [config("print"), config("solid"), config("slice")];
+  for (const part of rest) {
+    assert.equal(part.commandRunner.command, print.commandRunner.command);
+    assert.deepEqual([part.timeoutFactor, part.timeoutMS, part.inPlace], [print.timeoutFactor, print.timeoutMS, print.inPlace]);
+  }
+  assert.deepEqual([print, ...rest].flatMap((c) => c.mutate).sort(), ["src/overhang.ts", "src/print-check.ts", "src/slice-run.ts", "src/solid.ts"]);
 });
 
 /** The tests a sandboxed target runs (any target without "inPlace": Stryker copies only its folder into .stryker-tmp/sandbox-x and runs there) that reach outside that folder by a relative path, as "<target>.json runs test/x.test.ts, which imports <path> from outside <folder>". Such an import works in the real folder but not in the copy, so the first, unmutated run fails and the leg ends with no report (bug-reports#25: testlab's scope-line.test.ts read the guide's chapters by ../../../packages/viewport, two nights running). A type-only import or a `typeof import(...)` is erased before it runs, so it is fine (packages/account finds such files with its repoFile(), its sandbox-paths.test.ts). */

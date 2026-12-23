@@ -5,6 +5,11 @@
 // prints made while signed in (each carries its `owner`, the account id) in the account too, and tells a print
 // deleted here from one new to this browser by the prints it last saw both sides hold.
 //
+// A print of an account's that is deleted here (or dropped for a newer one) is noted in the log (`deleted`) until the
+// account has let it go too: only a noted deletion is ever passed on, so a log whose text was damaged or lost is filled
+// again from the account instead of emptying it. The prints of an account that isn't signed in here are kept but not
+// shown, changed or deleted (`printsFor`): on a shared computer they are someone else's.
+//
 // Every change reads the store again and changes only its own print, so another tab's changes survive. Entries this
 // app can't read (a newer app's) are kept untouched when the log is written back.
 
@@ -60,12 +65,22 @@ export const PRINT_LOG_VERSION = 1;
 /** The limits (`prints`: for each person), the same as the account's (supabase print_log.sql `print_log_limits`, checked by the tests). */
 export const PRINT_LOG_LIMITS = { prints: 500, name: 100, settings: 200, note: 500 } as const;
 
+/** A print of `owner`'s account deleted here, which the account may still hold. */
+export interface DeletedPrint {
+  id: string;
+  owner: string;
+}
+/** The most deletions noted, the newest kept: two accounts' whole logs. */
+export const MAX_DELETED_NOTED = 1000;
+
 /** The log as kept: the prints this app reads (newest made first), the entries it keeps without reading, and
  * whether it may write the store back. */
 export interface PrintLog {
   prints: PrintEntry[];
   kept: unknown[];
   writable: boolean;
+  /** Deletions the owner's account hasn't been told of yet, oldest first (left out when there are none). */
+  deleted?: DeletedPrint[];
 }
 
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -111,7 +126,7 @@ export function readLog(storage: Pick<Storage, "getItem"> | null): PrintLog {
   } catch {
     return empty;
   }
-  const d = data as { version?: unknown; prints?: unknown } | null;
+  const d = data as { version?: unknown; prints?: unknown; deleted?: unknown } | null;
   if (typeof d !== "object" || d === null || !Array.isArray(d.prints)) return empty;
   if (typeof d.version !== "number" || d.version > PRINT_LOG_VERSION) return { prints: [], kept: [], writable: false };
   const prints: PrintEntry[] = [];
@@ -124,14 +139,17 @@ export function readLog(storage: Pick<Storage, "getItem"> | null): PrintLog {
       prints.push(p);
     } else if (!p) kept.push(raw);
   }
-  return { prints: prints.sort(newestFirst), kept, writable: true };
+  const deleted: DeletedPrint[] = [];
+  for (const x of Array.isArray(d.deleted) ? (d.deleted as (Partial<DeletedPrint> | null)[]) : []) if (x && typeof x.id === "string" && UUID.test(x.id) && typeof x.owner === "string") deleted.push({ id: x.id, owner: x.owner });
+  return { prints: prints.sort(newestFirst), kept, writable: true, ...(deleted.length ? { deleted } : {}) };
 }
 
 /** Writes `log` to `storage`; false when it can't (blocked, full, or written by a newer app). */
 export function writeLog(storage: Store | null, log: PrintLog): boolean {
   if (!storage || !log.writable) return false;
   try {
-    storage.setItem(PRINT_LOG_KEY, JSON.stringify({ version: PRINT_LOG_VERSION, prints: [...[...log.prints].sort(newestFirst), ...log.kept] }));
+    const deleted = (log.deleted ?? []).slice(-MAX_DELETED_NOTED);
+    storage.setItem(PRINT_LOG_KEY, JSON.stringify({ version: PRINT_LOG_VERSION, prints: [...[...log.prints].sort(newestFirst), ...log.kept], ...(deleted.length ? { deleted } : {}) }));
     return true;
   } catch {
     return false;
@@ -148,8 +166,17 @@ export function currentOwner(storage: Pick<Storage, "getItem"> | null): string |
   }
 }
 
-/** `log` without `p`. */
-const without = (log: PrintLog, p: PrintEntry): PrintLog => ({ ...log, prints: log.prints.filter((x) => x.id !== p.id) });
+/** `log` without `p`, its deletion noted when an account may hold it. */
+const without = (log: PrintLog, p: PrintEntry): PrintLog => ({ ...log, prints: log.prints.filter((x) => x.id !== p.id), ...(p.owner === null ? {} : { deleted: [...(log.deleted ?? []).filter((d) => d.id !== p.id), { id: p.id, owner: p.owner }] }) });
+
+/** Whether `p` is for `person` (the account signed in here, or null) to see and change: theirs, or no account's. */
+const isFor = (p: PrintEntry, person: string | null) => p.owner === null || p.owner === person;
+
+/** The prints to show `person` (null: nobody signed in), and how many of other accounts are kept here unshown. */
+export function printsFor(prints: readonly PrintEntry[], person: string | null): { shown: PrintEntry[]; others: number } {
+  const shown = prints.filter((p) => isFor(p, person));
+  return { shown, others: prints.length - shown.length };
+}
 
 /** What a saved print file was, as Slice for printing knows it. */
 export interface PrintMade {
@@ -204,21 +231,22 @@ export function changedPrint(p: PrintEntry, change: PrintChange, now: Date): Pri
   return { ...p, result, problem, note, updatedAt: at };
 }
 
-/** Changes the print `id` in `storage`; gives it as changed, or null when it is gone or the log can't be written. */
-export function changePrint(storage: Store | null, id: string, change: PrintChange, now: Date): PrintEntry | null {
+/** Changes the print `id` in `storage`; gives it as changed, or null when it is gone, the log can't be written, or it
+ * isn't for `person` (when given: the account signed in here, or null for nobody). */
+export function changePrint(storage: Store | null, id: string, change: PrintChange, now: Date, person?: string | null): PrintEntry | null {
   const log = readLog(storage);
   const p = log.prints.find((x) => x.id === id);
-  if (!p) return null;
+  if (!p || (person !== undefined && !isFor(p, person))) return null;
   const next = changedPrint(p, change, now);
   if (next === p) return p;
   return writeLog(storage, { ...log, prints: log.prints.map((x) => (x.id === id ? next : x)) }) ? next : null;
 }
 
-/** Deletes the print `id` from `storage`; false when it was gone or can't be written. */
-export function removePrint(storage: Store | null, id: string): boolean {
+/** Deletes the print `id` from `storage`; false when it was gone, can't be written or isn't for `person` (when given). */
+export function removePrint(storage: Store | null, id: string, person?: string | null): boolean {
   const log = readLog(storage);
   const p = log.prints.find((x) => x.id === id);
-  return p ? writeLog(storage, without(log, p)) : false;
+  return p && (person === undefined || isFor(p, person)) ? writeLog(storage, without(log, p)) : false;
 }
 
 /** Makes every print kept only in this browser `owner`'s (Keep these in my account); gives how many. */
@@ -228,6 +256,14 @@ export function claimPrints(storage: Store | null, owner: string, now: Date): nu
   if (mine.length === 0) return 0;
   const at = now.toISOString();
   return writeLog(storage, { ...log, prints: log.prints.map((p) => (p.owner === null ? { ...p, owner, updatedAt: at > p.updatedAt ? at : p.updatedAt } : p)) }) ? mine.length : 0;
+}
+
+/** Makes `owner`'s prints here no account's (their account was deleted), so a new account can be given them by choice. */
+export function disownPrints(storage: Store | null, owner: string): boolean {
+  const log = readLog(storage);
+  const deleted = log.deleted?.filter((d) => d.owner !== owner);
+  if (!log.prints.some((p) => p.owner === owner) && deleted?.length === log.deleted?.length) return true;
+  return writeLog(storage, { ...log, prints: log.prints.map((p) => (p.owner === owner ? { ...p, owner: null } : p)), deleted });
 }
 
 /** The slicer's choices in words, as the log keeps them: "0.2 mm layers, 2 walls, 15% infill, no supports, standard nozzle". */
