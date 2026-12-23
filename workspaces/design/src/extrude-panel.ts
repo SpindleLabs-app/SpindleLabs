@@ -51,6 +51,8 @@ export interface ExtrudePanel {
   showBodies(list: readonly BodyChoice[], note: string, ready: boolean): void;
   /** The operation chosen now: "new" unless the Operation row says otherwise. */
   readonly operation: ExtrudeOperation;
+  /** The Operation row set to what Extrude chose by itself (extrude-auto.ts); nothing is reported back. */
+  showOperation(operation: ExtrudeOperation): void;
   /** The profile chosen now (its name; null for none), as a click in the view or ✕ left it. */
   showProfile(chosen: string | null, onFace?: boolean): void;
   /** The distance box set to `typed` (an arrow drag); the caret and focus are left alone. */
@@ -117,7 +119,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
     return e;
   };
   /** The distance is millimetres everywhere outside the box (`field.value`); the box shows the unit chosen in Settings (U2c3). */
-  let parts: { status: HTMLElement; error: HTMLElement; ok: HTMLButtonElement; input: HTMLInputElement; field: SizeBox; profile: HTMLElement; clear: HTMLButtonElement; onUnit: () => boolean; note: HTMLElement; select: HTMLSelectElement | null; bodies: HTMLElement; both: HTMLButtonElement; through: HTMLButtonElement } | null = null;
+  let parts: { status: HTMLElement; error: HTMLElement; ok: HTMLButtonElement; input: HTMLInputElement; field: SizeBox; profile: HTMLElement; clear: HTMLButtonElement; onUnit: () => boolean; note: HTMLElement; select: HTMLSelectElement | null; bodies: HTMLElement; both: HTMLButtonElement; through: HTMLButtonElement; operationShown: () => boolean } | null = null;
   // OK needs both: the kernel's closed outline, and (Join, Cut, Intersect) a body ticked.
   let closed = false;
   let bodiesReady = true;
@@ -240,6 +242,8 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       const note = el("p", "extrude-what", "extrude-note", NEW_BODY_NOTE);
       // The Operation row (Fusion's), only while Combine is shown: hidden, an extrude is always a new body, as before.
       let select: HTMLSelectElement | null = null;
+      /** The panel follows the operation in its row; true when Through all let go. */
+      let operationShown = () => false;
       const rows: HTMLElement[] = [];
       const bodies = el("fieldset", "extrude-bodies", "extrude-bodies");
       bodies.hidden = true;
@@ -252,7 +256,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
           select.append(option);
         }
         select.value = "new";
-        select.addEventListener("change", () => {
+        operationShown = () => {
           const op = select!.value as ExtrudeOperation;
           bodies.hidden = op === "new";
           if (op === "new") note.textContent = newBodyNote();
@@ -261,7 +265,11 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
           if (let_go) setThrough(false);
           throughNow();
           okNow();
-          on.operation?.(op);
+          return let_go;
+        };
+        select.addEventListener("change", () => {
+          const let_go = operationShown();
+          on.operation?.(select!.value as ExtrudeOperation);
           if (let_go) on.through?.(false, field.value);
         });
         const operationRow = el("label", "", "extrude-row");
@@ -291,7 +299,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
         input.setAttribute("aria-label", `Distance in ${currentUnit(document)}`);
         return true;
       };
-      parts = { status, error, ok, input, field, profile, clear, onUnit, note, select, bodies, both, through }; // `onUnit` is held here: the page's listener holds it only weakly
+      parts = { status, error, ok, input, field, profile, clear, onUnit, note, select, bodies, both, through, operationShown }; // `onUnit` is held here: the page's listener holds it only weakly
       followUnit(document, onUnit);
       this.showProfile(chosen, face);
       box.hidden = false;
@@ -344,6 +352,11 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
     },
     get operation() {
       return operationOf();
+    },
+    showOperation(op) {
+      if (!parts?.select || parts.select.value === op) return;
+      parts.select.value = op;
+      parts.operationShown();
     },
     showError(message) {
       if (!parts) return;

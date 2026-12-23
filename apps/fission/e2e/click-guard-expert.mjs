@@ -143,7 +143,8 @@ const TASKS = {
         // Both holes in one Cut: Ctrl held for the second.
         await extrudeOpen(w);
         await w.type("-5");
-        await operation(w, "c", "cut", holes[0]);
+        await w.at(holes[0]);
+        await w.until("Cut chosen by itself", () => document.getElementById("extrude-operation").value === "cut");
         for (const hole of holes.slice(1)) await w.at(hole, { hold: "Control" });
         await w.until("both holes picked", (n) => document.getElementById("extrude-profile")?.textContent === `${n} selected`, holes.length);
         await ok(w, (steps += 2));
