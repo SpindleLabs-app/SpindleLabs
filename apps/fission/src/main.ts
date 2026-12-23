@@ -1990,6 +1990,15 @@ if (__ACCOUNTS__)
             return null; // gone, or can't be read: not sent
           }
         },
+        read: async (id) => {
+          try {
+            const { project, modified } = await openAsStored(store, id);
+            // No save time to be had with it: not sent now, rather than under another state's (bug-reports #63, L5-2).
+            return modified === null ? null : { text: projectToJson(project), name: project.name, modified };
+          } catch {
+            return null; // as `text`
+          }
+        },
         stored: (id) => store.text(id),
         asRead: (text) => {
           try {
