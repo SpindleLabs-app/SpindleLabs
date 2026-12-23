@@ -17,6 +17,9 @@
 //   moves, and the camera does not orbit or pan either.
 // - A press on a point let go without moving is still a click: Select
 //   picks the line there.
+// - The same rectangle with its right side sized, dragged by its far corner
+//   sideways and down past its bottom: in every frame its top stays 15 up
+//   (a solve from the pointer turned it upside down), and it slides along.
 // - A 3-point arc (0, 0), (20, 0) through (10, 5) (its centre (10, −7.5)),
 //   its end dragged in one jump to (30, 10): in every frame its centre
 //   stays on the same side of its chord (the triangle centre, start, end
@@ -315,6 +318,36 @@ try {
     assert.ok(Math.abs(Math.hypot(s[0] - c[0], s[1] - c[1]) - Math.hypot(e[0] - c[0], e[1] - c[1])) <= 1e-5, "its ends are on one circle within LINEAR");
     assert.ok(!same(s, [20, 0]), "the dragged end moved");
     await shot(page, "point-drag-arc-1280");
+    await page.context().close();
+  });
+
+  await check(`${browserName} 1280 px: a sized rectangle dragged sideways with the pointer far below it never turns upside down`, async () => {
+    const page = await fresh();
+    await sketchOnXY(page, false);
+    await page.click("#sketch-tool-rectangle");
+    await at(page, [0, 0]);
+    await at(page, [20, 15]);
+    await shown(page, "sketchPoints", "0,0 20,0 20,15 0,15");
+    await page.keyboard.press("Escape");
+    await constrain(page, "fix", [[0, 0]]);
+    // Its right side sized as drawn, 15; the length along is free.
+    await page.click("#sketch-tool-dimension");
+    await at(page, [20, 7.5]);
+    await page.locator("#typed-length").waitFor();
+    await page.keyboard.type("15");
+    await page.keyboard.press("Enter");
+    await shown(page, "sketchConstraints", "6");
+    await page.keyboard.press("Escape");
+    await page.click("#sketch-tool-select");
+    // The top right corner to (40, -10), 25 below it: past the 15 mm side, whose solve from there put the top 15 below the bottom.
+    const { frames } = await drag(page, [20, 15], [40, -10]);
+    for (const [k, f] of frames.entries()) {
+      assert.ok(Math.abs(f[2][1] - 15) < 1e-4 && Math.abs(f[3][1] - 15) < 1e-4, `frame ${k}: the top is at ${f[2][1]} and ${f[3][1]}, not 15`);
+      assert.ok(f[1][0] === f[2][0] && f[1][0] >= 20 - 1e-6, `frame ${k}: the right side is at ${f[1][0]}`);
+    }
+    const x = frames.at(-1)[2][0];
+    assert.ok(x > 35 && x < 41, `the corner slid along to ${x}`);
+    await shot(page, "point-drag-sized-1280");
     await page.context().close();
   });
 
