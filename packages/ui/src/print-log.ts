@@ -26,6 +26,8 @@ export interface PrintLogParts {
   list(): PrintLogRow[];
   /** The counts in words ("4 prints: 2 printed well…"). */
   summary(): string;
+  /** The words about prints kept here but not shown ("" for none). */
+  others?(): string;
   /** What can go wrong, in the list's order. */
   problems: readonly { id: string; words: string }[];
   /** Changes print `id`; false when it couldn't be kept (storage full or blocked), which the dialog says. */
@@ -41,6 +43,10 @@ export interface PrintLogDialog {
   show(): void;
   /** Draws the prints again (another tab or device changed them), keeping a note being typed. */
   refresh(): void;
+  /** Keeps a note being typed now, as leaving it would. */
+  keepNote(): void;
+  /** Draws the prints again at once, whatever is being typed (someone else signed in: call `keepNote` first). */
+  redraw(): void;
   close(): void;
   readonly open: boolean;
   readonly element: HTMLDialogElement;
@@ -53,6 +59,8 @@ export const PRINT_LOG_NOTE = "Each print file you save from Slice for printing 
 export const NO_PRINTS = "No prints yet. Each time you save a print file from Slice for printing, it is added here.";
 export const PRINT_NOT_KEPT = "That change couldn't be kept: this browser's storage is full or blocked.";
 export const RESULT_WORDS: Readonly<Record<PrintLogResult, string>> = { waiting: "Not said", well: "Printed well", failed: "Failed" };
+/** A note is kept this long after the last key, so closing or reloading the page while still in it loses nothing. */
+export const NOTE_KEPT_AFTER_MS = 500;
 export const removePrintQuestion = (name: string) => `Delete this print of “${name}” from the log? This can't be undone.`;
 
 /** The weight and time in words: "About 12.3 g, 1 h 21 min", or "" when the slicer gave neither. */
@@ -76,9 +84,10 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
   const summary = el("p", { id: "print-log-summary", className: "print-log-summary" });
   const status = el("p", { id: "print-log-status", className: "print-log-status" });
   status.setAttribute("role", "status");
+  const others = el("p", { id: "print-log-not-shown", className: "print-log-note" });
   const items = el("ul", { id: "print-log-items", className: "print-log-items" });
   const body = el("div", { className: "print-log-body" });
-  body.append(note, account, summary, status, items);
+  body.append(note, account, summary, status, items, others);
   dialog.append(head, body);
   doc.body.append(dialog);
   const now = () => (parts.now ?? (() => new Date()))();
@@ -89,11 +98,22 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
   const kept = (ok: boolean) => (ok ? say("") : say(PRINT_NOT_KEPT, true));
   /** A redraw asked while a note is being typed waits until it is left, so the typing is never lost. */
   let waiting = false;
+  /** Keeps the note being typed (null when none waits), and the timer that calls it. */
+  let unkept: (() => void) | null = null;
+  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  function keepNote(): void {
+    clearTimeout(noteTimer);
+    const keep = unkept;
+    unkept = null;
+    keep?.();
+  }
 
   function fill(): void {
     const rows = parts.list();
     summary.textContent = rows.length ? parts.summary() : NO_PRINTS;
     items.replaceChildren(...rows.map(rowFor));
+    others.textContent = parts.others?.() ?? "";
+    others.hidden = others.textContent === "";
   }
 
   function rowFor(row: PrintLogRow): HTMLLIElement {
@@ -140,7 +160,15 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
     noteLabel.className = "print-log-field print-log-note-field";
     const noteBox: HTMLTextAreaElement = doc.createElement("textarea");
     Object.assign(noteBox, { className: "print-log-note-box", rows: 2, maxLength: parts.noteMax, value: row.note, placeholder: row.result === "failed" ? "What happened, and what you'd change" : "Anything to remember about this print" });
-    noteBox.addEventListener("change", () => kept(parts.change(row.id, { note: noteBox.value })));
+    noteBox.addEventListener("input", () => {
+      unkept = () => kept(parts.change(row.id, { note: noteBox.value }));
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(keepNote, NOTE_KEPT_AFTER_MS);
+    });
+    noteBox.addEventListener("change", () => {
+      unkept = () => kept(parts.change(row.id, { note: noteBox.value }));
+      keepNote();
+    });
     noteLabel.append(el("span", { className: "print-log-field-name", textContent: "Note" }), noteBox);
     failed.append(noteLabel);
     const actions = el("div", { className: "print-log-actions" });
@@ -155,6 +183,8 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
       const sure = el("button", { type: "button", className: "print-log-button print-log-delete-sure", textContent: "Delete" });
       no.addEventListener("click", () => (plain(), actions.querySelector<HTMLButtonElement>(".print-log-delete")?.focus()));
       sure.addEventListener("click", () => {
+        clearTimeout(noteTimer);
+        unkept = null; // a note typed on a print now deleted
         kept(parts.remove(row.id));
         fill();
         close.focus();
@@ -180,6 +210,8 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
       fill();
     });
   });
+  dialog.addEventListener("close", keepNote);
+  doc.defaultView?.addEventListener("pagehide", keepNote);
   close.addEventListener("click", () => dialog.close());
   // Its keys stay in it: a tool key can't act behind the dialog.
   dialog.addEventListener("keydown", (e) => e.stopPropagation());
@@ -197,6 +229,11 @@ export function printLogDialog(doc: Document, parts: PrintLogParts): PrintLogDia
         return;
       }
       fill();
+    },
+    keepNote,
+    redraw() {
+      waiting = false;
+      if (dialog.open) fill();
     },
     close: () => dialog.close(),
     get open() {
