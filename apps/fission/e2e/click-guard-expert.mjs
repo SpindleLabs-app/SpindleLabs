@@ -1,6 +1,6 @@
 // The click-count guard, expert tasks: the cleanest routes of someone who knows CAD, by shortcuts and typed sizes, with
 // every preview switch on (?all) at 1366 × 700, each on a new design tab to the saved STL: a name tag, a bracket with
-// four cuts, the same bracket joined from two plates, a hollow box with a lid, and the box's sketch resized from 60 to
+// two holes cut in each side, the same bracket joined from two plates, a hollow box with a lid, and the box's sketch resized from 60 to
 // 70 mm. Each must be the right part (volumes by hand below) and take no more clicks and keys than its limit
 // (EXPERT_LIMITS, packages/testing/src/click-guard.ts), so no change slows down the people who are quickest.
 // (The deliberate breaks are in click-guard-jobs.mjs, on the same counter and judge.) Screenshots go to E2E_SHOTS when set. ONLY=<words> walks the
@@ -118,7 +118,7 @@ const TASKS = {
       await ok(w, 2);
     },
   },
-  "bracket, four cuts": {
+  "bracket, two cuts": {
     ...BRACKET,
     async make(w) {
       await newTab(w, "XZ");
@@ -140,17 +140,13 @@ const TASKS = {
         await sketchOn(w, face);
         await circles(w, "2.5", ...holes);
         await w.key("Escape");
-        steps++;
-        for (const [i, hole] of holes.entries()) {
-          await extrudeOpen(w);
-          if (i > 0) {
-            await w.press("#extrude-distance");
-            await w.key("Control+a");
-          }
-          await w.type("-5");
-          await operation(w, "c", "cut", hole);
-          await ok(w, ++steps);
-        }
+        // Both holes in one Cut: Ctrl held for the second.
+        await extrudeOpen(w);
+        await w.type("-5");
+        await operation(w, "c", "cut", holes[0]);
+        for (const hole of holes.slice(1)) await w.at(hole, { hold: "Control" });
+        await w.until("both holes picked", (n) => document.getElementById("extrude-profile")?.textContent === `${n} selected`, holes.length);
+        await ok(w, (steps += 2));
       }
     },
   },

@@ -28,7 +28,17 @@ export interface Miss {
   /** An extrude's Join with several bodies: which of them (body ids) its own body is joined to, and which it isn't. */
   joined?: string[];
   apart?: string[];
+  /** Of an extrude's own bodies when its profiles make several, how many change nothing while others do (`target` is then its own body). */
+  idle?: number;
 }
+
+/** How many of an extrude's own bodies change nothing while others do (0 when each does something, or none does), and the other misses. */
+export function idleParts(misses: readonly Miss[]): { idle: number; rest: Miss[] } {
+  return { idle: misses.reduce((n, m) => n + (m.idle ?? 0), 0), rest: misses.filter((m) => m.idle === undefined) };
+}
+
+/** "one of its shapes", "2 of its shapes": `idle` of an extrude's own bodies, `whose` it is. */
+export const shapesWords = (idle: number, whose: string): string => `${idle === 1 ? "one" : idle} of ${whose} shapes`;
 
 /** The inputs each result body's faces lie on (first origins and merged ones). */
 function facesFrom(result: Pick<BooleanResult, "history">): Set<BodyHandle>[] {
@@ -136,9 +146,17 @@ export function joinParts(misses: readonly Miss[], own: string): { joined: strin
  * id's words; `own` is an operation extrude's own body, and `cuts` the
  * bodies its Cut does take something from: with any, "Extrude 2 cuts Body 2
  * but doesn't reach Body 1", never that it cuts nothing; a Join with several bodies picked the same
- * (`joinParts`): "Extrude 2 joins Body 2 but doesn't reach Body 1".
+ * (`joinParts`): "Extrude 2 joins Body 2 but doesn't reach Body 1". When its
+ * profiles make several bodies and only some change anything: "one of
+ * Extrude 2's shapes reaches no body, so it cuts nothing" (a capital when it stands alone).
  */
 export function missWords(label: string, op: "cut" | "join", misses: readonly Miss[], name: (body: string) => string, own?: string, cuts: readonly string[] = []): string {
+  const { idle, rest } = idleParts(misses);
+  if (idle > 0) {
+    const [some, one] = [shapesWords(idle, `${label}'s`), idle === 1];
+    const said = `${some} ${one ? "reaches" : "reach"} no body, so ${one ? "it" : "they"} ${op === "cut" ? (one ? "cuts nothing" : "cut nothing") : one ? "stays a separate piece" : "stay separate pieces"}`;
+    return rest.length === 0 ? said[0].toUpperCase() + said.slice(1) : `${missWords(label, op, rest, name, own, cuts)}; ${said}`;
+  }
   const join = op === "join" && own !== undefined ? joinParts(misses, own) : null;
   if (join !== null) {
     if (join.inside) return `${label} adds nothing: it lies wholly inside ${orWords(join.inside.map(name))}`;

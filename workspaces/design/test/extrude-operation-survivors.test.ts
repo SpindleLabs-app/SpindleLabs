@@ -126,7 +126,7 @@ test("hand-worked: boxes meeting exactly REACH apart touch; the words list three
   assert.equal(operationNote("intersect", three.slice(0, 1)).text, "Only what Body 1 shares with the extrude is kept.");
   assert.equal(operationNote("intersect", three).text, "Only what Body 1, Body 2 and Body 3 each share with the extrude is kept.");
   // bodyChoices keeps the scene's order and reads each label from its own row.
-  const list = bodyChoices([[0, 0, 0], [1, 1, 1]], [{ body: "body:b", label: "Body 9", bounds: low }, { body: "body:a", label: "Body 4", bounds: high }], new Set(["body:a"]));
+  const list = bodyChoices([[[0, 0, 0], [1, 1, 1]]], [{ body: "body:b", label: "Body 9", bounds: low }, { body: "body:a", label: "Body 4", bounds: high }], new Set(["body:a"]));
   assert.deepEqual(list, [{ body: "body:b", label: "Body 9", ticked: true }, { body: "body:a", label: "Body 4", ticked: false }]);
 });
 
