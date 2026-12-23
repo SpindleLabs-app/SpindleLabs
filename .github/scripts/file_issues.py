@@ -377,7 +377,7 @@ def plant_kinds(text):
 
 # The ts-mutants matrix in nightly.yml (a test keeps the two the same): every leg runs whenever the job does.
 TS_MUTANT_TARGETS = ("core", "design", "storage", "account", "model", "svg", "viewport", "ai", "naming", "combine", "print",
-                     "slice", "kernel", "testlab")
+                     "solid", "slice", "kernel", "testlab")
 
 
 # The app-plants job's three reports (nightly.yml), each step's output in full: the planted model bugs
