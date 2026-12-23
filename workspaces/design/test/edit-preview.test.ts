@@ -20,7 +20,7 @@ import { moveMarker, suppressItem } from "../src/timeline-edits.ts";
 import { editFeature, editableFeature, readTyped } from "../src/feature-edit.ts";
 import { BodyCache, rebuildTimeline } from "../src/rebuild.ts";
 import { buildSpec } from "../src/spec.ts";
-import { EXACT_SEVERAL_WORDS, EXACT_WORDS, LATER_WORDS, NOT_DRAWN_WORDS, OPERATION_WORDS, editPreviewPlan, laterChanges, severalWords } from "../src/edit-preview.ts";
+import { EXACT_WORDS, LATER_WORDS, NOT_DRAWN_WORDS, NEW_BODY_WORDS, SOME_HIDDEN_WORDS, OPERATION_WORDS, bodiesInPlace, editPreviewPlan, laterChanges } from "../src/edit-preview.ts";
 
 const kernel = nodeKernel();
 
@@ -70,21 +70,19 @@ test("hand-worked: the plan draws in place only for a new body nothing later cha
   for (const op of [null, "new", "join", "cut", "intersect"] as const) assert.deepEqual(editPreviewPlan(op, true), { way: "see-through", words: LATER_WORDS });
 });
 
-test("app hunt A2-1 and A2-4: several profiles are drawn in place with every body on screen, and a body not drawn never claims an exact preview", () => {
-  // A2-1: an Extrude of two squares was previewed by its first square alone while the words said "the body as OK makes it".
-  // Every profile is built now (`itemViews`), so it is exact, unless one of the bodies it makes is hidden.
-  assert.deepEqual(editPreviewPlan(null, false, { profiles: 2, drawn: true, all: true }), { way: "in-place", words: EXACT_SEVERAL_WORDS });
-  assert.deepEqual(editPreviewPlan("new", false, { profiles: 3, drawn: true, all: false }), { way: "see-through", words: severalWords(3) });
-  assert.equal(severalWords(2), "Preview: the see-through shape is all 2 of this extrude's profiles at the new sizes. Not all of its bodies are shown now.");
-  // A Cut of several is what one of one is: the tool, red.
-  assert.deepEqual(editPreviewPlan("cut", false, { profiles: 4, drawn: true, all: false }), { way: "see-through", words: OPERATION_WORDS.cut });
-  // One profile is as before: in place, exact.
-  assert.deepEqual(editPreviewPlan("new", false, { profiles: 1, drawn: true }), { way: "in-place", words: EXACT_WORDS });
+test("app hunt A2-4: a body not drawn never claims an exact preview", () => {
+  assert.deepEqual(editPreviewPlan("new", false, { drawn: true }), { way: "in-place", words: EXACT_WORDS });
   // A2-4: a suppressed, hidden or rolled-back item's body is not on screen: nothing drawn in place, and the words say so.
-  assert.deepEqual(editPreviewPlan(null, false, { profiles: 1, drawn: false }), { way: "see-through", words: NOT_DRAWN_WORDS });
+  assert.deepEqual(editPreviewPlan(null, false, { drawn: false }), { way: "see-through", words: NOT_DRAWN_WORDS });
   assert.match(NOT_DRAWN_WORDS, /suppressed, hidden or after the marker/);
+  // Only some of an extrude's bodies on screen: drawn in place, the hidden ones would be missing without a word.
+  assert.deepEqual(editPreviewPlan("new", false, { drawn: true, all: false }), { way: "see-through", words: SOME_HIDDEN_WORDS });
+  assert.deepEqual(editPreviewPlan("new", false, { drawn: true, all: true }), { way: "in-place", words: EXACT_WORDS });
+  // A built Cut has no body of its own on screen: what it cuts is said, never that it is hidden; made a new body, that.
+  assert.deepEqual(editPreviewPlan("cut", false, { drawn: false, all: false, bodiless: true }), { way: "see-through", words: OPERATION_WORDS.cut });
+  assert.deepEqual(editPreviewPlan("new", false, { drawn: false, all: false, bodiless: true }), { way: "see-through", words: NEW_BODY_WORDS });
   // A later item still wins over both: its words say OK builds the later items again.
-  assert.deepEqual(editPreviewPlan(null, true, { profiles: 2, drawn: false }), { way: "see-through", words: LATER_WORDS });
+  assert.deepEqual(editPreviewPlan(null, true, { drawn: false }), { way: "see-through", words: LATER_WORDS });
 });
 
 /** A small seeded generator (mulberry32). */
@@ -212,4 +210,16 @@ test("hand-worked: joinMeshes puts two meshes one after the other, the second's 
   // A body past what a call's arguments can hold (spread would throw RangeError).
   const big = { positions: new Array(600000).fill(0), normals: new Array(600000).fill(0), indices: new Array(600000).fill(0), triangle_faces: new Array(200000).fill(0), edge_lines: [], edge_line_edges: [] };
   assert.equal(joinMeshes([big, big]).indices[600000], 200000);
+});
+
+test("app hunt A2-1: an extrude's several bodies are each drawn in their own place", () => {
+  // Bodies a, x, b, x2, c drawn, x and x2 the edited extrude's: the new ones take their places, the others stay.
+  const drawn = ["a", "x", "b", "x2", "c"].map((body) => ({ body, view: `${body} old` }));
+  const now = (own: string[], views: string[], bodies = drawn) => bodiesInPlace(bodies, own, views).map((b) => `${b.body}=${b.view}`);
+  assert.deepEqual(now(["x", "x2"], ["1", "2"]), ["a=a old", "x=1", "b=b old", "x2=2", "c=c old"]);
+  // One more than before: drawn last, coloured as the extrude's first. One fewer: its old body goes.
+  assert.deepEqual(now(["x", "x2"], ["1", "2", "3"]), ["a=a old", "x=1", "b=b old", "x2=2", "c=c old", "x=3"]);
+  assert.deepEqual(now(["x", "x2"], ["1"]), ["a=a old", "x=1", "b=b old", "c=c old"]);
+  // Its second body hidden: still not drawn.
+  assert.deepEqual(now(["x", "x2"], ["1", "2"], drawn.filter((b) => b.body !== "x2")), ["a=a old", "x=1", "b=b old", "c=c old"]);
 });

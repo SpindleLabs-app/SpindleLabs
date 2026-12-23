@@ -119,6 +119,14 @@ export const PROBE_HINT = "Tap the part to read the number at that spot (up to 3
  */
 export const HEAT_PROBE_HINT = `${PROBE_HINT} Close to a held face in oil or water it can read many degrees too hot: a Fine mesh reads closer.`;
 
+/**
+ * The same for a stress. The reading is a straight line between the stresses at the mesh's points, and across a bent or
+ * twisted side the real stress is no straight line (bug-reports #67, T1-4, by hand: half way up a bent bar 5.1 MPa read
+ * where 0.78 is right on Normal, 2.5 on Fine; on a twisted one 10.6 for at least 13.0, 12.1 on Fine). The card's own
+ * numbers are the points' and don't lean on it.
+ */
+export const STRESS_PROBE_HINT = `${PROBE_HINT} Half way up a bent side it can read several times too high, and on a twisted part up to about a quarter too low: a Fine mesh reads closer.`;
+
 /** One probe as the page shows it: its number, its reading in words, and whether it is near a sharp spot. */
 export interface ProbeShown {
   id: number;
@@ -170,7 +178,7 @@ export function probeLabel(doc: Document, shown: ProbeShown, clear: () => void):
   return label;
 }
 
-/** The readings under a result: the hint (`says`: HEAT_PROBE_HINT for a heat answer), each probe in a list with its whole sentence near a sharp spot and ✕, and Clear all. */
+/** The readings under a result: the hint (`says`: HEAT_PROBE_HINT for a heat answer, STRESS_PROBE_HINT for a stress), each probe in a list with its whole sentence near a sharp spot and ✕, and Clear all. */
 export function probeSection(doc: Document, list: readonly ProbeShown[], clear: (id: number) => void, clearAll: () => void, says = PROBE_HINT): HTMLElement {
   const section = doc.createElement("section");
   section.className = "testlab-probe-list";

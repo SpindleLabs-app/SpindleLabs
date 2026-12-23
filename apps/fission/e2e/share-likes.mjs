@@ -131,7 +131,7 @@ async function signIn(page) {
   await page.click("#account-open");
   await page.click("#account .account-google");
   await until(page, () => document.getElementById("account-open")?.textContent === "Ada", undefined, "signed in");
-  await until(page, () => document.getElementById("my-designs")?.open || Object.keys(localStorage).some((k) => k.startsWith("spindle.account.designs/")), undefined, "My designs asked, or nothing to ask");
+  await until(page, () => document.getElementById("my-designs")?.open || (Object.keys(localStorage).some((k) => k.startsWith("spindle.account.designs/")) && !Object.keys(localStorage).some((k) => k.startsWith("spindle.account.designs-arrived/"))), undefined, "My designs asked, or nothing to ask");
   if (await page.evaluate(() => document.getElementById("my-designs")?.open)) await page.click("#my-designs-close");
   if (await page.evaluate(() => document.getElementById("account")?.open)) await page.click("#account .account-close");
 }

@@ -4,6 +4,7 @@
 // - deleting an old project from File > Projects in this browser makes room (item 2: it was refused, in the words of
 //   a save, because a full store refuses any step that writes, even one that makes it smaller).
 // - opening the other project and coming back shows the change the store had no room for, not the older state (item 3);
+// - with no room in the unsaved-changes journal either, Open and Projects ask before the design goes (bug-reports #80);
 // - once there is room again the save is tried again by itself (item 5);
 // - site data cleared under the open app: the design on screen is stored again, so a reload opens it (item 4).
 // Chromium only: the other engines have no quota override (the storage package's unit tests cover the rule there).
@@ -261,6 +262,57 @@ try {
     assert.match(await status(page), /^Not saved: this browser's storage had no room for your latest changes/);
     assert.match(await saveFile(page), /"width": ?60/, "Save to a file holds the width 60");
     await context.close();
+  });
+
+  await check("nowhere to keep the change (store and journal both full): Open and Projects ask first, Cancel keeps the design, OK goes on; with the journal well nothing is asked (bug-reports #80)", async () => {
+    // As a disk that fills up while working: every write of both stores throws from now on.
+    for (const journalFull of [true, false]) {
+      const { context, page } = await twoProjects(); // Second is open, 45 wide
+      const file = (await saveFile(page)).replace(/"width": ?45/, '"width": 70');
+      await page.evaluate((both) => {
+        const no = () => {
+          throw new DOMException("full", "QuotaExceededError");
+        };
+        IDBObjectStore.prototype.put = no;
+        if (both) Storage.prototype.setItem = no;
+      }, journalFull);
+      await typeWidth(page, "60");
+      await volume(page, "36,000 mm³");
+      await notSaved(page);
+      const asked = [];
+      let answer = false;
+      page.on("dialog", (d) => (asked.push(d.message()), void (answer ? d.accept() : d.dismiss())));
+      const openFile = () => page.setInputFiles("#open-file", { name: "seventy.spindle", mimeType: "application/json", buffer: Buffer.from(file) });
+      const openOther = async () => {
+        await showList(page);
+        await page.locator("#projects-items .project-row:not([data-open]) .project-open").first().click();
+      };
+      if (!journalFull) {
+        await openFile();
+        await volume(page, "42,000 mm³"); // 70 · 30 · 20
+        assert.deepEqual(asked, [], "the journal holds the change, so nothing is asked");
+        await context.close();
+        continue;
+      }
+      // An unreadable file is refused in its own words, with no question.
+      await page.setInputFiles("#open-file", { name: "broken.spindle", mimeType: "application/json", buffer: Buffer.from("{") });
+      await until(page, () => document.querySelector("#file-status").textContent !== "", null, "the broken file refused");
+      assert.deepEqual(asked, []);
+      for (const [what, go] of [["Open", openFile], ["Projects", openOther]]) {
+        asked.length = 0;
+        await go();
+        await page.waitForTimeout(1500);
+        assert.equal(asked.length, 1, `${what} asks once`);
+        assert.match(asked[0], /in place of your design\? Your latest changes couldn't be stored in this browser/);
+        assert.equal(await page.textContent("#volume"), "36,000 mm³", `${what} called off: the design stays`);
+        assert.match(await status(page), /^Not saved/);
+        assert.equal(await page.isEnabled("#undo"), true, "with its undo steps");
+      }
+      answer = true;
+      await openOther();
+      await volume(page, "30,000 mm³");
+      await context.close();
+    }
   });
 
   await check("storage full, then room again: the save is tried again by itself, with no edit and no reload", async () => {
