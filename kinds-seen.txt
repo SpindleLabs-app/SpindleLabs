@@ -13,6 +13,7 @@ check TypeScript mutants: explained.json lists mutants that no longer survive in
 check TypeScript mutants: explained.json lists mutants that no longer survive in workspaces/simulate/src/suggest.ts
 check TypeScript mutants: survivors no test kills in packages/account/src/auth.ts
 check TypeScript mutants: survivors no test kills in packages/account/src/data.ts
+check TypeScript mutants: survivors no test kills in packages/ai/src/actions.ts
 check TypeScript mutants: survivors no test kills in packages/ai/src/commands.ts
 check TypeScript mutants: survivors no test kills in packages/ai/src/features.ts
 check TypeScript mutants: survivors no test kills in packages/ai/src/hosted.ts
@@ -26,9 +27,12 @@ check TypeScript mutants: survivors no test kills in packages/core/src/model/fil
 check TypeScript mutants: survivors no test kills in packages/core/src/model/history.ts
 check TypeScript mutants: survivors no test kills in packages/core/src/model/material.ts
 check TypeScript mutants: survivors no test kills in packages/core/src/model/package-file.ts
+check TypeScript mutants: survivors no test kills in packages/core/src/model/presses.ts
 check TypeScript mutants: survivors no test kills in packages/core/src/model/project.ts
 check TypeScript mutants: survivors no test kills in packages/core/src/model/shortcuts.ts
 check TypeScript mutants: survivors no test kills in packages/core/src/model/svg.ts
+check TypeScript mutants: survivors no test kills in packages/print/src/overhang.ts
+check TypeScript mutants: survivors no test kills in packages/print/src/slice-run.ts
 check TypeScript mutants: survivors no test kills in packages/storage/src/autosave.ts
 check TypeScript mutants: survivors no test kills in packages/storage/src/store.ts
 check TypeScript mutants: survivors no test kills in packages/storage/src/unsaved.ts
@@ -40,10 +44,12 @@ check TypeScript mutants: survivors no test kills in packages/viewport/src/views
 check TypeScript mutants: survivors no test kills in workspaces/design/src/boolean-names.ts
 check TypeScript mutants: survivors no test kills in workspaces/design/src/document.ts
 check TypeScript mutants: survivors no test kills in workspaces/simulate/src/suggest.ts
+check TypeScript mutants: the design leg stopped before its report
 check TypeScript mutants: the print leg stopped before its report
 check TypeScript mutants: the testlab leg left no report
 check TypeScript mutants: the testlab leg stopped before its report
 check app plants: the monkey's planted bugs: reuse-ids not caught as recorded
+check app plants: the monkey's planted bugs: throw-on-empty-length not caught as recorded
 check soak: cycle #: phone, built [{"w":#,"d":#,"h":#,"z":#},{"w":#,"d":#,"h":#,"z":#}]: the STL's volume is #,# mm³, the model's #,# mm³ (STL bounds [[#,#],[#,#]
 check soak: cycle #: phone: Body # (# × # × #) shows a volume of #,# mm³, the model #,# mm³
 check soak: listeners keeps growing: # by cycle #, # at cycle #, # at cycle #
