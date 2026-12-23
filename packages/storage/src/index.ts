@@ -14,7 +14,7 @@ import { versionedStore, type VersionedStore } from "./versions.ts";
 
 export { indexedDbKeyValue } from "./indexeddb.ts";
 export { memoryKeyValue, type KeyValue } from "./key-value.ts";
-export { startAutosave, LONGEST_MS, QUIET_MS, RETRY_MS, STORAGE_ANSWER_MS, STORAGE_NOT_ANSWERING, type Autosave, type AutosaveOptions, type AutosaveStatus, type Timers } from "./autosave.ts";
+export { startAutosave, LONGEST_MS, QUIET_MS, RETRY_MS, STORAGE_ANSWER_MS, STORAGE_NOT_ANSWERING, wontOpenAgain, type Autosave, type AutosaveOptions, type AutosaveStatus, type Timers } from "./autosave.ts";
 export { ProjectChangedError, projectStore, storedCopy, storedCopyOf, STORED_COPY_BATCH, type ProjectStore, type ProjectSummary } from "./store.ts";
 export { keepStorage, type PersistentStorage } from "./persist.ts";
 export { ASIDE_PREFIX, asideKey, keptCopyName, journalEntry, heldProjects, keptEntry, NEWER_PREFIX, UNREADABLE_PREFIX, putAsideOthers, readJournalEntry, recoverUnsaved, unsavedKey, UNSAVED_PREFIX, type JournalStorage } from "./unsaved.ts";
