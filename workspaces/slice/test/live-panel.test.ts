@@ -173,7 +173,7 @@ test("hand-worked: a refusal for the new settings shows the same words Slice wou
   const infill = p.doc.getElementById("slice-page-infill") as unknown as HTMLSelectElement;
   p.set("walls", 5);
   p.set("infill", infill.options.length - 1);
-  await p.wait(10);
+  await p.landed(); // not a fixed wait: under load the refusal can land after any fixed time
   const live = p.words();
   assert.match(live, /tall/);
   assert.equal(p.line(), LIVE_LINE_REFUSED);
