@@ -33,7 +33,7 @@ export const MONKEY_PLANTS = {
     what: "a length box left empty throws instead of saying what to type",
     expect: "no errors",
     // 25a5: on the box's own reading of its text (typed-boxes.ts `mark`), since readLength never sees an empty box: `mark` and `locks` skip one first, so the plant in readLength was dead.
-    edits: [{ file: "workspaces/design/src/typed-boxes.ts", find: '    const r = text === "" ? null : read(f, text, unitNow());', replace: '    if (text === "") throw new Error("planted: an empty length");\n    const r = read(f, text, unitNow());' }],
+    edits: [{ file: "workspaces/design/src/typed-boxes.ts", find: '    const r = held(f, unitNow());\n    const locked', replace: '    const r = held(f, unitNow());\n    if (r === null) throw new Error("planted: an empty length");\n    const locked' }],
   },
   "bar-forgets-suppressed": {
     what: "the timeline bar draws a suppressed item as if it were built",

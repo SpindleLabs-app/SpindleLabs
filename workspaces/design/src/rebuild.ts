@@ -1449,7 +1449,12 @@ async function placeSketch(f: Feature, done: Record<string, FeatureResult>, bodi
     const now = at?.chamfer !== undefined && p.unchamfered === true ? offChamfer(at) : at;
     return now !== null && p.unbased === true ? offBase(now) : now;
   };
-  const held = (): FeatureResult => ({ status: "built", placement: { plane: squared(p.held ?? p.frame)!, side: p.side }, plane: { cause, face: plane, message: planeWords(cause, f.provenance.self.label) } });
+  // Its points follow nothing while it is held, but its constraints are judged as on any plane, so a sketch left unsolved
+  // keeps saying so when its body is deleted (bug-reports #75 M8-3).
+  const held = async (): Promise<FeatureResult> => {
+    const unsolved = hasSolving(content) ? await stillSolved(kernel, content, f.provenance.self.label) : null;
+    return { status: "built", placement: { plane: squared(p.held ?? p.frame)!, side: p.side }, plane: { cause, face: plane, message: planeWords(cause, f.provenance.self.label) }, ...(unsolved && { constraints: unsolved }) };
+  };
   const place = async (on: BuiltBody, view: BodyView, face: number, split: boolean, whole = false, name?: string): Promise<FeatureResult> => {
     // 35e2h: carried first by what the Moves before it did to the body since the sketch was drawn (not known before 35e2h: not carried);
     // SL #539: a change of size since by a Scale carries the middle of its own points (not those pinned or projected, which follow
@@ -1775,8 +1780,7 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
   // circle now; the solver bug hunt, 2026-11-06: an arc with no constraint in the sketch was left off its circle, unsaid).
   // #545 item 2: one whose followed points stayed is judged as stored, on every rebuild, so a sketch an earlier edit left
   // unsolved keeps saying so; nothing is moved then (the edit that left it so already decided where its points are).
-  const solving = content.constraints.length > 0 || content.curves.some((c) => c.kind === "arc");
-  const again = !solving ? null : followed !== content ? await solvedAgain(kernel, followed, content, label) : await stillSolved(kernel, content, label);
+  const again = !hasSolving(content) ? null : followed !== content ? await solvedAgain(kernel, followed, content, label) : await stillSolved(kernel, content, label);
   const settled = again !== null && "solved" in again ? movedTo(followed, again.solved, []) : followed;
   if (settled !== content) index.sketches.set(f.id, settled);
   const n = held["point-lost"] + held["point-ambiguous"];
@@ -1789,6 +1793,9 @@ async function follow(f: Feature, index: DocIndex, done: Record<string, FeatureR
     ...(again === null ? {} : "solved" in again ? (again.solved.length > 0 ? { solved: again.solved } : {}) : { constraints: { message: again.message } }),
   };
 }
+
+/** Whether a sketch has anything for the solver to hold: a constraint, or an arc (its ends on its circle). */
+const hasSolving = (content: Sketch): boolean => content.constraints.length > 0 || content.curves.some((c) => c.kind === "arc");
 
 /** Why a sketch's constraints can't hold where its followed points are now (47d4), `label` the sketch's name. */
 export const constraintsWords = (label: string, why: string): string => `${label}'s constraints can't all hold where its points on the body are now (${why}), so only the points on the body moved`;
