@@ -1,0 +1,2 @@
+Project loader fuzzing, seed 5244785211201823313, 2000 inputs: 1 kind(s) of failure
+failure: saving lost or changed something the file had | case 68 | shrunk input: input-68.json (552 characters)
