@@ -5,7 +5,8 @@
 // into with the DRAG_STEP_PIXELS boundary at 0.9× and 1.1×, the
 // MIN_FEATURE boundary at 0.9× and 1.1×, every point that can't be
 // dragged, an arc turned over refused (a kernel answer that turns one is
-// refused, so the check can fail), the newest target winning, and seeded
+// refused, so the check can fail), a sized side never turned the other way
+// round (a keyway stays a keyway, the 22 Dec hunt), the newest target winning, and seeded
 // drags of random constrained sketches through the promises (every
 // constraint holds after every step, fixed points stay, the dragged point
 // lands on the pointer when nothing holds it back, and with no arcs no
@@ -18,7 +19,7 @@ import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { addConstraint, MIN_FEATURE, type NewConstraint } from "../src/constraints.ts";
 import { partDocument, type DesignDocument, type Sketch } from "../src/document.ts";
 import { addSketch, drawArc, drawLine, drawRectangle, PROJECTED_POINT } from "../src/sketch.ts";
-import { ARC_TURNED, DRAG_STEP_PIXELS, dragStep, dragSteps, dragTo, FIXED_POINT, fixedPoints, grabProblem, MAX_DRAG_STEPS, PINNED_POINT, pointOf, sweepOf, turn, turnedOver } from "../src/point-drag.ts";
+import { ARC_TURNED, SIZE_TRIES, SIZE_TURNED, sizeTurned, DRAG_STEP_PIXELS, dragStep, dragSteps, dragTo, FIXED_POINT, fixedPoints, grabProblem, MAX_DRAG_STEPS, PINNED_POINT, pointOf, sweepOf, turn, turnedOver } from "../src/point-drag.ts";
 
 const kernel = nodeKernel();
 const sketchOf = (doc: DesignDocument, id: string): Sketch => doc.sketches.find((s) => s.id === id)!;
@@ -280,6 +281,123 @@ function broken(s: Sketch, fixedAt: ReadonlyMap<string, [number, number]>): stri
   }
   return null;
 }
+
+/** A sketch of its own with the closed outline `pts`, every side level or upright and held so, its first corner fixed and the sides `sized` (by their first corner's number) given their drawn lengths. */
+async function outline(pts: [number, number][], sized: number[]): Promise<{ doc: DesignDocument; id: string; at: string[] }> {
+  const s0 = addSketch(partDocument("box", 40, 30, 20));
+  let doc = s0.doc;
+  const at: string[] = [];
+  for (let k = 0; k < pts.length; k++) {
+    const l = drawLine(doc, s0.id, at[k] ?? pts[k], k + 1 < pts.length ? pts[k + 1] : at[0]);
+    doc = l.doc;
+    const c = sketchOf(doc, s0.id).curves.find((x) => x.id === l.id) as { start: string; end: string };
+    if (k === 0) at.push(c.start);
+    if (k + 1 < pts.length) at.push(c.end);
+  }
+  const next = (k: number) => (k + 1) % pts.length;
+  const sides = pts.map((p, k): NewConstraint => ({ kind: p[1] === pts[next(k)][1] ? "horizontal" : "vertical", a: at[k], b: at[next(k)] }));
+  const sizes = sized.map((k): NewConstraint => ({ kind: "distance", a: at[k], b: at[next(k)], value: Math.hypot(pts[next(k)][0] - pts[k][0], pts[next(k)][1] - pts[k][1]) }));
+  return { doc: await constrain(doc, s0.id, [...sides, { kind: "fix", point: at[0] }, ...sizes]), id: s0.id, at };
+}
+
+const areaOf = (s: Sketch, at: string[]): number => {
+  const p = at.map((q) => xy(s, q));
+  return p.reduce((sum, a, k) => sum + a[0] * p[(k + 1) % p.length][1] - p[(k + 1) % p.length][0] * a[1], 0) / 2;
+};
+
+test("a sized keyway dragged along its bar with the pointer below its floor stays a keyway", async () => {
+  // An 80 x 20 bar, the keyway 8 wide and 5 deep, all sized but where it
+  // sits along the bar. Its corner (48, 20) dragged to (58, 14): the corner
+  // stays 20 high, so 6 above the pointer and past the 5 mm side, whose
+  // solve from there turned the keyway into a bump (area 1640). By hand the
+  // area stays 80 * 20 - 8 * 5 = 1560 all the way and the keyway ends 10 along,
+  // however its steps are halved: 11.7 mm at 0.4 mm a step is 30 steps, and
+  // each brings it at least 1/2, 1/4… of the way nearer.
+  const o = await outline([[0, 0], [80, 0], [80, 20], [48, 20], [48, 15], [40, 15], [40, 20], [0, 20]], [0, 1, 3, 4]);
+  let steps = 0;
+  const got = await dragTo(kernel, o.doc, o.id, o.at[3], [58, 14], 0.05, undefined, (doc) => {
+    steps++;
+    assert.ok(Math.abs(areaOf(sketchOf(doc, o.id), o.at) - 1560) < 1e-3, `step ${steps}: area ${areaOf(sketchOf(doc, o.id), o.at)}`);
+  });
+  assert.equal(got.refused, null);
+  assert.ok(steps > 20, `${steps} steps`);
+  const [x, y] = xy(sketchOf(got.doc, o.id), o.at[3]);
+  assert.ok(Math.abs(y - 20) < 1e-5 && x > 57 && x <= 58 + 1e-5, `the corner is at (${x}, ${y})`);
+});
+
+test("a step that turns a dimension round is tried again half as far, and refused at last", async () => {
+  // A 7 mm riser on a step, its lower corner dragged from (30, 20) to
+  // (30.4, 28). A solver that answers with the riser upside down whenever
+  // the corner is asked for more than 4 above where it is: the first try, 8
+  // up, is thrown away, and the second, half as far (30.2, 24), is taken.
+  const o = await outline([[0, 0], [60, 0], [60, 20], [30, 20], [30, 27], [0, 27]], [0, 1, 3]);
+  const asked: { points: [number, number][]; held: number[]; from: [number, number][] }[] = [];
+  const flips = (over: number): KernelCalls => ({
+    ...kernel,
+    call: (async (name: string, ...args: unknown[]) => {
+      const text = await (kernel.call as (n: string, ...a: unknown[]) => Promise<string>)(name, ...args);
+      if (name !== "solve_sketch") return text;
+      const q = JSON.parse(args[0] as string) as (typeof asked)[number];
+      asked.push(q);
+      const up = q.points[q.held[0]][1] - 20;
+      const x = q.points[q.held[0]][0];
+      const order = o.at.map((p) => sketchOf(o.doc, o.id).points.findIndex((r) => r.id === p));
+      const points: [number, number][] = [];
+      [[0, 0], [60, 0], [60, 20], [x, 20], [x, up > over ? 13 : 27], [0, up > over ? 13 : 27]].forEach((p, k) => (points[order[k]] = p as [number, number]));
+      return JSON.stringify({ result: "solved", points, free: 1, redundant: [] });
+    }) as KernelCalls["call"],
+  });
+  const got = solvedDoc(await dragStep(flips(4), o.doc, o.id, o.at[3], [30.4, 28]));
+  assert.deepEqual(asked.map((q) => q.points[q.held[0]]), [[30.4, 28], [30.2, 24]]);
+  // The solver is told where the corner was, every time.
+  assert.deepEqual(asked.map((q) => q.from), [[[30, 20]], [[30, 20]]]);
+  assert.deepEqual([xy(sketchOf(got, o.id), o.at[3]), xy(sketchOf(got, o.id), o.at[4])], [[30.2, 20], [30.2, 27]]);
+  asked.length = 0;
+  assert.deepEqual(await dragStep(flips(-1), o.doc, o.id, o.at[3], [30.4, 28]), { refused: SIZE_TURNED });
+  assert.equal(asked.length, SIZE_TRIES);
+});
+
+test("a dimension turned by just over a quarter turn counts as turned round, just under does not", async () => {
+  // The 7 mm riser (0, 7) against (7 cos t, 7 sin t): their dot product is
+  // 49 sin t, below 0 only past a quarter turn.
+  const o = await outline([[0, 0], [60, 0], [60, 20], [30, 20], [30, 27], [0, 27]], [3]);
+  const s = sketchOf(o.doc, o.id);
+  const at = (x: number, y: number) => new Map(s.points.map((p) => [p.id, p.id === o.at[4] ? ([30 + x, 20 + y] as const) : ([p.x, p.y] as const)]));
+  assert.equal(sizeTurned(s, at(0, 7), at(7, 0.01)), null);
+  assert.equal(sizeTurned(s, at(0, 7), at(7, 0)), null);
+  assert.equal(sizeTurned(s, at(0, 7), at(7, -0.01)), s.constraints.find((c) => c.kind === "distance")!.id);
+});
+
+test("seeded drags of sized stairs and keyways never turn a size round", async () => {
+  const seed = BigInt(process.env.FISSION_SEED ?? 47_338);
+  const rand = seeded(seed);
+  const mm = (lo: number, hi: number) => lo + Math.floor(rand.next() * (hi - lo + 1));
+  let steps = 0;
+  for (let session = 0; session < 25; session++) {
+    const pts: [number, number][] = [[0, 0]];
+    for (let n = mm(2, 4); n > 0; n--) {
+      const [x, y] = pts.at(-1)!;
+      pts.push([x + mm(2, 20), y]);
+      pts.push([pts.at(-1)![0], y + mm(2, 12) * (n > 1 || mm(0, 1) === 0 ? 1 : 2)]);
+    }
+    pts.push([0, pts.at(-1)![1]]);
+    const o = await outline(pts, pts.map((_, k) => k).filter((k) => k < pts.length - 2 && mm(0, 3) > 0));
+    const s0 = sketchOf(o.doc, o.id);
+    const held = mm(1, pts.length - 1);
+    await dragTo(kernel, o.doc, o.id, o.at[held], [pts[held][0] + mm(-30, 30), pts[held][1] + mm(-30, 30)], 0.1, undefined, (doc) => {
+      steps++;
+      const s = sketchOf(doc, o.id);
+      for (const c of s0.constraints) {
+        if (c.kind !== "distance") continue;
+        const run = (k: Sketch) => [xy(k, c.b)[0] - xy(k, c.a)[0], xy(k, c.b)[1] - xy(k, c.a)[1]];
+        const [u, v] = [run(s0), run(s)];
+        // Level and upright sides only slide, so each size runs exactly as drawn.
+        assert.ok(Math.hypot(u[0] - v[0], u[1] - v[1]) < 1e-4, `seed ${seed} session ${session}: ${c.id} runs ${v} and was drawn ${u}`);
+      }
+    });
+  }
+  assert.ok(steps > 200, `${steps} steps`);
+});
 
 test("seeded drags of random constrained sketches keep every promise", async () => {
   const seed = BigInt(process.env.FISSION_SEED ?? 47_003);
