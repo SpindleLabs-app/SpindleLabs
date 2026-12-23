@@ -120,3 +120,17 @@ test("a replacement that fails tells whoever asked, and the line goes on", async
   await tick();
   assert.equal(history.presses.clear(), true);
 });
+
+test("a project opened while an OK's question is up doesn't wait for the answer, and what is pressed next waits for the project", async () => {
+  const { at, history, presses } = shell();
+  let answer;
+  const question = new Promise((r) => (answer = r));
+  void history.hold(history.asking(question), true); // the OK, its question up
+  let opened;
+  const read = new Promise((r) => (opened = r));
+  const open = presses.replacing(async () => (await read, answer(false), (at.project = emptyProject("other"))));
+  const next = presses.reading();
+  opened();
+  await open;
+  assert.equal((await next).project.name, "other");
+});

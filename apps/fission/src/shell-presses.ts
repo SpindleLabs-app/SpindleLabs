@@ -86,6 +86,11 @@ export function shellPresses(host: ShellPressesHost): ShellPresses {
         const project = host.project();
         return { project: { ...project, workspaces: { ...project.workspaces } }, text: projectToJson(project) };
       }),
-    replacing: (run) => history.presses.ask(run),
+    replacing(run) {
+      // An OK whose question is up waits for the person, not the kernel: a file dropped on the page then opens at once,
+      // and the question goes with the design it was about.
+      if (history.busy() && !history.working()) return history.presses.work((async () => run())());
+      return history.presses.ask(run);
+    },
   };
 }

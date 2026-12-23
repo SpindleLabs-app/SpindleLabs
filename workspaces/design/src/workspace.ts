@@ -814,7 +814,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       }),
     select: (ref: GeometryReference, kind: ClickKind, rows: readonly GeometryReference[]) => choosing(() => selectRow(ref, kind, rows)),
     selectOnly: (item: GeometryReference) => choosing(() => ctx.selection.set([item])),
-    pick: (pick: ViewportPick, drawn: Scene | null) => choosing(() => pickAt(pick, drawn)),
+    pick: (pick: ViewportPick, drawn: Scene | null, result: ResultDrawn, faces: Scene | null) => choosing(() => pickAt(pick, drawn, result, faces)),
     extrudePick: (pointer: ExtrudePointer) => (offering === null ? extrudePointer(pointer) : ctx.history.hold(offering.then(() => extrudePointer(pointer)), true)),
     selectAllBodies: () => void selectAllBodies(),
     shape: (kind: ShapeKind, part: HeldPart) => {
@@ -1177,7 +1177,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
 
   /** Combine's result before OK, once its helper has worked it out (batch 3b, drawCombineGhost): drawn in place of the bodies. Declared here, as the selection reads it. */
-  let combineResultDrawn: { scene: Scene; doc: DesignDocument; volume: number } | null = null;
+  type ResultDrawn = { scene: Scene; doc: DesignDocument; volume: number } | null;
+  let combineResultDrawn: ResultDrawn = null;
   /** A timeline drag's drop as the helper built it (live previews batch 4, previewBarDrop), drawn while `base` is open. */
   let barDrawn: { base: DesignDocument; next: DesignDocument; scene: Scene; volume: number } | null = null;
   /** The bodies as Finish Sketch would leave them, built on the helper while a sketch is edited (live previews batch 4b, noteSketchLive). */
@@ -7629,9 +7630,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   };
 
   // Picking (17b): a click on a face selects it, Shift adds, empty space or Escape clears.
-  const onPick: SharedViewport["onPick"] = (pick) => pressPick(press.pick(pick, lastScene));
-  /** `drawn`: the bodies on screen as the click was made, which its face and edge numbers count in. */
-  const pickAt = (pick: ViewportPick, drawn: Scene | null) => {
+  const onPick: SharedViewport["onPick"] = (pick) => pressPick(press.pick(pick, lastScene, combineResultDrawn, pickScene()));
+  /** `drawn`: the bodies on screen as the click was made, which its face and edge numbers count in; `drawnResult`: a Combine's result drawn in their place then; `faces`: the bodies a new face was offered on. */
+  const pickAt = (pick: ViewportPick, drawn: Scene | null, drawnResult: ResultDrawn, faces: Scene | null) => {
     const doc = ctx.project.workspaces.design as DesignDocument | undefined;
     if (!doc) return;
     // Choosing where Create sketch puts the sketch: an origin plane, or a flat face of a body on screen (26d).
@@ -7639,7 +7640,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (mode.kind === "pick") {
       const again = newFace();
       // Its places still being looked for: the faces light up once they are found.
-      if (again !== null) return again.places === null && pick.face !== null ? undefined : stageSketch(placeUnder(again.doc, again.id, again.places ?? new Map(), pick, pickScene()));
+      if (again !== null) return again.places === null && pick.face !== null ? undefined : stageSketch(placeUnder(again.doc, again.id, again.places ?? new Map(), pick, faces));
       const spot = sketchSpot(pick, lastScene);
       if (spot?.kind === "plane") pickPlane(spot.plane);
       else if (spot?.kind === "construct") pickConstruct(spot.item);
@@ -7661,7 +7662,6 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (moveBox.shown && snapping) return snapPick(pick);
     // A Move (35e2b; an edited one too since 35e2i), a new Combine (35f1c) or a new Pattern (61c): a click on a body adds it or takes it out; empty space keeps what is picked.
     // Combine's result drawn (batch 3b): a click is read on the bodies drawn; one on the result picks the target (combine-result.ts).
-    const drawnResult = combineResultDrawn;
     if (combineBox.shown && drawnResult !== null && lastScene !== null) {
       const c = pickChange({ ...pick, shift: true, double: undefined }, drawnResult.scene);
       const b = c.change === "toggle" ? bodyOf(drawnResult.scene, c.item) : -1;

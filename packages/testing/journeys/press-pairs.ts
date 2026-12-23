@@ -195,6 +195,8 @@ export function actions(): Record<string, Action> {
     "new-sketch": { press: [btn("#create-sketch"), btn("#sketch-plane-XZ")] },
     "new-sketch-drawn": { press: [btn("#create-sketch"), btn("#sketch-plane-XY"), key("sketch-circle", inSketch), click(-40, 40), click(-30, 40), btn("#finish-sketch")] },
     "edit-sketch": { press: [menu(S2, "edit-sketch")] },
+    "new-face-ok": { press: [menu(S2, "new-face"), btn("#sketch-plane-XZ"), btn("#new-face-ok")] },
+    separate: { press: [btn("#sketch-separate")] },
     rectangle: { press: [key("sketch-rectangle", inSketch), click(100, 100), click(110, 110)] },
     circle: { press: [btn("#sketch-tool-circle"), click(130, 100), click(135, 100)] },
     line: { press: [key("sketch-line", inSketch), click(150, 100), click(160, 100)] },
