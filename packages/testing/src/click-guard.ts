@@ -34,27 +34,27 @@ export const EXPERT_LIMITS: Record<string, Count> = {
 export const JOB_LIMITS: Record<string, Record<Screen, Count>> = {
   "name tag": {
     laptop: { clicks: 11, keys: 9 },
-    phone: { clicks: 16, keys: 8 },
+    phone: { clicks: 15, keys: 8 },
     "small phone": { clicks: 15, keys: 8 },
     "phone, keyboard up": { clicks: 15, keys: 8 },
   },
   "box with a lid": {
     laptop: { clicks: 27, keys: 32 },
-    phone: { clicks: 41, keys: 28 },
-    "small phone": { clicks: 41, keys: 28 },
-    "phone, keyboard up": { clicks: 41, keys: 28 },
+    phone: { clicks: 40, keys: 28 },
+    "small phone": { clicks: 40, keys: 28 },
+    "phone, keyboard up": { clicks: 40, keys: 28 },
   },
   "shelf bracket": {
     laptop: { clicks: 22, keys: 22 },
-    phone: { clicks: 33, keys: 20 },
-    "small phone": { clicks: 33, keys: 20 },
+    phone: { clicks: 32, keys: 20 },
+    "small phone": { clicks: 32, keys: 20 },
     "phone, keyboard up": { clicks: 32, keys: 20 },
   },
   sign: {
     laptop: { clicks: 16, keys: 17 },
-    phone: { clicks: 24, keys: 16 },
+    phone: { clicks: 23, keys: 16 },
     "small phone": { clicks: 23, keys: 16 },
-    "phone, keyboard up": { clicks: 24, keys: 16 },
+    "phone, keyboard up": { clicks: 23, keys: 16 },
   },
 };
 
@@ -65,10 +65,6 @@ export const JOB_LIMITS: Record<string, Record<Screen, Count>> = {
 export const KNOWN_FAULTS: Record<Screen, string[]> = {
   laptop: ["over the shape: #start-path"],
   phone: [
-    // Start here lies across the drawing, and over Undo and History while a sheet moves the view.
-    "over the shape: #start-path",
-    "covered: #history under #start-path",
-    "covered: #undo under #start-path",
     // The typed size boxes land on the rows above the view, and are 32 px high.
     "covered: #browser-toggle under #typed-entry",
     "covered: #float-extrude under #typed-entry",
@@ -82,11 +78,6 @@ export const KNOWN_FAULTS: Record<Screen, string[]> = {
     "small: .timeline-marker-button",
   ],
   "small phone": [
-    // Start here's ✕ lies on Undo: the tap closes the card and undoes nothing.
-    "covered: #undo under #start-path",
-    "over the shape: #start-path",
-    "covered: #history under #start-path",
-    "covered: .nav-button under #start-path",
     "covered: #browser-toggle under #typed-entry",
     "covered: #float-finish under #typed-entry",
     "covered: #properties-toggle under #typed-entry",
@@ -100,9 +91,6 @@ export const KNOWN_FAULTS: Record<Screen, string[]> = {
   ],
   "phone, keyboard up": [
     "over the shape: #start-path",
-    "covered: #undo under #start-path",
-    "covered: .nav-button under #start-path",
-    "covered: .timeline-marker-button under #start-path",
   ],
 };
 

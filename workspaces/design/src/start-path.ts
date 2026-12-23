@@ -14,8 +14,9 @@
 // While it shows, the empty design's centred card (start-hint.ts) stays away: one start at a time.
 //
 // Where: over the top of the 3D view between the Browser and the view cube, never over the bottom bar (the view
-// controls, Undo and Redo, the timeline) or the Properties pill; at phone width a one-line strip under the cube that
-// opens on a tap. Styles: src/styles/start-path.css. Browser check: apps/fission/e2e/start-path.mjs.
+// controls, Undo and Redo, the timeline) or the Properties pill; at phone width one line just above the view controls,
+// left of Undo, that says what to do now and opens only on a tap (A8, 22 December 2026: it opened itself over the
+// drawing, and its ✕ lay on Undo at 320 px). Styles: src/styles/start-path.css. Browser check: apps/fission/e2e/start-path.mjs.
 
 import { SettingsStore, type SettingsStorage } from "@fission/ui";
 import type { DesignDocument } from "./document.ts";
@@ -67,6 +68,8 @@ export interface PathAction {
 export interface PathWords {
   /** One line: what to do now. */
   how: string;
+  /** The same for a phone's one line while a tool is open; null while the step's button stands there instead. */
+  brief: string | null;
   /** The buttons it offers, the first the main one. */
   actions: PathAction[];
   /** The page's own control to light (a RING name), or null. */
@@ -89,17 +92,17 @@ export const RING_CLASS = "start-ring";
 export function pathWords(progress: PathProgress, tool: PathTool, narrow = false): PathWords {
   switch (progress.current) {
     case "sketch":
-      if (tool === "plane") return { how: "Pick a plane to draw on: XY is the ground.", actions: [], ring: null };
+      if (tool === "plane") return { how: "Pick a plane to draw on: XY is the ground.", brief: "Pick a plane: XY is the ground.", actions: [], ring: null };
       return tool === "sketch"
-        ? { how: "Draw a closed outline: a rectangle, a circle, or lines that end where they started.", actions: [], ring: null }
-        : { how: "Press Create sketch, pick a plane, then draw a closed outline on it.", actions: [{ id: "sketch", label: "Create sketch" }], ring: "sketch" };
+        ? { how: "Draw a closed outline: a rectangle, a circle, or lines that end where they started.", brief: "Draw a closed shape.", actions: [], ring: null }
+        : { how: "Press Create sketch, pick a plane, then draw a closed outline on it.", brief: null, actions: [{ id: "sketch", label: "Create sketch" }], ring: "sketch" };
     case "extrude":
-      if (tool === "extrude") return narrow ? { how: "Drag the arrow to give it a height, then press Finish Extrude.", actions: [], ring: "finish" } : { how: "Drag the arrow or type a height, then press OK.", actions: [], ring: "extrudeOk" };
-      return { how: tool === "sketch" ? "Your outline is closed. Press Extrude to make it a solid." : "Press Extrude and give your sketch a height.", actions: [{ id: "extrude", label: "Extrude" }], ring: "extrude" };
+      if (tool === "extrude") return { how: narrow ? "Drag the arrow to give it a height, then press Finish Extrude." : "Drag the arrow or type a height, then press OK.", brief: "Drag the arrow, then Finish Extrude.", actions: [], ring: narrow ? "finish" : "extrudeOk" };
+      return { how: tool === "sketch" ? "Your outline is closed. Press Extrude to make it a solid." : "Press Extrude and give your sketch a height.", brief: null, actions: [{ id: "extrude", label: "Extrude" }], ring: "extrude" };
     case "export":
-      return { how: "Save it as a file for your slicer, or slice it for printing here.", actions: [{ id: "export", label: "Export STL" }, { id: "slice", label: "Slice it" }], ring: "export" };
+      return { how: "Save it as a file for your slicer, or slice it for printing here.", brief: null, actions: [{ id: "export", label: "Export STL" }, { id: "slice", label: "Slice it" }], ring: "export" };
     default:
-      return { how: "Sketch, extrude, export: every part is made that way. You've done all three.", actions: [{ id: "close", label: "Close" }], ring: null };
+      return { how: "Sketch, extrude, export: every part is made that way. You've done all three.", brief: null, actions: [{ id: "close", label: "Close" }], ring: null };
   }
 }
 
@@ -108,6 +111,8 @@ export type PathRecord = "" | "on" | "done" | "closed";
 export const PATH_KEY = "startPath";
 /** Whether the kernel said the last sketch was closed, kept so a reload between Finish sketch and Extrude keeps the tick. */
 export const PATH_SKETCHED_KEY = "startPathSketched";
+/** Whether the wide card was folded to its one line, kept until it is opened again. */
+export const PATH_FOLDED_KEY = "startPathFolded";
 
 /** Where a page load stands, read by `pathOffered`. */
 export interface PathVisit {
@@ -154,6 +159,8 @@ export interface StartPath {
   exported(): void;
   /** Whether it is on screen now (the start card stays away while it is). */
   readonly showing: boolean;
+  /** Takes it off with its view, for good. */
+  remove(): void;
 }
 
 /** How long the finished path stays before it goes by itself, in ms. */
@@ -182,8 +189,8 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
   el.hidden = true;
   // Folded at phone width (a one-line strip); open elsewhere. The head is the button that folds and opens it.
   const narrow = () => doc.defaultView?.matchMedia?.("(max-width: 640px)").matches ?? false;
-  el.dataset.open = narrow() ? "false" : "true";
-  /** The step and tool the card was last folded or opened for (at phone width it follows them, `draw`). */
+  el.dataset.open = narrow() || settings.get<boolean>(PATH_FOLDED_KEY, false) ? "false" : "true";
+  /** The step and tool the card was last drawn for: at phone width a new one folds it (`draw`). */
   let foldedFor = "";
   const head = doc.createElement("button");
   head.type = "button";
@@ -295,11 +302,34 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
     changed(showing, record() === "closed");
   };
 
+  /** Its place at phone width: just above the view controls, however many rows they take (start-path.css). */
+  function place() {
+    const bar = host.querySelector(".view-controls");
+    if (el.hidden || !bar) return;
+    const height = host.getBoundingClientRect().bottom - bar.getBoundingClientRect().top;
+    el.style.setProperty("--start-path-bottom", `${Math.max(0, Math.round(height)) + 8}px`);
+  }
+  // The controls change rows with the view's width and a sheet opening. Watched only while the card shows: a watch left
+  // running keeps the view it watches in memory after it is closed (e2e/closed-views.mjs).
+  const Watch = doc.defaultView?.ResizeObserver;
+  const rows = Watch ? new Watch(() => place()) : null;
+  let watching = false;
+  function watchRows(on: boolean) {
+    if (rows === null || on === watching) return;
+    watching = on;
+    if (!on) return rows.disconnect();
+    rows.observe(host);
+    const bar = host.querySelector(".view-controls");
+    if (bar) rows.observe(bar);
+  }
+  let removed = false;
+
   function draw() {
     const d = last.doc;
-    const showing = offered && landingGone && d !== undefined && (record() === "on" || doneAt !== null);
+    const showing = !removed && offered && landingGone && d !== undefined && (record() === "on" || doneAt !== null);
     el.hidden = !showing;
     tell(showing);
+    watchRows(showing);
     if (!showing) return light(null);
     const progress = pathProgress(d, { closedSeen, exported, failed: last.failed });
     if (progress.current === null && doneAt === null) {
@@ -311,16 +341,16 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
     const phone = narrow();
     const words = pathWords(progress, last.tool, phone);
     el.dataset.tool = last.tool;
-    // At phone width the card opens when the step now has a button to offer and no tool is open, and folds to its one
-    // line while a sketch or Extrude is worked on (the view is small), the step's button beside its name (`quick`); a
-    // tap on its head still opens or folds it until the next change.
+    // At phone width it is one line, the step's button on it (`quick`) or what to do now: a tap on its head opens it,
+    // and the next step or tool folds it again, so it never lies over what is being drawn. It never opens itself.
     const fold = `${progress.current}/${last.tool}`;
-    if (phone && fold !== foldedFor) el.dataset.open = words.actions.length > 0 && (last.tool === "none" || last.tool === "other") ? "true" : "false";
+    if (phone && fold !== foldedFor) el.dataset.open = "false";
     foldedFor = fold;
     const n = progress.current === null ? 3 : PATH_STEPS.indexOf(progress.current) + 1;
     el.dataset.current = progress.current ?? "done";
     count.textContent = progress.current === null ? "Done" : `${n} of 3`;
-    now.textContent = progress.current === null ? "You made a part" : PATH_NAMES[progress.current];
+    now.textContent = phone && words.brief !== null ? words.brief : progress.current === null ? "You made a part" : PATH_NAMES[progress.current];
+    el.dataset.brief = String(phone && words.brief !== null);
     head.title = el.dataset.open === "true" ? "Fold Start here" : "Open Start here";
     head.setAttribute("aria-expanded", el.dataset.open ?? "true");
     for (const [step, li] of items) {
@@ -351,6 +381,7 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
     quickRun = main ? run[main.id] : null;
     el.dataset.quick = main ? "true" : "false";
     light(words.ring);
+    place();
   }
 
   function finish(as: "done" | "closed") {
@@ -364,6 +395,7 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
 
   head.addEventListener("click", () => {
     el.dataset.open = el.dataset.open === "true" ? "false" : "true";
+    if (!narrow()) settings.set(PATH_FOLDED_KEY, el.dataset.open === "false");
     draw();
   });
   close.addEventListener("click", () => finish(record() === "done" ? "done" : "closed"));
@@ -399,6 +431,13 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
     },
     get showing() {
       return !el.hidden;
+    },
+    remove() {
+      removed = true;
+      if (doneTimer !== null) clearTimeout(doneTimer);
+      doneTimer = null;
+      watchRows(false);
+      el.remove(); // its ring's look ends with it (`light`)
     },
   };
 }
