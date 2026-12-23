@@ -194,7 +194,7 @@ try {
       await pickFit(page, "", tap, width);
       await page.keyboard.press("Enter");
       await until(page, () => document.querySelector("#viewport").dataset.sketchLines === "128", null, "the second circle drawn");
-      await labels(page, "⌀ 3 · M3 bolt", "the untagged circle has no label");
+      await labels(page, "⌀ 3 · M3 bolt | ⌀ 20", "the untagged circle has its typed size and no tag");
 
       // The Dimension tool: the second circle's rim (0, 40) picked, a fit picked under the box tags it at once, then 24.
       await press(page, "#sketch-tool-dimension", tap);
@@ -220,7 +220,7 @@ try {
         await page.keyboard.press("Control+z");
         await labels(page, "⌀ 3 · M3 bolt | ⌀ 20 · pin, slide", "undo takes the size off");
         await page.keyboard.press("Control+z");
-        await labels(page, "⌀ 3 · M3 bolt", "undo takes the tag off");
+        await labels(page, "⌀ 3 · M3 bolt | ⌀ 20", "undo takes the tag off");
         await page.keyboard.press("Control+Shift+z");
         await labels(page, "⌀ 3 · M3 bolt | ⌀ 20 · pin, slide", "redo puts the tag back");
       }

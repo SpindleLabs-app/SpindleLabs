@@ -31,7 +31,7 @@ import { counted, type DesignDocument, type Sketch, type SketchConstraint, type 
 import { sketchRoom } from "./sketch-room.ts";
 import { arcThere, MIN_CHORD } from "./centre-arc.ts";
 import { drawArc, drawCircle, drawLine, drawPoint, pointAt, pointNear, type LineEnd } from "./sketch.ts";
-import { followingPoints } from "./constraints.ts";
+import { followingPoints, levelKind } from "./constraints.ts";
 import { angleOf, direction, lineEnd, type Locks, type TypedField } from "./typed-entry.ts";
 import { SAME_PLACE } from "./snap.ts";
 import { arcSegments, arcThrough, circleSegments } from "./sketch-tool.ts";
@@ -311,10 +311,10 @@ export function shapePlan(kind: ShapeKind, clicks: readonly SketchXY[], sides = 
 }
 
 /**
- * The document with Horizontal on each pair of points exactly level
- * (same y) and Vertical on each exactly upright (same x), as the rectangle
+ * The document with Horizontal on each pair of points level
+ * and Vertical on each upright (`levelKind`), as the rectangle
  * tool gives its sides (constraints.ts `squaredRectangle`): only where it
- * holds exactly as drawn, so the sketch stays solved with no solve and
+ * holds as drawn, so the sketch stays solved with no solve and
  * nothing can fight. A pair of points that both follow a body (#517: one is fine), or
  * already so by a constraint of its own, gets none. Ids from the counter.
  */
@@ -328,7 +328,7 @@ export function levelled(doc: DesignDocument, sketchId: string, pairs: readonly 
   for (const [a, b] of pairs) {
     const [p, q] = [at.get(a), at.get(b)];
     if (!p || !q || a === b || (follows.has(a) && follows.has(b))) continue;
-    const kind = p.y === q.y ? "horizontal" : p.x === q.x ? "vertical" : null;
+    const kind = levelKind(p, q);
     if (kind === null) continue;
     const holds = (c: SketchConstraint) => c.kind === kind && ((c.a === a && c.b === b) || (c.a === b && c.b === a));
     if ([...sketch.constraints, ...added].some(holds)) continue;

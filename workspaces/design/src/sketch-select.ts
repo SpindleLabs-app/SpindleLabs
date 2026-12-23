@@ -9,6 +9,7 @@ import type { SketchXY } from "@fission/core";
 import type { DesignDocument, Sketch, SketchCurve } from "./document.ts";
 import { deleteCurve, deletePoint, lonePoints } from "./sketch.ts";
 import { deleteConstraint } from "./constraints.ts";
+import { ownPoints, withoutLooseHelpers } from "./helper-points.ts";
 
 /**
  * How far from a curve a click still picks it, in screen pixels: a snap's
@@ -92,7 +93,7 @@ export function lonePointNear(sketch: Sketch, p: SketchXY, reach: number): strin
   const alone = lonePoints(sketch);
   let best: string | null = null;
   let nearest = Infinity;
-  for (const q of sketch.points) {
+  for (const q of ownPoints(sketch)) {
     if (!alone.has(q.id)) continue;
     const d = apart(p, [q.x, q.y]);
     if (d <= reach && d <= nearest) [best, nearest] = [q.id, d];
@@ -147,7 +148,8 @@ export function deleteCurves(doc: DesignDocument, sketchId: string, ids: readonl
     const sketch = next.sketches.find((s) => s.id === sketchId);
     if (sketch && lonePoints(sketch).has(id)) next = deletePoint(next, sketchId, id);
   }
-  return next;
+  // A dimension from a body takes the points it put in for itself with it.
+  return withoutLooseHelpers(doc, next, sketchId);
 }
 
 /** How the picks read: "1 line", "2 lines and 1 circle", "1 line, 1 arc and 1 circle"; "" for none. Projected curves count as projected edges. */

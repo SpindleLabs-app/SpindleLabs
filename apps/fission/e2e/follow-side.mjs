@@ -42,7 +42,7 @@ async function widthTo(page, mm) {
   await page.locator(`#timeline li[data-item="${PLATE.sketch}"]`).dblclick();
   const size = page.locator(`[data-dimension="${PLATE.width}"]`);
   await size.waitFor();
-  await size.dblclick();
+  await size.dblclick({ force: true }); // the open Line tool lets presses through a number to the sketch, and hears a double-click on it all the same
   await page.waitForFunction(() => document.activeElement?.tagName === "INPUT");
   await page.keyboard.press("Control+A");
   await page.keyboard.type(String(mm));

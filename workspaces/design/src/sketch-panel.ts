@@ -46,7 +46,7 @@ export const TOOL_HELP: Record<ToolKind, string> = {
   vertical: "Click a line to make it upright (its start stays, its end moves), or two points to put the second straight above or below the first. A constraint that fights the others, or already holds, is refused.",
   coincident: "Click a point to keep still, then the point to move onto it: they stay together from then on.",
   fix: "Click a point to fix it where it is: no other constraint can move it.",
-  dimension: "Click a line to set its length, an arc for its radius, a circle for its diameter, or two points for the distance between them, then type the size and press Enter. Double-click a size to change it. A size that fights the others, or already holds, is refused.",
+  dimension: "Click a line to set its length, an arc for its radius, a circle for its diameter, or two points for the distance between them. Click a body's edge or corner as well to keep the sketch that far from it when the body changes size. Then type the size and press Enter. Double-click a size to change it. A size that fights the others, or already holds, is refused.",
   "centre-rectangle": "Click the centre, then a corner: four lines, kept level and upright, with its diagonals as construction lines. You can type its width and height. Escape drops the centre.",
   "three-rectangle": "Click two corners for its first side, then a third point for how high it is: a rectangle at any angle. You can type the first side's length and angle, then the height. One drawn level stays level and upright; a tilted one holds its corners square only until you drag or size it (that waits for the Perpendicular constraint). Escape drops the corners.",
   "three-circle": "Click three points the circle passes through. Escape drops the points.",
