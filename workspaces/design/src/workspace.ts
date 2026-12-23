@@ -9,10 +9,10 @@ import { leavable } from "./left-behind.ts";
 import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-fingerprint.ts";
 import { drawnMeshes } from "./drawn-meshes.ts";
 import { keptOf, bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, bodyNumbers, combineBodies, EYE_FOLDERS, CHAMFER_MAX, isChamferItem, isShellItem, shellOf, isCombineItem, extrudeOperation, insertAt, isHidden, isMoveItem, isOperationExtrude, isPiece, isSketchExtrude, isSketchItem, ORIGIN_AXES, ORIGIN_PLANES as EYE_PLANES, builds, counted, ownShape, originDrawn, partFeature, partOf, readDesignDocument, shapeOf, withPartAt, SKETCH_PLANES, type ChamferSizing, type DesignDocument, type MoveParam, type PartKind, isPatternItem } from "./document.ts";
-import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, previewSpec, setExtrudeDistance, setExtrudeOperation, setExtrudeSymmetric, setExtrudeThrough, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
+import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, itemViews, previewSpec, setExtrudeDistance, setExtrudeOperation, setExtrudeSymmetric, setExtrudeThrough, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
 import { extrudePanel } from "./extrude-panel.ts";
-import { isThroughParams, throughDistance, throughWords, withDistance } from "./extrude-through.ts";
-import { FACE_ALONE, joinedView, ONE_PROFILE_OPERATION, pickedWords, severalWords, togglePick, type PickedProfile } from "./extrude-picks.ts";
+import { isThroughParams, throughDistance, throughWords, type ThroughRefusal } from "./extrude-through.ts";
+import { FACE_ALONE, joinedView, pickedWords, severalWords, togglePick, type PickedProfile } from "./extrude-picks.ts";
 import { bodyChoices, operationNote, tickedBodies, touchingOnly, type BodyChoice, type Bounds, type ExtrudeOperation, type ListedBody } from "./extrude-operation.ts";
 import { bodiesUsed, operationWords } from "./body-uses.ts";
 import { CHANGED_WHILE_CHECKING, editableFeature, editFeature, editStep, readTyped, refusedSizes } from "./feature-edit.ts";
@@ -85,12 +85,13 @@ import { COMBINE_EDIT_WORDS, COMBINE_PREVIEW_MS, combinePreviewWords, combineRes
 import { deleteKeyTarget } from "./delete-key.ts";
 import { renameBox } from "./rename-box.ts";
 import { hideRow, itemName, renameItem, TIMELINE_STEPS, usedSketchHidden } from "./timeline-edits.ts";
-import { extrudeSketches, hasMoreProfiles, moreProfiles, profileParts } from "./extrude-profiles.ts";
+import { extrudeSketches, moreProfiles } from "./extrude-profiles.ts";
 import { DELETE_CHANGED, chooseBarAction, chooseEntry, menuEntries, openAction, renameEntry, type MenuHost } from "./timeline-menu.ts";
 import { showEntries, viewMenuEntries, viewMenuTarget } from "./view-menu.ts";
 import { showAllBodies, showOnlyBody } from "./show-only.ts";
 import { applyChange, pickChange } from "./picking.ts";
 import { DESIGN_SHORTCUTS, designShortcut, sketchToolKey, typedSizeKey } from "./shortcuts.ts";
+import { firstPressSelects, TOOL_PANELS, toolTyping } from "./tool-typing.ts";
 import { sketchPlaceScene } from "./sketch-place.ts";
 import { BuildTimes, ItemTiming } from "./build-times.ts";
 import { showBuildTimes, buildTimeTip } from "./build-time-rows.ts";
@@ -113,6 +114,9 @@ import { FACE_NEW_BODY, faceOpen, faceProfile, faceRegion, onPlane, type FacePro
 import { editRegionWords, offerOf, pickRegionWords, regionChosenWords, regionOffers, regionRefusedWords, type RegionOffer } from "./extrude-regions.ts";
 import { sketchRegions, type RegionRef } from "./regions.ts";
 import { rounding, SNAP_PIXELS, snapOnSketch, snapsNow, withSnap, type BodySnaps, type Snap } from "./snap.ts";
+import { keepTyped } from "./typed-sizes.ts";
+import { ownPoints } from "./helper-points.ts";
+import { addBodyDimension, bodyPickAt, type BodyDimension } from "./body-dimension.ts";
 import { aimOf, anchorOf, lengthRefused, liveValues, NO_AIM, typedFields, withLocks, type Locks } from "./typed-entry.ts";
 import { typedBoxes } from "./typed-boxes.ts";
 import { hintOf, LET_GO, pointerHint } from "./pointer-hint.ts";
@@ -891,7 +895,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     okConstruct: (finish: () => Promise<void>) => okHeld(finish()),
     leave: (tool: ToolName) => LEAVE[tool](),
     // Keys, verbs, the assistant and files.
-    key: (id: string, pasted: string | null, focus: ReturnType<typeof deleteFocus>) => whenDrawn(() => void shortcutNow(id, pasted === null ? undefined : ({ clipboardData: { getData: () => pasted } } as unknown as Event), focus)),
+    key: (id: string, pasted: string | null, focus: ReturnType<typeof deleteFocus>) => {
+      if (typedSizeKey(id) !== null && digitsHeld) (digitsHeld = false), quietPanels();
+      return whenDrawn(() => void shortcutNow(id, pasted === null ? undefined : ({ clipboardData: { getData: () => pasted } } as unknown as Event), focus));
+    },
     copyLater: (token: string) =>
       whenDrawn(() => {
         if (designShortcut("copy-svg", ctx.selection.items) !== null) return void press.action(COPY_SVG);
@@ -908,9 +915,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let checking = 0;
   /** A tool's panel whose OK is being checked takes nothing more once something is pressed after it: it is about to shut, and what is typed next is for what comes up in its turn. */
   const quietPanels = () => {
-    for (const id of ["extrude-panel", "feature-edit", "move-panel", "combine-panel", "chamfer-panel", "shell-panel", "pattern-panel"]) ctx.properties.querySelector(`#${id}`)?.toggleAttribute("inert", checking > 0 && presses.waiting() > 0);
+    for (const id of TOOL_PANELS) ctx.properties.querySelector(`#${id}`)?.toggleAttribute("inert", digitsHeld || (checking > 0 && presses.waiting() > 0));
   };
+  /** Digits typed behind a tool still in line (E, then -5): the panel that opens takes no key itself before them, so they go in as they were typed. */
+  let digitsHeld = false;
   const stopQuieting = presses.onChange(() => {
+    if (presses.waiting() === 0) digitsHeld = false; // called off, or for a tool that never opened
     quietPanels();
     if (presses.waiting() === 0 && toolsWaiting > 0) (toolsWaiting = 0), quietBoxes(); // a tool's key that chose none in its turn
   });
@@ -2923,7 +2933,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const editing = mode.kind === "edit" ? mode : null;
     // The points a press drags, as drawn (sketch-tool.ts editing.grab): a grab names one by its place here, which a delete landing
     // since may have shifted in the document (47d4 review).
-    grabbable = editing?.tool.kind === "select" ? (doc.sketches.find((s) => s.id === editing.tool.sketch)?.points.map((p) => p.id) ?? []) : [];
+    grabbable = editing?.tool.kind === "select" ? doc.sketches.filter((s) => s.id === editing.tool.sketch).flatMap((s) => ownPoints(s).map((p) => p.id)) : [];
     // With a size typed the preview goes where the locks put it, and the snap marks (which the locks overrule) are left out.
     const locked = Object.keys(locks).length > 0;
     const aim = editing && aimOf(doc, editing.tool, editing.pointer, locks);
@@ -2932,6 +2942,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // that moved since left them sized for the old view, and the next click jumped a label from under the pointer (47e, Firefox).
     const pixel = editing ? (pixelNow(editing.pointer) ?? editing.pixel) : undefined;
     viewport.showSketches(withSnap(sketchDrawings(doc, editing && { ...editing, pixel, tool: withLocks(editing.tool, locks, editing.pointer), pointer: aim, gridSnap, unit: currentUnit(ctx.properties.ownerDocument) }, placed, lost), locked ? null : (editing?.snap ?? null), editing?.pixel));
+    // A dimension's number takes the press only from the tools that use it; to one that draws, it is part of the picture (sketch-labels.css).
+    viewport.element.dataset.sketchLabelsTake = String(editing !== null && (editing.tool.kind === "select" || editing.tool.kind === "dimension"));
     const anchor = editing && anchorOf(doc, editing.tool);
     sketchBar.showPicked(editing?.tool.kind === "select" ? stillPicked(doc.sketches.find((s) => s.id === editing.tool.sketch), editing.tool.picked).length : 0);
     sketchBar.showSeparate(editing?.tool.kind === "select" && editing.tool.separate === true);
@@ -2944,7 +2956,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const sketch = pending ? doc.sketches.find((s) => s.id === tool.sketch) : undefined;
     const spot = pending && sketch ? dimensionLine(sketch, pending, 10 * (editing.pixel ?? 0.1)) : null;
     const box = (spot && viewport.sketchScreenPoint(spot.label)) || screen;
-    const live = pending ? { [typedFields(tool)[0]]: pending.value } : anchor && aim ? liveValues(anchor, aim, tool) : {};
+    const live = pending ? drawnSizes(tool, pending) : anchor && aim ? liveValues(anchor, aim, tool) : {};
     // A dimension's box stays by its label: the next thing is typing, not a tap on a point, and moving it off the points sent it
     // to the view's far corner on almost any small sketch (the solver bug hunt, 2026-11-06).
     fitList.set(fitNow());
@@ -3356,6 +3368,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (lastScene) showBodies(lastScene); // where the sketch sees them (#540 item 1)
     showBar(doc); // the playback buttons that would roll the sketch back are off (24f5)
     void showOutline();
+    showStart(); // Start here moves on: the plane is picked (A8)
   }
 
   /** Line, Rectangle, Circle or an arc (3-point, centre or tangent; the buttons and Create menu, or L, R, C, A and T): what was part way through is dropped, as Escape would, except that a line chain and a tangent arc carry on from each other's last point (`switchTool`). */
@@ -3753,25 +3766,24 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (mode.kind !== "edit" || !isConstraintTool(mode.tool) || !mode.tool.pending) return;
     const tool = mode.tool;
     const pending = tool.pending!;
-    const field = typedFields(tool)[0];
-    const texts = typed.texts();
     // A box holding text it refused keeps the keys there: its reason shows under it.
-    if ((texts[field] ?? "").trim() !== "" && locks[field] === undefined) return;
-    const value = locks[field] ?? pending.value;
+    if (dimensionRefused() !== null) return;
+    const asked = withTyped(pending, locks);
     const changes = toolChanges;
     // The live sketch at this value, if drawn, stays drawn until what Enter records lands (no flash back meanwhile).
     const live = dimensionLiveDoc();
-    dimensionHeld = live !== null && dimensionLive?.value === value ? { doc: live, for: designDoc(), changes } : null;
+    dimensionHeld = live !== null && dimensionLive?.value === sizesOf(asked) ? { doc: live, for: designDoc(), changes } : null;
     mode.tool = { ...tool, pending: null, changing: undefined };
     unlock();
     scheduleDimensionLive(); // its live sketch put away: what Enter records is drawn once it lands
     drawSketches();
     // Refused: the box opens again with the value typed, so it can be corrected (the solver bug hunt, 2026-11-06: it closed and lost it).
     const reopen = () => {
-      if (mode.kind === "edit" && isConstraintTool(mode.tool) && !mode.tool.pending) mode.tool = { ...mode.tool, pending: { ...pending, value }, pendingField: tool.pendingField, changing: tool.changing };
+      if (mode.kind === "edit" && isConstraintTool(mode.tool) && !mode.tool.pending) mode.tool = { ...mode.tool, pending: asked, pendingField: tool.pendingField, changing: tool.changing };
     };
-    if (tool.changing === undefined) return constrain(tool.sketch, { ...pending, value } as NewConstraint, reopen);
+    if (tool.changing === undefined || asked.kind === "body") return constrain(tool.sketch, asked, reopen);
     const id = tool.changing;
+    const value = asked.value;
     inTurn(async () => {
       if (mode.kind !== "edit" || toolChanges !== changes) return;
       const before = designDoc();
@@ -3805,7 +3817,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * sketch drawn as it is and says why, as Enter would. `for`: the design and the dimension it was solved for, so a
    * preview is never drawn over anything else.
    */
-  let dimensionLive: { doc: DesignDocument; for: DesignDocument; pending: object; value: number } | null = null;
+  let dimensionLive: { doc: DesignDocument; for: DesignDocument; pending: object; value: string } | null = null;
   let dimensionAsks = 0;
   /**
    * The live sketch held from Enter until what Enter records lands (batch 3b: the sketch flashed back to its old sizes
@@ -3816,18 +3828,33 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let dimensionTimer: ReturnType<typeof setTimeout> | null = null;
   /** Typing waits this long after the last key before the sketch is solved again (Pattern's and Edit feature's pause). */
   const DIMENSION_TYPING_MS = 120;
-  /** The pending dimension and its typed value now, or null (no dimension waiting, nothing typed that reads). */
-  function dimensionTyped(): { sketch: string; pending: NonNullable<ConstraintTool["pending"]>; changing: string | undefined; value: number } | null {
+  /** A waiting dimension's sizes as drawn, by the box each is typed in: one, or a body's corner's two (across and up). */
+  function drawnSizes(tool: SketchTool, d: NonNullable<ConstraintTool["pending"]>): Locks {
+    const fields = typedFields(tool);
+    return d.kind !== "body" ? { [fields[0]]: d.value } : fields.length === 2 ? { across: d.across, up: d.up } : { length: d.across ?? d.up };
+  }
+  /** The waiting dimension with the sizes typed in its boxes in place of the ones drawn. */
+  function withTyped(d: NonNullable<ConstraintTool["pending"]>, typedNow: Locks): NonNullable<ConstraintTool["pending"]> {
+    if (d.kind === "diameter") return { ...d, value: typedNow.diameter ?? d.value };
+    if (d.kind === "distance") return { ...d, value: typedNow.length ?? typedNow.radius ?? d.value };
+    const [across, up] = [typedNow.across ?? typedNow.length, typedNow.up ?? typedNow.length];
+    return { ...d, ...(d.across === undefined ? {} : { across: across ?? d.across }), ...(d.up === undefined ? {} : { up: up ?? d.up }) };
+  }
+  /** A dimension's sizes as one text, to tell whether they changed. */
+  const sizesOf = (d: NonNullable<ConstraintTool["pending"]>) => (d.kind === "body" ? `${d.across} ${d.up}` : String(d.value));
+  /** The pending dimension with what is typed now, or null (no dimension waiting, nothing typed that reads); `value` its sizes as text. */
+  function dimensionTyped(): { sketch: string; pending: NonNullable<ConstraintTool["pending"]>; asked: NonNullable<ConstraintTool["pending"]>; changing: string | undefined; value: string } | null {
     if (mode.kind !== "edit" || !isConstraintTool(mode.tool) || !mode.tool.pending) return null;
-    const value = locks[typedFields(mode.tool)[0]];
-    return value === undefined ? null : { sketch: mode.tool.sketch, pending: mode.tool.pending, changing: mode.tool.changing, value };
+    if (!typedFields(mode.tool).some((f) => locks[f] !== undefined)) return null;
+    const asked = withTyped(mode.tool.pending, locks);
+    return { sketch: mode.tool.sketch, pending: mode.tool.pending, asked, changing: mode.tool.changing, value: sizesOf(asked) };
   }
   /** What is typed in the pending dimension's box when it reads as no size there ("1/2"), or null. */
   function dimensionRefused(): string | null {
     if (mode.kind !== "edit" || !isConstraintTool(mode.tool) || !mode.tool.pending) return null;
-    const field = typedFields(mode.tool)[0];
-    const text = (typed.texts()[field] ?? "").trim();
-    return text !== "" && locks[field] === undefined ? text : null;
+    const texts = typed.texts();
+    const field = typedFields(mode.tool).find((f) => (texts[f] ?? "").trim() !== "" && locks[f] === undefined);
+    return field === undefined ? null : texts[field]!.trim();
   }
   /** Whether a dimension waits for its value (its box open). */
   const dimensionOpen = () => mode.kind === "edit" && isConstraintTool(mode.tool) && !!mode.tool.pending;
@@ -3862,7 +3889,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const before = designDoc();
     let got: { doc: DesignDocument } | { refused: string };
     try {
-      got = now.changing === undefined ? await addConstraint(kernel, before, now.sketch, { ...now.pending, value: now.value } as NewConstraint) : await changeDimension(kernel, before, now.sketch, now.changing, now.value);
+      got = now.changing === undefined || now.asked.kind === "body" ? await addPicked(before, now.sketch, now.asked) : await changeDimension(kernel, before, now.sketch, now.changing, now.asked.value);
     } catch (e) {
       got = { refused: e instanceof Error ? e.message : String(e) };
     }
@@ -3870,7 +3897,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (asked !== dimensionAsks || designDoc() !== before || still === null || still.pending !== now.pending || still.value !== now.value) return;
     dimensionLive = "refused" in got ? null : { doc: got.doc, for: before, pending: now.pending, value: now.value };
     sketchBox.showError("refused" in got ? got.refused : "");
-    viewport.element.dataset.dimensionLive = "refused" in got ? "refused" : String(now.value); // read by the e2e test
+    viewport.element.dataset.dimensionLive = "refused" in got ? "refused" : now.value; // read by the e2e test
     drawSketches();
   }
 
@@ -3910,9 +3937,26 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // A label's double-click, or its tap with the Dimension tool; heard from `listen` to `sleep` only, since the view's
   // element outlives this workspace (a listener left on it kept every closed workspace's panels in memory).
   const onLabelDblclick = (e: MouseEvent) => {
-    const label = e.target instanceof Element ? e.target.closest<HTMLElement>(".sketch-label") : null;
+    const label = e.target instanceof Element ? (e.target.closest<HTMLElement>(".sketch-label") ?? passedLabel(e)) : null;
     if (label?.dataset.dimension) press.editDimension(label.dataset.dimension);
   };
+  /** What was drawn, and whether a shape was begun, as the first press of a possible double-click went down. */
+  let pressedOn: { doc: DesignDocument; busy: boolean } | null = null;
+  const onLabelMousedown = (e: MouseEvent) => {
+    if (e.detail <= 1) pressedOn = mode.kind === "edit" ? { doc: designDoc(), busy: toolBusy(mode.tool) } : null;
+  };
+  /**
+   * The number under a double-click a drawing tool let through (sketch-labels.css): it is changed as with any tool, the shape the
+   * first of the two clicks began dropped. Null while a shape was begun before it, or when the clicks drew something.
+   */
+  function passedLabel(e: MouseEvent): HTMLElement | null {
+    if (mode.kind !== "edit" || pressedOn === null || pressedOn.busy || pressedOn.doc !== designDoc()) return null;
+    const under = [...viewport.element.querySelectorAll<HTMLElement>(".sketch-label:not([hidden])")].filter((l) => {
+      const b = l.getBoundingClientRect();
+      return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
+    });
+    return under.at(-1) ?? null;
+  }
   const onLabelClick = (e: MouseEvent) => {
     const label = e.target instanceof Element ? e.target.closest<HTMLElement>(".sketch-label") : null;
     if (label?.dataset.dimension && mode.kind === "edit" && mode.tool.kind === "dimension") press.editDimension(label.dataset.dimension);
@@ -3930,14 +3974,17 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     drawSketches();
   }
 
-  function constrain(sketchId: string, add: NewConstraint, refused: () => void = () => {}) {
+  /** A constraint or a dimension put in sketch `sketchId`, one from a body with the points it needs (body-dimension.ts). */
+  const addPicked = (doc: DesignDocument, sketchId: string, add: NewConstraint | BodyDimension) => (add.kind === "body" ? addBodyDimension(kernel, doc, sketchId, add) : addConstraint(kernel, doc, sketchId, add));
+
+  function constrain(sketchId: string, add: NewConstraint | BodyDimension, refused: () => void = () => {}) {
     const changes = toolChanges;
     inTurn(async () => {
       if (mode.kind !== "edit" || !isConstraintTool(mode.tool) || toolChanges !== changes) return;
       const before = designDoc();
       let got: Awaited<ReturnType<typeof addConstraint>>;
       try {
-        got = await addConstraint(kernel, before, sketchId, add);
+        got = await addPicked(before, sketchId, add);
         // Settled as a drag or a delete is before it is recorded (timeline hunt 2026-11-11): an extrude whose outline
         // the solved sketch no longer makes keeps its last shape, and one whose outline it closes again forgets it.
         if (!("refused" in got)) got = { ...got, doc: await settleKept(kernel, before, got.doc, bodies) };
@@ -4064,6 +4111,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     distance: number | null;
     base: { doc: DesignDocument; sketch: string; region: RegionRef | null; spec: BodySpec; curves?: CurveIds } | null;
     preview: BodyView | null;
+    /** The box round each body the preview's profiles make: what the extrude reaches. */
+    reach: Bounds[];
     arrow: ExtrudeArrow | null;
     /** Fusion's Operation (only with Combine shown): a new body, or Join, Cut or Intersect with the bodies listed and ticked. */
     operation: ExtrudeOperation;
@@ -4102,7 +4151,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       extruding.operation = op;
       extrudeBox.showError("");
       showOperationBodies();
-      showExtrudeView();
+      showPicks();
     },
     tick: (body, on) => {
       if (!extruding) return;
@@ -4125,8 +4174,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const e = extruding;
     if (!e || e.operation === "new") return;
     const listed = (lastScene?.bodies ?? []).map((b) => ({ body: b.body, label: `Body ${b.place}`, bounds: b.view.bounds }));
-    e.choices = e.preview === null ? [] : bodyChoices(e.preview.bounds, listed, e.unticked);
-    const note = e.preview === null ? { text: OPERATION_WAITS, ready: false } : operationNote(e.operation, e.choices, touchingOnly(e.preview.bounds, listed));
+    e.choices = e.preview === null ? [] : bodyChoices(e.reach, listed, e.unticked);
+    const note = e.preview === null ? { text: OPERATION_WAITS, ready: false } : operationNote(e.operation, e.choices, touchingOnly(e.reach, listed));
     // Batch 3 (16 Dec): the preview's colour and what OK does with it, once there is a preview and a body to use it on.
     extrudeBox.showBodies(e.choices, note.ready ? `${note.text} ${EXTRUDE_TINT_WORDS[e.operation]}` : note.text, note.ready);
   }
@@ -4169,7 +4218,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // A flat face selected first is chosen once it is offered (UX1c); meanwhile nothing is.
     const wanted = editing === null && ctx.selection.items.length === 1 && ctx.selection.items[0].kind === "face" ? String(ctx.selection.items[0].id) : null;
     const chosen = items.find((f) => f.id === editing)?.id ?? items.find((f) => f.id === selected)?.id ?? (wanted ? undefined : items.at(-1)?.id) ?? null;
-    extruding = { usable: new Set(items.map((f) => f.id)), faces: new Map(), refusedFaces: new Map(), wanted, sketch: chosen, closed: false, checked: null, offered: [], regions: new Map(), offer: null, region: null, distance: DEFAULT_DISTANCE, base: null, preview: null, arrow: null, operation: "new", choices: [], unticked: new Set(), more: [], moreBases: new Map(), pickMany: false };
+    extruding = { usable: new Set(items.map((f) => f.id)), faces: new Map(), refusedFaces: new Map(), wanted, sketch: chosen, closed: false, checked: null, offered: [], regions: new Map(), offer: null, region: null, distance: DEFAULT_DISTANCE, base: null, preview: null, reach: [], arrow: null, operation: "new", choices: [], unticked: new Set(), more: [], moreBases: new Map(), pickMany: false };
     leaveExplode(); // a tool works on the bodies where they are
     extrudeBox.show(chosen ? sketchLabel(chosen) : null, String(DEFAULT_DISTANCE), combineShown(), profileOnFace());
     toolsChanged();
@@ -4181,6 +4230,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (chosen) void checkExtrude(chosen);
   }
 
+  /** The tool's panel last brought to the top of Properties. */
+  let toolOnTop: HTMLElement | null = null;
   /** A tool's panel opened or closed: the shell's Undo and Redo say what they would do now (`openTool`), once this change is done. */
   function toolsChanged() {
     panel.clearPassingNote(); // a refusal naming a tool that has closed (or another opened) no longer applies
@@ -4188,6 +4239,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showHiddenSteps();
     queueMicrotask(() => {
       if (putAway) return;
+      const opened = keysToTool.panel();
+      if (opened !== toolOnTop && opened !== null) ctx.properties.scrollTop = 0; // a tool opens at its top, wherever the panel was scrolled (A10)
+      toolOnTop = opened;
       greyExplode(); // greyed while a tool is open (A2-5)
       ctx.toolChanged?.();
     });
@@ -4462,42 +4516,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         e.base = { doc, sketch: id, region, spec, ...(curves ? { curves } : {}) };
       }
       // At 0 mm (where Extrude starts) nothing is drawn, but the arrow still stands on the profile: it is found from a 1 mm build.
-      let at = d === 0 ? 1 : d;
+      const at = d === 0 ? 1 : d;
       const both = extrudeBox.symmetric;
       const through = extrudeBox.through;
-      const viewOf = async (spec: BodySpec) => {
-        const handle = await kernel.call("body_build", previewSpec(spec, at, both));
-        return await kernel.call("body_view", handle).finally(() => void bodies.release(handle));
-      };
-      // Through all (version 23), the rebuild's own rule (rebuild.ts `throughNow`) on the bodies on screen: first as long as
-      // every body not unticked reaches, to find the bodies listed; then as long as those listed and ticked reach.
-      let reached: BodyView | null = null;
-      if (through) {
-        const sign = at < 0 ? -1 : 1;
-        const listed = (lastScene?.bodies ?? []).map((b) => ({ body: b.body, label: `Body ${b.place}`, bounds: b.view.bounds }));
-        const length = (boxes: readonly Bounds[]) => throughDistance(previewSpec(e.base!.spec, sign), boxes);
-        const first = length(listed.filter((b) => !e.unticked.has(b.body)).map((b) => b.bounds));
-        if (typeof first !== "number") {
-          if (extruding !== e || extrudeBox.through !== through) return;
-          e.preview = null;
-          extrudeBox.showError(throughWords("The extrude", first));
-          showOperationBodies();
-          return void showExtrudeView();
-        }
-        at = sign * first;
-        reached = await viewOf(e.base.spec);
-        const ticked = new Set(tickedBodies(bodyChoices(reached.bounds, listed, e.unticked)));
-        const then = length(listed.filter((b) => ticked.has(b.body)).map((b) => b.bounds));
-        if (typeof then === "number" && then !== first) {
-          at = sign * then;
-          reached = null;
-        }
-        extrudeBox.showError("");
-      }
       // The other profiles picked (version 18), each built as its own extrude, then joined as OK's rebuild joins them
       // (SL #632 item 3: drawn apart, an overlap was counted twice in the preview's volume).
       const extras = e.more;
-      const prisms = [{ spec: e.base.spec, curves: e.base.curves }];
+      const prisms: { spec: BodySpec; curves?: CurveIds }[] = [e.base];
       for (const m of extras) {
         let b = e.moreBases.get(m.id);
         if (b?.doc !== doc) {
@@ -4506,26 +4531,56 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
           b = { doc, spec, ...(curves ? { curves } : {}) };
           e.moreBases.set(m.id, b);
         }
-        prisms.push({ spec: b.spec, curves: b.curves });
+        prisms.push(b);
       }
-      let view: BodyView;
-      if (extras.length === 0) view = reached ?? (await viewOf(e.base.spec));
-      else {
+      /** The bodies the profiles make, each going its own signed distance. */
+      const viewsAt = async (far: readonly number[]): Promise<BodyView[]> => {
+        if (prisms.length > 1) return unitedViews(kernel, prisms.map((p, k) => ({ spec: previewSpec(p.spec, far[k], both), ...(p.curves ? { curves: p.curves } : {}) })));
+        const handle = await kernel.call("body_build", previewSpec(prisms[0].spec, far[0], both));
+        return [await kernel.call("body_view", handle).finally(() => void bodies.release(handle))];
+      };
+      // Through all (version 23), the rebuild's own rule (rebuild.ts `throughNow`: each profile from its own sketch's plane) on
+      // the bodies on screen: first as long as every body not unticked reaches, to find the bodies listed; then as long as
+      // those listed and ticked reach.
+      let views: BodyView[];
+      try {
+        if (!through) views = await viewsAt(prisms.map(() => at));
+        else {
+          const sign = at < 0 ? -1 : 1;
+          const listed = (lastScene?.bodies ?? []).map((b) => ({ body: b.body, label: `Body ${b.place}`, bounds: b.view.bounds }));
+          const lengths = (boxes: readonly Bounds[]): number[] | ThroughRefusal => {
+            const all = prisms.map((p) => throughDistance(previewSpec(p.spec, sign), boxes));
+            return all.find((d) => typeof d === "string") ?? (all as number[]).map((d) => sign * d);
+          };
+          const first = lengths(listed.filter((b) => !e.unticked.has(b.body)).map((b) => b.bounds));
+          if (typeof first === "string") {
+            if (extruding !== e || e.more !== extras || extrudeBox.through !== through) return;
+            e.preview = null;
+            extrudeBox.showError(throughWords("The extrude", first));
+            showOperationBodies();
+            return void showExtrudeView();
+          }
+          views = await viewsAt(first);
+          const ticked = new Set(tickedBodies(bodyChoices(views.map((v) => v.bounds), listed, e.unticked)));
+          const then = lengths(listed.filter((b) => ticked.has(b.body)).map((b) => b.bounds));
+          if (typeof then !== "string" && then.some((d, k) => d !== first[k])) views = await viewsAt(then);
+          extrudeBox.showError("");
+        }
+      } catch (err) {
+        if (prisms.length === 1) throw err;
         // Each prism builds (a profile that can't let go above), so a refusal here is of joining them, which OK would refuse
         // in the same words: the picks stay, with no preview under the words (as for a refused distance).
-        const joined = await unitedViews(kernel, prisms.map((p) => ({ spec: previewSpec(p.spec, at, both), ...(p.curves ? { curves: p.curves } : {}) }))).catch((err: unknown) => err as Error);
-        if (joined instanceof Error) {
-          if (extruding !== e || e.sketch !== id || e.region !== region || e.more !== extras || e.distance !== d) return;
-          e.preview = null;
-          extrudeBox.showError(joined.message);
-          return void showExtrudeView();
-        }
-        view = joinedView(joined);
+        if (extruding !== e || e.sketch !== id || e.region !== region || e.more !== extras || e.distance !== d) return;
+        e.preview = null;
+        extrudeBox.showError(err instanceof Error ? err.message : String(err));
+        return void showExtrudeView();
       }
+      const view = joinedView(views);
       // Out of date: another sketch or region chosen or the panel closed. A newer distance only means another build follows.
       if (extruding !== e || e.sketch !== id || e.region !== region || e.more !== extras || extrudeBox.symmetric !== both || extrudeBox.through !== through) return;
       // A distance refused since this build began (extrudeDistance said why) shows no preview under the words.
       e.preview = e.distance === null || d === 0 || distanceRefused(e.distance) !== null ? null : view;
+      e.reach = views.map((v) => v.bounds);
       e.arrow = arrowOf(view, d === 0 ? 1 : d, both) ?? e.arrow;
       showOperationBodies();
     } catch (err) {
@@ -4598,7 +4653,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (offer?.refused !== undefined) extrudeBox.showStatus(regionRefusedWords(name, offer.refused), false);
     else if (offer !== undefined) {
       Object.assign(e, { offer: offer.id, region: offer.ref, closed: true });
-      extrudeBox.showStatus(e.more.length > 0 ? severalWords(e.more.length + 1) : offers.length === 1 ? `${name} makes a closed outline.` : regionChosenWords(name), true);
+      extrudeBox.showStatus(e.more.length > 0 ? severalWords(e.more.length + 1, e.operation) : offers.length === 1 ? `${name} makes a closed outline.` : regionChosenWords(name), true);
       refreshPreview();
     } else if (offers.length === 0) extrudeBox.showStatus(`${name} can't be extruded: it doesn't make one closed outline (${why ?? "it has no closed region"}).`, false);
     else extrudeBox.showStatus(pickRegionWords(name, offers.length), false);
@@ -4617,7 +4672,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const e = extruding;
     if (!e) return;
     extrudeBox.showProfile(picksLabel(), profileOnFace());
-    if (e.more.length > 0 && e.closed) extrudeBox.showStatus(severalWords(e.more.length + 1), true);
+    if (e.more.length > 0 && e.closed) extrudeBox.showStatus(severalWords(e.more.length + 1, e.operation), true);
     showExtrudeView();
   }
 
@@ -4677,7 +4732,6 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const choice = operation === "new" ? null : { operation, bodies: tickedBodies(extruding?.choices ?? []) };
     // The other profiles picked (version 18), as the extrude saves them.
     const picked = extruding?.more ?? [];
-    if (choice !== null && picked.length > 0) return extrudeBox.showError(ONE_PROFILE_OPERATION);
     const more = picked.map((m) => ({ sketch: m.sketch, ...(m.region ? { region: m.region } : {}) }));
     if (choice !== null && choice.bodies.length === 0) return extrudeBox.showError(`Tick a body to ${operation === "join" ? "join to" : operation} first.`);
     let made: ReturnType<typeof extrudeSketch>;
@@ -4792,23 +4846,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (op !== null && editOps !== null && (op === "new" || editOps.candidates !== null)) next = setExtrudeOperation(next, id, op === "new" ? null : { operation: op, bodies: tickedBodies(editOps.choices) });
       if (through === true) next = setExtrudeThrough(next, true, id);
       const item = next.timeline.features.find((f) => f.id === id)!;
-      let spec = await featureSpec(kernel, next, item);
       // Through all (batch 3): as long as the rebuild makes it (rebuild.ts `throughNow`), from the boxes of the bodies it
       // works on as they are built just before it; with none of them there, at the distance typed, as the rebuild does.
-      if (isThroughParams(item.intent.parameters)) {
-        const picked = bodiesUsed(item);
-        const before = picked.length === 0 ? new Map<string, Bounds>() : await boxesBefore(doc, id);
-        if (!current()) return;
-        const boxes = picked.flatMap((b) => (before.has(b) ? [before.get(b)!] : []));
-        if (boxes.length > 0) {
-          const d = throughDistance(spec, boxes);
-          if (typeof d !== "number") return setEditDrawn(null, throughWords(item.provenance.self.label, d));
-          spec = withDistance(spec, d);
-        }
-      }
-      // Several profiles (version 18): each built as its own extrude and joined as OK's rebuild joins them, as a new
-      // Extrude's preview does (app hunt A2-1: only the first was drawn).
-      views = hasMoreProfiles(item) ? await unitedViews(kernel, await Promise.all(profileParts(item).map((p) => featureBuild(kernel, next, p)))) : [await buildSpec(kernel, spec)];
+      const picked = isThroughParams(item.intent.parameters) ? bodiesUsed(item) : [];
+      const before = picked.length === 0 ? new Map<string, Bounds>() : await boxesBefore(doc, id);
+      if (!current()) return;
+      const made = await itemViews(kernel, next, item, picked.flatMap((b) => (before.has(b) ? [before.get(b)!] : [])));
+      if (!current()) return;
+      if (typeof made === "string") return setEditDrawn(null, throughWords(item.provenance.self.label, made));
+      views = made;
     } catch {
       if (current()) setEditDrawn(null, NO_BUILD_WORDS);
       return;
@@ -4816,8 +4862,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!current()) return;
     const item = doc.timeline.features.find((f) => f.id === id)!;
     const op = editOps?.id === id ? editBox.operation : (extrudeOperation(item)?.operation ?? null);
-    const onScreen = new Set(lastScene?.bodies.map((b) => b.body).filter((b) => bodyItem(b) === id));
-    const plan = editPreviewPlan(op, laterChanges(doc, id), { drawn: onScreen.size > 0, all: ownBodies(id).every((b) => onScreen.has(b)) });
+    // Drawn in place only when every body it makes is on screen: one hidden would be drawn though OK keeps it hidden.
+    const onScreen = new Set(lastScene?.bodies.map((b) => b.body));
+    const own = ownBodies(id);
+    const bodiless = isOperationExtrude(item) && resultsNow[id]?.status === "built";
+    const plan = editPreviewPlan(op, laterChanges(doc, id), { drawn: own.some((b) => onScreen.has(b)), all: own.every((b) => onScreen.has(b)), bodiless });
     setEditDrawn({ id, views, way: plan.way, op }, plan.words);
   }
   /** The boxes of the bodies built just before item `id` of `doc`, by body id (`loadEditBodies`' rolled-back build), kept for the design and item asked. */
@@ -4851,9 +4900,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** The preview's volume as the kernel built it (every body of it), for the tests; "" with none. */
   const editDrawnVolume = () => (editDrawn === null ? "" : String(editDrawn.views.reduce((sum, v) => sum + v.volume, 0)));
-  /** Item `id`'s own bodies as the last build numbered them (an extrude of profiles apart makes several), or its one. */
+  /** Item `id`'s own bodies as the last build numbered them (an extrude of profiles apart makes several), or its one; the pieces of a Join, Cut or Intersect came off other bodies, so they are not its own. */
   const ownBodies = (id: string): readonly string[] => {
-    const r = resultsNow[id];
+    const f = designDoc().timeline.features.find((x) => x.id === id);
+    const r = f !== undefined && isOperationExtrude(f) ? undefined : resultsNow[id];
     const made = r?.status === "built" ? (r.bodies ?? []).filter((b) => bodyItem(b) === id) : [];
     return made.length > 0 ? made : [bodyIdOf(id)];
   };
@@ -4870,10 +4920,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /**
    * Edit feature on an extrude of a sketch with Combine shown: its operation
    * as Extrude's panel has it, the bodies built before it (each with its box)
-   * and its own body's box, found once the panel opens (null meanwhile); the
+   * and the boxes of its own bodies (one for each its profiles make), found once the panel opens (null meanwhile); the
    * bodies its operation uses are ticked, any of the others reached unticked.
    */
-  let editOps: { id: string; operation: ExtrudeOperation; candidates: ListedBody[] | null; own: Bounds | null; kept: Set<string>; unticked: Set<string>; choices: BodyChoice[]; asked: number } | null = null;
+  let editOps: { id: string; operation: ExtrudeOperation; candidates: ListedBody[] | null; own: Bounds[] | null; kept: Set<string>; unticked: Set<string>; choices: BodyChoice[]; asked: number } | null = null;
   /** The bodies an edited extrude can work on, and what OK will do, in the Edit panel. */
   function showEditBodies() {
     const e = editOps;
@@ -4894,15 +4944,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const f = doc.timeline.features[at];
     const rolled: DesignDocument = { ...doc, timeline: { ...doc.timeline, marker: at === 0 ? "start" : doc.timeline.features[at - 1].id } };
     const store = BodyCache.ofItsOwn(kernel);
-    let found: { candidates: ListedBody[]; own: Bounds } | null = null;
+    let found: { candidates: ListedBody[]; own: Bounds[] } | null = null;
     try {
       const build = await rebuildTimeline(rolled, store, kernel);
       const numbers = bodyNumbers(doc);
       const candidates = await Promise.all(Object.entries(build.bodies).map(async ([body, b]) => ({ body, label: `Body ${numbers.get(body) ?? "?"}`, bounds: (await store.view(b.handle)).bounds })));
-      found = { candidates, own: await ownBox(doc, f) };
+      found = { candidates, own: await ownBoxes(doc, f) };
     } catch {
       // Its sketch makes no outline now, or the kernel refused: no list, and Join, Cut or Intersect can't be picked anew.
-      found = { candidates: [], own: [[0, 0, 0], [0, 0, 0]] };
+      found = { candidates: [], own: [[[0, 0, 0], [0, 0, 0]]] };
     } finally {
       await store.close();
     }
@@ -4910,7 +4960,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (e === null || e.id !== id || editBox.editing !== id || designDoc() !== doc) return;
     const saved = isOperationExtrude(f) ? bodiesUsed(f) : null; // the pieces that came off its bodies too, ticked as they are cut (splits.ts)
     // Its own bodies first in their order, reached or not; the others reached, unticked when it already has bodies.
-    const listed = [...(saved ?? []).map((b) => found.candidates.find((c) => c.body === b) ?? { body: b, label: `Body ${bodyNumbers(doc).get(b) ?? "?"}`, bounds: found.own }), ...found.candidates.filter((c) => !(saved ?? []).includes(c.body))];
+    const listed = [...(saved ?? []).map((b) => found.candidates.find((c) => c.body === b) ?? { body: b, label: `Body ${bodyNumbers(doc).get(b) ?? "?"}`, bounds: found.own[0] }), ...found.candidates.filter((c) => !(saved ?? []).includes(c.body))];
     e.candidates = listed;
     e.own ??= found.own;
     e.kept = new Set(saved ?? []);
@@ -4918,9 +4968,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showEditBodies();
   }
 
-  /** The box round extrude `f`'s own body in `doc`, as the kernel builds it. */
-  async function ownBox(doc: DesignDocument, f: Feature): Promise<Bounds> {
-    return (await buildSpec(kernel, await featureSpec(kernel, doc, f))).bounds;
+  /** The box round each body the profiles of extrude `f` of `doc` make, as the kernel builds them. */
+  async function ownBoxes(doc: DesignDocument, f: Feature): Promise<Bounds[]> {
+    const views = await itemViews(kernel, doc, f);
+    return typeof views === "string" ? [] : views.map((v) => v.bounds);
   }
   /**
    * A distance typed or Flip changed in the Edit panel: the extrude's own box found again at the sizes typed, so the list
@@ -4931,12 +4982,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (e === null) return;
     const asked = ++e.asked;
     const doc = designDoc();
-    let own: Bounds;
+    let own: Bounds[];
     try {
       const read = readTyped(editableFeature(doc, e.id).keys, typed);
       if (!("sizes" in read)) return;
       const next = editFeature(doc, e.id, read.sizes, flip, editRegions?.id === e.id ? (editRegions.picked ?? undefined) : undefined, symmetric);
-      own = await ownBox(next, next.timeline.features.find((f) => f.id === e.id)!);
+      own = await ownBoxes(next, next.timeline.features.find((f) => f.id === e.id)!);
     } catch {
       return;
     }
@@ -6849,6 +6900,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (factsBySheet && !(e as CustomEvent<{ open: boolean }>).detail?.open) (factsBySheet = false), drawFacts();
   };
   ctx.properties.addEventListener("properties-sheet", onPropertiesSheet);
+  // Number boxes and the keys of the open tool (tool-typing.ts), taken off with the workspace too.
+  const typing = new AbortController();
+  for (const root of [ctx.properties, viewport.element]) firstPressSelects(root, typing.signal);
+  const keysToTool = toolTyping(ctx.properties, viewport.element, typing.signal);
 
   /** Opens item `id`'s sizes in the Edit feature panel, out of any sketch or Extrude panel first. */
   function openEdit(id: string) {
@@ -6990,16 +7045,16 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }
     // Edit feature's preview in place (edit-preview.ts): the edited Box, Cylinder or Sphere drawn at the sizes typed.
     const d = editDrawn;
-    if (d !== null && d.way === "in-place" && editRegions === null && scene.bodies.some((b) => bodyItem(b.body) === d.id)) {
+    if (d !== null && d.way === "in-place" && editRegions === null && scene.bodies.some((b) => ownBodies(d.id).includes(b.body))) {
       const own = ownBodies(d.id);
       if (own.length === 1 && d.views.length === 1) return { mesh: previewedMesh(scene, own[0], d.views[0]), bodies: scene.bodies.map((b) => (b.body === own[0] ? { body: b.body, view: d.views[0] } : b)) };
       const bodies = bodiesInPlace(scene.bodies, own, d.views);
       return { mesh: joinMeshes(bodies.map((b) => b.view.mesh)), bodies };
     }
     // Every body of the edited extrude is out of the way of its regions, not only its first (several profiles make several).
-    const hidden = editRegions === null ? null : editRegions.id;
-    if (hidden === null || !scene.bodies.some((b) => bodyItem(b.body) === hidden)) return { mesh: scene.mesh, bodies: scene.bodies };
-    const bodies = scene.bodies.filter((b) => bodyItem(b.body) !== hidden);
+    const hidden = new Set(editRegions === null ? [] : ownBodies(editRegions.id));
+    if (!scene.bodies.some((b) => hidden.has(b.body))) return { mesh: scene.mesh, bodies: scene.bodies };
+    const bodies = scene.bodies.filter((b) => !hidden.has(b.body));
     return { mesh: joinBodies(bodies).mesh, bodies };
   }
 
@@ -7619,7 +7674,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       mode.pointer = at;
       const tool = mode.tool;
       const sketch = designDoc().sketches.find((s) => s.id === tool.sketch);
-      const hit = at && sketch ? constraintPickAt(sketch, tool.kind, at, PICK_PIXELS[pointer.touch ? "touch" : "mouse"] * (pointer.pixel ?? 0)) : null;
+      const within = PICK_PIXELS[pointer.touch ? "touch" : "mouse"] * (pointer.pixel ?? 0);
+      const mine = at && sketch ? constraintPickAt(sketch, tool.kind, at, within) : null;
+      // Dimension takes a body's corner or edge too, where nothing of the sketch is, shown with the snaps' own marks.
+      const body = at && sketch && mine === null && tool.kind === "dimension" ? bodyPickAt(edgeTargets(tool.sketch), bodySnaps(tool.sketch).curves, at, within) : null;
+      const hit = body === null ? mine : { body };
+      if (body !== null) mode.snap = body.on === "edge" ? { kind: "on", at: body.at } : { kind: body.target.kind, at: body.at, edge: true };
       mode.pixel = pointer.pixel;
       if (pointer.kind !== "click" || !sketch) mode.tool = { ...tool, hover: hit };
       else if (tool.pending && dimensionTyped() !== null) {
@@ -7627,12 +7687,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         // size the box refuses keeps the keys there. The click picks nothing more: the next one starts a new dimension.
         placeDimension();
       } else {
-        const { tool: next, add } = clickConstraint(tool, sketch, hit);
+        const { tool: next, add, note } = clickConstraint(tool, sketch, hit);
         mode.tool = next;
-        sketchBox.showError("");
+        sketchBox.showError(note ?? "");
         if (add) constrain(tool.sketch, add);
         // A dimension's picks done (47e): the keys go to its value's box, which starts at the size as drawn.
-        if (next.pending && !tool.pending) {
+        if (next.pending && next.pending !== tool.pending) {
           unlock();
           drawSketches();
           if (!pointer.touch) return typed.start("");
@@ -7698,6 +7758,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       let next = pinNewPoints(before, done.doc, done.tool.sketch, edges);
       if (done.drew) {
         try {
+          next = await keepTyped(kernel, before, next, given, took); // a size typed for it stays as a dimension (typed-sizes.ts)
           next = await settleKept(kernel, before, next, bodies);
         } catch (e) {
           return sketchBox.showError(e instanceof Error ? e.message : String(e));
@@ -7807,6 +7868,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       let next = pinNewPoints(before, done.doc, done.tool.sketch, edgeTargets(done.tool.sketch));
       if (done.drew) {
         try {
+          next = await keepTyped(kernel, before, next, given, took); // a size typed for it stays as a dimension (typed-sizes.ts)
           next = await settleKept(kernel, before, next, bodies);
         } catch (e) {
           return (sketchBox.showError(e instanceof Error ? e.message : String(e)), giveBack());
@@ -7910,6 +7972,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     viewport.element.addEventListener("pointermove", onViewportMove);
     viewport.element.addEventListener("pointerdown", onViewportMove); // a tap moves no pointer first
     viewport.element.addEventListener("dblclick", onLabelDblclick);
+    viewport.element.addEventListener("mousedown", onLabelMousedown, true);
     viewport.element.addEventListener("click", onLabelClick);
     resized?.observe(viewport.element);
     globalThis.addEventListener?.("keydown", onHeldKey);
@@ -7955,6 +8018,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     viewport.element.removeEventListener("pointermove", onViewportMove);
     viewport.element.removeEventListener("pointerdown", onViewportMove);
     viewport.element.removeEventListener("dblclick", onLabelDblclick);
+    viewport.element.removeEventListener("mousedown", onLabelMousedown, true);
     viewport.element.removeEventListener("click", onLabelClick);
     resized?.disconnect();
     globalThis.removeEventListener?.("keydown", onHeldKey);
@@ -8060,7 +8124,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       presses.press(() => void (taken = shortcutNow(id, e)));
       return taken;
     }
-    if (question || (typedSizeKey(id) !== null && mode.kind !== "edit")) return false;
+    if (question) return false;
     // The clipboard is this event's alone: Copy writes what stands for the bodies it will find in its turn, and Paste brings the text along.
     if (id === "copy-svg" && (mode.kind === "none" || leavingSketch)) {
       const data = (e as ClipboardEvent | undefined)?.clipboardData;
@@ -8072,6 +8136,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (typedSizeKey(id) !== null && typingOnLine()) return shortcutNow(id, e);
     const atOnce = press.key(id, id === "paste-bodies" ? clipboardText(e) : null, deleteFocus());
     if (TOOL_KEY.test(id)) toolWaits(atOnce);
+    if (typedSizeKey(id) !== null && !atOnce) (digitsHeld = true), quietPanels();
     return true;
   }
   /** Escape for what is only on the screen, whatever waits: a drag on the bar, of a sketch point or a Move handle, Pan or Zoom, the Create menu. */
@@ -8152,6 +8217,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         if (combineBox.ready) press.okCombine();
         return true;
       }
+      // And Edit feature's and Construct's (A10): their OK is their own button's.
+      const plain = editBox.editing !== null ? "feature-edit" : constructBox.shown ? "construct-panel" : null;
+      if (plain !== null && !extrudeBox.shown) return onView && (keysToTool.ok(plain), true);
       // Extrude's own Distance box counts as the view too: it has the focus as the panel opens with a mouse (UI audit
       // 2026-11-12, `typesStraightAway`), and its Enter is this OK. In the app the box's keydown takes Enter itself (the
       // shell sends no plain key from a text field), so this never records twice.
@@ -8203,6 +8271,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // L, R, C and A choose the line, rectangle, circle and arc tools while a sketch is edited; otherwise the key does what it would.
     // A digit, point or minus while a line or rectangle is part drawn starts typing its size in the first box (SF4).
     const typedKey = typedSizeKey(id);
+    if (typedKey !== null && mode.kind === "none") return keysToTool.type(typedKey); // the open tool's number box (A10)
     if (typedKey !== null) return mode.kind === "edit" && typedFields(mode.tool).length > 0 ? (typed.start((typed.focused ? (typed.texts()[typedFields(mode.tool)[0]] ?? "") : "") + typedKey), true) : false;
     const kind = sketchToolKey(id);
     if (kind) return mode.kind === "edit" ? (void press.chooseTool(kind), true) : false;
@@ -8303,6 +8372,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       moves++;
       sleep();
       ctx.properties.removeEventListener("properties-sheet", onPropertiesSheet);
+      typing.abort();
       stopHealing?.();
       // Another project's design is open now (not an undo, nor Design let go to save memory).
       if (putAwayByRestore === null && designDoc() !== shownDoc) calls.leave();
@@ -8351,7 +8421,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       constructBox.dispose();
       viewport.clearOverlay(CONSTRUCT_OVERLAY);
       startCard.element.remove();
-      firstPath.element.remove();
+      firstPath.remove();
       solidCard.element.remove();
       ctx.viewport.clearOverlay(SOLID_OVERLAY); // the card that explained the marks is gone (an Undo mounts Design again)
       if (fold) {

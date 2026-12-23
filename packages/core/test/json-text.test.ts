@@ -103,7 +103,7 @@ test("golden files written by hand: the writer gives exactly their bytes, and op
     ...emptyProject("One box"),
     workspaces: {
       design: {
-        version: 35,
+        version: 36,
         nextId: 2,
         profiles: [],
         sketches: [],
@@ -120,7 +120,7 @@ test("golden files written by hand: the writer gives exactly their bytes, and op
     ...emptyProject("Awkward numbers"),
     workspaces: {
       design: {
-        version: 35,
+        version: 36,
         nextId: 7,
         profiles: [],
         sketches: [{ id: "sketch-1", points: [point("point-2", -0, 5e-324), point("point-3", 1e21, 0.1 + 0.2), point("point-4", 9007199254740993, -0)], curves: [], constraints: [] }],

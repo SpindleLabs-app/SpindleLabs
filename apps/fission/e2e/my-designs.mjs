@@ -426,10 +426,14 @@ try {
     await until(c.page, () => document.getElementById("save-status")?.dataset.state === "saved" && document.querySelector("#volume")?.textContent !== "24,000 mm³", undefined, "opened", 30000);
     await insertPreset(c.page, "sphere");
     await until(c.page, () => document.getElementById("save-status")?.dataset.state === "saved", undefined, "saved");
-    for (let i = 0; i < 200 && own.saves.length === 0; i++) await c.page.waitForTimeout(100);
+    // The file opened starts the account's wait too, so on a slow machine it goes by itself first and the sphere in the
+    // save after (a merge stopped on that, 24 Dec 2026): waited for by what is kept, not by the first save.
+    for (let i = 0; i < 300 && !/sphere/i.test(own.rows[0]?.body ?? ""); i++) await c.page.waitForTimeout(100);
     await c.page.waitForTimeout(1500); // nothing more goes with it
-    assert.deepEqual([own.saves.length, own.rows.length], [1, 1], "the new project, and only it");
+    assert.equal(own.rows.length, 1, "the new project, and only it");
     assert.match(own.rows[0].body, /sphere/i);
+    assert.ok(own.saves.length <= 2 && own.saves.every((s) => s.p_source === own.rows[0].source), "every save was of the new project, the file as opened at most once");
+    const had = own.rows[0].revision;
 
     // Another device draws on it; here My designs opens that one over the older one on screen.
     const d = await device(own);
@@ -442,7 +446,7 @@ try {
     await insertPreset(d.page, "cylinder");
     await until(d.page, (v) => ![v, "—"].includes(document.querySelector("#volume")?.textContent), before, "the cylinder added", 30000);
     const after = await d.page.textContent("#volume");
-    for (let i = 0; i < 200 && own.rows[0].revision < 2; i++) await d.page.waitForTimeout(100);
+    for (let i = 0; i < 200 && own.rows[0].revision === had; i++) await d.page.waitForTimeout(100);
     await chooseFile(c.page, "file-my-designs");
     await until(c.page, () => document.querySelector('#my-designs-items .my-design[data-open="true"] .my-design-open')?.textContent === "Open newer", undefined, "Open newer");
     assert.match(await c.page.textContent("#my-designs-others"), /isn't sent until you choose/, "the box still waits");

@@ -122,8 +122,8 @@ export class Walker {
     }, [s.x, s.y]);
     return { ...s, over };
   }
-  /** Clicks or taps world point `p` on the drawing. Start here lying over it is put away first with its ✕, as a person must. */
-  async at(p) {
+  /** Clicks or taps world point `p` on the drawing. Start here lying over it is put away first with its ✕, as a person must. A key held down for the click (`hold`) counts as one key. */
+  async at(p, { hold = null } = {}) {
     let s = await this.spot(p);
     if (s.over?.startsWith("start-path")) {
       this.faults.set("over the shape: #start-path", `about to press [${p}]`);
@@ -131,9 +131,11 @@ export class Walker {
       s = await this.spot(p);
     }
     if (s.over !== null) throw new Error(`can't press [${p}] (${Math.round(s.x)}, ${Math.round(s.y)}): ${s.over} lies over it`);
+    if (hold !== null) await this.page.keyboard.down(hold), this.keys++;
     await (this.tap ? this.page.touchscreen.tap(s.x, s.y) : this.page.mouse.click(s.x, s.y));
+    if (hold !== null) await this.page.keyboard.up(hold);
     this.clicks++;
-    await this.look(`press the drawing at [${p}]`);
+    await this.look(`${hold === null ? "" : `${hold}-`}press the drawing at [${p}]`);
   }
   /** Points the mouse at `p` without pressing: free. */
   async aim(p) {

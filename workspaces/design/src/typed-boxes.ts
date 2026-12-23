@@ -14,6 +14,7 @@ import { currentUnit } from "@fission/ui";
 import { followUnit } from "./properties.ts";
 import { readDiameterIn, readLengthIn } from "./typed-length.ts";
 import { readAngle, readSides, readSweep, shownValue, type Locks, type Reading, type TypedField } from "./typed-entry.ts";
+import { typesStraightAway } from "./extrude-panel.ts";
 import { keepInside } from "./pointer-hint.ts";
 
 export interface TypedBoxEvents {
@@ -26,7 +27,7 @@ export interface TypedBoxEvents {
 }
 
 /** Each box's label (read by people and the e2e test) and how its text is read. */
-export const FIELD_LABELS: Record<TypedField, string> = { length: "Length", angle: "Angle", width: "Width", height: "Height", radius: "Radius", sweep: "Arc angle", diameter: "Diameter", sides: "Sides" };
+export const FIELD_LABELS: Record<TypedField, string> = { length: "Length", angle: "Angle", width: "Width", height: "Height", radius: "Radius", sweep: "Arc angle", diameter: "Diameter", sides: "Sides", across: "Across", up: "Up" };
 /** The angles are degrees, a polygon's sides a count with no unit; every other box holds a length, in the unit chosen in Settings (U2c3). */
 const unitOf = (field: TypedField, length: Unit): string => (field === "angle" || field === "sweep" ? "°" : field === "sides" ? "" : length);
 /** What a box's text means, in millimetres for a length: `unit` is the Settings choice. */
@@ -217,6 +218,8 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
         if (bad) {
           bad.focus();
           bad.select();
+        } else if (f === "width" && input.value.trim() !== "" && fields.includes("height") && boxes.get("height")!.input.value.trim() === "" && !typesStraightAway(document)) {
+          tabFrom(input, false); // a phone's keyboard has no Tab, and no pointer to say how high: on to Height (A10)
         } else on.enter();
       } else if (e.key === "Escape") {
         // Handled here, never by the shell's Escape (which would also end the line).

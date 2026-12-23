@@ -26,6 +26,7 @@ import { greyedItems, sketchHidden, type DesignDocument, type Sketch, type Sketc
 import { SketchFull } from "./sketch-room.ts";
 import { arcThere, centreClick, centreHover, centrePreview, MIN_CHORD, SAME_ARC, type CentreArcTool } from "./centre-arc.ts";
 import { SAME_PLACE } from "./snap.ts";
+import { ownPoints } from "./helper-points.ts";
 import { curvesOf, drawArc, drawCircle, drawLine, drawRectangle, flat, lonePoints, planeFor, planeOf, pointAt, pointNear, SKETCH_STEPS, type LineEnd } from "./sketch.ts";
 import { dashes } from "./construction.ts";
 import { isShapeKind, isShapeTool, shapeClick, shapeClicks, shapePreview, shapeStillNeeds, SHAPE_NAMES, startShape, type ShapeKind, type ShapeTool } from "./sketch-shapes.ts";
@@ -63,7 +64,7 @@ function centreFor(sketch: Sketch, c: SketchXY, ends: readonly LineEnd[]): LineE
   if (exact !== null) return exact;
   let best: string | null = null;
   let bestD = Infinity;
-  for (const p of sketch.points) {
+  for (const p of ownPoints(sketch)) {
     if (ends.includes(p.id)) continue;
     const d = Math.sqrt((p.x - c[0]) ** 2 + (p.y - c[1]) ** 2);
     if (d <= SHARED_CENTRE && d < bestD) [best, bestD] = [p.id, d];
@@ -195,7 +196,7 @@ export function startTool(kind: ToolKind, sketch: string): SketchTool {
 
 /** Whether the tool is part way through (a chain going, a first corner down, an arc's ends): what Escape ends. */
 export const toolBusy = (tool: SketchTool): boolean =>
-  tool.kind === "line" || tool.kind === "tangent" ? tool.from !== null : isConstraintTool(tool) && tool.kind === "dimension" ? tool.first !== null || !!tool.pending : pendingClicks(tool).length > 0;
+  tool.kind === "line" || tool.kind === "tangent" ? tool.from !== null : isConstraintTool(tool) && tool.kind === "dimension" ? tool.first !== null || !!tool.pending || !!tool.from : pendingClicks(tool).length > 0;
 
 /**
  * Whether the tool holds a shape begun and not drawn, which Undo drops alone, as Escape does (C6-1: Ctrl+Z took the
@@ -759,7 +760,7 @@ export function sketchDrawings(doc: DesignDocument, editing: { tool: SketchTool;
       made.size === 0 ? {} : { projected: { lines: segmentsOf(curvesOf(s.points, s.curves.filter((c) => made.has(c.id)))), points: s.points.filter((p) => made.has(p.id)).map((p): SketchXY => [p.x, p.y]) } };
     // 26e: a sketch held with its plane lost is drawn red where it stays (the rebuild's plane warnings, `lost`).
     if (editing?.tool.sketch !== s.id) return lost.has(s.id) ? { plane, ...side, lines, ...construction, ...projected, lost: true as const } : { plane, ...side, lines, ...construction, ...projected };
-    const points: SketchXY[] = s.points.map((p) => [p.x, p.y]);
+    const points: SketchXY[] = ownPoints(s).map((p) => [p.x, p.y]);
     const tool = editing.tool;
     for (const at of pendingClicks(tool)) if (!s.points.some((p) => p.x === at[0] && p.y === at[1])) points.push([at[0], at[1]]);
     // The Select tool's picks lit, and the curve under the pointer (sketch-select.ts); a pick an undo took out is passed over.
@@ -767,7 +768,7 @@ export function sketchDrawings(doc: DesignDocument, editing: { tool: SketchTool;
     const ring = POINT_RING_PIXELS * (editing.pixel !== undefined && editing.pixel > 0 ? editing.pixel : 0.1);
     const lit = (ids: readonly string[]) => [...segmentsOf(curvesOf(s.points, s.curves.filter((c) => ids.includes(c.id)))), ...s.points.filter((p) => ids.includes(p.id)).flatMap((p) => circleSegments([p.x, p.y], ring / 2))];
     // With Select a press on any of its points drags it (47d3, point-drag.ts; one that can't be dragged says why).
-    const select = tool.kind !== "select" ? {} : { ...(tool.picked.length > 0 ? { picked: lit(tool.picked) } : {}), ...(tool.hover !== null && !tool.picked.includes(tool.hover) ? { hover: lit([tool.hover]) } : {}), ...(s.points.length > 0 ? { grab: s.points.map((p): SketchXY => [p.x, p.y]) } : {}) };
+    const select = tool.kind !== "select" ? {} : { ...(tool.picked.length > 0 ? { picked: lit(tool.picked) } : {}), ...(tool.hover !== null && !tool.picked.includes(tool.hover) ? { hover: lit([tool.hover]) } : {}), ...(ownPoints(s).length > 0 ? { grab: ownPoints(s).map((p): SketchXY => [p.x, p.y]) } : {}) };
     return { plane, ...side, lines, ...construction, ...projected, editing: { grid: editing.grid, gridSnap: editing.gridSnap ?? false, points, preview: previewSegments(doc, tool, editing.pointer), ...(tool.kind === "project" ? { picks: true as const } : {}), ...select, ...constraintDrawing(s, tool, editing.pixel, lit, editing.unit) } };
   });
 }
@@ -784,7 +785,8 @@ export function curveCount(sketch: Sketch): string {
   const guides = sketch.curves.filter((c) => c.construction === true && !made.has(c.id)).length;
   const construction = guides === 0 ? "" : `${guides} construction curve${guides === 1 ? "" : "s"}`;
   // Sketch points on their own (52c) are counted too, so a sketch of only points is not "Nothing drawn yet".
-  const alone = lonePoints(sketch).size;
+  const lone = lonePoints(sketch);
+  const alone = ownPoints(sketch).filter((p) => lone.has(p.id)).length;
   const points = alone === 0 ? "" : `${alone} point${alone === 1 ? "" : "s"}`;
   const words = [count("line", "line"), count("arc", "arc"), count("circle", "circle"), points, projected, construction].filter(Boolean);
   return words.length ? [words.slice(0, -1).join(", "), words.at(-1)].filter(Boolean).join(" and ") : "Nothing drawn yet";
@@ -842,9 +844,11 @@ function constraintDrawing(s: Sketch, tool: SketchTool, pixel: number | undefine
     if (hover.length > 0) out.hover = hover;
   }
   if (isConstraintTool(tool)) {
-    const hover = tool.hover === null ? [] : "point" in tool.hover ? ring(at(tool.hover.point)) : lit(["line" in tool.hover ? tool.hover.line : tool.hover.curve]);
+    const hover = tool.hover === null || "body" in tool.hover ? [] : "point" in tool.hover ? ring(at(tool.hover.point)) : lit(["line" in tool.hover ? tool.hover.line : tool.hover.curve]);
     if (hover.length > 0) out.hover = hover;
     if (tool.first !== null) out.picked = ring(at(tool.first));
+    // The body's edge or corner picked first, lit until what to measure to is picked.
+    if (tool.from) out.picked = tool.from.on === "edge" ? [tool.from.line] : ring(tool.from.target.at);
     // A dimension waiting for its value (47e) is drawn lit where it will be, its value in the box.
     const pending = tool.pending ? dimensionLine(s, tool.pending, size) : null;
     if (pending) out.picked = [...lit(tool.pending?.kind === "diameter" ? [tool.pending.circle] : []), ...pending.segments];

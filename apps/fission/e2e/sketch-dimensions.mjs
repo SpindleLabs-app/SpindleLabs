@@ -4,8 +4,9 @@
 // keys in it; 30 and Enter: its start stays and its end goes on along it to
 // 30·(20, 6)/√436 = (28.735, 8.620), the label reading 30. A double-click on
 // the label opens the box again; 12 and Enter: the end comes back to 12
-// from the start. 40 on the same line fights it: refused, red, nothing
-// moves. Escape in the box adds nothing. A circle of radius 5 given
+// from the start. The same line picked again changes that 12 (40, then
+// Escape: 12 still). A point 5 below the start, and 40 from it to the line's
+// end, which 12 and 5 can't reach: refused, both red, nothing moves. Escape in the box adds nothing. A circle of radius 5 given
 // diameter 16: radius 8, labelled ⌀ 16. Ctrl+Z takes the change back. 375 px
 // with taps: the Dimension button on screen and 44 px tall, a tap on a line
 // then 25 typed sets its length, and a tap on its label (with Dimension on)
@@ -241,9 +242,31 @@ try {
     p = await pointList(page);
     nearly(p[1], [(12 * 20) / Math.sqrt(436), (12 * 6) / Math.sqrt(436)], "the end after the change");
     assert.equal(await data(page, "sketchConstraints"), "1", "a change adds no dimension");
-    // 40 on the same line fights the 12: refused with the reason, the 12 drawn red, nothing moves.
+    // The same line picked again is its dimension changed, not a second one: 40 drawn live, and Escape puts the 12 back.
     await at(page, [6, 1.8]);
-    await boxFor(page, "length", "40 on the same line");
+    await boxFor(page, "length", "the line picked again");
+    await page.keyboard.type("40");
+    await until(page, () => document.querySelector("#viewport").dataset.dimensionLive === "40", null, "40 solved live");
+    await page.keyboard.press("Escape");
+    await until(page, (x) => Math.abs(Number(document.querySelector("#viewport").dataset.sketchPoints.split(" ")[1].split(",")[0]) - x) < 1e-4, p[1][0], "the 12 back");
+    // A point 5 below the line's start, dimensioned so: 40 from the line's other end to it can't be, 12 + 5 being only 17.
+    await page.click("#sketch-create");
+    await page.click("#sketch-menu-point");
+    await at(page, [0, -7]);
+    await until(page, () => document.querySelector("#viewport").dataset.sketchPoints.split(" ").length === 3, null, "the point drawn");
+    await page.click("#sketch-tool-dimension");
+    await at(page, [0, 0]);
+    await at(page, [0, -7]);
+    await boxFor(page, "length", "the line's start and the point");
+    await page.keyboard.type("5");
+    await page.keyboard.press("Enter");
+    await shown(page, "sketchLabels", "12 | 5");
+    p = await pointList(page);
+    nearly(p[2], [0, -5], "the point 5 below the start");
+    // Refused with the reason, the 12 and the 5 drawn red, nothing moves.
+    await at(page, p[2]);
+    await at(page, p[1]);
+    await boxFor(page, "length", "the point and the line's end");
     await page.keyboard.type("40");
     // Live: the solver refuses it before Enter too, says why, and draws the sketch as it is.
     await until(page, () => document.querySelector("#viewport").dataset.dimensionLive === "refused", null, "40 refused live");
@@ -251,18 +274,24 @@ try {
     await page.keyboard.press("Enter");
     await until(page, () => /That dimension fights the ones shown in red/.test(document.querySelector("#sketch-grid-error")?.textContent ?? ""), null, "the fight refused");
     assert.ok(Number(await data(page, "sketchFighting")) > 0, "the dimension that fights is drawn red");
-    assert.equal(await page.locator(".sketch-label-fighting").count(), 1, "its label red");
+    assert.equal(await page.locator(".sketch-label-fighting").count(), 2, "both labels red");
     nearly((await pointList(page))[1], p[1], "nothing moved");
     // The box stays open with the 40 typed, so it can be corrected (the solver bug hunt, 2026-11-06: it closed and lost it).
     await until(page, () => document.querySelector("#typed-entry")?.hidden === false && document.querySelector("#typed-length")?.getAttribute("placeholder") === "40", null, "the refused box open again with 40");
     await shot(page, "dimensions-fight-1280");
     await page.keyboard.press("Escape");
+    // The 5 and the point taken back, for what follows.
+    await page.keyboard.press("Control+z");
+    await shown(page, "sketchLabels", "12");
+    await page.keyboard.press("Control+z");
+    await until(page, () => document.querySelector("#viewport").dataset.sketchPoints.split(" ").length === 2, null, "the point gone");
+    await page.click("#sketch-tool-dimension");
     // Escape in the box: nothing added.
     await at(page, [6, 1.8]);
     await boxFor(page, "length", "the line picked again, for Escape");
     await page.keyboard.type("5");
-    // Live: a second dimension can't be added over the 12 either way; what is drawn is never left changed by Escape.
-    await until(page, () => ["5", "refused"].includes(document.querySelector("#viewport").dataset.dimensionLive), null, "5 solved live");
+    // Live: what is drawn is never left changed by Escape.
+    await until(page, () => document.querySelector("#viewport").dataset.dimensionLive === "5", null, "5 solved live");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
     nearly((await pointList(page))[1], p[1], "Escape draws the sketch as it is");

@@ -5622,20 +5622,6 @@
   },
   {
     "file": "workspaces/design/src/document.ts",
-    "mutator": "MethodExpression",
-    "original": "operationMakers(f).filter((m) => m !== p.sketch)",
-    "replacement": "operationMakers(f)",
-    "why": "checkOperation (version 10): a sketch makes no body, and every body was checked to be one before this line, so no body's maker is the extrude's sketch and there is nothing to filter out."
-  },
-  {
-    "file": "workspaces/design/src/document.ts",
-    "mutator": "ConditionalExpression",
-    "original": "m !== p.sketch",
-    "replacement": "true",
-    "why": "checkOperation (version 10): as for the filter itself, no body's maker can be the extrude's sketch (a sketch makes no body), so the test is always true."
-  },
-  {
-    "file": "workspaces/design/src/document.ts",
     "mutator": "ArrayDeclaration",
     "original": "[]",
     "replacement": "[\"Stryker was here\"]",
