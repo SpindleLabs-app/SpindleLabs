@@ -7,6 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addSketch, drawCircle, extrudeSketch, partDocument, type DesignDocument } from "@fission/design";
+import { startUnits } from "@fission/ui";
 import { app } from "./design-app.ts";
 
 const s = addSketch(partDocument("box", 40, 30, 20));
@@ -134,6 +135,39 @@ test("diameter 30 typed for one circle, then another dimension's number tapped: 
     assert.equal((a.$("#typed-entry") as HTMLElement).hidden, false, "the tapped dimension's box is open");
   } finally {
     globalThis.Element = Element;
+    await a.close();
+  }
+});
+
+// Quick-press work 22 Dec 2026 (private bug-reports #62): the size typed still applied after a look at another workspace,
+// but its box had come back empty.
+test("diameter 30 typed, another workspace opened and left: the box still shows 30, and Enter takes it", async () => {
+  const { a, box } = await typedDiameter("30");
+  try {
+    await a.away();
+    await settled(a);
+    const back = a.$("#typed-diameter") as HTMLInputElement;
+    assert.equal(back.closest("[hidden]"), null, "the box is on screen again");
+    assert.equal(back.value, "30");
+    assert.equal(radius(a.doc()), 5, "nothing taken yet");
+    box.dispatchEvent(new (a.window as unknown as typeof globalThis).KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await settled(a);
+    assert.equal(radius(a.doc()), 15);
+  } finally {
+    await a.close();
+  }
+});
+
+test("a size typed in mm, then the unit changed in another workspace: the box comes back with the same size in inches", async () => {
+  const { a } = await typedDiameter("25.4");
+  /** The page put in `unit`, as Settings does. */
+  const choose = (unit: "mm" | "in") => void startUnits(a.window.document as unknown as Document, { get: () => unit, set: () => {} } as never);
+  try {
+    await a.away(() => choose("in"));
+    await settled(a);
+    assert.equal((a.$("#typed-diameter") as HTMLInputElement).value, "1", "25.4 mm is 1 in");
+  } finally {
+    choose("mm");
     await a.close();
   }
 });

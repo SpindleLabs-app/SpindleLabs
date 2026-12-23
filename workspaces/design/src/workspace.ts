@@ -7754,7 +7754,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     globalThis.removeEventListener?.("keyup", onHeldKey);
     globalThis.removeEventListener?.("blur", onLostFocus);
     clearTimeout(heldShow);
-    typed.hide();
+    typed.sleep(); // a size typed still locks, so it is there to see on coming back
     sketchBar.showType(false);
     hint.hide();
     moveHint.hidden = true;
@@ -8104,6 +8104,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       areaNote.remove();
       viewport.showSketches([]);
       viewport.showOrigin(ORIGIN_AT_FIRST);
+      typed.hide();
       typed.under("diameter", null);
       fitList.dispose();
       typed.element.remove();

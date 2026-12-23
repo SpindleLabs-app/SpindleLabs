@@ -326,10 +326,11 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
     },
     /** Design put to sleep, as the shell does before it puts it away for another project. */
     sleep: () => view.sleep?.(),
-    /** Another workspace shown, then Design again (X7: asleep, then woken). */
-    async away() {
+    /** Another workspace shown, then Design again (X7: asleep, then woken); `there` is what is done in the other one. */
+    async away(there?: () => void) {
       view.sleep?.();
       await settle();
+      there?.();
       view.wake?.();
       await settle();
     },
