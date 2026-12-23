@@ -33,12 +33,12 @@ function journal() {
 
 const nextIdOf = (p: Project) => (p.workspaces.design as { nextId: number }).nextId;
 
-test("a version 18 Design project opens, read up to version 34", async () => {
+test("a version 18 Design project opens, read up to version 35", async () => {
   const kv = memoryKeyValue();
   const store = projectStore(kv, DESIGN);
   await store.save("p", part(18, 5), new Date(1000));
   const opened = await store.open("p");
-  assert.equal((opened.workspaces.design as { version: number }).version, 34);
+  assert.equal((opened.workspaces.design as { version: number }).version, 35);
   assert.equal(nextIdOf(opened), 5);
 });
 
@@ -54,7 +54,7 @@ test("an unsaved-changes entry at version 18 is put back, never deleted as unrea
   assert.equal(j.items.size, 0, "the entry goes only once the store holds it");
 });
 
-test("control: an entry from a version newer than 34 is kept aside as newer, not deleted", async () => {
+test("control: an entry from a version newer than 35 is kept aside as newer, not deleted", async () => {
   const kv = memoryKeyValue();
   const store = projectStore(kv, DESIGN);
   await store.save("p", part(18, 5), new Date(1000));

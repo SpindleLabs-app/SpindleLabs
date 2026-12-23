@@ -10,7 +10,7 @@
 // pattern.ts; the rebuild is rebuild.ts `patternRun`.
 
 import type { DisplayMesh, Motion } from "@fission/core";
-import { bodiesChanged } from "./body-uses.ts";
+import { bodiesChanged, bodiesUsed } from "./body-uses.ts";
 import type { DesignDocument } from "./document.ts";
 import { FULL_TURN, KERNEL_INPUT_WORDS, PATTERN_AXES, turnAxisItem, type PatternAxis, type PatternValues, type TurnAxis } from "./pattern-values.ts";
 
@@ -210,7 +210,7 @@ export function editPreview(doc: DesignDocument, id: string, results: Readonly<R
   const r = results[id];
   if (f === undefined || r?.patterned === undefined) return { off: FAILED_NO_PREVIEW };
   const join = f.intent.parameters.join === true;
-  const sources = new Set(f.intent.parameters.bodies as string[]);
+  const sources = new Set(bodiesUsed(f));
   const later = features.slice(at + 1).some((g) => results[g.id]?.status === "built" && bodiesChanged(g).some((b) => sources.has(b)));
   const swap = join && !later && r.status === "built";
   return { from: [...r.patterned.from], swap, note: later ? LATER_NOTE : join ? JOINED_NOTE : "" };

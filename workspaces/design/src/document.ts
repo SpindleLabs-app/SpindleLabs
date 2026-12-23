@@ -24,6 +24,7 @@ import type { SketchProjection } from "./projection.ts";
 import { outline, SHAPE_LABELS, type ProfileKind, type ShapeKind } from "./profiles.ts";
 import { patternParamsProblem, turnAxisItem } from "./pattern-values.ts";
 import { extrudeSketches, hasMoreProfiles, isMoreKeptKey, keptKey, MORE_PROFILES_LIMIT, profileParts, sameProfile, type ProfileRef } from "./extrude-profiles.ts";
+import { splitsOf, splitsProblem } from "./splits.ts";
 import { carryUnknown, FEATURE_KEYS, INTENT_KEYS, PRESET_PARAMETER_KEYS, PROFILE_KEYS } from "./unknown-fields.ts";
 
 /** A ready-made outline on a plane (until the sketcher, step 21, adds sketches next to these). */
@@ -616,6 +617,9 @@ export type CombineOperation = (typeof COMBINE_OPERATIONS)[number];
 /** A Combine's parameters, all in every Combine. */
 export const COMBINE_PARAMS = ["target", "tools", "operation", "keepTools"] as const;
 
+/** Whether an item keeps the pieces that came off a body it works on as `splits` (version 35, splits.ts): a Duplicate, a Pattern, a Combine or an extrude with an operation (a Move holds them as bodies). */
+export const keepsSplits = (f: Feature) => isDuplicateItem(f) || isPatternItem(f) || isCombineItem(f) || isOperationExtrude(f);
+
 /**
  * A Chamfer (step 44a; Design data version 24): straight edges of one body
  * made before it (`body`, by body id) cut back flat `distance` mm along
@@ -743,8 +747,8 @@ export function extrudeOperation(f: Feature): { operation: CombineOperation; bod
 /** The items that made an operation extrude's bodies, each once, in the order picked. */
 export const operationMakers = (f: Feature): string[] => [...new Set((extrudeOperation(f)?.bodies ?? []).map((b) => bodyItem(b)!))];
 
-/** Whether an item can leave pieces (`body:<it>/piece:<k>`): a Combine, an extrude with an operation or of several profiles, a Pattern (its copies) or a Shell. */
-export const makesPieces = (f: Feature) => isCombineItem(f) || isPatternItem(f) || isShellItem(f) || isOperationExtrude(f) || (isSketchExtrude(f) && hasMoreProfiles(f));
+/** Whether an item can leave pieces (`body:<it>/piece:<k>`): a Combine, an extrude with an operation or of several profiles, a Pattern (its copies), a Shell, or a Duplicate of a body that came apart since (`splits`). */
+export const makesPieces = (f: Feature) => (isDuplicateItem(f) && splitsOf(f).length > 0) || isCombineItem(f) || isPatternItem(f) || isShellItem(f) || isOperationExtrude(f) || (isSketchExtrude(f) && hasMoreProfiles(f));
 
 /** Whether an item is an Extrude Join (version 10), whose own body (version 16) is the piece of its result holding only the extrude. */
 export const isExtrudeJoin = (f: Feature) => isOperationExtrude(f) && f.intent.parameters.operation === "join";
@@ -931,7 +935,35 @@ export function numberPieces(doc: DesignDocument, pieces: readonly string[], fac
   if (fresh.length === 0 && !changed) return numbered;
   let next = numbered.nextBody!;
   const bodies = [...(changed ? filled : numbered.bodies!), ...fresh.map((id) => ({ id, number: next++, ...facesOf(id) }))];
-  return carriedColours({ ...numbered, bodies, nextBody: countedBodies(next) }, fresh, sources);
+  return carriedEyes(carriedColours({ ...numbered, bodies, nextBody: countedBodies(next) }, fresh, sources), fresh, sources);
+}
+
+/**
+ * `doc` with each of `fresh` (pieces just numbered, in order) that came off
+ * a hidden body hidden too (bug-reports #75 M2-6: a hidden body an edit cut
+ * in two showed one half). Only a piece of the body itself, or of a copy
+ * that came apart with what it copies: a Join's leftover may be the tool's,
+ * and a Pattern's new copy of a hidden body is asked for, so both show.
+ */
+function carriedEyes(doc: DesignDocument, fresh: readonly string[], sources: ReadonlyMap<string, string>): DesignDocument {
+  if (doc.hidden === undefined) return doc;
+  const items = new Map(doc.timeline.features.map((f) => [f.id, f] as const));
+  const hidden = new Set(doc.hidden);
+  const cameOff = (id: string, source: string): boolean => {
+    const f = items.get(bodyItem(id)!)!;
+    if (!isPiece(id) || f.intent.parameters.operation === "join") return false;
+    return isPatternItem(f) || isDuplicateItem(f) ? bodyItem(source) === f.id : true;
+  };
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const id of fresh) {
+      const source = sources.get(id);
+      if (source === undefined || hidden.has(id) || !hidden.has(source) || !cameOff(id, source)) continue;
+      hidden.add(id);
+      grew = true;
+    }
+  }
+  return hidden.size === doc.hidden.length ? doc : { ...doc, hidden: [...hidden] };
 }
 
 /**
@@ -1734,6 +1766,20 @@ function checkMove(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<str
     throw new Error(`${at} must depend on exactly the items that made the bodies it moves, in their order (${makers.join(", ")})`);
 }
 
+/** An item's pieces since a body it was given (`held`) came apart, checked (version 35; splits.ts): each made by an item before it, or by one deleted since. */
+function checkSplits(f: Feature, at: string, held: readonly unknown[], byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
+  const splits: unknown = f.intent.parameters.splits;
+  if (!Object.hasOwn(f.intent.parameters, "splits")) return;
+  if (Array.isArray(splits)) notTooMany(splits.length, DESIGN_LIMITS.items, `${at} keeps`, "pieces");
+  const problem = splitsProblem(splits, held, (id) => {
+    const maker = bodyItem(id);
+    if (maker === null || !ID_SHAPE.test(maker)) return false;
+    const there = byId.get(maker);
+    return there === undefined || there.at < byId.get(f.id)!.at;
+  });
+  if (problem !== null) throw new Error(`${at}'s ${problem}`);
+}
+
 /**
  * A Combine, checked (step 35f1): its parameters exactly `COMBINE_PARAMS`;
  * a target and at least one tool, each a body made before it (by body id,
@@ -1745,7 +1791,7 @@ function checkMove(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<str
 function checkCombine(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
   const at = `Design combine ${f.id}`;
   const p = f.intent.parameters;
-  for (const key of Object.keys(p)) if (!(COMBINE_PARAMS as readonly string[]).includes(key)) throw new Error(`${at} has a parameter ${JSON.stringify(key)} a combine doesn't have`);
+  for (const key of Object.keys(p)) if (!(COMBINE_PARAMS as readonly string[]).includes(key) && key !== "splits") throw new Error(`${at} has a parameter ${JSON.stringify(key)} a combine doesn't have`);
   if (!(COMBINE_OPERATIONS as readonly unknown[]).includes(p.operation)) throw new Error(`${at}'s operation ${shown(p.operation)} is not join, cut or intersect`);
   if (typeof p.keepTools !== "boolean") throw new Error(`${at}'s keepTools ${shown(p.keepTools)} is not true or false`);
   // SL #507: its row's words are read from the file, so they must say what it does: every Combine's description has
@@ -1767,6 +1813,7 @@ function checkCombine(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<
     if (once.has(id)) throw new Error(i > 0 && id === p.target ? `${at}'s target ${id} is also a tool` : `${at} picks ${id} twice`);
     once.add(id);
   }
+  checkSplits(f, at, bodies, byId);
   const makers = [...new Set((bodies as string[]).map((b) => bodyItem(b)!))];
   if (!Array.isArray(f.dependsOn) || f.dependsOn.length !== makers.length || makers.some((m, i) => f.dependsOn[i] !== m))
     throw new Error(`${at} must depend on exactly the items that made its target and tools, in their order (${makers.join(", ")})`);
@@ -1796,6 +1843,7 @@ function checkOperation(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMa
     if (once.has(id)) throw new Error(`${at} picks ${id} twice`);
     once.add(id);
   }
+  checkSplits(f, at, p.bodies as unknown[], byId);
   const want = [p.sketch as string, ...operationMakers(f).filter((m) => m !== p.sketch)];
   if (!Array.isArray(f.dependsOn) || f.dependsOn.length !== want.length || want.some((m, i) => f.dependsOn[i] !== m))
     throw new Error(`${at} must depend on its sketch, then exactly on the items that made the bodies it ${p.operation}s, in their order (${want.join(", ")})`);
@@ -1814,7 +1862,7 @@ function checkOperation(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMa
 function checkDuplicate(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
   const at = `Design duplicate ${f.id}`;
   const p = f.intent.parameters;
-  for (const key of Object.keys(p)) if (key !== "body" && key !== "mirror") throw new Error(`${at} has a parameter ${JSON.stringify(key)} a duplicate doesn't have`);
+  for (const key of Object.keys(p)) if (key !== "body" && key !== "mirror" && key !== "splits") throw new Error(`${at} has a parameter ${JSON.stringify(key)} a duplicate doesn't have`);
   // Mirror body (step 35e2): the origin plane its copy is mirrored across, when it is a Mirror; from 59a3 a construction
   // plane's name, a plane made before it in the timeline (or deleted since: the rebuild fails it in words), depended on after
   // the body's item.
@@ -1831,6 +1879,7 @@ function checkDuplicate(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMa
   // A piece of a Combine deleted since is allowed too, as a Move's or a Combine's pick of one (Combine bug hunt 11-08: the file would not open).
   const deleted = maker !== null && there === undefined && ID_SHAPE.test(maker);
   if (!deleted && (there === undefined || there.at >= byId.get(f.id)!.at || !isBodyOf(d, byId, id as string))) throw new Error(`${at} copies ${shown(id)}, which is not a body made before it in the timeline`);
+  checkSplits(f, at, [id], byId);
   if (across !== null) {
     if (f.dependsOn.length !== 2 || f.dependsOn[0] !== maker || f.dependsOn[1] !== across) throw new Error(`${at} must depend on exactly the item that made the body it mirrors (${maker}), then the construction it mirrors across (${across})`);
   } else if (f.dependsOn.length !== 1 || f.dependsOn[0] !== maker) throw new Error(`${at} must depend on exactly the item that made the body it copies (${maker})`);
@@ -1980,6 +2029,7 @@ function checkPattern(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<
     once.add(id);
     if (!makers.includes(maker!)) makers.push(maker!);
   }
+  checkSplits(f, at, bodies, byId);
   // Round a construction axis (step 59a3b): an axis made before it in the timeline (or deleted since: the rebuild fails it in
   // words), depended on after the bodies' items.
   const axis = p.kind === "circular" ? turnAxisItem(p.axis) : null;
@@ -2250,16 +2300,16 @@ function hasVersion34Fields(d: Record<string, unknown>): boolean {
 }
 
 /** What `hasVersion35Fields` looks for, in words. */
-const VERSION_35_WORDS = "the way a construction's line runs, the body a construction goes with or the faces a chamfer is measured along";
+const VERSION_35_WORDS = "the way a construction's line runs, the body a construction goes with, the faces a chamfer is measured along or the pieces of a body an item keeps";
 
-/** Whether older data has a field only version 35 has: a construction's `way` or `base`, a Chamfer's `sides` or a sketch's `drawnOn`. */
+/** Whether older data has a field only version 35 has: a construction's `way` or `base`, a Chamfer's `sides`, a sketch's `drawnOn` or an item's `splits`. */
 function hasVersion35Fields(d: Record<string, unknown>): boolean {
   if (Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && Object.hasOwn(s, "drawnOn"))) return true;
   const features = isRecord(d.timeline) && Array.isArray(d.timeline.features) ? d.timeline.features : [];
   return features.some((f) => {
     if (!isRecord(f) || !isRecord(f.intent) || !isRecord(f.intent.parameters)) return false;
     const has = (type: string, key: string) => (f.intent as Record<string, unknown>).type === type && Object.hasOwn((f.intent as { parameters: object }).parameters, key);
-    return has("construct", "way") || has("construct", "base") || has("chamfer", "sides");
+    return has("construct", "way") || has("construct", "base") || has("chamfer", "sides") || ["duplicate", "pattern", "combine", "extrude"].some((type) => has(type, "splits"));
   });
 }
 
@@ -2738,6 +2788,7 @@ export function readDesignDocument(data: unknown): DesignDocument {
     // Only an extrude of a sketch has a region: one anywhere else is refused, never kept unread (48d hunt).
     if (!isSketchExtrude(f) && isRecord(f.intent?.parameters) && Object.hasOwn(f.intent.parameters, "region"))
       throw new Error(`Design feature ${f.id} has a region, which only an extrude of a sketch has`);
+    if (!keepsSplits(f) && isRecord(f.intent?.parameters) && Object.hasOwn(f.intent.parameters, "splits")) throw new Error(`Design feature ${f.id} keeps the pieces of a body, which only an item working on whole bodies does`);
     // Only an extrude of a sketch has an operation (version 10), always with its bodies, and bodies only with one.
     if (!isSketchExtrude(f) && !actsOnBodies(f) && isRecord(f.intent?.parameters) && (Object.hasOwn(f.intent.parameters, "operation") || Object.hasOwn(f.intent.parameters, "bodies")))
       throw new Error(`Design feature ${f.id} has an operation, which only an extrude of a sketch has`);
@@ -2819,7 +2870,7 @@ export function readDesignDocument(data: unknown): DesignDocument {
   ];
   // A kept shape holds a sketch's old ids (some may still be in the sketch): never repeated by a new id, so the counter is above them too.
   // So does a move's deleted body, so no new body takes its id and is moved by it, and a construction's deleted input (step 59a1).
-  const kept = [...Object.values(d.kept ?? {}).flatMap((k) => [...k.points.map((p) => p.id), ...k.curves.map((c) => c.id)]), ...d.timeline.features.filter((f) => actsOnBodies(f) || isOperationExtrude(f) || isConstructItem(f)).flatMap((f) => f.dependsOn)];
+  const kept = [...Object.values(d.kept ?? {}).flatMap((k) => [...k.points.map((p) => p.id), ...k.curves.map((c) => c.id)]), ...d.timeline.features.flatMap((f) => [...(actsOnBodies(f) || isOperationExtrude(f) || isConstructItem(f) ? f.dependsOn : []), ...splitsOf(f).flatMap((s) => (isRecord(s) && typeof s.piece === "string" ? (bodyItem(s.piece) ?? []) : []))])];
   for (const id of kept) {
     const n = idNumber(id);
     if (n !== null && n >= d.nextId!) throw new Error(`Design data's nextId ${d.nextId} is not above ${id}, so a new id could repeat it`);

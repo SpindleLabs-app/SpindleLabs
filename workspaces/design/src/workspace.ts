@@ -14,7 +14,7 @@ import { extrudePanel } from "./extrude-panel.ts";
 import { isThroughParams, throughDistance, throughWords, withDistance } from "./extrude-through.ts";
 import { FACE_ALONE, joinedView, ONE_PROFILE_OPERATION, pickedWords, severalWords, togglePick, type PickedProfile } from "./extrude-picks.ts";
 import { bodyChoices, operationNote, tickedBodies, touchingOnly, type BodyChoice, type Bounds, type ExtrudeOperation, type ListedBody } from "./extrude-operation.ts";
-import { operationWords } from "./body-uses.ts";
+import { bodiesUsed, operationWords } from "./body-uses.ts";
 import { CHANGED_WHILE_CHECKING, editableFeature, editFeature, editStep, readTyped, refusedSizes } from "./feature-edit.ts";
 import { featureEditPanel } from "./feature-edit-panel.ts";
 import { copiedText, copiesOf, DUPLICATE_STEP, insertDuplicates, MIRROR_STEP, mirrorMotion, mirrorPlaneProblem, pastedBodies, type MirrorPlane } from "./duplicate.ts";
@@ -4700,7 +4700,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       // Through all (batch 3): as long as the rebuild makes it (rebuild.ts `throughNow`), from the boxes of the bodies it
       // works on as they are built just before it; with none of them there, at the distance typed, as the rebuild does.
       if (isThroughParams(item.intent.parameters)) {
-        const picked = extrudeOperation(item)?.bodies ?? [];
+        const picked = bodiesUsed(item);
         const before = picked.length === 0 ? new Map<string, Bounds>() : await boxesBefore(doc, id);
         if (!current()) return;
         const boxes = picked.flatMap((b) => (before.has(b) ? [before.get(b)!] : []));
@@ -4801,7 +4801,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }
     const e = editOps;
     if (e === null || e.id !== id || editBox.editing !== id || designDoc() !== doc) return;
-    const saved = extrudeOperation(f)?.bodies ?? null;
+    const saved = isOperationExtrude(f) ? bodiesUsed(f) : null; // the pieces that came off its bodies too, ticked as they are cut (splits.ts)
     // Its own bodies first in their order, reached or not; the others reached, unticked when it already has bodies.
     const listed = [...(saved ?? []).map((b) => found.candidates.find((c) => c.body === b) ?? { body: b, label: `Body ${bodyNumbers(doc).get(b) ?? "?"}`, bounds: found.own }), ...found.candidates.filter((c) => !(saved ?? []).includes(c.body))];
     e.candidates = listed;

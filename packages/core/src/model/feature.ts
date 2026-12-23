@@ -36,12 +36,15 @@ export type WayParameter = { readonly ends?: readonly [string, string]; readonly
 /** The frame of the body a Design construction goes with (Design data version 35), and whether it is made from more than that body. */
 export type BaseParameter = { readonly body: { readonly origin: readonly [number, number, number]; readonly xAxis: readonly [number, number, number]; readonly normal: readonly [number, number, number]; readonly size?: number }; readonly loose?: true };
 
+/** The pieces a Design item goes on working on since an earlier edit split a body it works on (Design data version 35): each with the body it came off. */
+export type SplitParameter = readonly { readonly piece: string; readonly of: string }[];
+
 /** What a feature is for, in words and numbers. */
 export interface Intent {
   /** e.g. "box", "extrude", later "hole", "pocket", "engrave". */
   type: string;
   /** Lengths in mm, angles in degrees; a list of ids where a feature names several things (a Design Move's bodies); a Design extrude's sketch region and its other profiles. */
-  parameters: Record<string, ParameterValue | readonly string[] | RegionParameter | ProfilesParameter | NamesParameter | AnswerParameter | WayParameter | BaseParameter>;
+  parameters: Record<string, ParameterValue | readonly string[] | RegionParameter | ProfilesParameter | NamesParameter | AnswerParameter | WayParameter | BaseParameter | SplitParameter>;
   /** One line for people, e.g. "Box: 40 × 30 × 20 mm". */
   summary: string;
   /** Optional: why it is there, e.g. "mounting hole for an M3 screw". */

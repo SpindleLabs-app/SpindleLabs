@@ -129,10 +129,11 @@ test("hand-worked, #760 item 2: under a Combine Join, Body 1 is the piece with B
   assert.ok(Object.values(before.statuses).every((s) => s === "built"), JSON.stringify(before.statuses));
   // The joined bar x 0..140 cut at x 50..65: x 0..50 is 50 × 40 × 10 = 20,000 and x 65..140 is 75 × 40 × 10 = 30,000.
   // Body 1 is the piece with Box 1's own end (Box 1 was made first), so the Copy of Body 1 is 20,000:
-  // 20,000 + 30,000 + 20,000 = 70,000 in three bodies.
+  // 20,000 + 30,000 + 20,000 = 70,000. This is the first build of the whole design, so the Copy was given the bar before
+  // it was in two and copies the other end as well (bug-reports #75 M2-6): 30,000 more, 100,000 in four bodies.
   near(before.bodies[`body:${d.box1}`].volume, 20000);
   near(before.bodies[`body:${d.copy}`].volume, 20000);
-  near(Object.values(before.bodies).reduce((sum, b) => sum + b.volume, 0), 70000);
+  near(Object.values(before.bodies).reduce((sum, b) => sum + b.volume, 0), 100000);
   // Box 2 first would make its end (x 65..140, 30,000) Body 1, and the Copy 30,000: refused, as under an Extrude Join.
   assert.deepEqual(reorderItem(d.doc, d.box2, 0), { refused: "join-order", message: "Box 2 can't go before Box 1: Combine 1 joins their bodies, and the joined body is the one made first" });
   assert.deepEqual(reorderItem(d.doc, d.box1, 2), { refused: "join-order", message: "Box 1 can't go after Box 2: Combine 1 joins their bodies, and the joined body is the one made first" });

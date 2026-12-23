@@ -78,7 +78,7 @@ test("hand-worked: a peg on a plane 5 mm out from the box's right face stays on 
 });
 
 test("seeded: under random Moves the peg on every kind of plane made from the box moves exactly as the box's own corners do", async () => {
-  const r = seeded(75);
+  const r = seeded(75n);
   const R = () => r.next();
   const kinds: [ConstructKind, Record<string, string>, number?][] = [
     ["offset_plane", { plane: FACE("top") }, 6],

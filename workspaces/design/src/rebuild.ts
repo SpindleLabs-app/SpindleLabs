@@ -42,7 +42,7 @@ import { chamferSided, sideOf, sideTurned } from "./chamfer-sides.ts";
 import { ownPoints } from "./own-points.ts";
 import { laidOnPlane } from "./construct-lay.ts";
 import { CONSTRUCT_KINDS, constructPlaneItem, isConstructPlane, readConstructRef, sameAnswer, sameBase, sameWay, type ConstructAnswer, type ConstructBase, type ConstructParams, type LineWay } from "./construct-data.ts";
-import { bodyIdOf, bodyItem, bodyNumbers, buildingItems, chamferOf, constructOf, isChamferItem, isConstructItem, insideWallName, isShellItem, shellOf, isPatternItem, isPiece, numberPieces, combineBodies, duplicatedBody, extrudeOperation, isCombineItem, isDuplicateItem, isOperationExtrude, isMoveItem, isSketchExtrude, isSketchItem, keptOf, ownShape, profileSizeRefused, sketchInputs, specOf, type CombineOperation, type DesignDocument, type KeptShape, type Sketch, type SketchPlane } from "./document.ts";
+import { bodyIdOf, bodyItem, bodyNumbers, buildingItems, chamferOf, constructOf, isChamferItem, isConstructItem, insideWallName, isShellItem, shellOf, isPatternItem, isPiece, numberPieces, combineBodies, duplicatedBody, extrudeOperation, isCombineItem, isDuplicateItem, isOperationExtrude, isMoveItem, isSketchExtrude, isSketchItem, keepsSplits, keptOf, ownShape, profileSizeRefused, sketchInputs, specOf, type CombineOperation, type DesignDocument, type KeptShape, type Sketch, type SketchPlane } from "./document.ts";
 import { centredSpec, isSymmetricParams } from "./extrude-symmetric.ts";
 import { isThroughParams, throughDistance, throughWords, withDistance } from "./extrude-through.ts";
 import { bareFrame, carried, faceFeature, faceReference, frameNow, frameOf, isFaceSketch, movedFrame, offBase, offChamfer, onChamfer, chamferFrame, onBase, planeWords, sketchMiddle, squared, worldFrame, type BodyFrame, type PlaneWarning, type SketchPlacement } from "./face-sketch.ts";
@@ -56,6 +56,8 @@ import { pieceIds } from "./boolean-names.ts";
 import { edgeEnds, edgeNamed, edgeShape, madeKind, profileCurves, placesOf, projectedOpen, projectionWords, type HeldCause, type ProjectionWarning, type SketchProjection } from "./projection.ts";
 import { changedMove, movedBodies, moveMotions, movedSpec, moveValues } from "./move.ts";
 import { mirrorMotion, mirrorOf } from "./duplicate.ts";
+import { splitParameters, splitsFrom, splitsOf, withSplits, type Split } from "./splits.ts";
+import { bodiesUsed } from "./body-uses.ts";
 import { copyIds, CURVED_JOIN, KERNEL_INPUT_WORDS, patternRequest, patternValuesOf, turnAxisItem, type PatternRequest } from "./pattern-values.ts";
 import { readDesignReference, resolveReference, sharedBy } from "./references.ts";
 import { planeOf, plainOutline, sketchCurves } from "./sketch.ts";
@@ -142,6 +144,8 @@ export type FeatureResult =
       patterned?: { from: BodyHandle[] };
       /** A Move's (SL #583 item 2): the pieces it moved that it doesn't hold yet, new pieces of a body it holds; `followedDoc` adds them to it. */
       takes?: string[];
+      /** A Duplicate's, Pattern's, Combine's or operation extrude's: the pieces it took that it doesn't keep yet, new pieces of a body it works on (splits.ts); `followedDoc` adds them to it. */
+      splits?: Split[];
       /** A Combine's or an operation extrude's pieces (35f1) by id, each with the shown names of its faces as the item made them: what the data remembers a piece by when it is first numbered (hunt 11-06). */
       pieceFaces?: Record<string, string[]>;
       /** Each new body the item made (a piece, an Extrude Join's own body, a Pattern's copy) by id, with the body it came from: what it takes its colour from when first numbered (step 66b3, `builtPieceSources`). */
@@ -1495,7 +1499,7 @@ export function followedDoc(doc: DesignDocument, build: TimelineBuild): DesignDo
   });
   const sketched = moved ? { ...doc, sketches } : doc;
   // A construction made again keeps that answer as its last (step 59a1), where it is held should a name go later.
-  const followed = withSides(withAnswers(sketched, build), build);
+  const followed = withTakenSplits(withSides(withAnswers(sketched, build), build), build);
   // A Move that moved new pieces of a body it holds (SL #583 item 2) holds them from now on, numbered first as the
   // workspace numbers them (`numberPieces`; its own call after this one gives them their remembered faces), so they
   // stay moved after this rebuild.
@@ -1544,6 +1548,56 @@ function withAnswers(doc: DesignDocument, build: TimelineBuild): DesignDocument 
     return { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, answer: { ...r.construct }, ...(way && { way: { ...way } }), ...moved } } };
   });
   return changed ? { ...doc, timeline: { ...doc.timeline, features } } : doc;
+}
+
+/**
+ * `doc` with each item that works on whole bodies (`keepsSplits`) keeping
+ * the new pieces of them it took in `build` (splits.ts). One that is off
+ * takes them too, made by an item before it, as a Move does: once this
+ * rebuild has numbered a piece it can't be told from one left unpicked.
+ */
+function withTakenSplits(doc: DesignDocument, build: TimelineBuild): DesignDocument {
+  const place = new Map(doc.timeline.features.map((f, i) => [f.id, i] as const));
+  let changed = false;
+  const features = doc.timeline.features.map((f, at) => {
+    if (!keepsSplits(f)) return f;
+    const r = build.results[f.id];
+    const before = () => Object.fromEntries(Object.entries(build.bodies).filter(([id]) => (place.get(bodyItem(id) ?? "") ?? Infinity) < at));
+    const fresh = r?.status === "built" ? (r.splits ?? []) : newSplits(doc, f, before());
+    if (fresh.length === 0) return f;
+    changed = true;
+    return { ...f, intent: { ...f.intent, parameters: splitParameters(f.intent.parameters, [...splitsOf(f), ...fresh]) } };
+  });
+  return changed ? { ...doc, timeline: { ...doc.timeline, features } } : doc;
+}
+
+/**
+ * The pieces in `bodies` that came off a body item `f` works on since it
+ * was made: one split (`from`) off it, or off such a piece, that the design
+ * hasn't numbered yet, as a Move takes them (`moveBodies`).
+ */
+function newSplits(doc: DesignDocument, f: Feature, bodies: Readonly<Bodies>): Split[] {
+  if (doc.bodies === undefined) return [];
+  const numbered = new Set(doc.bodies.map((b) => b.id));
+  const has = new Set(bodiesUsed(f));
+  const fresh: Split[] = [];
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [piece, b] of Object.entries(bodies)) {
+      if (b.from === undefined || numbered.has(piece) || has.has(piece) || !has.has(b.from)) continue;
+      has.add(piece);
+      fresh.push({ piece, of: b.from });
+      grew = true;
+    }
+  }
+  return fresh;
+}
+
+/** The pieces item `f` works on beside its bodies: every one it keeps or takes now (`all`, a kept one's place in it never changing), those that are here (`here`: still off the body it came off, or its body is whole again), and the new ones. */
+function splitsNow(doc: DesignDocument, f: Feature, bodies: Readonly<Bodies>): { all: Split[]; here: Split[]; fresh: Split[] } {
+  const fresh = newSplits(doc, f, bodies);
+  const all = [...splitsOf(f), ...fresh];
+  return { all, here: all.filter((s) => bodies[s.piece]?.from === s.of), fresh };
 }
 
 /** `doc` with each Chamfer holding the faces its first distances are along, as `build` first found them (`sides`); `doc` itself when all do. */
@@ -1814,7 +1868,7 @@ async function buildFeature(doc: DesignDocument, f: Feature, done: Record<string
     if (isSketchItem(f)) return await placeSketch(f, done, bodies, cache, index, kernel);
     if (isMoveItem(f)) return await moveBodies(doc, f, done, bodies, cache);
     if (isCombineItem(f)) return await combineRun(doc, f, done, bodies, cache);
-    if (isDuplicateItem(f)) return await copyBody(f, done, bodies, cache);
+    if (isDuplicateItem(f)) return await copyBody(doc, f, done, bodies, cache);
     if (isChamferItem(f)) return await chamferRun(doc, f, done, bodies, cache);
     if (isConstructItem(f)) return await constructRun(f, done, bodies, cache, kernel);
     if (isPatternItem(f)) return await patternRun(doc, f, done, bodies, cache);
@@ -1841,7 +1895,7 @@ async function buildFeature(doc: DesignDocument, f: Feature, done: Record<string
       const asked = await extrudeSpec(kernel, doc, part, index, placed);
       if ("status" in asked) return asked;
       // Through all (version 23): as long as the bodies it works on reach now, worked out on every rebuild, never stored.
-      const spec = isThroughParams(f.intent.parameters) ? await throughNow(f, asked, bodies, cache) : asked;
+      const spec = isThroughParams(f.intent.parameters) ? await throughNow(doc, f, asked, bodies, cache) : asked;
       if ("status" in spec) return spec;
       // 35f1e: a sketch placed on a piece of its split face is not held, so its extrude's source is not lost.
       const lost = input?.status === "built" && input.plane?.cause !== "plane-split" ? input.plane : undefined;
@@ -1909,10 +1963,10 @@ async function moveBodies(doc: DesignDocument, f: Feature, done: Record<string, 
     if (r === undefined) gone.push({ body, said: `${label(id)} was deleted`, failed: { status: "failed", cause: "deleted-input", input: id, message: `${label(id)} was deleted, so ${name} has nothing to move` } });
     else if (r.status !== "built") gone.push({ body, said: `${label(id)} is not built`, failed: { status: "failed", cause: "failed-input", input: id, message: `${label(id)} is not built, so ${name} can't move it` } });
     // A piece its item no longer makes, split from a body this Move holds that is here: that body holds it again (SL #583 item 2).
-    else if (b === undefined && isPiece(body) && !r.bodies?.includes(body) && splitBy(doc, id).some((t) => held.includes(t) && bodies[t] !== undefined)) continue;
+    else if (b === undefined && isPiece(body) && !r.bodies?.includes(body) && splitBy(doc, id, body).some((t) => held.includes(t) && bodies[t] !== undefined)) continue;
     // An operation extrude's own body (its part that touched nothing), not made now because it touches: it is part of the
     // bodies the extrude works on. Quiet only when the Move holds every one of those still here (bug-reports #61, L3-6).
-    else if (b === undefined && isOwnLump(doc, body) && !r.bodies?.includes(body) && mergedInto(splitBy(doc, id), bodies, held)) continue;
+    else if (b === undefined && isOwnLump(doc, body) && !r.bodies?.includes(body) && mergedInto(splitBy(doc, id, body), bodies, held)) continue;
     // Built, but gone from here on: an earlier Combine or extrude used it up, or left no such piece (as `booleanSteps` says it; hunts 11-06, 11-08).
     else if (b === undefined) gone.push({ body, said: `an earlier Combine or extrude used up ${what} or left no such piece`, failed: { status: "failed", cause: "failed-input", input: id, message: `${name} can't move ${body === bodyIdOf(id) ? label(id) : "a piece"}: an earlier Combine or extrude used it up or left no such piece` } });
     else from.push([body, b]);
@@ -1975,13 +2029,30 @@ function mergedInto(targets: readonly string[], bodies: Bodies, held: readonly s
   return here.length > 0 && here.every((t) => held.includes(t));
 }
 
-/** The bodies item `id` splits pieces from (SL #583 item 2): a Combine's target, an operation extrude's bodies, the body a Shell hollows. */
-function splitBy(doc: DesignDocument, id: string): string[] {
+/** For a copy `body` that Duplicate or Pattern `item` makes of a piece it keeps, the copy of the body that piece came off, in the same place; none for any other copy. */
+function copiedOff(item: Feature, body: string): string[] {
+  const n = isPiece(body) ? Number(body.slice(body.lastIndexOf(":") + 1)) : 0;
+  const splits = splitsOf(item);
+  if (n === 0 || splits.length === 0) return [];
+  if (isDuplicateItem(item)) return splits[n - 1] === undefined ? [] : [splits[n - 1].of === duplicatedBody(item) ? bodyIdOf(item.id) : copyOfPiece(item.id, splits.findIndex((s) => s.piece === splits[n - 1].of))];
+  const v = patternValuesOf(item.intent.parameters);
+  const each = v.count * (v.kind === "linear" ? (v.count2 ?? 1) : 1) - 1;
+  const sources = bodiesUsed(item);
+  const split = splits.find((s) => s.piece === sources[Math.floor((n - 1) / each)]);
+  return split === undefined ? [] : [copyIds(item.id, sources.length, each)[sources.indexOf(split.of) * each + ((n - 1) % each)]];
+}
+
+/** The body id of a Duplicate's copy of the piece at place `k` in its `splits`. */
+const copyOfPiece = (duplicate: string, k: number): string => `${bodyIdOf(duplicate)}/piece:${k + 1}`;
+
+/** The bodies item `id` splits pieces from (SL #583 item 2): a Combine's target, an operation extrude's bodies, the body a Shell hollows; for `body`, a copy of a piece (splits.ts), the copy of the body it came off. */
+function splitBy(doc: DesignDocument, id: string, body: string): string[] {
   const item = doc.timeline.features.find((x) => x.id === id);
   if (item === undefined) return [];
-  if (isCombineItem(item)) return [combineBodies(item).target];
+  if (isCombineItem(item)) return withSplits(item, [combineBodies(item).target]);
   if (isShellItem(item)) return [shellOf(item).body];
-  return isOperationExtrude(item) ? [...extrudeOperation(item)!.bodies] : [];
+  if (isDuplicateItem(item) || isPatternItem(item)) return copiedOff(item, body);
+  return isOperationExtrude(item) ? bodiesUsed(item) : [];
 }
 
 /**
@@ -1995,9 +2066,11 @@ function splitBy(doc: DesignDocument, id: string): string[] {
  * costs nothing to build; a Combine's result is copied so too (35f1f2c),
  * its faces named by the Duplicate from its Combine's names. A Mirror (Mirror body) is built
  * anew, the source's spec mirrored across its plane (duplicate.ts
- * `mirrorMotion`), its faces named as the source's.
+ * `mirrorMotion`), its faces named as the source's. A body that came apart
+ * since is copied piece by piece (splits.ts): each new piece's copy is
+ * `body:<the Duplicate>/piece:<k>`, k its place among the pieces it keeps.
  */
-async function copyBody(f: Feature, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache): Promise<FeatureResult> {
+async function copyBody(doc: DesignDocument, f: Feature, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache): Promise<FeatureResult> {
   const [maker] = f.dependsOn;
   const r = done[maker];
   if (r?.status === "suppressed") return { status: "greyed", by: maker };
@@ -2023,20 +2096,28 @@ async function copyBody(f: Feature, done: Record<string, FeatureResult>, bodies:
     if (c.status !== "built" || c.construct?.kind !== "plane") return { status: "failed", cause: "failed-input", input: across, message: `${called} is not built, so ${label} has no plane to mirror across` };
     answer = c.construct;
   }
-  if (b.spec === null) {
+  const motion = plane === undefined ? null : mirrorMotion(plane, answer);
+  const copied = async (b: BuiltBody): Promise<BuiltBody> => {
+    if (b.spec !== null) {
+      const spec = motion === null ? b.spec : movedSpec(b.spec, [motion]);
+      return { feature: f.id, handle: spec === b.spec ? b.handle : await cache.body(spec), spec, ...(b.curves ? { curves: b.curves } : {}), ...(b.base && { base: b.base }) };
+    }
     // 35f1f2c: a Combine's result copied as it is (the same kernel body), or mirrored by the kernel's body_move; its faces the
     // Duplicate's, each keeping its role with the feature it came from (built-body.ts `copiedFaceName`; the source's own as a
     // plain copy's, SL #538 item 5), in the same order
     // (a move or a mirror keeps every face and its order), each frame carried across the plane with it.
-    const motions = plane === undefined ? [] : [mirrorMotion(plane, answer)];
-    const handle = motions.length === 0 ? b.handle : await cache.moved(b.handle, motions);
-    const frames = motions.length === 0 ? b.frames : b.named!.faces.map((_, k) => movedFrame(b.frames?.[k] ?? null, motions));
-    bodies[id] = { feature: f.id, handle, spec: null, named: copiedNames(b.named!, f.id, b.feature, (id) => Object.hasOwn(done, id)), ...(frames && { frames }), ...(b.reversed && { reversed: b.reversed }) };
-    return { status: "built", bodies: [id] };
-  }
-  const spec = plane === undefined ? b.spec : movedSpec(b.spec, [mirrorMotion(plane, answer)]);
-  bodies[id] = { feature: f.id, handle: spec === b.spec ? b.handle : await cache.body(spec), spec, ...(b.curves ? { curves: b.curves } : {}), ...(b.base && { base: b.base }) };
-  return { status: "built", bodies: [id] };
+    const handle = motion === null ? b.handle : await cache.moved(b.handle, [motion]);
+    const frames = motion === null ? b.frames : b.named!.faces.map((_, k) => movedFrame(b.frames?.[k] ?? null, [motion]));
+    return { feature: f.id, handle, spec: null, named: copiedNames(b.named!, f.id, b.feature, (id) => Object.hasOwn(done, id)), ...(frames && { frames }), ...(b.reversed && { reversed: b.reversed }) };
+  };
+  // The pieces that came off its body since (splits.ts), each copied as a body of its own, off the copy of what it came off.
+  const splits = splitsNow(doc, f, bodies);
+  const copies: [string, BuiltBody][] = [[id, await copied(b)]];
+  const copyOf = new Map([[duplicatedBody(f), id], ...splits.all.map((s, k) => [s.piece, copyOfPiece(f.id, k)] as const)]);
+  for (const s of splits.here) copies.push([copyOf.get(s.piece)!, { ...(await copied(bodies[s.piece])), from: copyOf.get(s.of)! }]);
+  for (const [to, copy] of copies) bodies[to] = copy;
+  const pieceSources = Object.fromEntries(copies.flatMap(([to, copy]) => (copy.from === undefined ? [] : [[to, copy.from] as const])));
+  return { status: "built", bodies: copies.map(([to]) => to), ...(splits.here.length > 0 && { pieceSources }), ...(splits.fresh.length > 0 && { splits: splits.fresh }) };
 }
 
 /**
@@ -2077,15 +2158,18 @@ async function patternRun(doc: DesignDocument, f: Feature, done: Record<string, 
     if (bodies[body] === undefined) return { status: "failed", cause: "failed-input", input: maker, message: `${label} can't copy ${what}: an earlier Combine or extrude used it up or left no such piece` };
   }
   // Its bodies as it copies them, held with whatever it answers, so Edit feature previews new values on them (`patterned`).
-  const from = sources.map((b) => bodies[b].handle);
-  const answer = await patternBuilt(f, sources, done, bodies, cache, doc, label, nameOf);
+  // With each body, the pieces that came off it since (splits.ts), after the bodies it was given, so no copy's number changes.
+  const splits = splitsNow(doc, f, bodies);
+  const from = [...sources, ...splits.here.map((s) => s.piece)].map((b) => bodies[b].handle);
+  const answer = await patternBuilt(f, sources, splits, done, bodies, cache, doc, label, nameOf);
   if (answer.status !== "built" && answer.status !== "failed") return answer;
-  return { ...answer, holds: [...from, ...(answer.holds ?? [])], patterned: { from } };
+  return { ...answer, ...(answer.status === "built" && splits.fresh.length > 0 && { splits: splits.fresh }), holds: [...from, ...(answer.holds ?? [])], patterned: { from } };
 }
 
 /** `patternRun` once its bodies are found: the copies made, kept as bodies of their own or joined. */
-async function patternBuilt(f: Feature, sources: string[], done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, doc: DesignDocument, label: string, nameOf: (id: string) => string): Promise<FeatureResult> {
+async function patternBuilt(f: Feature, given: string[], splits: { all: Split[]; here: Split[] }, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, doc: DesignDocument, label: string, nameOf: (id: string) => string): Promise<FeatureResult> {
   const values = patternValuesOf(f.intent.parameters);
+  const sources = [...given, ...splits.here.map((s) => s.piece)];
   // 59a3b: round a construction axis, as the rebuild answered it (held at its last answer too); greyed with it above,
   // failed in words when it is deleted or not built.
   const around = values.kind === "circular" ? turnAxisItem(values.axis) : null;
@@ -2130,16 +2214,35 @@ async function patternBuilt(f: Feature, sources: string[], done: Record<string, 
     throw e;
   }
   if (!values.join) {
-    const ids = copyIds(f.id, sources.length, motions.length);
-    made.flatMap((m) => m.copies).forEach((c, k) => (bodies[ids[k]] = { feature: f.id, ...c }));
-    // Each copy with the body it copies (step 66b3), each body's copies in turn as `copyIds` numbers them.
-    const pieceSources = Object.fromEntries(made.flatMap((m) => m.copies.map(() => m.source)).map((source, k) => [ids[k], source] as const));
-    return { status: "built", bodies: ids, pieceSources };
+    // Numbered by each body's place among all it copies, a piece that is not there now (its body whole again) keeping its numbers.
+    const places = [...given, ...splits.all.map((s) => s.piece)];
+    const ids = copyIds(f.id, places.length, motions.length);
+    const idOf = (source: string, k: number) => ids[places.indexOf(source) * motions.length + k];
+    const off = new Map(splits.here.map((s) => [s.piece, s.of] as const));
+    const kept: string[] = [];
+    // Each copy with the body it copies (step 66b3), each body's copies in turn as `copyIds` numbers them; a piece's copy
+    // came off the copy of what the piece came off, in the same place.
+    const pieceSources: Record<string, string> = {};
+    for (const { source, copies } of made)
+      copies.forEach((c, k) => {
+        const id = idOf(source, k);
+        const from = off.get(source);
+        bodies[id] = { feature: f.id, ...c, ...(from !== undefined && { from: idOf(from, k) }) };
+        pieceSources[id] = from === undefined ? source : idOf(from, k);
+        kept.push(id);
+      });
+    return { status: "built", bodies: kept, pieceSources };
   }
   // Join: each body's copies are tools of one Join of it, under ids of their own until the Join numbers what is left.
   const temp = made.map((m, i) => m.copies.map((_, k) => `${bodyIdOf(f.id)}#copy:${i + 1}:${k + 1}`));
   made.forEach((m, i) => m.copies.forEach((c, k) => (bodies[temp[i][k]] = { feature: f.id, ...c })));
-  const r = await booleanSteps(doc, f, made.map((m, i) => ({ target: m.source, tools: temp[i], keepTools: false })), "join", "join", done, bodies, cache);
+  // A body that came apart since is joined with its pieces and all their copies at once, as they were one body: a copy of one may meet another.
+  const steps = given.map((target) => {
+    const pieces = splitsFrom(splits.here, [target]).map((s) => s.piece);
+    const copies = made.flatMap((m, i) => (m.source === target || pieces.includes(m.source) ? temp[i] : []));
+    return { target, tools: [...copies, ...pieces], keepTools: false, pieces };
+  });
+  const r = await booleanSteps(doc, f, steps, "join", "join", done, bodies, cache);
   for (const id of temp.flat()) delete bodies[id];
   if (r.status !== "built") {
     // A sphere face anywhere among the inputs: the kernel's booleans join balls only in some ways yet (kernel 0.33.102:
@@ -2632,7 +2735,46 @@ async function combineRun(doc: DesignDocument, f: Feature, done: Record<string, 
     if (r?.status === "greyed") return { status: "greyed", by: r.by };
   }
   const { target, tools, operation, keepTools } = combineBodies(f);
-  return await booleanSteps(doc, f, [{ target, tools, keepTools }], operation, "combine", done, bodies, cache);
+  const splits = splitsNow(doc, f, bodies);
+  const r = await booleanSteps(doc, f, splitSteps([target], tools, keepTools, operation, splits.here), operation, "combine", done, bodies, cache, false, splits.here);
+  return r.status === "built" && splits.fresh.length > 0 ? { ...r, splits: splits.fresh } : r;
+}
+
+/**
+ * Whether a Cut or Intersect the kernel refused was refused because it
+ * leaves nothing of `target`, told from the bodies themselves, never from
+ * the kernel's sentence: the tools one at a time, each piece left so far cut
+ * by the tool. Intersect keeps nothing of a piece the tool's Cut takes
+ * nothing from (misses.ts); Cut leaves nothing of one that is the same
+ * piece once intersected with the tool. Anything refused on the way
+ * answers false, so the first refusal is said as it is.
+ */
+async function nothingLeft(cache: BodyCache, operation: CombineOperation, target: BodyHandle, tools: readonly BodyHandle[]): Promise<boolean> {
+  if (operation === "join") return false;
+  const ask = async (a: BodyHandle, b: BodyHandle, op: BooleanOp): Promise<BooleanResult | null> => {
+    try {
+      return await cache.boolean(a, [b], op);
+    } catch (e) {
+      if (timedOut(e) || !(e instanceof KernelError)) throw e;
+      return null;
+    }
+  };
+  let left: BodyHandle[] = [target];
+  for (const tool of tools) {
+    const next: BodyHandle[] = [];
+    for (const piece of left) {
+      const cut = await ask(piece, tool, "subtract");
+      const apart = cut !== null && missedTools("cut", piece, [tool], cut).length > 0;
+      if (operation === "cut" && cut !== null) next.push(...cut.bodies);
+      if (operation === "intersect" ? apart : cut !== null) continue;
+      const both = await ask(piece, tool, "intersect");
+      if (both === null) return false;
+      if (operation === "intersect") next.push(...both.bodies);
+      else if (!leavesNoFace(tool, both) && !joinsInside(piece, (await cache.view(piece)).faces, tool, both)) return false;
+    }
+    left = next;
+  }
+  return left.length === 0;
 }
 
 /** One boolean of a target body with tools (body ids), in an item's run: the target keeps its id, the tools are used up unless kept. */
@@ -2640,6 +2782,33 @@ interface BooleanStep {
   target: string;
   tools: readonly string[];
   keepTools: boolean;
+  /** A Join's: those of its tools that came off its target since (splits.ts), always used up, each keeping its id where it is in no piece with an earlier one. */
+  pieces?: readonly string[];
+  /** An Intersect's with another part of a tool that came apart: its target is this body again, as it was before the item, `target` an id of its own no body has. */
+  again?: string;
+  /** Used up once this step is done, whatever its own tools. */
+  uses?: readonly string[];
+}
+
+/**
+ * The booleans of `targets` with `tools`, each body with the pieces that
+ * came off it since (`splits`, splits.ts), so the answer is the one the
+ * whole bodies would give: a Join takes a target's pieces in with it; a Cut
+ * cuts each piece with every tool and its pieces; an Intersect keeps what
+ * each piece shares with every tool, a tool in parts one part at a time
+ * (its parts never meet, so neither do the answers).
+ */
+function splitSteps(targets: readonly string[], tools: readonly string[], keepTools: boolean, operation: CombineOperation, splits: readonly Split[]): BooleanStep[] {
+  const whole = (b: string) => [b, ...splitsFrom(splits, [b]).map((s) => s.piece)];
+  const all = tools.flatMap(whole);
+  if (operation === "join") return targets.map((target, i) => ({ target, tools: [...all, ...whole(target).slice(1)], keepTools: keepTools || i < targets.length - 1, pieces: whole(target).slice(1) }));
+  const cuts = targets.flatMap(whole);
+  if (operation === "cut" || all.length === tools.length) return cuts.map((target, i) => ({ target, tools: all, keepTools: keepTools || i < cuts.length - 1 }));
+  // One part of each tool at a time, every choice of them.
+  const choices = tools.map(whole).reduce<string[][]>((sets, parts) => sets.flatMap((set) => parts.map((p) => [...set, p])), [[]]);
+  const steps = cuts.flatMap((target) => choices.map((set, k): BooleanStep => ({ target: k === 0 ? target : `${target}#again:${k}`, tools: set, keepTools: true, ...(k > 0 && { again: target }) })));
+  if (!keepTools) steps[steps.length - 1].uses = all;
+  return steps;
 }
 
 /**
@@ -2649,13 +2818,19 @@ interface BooleanStep {
  * gone (used up by an earlier item), or with the kernel's refusal, or a
  * result with nothing left, and then no body changes (all or none).
  * `verb` words a body with nothing to work on. The inputs are held.
+ * `splits` are the pieces that came off its bodies since (splits.ts), among
+ * the steps' bodies already: a body and its pieces are one body to the
+ * person, so nothing left of one of them is no failure while another part
+ * is left (the first left takes the body's id), and a tool that reaches one
+ * part reaches the body.
  */
-async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly BooleanStep[], operation: CombineOperation, verb: string, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, grouped = false): Promise<FeatureResult> {
+async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly BooleanStep[], operation: CombineOperation, verb: string, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, grouped = false, splits: readonly Split[] = []): Promise<FeatureResult> {
   const label = f.provenance.self.label;
   const nameOf = (id: string) => f.provenance.from.find((x) => x.id === id)?.label ?? id;
   const places = new Map(doc.timeline.features.map((x, i) => [x.id, i] as const));
   // Worked on a copy, so a step refused leaves every body as it was.
   const work: Bodies = Object.assign(Object.create(null), bodies);
+  const had = new Set(Object.keys(bodies));
   const holds: BodyHandle[] = [];
   const made: BodyHandle[] = []; // the bodies of its own an equal pick needed (below)
   const ids: string[] = [];
@@ -2681,7 +2856,8 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
     // Each input as it goes in: named (meshed) only when its step's names are not kept (`BodyCache.naming`).
     const pending: StepInput[] = [];
     const built = new Map<BodyHandle, BuiltBody>();
-    const joined = joins ? [step.target, ...step.tools].filter((b) => bodyItem(b) !== f.id).sort((a, b) => madeKey(a)[0] - madeKey(b)[0] || madeKey(a)[1] - madeKey(b)[1]) : [];
+    const joined = step.pieces !== undefined && !joins ? [step.target, ...step.pieces] : joins ? [step.target, ...step.tools].filter((b) => bodyItem(b) !== f.id).sort((a, b) => madeKey(a)[0] - madeKey(b)[0] || madeKey(a)[1] - madeKey(b)[1]) : [];
+    if (step.again !== undefined && bodies[step.again] !== undefined) work[step.target] = bodies[step.again];
     for (const body of [step.target, ...step.tools]) {
       // A profile's prism of the item's own (`unitedRun`: no body id of the design) is the item's.
       const maker = bodyItem(body) ?? f.id;
@@ -2708,6 +2884,8 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
     // A grouped join needs each input's bounds, so its inputs are named first.
     let inputs = grouped ? await namedInputs(pending, cache) : undefined;
     let result: BooleanResult;
+    // Nothing left of one part of a body that came apart: said below when no part of the body is left.
+    let nothing = false;
     try {
       // An extrude of several profiles (`unitedRun`): only the groups that may share a face are joined (SL #611 C1).
       if (grouped) result = await groupedJoin(cache, inputs!, new Set(Object.values(work).filter((b) => !pending.some((x) => x.handle === b.handle)).map((b) => b.handle)));
@@ -2720,7 +2898,9 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
       }
     } catch (e) {
       if (timedOut(e)) throw e;
-      if (e instanceof KernelError && (e.kind === "invalid-input" || e.kind === "non-manifold-result" || e.kind === "thin-result")) {
+      if (splits.length > 0 && e instanceof KernelError && e.kind === "invalid-input") nothing = await nothingLeft(cache, operation, t.handle, ts.map((x) => x.handle));
+      if (nothing) result = { bodies: [], history: [] };
+      else if (e instanceof KernelError && (e.kind === "invalid-input" || e.kind === "non-manifold-result" || e.kind === "thin-result")) {
         // Refused, it still holds the bodies it made for an equal pick, so the next rebuild needn't build them again
         // (a body cut by its own Duplicate, then joined with it: SL #360's seed 11).
         // SL #677 item 1, as curved booleans grew (37df: flat faces and cylinders): a body with a sphere face is refused
@@ -2741,7 +2921,12 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
         const where = who !== null && words.length >= 2 ? `where ${listWords(words)} meet, ` : "";
         return { status: "failed", cause: "error", message: `${label} can't be made: ${who === null ? e.message : where + roundWords(who, where !== "")}`, ...(isCombineItem(f) && named.length > 0 ? { bodies: named } : {}), ...(e.touches.length > 0 ? { touches: e.touches } : {}), ...(e.thin.length > 0 ? { thin: e.thin } : {}), ...(made.length > 0 ? { holds: made } : {}) };
       }
-      throw e;
+      else throw e;
+    }
+    if (nothing) {
+      holds.push(...pending.map((x) => x.handle));
+      for (const b of [step.target, ...(step.keepTools ? [] : step.tools), ...(step.uses ?? [])]) delete work[b];
+      continue;
     }
     const missed = missedTools(operation, t.handle, ts.map((x) => x.handle), result);
     // SL #583 item 3: a Join's tool none of whose faces is left lies wholly inside, so its words never say it doesn't reach.
@@ -2777,16 +2962,21 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
     }
     if ("failed" in named) return { status: "failed", cause: "error", message: `${label} can't be made: ${named.failed}`, ...(made.length > 0 ? { holds: made } : {}) };
     const targetFeature = work[step.target].feature;
+    // What each input came off itself: it is still off it (a later item takes it by that, `newSplits`).
+    const cameOff = new Map([step.target, ...step.tools].flatMap((b) => (work[b].from !== undefined ? [[b, work[b].from!] as const] : [])));
     // Each input's item, for a piece keeping its id (an Extrude join's other bodies, hunt 11-08).
     const featureOf = new Map([step.target, ...step.tools].map((b) => [b, work[b].feature] as const));
-    for (const tool of step.keepTools ? [] : step.tools) delete work[tool];
+    for (const tool of [...(step.keepTools ? (step.pieces ?? []) : step.tools), ...(step.uses ?? [])]) delete work[tool];
     delete work[step.target];
     const twice = named.bodies.find((nb, i) => nb.id in work || named.bodies.findIndex((x) => x.id === nb.id) !== i);
     if (twice !== undefined) return clash(twice.id);
-    for (const nb of named.bodies) {
+    // The part of a body kept again is a piece of the item, numbered after the step's others.
+    const again = step.again === undefined ? undefined : `${bodyIdOf(f.id)}/piece:${firstPiece + named.bodies.length - 1}`;
+    for (const { id: was, ...rest } of named.bodies) {
+      const nb = { ...rest, id: was === step.target && again !== undefined ? again : was };
       const { faces, frames, reversed } = nb;
       const piece = !featureOf.has(nb.id) || nb.id === own;
-      work[nb.id] = { feature: nb.id === step.target ? targetFeature : (featureOf.get(nb.id) ?? f.id), handle: nb.handle, spec: null, named: { faces, made: nb.made }, by: f.id, ...(frames && { frames }), ...(piece && { from: step.target }), ...(reversed && { reversed }) };
+      work[nb.id] = { feature: nb.id === step.target ? targetFeature : (featureOf.get(nb.id) ?? f.id), handle: nb.handle, spec: null, named: { faces, made: nb.made }, by: f.id, ...(frames && { frames }), ...(piece ? { from: step.again ?? step.target } : cameOff.has(nb.id) && { from: cameOff.get(nb.id)! }), ...(reversed && { reversed }) };
       if (!ids.includes(nb.id)) ids.push(nb.id);
       if (piece) {
         firstPiece++;
@@ -2794,6 +2984,20 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
       }
     }
     holds.push(...pending.map((x) => x.handle));
+  }
+  // A body with nothing left of the part keeping its id, but another part still here, is that part now.
+  const targets = [...new Set(steps.map((s) => s.again ?? s.target))].filter((t) => !splits.some((s) => s.piece === t));
+  for (const target of splits.length === 0 ? [] : targets) {
+    if (target in work) continue;
+    const parts = new Set(splitsFrom(splits, [target]).map((s) => s.piece));
+    // Its other parts first, then the pieces this item made of them.
+    const left = [...parts].find((p) => p in work) ?? ids.find((id) => id in work && (work[id].from === target || parts.has(work[id].from!)));
+    if (left === undefined) return { status: "failed", cause: "error", message: `${label} can't be made: it would leave nothing of ${target}`, ...(made.length > 0 ? { holds: made } : {}) };
+    const { from: _from, ...part } = work[left];
+    work[target] = part;
+    delete work[left];
+    delete pieceFaces[left];
+    ids.splice(0, ids.length, ...new Set(ids.map((id) => (id === left ? target : id))));
   }
   // One numbering for the whole item (docs/document-model.md section 8, "one feature, one renaming"): each remembered
   // piece stays on the piece with its faces, whichever boolean made it, and the others take the numbers no piece has.
@@ -2816,10 +3020,11 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
   for (const id of Object.keys(bodies)) if (!(id in work)) delete bodies[id];
   Object.assign(bodies, work);
   const kept = ids.filter((id) => id in work);
+  if (splits.length > 0) misses.splice(0, misses.length, ...missedWhole(misses, splits, steps, isOperationExtrude(f) ? bodyIdOf(f.id) : undefined));
   const faces = Object.fromEntries(Object.entries(pieceFaces).filter(([id]) => id in work));
-  // Each body of its own it made (a piece, an Extrude Join's own body), with the target it came from (step 66b3): only
-  // those carry `from` here, as every body a boolean leaves is written afresh above.
-  const sources = Object.fromEntries(kept.flatMap((id) => (work[id].from !== undefined ? [[id, work[id].from] as const] : [])));
+  // Each body of its own it made (a piece, an Extrude Join's own body), with the target it came from (step 66b3):
+  // a body it was given keeps what it came off itself (`cameOff`), which the item that made it names.
+  const sources = Object.fromEntries(kept.flatMap((id) => ((id === own || !had.has(id)) && work[id].from !== undefined ? [[id, work[id].from] as const] : [])));
   // By the numbers the browser shows them with ("Body 5"); a remembered piece always has one.
   const shown = renumbered.map((id) => `Body ${doc.bodies!.find((b) => b.id === id)!.number}`);
   const warn = shown.length === 0 ? {} : { pieces: { renumbered, message: `${label}'s pieces changed since they were numbered, so ${shown.join(" and ")} may now be ${shown.length === 1 ? "another piece" : "other pieces"}: check the items that use ${shown.length === 1 ? "it" : "them"}, then edit ${label} to keep its pieces as they are now` } };
@@ -2827,6 +3032,35 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
   // Extrude Join that reaches nothing still warns (#521).
   const missing = misses.length === 0 || operation === "intersect" || (operation === "join" && !isOperationExtrude(f)) ? {} : { misses: { list: misses, operation, message: missesMessage(doc, f, misses, operation) } };
   return { status: "built", bodies: kept, holds, ...(Object.keys(faces).length > 0 ? { pieceFaces: faces } : {}), ...(Object.keys(sources).length > 0 ? { pieceSources: sources } : {}), ...warn, ...missing };
+}
+
+/**
+ * `misses` with each body and the pieces that came off it (`splits`) as the
+ * one body they were: a tool misses a body only when no part of the one
+ * reaches any part of the other, said of the bodies the item was given.
+ */
+function missedWhole(misses: readonly Miss[], splits: readonly Split[], steps: readonly BooleanStep[], own: string | undefined): Miss[] {
+  const rootOf = (b: string): string => {
+    const s = splits.find((x) => x.piece === b);
+    return s === undefined ? b : rootOf(s.of);
+  };
+  const roots = (bodies: readonly string[]) => [...new Set(bodies.map(rootOf))];
+  return roots(misses.map((m) => m.target)).flatMap((target): Miss[] => {
+    const mine = misses.filter((m) => rootOf(m.target) === target);
+    const m = mine[0];
+    if (m.joined !== undefined && m.apart !== undefined) {
+      // An extrude's Join, one step.
+      const joined = roots(m.joined);
+      const apart = roots(m.apart).filter((b) => !joined.includes(b));
+      if (apart.length === 0 && !m.inside?.includes(own!)) return [];
+      return [{ target, tools: roots(m.tools).filter((b) => b !== target), ...(m.inside && { inside: roots(m.inside) }), joined, apart }];
+    }
+    // A Cut: missed only by the tools whose every part misses every part of the target cut.
+    const cut = steps.filter((s) => rootOf(s.target) === target);
+    const all = [...new Set(cut.flatMap((s) => s.tools))];
+    const tools = roots(all).filter((tool) => cut.every((s) => s.tools.filter((t) => rootOf(t) === tool).every((t) => mine.some((x) => x.target === s.target && x.tools.includes(t)))));
+    return tools.length === 0 ? [] : [{ target, tools }];
+  });
 }
 
 /**
@@ -2899,8 +3133,8 @@ export function builtPieceFaces(build: Pick<TimelineBuild, "results">): Map<stri
  * says so as for any extrude; with none there the spec is left as it is.
  * Refused in words when the bodies all lie behind its sketch.
  */
-async function throughNow(f: Feature, asked: ExtrudeSpec, bodies: Bodies, cache: BodyCache): Promise<ExtrudeSpec | Extract<FeatureResult, { status: "failed" }>> {
-  const picked = (extrudeOperation(f)?.bodies ?? []).map((id) => bodies[id]).filter((b) => b !== undefined);
+async function throughNow(doc: DesignDocument, f: Feature, asked: ExtrudeSpec, bodies: Bodies, cache: BodyCache): Promise<ExtrudeSpec | Extract<FeatureResult, { status: "failed" }>> {
+  const picked = [...(extrudeOperation(f)?.bodies ?? []), ...(isOperationExtrude(f) ? splitsNow(doc, f, bodies).here.map((s) => s.piece) : [])].map((id) => bodies[id]).filter((b) => b !== undefined);
   if (picked.length === 0) return asked;
   const boxes = await Promise.all(picked.map(async (b) => (await cache.view(b.handle)).bounds));
   const d = throughDistance(asked.spec, boxes);
@@ -2925,16 +3159,17 @@ async function operationRun(doc: DesignDocument, f: Feature, self: Omit<BuiltBod
     if (r?.status === "greyed") return { status: "greyed", by: r.by };
   }
   const own = bodyIdOf(f.id);
-  const steps: BooleanStep[] =
-    operation === "join" ? [{ target: picked[0], tools: [...picked.slice(1), own], keepTools: false }] : picked.map((target, i) => ({ target, tools: [own], keepTools: i < picked.length - 1 }));
+  // With each body, the pieces that came off it since (splits.ts).
+  const splits = splitsNow(doc, f, bodies);
+  const steps = operation === "join" ? [{ target: picked[0], tools: [...picked.slice(1), ...splits.here.map((s) => s.piece), own], keepTools: false }] : splitSteps(picked, [own], false, operation, splits.here);
   bodies[own] = { feature: f.id, ...self };
-  const r = await booleanSteps(doc, f, steps, operation, operation === "join" ? "join to" : operation, done, bodies, cache);
+  const r = await booleanSteps(doc, f, steps, operation, operation === "join" ? "join to" : operation, done, bodies, cache, false, splits.here);
   // Refused: its own body is no body of the design (the bodies picked stay as they were).
   if (r.status !== "built") {
     delete bodies[own];
     return r;
   }
-  return { ...r, ...rest };
+  return { ...r, ...(splits.fresh.length > 0 && { splits: splits.fresh }), ...rest };
 }
 
 /**
