@@ -1,0 +1,5 @@
+/* The +/- key (sign-key.ts): only where a finger types, as a phone's number keypad may have no minus. */
+.sign-key:not(#none) { display: none; }
+@media (pointer: coarse) {
+  .sign-key:not(#none) { display: inline-block; min-width: 44px; min-height: 44px; padding: 0 8px; font-size: 16px; }
+}

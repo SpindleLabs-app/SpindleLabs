@@ -9,8 +9,16 @@
 // text as the present is a no-op, so a restore that reports itself as a
 // change records nothing, and neither does an edit back to the same value.
 
+import { createPresses, type Presses, type PressesOptions } from "./presses.ts";
+
 /** Undo/redo across all workspaces. */
 export interface History {
+  /**
+   * The one line every press stands in (presses.ts): it waits for all held work (`hold`), and presses waiting in it are
+   * held here as not recorded yet, so leaving the page asks first and `whenIdle` ends only when they are done too. A
+   * press that waits for something itself must therefore wait in the line, never on `whenIdle`.
+   */
+  readonly presses: Presses;
   canUndo(): boolean;
   canRedo(): boolean;
   /** What Undo would take back ("Change size"), or null when there is nothing to undo. */
@@ -127,6 +135,8 @@ export interface History {
   callOff(): void;
   /** How many times `callOff` was called. */
   callsOff(): number;
+  /** Whether nothing was recorded since the work last called off: a press made while that work ran was for it, and one made for a later step is not (`callsOff` alone can't tell). */
+  calledOffHere(): boolean;
   /** The present step, for `amendStep` to name later: the same step until a record merges into it or an amend changes it. */
   present(): HistoryStep;
   /**
@@ -145,7 +155,8 @@ export interface History {
   /** Whether held work is still held, a question it waits on included. */
   busy(): boolean;
   /**
-   * Called each time held work starts or ends (`busy` may have changed); returns an unsubscribe. Not `onChange`: nothing
+   * Called each time held work starts or ends (`busy` may have changed), or a question it waits on is put or answered
+   * (`working` may have); returns an unsubscribe. Not `onChange`: nothing
    * that can be undone changed, so nothing is saved for it. The shell's Undo button reads it (SL #708 item 3: grey, or
    * naming the step before, for the seconds an OK was still with the kernel, and a press then was lost).
    */
@@ -203,6 +214,8 @@ export interface HistoryOptions {
   mergeMs?: number;
   /** The clock, in ms (tests pass a fake one). */
   now?(): number;
+  /** Who hears of a press that failed, or that nothing on the page takes any more (`History.presses`). */
+  presses?: Pick<PressesOptions, "failed" | "lost">;
 }
 
 /** Undo steps kept by default. A snapshot of today's project is a few kilobytes. */
@@ -261,7 +274,30 @@ export function createHistory(options: HistoryOptions): History {
   const unrecordedHeld = new Set<Promise<unknown>>();
   /** Questions held work puts to the person (`asking`), until answered. */
   const asked = new Set<Promise<unknown>>();
+  const keepHeld = (work: Promise<unknown>, unrecorded: boolean) => {
+    const end = () => {
+      held.delete(done);
+      unrecordedHeld.delete(done);
+      busyChanged();
+    };
+    const done = work.then(end, end);
+    held.add(done);
+    if (unrecorded) unrecordedHeld.add(done);
+    busyChanged();
+  };
+  /** The held waits of presses standing in line (one, or two as one line ends and the next begins): held as any work is, but no work of their own. */
+  let lineWaits = 0;
+  const presses = createPresses({
+    ...options.presses,
+    hold: (work) => {
+      lineWaits++;
+      const over = () => void lineWaits--;
+      keepHeld(work.then(over, over), true);
+    },
+  });
   let calledOff = 0;
+  /** The step that stood when work was last called off. */
+  let calledOffAt: HistoryStep | null = null;
   const listeners = new Set<() => void>();
   let last: HistoryChange = { kind: "start" };
   const changed = (change: HistoryChange) => {
@@ -294,6 +330,7 @@ export function createHistory(options: HistoryOptions): History {
   };
 
   const api: History = {
+    presses,
     canUndo: () => index > floor(),
     canRedo: () => index < entries.length - 1 && reachable(index + 1),
     undoLabel: () => (api.canUndo() ? entries[index].label : null),
@@ -446,24 +483,20 @@ export function createHistory(options: HistoryOptions): History {
       return () => listeners.delete(listener);
     },
     hold(work, unrecorded = false) {
-      const end = () => {
-        held.delete(done);
-        unrecordedHeld.delete(done);
-        busyChanged();
-      };
-      const done = work.then(end, end);
-      held.add(done);
-      if (unrecorded) unrecordedHeld.add(done);
-      busyChanged();
-      return work;
+      keepHeld(work, unrecorded);
+      return presses.work(work);
     },
     waitingToRecord: () => unrecordedHeld.size > 0,
     onBusy(listener) {
       busyListeners.add(listener);
       return () => busyListeners.delete(listener);
     },
-    callOff: () => void calledOff++,
+    callOff() {
+      calledOff++;
+      calledOffAt = entries[index];
+    },
     callsOff: () => calledOff,
+    calledOffHere: () => calledOffAt !== null && calledOffAt === entries[index],
     present: () => entries[index],
     amendStep(step, rewrite) {
       if (restoring || grouping > 0) return false;
@@ -480,19 +513,39 @@ export function createHistory(options: HistoryOptions): History {
       return true;
     },
     asking(question) {
-      const done = question.then(
-        () => void asked.delete(done),
-        () => void asked.delete(done),
-      );
+      const end = () => {
+        asked.delete(done);
+        busyChanged();
+      };
+      const done = question.then(end, end);
       asked.add(done);
+      busyChanged();
       return question;
     },
     busy: () => held.size > 0,
     // Each question is asked from inside one piece of held work, which waits on it: work runs while more is held than asks.
-    working: () => held.size > asked.size,
+    // With a question up the line waits on the person too, whatever stands in it.
+    working: () => held.size - (asked.size > 0 ? lineWaits : 0) > asked.size,
     async whenIdle() {
       while (held.size > 0) await Promise.all([...held]);
     },
   };
   return api;
+}
+
+/**
+ * Waits until no held work runs by itself (`working`): an OK the kernel is still checking has landed in the project, or
+ * was refused. Null when none runs, so a reader goes on at once. For a workspace that reads another's data: read at once,
+ * the step just OK'd is missing from it (bug-reports #46). A question waiting for the person is not waited on: it may
+ * be in a workspace that is off screen, where nobody can answer it.
+ */
+export function workLanded(history: Pick<History, "working" | "onBusy">): Promise<void> | null {
+  if (!history.working()) return null;
+  return new Promise((resolve) => {
+    const off = history.onBusy(() => {
+      if (history.working()) return;
+      off();
+      resolve();
+    });
+  });
 }

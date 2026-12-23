@@ -80,7 +80,7 @@ export interface HeatCheck {
   hottest: Settles;
   coldestChange: number;
   coldest: Settles;
-  /** Whether the heat moved depends on the mesh (some face is held at a temperature); when false, the heaters set it. */
+  /** Whether the heat moved depends on the mesh (some face is held at a temperature, or two fluids differ in theirs); when false, the heaters set it. */
   movedJudged: boolean;
   /** (Fine − Normal) / Normal for the heat moved (meshChange); 0 when it isn't judged. */
   movedChange: number;
@@ -129,7 +129,8 @@ export function heatCheckOf(normal: HeatTestResult, fine: HeatTestResult, test: 
   const span = temperatureSpan(test, normal, fine);
   const hottestChange = spanChange(n.hottest, f.hottest, span);
   const coldestChange = spanChange(n.coldest, f.coldest, span);
-  const movedJudged = (test.held ?? []).length > 0;
+  // Heaters alone set the watts; a held face or two fluids at different temperatures let the mesh move them (bug-reports #40).
+  const movedJudged = (test.held ?? []).length > 0 || new Set((test.cooled ?? []).map((c) => c.ambient)).size > 1;
   const movedChange = movedJudged ? meshChange(n.moved, f.moved) : 0;
   const hottest = settles(hottestChange);
   const coldest = settles(coldestChange);

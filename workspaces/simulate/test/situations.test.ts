@@ -147,7 +147,7 @@ test("every situation writes data the project reader takes back unchanged, and n
 });
 
 test("each kind has its own situations; every situation asks its material first (as the set-up by hand does, UI review R3g), then its faces", () => {
-  assert.deepEqual(situationsFor("static").map((s) => s.id), ["shelf-bracket", "hook", "shelf", "handle", "stand", "sideways"]);
+  assert.deepEqual(situationsFor("static").map((s) => s.id), ["shelf-bracket", "hook", "handle", "stand", "sideways"]);
   assert.deepEqual(situationsFor("heat").map((s) => s.id), ["warm-room", "on-hot", "fan", "water"]);
   for (const s of SITUATIONS) {
     assert.equal(s.steps[0].kind, "material", s.id);
@@ -222,7 +222,7 @@ test("Set it up waits for every answer: no face, no material, a pull away from n
 });
 
 test("a weight asks which way is down last: nothing is chosen for the person, and nothing is set up until they say", () => {
-  for (const id of ["shelf-bracket", "hook", "shelf", "stand"]) {
+  for (const id of ["shelf-bracket", "hook", "stand"]) {
     const sit = situationOf(id);
     assert.deepEqual(sit.steps.at(-1), { kind: "down", ask: "Which way is down when it's in use?" }, id);
     const a = answer(id, { material: "pla" }, { held: [face("back")], pushed: [face("top")] });

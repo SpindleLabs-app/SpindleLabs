@@ -115,7 +115,7 @@ test("1b. an Enter that places nothing gives back the size it took, and never ov
   assert.ok(await a.close(), "every body freed");
 });
 
-test("1c. an Enter whose turn comes after another tool was chosen is dropped, as a click is", async () => {
+test("1c. a click and an Enter made before another tool was chosen are both drawn, as when made slowly", async () => {
   const a = await app(partDocument("box", 40, 30, 20));
   a.$("#create-sketch")!.click();
   await a.settle();
@@ -132,10 +132,30 @@ test("1c. an Enter whose turn comes after another tool was chosen is dropped, as
   await press(a, "Enter");
   a.press("sketch-rectangle");
   await a.release();
-  // The click was for the line tool too, so it is dropped (the tool changed while the kernel snapped it); so is the
-  // Enter: nothing is drawn, and the rectangle tool has no corner yet.
-  assert.deepEqual(lines(a), []);
-  assert.deepEqual(a.drawings().find((d) => d.editing)?.editing?.points ?? [], [], "no corner placed by the Enter");
+  // Both came before R, so both are the line tool's (they used to be dropped). By hand: the click ends a side at
+  // (10, 0), and 5 at 90° from there ends at (10, 5). The rectangle tool has no corner yet.
+  assert.deepEqual(lines(a), ["0,0>10,0", "10,0>10,5"]);
+  assert.deepEqual(a.drawings().find((d) => d.editing)?.editing?.points ?? [], [[0, 0], [10, 0], [10, 5]], "the line's points alone: no corner placed by the Enter");
+  assert.ok(await a.close(), "every body freed");
+});
+
+test("1d. a side typed while the click before it waits goes on from that click", async () => {
+  const a = await app(partDocument("box", 40, 30, 20));
+  a.$("#create-sketch")!.click();
+  await a.settle();
+  await a.pick({ plane: "XY" });
+  await a.click(0, 0);
+  a.hold();
+  a.pointer("click", [10, 0]);
+  a.pointer("click", [10, 10]);
+  await turns();
+  await type(a, "5");
+  await press(a, "Tab");
+  await type(a, "180");
+  await press(a, "Enter");
+  await a.release();
+  // By hand: 5 at 180° (straight left) from (10, 10) ends at (5, 10).
+  assert.deepEqual(lines(a), ["0,0>10,0", "10,0>10,10", "10,10>5,10"]);
   assert.ok(await a.close(), "every body freed");
 });
 

@@ -11,7 +11,7 @@ import { warmthSources, warmthWords } from "./how-warm.ts";
 import type { StudyNow } from "./faces.ts";
 import { HEAT_MESHES, heatMeshWords } from "./heat-mesh.ts";
 import { othersIndices } from "./heat-run.ts";
-import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, hasOthers, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, OTHERS_WORDS, ROOMS, roomOf, setCooler, setHeater, setHeatMesh, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatMesh, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
+import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, hasOthers, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, mayWarm, OTHERS_WORDS, ROOMS, roomOf, setCooler, setHeater, setHeatMesh, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatMesh, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
 import type { HeldFace } from "./picks.ts";
 import { groupedOptions } from "./materials.ts";
 import { numberBox } from "./number-box.ts";
@@ -233,7 +233,7 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     });
     values.push(room);
     const preset = g.fluid === "own" ? null : FLUIDS[g.fluid];
-    const words = `${coolerWords(g, g.others ? (ui.othersCount ?? undefined) : undefined, unit)}. ${fluidWords(g.fluid, g.fluid === "own" ? g.coefficient : undefined)}.`;
+    const words = `${coolerWords(g, g.others ? (ui.othersCount ?? undefined) : undefined, unit)}. ${fluidWords(g.fluid, g.fluid === "own" ? g.coefficient : undefined, mayWarm(s, g))}.`;
     const groupBox = box("cooled", g, i, values, words);
     if (preset !== null || at !== null) {
       const sources = el("details", "testlab-page-sources");

@@ -26,6 +26,7 @@ import {
 import { FACE_FLASH_MS, pickHint, PRESS_HOLD_MS } from "../src/page.ts";
 import { AWAY_OVERLAY, MESH_CHECK_ABOUT } from "../src/mesh-check.ts";
 import { HELD_OVERLAY, loadOverlay, mountTestLabPage, pickedFace, RESULT_OVERLAY, STOPPED, readTestLab, studyNode, studyOverlays, studyLost, type StudyNow } from "../src/index.ts";
+import { quietHistory } from "./quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -73,7 +74,8 @@ export function standInAnswer(test: StressTest, bend = 0.002): StressTestResult 
     applied,
     reaction: [-applied[0], -applied[1], -applied[2]],
     size: 0.5,
-    nodes: 10,
+    // Fine's elements are half the size: eight times the points.
+    nodes: test.size === 1.44 ? 80 : 10,
     elements: 1,
     worstQuality: 0.8,
     method: "direct",
@@ -82,7 +84,7 @@ export function standInAnswer(test: StressTest, bend = 0.002): StressTestResult 
   };
 }
 
-function context(bodies = 2, meshOf: (faces: number) => DisplayMesh = bodyMesh) {
+function context(bodies = 2, meshOf: (faces: number) => DisplayMesh = bodyMesh, history = quietHistory()) {
   const doc = new Window().document as unknown as Document;
   const el = () => doc.createElement("div") as unknown as HTMLElement;
   const overlays = new Map<string, AnalysisOverlay>();
@@ -176,6 +178,7 @@ function context(bodies = 2, meshOf: (faces: number) => DisplayMesh = bodyMesh) 
     viewport,
     representations: registry,
     kernel,
+    history,
   } as unknown as WorkspaceContext;
   const status = () => ctx.properties.querySelector(".testlab-page-status")!.textContent!;
   const click = (sel: string) => (ctx.properties.querySelector(sel) as HTMLButtonElement).click();
@@ -1561,6 +1564,29 @@ test("a press whose release is never heard holds the panel's redraws for PRESS_H
   assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.value, "33");
 });
 
+test("a name half typed while an OK in Design is still being checked is there again once it lands (bug-reports #46)", async () => {
+  const history = quietHistory();
+  const c = context(1, bodyMesh, history);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle();
+  last<HTMLButtonElement>(c, "[data-testlab=add-case]")!.click();
+  for (let i = 0; i < 4; i++) await c.settle();
+  const win = c.ctx.properties.ownerDocument.defaultView as unknown as { Event: typeof Event };
+  const box = () => last<HTMLInputElement>(c, "[data-testlab=case-name]");
+  box()!.value = "Both at o";
+  box()!.dispatchEvent(new win.Event("input", { bubbles: true }));
+  let land!: () => void;
+  void history.hold(new Promise<void>((r) => (land = r)), true);
+  last<HTMLButtonElement>(c, ".testlab-case")!.click(); // the case shown already: looks the study up again
+  for (let i = 0; i < 3; i++) await c.settle();
+  assert.match(c.ctx.properties.textContent!, /Waiting for the last step in DesignLab to finish…/);
+  assert.equal(box() ?? null, null, "the note is in the boxes' place");
+  land();
+  for (let i = 0; i < 6; i++) await c.settle();
+  assert.equal(box()!.value, "Both at o");
+});
+
 test("a click that ends a press draws at once, as before: its handler's draw is not held (bug-reports #33, A4-5)", async () => {
   const c = context(1);
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
@@ -1575,4 +1601,23 @@ test("a click that ends a press draws at once, as before: its handler's draw is 
   pick.click();
   assert.equal(c.ctx.properties.contains(pick), false, "redrawn by the click's own handler, at once");
   assert.ok(last(c, "[data-testlab=pick-held]"), "the panel is drawn");
+});
+
+test("opened while an OK in Design is still being checked: says so, then lists the design that step leaves (bug-reports #46)", async () => {
+  const history = quietHistory();
+  let land!: () => void;
+  void history.hold(new Promise<void>((r) => (land = r)), true);
+  const c = context(1, bodyMesh, history);
+  let listed = 0;
+  c.ctx.representations.objectsOf = ((objectsOf) => (...a: Parameters<typeof objectsOf>) => (listed++, objectsOf(...a)))(c.ctx.representations.objectsOf.bind(c.ctx.representations));
+  design.names["body:feature-1"] = ["top", "bottom", "front"];
+  const page = mountTestLabPage(c.ctx);
+  for (let i = 0; i < 3; i++) await c.settle();
+  assert.match(c.ctx.properties.textContent!, /Waiting for the last step in DesignLab to finish…/);
+  assert.equal(listed, 0, "the design as it was is never read");
+  land();
+  for (let i = 0; i < 6; i++) await c.settle();
+  assert.ok(listed > 0);
+  assert.doesNotMatch(c.ctx.properties.textContent!, /Waiting for the last step/);
+  page.unmount();
 });

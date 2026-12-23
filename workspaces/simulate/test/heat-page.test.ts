@@ -7,6 +7,7 @@ import { ChangeNotes, DependencyGraph, KernelError, emptyProject, Representation
 import { meshSizeOf } from "../src/heat-mesh.ts";
 import { heatPlace, outsideWords } from "../src/heat-results.ts";
 import { COLDEST_OVERLAY, heatGroupOverlay, HEAT_ABOUT, HOTTEST_OVERLAY, mountTestLabPage, readTestFile, readTestLab, setHeatShown, studyNode, TEST_FILE_VERSION, type HeatStudy } from "../src/index.ts";
+import { quietHistory } from "./quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -128,7 +129,7 @@ function context(bodies = 1, mesh: DisplayMesh = bodyMesh(NAMES.length)) {
   graph.set({ id: "feature-1", label: "Box 1", workspace: "design", cost: "cheap" });
   const steps: string[] = [];
   const project = emptyProject();
-  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, history: quietHistory(), changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
   const q = <T extends Element = HTMLElement>(sel: string) => ctx.properties.querySelector<T & Element>(sel) as unknown as T | null;
   const status = () => q(".testlab-page-status")!.textContent!;
   const settle = async () => {

@@ -22,7 +22,7 @@ import { extrudeSketch } from "../src/extrude.ts";
 import { itemName, moveMarker } from "../src/timeline-edits.ts";
 import * as bar from "../src/timeline-bar.ts";
 import { DRAG_PIXELS, type BarAction } from "../src/timeline-bar.ts";
-import { dropState, gapX } from "../src/timeline-reorder.ts";
+import { dragItem, dropState, gapX } from "../src/timeline-reorder.ts";
 import { chooseBarAction } from "../src/timeline-menu.ts";
 import { releaseDom, rng } from "./timeline-bar-session.ts";
 
@@ -651,4 +651,37 @@ test("wiring, hand-worked (live previews batch 4): the marker's drag previews ea
   l2.dispatchEvent(pointer(back.window, "pointermove", 195));
   l2.dispatchEvent(pointer(back.window, "pointerup", 195, { y: 1500 }));
   assert.deepEqual(seen, [null, { kind: "marker", place: 3 }, null]);
+});
+
+test("a finger's long press that opened the item's menu is over: sliding on drags nothing under the menu, and the next press drags again", async () => {
+  const window = new Window();
+  const document = window.document as unknown as Document;
+  const row = document.createElement("div"), list = document.createElement("ol"), li = document.createElement("li");
+  list.append(li);
+  row.append(list);
+  document.body.append(row);
+  let cancelled = 0;
+  dragItem(row, list, li, { doc: threeItems(), id: "feature-3", editing: null, picked: true, act: () => {}, cancel: () => void cancelled++ });
+  const pointer = (type: string, clientX: number) => li.dispatchEvent(new (window as unknown as { PointerEvent: new (t: string, i: object) => Event }).PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "touch", button: 0, clientX }));
+  const line = () => row.querySelector(".timeline-reorder-line");
+  const drags = () => {
+    const was = globalThis.document;
+    (globalThis as { document?: Document }).document = document;
+    try {
+      pointer("pointermove", 60);
+    } finally {
+      (globalThis as { document?: Document }).document = was;
+    }
+    return line() !== null;
+  };
+  pointer("pointerdown", 0);
+  li.dispatchEvent(new window.Event("contextmenu", { bubbles: true }) as unknown as Event);
+  assert.equal(drags(), false);
+  pointer("pointerup", 60);
+  // With no menu the same press and slide is a drag, so the check above can fail.
+  pointer("pointerdown", 0);
+  assert.equal(drags(), true);
+  pointer("pointercancel", 60);
+  assert.equal(line(), null);
+  assert.equal(cancelled, 1);
 });

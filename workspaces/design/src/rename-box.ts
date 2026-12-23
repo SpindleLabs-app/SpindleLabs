@@ -6,6 +6,7 @@
 // or a click outside close it and nothing changes. A native modal dialog
 // like the row menu (delete-ask.ts), so keys typed in it never reach the
 // app's shortcuts and it sits above everything, the phone's drawer too.
+import { closeOnBackdrop } from "@fission/ui";
 
 export interface RenameBox {
   /**
@@ -100,12 +101,7 @@ export function renameBox(slot: HTMLElement): RenameBox {
     input.removeAttribute("aria-invalid");
   });
   // A click on the backdrop (outside the box) is a cancel.
-  box.addEventListener("click", (e) => {
-    if (e.target !== box) return;
-    const r = box.getBoundingClientRect();
-    const { clientX: x, clientY: y } = e as MouseEvent;
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) shut();
-  });
+  closeOnBackdrop(box, () => shut());
   box.addEventListener("contextmenu", (e) => e.stopPropagation());
   cancel.addEventListener("click", shut);
   go.addEventListener("click", submit);

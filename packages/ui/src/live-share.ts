@@ -5,6 +5,7 @@
 // said in plain words on the panel's status line. The requests are apps/fission live-session.ts's; this draws its view.
 // Styles: apps/fission styles/live.css.
 
+import { closeOnBackdrop } from "./backdrop.ts";
 import { colourOf, personLabel, type LivePersonView } from "./live-people.ts";
 
 export const LIVE_TITLE = "Design live with others";
@@ -108,12 +109,7 @@ export function livePanel(doc: Document, parts: LivePanelParts) {
     if (asking) return void ((asking = null), render(view));
     finish();
   });
-  dialog.addEventListener("click", (e) => {
-    if (e.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    const { clientX: x, clientY: y } = e as MouseEvent;
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) finish();
-  });
+  closeOnBackdrop(dialog, () => finish());
   // Keys typed here are the panel's, never the design's shortcuts.
   dialog.addEventListener("keydown", (e) => e.stopPropagation());
 

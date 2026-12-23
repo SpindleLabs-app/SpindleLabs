@@ -6,7 +6,7 @@
 // signing in, or uses their session; a visit with no account sends nothing.
 
 import { accountData, type AccountData, authClient, type AuthClient, checkConfig, type DataResult, FAILURE_WORDS, PENDING_EMAIL_KEY, type Plan, SESSION_KEY, type SmallStore } from "@fission/account";
-import { type AccountVersions, withIcon } from "@fission/ui";
+import { type AccountVersions, closeOnBackdrop, withIcon } from "@fission/ui";
 import { displayNameRow } from "./display-name.ts";
 import { hideNotice, showNotice } from "./app-notice.ts";
 import { type Designs, type DesignsHost, SIGNED_OUT_WORDS, startDesigns } from "./my-designs.ts";
@@ -280,9 +280,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
   let friends: FriendsDialog | null = null;
   dialog.setAttribute("aria-labelledby", "account-title");
   doc.body.append(dialog);
-  dialog.addEventListener("click", (e) => {
-    if (e.target === dialog) dialog.close();
-  });
+  closeOnBackdrop(dialog, () => dialog.close());
   button.addEventListener("click", () => open());
 
   function render() {

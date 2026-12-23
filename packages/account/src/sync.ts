@@ -52,6 +52,11 @@ export interface Link {
   /** SHA-256 of the file text last sent or fetched: the project changed when its text no longer has this hash. */
   readonly hash: string;
   /**
+   * SHA-256 of that same text as a newer build writes it, once that build found nothing changed here. `hash` stays as
+   * it was: a tab still on the older build shares this link and knows its own writing only (bug-reports #72, C4-4).
+   */
+  readonly now?: string;
+  /**
    * Set when the project must not be sent: its design was deleted from the account; too big (until the text changes);
    * or "left": it was in this browser before this person first signed in here and they chose not to keep it in their
    * account (on a shared computer it may be someone else's), until they choose to; or "refused": the service refused
@@ -83,8 +88,11 @@ export interface SyncDeps {
      * hash, made by the build before, then matches only this one (lost-work hunt 2026-11-12, issue #628 item 1).
      */
     stored?(id: string): Promise<string | null>;
-    /** Keeps `text` as project `id` (null: a new one), named `name`; gives its id. */
-    put(id: string | null, text: string, name: string, savedAt: Date): Promise<string>;
+    /**
+     * Keeps `text` as project `id` (null: a new one), named `name`; gives its id. Over a project only while it was last
+     * saved at `was`, the time `list` gave: null, and nothing written, when another tab saved it since (C4-5a).
+     */
+    put(id: string | null, text: string, name: string, savedAt: Date, was?: Date): Promise<string | null>;
   };
   hash(text: string): Promise<string>;
   /** A design's text as today's readers write it, or null when they can't read it: the account's text may be an older build's (#628 item 1). */
@@ -109,7 +117,7 @@ export const copyName = (name: string) => (name.endsWith(COPY) ? name : name + C
 function isLink(v: unknown): v is Link {
   if (typeof v !== "object" || v === null) return false;
   const l = v as Record<string, unknown>;
-  return typeof l.remote === "string" && typeof l.revision === "number" && Number.isSafeInteger(l.revision) && l.revision >= 1 && typeof l.hash === "string" && (l.skip === undefined || l.skip === "gone" || l.skip === "too-big" || l.skip === "left" || l.skip === "refused") && (l.copy === undefined || l.copy === true) && (l.adding === undefined || (typeof l.adding === "string" && Number.isFinite(Date.parse(l.adding))));
+  return typeof l.remote === "string" && typeof l.revision === "number" && Number.isSafeInteger(l.revision) && l.revision >= 1 && typeof l.hash === "string" && (l.now === undefined || typeof l.now === "string") && (l.skip === undefined || l.skip === "gone" || l.skip === "too-big" || l.skip === "left" || l.skip === "refused") && (l.copy === undefined || l.copy === true) && (l.adding === undefined || (typeof l.adding === "string" && Number.isFinite(Date.parse(l.adding))));
 }
 
 /** The links of `userId` in this browser; a damaged entry is dropped (its project is then sent as a new design, never lost). */
@@ -122,7 +130,7 @@ export function readLinks(store: SmallStore, userId: string): Map<string, Link> 
     return links;
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return links;
-  for (const [id, l] of Object.entries(raw)) if (isLink(l)) links.set(id, { remote: l.remote, revision: l.revision, hash: l.hash, ...(l.skip ? { skip: l.skip } : {}), ...(l.copy ? { copy: true as const } : {}), ...(typeof l.adding === "string" ? { adding: l.adding } : {}) });
+  for (const [id, l] of Object.entries(raw)) if (isLink(l)) links.set(id, { remote: l.remote, revision: l.revision, hash: l.hash, ...(l.now !== undefined ? { now: l.now } : {}), ...(l.skip ? { skip: l.skip } : {}), ...(l.copy ? { copy: true as const } : {}), ...(typeof l.adding === "string" ? { adding: l.adding } : {}) });
   return links;
 }
 
@@ -181,6 +189,12 @@ export function designSync(deps: SyncDeps) {
   const storage = { kind: "failed", reason: "storage" } as const;
 
   /** Sends every project in this browser that changed since it was last sent. */
+  /** Whether project `id`'s text, as this browser stores it, is still the one linked, though today's readers may write it another way. */
+  async function storedAsLinked(id: string, link: Link): Promise<boolean> {
+    const kept = deps.local.stored ? await deps.local.stored(id) : null;
+    return kept !== null && (await deps.hash(kept)) === link.hash;
+  }
+
   async function syncAll(): Promise<SyncReport> {
     return deps.lock(async () => {
       if (!stillMine()) return elsewhere;
@@ -253,18 +267,15 @@ export function designSync(deps: SyncDeps) {
         const restore = () => (before ? links.set(p.id, before) : links.delete(p.id));
         const pendingCopy = link?.adding !== undefined && link.copy === true; // an add of a "(copy)" not found: added again as one
         if (link?.adding !== undefined) link = undefined;
-        if (link && link.hash === hash) continue; // unchanged since sent or fetched (whatever skip says)
+        if (link && (link.hash === hash || link.now === hash)) continue; // unchanged since sent or fetched (whatever skip says)
         // Unchanged here, though today's readers write it another way than the build that made the link (an app update):
         // the text as stored is still the one linked. Sent as a change, every device's every project went up again after
         // an update, a device merely behind made a "(copy)", and one merely started took the revision from another
-        // device's real edit (#628 item 1). The link takes today's hash; nothing is sent.
-        if (link && deps.local.stored) {
-          const kept = await deps.local.stored(p.id);
-          if (kept !== null && kept !== text && (await deps.hash(kept)) === link.hash) {
-            links.set(p.id, { ...link, hash });
-            if (!keep()) return storage;
-            continue;
-          }
+        // device's real edit (#628 item 1). The link takes today's hash beside its own; nothing is sent.
+        if (link && (await storedAsLinked(p.id, link))) {
+          links.set(p.id, { ...link, now: hash });
+          if (!keep()) return storage;
+          continue;
         }
         if (link?.skip === "gone") gone.push(p.name); // changed here since: said every round, never sent
         if (link?.skip === "gone" || link?.skip === "left") continue; // deleted from the account, or left out: never sent
@@ -372,9 +383,15 @@ export function designSync(deps: SyncDeps) {
       if (linked && linked[1].revision === d.revision) id = linked[0];
       else {
         const here = linked ? await deps.local.text(linked[0]) : null;
-        const unchangedHere = linked !== undefined && here !== null && (await deps.hash(here)) === linked[1].hash;
+        const hashHere = here === null ? null : await deps.hash(here);
+        let unchangedHere = linked !== undefined && hashHere !== null && (hashHere === linked[1].hash || hashHere === linked[1].now || (await storedAsLinked(linked[0], linked[1])));
+        // Only over the state just compared: another tab may save the project in this very moment (C4-5a).
+        const over = unchangedHere ? await deps.local.put(linked![0], d.body, d.name, d.savedAt, projects.find((p) => p.id === linked![0])!.modified) : null;
+        unchangedHere = over !== null;
         if (linked && !unchangedHere) links.delete(linked[0]); // changed here too: it goes up as its own design
-        id = await deps.local.put(unchangedHere ? linked![0] : null, d.body, d.name, d.savedAt);
+        const put = over ?? (await deps.local.put(null, d.body, d.name, d.savedAt));
+        if (put === null) return storage; // a new project is never refused
+        id = put;
         // The hash of the text as kept here (opening may tidy a file's text), so it isn't taken for a change and sent back.
         const kept = await deps.local.text(id);
         links.set(id, { remote, revision: d.revision, hash: kept === null ? hash : await deps.hash(kept), ...(unchangedHere && linked![1].copy ? { copy: true as const } : {}) });

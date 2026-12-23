@@ -532,6 +532,38 @@ test("recoverUnsaved: a kept newer entry is put back by a build that reads it, a
   assert.equal(journal.items.size, 0);
 });
 
+test("recoverUnsaved: two changes a newer build left, an older build opened after each, both come back in the newer one (bug-reports #72, C4-5d)", async () => {
+  const journal = fakeStorage();
+  const kv = memoryKeyValue();
+  const refuses = [{ id: "design" as const, readData: () => { throw new NewerFormatError("newer"); } }];
+  const store = projectStore(kv, [], () => new Date(1000));
+  await store.save("p", part(10), new Date(1000));
+  for (const [w, at] of [[31, 5000], [32, 6000], [32, 6000]] as const) {
+    journal.setItem(unsavedKey("p"), journalEntry(projectToJson(part(w)), new Date(at), false, new Date(1000), "tab"));
+    assert.equal((await recoverUnsaved(store, journal, refuses)).length, 1);
+    assert.equal(journal.items.has(unsavedKey("p")), false);
+  }
+  assert.equal(journal.items.size, 2, "one place each; the same change twice has one");
+  assert.deepEqual(await recoverUnsaved(store, journal, refuses), [], "said once");
+  await recoverUnsaved(store, journal, []);
+  // Hand-worked: the first (5000) goes over the state both were made from, the second finds newer work and is kept beside it.
+  const widths = [];
+  for (const s of await store.list()) widths.push(widthOf(await store.open(s.id)));
+  assert.deepEqual(widths.sort(), [31, 32]);
+  assert.equal(journal.items.size, 0);
+});
+
+test("recoverUnsaved: the very same newer change met again takes no second place", async () => {
+  const journal = fakeStorage();
+  const refuses = [{ id: "design" as const, readData: () => { throw new NewerFormatError("newer"); } }];
+  const store = projectStore(memoryKeyValue(), [], () => new Date(1000));
+  for (let i = 0; i < 2; i++) {
+    journal.setItem(unsavedKey("p"), `@5000\n${projectToJson(part(31))}`);
+    await recoverUnsaved(store, journal, refuses);
+  }
+  assert.deepEqual([...journal.items.keys()], [NEWER_PREFIX + "p"]);
+});
+
 test("recoverUnsaved: says which projects an entry was put back into, and no others (#627 item 7)", async () => {
   const store = projectStore(memoryKeyValue(), []);
   await store.save("p", part(10), new Date(1000));

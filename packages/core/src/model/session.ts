@@ -4,6 +4,7 @@
 // historyNotBuilt stands in for it in tests of workspaces that never undo.
 
 import type { History } from "./history.ts";
+import { createPresses } from "./presses.ts";
 import type { GeometryReference } from "./references.ts";
 
 export type { History } from "./history.ts";
@@ -59,6 +60,7 @@ const notBuilt = (): never => {
   throw new Error("not implemented");
 };
 export const historyNotBuilt: History = {
+  presses: createPresses(),
   canUndo: notBuilt,
   canRedo: notBuilt,
   undoLabel: notBuilt,
@@ -86,6 +88,7 @@ export const historyNotBuilt: History = {
   working: notBuilt,
   callOff: notBuilt,
   callsOff: notBuilt,
+  calledOffHere: notBuilt,
   lastChange: notBuilt,
   whenIdle: notBuilt,
 };

@@ -21,8 +21,8 @@
 // shapes themselves do (overlap.ts), and the answer is said in words and
 // marked on both parts. Styles: src/styles/laser-page.css.
 
-import { NewerFormatError, type GeometryReference, type ListedObject, type MountedWorkspace, type Outline, type RepresentationRegistry, type WorkspaceContext } from "@fission/core";
-import { saveFile, type SaveKind } from "@fission/ui";
+import { NewerFormatError, workLanded, type GeometryReference, type ListedObject, type MountedWorkspace, type Outline, type RepresentationRegistry, type WorkspaceContext } from "@fission/core";
+import { saveFile, signKey, type SaveKind } from "@fission/ui";
 import { planeSeenAs } from "@fission/viewport";
 import { sheetDxf } from "./dxf.ts";
 import { createFlatView, type FlatScene } from "./flat-view.ts";
@@ -235,8 +235,11 @@ const browserSave =
 /** Asks how two parts lie (overlap.ts `partsRelation`, the kernel's answer); a test passes its own. */
 export type Relate = (a: Outline, b: Outline) => Promise<PartsRelation>;
 
-/** The most answers about pairs of parts kept at once (each a pair of outlines as text and a word): past it the oldest go. */
+/** The most answers about pairs of parts kept at once (each a pair of outlines as text and a word): past it the oldest go, never one for the bed as it is now. */
 const ANSWERS_KEPT = 400;
+
+/** Said while an OK pressed in Design is still being checked by the kernel: the parts are read once it lands. */
+export const WAITING_WORDS = "Waiting for the last step in DesignLab to finish…";
 
 /** The page's mounting; `save` replaces the browser's save box and `relate` the kernel's answer about two parts (tests). */
 export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: Relate): MountedWorkspace {
@@ -245,6 +248,8 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
   const relation: Relate = relate ?? ((a, b) => partsRelation(ctx.kernel, a, b));
   /** The kernel's answers about pairs of parts as they sit (both outlines, as text), so a redraw that moved neither asks nothing again. */
   const answers = new Map<string, PartsRelation>();
+  /** The pairs of the layout drawn, by the same text. */
+  const needed = new Set<string>();
   /** The pairs being asked about now, by the same text. */
   const asking = new Set<string>();
   /** The pairs of the layout drawn whose answer is known. */
@@ -336,7 +341,10 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
   const partBox = panel.querySelector<HTMLFieldSetElement>(".laser-page-part")!;
   const partWords = panel.querySelector<HTMLElement>(".laser-page-part-words")!;
 
+  /** Why the bed typed can't be used, while it is still in the boxes: no file is saved for the bed before it. */
+  let bedRefused: string | null = null;
   const fill = () => {
+    bedRefused = null;
     const d = data();
     input("width").value = String(d.bed.width);
     input("height").value = String(d.bed.height);
@@ -420,9 +428,11 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     // Pairs whose boxes overlap or all but touch (further apart, the parts are apart and nothing is asked): the answer kept
     // for them as they sit, or the kernel asked (the page is drawn again when it answers).
     pairs = [];
+    needed.clear();
     for (const [a, b] of overlapCandidates(layout.placed, BOX_MARGIN)) {
       if (!overlapMatters(opOf(d.ops, layout.placed[a].id), opOf(d.ops, layout.placed[b].id))) continue; // an engraving or a score on a part is what it is for
       const key = JSON.stringify([layout.placed[a].outline, layout.placed[b].outline]);
+      needed.add(key);
       const known = answers.get(key);
       if (known) pairs.push({ a, b, relation: known });
       else if (!asking.has(key)) {
@@ -431,7 +441,12 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
           .catch((e): PartsRelation => ({ relation: "unknown", why: e instanceof Error ? e.message : String(e) }))
           .then((answer) => {
             asking.delete(key);
-            if (answers.size >= ANSWERS_KEPT) answers.delete(answers.keys().next().value!);
+            // One the bed needs now is never let go: with more pairs than are kept, each answer pushed out another, which
+            // was asked again for ever, and some overlaps were never said (bug-reports #41).
+            for (const old of answers.keys()) {
+              if (answers.size < ANSWERS_KEPT) break;
+              if (!needed.has(old)) answers.delete(old);
+            }
             answers.set(key, answer);
             if (live) draw(false);
           });
@@ -479,8 +494,8 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
         return li;
       }),
     );
-    words.textContent = layoutWords(layout, offered.length, d.bed, pairs);
-    for (const b of buttons) b.disabled = layout.placed.length === 0;
+    words.textContent = bedRefused ?? layoutWords(layout, offered.length, d.bed, pairs);
+    for (const b of buttons) b.disabled = bedRefused !== null || layout.placed.length === 0;
     arrange.disabled = Object.keys(d.placed).length === 0;
     partBox.hidden = part === null;
     if (part) {
@@ -505,6 +520,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     if (name === "angle") return turn(p.id, 0, typed);
     put(p, { x: name === "x" ? typed : p.x, y: name === "y" ? typed : p.y, angle: p.angle, ...(p.flip && { flip: true as const }) }, `Move ${p.label} on the laser bed`);
   };
+  panel.querySelector(".laser-page-turns")!.append(signKey(["x", "y", "angle"].map(input)));
   for (const name of ["x", "y", "angle"]) input(name).addEventListener("change", () => onPart(name));
   for (const b of panel.querySelectorAll<HTMLButtonElement>("button[data-turn]")) b.addEventListener("click", () => picked !== null && turn(picked, Number(b.dataset.turn)));
   panel.querySelector<HTMLButtonElement>("button[data-flip]")!.addEventListener("click", () => picked !== null && flip(picked));
@@ -527,6 +543,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     const gap = Number(input("gap").value);
     const empty = ["width", "height", "gap"].some((n) => input(n).value.trim() === "");
     const why = empty ? "Type a number of mm in each box." : bedRefusal({ width, height }, gap);
+    bedRefused = why;
     if (why) {
       words.textContent = why;
       for (const b of buttons) b.disabled = true;
@@ -541,9 +558,11 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
   const name = () => (ctx.project.name || "laser-sheet").replace(/[\\/:*?"<>|]+/g, "-");
   for (const b of buttons)
     b.addEventListener("click", async () => {
-      const d = data();
       const svg = b.dataset.save === "svg";
       try {
+        while (live && (underWay !== null || behind())) await (underWay ?? show(false, true)); // the sheet as it was is never saved for the design as it is
+        if (!live || b.disabled) return; // nothing left on the bed, said in words
+        const d = data();
         const saved = await saveText(svg ? sheetSvg(layout, d.bed, ctx.project.name || "Laser sheet", d.ops) : sheetDxf(layout, d.bed, d.ops), name(), svg ? SVG_KIND : DXF_KIND);
         if (live) words.textContent = saved === false ? `Save ${svg ? "SVG" : "DXF"} cancelled: nothing was saved.` : `Saved ${saved}: ${layoutWords(layout, offered.length, d.bed, pairs)}`;
       } catch (e) {
@@ -551,15 +570,44 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
       }
     });
 
-  const show = async (frame: boolean) => {
+  /** The design (the project's own data object, replaced by every change) the newest read is of. */
+  let readOf: unknown;
+  /** The read that is waiting for an OK to land (its number), which reads the design it leaves; 0 when none is. */
+  let landingRead = 0;
+  /** The newest read still running, for Save to wait on; null when none is. */
+  let underWay: Promise<void> | null = null;
+  /** Reads the parts and draws them; `beside`: the design changed beside the page, so what is typed in the boxes stays. */
+  const show = (frame: boolean, beside = false): Promise<void> => {
+    const mine = read(frame, beside).finally(() => {
+      if (underWay === mine) underWay = null;
+    });
+    underWay = mine;
+    return mine;
+  };
+  /** Whether the bed may not hold the design as it is, or as an OK still being checked will leave it (bug-reports #41, #46). */
+  const behind = () => ctx.history.working() || ctx.project.workspaces.design !== readOf;
+  const read = async (frame: boolean, beside: boolean) => {
     const mine = ++reading;
+    // An OK pressed in Design and still being checked is part of the design asked for: it lands first.
+    for (let landing = workLanded(ctx.history); landing !== null; landing = workLanded(ctx.history)) {
+      words.textContent = WAITING_WORDS;
+      landingRead = mine;
+      await landing;
+      if (!live || mine !== reading) return;
+    }
+    landingRead = 0;
+    readOf = ctx.project.workspaces.design;
     const next = await readParts(ctx.representations, ctx.representations.objectsOf(OUTLINES_LISTER, ctx.project));
     if (!live || mine !== reading) return;
     offered = next;
-    fill();
+    if (!beside) fill();
     draw(frame);
   };
   const ready = show(true);
+  // The design changed while the page is on screen: an OK landed after the switch here, or an edit beside it in split view.
+  const stopReading = ctx.history.onChange(() => {
+    if (live && awake && landingRead !== reading && ctx.project.workspaces.design !== readOf) show(false, true).catch(() => {});
+  });
   return {
     ready,
     sleep() {
@@ -576,6 +624,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     unmount() {
       live = false;
       stopFollowing();
+      stopReading();
       if (awake) hideView();
       awake = false;
       list.remove();

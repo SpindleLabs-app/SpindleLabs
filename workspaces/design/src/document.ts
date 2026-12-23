@@ -210,6 +210,12 @@ export interface KeptShape {
   points: SketchPoint[];
   curves: SketchCurve[];
   placement?: SketchPlacement;
+  /**
+   * Whether `placement` is an origin plane's (XZ or YZ), from Design data version 33 (bug-reports #61 L3-1): such a
+   * plane never moves, so an extrude on it has no base frame (rebuild.ts `baseOf`), kept or not. A face of a body can
+   * lie in the very same frame and does move, so the frame alone doesn't tell. Left out in data from before.
+   */
+  origin?: true;
 }
 
 /** An extrude's kept shape, or undefined while its sketch makes an outline. */
@@ -284,7 +290,7 @@ export type Marker = string;
 
 export interface DesignDocument {
   /** Version of this part of the project file (see docs/project-format.md). */
-  version: 32;
+  version: 34;
   /** The number the next new id gets. Ids are never reused, even after a delete (docs/document-model.md, section 2). */
   nextId: number;
   profiles: ReadyProfile[];
@@ -1388,6 +1394,7 @@ function checkFaceSketch(f: Feature, content: Sketch, byId: ReadonlyMap<string, 
   if (Object.hasOwn(face, "first") && (face.first !== true || !Object.hasOwn(face, "body"))) throw new Error(`${at}'s first must be true, on a sketch with a body frame, not ${shown(face.first)}`);
   // SL #759 item 4 (version 30): marked as drawn before, its body frame recorded without its body's base; only ever true, and with a body frame.
   if (Object.hasOwn(face, "unbased") && (face.unbased !== true || !Object.hasOwn(face, "body"))) throw new Error(`${at}'s unbased must be true, on a sketch with a body frame, not ${shown(face.unbased)}`);
+  if (Object.hasOwn(face, "unchamfered") && (face.unchamfered !== true || !Object.hasOwn(face, "body"))) throw new Error(`${at}'s unchamfered must be true, on a sketch with a body frame, not ${shown(face.unchamfered)}`);
   // SL #539: the body's size when drawn (its scale factors multiplied), a number above 0.
   const body = face.body as Record<string, unknown> | undefined;
   if (body !== undefined && Object.hasOwn(body, "size") && !(typeof body.size === "number" && Number.isFinite(body.size) && body.size > 0)) throw new Error(`${at}'s body frame's size must be a number above 0, not ${shown(body.size)}`);
@@ -1500,6 +1507,10 @@ function checkProjections(f: Feature, content: Sketch, byId: ReadonlyMap<string,
     const curve = curves.get(p.made);
     // A point (an edge seen end on) may be one a curve is drawn from: the sketch tool shares a point it lands on (27e).
     if (curve === undefined && !points.has(p.made)) throw new Error(`${name} made ${shown(p.made)}, which is not one of the sketch's curves or points`);
+    if (Object.hasOwn(p, "corners")) {
+      if (!Array.isArray(p.corners) || p.corners.length !== 2 || !p.corners.every((n) => typeof n === "string" && n.length > 0) || p.corners[0] === p.corners[1]) throw new Error(`${name} has corners that are not two different names`);
+      if (curve?.kind !== "line") throw new Error(`${name} has corners but made no line`);
+    }
     for (const q of [p.made, ...(curve ? curvePoints(curve) : [])]) {
       if (owned.has(q)) throw new Error(`${at}: ${q} is made by two projections`);
       if (pinned.has(q)) throw new Error(`${at}: ${q} is projected, so it can't be pinned too`);
@@ -1513,6 +1524,7 @@ function checkKept(kept: unknown, feature: string): void {
   const at = `Design feature ${feature}'s kept shape`;
   if (!isRecord(kept) || !Array.isArray(kept.points) || !Array.isArray(kept.curves)) throw new Error(`${at} needs points and curves lists`);
   if (Object.hasOwn(kept, "placement")) checkPlacement(kept.placement, `${at}'s placement`);
+  if (Object.hasOwn(kept, "origin") && (kept.origin !== true || !Object.hasOwn(kept, "placement"))) throw new Error(`${at}'s origin must be true, on a shape with a placement, not ${shown(kept.origin)}`);
   notTooMany(kept.points.length + kept.curves.length, DESIGN_LIMITS.sketch, `${at} has`, "points and curves");
   checkContent(kept.points, kept.curves, at);
   const seen = new Set<string>();
@@ -1642,6 +1654,7 @@ export function withRuledNames(doc: DesignDocument): DesignDocument {
     if (isDuplicateItem(f)) return "Copy";
     if (isSketchExtrude(f)) return "Extrude";
     if (isChamferItem(f)) return "Chamfer";
+    if (isShellItem(f)) return "Shell";
     const kind = kindOf(f);
     return kind === null ? "Item" : SHAPE_LABELS[kind];
   };
@@ -2176,6 +2189,31 @@ function hasVersion31Fields(d: Record<string, unknown>): boolean {
   return Object.hasOwn(d, "colours");
 }
 
+/** Whether older data has a kept shape marked `origin` or a face sketch marked `unchamfered`, which only version 33 has. */
+function hasVersion33Fields(d: Record<string, unknown>): boolean {
+  if (isRecord(d.kept) && Object.values(d.kept).some((k) => isRecord(k) && Object.hasOwn(k, "origin"))) return true;
+  return Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && isRecord(s.face) && Object.hasOwn(s.face, "unchamfered"));
+}
+
+/**
+ * Version 32 data as version 33 (bug-reports #61 L3-4): every sketch with a body frame on a face named after a Chamfer's
+ * (its own, or a Shell's wall or a copy made from it, whose names hold that name encoded) marked `unchamfered`, its frame
+ * recorded without the one its body had when chamfered; the rebuild carries it as before and writes it again (rebuild.ts
+ * `rebased`), which takes the mark off.
+ */
+export function migrateDesignV32(d: Record<string, unknown>): Record<string, unknown> {
+  const features = isRecord(d.timeline) && Array.isArray(d.timeline.features) ? d.timeline.features : [];
+  const on = new Set(features.flatMap((f) => (isRecord(f) && isRecord(f.intent) && isRecord(f.intent.parameters) && typeof f.intent.parameters.plane === "string" && f.intent.parameters.plane.includes("chamfer") ? [f.id] : [])));
+  if (!Array.isArray(d.sketches) || on.size === 0) return { ...d, version: 33 };
+  const sketches = d.sketches.map((s) => (isRecord(s) && on.has(s.id) && isRecord(s.face) && Object.hasOwn(s.face, "body") ? { ...s, face: { ...s.face, unchamfered: true } } : s));
+  return { ...d, sketches, version: 33 };
+}
+
+/** Whether older data has a projection naming the corners its line's ends are on, which only version 34 has. */
+function hasVersion34Fields(d: Record<string, unknown>): boolean {
+  return Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && Array.isArray(s.projected) && s.projected.some((p) => isRecord(p) && Object.hasOwn(p, "corners")));
+}
+
 /** Whether version 29 data has a face sketch marked `unbased`, which only version 30 marks. */
 function hasVersion30Fields(d: Record<string, unknown>): boolean {
   return Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && isRecord(s.face) && Object.hasOwn(s.face, "unbased"));
@@ -2386,7 +2424,7 @@ function checkMore(more: unknown, f: Feature, i: number, byId: ReadonlyMap<strin
 export const COLOUR_SHAPE = /^#[0-9a-f]{6}$/;
 
 /** The Design data version this SpindleLabs writes; readDesignDocument upgrades older data to it. */
-export const DESIGN_VERSION = 32;
+export const DESIGN_VERSION = 34;
 
 /**
  * `d` with sketch items `at`, each on a construction plane, depending on that plane, first (as `sketchInputs` lists it):
@@ -2556,10 +2594,19 @@ export function readDesignDocument(data: unknown): DesignDocument {
   // last to change the body, so a held name may be on a plain body, which no version 31 reader takes; those of version 31
   // data are named so at the end, once the data is checked (pin-maker.ts `withMakers`).
   const before32 = v31.version === 31;
-  const d = (before32 ? { ...v31, version: 32 } : v31) as Partial<DesignDocument>;
+  // Version 33 (bug-reports #61): a kept shape says when it lay on an origin plane (left as saved without it), and a
+  // sketch on a Chamfer's sloping face records the frame of the body it was cut on; one from before is marked.
+  if ((v31.version === 31 || v31.version === 32) && hasVersion33Fields(v31)) throw new Error(`Design data says version ${shown(given)} but has a kept shape marked as on an origin plane or a sketch marked as drawn before version 33, which only version 33 marks`);
+  const v32 = before32 ? { ...v31, version: 32 } : v31;
+  const v33 = v32.version === 32 ? migrateDesignV32(v32) : v32;
+  // Version 34 (bug-reports #75 M2-2) lets a projected line hold the corners its ends are on, which version 33 never held
+  // (a version 33 reader would swap its ends when a side beside its edge is drawn again); other version 33 data is read as
+  // it is, its ends where they were saved, and its next rebuild writes them.
+  if (v33.version === 33 && hasVersion34Fields(v33)) throw new Error(`Design data says version ${shown(given)} but has a projected line naming the corners its ends are on, which version 34 brought`);
+  const d = (v33.version === 33 ? { ...v33, version: 34 } : v33) as Partial<DesignDocument>;
   // Text quoted, so "5" (text) never reads as the 5 it is not (app sweep, finding 25).
   // A whole number above DESIGN_VERSION is from a newer SpindleLabs (kept by the unsaved-changes journal for it); anything else is wrong.
-  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31 or 32)`);
+  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33 or 34)`);
   // An empty timeline is an empty design (24f4: everything deleted), shown with no body.
   if (!Array.isArray(d.profiles) || !Array.isArray(d.timeline?.features)) throw new Error("Design data has no timeline");
   if (!Array.isArray(d.sketches)) throw new Error("Design data has no sketches list");
@@ -2582,7 +2629,7 @@ export function readDesignDocument(data: unknown): DesignDocument {
     if (intent.type === "sketch" && missesItsPlane(f)) unplaned.push(i);
   }
   // Read again with each sketch on a construction plane depending on it, where an edit had dropped it (A1-1).
-  if (unplaned.length > 0) return readDesignDocument(withConstructPlaneDependency((before32 ? { ...d, version: 31 } : d) as DesignDocument, unplaned));
+  if (unplaned.length > 0) return readDesignDocument(withConstructPlaneDependency((before32 ? v31 : d) as DesignDocument, unplaned));
   // Two items with one id are said as that first (timeline hunt, finding 12: a sketch item's id given to another item
   // was refused as "a sketch with no content", sending the reader to the wrong place); every id is checked below.
   const itemIds = new Set<string>();
@@ -2612,7 +2659,11 @@ export function readDesignDocument(data: unknown): DesignDocument {
   const items = d.timeline.features.filter(isSketchItem);
   // Read again without the pins of points a deleted projection had taken (L4-1).
   const unpinned = withoutLostPins(d as DesignDocument, items, sketchIds);
-  if (unpinned !== d) return readDesignDocument(before32 ? { ...unpinned, version: 31 } : unpinned); // still as version 31 data: its held names are moved over at the end
+  if (unpinned !== d) {
+    // Version 31 data as it was, before its sketches were marked for version 33; its held names are moved over at the end.
+    const old = v31 as unknown as DesignDocument;
+    return readDesignDocument(before32 ? withoutLostPins(old, old.timeline.features.filter(isSketchItem), new Map(old.sketches.map((s) => [s.id, s]))) : unpinned);
+  }
   for (const f of items) {
     const content = sketchIds.get(f.id);
     if (content === undefined) throw new Error(`Design timeline item ${f.id} is a sketch with no content in the sketches list`);

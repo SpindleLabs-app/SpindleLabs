@@ -13,6 +13,7 @@
 // it can't promise a kept shape the rebuild then doesn't have.
 // Styles: src/styles/delete-ask.css.
 
+import { closeOnBackdrop } from "@fission/ui";
 import type { Feature, KernelCalls } from "@fission/core";
 import { bodyItem, isMoveItem, isSketchExtrude, isSketchItem, type DesignDocument } from "./document.ts";
 import { movedBodies } from "./move.ts";
@@ -246,12 +247,7 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
   };
   for (const d of [menu, box]) {
     // A click on the backdrop (outside the box) is a cancel.
-    d.addEventListener("click", (e) => {
-      if (e.target !== d) return;
-      const r = d.getBoundingClientRect();
-      const { clientX: x, clientY: y } = e as MouseEvent;
-      if (x < r.left || x > r.right || y < r.top || y > r.bottom) shut(d);
-    });
+    closeOnBackdrop(d, () => shut(d));
     // The app's shortcuts listen on the document: keep these keys to the dialog (Escape closes it).
     d.addEventListener("keydown", (e) => {
       if ((e as KeyboardEvent).key === "Escape") {
@@ -278,7 +274,7 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
           const b = button(`row-menu-${e.action}`, e.label);
           b.setAttribute("role", "menuitem");
           // "Edit feature" reads "Edit Extrude 1" (25a2), "Edit Sketch" "Edit Sketch 1" (25a3); "Move the marker here", "Move the marker to just after Sketch 1".
-          b.setAttribute("aria-label", e.action === "edit" || e.action === "edit-sketch" ? `Edit ${name}` : `${e.label.replace(" here", "")}${e.action === "marker" ? " to just after" : ""} ${name}`);
+          b.setAttribute("aria-label", e.action === "edit" || e.action === "edit-sketch" ? `Edit ${name}` : e.action === "new-face" ? `${e.label} for ${name}` : `${e.label.replace(" here", "")}${e.action === "marker" ? " to just after" : ""} ${name}`);
           if (e.off !== null) {
             // Greyed, with why under its words (a phone shows no tooltip).
             b.disabled = true;

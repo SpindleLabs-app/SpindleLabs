@@ -209,7 +209,7 @@ function placeOn(meshes: readonly AreaMesh[], printer: PrinterArea, extras: Firs
 export const BUILD_AREA_ROW = "origin-build-area";
 /** Its row's name and hover words. */
 export const BUILD_AREA_LABEL = "Build area (P1S)";
-export const BUILD_AREA_TITLE = "Shows what a Bambu Lab P1S can print (256 × 256 mm, 250 mm high), where Slice for printing will put the plate under the bodies shown; red when they won't fit, and why.";
+export const BUILD_AREA_TITLE = "Shows what a Bambu Lab P1S can print (256 × 256 mm, 250 mm high), where Slice for printing will put the plate under the bodies shown; red when they won't fit, and why. Tree supports can reach a little further out.";
 
 /** Where the eye's choice is kept: a view setting of this browser, like the nozzle, never part of a design. */
 export const BUILD_AREA_KEY = "spindlelabs.design.buildArea";

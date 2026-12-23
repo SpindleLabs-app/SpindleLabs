@@ -14,7 +14,7 @@
 
 import { notABody } from "./body-uses.ts";
 import type { Feature } from "@fission/core";
-import { bodyItem, constructOf, counted, freshName, insertAt, insertItem, isConstructItem, isPatternItem, isPiece, makesBody, shown, takenNames, type DesignDocument } from "./document.ts";
+import { bodyItem, constructOf, counted, freshName, insertAt, insertItem, isConstructItem, isPatternItem, isPiece, makesBody, numberedWhenBuilt, shown, takenNames, type DesignDocument } from "./document.ts";
 import { recounted } from "./pattern-recount.ts";
 import { CONSTRUCT_KINDS, CONSTRUCT_REF } from "./construct-data.ts";
 import { patternProblem, patternSummary, patternValuesOf, savedValues, turnAxisItem, type PatternValues, type TurnAxis } from "./pattern-values.ts";
@@ -82,7 +82,8 @@ export function insertPattern(doc: DesignDocument, bodies: readonly string[], va
     const at = item === null ? -1 : doc.timeline.features.findIndex((f) => f.id === item);
     const f = doc.timeline.features[at];
     const numbered = (doc.bodies ?? []).some((x) => x.id === b);
-    if (f === undefined || !(isPiece(b) ? numbered : makesBody(f))) throw new Error(notABody(doc, b));
+    // An Extrude Join's own body too, once numbered (bug-reports #69 C9-5), as Move and Duplicate take it.
+    if (f === undefined || !(numberedWhenBuilt(b, f) ? numbered : makesBody(f))) throw new Error(notABody(doc, b));
     if (at >= end) throw new Error(`${f.provenance.self.label} comes after the rollback marker, so a Pattern put in at the marker can't use it`);
     return f;
   });

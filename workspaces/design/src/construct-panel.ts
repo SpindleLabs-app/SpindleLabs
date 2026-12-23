@@ -11,7 +11,7 @@
 // src/styles/construct-panel.css.
 
 import { wordsInUnit } from "@fission/core";
-import { currentUnit } from "@fission/ui";
+import { currentUnit, signKey } from "@fission/ui";
 import { CONSTRUCT_KINDS, kindNumber, type ConstructKind } from "./construct-data.ts";
 import { KIND_WORDS } from "./construct.ts";
 import { DEFAULT_ANGLE, DEFAULT_DISTANCE, KIND_GROUPS, type Choice } from "./construct-tool.ts";
@@ -112,7 +112,7 @@ export function constructPanel(slot: HTMLElement, on: ConstructEvents): Construc
   cancel.type = "button";
   cancel.addEventListener("click", () => on.cancel());
   const buttons = el("div", "", "construct-panel-buttons");
-  buttons.append(ok, cancel);
+  buttons.append(ok, cancel, signKey([numberInput, angleInput]));
   box.append(title, kindRow, rows, numberRow, angleRow, preview, error, buttons);
 
   let open = false;

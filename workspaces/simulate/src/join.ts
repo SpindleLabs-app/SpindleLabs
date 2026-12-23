@@ -155,6 +155,10 @@ export interface JoinPart {
 export const JOINED_HEAT =
   "Heat crosses where the bodies meet as if they were one piece of one material. A real joint (glue, screws, a thin gap) lets less heat across, so the side the heat comes from may really get hotter, and the other side cooler, than shown.";
 
+/** What a stress study joining bodies says beside the join: a join is as strong as the material here (bug-reports #40). */
+export const JOINED_STRESS =
+  "Where the bodies meet they are tested as if they were one piece of one material. A real joint (glue, screws, a press fit) is usually weaker, and this test doesn't check it.";
+
 /** What the page says when the union gives several pieces: the bodies don't make one part. */
 export const apartWords = (names: readonly string[], pieces: number): string =>
   `${listWords(names)} don't all touch, so they can't be joined into one part (joining them gives ${pieces} separate pieces). Move them in Design so they touch or overlap, or test them one at a time.`;

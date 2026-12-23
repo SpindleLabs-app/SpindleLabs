@@ -1,0 +1,242 @@
+{
+  "formatVersion": 2,
+  "links": [],
+  "materials": [],
+  "name": "M8 rounded",
+  "units": {
+    "length": "mm"
+  },
+  "workspaces": {
+    "design": {
+      "bodies": [
+        {
+          "id": "body:feature-23",
+          "number": 1
+        }
+      ],
+      "nextBody": 2,
+      "nextId": 24,
+      "profiles": [],
+      "sketches": [
+        {
+          "constraints": [
+            {
+              "a": "point-2",
+              "b": "point-3",
+              "id": "constraint-5",
+              "kind": "horizontal"
+            },
+            {
+              "a": "point-6",
+              "b": "point-9",
+              "id": "constraint-11",
+              "kind": "vertical"
+            },
+            {
+              "a": "point-12",
+              "b": "point-15",
+              "id": "constraint-17",
+              "kind": "horizontal"
+            },
+            {
+              "a": "point-15",
+              "b": "point-18",
+              "id": "constraint-20",
+              "kind": "vertical"
+            },
+            {
+              "a": "point-18",
+              "b": "point-2",
+              "id": "constraint-22",
+              "kind": "horizontal"
+            }
+          ],
+          "curves": [
+            {
+              "end": "point-3",
+              "id": "line-4",
+              "kind": "line",
+              "start": "point-2"
+            },
+            {
+              "centre": "point-7",
+              "end": "point-6",
+              "id": "arc-8",
+              "kind": "arc",
+              "start": "point-3"
+            },
+            {
+              "end": "point-9",
+              "id": "line-10",
+              "kind": "line",
+              "start": "point-6"
+            },
+            {
+              "centre": "point-13",
+              "end": "point-12",
+              "id": "arc-14",
+              "kind": "arc",
+              "start": "point-9"
+            },
+            {
+              "end": "point-15",
+              "id": "line-16",
+              "kind": "line",
+              "start": "point-12"
+            },
+            {
+              "end": "point-18",
+              "id": "line-19",
+              "kind": "line",
+              "start": "point-15"
+            },
+            {
+              "end": "point-2",
+              "id": "line-21",
+              "kind": "line",
+              "start": "point-18"
+            }
+          ],
+          "id": "sketch-1",
+          "points": [
+            {
+              "id": "point-2",
+              "x": 5,
+              "y": 0
+            },
+            {
+              "id": "point-3",
+              "x": 35,
+              "y": 0
+            },
+            {
+              "id": "point-6",
+              "x": 40,
+              "y": 5
+            },
+            {
+              "id": "point-7",
+              "x": 35,
+              "y": 5
+            },
+            {
+              "id": "point-9",
+              "x": 40,
+              "y": 25
+            },
+            {
+              "id": "point-12",
+              "x": 35,
+              "y": 30
+            },
+            {
+              "id": "point-13",
+              "x": 35,
+              "y": 25
+            },
+            {
+              "id": "point-15",
+              "x": 0,
+              "y": 30
+            },
+            {
+              "id": "point-18",
+              "x": 0,
+              "y": 0
+            }
+          ]
+        }
+      ],
+      "timeline": {
+        "features": [
+          {
+            "dependsOn": [],
+            "id": "sketch-1",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 1 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-1",
+                "label": "Sketch 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-1"
+            ],
+            "id": "feature-23",
+            "intent": {
+              "parameters": {
+                "distance": 5,
+                "region": {
+                  "centroid": [
+                    19.82962820909983,
+                    14.999999999999998
+                  ],
+                  "outer": [
+                    {
+                      "curve": "line-4",
+                      "reversed": false
+                    },
+                    {
+                      "curve": "arc-8",
+                      "reversed": false
+                    },
+                    {
+                      "curve": "line-10",
+                      "reversed": false
+                    },
+                    {
+                      "curve": "arc-14",
+                      "reversed": false
+                    },
+                    {
+                      "curve": "line-16",
+                      "reversed": false
+                    },
+                    {
+                      "curve": "line-19",
+                      "reversed": false
+                    },
+                    {
+                      "curve": "line-21",
+                      "reversed": false
+                    }
+                  ]
+                },
+                "sketch": "sketch-1"
+              },
+              "summary": "Extrude Sketch 1 by 5 mm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-1",
+                  "label": "Sketch 1",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-23",
+                "label": "Extrude 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          }
+        ]
+      },
+      "version": 31
+    }
+  }
+}
