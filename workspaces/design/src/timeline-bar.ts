@@ -708,6 +708,7 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
     // Its card (timeline-card.ts) says all this and shows its shape, so the app's own hover box holds the title back and shows nothing.
     li.dataset.ownTip = "";
     li.tabIndex = 0;
+    if (wiring.picked === item.id) li.setAttribute("aria-current", "true"); // the picked one, said as well as shown
     li.addEventListener("pointerenter", (e) => {
       if (e.pointerType !== "touch" && e.buttons === 0) card(li, i);
     });

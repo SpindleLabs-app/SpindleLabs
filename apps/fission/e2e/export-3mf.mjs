@@ -141,7 +141,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
         // The Cut is not in the file: the plain 40 × 30 × 20 box, 24,000 mm³ (the design is 24,000 − π · 25 · 10 = 23,214.6).
         assert.equal(readBack(file, kind), "8 12 24000.000");
         await page.waitForFunction(() => document.getElementById("solid-badge")?.hidden === false);
-        const missing = `Extrude 1 failed, so it is not in the ${name}: the part is saved without it. Fix it in the timeline (red) to include it.`;
+        const missing = `Extrude 1 failed, so it is not in the ${name}: the part is saved without it. Fix it in the timeline (red, marked failed) to include it.`;
         // Named after the design, "Holed box", as its STL is (SL #764 item 7; e2e/export-failed.mjs).
         assert.equal(download.suggestedFilename(), `Holed box.${kind}`);
         await page.waitForFunction((k) => document.getElementById("action-note")?.textContent?.startsWith(`Exported Holed box.${k}.`), kind);

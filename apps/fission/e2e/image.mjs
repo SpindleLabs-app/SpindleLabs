@@ -289,7 +289,7 @@ try {
   await check("a file the browser can't decode, and one that is not an image, each show their message", async () => {
     await page.setInputFiles("#image-file", { name: "broken.png", mimeType: "image/png", buffer: broken });
     await page.waitForFunction(() => document.querySelector("#image-error")?.textContent !== "");
-    assert.equal(await page.textContent("#image-error"), "The headers look right, but the browser could not decode the picture in this PNG file.");
+    assert.equal(await page.textContent("#image-error"), "The picture in this PNG file is damaged or cut short, so it can't be opened.");
     await page.setInputFiles("#image-file", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
     await page.waitForFunction(() => document.querySelector("#image-error")?.textContent === "This file is not a PNG or JPEG image.");
     // The image that was open stays open.

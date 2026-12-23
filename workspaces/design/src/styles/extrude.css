@@ -13,6 +13,7 @@
 .extrude .extrude-profile { font-weight: 600; }
 .extrude .extrude-profile.extrude-unpicked { font-weight: normal; font-style: italic; color: var(--line-6cc4ff); }
 .extrude .extrude-clear { padding: 0 8px; }
+.extrude #extrude-error { color: var(--danger); } /* a refusal is red, as every other tool's */
 .extrude .extrude-status { color: var(--text-soft); }
 .extrude .extrude-note { color: var(--text-8b95a3); font-size: 0.9em; }
 .extrude .extrude-buttons { display: flex; gap: 6px; margin-top: 4px; }

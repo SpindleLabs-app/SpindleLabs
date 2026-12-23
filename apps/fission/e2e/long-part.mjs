@@ -163,7 +163,10 @@ try {
         near(back.up, home.up, 1e-9, "and its screen's up as it was");
         await press(page, '#viewport [data-view="top"]', tap);
         const top = await still(page);
-        near(top.up, [0, 1, 0], 1e-6, "Top: +Y up on screen");
+        // Straight down the orbit has no turn, so the app stands 1e-6 of its distance off it, below on the screen (views.ts
+        // `orbitSafeOffset`): the screen's up leans up the same angle, (0, cos 1e-6, sin 1e-6) = (0, 1, 1e-6). Against (0, 1, 0)
+        // the lean alone used up the whole 1e-6, and the angle's rounding (acos beside 1: a few 1e-9) failed it 1 run in 3.
+        near(top.up, [0, 1, 1e-6], 1e-8, "Top: +Y up on screen");
         await press(page, '#viewport [data-view="front"]', tap);
         const front = await still(page);
         near(front.up, [0, 0, 1], 1e-6, "Front: +Z up on screen");

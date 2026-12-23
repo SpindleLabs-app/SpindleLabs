@@ -196,6 +196,7 @@ export const SECONDS = {
   "review-page.mjs": 1,
   "save-name.mjs": 30,
   "save-picker.mjs": 31,
+  "screen-reader.mjs": 25,
   "select-all.mjs": 33,
   "select-lists.mjs": 9,
   "settings-follow.mjs": 54,

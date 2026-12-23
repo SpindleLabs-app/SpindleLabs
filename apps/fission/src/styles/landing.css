@@ -121,8 +121,8 @@ html.landing #landing {
 .landing-arm-pause:focus-visible { outline: 2px solid var(--l-accent-link); outline-offset: 3px; }
 .landing-arm-pause svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .landing-arm-pause .landing-arm-play { display: none; fill: currentColor; }
-.landing-arm-pause[aria-pressed="true"] .landing-arm-play { display: inline; }
-.landing-arm-pause[aria-pressed="true"] .landing-arm-pause-bars { display: none; }
+.landing-arm-pause[data-paused="true"] .landing-arm-play { display: inline; }
+.landing-arm-pause[data-paused="true"] .landing-arm-pause-bars { display: none; }
 .landing-figure figcaption { position: absolute; z-index: 2; left: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font: 12.5px/1.4 var(--l-mono); color: var(--l-muted); }
 .landing-figure figcaption span + span::before { content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 14px 2px -4px; border-radius: 50%; background: var(--l-line-strong); }
 

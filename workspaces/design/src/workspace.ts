@@ -61,7 +61,7 @@ import { noteRebuild, registerDesign } from "./representations.ts";
 import { builtFrom, DESIGN_COMMANDS, documentFor, DRAW_OPS, DRAW_STEPS, drawingFor, drawRefused, EXTRUDE_OP, commandDistance, extrudeTarget, RENAME_OP, renameTarget } from "./commands.ts";
 import { buildSpec } from "./spec.ts";
 import { SHAPE_LABELS, toolbarGroups, type ToolButton } from "./toolbar.ts";
-import { buildTimesShown, currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
+import { announcer, buildTimesShown, currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
 import { comingItems, type ComingGroup } from "./coming-soon.ts";
 import { INSERT_SIZES, INSERT_TITLE, inserted, insertSections, insertStep } from "./insert.ts";
 import { exampleDesign, exampleStep, insertedDesign, type ExampleModel } from "./samples.ts";
@@ -489,6 +489,34 @@ function lightRows(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<s
   }
 }
 
+/** What a screen reader hears of a step a rebuild could not make: "Extrude 1 failed: <why>", ending as a sentence. */
+function failedWords(name: string, why: string | undefined): string {
+  const words = why ? `${name} failed: ${why}` : `${name} failed.`;
+  return /[.!?]$/.test(words) ? words : `${words}.`;
+}
+
+/**
+ * A Timeline row's words for a failed step (bug-reports #52: it was told by its red alone): "(failed)" after its name,
+ * read by a screen reader and out of sight, and in its tooltip with why. `failed` false takes both away.
+ */
+function markFailedRow(row: HTMLElement, failed: boolean, why: string | undefined): void {
+  const mark = row.querySelector(".said");
+  if (!failed) {
+    if (!mark) return;
+    mark.remove();
+    row.title = row.dataset.tip ?? "";
+    return;
+  }
+  if (!mark) {
+    const words = row.ownerDocument.createElement("span");
+    words.className = "said";
+    words.textContent = " (failed)";
+    row.append(words);
+  }
+  const [name, ...rest] = (row.dataset.tip ?? "").split("\n");
+  row.title = [`${name} (failed${why ? `: ${why}` : ""})`, ...rest].join("\n");
+}
+
 /** The Browser row last pressed with a pointer, or null once a key pressed one: only a row pressed so counts as the view for Enter. */
 let rowPressed: string | null = null;
 
@@ -524,7 +552,9 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
     eye.dataset.eye = n.id; // read by the e2e test
     const words = `${n.hidden ? "Show" : "Hide"} ${n.label}`;
     eye.setAttribute("aria-label", words);
-    eye.setAttribute("aria-pressed", String(!n.hidden)); // pressed while it shows
+    // No pressed state: the name already says what a press does, and "Hide Body 1, pressed" read as hidden (bug-reports #52).
+    eye.dataset.shut = String(n.hidden);
+    if (n.folderHidden) eye.setAttribute("aria-description", "Its folder is hidden, so it isn't drawn now");
     eye.title = words;
     eye.append(iconSvg(document, n.hidden ? "eye-off" : "eye", 16));
     eye.addEventListener("click", (e) => {
@@ -964,6 +994,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const { kernel, viewport } = ctx;
   /** On screen (awake); false while asleep (X7) and after unmount. */
   let shown = true;
+  /** Says words to a screen reader (@fission/ui announcer.ts). */
+  const say = announcer(ctx.properties.ownerDocument);
   /** A build finished while asleep and was not drawn: wake builds again. */
   let missed = false;
   /** Every body drawn, with its faces' and edges' names (steps 24c, 24d3b), which the selection holds. */
@@ -1051,6 +1083,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   let printCheckOn = printCheckShownIn(storage);
   let printCheckRuns = 0;
+  /** The print check's answer last said to a screen reader: said again only when it changes. */
+  let printCheckSaid = "";
   function showPrintCheck() {
     const run = ++printCheckRuns;
     printCheckButton.setAttribute("aria-pressed", String(printCheckOn));
@@ -1059,6 +1093,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!printCheckOn || !shown || scene === null || explodeSpread !== null) {
       for (const id of ALL_PRINT_CHECK_IDS) viewport.clearOverlay(id);
       delete viewport.element.dataset.printCheck;
+      if (!printCheckOn) printCheckSaid = "";
       return;
     }
     // After the frame that draws the build, so checking a big part never holds the new body back.
@@ -1068,6 +1103,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       for (const id of ALL_PRINT_CHECK_IDS) if (!overlays.some((o) => o.id === id)) viewport.clearOverlay(id);
       for (const o of overlays) viewport.setOverlay(o);
       viewport.element.dataset.printCheck = printCheckSummary(found); // read by the e2e test
+      const words = overlays.map((o) => o.label).join(". ");
+      if (words !== printCheckSaid) say(words);
+      printCheckSaid = words;
     }, 0);
   }
   function togglePrintCheck() {
@@ -2164,10 +2202,20 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       row.classList.toggle("timeline-menu-greyed", by !== undefined);
       if (by !== undefined) row.title = `Greyed: ${by} is suppressed`;
       else if (row.title.startsWith("Greyed: ")) row.title = row.dataset.tip ?? "";
+      markFailedRow(row, red, reasonsNow.get(id));
       retryOn(row, slowNow.has(id) || stoppedNow.has(id), retry);
     }
     showTimes();
+    panel.showFailedItems(failed.size > 0);
+    // A step that breaks is said once, not only drawn red (bug-reports #52): when a rebuild adds it, with why.
+    const broken = items.flatMap((i) => (i.failed ? [failedWords(i.label.replace(/^\d+\. /, ""), reasonsNow.get(i.id))] : []));
+    if (!shown) return; // another workspace is on screen: said once Design is back
+    const added = broken.filter((w) => !brokenSaid.has(w));
+    brokenSaid = new Set(broken);
+    if (added.length > 0) say(added.join(" "));
   }
+  /** The failed steps already said (`showFailed`). */
+  let brokenSaid: ReadonlySet<string> = new Set();
   /** The build times on the Browser's Timeline rows and folder, always or only on hover as Settings says. */
   function showTimes() {
     showBuildTimes(ctx.browser, (id) => buildTimes.ms(id), rebuiltMs, buildTimesShown(ctx.browser.ownerDocument));
@@ -2653,7 +2701,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (shellBox.shown) syncShellPicks(); // the faces picked, found again on the bodies as now built
       if (combineBox.shown && combineBox.editing !== null) drawCombineGhost(); // an edited Combine's result worked out again on the design as now built (a new one's comes through pickBodies)
       factsButton.disabled = inspecting.none() !== null;
-      explodeButton.disabled = explodeSpread === null && inspecting.noExplode() !== null; // on, it can always be turned off
+      greyExplode(); // on, it can always be turned off
       if (mode.kind === "pick") {
         // The design changed under a new face being picked (another person's edit): asked afresh, or let go with its sketch.
         const again = newFace();
@@ -4136,7 +4184,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showHiddenSteps();
     queueMicrotask(() => {
       if (putAway) return;
-      explodeButton.disabled = explodeSpread === null && inspecting.noExplode() !== null; // greyed while a tool is open (A2-5)
+      greyExplode(); // greyed while a tool is open (A2-5)
       ctx.toolChanged?.();
     });
   }
@@ -4954,11 +5002,18 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     return p.length < 3 ? "" : [...lo, ...hi].map((v) => v.toFixed(3)).join(" ");
   }
 
+  /** Exploded view greyed while it can't be turned on, its description saying why as the Inspect menu does (bug-reports #52). */
+  function greyExplode() {
+    const why = explodeSpread === null ? inspecting.noExplode() : null;
+    explodeButton.disabled = why !== null;
+    const title = why === null ? EXPLODE_TITLE : `${EXPLODE_TITLE}\n${why}`;
+    if (explodeButton.title !== title) explodeButton.title = title;
+  }
   /** Exploded view on at `spread`, or off (null): the view only, nothing recorded. */
   function setExploded(spread: number | null) {
     explodeSpread = spread;
     explodeButton.setAttribute("aria-pressed", String(spread !== null));
-    explodeButton.disabled = spread === null && inspecting.noExplode() !== null;
+    greyExplode();
     explodeBar.hidden = spread === null || !shown; // DesignLab's own bar: never over another workspace's view (A6-9)
     if (spread !== null && spreadInput.ownerDocument.activeElement !== spreadInput) spreadInput.value = String(Math.round(spread * 100));
     viewport.element.dataset.exploded = spread === null ? "" : String(spread); // read by the e2e test

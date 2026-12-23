@@ -1,0 +1,16 @@
+/* Windows high contrast (forced colours; bug-reports #52): the browser takes away every fill, glow and shadow, which is all
+   that showed a tool or setting that is on, the step that failed and the rollback marker. Here they are drawn in the
+   theme's own Highlight, and a colour that is itself the information (a swatch) keeps its colour. */
+@media (forced-colors: active) {
+  :is(button, [role="radio"], [role="tab"], [role="option"], [role="menuitemradio"]):is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):not(.colour-swatch),
+  .tree-row[aria-current="true"],
+  .guide[data-playing] .guide-play {
+    forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; border-color: Highlight !important;
+  }
+  .colour-swatch, .colour-custom, .overlay-legend li::before { forced-color-adjust: none; }
+  .colour-swatch[aria-pressed="true"], .colour-custom[data-picked] { outline-color: Highlight !important; }
+  .timeline-bar .timeline-bar-item[data-failed="true"] { border: 3px dashed CanvasText; }
+  .timeline-bar .timeline-bar-item[aria-current="true"] { outline: 2px solid Highlight; }
+  .timeline-bar .timeline-bar-marker { forced-color-adjust: none; background: Highlight; }
+  .timeline-menu.timeline-menu-failed:not(#none) { text-decoration: underline wavy; }
+}
