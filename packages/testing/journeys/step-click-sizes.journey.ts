@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { insertPreset, partDocument } from "@fission/design";
+import type { StableId } from "@fission/core";
 import { app } from "./design-app.ts";
 
 const start = () => insertPreset(insertPreset(partDocument("box", 41, 31, 21), "cylinder", 12, 12, 32).doc, "star", 50, 50, 20).doc;
@@ -61,6 +62,28 @@ test("the picked step suppressed: its body is let go, and the panel shows the pa
     await a.settle();
     assert.equal(a.selection.items.length, 0);
     assert.equal(a.$("#volume")!.textContent, "24,000 mm³"); // 40 × 30 × 20, the box left
+  } finally {
+    await a.close();
+  }
+});
+
+test("a face picked on the step's own body stays picked through a click on the step; a face of another body gives way", async () => {
+  const a = await app(start());
+  try {
+    const [box, cylinder] = a.doc().timeline.features.map((f) => f.id);
+    const step = async (id: string) => {
+      a.$(`.timeline-bar-item[data-item="${id}"]`)!.click();
+      await a.settle();
+    };
+    const top = { kind: "face", id: `face:${box}/top` as StableId } as const;
+    a.selection.set([top]);
+    await a.settle();
+    await step(box!);
+    assert.deepEqual(a.selection.items.map((i) => i.id), [top.id]);
+    assert.equal((a.$("#width") as HTMLInputElement).value, "41"); // its body's sizes show all the same
+    await step(cylinder!);
+    assert.deepEqual(a.selection.items.map((i) => i.kind), ["body"]);
+    assert.equal((a.$("#width") as HTMLInputElement).value, "12");
   } finally {
     await a.close();
   }

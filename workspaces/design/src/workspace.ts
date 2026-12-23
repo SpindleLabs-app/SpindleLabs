@@ -2109,6 +2109,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         if (mode.kind !== "none" || extruding || clicksTaken() || !itsBody) return;
         // A second click puts the step's ⋯ away and lets its body go with it.
         if (picked === id) {
+          // A face or edge already picked on this body stays: Properties shows the body's sizes for it too.
+          const on = pickedBodies(ctx.selection.items, lastScene);
+          if (on.length === 1 && on[0] === body.id) return;
           stepBody = body.id;
           pressPick(press.selectOnly(body));
         } else if (onlyStepBody()) pressPick(press.selectNone());
