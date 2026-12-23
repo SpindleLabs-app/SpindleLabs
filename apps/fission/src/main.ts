@@ -786,15 +786,6 @@ document.addEventListener("keydown", (e) => {
 // The browser closing the database under the page (site data cleared): the open project is stored again at once
 // (export hunt 2026-11-12, #643 item 4: the mark said "Saved" over an empty store, and a reload opened nothing).
 const store = localStore(workspaces, () => autosave?.lost());
-// The kept project's undo steps, kept beside it in this browser (step 89), so a reload carries on where it was.
-// Written as each save lands, never by a tab whose saves are refused (another tab stored the project since).
-const steps = keptSteps(ctx.history, store.steps, () => projectToJson(ctx.project), {
-  refused: () => autosave?.refused() ?? false,
-  ownTimes: () => autosave?.ownTimes(), // only over this tab's own state (#642 item 4)
-  upgrade: (snapshot) => projectToJson(projectFromJson(snapshot, workspaces)), // as the project itself is read when it opens
-});
-/** Projects whose last change came back from the unsaved-changes journal at this start: their kept steps end before it (#627 item 7). */
-const leftWithChange = new Set<string>();
 /** The browser's localStorage, or null when storage is turned off (then the guard and the journal keep nothing). */
 const local = (() => {
   try {
@@ -803,6 +794,16 @@ const local = (() => {
     return null;
   }
 })();
+// The kept project's undo steps, kept beside it in this browser (step 89), so a reload carries on where it was.
+// Written as each save lands, never by a tab whose saves are refused (another tab stored the project since).
+const steps = keptSteps(ctx.history, store.steps, () => projectToJson(ctx.project), {
+  refused: () => autosave?.refused() ?? false,
+  ownTimes: () => autosave?.ownTimes(), // only over this tab's own state (#642 item 4)
+  upgrade: (snapshot) => projectToJson(projectFromJson(snapshot, workspaces)), // as the project itself is read when it opens
+  word: local, // a reload in the moment between a save and its steps keeps the history (bug-reports #62, L1-8)
+});
+/** Projects whose last change came back from the unsaved-changes journal at this start: their kept steps end before it (#627 item 7). */
+const leftWithChange = new Set<string>();
 /** This tab's own storage (sessionStorage), or null when storage is turned off. */
 const session = (() => {
   try {
@@ -924,7 +925,7 @@ function keep(id: string, stored = false, storedAt: Date | null = null, fromKept
   // Following the undo history: an amend (a face sketch settled, a pinned point followed once the kernel answers) is a
   // change no one records, and it can come after the edit was stored (hunt 26h). One that changes nothing (the history
   // started afresh on a reopened project) is not.
-  steps.follow(id, leftWithChange.delete(id)); // its kept steps put back once read, if they end at the project as it is (after the reset that follows)
+  steps.follow(id, leftWithChange.delete(id), stored ? storedAt : null); // its kept steps put back once read, if they end at the project as it is (after the reset that follows)
   autosave = startAutosave(store, id, () => ctx.project, (s) => (s.state === "saved" && (steps.saved(), openedFile || ctx.history.canUndo()) && askToKeepStorage(), saveStatus(s)), { journal: local, follows: ctx.history, stored, storedAt, fromKept });
   document.body.dataset.projectId = id; // read by the e2e test
   try {
