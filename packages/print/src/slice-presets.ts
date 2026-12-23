@@ -150,6 +150,8 @@ export interface PresetBar {
   refresh(): void;
   /** Marks the preset picked as changed or not: call after any choice changes. */
   changed(): void;
+  /** Off while the page slices, as every other setting is: a preset picked then would not be the file's (bug-reports #66). */
+  lock(on: boolean): void;
 }
 
 /**
@@ -226,6 +228,7 @@ export function presetBar(document: Document, storage: Storage | null, events: P
 
   let store = readPresets(storage, events.settingsOf);
   let picked: string | null = null; // the id of the preset picked
+  let locked = false;
   let renaming: string | null = null; // the id being renamed, or null when naming a new preset
   const pickedPreset = () => store.presets.find((p) => p.id === picked) ?? null;
 
@@ -258,7 +261,7 @@ export function presetBar(document: Document, storage: Storage | null, events: P
     }
     select.replaceChildren(...options);
     select.value = picked ?? "";
-    edit.disabled = picked === null;
+    edit.disabled = locked || picked === null;
     editName.textContent = p?.name ?? "";
     update.disabled = !differs;
     update.title = differs ? "Saves the settings below into this preset, replacing what it held." : "The settings below already match this preset.";
@@ -425,5 +428,10 @@ export function presetBar(document: Document, storage: Storage | null, events: P
       fill();
     },
     changed: fill,
+    lock(on) {
+      locked = on;
+      select.disabled = saveAs.disabled = on;
+      edit.disabled = on || picked === null;
+    },
   };
 }

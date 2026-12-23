@@ -56,7 +56,7 @@ test("print time in words rounds to the nearest minute, worked by hand", () => {
 test("plastic left out is warned about from half a hundredth of a mm³ (it rounds to 0.01): 0.9× stays quiet, 1.1× warns", () => {
   assert.equal(unprintedWords(print()), null);
   assert.equal(unprintedWords(print({ unprintedVolume: 0.005 * 0.9 })), null);
-  assert.equal(unprintedWords(print({ unprintedVolume: 0.005 * 1.1 })), "Some walls can't be printed full yet, so about 0.01 mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 1.3 mm thick print full.");
+  assert.equal(unprintedWords(print({ unprintedVolume: 0.005 * 1.1 })), "Some walls can't be printed full yet, so about 0.01 mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 3 mm thick print full, and 1.3 mm all but a hair.");
   assert.match(unprintedWords(print({ unprintedVolume: 12.345 }))!, /about 12\.35 mm³/);
   // Slicer hunt 2026-11-04 (SH2): walls from 0.43 to 0.64 mm are left out too, though wider than one 0.4 mm line, so the
   // words name a thickness that prints, never "thinner than one printed line". App hunt 2026-12-22 (bug-reports #37): a
@@ -64,7 +64,7 @@ test("plastic left out is warned about from half a hundredth of a mm³ (it round
   // printed either): they name both causes and two thicknesses that print (unprinted-walls.journey.ts).
   assert.doesNotMatch(unprintedWords(print({ unprintedVolume: 90 }))!, /one printed line/);
   assert.doesNotMatch(unprintedWords(print({ unprintedVolume: 90 }))!, /0\.65/);
-  assert.match(unprintedWords(print({ unprintedVolume: 90 }))!, /Walls 0\.7 mm or 1\.3 mm thick print full\.$/);
+  assert.match(unprintedWords(print({ unprintedVolume: 90 }))!, /Walls 0\.7 mm or 3 mm thick print full, and 1\.3 mm all but a hair\.$/);
   // Not a number (an engine fault) gives no figure to warn with.
   assert.equal(unprintedWords(print({ unprintedVolume: Number.NaN })), null);
 });
