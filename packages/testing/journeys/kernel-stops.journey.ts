@@ -4,8 +4,8 @@
 // By hand: boxes 40 · 30 · 20 = 24,000, 50 · 30 · 20 = 30,000 and 60 · 30 · 20 = 36,000 mm³; the first is the part.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { insertPreset, partDocument, type DesignDocument } from "@fission/design";
-import { app, close } from "./design-app.ts";
+import { addFaceSketch, drawCircle, drawnFrame, insertPreset, partDocument, type DesignDocument } from "@fission/design";
+import { app, chooseShape, close } from "./design-app.ts";
 import { stoppingKernel, type Stops } from "./stopping-kernel.ts";
 
 const boxes = (...widths: number[]): DesignDocument => widths.reduce((d, w) => insertPreset(d, "box", w, 30, 20).doc, partDocument("box", 40, 30, 20));
@@ -90,4 +90,33 @@ test("a body whose view stops the kernel is left out alone", async () => {
   } finally {
     await a.close();
   }
+});
+
+// Private bug-reports #73, C8-5: a box 20 high with a sketch on its top, made 55 high, then a sphere: the sketch's face is
+// gone, so it holds the place it had last, z = 55. A kernel that stopped while that was worked out left it drawn at 20.
+test("a sketch that lost its face is drawn at its last place, 55, whichever call the kernel stops in", async () => {
+  const s = addFaceSketch(partDocument("box", 40, 30, 20), { plane: "face:feature-1/top", feature: "feature-1" }, drawnFrame([0, 0, 1], [20, 15, 20]));
+  const start = drawCircle(s.doc, s.id, [20, 15], 5).doc;
+  let at = 0;
+  let calls = -Infinity;
+  const run = async (n: number) => {
+    [at, calls] = [n, -Infinity];
+    const { a, quiet } = await shown(start, () => ++calls === at);
+    try {
+      await a.menu("feature-1", "edit");
+      (a.$("#edit-height") as HTMLInputElement).value = "55";
+      a.$("#feature-edit-ok")!.click();
+      await quiet();
+      calls = 0;
+      chooseShape(a as never, "Sphere");
+      await quiet();
+      return { z: a.drawings().map((d) => d.plane.origin[2]), calls };
+    } finally {
+      await a.close();
+    }
+  };
+  const clean = await run(0);
+  assert.deepEqual(clean.z, [55]);
+  assert.ok(clean.calls > 3, `${clean.calls} calls`);
+  for (let n = 1; n <= clean.calls; n++) assert.deepEqual((await run(n)).z, [55], `stopped in call ${n}`);
 });

@@ -6,6 +6,7 @@
 
 import type { BodyFaces, FaceFound, Project, RepresentationRegistry } from "@fission/core";
 import { aimFaces } from "./aim.ts";
+import { sentence } from "./sentence.ts";
 import { heatGroups } from "./heat-study.ts";
 import { studyFaces, type HeldFace, type TestStudy } from "./study.ts";
 
@@ -73,7 +74,7 @@ export async function studyNow(registry: RepresentationRegistry, project: Projec
   try {
     faces = await registry.facesOf(GEOMETRY_OWNER, project, study.body.ref, held.map((h) => h.ref));
   } catch (e) {
-    return { refused: `${study.body.label} can't be tested now: ${e instanceof Error ? e.message : String(e)}.` };
+    return { refused: `${study.body.label} can't be tested now: ${sentence(e instanceof Error ? e.message : String(e))}` };
   }
   return studyOn(study, faces);
 }

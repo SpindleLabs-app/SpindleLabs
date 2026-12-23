@@ -19,7 +19,8 @@ import {
   type ViewportPick,
   type WorkspaceContext,
 } from "@fission/core";
-import { allCasesProblems, caseStage, partWords, sentence, worstCase, worstFirst, type CaseVerdict } from "../src/cases-run.ts";
+import { allCasesProblems, caseStage, partWords, worstCase, worstFirst, type CaseVerdict } from "../src/cases-run.ts";
+import { sentence } from "../src/sentence.ts";
 import { mountTestLabPage, studyNode } from "../src/index.ts";
 import { pushedSummary } from "../src/phone-steps.ts";
 import type { Result } from "../src/results.ts";

@@ -274,6 +274,20 @@ try {
     }
   });
 
+  await check("the robot arm's picture shows again when the browser takes 3D drawing away", async () => {
+    const page = await firstVisit(1280, 800, false);
+    try {
+      await page.goto(url);
+      await armLive(page, "before");
+      await page.$eval("#landing-arm canvas", (c) => c.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+      await page.waitForFunction(() => getComputedStyle(document.querySelector("#landing-arm img")).opacity === "1", null, { timeout: 5000 }).catch(() => assert.fail("the picture never came back"));
+      assert.equal(await page.locator("#landing-arm canvas").count(), 0);
+      assert.equal(await page.locator("#landing-arm-pause").isHidden(), true, "nothing to pause");
+    } finally {
+      await page.context().close();
+    }
+  });
+
   await check("the robot arm behind the picks: drawn live, comes apart and back together, pauses, moves gently under reduced motion, never over the picks, gone with the page (1280 and 375 px)", async () => {
     for (const [width, height, tap] of [[1280, 800, false], [375, 812, true]]) {
       const what = `${width} px`;

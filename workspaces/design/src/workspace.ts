@@ -2487,6 +2487,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * jump land on it settled; the steps on top settle from the same `unsettled`, since they were made on `doc`.
    */
   async function settledBy(from: DesignDocument, doc: DesignDocument, step: HistoryStep): Promise<DesignDocument> {
+    const drawing = showing;
     let next: DesignDocument;
     try {
       next = await settleKept(kernel, from, doc, bodies);
@@ -2499,7 +2500,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       return doc;
     }
     unsettled = null;
-    if (next !== doc) takeIn(doc, next);
+    if (next !== doc) {
+      takeIn(doc, next);
+      // A later draw of the same design (the kernel stopped and it was built again) began before it was settled: a
+      // sketch that lost its face stayed where it was drawn first (private bug-reports #73).
+      if (showing !== drawing) void show(next, shape);
+    }
     return next;
   }
   /**
