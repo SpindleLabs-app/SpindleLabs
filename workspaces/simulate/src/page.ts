@@ -29,7 +29,7 @@ import { HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
 import { kernelRefusalWords } from "./too-big.ts";
 import { heatGroupOf, heatMaterials, heatPickHint, heatSetUpSection, heatStudyOverlays } from "./heat-panel.ts";
 import { heatCheckOf, heatCheckSection, type HeatCheck, type HeatCheckUi } from "./heat-check.ts";
-import { HEAT_PROBE_HINT, probeLabel, probeOn, probeSection, probeShown, withProbe, type Probe, type ProbeReads } from "./probe.ts";
+import { HEAT_PROBE_HINT, probeLabel, STRESS_PROBE_HINT, probeOn, probeSection, probeShown, withProbe, type Probe, type ProbeReads } from "./probe.ts";
 import { fineHeatResultOf, heatAnswerProblem, heatColours, heatOverlays, heatPlace, heatResultOf, heatResultSection, heatSetUpOf, temperatureWords, type HeatResult } from "./heat-results.ts";
 import { heatTestOf, othersIndices, othersProblems, sharedHoldWords } from "./heat-run.ts";
 import { heatProblems, setHeatMaterial, toggleHeatFace, type HeatStudy } from "./heat-study.ts";
@@ -168,7 +168,7 @@ export function studyOverlays(study: Study, now: StudyNow): AnalysisOverlay[] {
     ...study.loads.map((l, i): AnalysisOverlay => ({
       id: loadOverlay(l.id),
       label: `Load ${i + 1}`,
-      detail: loadWords(l),
+      detail: loadWords(l, study.fixtures.flatMap((f) => f.faces)),
       marks: marks(l.faces, "warning"),
       places: loadArrows(l, found(l.faces), { mesh: now.faces.mesh, found: now.found }, `Load ${i + 1}`),
     })),
@@ -327,7 +327,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           probeSection(doc, probesShown().map((x) => x.shown), clearProbe, () => {
             probes = null;
             draw();
-          }, kind() === "heat" ? HEAT_PROBE_HINT : undefined),
+          }, kind() === "heat" ? HEAT_PROBE_HINT : colourBy === "stress" ? STRESS_PROBE_HINT : undefined),
         ];
   /** A tap on the result shown (no faces being picked): a probe at the spot tapped; a fourth lets the oldest go. */
   const tapProbe = (pick: ViewportPick) => {
@@ -607,8 +607,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const b = button(on ? "Done picking" : text, data, () => {
       if (on) picking = null;
       else {
-        set();
-        result = null; // faces are picked on the part as it is, not bent
+        set(); // the view shows the part as it is, not bent, while picking (paintStress); the result is back after, unless a pick changed the set-up (store)
       }
       draw();
     });
@@ -633,11 +632,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       refuse: (words) => say(words),
       pick: (by) => {
         picking = by === null ? null : { kind: "aim", load: l.id, by };
-        if (by !== null) result = null; // a direction is picked on the part as it is, not bent
         draw();
         void show(false);
       },
       picking: aiming,
+      held: s.fixtures.flatMap((f) => f.faces),
       now,
     });
     function say(words: string) {
@@ -663,7 +662,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     row.append(
       values,
       ...below,
-      el("p", "testlab-page-words", loadWords(l)),
+      el("p", "testlab-page-words", loadWords(l, s.fixtures.flatMap((f) => f.faces))),
       faceList(l.faces, (f) => {
         store(togglePushed(data(), s.id, l.id, f), `Take ${f.label} off Load ${i + 1}`);
         void show(false);
@@ -1141,6 +1140,16 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         }
       });
   };
+  // Tab out of a box just typed in: its change stores and draws while the focus is on its way to the next control, and a
+  // control replaced then takes no focus, so what was typed next went nowhere (bug-reports #67, T1-2). The browser moves
+  // the focus in the key's own task: the draw waits for the one after it, and keeps the focus (typed-carry.ts).
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Tab") return;
+    pressing = true;
+    if (pressTimer !== null) clearTimeout(pressTimer);
+    pressTimer = setTimeout(pressOver, 0);
+  };
+  panel.addEventListener("keydown", onKey);
   panel.addEventListener("pointerdown", onPress);
   panel.addEventListener("click", onClick, true);
   doc.addEventListener("pointerup", onRelease);
@@ -1797,7 +1806,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       }
       note = "";
       picking = null;
-      store(r.data, `Aim Load ${i + 1} ${aimWords(aim)}`);
+      store(r.data, `Aim Load ${i + 1} ${aimWords(aim, s.fixtures.flatMap((f) => f.faces))}`);
       return void show(false);
     }
     const d = data();

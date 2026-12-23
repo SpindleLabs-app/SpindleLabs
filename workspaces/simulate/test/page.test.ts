@@ -1051,7 +1051,7 @@ test("Probe (H5a): a tap on the result reads the stress there, up to 3 kept, Ben
   assert.deepEqual(c.viewport.pins, []);
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();
-  assert.equal(last(c, ".testlab-probe-hint")!.textContent, "Tap the part to read the number at that spot (up to 3).");
+  assert.equal(last(c, ".testlab-probe-hint")!.textContent, "Tap the part to read the number at that spot (up to 3). Half way up a bent side it can read several times too high, and on a twisted part up to about a quarter too low: a Fine mesh reads closer.");
   // The stand-in answer: a 1 mm right-angle triangle, its corners at 10, 5 and 0 MPa; only the first moves, 0.002 mm
   // along x, drawn 20 times bigger: so on the view it is at (0.04, 0, 0). The other two are held (they don't move at
   // all), and the answer's element size is 0.5 mm.
@@ -1636,4 +1636,65 @@ test("bug-reports #52: a finished run says its answer, and Run, whose place the 
   assert.deepEqual(said(), ["Result: Holds, safety factor 3.5."]);
   assert.equal((doc.activeElement as HTMLElement | null)?.dataset.testlab, "run");
   page.unmount();
+});
+
+test("Tab straight after typing a load: the panel waits until the focus has moved, then redraws with it there (bug-reports #67, T1-2)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c);
+  for (let i = 0; i < 4; i++) await c.settle();
+  const doc = c.ctx.properties.ownerDocument;
+  doc.body.append(c.ctx.properties);
+  const win = doc.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent; Event: typeof Event };
+  const amount = last<HTMLInputElement>(c, "input[name=amount]")!;
+  const unit = last<HTMLSelectElement>(c, "select[name=unit]")!;
+  amount.focus();
+  amount.value = "90";
+  amount.dispatchEvent(new win.Event("input", { bubbles: true }));
+  // What a browser does on Tab, in one task: the key, then the change of the box left, then the focus on the next box.
+  amount.dispatchEvent(new win.KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+  amount.dispatchEvent(new win.Event("change", { bubbles: true }));
+  assert.equal(c.data().studies[0].loads[0].amount, 90, "stored at once");
+  assert.equal(c.ctx.properties.contains(unit), true, "the list the focus goes to is still there");
+  unit.focus();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last<HTMLInputElement>(c, "input[name=amount]")!.value, "90");
+  const now = last<HTMLSelectElement>(c, "select[name=unit]")!;
+  assert.ok(now !== unit, "the panel was drawn again");
+  assert.ok(doc.activeElement === now, "and the focus is on the unit");
+});
+
+test("Pick faces then Done picking with nothing changed brings the result back; a face picked takes it away (bug-reports #67, T1-5)", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  await setUp(c, "pla");
+  c.click("[data-testlab=run]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  const factor = () => last(c, ".testlab-results-factor-value")?.textContent ?? null;
+  assert.equal(factor(), "3.5"); // 35 MPa / 10 MPa, as the Run test above
+  c.click("[data-testlab=pick-held]");
+  await c.settle();
+  assert.ok(c.overlays.has(HELD_OVERLAY) && !c.overlays.has(RESULT_OVERLAY), "while picking the view shows the part as it is");
+  c.click("[data-testlab=pick-held]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(last(c, ".testlab-page-state")!.textContent, "Up to date with the design.");
+  assert.equal(factor(), "3.5", "and the result it speaks of is there");
+  assert.ok(c.overlays.has(RESULT_OVERLAY), "in the view too");
+  // Picking a load's direction and Cancel, the same.
+  const direction = last<HTMLSelectElement>(c, "select[name=direction]")!;
+  direction.value = "face";
+  direction.dispatchEvent(new (direction.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.ok(!c.overlays.has(RESULT_OVERLAY));
+  c.click("[data-testlab=aim-cancel]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(factor(), "3.5");
+  assert.ok(c.overlays.has(RESULT_OVERLAY));
+  // A face picked is another set-up: its result goes, and the line says so.
+  c.click("[data-testlab=pick-held]");
+  await c.tap(2);
+  c.click("[data-testlab=pick-held]");
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.equal(factor(), null);
+  assert.equal(last(c, ".testlab-page-state")!.textContent, "Not run yet.");
 });

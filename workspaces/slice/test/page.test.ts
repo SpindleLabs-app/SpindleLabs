@@ -137,7 +137,7 @@ test("the preview's words: the slice for the heading, the thin-walls warning apa
   assert.match(said.words, /^155 layers, /);
   assert.match(said.words, /Body 2 floats\.$/);
   assert.doesNotMatch(said.words, /thinner/);
-  assert.equal(said.warning, "Some walls can't be printed full yet, so about 1.23 mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 1.3 mm thick print full.");
+  assert.equal(said.warning, "Some walls can't be printed full yet, so about 1.23 mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 3 mm thick print full, and 1.3 mm all but a hair.");
   // The two together say all sliceWords says (its words for the panel are unchanged).
   for (const part of [said.words.replace(" Body 2 floats.", ""), said.warning!, "Body 2 floats."]) assert.ok(sliceWords(thin).includes(part), part);
   // No warning under 0.005 mm³ (unprintedWords' own line): no key at all.
@@ -902,4 +902,52 @@ test("Preview, Slice and download pressed the moment the page is back wait for t
   await wait(20);
   assert.match(words(), /^250 layers/);
   page.unmount();
+});
+
+test("bug-reports #66 (D2-1): the file's name, words and print log are the settings at the press, whatever is picked while it slices, and the presets are off until it ends", async () => {
+  const window = new Window();
+  const doc = window.document as unknown as Document;
+  const storage = window.localStorage as unknown as Storage;
+  // Strong: 4 walls at 100 %; the press is made with 2 walls at 15 % (the defaults).
+  const strong = { id: "s", name: "Strong", printer: "bambu-p1s", updatedAt: 1, settings: { layerHeight: 0.28, walls: 4, infill: 100, format: "p1s", plate: "cool_plate", nozzle: "standard" } };
+  storage.setItem("spindlelabs.slice.presets", JSON.stringify({ version: 1, presets: [strong] }));
+  const asked: unknown[][] = [];
+  let finish = () => {};
+  const names: string[] = [];
+  const logged: { name: string; settings: string }[] = [];
+  let project = "Bracket";
+  const panel = printPanel(doc, {
+    kernel: { call: (...a: unknown[]) => (asked.push(a), new Promise((r) => (finish = () => r({ layers: 12, filamentMm: 1000, filamentG: 3, printTimeS: 600, unprintedVolume: 0, package: new Uint8Array([1]) })))), stopSlicing: () => undefined } as never,
+    registry: stlRegistry(),
+    objects: () => objects,
+    storage,
+    liveDelayMs: 60_000,
+    save: async (r) => (names.push(r.suggestedName), { status: "saved", name: r.suggestedName }),
+    log: (made) => (logged.push(made), true),
+    projectName: () => project,
+  });
+  doc.body.append(panel.element);
+  const list = doc.getElementById("slice-presets-list") as unknown as HTMLSelectElement;
+  assert.equal(list.disabled, false);
+  const { walls, infill, layerHeight } = panel.choices();
+  assert.deepEqual([walls, infill, layerHeight], [2, 15, 0.2], "the press's settings");
+  const done = panel.download();
+  await settle(doc);
+  assert.equal(asked.length, 1, "slicing");
+  for (const id of ["list", "save-as", "edit"]) assert.equal((doc.getElementById(`slice-presets-${id}`) as unknown as HTMLButtonElement).disabled, true, `${id} is off while it slices`);
+  // Even a pick that got through (a list already open when the slice began) is not the file's.
+  list.value = "s";
+  list.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("change"));
+  assert.equal(panel.choices().walls, 4, "the pick got through");
+  assert.equal((doc.getElementById("slice-presets-edit") as unknown as HTMLButtonElement).disabled, true, "a pick redraws the bar, still off");
+  project = "Next project";
+  finish();
+  await done;
+  assert.equal(names.length, 1);
+  assert.match(names[0], /^bracket-0\.2mm-2w-15pc-/i, "the name says what is in the file");
+  assert.equal(logged[0].name, "Bracket");
+  assert.match(logged[0].settings, /0\.2 mm layers, 2 walls, 15\s?% infill/);
+  assert.equal(list.disabled, false, "the presets are back");
+  assert.equal((doc.getElementById("slice-presets-edit") as unknown as HTMLButtonElement).disabled, false);
+  panel.destroy();
 });

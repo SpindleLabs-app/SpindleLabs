@@ -101,9 +101,10 @@ export function followingPoints(sketch: Sketch): Set<string> {
  * `solvedPoints` gives every point's place from the answer. With `part`,
  * only the connected part of the sketch round `part` and `held` is sent
  * (points tied through any chain of equations): a constraint or drag is
- * judged against its own part (#545 item 2).
+ * judged against its own part (#545 item 2). `from` says where the held
+ * point was before it was dragged there, so the solver can go on from it.
  */
-export function solverRequest(sketch: Sketch, held: readonly string[] = [], part?: readonly string[]): SolverRequest {
+export function solverRequest(sketch: Sketch, held: readonly string[] = [], part?: readonly string[], from?: readonly [number, number]): SolverRequest {
   const all = new Set(sketch.points.map((p) => p.id));
   const known = (id: string): string => {
     if (!all.has(id)) throw new Error(`sketch ${sketch.id} has no point ${id}`);
@@ -155,7 +156,7 @@ export function solverRequest(sketch: Sketch, held: readonly string[] = [], part
   const constraints = equations.map((q) => q.map((x, k) => (k > 0 && typeof x === "string" ? at.get(x)! : x)));
   const sized = new Set(sketch.constraints.flatMap((c) => (c.kind === "diameter" ? [c.circle] : [])));
   const circles = sketch.curves.filter((c) => c.kind === "circle" && !sized.has(c.id)).length;
-  const text = JSON.stringify({ points: kept.map((p) => [p.x, p.y]), constraints, held: [...new Set(held)].map((id) => at.get(id)!), circles });
+  const text = JSON.stringify({ points: kept.map((p) => [p.x, p.y]), constraints, held: [...new Set(held)].map((id) => at.get(id)!), ...(from ? { from: [from] } : {}), circles });
   return { text, points: kept.map((p) => p.id), sources };
 }
 

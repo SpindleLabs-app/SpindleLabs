@@ -67,7 +67,7 @@ import { INSERT_SIZES, INSERT_TITLE, inserted, insertSections, insertStep } from
 import { exampleDesign, exampleStep, insertedDesign, type ExampleModel } from "./samples.ts";
 import { startHint } from "./start-hint.ts";
 import { afterLanding, pageVisit, startPath, type PathTool } from "./start-path.ts";
-import { SOLID_OVERLAY, solidBadge } from "./solid-badge.ts";
+import { CHANGED_WHILE_EXPORTING, SOLID_OVERLAY, solidBadge } from "./solid-badge.ts";
 import { bodyLabel, CONSTRUCTION_ROW, bodyRows, combineRowTags, browserTree, eyeId, failedIds, rowItem, rowReferences, type BrowserNode } from "./browser.ts";
 import { barEdit, callOffDrag, editOff, showTimelineBar, timelineBarItems, type BarAction, type MenuEntry } from "./timeline-bar.ts";
 import { dropPreviewWords, dropResult, sketchEditResult, TIMELINE_PREVIEW_MS, TIMELINE_PREVIEW_WAIT_MS, type DropPreviewState, type DropResult } from "./timeline-preview.ts";
@@ -1414,10 +1414,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const working = action.run(targets, run);
     read();
     const outcome = await working;
-    if (outcome.solid && shown) {
+    // The design changed while the file was made and checked (seconds, on a big part): the file is the design at the press, so its card
+    // and marks are not put on the new shape, and the note says so (private bug-reports #66, D1-1).
+    const since = verb !== undefined && project.workspaces.design !== ctx.project.workspaces.design && (outcome.solid !== undefined || !outcome.bad);
+    if (outcome.solid && shown && !since) {
       solidCard.show(outcome.solid, (outcome as DesignOutcome).notes);
       solidFor = ctx.project.workspaces.design as DesignDocument | undefined;
-    } else if (verb !== undefined && shown && solidFor !== undefined) {
+    } else if (verb !== undefined && shown && (since || solidFor !== undefined)) {
       // An export whose check could not run (or that saved nothing): the last export's card is not about this file, so
       // it must not go on saying "Checked solid" under the note that the check could not run (SL #764 item 3).
       solidCard.hide();
@@ -1425,7 +1428,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       solidFor = undefined;
     }
     const mild = (outcome as DesignOutcome).mild === true;
-    if (shown) panel.showActionNote([outcome.message, note].filter(Boolean).join(" "), outcome.bad, !outcome.bad, mild);
+    if (shown) panel.showActionNote([outcome.message, note, since ? CHANGED_WHILE_EXPORTING : ""].filter(Boolean).join(" "), outcome.bad || since, !outcome.bad && !since, mild || (since && !outcome.bad));
     if (verb !== undefined && (!outcome.bad || mild)) firstPath.exported(); // Start here's last step: a file saved
   }
 

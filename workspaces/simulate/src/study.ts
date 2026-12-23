@@ -358,9 +358,9 @@ export function amountWords(load: Pick<Load, "amount" | "unit">): string {
   return load.unit === "N" ? `${amount} N` : `${amount} ${load.unit}${hanging} (${newtonWords(newtons(load)!)})`;
 }
 
-/** Which way a load pushes, in words: a named direction's, or an aim's (aim.ts). */
-export function directionWords(direction: Direction | Aim): string {
-  return typeof direction === "string" ? DIRECTION_WORDS[direction] : aimWords(direction);
+/** Which way a load pushes, in words: a named direction's, or an aim's (aim.ts, with the faces `held`). */
+export function directionWords(direction: Direction | Aim, held: readonly HeldFace[] = []): string {
+  return typeof direction === "string" ? DIRECTION_WORDS[direction] : aimWords(direction, held);
 }
 
 /** A number of newtons in words: whole newtons from 100 N, else three significant figures ("49.0 N", "1,200 N"). */
@@ -369,10 +369,10 @@ export function newtonWords(n: number): string {
 }
 
 /** What a load does, in words: "5 kg hanging (49.0 N) down on 1 face". */
-export function loadWords(load: Load): string {
+export function loadWords(load: Load, held: readonly HeldFace[] = []): string {
   const n = load.faces.length;
   if (isPressure(load.unit)) return `${amountWords(load)} pressure${n === 0 ? onFaces(0) : `, square into ${n.toLocaleString("en")} ${n === 1 ? "face" : "faces"}`}`;
-  return `${amountWords(load)} ${directionWords(load.direction)}${onFaces(n)}`;
+  return `${amountWords(load)} ${directionWords(load.direction, held)}${onFaces(n)}`;
 }
 
 const take = (data: TestLabData, kind: (typeof ID_KINDS)[number]): [string, TestLabData] => [`${kind}-${data.nextId}`, { ...data, nextId: data.nextId + 1 }];

@@ -68,8 +68,17 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       await press("#slice-presets-name-ok");
     };
     const download = async () => {
+      // The presets go off with the other settings while it slices, and come back (bug-reports #66: a preset picked then named the file).
+      await page.evaluate(() => {
+        const list = document.getElementById("slice-presets-list");
+        window.presetsWere = [];
+        new MutationObserver(() => window.presetsWere.push(list.disabled)).observe(list, { attributes: true, attributeFilter: ["disabled"] });
+      });
       const [d] = await Promise.all([page.waitForEvent("download"), press("#slice-page-download")]);
       await page.waitForFunction(() => document.getElementById("slice-page-status")?.textContent.startsWith("Saved"));
+      await page.waitForFunction(() => !document.getElementById("slice-page-slice").disabled);
+      const were = await page.evaluate(() => window.presetsWere);
+      assert.ok(were.includes(true) && were.at(-1) === false, `the presets went off and came back: ${were}`);
       return d.suggestedFilename();
     };
     try {
