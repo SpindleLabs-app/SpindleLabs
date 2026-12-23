@@ -16,8 +16,14 @@
 // Safe side: both meshes are read at both away peaks (as awayOf does, and why), and the factor uses the largest of
 // those four readings; how much they moved from Normal to Fine at the spot that moved most is kept beside it.
 //
+// EXTRA INFORMATION ONLY, never the card's factor and never a reason to raise a verdict (independent check, 22 Dec
+// 2026): AWAY is 2 of Normal's elements, often 8 to 30 mm, and on short or notched parts that band covers the very
+// section that breaks. A 40 x 8 x 12 stub under 120 N sideways is 0.93 by hand (6FL / bh², 37.5 MPa), 0.74 on the
+// card, 1.16 here; a notched 80 x 15 x 15 bar is 1.31 by hand, 4.75 here. Whatever shows it must keep the card's own
+// factor and verdict as they are and label this number as read away from the held and sharp spots.
+//
 // Only a report (Ben's patent rule, 5 Dec 2026): a number read off the answers, nothing about the shape. Not shown in
-// the page yet (the next part wires it into the result card after a Fine check).
+// the page yet.
 
 import type { StressTestResult } from "@fission/core";
 import { AWAY, meshChange, settles, type Settles } from "./mesh-check.ts";

@@ -4,7 +4,7 @@
 // plain every-point model (mulberry32, seed 2601).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { StressTestResult } from "@fission/core";
+import type { StressLoad, StressTestResult } from "@fission/core";
 import { awayFactorOf, governingOf } from "../src/away-factor.ts";
 import { answerProblem } from "../src/run.ts";
 import { toTriangle } from "../src/sharp-spots.ts";
@@ -52,6 +52,9 @@ function strip(o: { cols: number; vonMises: number[]; principal?: number[]; held
     relativeResidual: 1e-12,
   };
 }
+
+/** The strip's one load, matching its `applied`: 10 N down on face 1. */
+const DOWN: StressLoad[] = [{ faces: [1], force: [0, 0, -10] }];
 
 // Five columns, ten points. Point 0 = (0, 0, 0) is held. Size 1 → distance AWAY × 1 = 2 mm. Point 2 = (2, 0, 0) and
 // point 1 = (0, 2, 0) are exactly 2 from it: a point exactly the distance away counts as near. Every other point is
@@ -129,26 +132,26 @@ test("nothing stressed away: the factor is null, not infinite", () => {
 
 test("answer check: per-point tension must fit, be numbers, and stay under the largest (margin 1e-12 at 0.9× and 1.1×)", () => {
   const ok = () => strip({ cols: 5, vonMises: vm(50), principal: s1(12) });
-  assert.equal(answerProblem(ok(), 100), null);
+  assert.equal(answerProblem(ok(), 100, DOWN), null);
   // An older kernel's answer without it still passes.
-  assert.equal(answerProblem(strip({ cols: 5, vonMises: vm(50) }), 100), null);
+  assert.equal(answerProblem(strip({ cols: 5, vonMises: vm(50) }), 100, DOWN), null);
   const short = ok();
   short.principal = short.principal!.slice(1);
-  assert.match(answerProblem(short, 100) ?? "", /lists don't fit together/);
+  assert.match(answerProblem(short, 100, DOWN) ?? "", /lists don't fit together/);
   const nan = ok();
   nan.principal![4] = NaN;
-  assert.match(answerProblem(nan, 100) ?? "", /a number in it isn't one/);
+  assert.match(answerProblem(nan, 100, DOWN) ?? "", /a number in it isn't one/);
   // The largest is 60 (point 0). A point at 60 × (1 + 0.9e-12) passes, at 60 × (1 + 1.1e-12) is refused.
   const under = ok();
   under.principal![4] = 60 * (1 + 0.9e-12);
-  assert.equal(answerProblem(under, 100), null);
+  assert.equal(answerProblem(under, 100, DOWN), null);
   const over = ok();
   over.principal![4] = 60 * (1 + 1.1e-12);
-  assert.match(answerProblem(over, 100) ?? "", /pulled more than its largest tension/);
+  assert.match(answerProblem(over, 100, DOWN) ?? "", /pulled more than its largest tension/);
   // All squeezed: the largest is raised to 0 and every raw σ1 is under it.
   const squeezed = strip({ cols: 5, vonMises: vm(50), principal: [-1, -2, -3, -4, -5, -6, -7, -8, -9, -10] });
   assert.equal(squeezed.maxPrincipal, 0);
-  assert.equal(answerProblem(squeezed, 100), null);
+  assert.equal(answerProblem(squeezed, 100, DOWN), null);
 });
 
 function rng(seed: number): () => number {
