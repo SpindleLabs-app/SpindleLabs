@@ -2097,6 +2097,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       onPick: (id) => {
         picked = picked === id ? null : id;
         showBar(designDoc());
+        // The step's body with it, so Properties shows this step's sizes, not the last one's (private bug-reports #68).
+        // A tool open takes its own picks, and a step with no body of its own leaves what is selected.
+        const body = bodyReference(bodyIdOf(id));
+        if (picked === id && mode.kind === "none" && !extruding && !clicksTaken() && lastScene?.bodies.some((b) => b.body === body.id)) pressPick(press.selectOnly(body));
       },
       onMenu: (id, at) => openMenu(id, at),
       // 25a3: a double-click opens the item: Edit Sketch, or Edit feature.
