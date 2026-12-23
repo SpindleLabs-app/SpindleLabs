@@ -18,6 +18,7 @@ import { editFeature } from "../src/feature-edit.ts";
 import { dragTo } from "../src/point-drag.ts";
 import { BodyCache, followedDoc, rebuildTimeline } from "../src/rebuild.ts";
 import { addFaceSketch, drawArc, drawLine, pinNewPoints } from "../src/sketch.ts";
+import { deleteItem } from "../src/timeline-edits.ts";
 
 const kernel = nodeKernel();
 const sketchOf = (doc: DesignDocument, id: string): Sketch => doc.sketches.find((s) => s.id === id)!;
@@ -143,4 +144,24 @@ test("control (#545 item 2): a solved sketch rebuilt unchanged says nothing and 
   const second = await rebuilt(first.doc);
   assert.equal(warning(second.build, id), undefined);
   assert.deepEqual(sketchOf(second.doc, id).points, sketchOf(first.doc, id).points);
+});
+
+test("bug-reports #75 M8-3: a face sketch whose sizes can't hold keeps saying so once its body is deleted, beside the words for its lost plane; one that holds says only the plane's", async () => {
+  // As #545 item 2 above: the pinned start at (60, 30), 30 from the fixed centre, the fixed end 10 from it.
+  const { doc, id } = await quarterArc(["centre", "end"]);
+  const words = /^Sketch 1's constraints can't all hold/;
+  const planeOf = (build: Awaited<ReturnType<typeof rebuildTimeline>>) => {
+    const r = build.results[id];
+    return r.status === "built" ? r.plane?.cause : r.status;
+  };
+  const wide = await rebuilt(editFeature(doc, "feature-1", { width: 60 }));
+  assert.match(warning(wide.build, id) ?? "none", words);
+  const gone = await rebuilt(deleteItem(wide.doc, "feature-1"));
+  assert.equal(planeOf(gone.build), "plane-lost");
+  assert.match(warning(gone.build, id) ?? "none", words, "20 mm off its circle as before, so still said");
+  assert.deepEqual(sketchOf(gone.doc, id).points, sketchOf(wide.doc, id).points, "and nothing moved");
+  // The control: never widened, the arc is on its circle.
+  const well = await rebuilt(deleteItem((await rebuilt(doc)).doc, "feature-1"));
+  assert.equal(planeOf(well.build), "plane-lost");
+  assert.equal(warning(well.build, id), undefined);
 });
