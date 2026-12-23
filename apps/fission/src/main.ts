@@ -909,11 +909,15 @@ let canKeep = true;
  * when the store doesn't answer: a project looked up in the store waits for it (nightly issue #331).
  */
 let lastWrites: Promise<void> = Promise.resolve();
+/** The project last finished wouldn't open again with its last change, so that change is not in it (`leftWords`). */
+let leftUnopenable = false;
 /** Finishes the open project's autosave (`Autosave.finish`), noting its last saves in `lastWrites`. */
 function finishAutosave(): string | null {
+  leftUnopenable = false;
   if (autosave === null) return null;
   const done = autosave;
   const apart = done.finish();
+  leftUnopenable = done.unopenable();
   lastWrites = Promise.race([done.settled(), new Promise<void>((settle) => setTimeout(settle, STORAGE_ANSWER_MS))]);
   return apart;
 }
@@ -925,7 +929,7 @@ function keep(id: string, stored = false, storedAt: Date | null = null, fromKept
   // change no one records, and it can come after the edit was stored (hunt 26h). One that changes nothing (the history
   // started afresh on a reopened project) is not.
   steps.follow(id, leftWithChange.delete(id)); // its kept steps put back once read, if they end at the project as it is (after the reset that follows)
-  autosave = startAutosave(store, id, () => ctx.project, (s) => (s.state === "saved" && (steps.saved(), openedFile || ctx.history.canUndo()) && askToKeepStorage(), saveStatus(s)), { journal: local, follows: ctx.history, stored, storedAt, fromKept });
+  autosave = startAutosave(store, id, () => ctx.project, (s) => (s.state === "saved" && (steps.saved(), openedFile || ctx.history.canUndo()) && askToKeepStorage(), saveStatus(s)), { journal: local, follows: ctx.history, reads: (text) => projectFromJson(text, workspaces), stored, storedAt, fromKept });
   document.body.dataset.projectId = id; // read by the e2e test
   try {
     session?.setItem(TAB_PROJECT_KEY, id); // a reload of this tab opens it again (#627 item 10)
@@ -1033,6 +1037,9 @@ async function saveOnce(asNew: boolean): Promise<boolean> {
       const mesh = drawn !== null && drawn.design === before.workspaces.design && kernelBuild !== null ? { kernel: kernelBuild, bodies: drawn.bodies } : null;
       const file = await writeProjectFile(text, from, { now: `${new Date().toISOString().slice(0, 19)}Z`, generator: { name: "SpindleLabs", version: __APP_VERSION__ ?? "dev" }, newId: () => crypto.randomUUID(), mesh });
       if (file.meshLeftOut !== undefined) console.warn(`Saved without a mesh cache: ${file.meshLeftOut}`);
+      // Read back as Open reads it before any file is written over: a design that wouldn't open again never takes the
+      // place of the last file that does.
+      await opensAsFile(file.bytes);
       written = file.carry;
       return file.bytes as Uint8Array<ArrayBuffer>; // writeZip's own buffer, never a shared one
     };
@@ -1069,6 +1076,14 @@ async function saveOnce(asNew: boolean): Promise<boolean> {
   } catch (e) {
     fileStatus(e instanceof Error ? e.message : String(e));
     return false;
+  }
+}
+/** Opens a file just made as Open would, and lets it go again; throws what Save says when it can't. */
+async function opensAsFile(bytes: Uint8Array) {
+  try {
+    projectFromJson((await readProjectFile(bytes)).history, workspaces);
+  } catch (e) {
+    throw new Error(`Nothing was saved: SpindleLabs couldn't open this file again with the design as it is now. Use Undo and save again, and please send it to us with Report a bug (${e instanceof Error ? e.message : String(e)}).`);
   }
 }
 /**
@@ -1156,6 +1171,9 @@ shellCommands(document, () => [
 ]);
 /** What Open says when the last project's changes, refused because another tab saved, were kept as project `name`. */
 const keptApartWords = (name: string) => `Your changes in this tab couldn't be saved, because the project was changed in another tab meanwhile. Nothing is lost: they're kept in this browser as a separate project, “${name}” (File > Projects in this browser opens it).`;
+/** What is said of the project just replaced when not all of it was stored: kept apart under the name `apart` (`finishAutosave`), or its last change left out. */
+const leftWords = (apart: string | null) =>
+  apart !== null ? keptApartWords(apart) : leftUnopenable ? "The project you had open is kept without its last changes: SpindleLabs couldn't have opened it again with them." : "";
 /** Asks whether what the opened package holds that this app doesn't know stays in its saves (it does until answered). */
 function askUnknown(unknown: readonly string[]) {
   showNotice(
@@ -1243,7 +1261,7 @@ function openProject(file: string | Uint8Array, fileName = "", note = "", from: 
   const copy = canKeep ? lastWrites.then(lookUp).catch(() => nothing) : Promise.resolve(nothing);
   guard.finished(); // the last project, if it was still opening, didn't freeze the tab
   // What a save won't keep of an opened package (its licence, picture…) is said, never dropped silently (.spindle plan PR 3).
-  fileStatus([apart === null ? "" : keptApartWords(apart), note].filter((w) => w !== "").join(" "));
+  fileStatus([leftWords(apart), note].filter((w) => w !== "").join(" "));
   replaceProject(project);
   projectFile = fileName.replace(/(\.spindlelabs|\.panosolid|\.fission)?\.json$/i, ""); // Save's own ending (.spindle) it takes off itself
   carry = from; // an opened package's document id, licence, author… go into its next save
@@ -1333,7 +1351,7 @@ async function openStoredNow(id: string) {
   const apart = finishAutosave();
   autosave = null;
   guard.finished();
-  fileStatus(apart === null ? "" : keptApartWords(apart));
+  fileStatus(leftWords(apart));
   replaceProject(project);
   const before = shownStatus;
   // Kept under its id at once, as start() keeps the last project: its autosave must take the project as the store
@@ -1423,13 +1441,14 @@ async function startNewProjectNow(keepNow: boolean) {
   guard.finished();
   tabs?.expect(null);
   keepOnFirstChange(); // first: the last project's autosave must not store the new one over it
+  const left = leftUnopenable ? leftWords(null) : "";
   replaceProject(emptyProject());
   // A new tab is kept at once, so it is still there when another tab is chosen and chosen back.
   if (keepNow && keepOnChange !== null) {
     keep(keepOnChange);
     autosave?.changed(); // stored now, not at its first change
   }
-  fileStatus("");
+  fileStatus(left);
 }
 /** The design tabs (only when the build has them, tabs.config.mjs): one tab for each project open at once. */
 const tabs: ShellTabs | null = !DESIGN_TABS
