@@ -2877,6 +2877,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // that moved since left them sized for the old view, and the next click jumped a label from under the pointer (47e, Firefox).
     const pixel = editing ? (pixelNow(editing.pointer) ?? editing.pixel) : undefined;
     viewport.showSketches(withSnap(sketchDrawings(doc, editing && { ...editing, pixel, tool: withLocks(editing.tool, locks, editing.pointer), pointer: aim, gridSnap, unit: currentUnit(ctx.properties.ownerDocument) }, placed, lost), locked ? null : (editing?.snap ?? null), editing?.pixel));
+    // A dimension's number takes the press only from the tools that use it; to one that draws, it is part of the picture (sketch-labels.css).
+    viewport.element.dataset.sketchLabelsTake = String(editing !== null && (editing.tool.kind === "select" || editing.tool.kind === "dimension"));
     const anchor = editing && anchorOf(doc, editing.tool);
     sketchBar.showPicked(editing?.tool.kind === "select" ? stillPicked(doc.sketches.find((s) => s.id === editing.tool.sketch), editing.tool.picked).length : 0);
     sketchBar.showSeparate(editing?.tool.kind === "select" && editing.tool.separate === true);
@@ -3869,9 +3871,26 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // A label's double-click, or its tap with the Dimension tool; heard from `listen` to `sleep` only, since the view's
   // element outlives this workspace (a listener left on it kept every closed workspace's panels in memory).
   const onLabelDblclick = (e: MouseEvent) => {
-    const label = e.target instanceof Element ? e.target.closest<HTMLElement>(".sketch-label") : null;
+    const label = e.target instanceof Element ? (e.target.closest<HTMLElement>(".sketch-label") ?? passedLabel(e)) : null;
     if (label?.dataset.dimension) press.editDimension(label.dataset.dimension);
   };
+  /** What was drawn, and whether a shape was begun, as the first press of a possible double-click went down. */
+  let pressedOn: { doc: DesignDocument; busy: boolean } | null = null;
+  const onLabelMousedown = (e: MouseEvent) => {
+    if (e.detail <= 1) pressedOn = mode.kind === "edit" ? { doc: designDoc(), busy: toolBusy(mode.tool) } : null;
+  };
+  /**
+   * The number under a double-click a drawing tool let through (sketch-labels.css): it is changed as with any tool, the shape the
+   * first of the two clicks began dropped. Null while a shape was begun before it, or when the clicks drew something.
+   */
+  function passedLabel(e: MouseEvent): HTMLElement | null {
+    if (mode.kind !== "edit" || pressedOn === null || pressedOn.busy || pressedOn.doc !== designDoc()) return null;
+    const under = [...viewport.element.querySelectorAll<HTMLElement>(".sketch-label:not([hidden])")].filter((l) => {
+      const b = l.getBoundingClientRect();
+      return e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
+    });
+    return under.at(-1) ?? null;
+  }
   const onLabelClick = (e: MouseEvent) => {
     const label = e.target instanceof Element ? e.target.closest<HTMLElement>(".sketch-label") : null;
     if (label?.dataset.dimension && mode.kind === "edit" && mode.tool.kind === "dimension") press.editDimension(label.dataset.dimension);
@@ -7489,10 +7508,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       mode.pointer = at;
       const tool = mode.tool;
       const sketch = designDoc().sketches.find((s) => s.id === tool.sketch);
-      const reach = PICK_PIXELS[pointer.touch ? "touch" : "mouse"] * (pointer.pixel ?? 0);
-      const mine = at && sketch ? constraintPickAt(sketch, tool.kind, at, reach) : null;
+      const within = PICK_PIXELS[pointer.touch ? "touch" : "mouse"] * (pointer.pixel ?? 0);
+      const mine = at && sketch ? constraintPickAt(sketch, tool.kind, at, within) : null;
       // Dimension takes a body's corner or edge too, where nothing of the sketch is, shown with the snaps' own marks.
-      const body = at && sketch && mine === null && tool.kind === "dimension" ? bodyPickAt(edgeTargets(tool.sketch), bodySnaps(tool.sketch).curves, at, reach) : null;
+      const body = at && sketch && mine === null && tool.kind === "dimension" ? bodyPickAt(edgeTargets(tool.sketch), bodySnaps(tool.sketch).curves, at, within) : null;
       const hit = body === null ? mine : { body };
       if (body !== null) mode.snap = body.on === "edge" ? { kind: "on", at: body.at } : { kind: body.target.kind, at: body.at, edge: true };
       mode.pixel = pointer.pixel;
@@ -7573,7 +7592,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       let next = pinNewPoints(before, done.doc, done.tool.sketch, edges);
       if (done.drew) {
         try {
-          next = await settleKept(kernel, before, await keepTyped(kernel, before, next, given, took), bodies); // a size typed for it stays as a dimension (typed-sizes.ts)
+          next = await keepTyped(kernel, before, next, given, took); // a size typed for it stays as a dimension (typed-sizes.ts)
+          next = await settleKept(kernel, before, next, bodies);
         } catch (e) {
           return sketchBox.showError(e instanceof Error ? e.message : String(e));
         }
@@ -7682,7 +7702,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       let next = pinNewPoints(before, done.doc, done.tool.sketch, edgeTargets(done.tool.sketch));
       if (done.drew) {
         try {
-          next = await settleKept(kernel, before, await keepTyped(kernel, before, next, given, took), bodies); // a size typed for it stays as a dimension (typed-sizes.ts)
+          next = await keepTyped(kernel, before, next, given, took); // a size typed for it stays as a dimension (typed-sizes.ts)
+          next = await settleKept(kernel, before, next, bodies);
         } catch (e) {
           return (sketchBox.showError(e instanceof Error ? e.message : String(e)), giveBack());
         }
@@ -7779,6 +7800,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     viewport.element.addEventListener("pointermove", onViewportMove);
     viewport.element.addEventListener("pointerdown", onViewportMove); // a tap moves no pointer first
     viewport.element.addEventListener("dblclick", onLabelDblclick);
+    viewport.element.addEventListener("mousedown", onLabelMousedown, true);
     viewport.element.addEventListener("click", onLabelClick);
     resized?.observe(viewport.element);
     globalThis.addEventListener?.("keydown", onHeldKey);
@@ -7824,6 +7846,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     viewport.element.removeEventListener("pointermove", onViewportMove);
     viewport.element.removeEventListener("pointerdown", onViewportMove);
     viewport.element.removeEventListener("dblclick", onLabelDblclick);
+    viewport.element.removeEventListener("mousedown", onLabelMousedown, true);
     viewport.element.removeEventListener("click", onLabelClick);
     resized?.disconnect();
     globalThis.removeEventListener?.("keydown", onHeldKey);

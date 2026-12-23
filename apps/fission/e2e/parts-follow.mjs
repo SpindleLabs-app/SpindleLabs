@@ -168,6 +168,14 @@ await check("a hole 10 from the edge and one 45 across from the corner stay so w
   await holesAt(page, [[50, 12]], "10 from the right edge");
   await hole(page, [20, 20], [60, 40], { across: 45, up: 15 }, "corner", false);
   await holesAt(page, [[50, 12], [15, 25]], "45 across and 15 up from the corner");
+  // A number on the drawing takes a click with Dimension, and lets it through to the sketch while Circle draws.
+  const under = () => page.locator(".sketch-label").first().evaluate((l) => {
+    const b = l.getBoundingClientRect();
+    return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.tagName;
+  });
+  assert.equal(await under(), "BUTTON", "Dimension presses the number");
+  await page.click("#sketch-tool-circle");
+  assert.equal(await under(), "CANVAS", "Circle presses the sketch under it");
   await page.keyboard.press("Escape");
   await shot(page, "dimensioned");
   await page.click("#finish-sketch");
@@ -175,7 +183,13 @@ await check("a hole 10 from the edge and one 45 across from the corner stay so w
   const [first] = await sketches(page);
   const width = first.constraints.find((c) => c.kind === "distance" && c.value === 60);
   await page.locator(`#timeline li[data-item="${first.id}"]`).dblclick();
-  await page.locator(`[data-dimension="${width.id}"]`).dblclick();
+  // The sketch opens with a drawing tool, Line: a double-click on the number changes it all the same, and draws nothing.
+  const label = page.locator(`[data-dimension="${width.id}"]`);
+  await label.waitFor();
+  await still(page);
+  assert.equal(await page.getAttribute("#sketch-tool-line", "aria-pressed"), "true", "Line is the tool");
+  const b = await label.boundingBox();
+  await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
   await until(page, () => document.activeElement?.tagName === "INPUT", null, "the 60 open to type");
   await page.keyboard.press("Control+A");
   await page.keyboard.type("90");
@@ -185,6 +199,7 @@ await check("a hole 10 from the edge and one 45 across from the corner stay so w
   await sketching(page, false);
   await rebuilt(page);
   await holesAt(page, [[80, 12], [45, 25]], "the bracket 90 wide");
+  assert.equal((await sketches(page))[0].curves.length, 4, "the double-click drew nothing");
   assert.equal(await page.locator("#timeline li[data-failed], #timeline li[data-warned]").count(), 0, "nothing failed or warned");
   await shot(page, "90");
   await page.keyboard.press("Control+Z");
