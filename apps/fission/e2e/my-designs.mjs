@@ -11,7 +11,9 @@
 //   - the account dialog's delete words name My designs;
 //   - at 375 px with touch the dialog fills the screen, every button is 44 px tall, nothing runs off the side;
 //   - signed out on a shared computer, a project made meanwhile is asked about at the next sign-in (#628 item 5), and a
-//     design deleted from the account but changed here is offered back, Keep in my account again (#628 item 2).
+//     design deleted from the account but changed here is offered back, Keep in my account again (#628 item 2);
+//   - the question closed unanswered holds back only the projects it asked about, and a newer copy from another device is
+//     offered for the open design, Open newer (bug-reports #63).
 // Run with `npm run e2e` (it builds its own copy with accounts pointed at the fake). SHOTS=dir saves screenshots.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -267,11 +269,25 @@ try {
     await b.page.click("#versions-close");
   });
 
+  await check("device A, its design open and behind, is offered device B's newer one in My designs (bug-reports #63, L5-6)", async () => {
+    await chooseFile(a.page, "file-my-designs");
+    await until(a.page, () => document.querySelector('#my-designs-items .my-design[data-open="true"] .my-design-open')?.textContent === "Open newer", undefined, "Open newer");
+    assert.match(await a.page.textContent('#my-designs-items .my-design[data-open="true"] .my-design-when'), /an older one is open now/);
+    if (shots) await a.page.screenshot({ path: `${shots}/my-designs-newer-1280.png` });
+    await a.page.click("#my-designs-close");
+  });
+
   await check("device A, behind, keeps its own change beside device B's as a copy", async () => {
     await insertPreset(a.page, "plate");
     await until(a.page, () => document.getElementById("save-status")?.dataset.state === "saved", undefined, "saved");
     for (let i = 0; i < 100 && svc.rows.length < 2; i++) await a.page.waitForTimeout(100);
     assert.deepEqual(svc.rows.map((r) => r.name).sort(), ["Untitled", "Untitled (copy)"]);
+    // Drawn on and sent before anyone looks: My designs still says of the copy (bug-reports #63, L5-4).
+    const saves = svc.saves.length;
+    await insertPreset(a.page, "sphere");
+    for (let i = 0; i < 200 && svc.saves.length === saves; i++) await a.page.waitForTimeout(100);
+    assert.equal(svc.saves.at(-1).p_name, "Untitled (copy)", "sent on, to the copy");
+    await a.page.waitForTimeout(300); // its answer
     await chooseFile(a.page, "file-my-designs");
     await until(a.page, () => /changed on another device too/.test(document.getElementById("my-designs-status")?.textContent ?? ""), undefined, "said so");
   });
@@ -394,6 +410,47 @@ try {
     await a.page.click("#app-update-reload");
     await until(a.page, () => document.querySelector("#account")?.open === true && document.querySelector("#app-update") === null, undefined, "the sign-in dialog, the notice gone");
     await a.page.click("#account .account-close");
+  });
+
+  await check("the question closed unanswered: what is made next is kept in the account, the projects asked about still wait; Open newer brings another device's change in (bug-reports #63, L5-5 and L5-6)", async () => {
+    const own = fakeService();
+    const c = await device(own);
+    await startWithBox(c.page); // here before signing in: maybe someone else's
+    await until(c.page, () => document.getElementById("save-status")?.dataset.state === "saved" && document.body.dataset.projectId, undefined, "kept");
+    await signIn(c.page);
+    await until(c.page, () => document.getElementById("my-designs")?.open, undefined, "My designs opens to ask");
+    await until(c.page, () => /It isn't sent until you choose/.test(document.getElementById("my-designs-others")?.textContent ?? ""), undefined, "asks");
+    await c.page.click("#my-designs-close");
+    // A project of the person's own: opened from their file, and drawn on. (File > New clears the one asked about, which goes on waiting.)
+    await c.page.setInputFiles("#open-file", { name: "mine.spindle", mimeType: "application/json", buffer: readFileSync(new URL("./plate-on-column.spindle", import.meta.url)) });
+    await until(c.page, () => document.getElementById("save-status")?.dataset.state === "saved" && document.querySelector("#volume")?.textContent !== "24,000 mm³", undefined, "opened", 30000);
+    await insertPreset(c.page, "sphere");
+    await until(c.page, () => document.getElementById("save-status")?.dataset.state === "saved", undefined, "saved");
+    for (let i = 0; i < 200 && own.saves.length === 0; i++) await c.page.waitForTimeout(100);
+    await c.page.waitForTimeout(1500); // nothing more goes with it
+    assert.deepEqual([own.saves.length, own.rows.length], [1, 1], "the new project, and only it");
+    assert.match(own.rows[0].body, /sphere/i);
+
+    // Another device draws on it; here My designs opens that one over the older one on screen.
+    const d = await device(own);
+    await signIn(d.page);
+    await chooseFile(d.page, "file-my-designs");
+    await until(d.page, () => document.querySelector("#my-designs-items .my-design-open"), undefined, "listed");
+    await d.page.click("#my-designs-items .my-design-open");
+    await until(d.page, () => !document.getElementById("my-designs")?.open && document.querySelector("#volume")?.textContent !== "—", undefined, "opened", 30000);
+    const before = await d.page.textContent("#volume");
+    await insertPreset(d.page, "cylinder");
+    await until(d.page, (v) => ![v, "—"].includes(document.querySelector("#volume")?.textContent), before, "the cylinder added", 30000);
+    const after = await d.page.textContent("#volume");
+    for (let i = 0; i < 200 && own.rows[0].revision < 2; i++) await d.page.waitForTimeout(100);
+    await chooseFile(c.page, "file-my-designs");
+    await until(c.page, () => document.querySelector('#my-designs-items .my-design[data-open="true"] .my-design-open')?.textContent === "Open newer", undefined, "Open newer");
+    assert.match(await c.page.textContent("#my-designs-others"), /isn't sent until you choose/, "the box still waits");
+    await c.page.click('#my-designs-items .my-design[data-open="true"] .my-design-open');
+    await until(c.page, (v) => document.querySelector("#volume")?.textContent === v, after, `the other device's change (${after})`, 30000);
+    assert.equal(own.rows.length, 1, "no copy");
+    await c.context.close();
+    await d.context.close();
   });
 
   await check("no page errors", async () => assert.deepEqual(errors, []));

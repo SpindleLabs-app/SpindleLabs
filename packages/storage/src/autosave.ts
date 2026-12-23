@@ -24,6 +24,12 @@
 //     stores an older state leaves it. Each entry and each save carries the
 //     time its state was read, so a save also removes another tab's entry
 //     older than it (two tabs, app sweep 2026-10-28, finding 1).
+//   - Given `reads` (how the app opens a project), each state is read back
+//     from its text before it is stored: one that wouldn't open again never
+//     replaces the stored one that does. It is reported, journalled (the
+//     next visit keeps it aside for a build that can read it, unsaved.ts)
+//     and stored by no save until a change makes it open again
+//     (reads-back.test.ts).
 //   - Given the undo history to follow, every change to it is a change to
 //     the project too (hunt 26h): above all an amend, a change no one
 //     records (a face sketch settled, a pinned point followed once the
@@ -66,6 +72,11 @@ export interface AutosaveOptions {
    * holds it (a fresh history, a mount's amend that fills in nothing).
    */
   follows?: { onChange(listener: () => void): () => void } | null;
+  /**
+   * Opens a project's text as the app does (core `projectFromJson` with the workspaces' readers), throwing when it can't:
+   * a state it refuses is never stored over one that opens. Left out, nothing is read back.
+   */
+  reads?: ((text: string) => unknown) | null;
   /** The store already holds `project()` as it is now (it was just opened from there). */
   stored?: boolean;
   /**
@@ -105,8 +116,18 @@ export interface Autosave {
    * from, so the next visit keeps it apart as "(kept copy)" (unsaved.ts),
    * never over the other tab's work; while the last visit's kept changes
    * are here, it goes aside (`asideKey`), never over them (hunt C1).
+   * False too while the project as it is wouldn't open again (`reads`):
+   * the journal keeps it, but no visit can show it.
    */
   leaving(): boolean;
+  /**
+   * Before another project takes this one's place: true once the store or the
+   * journal holds every change. The store is waited for only when the journal
+   * can't take them, STORAGE_ANSWER_MS at most. False when neither could, so
+   * the page asks first (bug-reports #80: a full browser, and Open threw the
+   * design away without a word).
+   */
+  secured(): Promise<boolean>;
   /** Stops for good: a waiting save is dropped, one in flight finishes. */
   stop(): void;
   /**
@@ -130,6 +151,8 @@ export interface Autosave {
    * landed (nightly issue #331: Save, New, then Open of that same file said another tab had changed it).
    */
   settled(): Promise<void>;
+  /** Whether the project as it was at the last save, or at `finish()`, wouldn't open again (`reads`), so it isn't stored. */
+  unopenable(): boolean;
   /** True once a save was refused because another tab stored the project since: this tab's state is no longer the project's (step 89 keeps no undo steps for it). */
   refused(): boolean;
   /**
@@ -180,6 +203,10 @@ export const USE_SAVE = "Use Save to keep your work as a file.";
 /** The words for a save storage hasn't answered (the status line puts "Not saved: " before them). */
 export const STORAGE_NOT_ANSWERING = "browser storage isn't answering, so your latest changes aren't stored yet (use Save to keep your work as a file)";
 
+/** The words for a project that wouldn't open again as it is now (`reads`), and `why`. */
+export const wontOpenAgain = (why: string) =>
+  `SpindleLabs couldn't open this project again as it is now, so your latest changes aren't stored. The last version that opens is still kept. Use Undo until this message goes, and please send it to us with Report a bug (${why}).`;
+
 /** The words for a tab still showing a project deleted in another one. */
 export const DELETED_ELSEWHERE = "this project was deleted in another tab, so it's no longer kept in this browser. Use Save to keep it as a file.";
 
@@ -196,7 +223,7 @@ export function startAutosave(
   id: string,
   project: () => Project,
   onStatus: (status: AutosaveStatus) => void = () => {},
-  { quietMs = QUIET_MS, longestMs = LONGEST_MS, timers = globalThis, journal = null, follows = null, stored: opened = false, storedAt = null, now = () => new Date(), fromKept = false, writer = freshWriter(), newId = freshWriter }: AutosaveOptions = {},
+  { quietMs = QUIET_MS, longestMs = LONGEST_MS, timers = globalThis, journal = null, follows = null, reads = null, stored: opened = false, storedAt = null, now = () => new Date(), fromKept = false, writer = freshWriter(), newId = freshWriter }: AutosaveOptions = {},
 ): Autosave {
   let timer: unknown = null;
   let inFlight = false;
@@ -206,6 +233,8 @@ export function startAutosave(
   let overdue = false;
   /** Settles when the save in flight (if any) has finished, either way. */
   let flight: Promise<void> = Promise.resolve();
+  /** Settles when the save running (if any) has ended, with the one asked for meanwhile, and said how it went. */
+  let running: Promise<void> = Promise.resolve();
   let again = false;
   let stopped = false;
   const key = unsavedKey(id);
@@ -229,6 +258,18 @@ export function startAutosave(
   let deleted = false;
   /** Another tab stored (or deleted) the project since: this one's changes can't be stored under it, only kept apart. */
   let conflicted = false;
+  /** Why the state last read back wouldn't open again (`reads`), or null: it opens. */
+  let wontOpen: string | null = null;
+  /** Reads `text` back as the app opens it, noting in `wontOpen` why it can't. True when it opens. */
+  const opensAgain = (text: string): boolean => {
+    wontOpen = null;
+    try {
+      reads?.(text);
+    } catch (e) {
+      wontOpen = message(e);
+    }
+    return wontOpen === null;
+  };
   /** The words of the refusal, said again for as long as it holds (a later "saved" would be untrue). */
   let refusal: string | null = null;
   /** The timer of the next try after a failed save (null: none waits), and how many tries have failed in a row. */
@@ -421,14 +462,17 @@ export function startAutosave(
     retry = null;
   };
 
-  async function save() {
+  function save(): Promise<void> {
     timer = null;
     noRetry();
-    if (stopped) return;
+    if (stopped) return Promise.resolve();
     if (inFlight) {
       again = true;
-      return;
+      return running;
     }
+    return (running = saveNow());
+  }
+  async function saveNow(): Promise<void> {
     const v = version; // the project read next holds every change counted so far
     // A clock behind the last save, or still at it: just after it instead, so this save is never older than the state it
     // replaces, and a journal entry another tab stamped with that state's time is not put back over it (B5).
@@ -443,6 +487,7 @@ export function startAutosave(
     }
     if (keptFromLastVisit()) return refuse("unsaved changes from your last visit couldn't be stored yet, so this tab won't save over them. Reload the page to see them.");
     if (text === written) {
+      wontOpen = null; // the store holds it, read from there or read back before it was written
       // Back at the state this tab last read or wrote, but the store holds another tab's since: not "saved" (#642
       // item 3, Undo in a refused tab said so). Nothing of this tab's own is left to keep apart. The same when held back
       // by the last visit's kept changes: they are gone from the journal only once stored over this state.
@@ -456,6 +501,11 @@ export function startAutosave(
       stored(v, writtenAt);
       report({ state: "saved" });
       return;
+    }
+    // Another tab's work is in the store: this state can't go there whatever it reads as, and the refusal says so.
+    if (refusal === null && !opensAgain(text)) {
+      journalNow(); // the only place it is kept: a crash before the page is left would lose it
+      return report({ state: "error", message: wontOpenAgain(wontOpen!) });
     }
     inFlight = true;
     let failure: string | null = null;
@@ -578,7 +628,17 @@ export function startAutosave(
         timers.clearTimeout(timer);
         void save();
       } else if (!inFlight) void save(); // the last save failed: try once more
-      return kept;
+      return kept && wontOpen === null; // read back just now by that save, or by the last one
+    },
+    async secured() {
+      if (stopped || storedVersion === version || journalNow()) return true;
+      if (!overdue) {
+        if (timer !== null) timers.clearTimeout(timer);
+        let late: unknown = null;
+        await Promise.race([save(), new Promise<void>((give) => (late = timers.setTimeout(give, STORAGE_ANSWER_MS)))]);
+        timers.clearTimeout(late);
+      }
+      return storedVersion === version || journalNow();
     },
     stop,
     finish() {
@@ -595,6 +655,9 @@ export function startAutosave(
       }
       stop();
       if (text === null) return null;
+      // One that wouldn't open again is stored neither under its id, over a state that does, nor as a copy: only
+      // journalled, and the next visit keeps it aside for a build that reads it.
+      if (!opensAgain(text)) return (journalNow(), null);
       // After another tab's save, nothing of this one's can be stored under its id: kept apart instead. This tab's
       // own entry, journalled by `leaving()` (C1), goes once the copy is stored, so the next visit makes no second one.
       // Nothing at all when it is just the kept entry it was opened from, which another tab has taken care of.
@@ -654,6 +717,7 @@ export function startAutosave(
       });
       return null;
     },
+    unopenable: () => wontOpen !== null,
     refused: () => conflicted,
     ownTimes: () => [...(base === undefined || base === NEVER_STORED ? [] : [base]), ...(writtenAt === null ? [] : [writtenAt]), ...started],
     async check() {

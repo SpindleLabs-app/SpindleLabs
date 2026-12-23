@@ -108,3 +108,13 @@ test("hidden, the card keeps nothing of the last report, so it is the same nodes
   assert.equal(card.element.dataset.state, "solid");
   assert.equal(card.element.querySelectorAll("li").length, badgeFor(solid(24000)).items.length);
 });
+
+test("the card's volume in an inch project is in cubic inches (bug-reports #66, D1-3: 5 cm³ beside a panel in in³)", () => {
+  // 1 in³ = 25.4³ = 16,387.064 mm³. 5,000 / 16,387.064 = 0.30512 -> 0.305; 2 in³ = 32,774.128; 100 mm³ = 0.0061024 -> 0.0061.
+  assert.equal(volumeWords(5000, "in"), "0.305 in³");
+  assert.equal(volumeWords(32774.128, "in"), "2 in³");
+  assert.equal(volumeWords(100, "in"), "0.0061 in³");
+  assert.equal(volumeWords(5000, "mm"), "5 cm³");
+  assert.equal(badgeFor(solid(5000, 24, 2), {}, "in").facts, "24 triangles, 2 closed pieces, 0.305 in³.");
+  assert.equal(badgeFor(solid(5000, 24, 2), { missing: "Cut 1 failed." }, "in").facts, "24 triangles, 2 closed pieces, 0.305 in³.");
+});

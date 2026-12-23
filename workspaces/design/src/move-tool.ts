@@ -17,6 +17,7 @@ import { factorOf, madeAfter, movedBodies, moveValues, type MoveBox, type MoveVa
 import { BodyCache, rebuildTimeline } from "./rebuild.ts";
 import { bodyOf, type Scene } from "./scene.ts";
 import { itemName } from "./timeline-edits.ts";
+import { namesOf } from "./timeline-preview.ts";
 
 type Point = [number, number, number];
 type Box3 = readonly [readonly [number, number, number], readonly [number, number, number]];
@@ -196,20 +197,40 @@ export function mirrorMap(doc: DesignDocument, plane: MirrorPlane): PointMap | n
   };
 }
 
-/** An edited Move's preview carries only its bodies and later Moves and Duplicates: items after it are drawn as built. */
+/**
+ * An edited Move's preview (app hunt A2-6; Ben, 16 Dec 2026: every change shows its end result before it is committed).
+ * At once, with no kernel call, its own bodies and later Moves and Duplicates of them (`editedMoveMesh`), so a drag never
+ * waits; and once the values rest, with items after it that build on the moved bodies, the whole design as OK leaves it,
+ * built on the helper kernel. These say which is drawn. `ghost`: no helper kernel on this computer.
+ */
+export type MovePreviewState = { kind: "exact"; failed: readonly string[] } | { kind: "working" } | { kind: "slow" } | { kind: "refused"; why: string } | { kind: "ghost" };
+
+export const MOVE_EXACT_WORDS = "Preview: the bodies as OK leaves them.";
+export const MOVE_WORKING_WORDS = "Working out the items after this Move…";
 export const MOVE_LATER_WORDS = "Preview: only this Move is shown at the new values. Items after it are drawn as they are now; OK builds them again on the moved bodies.";
+export const MOVE_SLOW_WORDS = `Too big to work out the items after it here. ${MOVE_LATER_WORDS}`;
+
+/** The line under an edited Move's boxes for how far its preview got, naming the items of `next` that would fail and don't now. */
+export function movePreviewWords(next: DesignDocument, failedNow: ReadonlySet<string>, state: MovePreviewState): string {
+  if (state.kind === "working") return MOVE_WORKING_WORDS;
+  if (state.kind === "slow") return MOVE_SLOW_WORDS;
+  if (state.kind === "ghost") return MOVE_LATER_WORDS;
+  if (state.kind === "refused") return `No full preview: ${state.why}`;
+  const newly = state.failed.filter((id) => !failedNow.has(id));
+  return newly.length === 0 ? MOVE_EXACT_WORDS : `${MOVE_EXACT_WORDS} ${namesOf(next, newly)} would fail.`;
+}
 
 /**
- * The words under an edited Move when a later item that builds is not carried by its preview (app hunt A2-6: an
- * extrude on the moved box's top stayed behind while the Move was typed, and OK then moved it); null when the
- * preview is the whole result (nothing after it builds, or only Moves and Duplicates, which it carries).
+ * Whether a later item that builds is not carried by an edited Move's instant preview (app hunt A2-6: an extrude on the
+ * moved box's top stayed behind while the Move was typed, and OK then moved it), so its end result needs a rebuild.
+ * One that failed counts too: the new values may bring it back.
  */
-export function laterBuildWords(doc: DesignDocument, results: Readonly<Record<string, { status: string }>>, id: string): string | null {
+export function laterBuilds(doc: DesignDocument, results: Readonly<Record<string, { status: string }>>, id: string): boolean {
   const features = doc.timeline.features;
   const at = features.findIndex((f) => f.id === id);
-  if (at < 0) return null;
-  const others = features.slice(at + 1).some((f) => !f.suppressed && results[f.id]?.status === "built" && !isMoveItem(f) && !isDuplicateItem(f));
-  return others ? MOVE_LATER_WORDS : null;
+  if (at < 0) return false;
+  const runs = (f: Feature) => !f.suppressed && (results[f.id]?.status === "built" || results[f.id]?.status === "failed");
+  return features.slice(at + 1).some((f) => runs(f) && !isMoveItem(f) && !isDuplicateItem(f));
 }
 
 /**
