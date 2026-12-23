@@ -18,7 +18,9 @@
 //
 // Three more things keep a person's settings theirs (account bug hunt 2026-11-11):
 //   - the account's copy carries a history id given when it is made (SETTINGS_HISTORY), so a copy deleted and made again
-//     (keeping turned off and on) is never mistaken for the one a device last agreed with, whose settings it lacks;
+//     (keeping turned off and on) is never mistaken for the one a device last agreed with, whose settings it lacks, and it goes on with the
+//     ids of the saves its settings come from (SETTINGS_SAVES), so a device whose last save is among them knows the new
+//     copy's values come after its own, whatever either clock says (bug-reports #81);
 //   - this browser remembers a code for the last account that synced here (SETTINGS_LAST_KEY, `personTag`): someone
 //     else's first round here takes their account's settings and sends none of what the browser has that their account
 //     lacks (a shared computer: it may be the last person's); that stays here, set aside in the base, never sent;
@@ -370,7 +372,7 @@ interface Left {
 
 /**
  * A note is JSON: per setting [the value agreed before, the person's own value here] when signing out (null: none), and
- * NOTE_REST: {revision (null: never agreed), history, aside, held, sending}. Null when there is none, or it is damaged.
+ * NOTE_REST: {revision (null: never agreed), history, saves, aside, held, sending}. Null when there is none, or it is damaged.
  */
 function readLeft(store: SmallStore, userId: string, specs: readonly SettingSpec[]): Left | null {
   let v: Json;
@@ -404,6 +406,7 @@ function readLeft(store: SmallStore, userId: string, specs: readonly SettingSpec
   const aside = valuesFrom(rest.aside) ?? {};
   if (!isCount(rest.revision)) return { base: null, own, aside };
   if (typeof rest.history === "string") agreed[SETTINGS_HISTORY] = rest.history;
+  if (typeof rest.saves === "string") agreed[SETTINGS_SAVES] = rest.saves;
   const [held, sending] = [valuesFrom(rest.held), sendingFrom(rest.sending)];
   return { base: { revision: rest.revision, settings: agreed, aside, ...(held ? { held } : {}), ...(sending ? { sending } : {}) }, own, aside };
 }
@@ -582,7 +585,7 @@ export function settingsSync(deps: SettingsSyncDeps) {
         const [agreed, here] = [base?.settings[s.key] ?? null, mine[s.key] ?? null];
         if (agreed !== null || here !== null) note[s.key] = [agreed, here];
       }
-      note[NOTE_REST] = { revision: base?.revision ?? null, history: base?.settings[SETTINGS_HISTORY] ?? null, aside, held: base?.held, sending: base?.sending };
+      note[NOTE_REST] = { revision: base?.revision ?? null, history: base?.settings[SETTINGS_HISTORY] ?? null, saves: base?.settings[SETTINGS_SAVES], aside, held: base?.held, sending: base?.sending };
       store.setItem(SETTINGS_UNSENT_PREFIX + userId, JSON.stringify(note)); // even empty: it marks this person signed out here (#628 item 6)
       // With no round of theirs that worked since they signed in, nothing else says they used this browser last.
       const worked = readBase(store, userId);
@@ -620,6 +623,22 @@ export function settingsSync(deps: SettingsSyncDeps) {
     return base.revision > 0 && remote.revision > 0 && base.settings[SETTINGS_HISTORY] !== remote.settings[SETTINGS_HISTORY];
   }
 
+  /** What was last agreed here, when the account's copy, made again since, was made by a device that had seen it; else null. */
+  function knownTo(base: Base, remote: AccountSettings): Values | null {
+    const saves = savesIn(remote.settings);
+    return [base.sending?.settings, base.settings].find((v) => v !== undefined && saves.includes(savesIn(v).at(-1) ?? "")) ?? null;
+  }
+
+  /** `v` without the parts `there` doesn't have: in a copy made again, a missing part isn't one deleted. */
+  function partsIn(v: Values, there: Values): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const s of specs) {
+      const kept = strip(s.kind, v[s.key], notIn(s.kind, v[s.key], there[s.key]));
+      if (kept !== undefined) out[s.key] = kept;
+    }
+    return out;
+  }
+
   /** The person's settings and the account's put together. */
   function mergeWith(st: Standing, remote: AccountSettings): Record<string, string> {
     const { base } = st;
@@ -631,7 +650,13 @@ export function settingsSync(deps: SettingsSyncDeps) {
     const mine = base.sending ? carry(specs, base.sending.from, st.mine, base.sending.settings) : st.mine;
     // The account's copy was made again since (turned off and on): what it lacks isn't deleted. The same rule, with
     // what was changed here since the copy before.
-    if (madeAgain(base, remote)) return carry(specs, base.sending?.settings ?? base.settings, mine, mergeSettings(specs, {}, mine, there, "remote"));
+    if (madeAgain(base, remote)) {
+      const known = knownTo(base, remote);
+      // Made by a device that had seen what was agreed here: its values come after those, whatever its clock says, so
+      // one not changed here takes the account's (bug-reports #81).
+      if (known) return mergeSettings(specs, partsIn(known, there), mine, there, "local");
+      return carry(specs, base.sending?.settings ?? base.settings, mine, mergeSettings(specs, {}, mine, there, "remote"));
+    }
     const agreed = base.sending && arrived(base.sending.settings, remote.settings) ? base.sending.settings : base.settings;
     return mergeSettings(specs, agreed, mine, there, "local");
   }
@@ -672,8 +697,10 @@ export function settingsSync(deps: SettingsSyncDeps) {
         const heldStill = base !== null && base.held !== undefined && base.revision === remote.revision && !madeAgain(base, remote) && same(sortKeys(base.held), sortKeys(merged));
         if (heldStill) tooBig = true; // refused before and nothing changed on either side: not sent again
         else if (!same(sortKeys(merged), sortKeys(remote.settings))) {
-          // A copy made now gets its history id (see SETTINGS_HISTORY).
-          const saves = [...savesIn(remote.settings), newSave()].slice(-SAVES_KEPT).join(" ");
+          // A copy made now gets its history id (see SETTINGS_HISTORY),
+          // and goes on with the saves its settings come from, so another device that knew one of them can tell.
+          const before = remote.revision === 0 && base ? (base.sending ?? base).settings : remote.settings;
+          const saves = [...savesIn(before), newSave()].slice(-SAVES_KEPT).join(" ");
           const send = { ...merged, [SETTINGS_SAVES]: saves, ...(remote.revision === 0 ? { [SETTINGS_HISTORY]: newHistory() } : {}) };
           try {
             // Noted before it goes, in case its answer never comes (or the tab closes first).
