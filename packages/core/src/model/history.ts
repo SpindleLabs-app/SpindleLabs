@@ -285,8 +285,16 @@ export function createHistory(options: HistoryOptions): History {
     if (unrecorded) unrecordedHeld.add(done);
     busyChanged();
   };
-  // The line's own wait is held as any work is, but is no work the line waits for.
-  const presses = createPresses({ ...options.presses, hold: (work) => keepHeld(work, true) });
+  /** The held waits of presses standing in line (one, or two as one line ends and the next begins): held as any work is, but no work of their own. */
+  let lineWaits = 0;
+  const presses = createPresses({
+    ...options.presses,
+    hold: (work) => {
+      lineWaits++;
+      const over = () => void lineWaits--;
+      keepHeld(work.then(over, over), true);
+    },
+  });
   let calledOff = 0;
   /** The step that stood when work was last called off. */
   let calledOffAt: HistoryStep | null = null;
@@ -516,7 +524,8 @@ export function createHistory(options: HistoryOptions): History {
     },
     busy: () => held.size > 0,
     // Each question is asked from inside one piece of held work, which waits on it: work runs while more is held than asks.
-    working: () => held.size > asked.size,
+    // With a question up the line waits on the person too, whatever stands in it.
+    working: () => held.size - (asked.size > 0 ? lineWaits : 0) > asked.size,
     async whenIdle() {
       while (held.size > 0) await Promise.all([...held]);
     },

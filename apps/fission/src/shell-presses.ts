@@ -23,7 +23,8 @@ export interface ShellPresses {
   waitingOn(which: "undo" | "redo"): number;
   /**
    * The project as it stands once everything pressed so far is in it, for a file made of it: its own copy and its text,
-   * so what is pressed next is never in the file.
+   * so what is pressed next is never in the file. While an OK asks the person something it is the project without that
+   * step, at once.
    */
   reading(): Promise<{ project: Project; text: string }>;
   /** `run`, which puts another project in place of this one (New, Open, Restore), in its turn; what is pressed meanwhile is for the project it brings. */
@@ -52,6 +53,10 @@ export function shellPresses(host: ShellPressesHost): ShellPresses {
     }
     history.amend(); // defaults the remounted workspaces filled in
   };
+  /** An OK's question is up and nothing else runs: the wait is for the person's answer, however long that takes. */
+  const asking = () => history.busy() && !history.working();
+  /** How many projects are on their way in place of this one. */
+  let opening = 0;
   return {
     undoRedo(which) {
       waiting[which]++;
@@ -81,16 +86,28 @@ export function shellPresses(host: ShellPressesHost): ShellPresses {
       });
     },
     waitingOn: (which) => waiting[which],
-    reading: () =>
-      history.presses.ask(() => {
+    reading() {
+      const read = () => {
         const project = host.project();
         return { project: { ...project, workspaces: { ...project.workspaces } }, text: projectToJson(project) };
-      }),
+      };
+      // A step still being asked about is not in the project yet: the file is of the project as it stands, at once.
+      if (asking() && opening === 0) return (async () => read())();
+      return history.presses.ask(read);
+    },
     replacing(run) {
+      const open = async () => {
+        opening++;
+        try {
+          return await run();
+        } finally {
+          opening--;
+        }
+      };
       // An OK whose question is up waits for the person, not the kernel: a file dropped on the page then opens at once,
-      // and the question goes with the design it was about.
-      if (history.busy() && !history.working()) return history.presses.work((async () => run())());
-      return history.presses.ask(run);
+      // and the question goes with the design it was about. Presses already waiting for the answer go first.
+      if (asking() && history.presses.waiting() === 0) return history.presses.work(open());
+      return history.presses.ask(open);
     },
   };
 }

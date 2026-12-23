@@ -134,3 +134,19 @@ test("a project opened while an OK's question is up doesn't wait for the answer,
   await open;
   assert.equal((await next).project.name, "other");
 });
+
+test("Save pressed while an OK's question is up gives the project as it stands, though an Undo waits for the answer", async () => {
+  const { at, history, presses } = shell();
+  let answer;
+  const question = new Promise((r) => (answer = r));
+  history.presses.press(() => history.hold(history.asking(question), true)); // the OK, its question up
+  assert.equal((await Promise.race([presses.reading(), tick()]))?.project.name, "c", "Save alone");
+  presses.undoRedo("undo");
+  assert.equal(history.working(), false, "nothing changes until the person answers");
+  assert.equal((await Promise.race([presses.reading(), tick()]))?.project.name, "c", "the Undo has not run yet");
+  history.callOff();
+  answer(false);
+  await tick();
+  await tick();
+  assert.deepEqual([at.project.name, history.busy()], ["c", false], "the Undo was for that OK, so it takes nothing back");
+});
