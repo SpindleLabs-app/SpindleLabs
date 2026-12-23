@@ -13,7 +13,7 @@
 // it can't promise a kept shape the rebuild then doesn't have.
 // Styles: src/styles/delete-ask.css.
 
-import { closeOnBackdrop } from "@fission/ui";
+import { arrowKeys, closeOnBackdrop } from "@fission/ui";
 import type { Feature, KernelCalls } from "@fission/core";
 import { bodyItem, isMoveItem, isSketchExtrude, isSketchItem, type DesignDocument } from "./document.ts";
 import { movedBodies } from "./move.ts";
@@ -255,6 +255,7 @@ export function deleteAsk(slot: HTMLElement): DeleteAsk {
         shut(d);
       }
       e.stopPropagation();
+      arrowKeys(e as KeyboardEvent);
     });
     // A right-click inside is not the page's own menu.
     d.addEventListener("contextmenu", (e) => e.preventDefault());

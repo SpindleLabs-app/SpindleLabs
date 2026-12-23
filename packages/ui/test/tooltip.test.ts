@@ -78,6 +78,25 @@ test("hover: a touch pointer shows nothing", () => {
   t.stop();
 });
 
+test("a finger's tap on a greyed button says why it is off, until the next touch; a swipe over it and a button that works say nothing", () => {
+  const { window, doc } = page();
+  doc.body.innerHTML = `<button id="off" title="Delete: pick a curve first" disabled>D</button><button id="on" title="Undo">U</button>`;
+  const t = startTooltips(doc);
+  const touch = (id: string, type: string, x: number) => fire(window, doc.getElementById(id)!, type, { changedTouches: [{ clientX: x, clientY: 5 }] });
+  const box = doc.getElementById("tooltip")!;
+  touch("on", "touchstart", 5), touch("on", "touchend", 5);
+  assert.equal(box.hidden, true);
+  touch("off", "touchstart", 5), touch("off", "touchend", 40);
+  assert.equal(box.hidden, true, "swiped");
+  touch("off", "touchstart", 5), touch("off", "touchend", 8);
+  assert.equal(box.hidden, false);
+  assert.equal(box.querySelector(".words")!.textContent, "Delete: pick a curve first");
+  fire(window, doc.body, "pointerdown", {});
+  assert.equal(box.hidden, true);
+  assert.equal(doc.getElementById("off")!.getAttribute("title"), "Delete: pick a curve first");
+  t.stop();
+});
+
 test("right-click on a button: quick info with the whole title and its key; the browser's menu is suppressed", () => {
   const { window, doc } = page();
   doc.body.innerHTML = `<button id="b" title="Extrude: make a solid from a sketch." data-key="E">E</button>`;

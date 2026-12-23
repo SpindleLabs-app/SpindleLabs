@@ -23,6 +23,7 @@
 
 import type { BodyFaces, BodyReference, BodyView, BooleanResult, FaceFound, FaceReference, KernelCalls, LentBody, ListedObject, Project, RepresentationRegistry } from "@fission/core";
 import { GEOMETRY_OWNER, studyOn, type StudyNow } from "./faces.ts";
+import { sentence } from "./sentence.ts";
 import { groupName, type HeatStudy } from "./heat-study.ts";
 import { isStress, studyFaces, type HeldFace, type JoinedBody, type TestStudy } from "./study.ts";
 
@@ -324,7 +325,7 @@ export async function joinedNow(registry: RepresentationRegistry, project: Proje
     try {
       parts.push({ label: b.label, faces: await registry.facesOf(GEOMETRY_OWNER, project, b.ref, refs) });
     } catch (e) {
-      return { refused: `${b.label} can't be tested now: ${e instanceof Error ? e.message : String(e)}.` };
+      return { refused: `${b.label} can't be tested now: ${sentence(e instanceof Error ? e.message : String(e))}` };
     }
   }
   const side = joinedFaces(parts);

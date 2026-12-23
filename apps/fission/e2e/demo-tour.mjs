@@ -209,6 +209,11 @@ try {
         await onStep(page, i, 180000);
         assert.equal(await page.textContent("#demo-tour-status"), i === 12 ? TEST_DONE : "", `step ${i} done`);
         await clearOfBars(page, `375 px step ${i}`);
+        const cut = await page.evaluate(() => {
+          const card = document.querySelector(".demo-tour-card").getBoundingClientRect();
+          return Math.max(...["back", "play", "next"].map((b) => document.getElementById(`demo-tour-${b}`)).concat([...document.querySelectorAll(".demo-tour-action")]).map((b) => b.getBoundingClientRect().bottom - card.bottom));
+        });
+        assert.ok(cut <= 0, `step ${i}: the card's buttons cut off by ${cut} px`);
         if (i === 12) assert.equal(await page.textContent(".testlab-results-verdict"), "Holds");
         if (shots && [1, 6, 11, 12, 13].includes(i)) await page.screenshot({ path: `${shots}/demo-${String(i).padStart(2, "0")}-375.png` });
       }

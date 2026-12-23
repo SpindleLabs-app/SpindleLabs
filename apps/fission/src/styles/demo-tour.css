@@ -30,7 +30,8 @@
 .demo-tour-card .demo-tour-extra:empty { display: none; }
 .demo-tour-card .demo-tour-extra { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .demo-tour-card .demo-tour-slow { flex-basis: 100%; margin: 0; font-size: 13px; opacity: 0.85; }
-.demo-tour-card .demo-tour-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+/* Always in sight: on a phone the card is shorter than its words at the last steps, and cut the buttons off. */
+.demo-tour-card .demo-tour-buttons { position: sticky; bottom: -12px; display: flex; gap: 8px; justify-content: flex-end; margin: 0 -16px -12px; padding: 8px 16px 12px; background: var(--surface-raised); }
 .demo-tour-card button.demo-tour-back,
 .demo-tour-card button.demo-tour-play,
 .demo-tour-card button.demo-tour-next,
@@ -63,7 +64,9 @@
 }
 @media (max-width: 640px) {
   .demo-tour-card { padding: 10px 12px; font-size: 13px; max-height: 40vh; }
+  .demo-tour-card:has(.demo-tour-action) { max-height: 50vh; }
   .demo-tour-card .demo-tour-title { font-size: 15px; }
+  .demo-tour-card .demo-tour-buttons { bottom: -10px; margin: 0 -12px -10px; padding: 8px 12px 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .demo-tour-card, .demo-tour-card .demo-tour-fade, .demo-tour-card[data-busy="true"] .demo-tour-status { animation: none; }

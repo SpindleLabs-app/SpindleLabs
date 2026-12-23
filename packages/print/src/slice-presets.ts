@@ -362,6 +362,7 @@ export function presetBar(document: Document, storage: Storage | null, events: P
   };
   nameCancel.addEventListener("click", cancelNaming);
   nameBox.addEventListener("keydown", (e) => {
+    if (e.isComposing) return; // Enter that takes a Japanese word, say, is not the name's
     if (e.key === "Enter") {
       e.preventDefault();
       finishNaming();

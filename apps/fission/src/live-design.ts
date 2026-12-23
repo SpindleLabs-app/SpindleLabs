@@ -5,6 +5,7 @@
 // the pen is taken back, the question before another design is opened during a session, and the quiet report sent when
 // two computers drew the same design differently (no design text in it: only fingerprints, the step and the release).
 
+import { countingAllowed, type PrivacySignals } from "@fission/ui";
 import { designApp, designLive, type DesignFollowStatus, type DesignLiveOptions, type FingerprintReport, type LiveLink, type LiveShell } from "@fission/live";
 
 /** Said when someone without the pen changed the design here and it was put back. */
@@ -80,6 +81,14 @@ export function reportPayload(r: FingerprintReport, facts: { app: string; browse
     ].join("\n"),
     design: null,
   };
+}
+
+/**
+ * Whether the app may send a report by itself: there is a service (`endpoint`), "Count my visits anonymously" is ticked
+ * (`setting`), and the browser doesn't ask sites not to track (the same rule as the anonymous counts).
+ */
+export function reportsAllowed(endpoint: string, setting: unknown, nav: PrivacySignals, win?: { doNotTrack?: unknown }): boolean {
+  return endpoint !== "" && countingAllowed(setting, nav, win);
 }
 
 /** Most reports one browser sends a day, all sessions together (LV7 C5). */

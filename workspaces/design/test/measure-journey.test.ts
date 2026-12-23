@@ -223,3 +223,30 @@ test("the box model, by hand: gaps on each axis put together by Pythagoras", () 
   // The corner (1, 1, 1) to the point (2, 3, 1): √(1 + 4) = √5.
   assert.ok(Math.abs(outside([2, 3, 1], cube) - Math.sqrt(5)) < 1e-15);
 });
+
+// The kernel's own words for a slanted hole's edge and for two round faces crossing (bug-reports #82: the panel said
+// "undefined of Body 1" and left out an ellipse's short half-axis). By hand: a hole of radius 3 leaning 30° leaves a flat
+// face through an ellipse of half-axes 3 / cos 30° = 3.4641 and 3.
+test("an edge of any kind the kernel makes has words, and an ellipse both its half-axes", async () => {
+  const { pickWords, factRows } = await import("../src/measure-tool.ts");
+  const kernel = await nodeKernel();
+  const turned = (radius: number, height: number, axis: number, moves: object[], angle: number) =>
+    ({ moved: { body: { cylinder: { radius, height } }, moves: [...moves.slice(0, 1), { turn: { pivot: [0, 0, 0], axis: [0, axis, 0], angle } }, ...moves.slice(1)] } }) as never;
+  const words = new Map<string, string[]>();
+  const cut = async (target: never, tool: never) => {
+    const [a, b] = [await kernel.call("body_build", target), await kernel.call("body_build", tool)];
+    const [body] = (await kernel.call("body_boolean", a, [b], "subtract")).bodies;
+    const view = await kernel.call("body_view", body);
+    for (const [edge, type] of (view as unknown as { edge_types: string[] }).edge_types.entries()) {
+      if (type === "line" || type === "circle") continue;
+      const { first } = await kernel.call("body_measure", { body, edge }, null);
+      words.set(pickWords(first, "Body 1"), factRows(first, "mm", "first").map((r) => `${r.label}: ${r.value}`));
+    }
+  };
+  await cut({ box: { width: 40, depth: 30, height: 20 } } as never, turned(3, 60, 1, [{ move: [0, 0, -30] }, { move: [20, 15, 10] }], Math.PI / 6));
+  await cut({ cylinder: { radius: 10, height: 60 } } as never, turned(3, 40, 1, [{ move: [0, 0, 0] }, { move: [-20, 0, 30] }], Math.PI / 2));
+  const ellipse = words.get("Ellipse edge of Body 1");
+  assert.ok(ellipse?.includes("Long radius: 3.464 mm") && ellipse.includes("Short radius: 3 mm"), JSON.stringify([...words]));
+  assert.ok(words.has("Closed curved edge of Body 1") || words.has("Curved edge of Body 1"), JSON.stringify([...words]));
+  assert.ok([...words.keys()].every((w) => !w.includes("undefined")));
+});

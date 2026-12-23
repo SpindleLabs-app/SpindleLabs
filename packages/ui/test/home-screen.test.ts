@@ -194,7 +194,11 @@ test("Rename saves the typed name; a refusal says why and the old name stays", a
   assert.equal(s.q("#home-status").classList.contains("bad"), true);
   refuse = false;
   await s.click('[data-id="l"] .home-rename');
-  s.q<HTMLInputElement>('[data-id="l"] .home-rename-box').value = "Lid 2";
+  const again = s.q<HTMLInputElement>('[data-id="l"] .home-rename-box');
+  again.value = "Lid 2";
+  // The Enter that takes a Japanese word is not the name's (private bug-reports #50).
+  again.dispatchEvent(new (s.doc.defaultView as unknown as typeof globalThis).KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
+  assert.deepEqual(s.calls, []);
   await s.click('[data-id="l"] .home-rename-ok');
   assert.deepEqual(s.calls, ["rename l Lid 2"]);
 });

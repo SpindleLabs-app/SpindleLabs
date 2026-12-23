@@ -47,9 +47,19 @@
     gl = null;
   }
   if (!gl) return; // the picture stays
+  // The browser took 3D drawing away (a sleeping laptop, a graphics driver restarted): the picture shows again.
+  canvas.addEventListener("webglcontextlost", function () {
+    lost = true;
+    wake();
+    canvas.remove();
+    host.classList.remove("landing-arm-live");
+    var pause = document.getElementById("landing-arm-pause");
+    if (pause) pause.hidden = true;
+  });
 
   var reduced = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   var paused = false;
+  var lost = false;
 
   /** A CSS colour as linear-ish 0..1 numbers, read through an element's computed colour (the page's tokens). */
   function colour(name, fallback) {
@@ -339,7 +349,7 @@
   /** Runs while the landing page shows, the tab is seen, the picture is on screen and it isn't paused. */
   var onScreen = true;
   function wake() {
-    var go = !paused && onScreen && !document.hidden && root.classList.contains("landing") && arm !== null;
+    var go = !lost && !paused && onScreen && !document.hidden && root.classList.contains("landing") && arm !== null;
     if (go && !running) {
       running = true;
       last = 0;
