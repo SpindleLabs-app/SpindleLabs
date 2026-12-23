@@ -12,6 +12,7 @@ import { ChangeNotes, DependencyGraph, emptyProject, RepresentationRegistry, typ
 import { partDocument, registerDesign, syncGraph } from "@fission/design";
 import { mountTestLabPage, readTestLab, setLoad } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
+import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 const real = nodeKernel();
@@ -50,7 +51,7 @@ test("Run all cases on the real kernel: each case alone, Both = Pulled + Pressed
   syncGraph(graph, start, null, notes);
   let mesh: DisplayMesh | null = null;
   const viewport = { element: el(), onPick: null as ((p: ViewportPick) => void) | null, showBody: (m: DisplayMesh) => void (mesh = m), showColourMap: () => {}, fit: () => null, setOverlay: () => {}, clearOverlay: () => {} };
-  const ctx = { project, projectChanged: () => {}, graph, changeNotes: notes, toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: () => {}, graph, changeNotes: notes, history: quietHistory(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
   const last = (sel: string) => [...ctx.properties.querySelectorAll<HTMLElement>(sel)].at(-1) ?? null;
   const click = async (sel: string) => {
     last(sel)!.click();

@@ -55,7 +55,7 @@ export interface ProjectStore {
    * `unchangedSince`, the save time of the stored project as this tab last
    * read or wrote it, the save is refused with a ProjectChangedError when
    * the store's is another (another tab saved since), so a stale tab never
-   * overwrites newer work. `behind` lists it after every project saved
+   * overwrites newer work (NEVER_STORED expects none). `behind` lists it after every project saved
    * in order (save number 0, the count left as it was): a stale tab's change
    * kept as a separate project (unsaved.ts), so the project the user last
    * saw stored is still the one the app opens (real-use hunt S1). `writer`
@@ -68,7 +68,16 @@ export interface ProjectStore {
    * ProjectDeletedError); refuses an id that is not stored.
    */
   remove(id: string): Promise<void>;
+  /** Whether the store holds a deletion mark for `id`: deleted by this site, not merely missing (never stored, or site data cleared). */
+  deleted(id: string): Promise<boolean>;
 }
+
+/**
+ * The save time a save expects when its project was opened from no stored state (a new design, or one the store never
+ * had room for): nothing stored, so a store that holds the project after all, from another tab, refuses it as changed
+ * there (bug-reports #47). In a journal entry's head it is "~0", which a build from before this reads the same way.
+ */
+export const NEVER_STORED = new Date(0);
 
 /** A save refused because another tab stored the project since this one last read or wrote it (app sweep 2026-10-28, finding 2). */
 export class ProjectChangedError extends Error {
@@ -199,6 +208,10 @@ export function projectStore(kv: KeyValue, readers: readonly DataReader[], now: 
         const order = count(last === undefined ? undefined : Number(last)) + 1;
         return { [PROJECT + id]: text, [SUMMARY + id]: summaryOf(order), [ORDER]: String(order) };
       });
+    },
+    async deleted(id) {
+      checkId(id);
+      return deletionMark(await kv.get(SUMMARY + id));
     },
     async remove(id) {
       checkId(id);

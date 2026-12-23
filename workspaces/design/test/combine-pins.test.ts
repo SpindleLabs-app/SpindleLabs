@@ -83,20 +83,21 @@ test("design-edges: found on one edge, two alike are never guessed between, and 
   assert.deepEqual(pinNameNow(`${heldEdgeName("edge:face:f/z+face:f/b")}&${heldEdgeName("edge:face:f/a+face:f/c;ends:x")}`, names), { cause: "point-ambiguous" });
 });
 
-test("hand-worked: a pin on a Combine's result's corner names the Combine, and follows the corner when B moves", async () => {
+test("hand-worked: a pin on a corner B brought to a Combine's result names B, not the Combine, and follows the corner when B moves", async () => {
   const s = addSketch(joined());
   const { cache, scene } = await built(s.doc);
   const targets = sketchEdgeTargets(s.doc, s.id, scene, XY_PLANE);
   // B's top back right corner is B's origin + (10, 10, 10) = (15, 15, 15); seen from above, (15, 15).
   const corner = targets.find((t) => t.kind === "endpoint" && t.at[0] === 15 && t.at[1] === 15 && t.name.split("&").length === 3 && t.name.includes(encodeURIComponent("feature-2/top")));
   assert.ok(corner, JSON.stringify(targets.filter((t) => t.at[0] === 15 && t.at[1] === 15)));
-  assert.equal(corner.feature, "feature-4");
+  // Its three faces are B's (feature-2): the corner was there before the Join, so that is the item it hangs on.
+  assert.equal(corner.feature, "feature-2");
   assert.ok(corner.name.split("&").every((p) => p.startsWith(DESIGN_EDGE)));
   await cache.close();
   let doc = pinNewPoints(s.doc, drawCircle(s.doc, s.id, corner.at, 2).doc, s.id, [corner]);
   const sketch = doc.sketches.find((x) => x.id === s.id)!;
-  assert.deepEqual(sketch.pins?.map((p) => [p.feature, p.name]), [["feature-4", corner.name]]);
-  assert.deepEqual(doc.timeline.features.find((f) => f.id === s.id)!.dependsOn, ["feature-4"]);
+  assert.deepEqual(sketch.pins?.map((p) => [p.feature, p.name]), [["feature-2", corner.name]]);
+  assert.deepEqual(doc.timeline.features.find((f) => f.id === s.id)!.dependsOn, ["feature-2"]);
   // The file reads back as it was.
   assert.deepEqual(readDesignDocument(JSON.parse(JSON.stringify(doc))), doc);
   // B moved to (8, 8, 8): its far corner is (18, 18, 18), so the pinned centre goes to (18, 18).
@@ -120,7 +121,8 @@ test("hand-worked: projecting B's top on the Combine's result, and the square fo
   await cache.close();
   assert.equal(pick.note, null);
   assert.equal(pick.edges.length, 4);
-  assert.ok(pick.edges.every((e) => e.feature === "feature-4" && e.edge.startsWith(DESIGN_EDGE)));
+  // B's top is whole, every edge of it between two of B's faces (feature-2).
+  assert.ok(pick.edges.every((e) => e.feature === "feature-2" && e.edge.startsWith(DESIGN_EDGE)));
   let doc = projectEdges(s.doc, s.id, pick.edges).doc;
   assert.deepEqual(readDesignDocument(JSON.parse(JSON.stringify(doc))), doc);
   // B moved to (2, 2, 2): its top is x/y 2..12 at z 12 (still above A's top at 10, so still whole): the square's corners.
@@ -169,19 +171,21 @@ test("a Combine after the sketch offers no point or edge of its result to it (th
 test("the file checks: a Combine result's name only on a Combine, and a Combine only with one", async () => {
   const s = addSketch(joined());
   const { cache, scene } = await built(s.doc);
-  const corner = sketchEdgeTargets(s.doc, s.id, scene, XY_PLANE).find((t) => t.kind === "endpoint" && t.feature === "feature-4")!;
+  const corners = sketchEdgeTargets(s.doc, s.id, scene, XY_PLANE).filter((t) => t.kind === "endpoint");
   await cache.close();
-  const doc = pinNewPoints(s.doc, drawCircle(s.doc, s.id, corner.at, 2).doc, s.id, [corner]);
-  const edit = (f: (pin: Record<string, unknown>, item: Record<string, unknown>) => void) => {
+  // One the Join made (faces of A and B), and one of B's own.
+  const [made, ofB] = ["feature-4", "feature-2"].map((of) => corners.find((t) => t.feature === of)!);
+  const edit = (corner: typeof made, f: (pin: Record<string, unknown>, item: Record<string, unknown>) => void) => {
+    const doc = pinNewPoints(s.doc, drawCircle(s.doc, s.id, corner.at, 2).doc, s.id, [corner]);
     const data = JSON.parse(JSON.stringify(doc));
     f(data.sketches.find((x: { id: string }) => x.id === s.id).pins[0], data.timeline.features.find((x: { id: string }) => x.id === s.id));
     return data;
   };
-  assert.doesNotThrow(() => readDesignDocument(edit(() => {})));
-  // The held name on box A (feature-1), not a Combine: refused.
-  assert.throws(() => readDesignDocument(edit((p, i) => ((p.feature = "feature-1"), (i.dependsOn = ["feature-1"])))), /has a Combine result's name but is on feature-1, which is not a Combine or a Duplicate/);
+  for (const c of [made, ofB]) assert.doesNotThrow(() => readDesignDocument(edit(c, () => {})));
+  // B's corner on box A (feature-1), not a Combine and with no face there: refused.
+  assert.throws(() => readDesignDocument(edit(ofB, (p, i) => ((p.feature = "feature-1"), (i.dependsOn = ["feature-1"])))), /has a Combine result's name but is on feature-1, which is not a Combine or a Duplicate/);
   // A box's own name on the Combine: refused, as a Combine has no faces of its own to name it by.
-  assert.throws(() => readDesignDocument(edit((p) => (p.name = "back+right&back+top&right+top"))), /is on feature-4, which is not a solid item before it/);
+  assert.throws(() => readDesignDocument(edit(made, (p) => (p.name = "back+right&back+top&right+top"))), /is on feature-4, which is not a solid item before it/);
 });
 
 test("version 15: version 14 data holding a Combine result's pin or projection is refused, other version 14 data opens as 16", async () => {
@@ -193,9 +197,9 @@ test("version 15: version 14 data holding a Combine result's pin or projection i
   await cache.close();
   const pinned = JSON.parse(JSON.stringify(pinNewPoints(s.doc, drawCircle(s.doc, s.id, corner.at, 2).doc, s.id, [corner])));
   const projected = JSON.parse(JSON.stringify(projectEdges(s.doc, s.id, pick.edges.slice(0, 1)).doc));
-  assert.equal(pinned.version, 31);
+  assert.equal(pinned.version, 34);
   const words = "Design data says version 14 but has a point or edge taken from a Combine's result, which version 15 brought";
   assert.throws(() => readDesignDocument({ ...pinned, version: 14 }), { message: words });
   assert.throws(() => readDesignDocument({ ...projected, version: 14 }), { message: words });
-  assert.equal(readDesignDocument({ ...JSON.parse(JSON.stringify(s.doc)), version: 14 }).version, 31);
+  assert.equal(readDesignDocument({ ...JSON.parse(JSON.stringify(s.doc)), version: 14 }).version, 34);
 });

@@ -90,6 +90,8 @@ export interface LineTool {
   kind: "line";
   sketch: string;
   from: LineEnd | null;
+  /** `from` is the end of the line or arc just drawn, the next one only offered from it (`shapeBegun`). */
+  chained?: true;
 }
 
 /** The rectangle tool on one sketch: the first corner clicked, or null before it. */
@@ -123,6 +125,8 @@ export interface TangentTool {
   kind: "tangent";
   sketch: string;
   from: string | null;
+  /** As the line tool's. */
+  chained?: true;
 }
 
 /** The Project tool on one sketch (step 27d): it places no points; a click projects the body edge or face under it (projection.ts `projectPick`, the workspace's). */
@@ -142,6 +146,8 @@ export interface SelectTool {
   sketch: string;
   picked: readonly string[];
   hover: string | null;
+  /** Separate is pressed: the next drag of a corner takes one curve's end off it (sketch-join.ts `separated`). */
+  separate?: true;
 }
 
 export type { CentreArcTool, ShapeTool };
@@ -191,6 +197,16 @@ export function startTool(kind: ToolKind, sketch: string): SketchTool {
 export const toolBusy = (tool: SketchTool): boolean =>
   tool.kind === "line" || tool.kind === "tangent" ? tool.from !== null : isConstraintTool(tool) && tool.kind === "dimension" ? tool.first !== null || !!tool.pending : pendingClicks(tool).length > 0;
 
+/**
+ * Whether the tool holds a shape begun and not drawn, which Undo drops alone, as Escape does (C6-1: Ctrl+Z took the
+ * finished shape before it too). A chain is not one: its last line or arc is drawn, its next only offered from that
+ * end, so Undo takes the drawn one back.
+ */
+export const shapeBegun = (tool: SketchTool): boolean => toolBusy(tool) && !((tool.kind === "line" || tool.kind === "tangent") && tool.chained);
+
+/** The tool with what it had begun dropped (Escape, or Undo): a shape keeps its polygon's sides, as the panel says (hunt 2026-11-12). */
+export const dropBegun = (tool: SketchTool): SketchTool => (isShapeTool(tool) ? { ...tool, clicks: [] } : startTool(tool.kind, tool.sketch));
+
 /** The tool's clicks while they are not yet points of the sketch's own (a chain's first click, a first corner, a centre, an arc's ends). */
 function pendingClicks(tool: SketchTool): SketchXY[] {
   if (tool.kind === "line") return tool.from !== null && typeof tool.from !== "string" ? [tool.from] : [];
@@ -208,9 +224,11 @@ function pendingClicks(tool: SketchTool): SketchXY[] {
  * ends): pressed once, the shape was dropped without a word (beginner
  * play-test 2026-10-28). Null when nothing would be lost: a line's start
  * alone is only where a line would begin, and a chain going has drawn its
- * lines already.
+ * lines already; with a length or angle `typed` for the next one, that line
+ * would be lost (private bug-reports #62, L4-5).
  */
-export function unfinishedWords(tool: SketchTool, verb: string): string | null {
+export function unfinishedWords(tool: SketchTool, verb: string, typed = false): string | null {
+  if (tool.kind === "line" && typed && pendingClicks(tool).length > 0) return `The line isn't finished: press Enter to draw it at the size typed, or press ${verb} again to go on without it.`;
   if (tool.kind === "line" || pendingClicks(tool).length === 0) return null;
   const next = (): [string, string] => {
     if (isShapeTool(tool)) return [SHAPE_NAMES[tool.kind], shapeStillNeeds(tool)];
@@ -321,7 +339,7 @@ function lineClick(doc: DesignDocument, tool: LineTool, at: SketchXY): { doc: De
   const line = sketchOf(drawn.doc, tool.sketch).curves.find((c) => c.id === drawn.id) as SketchLineCurve;
   // A line drawn exactly level gets Horizontal, one exactly upright Vertical, as the Rectangle tool's sides do (SL #630):
   // a rectangle drawn line by line, or a side drawn again, then stays square when a size is typed on it.
-  return { doc: squaredRectangle(drawn.doc, tool.sketch, [drawn.id]), tool: { ...tool, from: there ? null : line.end }, drew: true };
+  return { doc: squaredRectangle(drawn.doc, tool.sketch, [drawn.id]), tool: there ? { kind: tool.kind, sketch: tool.sketch, from: null } : { ...tool, from: line.end, chained: true }, drew: true };
 }
 
 /** A rectangle's two clicks, the second at the opposite corner, sharing points; `note` says why a second click on the first corner's row or column, or one making it under MIN_SIZE wide or high (`SMALL_RECTANGLE`), draws nothing. */
@@ -573,7 +591,7 @@ function tangentClick(doc: DesignDocument, tool: TangentTool, at: SketchXY): { d
   const drawn = left ? drawArc(doc, tool.sketch, tool.from!, end, centre) : drawArc(doc, tool.sketch, end, tool.from!, centre);
   const made = sketchOf(drawn.doc, tool.sketch).curves.find((c) => c.id === drawn.id) as SketchArcCurve;
   const next = there ? null : left ? made.end : made.start;
-  return { doc: drawn.doc, tool: { ...tool, from: next }, drew: true };
+  return { doc: drawn.doc, tool: next === null ? { kind: tool.kind, sketch: tool.sketch, from: null } : { ...tool, from: next, chained: true }, drew: true };
 }
 
 /**
@@ -586,8 +604,8 @@ function tangentClick(doc: DesignDocument, tool: TangentTool, at: SketchXY): { d
  */
 export function switchTool(doc: DesignDocument, tool: SketchTool, kind: ToolKind): SketchTool {
   const fresh = startTool(kind, tool.sketch);
-  if (tool.kind === "tangent" && kind === "line" && tool.from !== null) return { ...fresh, from: tool.from } as LineTool;
-  if (tool.kind === "line" && kind === "tangent" && typeof tool.from === "string" && leaving(sketchOf(doc, tool.sketch), tool.from)) return { ...fresh, from: tool.from } as TangentTool;
+  if (tool.kind === "tangent" && kind === "line" && tool.from !== null) return { ...fresh, from: tool.from, ...(tool.chained && { chained: true }) } as LineTool;
+  if (tool.kind === "line" && kind === "tangent" && typeof tool.from === "string" && leaving(sketchOf(doc, tool.sketch), tool.from)) return { ...fresh, from: tool.from, ...(tool.chained && { chained: true }) } as TangentTool;
   return fresh;
 }
 

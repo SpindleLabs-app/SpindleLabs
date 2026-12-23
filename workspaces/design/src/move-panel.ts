@@ -19,7 +19,7 @@
 // dragging it sets the box and the preview follows, as a typed factor does.
 
 import { readDecimalText, wordsInUnit, type MoveKind, type Unit } from "@fission/core";
-import { currentUnit } from "@fission/ui";
+import { currentUnit, signKey } from "@fission/ui";
 import { MOVE_PARAMS, MOVE_SCALE, type MoveParam } from "./document.ts";
 import { followUnit, sizeBox, type SizeBox } from "./properties.ts";
 import { MOVE_VERBS, type MoveBox, type MoveValues } from "./move.ts";
@@ -279,7 +279,7 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
   snap.setAttribute("aria-pressed", "false");
   snap.addEventListener("click", () => on.snap());
   const buttons = el("div", "", "move-panel-buttons");
-  buttons.append(ok, cancel, snap);
+  buttons.append(ok, cancel, snap, signKey(ROWS.flatMap((r) => r.keys).filter((k) => k !== MOVE_SCALE).map((k) => inputs.get(k)!)));
   const note = el("p", "move-note", "move-panel-note");
   const later = el("p", "move-later", "move-panel-hint");
   later.hidden = true;

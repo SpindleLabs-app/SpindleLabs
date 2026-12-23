@@ -261,9 +261,58 @@
   {
     "file": "packages/storage/src/autosave.ts",
     "mutator": "ConditionalExpression",
-    "original": "summary === undefined",
+    "original": "raw === null",
     "replacement": "false",
-    "why": "check(), project not listed: reading .problem of undefined throws inside the same try, whose catch returns, as holds = null does a few lines on."
+    "why": "found: a journal with nothing under the key reads as an entry with no text, time, base or writer, so the function returns raw, which is null: the same answer."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "ConditionalExpression",
+    "original": "source !== null",
+    "replacement": "true",
+    "why": "sourceThere(): its one caller asks only after finding source not null; the check here is for the types."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "ConditionalExpression",
+    "original": "read === null",
+    "replacement": "false",
+    "why": "dropOwnEntries(): with no entry read is null and read.written throws inside the function's own try, whose catch leaves the journal as it is, as the return does."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "ConditionalExpression",
+    "original": "source !== null",
+    "replacement": "true",
+    "why": "finish(): with source null, source.raw throws inside the try around the mark, whose catch leaves the entry as it was, as the condition being false does."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "OptionalChaining",
+    "original": "journal?.getItem",
+    "replacement": "journal.getItem",
+    "why": "source and found: with no journal the call throws inside the try, whose catch gives the same null."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "OptionalChaining",
+    "original": "journal?.getItem",
+    "replacement": "journal.getItem",
+    "why": "sourceThere(): asked only when source is not null, which needs a journal."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "OptionalChaining",
+    "original": "journal?.getItem",
+    "replacement": "journal.getItem",
+    "why": "dropSource(): with no journal the call throws, which its callers catch around it as they do a failing storage; with no journal there is nothing to remove."
+  },
+  {
+    "file": "packages/storage/src/autosave.ts",
+    "mutator": "BlockStatement",
+    "original": "{ return null; }",
+    "replacement": "{}",
+    "why": "found: undefined in place of null when the journal can't be read: no entry's text and no missing entry (null) equals it, so dropSource removes nothing for it, as with null."
   },
   {
     "file": "packages/storage/src/autosave.ts",
@@ -2129,24 +2178,115 @@
   },
   {
     "file": "packages/print/src/print-check.ts",
-    "mutator": "MethodExpression",
-    "original": "Math.min(reach, best)",
-    "replacement": "Math.max(reach, best)",
-    "why": "Walking out to the larger of the reach and the best so far changes nothing: the walk back gets min(reach, best) − there, which is negative when `there` went past it, so that direction still finds no span."
+    "mutator": "ArithmeticOperator",
+    "original": "positions.length / 3",
+    "replacement": "positions.length * 3",
+    "why": "The extra indices are past the last corner, so their triangles have undefined corners (NaN) and no ray or box test ever meets them."
   },
   {
     "file": "packages/print/src/print-check.ts",
-    "mutator": "ConditionalExpression",
-    "original": "best <= rules.bridgeLimit",
-    "replacement": "false",
-    "why": "Only skips the early stop: walking more directions can only lower best, and best ≤ the limit already gives 'fine' (the span of a 'fine' verdict is not used)."
+    "mutator": "MethodExpression",
+    "original": "Math.min(reach, most)",
+    "replacement": "Math.max(reach, most)",
+    "why": "Walking out to the larger of the reach and the longest span wanted changes nothing: the walk back gets the smaller of the two less `there`, which is negative when `there` went past it, so that direction still finds no span."
   },
   {
     "file": "packages/print/src/print-check.ts",
     "mutator": "EqualityOperator",
-    "original": "best <= rules.bridgeLimit",
-    "replacement": "best < rules.bridgeLimit",
-    "why": "Only skips the early stop: walking more directions can only lower best, and best ≤ the limit already gives 'fine' (the span of a 'fine' verdict is not used)."
+    "original": "span < best",
+    "replacement": "span <= best",
+    "why": "An equal span leaves best as it is and only moves the later look to the other of two equally short directions; straight across lies midway between them, inside both looks."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "ConditionalExpression",
+    "original": "best <= limit",
+    "replacement": "false",
+    "why": "Only skips the early stop: walking more directions can only lower best, and best within the limit already gives 'fine' (the span of a 'fine' verdict is not used)."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "best <= limit",
+    "replacement": "best < limit",
+    "why": "Only skips the early stop: walking more directions can only lower best, and best within the limit already gives 'fine' (the span of a 'fine' verdict is not used)."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "best * Math.cos(gap / 2) <= limit",
+    "replacement": "best * Math.cos(gap / 2) < limit",
+    "why": "Differs only for a span equal to the limit (10.0002 mm) to the bit; spans are found to 1e-4 mm, so which side that lands on is below what is measured."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "ArithmeticOperator",
+    "original": "gap / 2",
+    "replacement": "gap * 2",
+    "why": "Only widens the look round the best direction: every span found is a real one, so none can come out shorter than the hole is, and 20 rounds of thirds still narrow the wider look (at most 60°) to 0.02°, where a 10 mm span reads under 1e-6 mm long."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "ArithmeticOperator",
+    "original": "gap / 2",
+    "replacement": "gap * 2",
+    "why": "Only widens the look round the best direction: every span found is a real one, so none can come out shorter than the hole is, and 20 rounds of thirds still narrow the wider look (at most 60°) to 0.02°, where a 10 mm span reads under 1e-6 mm long."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "ArithmeticOperator",
+    "original": "gap / 2",
+    "replacement": "gap * 2",
+    "why": "Only widens the look round the best direction: every span found is a real one, so none can come out shorter than the hole is, and 20 rounds of thirds still narrow the wider look (at most 60°) to 0.02°, where a 10 mm span reads under 1e-6 mm long."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "i < 20",
+    "replacement": "i <= 20",
+    "why": "One round of thirds more, after 20 have narrowed the direction to 0.005°: a 10 mm span moves by under 1e-7 mm."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "ConditionalExpression",
+    "original": "best > limit",
+    "replacement": "true",
+    "why": "Only skips the early stop: more rounds can only lower best, and best within the limit already gives 'fine'."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "best > limit",
+    "replacement": "best >= limit",
+    "why": "Differs only for a span equal to the limit (10.0002 mm) to the bit; spans are found to 1e-4 mm, so which side that lands on is below what is measured."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "atA < atB",
+    "replacement": "atA <= atB",
+    "why": "With both thirds equally long the shortest direction lies between them, inside whichever part is kept."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "best > limit",
+    "replacement": "best >= limit",
+    "why": "Differs only for a span equal to the limit (10.0002 mm) to the bit; spans are found to 1e-4 mm, so which side that lands on is below what is measured."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "from < reach",
+    "replacement": "from <= reach",
+    "why": "One pass more, from the reach itself: its step ends at the reach again, the place the pass before already looked."
+  },
+  {
+    "file": "packages/print/src/print-check.ts",
+    "mutator": "EqualityOperator",
+    "original": "held - free > END_MM",
+    "replacement": "held - free >= END_MM",
+    "why": "The step halves from 0.2 mm (0.000195, then 0.0000977), never exactly 1e-4, and one halving more is finer still."
   },
   {
     "file": "packages/print/src/print-check.ts",
@@ -2161,13 +2301,6 @@
     "original": "\"fine\"",
     "replacement": "\"\"",
     "why": "The verdict object is read only by its kind: `{}` or \"\" is neither 'supports' nor 'sag', as 'fine' is."
-  },
-  {
-    "file": "packages/print/src/print-check.ts",
-    "mutator": "EqualityOperator",
-    "original": "s <= reach + 1e-9",
-    "replacement": "s < reach + 1e-9",
-    "why": "Differs only when s, a sum of 0.2 steps, equals reach + 1e-9 to the bit; the 1e-9 is there only to let a step that lands on the reach through rounding count, and either way that step is within rounding of the reach."
   },
   {
     "file": "packages/print/src/print-check.ts",
@@ -5895,13 +6028,6 @@
   },
   {
     "file": "packages/storage/src/unsaved.ts",
-    "mutator": "ConditionalExpression",
-    "original": "entry == null",
-    "replacement": "false",
-    "why": "keptEntry (issue #277): with no entry, readJournalEntry(null) throws inside the same try, whose catch returns null, as the guard does."
-  },
-  {
-    "file": "packages/storage/src/unsaved.ts",
     "mutator": "MethodExpression",
     "original": "x.startsWith(ASIDE_PREFIX)",
     "replacement": "x.endsWith(ASIDE_PREFIX)",
@@ -5965,13 +6091,6 @@
   },
   {
     "file": "packages/storage/src/autosave.ts",
-    "mutator": "ConditionalExpression",
-    "original": "entry == null",
-    "replacement": "false",
-    "why": "rebase (issue #275): with no entry, readJournalEntry(null) throws inside the try, whose catch returns, as the guard does."
-  },
-  {
-    "file": "packages/storage/src/autosave.ts",
     "mutator": "BooleanLiteral",
     "original": "false",
     "replacement": "true",
@@ -6000,13 +6119,6 @@
   },
   {
     "file": "packages/storage/src/autosave.ts",
-    "mutator": "ConditionalExpression",
-    "original": "entry != null",
-    "replacement": "true",
-    "why": "dropOwnEntries: readJournalEntry never throws (getItem gives null or text; null is read as the text \"null\", no entry head) and gives a writer only for 1 to 64 letters, digits, \"-\" or \"_\", so with no entry or an ownName of \"\" the writer test is false whatever the first two tests say."
-  },
-  {
-    "file": "packages/storage/src/autosave.ts",
     "mutator": "OptionalChaining",
     "original": "journal?.removeItem",
     "replacement": "journal.removeItem",
@@ -6018,27 +6130,6 @@
     "original": "journal?.removeItem",
     "replacement": "journal.removeItem",
     "why": "dropOwnEntries and the removal after a kept copy run only while journalVersion is not null, which is only ever set when a journal was given (its first value reads the journal, leaving() sets it after journal.setItem), so journal is never undefined there."
-  },
-  {
-    "file": "packages/storage/src/autosave.ts",
-    "mutator": "ConditionalExpression",
-    "original": "entry != null && ownName !== \"\"",
-    "replacement": "true",
-    "why": "dropOwnEntries: readJournalEntry never throws (getItem gives null or text; null is read as the text \"null\", no entry head) and gives a writer only for 1 to 64 letters, digits, \"-\" or \"_\", so with no entry or an ownName of \"\" the writer test is false whatever the first two tests say."
-  },
-  {
-    "file": "packages/storage/src/autosave.ts",
-    "mutator": "LogicalOperator",
-    "original": "entry != null && ownName !== \"\"",
-    "replacement": "entry != null || ownName !== \"\"",
-    "why": "dropOwnEntries: readJournalEntry never throws (getItem gives null or text; null is read as the text \"null\", no entry head) and gives a writer only for 1 to 64 letters, digits, \"-\" or \"_\", so with no entry or an ownName of \"\" the writer test is false whatever the first two tests say."
-  },
-  {
-    "file": "packages/storage/src/autosave.ts",
-    "mutator": "ConditionalExpression",
-    "original": "ownName !== \"\"",
-    "replacement": "true",
-    "why": "dropOwnEntries: readJournalEntry never throws (getItem gives null or text; null is read as the text \"null\", no entry head) and gives a writer only for 1 to 64 letters, digits, \"-\" or \"_\", so with no entry or an ownName of \"\" the writer test is false whatever the first two tests say."
   },
   {
     "file": "packages/storage/src/autosave.ts",
@@ -6046,13 +6137,6 @@
     "original": "\"no stale state to name\"",
     "replacement": "\"\"",
     "why": "leaving(): the error is thrown only to reach the catch, which reads nothing from it."
-  },
-  {
-    "file": "packages/storage/src/autosave.ts",
-    "mutator": "ConditionalExpression",
-    "original": "journalVersion !== null",
-    "replacement": "true",
-    "why": "finish(): with journalVersion null this autosave has no entry: under its key only another writer's or the last visit's can be, which dropOwnEntries leaves, and aside under its own writer (a random id per tab) nothing, so dropping finds nothing to take."
   },
   {
     "file": "packages/testing/src/boolean-naming-model.ts",
@@ -6351,9 +6435,9 @@
   {
     "file": "workspaces/simulate/src/suggest.ts",
     "mutator": "EqualityOperator",
-    "original": "x.then > sf",
-    "replacement": "x.then >= sf",
-    "why": "Another material gives exactly the same safety factor only if it is exactly as strong across the layers as this one; no two of the library's materials are (PLA 35, PETG 23, ABS 32, aluminium 276, steel 248.21 MPa), and the same material is kept out by name."
+    "original": "x.then >= MATERIAL_MARGIN * sf",
+    "replacement": "x.then > MATERIAL_MARGIN * sf",
+    "why": "Another material gives exactly 1.25 times the safety factor only if it is exactly 1.25 times as strong the weaker way; no two of the library's materials are (PLA 35, PETG 23, ABS 32, aluminium 276, steel 248.21 MPa), and the same material is kept out by name."
   },
   {
     "file": "workspaces/simulate/src/suggest.ts",

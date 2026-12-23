@@ -64,14 +64,14 @@ test("the card says what kind of answer it is, on every verdict, with a link to 
     assert.equal(link.getAttribute("data-guide"), "testlab");
     assert.equal(link.getAttribute("href"), "?guide=testlab");
   }
-  assert.equal(SCOPE_WORDS, "Linear static estimate: no buckling, fatigue, contact, big bends or impacts.");
+  assert.equal(SCOPE_WORDS, "Linear static estimate: no own weight, buckling, fatigue, contact, big bends or impacts.");
 });
 
 test("the link opens a chapter that exists, and that chapter names everything the card says is left out", () => {
   const c = chapter();
   assert.ok(c, `the guide has no "${SCOPE_CHAPTER}" chapter`);
-  // The five things the card lists (by hand, from SCOPE_WORDS): each is in the chapter's own card words.
-  for (const thing of ["buckling", "fatigue", "contact", "big bends", "impacts"]) assert.match(c.text.join(" ").toLowerCase(), new RegExp(`\\b${thing}\\b`), thing);
+  // The six things the card lists (by hand, from SCOPE_WORDS): each is in the chapter's own card words.
+  for (const thing of ["own weight", "buckling", "fatigue", "contact", "big bends", "impacts"]) assert.match(c.text.join(" ").toLowerCase(), new RegExp(`\\b${thing}\\b`), thing);
   assert.match(c.text.join(" "), /linear static/);
   assert.match(c.text.join(" "), /estimate/);
   // TestLab is behind a switch: the chapter says it is not open to everyone (placeholders never pretend).

@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, startWithBox } from "./start.mjs";
-import { stepsFollow } from "./testlab-step.mjs";
+import { settled, stepsFollow } from "./testlab-step.mjs";
 import { screenOf } from "./view-point.mjs";
 
 const PORT = 4997;
@@ -123,6 +123,14 @@ async function loadCases(width) {
   const page = await context.newPage();
   stepsFollow(page); // H5g3: a press on a set-up control opens its step first on a phone
   await page.addInitScript(() => indexedDB.deleteDatabase("fission"));
+  // While window.__e2eKernelHeld is a list, messages to the kernel's worker wait in it (as on a slow machine).
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (...args) {
+      if (Array.isArray(window.__e2eKernelHeld)) window.__e2eKernelHeld.push([{ postMessage: (...a) => send.apply(this, a) }, args]);
+      else send.apply(this, args);
+    };
+  });
   listenErrors(page, errors);
   await page.goto(`${url}?testlab&test-hooks#design`);
   await startWithBox(page, tap);
@@ -153,11 +161,23 @@ async function loadCases(width) {
   await shot(page, "two", width);
   await fits(page, "two cases");
 
-  // Case 3, "Both at once": both loads typed in again.
+  // Case 3, "Both at once": both loads typed in again. The press draws the panel, and the look-up after it draws it
+  // afresh: with the kernel's messages held, as a slow machine holds them, the cursor is put in the name box before
+  // that second draw and is still in it after, so what is typed then is the name (it went nowhere once).
+  await page.evaluate(() => (window.__e2eKernelHeld = []));
   await press(page, "[data-testlab=add-case]", tap);
   await until(page, () => document.querySelectorAll(".testlab-case").length === 3, null, "three cases");
   await openPanel(page, "properties", tap);
-  await page.fill("[data-testlab=case-name]", "Both at once");
+  await page.locator("[data-testlab=case-name]").selectText();
+  const first = await page.$("[data-testlab=case-name]");
+  await page.evaluate(() => {
+    const held = window.__e2eKernelHeld;
+    window.__e2eKernelHeld = null;
+    for (const [worker, args] of held) worker.postMessage(...args);
+  });
+  await settled(page);
+  assert.equal(await first.evaluate((b) => b.isConnected), false, "the panel was drawn afresh, the name box a new one");
+  await page.keyboard.insertText("Both at once");
   await page.press("[data-testlab=case-name]", "Enter");
   await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1, Both at once: static stress", null, "Case 3 renamed");
   await topLoad(page, tap, "down");

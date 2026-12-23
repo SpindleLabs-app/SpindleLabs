@@ -100,6 +100,14 @@ interface Choice<T> {
   pick(v: T): void;
 }
 
+/** The choices the page keeps for a panel made afresh on the same project (Undo mounts every page again). */
+export interface PanelKept {
+  choices: PrintChoices;
+  format: PrintFormat;
+  plate: BuildPlate;
+  nozzle: NozzleType;
+}
+
 /** What the panel needs of the page: where it is, how to read the plate and what the kernel is. */
 export interface PrintPanelParts {
   kernel: KernelCalls;
@@ -107,6 +115,10 @@ export interface PrintPanelParts {
   /** The bodies on the plate now. */
   objects(): ListedObject[];
   storage: Pick<Storage, "getItem"> | null;
+  /** The choices a panel before this one had on the same project (`keep`), put back in place of the defaults (bug-reports #39: Undo reset them). */
+  kept?: PanelKept;
+  /** Hears the choices after every change of one, to hand to the next panel as `kept`. */
+  keep?(state: PanelKept): void;
   /** Saves the print file the way the app saves files (the page passes `saveFile`): where the user picks, or a download. */
   save?(request: { suggestedName: string; kind: { description: string; mime: string; extension: string }; bytes: Uint8Array<ArrayBuffer> }): Promise<{ status: "saved"; name: string } | { status: "cancelled" } | { status: "failed"; message: string }>;
   /** Shows the print preview of a slice: its G-code and the words about it (the page passes the shared preview, over the view). */
@@ -509,6 +521,14 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
   }
   showFits();
   fitsShown = true;
+  if (parts.kept) {
+    // After the presets bar, which put the preset picked last in: the choices as they were left win, a preset changed since marked so.
+    ({ choices, format, plate, nozzle } = parts.kept);
+    for (const sync of syncs) sync();
+    plateAndNozzleMatter();
+    showFits();
+    presets.changed();
+  }
   nozzleSelect.el?.addEventListener("change", showFits);
   const fits = parts.testPiece
     ? fitCalibration(element, parts.storage as Storage | null, {
@@ -578,7 +598,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     plateAndNozzleMatter();
     button.textContent = on ? "Slicing…" : "Slice";
   };
-  /** A design change heard while a press waited for the plate (`plateRead`): the old result still has to go. */
+  /** A design change heard while a press waited for the plate (`plateRead`) or a slice ran: the old result still has to go. */
   let changedWhileReading = false;
   /**
    * Waits for the plate's read under way, if any (the page has just come back on screen), as busy as a slice is; false
@@ -598,6 +618,12 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     if (changedWhileReading) settingsChanged(DESIGN_CHANGED_WORDS);
     changedWhileReading = false;
     return !stopped;
+  };
+  /** A slice ended: ready again, and a design that changed while it ran (split view) is said and sliced again, its old result never left as this design's. */
+  const sliced = () => {
+    busy(false);
+    if (changedWhileReading && !stopped) settingsChanged(DESIGN_CHANGED_WORDS);
+    changedWhileReading = false;
   };
   const previewPrint = async () => {
     if (previewRepeats() || running || !live || !(await plateRead())) return;
@@ -634,7 +660,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
         showLive();
       }
     } finally {
-      if (live) busy(false);
+      if (live) sliced();
       previewRepeats();
     }
   };
@@ -675,7 +701,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
         showLive();
       }
     } finally {
-      if (live) busy(false);
+      if (live) sliced();
       downloadRepeats();
     }
   };
@@ -730,6 +756,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     liveSlice.request(resultKey());
   };
   settingsChanged = (words = LIVE_WORKING_WORDS) => {
+    parts.keep?.({ choices, format, plate, nozzle });
     sayPreset("");
     downloadRepeats.reset();
     previewRepeats.reset();
@@ -769,7 +796,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
         showLive();
       }
     } finally {
-      if (live) busy(false);
+      if (live) sliced();
     }
   };
   // One tap switches Supports to what the hint says; the next slice uses it.

@@ -13,7 +13,7 @@
 // workspace drives it. Styles: src/styles/pattern-panel.css.
 
 import { wordsInUnit } from "@fission/core";
-import { currentUnit } from "@fission/ui";
+import { currentUnit, signKey } from "@fission/ui";
 import { EDIT_BODIES_NOTE, type EditablePattern } from "./pattern.ts";
 import { MAX_INSTANCES, PATTERN_AXES, turnAxisItem, type PatternAxis, type TurnAxis } from "./pattern-values.ts";
 import { bodiesWords, KIND_WORDS, PATTERN_KINDS, START_SPACING, typedOf, type PatternKind, type PatternTyped } from "./pattern-tool.ts";
@@ -196,7 +196,7 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
   cancel.type = "button";
   cancel.addEventListener("click", () => on.cancel());
   const buttons = el("div", "", "pattern-panel-buttons");
-  buttons.append(ok, cancel);
+  buttons.append(ok, cancel, signKey([...["pattern-spacing", "pattern-spacing2", "pattern-centre-x", "pattern-centre-y", "pattern-centre-z"].map((id) => lengths.get(id)!.el), angleInput]));
   box.append(title, bodies, note, kindRow, ...rowRows, ...gridRows, ...turnRows, joinRow, previewWhy, overlap, error, buttons);
 
   let open = false;

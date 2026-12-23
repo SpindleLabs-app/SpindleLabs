@@ -1,0 +1,192 @@
+{
+  "formatVersion": 2,
+  "links": [],
+  "materials": [],
+  "name": "Gap",
+  "units": {
+    "length": "mm"
+  },
+  "workspaces": {
+    "design": {
+      "bodies": [
+        {
+          "id": "body:feature-11",
+          "number": 1
+        }
+      ],
+      "kept": {
+        "feature-11": {
+          "curves": [
+            {
+              "end": "point-3",
+              "id": "line-4",
+              "kind": "line",
+              "start": "point-2"
+            },
+            {
+              "end": "point-5",
+              "id": "line-6",
+              "kind": "line",
+              "start": "point-3"
+            },
+            {
+              "end": "point-8",
+              "id": "line-9",
+              "kind": "line",
+              "start": "point-7"
+            },
+            {
+              "end": "point-2",
+              "id": "line-10",
+              "kind": "line",
+              "start": "point-8"
+            }
+          ],
+          "points": [
+            {
+              "id": "point-2",
+              "x": 0,
+              "y": 0
+            },
+            {
+              "id": "point-3",
+              "x": 40,
+              "y": 0
+            },
+            {
+              "id": "point-5",
+              "x": 40,
+              "y": 30
+            },
+            {
+              "id": "point-7",
+              "x": 40,
+              "y": 30
+            },
+            {
+              "id": "point-8",
+              "x": 0,
+              "y": 30
+            }
+          ]
+        }
+      },
+      "nextBody": 2,
+      "nextId": 12,
+      "profiles": [],
+      "sketches": [
+        {
+          "constraints": [],
+          "curves": [
+            {
+              "end": "point-3",
+              "id": "line-4",
+              "kind": "line",
+              "start": "point-2"
+            },
+            {
+              "end": "point-5",
+              "id": "line-6",
+              "kind": "line",
+              "start": "point-3"
+            },
+            {
+              "end": "point-8",
+              "id": "line-9",
+              "kind": "line",
+              "start": "point-7"
+            },
+            {
+              "end": "point-2",
+              "id": "line-10",
+              "kind": "line",
+              "start": "point-8"
+            }
+          ],
+          "id": "sketch-1",
+          "points": [
+            {
+              "id": "point-2",
+              "x": 0,
+              "y": 0
+            },
+            {
+              "id": "point-3",
+              "x": 40,
+              "y": 0
+            },
+            {
+              "id": "point-5",
+              "x": 40,
+              "y": 30
+            },
+            {
+              "id": "point-7",
+              "x": 39.87654321987654,
+              "y": 30.15
+            },
+            {
+              "id": "point-8",
+              "x": 0,
+              "y": 30
+            }
+          ]
+        }
+      ],
+      "timeline": {
+        "features": [
+          {
+            "dependsOn": [],
+            "id": "sketch-1",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 1 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-1",
+                "label": "Sketch 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-1"
+            ],
+            "id": "feature-11",
+            "intent": {
+              "parameters": {
+                "distance": 5,
+                "sketch": "sketch-1"
+              },
+              "summary": "Extrude Sketch 1 by 5 mm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-1",
+                  "label": "Sketch 1",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-11",
+                "label": "Extrude 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          }
+        ]
+      },
+      "version": 31
+    }
+  }
+}

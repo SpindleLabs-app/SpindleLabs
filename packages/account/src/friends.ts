@@ -160,7 +160,7 @@ export function askWords(answer: AskAnswer): string {
 export function turnWords(answer: Exclude<TurnAnswer, "on" | "off">): string {
   if (answer === "not-yet") return "Friends isn't open yet: it opens with sharing, once its checks are done.";
   return answer === "no-name"
-    ? "Friends needs a display name, because that's what people see when you ask them. Pick one above first."
+    ? "Friends needs a display name, because that's what people see when you ask them. Pick one in your account first."
     : "Your account is on hold, so Friends can't be turned on right now.";
 }
 

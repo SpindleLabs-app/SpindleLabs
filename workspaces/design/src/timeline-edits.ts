@@ -14,8 +14,8 @@
 
 import { bodiesChanged, bodyWords, readings, shapings, sketchHolds } from "./body-uses.ts";
 import type { Feature } from "@fission/core";
-import { bodyIdOf, bodyItem, combineBodies, isCombineItem, EYE_ROWS, eyeOrder, isExtrudeJoin, isHidden, isOperationExtrude, isPiece, isDuplicateItem, isMoveItem, isSketchItem, isConstructItem, makesBody, NAME_LIMIT, numberBodies, numberedWhenBuilt, operationMakers, ORIGIN_PLANES, nameKey, relabelled, shown, takenNames, type DesignDocument } from "./document.ts";
-import { faceFeature, isFacePlane } from "./face-sketch.ts";
+import { bodyIdOf, bodyItem, combineBodies, constructOf, isCombineItem, EYE_ROWS, eyeOrder, isExtrudeJoin, isHidden, isOperationExtrude, isPiece, isDuplicateItem, isMoveItem, isSketchItem, isConstructItem, makesBody, NAME_LIMIT, numberBodies, numberedWhenBuilt, operationMakers, ORIGIN_PLANES, nameKey, relabelled, shown, takenNames, type DesignDocument, type Sketch } from "./document.ts";
+import { faceFeature, frameNow, isFacePlane, squared } from "./face-sketch.ts";
 import { renamedSummary } from "./summary-names.ts";
 import { constructPlaneItem } from "./construct-data.ts";
 
@@ -27,6 +27,7 @@ export const TIMELINE_STEPS = {
   unsuppress: (name: string) => `Unsuppress ${name}`,
   marker: "Move the rollback marker",
   edit: (name: string) => `Edit ${name}`,
+  newFace: (name: string) => `Pick a new face for ${name}`,
   rename: (name: string) => `Rename ${name}`,
   hide: (name: string) => `Hide ${name}`,
   show: (name: string) => `Show ${name}`,
@@ -80,7 +81,7 @@ function deletedItem(doc: DesignDocument, id: string): DesignDocument {
   const next = withTimeline(doc, features, marker === id ? (k === 0 ? "start" : all[k - 1].id) : marker);
   const used = new Set(features.flatMap((f) => f.dependsOn));
   const profiles = doc.profiles.filter((p) => !item.dependsOn.includes(p.id) || used.has(p.id));
-  const sketches = isSketchItem(item) ? doc.sketches.filter((s) => s.id !== id) : doc.sketches;
+  const sketches = isSketchItem(item) ? doc.sketches.filter((s) => s.id !== id) : isConstructItem(item) ? leftOnPlane(doc, item) : doc.sketches;
   // A Combine's pieces ("body:<combine>/piece:k") go from the eyes with it, as its own body id does (hunt 11-06).
   const pieces = (doc.hidden ?? []).filter((h) => isPiece(h) && bodyItem(h) === id);
   // And their colours (step 66b): its own body's and every piece's of it.
@@ -92,6 +93,18 @@ function deletedItem(doc: DesignDocument, id: string): DesignDocument {
   if (old === undefined || !Object.keys(old).some(mine)) return { ...left, profiles, sketches };
   const kept = Object.fromEntries(Object.entries(old).filter(([k]) => !mine(k)));
   return Object.keys(kept).length === 0 ? { ...rest, profiles, sketches } : { ...rest, profiles, sketches, kept };
+}
+
+/**
+ * The sketches of `doc` once construction `item` is deleted (bug-reports #61 L3-3): each one on it is drawn from then on
+ * in the frame it lies in now, on the plane as it last answered, so it stays where it was. A lost plane's sketch lies
+ * where it was drawn (rebuild.ts `constructPlacement`), which was where the plane had been when the sketch was started.
+ */
+function leftOnPlane(doc: DesignDocument, item: Feature): Sketch[] {
+  const { answer } = constructOf(item);
+  const on = new Set(doc.timeline.features.filter((f) => isSketchItem(f) && constructPlaneItem(f.intent.parameters.plane) === item.id).map((f) => f.id));
+  if (answer.kind !== "plane" || on.size === 0) return doc.sketches;
+  return doc.sketches.map((s) => (on.has(s.id) && s.drawn ? { ...s, drawn: frameNow(squared(s.drawn)!, answer.normal, answer.point) } : s));
 }
 
 /** The document with `ids` (an item's, a body's) no longer hidden; `hidden` left out once it lists none. */
@@ -119,7 +132,7 @@ export function checkBodyOf(doc: DesignDocument, bodyId: string, verb: string): 
   } else if (isSketchItem(item)) throw new Error(`${itemName(item)} is a sketch, which has no body to ${verb}`);
   else if (isConstructItem(item)) throw new Error(`${itemName(item)} is a construction, which has no body to ${verb}`);
   else if (isOperationExtrude(item)) throw new Error(`${itemName(item)} joins, cuts or intersects other bodies, so it has no body of its own to ${verb}`);
-  else if (!makesBody(item)) throw new Error(`${itemName(item)} is a move, which has no body of its own to ${verb}`);
+  else if (!makesBody(item)) throw new Error(`${itemName(item)} is a ${item.intent.type}, which has no body of its own to ${verb}`);
 }
 
 /** The document with `ids` (body ids) given no colour (step 66b); `colours` left out once it holds none. */

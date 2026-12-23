@@ -5,6 +5,7 @@
 // The account side (apps/fission src/my-designs.ts, @fission/account designs.ts and sync.ts) does the requests; this
 // file is the dialog and its words. Styles: src/styles/my-designs.css.
 
+import { closeOnBackdrop } from "./backdrop.ts";
 import { WORKSPACE_NAMES } from "@fission/core";
 import { savedWhen } from "./project-list.ts";
 
@@ -265,12 +266,7 @@ export function myDesigns(doc: Document, parts: MyDesignsParts): MyDesigns {
     e.preventDefault();
     finish();
   });
-  dialog.addEventListener("click", (e) => {
-    if (e.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    const { clientX: x, clientY: y } = e as MouseEvent;
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) finish();
-  });
+  closeOnBackdrop(dialog, () => finish());
   dialog.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       e.preventDefault();

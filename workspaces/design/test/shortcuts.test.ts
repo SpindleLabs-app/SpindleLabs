@@ -26,6 +26,7 @@ test("Design's keys: Escape clears (also in a size field), Enter is Extrude's OK
     ["sketch-rectangle", "R", false],
     ["sketch-circle", "C", false],
     ["sketch-arc", "A", false],
+    ["sketch-dimension", "D", false],
     // 27d: Project, Fusion's key.
     ["sketch-project", "P", false],
     // Missing basics (2026-11-04): the Select tool's picks, never inside a text box (there the keys edit the text).

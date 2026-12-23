@@ -110,6 +110,8 @@ export function historyPanel(doc: Document, parts: HistoryPanelParts): HistoryPa
   let isOpen = false;
 
   const refresh = () => {
+    // The rows are made anew: the one the keyboard is on keeps the focus.
+    const on = list.contains(doc.activeElement) ? (doc.activeElement as HTMLElement).dataset.step : undefined;
     const steps = parts.steps();
     const now = parts.now();
     empty.hidden = steps.length > 1;
@@ -133,6 +135,7 @@ export function historyPanel(doc: Document, parts: HistoryPanelParts): HistoryPa
       return li;
     });
     list.replaceChildren(...rows.reverse());
+    if (on !== undefined) list.querySelector<HTMLElement>(`[data-step="${on}"]`)?.focus();
   };
 
   const open = () => {
@@ -162,12 +165,21 @@ export function historyPanel(doc: Document, parts: HistoryPanelParts): HistoryPa
     if (parts.isPhone()) closePanel();
     else if (isOpen) refresh();
   });
-  doc.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && isOpen) {
-      e.preventDefault();
-      closePanel();
-    }
+  // The list's keys while the focus is in it: Delete is not the picked body's (C6-6).
+  panel.addEventListener("keydown", (e) => {
+    if (e.key === "Delete" || e.key === "Backspace") e.stopPropagation();
   });
+  // Heard before the app's shortcuts, wherever the focus is: one Escape closes the list and nothing else (B5-1).
+  doc.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Escape" || !isOpen || doc.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closePanel();
+    },
+    true,
+  );
   // A press anywhere else puts the panel away (it is not modal: the part stays reachable).
   doc.addEventListener("pointerdown", (e) => {
     if (isOpen && !panel.contains(e.target as Node) && !button.contains(e.target as Node)) closePanel(false);

@@ -80,7 +80,9 @@ test("an off command is listed but never runs (the first runnable one is marked)
   assert.equal((doc.querySelector(".command-search-none") as HTMLElement).hidden, false);
 });
 
-test("Escape and a press outside close it, running nothing; the commands are read afresh at each open", () => {
+test("Escape and a press outside close it, running nothing; the commands are read afresh at each open", (t) => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
   ran.length = 0;
   const { doc, window, key } = page();
   let list = COMMANDS.slice(0, 1);
@@ -91,7 +93,11 @@ test("Escape and a press outside close it, running nothing; the commands are rea
   list = COMMANDS;
   box.open();
   assert.equal(doc.querySelectorAll("#command-search-list li").length, 5);
-  doc.querySelector(".command-search")!.dispatchEvent(new window.PointerEvent("pointerdown", { bubbles: true }) as unknown as Event);
+  clock += 1000; // past the tail of the press that opened it (backdrop.ts)
+  const layer = doc.querySelector(".command-search")!;
+  layer.dispatchEvent(new window.PointerEvent("pointerdown", { bubbles: true }) as unknown as Event);
+  assert.equal(box.isOpen, true, "still there while the finger is down, or the tap's click would land on what is behind (C5-2)");
+  layer.dispatchEvent(new window.MouseEvent("click", { bubbles: true }) as unknown as Event);
   assert.equal(box.isOpen, false);
   assert.deepEqual(ran, []);
 });

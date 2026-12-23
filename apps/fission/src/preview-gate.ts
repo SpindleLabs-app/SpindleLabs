@@ -10,6 +10,7 @@
 // who is in. Nothing typed is kept in the browser. Styles: styles/preview-gate.css (the dialog wears the account
 // dialog's look, `.account`, too).
 
+import { closeOnBackdrop } from "@fission/ui";
 import { type AccessAnswer, type AuthClient, type DataResult, FAILURE_WORDS, passwordProblem, PREVIEW_WORDS, type PreviewApi, previewApi } from "@fission/account";
 import "./styles/preview-gate.css";
 
@@ -65,9 +66,7 @@ export function previewGate(client: Pick<AuthClient, "asPerson" | "asAnyone">, h
   dialog.id = "preview-gate";
   dialog.setAttribute("aria-labelledby", "preview-gate-title");
   doc.body.append(dialog);
-  dialog.addEventListener("click", (e) => {
-    if (e.target === dialog) dialog.close();
-  });
+  closeOnBackdrop(dialog, () => dialog.close());
   let last: AccessAnswer | null = null;
 
   const failed = (r: Exclude<DataResult<unknown>, { kind: "ok" }>) => (r.kind === "signed-out" ? "You're signed out. Sign in again to do that." : FAILURE_WORDS[r.reason]);

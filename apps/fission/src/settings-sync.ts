@@ -132,17 +132,18 @@ export function startSettings(client: AuthClient, store: SmallStore, host: Setti
       if (on) await now();
     },
     /**
-     * Signing out (called while still signed in) or deleting the account (called after): what this browser and the
-     * account last agreed on goes, and a round still running writes nothing; settings here stay. Signing out notes a
-     * setting changed here but not sent yet, so it is sent the next time this person signs in here (settings.ts signOut).
+     * Signing out, the session ending under the app, or the account `deleted`: what this browser and the account last
+     * agreed on goes, and a round still running writes nothing; settings here stay. Unless the account is gone, a
+     * setting changed here but not sent yet is noted, so it is sent the next time this person signs in here (settings.ts
+     * signOut).
      */
-    forget(user: string): void {
+    forget(user: string, deleted: boolean): void {
       if (timer) clearTimeout(timer);
       timer = null;
       generation++;
       try {
-        if (userId() === user) syncFor(user).signOut();
-        else syncFor(user).forgetAll();
+        if (deleted) syncFor(user).forgetAll();
+        else syncFor(user).signOut();
       } catch {
         // Storage blocked: nothing was kept.
       }

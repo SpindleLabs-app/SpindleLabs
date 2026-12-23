@@ -3,7 +3,10 @@
 /* On a phone the key is never a control: a finger on the part under it reaches the part (UI review R2c: with TestLab's
    sheet open while picking, the part is framed in the strip above it, where the key sits over its middle). A wide
    screen keeps it under the pointer for its entries' titles. */
-@media (max-width: 640px) { .overlay-legend { pointer-events: none; } }
+@media (max-width: 640px) {
+  /* Under an open tool's bar and hint, which hid the words (phone-float.ts says where those end). */
+  .overlay-legend { --view-tools-end: 0px; pointer-events: none; top: max(112px, calc(var(--view-tools-end) + 8px)); }
+}
 .overlay-legend li[data-severity="error"] { color: var(--danger); }
 .overlay-legend li[data-severity="info"] { color: var(--text-info); }
 

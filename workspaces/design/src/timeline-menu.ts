@@ -44,6 +44,8 @@ export interface MenuHost {
   edit(id: string): void;
   /** Opens sketch `id` again to draw in (Edit Sketch, step 25a3); Finish Sketch rebuilds what is built from it. */
   editSketch(id: string): void;
+  /** Asks for the face or plane sketch `id` goes on (sketch-replane.ts). */
+  newFace(id: string): void;
   /** Opens the box that names item `id` (U0e2); its save is `renameEntry`. */
   rename(id: string): void;
   /**
@@ -52,6 +54,9 @@ export interface MenuHost {
    */
   hold?<T>(work: Promise<T>): Promise<T>;
 }
+
+/** What a delete says when the design changed while it was planned or asked about: nothing was deleted, and it was silent (private bug-reports #62, L3-5). */
+export const DELETE_CHANGED = "The design changed while the delete was worked out: nothing was deleted. Press Delete again.";
 
 /**
  * Runs entry `action` of item `id`'s menu: one `record` for an edit; for a
@@ -70,15 +75,14 @@ export async function chooseEntry(host: MenuHost, id: string, action: MenuEntry[
   if (r.kind === "edit") return host.record(r.step, r.doc);
   if (r.kind === "open") return host.edit(r.id);
   if (r.kind === "sketch") return host.editSketch(r.id);
+  if (r.kind === "new-face") return host.newFace(r.id);
   if (r.kind === "rename") return host.rename(r.id);
   // Held until the delete is recorded or its question is open, not only while the kernel plans it: Undo pressed
   // meanwhile then finds the delete made (hunt 2026-11-11 D2: it took back the step before, and the delete was dropped).
   const planned = (async () => {
     const plan = await planDelete(host.kernel, before, id, host.bodies);
-    if (host.current() !== before) return;
-    const go = () => {
-      if (host.current() === before) host.record(r.step, plan.next);
-    };
+    if (host.current() !== before) return host.refuse(DELETE_CHANGED);
+    const go = () => (host.current() === before ? host.record(r.step, plan.next) : host.refuse(DELETE_CHANGED));
     if (plan.ask) host.ask(plan.ask, go);
     else go();
   })();

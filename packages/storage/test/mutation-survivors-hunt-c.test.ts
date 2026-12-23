@@ -115,7 +115,7 @@ test("a refused tab's kept copy never takes the entry another tab journalled und
 });
 
 test("a tab that knows no stored state, held back by the last visit's kept changes, journals nothing and asks before going (kills autosave.ts `conflicted || keptFromLastVisit()` => false or &&, and `refused && base === undefined` => false)", async () => {
-  // Worked by hand: no storedAt, so this autosave's base is undefined. The journal holds the last visit's kept 50
+  // Worked by hand: opened from the store with no storedAt (its summary couldn't be read), so this autosave's base is undefined. The journal holds the last visit's kept 50
   // ("@900!"), so no save may go over it: the change is refused. An entry naming no stale state would be put back over
   // anything next visit, so leaving() writes none (the kept entry stays exactly as it was, nothing goes aside) and says
   // false: the page must ask. With either mutant `refused` is false here and the change goes aside, leaving() true.
@@ -125,7 +125,7 @@ test("a tab that knows no stored state, held back by the last visit's kept chang
   journal.items.set(unsavedKey("p"), kept);
   let project = part(40);
   const timers: Timers = { setTimeout: () => 1, clearTimeout: () => {} };
-  const a = startAutosave(store, "p", () => project, () => {}, { journal, timers, now: () => new Date(1000), writer: "tabA" });
+  const a = startAutosave(store, "p", () => project, () => {}, { journal, timers, stored: true, now: () => new Date(1000), writer: "tabA" });
   project = part(41);
   a.changed();
   assert.equal(a.leaving(), false);

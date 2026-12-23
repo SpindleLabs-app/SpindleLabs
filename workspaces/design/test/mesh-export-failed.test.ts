@@ -166,10 +166,11 @@ test("regression (#640 5): overlapping bodies get the STL's 'touch or overlap' w
   const { out } = await exportAll(boxes([[10, 10, 10], [0, 0, 0]], [[10, 10, 10], [5, 0, 0]]).doc);
   for (const [k] of VERBS) {
     const { outcome } = out[k];
-    assert.match(outcome.message, /The 2 bodies touch or overlap: each body is solid on its own/, `${k}: ${outcome.message}`);
-    // The 3MF and OBJ keep each body its own object, so their words say so instead of the STL's "some slicers refuse".
-    assert.equal(/some slicers refuse/.test(outcome.message), k === "STL", `${k}: ${outcome.message}`);
-    assert.equal(/its own object in the file/.test(badgeFor(outcome.solid!, outcome.notes).detail), k !== "STL", k);
+    assert.match(outcome.message, /2 pieces in the file touch or overlap\. /, `${k}: ${outcome.message}`);
+    // The 3MF and OBJ keep each body its own object, so their words never send the person to a 3MF as the STL's do.
+    assert.equal(/use File, then Export 3MF or OBJ/.test(outcome.message), k === "STL", `${k}: ${outcome.message}`);
+    assert.equal(badgeFor(outcome.solid!, outcome.notes).detail === "Check the marked places before you print.", k !== "STL", k);
+    assert.equal(outcome.mild, true, k);
     assert.equal(outcome.notes?.touching, 2, k);
     assert.equal(badgeFor(outcome.solid!, outcome.notes).state, "touching", k);
     assert.equal(outcome.bad, true, k);

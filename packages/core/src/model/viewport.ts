@@ -285,9 +285,11 @@ export interface ExtrudeShow {
  * Ctrl, Cmd or Shift was held (adds or takes away a profile, as Fusion's
  * Ctrl-click; Design data version 18); or the
  * arrow dragged, with the distance where the pointer's ray passes nearest
- * the arrow's line (not snapped), `done` when the button is let go.
+ * the arrow's line (not snapped), `done` when the button is let go
+ * (`cancelled` when the browser called the drag off: `distance` is then
+ * the one at the press, to go back to).
  */
-export type ExtrudePointer = { kind: "pick"; profile: string | null; face?: number | null; add?: true } | { kind: "drag"; distance: number; done: boolean };
+export type ExtrudePointer = { kind: "pick"; profile: string | null; face?: number | null; add?: true } | { kind: "drag"; distance: number; done: boolean; cancelled?: true };
 
 /** A handle of the Move tool's gizmo (35e2c): the arrow along X, Y or Z, or the ring turning about it. */
 export type MoveHandle = "x" | "y" | "z" | "turnX" | "turnY" | "turnZ";
@@ -415,6 +417,11 @@ export interface SharedViewport {
    * Returns what it framed; null, camera untouched, with no vertex there. Absent on a stand-in view.
    */
   lookAtPlace?(point: readonly number[]): Framing | null;
+  /**
+   * The camera glided to frame a ball `size` mm across round `point`, from the direction it looks now (live design's "look
+   * here", a sketch's gap). Null, camera untouched, for a point or size that is not finite and positive. Absent on a stand-in view.
+   */
+  glideToPoint?(point: readonly number[], size: number): Framing | null;
   /** The named view, framed as setView frames it, glided to over `ms` (default about half a second) instead of jumped to; at once under reduced motion. Absent on a stand-in view. */
   glideToView?(name: ViewName, ms?: number): Framing | null;
   /** Escape on the view bar (U7b): Pan or Zoom lit goes back to Orbit, true; Orbit lit, nothing changes, false. Absent on a stand-in view. */

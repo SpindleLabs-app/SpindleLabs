@@ -34,6 +34,8 @@ interface Ender {
 
 /** In order: Extrude first (it is started from inside a sketch, which it leaves). */
 export const ENDERS: readonly Ender[] = [
+  // Pick a new face (bug-reports #44): the planes stay offered (`floatState`) until a place is picked, then Finish and Cancel; another face can still be tapped.
+  { kind: "new-face", panel: "#new-face-ok:enabled", ok: "#new-face-ok", cancel: "#sketch-cancel", label: "Finish Pick", errors: ["#sketch-pick-error"], status: null },
   { kind: "extrude", panel: "#extrude-panel", ok: "#extrude-ok", cancel: "#extrude-cancel", label: "Finish Extrude", errors: ["#extrude-error"], status: "#extrude-status" },
   // Rotate is Move's panel opened as Rotate (Ben, 2026-10-29: two tools), so it is looked for first.
   { kind: "rotate", panel: '#move-panel[data-kind="rotate"]', ok: "#move-ok", cancel: "#move-cancel", label: "Finish Rotate", errors: ["#move-error"], status: null },
@@ -96,7 +98,7 @@ export function floatWhy(root: ParentNode, ender: Ender, off: boolean): string {
 
 /** What the bar shows now: the plane prompt, a tool to end, or nothing. */
 export function floatState(root: ParentNode): { kind: "pick" } | { kind: "end"; ender: Ender } | null {
-  if (shown(root.querySelector("#sketch-plane-XY"))) return { kind: "pick" };
+  if (shown(root.querySelector("#sketch-plane-XY")) && !shown(root.querySelector("#new-face-ok:enabled"))) return { kind: "pick" };
   for (const ender of ENDERS) if (shown(root.querySelector(ender.panel)) && root.querySelector(ender.ok)) return { kind: "end", ender };
   return null;
 }
@@ -138,9 +140,12 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
     const why = state?.kind === "end" ? floatWhy(workspace, state.ender, okButton?.disabled ?? false) : "";
     // 59a3: the construction planes the panel offers too, each pressed by its own panel button (a plane may be off screen).
     const constructs = state?.kind === "pick" ? [...workspace.querySelectorAll<HTMLButtonElement>(CONSTRUCT_PLANES)].filter(shown) : [];
+    // Why the face tapped can't be sketched on: the panel is in the sheet, shut while the view is tapped.
+    const refusal = workspace.querySelector("#sketch-pick-error");
+    const refused = shown(refusal) ? (refusal.textContent ?? "") : "";
     // The panel's own Cancel words (Combine's reads Stop while the kernel checks).
     const cancelWords = (state?.kind === "end" && state.ender.cancel ? workspace.querySelector(state.ender.cancel)?.textContent?.trim() : "") || "Cancel";
-    const key = state === null ? "" : state.kind === "pick" ? `pick:${constructs.map((b) => `${b.id}=${b.textContent}`).join(",")}` : `${state.ender.kind}:${okButton?.disabled ? "off" : "on"}:${why}:${cancelWords}`;
+    const key = state === null ? "" : state.kind === "pick" ? `pick:${refused}:${constructs.map((b) => `${b.id}=${b.textContent}`).join(",")}` : `${state.ender.kind}:${okButton?.disabled ? "off" : "on"}:${why}:${cancelWords}`;
     if (key === last) return;
     // Only the words changed (a Combine's working line counting its seconds): said in place, so the buttons stay the
     // same elements and a tap on Stop is never lost to the bar being built again under the finger.
@@ -160,7 +165,7 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
     bar.dataset.kind = state === null ? "" : state.kind === "pick" ? "pick" : state.ender.kind;
     if (state === null) return bar.replaceChildren();
     if (state.kind === "pick") {
-      const words = Object.assign(document.createElement("span"), { className: "phone-float-words", textContent: "Tap a plane or face" });
+      const words = Object.assign(document.createElement("span"), { className: "phone-float-words", textContent: refused || "Tap a plane or face" });
       const planes = PLANES.map((p) => proxy(`float-plane-${p}`, p, `#sketch-plane-${p}`, "phone-float-plane"));
       for (const b of constructs) planes.push(proxy(`float-${b.id.slice("sketch-".length)}`, b.textContent ?? "", `#${CSS.escape(b.id)}`, "phone-float-plane"));
       return bar.replaceChildren(words, ...planes, proxy("float-cancel", "Cancel", "#sketch-cancel"));
@@ -183,6 +188,19 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
       bar.append(words);
     }
   };
-  new MutationObserver(update).observe(workspace, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "disabled"], characterData: true });
+  /**
+   * While words are over the view (Print check's), where the bar and the tool's hint under it end, px down the view:
+   * the words go below (overlay-legend.css). Measured only then, as both wrap by the screen's width.
+   */
+  const placeWords = () => {
+    const words = viewport.querySelector<HTMLElement>(".overlay-legend:not([hidden])");
+    if (!words) return;
+    const top = viewport.getBoundingClientRect().top;
+    const ends = [bar, ...viewport.querySelectorAll<HTMLElement>(".move-panel-hint")].filter(shown).map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.bottom - top);
+    const end = `${Math.ceil(Math.max(0, ...ends))}px`;
+    if (words.style.getPropertyValue("--view-tools-end") !== end) words.style.setProperty("--view-tools-end", end);
+  };
+  globalThis.addEventListener?.("resize", placeWords);
+  new MutationObserver(() => (update(), placeWords())).observe(workspace, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "disabled"], characterData: true });
   update();
 }

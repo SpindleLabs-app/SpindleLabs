@@ -6,7 +6,7 @@
 // signing in, or uses their session; a visit with no account sends nothing.
 
 import { accountData, type AccountData, authClient, type AuthClient, checkConfig, type DataResult, FAILURE_WORDS, PENDING_EMAIL_KEY, type Plan, SESSION_KEY, type SmallStore } from "@fission/account";
-import { type AccountVersions, withIcon } from "@fission/ui";
+import { type AccountVersions, closeOnBackdrop, withIcon } from "@fission/ui";
 import { displayNameRow } from "./display-name.ts";
 import { hideNotice, showNotice } from "./app-notice.ts";
 import { type Designs, type DesignsHost, SIGNED_OUT_WORDS, startDesigns } from "./my-designs.ts";
@@ -49,8 +49,6 @@ export const PRO_PRICES = {
 /** The Supporter price's words (set in Stripe as A$5 a month; this must match it). Supporter unlocks nothing. */
 export const SUPPORTER_PRICE = "A$5 a month";
 
-/** The print log's sign-out and account-deletion step (startAccounts sets it; the account dialog calls it). */
-let printLogForget: ((user: string, deleted: boolean) => void) | null = null;
 /** Signed out (here, in another tab, or the session lost): out of any live design session. Set once live design loads. */
 let liveSignedOut: (() => void) | null = null;
 
@@ -111,8 +109,7 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
     // Whichever request found it (designs, settings, sharing): the button stops showing the name, and the page says so.
     sessionLost: (user) => {
       lost = true;
-      liveSignedOut?.();
-      void designs?.away(user); // projects made from now on are asked about at the next sign-in (#628 item 5)
+      signedOutHere(user, false);
       say?.();
     },
   });
@@ -123,9 +120,27 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   const settings = settingsHost ? startSettings(client, store, settingsHost) : null;
   // The print log kept in the account (account features 5): the log itself works without an account (src/print-log.ts).
   const printLog = startPrintLogSync(client, store, localStorageOrNull());
-  printLogForget = printLog.forget;
-  const links = { show: null as (() => void) | null, library: null as (() => void) | null, preview: null as PreviewGate | null }; // My links and My library, once sharing is on (below)
-  const ui = accountUi(client, data, store, designs, settings, links);
+  /** Closes the dialogs that show one person's things (My designs, sharing, the library, Friends). */
+  const closeTheirs = () => {
+    designs?.close();
+    links.close?.();
+    ui.closeFriends();
+  };
+  /**
+   * `user` is signed out here: by the button, by the service ending the session, or with their account `deleted`. The
+   * one place for it, so whoever signs in next in this browser starts with nothing of theirs, however they went.
+   */
+  function signedOutHere(user: string, deleted: boolean): void {
+    data.forgetEmailChoice();
+    settings?.forget(user, deleted);
+    printLog.forget(user, deleted);
+    if (deleted) designs?.forget(user);
+    else void designs?.away(user); // projects made from now on are asked about at the next sign-in (#628 item 5)
+    liveSignedOut?.();
+    closeTheirs();
+  }
+  const links = { show: null as (() => void) | null, library: null as (() => void) | null, close: null as (() => void) | null, preview: null as PreviewGate | null }; // My links and My library, once sharing is on (below)
+  const ui = accountUi(client, data, store, designs, settings, links, signedOutHere);
   say = () => {
     ui.render();
     showNotice("signed-out", SIGNED_OUT_WORDS, { label: "Sign in", title: "Open the sign-in dialog", press: () => (hideNotice("signed-out"), ui.open()) });
@@ -138,6 +153,10 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   // The public library (community C3c): behind the same switch.
   const library = shareHost && switched.on ? startLibrary(client, shareHost, (w) => ui.open(w)) : null;
   if (library) links.library = () => library.mine();
+  links.close = () => {
+    shares?.close();
+    library?.close();
+  };
   // Back from the sign-in page: finish, and take the code out of the address straight away.
   const back = await client.finishSignIn(location.href);
   if (back.kind !== "none") history.replaceState(history.state, "", back.cleanUrl);
@@ -199,8 +218,17 @@ export async function startAccounts(service: { url: string; anonKey: string }, h
   });
   // A sharing link in the address opens as a frozen copy, signed in or not.
   if (shares && switched.id) void shares.openLink(switched.id);
-  // Another tab signing in or out shows here too.
+  // Another tab signing in or out shows here too, and closes what was open for the person before.
+  const personNow = () => {
+    const s = client.state();
+    return s.kind === "signed-in" ? s.user.id : null;
+  };
+  let person = personNow();
   addEventListener("storage", (e) => {
+    if ((e.key === SESSION_KEY || e.key === null) && personNow() !== person) {
+      person = personNow();
+      closeTheirs();
+    }
     if (e.key === SESSION_KEY || e.key === null) ui.render();
     if (e.key === SESSION_KEY || e.key === null) void live.then((l) => (client.state().kind === "signed-in" ? l?.signedIn() : l?.signedOut()));
   });
@@ -229,7 +257,7 @@ function dataWords(r: Exclude<DataResult<unknown>, { kind: "ok" }>): string {
   return r.kind === "signed-out" ? "You're signed out. Sign in again to do that." : FAILURE_WORDS[r.reason];
 }
 
-function accountUi(client: AuthClient, data: AccountData, store: SmallStore, designs: Designs | null, settings: Settings | null, links: { show: (() => void) | null; library: (() => void) | null; preview: PreviewGate | null }) {
+function accountUi(client: AuthClient, data: AccountData, store: SmallStore, designs: Designs | null, settings: Settings | null, links: { show: (() => void) | null; library: (() => void) | null; preview: PreviewGate | null }, signedOutHere: (user: string, deleted: boolean) => void) {
   const doc = document;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) => {
     const e = doc.createElement(tag);
@@ -252,9 +280,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
   let friends: FriendsDialog | null = null;
   dialog.setAttribute("aria-labelledby", "account-title");
   doc.body.append(dialog);
-  dialog.addEventListener("click", (e) => {
-    if (e.target === dialog) dialog.close();
-  });
+  closeOnBackdrop(dialog, () => dialog.close());
   button.addEventListener("click", () => open());
 
   function render() {
@@ -321,12 +347,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
       out.type = "button";
       out.addEventListener("click", async () => {
         out.disabled = true;
-        data.forgetEmailChoice();
-        settings?.forget(state.user.id);
-        printLogForget?.(state.user.id, false);
-        // The projects here now are noted, so one made before this person signs in here again is asked about first.
-        void designs?.away(state.user.id);
-        liveSignedOut?.();
+        signedOutHere(state.user.id, false);
         const result = await client.signOut();
         // Signed out on this device either way: nothing here can use the old session any more.
         const why = { offline: "couldn't be reached", unavailable: "is having trouble right now", rejected: "didn't accept the request" };
@@ -608,11 +629,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
       const before = client.state();
       const r = await data.deleteAccount();
       if (r.kind === "ok") {
-        if (before.kind === "signed-in") {
-          designs?.forget(before.user.id);
-          settings?.forget(before.user.id);
-          printLogForget?.(before.user.id, true);
-        }
+        if (before.kind === "signed-in") signedOutHere(before.user.id, true);
         note = "Your account was deleted. Designs on this device are still here.";
         render();
         return fill();
@@ -632,5 +649,5 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
     if (!dialog.open) dialog.showModal();
   }
 
-  return { render, open };
+  return { render, open, closeFriends: () => friends?.element.close() };
 }

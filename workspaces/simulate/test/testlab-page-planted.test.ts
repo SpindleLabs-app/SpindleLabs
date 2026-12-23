@@ -73,7 +73,8 @@ function stressAnswer(t: StressTest): StressTestResult {
     applied,
     reaction: [-applied[0], -applied[1], -applied[2]],
     size: 0.5,
-    nodes: 10,
+    // Normal leaves the size to the kernel; Fine asks for one, and gets more than twice the points (mesh-check.ts, FINER).
+    nodes: t.size === undefined ? 10 : 80,
     elements: 1,
     worstQuality: 0.8,
     method: "direct",
@@ -283,7 +284,9 @@ async function page(data: TestLabData, count = 3) {
   const project = emptyProject();
   project.workspaces.simulate = data;
   const steps: string[] = [];
-  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: w.registry, kernel: w.kernel } as unknown as WorkspaceContext;
+  // Nothing is ever still landing in Design here, so the page reads the project at once (page.ts, `workLanded`).
+  const history = { working: () => false, onBusy: () => () => {} };
+  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), history, graph, changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: w.registry, kernel: w.kernel } as unknown as WorkspaceContext;
   const settle = async () => {
     for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0));
   };

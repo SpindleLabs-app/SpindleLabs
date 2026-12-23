@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bodyChoices, boxesMeet, operationNote, REACH, tickedBodies, touchingOnly, type Bounds } from "../src/extrude-operation.ts";
-import { extrudePanel, NEW_BODY_NOTE } from "../src/extrude-panel.ts";
+import { extrudePanel, FACE_NEW_BODY_NOTE, NEW_BODY_NOTE } from "../src/extrude-panel.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -174,4 +174,33 @@ test("hand-worked: a Cut whose extrude only touches the bodies ticked says it po
     assert.equal(touchingOnly(box([2, 2, 5 - k * REACH], [6, 6, 25]), bodies).size === 1, only, `${k} × REACH into the top`);
     assert.equal(touchingOnly(box([2, 2, -25], [6, 6, -5 + k * REACH]), bodies).size === 1, only, `${k} × REACH into the bottom`);
   }
+});
+
+test("a new body from a profile on a body's face says it cuts no hole, whatever was chosen in between", () => {
+  const { panel, $ } = setup();
+  const choose = (op: string) => {
+    const select = $<HTMLSelectElement>("extrude-operation");
+    select.value = op;
+    select.dispatchEvent(new (select.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+  };
+  panel.show("Sketch 1", "20", true, true);
+  assert.equal($("extrude-what").textContent, "This adds a separate piece. It does not cut a hole.");
+  // Cut has its own words; back to New body, the face's come back.
+  choose("cut");
+  panel.showBodies([{ body: "body:feature-1", label: "Body 1", ticked: true }], "The extrude is cut from Body 1.", true);
+  assert.equal($("extrude-what").textContent, "The extrude is cut from Body 1.");
+  // A profile picked while Cut is chosen leaves the Cut's words.
+  panel.showProfile("Sketch 1", true);
+  assert.equal($("extrude-what").textContent, "The extrude is cut from Body 1.");
+  choose("new");
+  assert.equal($("extrude-what").textContent, FACE_NEW_BODY_NOTE);
+  // A sketch on a plane picked instead: the ordinary note, and again the face's.
+  panel.showProfile("Sketch 2", false);
+  assert.equal($("extrude-what").textContent, NEW_BODY_NOTE);
+  panel.showProfile("Sketch 1", true);
+  assert.equal($("extrude-what").textContent, FACE_NEW_BODY_NOTE);
+  // Opened again on a plane's sketch, with no Operation row (Combine hidden): the ordinary note.
+  panel.hide();
+  panel.show("Sketch 2", "20");
+  assert.equal($("extrude-what").textContent, NEW_BODY_NOTE);
 });

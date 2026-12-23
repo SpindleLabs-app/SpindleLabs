@@ -124,6 +124,7 @@ export function dragItem(row: HTMLElement, list: HTMLElement, li: HTMLElement, o
       li.removeEventListener("pointermove", move);
       li.removeEventListener("pointerup", stop);
       li.removeEventListener("pointercancel", stop);
+      li.removeEventListener("contextmenu", menu);
       unlisten();
       if (place === null) return false;
       li.classList.remove("timeline-reorder-dragged");
@@ -140,6 +141,8 @@ export function dragItem(row: HTMLElement, list: HTMLElement, li: HTMLElement, o
       else o.cancel();
       o.preview?.(null);
     };
+    // A finger's long press has opened the item's menu: the press is over, so sliding on can't drag the item under it.
+    const menu = () => void end();
     const unlisten = callOff(
       document,
       () => place !== null,
@@ -159,5 +162,6 @@ export function dragItem(row: HTMLElement, list: HTMLElement, li: HTMLElement, o
     li.addEventListener("pointermove", move);
     li.addEventListener("pointerup", stop);
     li.addEventListener("pointercancel", stop);
+    li.addEventListener("contextmenu", menu);
   });
 }
