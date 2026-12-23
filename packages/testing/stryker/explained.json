@@ -1134,917 +1134,917 @@
     "why": "Lets len = 0 through, where n = 0 and −n_z/len is NaN, never above the limit: the triangle adds nothing either way."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArrayDeclaration",
     "original": "[]",
     "replacement": "[\"Stryker was here\"]",
     "why": "Puts a string at right[0] before the root's own −1 is pushed after it, so right[] is one longer and leaves' entries are shifted; right[node] is set by index for every node with children and read only for those (a leaf is told by left[node] < 0), so no read sees the difference."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "t < n",
     "replacement": "t <= n",
     "why": "Runs one triangle past the mesh: its indices are undefined, so its corners are NaN, written past the end of the Float64Array, where writes are dropped."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "k < 3",
     "replacement": "k <= 3",
     "why": "Writes a fourth corner into the next triangle's first corner (or past the array's end for the last one); the next pass of the loop writes that triangle's real corner over it."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "a < 3",
     "replacement": "a <= 3",
     "why": "Writes a fourth coordinate into the next corner's x (or past the end); the loop's next corner, or the next triangle, writes the real value over it before anything reads it."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "t < n",
     "replacement": "t <= n",
     "why": "Writes order[n], past the end of the Int32Array: dropped."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "t < n",
     "replacement": "false",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "t < n",
     "replacement": "t <= n",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "a < 3",
     "replacement": "false",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "a < 3",
     "replacement": "a <= 3",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "a < 3",
     "replacement": "a >= 3",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "3 * t + a",
     "replacement": "3 * t - a",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "3 * t",
     "replacement": "3 / t",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "(this.tri[9 * t + a] + this.tri[9 * t + 3 + a] + this.tri[9 * t + 6 + a]) / 3",
     "replacement": "(this.tri[9 * t + a] + this.tri[9 * t + 3 + a] + this.tri[9 * t + 6 + a]) * 3",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "this.tri[9 * t + a] + this.tri[9 * t + 3 + a] + this.tri[9 * t + 6 + a]",
     "replacement": "this.tri[9 * t + a] + this.tri[9 * t + 3 + a] - this.tri[9 * t + 6 + a]",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "this.tri[9 * t + a] + this.tri[9 * t + 3 + a]",
     "replacement": "this.tri[9 * t + a] - this.tri[9 * t + 3 + a]",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "9 * t + a",
     "replacement": "9 * t - a",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "9 * t",
     "replacement": "9 / t",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "9 * t + 3 + a",
     "replacement": "9 * t + 3 - a",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "9 * t + 3",
     "replacement": "9 * t - 3",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "9 * t",
     "replacement": "9 / t",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "9 * t + 6 + a",
     "replacement": "9 * t + 6 - a",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "9 * t + 6",
     "replacement": "9 * t - 6",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "9 * t",
     "replacement": "9 / t",
     "why": "The centres only sort triangles when a node is split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "n === 0",
     "replacement": "false",
     "why": "A mesh with no triangles: its box is read only by unionSection (lo ≤ z ≤ hi, and its sections are empty anyway), weakestSpot (which skips solids with count 0) and inside() (which answers false for count 0 first), so its value is never used."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArrayDeclaration",
     "original": "[0, 0, 0]",
     "replacement": "[]",
     "why": "A mesh with no triangles: its box is read only by unionSection (lo ≤ z ≤ hi, and its sections are empty anyway), weakestSpot (which skips solids with count 0) and inside() (which answers false for count 0 first), so its value is never used."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArrayDeclaration",
     "original": "[0, 0, 0]",
     "replacement": "[]",
     "why": "A mesh with no triangles: its box is read only by unionSection (lo ≤ z ≤ hi, and its sections are empty anyway), weakestSpot (which skips solids with count 0) and inside() (which answers false for count 0 first), so its value is never used."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "UnaryOperator",
     "original": "-1",
     "replacement": "+1",
     "why": "A leaf's right child is never read: a leaf is told by left[node] < 0, and right[node] is read only for a node with children, where it is set."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "UnaryOperator",
     "original": "-Infinity",
     "replacement": "+Infinity",
     "why": "Starts a node box's high end at +∞ on that axis, so the box can only be bigger than its triangles' (it reaches to infinity). Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "UnaryOperator",
     "original": "-Infinity",
     "replacement": "+Infinity",
     "why": "Starts a node box's high end at +∞ on that axis, so the box can only be bigger than its triangles' (it reaches to infinity). Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "i < e",
     "replacement": "i <= e",
     "why": "Also folds order[e] (a triangle of the next node, or past the end: undefined, whose corners compare false) into the node's box, which can only make it bigger. Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "k < 3",
     "replacement": "k <= 3",
     "why": "Also folds a fourth corner (the next triangle's first, or past the end: undefined) into the node's box, which can only make it bigger. Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "a < 3",
     "replacement": "a <= 3",
     "why": "The fourth coordinate is compared with lo[3] and hi[3], which are undefined, so the comparisons are false and the box is unchanged."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "v < lo[a]",
     "replacement": "v <= lo[a]",
     "why": "Ties: a corner equal to the box's low end leaves it the same."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "e - s <= 4",
     "replacement": "true",
     "why": "Never splits a node: one leaf with every triangle. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "v > hi[a]",
     "replacement": "v >= hi[a]",
     "why": "Ties: a corner equal to the box's high end leaves it the same."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "e - s <= 4",
     "replacement": "e - s < 4",
     "why": "Never splits a node: one leaf with every triangle. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "a < 3",
     "replacement": "false",
     "why": "Changes the axis a node is split along. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "a < 3",
     "replacement": "a <= 3",
     "why": "At a = 3 it reads hi[3] and lo[3], which are undefined, so the comparison is false and the axis stays the same."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "a < 3",
     "replacement": "a >= 3",
     "why": "Changes the axis a node is split along. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "hi[a] - lo[a] > hi[axis] - lo[axis]",
     "replacement": "true",
     "why": "Changes the axis a node is split along. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "hi[a] - lo[a] > hi[axis] - lo[axis]",
     "replacement": "false",
     "why": "Changes the axis a node is split along. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "hi[a] - lo[a] > hi[axis] - lo[axis]",
     "replacement": "hi[a] - lo[a] >= hi[axis] - lo[axis]",
     "why": "Changes the axis a node is split along. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "hi[a] - lo[a] > hi[axis] - lo[axis]",
     "replacement": "hi[a] - lo[a] <= hi[axis] - lo[axis]",
     "why": "Changes the axis a node is split along. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "hi[a] - lo[a]",
     "replacement": "hi[a] + lo[a]",
     "why": "Changes the axis a node is split along. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "hi[axis] - lo[axis]",
     "replacement": "hi[axis] + lo[axis]",
     "why": "Changes the axis a node is split along. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "MethodExpression",
     "original": "Array.from(this.order.subarray(s, e)).sort((p, q) => centre[3 * p + axis] - centre[3 * q + axis])",
     "replacement": "Array.from(this.order.subarray(s, e))",
     "why": "Changes how a node's triangles are sorted before the split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArrowFunction",
     "original": "(p, q) => centre[3 * p + axis] - centre[3 * q + axis]",
     "replacement": "() => undefined",
     "why": "Changes how a node's triangles are sorted before the split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "centre[3 * p + axis] - centre[3 * q + axis]",
     "replacement": "centre[3 * p + axis] + centre[3 * q + axis]",
     "why": "Changes how a node's triangles are sorted before the split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "3 * p + axis",
     "replacement": "3 * p - axis",
     "why": "Changes how a node's triangles are sorted before the split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "3 * p",
     "replacement": "3 / p",
     "why": "Changes how a node's triangles are sorted before the split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "3 * q + axis",
     "replacement": "3 * q - axis",
     "why": "Changes how a node's triangles are sorted before the split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "3 * q",
     "replacement": "3 / q",
     "why": "Changes how a node's triangles are sorted before the split. Only shapes the ray tree (which triangles share a node, the order they are visited in); every node's box is worked from its own triangles' corners, so each ray still meets every triangle it can hit: the same answers, at a different speed."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "this.count === 0",
     "replacement": "false",
     "why": "With no triangles, the root node's box is empty (lo +∞, hi −∞) and its leaf range [0, 0) visits nothing, so the walk finds nothing either way."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "Number.isNaN(ta) || Number.isNaN(tb)",
     "replacement": "false",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "LogicalOperator",
     "original": "Number.isNaN(ta) || Number.isNaN(tb)",
     "replacement": "Number.isNaN(ta) && Number.isNaN(tb)",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "BlockStatement",
     "original": "{ if (ox < lo[b] - 1e-9 || ox > hi[b] + 1e-9) continue; }",
     "replacement": "{}",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "ox < lo[b] - 1e-9 || ox > hi[b] + 1e-9",
     "replacement": "true",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "ox < lo[b] - 1e-9 || ox > hi[b] + 1e-9",
     "replacement": "false",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "LogicalOperator",
     "original": "ox < lo[b] - 1e-9 || ox > hi[b] + 1e-9",
     "replacement": "ox < lo[b] - 1e-9 && ox > hi[b] + 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "ox < lo[b] - 1e-9",
     "replacement": "false",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "ox < lo[b] - 1e-9",
     "replacement": "ox <= lo[b] - 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "ox < lo[b] - 1e-9",
     "replacement": "ox >= lo[b] - 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "lo[b] - 1e-9",
     "replacement": "lo[b] + 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "ox > hi[b] + 1e-9",
     "replacement": "false",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "ox > hi[b] + 1e-9",
     "replacement": "ox >= hi[b] + 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "ox > hi[b] + 1e-9",
     "replacement": "ox <= hi[b] + 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "hi[b] + 1e-9",
     "replacement": "hi[b] - 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "BlockStatement",
     "original": "{ t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb)); }",
     "replacement": "{}",
     "why": "Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "MethodExpression",
     "original": "Math.max(t0, Math.min(ta, tb))",
     "replacement": "Math.min(t0, Math.min(ta, tb))",
     "why": "Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "MethodExpression",
     "original": "Math.min(t1, Math.max(ta, tb))",
     "replacement": "Math.max(t1, Math.max(ta, tb))",
     "why": "Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "Number.isNaN(ta) || Number.isNaN(tb)",
     "replacement": "false",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "LogicalOperator",
     "original": "Number.isNaN(ta) || Number.isNaN(tb)",
     "replacement": "Number.isNaN(ta) && Number.isNaN(tb)",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "BlockStatement",
     "original": "{ if (oy < lo[b + 1] - 1e-9 || oy > hi[b + 1] + 1e-9) continue; }",
     "replacement": "{}",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "oy < lo[b + 1] - 1e-9 || oy > hi[b + 1] + 1e-9",
     "replacement": "true",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "oy < lo[b + 1] - 1e-9 || oy > hi[b + 1] + 1e-9",
     "replacement": "false",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "LogicalOperator",
     "original": "oy < lo[b + 1] - 1e-9 || oy > hi[b + 1] + 1e-9",
     "replacement": "oy < lo[b + 1] - 1e-9 && oy > hi[b + 1] + 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "oy < lo[b + 1] - 1e-9",
     "replacement": "false",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "oy < lo[b + 1] - 1e-9",
     "replacement": "oy <= lo[b + 1] - 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "oy < lo[b + 1] - 1e-9",
     "replacement": "oy >= lo[b + 1] - 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "lo[b + 1] - 1e-9",
     "replacement": "lo[b + 1] + 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "b + 1",
     "replacement": "b - 1",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "oy > hi[b + 1] + 1e-9",
     "replacement": "false",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "oy > hi[b + 1] + 1e-9",
     "replacement": "oy >= hi[b + 1] + 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "oy > hi[b + 1] + 1e-9",
     "replacement": "oy <= hi[b + 1] + 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "hi[b + 1] + 1e-9",
     "replacement": "hi[b + 1] - 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "b + 1",
     "replacement": "b - 1",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "BlockStatement",
     "original": "{ t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb)); }",
     "replacement": "{}",
     "why": "Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "MethodExpression",
     "original": "Math.max(t0, Math.min(ta, tb))",
     "replacement": "Math.min(t0, Math.min(ta, tb))",
     "why": "Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "MethodExpression",
     "original": "Math.min(t1, Math.max(ta, tb))",
     "replacement": "Math.max(t1, Math.max(ta, tb))",
     "why": "Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "Number.isNaN(ta) || Number.isNaN(tb)",
     "replacement": "false",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "LogicalOperator",
     "original": "Number.isNaN(ta) || Number.isNaN(tb)",
     "replacement": "Number.isNaN(ta) && Number.isNaN(tb)",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "BlockStatement",
     "original": "{ if (oz < lo[b + 2] - 1e-9 || oz > hi[b + 2] + 1e-9) continue; }",
     "replacement": "{}",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "oz < lo[b + 2] - 1e-9 || oz > hi[b + 2] + 1e-9",
     "replacement": "true",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "oz < lo[b + 2] - 1e-9 || oz > hi[b + 2] + 1e-9",
     "replacement": "false",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "LogicalOperator",
     "original": "oz < lo[b + 2] - 1e-9 || oz > hi[b + 2] + 1e-9",
     "replacement": "oz < lo[b + 2] - 1e-9 && oz > hi[b + 2] + 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "oz < lo[b + 2] - 1e-9",
     "replacement": "false",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "oz < lo[b + 2] - 1e-9",
     "replacement": "oz <= lo[b + 2] - 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "oz < lo[b + 2] - 1e-9",
     "replacement": "oz >= lo[b + 2] - 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "lo[b + 2] - 1e-9",
     "replacement": "lo[b + 2] + 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "b + 2",
     "replacement": "b - 2",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "oz > hi[b + 2] + 1e-9",
     "replacement": "false",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "oz > hi[b + 2] + 1e-9",
     "replacement": "oz >= hi[b + 2] + 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "oz > hi[b + 2] + 1e-9",
     "replacement": "oz <= hi[b + 2] + 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "hi[b + 2] + 1e-9",
     "replacement": "hi[b + 2] - 1e-9",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "b + 2",
     "replacement": "b - 2",
     "why": "The slab test's NaN branch is reached only when the ray runs along this axis (direction 0, so 1/d is infinite) and its origin lies exactly on the box widened by 1e-9 (0·∞). Every triangle in the box is 1e-9 mm inside that bound on this axis, and the ray's coordinate never changes along it, so the ray meets none of them: skipping the node or visiting it gives the same hits."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "BlockStatement",
     "original": "{ t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb)); }",
     "replacement": "{}",
     "why": "Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "MethodExpression",
     "original": "Math.max(t0, Math.min(ta, tb))",
     "replacement": "Math.min(t0, Math.min(ta, tb))",
     "why": "Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "MethodExpression",
     "original": "Math.min(t1, Math.max(ta, tb))",
     "replacement": "Math.max(t1, Math.max(ta, tb))",
     "why": "Only makes the slab test cull fewer nodes (a later entry time t0 can only shrink, an exit time t1 only grow): the box tree is a speed-up, and visiting a node the ray misses finds no hit there, because hit() tests each triangle exactly."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "t0 > t1",
     "replacement": "false",
     "why": "Culls a node only where the ray's entry and exit times are equal, or never: equal times mean the ray only touches the box widened by 1e-9 at one point (or starts on it heading out), where it meets none of the triangles 1e-9 inside it; not culling only visits more triangles, each tested exactly by hit()."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "t0 > t1",
     "replacement": "t0 >= t1",
     "why": "Culls a node only where the ray's entry and exit times are equal, or never: equal times mean the ray only touches the box widened by 1e-9 at one point (or starts on it heading out), where it meets none of the triangles 1e-9 inside it; not culling only visits more triangles, each tested exactly by hit()."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "left[node] < 0",
     "replacement": "true",
     "why": "Treats a node with children as a leaf and visits its whole range [start, end) in `order`, which is exactly its children's triangles; `left[node] <= 0` changes nothing because node 0 (the root) is never anyone's child."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "left[node] < 0",
     "replacement": "left[node] <= 0",
     "why": "Treats a node with children as a leaf and visits its whole range [start, end) in `order`, which is exactly its children's triangles; `left[node] <= 0` changes nothing because node 0 (the root) is never anyone's child."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "Math.abs(det) >= 1e-18",
     "replacement": "Math.abs(det) > 1e-18",
     "why": "Differs only for a determinant of exactly 1e-18 to the bit: a ray within about 1e-18 of the triangle's plane, where whether it meets the triangle is below rounding either way."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "u > 1",
     "replacement": "false",
     "why": "A point past u = 1 is still refused on the next line: there v < 0 or u + v > 1."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "UnaryOperator",
     "original": "-1",
     "replacement": "+1",
     "why": "The starting triangle index is read only when a hit is found (then it is replaced) or by wallThickness, which returns null for t = ∞ before using it."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "t < best.t",
     "replacement": "t <= best.t",
     "why": "Ties: two triangles met at exactly the same t (the ray through a shared edge or corner). The contract is 'the first triangle the ray meets', and both are met at once; which one is kept depends on the tree's visiting order, which no caller relies on."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "this.count === 0",
     "replacement": "false",
     "why": "Points above the box: the ray goes up in x, y and z (ODD has every part positive), away from every triangle, so it crosses nothing and the point is outside either way; at exactly the high end it meets nothing at t > 0 either. With no triangles (count 0) the box is [0, 0, 0] and the walk returns at once, so there are no crossings either. (Points below the box are checked by test.)"
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "o[0] > b.hi[0]",
     "replacement": "false",
     "why": "Points above the box: the ray goes up in x, y and z (ODD has every part positive), away from every triangle, so it crosses nothing and the point is outside either way; at exactly the high end it meets nothing at t > 0 either. With no triangles (count 0) the box is [0, 0, 0] and the walk returns at once, so there are no crossings either. (Points below the box are checked by test.)"
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "o[0] > b.hi[0]",
     "replacement": "o[0] >= b.hi[0]",
     "why": "Points above the box: the ray goes up in x, y and z (ODD has every part positive), away from every triangle, so it crosses nothing and the point is outside either way; at exactly the high end it meets nothing at t > 0 either. With no triangles (count 0) the box is [0, 0, 0] and the walk returns at once, so there are no crossings either. (Points below the box are checked by test.)"
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "o[1] > b.hi[1]",
     "replacement": "false",
     "why": "Points above the box: the ray goes up in x, y and z (ODD has every part positive), away from every triangle, so it crosses nothing and the point is outside either way; at exactly the high end it meets nothing at t > 0 either. With no triangles (count 0) the box is [0, 0, 0] and the walk returns at once, so there are no crossings either. (Points below the box are checked by test.)"
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "o[1] > b.hi[1]",
     "replacement": "o[1] >= b.hi[1]",
     "why": "Points above the box: the ray goes up in x, y and z (ODD has every part positive), away from every triangle, so it crosses nothing and the point is outside either way; at exactly the high end it meets nothing at t > 0 either. With no triangles (count 0) the box is [0, 0, 0] and the walk returns at once, so there are no crossings either. (Points below the box are checked by test.)"
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "o[2] > b.hi[2]",
     "replacement": "false",
     "why": "Points above the box: the ray goes up in x, y and z (ODD has every part positive), away from every triangle, so it crosses nothing and the point is outside either way; at exactly the high end it meets nothing at t > 0 either. With no triangles (count 0) the box is [0, 0, 0] and the walk returns at once, so there are no crossings either. (Points below the box are checked by test.)"
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "o[2] > b.hi[2]",
     "replacement": "o[2] >= b.hi[2]",
     "why": "Points above the box: the ray goes up in x, y and z (ODD has every part positive), away from every triangle, so it crosses nothing and the point is outside either way; at exactly the high end it meets nothing at t > 0 either. With no triangles (count 0) the box is [0, 0, 0] and the walk returns at once, so there are no crossings either. (Points below the box are checked by test.)"
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "!(len > 0) || !Number.isFinite(len)",
     "replacement": "false",
     "why": "A triangle with no area (or corners past about 1e154 mm, where its cross product overflows and every area is infinite anyway): with n NaN or [], its users skip it: printCheck drops area 0 first, and a non-finite corner on the next check; wallThickness's facing test is false for NaN as for 0; sectionSegments gets a zero-length segment from it (its corners are in a line, so it crosses z at one point), which adds nothing."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "LogicalOperator",
     "original": "!(len > 0) || !Number.isFinite(len)",
     "replacement": "!(len > 0) && !Number.isFinite(len)",
     "why": "A triangle with no area (or corners past about 1e154 mm, where its cross product overflows and every area is infinite anyway): with n NaN or [], its users skip it: printCheck drops area 0 first, and a non-finite corner on the next check; wallThickness's facing test is false for NaN as for 0; sectionSegments gets a zero-length segment from it (its corners are in a line, so it crosses z at one point), which adds nothing."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ConditionalExpression",
     "original": "len > 0",
     "replacement": "true",
     "why": "A triangle with no area (or corners past about 1e154 mm, where its cross product overflows and every area is infinite anyway): with n NaN or [], its users skip it: printCheck drops area 0 first, and a non-finite corner on the next check; wallThickness's facing test is false for NaN as for 0; sectionSegments gets a zero-length segment from it (its corners are in a line, so it crosses z at one point), which adds nothing."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "EqualityOperator",
     "original": "len > 0",
     "replacement": "len >= 0",
     "why": "A triangle with no area (or corners past about 1e154 mm, where its cross product overflows and every area is infinite anyway): with n NaN or [], its users skip it: printCheck drops area 0 first, and a non-finite corner on the next check; wallThickness's facing test is false for NaN as for 0; sectionSegments gets a zero-length segment from it (its corners are in a line, so it crosses z at one point), which adds nothing."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArrayDeclaration",
     "original": "[0, 0, 0]",
     "replacement": "[]",
     "why": "A triangle with no area (or corners past about 1e154 mm, where its cross product overflows and every area is infinite anyway): with n NaN or [], its users skip it: printCheck drops area 0 first, and a non-finite corner on the next check; wallThickness's facing test is false for NaN as for 0; sectionSegments gets a zero-length segment from it (its corners are in a line, so it crosses z at one point), which adds nothing."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "d[0] / l",
     "replacement": "d[0] * l",
     "why": "ODD is only a direction for the point-in-solid ray; scaled by any positive factor the ray crosses the same triangles, so the parity is the same."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "d[1] / l",
     "replacement": "d[1] * l",
     "why": "ODD is only a direction for the point-in-solid ray; scaled by any positive factor the ray crosses the same triangles, so the parity is the same."
   },
   {
-    "file": "packages/print/src/print-check.ts",
+    "file": "packages/print/src/solid.ts",
     "mutator": "ArithmeticOperator",
     "original": "d[2] / l",
     "replacement": "d[2] * l",
@@ -5808,13 +5808,6 @@
     "original": "there.at >= byId.get(f.id)!.at",
     "replacement": "there.at > byId.get(f.id)!.at",
     "why": "A Mirror across itself (construct:<its own id>) is the only case at equal places, and a Duplicate is not a construction, so !isConstructItem refuses it either way."
-  },
-  {
-    "file": "workspaces/design/src/document.ts",
-    "mutator": "OptionalChaining",
-    "original": "CONSTRUCT_KINDS[there.item.intent.parameters.make as ConstructKind]?.makes",
-    "replacement": "CONSTRUCT_KINDS[there.item.intent.parameters.make as ConstructKind].makes",
-    "why": "The reader checks Duplicates and constructions in one pass in timeline order, so a construction before the Mirror has had its make checked as a known kind before this line reads CONSTRUCT_KINDS for it; the ?. never meets undefined."
   },
   {
     "file": "workspaces/design/src/document.ts",
