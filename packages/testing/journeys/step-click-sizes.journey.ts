@@ -24,8 +24,9 @@ test("a click on each step: Shape and sizes are its own, its body is the one sel
     assert.equal(a.selection.items.length, 1);
     await step(star!);
     assert.deepEqual([shape(), width()], ["Star", "50"]);
-    await step(star!); // again: its ⋯ goes, what is selected stays
-    assert.equal(shape(), "Star");
+    await new Promise((done) => setTimeout(done, 700)); // two clicks apart, not a double-click (which opens the step)
+    await step(star!); // again: its ⋯ goes, and its body is let go
+    assert.equal(a.selection.items.length, 0);
   } finally {
     await a.close();
   }
@@ -43,6 +44,23 @@ test("with Move open a click on a step picks nothing for it", async () => {
     a.$(`.timeline-bar-item[data-item="${box}"]`)!.click();
     await a.settle();
     assert.equal(JSON.stringify(a.selection.items), before);
+  } finally {
+    await a.close();
+  }
+});
+
+test("the picked step suppressed: its body is let go, and the panel shows the part, not a dash", async () => {
+  const a = await app(insertPreset(partDocument("box", 40, 30, 20), "box", 10, 10, 10).doc);
+  try {
+    const second = a.doc().timeline.features[1]!.id;
+    a.$(`.timeline-bar-item[data-item="${second}"]`)!.click();
+    await a.settle();
+    assert.equal(a.$("#volume")!.textContent, "1,000 mm³"); // 10 × 10 × 10
+    a.$(`[data-more="${second}"]`)!.click();
+    a.$("#row-menu-suppress")!.click();
+    await a.settle();
+    assert.equal(a.selection.items.length, 0);
+    assert.equal(a.$("#volume")!.textContent, "24,000 mm³"); // 40 × 30 × 20, the box left
   } finally {
     await a.close();
   }

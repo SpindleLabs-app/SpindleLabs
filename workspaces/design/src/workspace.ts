@@ -814,6 +814,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       }),
     select: (ref: GeometryReference, kind: ClickKind, rows: readonly GeometryReference[]) => choosing(() => selectRow(ref, kind, rows)),
     selectOnly: (item: GeometryReference) => choosing(() => ctx.selection.set([item])),
+    selectNone: () => choosing(() => ctx.selection.clear()),
     pick: (pick: ViewportPick, drawn: Scene | null, result: ResultDrawn, faces: Scene | null) => choosing(() => pickAt(pick, drawn, result, faces)),
     extrudePick: (pointer: ExtrudePointer) => (offering === null ? extrudePointer(pointer) : ctx.history.hold(offering.then(() => extrudePointer(pointer)), true)),
     selectAllBodies: () => void selectAllBodies(),
@@ -1856,8 +1857,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         if (!putAway) panel.showActionNote("", false);
       });
       if (!putAway) press.landExample(example, text);
-    } catch (e) {
-      if (!putAway) exampleRefused(example, e);
+    } catch {
+      // Only its file can fail here: never the browser's own words with the file's address (offline, one never opened before isn't kept).
+      if (!putAway) panel.showError(`${example.label} couldn't be added: it didn't download. Check the connection, then reload.`);
     }
   }
   const exampleRefused = (example: ExampleModel, e: unknown) => panel.showError(`${example.label} couldn't be added: ${e instanceof Error ? e.message : String(e)}`);
@@ -2062,6 +2064,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     snapOnSketch(doc, tool, at, rounded, pixel, edges, bodySnaps(tool.sketch), snapsNow(snapOn, held, gridSnap).points);
   /** The bar's item whose ⋯ shows (a click or tap picked it). */
   let picked: string | null = null;
+  /** The body the last clicked timeline step selected, or null. */
+  let stepBody: string | null = null;
+  const onlyStepBody = () => stepBody !== null && ctx.selection.items.length === 1 && ctx.selection.items[0]!.kind === "body" && ctx.selection.items[0]!.id === stepBody;
   /** The sketch being edited, whose own Suppress and Delete are off. */
   const editingId = () => (mode.kind === "edit" && editingSketch ? editingSketch.id : null);
 
@@ -2100,7 +2105,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         // The step's body with it, so Properties shows this step's sizes, not the last one's (private bug-reports #68).
         // A tool open takes its own picks, and a step with no body of its own leaves what is selected.
         const body = bodyReference(bodyIdOf(id));
-        if (picked === id && mode.kind === "none" && !extruding && !clicksTaken() && lastScene?.bodies.some((b) => b.body === body.id)) pressPick(press.selectOnly(body));
+        const itsBody = lastScene?.bodies.some((b) => b.body === body.id) === true;
+        if (mode.kind !== "none" || extruding || clicksTaken() || !itsBody) return;
+        // A second click puts the step's ⋯ away and lets its body go with it.
+        if (picked === id) {
+          stepBody = body.id;
+          pressPick(press.selectOnly(body));
+        } else if (onlyStepBody()) pressPick(press.selectNone());
       },
       onMenu: (id, at) => openMenu(id, at),
       // 25a3: a double-click opens the item: Edit Sketch, or Edit feature.
@@ -2614,7 +2625,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       // note (17e); so do ones whose name now names two (25a4: never a guess);
       // the rest follow their names, however the kernel numbers them now.
       const outlines = [...doc.profiles.map((p) => p.id), ...doc.sketches.flatMap((s) => (s.curves.length > 0 ? [s.id] : []))];
-      const { kept, dropped, shared, followed } = survivors(ctx.selection.items, scene, outlines, (id) => doc.timeline.features.some((f) => f.id === id), (b) => bodyHidden(doc, b));
+      // A step's body no longer built (suppressed, rolled back) is let go, so the panel shows the part again rather than a dash.
+      const chosen = onlyStepBody() && !scene.bodies.some((b) => b.body === stepBody) ? [] : ctx.selection.items;
+      const { kept, dropped, shared, followed } = survivors(chosen, scene, outlines, (id) => doc.timeline.features.some((f) => f.id === id), (b) => bodyHidden(doc, b));
       lastScene = scene;
       lastSceneFor = taken ? value.followed : doc;
       measureBox.rebuilt(); // the bodies picked may have changed

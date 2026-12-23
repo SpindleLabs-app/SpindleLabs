@@ -269,8 +269,8 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       box.replaceChildren(
         el("h2", "", "", "Extrude"),
         profileRow,
-        status, // "3 regions: tap the one to extrude" under the profile it is about: at the panel's foot it was cut off
         distanceRow,
+        status, // "3 regions: tap the one to extrude" right after the distance: at the panel's foot it was cut off
         severalRow,
         el("p", "", "extrude-note", `Drag the arrow in the view or type the distance; a negative one goes the other way. Symmetric goes half each way.${operations ? " Through all cuts right through, however thick the part gets." : ""}`),
         ...rows,
