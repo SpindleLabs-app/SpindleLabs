@@ -407,7 +407,7 @@ try {
       await p.keyboard.press("Tab");
       const stop = await p.evaluate(() => {
         const el = document.activeElement;
-        return { region: el?.closest("#topbar, #toolbar, #panel-toggles, #browser, #view-controls, #split-toggle, #properties")?.id ?? "other", id: el?.id || el?.className || el?.tagName };
+        return { region: (el?.closest("#topbar") ?? el?.closest("#toolbar, #panel-toggles, #undo-redo, #browser, #view-controls, #split-toggle, #properties"))?.id ?? "other", id: el?.id || el?.className || el?.tagName };
       });
       stops.push(stop.id);
       if (stop.region !== regions.at(-1)) regions.push(stop.region);
@@ -501,7 +501,8 @@ try {
       await openPanel(p, "properties");
       await p.$eval("#workspace", (el) => el.scrollTo(0, 0));
       const { regions } = await focusOrder(p, "image-brightness");
-      assert.deepEqual(regions, ["topbar", "toolbar", "panel-toggles", "view-controls", "properties"]);
+      // Undo and Redo, with nothing to do yet, are stops too: they say why they are off (bug-reports #52).
+      assert.deepEqual(regions, ["topbar", "toolbar", "panel-toggles", "undo-redo", "view-controls", "properties"]);
     } finally {
       await p.close();
     }
