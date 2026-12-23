@@ -4,7 +4,7 @@
 // apps/fission/e2e/print-log.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { amountWords, NO_PRINTS, PRINT_NOT_KEPT, printLogDialog, type PrintLogParts, type PrintLogRow } from "../src/print-log.ts";
+import { amountWords, NO_PRINTS, NOTE_KEPT_AFTER_MS, PRINT_NOT_KEPT, printLogDialog, type PrintLogParts, type PrintLogRow } from "../src/print-log.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -128,4 +128,51 @@ test("a change that can't be kept is said; an empty log says how prints get ther
   dialog.show();
   assert.equal(doc.getElementById("print-log-summary")!.textContent, NO_PRINTS);
   assert.equal(doc.getElementById("print-log-status")!.textContent, "", "opening again clears the old words");
+});
+
+const typeIn = (note: HTMLTextAreaElement, text: string) => {
+  note.focus();
+  note.value = text;
+  note.dispatchEvent(new (note.ownerDocument.defaultView as unknown as typeof globalThis).Event("input"));
+};
+const noteOf = (li: HTMLLIElement) => li.querySelector<HTMLTextAreaElement>(".print-log-note-box")!;
+
+test("a note still being typed is kept half a second after the last key, and at once when the page goes", async () => {
+  const { dialog, row, calls, doc } = page();
+  dialog.show();
+  typeIn(noteOf(row("p1")), "glue");
+  typeIn(noteOf(row("p1")), "glue stick");
+  assert.deepEqual(calls, [], "not at every key");
+  await new Promise((r) => setTimeout(r, NOTE_KEPT_AFTER_MS + 50));
+  assert.deepEqual(calls, ['change p1 {"note":"glue stick"}']);
+  assert.equal(doc.activeElement, noteOf(row("p1")), "still in the box");
+  typeIn(noteOf(row("p1")), "glue stick and brim");
+  const win = doc.defaultView as unknown as typeof globalThis;
+  win.dispatchEvent(new win.Event("pagehide"));
+  assert.deepEqual(calls.slice(1), ['change p1 {"note":"glue stick and brim"}']);
+  await new Promise((r) => setTimeout(r, NOTE_KEPT_AFTER_MS + 50));
+  assert.equal(calls.length, 2, "kept once");
+});
+
+test("a note typed on a print then deleted isn't written, and says nothing", async () => {
+  const { dialog, row, calls, doc } = page();
+  dialog.show();
+  typeIn(noteOf(row("p1")), "never mind");
+  row("p1").querySelector<HTMLButtonElement>(".print-log-delete")!.click();
+  row("p1").querySelector<HTMLButtonElement>(".print-log-delete-sure")!.click();
+  await new Promise((r) => setTimeout(r, NOTE_KEPT_AFTER_MS + 50));
+  assert.ok(!calls.some((c) => c.startsWith("change") && calls.indexOf(c) > calls.indexOf("remove p1")));
+  assert.equal(doc.getElementById("print-log-status")!.textContent, "");
+});
+
+test("someone else signing in redraws at once, even over a note being typed; prints not shown are said", () => {
+  const { dialog, row, calls, set, doc } = page();
+  dialog.show();
+  typeIn(noteOf(row("p1")), "Ada's note");
+  dialog.keepNote();
+  set([]);
+  dialog.redraw();
+  assert.deepEqual(calls, ['change p1 {"note":"Ada\'s note"}']);
+  assert.equal(doc.querySelector(".print-log-item"), null);
+  assert.equal(doc.getElementById("print-log-not-shown")!.hidden, true, "nothing to say");
 });

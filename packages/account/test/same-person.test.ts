@@ -64,7 +64,7 @@ for (const [name, path, ask] of REQUESTS) {
 const print = (id: string): LoggedPrint => ({ id, madeAt: "2026-12-01T00:00:00.000Z", name: "Bob's part", settings: "", grams: 1, minutes: 1, result: "waiting", problem: null, note: "", updatedAt: "2026-12-01T00:00:00.000Z", owner: BOB }) as LoggedPrint;
 const id = (n: number) => `11111111-1111-4111-8111-${String(n).padStart(12, "0")}`;
 
-/** A round of Bob's with `here` in this browser; Alice signs in as request number `switchAt` (from 1) is answered. */
+/** A round of Bob's with `here` in this browser and the ones `seen` in the account deleted here; Alice signs in as request number `switchAt` (from 1) is answered. */
 async function printRound(here: LoggedPrint[], seen: string[], switchAt: number) {
   const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
   let n = 0;
@@ -79,7 +79,7 @@ async function printRound(here: LoggedPrint[], seen: string[], switchAt: number)
     const s = r.client.state();
     return s.kind === "signed-in" && s.user.id === BOB;
   };
-  const report = await printLogSync({ api: printLogApi(r.client), userId: BOB, store: r.store, local: { read: () => here, apply: () => assert.fail("nothing is put here for someone signed out") }, lock: (f) => f(), current }).round();
+  const report = await printLogSync({ api: printLogApi(r.client), userId: BOB, store: r.store, local: { read: () => ({ prints: here, deleted: seen.map((x) => ({ id: x, owner: BOB })), unread: [] }), apply: () => assert.fail("nothing is put here for someone signed out") }, lock: (f) => f(), current }).round();
   return { report, sent: r.sent.map((s) => s.replace("/rest/v1/rpc/", "")) };
 }
 const wire = (p: LoggedPrint) => ({ id: p.id, made_at: p.madeAt, name: p.name, settings: p.settings, grams: p.grams, minutes: p.minutes, result: p.result, problem: p.problem, note: p.note, updated_at: p.updatedAt });
