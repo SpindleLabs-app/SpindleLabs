@@ -4764,7 +4764,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!current()) return;
     const item = doc.timeline.features.find((f) => f.id === id)!;
     const op = editOps?.id === id ? editBox.operation : (extrudeOperation(item)?.operation ?? null);
-    const plan = editPreviewPlan(op, laterChanges(doc, id), { drawn: lastScene?.bodies.some((b) => bodyItem(b.body) === id) ?? false });
+    const onScreen = new Set(lastScene?.bodies.map((b) => b.body).filter((b) => bodyItem(b) === id));
+    const plan = editPreviewPlan(op, laterChanges(doc, id), { drawn: onScreen.size > 0, all: ownBodies(id).every((b) => onScreen.has(b)) });
     setEditDrawn({ id, views, way: plan.way, op }, plan.words);
   }
   /** The boxes of the bodies built just before item `id` of `doc`, by body id (`loadEditBodies`' rolled-back build), kept for the design and item asked. */

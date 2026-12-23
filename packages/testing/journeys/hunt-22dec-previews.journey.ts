@@ -11,11 +11,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh } from "@fission/core";
 import { addSketch, drawRectangle, extrudeSketch, insertCombine, insertMove, insertPreset, NO_MOVE, partDocument, setCombineShown, suppressItem, type DesignDocument } from "@fission/design";
-import { EXACT_WORDS, NOT_DRAWN_WORDS } from "../../../workspaces/design/src/edit-preview.ts";
+import { EXACT_WORDS, NOT_DRAWN_WORDS, SOME_HIDDEN_WORDS } from "../../../workspaces/design/src/edit-preview.ts";
 import { setExtrudeOperation } from "../../../workspaces/design/src/extrude.ts";
 import { MOVE_EXACT_WORDS, MOVE_LATER_WORDS } from "../../../workspaces/design/src/move-tool.ts";
 import { BodyCache, rebuildTimeline } from "../../../workspaces/design/src/rebuild.ts";
 import { shownBodies } from "../../../workspaces/design/src/scene.ts";
+import { hideBody } from "../../../workspaces/design/src/timeline-edits.ts";
 import { app, kernel, meshVolume } from "./design-app.ts";
 import { extrudeSeveral } from "./several-hunt-a-lib.ts";
 
@@ -133,6 +134,30 @@ test("A2-1: two squares of two sketches apart preview in place as the two bodies
   const preview = measure(a.mesh());
   assert.deepEqual(preview, { volume: 4125, top: 20 });
   assert.deepEqual(await okThen(a, "#feature-edit-ok"), preview);
+  await a.close();
+});
+
+test("A2-1: one of the extrude's two bodies hidden: both are previewed see-through, and nothing claims to be exact", async () => {
+  // The two squares apart again, the second body hidden. At 20 high the shapes are 2 · 2000 = 4000 mm³; the view keeps
+  // the 5 mm box and the first body as it was, 125 + 1000 = 1125.
+  const s = addSketch(partDocument("box", 5, 5, 5));
+  const t = addSketch(drawRectangle(s.doc, s.id, [20, 0], [30, 10]).doc);
+  const made = await app(drawRectangle(t.doc, t.id, [40, 0], [50, 10]).doc, undefined, { helper: true });
+  await extrudeSeveral(made as never, [[25, 5], [45, 5]], "10");
+  const doc = made.doc();
+  await made.close();
+  const id = doc.timeline.features.at(-1)!.id;
+  const bodies = Object.keys((await rebuildTimeline(doc, new BodyCache(kernel), kernel)).bodies).filter((b) => b !== "body:feature-1");
+  assert.equal(bodies.length, 2);
+  const a = await app(hideBody(doc, bodies[1], true), undefined, { helper: true });
+  await a.menu(id, "edit");
+  await typeInto(a, "#feature-edit input[inputmode=decimal]", "20");
+  assert.equal((a.$("#feature-edit") as HTMLElement).dataset.previewWay, "see-through");
+  assert.ok(words(a, "#feature-edit").includes(SOME_HIDDEN_WORDS), words(a, "#feature-edit"));
+  assert.deepEqual(measure((a.extrudeShown() as { preview: DisplayMesh | null } | null)?.preview ?? null), { volume: 4000, top: 20 });
+  assert.equal(measure(a.mesh())?.volume, 1125);
+  // OK: the box and the first body at 20 high, 125 + 2000; the second stays hidden.
+  assert.deepEqual(await okThen(a, "#feature-edit-ok"), { volume: 2125, top: 20 });
   await a.close();
 });
 
