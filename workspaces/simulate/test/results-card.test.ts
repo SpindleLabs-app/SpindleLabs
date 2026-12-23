@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { materialLibrary, type StableId, type StressTestResult } from "@fission/core";
 import { FROM_CHECK } from "../src/run.ts";
 import { BEND_OVERLAY, cardLines, fineResultOf, limitWords, pushedWords, RESULT_OVERLAY, resultOf, resultOverlays, resultSection, summaryText, verdictWords, type RunSetUp } from "../src/results.ts";
-import type { Load } from "../src/study.ts";
+import { loadWords, type Load } from "../src/study.ts";
 import type { RunRecord } from "../src/test-file.ts";
 
 const { Window } = await import("happy-dom");
@@ -235,4 +235,20 @@ test("hand-worked (H4j): the Fine run of Check the mesh as a result: its own num
   assert.equal(box.dataset.shown, "fine");
   assert.equal(resultSection(doc, fine, "stress", true, () => {}).querySelector("h3")!.textContent, "Fine result (out of date)");
   assert.equal(resultSection(doc, run, "stress", false, () => {}).querySelector("h3")!.textContent, "Result");
+});
+
+test("a load aimed by the face the part is held at reads as the guide asked it: away from it, never as a push into it (bug-reports #67, T1-6)", () => {
+  const [foot, bar] = [face("Foot face"), face("Bar face")];
+  // The handle: held at its foot, pulled 50 N away from the door the foot is screwed to.
+  const aim = { kind: "face" as const, face: foot, reversed: false };
+  const pull = load({ faces: [bar], amount: 50, direction: aim });
+  assert.equal(pushedWords(pull, [foot]), "50 N straight away from Foot face on Bar face");
+  assert.equal(loadWords(pull, [foot]), "50 N straight away from Foot face on 1 face");
+  assert.equal(pushedWords({ ...pull, direction: { ...aim, reversed: true } }, [foot]), "50 N straight towards Foot face on Bar face");
+  // Aimed by a face that isn't held, it is square into it, as chosen.
+  assert.equal(pushedWords(pull, [bar]), "50 N square into Foot face on Bar face");
+  assert.equal(pushedWords(pull), "50 N square into Foot face on Bar face");
+  // The card itself knows what is held.
+  const lines = cardLines(resultOf(answer(2, 17.5, 1), pla, { body: "Body 1", held: [foot], loads: [pull] }));
+  assert.equal(lines.find((l) => l.label === "Pushed")!.words, "50 N straight away from Foot face on Bar face");
 });

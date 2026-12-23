@@ -515,13 +515,15 @@ export function printWords(print: PrintFacts, filament?: FilamentType): string {
  * with two walls, keep a gap no line fits in (bug-reports #37: a 1.2 mm wall
  * was told to be at least 0.65 mm). The engine gives only the volume, so the
  * words name both causes and two thicknesses that print at every quality and
- * wall count (unprinted-walls.journey.ts slices them).
+ * wall count, and 1.3 mm, whose wide first layer leaves a sliver a hundredth
+ * of a mm³ or more (bug-reports #66: the warning said it prints full while
+ * warning of it); unprinted-walls.journey.ts slices them.
  * Under a hundredth of a mm³ rounds to nothing in the words, so it is not
  * worth a warning.
  */
 export function unprintedWords(print: Pick<PrintFacts, "unprintedVolume">): string | null {
   if (!(print.unprintedVolume >= 0.005)) return null;
-  return `Some walls can't be printed full yet, so about ${print.unprintedVolume.toFixed(2)} mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 1.3 mm thick print full.`;
+  return `Some walls can't be printed full yet, so about ${print.unprintedVolume.toFixed(2)} mm³ of the part won't print: walls under about 0.7 mm are left out, and some thicker ones (1 mm, say) keep a narrow gap down the middle. Walls 0.7 mm or 3 mm thick print full, and 1.3 mm all but a hair.`;
 }
 
 /**

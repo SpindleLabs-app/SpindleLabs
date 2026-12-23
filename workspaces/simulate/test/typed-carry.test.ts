@@ -138,3 +138,46 @@ test("the carry can fail: without it the redraw throws the typed angle away", ()
   t.panel.append(i);
   assert.equal(t.box("up").value, "45");
 });
+
+test("a list or a button the keyboard is on keeps the focus across a redraw; a button just pressed, or one of a different number, doesn't (bug-reports #67, T1-2)", () => {
+  const win = new Window();
+  const doc = win.document as unknown as Document;
+  const panel = doc.createElement("section");
+  doc.body.append(panel);
+  let loads = 2;
+  const draw = () => {
+    panel.replaceChildren();
+    for (let i = 1; i <= loads; i++) {
+      const unit = doc.createElement("select");
+      unit.name = "unit";
+      unit.setAttribute("aria-label", `Load ${i} unit`);
+      const pick = doc.createElement("button");
+      pick.dataset.testlab = "pick-load";
+      pick.textContent = "Pick faces to push";
+      panel.append(unit, pick);
+    }
+  };
+  const redraw = () => {
+    const kept = typedIn(panel);
+    draw();
+    carryTyped(panel, kept);
+  };
+  draw();
+  const off = watchTyping(panel);
+  const second = (sel: string) => panel.querySelectorAll<HTMLElement>(sel)[1]!;
+  second("select").focus();
+  redraw();
+  assert.ok(doc.activeElement === second("select"), "Load 2's unit, by its name");
+  second("button").focus();
+  redraw();
+  assert.ok(doc.activeElement === second("button"), "the second of two buttons alike");
+  second("button").focus();
+  loads = 3;
+  redraw();
+  assert.notEqual(doc.activeElement?.tagName, "BUTTON", "one load more: which button it was can't be told");
+  second("button").focus();
+  second("button").click(); // pressed: a held Enter must not press the new one again
+  redraw();
+  assert.notEqual(doc.activeElement?.tagName, "BUTTON");
+  off();
+});
