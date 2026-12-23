@@ -57,8 +57,8 @@ test("every job has a real limit at every screen, and no fault is listed twice",
   }
 });
 
-test("the expert's limits are the ones measured on 22 Dec 2026, together 55 clicks and 185 keys", () => {
-  // 6 + 22 + 14 + 8 + 5 = 55 clicks; 23 + 73 + 52 + 34 + 3 = 185 keys.
+test("the expert's limits are the ones measured on 23 Dec 2026, together 51 clicks and 175 keys", () => {
+  // 6 + 18 + 14 + 8 + 5 = 51 clicks; 23 + 63 + 52 + 34 + 3 = 175 keys (the bracket's holes were four Cuts: 22 and 73).
   const sum = Object.values(EXPERT_LIMITS).reduce((t, c) => ({ clicks: t.clicks + c.clicks, keys: t.keys + c.keys }), { clicks: 0, keys: 0 });
-  assert.deepEqual(sum, { clicks: 55, keys: 185 });
+  assert.deepEqual(sum, { clicks: 51, keys: 175 });
 });

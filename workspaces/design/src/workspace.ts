@@ -9,10 +9,10 @@ import { leavable } from "./left-behind.ts";
 import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-fingerprint.ts";
 import { drawnMeshes } from "./drawn-meshes.ts";
 import { keptOf, bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, bodyNumbers, combineBodies, EYE_FOLDERS, CHAMFER_MAX, isChamferItem, isShellItem, shellOf, isCombineItem, extrudeOperation, insertAt, isHidden, isMoveItem, isOperationExtrude, isPiece, isSketchExtrude, isSketchItem, ORIGIN_AXES, ORIGIN_PLANES as EYE_PLANES, builds, counted, ownShape, originDrawn, partFeature, partOf, readDesignDocument, shapeOf, withPartAt, SKETCH_PLANES, type ChamferSizing, type DesignDocument, type MoveParam, type PartKind, isPatternItem } from "./document.ts";
-import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, previewSpec, setExtrudeDistance, setExtrudeOperation, setExtrudeSymmetric, setExtrudeThrough, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
+import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, itemViews, previewSpec, setExtrudeDistance, setExtrudeOperation, setExtrudeSymmetric, setExtrudeThrough, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
 import { extrudePanel } from "./extrude-panel.ts";
-import { isThroughParams, throughDistance, throughWords, withDistance } from "./extrude-through.ts";
-import { FACE_ALONE, joinedView, ONE_PROFILE_OPERATION, pickedWords, severalWords, togglePick, type PickedProfile } from "./extrude-picks.ts";
+import { isThroughParams, throughDistance, throughWords, type ThroughRefusal } from "./extrude-through.ts";
+import { FACE_ALONE, joinedView, pickedWords, severalWords, togglePick, type PickedProfile } from "./extrude-picks.ts";
 import { bodyChoices, operationNote, tickedBodies, touchingOnly, type BodyChoice, type Bounds, type ExtrudeOperation, type ListedBody } from "./extrude-operation.ts";
 import { bodiesUsed, operationWords } from "./body-uses.ts";
 import { CHANGED_WHILE_CHECKING, editableFeature, editFeature, editStep, readTyped, refusedSizes } from "./feature-edit.ts";
@@ -85,7 +85,7 @@ import { COMBINE_EDIT_WORDS, COMBINE_PREVIEW_MS, combinePreviewWords, combineRes
 import { deleteKeyTarget } from "./delete-key.ts";
 import { renameBox } from "./rename-box.ts";
 import { hideRow, itemName, renameItem, TIMELINE_STEPS, usedSketchHidden } from "./timeline-edits.ts";
-import { extrudeSketches, moreProfiles } from "./extrude-profiles.ts";
+import { extrudeSketches, hasMoreProfiles, moreProfiles } from "./extrude-profiles.ts";
 import { DELETE_CHANGED, chooseBarAction, chooseEntry, menuEntries, openAction, renameEntry, type MenuHost } from "./timeline-menu.ts";
 import { showEntries, viewMenuEntries, viewMenuTarget } from "./view-menu.ts";
 import { showAllBodies, showOnlyBody } from "./show-only.ts";
@@ -4006,6 +4006,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     distance: number | null;
     base: { doc: DesignDocument; sketch: string; region: RegionRef | null; spec: BodySpec; curves?: CurveIds } | null;
     preview: BodyView | null;
+    /** The box round each body the preview's profiles make: what the extrude reaches. */
+    reach: Bounds[];
     arrow: ExtrudeArrow | null;
     /** Fusion's Operation (only with Combine shown): a new body, or Join, Cut or Intersect with the bodies listed and ticked. */
     operation: ExtrudeOperation;
@@ -4044,7 +4046,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       extruding.operation = op;
       extrudeBox.showError("");
       showOperationBodies();
-      showExtrudeView();
+      showPicks();
     },
     tick: (body, on) => {
       if (!extruding) return;
@@ -4067,8 +4069,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const e = extruding;
     if (!e || e.operation === "new") return;
     const listed = (lastScene?.bodies ?? []).map((b) => ({ body: b.body, label: `Body ${b.place}`, bounds: b.view.bounds }));
-    e.choices = e.preview === null ? [] : bodyChoices(e.preview.bounds, listed, e.unticked);
-    const note = e.preview === null ? { text: OPERATION_WAITS, ready: false } : operationNote(e.operation, e.choices, touchingOnly(e.preview.bounds, listed));
+    e.choices = e.preview === null ? [] : bodyChoices(e.reach, listed, e.unticked);
+    const note = e.preview === null ? { text: OPERATION_WAITS, ready: false } : operationNote(e.operation, e.choices, touchingOnly(e.reach, listed));
     // Batch 3 (16 Dec): the preview's colour and what OK does with it, once there is a preview and a body to use it on.
     extrudeBox.showBodies(e.choices, note.ready ? `${note.text} ${EXTRUDE_TINT_WORDS[e.operation]}` : note.text, note.ready);
   }
@@ -4111,7 +4113,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // A flat face selected first is chosen once it is offered (UX1c); meanwhile nothing is.
     const wanted = editing === null && ctx.selection.items.length === 1 && ctx.selection.items[0].kind === "face" ? String(ctx.selection.items[0].id) : null;
     const chosen = items.find((f) => f.id === editing)?.id ?? items.find((f) => f.id === selected)?.id ?? (wanted ? undefined : items.at(-1)?.id) ?? null;
-    extruding = { usable: new Set(items.map((f) => f.id)), faces: new Map(), refusedFaces: new Map(), wanted, sketch: chosen, closed: false, checked: null, offered: [], regions: new Map(), offer: null, region: null, distance: DEFAULT_DISTANCE, base: null, preview: null, arrow: null, operation: "new", choices: [], unticked: new Set(), more: [], moreBases: new Map(), pickMany: false };
+    extruding = { usable: new Set(items.map((f) => f.id)), faces: new Map(), refusedFaces: new Map(), wanted, sketch: chosen, closed: false, checked: null, offered: [], regions: new Map(), offer: null, region: null, distance: DEFAULT_DISTANCE, base: null, preview: null, reach: [], arrow: null, operation: "new", choices: [], unticked: new Set(), more: [], moreBases: new Map(), pickMany: false };
     leaveExplode(); // a tool works on the bodies where they are
     extrudeBox.show(chosen ? sketchLabel(chosen) : null, String(DEFAULT_DISTANCE), combineShown(), profileOnFace());
     toolsChanged();
@@ -4404,42 +4406,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         e.base = { doc, sketch: id, region, spec, ...(curves ? { curves } : {}) };
       }
       // At 0 mm (where Extrude starts) nothing is drawn, but the arrow still stands on the profile: it is found from a 1 mm build.
-      let at = d === 0 ? 1 : d;
+      const at = d === 0 ? 1 : d;
       const both = extrudeBox.symmetric;
       const through = extrudeBox.through;
-      const viewOf = async (spec: BodySpec) => {
-        const handle = await kernel.call("body_build", previewSpec(spec, at, both));
-        return await kernel.call("body_view", handle).finally(() => void bodies.release(handle));
-      };
-      // Through all (version 23), the rebuild's own rule (rebuild.ts `throughNow`) on the bodies on screen: first as long as
-      // every body not unticked reaches, to find the bodies listed; then as long as those listed and ticked reach.
-      let reached: BodyView | null = null;
-      if (through) {
-        const sign = at < 0 ? -1 : 1;
-        const listed = (lastScene?.bodies ?? []).map((b) => ({ body: b.body, label: `Body ${b.place}`, bounds: b.view.bounds }));
-        const length = (boxes: readonly Bounds[]) => throughDistance(previewSpec(e.base!.spec, sign), boxes);
-        const first = length(listed.filter((b) => !e.unticked.has(b.body)).map((b) => b.bounds));
-        if (typeof first !== "number") {
-          if (extruding !== e || extrudeBox.through !== through) return;
-          e.preview = null;
-          extrudeBox.showError(throughWords("The extrude", first));
-          showOperationBodies();
-          return void showExtrudeView();
-        }
-        at = sign * first;
-        reached = await viewOf(e.base.spec);
-        const ticked = new Set(tickedBodies(bodyChoices(reached.bounds, listed, e.unticked)));
-        const then = length(listed.filter((b) => ticked.has(b.body)).map((b) => b.bounds));
-        if (typeof then === "number" && then !== first) {
-          at = sign * then;
-          reached = null;
-        }
-        extrudeBox.showError("");
-      }
       // The other profiles picked (version 18), each built as its own extrude, then joined as OK's rebuild joins them
       // (SL #632 item 3: drawn apart, an overlap was counted twice in the preview's volume).
       const extras = e.more;
-      const prisms = [{ spec: e.base.spec, curves: e.base.curves }];
+      const prisms: { spec: BodySpec; curves?: CurveIds }[] = [e.base];
       for (const m of extras) {
         let b = e.moreBases.get(m.id);
         if (b?.doc !== doc) {
@@ -4448,26 +4421,56 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
           b = { doc, spec, ...(curves ? { curves } : {}) };
           e.moreBases.set(m.id, b);
         }
-        prisms.push({ spec: b.spec, curves: b.curves });
+        prisms.push(b);
       }
-      let view: BodyView;
-      if (extras.length === 0) view = reached ?? (await viewOf(e.base.spec));
-      else {
+      /** The bodies the profiles make, each going its own signed distance. */
+      const viewsAt = async (far: readonly number[]): Promise<BodyView[]> => {
+        if (prisms.length > 1) return unitedViews(kernel, prisms.map((p, k) => ({ spec: previewSpec(p.spec, far[k], both), ...(p.curves ? { curves: p.curves } : {}) })));
+        const handle = await kernel.call("body_build", previewSpec(prisms[0].spec, far[0], both));
+        return [await kernel.call("body_view", handle).finally(() => void bodies.release(handle))];
+      };
+      // Through all (version 23), the rebuild's own rule (rebuild.ts `throughNow`: each profile from its own sketch's plane) on
+      // the bodies on screen: first as long as every body not unticked reaches, to find the bodies listed; then as long as
+      // those listed and ticked reach.
+      let views: BodyView[];
+      try {
+        if (!through) views = await viewsAt(prisms.map(() => at));
+        else {
+          const sign = at < 0 ? -1 : 1;
+          const listed = (lastScene?.bodies ?? []).map((b) => ({ body: b.body, label: `Body ${b.place}`, bounds: b.view.bounds }));
+          const lengths = (boxes: readonly Bounds[]): number[] | ThroughRefusal => {
+            const all = prisms.map((p) => throughDistance(previewSpec(p.spec, sign), boxes));
+            return all.find((d) => typeof d === "string") ?? (all as number[]).map((d) => sign * d);
+          };
+          const first = lengths(listed.filter((b) => !e.unticked.has(b.body)).map((b) => b.bounds));
+          if (typeof first === "string") {
+            if (extruding !== e || e.more !== extras || extrudeBox.through !== through) return;
+            e.preview = null;
+            extrudeBox.showError(throughWords("The extrude", first));
+            showOperationBodies();
+            return void showExtrudeView();
+          }
+          views = await viewsAt(first);
+          const ticked = new Set(tickedBodies(bodyChoices(views.map((v) => v.bounds), listed, e.unticked)));
+          const then = lengths(listed.filter((b) => ticked.has(b.body)).map((b) => b.bounds));
+          if (typeof then !== "string" && then.some((d, k) => d !== first[k])) views = await viewsAt(then);
+          extrudeBox.showError("");
+        }
+      } catch (err) {
+        if (prisms.length === 1) throw err;
         // Each prism builds (a profile that can't let go above), so a refusal here is of joining them, which OK would refuse
         // in the same words: the picks stay, with no preview under the words (as for a refused distance).
-        const joined = await unitedViews(kernel, prisms.map((p) => ({ spec: previewSpec(p.spec, at, both), ...(p.curves ? { curves: p.curves } : {}) }))).catch((err: unknown) => err as Error);
-        if (joined instanceof Error) {
-          if (extruding !== e || e.sketch !== id || e.region !== region || e.more !== extras || e.distance !== d) return;
-          e.preview = null;
-          extrudeBox.showError(joined.message);
-          return void showExtrudeView();
-        }
-        view = joinedView(joined);
+        if (extruding !== e || e.sketch !== id || e.region !== region || e.more !== extras || e.distance !== d) return;
+        e.preview = null;
+        extrudeBox.showError(err instanceof Error ? err.message : String(err));
+        return void showExtrudeView();
       }
+      const view = joinedView(views);
       // Out of date: another sketch or region chosen or the panel closed. A newer distance only means another build follows.
       if (extruding !== e || e.sketch !== id || e.region !== region || e.more !== extras || extrudeBox.symmetric !== both || extrudeBox.through !== through) return;
       // A distance refused since this build began (extrudeDistance said why) shows no preview under the words.
       e.preview = e.distance === null || d === 0 || distanceRefused(e.distance) !== null ? null : view;
+      e.reach = views.map((v) => v.bounds);
       e.arrow = arrowOf(view, d === 0 ? 1 : d, both) ?? e.arrow;
       showOperationBodies();
     } catch (err) {
@@ -4540,7 +4543,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (offer?.refused !== undefined) extrudeBox.showStatus(regionRefusedWords(name, offer.refused), false);
     else if (offer !== undefined) {
       Object.assign(e, { offer: offer.id, region: offer.ref, closed: true });
-      extrudeBox.showStatus(e.more.length > 0 ? severalWords(e.more.length + 1) : offers.length === 1 ? `${name} makes a closed outline.` : regionChosenWords(name), true);
+      extrudeBox.showStatus(e.more.length > 0 ? severalWords(e.more.length + 1, e.operation) : offers.length === 1 ? `${name} makes a closed outline.` : regionChosenWords(name), true);
       refreshPreview();
     } else if (offers.length === 0) extrudeBox.showStatus(`${name} can't be extruded: it doesn't make one closed outline (${why ?? "it has no closed region"}).`, false);
     else extrudeBox.showStatus(pickRegionWords(name, offers.length), false);
@@ -4559,7 +4562,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const e = extruding;
     if (!e) return;
     extrudeBox.showProfile(picksLabel(), profileOnFace());
-    if (e.more.length > 0 && e.closed) extrudeBox.showStatus(severalWords(e.more.length + 1), true);
+    if (e.more.length > 0 && e.closed) extrudeBox.showStatus(severalWords(e.more.length + 1, e.operation), true);
     showExtrudeView();
   }
 
@@ -4619,7 +4622,6 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const choice = operation === "new" ? null : { operation, bodies: tickedBodies(extruding?.choices ?? []) };
     // The other profiles picked (version 18), as the extrude saves them.
     const picked = extruding?.more ?? [];
-    if (choice !== null && picked.length > 0) return extrudeBox.showError(ONE_PROFILE_OPERATION);
     const more = picked.map((m) => ({ sketch: m.sketch, ...(m.region ? { region: m.region } : {}) }));
     if (choice !== null && choice.bodies.length === 0) return extrudeBox.showError(`Tick a body to ${operation === "join" ? "join to" : operation} first.`);
     let made: ReturnType<typeof extrudeSketch>;
@@ -4734,21 +4736,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (op !== null && editOps !== null && (op === "new" || editOps.candidates !== null)) next = setExtrudeOperation(next, id, op === "new" ? null : { operation: op, bodies: tickedBodies(editOps.choices) });
       if (through === true) next = setExtrudeThrough(next, true, id);
       const item = next.timeline.features.find((f) => f.id === id)!;
-      let spec = await featureSpec(kernel, next, item);
       // Through all (batch 3): as long as the rebuild makes it (rebuild.ts `throughNow`), from the boxes of the bodies it
       // works on as they are built just before it; with none of them there, at the distance typed, as the rebuild does.
-      if (isThroughParams(item.intent.parameters)) {
-        const picked = bodiesUsed(item);
-        const before = picked.length === 0 ? new Map<string, Bounds>() : await boxesBefore(doc, id);
-        if (!current()) return;
-        const boxes = picked.flatMap((b) => (before.has(b) ? [before.get(b)!] : []));
-        if (boxes.length > 0) {
-          const d = throughDistance(spec, boxes);
-          if (typeof d !== "number") return setEditDrawn(null, throughWords(item.provenance.self.label, d));
-          spec = withDistance(spec, d);
-        }
-      }
-      view = await buildSpec(kernel, spec);
+      const picked = isThroughParams(item.intent.parameters) ? bodiesUsed(item) : [];
+      const before = picked.length === 0 ? new Map<string, Bounds>() : await boxesBefore(doc, id);
+      if (!current()) return;
+      const views = await itemViews(kernel, next, item, picked.flatMap((b) => (before.has(b) ? [before.get(b)!] : [])));
+      if (!current()) return;
+      if (typeof views === "string") return setEditDrawn(null, throughWords(item.provenance.self.label, views));
+      view = joinedView(views);
     } catch {
       if (current()) setEditDrawn(null, NO_BUILD_WORDS);
       return;
@@ -4756,7 +4752,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!current()) return;
     const item = doc.timeline.features.find((f) => f.id === id)!;
     const op = editOps?.id === id ? editBox.operation : (extrudeOperation(item)?.operation ?? null);
-    const plan = editPreviewPlan(op, laterChanges(doc, id), { profiles: 1 + moreProfiles(item).length, drawn: lastScene?.bodies.some((b) => bodyItem(b.body) === id) ?? false });
+    // Drawn in place only when every body it makes is on screen: one hidden would be drawn though OK keeps it hidden.
+    const onScreen = new Set(lastScene?.bodies.map((b) => b.body));
+    const all = [bodyIdOf(id), ...(doc.bodies ?? []).map((b) => b.id).filter((b) => isPiece(b) && bodyItem(b) === id)].every((b) => onScreen.has(b));
+    const plan = editPreviewPlan(op, laterChanges(doc, id), { profiles: 1 + moreProfiles(item).length, drawn: lastScene?.bodies.some((b) => bodyItem(b.body) === id) ?? false, ...(moreProfiles(item).length > 0 && { all }) });
     setEditDrawn({ id, view, way: plan.way, op }, plan.words);
   }
   /** The boxes of the bodies built just before item `id` of `doc`, by body id (`loadEditBodies`' rolled-back build), kept for the design and item asked. */
@@ -4801,10 +4800,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /**
    * Edit feature on an extrude of a sketch with Combine shown: its operation
    * as Extrude's panel has it, the bodies built before it (each with its box)
-   * and its own body's box, found once the panel opens (null meanwhile); the
+   * and the boxes of its own bodies (one for each its profiles make), found once the panel opens (null meanwhile); the
    * bodies its operation uses are ticked, any of the others reached unticked.
    */
-  let editOps: { id: string; operation: ExtrudeOperation; candidates: ListedBody[] | null; own: Bounds | null; kept: Set<string>; unticked: Set<string>; choices: BodyChoice[]; asked: number } | null = null;
+  let editOps: { id: string; operation: ExtrudeOperation; candidates: ListedBody[] | null; own: Bounds[] | null; kept: Set<string>; unticked: Set<string>; choices: BodyChoice[]; asked: number } | null = null;
   /** The bodies an edited extrude can work on, and what OK will do, in the Edit panel. */
   function showEditBodies() {
     const e = editOps;
@@ -4825,15 +4824,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const f = doc.timeline.features[at];
     const rolled: DesignDocument = { ...doc, timeline: { ...doc.timeline, marker: at === 0 ? "start" : doc.timeline.features[at - 1].id } };
     const store = BodyCache.ofItsOwn(kernel);
-    let found: { candidates: ListedBody[]; own: Bounds } | null = null;
+    let found: { candidates: ListedBody[]; own: Bounds[] } | null = null;
     try {
       const build = await rebuildTimeline(rolled, store, kernel);
       const numbers = bodyNumbers(doc);
       const candidates = await Promise.all(Object.entries(build.bodies).map(async ([body, b]) => ({ body, label: `Body ${numbers.get(body) ?? "?"}`, bounds: (await store.view(b.handle)).bounds })));
-      found = { candidates, own: await ownBox(doc, f) };
+      found = { candidates, own: await ownBoxes(doc, f) };
     } catch {
       // Its sketch makes no outline now, or the kernel refused: no list, and Join, Cut or Intersect can't be picked anew.
-      found = { candidates: [], own: [[0, 0, 0], [0, 0, 0]] };
+      found = { candidates: [], own: [[[0, 0, 0], [0, 0, 0]]] };
     } finally {
       await store.close();
     }
@@ -4841,7 +4840,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (e === null || e.id !== id || editBox.editing !== id || designDoc() !== doc) return;
     const saved = isOperationExtrude(f) ? bodiesUsed(f) : null; // the pieces that came off its bodies too, ticked as they are cut (splits.ts)
     // Its own bodies first in their order, reached or not; the others reached, unticked when it already has bodies.
-    const listed = [...(saved ?? []).map((b) => found.candidates.find((c) => c.body === b) ?? { body: b, label: `Body ${bodyNumbers(doc).get(b) ?? "?"}`, bounds: found.own }), ...found.candidates.filter((c) => !(saved ?? []).includes(c.body))];
+    const listed = [...(saved ?? []).map((b) => found.candidates.find((c) => c.body === b) ?? { body: b, label: `Body ${bodyNumbers(doc).get(b) ?? "?"}`, bounds: found.own[0] }), ...found.candidates.filter((c) => !(saved ?? []).includes(c.body))];
     e.candidates = listed;
     e.own ??= found.own;
     e.kept = new Set(saved ?? []);
@@ -4849,9 +4848,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showEditBodies();
   }
 
-  /** The box round extrude `f`'s own body in `doc`, as the kernel builds it. */
-  async function ownBox(doc: DesignDocument, f: Feature): Promise<Bounds> {
-    return (await buildSpec(kernel, await featureSpec(kernel, doc, f))).bounds;
+  /** The box round each body the profiles of extrude `f` of `doc` make, as the kernel builds them. */
+  async function ownBoxes(doc: DesignDocument, f: Feature): Promise<Bounds[]> {
+    const views = await itemViews(kernel, doc, f);
+    return typeof views === "string" ? [] : views.map((v) => v.bounds);
   }
   /**
    * A distance typed or Flip changed in the Edit panel: the extrude's own box found again at the sizes typed, so the list
@@ -4862,12 +4862,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (e === null) return;
     const asked = ++e.asked;
     const doc = designDoc();
-    let own: Bounds;
+    let own: Bounds[];
     try {
       const read = readTyped(editableFeature(doc, e.id).keys, typed);
       if (!("sizes" in read)) return;
       const next = editFeature(doc, e.id, read.sizes, flip, editRegions?.id === e.id ? (editRegions.picked ?? undefined) : undefined, symmetric);
-      own = await ownBox(next, next.timeline.features.find((f) => f.id === e.id)!);
+      own = await ownBoxes(next, next.timeline.features.find((f) => f.id === e.id)!);
     } catch {
       return;
     }
@@ -6913,12 +6913,23 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const d = editDrawn;
     if (d !== null && d.way === "in-place" && editRegions === null && scene.bodies.some((b) => b.body === bodyIdOf(d.id))) {
       const own = bodyIdOf(d.id);
-      return { mesh: previewedMesh(scene, own, d.view), bodies: scene.bodies.map((b) => (b.body === own ? { body: b.body, view: d.view } : b)) };
+      // The other bodies its profiles make are in its preview (`joinedView`).
+      const others = otherBodiesOf(d.id);
+      const kept = { ...scene, bodies: scene.bodies.filter((b) => !others.has(b.body)) };
+      return { mesh: previewedMesh(kept, own, d.view), bodies: kept.bodies.map((b) => (b.body === own ? { body: b.body, view: d.view } : b)) };
     }
     const hidden = editRegions === null ? null : bodyIdOf(editRegions.id);
     if (hidden === null || !scene.bodies.some((b) => b.body === hidden)) return { mesh: scene.mesh, bodies: scene.bodies };
-    const bodies = scene.bodies.filter((b) => b.body !== hidden);
+    const others = otherBodiesOf(editRegions!.id);
+    const bodies = scene.bodies.filter((b) => b.body !== hidden && !others.has(b.body));
     return { mesh: joinBodies(bodies).mesh, bodies };
+  }
+
+  /** The bodies on screen that new-body extrude `id` makes besides its own body (its profiles apart); none for any other item, whose pieces are other bodies'. */
+  function otherBodiesOf(id: string): Set<string> {
+    const f = designDoc().timeline.features.find((x) => x.id === id);
+    if (f === undefined || !hasMoreProfiles(f) || isOperationExtrude(f)) return new Set();
+    return new Set((lastScene?.bodies ?? []).map((b) => b.body).filter((b) => isPiece(b) && bodyItem(b) === id));
   }
 
   /** The regions Edit feature offers, drawn in the view with the chosen one, the edited body put out of the way; read by the tests from the panel. */

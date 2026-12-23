@@ -1,6 +1,6 @@
 // The 22 Dec 2026 app hunt's preview findings (bug-reports #36), each a run of the hunt's own journey that failed
 // before its fix, in the real Design workspace on the real kernel, with the helper kernel the exact previews use:
-// A2-1: Edit feature on an Extrude of two profiles never claims "the body as OK makes it" (it built the first alone).
+// A2-1: Edit feature on an Extrude of two profiles shows both (it built the first alone and claimed "the body as OK makes it").
 // A2-2: an edited Combine's exact preview puts a sketch whose face the edit removes where it last was, as OK does.
 // A2-3: a sketch corner dragged so the outline crosses itself: the live bodies are what letting go keeps (the extrude
 //   keeps its last shape), not "would fail" and the extrude gone.
@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh } from "@fission/core";
 import { addSketch, drawRectangle, extrudeSketch, insertCombine, insertMove, insertPreset, NO_MOVE, partDocument, setCombineShown, suppressItem, type DesignDocument } from "@fission/design";
-import { NOT_DRAWN_WORDS, severalWords } from "../../../workspaces/design/src/edit-preview.ts";
+import { EXACT_SEVERAL_WORDS, NOT_DRAWN_WORDS } from "../../../workspaces/design/src/edit-preview.ts";
 import { MOVE_LATER_WORDS } from "../../../workspaces/design/src/move-tool.ts";
 import { BodyCache, rebuildTimeline } from "../../../workspaces/design/src/rebuild.ts";
 import { shownBodies } from "../../../workspaces/design/src/scene.ts";
@@ -71,7 +71,7 @@ async function faceSketch(doc: DesignDocument, x: number, z: number): Promise<{ 
   return { doc: out, id };
 }
 
-test("A2-1: Edit feature on an Extrude of two squares says the preview is its first profile only", async () => {
+test("A2-1: Edit feature on an Extrude of two squares previews both, as OK makes them", async () => {
   // A 5 mm box, then one sketch with two 10 × 10 squares apart, extruded together 10 high: 125 + 2 · 1000 = 2125 mm³.
   const s = addSketch(partDocument("box", 5, 5, 5));
   let doc = drawRectangle(s.doc, s.id, [20, 0], [30, 10]).doc;
@@ -82,7 +82,13 @@ test("A2-1: Edit feature on an Extrude of two squares says the preview is its fi
   const id = a.doc().timeline.features.at(-1)!.id;
   await a.menu(id, "edit");
   await typeInto(a, "#feature-edit input[inputmode=decimal]", "20");
-  assert.match(words(a, "#feature-edit"), new RegExp(severalWords(2).replace(/[.]/g, "\\.")), "no exact claim");
+  // Both squares, 2 · 10 · 10 · 20 = 4,000, before OK, and with the 125 box after it.
+  assert.ok(words(a, "#feature-edit").includes(EXACT_SEVERAL_WORDS), words(a, "#feature-edit"));
+  assert.equal(Number((a.$("#feature-edit") as HTMLElement).dataset.previewVolume), 4000);
+  assert.equal(measure(a.mesh())?.volume, 125, "the bodies it makes are put away for the preview, both of them");
+  (a.$("#feature-edit-ok") as HTMLElement).click();
+  await settle(a);
+  assert.equal(measure(a.mesh())?.volume, 4125);
   await a.close();
 });
 

@@ -39,7 +39,7 @@ test("hand-worked: the list holds the bodies reached, in the scene's order, tick
   ];
   // The bridge x 5..25, y 2..6, z 0..20 reaches Body 1 (x 0..10) and Body 2 (x 20..30), not Body 3 (x 100..110).
   const bridge = box([5, 2, 0], [25, 6, 20]);
-  const list = bodyChoices(bridge, bodies, new Set());
+  const list = bodyChoices([bridge], bodies, new Set());
   assert.deepEqual(list, [
     { body: "body:feature-1", label: "Body 1", ticked: true },
     { body: "body:feature-4", label: "Body 2", ticked: true },
@@ -49,17 +49,17 @@ test("hand-worked: the list holds the bodies reached, in the scene's order, tick
   assert.deepEqual(operationNote("cut", list), { text: "The extrude is cut from Body 1 and Body 2.", ready: true });
   assert.deepEqual(operationNote("intersect", list), { text: "Only what Body 1 and Body 2 each share with the extrude is kept.", ready: true });
   // Body 1 unticked: only Body 2 is used.
-  const one = bodyChoices(bridge, bodies, new Set(["body:feature-1"]));
+  const one = bodyChoices([bridge], bodies, new Set(["body:feature-1"]));
   assert.deepEqual(tickedBodies(one), ["body:feature-4"]);
   assert.deepEqual(operationNote("cut", one), { text: "The extrude is cut from Body 2.", ready: true });
   assert.deepEqual(operationNote("intersect", one), { text: "Only what Body 2 shares with the extrude is kept.", ready: true });
   // Both unticked: OK off, and the words say what to do.
-  const none = bodyChoices(bridge, bodies, new Set(["body:feature-1", "body:feature-4"]));
+  const none = bodyChoices([bridge], bodies, new Set(["body:feature-1", "body:feature-4"]));
   assert.deepEqual(tickedBodies(none), []);
   assert.deepEqual(operationNote("join", none), { text: "Tick a body to join to.", ready: false });
   assert.deepEqual(operationNote("cut", none), { text: "Tick a body to cut.", ready: false });
   // Reaching nothing: an empty list, OK off.
-  const far = bodyChoices(box([50, 50, 50], [60, 60, 60]), bodies, new Set());
+  const far = bodyChoices([box([50, 50, 50], [60, 60, 60])], bodies, new Set());
   assert.deepEqual(far, []);
   assert.equal(operationNote("cut", far).ready, false);
   assert.match(operationNote("cut", far).text, /^The extrude reaches no body yet/);
@@ -156,14 +156,14 @@ test("hand-worked: a Cut whose extrude only touches the bodies ticked says it po
   const bodies = [{ body: "body:feature-1", label: "Body 1", bounds: CUBE }];
   // A rectangle on the cube's top (z = 5) extruded +20 runs z 5..25: the boxes share only the plane z = 5, no thickness, so it cuts nothing.
   const up = box([2, 2, 5], [6, 6, 25]);
-  assert.deepEqual([...touchingOnly(up, bodies)], ["body:feature-1"]);
-  assert.deepEqual(operationNote("cut", one, touchingOnly(up, bodies)), { text: "The extrude only touches Body 1, so it cuts nothing: it may point the wrong way (Flip turns it round).", ready: true });
+  assert.deepEqual([...touchingOnly([up], bodies)], ["body:feature-1"]);
+  assert.deepEqual(operationNote("cut", one, touchingOnly([up], bodies)), { text: "The extrude only touches Body 1, so it cuts nothing: it may point the wrong way (Flip turns it round).", ready: true });
   // Extruded −5 instead it runs z 0..5: inside the cube's z −5..5, 5 mm deep, so it cuts, and the words say so as before.
   const down = box([2, 2, 0], [6, 6, 5]);
-  assert.deepEqual([...touchingOnly(down, bodies)], []);
-  assert.deepEqual(operationNote("cut", one, touchingOnly(down, bodies)), { text: "The extrude is cut from Body 1.", ready: true });
+  assert.deepEqual([...touchingOnly([down], bodies)], []);
+  assert.deepEqual(operationNote("cut", one, touchingOnly([down], bodies)), { text: "The extrude is cut from Body 1.", ready: true });
   // Join onto a face is what a sketch on a face is for: touching only is right there, so Join's words don't change.
-  assert.deepEqual(operationNote("join", one, touchingOnly(up, bodies)), { text: "The extrude is joined to Body 1.", ready: true });
+  assert.deepEqual(operationNote("join", one, touchingOnly([up], bodies)), { text: "The extrude is joined to Body 1.", ready: true });
   // Two ticked, one reached properly: the Cut does something, so no warning, but only the body it goes into is "cut
   // from" (it said "cut from Body 1 and Body 2" with Body 1 left whole: beginner run 22 Dec 2026).
   const two = [...one, { body: "body:feature-4", label: "Body 2", ticked: true }];
@@ -171,8 +171,8 @@ test("hand-worked: a Cut whose extrude only touches the bodies ticked says it po
   assert.deepEqual(operationNote("cut", two).text, "The extrude is cut from Body 1 and Body 2.");
   // The boundary: sinking into the top by 0.9 × REACH still counts as touching only, 1.1 × REACH counts as reaching in.
   for (const [k, only] of [[0.9, true], [1.1, false]] as const) {
-    assert.equal(touchingOnly(box([2, 2, 5 - k * REACH], [6, 6, 25]), bodies).size === 1, only, `${k} × REACH into the top`);
-    assert.equal(touchingOnly(box([2, 2, -25], [6, 6, -5 + k * REACH]), bodies).size === 1, only, `${k} × REACH into the bottom`);
+    assert.equal(touchingOnly([box([2, 2, 5 - k * REACH], [6, 6, 25])], bodies).size === 1, only, `${k} × REACH into the top`);
+    assert.equal(touchingOnly([box([2, 2, -25], [6, 6, -5 + k * REACH])], bodies).size === 1, only, `${k} × REACH into the bottom`);
   }
 });
 
@@ -203,4 +203,16 @@ test("a new body from a profile on a body's face says it cuts no hole, whatever 
   panel.hide();
   panel.show("Sketch 2", "20");
   assert.equal($("extrude-what").textContent, NEW_BODY_NOTE);
+});
+
+test("hand-worked: of an extrude's several boxes, one is enough to reach a body, and all that meet it must only touch for it to be only touched", () => {
+  const bodies = [{ body: "body:feature-1", label: "Body 1", bounds: box([0, 0, 0], [10, 10, 10]) }];
+  // On the top at z = 10, into it, and far away.
+  const [on, into, far] = [box([1, 1, 10], [2, 2, 15]), box([4, 4, 5], [6, 6, 15]), box([50, 0, 0], [60, 10, 10])];
+  assert.equal(bodyChoices([far, into], bodies, new Set()).length, 1);
+  assert.equal(bodyChoices([far, far], bodies, new Set()).length, 0);
+  assert.equal(touchingOnly([on, far], bodies).size, 1);
+  assert.equal(touchingOnly([on, into], bodies).size, 0);
+  assert.equal(touchingOnly([into, on], bodies).size, 0);
+  assert.equal(touchingOnly([far], bodies).size, 0);
 });

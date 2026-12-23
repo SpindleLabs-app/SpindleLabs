@@ -46,30 +46,39 @@ export interface BodyChoice {
 }
 
 /**
- * The panel's list for an extrude whose preview's box is `reach`: every
- * body of `bodies` (in their order, the scene's) whose box meets it,
+ * The panel's list for an extrude whose preview's boxes are `reach` (one
+ * for each body its profiles make, so a body in the gap between two of
+ * them isn't reached): every
+ * body of `bodies` (in their order, the scene's) whose box meets one,
  * ticked unless `unticked` holds it. A body no longer reached drops off
  * the list (and its untick is kept, for when the distance brings it back),
  * except one `kept` holds (an edited extrude's own bodies, listed reached
  * or not, so OK never drops one silently).
  */
-export function bodyChoices(reach: Bounds, bodies: readonly ListedBody[], unticked: ReadonlySet<string>, kept: ReadonlySet<string> = new Set()): BodyChoice[] {
-  return bodies.filter((b) => kept.has(b.body) || boxesMeet(reach, b.bounds)).map((b) => ({ body: b.body, label: b.label, ticked: !unticked.has(b.body) }));
+export function bodyChoices(reach: readonly Bounds[], bodies: readonly ListedBody[], unticked: ReadonlySet<string>, kept: ReadonlySet<string> = new Set()): BodyChoice[] {
+  return bodies.filter((b) => kept.has(b.body) || reach.some((r) => boxesMeet(r, b.bounds))).map((b) => ({ body: b.body, label: b.label, ticked: !unticked.has(b.body) }));
 }
 
 /** The bodies ticked, in the list's order: what the extrude saves as its `bodies`. */
 export const tickedBodies = (list: readonly BodyChoice[]): string[] => list.filter((b) => b.ticked).map((b) => b.body);
 
 /**
- * The bodies of `bodies` whose box the extrude's box `reach` only touches:
+ * The bodies of `bodies` whose box the extrude's boxes `reach` only touch:
  * they meet (`boxesMeet`), but on some axis share no more than `REACH` of
  * thickness, so the extrude has no room inside them. A Cut there removes
  * nothing: the extrude points away from the face it was drawn on, the
  * beginner's commonest slip (SL #677 item 5).
  */
-export function touchingOnly(reach: Bounds, bodies: readonly ListedBody[]): Set<string> {
-  const thin = (b: Bounds) => [0, 1, 2].some((i) => Math.min(reach[1][i], b[1][i]) - Math.max(reach[0][i], b[0][i]) <= REACH);
-  return new Set(bodies.filter((b) => boxesMeet(reach, b.bounds) && thin(b.bounds)).map((b) => b.body));
+export function touchingOnly(reach: readonly Bounds[], bodies: readonly ListedBody[]): Set<string> {
+  const thin = (r: Bounds, b: Bounds) => [0, 1, 2].some((i) => Math.min(r[1][i], b[1][i]) - Math.max(r[0][i], b[0][i]) <= REACH);
+  return new Set(
+    bodies
+      .filter((b) => {
+        const met = reach.filter((r) => boxesMeet(r, b.bounds));
+        return met.length > 0 && met.every((r) => thin(r, b.bounds));
+      })
+      .map((b) => b.body),
+  );
 }
 
 /**

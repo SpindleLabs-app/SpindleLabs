@@ -1986,7 +1986,7 @@ async function buildFeature(doc: DesignDocument, f: Feature, done: Record<string
     // The first warning and lost source of any profile is the item's (one each per item).
     const rest = Object.assign({}, ...parts.map((p) => p.rest).reverse()) as Partial<Extract<FeatureResult, { status: "built" }>>;
     const self = parts[0].self;
-    if (isOperationExtrude(f)) return await operationRun(doc, f, self, rest, done, bodies, cache);
+    if (isOperationExtrude(f)) return await operationRun(doc, f, parts.map((p) => p.self), rest, done, bodies, cache);
     if (parts.length > 1) return await unitedRun(doc, f, parts.map((p) => p.self), rest, done, bodies, cache);
     return made(self, rest);
   } catch (e) {
@@ -2919,8 +2919,10 @@ function splitSteps(targets: readonly string[], tools: readonly string[], keepTo
  * person, so nothing left of one of them is no failure while another part
  * is left (the first left takes the body's id), and a tool that reaches one
  * part reaches the body.
+ * `parts` are the ids an operation extrude's own bodies go by, its own body's first (version 36: several profiles may
+ * make several), each looked at by itself for one that changes nothing (misses.ts `idle`).
  */
-async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly BooleanStep[], operation: CombineOperation, verb: string, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, grouped = false, splits: readonly Split[] = []): Promise<FeatureResult> {
+async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly BooleanStep[], operation: CombineOperation, verb: string, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, grouped = false, splits: readonly Split[] = [], parts: readonly string[] = []): Promise<FeatureResult> {
   const label = f.provenance.self.label;
   const nameOf = (id: string) => f.provenance.from.find((x) => x.id === id)?.label ?? id;
   const places = new Map(doc.timeline.features.map((x, i) => [x.id, i] as const));
@@ -2948,11 +2950,13 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
   // never gives one, and were it ever to, the item fails here and no body changes.
   const clash = (id: string): FeatureResult => ({ status: "failed", cause: "error", message: `${label} can't be made: two of its bodies would both be ${id}, so one would be lost (a fault in SpindleLabs, not in the design)`, ...(made.length > 0 ? { holds: made } : {}) });
   const misses: Miss[] = [];
+  /** Those of its `parts` that changed something, or whose body a Cut left nothing of. */
+  const busy = new Set<string>();
   for (const step of steps) {
     // Each input as it goes in: named (meshed) only when its step's names are not kept (`BodyCache.naming`).
     const pending: StepInput[] = [];
     const built = new Map<BodyHandle, BuiltBody>();
-    const joined = step.pieces !== undefined && !joins ? [step.target, ...step.pieces] : joins ? [step.target, ...step.tools].filter((b) => bodyItem(b) !== f.id).sort((a, b) => madeKey(a)[0] - madeKey(b)[0] || madeKey(a)[1] - madeKey(b)[1]) : [];
+    const joined = step.pieces !== undefined && !joins ? [step.target, ...step.pieces] : joins ? [step.target, ...step.tools].filter((b) => (bodyItem(b) ?? f.id) !== f.id).sort((a, b) => madeKey(a)[0] - madeKey(b)[0] || madeKey(a)[1] - madeKey(b)[1]) : [];
     if (step.again !== undefined && bodies[step.again] !== undefined) work[step.target] = bodies[step.again];
     for (const body of [step.target, ...step.tools]) {
       // A profile's prism of the item's own (`unitedRun`: no body id of the design) is the item's.
@@ -3020,6 +3024,7 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
       else throw e;
     }
     if (nothing) {
+      for (const p of parts) busy.add(p);
       holds.push(...pending.map((x) => x.handle));
       for (const b of [step.target, ...(step.keepTools ? [] : step.tools), ...(step.uses ?? [])]) delete work[b];
       continue;
@@ -3036,9 +3041,27 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
           missed.push(i);
           inside.push(step.tools[i]);
         }
+    for (const [i, tool] of step.tools.entries()) if (!missed.includes(i)) busy.add(tool);
     // An extrude joined to several bodies: which of them it is one body with, as it may reach only some.
     let reach: Pick<Miss, "joined" | "apart"> = {};
-    if (joins && !grouped && step.tools.length > 1 && missed.length > 0) {
+    if (joins && !grouped && parts.length > 1 && missed.length > 0) {
+      // Its own bodies are several: it is one body with those any of them is one body with, and adds nothing when none does.
+      const mine = ts.filter((x) => parts.includes(x.id));
+      const others = [t, ...ts.filter((x) => !parts.includes(x.id))];
+      for (const p of mine) {
+        const at = joinedWith(p.handle, others.map((x) => x.handle), result);
+        if (at.length === 0 || inside.includes(p.id)) busy.delete(p.id);
+        else busy.add(p.id);
+      }
+      const at = new Set(mine.flatMap((p) => joinedWith(p.handle, others.map((x) => x.handle), result)));
+      const none = !parts.some((p) => busy.has(p));
+      const apart = others.filter((_, i) => !at.has(i)).map((x) => x.id);
+      if (none || apart.length > 0) {
+        const within = none && parts.some((p) => inside.includes(p));
+        misses.push({ target: step.target, tools: others.length === 1 ? [own!] : [...apart.filter((b) => b !== step.target), own!], ...(within && { inside: [own!] }), ...(others.length > 1 && { joined: others.filter((_, i) => at.has(i)).map((x) => x.id), apart }) });
+      }
+      missed.length = 0; // said above
+    } else if (joins && !grouped && step.tools.length > 1 && missed.length > 0) {
       const mine = ts[ts.length - 1].handle;
       const others = [t, ...ts.slice(0, -1)];
       const at = joinedWith(mine, others.map((x) => x.handle), result);
@@ -3108,7 +3131,7 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
     const parts = splitsFrom(splits, [target]).map((s) => s.piece);
     // Its other parts first, then the pieces this item made of it.
     const left = parts.find((p) => p in work) ?? ids.find((id) => id in work && work[id].from === target);
-    if (left === undefined) return { status: "failed", cause: "error", message: `${label} can't be made: it would leave nothing of ${target}`, ...(made.length > 0 ? { holds: made } : {}) };
+    if (left === undefined) return { status: "failed", cause: "error", message: `${label} can't be made: it would leave nothing of ${bodyWords(doc, f, target)}`, ...(made.length > 0 ? { holds: made } : {}) };
     become(left, target, undefined);
   }
   // One numbering for the whole item (docs/document-model.md section 8, "one feature, one renaming"): each remembered
@@ -3133,6 +3156,8 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
   Object.assign(bodies, work);
   const kept = ids.filter((id) => id in work);
   if (splits.length > 0) misses.splice(0, misses.length, ...missedWhole(misses, splits, steps, isOperationExtrude(f) ? bodyIdOf(f.id) : undefined));
+  const idle = parts.filter((p) => !busy.has(p)).length;
+  if (operation !== "intersect" && idle > 0 && idle < parts.length) misses.push({ target: parts[0], tools: [parts[0]], idle });
   const faces = Object.fromEntries(Object.entries(pieceFaces).filter(([id]) => id in work));
   // Each body of its own it made (a piece, an Extrude Join's own body), with the target it came from (step 66b3):
   // a body it was given keeps what it came off itself (`cameOff`), which the item that made it names.
@@ -3262,8 +3287,15 @@ async function throughNow(doc: DesignDocument, f: Feature, asked: ExtrudeSpec, b
  * picked and Intersect keeps what each shares with it (one boolean each,
  * in the order picked), its own body used up at the end. All or none, as
  * a Combine.
+ *
+ * Of several profiles (version 36), what they make as a new body (`asNewBody`)
+ * takes the place of its own body, so a Cut takes out exactly what New body
+ * would have made, whichever way the profiles touch or overlap. When that is
+ * several bodies, they are parts of the one own body, as the pieces of a
+ * body that came apart are (`splitSteps`): Intersect keeps what a body
+ * shares with any of them.
  */
-async function operationRun(doc: DesignDocument, f: Feature, self: Omit<BuiltBody, "feature">, rest: Partial<Extract<FeatureResult, { status: "built" }>>, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache): Promise<FeatureResult> {
+async function operationRun(doc: DesignDocument, f: Feature, built: readonly Omit<BuiltBody, "feature">[], rest: Partial<Extract<FeatureResult, { status: "built" }>>, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache): Promise<FeatureResult> {
   const { operation, bodies: picked } = extrudeOperation(f)!;
   for (const id of f.dependsOn.slice(1)) {
     const r = done[id];
@@ -3273,15 +3305,38 @@ async function operationRun(doc: DesignDocument, f: Feature, self: Omit<BuiltBod
   const own = bodyIdOf(f.id);
   // With each body, the pieces that came off it since (splits.ts).
   const splits = splitsNow(doc, f, bodies);
-  const steps = operation === "join" ? [{ target: picked[0], tools: [...picked.slice(1), ...splits.here.map((s) => s.piece), own], keepTools: false }] : splitSteps(picked, [own], false, operation, splits.here);
-  bodies[own] = { feature: f.id, ...self };
-  const r = await booleanSteps(doc, f, steps, operation, operation === "join" ? "join to" : operation, done, bodies, cache, false, splits.here);
+  const made = await asNewBody(doc, f, built, done, cache);
+  if ("status" in made) return made;
+  const parts = made.bodies.map((b, k) => ({ id: k === 0 ? own : `${own}#part:${k + 1}`, b }));
+  const partSplits: Split[] = [...splits.here, ...parts.slice(1).map(({ id }) => ({ piece: id, of: own }))];
+  const steps = operation === "join" ? [{ target: picked[0], tools: [...picked.slice(1), ...splits.here.map((s) => s.piece), ...parts.map((p) => p.id)], keepTools: false }] : splitSteps(picked, [own], false, operation, partSplits);
+  for (const { id, b } of parts) bodies[id] = b;
+  const r = await booleanSteps(doc, f, steps, operation, operation === "join" ? "join to" : operation, done, bodies, cache, false, operation === "join" ? splits.here : partSplits, parts.map((p) => p.id));
   // Refused: its own body is no body of the design (the bodies picked stay as they were).
   if (r.status !== "built") {
-    delete bodies[own];
-    return r;
+    for (const { id } of parts) delete bodies[id];
+    return made.holds.length === 0 ? r : { ...r, ...(r.status === "failed" && { holds: [...(r.holds ?? []), ...made.holds] }) };
   }
+  if (made.holds.length > 0) r.holds = [...(r.holds ?? []), ...made.holds];
   return { ...r, ...(splits.fresh.length > 0 && { splits: splits.fresh }), ...rest };
+}
+
+/**
+ * The bodies an operation extrude's profiles make as a new body, each named
+ * (`unitedRun` on bodies of its own, none of them the design's), the one
+ * holding the first profile first, with what they were built from (`holds`);
+ * one profile's prism as it is. Or why they can't be made, in the extrude's
+ * words.
+ */
+async function asNewBody(doc: DesignDocument, f: Feature, built: readonly Omit<BuiltBody, "feature">[], done: Record<string, FeatureResult>, cache: BodyCache): Promise<{ bodies: BuiltBody[]; holds: BodyHandle[] } | Exclude<FeatureResult, { status: "built" }>> {
+  if (built.length === 1) return { bodies: [{ feature: f.id, ...built[0] }], holds: [] };
+  const { operation: _o, bodies: _b, splits: _s, ...parameters } = f.intent.parameters;
+  const alone: Bodies = Object.create(null);
+  // No numbered pieces: the design's are what the operation leaves, not these.
+  const r = await unitedRun({ ...doc, bodies: [] }, { ...f, intent: { ...f.intent, parameters } }, built, {}, done, alone, cache);
+  if (r.status !== "built") return r;
+  // Parts of one body here, not pieces that came off it.
+  return { bodies: r.bodies!.map((id) => (({ from: _from, ...b }) => b)(alone[id])), holds: [...built.map((b) => b.handle), ...(r.holds ?? [])] };
 }
 
 /**

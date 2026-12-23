@@ -34,15 +34,14 @@ export type EditPreviewWay = "in-place" | "see-through";
 
 /**
  * How an edited item's preview is drawn, and the line under its sizes. `operation` is an extrude's (null: a
- * Box, Cylinder or Sphere, or an extrude making a new body); `later`, whether a later item changes its body.
+ * Box, Cylinder or Sphere, or an extrude making a new body); `later`, whether a later item changes its body;
+ * `item`, how many profiles it has, whether its body is on screen, and whether `all` the bodies it makes are.
  */
-export function editPreviewPlan(operation: ExtrudeOperation | null, later: boolean, item: { profiles: number; drawn: boolean } = { profiles: 1, drawn: true }): { way: EditPreviewWay; words: string } {
+export function editPreviewPlan(operation: ExtrudeOperation | null, later: boolean, item: { profiles: number; drawn: boolean; all?: boolean } = { profiles: 1, drawn: true }): { way: EditPreviewWay; words: string } {
   if (later) return { way: "see-through", words: LATER_WORDS };
   // App hunt A2-4: the body isn't on screen (suppressed, hidden, after the marker), so nothing could be drawn in its place.
   if (!item.drawn) return { way: "see-through", words: NOT_DRAWN_WORDS };
-  // App hunt A2-1: the preview builds an extrude's first profile only, so with several it is no exact preview.
-  if (item.profiles > 1) return { way: "see-through", words: severalWords(item.profiles) };
-  if (operation === null || operation === "new") return { way: "in-place", words: EXACT_WORDS };
+  if (operation === null || operation === "new") return item.all === false ? { way: "see-through", words: severalWords(item.profiles) } : { way: "in-place", words: item.profiles > 1 ? EXACT_SEVERAL_WORDS : EXACT_WORDS };
   return { way: "see-through", words: OPERATION_WORDS[operation] };
 }
 
@@ -58,8 +57,10 @@ export const OPERATION_WORDS: Record<Exclude<ExtrudeOperation, "new">, string> =
 };
 /** The edited item's body is not drawn (suppressed, hidden or past the marker): its shape at the new sizes is drawn see-through. */
 export const NOT_DRAWN_WORDS = "Preview: the see-through shape is this item at the new sizes. It is suppressed, hidden or after the marker, so its body isn't drawn.";
-/** An extrude of `n` profiles: only the first is built for the preview (see-through); OK builds every one. */
-export const severalWords = (n: number) => `Preview: the see-through shape is the first of this extrude's ${n} profiles at the new sizes. OK builds all ${n}.`;
+/** The same for an extrude of several profiles, which may make several bodies. */
+export const EXACT_SEVERAL_WORDS = "Preview: all its profiles as OK makes them.";
+/** An extrude of `n` profiles making several bodies, not all of them on screen: every profile at the new sizes, see-through. */
+export const severalWords = (n: number) => `Preview: the see-through shape is all ${n} of this extrude's profiles at the new sizes. Not all of its bodies are shown now.`;
 /** Sizes the kernel can't build (or can't read): nothing drawn, the old body shown. */
 export const NO_BUILD_WORDS = "No preview: these sizes don't make a body. OK says why.";
 

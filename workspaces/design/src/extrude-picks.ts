@@ -9,6 +9,7 @@
 // them only when OK builds the extrude.
 
 import type { BodyView, DisplayMesh } from "@fission/core";
+import type { ExtrudeOperation } from "./extrude-operation.ts";
 import type { RegionRef } from "./regions.ts";
 
 /** A profile picked in the view: its id there, its sketch and the region of it the extrude saves. */
@@ -41,11 +42,8 @@ export const pickedWords = (picks: Picks, nameOfFirst: string | null): string | 
 /** What the panel says when a flat face is added to several picks: a face extrudes alone for now. */
 export const FACE_ALONE = "A flat face extrudes on its own for now: pick sketch regions to extrude several at once, or click the face without Ctrl to extrude just it.";
 
-/** What OK says with several profiles and Join, Cut or Intersect chosen: those take one profile for now. */
-export const ONE_PROFILE_OPERATION = "Join, Cut and Intersect take one profile for now: pick one, or choose New body to extrude them all.";
-
-/** The status line with several profiles picked, all closed. */
-export const severalWords = (n: number) => `${n} profiles picked: OK extrudes them as one item. Profiles that touch become one body.`;
+/** The status line with several profiles picked, all closed; profiles that touch become one body only for a new body (the bodies list says what the rest do). */
+export const severalWords = (n: number, operation: ExtrudeOperation = "new") => `${n} profiles picked: OK extrudes them as one item.${operation === "new" ? " Profiles that touch become one body." : ""}`;
 
 /** One display mesh holding every mesh in `meshes`, each's points numbered after the ones before (for drawing only). */
 export function joinedMesh(meshes: readonly DisplayMesh[]): DisplayMesh {

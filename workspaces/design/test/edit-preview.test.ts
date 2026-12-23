@@ -20,7 +20,7 @@ import { moveMarker, suppressItem } from "../src/timeline-edits.ts";
 import { editFeature, editableFeature, readTyped } from "../src/feature-edit.ts";
 import { BodyCache, rebuildTimeline } from "../src/rebuild.ts";
 import { buildSpec } from "../src/spec.ts";
-import { EXACT_WORDS, LATER_WORDS, NOT_DRAWN_WORDS, OPERATION_WORDS, editPreviewPlan, laterChanges, severalWords } from "../src/edit-preview.ts";
+import { EXACT_SEVERAL_WORDS, EXACT_WORDS, LATER_WORDS, NOT_DRAWN_WORDS, OPERATION_WORDS, editPreviewPlan, laterChanges, severalWords } from "../src/edit-preview.ts";
 
 const kernel = nodeKernel();
 
@@ -70,11 +70,14 @@ test("hand-worked: the plan draws in place only for a new body nothing later cha
   for (const op of [null, "new", "join", "cut", "intersect"] as const) assert.deepEqual(editPreviewPlan(op, true), { way: "see-through", words: LATER_WORDS });
 });
 
-test("app hunt A2-1 and A2-4: several profiles, or a body not drawn, never claim an exact preview", () => {
+test("app hunt A2-1 and A2-4: several profiles are drawn in place with every body on screen, and a body not drawn never claims an exact preview", () => {
   // A2-1: an Extrude of two squares was previewed by its first square alone while the words said "the body as OK makes it".
-  assert.deepEqual(editPreviewPlan(null, false, { profiles: 2, drawn: true }), { way: "see-through", words: severalWords(2) });
-  assert.equal(severalWords(2), "Preview: the see-through shape is the first of this extrude's 2 profiles at the new sizes. OK builds all 2.");
-  assert.deepEqual(editPreviewPlan("new", false, { profiles: 3, drawn: true }), { way: "see-through", words: severalWords(3) });
+  // Every profile is built now (`itemViews`), so it is exact, unless one of the bodies it makes is hidden.
+  assert.deepEqual(editPreviewPlan(null, false, { profiles: 2, drawn: true, all: true }), { way: "in-place", words: EXACT_SEVERAL_WORDS });
+  assert.deepEqual(editPreviewPlan("new", false, { profiles: 3, drawn: true, all: false }), { way: "see-through", words: severalWords(3) });
+  assert.equal(severalWords(2), "Preview: the see-through shape is all 2 of this extrude's profiles at the new sizes. Not all of its bodies are shown now.");
+  // A Cut of several is what one of one is: the tool, red.
+  assert.deepEqual(editPreviewPlan("cut", false, { profiles: 4, drawn: true, all: false }), { way: "see-through", words: OPERATION_WORDS.cut });
   // One profile is as before: in place, exact.
   assert.deepEqual(editPreviewPlan("new", false, { profiles: 1, drawn: true }), { way: "in-place", words: EXACT_WORDS });
   // A2-4: a suppressed, hidden or rolled-back item's body is not on screen: nothing drawn in place, and the words say so.

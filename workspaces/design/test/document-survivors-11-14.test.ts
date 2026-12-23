@@ -248,8 +248,7 @@ test(`an extrude with ${MORE_PROFILES_LIMIT} other profiles is read; one with ${
   refused(over, `${moreWords(over)} are not a list of 1 to ${MORE_PROFILES_LIMIT} profiles`);
 });
 
-test("an extrude with other profiles and an operation is refused in its own words", () => {
-  // Kills `Object.hasOwn(parameters, "operation")` => false, "operation" => "" and the message => "".
+test("an extrude with other profiles and an operation depends on each of its sketches, then on the bodies' items", () => {
   // Box 1 first, then two sketches, then an Extrude Join of sketch 1 into Box 1.
   let d: DesignDocument = partDocument("box", 40, 30, 20);
   const ids: string[] = [];
@@ -262,7 +261,12 @@ test("an extrude with other profiles and an operation is refused in its own word
   assert.doesNotThrow(() => readDesignDocument(clone(joined)), "the control: the Join alone is read");
   lastExtrude(joined).intent.parameters.more = [{ sketch: ids[1] }];
   lastExtrude(joined).dependsOn.push(ids[1]);
-  refused(joined, `${moreWords(joined)} come with an operation, which takes one profile`);
+  // The second sketch after the bodies' item, or left out, is refused; before it, read (version 36).
+  assert.throws(() => readDesignDocument(clone(joined)), /must depend on its sketches, then exactly on the items that made the bodies/);
+  lastExtrude(joined).dependsOn = [ids[0], "feature-1"];
+  assert.throws(() => readDesignDocument(clone(joined)), /depend/);
+  lastExtrude(joined).dependsOn = [ids[0], ids[1], "feature-1"];
+  assert.doesNotThrow(() => readDesignDocument(clone(joined)));
 });
 
 test("other profiles that are not { sketch } are refused saying what they hold", () => {
