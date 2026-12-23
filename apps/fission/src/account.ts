@@ -14,6 +14,7 @@ import { pageShareSwitch } from "./share-switch.ts";
 import { startLibrary } from "./library.ts";
 import { pageFriendsSwitch } from "./friends-switch.ts";
 import { type FriendsDialog, friendsDialog } from "./friends.ts";
+import { offersShown, pagePaymentsSwitch } from "./payments-switch.ts";
 import { type ShareHost, startShares } from "./share.ts";
 import type { LiveHost } from "./live.ts";
 import { liveStarted, pageLiveSwitch } from "./live-switch.ts";
@@ -33,12 +34,16 @@ export const SIGN_IN_GIVES = [
 ];
 
 /**
- * Payments are in Stripe's TEST MODE: no real money is taken, and the dialog says so.
+ * Payments are in Stripe's TEST MODE: no real money is taken, and the dialog says so. The offers
+ * show only with ?payments (payments-switch.ts), so nobody but a tester meets a test payment.
  * Live payments wait for the lawyer's review and the hosting move (the billing function
  * refuses a live key too). Pro's features (the AI allowance) aren't built yet, so Pro
  * shows only its badge.
  */
 export const PAYMENTS_TEST_MODE = true;
+
+/** The plan's line for someone not paying, while there is nothing to pay for. */
+const FREE_PLAN_WORDS = "You're on the free plan. There's nothing to pay for.";
 
 /** The words for each Pro price (the prices are set in Stripe; these must match them). */
 export const PRO_PRICES = {
@@ -277,6 +282,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
   const dialog = el("dialog", "account");
   dialog.id = "account";
   const friendsOn = pageFriendsSwitch();
+  const offers = offersShown(PAYMENTS_TEST_MODE, pagePaymentsSwitch());
   let friends: FriendsDialog | null = null;
   dialog.setAttribute("aria-labelledby", "account-title");
   doc.body.append(dialog);
@@ -520,7 +526,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
 
   /** Waiting for Stripe's confirmation after a checkout: the plan is read again a few times. */
   let waitForPro = 0;
-  /** The plan: Pro with its badge and Manage, or the Upgrade buttons (test mode says so). */
+  /** The plan: Pro with its badge and Manage, or for someone not paying the offers (test mode says so), or one line while they are kept to testers. */
   function planBox() {
     const box = el("section", "account-plan");
     box.setAttribute("aria-label", "Your plan");
@@ -537,7 +543,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
       button.classList.toggle("account-is-supporter", p.plan === "supporter");
       if (p.plan === "supporter") return box.replaceChildren(...supporterLines(p));
       if (p.plan === "pro" || p.plan === "team") return box.replaceChildren(...paidLines(p));
-      box.replaceChildren(supportOffer(), ...upgradeLines());
+      box.replaceChildren(...(offers ? [supportOffer(), ...upgradeLines()] : [el("p", "account-small", FREE_PLAN_WORDS)]));
     };
     void data.plan().then(show);
     return box;

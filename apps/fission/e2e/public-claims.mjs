@@ -53,3 +53,26 @@ export function stillPreview(entry, read) {
  * 2026-12-12: "ignore live collab"): not as a feature, a preview or a plan. Checked by unnamed-features.test.mjs.
  */
 export const LIVE_COLLAB = /collaborat|\bco-?edit|multiplayer|real[- ]time (editing|together|design)|\blive (design|session|editing|cursor|pointer)|(design|edit|work)(ing)? together|same design at once|\bpresence\b/i;
+
+/**
+ * The timeline steps anyone can change without a switch: a sketch (Edit Sketch), an extrude (Edit feature) and a move.
+ * A Combine, Pattern, Shell or Chamfer in a file builds for everyone, but its Edit is greyed until its switch goes
+ * (workspaces/design workspace.ts `openMenu`), and a copy has nothing of its own to edit (timeline-bar.ts `editOff`).
+ */
+export const OPEN_EDITS = ["sketch", "extrude", "move"];
+
+/** How many of a saved project's timeline steps anyone can change. */
+export function openSteps(projectText) {
+  return JSON.parse(projectText).workspaces.design.timeline.features.filter((f) => OPEN_EDITS.includes(f.intent.type)).length;
+}
+
+/**
+ * The sentences of `text` that say every step can be edited: not true of a copy, nor, while those switches hold, of a
+ * join or a pattern (the README, llms.txt and the home page all said it of the robot arm, 23 Dec 2026, with 46 of its
+ * 272 steps not editable). Saying every step is kept, or that any sketch can be changed, is fine.
+ */
+export function everyStepClaims(text) {
+  return text.split(/[.;\n<>]/)
+    .filter((s) => /\bsteps?\b/i.test(s) && (/\b(every|any|each|all)\b.*\b(editable|edited)\b/i.test(s) || /\d+ editable\b/i.test(s) || /\b(change|edit) (any|every|each) step\b/i.test(s)))
+    .map((s) => s.trim());
+}
