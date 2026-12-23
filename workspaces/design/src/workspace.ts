@@ -4119,9 +4119,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
 
   /** Whether a sketch shape is begun and not drawn (sketch-tool.ts `shapeBegun`). */
   function drawingBegun(): boolean {
-    if (mode.kind !== "edit") return false;
-    const { tool } = mode;
-    return shapeBegun(tool, designDoc().sketches.find((s) => s.id === tool.sketch));
+    return mode.kind === "edit" && shapeBegun(mode.tool);
   }
   /** Drops what the sketch tool had begun, the tool still lit: Escape's, and Undo's with a shape half drawn. */
   function dropDrawing() {
