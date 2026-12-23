@@ -21,7 +21,7 @@ import { copiedText, copiesOf, DUPLICATE_STEP, insertDuplicates, MIRROR_STEP, mi
 import { MIRROR_TOO_BIG, mirroredMesh, mirrorPreviewWords } from "./mirror-preview.ts";
 import { changedMove, factorOf, insertMove, MOVE_STEP, MOVE_VERBS, moveKindOf, movedBodies, movedWords, moveValues, NO_MOVE, ROTATE_STEP, SCALE_STEP, type MoveBox, type MoveValues } from "./move.ts";
 import { EXPLODE_DEFAULT, explodedMesh, readSpread } from "./explode.ts";
-import { draggedValues, editedBodies, editedMoveMesh, laterBuildWords, handlesCentre, heldBefore, MOVE_BOX_WORDS, movedMesh, pickedBodies, previewable, readMoveBoxes, refusedMove, startPivot, boxCentre } from "./move-tool.ts";
+import { draggedValues, editedBodies, editedMoveMesh, laterBuilds, movePreviewWords, type MovePreviewState, handlesCentre, heldBefore, MOVE_BOX_WORDS, movedMesh, pickedBodies, previewable, readMoveBoxes, refusedMove, startPivot, boxCentre } from "./move-tool.ts";
 import { movePanel } from "./move-panel.ts";
 import { changedCombine, COMBINE_STEP, forgetPieces, insertCombine, OPERATION_WORDS, refusedHere } from "./combine.ts";
 import { hiddenSteps, hiddenStepsNote, type HiddenSteps } from "./hidden-steps.ts";
@@ -42,7 +42,7 @@ import { CHAMFER_STEP, changedChamfer, editableChamfer, EDIT_EDGES_NOTE, insertC
 import { cutAt, editPreviewInput, LATER_NOTE as CHAMFER_LATER, pickableView, previewChamfer, previewedMesh } from "./chamfer-preview.ts";
 import { chamferArrow, refusedEdges, snapChamfer, wedgeMesh } from "./chamfer-arrow.ts";
 import { patternShown } from "./pattern-flag.ts";
-import { EDIT_TYPING_MS, NO_BUILD_WORDS, editPreviewPlan, joinMeshes, laterChanges, type EditPreviewWay } from "./edit-preview.ts";
+import { EDIT_TYPING_MS, NO_BUILD_WORDS, bodiesInPlace, editPreviewPlan, joinMeshes, laterChanges, type EditPreviewWay } from "./edit-preview.ts";
 import { patternPanel } from "./pattern-panel.ts";
 import { overlapChecks, overlapWords, touchingOffsets, turnSpan, type OverlapFound } from "./pattern-overlap.ts";
 import { copiesMesh, editPreview, JOINED_NOTE, patternHintWords, readPatternBoxes, refusalWords, somePreviewed, startSpacing, type PreviewBody } from "./pattern-tool.ts";
@@ -61,7 +61,7 @@ import { noteRebuild, registerDesign } from "./representations.ts";
 import { builtFrom, DESIGN_COMMANDS, documentFor, DRAW_OPS, DRAW_STEPS, drawingFor, drawRefused, EXTRUDE_OP, commandDistance, extrudeTarget, RENAME_OP, renameTarget } from "./commands.ts";
 import { buildSpec } from "./spec.ts";
 import { SHAPE_LABELS, toolbarGroups, type ToolButton } from "./toolbar.ts";
-import { buildTimesShown, currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
+import { announcer, buildTimesShown, currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
 import { comingItems, type ComingGroup } from "./coming-soon.ts";
 import { INSERT_SIZES, INSERT_TITLE, inserted, insertSections, insertStep } from "./insert.ts";
 import { exampleDesign, exampleStep, insertedDesign, type ExampleModel } from "./samples.ts";
@@ -85,7 +85,7 @@ import { COMBINE_EDIT_WORDS, COMBINE_PREVIEW_MS, combinePreviewWords, combineRes
 import { deleteKeyTarget } from "./delete-key.ts";
 import { renameBox } from "./rename-box.ts";
 import { hideRow, itemName, renameItem, TIMELINE_STEPS, usedSketchHidden } from "./timeline-edits.ts";
-import { extrudeSketches, moreProfiles } from "./extrude-profiles.ts";
+import { extrudeSketches, hasMoreProfiles, moreProfiles, profileParts } from "./extrude-profiles.ts";
 import { DELETE_CHANGED, chooseBarAction, chooseEntry, menuEntries, openAction, renameEntry, type MenuHost } from "./timeline-menu.ts";
 import { showEntries, viewMenuEntries, viewMenuTarget } from "./view-menu.ts";
 import { showAllBodies, showOnlyBody } from "./show-only.ts";
@@ -489,6 +489,34 @@ function lightRows(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<s
   }
 }
 
+/** What a screen reader hears of a step a rebuild could not make: "Extrude 1 failed: <why>", ending as a sentence. */
+function failedWords(name: string, why: string | undefined): string {
+  const words = why ? `${name} failed: ${why}` : `${name} failed.`;
+  return /[.!?]$/.test(words) ? words : `${words}.`;
+}
+
+/**
+ * A Timeline row's words for a failed step (bug-reports #52: it was told by its red alone): "(failed)" after its name,
+ * read by a screen reader and out of sight, and in its tooltip with why. `failed` false takes both away.
+ */
+function markFailedRow(row: HTMLElement, failed: boolean, why: string | undefined): void {
+  const mark = row.querySelector(".said");
+  if (!failed) {
+    if (!mark) return;
+    mark.remove();
+    row.title = row.dataset.tip ?? "";
+    return;
+  }
+  if (!mark) {
+    const words = row.ownerDocument.createElement("span");
+    words.className = "said";
+    words.textContent = " (failed)";
+    row.append(words);
+  }
+  const [name, ...rest] = (row.dataset.tip ?? "").split("\n");
+  row.title = [`${name} (failed${why ? `: ${why}` : ""})`, ...rest].join("\n");
+}
+
 /** The Browser row last pressed with a pointer, or null once a key pressed one: only a row pressed so counts as the view for Enter. */
 let rowPressed: string | null = null;
 
@@ -524,7 +552,9 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
     eye.dataset.eye = n.id; // read by the e2e test
     const words = `${n.hidden ? "Show" : "Hide"} ${n.label}`;
     eye.setAttribute("aria-label", words);
-    eye.setAttribute("aria-pressed", String(!n.hidden)); // pressed while it shows
+    // No pressed state: the name already says what a press does, and "Hide Body 1, pressed" read as hidden (bug-reports #52).
+    eye.dataset.shut = String(n.hidden);
+    if (n.folderHidden) eye.setAttribute("aria-description", "Its folder is hidden, so it isn't drawn now");
     eye.title = words;
     eye.append(iconSvg(document, n.hidden ? "eye-off" : "eye", 16));
     eye.addEventListener("click", (e) => {
@@ -964,6 +994,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const { kernel, viewport } = ctx;
   /** On screen (awake); false while asleep (X7) and after unmount. */
   let shown = true;
+  /** Says words to a screen reader (@fission/ui announcer.ts). */
+  const say = announcer(ctx.properties.ownerDocument);
   /** A build finished while asleep and was not drawn: wake builds again. */
   let missed = false;
   /** Every body drawn, with its faces' and edges' names (steps 24c, 24d3b), which the selection holds. */
@@ -1051,6 +1083,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   let printCheckOn = printCheckShownIn(storage);
   let printCheckRuns = 0;
+  /** The print check's answer last said to a screen reader: said again only when it changes. */
+  let printCheckSaid = "";
   function showPrintCheck() {
     const run = ++printCheckRuns;
     printCheckButton.setAttribute("aria-pressed", String(printCheckOn));
@@ -1059,6 +1093,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!printCheckOn || !shown || scene === null || explodeSpread !== null) {
       for (const id of ALL_PRINT_CHECK_IDS) viewport.clearOverlay(id);
       delete viewport.element.dataset.printCheck;
+      if (!printCheckOn) printCheckSaid = "";
       return;
     }
     // After the frame that draws the build, so checking a big part never holds the new body back.
@@ -1068,6 +1103,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       for (const id of ALL_PRINT_CHECK_IDS) if (!overlays.some((o) => o.id === id)) viewport.clearOverlay(id);
       for (const o of overlays) viewport.setOverlay(o);
       viewport.element.dataset.printCheck = printCheckSummary(found); // read by the e2e test
+      const words = overlays.map((o) => o.label).join(". ");
+      if (words !== printCheckSaid) say(words);
+      printCheckSaid = words;
     }, 0);
   }
   function togglePrintCheck() {
@@ -1180,6 +1218,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Combine's result before OK, once its helper has worked it out (batch 3b, drawCombineGhost): drawn in place of the bodies. Declared here, as the selection reads it. */
   type ResultDrawn = { scene: Scene; doc: DesignDocument; volume: number } | null;
   let combineResultDrawn: ResultDrawn = null;
+  /** An edited Move's result before OK, the items after it built on the moved bodies by the helper (app hunt A2-6, askMoveResult), drawn while `base` is open. */
+  let moveDrawn: { base: DesignDocument; next: DesignDocument; scene: Scene; volume: number } | null = null;
+  const moveDrawnNow = () => (moveDrawn !== null && moveDrawn.base === designDoc() && moveBox.shown ? moveDrawn : null);
   /** A timeline drag's drop as the helper built it (live previews batch 4, previewBarDrop), drawn while `base` is open. */
   let barDrawn: { base: DesignDocument; next: DesignDocument; scene: Scene; volume: number } | null = null;
   /** The bodies as Finish Sketch would leave them, built on the helper while a sketch is edited (live previews batch 4b, noteSketchLive). */
@@ -1214,8 +1255,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     followSelection(doc);
     // While Shell's preview is drawn the mesh is numbered as the preview, not the scene: no face is lit (the open faces show as openings).
     // So is Combine's result (batch 3b): the picks it would light are faces of bodies it has replaced.
-    // So is a timeline drag's drop and the AI's change before Accept (batch 4); a sketch's live bodies (4b) are lit as drawn.
-    viewport.showSelection(shellDrawn !== null || combineResultDrawn !== null || barDropDrawn() !== null || aiDrawnNow() !== null ? NO_HIGHLIGHT : highlightOf(items, sketchLiveDrawn()?.scene ?? lastScene));
+    // So is a timeline drag's drop and the AI's change before Accept (batch 4); a sketch's live bodies (4b) and an edited Move's result are lit as drawn.
+    viewport.showSelection(shellDrawn !== null || combineResultDrawn !== null || barDropDrawn() !== null || aiDrawnNow() !== null ? NO_HIGHLIGHT : highlightOf(items, moveDrawnNow()?.scene ?? sketchLiveDrawn()?.scene ?? lastScene));
     lightRows(ctx.browser, doc, failedNow, items);
     fold?.update({ selected: items.length > 0 });
     panel.clearPassingNote();
@@ -2021,7 +2062,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** What the last rebuild made of each item (built, failed, greyed…): an edited Move's preview starts from it (35e2c). */
   /** #505: why each failed item failed, in the rebuild's words (its title, card, Properties and Edit panel). */
   let reasonsNow: ReadonlyMap<string, string> = new Map();
-  let resultsNow: Readonly<Record<string, { status: string; holds?: readonly number[]; pieces?: { renumbered: readonly string[] }; chamfered?: { edges: readonly number[]; body: number; turned?: readonly boolean[] }; patterned?: { from: readonly number[] } }>> = {};
+  let resultsNow: Readonly<Record<string, { status: string; bodies?: readonly string[]; holds?: readonly number[]; pieces?: { renumbered: readonly string[] }; chamfered?: { edges: readonly number[]; body: number; turned?: readonly boolean[] }; patterned?: { from: readonly number[] } }>> = {};
   /** Each built body's handle in the kernel's store, by body id, from the last rebuild: Measure (35e2l2) asks the kernel about them. */
   let handlesNow: Readonly<Record<string, BodyHandle>> = {};
   /** Every body the last rebuild built, by body id (step 44a-app2: a Chamfer's picked edges are named over them, as its rebuild names them). */
@@ -2161,10 +2202,20 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       row.classList.toggle("timeline-menu-greyed", by !== undefined);
       if (by !== undefined) row.title = `Greyed: ${by} is suppressed`;
       else if (row.title.startsWith("Greyed: ")) row.title = row.dataset.tip ?? "";
+      markFailedRow(row, red, reasonsNow.get(id));
       retryOn(row, slowNow.has(id) || stoppedNow.has(id), retry);
     }
     showTimes();
+    panel.showFailedItems(failed.size > 0);
+    // A step that breaks is said once, not only drawn red (bug-reports #52): when a rebuild adds it, with why.
+    const broken = items.flatMap((i) => (i.failed ? [failedWords(i.label.replace(/^\d+\. /, ""), reasonsNow.get(i.id))] : []));
+    if (!shown) return; // another workspace is on screen: said once Design is back
+    const added = broken.filter((w) => !brokenSaid.has(w));
+    brokenSaid = new Set(broken);
+    if (added.length > 0) say(added.join(" "));
   }
+  /** The failed steps already said (`showFailed`). */
+  let brokenSaid: ReadonlySet<string> = new Set();
   /** The build times on the Browser's Timeline rows and folder, always or only on hover as Settings says. */
   function showTimes() {
     showBuildTimes(ctx.browser, (id) => buildTimes.ms(id), rebuiltMs, buildTimesShown(ctx.browser.ownerDocument));
@@ -2650,7 +2701,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (shellBox.shown) syncShellPicks(); // the faces picked, found again on the bodies as now built
       if (combineBox.shown && combineBox.editing !== null) drawCombineGhost(); // an edited Combine's result worked out again on the design as now built (a new one's comes through pickBodies)
       factsButton.disabled = inspecting.none() !== null;
-      explodeButton.disabled = explodeSpread === null && inspecting.noExplode() !== null; // on, it can always be turned off
+      greyExplode(); // on, it can always be turned off
       if (mode.kind === "pick") {
         // The design changed under a new face being picked (another person's edit): asked afresh, or let go with its sketch.
         const again = newFace();
@@ -4133,7 +4184,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showHiddenSteps();
     queueMicrotask(() => {
       if (putAway) return;
-      explodeButton.disabled = explodeSpread === null && inspecting.noExplode() !== null; // greyed while a tool is open (A2-5)
+      greyExplode(); // greyed while a tool is open (A2-5)
       ctx.toolChanged?.();
     });
   }
@@ -4710,7 +4761,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * typed, drawn in place of the old body when nothing after it changes that body, else see-through (red for a Cut)
    * over the bodies as they are; null while there is none (nothing typed yet, sizes that build nothing, Through all).
    */
-  let editDrawn: { id: string; view: BodyView; way: EditPreviewWay; op: string | null } | null = null;
+  let editDrawn: { id: string; views: BodyView[]; way: EditPreviewWay; op: string | null } | null = null;
   /** Each preview asked counted: an answer for older sizes never draws over newer ones. */
   let editPreviewAsks = 0;
   let editTimer: ReturnType<typeof setTimeout> | null = null;
@@ -4726,7 +4777,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const doc = designDoc();
     const current = () => asked === editPreviewAsks && editOpenings === opened && designDoc() === doc && editBox.editing === id;
     const { typed, flip, symmetric } = editBox.typedNow;
-    let view: BodyView;
+    let views: BodyView[];
     try {
       const read = readTyped(editableFeature(doc, id).keys, typed);
       if (!("sizes" in read)) return setEditDrawn(null, NO_BUILD_WORDS);
@@ -4751,7 +4802,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
           spec = withDistance(spec, d);
         }
       }
-      view = await buildSpec(kernel, spec);
+      // Several profiles (version 18): each built as its own extrude and joined as OK's rebuild joins them, as a new
+      // Extrude's preview does (app hunt A2-1: only the first was drawn).
+      views = hasMoreProfiles(item) ? await unitedViews(kernel, await Promise.all(profileParts(item).map((p) => featureBuild(kernel, next, p)))) : [await buildSpec(kernel, spec)];
     } catch {
       if (current()) setEditDrawn(null, NO_BUILD_WORDS);
       return;
@@ -4759,8 +4812,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!current()) return;
     const item = doc.timeline.features.find((f) => f.id === id)!;
     const op = editOps?.id === id ? editBox.operation : (extrudeOperation(item)?.operation ?? null);
-    const plan = editPreviewPlan(op, laterChanges(doc, id), { profiles: 1 + moreProfiles(item).length, drawn: lastScene?.bodies.some((b) => bodyItem(b.body) === id) ?? false });
-    setEditDrawn({ id, view, way: plan.way, op }, plan.words);
+    const onScreen = new Set(lastScene?.bodies.map((b) => b.body).filter((b) => bodyItem(b) === id));
+    const plan = editPreviewPlan(op, laterChanges(doc, id), { drawn: onScreen.size > 0, all: ownBodies(id).every((b) => onScreen.has(b)) });
+    setEditDrawn({ id, views, way: plan.way, op }, plan.words);
   }
   /** The boxes of the bodies built just before item `id` of `doc`, by body id (`loadEditBodies`' rolled-back build), kept for the design and item asked. */
   let boxesHeld: { doc: DesignDocument; id: string; boxes: Promise<Map<string, Bounds>> } | null = null;
@@ -4789,8 +4843,16 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** The edited item's see-through preview, for the view's Extrude layer (regions, when offered, drawn with it). */
   function editGhost() {
     const d = editDrawn;
-    return d !== null && (d.way === "see-through" || editRegions !== null) ? { preview: d.view.mesh, ...tintOf(d.op) } : { preview: null };
+    return d !== null && (d.way === "see-through" || editRegions !== null) ? { preview: d.views.length === 1 ? d.views[0].mesh : joinMeshes(d.views.map((v) => v.mesh)), ...tintOf(d.op) } : { preview: null };
   }
+  /** The preview's volume as the kernel built it (every body of it), for the tests; "" with none. */
+  const editDrawnVolume = () => (editDrawn === null ? "" : String(editDrawn.views.reduce((sum, v) => sum + v.volume, 0)));
+  /** Item `id`'s own bodies as the last build numbered them (an extrude of profiles apart makes several), or its one. */
+  const ownBodies = (id: string): readonly string[] => {
+    const r = resultsNow[id];
+    const made = r?.status === "built" ? (r.bodies ?? []).filter((b) => bodyItem(b) === id) : [];
+    return made.length > 0 ? made : [bodyIdOf(id)];
+  };
   function drawEditPreview() {
     if (!shown) return;
     if (lastScene) showBodies(lastScene);
@@ -4799,7 +4861,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     viewport.showExtrude(ghost.preview === null ? null : { profiles: [], chosen: null, arrow: null, pickBodies: true, ...ghost });
     // Read by the tests: how the preview is drawn, and its volume as the kernel built it.
     const box = ctx.properties.querySelector<HTMLElement>("#feature-edit");
-    if (box) Object.assign(box.dataset, { previewWay: editDrawn?.way ?? "", previewVolume: editDrawn ? String(editDrawn.view.volume) : "", previewTint: ghost.preview === null ? "" : tintName(editDrawn?.op) });
+    if (box) Object.assign(box.dataset, { previewWay: editDrawn?.way ?? "", previewVolume: editDrawnVolume(), previewTint: ghost.preview === null ? "" : tintName(editDrawn?.op) });
   }
   /**
    * Edit feature on an extrude of a sketch with Combine shown: its operation
@@ -4922,7 +4984,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const { mesh, bodies } = bodyMesh(scene);
     viewport.showBody(mesh);
     // Each body in its own colour (step 66b), face by face as drawn.
-    viewport.showFaceColours?.(faceColours(bodies, barDropDrawn()?.next ?? aiDrawnNow()?.next ?? combineResultDrawn?.doc ?? designDoc()));
+    viewport.showFaceColours?.(faceColours(bodies, barDropDrawn()?.next ?? aiDrawnNow()?.next ?? combineResultDrawn?.doc ?? moveDrawnNow()?.next ?? designDoc()));
     viewport.element.dataset.drawnBox = meshBox(mesh.positions);
     viewport.element.dataset.drawnVolume = String(bodies.reduce((v, b) => v + ((b.view as { volume?: number }).volume ?? 0), 0)); // read by the e2e tests: what is drawn, frame by frame
     showLines(); // a line about a design no longer open (the AI's, A6-6) goes as the new design is drawn
@@ -4940,11 +5002,18 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     return p.length < 3 ? "" : [...lo, ...hi].map((v) => v.toFixed(3)).join(" ");
   }
 
+  /** Exploded view greyed while it can't be turned on, its description saying why as the Inspect menu does (bug-reports #52). */
+  function greyExplode() {
+    const why = explodeSpread === null ? inspecting.noExplode() : null;
+    explodeButton.disabled = why !== null;
+    const title = why === null ? EXPLODE_TITLE : `${EXPLODE_TITLE}\n${why}`;
+    if (explodeButton.title !== title) explodeButton.title = title;
+  }
   /** Exploded view on at `spread`, or off (null): the view only, nothing recorded. */
   function setExploded(spread: number | null) {
     explodeSpread = spread;
     explodeButton.setAttribute("aria-pressed", String(spread !== null));
-    explodeButton.disabled = spread === null && inspecting.noExplode() !== null;
+    greyExplode();
     explodeBar.hidden = spread === null || !shown; // DesignLab's own bar: never over another workspace's view (A6-9)
     if (spread !== null && spreadInput.ownerDocument.activeElement !== spreadInput) spreadInput.value = String(Math.round(spread * 100));
     viewport.element.dataset.exploded = spread === null ? "" : String(spread); // read by the e2e test
@@ -5922,8 +5991,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** The helper's one lane: Combine, timeline drags, live sketch bodies and the AI's preview never build two designs on it at once. */
   const onHelper = oneAtATime();
-  /** Nothing is using the helper now (a drag over, no Combine, sketch or AI preview): it may be let go. */
-  const helperIdle = () => !combineBox.shown && barAsked === null && mode.kind !== "edit" && aiAsked === null;
+  /** Nothing is using the helper now (a drag over, no Combine, Move, sketch or AI preview): it may be let go. */
+  const helperIdle = () => !combineBox.shown && barAsked === null && mode.kind !== "edit" && aiAsked === null && moveAsked === null;
   function previewHelperNow() {
     if (previewHelper === null) {
       const k = ctx.helperKernel?.() ?? null;
@@ -6894,6 +6963,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (ai !== null) return { mesh: ai.scene.mesh, bodies: ai.scene.bodies };
     // Combine's result before OK (batch 3b): every body as OK's rebuild makes them, worked out on the helper kernel.
     if (combineResultDrawn !== null) return { mesh: combineResultDrawn.scene.mesh, bodies: combineResultDrawn.scene.bodies };
+    // An edited Move's result before OK (A2-6): the items after it built on the moved bodies, on the helper kernel.
+    const moved = moveDrawnNow();
+    if (moved !== null) return { mesh: moved.scene.mesh, bodies: moved.scene.bodies };
     // An edited Pattern's own copies (61c) put out of the way while its new ones are previewed, and a joined one's
     // bodies drawn as it copies them, not joined with its old copies.
     const swap = patternSwap;
@@ -6914,13 +6986,16 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }
     // Edit feature's preview in place (edit-preview.ts): the edited Box, Cylinder or Sphere drawn at the sizes typed.
     const d = editDrawn;
-    if (d !== null && d.way === "in-place" && editRegions === null && scene.bodies.some((b) => b.body === bodyIdOf(d.id))) {
-      const own = bodyIdOf(d.id);
-      return { mesh: previewedMesh(scene, own, d.view), bodies: scene.bodies.map((b) => (b.body === own ? { body: b.body, view: d.view } : b)) };
+    if (d !== null && d.way === "in-place" && editRegions === null && scene.bodies.some((b) => bodyItem(b.body) === d.id)) {
+      const own = ownBodies(d.id);
+      if (own.length === 1 && d.views.length === 1) return { mesh: previewedMesh(scene, own[0], d.views[0]), bodies: scene.bodies.map((b) => (b.body === own[0] ? { body: b.body, view: d.views[0] } : b)) };
+      const bodies = bodiesInPlace(scene.bodies, own, d.views);
+      return { mesh: joinMeshes(bodies.map((b) => b.view.mesh)), bodies };
     }
-    const hidden = editRegions === null ? null : bodyIdOf(editRegions.id);
-    if (hidden === null || !scene.bodies.some((b) => b.body === hidden)) return { mesh: scene.mesh, bodies: scene.bodies };
-    const bodies = scene.bodies.filter((b) => b.body !== hidden);
+    // Every body of the edited extrude is out of the way of its regions, not only its first (several profiles make several).
+    const hidden = editRegions === null ? null : editRegions.id;
+    if (hidden === null || !scene.bodies.some((b) => bodyItem(b.body) === hidden)) return { mesh: scene.mesh, bodies: scene.bodies };
+    const bodies = scene.bodies.filter((b) => bodyItem(b.body) !== hidden);
     return { mesh: joinBodies(bodies).mesh, bodies };
   }
 
@@ -6931,7 +7006,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (lastScene) showBodies(lastScene);
     viewport.showExtrude({ profiles: r.offers, chosen: r.chosen, arrow: null, ...editGhost() });
     const edit = ctx.properties.querySelector<HTMLElement>("#feature-edit");
-    if (edit) Object.assign(edit.dataset, { previewWay: editDrawn?.way ?? "", previewVolume: editDrawn ? String(editDrawn.view.volume) : "" });
+    if (edit) Object.assign(edit.dataset, { previewWay: editDrawn?.way ?? "", previewVolume: editDrawnVolume() });
     const box = ctx.properties.querySelector<HTMLElement>("#feature-edit");
     if (box) Object.assign(box.dataset, { regions: r.offers.map((o) => o.id).join(" "), regionChosen: r.chosen ?? "" });
   }
@@ -7141,10 +7216,87 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const read = readMoveBoxes(moveBox.typed);
     const v = moveBox.shown && "values" in read && previewable(read.values) ? read.values : null;
     const id = moveBox.editing;
+    askMoveResult(id, v);
+    if (moveDrawnNow() !== null) return showBodies(lastScene), showMoveHandles();
     viewport.showBody(v === null ? lastScene.mesh : id === null ? movedMesh(lastScene, moveBodies, v) : editedMoveMesh(lastScene, designDoc(), resultsNow, id, v, moveBodies));
-    moveBox.showLater(id === null || v === null ? null : laterBuildWords(designDoc(), resultsNow, id)); // A2-6: what the preview leaves out
     viewport.showFaceColours?.(faceColours(lastScene.bodies, designDoc())); // a Move's preview keeps every face where it was in the list
     showMoveHandles();
+  }
+
+  /**
+   * An edited Move's whole result (app hunt A2-6; Ben, 16 Dec 2026: every change shows its end result before it is
+   * committed): with items after it that build on the moved bodies (`laterBuilds`), the design as OK records it is built
+   * on the helper kernel once the values have rested MOVE_RESULT_WAIT_MS, and drawn in place of the instant preview,
+   * which `previewMove` goes on drawing until then. So a drag asks no kernel and draws as before; only the newest values
+   * are worked out, the app's own kernel never. Not while Snap picks: a pick is read on the bodies `lastScene` numbers.
+   */
+  let moveAsked: string | null = null;
+  let moveAskedDoc: DesignDocument | null = null;
+  let moveAsks = 0;
+  let moveTimer: ReturnType<typeof setTimeout> | null = null;
+  const MOVE_RESULT_WAIT_MS = 120;
+  function askMoveResult(id: string | null, v: MoveValues | null) {
+    const base = designDoc();
+    let next: DesignDocument | null = null;
+    if (shown && id !== null && v !== null && snapping === null && laterBuilds(base, resultsNow, id)) {
+      try {
+        next = changedMove(base, id, v, moveBodies);
+      } catch {
+        next = null; // no bodies picked: OK says why
+      }
+    }
+    const key = next === null || next === base ? null : JSON.stringify([id, v, moveBodies]);
+    if (key === moveAsked && (key === null || moveAskedDoc === base)) return;
+    moveAsked = key;
+    moveAskedDoc = key === null ? null : base;
+    const ask = ++moveAsks;
+    if (moveTimer !== null) clearTimeout(moveTimer);
+    moveTimer = null;
+    const had = moveDrawn !== null;
+    moveDrawn = null;
+    if (had) lightDrawn();
+    if (key === null) return showMoveState(null, null);
+    showMoveState(next!, { kind: "working" });
+    moveTimer = setTimeout(() => ((moveTimer = null), void buildMoveResult(ask, base, next!)), MOVE_RESULT_WAIT_MS);
+  }
+  function showMoveState(next: DesignDocument | null, state: MovePreviewState | null) {
+    moveBox.showLater(next === null || state === null ? null : movePreviewWords(next, failedNow, state));
+    // Read by the tests: how far the result got, and the drawn bodies' volume once exact.
+    const box = ctx.properties.querySelector<HTMLElement>("#move-panel");
+    if (box) Object.assign(box.dataset, { previewState: state?.kind ?? "", previewVolume: state?.kind === "exact" && moveDrawn !== null ? String(moveDrawn.volume) : "" });
+  }
+  async function buildMoveResult(ask: number, base: DesignDocument, next: DesignDocument) {
+    const current = () => ask === moveAsks && shown && moveBox.shown && designDoc() === base;
+    if (!current()) return;
+    if (previewHelperStuck) closePreviewHelper();
+    const helper = previewHelperNow();
+    if (helper === null) return showMoveState(next, { kind: "ghost" });
+    let done = false;
+    const limit = setTimeout(() => {
+      if (done) return;
+      if (previewHelper === helper) previewHelperStuck = true;
+      if (current()) showMoveState(next, { kind: "slow" });
+    }, TIMELINE_PREVIEW_MS);
+    let got: DropResult | { refused: string };
+    try {
+      got = await onHelper(async () => dropResult(helper.kernel, helper.cache, await settleKept(helper.kernel, base, next, helper.cache))); // settled as OK settles it (app hunt A2-2)
+    } catch (e) {
+      got = { refused: e instanceof Error ? e.message : String(e) };
+    } finally {
+      done = true;
+      clearTimeout(limit);
+      if (previewHelper === helper) previewHelperStuck = false;
+    }
+    if (!current() || previewHelper !== helper) return;
+    if ("refused" in got) return showMoveState(next, { kind: "refused", why: got.refused });
+    moveDrawn = { base, next, scene: got.scene, volume: got.volume };
+    previewMove();
+    lightDrawn();
+    showMoveState(next, { kind: "exact", failed: got.failed });
+  }
+  /** The bodies picked lit on the bodies drawn now: the result's faces are numbered apart from the scene's. */
+  function lightDrawn() {
+    viewport.showSelection(highlightOf(ctx.selection.items, moveDrawnNow()?.scene ?? lastScene));
   }
 
   /**
@@ -7204,12 +7356,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     snapping = { from: null };
     moveBox.showError("");
     showMoveHint();
-    showMoveHandles();
+    previewMove(); // an edited Move's result put away: a pick is read on the bodies as numbered in the scene
   }
   function stopSnap() {
     snapping = null;
     showMoveHint();
-    showMoveHandles();
+    previewMove(); // the items after an edited Move, left as they are while Snap picked, worked out again
   }
   /**
    * A click while Snap picks: the first, a face or edge of a body the Move
@@ -7283,6 +7435,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     snapping = null;
     showMoveHint();
     viewport.showMoveHandles(null);
+    askMoveResult(null, null); // nothing more asked, and its result put away
+    if (helperIdle() && combineResultDrawn === null) closePreviewHelper();
     if (lastScene) showBodies(lastScene);
     if (edited) ctx.selection.clear();
     // And the panel stays open at the new body's sizes, as Insert left it (U0d): the fold sees the Move's box go in a
@@ -7672,8 +7826,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   };
 
   // Picking (17b): a click on a face selects it, Shift adds, empty space or Escape clears.
-  const onPick: SharedViewport["onPick"] = (pick) => pressPick(press.pick(pick, lastScene, combineResultDrawn, pickScene()));
-  /** `drawn`: the bodies on screen as the click was made, which its face and edge numbers count in; `drawnResult`: a Combine's result drawn in their place then; `faces`: the bodies a new face was offered on. */
+  const onPick: SharedViewport["onPick"] = (pick) => pressPick(press.pick(pick, lastScene, combineResultDrawn ?? moveResultDrawn(), pickScene()));
+  /** An edited Move's result as a click reads it: a face clicked is numbered on the bodies drawn. */
+  const moveResultDrawn = (): ResultDrawn => {
+    const m = moveDrawnNow();
+    return m === null ? null : { scene: m.scene, doc: m.next, volume: m.volume };
+  };
+  /** `drawn`: the bodies on screen as the click was made, which its face and edge numbers count in; `drawnResult`: a Combine's or an edited Move's result drawn in their place then; `faces`: the bodies a new face was offered on. */
   const pickAt = (pick: ViewportPick, drawn: Scene | null, drawnResult: ResultDrawn, faces: Scene | null) => {
     const doc = ctx.project.workspaces.design as DesignDocument | undefined;
     if (!doc) return;
@@ -7714,9 +7873,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       return;
     }
     if (moveBox.shown || combineBox.shown || patternBox.shown) {
-      const c = pickChange({ ...pick, shift: true, double: undefined }, lastScene); // every click toggles a body here, a quick second one too
-      const b = c.change === "toggle" && lastScene ? bodyOf(lastScene, c.item) : -1;
-      if (picksBodies() && b >= 0) ctx.selection.toggle(bodyReference(lastScene!.bodies[b].body));
+      const on = moveBox.shown && drawnResult !== null ? drawnResult.scene : lastScene;
+      const c = pickChange({ ...pick, shift: true, double: undefined }, on); // every click toggles a body here, a quick second one too
+      const b = c.change === "toggle" && on ? bodyOf(on, c.item) : -1;
+      if (picksBodies() && b >= 0 && lastScene?.bodies.some((x) => x.body === on!.bodies[b].body)) ctx.selection.toggle(bodyReference(on!.bodies[b].body));
       return;
     }
     applyChange(ctx.selection, pickChange(pick, drawn)); // a double-click picks the whole body (picking.ts)
@@ -8175,6 +8335,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (dimensionTimer !== null) clearTimeout(dimensionTimer);
       dimensionAsks++; // a live dimension solve still out draws nothing
       dimensionHeld = null;
+      moveAsks++; // an edited Move's result still out draws nothing
+      if (moveTimer !== null) clearTimeout(moveTimer);
+      moveDrawn = null;
       closePreviewHelper(); // its worker stopped with Design
       sayCombineDone(null);
       combineDone.remove();

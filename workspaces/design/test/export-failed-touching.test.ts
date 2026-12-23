@@ -64,7 +64,7 @@ test("regression (hunt D 1): a failed Extrude Cut is named in the STL's outcome,
   // this test has nothing to prove, and says so rather than passing quietly.
   assert.equal(build.results[id]?.status, "failed", "the hole's Cut built: this regression needs another failing item");
   // The extrude is the design's first sketch extrude, so the timeline names it "Extrude 1" (freshName("Extrude", 0)).
-  assert.equal(failedItemsNote(doc, failed), "Extrude 1 failed, so it is not in the STL: the part is saved without it. Fix it in the timeline (red) to include it.");
+  assert.equal(failedItemsNote(doc, failed), "Extrude 1 failed, so it is not in the STL: the part is saved without it. Fix it in the timeline (red, marked failed) to include it.");
   assert.equal(outcome.message, `Exported spindlelabs-box.stl. ${failedItemsNote(doc, failed)} What was built is checked solid.`);
   assert.equal(outcome.bad, true);
   assert.equal(outcome.solid?.verdict, "solid", "the box alone is solid: the file's own check is kept");
@@ -84,7 +84,7 @@ test("the failed-items note names each failed item in timeline order, and nothin
   // A failed body id ("body:…", a built item whose body is absent) is not an item: no name of its own.
   assert.equal(failedItemsNote(doc, new Set([`body:${box}`])), "");
   // Two failed: "Box 1 and Extrude 1", in the timeline's order whatever the set's.
-  assert.equal(failedItemsNote(doc, new Set([cut, box]), "print"), "Box 1 and Extrude 1 failed, so they are not in the print: the part is printed without them. Fix them in the timeline (red) to include them.");
+  assert.equal(failedItemsNote(doc, new Set([cut, box]), "print"), "Box 1 and Extrude 1 failed, so they are not in the print: the part is printed without them. Fix them in the timeline (red, marked failed) to include them.");
 });
 
 

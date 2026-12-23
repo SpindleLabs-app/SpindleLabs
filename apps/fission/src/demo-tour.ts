@@ -300,7 +300,6 @@ export function demoTour(host: TourHost) {
     (card.querySelector("#demo-tour-next") as HTMLButtonElement).disabled = at === DEMO_STEPS.length - 1 || busy;
     const playButton = card.querySelector("#demo-tour-play") as HTMLButtonElement;
     playButton.textContent = playing ? "Pause" : "Play";
-    playButton.setAttribute("aria-pressed", String(playing));
     playButton.disabled = at === DEMO_STEPS.length - 1;
     const extra = $("demo-tour-extra");
     // Step 12's offer to skip stays while the test works (offerSkip); every other step's buttons are drawn afresh.

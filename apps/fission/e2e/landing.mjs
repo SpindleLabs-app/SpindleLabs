@@ -307,7 +307,8 @@ try {
         await armStory(page, what);
         // Paused: the picture holds still; played again, it moves.
         await press(page, "#landing-arm-pause", tap);
-        assert.equal(await page.getAttribute("#landing-arm-pause", "aria-pressed"), "true");
+        assert.equal(await page.getAttribute("#landing-arm-pause", "aria-label"), "Play the robot arm's animation");
+        assert.equal(await page.getAttribute("#landing-arm-pause", "aria-pressed"), null, "the name says it, with no pressed state against it");
         await page.waitForTimeout(300); // a frame already asked for may still land
         const held = await stage(page);
         await page.waitForTimeout(1200);

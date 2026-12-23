@@ -710,15 +710,15 @@ try {
 
   await check("Full screen goes in and out of full screen", async () => {
     const full = "#view-controls [data-view=full-screen]";
-    assert.equal(await page.getAttribute(full, "aria-pressed"), "false");
+    assert.equal(await page.getAttribute(full, "data-on"), "false");
     assert.equal(await page.getAttribute(full, "aria-label"), "Full screen");
     await page.click(full);
     await page.waitForFunction(() => document.fullscreenElement === document.documentElement);
-    assert.equal(await page.getAttribute(full, "aria-pressed"), "true");
+    assert.equal(await page.getAttribute(full, "data-on"), "true");
     assert.equal(await page.getAttribute(full, "aria-label"), "Exit full screen");
     await page.click(full);
     await page.waitForFunction(() => document.fullscreenElement === null);
-    assert.equal(await page.getAttribute(full, "aria-pressed"), "false");
+    assert.equal(await page.getAttribute(full, "data-on"), "false");
     assert.equal(await page.getAttribute(full, "aria-label"), "Full screen");
   });
 
