@@ -10,9 +10,9 @@
 
 import { type AuthClient, liveApi } from "@fission/account";
 import { LiveLink, type LiveShell, realtimeSocket } from "@fission/live";
-import { livePanel, livePenControls, livePeople } from "@fission/ui";
+import { livePanel, livePenControls, livePeople, type PrivacySignals } from "@fission/ui";
 import { showNotice, hideNotice } from "./app-notice.ts";
-import { leaveFirst, leaveQuestion, liveDesign, reportSender, TAKEN_BACK_MS, TAKEN_BACK_WORDS } from "./live-design.ts";
+import { leaveFirst, leaveQuestion, liveDesign, reportsAllowed, reportSender, TAKEN_BACK_MS, TAKEN_BACK_WORDS } from "./live-design.ts";
 import { type DesignLive, LiveSession } from "./live-session.ts";
 import { livePointers, type PointerView } from "./live-pointers.ts";
 import { arrival, forgetInvite, forgetToken, joinAddress, keepInvite, keepToken, keptInvite, keptTokenFor, liveTabId, pageLiveSwitch, takeEarlyLink, tokenIn, withEarlyLink, withoutToken } from "./live-switch.ts";
@@ -36,7 +36,7 @@ export interface LiveHost {
    * Where a fingerprint that differed between two computers goes, quietly (the bug-report service, as Report a bug),
    * at most once per session and outcome, and only while `allowed` (the person's anonymous counts setting is on).
    */
-  reports?: { send(payload: { title: string; body: string; design: null }): Promise<unknown>; allowed(): boolean; facts(): { app: string; browser: string } };
+  reports?: { send(payload: { title: string; body: string; design: null }): Promise<unknown>; endpoint(): string; setting(): unknown; facts(): { app: string; browser: string } };
   /** A Design hook of its own in place of the one made from `shell` (tests). Neither: a session shows people but no steps. */
   design?: DesignLive<LiveLink>;
   /** The 3D view, for everyone's pointers and "look here" (LV1f live-pointers.ts); absent, a session has neither. */
@@ -46,7 +46,7 @@ export interface LiveHost {
 export const SIGN_IN_TO_START = "Sign in to design live with others. The people you invite sign in too.";
 export const SIGN_IN_TO_JOIN = "You were invited to design live. Sign in with Google to join; your own designs stay as they are.";
 export const ALREADY_IN = "You're already in a live session. Leave it first, then open the new link again.";
-export const INVITED = "You were invited to design live with someone. Join their session? Your own designs stay as they are.";
+export const INVITED = "You were invited to design live with someone. Join their session? They will see your name and sign-in email. Your own designs stay as they are.";
 export const NOTHING_YET = "There's nothing to share yet. Make something first, then start a live session.";
 
 /** Starts live design on this page; gives what File > "Design live with others…" runs. Null when the switch is off. */
@@ -67,7 +67,7 @@ export function startLive(client: AuthClient, service: { url: string; anonKey: s
     get: () => localStorage.getItem(LIVE_REPORTS_KEY),
     set: (text: string) => localStorage.setItem(LIVE_REPORTS_KEY, text),
   };
-  const report = reports ? reportSender((p) => reports.send(p), () => reports.allowed(), () => reports.facts(), reportLog) : null;
+  const report = reports ? reportSender((p) => reports.send(p), () => reportsAllowed(reports.endpoint(), reports.setting(), navigator as PrivacySignals, window as unknown as { doNotTrack?: unknown }), () => reports.facts(), reportLog) : null;
   const design: DesignLive<LiveLink> | undefined =
     host.design ??
     (shell

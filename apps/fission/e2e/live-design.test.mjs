@@ -4,7 +4,7 @@
 // and that the hook reads the shell only once a session needs it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { leaveFirst, leaveQuestion, liveDesign, reportPayload, reportSender, REPORTS_PER_DAY, TAKEN_BACK_WORDS } from "../src/live-design.ts";
+import { leaveFirst, leaveQuestion, liveDesign, reportPayload, reportsAllowed, reportSender, REPORTS_PER_DAY, TAKEN_BACK_WORDS } from "../src/live-design.ts";
 
 test("leaveQuestion: nothing asked out of a session; the starter is asked to stop, anyone else to leave", () => {
   assert.equal(leaveQuestion({ phase: "off", role: null }), null);
@@ -85,6 +85,17 @@ test("reportSender: once per session and outcome, nothing when counts are off, a
   assert.equal(send(report("resynced", "22222222-2222-4222-8222-222222222222")), false, "a fourth in a day: the daily cap (LV7 C5)");
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(sent.length, 3);
+});
+
+test("reportsAllowed: a service to send to, the counts box ticked, and a browser that doesn't ask not to be tracked", () => {
+  const url = "https://reports.test/bug-report";
+  assert.equal(reportsAllowed(url, "on", {}), true);
+  assert.equal(reportsAllowed(url, undefined, { doNotTrack: "0" }), true);
+  assert.equal(reportsAllowed("", "on", {}), false, "no service");
+  assert.equal(reportsAllowed(url, "off", {}), false, "the box unticked");
+  assert.equal(reportsAllowed(url, "on", { globalPrivacyControl: true }), false);
+  assert.equal(reportsAllowed(url, "on", { doNotTrack: "1" }), false);
+  assert.equal(reportsAllowed(url, "on", {}, { doNotTrack: "1" }), false, "older browsers say it on the window");
 });
 
 test("LV7 C5: at most REPORTS_PER_DAY a day from this browser, over reloads and sessions; a day later, again", async () => {

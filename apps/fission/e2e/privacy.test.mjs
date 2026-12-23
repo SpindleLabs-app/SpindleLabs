@@ -203,3 +203,46 @@ test("the privacy page says Download my data's limit and the times kept for it (
   assert.ok(words.includes("It can be used once a minute and 5 times a day"));
   assert.ok(words.includes("we note when you used it, for one day, and that is in the file too"));
 });
+
+// Who serves the site, the public library and live design (Ben, 23 Dec 2026).
+/** What the page (as text) is missing about the site's host, the public library and live design. */
+function sharingGaps(text) {
+  const words = text.replace(/\s+/g, " ");
+  const code = readFileSync(join(root, "packages/account/src/library.ts"), "utf8");
+  const n = (name) => Number(new RegExp(`${name}: ([\\d_* ]+)`).exec(code)[1].replaceAll("_", "").split("*").reduce((a, b) => a * Number(b), 1));
+  const perDay = Number(/REPORTS_PER_DAY = (\d+)/.exec(readFileSync(join(root, "apps/fission/src/live-design.ts"), "utf8"))[1]);
+  const MIB = 1024 * 1024;
+  const must = [
+    "our web host, a content delivery company based in the United States",
+    "some browsers also tell that company what failed and when",
+    "unless you choose to share one (see Sharing links, The public library and Live design)",
+    "it asks you before downloading that one",
+    "The public library is still being tested and is off for everyone until that check is done",
+    "Nobody is shown your email or your account's ID",
+    "We keep its title, description, tags, licence and picture",
+    `up to ${n("maxEntries")} designs, ${n("maxBytes") / MIB} MB in all, each up to ${n("maxFileBytes") / MIB} MB, and ${n("entriesPerDay")} new ones a day`,
+    "Live design is still being tested and is off for everyone until that check is done",
+    "the person who started the session also sees the sign-in email address of everyone who joins",
+    "A session nobody has used for 24 hours is deleted the next time anyone uses live design",
+    "10 minutes for the messages and a day for the counts",
+    "the app sends us a short report by itself",
+    `at most ${perDay} a day from one browser`,
+    "or have your browser ask sites not to track you, and none are sent",
+  ];
+  return must.filter((m) => !words.includes(m));
+}
+
+test("the privacy page says who serves the site, and what the public library and live design keep and show", () => {
+  assert.deepEqual(sharingGaps(page), []);
+});
+
+test("that check can fail: a page with another limit, or missing who sees the email, is caught", () => {
+  assert.equal(sharingGaps(page.replace("each up to 5 MB, and 10 new ones a day", "each up to 5 MB, and 20 new ones a day")).length, 1);
+  assert.equal(sharingGaps(page.replace("also sees the sign-in email address of", "also sees")).length, 1);
+});
+
+test("the site's own address is listed under the company that serves it, not the code-hosting service", () => {
+  const of = (host) => CONTACTED.filter((s) => covered(host, [s])).map((s) => s.page);
+  assert.deepEqual(of("spindlelabs.app"), ["our web host"]);
+  assert.deepEqual(of("raw.githubusercontent.com"), ["our code-hosting service"]);
+});

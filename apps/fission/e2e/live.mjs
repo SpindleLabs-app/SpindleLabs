@@ -151,7 +151,7 @@ async function signIn(x, alreadyOpen = false) {
 /** The "Join or Not now" question a link asks (no row yet: not joined), answered with `button` (Join, or Not now). */
 async function answerInvite(x, button = "Join") {
   await until(x.page, () => document.querySelector('#app-update[data-kind="live-invite"]') !== null, undefined, "asked to join");
-  assert.match(await x.page.textContent("#app-update"), /You were invited to design live with someone\. Join their session\?/);
+  assert.match(await x.page.textContent("#app-update"), /You were invited to design live with someone\. Join their session\? They will see your name and sign-in email\. Your own designs stay as they are\./);
   assert.equal(await x.page.textContent("#app-update-reload"), "Join");
   assert.equal(await x.page.textContent("#app-update-other"), "Not now");
   assert.equal(await row(x.page), null, "not in any session before the press");
