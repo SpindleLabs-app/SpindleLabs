@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seeded } from "../../../packages/testing/src/index.ts";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
-import type { SketchXY } from "@fission/core";
+import type { Plane, SketchXY } from "@fission/core";
 import { addBodyDimension, bodyDimension } from "../src/body-dimension.ts";
 import { constraintMarks } from "../src/constraint-tool.ts";
 import { addConstraint, LEVEL_ROUNDING } from "../src/constraints.ts";
@@ -19,7 +19,7 @@ import { helperPoints, ownPoints } from "../src/helper-points.ts";
 import { BodyCache, followedDoc, rebuildTimeline } from "../src/rebuild.ts";
 import { addFaceSketch, addSketch, drawCircle, drawLine, drawPoint, pinNewPoints } from "../src/sketch.ts";
 import { deleteCurves } from "../src/sketch-select.ts";
-import { clickAt, curveCount, startTool, type SketchTool } from "../src/sketch-tool.ts";
+import { clickAt, curveCount, sketchDrawings, startTool, type SketchTool } from "../src/sketch-tool.ts";
 import { snapOnSketch, type EdgeCurve, type Snap } from "../src/snap.ts";
 import { addOverHolds, changeOverHolds, holdsOf, holdSnaps, pulledOff, withHolds, withoutHolds, type Hold } from "../src/snap-holds.ts";
 import { keepTyped } from "../src/typed-sizes.ts";
@@ -223,6 +223,17 @@ test("a hold's point is not drawn or counted, its mark is at the point held, and
   near(reach((await resized(freed, { width: 60 })).doc, id).slice(0, 2), [40, 9], "let go");
   assert.equal(sketchOf(deleteCurves(drawn, id, [s.curves[0].id]), id).points.length, 0);
   assert.deepEqual(readDesignDocument(JSON.parse(JSON.stringify(drawn))), drawn);
+});
+
+test("regression: a circle's centre clicked on the corner a hold is measured from is drawn while it waits for the rim", async () => {
+  const { doc, id } = onTop();
+  // Level with the corner (40, 30), so the hold's own point is at the corner; then a centre clicked on that corner.
+  const held = await draw(doc, id, "circle", [[55, 30], [58, 30]]);
+  assert.ok(sketchOf(held, id).points.some((p) => p.x === 40 && p.y === 30));
+  const { tool } = clickAt(held, startTool("circle", id), [40, 30]);
+  const plane = { origin: [0, 0, 20], xAxis: [1, 0, 0], normal: [0, 0, 1] } as Plane;
+  const shown = sketchDrawings(held, { tool, grid: 10, pointer: null }, new Map([[id, plane]])).flatMap((d) => (d.editing ? [d.editing.points] : []));
+  assert.deepEqual(shown, [[[55, 30], [40, 30]]]);
 });
 
 test("a person's own point on a corner with a Horizontal made by hand stays in sight, and stays when that is deleted", async () => {
