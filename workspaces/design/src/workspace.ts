@@ -8367,7 +8367,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       constructBox.dispose();
       viewport.clearOverlay(CONSTRUCT_OVERLAY);
       startCard.element.remove();
-      firstPath.element.remove();
+      firstPath.remove();
       solidCard.element.remove();
       ctx.viewport.clearOverlay(SOLID_OVERLAY); // the card that explained the marks is gone (an Undo mounts Design again)
       if (fold) {

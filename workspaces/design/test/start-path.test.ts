@@ -166,8 +166,9 @@ function storage(map = new Map<string, string>()) {
 }
 const stored = (s: ReturnType<typeof storage>) => JSON.parse(s.map.get("spindlelabs-settings") ?? "{}");
 
-function made(store = storage(), visit = { fresh: true, search: "", pending: null as string | null }, width = 1280) {
+function made(store = storage(), visit = { fresh: true, search: "", pending: null as string | null }, width = 1280, Watch?: unknown) {
   const window = new Window({ width, height: 800 });
+  if (Watch) (window as unknown as { ResizeObserver: unknown }).ResizeObserver = Watch;
   const doc = window.document as unknown as Document;
   // The toolbar's own buttons the path lights.
   doc.body.innerHTML = `<button id="create-sketch">Create sketch</button><button id="extrude">Extrude</button><button id="tool-export_stl">STL</button>`;
@@ -190,7 +191,7 @@ function made(store = storage(), visit = { fresh: true, search: "", pending: nul
   // Closing the window takes the card out first, as Design's unmount does, so its ring's look ends.
   const close = window.close.bind(window);
   window.close = () => {
-    path.element.remove();
+    path.remove();
     close();
   };
   return { window, doc, path, ran, told, store, $, states, ringed, landingGone: () => ready!() };
@@ -414,4 +415,37 @@ test("the card: a lit button drawn again (the phone's bar over the view) is lit 
   assert.equal(t.ringed(), "extrude");
   assert.equal(fresh.classList.contains("start-ring"), true, "the new one");
   t.window.close();
+});
+
+test("regression: the watch on the view's size ends with the card (each design closed stayed in memory)", () => {
+  // Counted by hand: nothing watched before the card shows; the view watched while it does; nothing once it is
+  // hidden or taken off, and a landing page closed after that starts no new watch.
+  const watched = new Set<Element>();
+  class Counted {
+    private mine: Element[] = [];
+    observe(el: Element) { this.mine.push(el); watched.add(el); }
+    unobserve() {}
+    disconnect() { for (const el of this.mine) watched.delete(el); this.mine = []; }
+  }
+  const t = made(storage(), { fresh: true, search: "", pending: null }, 375, Counted);
+  assert.equal(watched.size, 0, "not shown yet");
+  t.landingGone();
+  t.path.update(freshDesign(), "none", none);
+  assert.equal(watched.has(t.path.element.parentElement!), true, "the view, while the card shows");
+  t.path.update(undefined, "none", none);
+  assert.equal(watched.size, 0, "Design asleep");
+  t.path.update(freshDesign(), "none", none);
+  assert.ok(watched.size > 0, "back again");
+  t.path.remove();
+  assert.equal(watched.size, 0, "taken off with its view");
+  assert.equal(t.path.element.isConnected, false);
+  t.path.update(freshDesign(), "none", none);
+  assert.equal(watched.size, 0, "nothing after that starts it again");
+  t.window.close();
+  const early = made(storage(), { fresh: true, search: "", pending: null }, 375, Counted);
+  early.path.update(freshDesign(), "none", none);
+  early.path.remove();
+  early.landingGone();
+  assert.equal(watched.size, 0, "the landing page closed after the view went");
+  early.window.close();
 });

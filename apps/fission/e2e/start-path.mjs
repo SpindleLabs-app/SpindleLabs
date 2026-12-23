@@ -104,7 +104,21 @@ async function follows(page, width, tap) {
   assert.equal(await ringed(page), "create-sketch", "Create sketch lit on the toolbar");
   assert.equal(await page.getAttribute("#start-path", "data-open"), String(!tap), "open on a wide screen; one line on a phone");
   await clear(page, `${what}, blank design`);
-  if (tap) assert.ok(await page.evaluate(() => document.querySelector(".start-path-kicker").getBoundingClientRect().right <= document.getElementById("start-path-quick").getBoundingClientRect().left), `${what}: its button beside its name, not over it`);
+  if (tap) {
+    // Name, button and ✕ in a row, each clear of the next; again in wider letters (GitHub's machines have a wider
+    // font than this check's author had: there the button lay over the name at 320 px).
+    const inRow = () => page.evaluate(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(document.querySelector(".start-path-kicker"));
+      const [card, name, quick, close] = [box("#start-path"), words.getBoundingClientRect(), box("#start-path-quick"), box("#start-path-close")];
+      return card.left <= name.left && name.right <= quick.left && quick.right <= close.left && close.right <= card.right && name.top >= card.top && name.bottom <= card.bottom && quick.width >= 44 && quick.height >= 44;
+    });
+    assert.ok(await inRow(), `${what}: its button beside its name, not over it`);
+    const wider = await page.addStyleTag({ content: "#start-path, #start-path * { letter-spacing: 1.2px !important; }" });
+    assert.ok(await inRow(), `${what}: the same in wider letters`);
+    await wider.evaluate((style) => style.remove());
+  }
   await shot(page, `${width}-1-blank`);
 
   await press(page, tap ? "#start-path-quick" : "#start-path-sketch", tap);

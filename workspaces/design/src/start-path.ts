@@ -159,6 +159,8 @@ export interface StartPath {
   exported(): void;
   /** Whether it is on screen now (the start card stays away while it is). */
   readonly showing: boolean;
+  /** Takes it off with its view, for good. */
+  remove(): void;
 }
 
 /** How long the finished path stays before it goes by itself, in ms. */
@@ -307,20 +309,27 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
     const height = host.getBoundingClientRect().bottom - bar.getBoundingClientRect().top;
     el.style.setProperty("--start-path-bottom", `${Math.max(0, Math.round(height)) + 8}px`);
   }
-  // The controls change rows with the view's width and a sheet opening; the watch goes with the view.
+  // The controls change rows with the view's width and a sheet opening. Watched only while the card shows: a watch left
+  // running keeps the view it watches in memory after it is closed (e2e/closed-views.mjs).
   const Watch = doc.defaultView?.ResizeObserver;
-  if (Watch) {
-    const rows = new Watch(() => place());
+  const rows = Watch ? new Watch(() => place()) : null;
+  let watching = false;
+  function watchRows(on: boolean) {
+    if (rows === null || on === watching) return;
+    watching = on;
+    if (!on) return rows.disconnect();
     rows.observe(host);
     const bar = host.querySelector(".view-controls");
     if (bar) rows.observe(bar);
   }
+  let removed = false;
 
   function draw() {
     const d = last.doc;
-    const showing = offered && landingGone && d !== undefined && (record() === "on" || doneAt !== null);
+    const showing = !removed && offered && landingGone && d !== undefined && (record() === "on" || doneAt !== null);
     el.hidden = !showing;
     tell(showing);
+    watchRows(showing);
     if (!showing) return light(null);
     const progress = pathProgress(d, { closedSeen, exported, failed: last.failed });
     if (progress.current === null && doneAt === null) {
@@ -422,6 +431,13 @@ export function startPath(host: HTMLElement, actions: StartPathActions, storage:
     },
     get showing() {
       return !el.hidden;
+    },
+    remove() {
+      removed = true;
+      if (doneTimer !== null) clearTimeout(doneTimer);
+      doneTimer = null;
+      watchRows(false);
+      el.remove(); // its ring's look ends with it (`light`)
     },
   };
 }

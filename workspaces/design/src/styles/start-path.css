@@ -85,7 +85,12 @@
   .start-path .start-path-actions > button:not(#none) { min-height: 44px; flex: 1 1 auto; }
   /* A softer glow on a phone (Ben 2026-12-11: the full one was too much on a small screen). */
   .start-path .start-path-actions > button.start-path-main:not(#none) { box-shadow: 0 1px 0 var(--shade-white-025) inset, 0 2px 6px var(--shade-74-168-255-016); }
-  .start-path[data-open="false"][data-quick="true"] .start-path-quick:not(#none):not([hidden]) { display: block; position: absolute; top: 2px; right: 48px; min-height: 44px; padding: 0 14px; background: var(--look-primary-fill); border: 1px solid transparent; border-radius: var(--look-radius-pill); color: var(--look-on-accent); font: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 1px 0 var(--shade-white-025) inset, 0 2px 6px var(--shade-74-168-255-016); cursor: pointer; }
+  /* Name, button and ✕ stand in a row, so none can lie over another whatever the font: the name wraps when short of room. */
+  .start-path:where([data-open="false"][data-quick="true"]:not([hidden])):not(#none) { display: flex; align-items: center; gap: 4px; }
+  .start-path[data-open="false"][data-quick="true"] .start-path-head:not(#none) { flex: 1 1 0; width: auto; min-width: 0; padding-right: 0; }
+  .start-path[data-open="false"][data-quick="true"] .start-path-kicker { min-width: 0; line-height: 1.2; }
+  .start-path[data-open="false"][data-quick="true"] .start-path-close:not(#none) { position: static; flex: none; }
+  .start-path[data-open="false"][data-quick="true"] .start-path-quick:not(#none):not([hidden]) { display: block; flex: none; min-height: 44px; padding: 0 14px; background: var(--look-primary-fill); border: 1px solid transparent; border-radius: var(--look-radius-pill); color: var(--look-on-accent); font: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 1px 0 var(--shade-white-025) inset, 0 2px 6px var(--shade-74-168-255-016); cursor: pointer; }
   /* The folded line keeps its kicker; the step's name and count give way to its button. */
   .start-path[data-open="false"][data-quick="true"] .start-path-now, .start-path[data-open="false"][data-quick="true"] .start-path-count { display: none; }
   /* Its chevron stays beside the kicker, clear of the button (it sat under it). */
@@ -94,7 +99,7 @@
   .start-path[data-open="false"][data-brief="true"] .start-path-kicker, .start-path[data-open="false"][data-brief="true"] .start-path-count { display: none; }
   .start-path[data-open="false"][data-brief="true"] .start-path-now { font-size: 13px; }
 }
-/* The narrowest phones: the longest button ("Create sketch") leaves 60 px for "Start here". */
+/* The narrowest phones: the longest button ("Create sketch") leaves about 60 px for "Start here". */
 @media (max-width: 360px) {
   .start-path[data-open="false"][data-quick="true"] .start-path-head:not(#none) { padding-left: 8px; }
   .start-path[data-open="false"][data-quick="true"] .start-path-kicker { letter-spacing: 0; text-transform: none; }
