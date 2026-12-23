@@ -3305,7 +3305,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (lastScene) showBodies(lastScene); // where the sketch sees them (#540 item 1)
     showBar(doc); // the playback buttons that would roll the sketch back are off (24f5)
     void showOutline();
-    showStart(); // Start here moves on from "Pick a plane" (A8)
+    showStart(); // Start here moves on: the plane is picked (A8)
   }
 
   /** Line, Rectangle, Circle or an arc (3-point, centre or tangent; the buttons and Create menu, or L, R, C, A and T): what was part way through is dropped, as Escape would, except that a line chain and a tangent arc carry on from each other's last point (`switchTool`). */

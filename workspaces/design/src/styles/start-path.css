@@ -73,7 +73,8 @@
    docked Undo, Redo and History (8 + 48 px), so it covers none of them, nor the arrow or the drawing over it; opened,
    it grows upwards. Full-size targets. */
 @media (max-width: 640px) {
-  .start-path:not(#none) { top: auto; bottom: var(--start-path-bottom, 112px); left: 8px; right: 64px; width: auto; min-width: 0; max-height: calc(100% - var(--start-path-bottom, 112px) - 64px); overflow-y: auto; margin: 0; padding: 4px 4px 12px; }
+  .start-path { --start-path-bottom: 112px; } /* until `place` has measured */
+  .start-path:not(#none) { top: auto; bottom: var(--start-path-bottom); left: 8px; right: 64px; width: auto; min-width: 0; max-height: calc(100% - var(--start-path-bottom) - 64px); overflow-y: auto; margin: 0; padding: 4px 4px 12px; }
   .start-path[data-open="false"]:not(#none) { padding: 2px 4px; border-radius: var(--look-radius-m); }
   .start-path .start-path-head:not(#none) { min-height: 44px; padding-right: 48px; }
   .start-path .start-path-close:not(#none) { width: 44px; height: 44px; top: 2px; right: 2px; }
