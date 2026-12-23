@@ -91,3 +91,31 @@ test("a refusal in inches names inches in the box", () => {
   assert.match(doc.querySelector("label[data-field=length] .typed-entry-error")!.textContent!, /more than 0 in/);
   assert.deepEqual(boxes.locks, {});
 });
+
+test("bug-reports #75 M8-4: 10 mm typed, the unit switched to inches before Enter, is still 10 mm, not the 0.394 in shown", () => {
+  const { doc, boxes, choose, type } = setup();
+  boxes.show(["width", "height"], { width: 1, height: 1 }, 0, 0);
+  type("typed-width", "10");
+  choose("in");
+  const input = doc.querySelector<HTMLInputElement>("#typed-width")!;
+  assert.equal(input.value, "0.394"); // 10 / 25.4 = 0.3937..., as boxes show inches
+  assert.equal(boxes.locks.width, 10, "0.394 in would be 0.394 x 25.4 = 10.0076 mm");
+  // Back to millimetres: the very text typed.
+  choose("mm");
+  assert.equal(input.value, "10");
+  assert.equal(boxes.locks.width, 10);
+  // An Enter that placed nothing empties the boxes and gives back what it took: the exact length with it.
+  choose("in");
+  const texts = boxes.texts();
+  boxes.clear();
+  assert.equal(boxes.locks.width, undefined);
+  assert.equal(boxes.restore(texts), true);
+  assert.equal(boxes.locks.width, 10);
+  // The same text typed by hand is what it says: 0.394 x 25.4 = 10.0076.
+  type("typed-width", "0.394");
+  assert.ok(Math.abs(boxes.locks.width! - 10.0076) < 1e-9);
+  // And after the boxes were emptied, typed in the box beside it too.
+  boxes.clear();
+  type("typed-height", "0.394");
+  assert.ok(Math.abs(boxes.locks.height! - 10.0076) < 1e-9);
+});
