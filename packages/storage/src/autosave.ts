@@ -107,6 +107,14 @@ export interface Autosave {
    * are here, it goes aside (`asideKey`), never over them (hunt C1).
    */
   leaving(): boolean;
+  /**
+   * Before another project takes this one's place: true once the store or the
+   * journal holds every change. The store is waited for only when the journal
+   * can't take them, STORAGE_ANSWER_MS at most. False when neither could, so
+   * the page asks first (bug-reports #80: a full browser, and Open threw the
+   * design away without a word).
+   */
+  secured(): Promise<boolean>;
   /** Stops for good: a waiting save is dropped, one in flight finishes. */
   stop(): void;
   /**
@@ -206,6 +214,8 @@ export function startAutosave(
   let overdue = false;
   /** Settles when the save in flight (if any) has finished, either way. */
   let flight: Promise<void> = Promise.resolve();
+  /** Settles when the save running (if any) has ended, with the one asked for meanwhile, and said how it went. */
+  let running: Promise<void> = Promise.resolve();
   let again = false;
   let stopped = false;
   const key = unsavedKey(id);
@@ -421,14 +431,17 @@ export function startAutosave(
     retry = null;
   };
 
-  async function save() {
+  function save(): Promise<void> {
     timer = null;
     noRetry();
-    if (stopped) return;
+    if (stopped) return Promise.resolve();
     if (inFlight) {
       again = true;
-      return;
+      return running;
     }
+    return (running = saveNow());
+  }
+  async function saveNow(): Promise<void> {
     const v = version; // the project read next holds every change counted so far
     // A clock behind the last save, or still at it: just after it instead, so this save is never older than the state it
     // replaces, and a journal entry another tab stamped with that state's time is not put back over it (B5).
@@ -579,6 +592,16 @@ export function startAutosave(
         void save();
       } else if (!inFlight) void save(); // the last save failed: try once more
       return kept;
+    },
+    async secured() {
+      if (stopped || storedVersion === version || journalNow()) return true;
+      if (!overdue) {
+        if (timer !== null) timers.clearTimeout(timer);
+        let late: unknown = null;
+        await Promise.race([save(), new Promise<void>((give) => (late = timers.setTimeout(give, STORAGE_ANSWER_MS)))]);
+        timers.clearTimeout(late);
+      }
+      return storedVersion === version || journalNow();
     },
     stop,
     finish() {

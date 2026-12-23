@@ -131,9 +131,14 @@ export function angleWords(around: number, up: number): string {
   return up === 0 ? `level, ${way}` : `${way}, ${tilt}`;
 }
 
-/** An aim in words: "along the edge between Top face and Side 1", "square into Front face", "level, towards +Y". */
-export function aimWords(aim: Aim): string {
+/**
+ * An aim in words: "along the edge between Top face and Side 1", "square into Front face", "level, towards +Y". Aimed by
+ * a face the part is `held` at, it is said from there ("straight away from Foot face"): "square into" the foot of a
+ * handle reads as a push against the door it is pulled away from (bug-reports #67, T1-6).
+ */
+export function aimWords(aim: Aim, held: readonly HeldFace[] = []): string {
   if (aim.kind === "edge") return `along the edge between ${aim.faces[0].label} and ${aim.faces[1].label}${aim.reversed ? ", the other way" : ""}`;
+  if (aim.kind === "face" && held.some((f) => f.ref.id === aim.face.ref.id)) return `${aim.reversed ? "straight towards" : "straight away from"} ${aim.face.label}`;
   if (aim.kind === "face") return `${aim.reversed ? "square out of" : "square into"} ${aim.face.label}`;
   return angleWords(aim.around, aim.up);
 }

@@ -189,8 +189,8 @@ test("Escape and Close shut it; keys pressed in it never reach the document", as
 });
 
 test("hand-worked: the words about projects from before signing in", () => {
-  assert.equal(othersWords("ask", 1), "1 project was in this browser before you signed in. Keep it in your account too? On a shared computer it may be someone else's. Nothing is sent until you choose.");
-  assert.equal(othersWords("ask", 3), "3 projects were in this browser before you signed in. Keep them in your account too? On a shared computer they may be someone else's. Nothing is sent until you choose.");
+  assert.equal(othersWords("ask", 1), "1 project was in this browser before you signed in. Keep it in your account too? On a shared computer it may be someone else's. It isn't sent until you choose.");
+  assert.equal(othersWords("ask", 3), "3 projects were in this browser before you signed in. Keep them in your account too? On a shared computer they may be someone else's. They aren't sent until you choose.");
   assert.equal(othersWords("left", 2), "2 projects were in this browser before you signed in and aren't kept in your account.");
 });
 
@@ -245,4 +245,27 @@ test("issue #628 item 2: no offer with keeping off, with none gone, or from a sh
     await p.dialog.show();
     assert.equal(p.doc.getElementById("my-designs-gone")!.children.length, 0);
   }
+});
+
+test("the open design with a newer one in the account (another device's): its row says so and offers it; the open one itself has no Open (bug-reports #63, L5-6)", async () => {
+  const p = page({ newer: () => "d2" });
+  await p.dialog.show();
+  const row = p.doc.querySelector<HTMLElement>('.my-design[data-id="d2"]')!;
+  assert.match(row.querySelector(".my-design-when")!.textContent!, /on another device · an older one is open now$/);
+  const open = row.querySelector<HTMLButtonElement>(".my-design-open")!;
+  assert.equal(open.textContent, "Open newer");
+  open.click();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(p.calls, ["open d2"]);
+  // Another design than the open one is never marked by it.
+  assert.deepEqual(designRows(designs, "d2", NOW, day, "d1").map((r) => r.newer), [false, false]);
+  const plain = page({ newer: () => null });
+  await plain.dialog.show();
+  assert.equal(plain.doc.querySelector('.my-design[data-id="d2"] .my-design-open'), null);
+});
+
+test("words about the last round show with no design in the account too: the only one may be too big for it (bug-reports #63, L5-4)", async () => {
+  const p = page({ list: async () => [], syncWords: () => "“Big” is too big" });
+  await p.dialog.show();
+  assert.equal(p.doc.querySelector("#my-designs-status")!.textContent, "“Big” is too big");
 });

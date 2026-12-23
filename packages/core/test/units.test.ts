@@ -174,3 +174,33 @@ test("summaryInUnit: a Chamfer's sizes in inches (bug hunt 2026-11-18 D-7: they 
   assert.equal(summaryInUnit("Chamfer 1 edge of Box 1, 2.54 mm", "mm"), "Chamfer 1 edge of Box 1, 2.54 mm");
   assert.equal(summaryInUnit("Rename of 5 mm stuff", "in"), "Rename of 5 mm stuff");
 });
+
+test("summaryInUnit: Pattern, Shell, Scale, construction and every kind of Extrude in inches (bug-reports #66, D1-3: they stayed mm)", async () => {
+  const { summaryInUnit } = await import("../src/model/units.ts");
+  // By hand: 25.4 mm = 1 in, 12.7 = 0.5, 50.8 = 2, 2.54 = 0.1, 40 = 1.5748 -> 1.575, 10 = 0.3937 -> 0.394.
+  const said: [string, string][] = [
+    ["5 of Box 1 in a row along X, 25.4 mm apart", "5 of Box 1 in a row along X, 1 in apart"],
+    ["5 of Box 1 in a row along X, -12.7 mm apart, joined", "5 of Box 1 in a row along X, -0.5 in apart, joined"],
+    ["3 × 2 of Box 1 and Box 2 in a grid along X and Y, 25.4 mm and 50.8 mm apart, joined", "3 × 2 of Box 1 and Box 2 in a grid along X and Y, 1 in and 2 in apart, joined"],
+    ["Shell Box 1, 2.54 mm walls, 1 face open", "Shell Box 1, 0.1 in walls, 1 face open"],
+    ["Shell Box 1, 2.54 mm walls, 2 faces open", "Shell Box 1, 0.1 in walls, 2 faces open"],
+    ["Shell Box 1, 2.54 mm walls, sealed", "Shell Box 1, 0.1 in walls, sealed"],
+    ["Scale Box 1 by 2× about (40, 0, 0) mm, moved by (10, 0, 0) mm", "Scale Box 1 by 2× about (1.575, 0, 0) in, moved by (0.394, 0, 0) in"],
+    ["Move Box 1 by (25.4, 0, 0) mm, turned 90° about Z, scaled 2× about (0, -50.8, 0) mm", "Move Box 1 by (1, 0, 0) in, turned 90° about Z, scaled 2× about (0, -2, 0) in"],
+    ["Offset plane, 12.7 mm", "Offset plane, 0.5 in"],
+    ["Extrude Sketch 1 by 25.4 mm, symmetric", "Extrude Sketch 1 by 1 in, symmetric"],
+    ["Extrude Sketch 1 by 25.4 mm, cut from Box 1", "Extrude Sketch 1 by 1 in, cut from Box 1"],
+    ["Extrude Sketch 1 and 2 more profiles by 25.4 mm, flipped, symmetric, joined to Box 1 and Box 2", "Extrude Sketch 1 and 2 more profiles by 1 in, flipped, symmetric, joined to Box 1 and Box 2"],
+    ["Extrude Sketch 1 by 25.4 mm, intersected with Box 1", "Extrude Sketch 1 by 1 in, intersected with Box 1"],
+  ];
+  for (const [mm, inches] of said) {
+    assert.equal(summaryInUnit(mm, "in"), inches);
+    assert.equal(summaryInUnit(mm, "mm"), mm);
+  }
+  // Names that read like sizes stay as they were named.
+  assert.equal(summaryInUnit("Shell Tray, 5 mm walls, 25.4 mm walls, sealed", "in"), "Shell Tray, 5 mm walls, 1 in walls, sealed");
+  assert.equal(summaryInUnit("2 of Peg, 5 mm apart in a row along X, 25.4 mm apart", "in"), "2 of Peg, 5 mm apart in a row along X, 1 in apart");
+  assert.equal(summaryInUnit("Extrude Rod by 5 mm by 25.4 mm, cut from Box 1", "in"), "Extrude Rod by 5 mm by 1 in, cut from Box 1");
+  assert.equal(summaryInUnit("Extrude Sketch 1 by 25.4 mm, cut from Rod by 5 mm", "in"), "Extrude Sketch 1 by 1 in, cut from Rod by 5 mm");
+  for (const same of ["Extrude Sketch 1 through all, cut from Box 1", "6 of Box 1 round the Z axis", "Plane at an angle, 30°", "Midplane"]) assert.equal(summaryInUnit(same, "in"), same);
+});
