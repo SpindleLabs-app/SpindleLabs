@@ -140,7 +140,7 @@ export const CHAPTERS: Chapter[] = [
     title: "The timeline: the recipe, in order",
     status: "partly",
     text: [
-      "Every step you take is a feature, kept in order on the timeline: Sketch 1, Extrude 1 and so on. Change an early feature and everything after it replays to match.",
+      "Every step you take is a feature, kept in order on the timeline: Sketch 1, Extrude 1 and so on. Change an early feature and everything after it is built again.",
       "The hard part: a later step might put a hole on the top side, but after an edit, which side is the top? Side names that survive a rebuild are topological naming.",
       "Sides made by sketches, extrudes and flat joins and cuts keep their names today. Names for every side of round shapes are being built.",
     ],

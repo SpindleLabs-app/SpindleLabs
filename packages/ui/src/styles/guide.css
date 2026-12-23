@@ -63,7 +63,7 @@
   .guide .guide-hint-keys { display: none; }
   .guide .guide-hint-touch { display: inline; }
 }
-.guide .guide-play[aria-pressed="true"] { background: var(--look-active-fill); border-color: var(--look-accent); box-shadow: var(--look-glow); }
+.guide[data-playing] .guide-play { background: var(--look-active-fill); border-color: var(--look-accent); box-shadow: var(--look-glow); }
 .guide .guide-no3d { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); max-width: min(520px, calc(100vw - 32px)); margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--shade-black-045); }
 .guide :focus-visible { outline: 2px solid var(--line-fde68a); outline-offset: 2px; }
 @media (max-width: 759px), (orientation: portrait) {

@@ -222,8 +222,11 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       const unitName = el("span", "", "unit-name", currentUnit(document));
       distanceRow.append(el("span", "", "extrude-label", "Distance"), input, throughWords, " ", unitName, " ", flip, " ", both, " ", through);
       const status = el("p", "extrude-status", "extrude-status");
+      status.setAttribute("role", "status");
       const error = el("p", "extrude-error", "bad");
       error.hidden = true;
+      error.setAttribute("role", "alert");
+      input.setAttribute("aria-describedby", "extrude-error");
       const ok = el("button", "extrude-ok", "", "OK");
       ok.type = "button";
       ok.title = "Make the solid (Enter)";
@@ -346,6 +349,8 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       if (!parts) return;
       parts.error.textContent = wordsInUnit(message, currentUnit(document));
       parts.error.hidden = message === "";
+      if (message !== "") parts.input.setAttribute("aria-invalid", "true");
+      else parts.input.removeAttribute("aria-invalid");
     },
     hide() {
       // Emptied while still drawn, then hidden: a button under the pointer taken out of a panel already hidden leaves Chromium

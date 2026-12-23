@@ -174,7 +174,7 @@ try {
         const eye = '[data-eye="constructions/feature-5"]';
         await until(page, (sel) => document.querySelector(sel) !== null, eye, "Point 1's eye");
         await press(page, eye, tap);
-        await until(page, (sel) => document.querySelector(sel)?.getAttribute("aria-pressed") === "false", eye, "Point 1 hidden");
+        await until(page, (sel) => document.querySelector(sel)?.dataset.shut === "true", eye, "Point 1 hidden");
         await sketchOnXY(page, tap);
         const half = 5 * (await mmPerPixel(page));
         const by = [25 + half * 0.6, 18 - half * 0.8, 0];

@@ -142,8 +142,8 @@ async function foldBrowser(page, open, tap) {
   } else if ((await page.$eval("#browser .browser-fold", (d) => d.open)) !== open) await press(page, "#browser .browser-fold > summary", tap);
 }
 
-/** Each Body row's eye as [its row, its words, pressed, its icon], read in the page. */
-const eyes = (page) => page.$$eval('#browser [data-eye^="body-"]', (es) => es.map((e) => [e.dataset.eye, e.getAttribute("aria-label"), e.getAttribute("aria-pressed"), e.querySelector("svg")?.dataset.icon]));
+/** Each Body row's eye as [its row, its words, shut, its icon], read in the page. */
+const eyes = (page) => page.$$eval('#browser [data-eye^="body-"]', (es) => es.map((e) => [e.dataset.eye, e.getAttribute("aria-label"), e.dataset.shut, e.querySelector("svg")?.dataset.icon]));
 
 let failed = 0;
 async function check(name, fn) {
@@ -371,7 +371,7 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     const box2 = await colourAt(page, top2, view);
     assert.ok(isBody(box2), `body 2 drawn first: ${box2}`);
     await foldBrowser(page, true, tap);
-    assert.deepEqual(await eyes(page), [["body-1", "Hide Body 1", "true", "eye"], ["body-2", "Hide Body 2", "true", "eye"]]);
+    assert.deepEqual(await eyes(page), [["body-1", "Hide Body 1", "false", "eye"], ["body-2", "Hide Body 2", "false", "eye"]]);
     // The eye is the row's first thing on its line, before its icon and words; a finger's 44 px on a phone.
     const eye = await page.locator('#browser [data-eye="body-2"]').boundingBox();
     const row = await page.locator('#browser .tree-row[data-node="body-2"]').boundingBox();
@@ -382,7 +382,7 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     // Hidden: the eye crossed out, the row dimmed and selecting nothing, the body gone from the view, the camera kept.
     await press(page, '#browser [data-eye="body-2"]', tap);
     await until(page, () => document.querySelector('#browser [data-eye="body-2"]')?.getAttribute("aria-label") === "Show Body 2", null, "Body 2 hidden");
-    assert.deepEqual(await eyes(page), [["body-1", "Hide Body 1", "true", "eye"], ["body-2", "Show Body 2", "false", "eye-off"]]);
+    assert.deepEqual(await eyes(page), [["body-1", "Hide Body 1", "false", "eye"], ["body-2", "Show Body 2", "true", "eye-off"]]);
     assert.equal(await page.getAttribute("#undo", "title"), "Undo Hide Body 2 (Ctrl+Z)");
     assert.equal(await page.$eval('#browser .tree-row[data-node="body-2"]', (r) => r.tagName), "SPAN", "a hidden body's row is no button");
     const dim = await page.$eval('#browser .tree-row[data-node="body-2"]', (r) => Number(getComputedStyle(r).opacity));
@@ -450,9 +450,9 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     // Extruded: the square's four lines no longer drawn, Sketch 1's eye shut.
     assert.equal(await data("sketchLines"), "0", "the extruded sketch is hidden");
     await foldBrowser(page, true, tap);
-    const eyeOf = (id) => page.$eval(`#browser [data-eye="${id}"]`, (e) => [e.getAttribute("aria-label"), e.getAttribute("aria-pressed")]);
+    const eyeOf = (id) => page.$eval(`#browser [data-eye="${id}"]`, (e) => [e.getAttribute("aria-label"), e.dataset.shut]);
     // The sketch's row is in the Sketches folder, folded by nobody at first.
-    assert.deepEqual(await eyeOf("sketches/sketch-2"), ["Show Sketch 1", "false"]);
+    assert.deepEqual(await eyeOf("sketches/sketch-2"), ["Show Sketch 1", "true"]);
     if (shots) await page.screenshot({ path: `${shots}/eyes-${width}-sketch-hidden.png` });
     await press(page, '#browser [data-eye="sketches/sketch-2"]', tap);
     await until(page, () => document.querySelector("#viewport").dataset.sketchLines === "4", null, "the sketch's four lines drawn again");
@@ -460,15 +460,15 @@ for (const { width, tap, square, distance, volume, centre, radius: want, top2 } 
     // The Bodies folder's eye, in its title: both bodies gone, the folder left as it was (open), each body's own eye open.
     const openBefore = await page.$eval('#browser details[data-node="bodies"]', (d) => d.open);
     await press(page, '#browser [data-eye="bodies"]', tap);
-    await until(page, () => document.querySelector('#browser [data-eye="bodies"]')?.getAttribute("aria-pressed") === "false", null, "the Bodies folder shut");
+    await until(page, () => document.querySelector('#browser [data-eye="bodies"]')?.dataset.shut === "true", null, "the Bodies folder shut");
     assert.equal(await page.$eval('#browser details[data-node="bodies"]', (d) => d.open), openBefore, "the eye doesn't fold the folder");
-    assert.deepEqual(await eyeOf("body-2"), ["Hide Body 2", "true"]);
+    assert.deepEqual(await eyeOf("body-2"), ["Hide Body 2", "false"]);
     if (shots) await page.screenshot({ path: `${shots}/eyes-${width}-bodies-folder.png` });
     await foldBrowser(page, false, tap);
     for (const p of [top2, [20, 15, 20]]) assert.ok(!isBody(await colourAt(page, p, view)), `nothing drawn at ${p} with the Bodies folder shut`);
     await foldBrowser(page, true, tap);
     await press(page, '#browser [data-eye="bodies"]', tap);
-    await until(page, () => document.querySelector('#browser [data-eye="bodies"]')?.getAttribute("aria-pressed") === "true", null, "the Bodies folder open");
+    await until(page, () => document.querySelector('#browser [data-eye="bodies"]')?.dataset.shut === "false", null, "the Bodies folder open");
     // The origin, folded at first: opened, its XY plane shown and its Z axis hidden.
     assert.equal(await data("origin"), "x y z");
     if (!(await page.$eval('#browser details[data-node="origin"]', (d) => d.open))) await press(page, '#browser details[data-node="origin"] > summary', tap);

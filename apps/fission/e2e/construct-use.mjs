@@ -201,10 +201,10 @@ try {
         await openPanel(page, "browser", tap);
         const eye = '[data-eye="constructions/feature-2"]';
         await until(page, (sel) => document.querySelector(sel) !== null, eye, "Plane 1's eye");
-        assert.equal(await page.$eval(eye, (b) => b.getAttribute("aria-pressed")), "true", "shown at first");
+        assert.equal(await page.$eval(eye, (b) => b.dataset.shut), "false", "shown at first");
         if (shots) await page.screenshot({ path: `${shots}/construct-use-eye-${width}.png` });
         await press(page, eye, tap);
-        await until(page, (sel) => document.querySelector(sel)?.getAttribute("aria-pressed") === "false", eye, "Plane 1 hidden");
+        await until(page, (sel) => document.querySelector(sel)?.dataset.shut === "true", eye, "Plane 1 hidden");
         assert.match(await page.getAttribute("#undo", "title"), /Hide Plane 1/);
         await closePanels(page, tap);
         await press(page, "#create-sketch", tap);
