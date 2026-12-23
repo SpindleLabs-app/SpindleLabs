@@ -93,7 +93,7 @@
           </div>
           <figcaption><span>Six-axis robot arm</span><span>91 bodies</span><span>Modelled in SpindleLabs</span></figcaption>
         </figure>
-        <button type="button" class="landing-arm-pause" id="landing-arm-pause" aria-pressed="false" aria-label="Pause the robot arm's animation" title="Pause the robot arm's animation" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="landing-arm-pause-bars" d="M5 3.5v9M11 3.5v9" /><path class="landing-arm-play" d="M5 3.5v9l8-4.5z" /></svg></button>
+        <button type="button" class="landing-arm-pause" id="landing-arm-pause" data-paused="false" aria-label="Pause the robot arm's animation" title="Pause the robot arm's animation" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path class="landing-arm-pause-bars" d="M5 3.5v9M11 3.5v9" /><path class="landing-arm-play" d="M5 3.5v9l8-4.5z" /></svg></button>
       </section>
 
       <dl class="landing-specs" aria-label="What it is built on">
@@ -260,7 +260,7 @@
         <aside id="split-properties" aria-label="Properties of the second workspace"></aside>
         <div id="split-timeline" role="region" aria-label="Timeline of the second workspace"></div>
       </section>
-      <aside id="assistant" hidden></aside>
+      <aside id="assistant" aria-label="Assistant" hidden></aside>
       <!-- Shown while the app starts (@fission/ui skeleton.ts, styles/skeleton.css: invisible for its first 200 ms); src/loading.ts takes it away. -->
       <div id="app-skeleton" class="skeleton skeleton-app" role="status" aria-label="Loading SpindleLabs…"><div class="skeleton-toolbar"><div class="skeleton-tool-group"><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool-name"></span></div><div class="skeleton-tool-group"><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool-name"></span></div><div class="skeleton-tool-group"><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool"></span><span class="skeleton-bone skeleton-tool-name"></span></div></div><div class="skeleton-browser"><span class="skeleton-bone skeleton-heading"></span><span class="skeleton-bone skeleton-row"></span><span class="skeleton-bone skeleton-row skeleton-row-short"></span><span class="skeleton-bone skeleton-row"></span><span class="skeleton-bone skeleton-row skeleton-row-short"></span><span class="skeleton-bone skeleton-row"></span></div><div class="skeleton-view"><span class="skeleton-bone skeleton-cube"></span><span class="skeleton-bone skeleton-card"></span><span class="skeleton-bone skeleton-pill"></span></div></div>
     </main>

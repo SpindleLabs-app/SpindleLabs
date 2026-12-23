@@ -133,7 +133,7 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
     </nav>
     <div class="guide-nav">
       <button type="button" class="guide-contents-open" aria-expanded="false" aria-controls="guide-contents">Contents</button>
-      <button type="button" class="guide-play" aria-pressed="false" aria-label="Play">Play</button>
+      <button type="button" class="guide-play" aria-label="Play">Play</button>
       <button type="button" class="guide-prev" aria-label="Previous chapter">↑</button>
       <button type="button" class="guide-next">Next ↓</button>
     </div>
@@ -320,7 +320,6 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
     stopGlide();
     play = { y: scroller.scrollTop, last: performance.now() };
     dialog.dataset.playing = "";
-    playButton.setAttribute("aria-pressed", "true");
     playButton.textContent = "Pause";
     playButton.setAttribute("aria-label", "Pause");
     delete hint.dataset.shown;
@@ -329,7 +328,6 @@ export function openGuide(opener?: HTMLElement | null, start?: string): GuideDia
     if (!play) return;
     play = null;
     delete dialog.dataset.playing;
-    playButton.setAttribute("aria-pressed", "false");
     playButton.textContent = "Play";
     playButton.setAttribute("aria-label", "Play");
   }

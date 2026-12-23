@@ -71,7 +71,7 @@ test("regression: STL, 3MF and OBJ each say Extrude 1 still has its old shape, a
   const r = build.results[id];
   assert.ok(r.status === "built" && r.warning, "Extrude 1 is built from its kept shape");
   for (const [k] of VERBS) {
-    const words = `Extrude 1 still has its old shape, and so does the ${k}. Fix it in the timeline (red) to export your latest changes.`;
+    const words = `Extrude 1 still has its old shape, and so does the ${k}. Fix it in the timeline (red, marked failed) to export your latest changes.`;
     const { outcome } = out[k];
     assert.equal(outcome.bad, true, k);
     assert.ok(outcome.message.includes(words), `${k}: ${outcome.message}`);
@@ -107,7 +107,7 @@ test("the mark for an old shape is no failure: its body keeps its row, and the p
   const { doc } = await broken();
   const { failed } = await rebuilt(doc);
   assert.equal(bodyRows(doc, failed).length, 2, "Box 1 and Extrude 1 are both still bodies");
-  assert.equal(printMissingNote(doc, failed), "Extrude 1 still has its old shape, and so does the print. Fix it in the timeline (red) to print your latest changes.");
+  assert.equal(printMissingNote(doc, failed), "Extrude 1 still has its old shape, and so does the print. Fix it in the timeline (red, marked failed) to print your latest changes.");
 });
 
 test("a failed item and an old shape are both said, the failed one first, on the failed one's card", async () => {
@@ -116,7 +116,7 @@ test("a failed item and an old shape are both said, the failed one first, on the
   const both = new Set([...failed, "feature-1"]);
   assert.equal(
     printMissingNote(doc, both),
-    "Box 1 failed, so it is not in the print: the part is printed without it. Fix it in the timeline (red) to include it. Extrude 1 still has its old shape, and so does the print. Fix it in the timeline (red) to print your latest changes.",
+    "Box 1 failed, so it is not in the print: the part is printed without it. Fix it in the timeline (red, marked failed) to include it. Extrude 1 still has its old shape, and so does the print. Fix it in the timeline (red, marked failed) to print your latest changes.",
   );
 });
 

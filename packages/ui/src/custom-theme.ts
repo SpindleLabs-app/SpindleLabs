@@ -6,8 +6,8 @@
 // The base is the light or the dark theme, whichever the primary is closer to,
 // so every token this does not touch keeps its tested value and its contrast.
 // The tokens it does touch are moved so text stays readable: the primary is
-// nudged until the theme's text has 4.5 : 1 on every panel colour (and the dim
-// text 3 : 1), the highlight until it has 3 : 1 on the panel (4.5 : 1 as words),
+// nudged until the theme's text and its dim text have 4.5 : 1 on every panel
+// colour and on the bars' gradients, the highlight until it has 3 : 1 on the panel (4.5 : 1 as words),
 // and each change is returned as a plain-words note for Settings to show.
 // The pure part is here; `apps/fission/public/theme-init.js` replays the stored
 // result before the first paint, and `theme-choice.ts` applies it.
@@ -67,8 +67,8 @@ export interface CustomResult {
   notes: string[];
 }
 
-/** Every colour a person must be able to read on: the page and its two panel colours. */
-const GROUND = ["page", "surface", "surface-raised"] as const;
+/** Every colour a person must be able to read on: the page, its two panel colours, and the ends of the top bar's and the toolbar's gradients (theme.css #topbar, #toolbar; the other end is the surface). */
+const GROUND = ["page", "surface", "surface-raised", "fill-1b2332", "fill-121824"] as const;
 const stepToward = (c: Rgb, base: Base, step: number): Rgb => mix(c, base === "dark" ? BLACK : WHITE, step);
 
 /** How a primary moves the neutral colours: the shift of each fill, line and panel colour from the base theme's page to the primary. */
@@ -111,7 +111,7 @@ export function deriveCustom(asked: Partial<CustomColours>, tokens: { dark: Toke
     const ground = shifted(own, p);
     return GROUND.every((g) => {
       const c = solid(ground[`--${g}`]);
-      return !c || (contrast(text, c) >= 4.5 && contrast(dim, c) >= 3);
+      return !c || (contrast(text, c) >= 4.5 && contrast(dim, c) >= 4.5);
     });
   };
   const wanted = primary;
@@ -125,7 +125,9 @@ export function deriveCustom(asked: Partial<CustomColours>, tokens: { dark: Toke
   for (let i = 0; i < 40 && contrast(highlight, ground) < 3; i++) highlight = stepToward(highlight, base === "dark" ? "light" : "dark", 0.05);
   if (toHex(wantedHighlight) !== toHex(highlight)) notes.push(`Highlight ${toHex(wantedHighlight)} was too faint on the panels, so it is now ${toHex(highlight)}.`);
   let words = highlight;
-  for (let i = 0; i < 40 && contrast(words, ground) < 4.5; i++) words = mix(words, base === "dark" ? WHITE : BLACK, 0.05);
+  // On the panel, and on a chosen button's fill there (theme.css --look-active-fill: the highlight at 0.16).
+  const chosen = mix(ground, highlight, 0.16);
+  for (let i = 0; i < 40 && Math.min(contrast(words, ground), contrast(words, chosen)) < 4.5; i++) words = mix(words, base === "dark" ? WHITE : BLACK, 0.05);
   const bright = mix(highlight, WHITE, 0.12);
   const deep = mix(highlight, BLACK, 0.12);
   vars["--accent"] = toHex(highlight);

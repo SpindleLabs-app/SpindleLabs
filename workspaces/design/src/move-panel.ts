@@ -281,9 +281,11 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
   const buttons = el("div", "", "move-panel-buttons");
   buttons.append(ok, cancel, snap, signKey(ROWS.flatMap((r) => r.keys).filter((k) => k !== MOVE_SCALE).map((k) => inputs.get(k)!)));
   const note = el("p", "move-note", "move-panel-note");
-  const later = el("p", "move-later", "move-panel-hint");
+  // In the panel and last in it: as a line over the view it was drawn across the app's name, and above OK it moved the buttons as it came.
+  const later = el("p", "move-later", "move-panel-note");
+  later.setAttribute("role", "status");
   later.hidden = true;
-  box.append(title, bodies, snapNote, pick, rows[0], rows[1], rows[3], pivot, error, later, note, buttons);
+  box.append(title, bodies, snapNote, pick, rows[0], rows[1], rows[3], pivot, error, note, buttons, later);
   /** The rows this tool shows, and any other that holds something; the note says what OK does with what is shown. */
   const showRows = () => {
     const holds = (keys: readonly MoveBox[]) => keys.some((k) => Number(inputs.get(k)!.value) !== 0);
