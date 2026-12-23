@@ -5,7 +5,7 @@
 // kernel; the viewport is a stand-in that keeps the last mesh and the last
 // selection highlight it was asked to draw. Not a journey itself.
 import assert from "node:assert/strict";
-import { ActionRegistry, ChangeNotes, createHistory, createSelection, DependencyGraph, DownstreamRegistry, emptyProject, KernelError, ORIGIN_AT_FIRST, projectFromJson, projectToJson, RepresentationRegistry, type DisplayMesh, type AnalysisOverlay, type ExtrudePointer, type ExtrudeShow, type KernelCalls, type MountedWorkspace, type MoveHandlesShow, type MovePointer, type Command, type OriginPlane, type OriginShown, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type ViewportHighlight, type ViewportPick, type WorkspaceContext, type WorkspacePlugin } from "@fission/core";
+import { type KernelClient, ActionRegistry, ChangeNotes, createHistory, createSelection, DependencyGraph, DownstreamRegistry, emptyProject, KernelError, ORIGIN_AT_FIRST, projectFromJson, projectToJson, RepresentationRegistry, type DisplayMesh, type AnalysisOverlay, type ExtrudePointer, type ExtrudeShow, type KernelCalls, type MountedWorkspace, type MoveHandlesShow, type MovePointer, type Command, type OriginPlane, type OriginShown, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type ViewportHighlight, type ViewportPick, type WorkspaceContext, type WorkspacePlugin } from "@fission/core";
 import { designWorkspace, type DesignDocument } from "@fission/design";
 import { shellPresses } from "../../../apps/fission/src/shell-presses.ts";
 import { nodeKernel } from "../src/node-kernel.ts";
@@ -54,11 +54,12 @@ export function chooseShape(a: { window: { document: unknown; Event: unknown } }
 }
 
 /**
+ * `options.own`: a kernel client of the test's own in place of the shared kernel (stopping-kernel.ts, one that stops).
  * `options.helper`: Design gets a helper kernel (the shell's second kernel for live previews), here the same node kernel
  * behind a second handle, so the exact previews (Combine's result, a sketch's live bodies, a timeline drop, the AI's
  * change) are built as in the app. Off by default: the journeys written before it run as they did.
  */
-export async function app(start: DesignDocument, plugin: WorkspacePlugin = designWorkspace, options: { actions?: ActionRegistry; helper?: boolean } = {}) {
+export async function app(start: DesignDocument, plugin: WorkspacePlugin = designWorkspace, options: { actions?: ActionRegistry; helper?: boolean; own?: KernelClient } = {}) {
   await previous?.close();
   const window = new Window({ width: 1280, height: 800 });
   const document = window.document as unknown as Document;
@@ -93,9 +94,10 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
         return Promise.reject(new KernelError({ kind: "internal", inputs: [], message: `injected kernel failure (${op})` }));
       }
       if (op === "body_build") builds++;
-      const call = () => (kernel.call as (op: string, ...a: unknown[]) => Promise<unknown>)(op, ...args);
+      const call = () => ((options.own ?? kernel).call.bind(options.own ?? kernel) as (op: string, ...a: unknown[]) => Promise<unknown>)(op, ...args);
       return gate ? gate.then(call) : call();
     }) as KernelCalls["call"],
+    ...(options.own && { onRestart: (listener: () => void) => options.own!.onRestart(listener) }),
   };
   const element = slot();
   const viewport: SharedViewport = {
@@ -326,10 +328,11 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
     },
     /** Design put to sleep, as the shell does before it puts it away for another project. */
     sleep: () => view.sleep?.(),
-    /** Another workspace shown, then Design again (X7: asleep, then woken). */
-    async away() {
+    /** Another workspace shown, then Design again (X7: asleep, then woken); `there` is what is done in the other one. */
+    async away(there?: () => void) {
       view.sleep?.();
       await settle();
+      there?.();
       view.wake?.();
       await settle();
     },

@@ -362,6 +362,12 @@ export function printView(host: HTMLElement, p: Playback): PrintView {
     requestAnimationFrame(draw);
   };
   controls.addEventListener("change", redraw);
+  // The browser took 3D drawing away (a sleeping laptop, a graphics driver restarted) and gave it back empty: this view
+  // draws only when asked, so it stayed blank until touched, then came back without its shadows (private bug-reports #73).
+  canvas.addEventListener("webglcontextrestored", () => {
+    shadowsStale = true;
+    redraw();
+  });
 
   const m = new THREE.Matrix4();
   let time = p.seconds;

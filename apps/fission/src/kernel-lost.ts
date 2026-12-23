@@ -16,10 +16,11 @@
 // replaced as well.
 import type { KernelCalls } from "@fission/core";
 import { hideNotice, showNotice } from "./app-notice.ts";
+import { reloadToLatest } from "./app-reload.ts";
 import { reloadFor, watchStarted, type TabStore } from "./fresh-open.ts";
 
 export const UPDATED = "SpindleLabs was updated while this page was open. Reload to get the new version; your design is kept.";
-export const UNREACHABLE = "The geometry engine couldn't download, so parts can't be built. Check the connection; your design is kept.";
+export const UNREACHABLE = "The geometry engine couldn't download, so parts can't be built. Check the connection, and that this browser is up to date; your design is kept.";
 
 /** The paths of `doc`'s scripts (its built entry: assets/index-<hash>.js), against `base`. */
 const scripts = (doc: Document, base: string) =>
@@ -64,7 +65,7 @@ export function reloadedInto(live: string | null): boolean {
   if (reloading) return true;
   if (!reloadFor(live, started(), tabStore())) return false;
   reloading = true;
-  location.reload();
+  void reloadToLatest();
   return true;
 }
 
@@ -92,7 +93,7 @@ export function watchKernel(kernel: KernelCalls, live: () => Promise<string | nu
     const build = await live();
     if (reloadedInto(build)) return;
     if (build !== null) {
-      showNotice("updated", UPDATED, { label: "Reload", title: "Reload to use the new version; your design is kept", press: () => location.reload() });
+      showNotice("updated", UPDATED, { label: "Reload", title: "Reload to use the new version; your design is kept", press: () => void reloadToLatest() });
     } else if (missing) {
       showNotice("unreachable", UNREACHABLE, { label: "Try again", title: "Download the geometry engine again; your design is kept", press: retry });
     }

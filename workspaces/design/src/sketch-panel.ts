@@ -119,6 +119,7 @@ export function sketchPanel(slot: HTMLElement, on: SketchPanelEvents): SketchPan
   return {
     showPick(constructs = [], again) {
       const planes = el("div", { className: "sketch-planes" });
+      planes.dataset.tabFirst = ""; // the next Tab goes here (key-focus.ts)
       planes.setAttribute("role", "group");
       planes.setAttribute("aria-label", "Planes");
       for (const p of ORIGIN_PLANES) planes.append(button(p.label, `sketch-plane-${p.id}`, () => on.pickPlane(p.id)));

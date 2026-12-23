@@ -24,6 +24,8 @@ export const TOLD_KEY = "spindlelabs.offline.told";
 export const OFFLINE_WORDS = {
   kept: "SpindleLabs is now kept on this device, so it opens without internet. To add it as an app, choose Install in the browser's address bar or menu.",
   offline: "You're offline. SpindleLabs still works, and your designs save on this device. Signing in and your account's copies wait until you're back online.",
+  offlineNotKept: "You're offline, and SpindleLabs isn't kept on this device, so keep this page open until you're back online. Your designs save on this device.",
+  notKept: "SpindleLabs couldn't be kept on this device yet, so it still needs the internet to open. It tries again the next time you open it.",
   blocked: "This browser won't keep SpindleLabs for offline use (its settings block it), so it still needs the internet to open.",
 } as const;
 
@@ -42,9 +44,15 @@ const WORDS: Record<Shown, string> = {
   elsewhere: "SpindleLabs was updated in another tab. Reload to use the new version here too.",
 };
 
-/** The worker could not keep a new version for lack of storage (it says so once, then waits a day before trying again). */
-function showNoRoom() {
-  show("no-room", "There isn't enough storage on this device to keep the new version of SpindleLabs for offline use, so this version stays. Freeing some space lets it update.", {
+/** What a worker without the storage to keep SpindleLabs says: `kept`, whether a version is kept already (an update) or none is. */
+export const noRoomWords = (kept: boolean) =>
+  kept
+    ? "There isn't enough storage on this device to keep the new version of SpindleLabs for offline use, so this version stays. Freeing some space lets it update."
+    : "There isn't enough storage on this device to keep SpindleLabs for offline use, so it still needs the internet to open. Freeing some space lets it be kept.";
+
+/** The worker could not keep a version for lack of storage (it says so once, then waits a day before trying again). */
+function showNoRoom(kept: boolean) {
+  show("no-room", noRoomWords(kept), {
     label: "OK",
     title: "Hide this notice",
     press: () => hideNotice("no-room"),
@@ -90,21 +98,23 @@ function tellKept() {
 
 /**
  * While the device has no connection, a small "Offline" mark beside the save status (gone once back online); pressed,
- * it says what still works. Never a notice over the view on its own: on a phone that covers the buttons people tap.
+ * it says what still works (or, with nothing kept yet, to keep the page open). Never a notice over the view on its own: on a phone that covers the buttons people tap.
  */
-function followConnection() {
+function followConnection(reg: ServiceWorkerRegistration) {
+  const words = () => (reg.active ? "offline" : "offlineNotKept"); // only a kept copy opens again without internet
   const now = () => {
     const mark = document.getElementById("offline-status");
     if (navigator.onLine) {
       mark?.remove();
       hideNotice("offline");
+      hideNotice("offlineNotKept");
       return;
     }
     if (mark) return;
     const button = Object.assign(document.createElement("button"), { type: "button", id: "offline-status", className: "offline-status", textContent: "Offline" });
-    button.title = OFFLINE_WORDS.offline;
-    button.setAttribute("aria-label", OFFLINE_WORDS.offline);
-    button.addEventListener("click", () => sayOnce("offline")); // never over an update's or a lost kernel's notice
+    button.title = OFFLINE_WORDS[words()];
+    button.setAttribute("aria-label", OFFLINE_WORDS[words()]);
+    button.addEventListener("click", () => sayOnce(words())); // never over an update's or a lost kernel's notice
     const status = document.getElementById("save-status");
     if (status) status.after(button);
     else document.body.append(button);
@@ -214,17 +224,23 @@ export function startOffline() {
       waiting.postMessage({ type: "skip-waiting" });
     });
   sw.addEventListener("message", (event) => {
-    if (event.data?.type === "no-room") showNoRoom();
+    if (event.data?.type === "no-room") void sw.getRegistration().then((reg) => showNoRoom(!!reg?.active));
   });
   sw.startMessages();
   sw.register("./offline-sw.js", { scope: "./" })
-    .then((reg) => {
+    .then((reg?: ServiceWorkerRegistration) => {
+      if (!reg) throw new Error("no worker"); // some blocked browsers answer with nothing instead of refusing
       if (!sw.controller)
         void sw.ready.then((ready) => {
           nameLoadedFiles(ready);
           if (chosen) tellKept();
         });
-      followConnection();
+      followConnection(reg);
+      // The first copy failed to be kept (a file that didn't download): said, or the person who just chose it would think it is.
+      const first = reg.active ? null : reg.installing;
+      first?.addEventListener("statechange", () => {
+        if (first.state === "redundant" && !reg.active && chosen) sayOnce("notKept");
+      });
       // A version already waiting (found on an earlier visit), one still
       // installing (the browser may have started looking before this ran),
       // or one found by the look below or later.

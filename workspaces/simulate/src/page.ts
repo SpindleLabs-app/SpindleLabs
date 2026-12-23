@@ -50,7 +50,8 @@ import { couldRest, drawnAt, fineResultOf, REST_WORDS, resultColours, resultOf, 
 import { designKey, markIfDesignChanged, markRunDone } from "./design-key.ts";
 import { numberBox } from "./number-box.ts";
 import { answerProblem, directionOf, STAGE_STEP, STAGE_WORDS, stressTestOf, TEST_STEPS } from "./run.ts";
-import { allCasesProblems, caseStage, caseVerdictsSection, partWords, sentence, worstCase, type CaseVerdict } from "./cases-run.ts";
+import { sentence } from "./sentence.ts";
+import { allCasesProblems, caseStage, caseVerdictsSection, partWords, worstCase, type CaseVerdict } from "./cases-run.ts";
 import { asRun, fileFaces, keptProject, type HeatRunRecord, type PartRecord, type RunRecord } from "./test-file.ts";
 import {
   addHeatGroup,

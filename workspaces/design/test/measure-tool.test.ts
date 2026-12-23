@@ -123,10 +123,25 @@ test("hand-worked: the line drawn and its legend; none with one pick", () => {
   assert.equal(tool.measureOverlay(null, "mm"), null);
 });
 
+// A round hole of radius 3 drilled 30° off square through a flat face: its edge there is an ellipse whose short half-axis
+// is the hole's own radius, 3, and whose long one is 3 / cos 30° = 3 / 0.8660254 = 3.4641016.
+test("hand-worked: a slanted hole's edge shows both its half-axes, and no diameter", () => {
+  const rows = tool.measureRows({ first: { kind: "ellipse", length: 20.3, radius: 3 / Math.cos(Math.PI / 6), minor: 3, centre: [0, 0, 10] } }, "mm");
+  assert.deepEqual(rows.map((r) => [r.label, r.value]), [["Length", "20.3 mm"], ["Long radius", "3.464 mm"], ["Short radius", "3 mm"], ["Centre", "0, 0, 10 mm"]]);
+});
+
 test("pick words: a part's kind and its body; a whole body by its name", () => {
   assert.equal(tool.pickWords({ kind: "plane" }, "Body 2"), "Flat face of Body 2");
   assert.equal(tool.pickWords({ kind: "circle" }, "Body 1"), "Circle edge of Body 1");
   assert.equal(tool.pickWords({ kind: "body" }, "Body 3"), "Body 3");
+  // A slanted hole's edge, and where two round faces cross ("undefined of Body 1" until bug-reports #82).
+  assert.equal(tool.pickWords({ kind: "ellipse" }, "Body 1"), "Ellipse edge of Body 1");
+  assert.equal(tool.pickWords({ kind: "elliptic arc" }, "Body 1"), "Ellipse arc edge of Body 1");
+  assert.equal(tool.pickWords({ kind: "crossing loop" }, "Body 1"), "Closed curved edge of Body 1");
+  assert.equal(tool.pickWords({ kind: "crossing curve" }, "Body 1"), "Curved edge of Body 1");
+  // A kind a newer kernel may add: still words, never "undefined".
+  assert.equal(tool.pickWords({ kind: "new" as "arc", length: 3 }, "Body 1"), "Edge of Body 1");
+  assert.equal(tool.pickWords({ kind: "new" as "plane", area: 3 }, "Body 1"), "Face of Body 1");
   assert.equal(new Set(Object.values(tool.KIND_WORDS)).size, Object.keys(tool.KIND_WORDS).length, "every kind has its own words");
 });
 
