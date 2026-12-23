@@ -34,6 +34,7 @@ import { isHeldDesignName, ruleFiveName } from "./design-edges.ts";
 import { faceFeature, isFacePlane } from "./face-sketch.ts";
 import { bodiesUsed } from "./body-uses.ts";
 import { bodyItem, combineBodies, extrudeOperation, greyedItems, isChamferItem, isCombineItem, isOperationExtrude, isPatternItem, isShellItem, sketchInputs, type DesignDocument, type Sketch } from "./document.ts";
+import { withSplits } from "./splits.ts";
 
 /** An edge by the full names of its two faces, no tags ("face:feature-1/top"), and whether it is an upright one between two sides, which two round sides may have two of. */
 export interface FacePair {
@@ -105,9 +106,10 @@ function stepsOf(doc: DesignDocument): Step[] {
     let groups: { from: string[]; to: string[] }[] = [];
     if (isCombineItem(item)) {
       const { target, tools } = combineBodies(item);
-      groups = [{ from: [target, ...tools], to: [target] }];
+      groups = [{ from: withSplits(item, [target, ...tools]), to: withSplits(item, [target]) }];
     } else if (isOperationExtrude(item)) {
-      const { operation, bodies: picked } = extrudeOperation(item)!;
+      const operation = extrudeOperation(item)!.operation;
+      const picked = bodiesUsed(item);
       groups = operation === "join" ? [{ from: picked, to: picked }] : picked.map((b) => ({ from: [b], to: [b] }));
     } else if (isChamferItem(item) || isShellItem(item) || (isPatternItem(item) && item.intent.parameters.join === true)) {
       groups = bodiesUsed(item).map((b) => ({ from: [b], to: [b] }));

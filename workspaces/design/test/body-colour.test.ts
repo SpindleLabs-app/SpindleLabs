@@ -79,7 +79,7 @@ test("hand-worked: colouring, recolouring and greying a body; the same document 
   const { colours: _c, ...rest } = two;
   assert.deepEqual(rest, d);
   for (const x of [one, two, recoloured, grey]) assert.deepEqual(reopen(x), json(x));
-  assert.equal(reopen(two).version, 34);
+  assert.equal(reopen(two).version, 35);
 });
 
 test("each refusal names what was asked: not a body id, a sketch, a body-less item, a piece not numbered, a missing item, not a colour", () => {
@@ -116,7 +116,7 @@ test("the reader takes a coloured design and refuses each break of it, and versi
   // Version 30 data never held colours: one that does is refused; without them it opens as 31.
   assert.throws(() => readDesignDocument({ ...good, version: 30 }), { message: "Design data says version 30 but gives a body a colour, which version 31 brought" });
   const { colours: _c, ...plain } = good;
-  assert.equal(readDesignDocument({ ...plain, version: 30 }).version, 34);
+  assert.equal(readDesignDocument({ ...plain, version: 30 }).version, 35);
 });
 
 test("a deleted item takes its body's colour with it; a suppressed one keeps it; an extrude made a Cut, which has no body of its own, loses it", () => {

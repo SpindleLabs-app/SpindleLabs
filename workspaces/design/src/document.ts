@@ -15,15 +15,16 @@
 import type { BodySpec, Feature, Plane } from "@fission/core";
 import { isFit, type Fit } from "@fission/print";
 import { NewerFormatError, XY_PLANE } from "@fission/core";
-import { faceFeature, isFacePlane, squared, worldFrame, type SketchFace, type SketchPlacement } from "./face-sketch.ts";
+import { faceFeature, isFacePlane, squared, worldFrame, type BodyFrame, type SketchFace, type SketchPlacement } from "./face-sketch.ts";
 import { isHeldDesignName, ruleFiveName } from "./design-edges.ts";
 import { faceItems, namesFaceOf, withMakers } from "./pin-maker.ts";
-import { answerProblem, constructPlaneItem, CONSTRUCT_ANGLE_MAX, CONSTRUCT_REF, CONSTRUCT_DISTANCE_MAX, CONSTRUCT_KINDS, constructInputs, isConstructKind, kindNumber, readConstructRef, type ConstructAnswer, type ConstructKind } from "./construct-data.ts";
+import { answerProblem, constructPlaneItem, CONSTRUCT_ANGLE_MAX, CONSTRUCT_REF, CONSTRUCT_DISTANCE_MAX, CONSTRUCT_KINDS, constructInputs, isConstructKind, kindNumber, readConstructRef, type ConstructAnswer, type ConstructBase, type ConstructKind, type ConstructParams, type LineWay, wayProblem } from "./construct-data.ts";
 import type { SketchPin } from "./face-edges.ts";
 import type { SketchProjection } from "./projection.ts";
 import { outline, SHAPE_LABELS, type ProfileKind, type ShapeKind } from "./profiles.ts";
 import { patternParamsProblem, turnAxisItem } from "./pattern-values.ts";
 import { extrudeSketches, hasMoreProfiles, isMoreKeptKey, keptKey, MORE_PROFILES_LIMIT, profileParts, sameProfile, type ProfileRef } from "./extrude-profiles.ts";
+import { splitsOf, splitsProblem } from "./splits.ts";
 import { carryUnknown, FEATURE_KEYS, INTENT_KEYS, PRESET_PARAMETER_KEYS, PROFILE_KEYS } from "./unknown-fields.ts";
 
 /** A ready-made outline on a plane (until the sketcher, step 21, adds sketches next to these). */
@@ -182,6 +183,13 @@ export interface Sketch {
    */
   drawn?: Plane;
   /**
+   * With `drawn` (Design data version 35, bug-reports #75 M2-7): the frame
+   * of the body its plane goes with, as it was when drawn, so the sketch
+   * goes with that body (construct-lay.ts); and `against` when it faced
+   * against the plane's own normal. Left out on a plane made from no body.
+   */
+  drawnOn?: { body: BodyFrame; against?: true };
+  /**
    * Its points pinned to a body's edges (face-edges.ts): to the face's
    * (step 26f), from 27c to any body's before it, on any plane; each point
    * once; left out when none are.
@@ -290,7 +298,7 @@ export type Marker = string;
 
 export interface DesignDocument {
   /** Version of this part of the project file (see docs/project-format.md). */
-  version: 34;
+  version: 35;
   /** The number the next new id gets. Ids are never reused, even after a delete (docs/document-model.md, section 2). */
   nextId: number;
   profiles: ReadyProfile[];
@@ -609,6 +617,9 @@ export type CombineOperation = (typeof COMBINE_OPERATIONS)[number];
 /** A Combine's parameters, all in every Combine. */
 export const COMBINE_PARAMS = ["target", "tools", "operation", "keepTools"] as const;
 
+/** Whether an item keeps the pieces that came off a body it works on as `splits` (version 35, splits.ts): a Duplicate, a Pattern, a Combine or an extrude with an operation (a Move holds them as bodies). */
+export const keepsSplits = (f: Feature) => isDuplicateItem(f) || isPatternItem(f) || isCombineItem(f) || isOperationExtrude(f);
+
 /**
  * A Chamfer (step 44a; Design data version 24): straight edges of one body
  * made before it (`body`, by body id) cut back flat `distance` mm along
@@ -642,12 +653,12 @@ export type ChamferSizing = { equal: number } | { two: [number, number] } | { an
 /** The most a chamfer's distance can be (the kernel's model space, 1 km), in mm. */
 export const CHAMFER_MAX = 1_000_000;
 
-/** A Chamfer's body, held edge names, size and flip. */
-export function chamferOf(f: Feature): { body: string; edges: string[]; size: ChamferSizing; flip: boolean } {
+/** A Chamfer's body, held edge names, size and flip, and the faces its first distances are along once a rebuild has kept them (`sides`, one for each edge). */
+export function chamferOf(f: Feature): { body: string; edges: string[]; size: ChamferSizing; flip: boolean; sides?: string[] } {
   const p = f.intent.parameters;
   const d = p.distance as number;
   const size: ChamferSizing = typeof p.second === "number" ? { two: [d, p.second] } : typeof p.angle === "number" ? { angle: [d, p.angle] } : { equal: d };
-  return { body: p.body as string, edges: [...(p.edges as string[])], size, flip: p.flip === true };
+  return { body: p.body as string, edges: [...(p.edges as string[])], size, flip: p.flip === true, ...(Array.isArray(p.sides) && { sides: [...(p.sides as string[])] }) };
 }
 
 /**
@@ -736,8 +747,8 @@ export function extrudeOperation(f: Feature): { operation: CombineOperation; bod
 /** The items that made an operation extrude's bodies, each once, in the order picked. */
 export const operationMakers = (f: Feature): string[] => [...new Set((extrudeOperation(f)?.bodies ?? []).map((b) => bodyItem(b)!))];
 
-/** Whether an item can leave pieces (`body:<it>/piece:<k>`): a Combine, an extrude with an operation or of several profiles, a Pattern (its copies) or a Shell. */
-export const makesPieces = (f: Feature) => isCombineItem(f) || isPatternItem(f) || isShellItem(f) || isOperationExtrude(f) || (isSketchExtrude(f) && hasMoreProfiles(f));
+/** Whether an item can leave pieces (`body:<it>/piece:<k>`): a Combine, an extrude with an operation or of several profiles, a Pattern (its copies), a Shell, or a Duplicate of a body that came apart since (`splits`). */
+export const makesPieces = (f: Feature) => (isDuplicateItem(f) && splitsOf(f).length > 0) || isCombineItem(f) || isPatternItem(f) || isShellItem(f) || isOperationExtrude(f) || (isSketchExtrude(f) && hasMoreProfiles(f));
 
 /** Whether an item is an Extrude Join (version 10), whose own body (version 16) is the piece of its result holding only the extrude. */
 export const isExtrudeJoin = (f: Feature) => isOperationExtrude(f) && f.intent.parameters.operation === "join";
@@ -762,13 +773,13 @@ export const numberedWhenBuilt = (bodyId: string, item: Feature | undefined): bo
  */
 export const isConstructItem = (f: Feature) => f.intent.type === "construct";
 
-/** A construction's kind, names by slot, number and last answer. */
-export function constructOf(f: Feature): { make: ConstructKind; inputs: Record<string, string>; distance?: number; angle?: number; answer: ConstructAnswer } {
+/** A construction's kind, names by slot, number and last answer, which way its line runs and the body it goes with. */
+export function constructOf(f: Feature): ConstructParams {
   const p = f.intent.parameters;
-  return { make: p.make as ConstructKind, inputs: { ...(p.inputs as unknown as Record<string, string>) }, ...(typeof p.distance === "number" && { distance: p.distance }), ...(typeof p.angle === "number" && { angle: p.angle }), answer: p.answer as unknown as ConstructAnswer };
+  return { make: p.make as ConstructKind, inputs: { ...(p.inputs as unknown as Record<string, string>) }, ...(typeof p.distance === "number" && { distance: p.distance }), ...(typeof p.angle === "number" && { angle: p.angle }), answer: p.answer as unknown as ConstructAnswer, ...(isRecord(p.way) && { way: p.way as LineWay }), ...(isRecord(p.base) && { base: p.base as unknown as ConstructBase }) };
 }
 
-/** A construction's parameters: always these, and the number its kind needs (`distance` or `angle`). */
+/** A construction's parameters: always these, the number its kind needs (`distance` or `angle`), and once a rebuild found them, `way` when its line is a straight edge and `base` when it is made from a body. */
 export const CONSTRUCT_PARAMS = ["make", "inputs", "answer"] as const;
 
 /** Whether an item makes a body of its own: anything but a sketch, a construction, a Move, a Combine or an extrude with an operation (a Duplicate's copy is its own body). */
@@ -924,7 +935,35 @@ export function numberPieces(doc: DesignDocument, pieces: readonly string[], fac
   if (fresh.length === 0 && !changed) return numbered;
   let next = numbered.nextBody!;
   const bodies = [...(changed ? filled : numbered.bodies!), ...fresh.map((id) => ({ id, number: next++, ...facesOf(id) }))];
-  return carriedColours({ ...numbered, bodies, nextBody: countedBodies(next) }, fresh, sources);
+  return carriedEyes(carriedColours({ ...numbered, bodies, nextBody: countedBodies(next) }, fresh, sources), fresh, sources);
+}
+
+/**
+ * `doc` with each of `fresh` (pieces just numbered, in order) that came off
+ * a hidden body hidden too (bug-reports #75 M2-6: a hidden body an edit cut
+ * in two showed one half). Only a piece of the body itself, or of a copy
+ * that came apart with what it copies: a Join's leftover may be the tool's,
+ * and a Pattern's new copy of a hidden body is asked for, so both show.
+ */
+function carriedEyes(doc: DesignDocument, fresh: readonly string[], sources: ReadonlyMap<string, string>): DesignDocument {
+  if (doc.hidden === undefined) return doc;
+  const items = new Map(doc.timeline.features.map((f) => [f.id, f] as const));
+  const hidden = new Set(doc.hidden);
+  const cameOff = (id: string, source: string): boolean => {
+    const f = items.get(bodyItem(id)!)!;
+    if (!isPiece(id) || f.intent.parameters.operation === "join") return false;
+    return isPatternItem(f) || isDuplicateItem(f) ? bodyItem(source) === f.id : true;
+  };
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const id of fresh) {
+      const source = sources.get(id);
+      if (source === undefined || hidden.has(id) || !hidden.has(source) || !cameOff(id, source)) continue;
+      hidden.add(id);
+      grew = true;
+    }
+  }
+  return hidden.size === doc.hidden.length ? doc : { ...doc, hidden: [...hidden] };
 }
 
 /**
@@ -1364,6 +1403,13 @@ function checkPlane(p: unknown, at: string): void {
   if (squared(p as unknown as Plane) === null) throw new Error(`${at} has no frame: its normal is nothing or its xAxis lies along it`);
 }
 
+/** A body's frame from a file (face-sketch.ts `BodyFrame`), checked: a frame (checkPlane) and any size a number above 0. */
+function checkBodyFrame(p: unknown, at: string): void {
+  checkPlane(p, at);
+  const size: unknown = (p as Record<string, unknown>).size;
+  if (Object.hasOwn(p as object, "size") && !(isFiniteNumber(size) && size > 0)) throw new Error(`${at}'s size must be a number above 0, not ${shown(size)}`);
+}
+
 /** A placement from a file, checked: a frame (checkPlane) and a side of 1 or −1. */
 function checkPlacement(p: unknown, at: string): void {
   if (!isRecord(p)) throw new Error(`${at} is not an object`);
@@ -1408,7 +1454,7 @@ const isPlaneMaker = (item: Feature): boolean => isConstructItem(item) && CONSTR
 
 /**
  * A sketch on a construction plane, checked (step 59a3): the frame it was
- * drawn with and no face's; its construction a plane made before it in the
+ * drawn with and no face's, and any body's frame its plane went with; its construction a plane made before it in the
  * timeline (or gone: deleted, the sketch is held where it was drawn, as a
  * face sketch with its face lost). Depended on: a file that dropped it is read with it put back (`withConstructPlaneDependency`).
  */
@@ -1418,6 +1464,11 @@ function checkConstructSketch(f: Feature, content: Sketch, byId: ReadonlyMap<str
   if (Object.hasOwn(content, "face")) throw new Error(`${at} is on a construction plane but keeps a face's frame`);
   if (!Object.hasOwn(content, "drawn")) throw new Error(`${at} is on a construction plane but has no frame it was drawn with`);
   checkPlane(content.drawn, `${at}'s frame`);
+  if (Object.hasOwn(content, "drawnOn")) {
+    const on: unknown = content.drawnOn;
+    if (!isRecord(on) || (Object.hasOwn(on, "against") && on.against !== true)) throw new Error(`${at}'s drawnOn is not the body its plane goes with`);
+    checkBodyFrame(on.body, `${at}'s plane's body frame`);
+  }
   const there = byId.get(item);
   if (there === undefined ? !ID_SHAPE.test(item) : there.at > byId.get(f.id)!.at || !isPlaneMaker(there.item))
     throw new Error(`${at} is on ${JSON.stringify(f.intent.parameters.plane)}, which is not a construction plane before it in the timeline`);
@@ -1715,6 +1766,20 @@ function checkMove(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<str
     throw new Error(`${at} must depend on exactly the items that made the bodies it moves, in their order (${makers.join(", ")})`);
 }
 
+/** An item's pieces since a body it was given (`held`) came apart, checked (version 35; splits.ts): each made by an item before it, or by one deleted since. */
+function checkSplits(f: Feature, at: string, held: readonly unknown[], byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
+  const splits: unknown = f.intent.parameters.splits;
+  if (!Object.hasOwn(f.intent.parameters, "splits")) return;
+  if (Array.isArray(splits)) notTooMany(splits.length, DESIGN_LIMITS.items, `${at} keeps`, "pieces");
+  const problem = splitsProblem(splits, held, (id) => {
+    const maker = bodyItem(id);
+    if (maker === null || !ID_SHAPE.test(maker)) return false;
+    const there = byId.get(maker);
+    return there === undefined || there.at < byId.get(f.id)!.at;
+  });
+  if (problem !== null) throw new Error(`${at}'s ${problem}`);
+}
+
 /**
  * A Combine, checked (step 35f1): its parameters exactly `COMBINE_PARAMS`;
  * a target and at least one tool, each a body made before it (by body id,
@@ -1726,7 +1791,7 @@ function checkMove(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<str
 function checkCombine(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
   const at = `Design combine ${f.id}`;
   const p = f.intent.parameters;
-  for (const key of Object.keys(p)) if (!(COMBINE_PARAMS as readonly string[]).includes(key)) throw new Error(`${at} has a parameter ${JSON.stringify(key)} a combine doesn't have`);
+  for (const key of Object.keys(p)) if (!(COMBINE_PARAMS as readonly string[]).includes(key) && key !== "splits") throw new Error(`${at} has a parameter ${JSON.stringify(key)} a combine doesn't have`);
   if (!(COMBINE_OPERATIONS as readonly unknown[]).includes(p.operation)) throw new Error(`${at}'s operation ${shown(p.operation)} is not join, cut or intersect`);
   if (typeof p.keepTools !== "boolean") throw new Error(`${at}'s keepTools ${shown(p.keepTools)} is not true or false`);
   // SL #507: its row's words are read from the file, so they must say what it does: every Combine's description has
@@ -1748,6 +1813,7 @@ function checkCombine(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<
     if (once.has(id)) throw new Error(i > 0 && id === p.target ? `${at}'s target ${id} is also a tool` : `${at} picks ${id} twice`);
     once.add(id);
   }
+  checkSplits(f, at, bodies, byId);
   const makers = [...new Set((bodies as string[]).map((b) => bodyItem(b)!))];
   if (!Array.isArray(f.dependsOn) || f.dependsOn.length !== makers.length || makers.some((m, i) => f.dependsOn[i] !== m))
     throw new Error(`${at} must depend on exactly the items that made its target and tools, in their order (${makers.join(", ")})`);
@@ -1777,6 +1843,7 @@ function checkOperation(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMa
     if (once.has(id)) throw new Error(`${at} picks ${id} twice`);
     once.add(id);
   }
+  checkSplits(f, at, p.bodies as unknown[], byId);
   const want = [p.sketch as string, ...operationMakers(f).filter((m) => m !== p.sketch)];
   if (!Array.isArray(f.dependsOn) || f.dependsOn.length !== want.length || want.some((m, i) => f.dependsOn[i] !== m))
     throw new Error(`${at} must depend on its sketch, then exactly on the items that made the bodies it ${p.operation}s, in their order (${want.join(", ")})`);
@@ -1795,7 +1862,7 @@ function checkOperation(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMa
 function checkDuplicate(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
   const at = `Design duplicate ${f.id}`;
   const p = f.intent.parameters;
-  for (const key of Object.keys(p)) if (key !== "body" && key !== "mirror") throw new Error(`${at} has a parameter ${JSON.stringify(key)} a duplicate doesn't have`);
+  for (const key of Object.keys(p)) if (key !== "body" && key !== "mirror" && key !== "splits") throw new Error(`${at} has a parameter ${JSON.stringify(key)} a duplicate doesn't have`);
   // Mirror body (step 35e2): the origin plane its copy is mirrored across, when it is a Mirror; from 59a3 a construction
   // plane's name, a plane made before it in the timeline (or deleted since: the rebuild fails it in words), depended on after
   // the body's item.
@@ -1812,6 +1879,7 @@ function checkDuplicate(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMa
   // A piece of a Combine deleted since is allowed too, as a Move's or a Combine's pick of one (Combine bug hunt 11-08: the file would not open).
   const deleted = maker !== null && there === undefined && ID_SHAPE.test(maker);
   if (!deleted && (there === undefined || there.at >= byId.get(f.id)!.at || !isBodyOf(d, byId, id as string))) throw new Error(`${at} copies ${shown(id)}, which is not a body made before it in the timeline`);
+  checkSplits(f, at, [id], byId);
   if (across !== null) {
     if (f.dependsOn.length !== 2 || f.dependsOn[0] !== maker || f.dependsOn[1] !== across) throw new Error(`${at} must depend on exactly the item that made the body it mirrors (${maker}), then the construction it mirrors across (${across})`);
   } else if (f.dependsOn.length !== 1 || f.dependsOn[0] !== maker) throw new Error(`${at} must depend on exactly the item that made the body it copies (${maker})`);
@@ -1838,14 +1906,14 @@ export function chamferSizeProblem(p: Readonly<Record<string, unknown>>): string
  * its body one made before it (by body id, as a Move's; one deleted since
  * is allowed, the rebuild fails the Chamfer naming it); one or more edges,
  * each a held design-wide edge name (design-edges.ts), none twice; its
- * distance and any second distance or angle (`chamferSizeProblem`); flip
- * true or false; and `dependsOn` exactly the
+ * distance and any second distance or angle (`chamferSizeProblem`); any
+ * `sides` one face's name for each edge; flip true or false; and `dependsOn` exactly the
  * item that made its body.
  */
 function checkChamfer(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
   const at = `Design chamfer ${f.id}`;
   const p = f.intent.parameters;
-  for (const key of Object.keys(p)) if (!(CHAMFER_PARAMS as readonly string[]).includes(key) && !(CHAMFER_SIZE_EXTRAS as readonly string[]).includes(key)) throw new Error(`${at} has a parameter ${JSON.stringify(key)} a chamfer doesn't have`);
+  for (const key of Object.keys(p)) if (!(CHAMFER_PARAMS as readonly string[]).includes(key) && !(CHAMFER_SIZE_EXTRAS as readonly string[]).includes(key) && key !== "sides") throw new Error(`${at} has a parameter ${JSON.stringify(key)} a chamfer doesn't have`);
   const id: unknown = p.body;
   const maker = typeof id === "string" ? bodyItem(id) : null;
   const there = maker === null ? undefined : byId.get(maker);
@@ -1858,6 +1926,10 @@ function checkChamfer(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<
     if (typeof e !== "string" || ruleFiveName(e) === null) throw new Error(`${at}'s edge ${shown(e)} is not an edge's name`);
     if (once.has(e)) throw new Error(`${at} names edge ${e} twice`);
     once.add(e);
+  }
+  if (Object.hasOwn(p, "sides")) {
+    const sides: unknown = p.sides;
+    if (!Array.isArray(sides) || sides.length !== p.edges.length || !sides.every((s) => typeof s === "string" && s.startsWith("face:"))) throw new Error(`${at}'s sides are not one face's name for each of its edges`);
   }
   const problem = chamferSizeProblem(p);
   if (problem !== null) throw new Error(`${at}'s size: ${problem}`);
@@ -1888,12 +1960,14 @@ export function constructNumberProblem(kind: ConstructKind, p: Readonly<Record<s
  * a name construct-data.ts reads, an earlier construction one before it (or
  * deleted since: the item is then held at its last answer); its number
  * (`constructNumberProblem`); its last answer one of what its kind makes;
+ * its line's `way` (`wayProblem`), only on a line that is an edge; its
+ * `base` a body's frame;
  * and `dependsOn` exactly `constructInputs`.
  */
 function checkConstruct(f: Feature, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
   const at = `Design construction ${f.id}`;
   const p = f.intent.parameters;
-  for (const key of Object.keys(p)) if (!(CONSTRUCT_PARAMS as readonly string[]).includes(key) && key !== "distance" && key !== "angle") throw new Error(`${at} has a parameter ${JSON.stringify(key)} a construction doesn't have`);
+  for (const key of Object.keys(p)) if (!(CONSTRUCT_PARAMS as readonly string[]).includes(key) && key !== "distance" && key !== "angle" && key !== "way" && key !== "base") throw new Error(`${at} has a parameter ${JSON.stringify(key)} a construction doesn't have`);
   const make: unknown = p.make;
   if (!isConstructKind(make)) throw new Error(`${at} makes ${typeof make === "string" ? JSON.stringify(make) : shown(make)}, which is not a construction this SpindleLabs makes`);
   if (!isRecord(p.inputs)) throw new Error(`${at} has no inputs`);
@@ -1914,6 +1988,16 @@ function checkConstruct(f: Feature, byId: ReadonlyMap<string, { item: Feature; a
   if (problem !== null) throw new Error(`${at}: ${problem}`);
   const wrong = answerProblem(p.answer, CONSTRUCT_KINDS[make].makes);
   if (wrong !== null) throw new Error(`${at}'s last answer: ${wrong}`);
+  if (Object.hasOwn(p, "way")) {
+    const no = wayProblem(p.way);
+    if (no !== null) throw new Error(`${at}'s line's way: ${no}`);
+    if (readConstructRef(given.line)?.kind !== "edge") throw new Error(`${at} says which way its line runs but has no line made on an edge`);
+  }
+  if (Object.hasOwn(p, "base")) {
+    const base: unknown = p.base;
+    if (!isRecord(base) || Object.keys(base).some((k) => k !== "body" && k !== "loose") || (Object.hasOwn(base, "loose") && base.loose !== true)) throw new Error(`${at}'s base is not a body's frame`);
+    checkBodyFrame(base.body, `${at}'s base`);
+  }
   const inputs = constructInputs(given, make);
   if (f.dependsOn.length !== inputs.length || inputs.some((id, k) => f.dependsOn[k] !== id)) throw new Error(`${at} must depend on exactly the items it is made from (${inputs.length === 0 ? "none" : inputs.join(", ")})`);
 }
@@ -1945,6 +2029,7 @@ function checkPattern(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<
     once.add(id);
     if (!makers.includes(maker!)) makers.push(maker!);
   }
+  checkSplits(f, at, bodies, byId);
   // Round a construction axis (step 59a3b): an axis made before it in the timeline (or deleted since: the rebuild fails it in
   // words), depended on after the bodies' items.
   const axis = p.kind === "circular" ? turnAxisItem(p.axis) : null;
@@ -2214,6 +2299,20 @@ function hasVersion34Fields(d: Record<string, unknown>): boolean {
   return Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && Array.isArray(s.projected) && s.projected.some((p) => isRecord(p) && Object.hasOwn(p, "corners")));
 }
 
+/** What `hasVersion35Fields` looks for, in words. */
+const VERSION_35_WORDS = "the way a construction's line runs, the body a construction goes with, the faces a chamfer is measured along or the pieces of a body an item keeps";
+
+/** Whether older data has a field only version 35 has: a construction's `way` or `base`, a Chamfer's `sides`, a sketch's `drawnOn` or an item's `splits`. */
+function hasVersion35Fields(d: Record<string, unknown>): boolean {
+  if (Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && Object.hasOwn(s, "drawnOn"))) return true;
+  const features = isRecord(d.timeline) && Array.isArray(d.timeline.features) ? d.timeline.features : [];
+  return features.some((f) => {
+    if (!isRecord(f) || !isRecord(f.intent) || !isRecord(f.intent.parameters)) return false;
+    const has = (type: string, key: string) => (f.intent as Record<string, unknown>).type === type && Object.hasOwn((f.intent as { parameters: object }).parameters, key);
+    return has("construct", "way") || has("construct", "base") || has("chamfer", "sides") || ["duplicate", "pattern", "combine", "extrude"].some((type) => has(type, "splits"));
+  });
+}
+
 /** Whether version 29 data has a face sketch marked `unbased`, which only version 30 marks. */
 function hasVersion30Fields(d: Record<string, unknown>): boolean {
   return Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && isRecord(s.face) && Object.hasOwn(s.face, "unbased"));
@@ -2424,7 +2523,7 @@ function checkMore(more: unknown, f: Feature, i: number, byId: ReadonlyMap<strin
 export const COLOUR_SHAPE = /^#[0-9a-f]{6}$/;
 
 /** The Design data version this SpindleLabs writes; readDesignDocument upgrades older data to it. */
-export const DESIGN_VERSION = 34;
+export const DESIGN_VERSION = 35;
 
 /**
  * `d` with sketch items `at`, each on a construction plane, depending on that plane, first (as `sketchInputs` lists it):
@@ -2603,10 +2702,15 @@ export function readDesignDocument(data: unknown): DesignDocument {
   // (a version 33 reader would swap its ends when a side beside its edge is drawn again); other version 33 data is read as
   // it is, its ends where they were saved, and its next rebuild writes them.
   if (v33.version === 33 && hasVersion34Fields(v33)) throw new Error(`Design data says version ${shown(given)} but has a projected line naming the corners its ends are on, which version 34 brought`);
-  const d = (v33.version === 33 ? { ...v33, version: 34 } : v33) as Partial<DesignDocument>;
+  const v34 = v33.version === 33 ? { ...v33, version: 34 } : v33;
+  // Version 35 (the rest of bug-reports #75) lets the items below hold what keeps them the way round they were made, or on
+  // every piece of a body cut in pieces, which a version 34 reader would drop or refuse; other version 34 data is read as
+  // it is, everything where it was saved, and its next rebuild writes them.
+  if (v34.version === 34 && hasVersion35Fields(v34)) throw new Error(`Design data says version ${shown(given)} but has ${VERSION_35_WORDS}, which version 35 brought`);
+  const d = (v34.version === 34 ? { ...v34, version: 35 } : v34) as Partial<DesignDocument>;
   // Text quoted, so "5" (text) never reads as the 5 it is not (app sweep, finding 25).
   // A whole number above DESIGN_VERSION is from a newer SpindleLabs (kept by the unsaved-changes journal for it); anything else is wrong.
-  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33 or 34)`);
+  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34 or 35)`);
   // An empty timeline is an empty design (24f4: everything deleted), shown with no body.
   if (!Array.isArray(d.profiles) || !Array.isArray(d.timeline?.features)) throw new Error("Design data has no timeline");
   if (!Array.isArray(d.sketches)) throw new Error("Design data has no sketches list");
@@ -2668,7 +2772,7 @@ export function readDesignDocument(data: unknown): DesignDocument {
     const content = sketchIds.get(f.id);
     if (content === undefined) throw new Error(`Design timeline item ${f.id} is a sketch with no content in the sketches list`);
     if (constructPlaneItem(f.intent.parameters.plane) !== null) checkConstructSketch(f, content, byId);
-    else if (Object.hasOwn(content, "drawn")) throw new Error(`Design sketch ${f.id} is on ${typeof f.intent.parameters.plane === "string" ? JSON.stringify(f.intent.parameters.plane) : shown(f.intent.parameters.plane)} but keeps a construction plane's frame`);
+    else if (Object.hasOwn(content, "drawn") || Object.hasOwn(content, "drawnOn")) throw new Error(`Design sketch ${f.id} is on ${typeof f.intent.parameters.plane === "string" ? JSON.stringify(f.intent.parameters.plane) : shown(f.intent.parameters.plane)} but keeps a construction plane's frame`);
     else if (isFacePlane(f.intent.parameters.plane)) checkFaceSketch(f, content, byId);
     else if (Object.hasOwn(content, "face")) throw new Error(`Design sketch ${f.id} is on the ${shown(f.intent.parameters.plane)} plane but keeps a face's frame`);
     else if (!(SKETCH_PLANES as readonly unknown[]).includes(f.intent.parameters.plane)) throw new Error(`Design sketch ${f.id} is on ${shown(f.intent.parameters.plane)}, not a plane this SpindleLabs knows (XY, XZ, YZ, a face or a construction plane)`);
@@ -2684,6 +2788,7 @@ export function readDesignDocument(data: unknown): DesignDocument {
     // Only an extrude of a sketch has a region: one anywhere else is refused, never kept unread (48d hunt).
     if (!isSketchExtrude(f) && isRecord(f.intent?.parameters) && Object.hasOwn(f.intent.parameters, "region"))
       throw new Error(`Design feature ${f.id} has a region, which only an extrude of a sketch has`);
+    if (!keepsSplits(f) && isRecord(f.intent?.parameters) && Object.hasOwn(f.intent.parameters, "splits")) throw new Error(`Design feature ${f.id} keeps the pieces of a body, which only an item working on whole bodies does`);
     // Only an extrude of a sketch has an operation (version 10), always with its bodies, and bodies only with one.
     if (!isSketchExtrude(f) && !actsOnBodies(f) && isRecord(f.intent?.parameters) && (Object.hasOwn(f.intent.parameters, "operation") || Object.hasOwn(f.intent.parameters, "bodies")))
       throw new Error(`Design feature ${f.id} has an operation, which only an extrude of a sketch has`);
@@ -2765,7 +2870,7 @@ export function readDesignDocument(data: unknown): DesignDocument {
   ];
   // A kept shape holds a sketch's old ids (some may still be in the sketch): never repeated by a new id, so the counter is above them too.
   // So does a move's deleted body, so no new body takes its id and is moved by it, and a construction's deleted input (step 59a1).
-  const kept = [...Object.values(d.kept ?? {}).flatMap((k) => [...k.points.map((p) => p.id), ...k.curves.map((c) => c.id)]), ...d.timeline.features.filter((f) => actsOnBodies(f) || isOperationExtrude(f) || isConstructItem(f)).flatMap((f) => f.dependsOn)];
+  const kept = [...Object.values(d.kept ?? {}).flatMap((k) => [...k.points.map((p) => p.id), ...k.curves.map((c) => c.id)]), ...d.timeline.features.flatMap((f) => [...(actsOnBodies(f) || isOperationExtrude(f) || isConstructItem(f) ? f.dependsOn : []), ...splitsOf(f).flatMap((s) => (isRecord(s) && typeof s.piece === "string" ? (bodyItem(s.piece) ?? []) : []))])];
   for (const id of kept) {
     const n = idNumber(id);
     if (n !== null && n >= d.nextId!) throw new Error(`Design data's nextId ${d.nextId} is not above ${id}, so a new id could repeat it`);

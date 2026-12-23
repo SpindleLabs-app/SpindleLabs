@@ -9,6 +9,7 @@
 import type { Feature } from "@fission/core";
 import { bodiesUsed, refuseUsedUpLater, notABody } from "./body-uses.ts";
 import { bodyItem, bodyNumbers, combineBodies, COMBINE_OPERATIONS, counted, freshName, insertAt, insertItem, isCombineItem, isPiece, makesBody, makesPieces, numberedWhenBuilt, shown, takenNames, type CombineOperation, type DesignDocument } from "./document.ts";
+import { splitParameters, splitsFrom, splitsOf } from "./splits.ts";
 
 /** The undo step a new Combine is recorded as. */
 export const COMBINE_STEP = "Combine bodies";
@@ -129,7 +130,10 @@ export function changedCombine(doc: DesignDocument, id: string, target: string, 
     return forgetPieces({ ...doc, timeline: { ...doc.timeline, features: doc.timeline.features.map((f) => (f.id === id ? { ...old, intent } : f)) } }, id, forget);
   }
   const items = itemsFor(doc, target, tools, at, `${old.provenance.self.label}, so it`);
-  const changed: Feature = { ...old, ...combineFields(target, tools, operation, keepTools, items), provenance: { ...old.provenance, from: fromOf(items) } };
+  // The pieces that came off a body it still works on stay with it (splits.ts).
+  const fields = combineFields(target, tools, operation, keepTools, items);
+  const intent = { ...fields.intent, parameters: splitParameters(fields.intent.parameters, splitsFrom(splitsOf(old), [target, ...tools])) };
+  const changed: Feature = { ...old, ...fields, intent, provenance: { ...old.provenance, from: fromOf(items) } };
   return forgetPieces({ ...doc, timeline: { ...doc.timeline, features: doc.timeline.features.map((f) => (f.id === id ? changed : f)) } }, id, forget);
 }
 

@@ -65,6 +65,7 @@ export const SECONDS = {
   "duplicate.mjs": 12,
   "edge-lines.mjs": 69,
   "edit-preview.mjs": 8,
+  "edit-sides.mjs": 30,
   "example-models.mjs": 53,
   "explode.mjs": 12,
   "export-3mf.mjs": 14,
