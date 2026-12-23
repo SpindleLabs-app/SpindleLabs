@@ -3,10 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { everyStepClaims, openSteps } from "./public-claims.mjs";
+import { everyStepClaims, openSteps, restFollowsClaims } from "./public-claims.mjs";
 
 const read = (f) => readFileSync(new URL(`../../../${f}`, import.meta.url), "utf8");
 const ARM = read("workspaces/design/src/samples/robot-arm.spindle");
+const GUIDE = "packages/viewport/src/guide/chapters.ts";
 const TEXTS = ["README.md", "apps/fission/public/llms.txt", "apps/fission/index.html"];
 
 /** The counts a text gives of the arm's steps that can be changed ("226 sketches, extrudes and moves"). */
@@ -41,6 +42,13 @@ test("the rule finds each way it was said, and leaves true sentences alone", () 
     "Change any of its 226 sketches, extrudes and moves and every part built from it rebuilds",
     "a step that can't be built turns red and says why",
   ]) assert.deepEqual(everyStepClaims(right), [], right);
+});
+
+test("no public text promises that the rest of any design follows a change; each way it was said is found", () => {
+  for (const file of [...TEXTS, GUIDE]) assert.deepEqual(restFollowsClaims(read(file)), [], file);
+  for (const wrong of ["change any number later and the rest follows", "Change a step and the rest follows", "go back and change any step, and the rest of the design follows", "Change an early feature and everything after it replays to match"])
+    assert.equal(restFollowsClaims(wrong).length, 1, wrong);
+  for (const right of ["Go back and change a step", "the steps after it are built again", "Edit a sketch and its part on the bed follows"]) assert.deepEqual(restFollowsClaims(right), [], right);
 });
 
 test("while a join's or pattern's Edit is greyed the count leaves them out; released, OPEN_EDITS must take them in", () => {

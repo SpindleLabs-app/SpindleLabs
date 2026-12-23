@@ -67,6 +67,14 @@ export function openSteps(projectText) {
 }
 
 /**
+ * The sentences of `text` that promise the rest of any design follows a change: later steps are built again, but a
+ * part placed by eye stays where it was (timeline stress test, 23 Dec 2026). Fine for one named link or example.
+ */
+export function restFollowsClaims(text) {
+  return text.split(/[.;\n<>]/).filter((s) => /\b(rest|everything|all)\b[^,]*\b(follows?|to match)\b/i.test(s) && !/drone|robot arm/i.test(s)).map((s) => s.trim());
+}
+
+/**
  * The sentences of `text` that say every step can be edited: not true of a copy, nor, while those switches hold, of a
  * join or a pattern (the README, llms.txt and the home page all said it of the robot arm, 23 Dec 2026, with 46 of its
  * 272 steps not editable). Saying every step is kept, or that any sketch can be changed, is fine.
