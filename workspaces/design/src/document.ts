@@ -15,10 +15,10 @@
 import type { BodySpec, Feature, Plane } from "@fission/core";
 import { isFit, type Fit } from "@fission/print";
 import { NewerFormatError, XY_PLANE } from "@fission/core";
-import { faceFeature, isFacePlane, squared, worldFrame, type SketchFace, type SketchPlacement } from "./face-sketch.ts";
+import { faceFeature, isFacePlane, squared, worldFrame, type BodyFrame, type SketchFace, type SketchPlacement } from "./face-sketch.ts";
 import { isHeldDesignName, ruleFiveName } from "./design-edges.ts";
 import { faceItems, namesFaceOf, withMakers } from "./pin-maker.ts";
-import { answerProblem, constructPlaneItem, CONSTRUCT_ANGLE_MAX, CONSTRUCT_REF, CONSTRUCT_DISTANCE_MAX, CONSTRUCT_KINDS, constructInputs, isConstructKind, kindNumber, readConstructRef, type ConstructAnswer, type ConstructKind } from "./construct-data.ts";
+import { answerProblem, constructPlaneItem, CONSTRUCT_ANGLE_MAX, CONSTRUCT_REF, CONSTRUCT_DISTANCE_MAX, CONSTRUCT_KINDS, constructInputs, isConstructKind, kindNumber, readConstructRef, type ConstructAnswer, type ConstructBase, type ConstructKind, type ConstructParams, type LineWay, wayProblem } from "./construct-data.ts";
 import type { SketchPin } from "./face-edges.ts";
 import type { SketchProjection } from "./projection.ts";
 import { outline, SHAPE_LABELS, type ProfileKind, type ShapeKind } from "./profiles.ts";
@@ -182,6 +182,13 @@ export interface Sketch {
    */
   drawn?: Plane;
   /**
+   * With `drawn` (Design data version 35, bug-reports #75 M2-7): the frame
+   * of the body its plane goes with, as it was when drawn, so the sketch
+   * goes with that body (construct-lay.ts); and `against` when it faced
+   * against the plane's own normal. Left out on a plane made from no body.
+   */
+  drawnOn?: { body: BodyFrame; against?: true };
+  /**
    * Its points pinned to a body's edges (face-edges.ts): to the face's
    * (step 26f), from 27c to any body's before it, on any plane; each point
    * once; left out when none are.
@@ -290,7 +297,7 @@ export type Marker = string;
 
 export interface DesignDocument {
   /** Version of this part of the project file (see docs/project-format.md). */
-  version: 34;
+  version: 35;
   /** The number the next new id gets. Ids are never reused, even after a delete (docs/document-model.md, section 2). */
   nextId: number;
   profiles: ReadyProfile[];
@@ -642,12 +649,12 @@ export type ChamferSizing = { equal: number } | { two: [number, number] } | { an
 /** The most a chamfer's distance can be (the kernel's model space, 1 km), in mm. */
 export const CHAMFER_MAX = 1_000_000;
 
-/** A Chamfer's body, held edge names, size and flip. */
-export function chamferOf(f: Feature): { body: string; edges: string[]; size: ChamferSizing; flip: boolean } {
+/** A Chamfer's body, held edge names, size and flip, and the faces its first distances are along once a rebuild has kept them (`sides`, one for each edge). */
+export function chamferOf(f: Feature): { body: string; edges: string[]; size: ChamferSizing; flip: boolean; sides?: string[] } {
   const p = f.intent.parameters;
   const d = p.distance as number;
   const size: ChamferSizing = typeof p.second === "number" ? { two: [d, p.second] } : typeof p.angle === "number" ? { angle: [d, p.angle] } : { equal: d };
-  return { body: p.body as string, edges: [...(p.edges as string[])], size, flip: p.flip === true };
+  return { body: p.body as string, edges: [...(p.edges as string[])], size, flip: p.flip === true, ...(Array.isArray(p.sides) && { sides: [...(p.sides as string[])] }) };
 }
 
 /**
@@ -762,13 +769,13 @@ export const numberedWhenBuilt = (bodyId: string, item: Feature | undefined): bo
  */
 export const isConstructItem = (f: Feature) => f.intent.type === "construct";
 
-/** A construction's kind, names by slot, number and last answer. */
-export function constructOf(f: Feature): { make: ConstructKind; inputs: Record<string, string>; distance?: number; angle?: number; answer: ConstructAnswer } {
+/** A construction's kind, names by slot, number and last answer, which way its line runs and the body it goes with. */
+export function constructOf(f: Feature): ConstructParams {
   const p = f.intent.parameters;
-  return { make: p.make as ConstructKind, inputs: { ...(p.inputs as unknown as Record<string, string>) }, ...(typeof p.distance === "number" && { distance: p.distance }), ...(typeof p.angle === "number" && { angle: p.angle }), answer: p.answer as unknown as ConstructAnswer };
+  return { make: p.make as ConstructKind, inputs: { ...(p.inputs as unknown as Record<string, string>) }, ...(typeof p.distance === "number" && { distance: p.distance }), ...(typeof p.angle === "number" && { angle: p.angle }), answer: p.answer as unknown as ConstructAnswer, ...(isRecord(p.way) && { way: p.way as LineWay }), ...(isRecord(p.base) && { base: p.base as unknown as ConstructBase }) };
 }
 
-/** A construction's parameters: always these, and the number its kind needs (`distance` or `angle`). */
+/** A construction's parameters: always these, the number its kind needs (`distance` or `angle`), and once a rebuild found them, `way` when its line is a straight edge and `base` when it is made from a body. */
 export const CONSTRUCT_PARAMS = ["make", "inputs", "answer"] as const;
 
 /** Whether an item makes a body of its own: anything but a sketch, a construction, a Move, a Combine or an extrude with an operation (a Duplicate's copy is its own body). */
@@ -1364,6 +1371,13 @@ function checkPlane(p: unknown, at: string): void {
   if (squared(p as unknown as Plane) === null) throw new Error(`${at} has no frame: its normal is nothing or its xAxis lies along it`);
 }
 
+/** A body's frame from a file (face-sketch.ts `BodyFrame`), checked: a frame (checkPlane) and any size a number above 0. */
+function checkBodyFrame(p: unknown, at: string): void {
+  checkPlane(p, at);
+  const size: unknown = (p as Record<string, unknown>).size;
+  if (Object.hasOwn(p as object, "size") && !(isFiniteNumber(size) && size > 0)) throw new Error(`${at}'s size must be a number above 0, not ${shown(size)}`);
+}
+
 /** A placement from a file, checked: a frame (checkPlane) and a side of 1 or −1. */
 function checkPlacement(p: unknown, at: string): void {
   if (!isRecord(p)) throw new Error(`${at} is not an object`);
@@ -1408,7 +1422,7 @@ const isPlaneMaker = (item: Feature): boolean => isConstructItem(item) && CONSTR
 
 /**
  * A sketch on a construction plane, checked (step 59a3): the frame it was
- * drawn with and no face's; its construction a plane made before it in the
+ * drawn with and no face's, and any body's frame its plane went with; its construction a plane made before it in the
  * timeline (or gone: deleted, the sketch is held where it was drawn, as a
  * face sketch with its face lost). Depended on: a file that dropped it is read with it put back (`withConstructPlaneDependency`).
  */
@@ -1418,6 +1432,11 @@ function checkConstructSketch(f: Feature, content: Sketch, byId: ReadonlyMap<str
   if (Object.hasOwn(content, "face")) throw new Error(`${at} is on a construction plane but keeps a face's frame`);
   if (!Object.hasOwn(content, "drawn")) throw new Error(`${at} is on a construction plane but has no frame it was drawn with`);
   checkPlane(content.drawn, `${at}'s frame`);
+  if (Object.hasOwn(content, "drawnOn")) {
+    const on: unknown = content.drawnOn;
+    if (!isRecord(on) || (Object.hasOwn(on, "against") && on.against !== true)) throw new Error(`${at}'s drawnOn is not the body its plane goes with`);
+    checkBodyFrame(on.body, `${at}'s plane's body frame`);
+  }
   const there = byId.get(item);
   if (there === undefined ? !ID_SHAPE.test(item) : there.at > byId.get(f.id)!.at || !isPlaneMaker(there.item))
     throw new Error(`${at} is on ${JSON.stringify(f.intent.parameters.plane)}, which is not a construction plane before it in the timeline`);
@@ -1838,14 +1857,14 @@ export function chamferSizeProblem(p: Readonly<Record<string, unknown>>): string
  * its body one made before it (by body id, as a Move's; one deleted since
  * is allowed, the rebuild fails the Chamfer naming it); one or more edges,
  * each a held design-wide edge name (design-edges.ts), none twice; its
- * distance and any second distance or angle (`chamferSizeProblem`); flip
- * true or false; and `dependsOn` exactly the
+ * distance and any second distance or angle (`chamferSizeProblem`); any
+ * `sides` one face's name for each edge; flip true or false; and `dependsOn` exactly the
  * item that made its body.
  */
 function checkChamfer(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
   const at = `Design chamfer ${f.id}`;
   const p = f.intent.parameters;
-  for (const key of Object.keys(p)) if (!(CHAMFER_PARAMS as readonly string[]).includes(key) && !(CHAMFER_SIZE_EXTRAS as readonly string[]).includes(key)) throw new Error(`${at} has a parameter ${JSON.stringify(key)} a chamfer doesn't have`);
+  for (const key of Object.keys(p)) if (!(CHAMFER_PARAMS as readonly string[]).includes(key) && !(CHAMFER_SIZE_EXTRAS as readonly string[]).includes(key) && key !== "sides") throw new Error(`${at} has a parameter ${JSON.stringify(key)} a chamfer doesn't have`);
   const id: unknown = p.body;
   const maker = typeof id === "string" ? bodyItem(id) : null;
   const there = maker === null ? undefined : byId.get(maker);
@@ -1858,6 +1877,10 @@ function checkChamfer(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<
     if (typeof e !== "string" || ruleFiveName(e) === null) throw new Error(`${at}'s edge ${shown(e)} is not an edge's name`);
     if (once.has(e)) throw new Error(`${at} names edge ${e} twice`);
     once.add(e);
+  }
+  if (Object.hasOwn(p, "sides")) {
+    const sides: unknown = p.sides;
+    if (!Array.isArray(sides) || sides.length !== p.edges.length || !sides.every((s) => typeof s === "string" && s.startsWith("face:"))) throw new Error(`${at}'s sides are not one face's name for each of its edges`);
   }
   const problem = chamferSizeProblem(p);
   if (problem !== null) throw new Error(`${at}'s size: ${problem}`);
@@ -1888,12 +1911,14 @@ export function constructNumberProblem(kind: ConstructKind, p: Readonly<Record<s
  * a name construct-data.ts reads, an earlier construction one before it (or
  * deleted since: the item is then held at its last answer); its number
  * (`constructNumberProblem`); its last answer one of what its kind makes;
+ * its line's `way` (`wayProblem`), only on a line that is an edge; its
+ * `base` a body's frame;
  * and `dependsOn` exactly `constructInputs`.
  */
 function checkConstruct(f: Feature, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
   const at = `Design construction ${f.id}`;
   const p = f.intent.parameters;
-  for (const key of Object.keys(p)) if (!(CONSTRUCT_PARAMS as readonly string[]).includes(key) && key !== "distance" && key !== "angle") throw new Error(`${at} has a parameter ${JSON.stringify(key)} a construction doesn't have`);
+  for (const key of Object.keys(p)) if (!(CONSTRUCT_PARAMS as readonly string[]).includes(key) && key !== "distance" && key !== "angle" && key !== "way" && key !== "base") throw new Error(`${at} has a parameter ${JSON.stringify(key)} a construction doesn't have`);
   const make: unknown = p.make;
   if (!isConstructKind(make)) throw new Error(`${at} makes ${typeof make === "string" ? JSON.stringify(make) : shown(make)}, which is not a construction this SpindleLabs makes`);
   if (!isRecord(p.inputs)) throw new Error(`${at} has no inputs`);
@@ -1914,6 +1939,16 @@ function checkConstruct(f: Feature, byId: ReadonlyMap<string, { item: Feature; a
   if (problem !== null) throw new Error(`${at}: ${problem}`);
   const wrong = answerProblem(p.answer, CONSTRUCT_KINDS[make].makes);
   if (wrong !== null) throw new Error(`${at}'s last answer: ${wrong}`);
+  if (Object.hasOwn(p, "way")) {
+    const no = wayProblem(p.way);
+    if (no !== null) throw new Error(`${at}'s line's way: ${no}`);
+    if (readConstructRef(given.line)?.kind !== "edge") throw new Error(`${at} says which way its line runs but has no line made on an edge`);
+  }
+  if (Object.hasOwn(p, "base")) {
+    const base: unknown = p.base;
+    if (!isRecord(base) || Object.keys(base).some((k) => k !== "body" && k !== "loose") || (Object.hasOwn(base, "loose") && base.loose !== true)) throw new Error(`${at}'s base is not a body's frame`);
+    checkBodyFrame(base.body, `${at}'s base`);
+  }
   const inputs = constructInputs(given, make);
   if (f.dependsOn.length !== inputs.length || inputs.some((id, k) => f.dependsOn[k] !== id)) throw new Error(`${at} must depend on exactly the items it is made from (${inputs.length === 0 ? "none" : inputs.join(", ")})`);
 }
@@ -2214,6 +2249,20 @@ function hasVersion34Fields(d: Record<string, unknown>): boolean {
   return Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && Array.isArray(s.projected) && s.projected.some((p) => isRecord(p) && Object.hasOwn(p, "corners")));
 }
 
+/** What `hasVersion35Fields` looks for, in words. */
+const VERSION_35_WORDS = "the way a construction's line runs, the body a construction goes with or the faces a chamfer is measured along";
+
+/** Whether older data has a field only version 35 has: a construction's `way` or `base`, a Chamfer's `sides` or a sketch's `drawnOn`. */
+function hasVersion35Fields(d: Record<string, unknown>): boolean {
+  if (Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && Object.hasOwn(s, "drawnOn"))) return true;
+  const features = isRecord(d.timeline) && Array.isArray(d.timeline.features) ? d.timeline.features : [];
+  return features.some((f) => {
+    if (!isRecord(f) || !isRecord(f.intent) || !isRecord(f.intent.parameters)) return false;
+    const has = (type: string, key: string) => (f.intent as Record<string, unknown>).type === type && Object.hasOwn((f.intent as { parameters: object }).parameters, key);
+    return has("construct", "way") || has("construct", "base") || has("chamfer", "sides");
+  });
+}
+
 /** Whether version 29 data has a face sketch marked `unbased`, which only version 30 marks. */
 function hasVersion30Fields(d: Record<string, unknown>): boolean {
   return Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && isRecord(s.face) && Object.hasOwn(s.face, "unbased"));
@@ -2424,7 +2473,7 @@ function checkMore(more: unknown, f: Feature, i: number, byId: ReadonlyMap<strin
 export const COLOUR_SHAPE = /^#[0-9a-f]{6}$/;
 
 /** The Design data version this SpindleLabs writes; readDesignDocument upgrades older data to it. */
-export const DESIGN_VERSION = 34;
+export const DESIGN_VERSION = 35;
 
 /**
  * `d` with sketch items `at`, each on a construction plane, depending on that plane, first (as `sketchInputs` lists it):
@@ -2603,10 +2652,15 @@ export function readDesignDocument(data: unknown): DesignDocument {
   // (a version 33 reader would swap its ends when a side beside its edge is drawn again); other version 33 data is read as
   // it is, its ends where they were saved, and its next rebuild writes them.
   if (v33.version === 33 && hasVersion34Fields(v33)) throw new Error(`Design data says version ${shown(given)} but has a projected line naming the corners its ends are on, which version 34 brought`);
-  const d = (v33.version === 33 ? { ...v33, version: 34 } : v33) as Partial<DesignDocument>;
+  const v34 = v33.version === 33 ? { ...v33, version: 34 } : v33;
+  // Version 35 (the rest of bug-reports #75) lets the items below hold what keeps them the way round they were made, or on
+  // every piece of a body cut in pieces, which a version 34 reader would drop or refuse; other version 34 data is read as
+  // it is, everything where it was saved, and its next rebuild writes them.
+  if (v34.version === 34 && hasVersion35Fields(v34)) throw new Error(`Design data says version ${shown(given)} but has ${VERSION_35_WORDS}, which version 35 brought`);
+  const d = (v34.version === 34 ? { ...v34, version: 35 } : v34) as Partial<DesignDocument>;
   // Text quoted, so "5" (text) never reads as the 5 it is not (app sweep, finding 25).
   // A whole number above DESIGN_VERSION is from a newer SpindleLabs (kept by the unsaved-changes journal for it); anything else is wrong.
-  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33 or 34)`);
+  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34 or 35)`);
   // An empty timeline is an empty design (24f4: everything deleted), shown with no body.
   if (!Array.isArray(d.profiles) || !Array.isArray(d.timeline?.features)) throw new Error("Design data has no timeline");
   if (!Array.isArray(d.sketches)) throw new Error("Design data has no sketches list");
@@ -2668,7 +2722,7 @@ export function readDesignDocument(data: unknown): DesignDocument {
     const content = sketchIds.get(f.id);
     if (content === undefined) throw new Error(`Design timeline item ${f.id} is a sketch with no content in the sketches list`);
     if (constructPlaneItem(f.intent.parameters.plane) !== null) checkConstructSketch(f, content, byId);
-    else if (Object.hasOwn(content, "drawn")) throw new Error(`Design sketch ${f.id} is on ${typeof f.intent.parameters.plane === "string" ? JSON.stringify(f.intent.parameters.plane) : shown(f.intent.parameters.plane)} but keeps a construction plane's frame`);
+    else if (Object.hasOwn(content, "drawn") || Object.hasOwn(content, "drawnOn")) throw new Error(`Design sketch ${f.id} is on ${typeof f.intent.parameters.plane === "string" ? JSON.stringify(f.intent.parameters.plane) : shown(f.intent.parameters.plane)} but keeps a construction plane's frame`);
     else if (isFacePlane(f.intent.parameters.plane)) checkFaceSketch(f, content, byId);
     else if (Object.hasOwn(content, "face")) throw new Error(`Design sketch ${f.id} is on the ${shown(f.intent.parameters.plane)} plane but keeps a face's frame`);
     else if (!(SKETCH_PLANES as readonly unknown[]).includes(f.intent.parameters.plane)) throw new Error(`Design sketch ${f.id} is on ${shown(f.intent.parameters.plane)}, not a plane this SpindleLabs knows (XY, XZ, YZ, a face or a construction plane)`);

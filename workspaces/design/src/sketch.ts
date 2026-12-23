@@ -166,14 +166,14 @@ export function constructXAxis(n: readonly number[]): [number, number, number] {
   return [x[0] / len + 0, x[1] / len + 0, x[2] / len + 0];
 }
 
-/** The frame a sketch on construction `on` is drawn with (`addConstructSketch`'s words); refused in words for an axis or a point. */
-export function constructDrawn(on: Feature): Plane {
-  const answer = constructOf(on).answer;
+/** The frame a sketch on construction `on` is drawn with (`addConstructSketch`'s words), and the body the plane goes with; refused in words for an axis or a point. */
+export function constructDrawn(on: Feature): Pick<Sketch, "drawn" | "drawnOn"> {
+  const { answer, base } = constructOf(on);
   const label = on.provenance.self.label;
   if (answer.kind !== "plane") throw new Error(`${label} is ${answer.kind === "axis" ? "an axis" : "a point"}, not a plane: pick a plane or a face to sketch on.`);
   const drawn = squared({ origin: answer.point, xAxis: constructXAxis(answer.normal), normal: answer.normal });
   if (drawn === null) throw new Error(`${label} has no frame to sketch in`);
-  return drawn;
+  return { drawn, ...(base && { drawnOn: { body: { ...base.body } } }) };
 }
 
 /**
@@ -196,7 +196,7 @@ export function addConstructSketch(doc: DesignDocument, item: string): { doc: De
   return newSketch(doc, (n) => `Sketch ${n} on ${label}`, { plane: `${CONSTRUCT_REF}${item}` }, [item], [{ workspace: "design", id: item, label }], undefined, drawn);
 }
 
-function newSketch(doc: DesignDocument, summary: (n: number) => string, parameters: Feature["intent"]["parameters"], dependsOn: string[], from: Feature["provenance"]["from"] = [], face?: SketchFace, drawn?: Plane): { doc: DesignDocument; id: string } {
+function newSketch(doc: DesignDocument, summary: (n: number) => string, parameters: Feature["intent"]["parameters"], dependsOn: string[], from: Feature["provenance"]["from"] = [], face?: SketchFace, drawn?: Pick<Sketch, "drawn" | "drawnOn">): { doc: DesignDocument; id: string } {
   const [id, next] = take(doc, "sketch");
   // A name no item has (U0e: one renamed to "Sketch 3" too), nor any sketch's description began with (a renamed one keeps it).
   const names = takenNames(doc);
@@ -212,7 +212,7 @@ function newSketch(doc: DesignDocument, summary: (n: number) => string, paramete
   };
   return {
     id,
-    doc: { ...next, sketches: [...doc.sketches, face ? { id, points: [], curves: [], constraints: [], face } : drawn ? { id, points: [], curves: [], constraints: [], drawn } : { id, points: [], curves: [], constraints: [] }], timeline: insertItem(doc, item) },
+    doc: { ...next, sketches: [...doc.sketches, face ? { id, points: [], curves: [], constraints: [], face } : drawn ? { id, points: [], curves: [], constraints: [], ...drawn } : { id, points: [], curves: [], constraints: [] }], timeline: insertItem(doc, item) },
   };
 }
 

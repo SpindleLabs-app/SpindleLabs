@@ -2005,7 +2005,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** What the last rebuild made of each item (built, failed, greyed…): an edited Move's preview starts from it (35e2c). */
   /** #505: why each failed item failed, in the rebuild's words (its title, card, Properties and Edit panel). */
   let reasonsNow: ReadonlyMap<string, string> = new Map();
-  let resultsNow: Readonly<Record<string, { status: string; holds?: readonly number[]; pieces?: { renumbered: readonly string[] }; chamfered?: { edges: readonly number[]; body: number }; patterned?: { from: readonly number[] } }>> = {};
+  let resultsNow: Readonly<Record<string, { status: string; holds?: readonly number[]; pieces?: { renumbered: readonly string[] }; chamfered?: { edges: readonly number[]; body: number; turned?: readonly boolean[] }; patterned?: { from: readonly number[] } }>> = {};
   /** Each built body's handle in the kernel's store, by body id, from the last rebuild: Measure (35e2l2) asks the kernel about them. */
   let handlesNow: Readonly<Record<string, BodyHandle>> = {};
   /** Every body the last rebuild built, by body id (step 44a-app2: a Chamfer's picked edges are named over them, as its rebuild names them). */
@@ -5036,7 +5036,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** An edited Chamfer whose body a later item changed: the body it was made from, chamfered at the new size, drawn see-through (LATER_NOTE). */
   let chamferGhost: DisplayMesh | null = null;
   /** The kernel's chamfer for the preview, the latest ask only (a late answer to an older size never draws over a newer one); a refusal comes back as its words. */
-  const chamferAsk = latestOnly(async (handle: BodyHandle, edges: readonly number[], size: ChamferSize, flip: boolean, shownAs: BodyHandle): Promise<{ view: BodyView; cuts: number[]; from: BodyView } | { why: string; edges: number[]; from: BodyView | null }> => {
+  const chamferAsk = latestOnly(async (handle: BodyHandle, edges: readonly number[], size: ChamferSize, flip: readonly boolean[], shownAs: BodyHandle): Promise<{ view: BodyView; cuts: number[]; from: BodyView } | { why: string; edges: number[]; from: BodyView | null }> => {
     // The body chamfered, as it is before the cut: the arrow stands on it and a refusal's red wedge is drawn on it.
     const from = await bodies.using(() => bodies.view(handle)).catch(() => null);
     try {
@@ -5055,12 +5055,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * (`chamfer-arrow.ts`, dragged to set the distance; Extrude's arrow, with clicks still picking edges) and,
    * when the kernel refuses, the wedge it would cut off each edge it names, in see-through red. Null: none.
    */
-  let chamferShow: { from: BodyView; edge: number; flip: boolean; size: ChamferSize; refused: number[] | null } | null = null;
+  let chamferShow: { from: BodyView; edge: number; flip: (edge: number) => boolean; size: ChamferSize; refused: number[] | null } | null = null;
   let chamferShowing = false;
   function showChamferView() {
     const c = shown && chamferBox.shown ? chamferShow : null;
     const d1 = c === null ? 0 : "equal" in c.size ? c.size.equal : "two" in c.size ? c.size.two[0] : c.size.angle[0];
-    const arrow = c === null ? null : chamferArrow(c.from, c.edge, c.flip, d1);
+    const arrow = c === null ? null : chamferArrow(c.from, c.edge, c.flip(c.edge), d1);
     const wedge = c === null || c.refused === null ? null : wedgeMesh(c.from, c.refused, c.size, c.flip);
     const ghost = shown && chamferBox.shown ? chamferGhost : null;
     if (arrow === null && wedge === null && ghost === null) {
@@ -5110,7 +5110,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!chamferBox.shown) return drawChamferPreview(null);
     const typed = chamferBox.typed;
     const read = readChamferSize(typed.kind, typed.first, typed.second);
-    let input: { body: string; handle: BodyHandle; edges: readonly number[]; shownAs: BodyHandle; later?: boolean } | null = null;
+    let input: { body: string; handle: BodyHandle; edges: readonly number[]; turned?: readonly boolean[]; shownAs: BodyHandle; later?: boolean } | null = null;
     let why = "";
     const editing = chamferBox.editing;
     if (editing !== null) {
@@ -5132,11 +5132,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       return drawChamferPreview(null, why);
     }
     const opened = chamferOpenings;
-    const got = await chamferAsk(input.handle, input.edges, read.size, typed.flip, input.shownAs);
+    // As the rebuild cuts it: an edge that has turned round since the Chamfer was made is flipped the other way (chamfer-sides.ts).
+    const { edges, turned } = input;
+    const flips = edges.map((_, k) => (turned?.[k] === true) !== typed.flip);
+    const got = await chamferAsk(input.handle, edges, read.size, flips, input.shownAs);
     if (!got.current || chamferOpenings !== opened || !chamferBox.shown) return;
     const v = got.value;
     const last = input.edges[input.edges.length - 1];
-    chamferShow = v.from === null ? null : { from: v.from, edge: last, flip: typed.flip, size: read.size, refused: "why" in v ? v.edges : null };
+    chamferShow = v.from === null ? null : { from: v.from, edge: last, flip: (e) => flips[edges.indexOf(e)] ?? typed.flip, size: read.size, refused: "why" in v ? v.edges : null };
     showChamferView();
     if ("why" in v) return drawChamferPreview(null, v.why, true);
     if (input.later === true) {

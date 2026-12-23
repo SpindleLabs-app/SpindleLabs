@@ -38,11 +38,14 @@ import type { ItemTiming } from "./build-times.ts";
 import { extrudeSketches, hasMoreProfiles, moreProfiles, profileParts, sameProfile, type ProfileRef } from "./extrude-profiles.ts";
 import { contactGroups, mergedOutline } from "./extrude-merge.ts";
 import { KERNEL_TOOK_TOO_LONG, KernelError, type BodyHandle, type BodySpec, type BodyView, type BooleanOp, type BooleanResult, type ChamferResult, type ChamferSize, type ConstructGiven, type ConstructMake, type ShellResult, SHELL_INSIDE, type Motion, type KernelTouch, type KernelThin, type Feature, type KernelCalls, type KernelInput, type Outline, type Plane, type SketchRegion, type SketchXY } from "@fission/core";
-import { CONSTRUCT_KINDS, constructPlaneItem, isConstructPlane, readConstructRef, sameAnswer, type ConstructAnswer } from "./construct-data.ts";
+import { chamferSided, sideOf, sideTurned } from "./chamfer-sides.ts";
+import { ownPoints } from "./own-points.ts";
+import { laidOnPlane } from "./construct-lay.ts";
+import { CONSTRUCT_KINDS, constructPlaneItem, isConstructPlane, readConstructRef, sameAnswer, sameBase, sameWay, type ConstructAnswer, type ConstructBase, type ConstructParams, type LineWay } from "./construct-data.ts";
 import { bodyIdOf, bodyItem, bodyNumbers, buildingItems, chamferOf, constructOf, isChamferItem, isConstructItem, insideWallName, isShellItem, shellOf, isPatternItem, isPiece, numberPieces, combineBodies, duplicatedBody, extrudeOperation, isCombineItem, isDuplicateItem, isOperationExtrude, isMoveItem, isSketchExtrude, isSketchItem, keptOf, ownShape, profileSizeRefused, sketchInputs, specOf, type CombineOperation, type DesignDocument, type KeptShape, type Sketch, type SketchPlane } from "./document.ts";
 import { centredSpec, isSymmetricParams } from "./extrude-symmetric.ts";
 import { isThroughParams, throughDistance, throughWords, withDistance } from "./extrude-through.ts";
-import { carried, faceFeature, faceReference, frameNow, frameOf, isFaceSketch, movedFrame, offBase, offChamfer, onChamfer, chamferFrame, onBase, planeWords, sketchMiddle, squared, type BodyFrame, type PlaneWarning, type SketchPlacement } from "./face-sketch.ts";
+import { bareFrame, carried, faceFeature, faceReference, frameNow, frameOf, isFaceSketch, movedFrame, offBase, offChamfer, onChamfer, chamferFrame, onBase, planeWords, sketchMiddle, squared, worldFrame, type BodyFrame, type PlaneWarning, type SketchPlacement } from "./face-sketch.ts";
 import { inSketch, pinNow, pointWords, vertexNames, type PinNow, type PointWarning, type SketchPin } from "./face-edges.ts";
 import { cornerByFaces, edgeByFaces, facePairs, type FoundAt } from "./pin-maker.ts";
 import type { BodyNames } from "./naming.ts";
@@ -50,7 +53,7 @@ import { combineNames, designNames, resolveFaceName, shownFaces, type DesignName
 import { DESIGN_EDGE, heldEdgeAt, isHeldDesignName, pinNameNow, withHeldEdges } from "./design-edges.ts";
 import { copiedNames, frameOfFace, framesOfResult, namedBody, namedFrame, namesOfBody, originFrameNow, reversedOfResult } from "./built-body.ts";
 import { pieceIds } from "./boolean-names.ts";
-import { edgeEnds, edgeNamed, edgeShape, madeKind, madePoints, profileCurves, placesOf, projectedOpen, projectionWords, type HeldCause, type ProjectionWarning, type SketchProjection } from "./projection.ts";
+import { edgeEnds, edgeNamed, edgeShape, madeKind, profileCurves, placesOf, projectedOpen, projectionWords, type HeldCause, type ProjectionWarning, type SketchProjection } from "./projection.ts";
 import { changedMove, movedBodies, moveMotions, movedSpec, moveValues } from "./move.ts";
 import { mirrorMotion, mirrorOf } from "./duplicate.ts";
 import { copyIds, CURVED_JOIN, KERNEL_INPUT_WORDS, patternRequest, patternValuesOf, turnAxisItem, type PatternRequest } from "./pattern-values.ts";
@@ -117,10 +120,18 @@ export type FeatureResult =
       holds?: BodyHandle[];
       /** A construction's (step 59a1): where it is now, made again from its names, or held at its last answer (`held`). */
       construct?: ConstructAnswer;
+      /** A construction's line made on a straight edge (bug-reports #75 M2-3): which way its line runs, by the corners and faces there now; `followedDoc` keeps it. */
+      way?: LineWay;
+      /** A construction's made from a body (bug-reports #75 M2-7): that body's frame now, and `of` its id when it is made from that body alone; `followedDoc` keeps the frame. */
+      base?: ConstructBase & { of?: string };
+      /** A sketch on a construction plane that goes with a body, drawn before that was kept (version 35): its frame as it lies now and that body's; `followedDoc` writes them, and it goes with the body from there. */
+      drawnOn?: Required<Pick<Sketch, "drawn" | "drawnOn">>;
       /** A construction held at its last answer (step 59a1): a name of what it is made from found nowhere now ("lost") or twice ("ambiguous"), the slot and the row's words. */
       held?: { cause: "lost" | "ambiguous"; slot: string; message: string };
-      /** A Chamfer's (44a-app3): the kernel's edges it cut on the body it holds, and the body it made, so Edit feature previews a new size on the same body. */
-      chamfered?: { edges: number[]; body: BodyHandle };
+      /** A Chamfer's (44a-app3): the kernel's edges it cut on the body it holds, and the body it made, so Edit feature previews a new size on the same body; and, when an edge has turned round since it was made, which have (chamfer-sides.ts). */
+      chamfered?: { edges: number[]; body: BodyHandle; turned?: boolean[] };
+      /** A Chamfer's: for each edge it lists, the face its first distance is along when not flipped, by name (bug-reports #75 M2-5); `followedDoc` keeps them. */
+      sides?: string[];
       /** A Shell's (35h2c): the kernel's faces it opened on the body it holds, for the tool's preview of a new thickness on the same body. */
       shelled?: { open: number[]; bodies: BodyHandle[] };
       /**
@@ -516,18 +527,18 @@ export class BodyCache {
   }
 
   /**
-   * `body_chamfer(handle, edges, size, flip)` once for the same body, edges,
-   * size and flip (step 44a): the chamfered body is kept like built ones,
+   * The chamfer of `edges` once for the same body, edges, size and flips,
+   * one for each edge (step 44a; chamfer-sides.ts `chamferSided`): the chamfered body is kept like built ones,
    * freed by `keepOnly` when no rebuild holds it. Asked again once either
    * body is gone. A refusal is not kept.
    */
-  async chamfered(handle: BodyHandle, edges: readonly number[], size: ChamferSize, flip: boolean): Promise<ChamferResult> {
+  async chamfered(handle: BodyHandle, edges: readonly number[], size: ChamferSize, flips: readonly boolean[]): Promise<ChamferResult> {
     if (this.closed) throw new Error(CLOSED);
-    const key = JSON.stringify(["chamfered", handle, edges, size, flip]);
+    const key = JSON.stringify(["chamfered", handle, edges, size, flips]);
     const hit = this.chamfers.get(key);
     if (hit && this.keys.has(hit.from) && this.keys.has(hit.to.body)) return hit.to;
     return this.once(key, async () => {
-      const to = await this.kernel.call("body_chamfer", handle, [...edges], size, flip);
+      const to = await chamferSided(this.kernel, handle, edges, size, flips);
       if (this.closed) {
         void this.kernel.call("body_free", to.body).catch(() => {});
         throw new Error(CLOSED);
@@ -1280,32 +1291,6 @@ const originPlacement = (item: Feature): SketchPlacement | null => (item.intent.
 const XY_PLACEMENT: SketchPlacement = { plane: planeOf("XY"), side: 1 };
 
 /**
- * A sketch's points that are its own (SL #539), so only an edit of the sketch moves them: neither pinned to an edge or
- * corner nor made by a projection, nor tied to one of those through any chain of constraints or arcs (SL #641 item 1),
- * which the solve after a followed point moved (`solvedAgain`) moves too, so that a middle of them would move with every
- * rebuild. The ties are the solver's own equations (constraints.ts `solverRequest`): an arc ties its centre and ends, a
- * constraint the points it names (a diameter none).
- */
-export function ownPoints(content: Sketch): Sketch["points"] {
-  const followed = new Set([...(content.pins ?? []).map((p) => p.point), ...(content.projected ?? []).flatMap((p) => madePoints(content, p))]);
-  if (followed.size === 0) return content.points;
-  const parent = new Map<string, string>();
-  const root = (p: string): string => {
-    let r = p;
-    while (parent.has(r)) r = parent.get(r)!;
-    return r;
-  };
-  const tie = (ids: readonly string[]) => {
-    const [first, ...rest] = ids.map(root);
-    for (const r of rest) if (r !== first) parent.set(r, first);
-  };
-  for (const c of content.curves) if (c.kind === "arc") tie([c.centre, c.start, c.end]);
-  for (const c of content.constraints) tie(c.kind === "fix" ? [c.point] : c.kind === "diameter" ? [] : [c.a, c.b]);
-  const tied = new Set([...followed].map(root));
-  return content.points.filter((p) => !followed.has(p.id) && !tied.has(root(p.id)));
-}
-
-/**
  * A sketch item's result: where it lies. On an origin plane, that plane.
  * On a face (rule 8): greyed while the face's feature is suppressed or
  * greyed (Q3); else the face its name finds on that feature's body, as
@@ -1467,6 +1452,7 @@ export function followedSketch(content: Sketch, r: FeatureResult | undefined): S
     const { first: _, ...face } = content.face;
     content = { ...content, face };
   }
+  if (r.drawnOn && content.drawn !== undefined && content.drawnOn === undefined) content = { ...content, ...r.drawnOn };
   if (r.rebased && (content.face?.unbased === true || content.face?.unchamfered === true)) {
     const { unbased: _, unchamfered: __, ...face } = content.face;
     content = { ...content, face: { ...face, body: r.rebased } };
@@ -1509,7 +1495,7 @@ export function followedDoc(doc: DesignDocument, build: TimelineBuild): DesignDo
   });
   const sketched = moved ? { ...doc, sketches } : doc;
   // A construction made again keeps that answer as its last (step 59a1), where it is held should a name go later.
-  const followed = withAnswers(sketched, build);
+  const followed = withSides(withAnswers(sketched, build), build);
   // A Move that moved new pieces of a body it holds (SL #583 item 2) holds them from now on, numbered first as the
   // workspace numbers them (`numberPieces`; its own call after this one gives them their remembered faces), so they
   // stay moved after this rebuild.
@@ -1544,15 +1530,30 @@ export function followedDoc(doc: DesignDocument, build: TimelineBuild): DesignDo
   return next;
 }
 
-/** `doc` with each construction's last answer as `build` made it again (not held); `doc` itself when none changed. */
+/** `doc` with each construction's last answer, which way its line runs and the body it goes with, as `build` made it again (not held); `doc` itself when none changed. */
 function withAnswers(doc: DesignDocument, build: TimelineBuild): DesignDocument {
   let changed = false;
   const features = doc.timeline.features.map((f) => {
     const r = build.results[f.id];
     if (!isConstructItem(f) || r?.status !== "built" || r.construct === undefined || r.held !== undefined) return f;
-    if (sameAnswer(r.construct, f.intent.parameters.answer)) return f;
+    const way = r.way !== undefined && !sameWay(r.way, constructOf(f).way) ? r.way : undefined;
+    const { of: _, ...base } = r.base ?? { of: undefined };
+    const moved = r.base !== undefined && !sameBase(base as ConstructBase, constructOf(f).base) ? { base: base as ConstructBase } : null;
+    if (way === undefined && moved === null && sameAnswer(r.construct, f.intent.parameters.answer)) return f;
     changed = true;
-    return { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, answer: { ...r.construct } } } };
+    return { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, answer: { ...r.construct }, ...(way && { way: { ...way } }), ...moved } } };
+  });
+  return changed ? { ...doc, timeline: { ...doc.timeline, features } } : doc;
+}
+
+/** `doc` with each Chamfer holding the faces its first distances are along, as `build` first found them (`sides`); `doc` itself when all do. */
+function withSides(doc: DesignDocument, build: TimelineBuild): DesignDocument {
+  let changed = false;
+  const features = doc.timeline.features.map((f) => {
+    const r = build.results[f.id];
+    if (!isChamferItem(f) || r?.status !== "built" || r.sides === undefined || f.intent.parameters.sides !== undefined) return f;
+    changed = true;
+    return { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, sides: [...r.sides] } } };
   });
   return changed ? { ...doc, timeline: { ...doc.timeline, features } } : doc;
 }
@@ -1560,23 +1561,31 @@ function withAnswers(doc: DesignDocument, build: TimelineBuild): DesignDocument 
 /**
  * Where a sketch on construction plane `construct` lies (step 59a3), its
  * greying already decided by its inputs: the frame it was drawn with laid
- * on the plane as the construction answers in this build (face-sketch.ts
- * `frameNow`: its side kept, x turned the shortest way, the origin the
- * plane's nearest point to the world's origin), held answers included (the
+ * on the plane as the construction answers in this build, going with the
+ * body the plane is made from (construct-lay.ts `laidOnPlane`: its side
+ * kept, x turned the shortest way), held answers included (the
  * construction warns of its own). One not built in this build (failed, or
  * past the marker) lies on the plane the design keeps for it, and one
  * deleted where it was drawn, each with its plane lost, never moved onto
  * anything else.
  */
-function constructPlacement(f: Feature, content: Sketch, construct: string, done: Record<string, FeatureResult>, index: DocIndex): { placement: SketchPlacement; plane?: PlaneWarning } {
+function constructPlacement(f: Feature, content: Sketch, construct: string, done: Record<string, FeatureResult>, index: DocIndex): { placement: SketchPlacement; plane?: PlaneWarning; drawnOn?: Required<Pick<Sketch, "drawn" | "drawnOn">> } {
   const drawn = squared(content.drawn ?? XY_PLACEMENT.plane)!;
   const r = done[construct];
-  const on = (a: ConstructAnswer | undefined) => (a?.kind === "plane" ? frameNow(drawn, a.normal, a.point) : drawn);
-  if (r?.status === "built" && r.construct?.kind === "plane") return { placement: { plane: on(r.construct), side: 1 } };
+  const on = (a: ConstructAnswer, base: ConstructBase | undefined) => (a.kind === "plane" ? laidOnPlane({ ...content, drawn }, a, base) : drawn);
+  if (r?.status === "built" && r.construct?.kind === "plane") {
+    const { construct: a, base } = r;
+    const plane = on(a, base);
+    // Drawn before its body's frame was kept (version 35): it lies where it did, and goes with the body from here.
+    const against = plane.normal.reduce((sum, x, k) => sum + x * a.normal[k], 0) < 0;
+    const now = base !== undefined && content.drawnOn === undefined ? { drawnOn: { drawn: plane, drawnOn: { body: base.body, ...(against && { against: true as const }) } } } : {};
+    return { placement: { plane, side: 1 }, ...now };
+  }
   const item = index.items.get(construct);
+  const kept = item === undefined ? null : constructOf(item);
   const plane = f.intent.parameters.plane as string;
   const message = `${f.provenance.self.label}'s construction plane ${item === undefined ? "was deleted" : "is not built"}, so its plane is lost: it stays where it was`;
-  return { placement: { plane: item === undefined ? drawn : on(constructOf(item).answer), side: 1 }, plane: { cause: "plane-lost", face: plane, message } };
+  return { placement: { plane: kept === null ? drawn : on(kept.answer, kept.base), side: 1 }, plane: { cause: "plane-lost", face: plane, message } };
 }
 
 /**
@@ -2156,7 +2165,8 @@ async function patternBuilt(f: Feature, sources: string[], done: Record<string, 
  * by its name across the design (design-edges.ts `heldEdgeAt`, over every
  * body built so far as the screen names them), or is on another body now;
  * else the kernel's chamfer of those edges (its refusal in its own words,
- * no body changed). The chamfered body is held under the body's own id in
+ * no body changed), each edge's first distance along the face it was made
+ * along (`sides`, chamfer-sides.ts). The chamfered body is held under the body's own id in
  * place of the body as it was, as a Move's is, with no spec (only the
  * kernel's store holds it): each face kept from the body keeps the names,
  * frame and turn it had there, and the new face (its frame the body's, `chamferFrame`) of the k-th edge listed is
@@ -2191,17 +2201,22 @@ async function chamferRun(doc: DesignDocument, f: Feature, done: Record<string, 
   // that edge is chamfered once, its face named after the first of them (app bug hunt 2026-11-18, A-3).
   const edges: number[] = [];
   const ks: number[] = [];
+  const found: number[] = [];
   for (const [k, held] of c.edges.entries()) {
     const now = heldEdgeAt(held, names);
     const nth = c.edges.length === 1 ? "its edge" : `its edge ${k + 1}`;
     if ("cause" in now) return { status: "failed", cause: "error", message: now.cause === "point-lost" ? `${label} can't find ${nth} on ${what} any more: an edit before it changed or removed that edge` : `${label} can't tell which edge of ${what} is ${nth} any more: an edit before it made two edges alike` };
     if (now.body !== on) return { status: "failed", cause: "error", message: `${label}'s ${nth.slice(4)} is no longer on ${what}: an edit before it moved that edge onto another body` };
+    found.push(now.edge);
     if (edges.includes(now.edge)) continue;
     edges.push(now.edge);
     ks.push(k);
   }
-  const out = await cache.chamfered(b.handle, edges, c.size, c.flip);
   const input = list[on];
+  // Each edge's first distance stays on the face it was made along (bug-reports #75 M2-5), by its name.
+  const turned = edges.map((e, i) => sideTurned(input.view, input.faces, e, c.sides?.[ks[i]]));
+  const sides = c.edges.map((_, k) => c.sides?.[k] ?? sideOf(input.view, input.faces, found[k], turned[edges.indexOf(found[k])]));
+  const out = await cache.chamfered(b.handle, edges, c.size, turned.map((t) => t !== c.flip));
   const place = doc.timeline.features.findIndex((x) => x.id === f.id);
   const made = new Map(input.made);
   const faces = out.faces.map((from) => {
@@ -2239,7 +2254,7 @@ async function chamferRun(doc: DesignDocument, f: Feature, done: Record<string, 
     by: f.id,
     ...(b.from !== undefined && { from: b.from }),
   };
-  return { status: "built", holds: [b.handle], chamfered: { edges, body: out.body } };
+  return { status: "built", holds: [b.handle], chamfered: { edges, body: out.body, ...(turned.includes(true) && { turned }) }, ...(sides.every((x) => x !== undefined) && { sides: sides as string[] }) };
 }
 
 /**
@@ -2374,7 +2389,8 @@ export function givenOf(a: ConstructAnswer): ConstructGiven {
  * the kernel's `body_construct` asked, its answer the item's now. A name found
  * nowhere or twice holds the item at its last answer (`held`), never moved
  * onto something else; a construction the kernel refuses (planes now
- * parallel) fails the item in the kernel's words.
+ * parallel) fails the item in the kernel's words. A line on a straight edge
+ * runs the way it did (`wayRound`).
  */
 async function constructRun(f: Feature, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, kernel: KernelCalls): Promise<FeatureResult> {
   for (const id of f.dependsOn) {
@@ -2384,7 +2400,7 @@ async function constructRun(f: Feature, done: Record<string, FeatureResult>, bod
   }
   const label = f.provenance.self.label;
   const c = constructOf(f);
-  const held = (cause: "lost" | "ambiguous", slot: string, message: string): FeatureResult => ({ status: "built", construct: c.answer, held: { cause, slot, message } });
+  const held = (cause: "lost" | "ambiguous", slot: string, message: string): FeatureResult => ({ status: "built", construct: c.answer, ...(c.base && { base: c.base }), held: { cause, slot, message } });
   const lostWords = (slot: string) => `${label} can't find its ${slot} any more: an edit before it changed or removed it, so it stays where it was`;
   const twiceWords = (slot: string) => `${label} can't tell which is its ${slot} any more: an edit before it made two alike, so it stays where it was`;
   // Every body built so far, named as the screen names them (as a Chamfer's edges and a pin's are found).
@@ -2398,13 +2414,26 @@ async function constructRun(f: Feature, done: Record<string, FeatureResult>, bod
     return named;
   };
   const make: Record<string, unknown> = { kind: c.make };
+  let line: EdgeLine | null = null;
+  // The body it goes with (`ConstructBase`): the first one a slot is made on, and whether every slot is on it.
+  const bases: (NonNullable<Extract<FeatureResult, { status: "built" }>["base"]> | null)[] = [];
+  const baseAt = (list: readonly NamedBody[], body: number, faces: readonly number[], name?: string) => {
+    // Of the faces there, the one whose name comes first, so an edit never swaps them: on a Combine's result each has its own frame.
+    const nameOf = (face: number) => list[body].faces[face].names[0] ?? "";
+    const [face] = [...faces].sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : nameOf(a) > nameOf(b) ? 1 : 0));
+    const frame = face === undefined ? null : namedFrame(bodies[ids[body]], face, name ?? nameOf(face));
+    bases.push({ body: { ...bareFrame(frame ?? worldFrame()), size: frame?.size ?? 1 }, of: ids[body] });
+  };
   for (const slot of CONSTRUCT_KINDS[c.make].slots as readonly string[]) {
     const ref = readConstructRef(c.inputs[slot])!;
-    if (ref.kind === "origin") make[slot] = ORIGIN_GIVEN[ref.name];
-    else if (ref.kind === "construct") {
+    if (ref.kind === "origin") {
+      make[slot] = ORIGIN_GIVEN[ref.name];
+      bases.push(null);
+    } else if (ref.kind === "construct") {
       const r = done[ref.item];
       if (r?.status !== "built" || r.construct === undefined) return held("lost", slot, r === undefined ? `${label}'s ${slot} was deleted, so it stays where it was` : `${label}'s ${slot} is not built, so it stays where it was`);
       make[slot] = givenOf(r.construct);
+      bases.push(r.base ?? null);
     } else if (ref.kind === "face") {
       const { list, names: n } = await names();
       const found = resolveFaceName(list, n, { name: ref.name });
@@ -2412,6 +2441,7 @@ async function constructRun(f: Feature, done: Record<string, FeatureResult>, bod
       // A face split in two (or found whole on one piece of two) is never guessed between.
       if ("ambiguous" in found || found.warning !== null) return held("ambiguous", slot, twiceWords(slot));
       make[slot] = { pick: { body: bodies[ids[found.body]].handle, face: found.index } };
+      baseAt(list, found.body, [found.index], ref.name);
     } else {
       const { list, names: n } = await names();
       const edges = (ref.kind === "edge" ? [ref.held] : ref.edges).map((e) => heldEdgeAt(e, n));
@@ -2420,7 +2450,14 @@ async function constructRun(f: Feature, done: Record<string, FeatureResult>, bod
       const found = edges as { body: number; edge: number }[];
       const body = found[0].body;
       if (found.some((e) => e.body !== body)) return held("lost", slot, lostWords(slot));
-      if (ref.kind === "edge") make[slot] = { pick: { body: bodies[ids[body]].handle, edge: found[0].edge } };
+      baseAt(list, body, found.flatMap((e) => list[body].view.edge_faces[e.edge] ?? []));
+      if (ref.kind === "edge") {
+        const { view } = list[body];
+        const { edge } = found[0];
+        const given = { pick: { body: bodies[ids[body]].handle, edge } };
+        make[slot] = given;
+        if (slot === "line" && view.edge_types[edge] === "line") line = { given, body: list[body], edge, corners: vertexNames(view, withHeldEdges(namesOfBody(bodies[ids[body]], view), n, body)).vertices };
+      }
       else {
         // The corner where every one of its edges ends: exactly one, or it is lost (they no longer meet) or ambiguous.
         const view = list[body].view;
@@ -2434,8 +2471,98 @@ async function constructRun(f: Feature, done: Record<string, FeatureResult>, bod
   }
   if (c.distance !== undefined) make.distance = c.distance;
   if (c.angle !== undefined) make.angle = c.angle;
-  const answer = await kernel.call("body_construct", make as ConstructMake);
-  return { status: "built", construct: answer as ConstructAnswer };
+  const answer = (await kernel.call("body_construct", make as ConstructMake)) as ConstructAnswer;
+  const first = bases.find((b) => b !== null);
+  const alone = first !== undefined && bases.every((b) => b !== null && b.loose !== true && (bases.length === 1 || (b.of !== undefined && b.of === first.of)));
+  const base = first && { body: first.body, ...(!alone ? { loose: true as const } : first.of !== undefined && { of: first.of }) };
+  if (line === null || answer.kind === "point") return { status: "built", construct: answer, ...(base && { base }) };
+  return { status: "built", ...(base && { base }), ...(await wayRound(c, answer, make, line, kernel)) };
+}
+
+/** A construction's line that is a straight edge: the kernel's pick, the named body it is on, its index there and that body's corners' names. */
+interface EdgeLine {
+  given: ConstructGiven;
+  body: NamedBody;
+  edge: number;
+  corners: readonly (string | null)[];
+}
+
+/**
+ * Whether the two faces beside straight edge `e` turn the right-handed way
+ * round `along` in the order the kernel lists them: +1 when the first's
+ * normal × the second's is along it, −1 when against, 0 when it can't be
+ * told. Of a curved face, or two that run on into each other, it is by
+ * where the middles of the faces lie from the edge's.
+ */
+function handed(view: BodyView, e: number, along: readonly number[]): number {
+  const [f, g] = view.edge_faces[e] ?? [];
+  if (f === undefined || g === undefined || f === g) return 0;
+  const round = (u: readonly number[], v: readonly number[]) => (u[1] * v[2] - u[2] * v[1]) * along[0] + (u[2] * v[0] - u[0] * v[2]) * along[1] + (u[0] * v[1] - u[1] * v[0]) * along[2];
+  const [n, m] = [view.face_normals[f], view.face_normals[g]];
+  if (n && m) {
+    const t = round(n, m);
+    // Two flat faces with an edge between them never lie within the kernel's angle limit of one plane, so this is no near miss.
+    return Math.sign(t);
+  }
+  const from = (face: number) => view.face_centroids[face].map((x, k) => x - view.edge_middles[e][k]);
+  // Seen from inside the body the first face lies on one side and the second on the other; the same way round every time.
+  return Math.sign(round(from(f), from(g)));
+}
+
+/**
+ * A construction whose line is a straight edge of a body, its line running
+ * the way it did (bug-reports #75 M2-3). The kernel runs a line the way its
+ * edge runs, which goes with the loop of the edge's face, so a cut reaching
+ * the edge's corner can turn it over: an axis then points the other way (a
+ * Pattern round it turned the other way) and a plane at 30° about it stood
+ * at −30°. So the item keeps its line's `way` (Design data version 35): the
+ * corners it runs from and to, either one still there saying which way that
+ * is (as a projected line's do, projection.ts `placesOf`), and the faces
+ * beside it, saying it by their normals. Both turn with the body when a Move
+ * does. They differ when an extrude is flipped (an upright edge's corners
+ * change places, a cap's normal turns over), which turns nothing round: then,
+ * and with neither there or none kept yet (just made, or an older file), it
+ * runs whichever way answers nearer the last answer, so a file opens as it
+ * was saved. `answer` is the kernel's to `make`, its line the edge's own way.
+ */
+async function wayRound(c: ConstructParams, answer: Exclude<ConstructAnswer, { kind: "point" }>, make: Readonly<Record<string, unknown>>, line: EdgeLine, kernel: KernelCalls): Promise<{ construct: ConstructAnswer; way?: LineWay }> {
+  const facing = (a: ConstructAnswer) => (a.kind === "plane" ? a.normal : a.kind === "axis" ? a.direction : [0, 0, 0]);
+  const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, x, k) => sum + x * b[k], 0);
+  // The same construction with its line run the other way: an axis and a plane through the line and a point turn over
+  // (normal d × (p − a)), and a plane turned about the line turns as far the other way.
+  const over = async (): Promise<ConstructAnswer> => {
+    const back = (v: readonly number[]) => v.map((x) => -x + 0) as [number, number, number];
+    if (c.make === "angle_plane") return (await kernel.call("body_construct", { ...make, angle: -c.angle! } as ConstructMake)) as ConstructAnswer;
+    return answer.kind === "axis" ? { ...answer, direction: back(answer.direction) } : { ...answer, normal: back(answer.normal) };
+  };
+  const { view, faces } = line.body;
+  // The edge's ends and the faces beside it in the order the kernel runs it.
+  const along = facing((await kernel.call("body_construct", { kind: "axis_along", line: line.given })) as ConstructAnswer);
+  const [v0, v1] = view.edge_vertices[line.edge];
+  const [p, q] = [view.vertex_points[v0], view.vertex_points[v1]];
+  const [from, to] = dot(along, [0, 1, 2].map((k) => q[k] - p[k])) >= 0 ? [v0, v1] : [v1, v0];
+  const [a, b] = [line.corners[from], line.corners[to]];
+  const hand = handed(view, line.edge, along);
+  const beside = (view.edge_faces[line.edge] ?? []).map((f) => faces[f].names);
+  const [f, g] = hand > 0 ? beside : [beside[1], beside[0]];
+  // +1 when the names say it runs as it did, −1 the other way, 0 when they don't say.
+  const said = (first: boolean, second: boolean, firstBack: boolean, secondBack: boolean) => Number(first || second) - Number(firstBack || secondBack);
+  const { ends, faces: kept } = c.way ?? {};
+  const byEnds = ends === undefined ? 0 : said(a === ends[0], b === ends[1], a === ends[1], b === ends[0]);
+  const byFaces = kept === undefined || hand === 0 ? 0 : said(f.includes(kept[0]), g.includes(kept[1]), f.includes(kept[1]), g.includes(kept[0]));
+  let turned = byEnds + byFaces < 0;
+  let other: ConstructAnswer | null = null;
+  if (byEnds + byFaces === 0) {
+    other = await over();
+    turned = dot(facing(other), facing(c.answer)) > dot(facing(answer), facing(c.answer));
+  }
+  const construct = turned ? (other ?? (await over())) : answer;
+  const inOrder = (x: string, y: string): [string, string] => (turned ? [y, x] : [x, y]);
+  const way: LineWay = {
+    ...(a !== null && b !== null && a !== b && { ends: inOrder(a, b) }),
+    ...(hand !== 0 && f.length > 0 && g.length > 0 && f[0] !== g[0] && { faces: inOrder(f[0], g[0]) }),
+  };
+  return { construct, ...((way.ends !== undefined || way.faces !== undefined) && { way }) };
 }
 
 /** Combine's operations as the kernel names them. */
