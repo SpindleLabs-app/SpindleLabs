@@ -449,7 +449,7 @@ try {
     await at(page, [-10, 10], TOP);
     await points(page, "0,0 20,0 -10,10");
     // The pointer moves 3 px and Ctrl+Z is pressed while the kernel (held back 400 ms) rounds that hover.
-    // Undo takes the line away and drops the waiting click: nothing is left, and the sketch stays open.
+    // Undo drops the waiting click alone (C6-1); the hover's answer must not bring it back. The next Undo takes the line.
     await page.evaluate(() => (window.kernelDelay = 400));
     const box = await page.locator("#viewport canvas").boundingBox();
     const p = screenPoint(box, [-10, 10, 0], TOP);
@@ -457,8 +457,12 @@ try {
     // Only once the page has asked the kernel about the hover (engines hand a pointer move on at different times).
     await until(page, () => (window.kernelHeld ?? 0) > 0, null, "the hover sent to the kernel");
     await page.keyboard.press("Control+z");
-    await until(page, () => document.getElementById("undo").title === "Undo Create sketch (Ctrl+Z)", null, "the line undone");
+    await until(page, () => document.getElementById("undo").title === "Undo Draw line (Ctrl+Z)", null, "the click dropped");
     await page.waitForTimeout(1000); // the hover's answer has come back by now
+    await points(page, "0,0 20,0");
+    await page.keyboard.press("Control+z");
+    await until(page, () => document.getElementById("undo").title === "Undo Create sketch (Ctrl+Z)", null, "the line undone");
+    await page.waitForTimeout(1000);
     assert.equal(await data(page, "sketching"), "true");
     const left = await data(page, "sketchPoints");
     if (left !== "") assert.fail(`after Ctrl+Z the sketch shows points "${left}", not none`);

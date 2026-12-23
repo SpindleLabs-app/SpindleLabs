@@ -4,6 +4,7 @@
 // src/share.ts, @fission/account shares.ts); this file is the two dialogs and their words. Styles: styles/share.css.
 // Every word about terms here is a PLACEHOLDER until a lawyer has checked it.
 
+import { closeOnBackdrop } from "./backdrop.ts";
 import { likeRow, type LikeParts } from "./like.ts";
 import { savedWhen } from "./project-list.ts";
 
@@ -89,12 +90,7 @@ export function shareCard(doc: Doc, id: string, title: string) {
     e.preventDefault();
     finish();
   });
-  dialog.addEventListener("click", (e) => {
-    if (e.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    const { clientX: x, clientY: y } = e as MouseEvent;
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) finish();
-  });
+  closeOnBackdrop(dialog, () => finish());
   dialog.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       e.preventDefault();

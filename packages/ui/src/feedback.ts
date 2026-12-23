@@ -9,6 +9,7 @@
 // dialog (`feedbackDialog`) and `shrinkPicture`. Styles: styles/feedback.css,
 // on top of bug-report.css (the dialog carries both classes).
 
+import { closeOnBackdrop } from "./backdrop.ts";
 import { ISSUES_NEW } from "./bug-report.ts";
 
 /** What the feedback is about: an idea, something wrong, or something liked. */
@@ -401,9 +402,7 @@ export function feedbackDialog(doc: Document, hooks: FeedbackHooks): { show(kind
   setMode("send");
   cancel.addEventListener("click", () => dialog.close());
   github.addEventListener("click", openGithub);
-  dialog.addEventListener("click", (e) => {
-    if (e.target === dialog) dialog.close();
-  });
+  closeOnBackdrop(dialog, () => dialog.close());
   dialog.addEventListener("keydown", (e) => e.stopPropagation());
   dialog.addEventListener("close", () => {
     if (mode === "done") setMode("send");

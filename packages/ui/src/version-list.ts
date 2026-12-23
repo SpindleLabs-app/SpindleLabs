@@ -6,6 +6,7 @@
 // device can be restored here; one kept in both places is listed once. The shell does the restoring (apps/fission
 // main.ts `restoreVersion`). The dialog wears the project list's look (styles/project-list.css).
 
+import { closeOnBackdrop } from "./backdrop.ts";
 import { savedWhen } from "./project-list.ts";
 
 export const VERSIONS_TITLE = "Earlier versions";
@@ -156,12 +157,7 @@ export function versionList(doc: Document, parts: VersionListParts): VersionList
     e.preventDefault();
     finish();
   });
-  dialog.addEventListener("click", (e) => {
-    if (e.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    const { clientX: x, clientY: y } = e as MouseEvent;
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) finish();
-  });
+  closeOnBackdrop(dialog, () => finish());
   dialog.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       e.preventDefault();

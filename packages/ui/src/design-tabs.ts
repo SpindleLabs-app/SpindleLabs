@@ -213,12 +213,18 @@ export function designTabs(doc: Document, parts: DesignTabsParts): DesignTabsStr
     const t = e.target as Node | null;
     if (isOpen() && typeof t?.nodeType === "number" && !element.contains(t) && !switcher.contains(t)) openMenu(false);
   });
-  doc.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && isOpen()) {
+  // Heard before the app's shortcuts: one Escape closes the list and nothing else (B5-1).
+  doc.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Escape" || !isOpen() || doc.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      e.stopPropagation();
       openMenu(false);
       switcher.focus();
-    }
-  });
+    },
+    true,
+  );
 
   list.addEventListener("keydown", (e) => {
     const all = [...list.querySelectorAll<HTMLElement>(".design-tabs-main")];
@@ -227,6 +233,7 @@ export function designTabs(doc: Document, parts: DesignTabsParts): DesignTabsStr
     // Delete closes the focused tab: × beside each tab is for the mouse and taps, kept out of the tablist (tabs hunt E6).
     if (e.key === "Delete") {
       e.preventDefault();
+      e.stopPropagation(); // the tab's, never the picked body's too (B5-5)
       const key = all[at].closest<HTMLElement>(".design-tabs-tab")?.dataset.key;
       if (key !== undefined) parts.close(key);
       return;

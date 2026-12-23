@@ -5,6 +5,7 @@
 // stale tab's work kept "(from another tab)" could never be opened. The shell (apps/fission main.ts) does the opening
 // and the deleting (@fission/storage bringForward, forget); this file is the dialog and its words.
 // Styles: src/styles/project-list.css.
+import { closeOnBackdrop } from "./backdrop.ts";
 
 /** What the list needs of a kept project (@fission/storage ProjectSummary). */
 export interface KeptProject {
@@ -182,12 +183,7 @@ export function projectList(doc: Document, parts: ProjectListParts): ProjectList
     e.preventDefault();
     finish();
   });
-  dialog.addEventListener("click", (e) => {
-    if (e.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    const { clientX: x, clientY: y } = e as MouseEvent;
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) finish();
-  });
+  closeOnBackdrop(dialog, () => finish());
   // The app's shortcuts listen on the document: keys pressed here stay here.
   dialog.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {

@@ -16,6 +16,7 @@
 // focus, so Enter alone records nothing. A later edit that makes a
 // recorded one miss can't ask: its row says so (workspace.ts warningsOf).
 
+import { closeOnBackdrop } from "@fission/ui";
 import { KERNEL_BOOLEAN_STOPPED, KernelError, type KernelCalls } from "@fission/core";
 import { bodyNumbers, type DesignDocument } from "./document.ts";
 import { BodyCache, rebuildTimeline, takenInDoc } from "./rebuild.ts";
@@ -207,12 +208,7 @@ export function cutAsk(slot: HTMLElement): CutAsk {
   };
   cancel.addEventListener("click", () => end(false));
   go.addEventListener("click", () => end(true));
-  dialog.addEventListener("click", (e) => {
-    if (e.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    const { clientX: x, clientY: y } = e as MouseEvent;
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) end(false);
-  });
+  closeOnBackdrop(dialog, () => end(false));
   dialog.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       e.preventDefault();
