@@ -201,6 +201,7 @@ export const SECONDS = {
   "settings.mjs": 8,
   "share-likes.mjs": 9,
   "share.mjs": 30,
+  "shared-computer.mjs": 95,
   "shell.mjs": 19,
   "shortcuts.mjs": 13,
   "site-hunt-1211.mjs": 55,

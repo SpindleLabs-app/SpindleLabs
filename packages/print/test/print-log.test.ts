@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { addPrint, changedPrint, changePrint, claimPrints, cut, PRINT_LOG_KEY, PRINT_LOG_LIMITS, PRINT_LOG_OWNER_KEY, printFrom, printOf, PROBLEMS, readLog, removePrint, settingsWords, summaryWords } from "../src/print-log.ts";
+import { addPrint, changedPrint, changePrint, claimPrints, cut, disownPrints, PRINT_LOG_KEY, PRINT_LOG_LIMITS, PRINT_LOG_OWNER_KEY, printFrom, printOf, printsFor, PROBLEMS, readLog, removePrint, settingsWords, summaryWords } from "../src/print-log.ts";
 
 /** A plain storage in memory. */
 function memory(): Storage & { map: Map<string, string> } {
@@ -187,4 +187,60 @@ test("the limits and the problem list are the account's own (supabase print_log.
   const lists = [...sql.matchAll(/in \(('came-off'[^)]*)\)/g)].map((m) => m[1].replace(/'|\s/g, "").split(","));
   assert.ok(lists.length >= 2, "the table's check and the save's check");
   for (const list of lists) assert.deepEqual(list, PROBLEMS.map((p) => p.id));
+});
+
+test("on a shared computer each person sees and changes only their own prints and those of no account", () => {
+  const s = memory();
+  const loose = addPrint(s, { ...made, name: "Nobody's" }, at(0))!.print;
+  s.setItem(PRINT_LOG_OWNER_KEY, "ada");
+  const hers = addPrint(s, { ...made, name: "Ada's" }, at(1))!.print;
+  s.setItem(PRINT_LOG_OWNER_KEY, "bo");
+  const his = addPrint(s, { ...made, name: "Bo's" }, at(2))!.print;
+  const names = (person: string | null) => printsFor(readLog(s).prints, person).shown.map((p) => p.name);
+  assert.deepEqual(names("bo"), ["Bo's", "Nobody's"]);
+  assert.deepEqual(names("ada"), ["Ada's", "Nobody's"]);
+  assert.deepEqual(names(null), ["Nobody's"]);
+  assert.equal(printsFor(readLog(s).prints, null).others, 2);
+  // Bo (a page left open, say) can't touch Ada's; his own and nobody's he can.
+  assert.equal(changePrint(s, hers.id, { note: "Bo wrote here" }, at(3), "bo"), null);
+  assert.equal(removePrint(s, hers.id, "bo"), false);
+  assert.equal(removePrint(s, hers.id, null), false);
+  assert.equal(readLog(s).prints.find((p) => p.id === hers.id)?.note, "");
+  assert.equal(changePrint(s, his.id, { note: "mine" }, at(3), "bo")?.note, "mine");
+  assert.equal(removePrint(s, loose.id, "bo"), true);
+  assert.equal(removePrint(s, hers.id, "ada"), true);
+});
+
+test("a print of an account's is noted when deleted or dropped for a newer one; no account's is not", () => {
+  const s = memory();
+  const loose = addPrint(s, made, at(0))!.print;
+  removePrint(s, loose.id);
+  assert.equal(readLog(s).deleted, undefined);
+  s.setItem(PRINT_LOG_OWNER_KEY, "ada");
+  const first = addPrint(s, made, at(1))!.print;
+  for (let i = 2; i <= PRINT_LOG_LIMITS.prints; i++) addPrint(s, made, at(i));
+  assert.equal(readLog(s).deleted, undefined, "500 kept: none dropped");
+  addPrint(s, made, at(600));
+  assert.deepEqual(readLog(s).deleted, [{ id: first.id, owner: "ada" }]);
+  const next = readLog(s).prints[0]!;
+  removePrint(s, next.id);
+  assert.deepEqual(readLog(s).deleted?.map((d) => d.id), [first.id, next.id], "kept through later changes");
+  // Damaged entries in the list are passed over.
+  const text = JSON.parse(s.getItem(PRINT_LOG_KEY)!);
+  s.setItem(PRINT_LOG_KEY, JSON.stringify({ ...text, deleted: [null, 3, { id: "x", owner: "ada" }, { id: first.id }, ...text.deleted] }));
+  assert.equal(readLog(s).deleted?.length, 2);
+});
+
+test("a deleted account's prints here become nobody's, and nobody else's change", () => {
+  const s = memory();
+  s.setItem(PRINT_LOG_OWNER_KEY, "ada");
+  addPrint(s, made, at(0));
+  removePrint(s, addPrint(s, made, at(1))!.print.id);
+  s.setItem(PRINT_LOG_OWNER_KEY, "bo");
+  addPrint(s, made, at(2));
+  removePrint(s, addPrint(s, made, at(3))!.print.id);
+  assert.equal(disownPrints(s, "ada"), true);
+  assert.deepEqual(readLog(s).prints.map((p) => p.owner), ["bo", null]);
+  assert.deepEqual(readLog(s).deleted?.map((d) => d.owner), ["bo"]);
+  assert.equal(claimPrints(s, "ada-again", at(5)), 1, "a new account can be given them");
 });

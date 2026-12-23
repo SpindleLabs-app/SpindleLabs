@@ -415,3 +415,104 @@ test("60 seeded sessions on three devices agree with a model", async () => {
     }
   }
 });
+
+// Lost-work hunt 2026-12-22, round 2: each failed before its fix.
+
+for (const ahead of [0, 90 / 60, 180]) {
+  test(`a computer whose clock is ${ahead} minutes ahead never puts its old note back over a newer one`, async () => {
+    const acc = fakePrintLogAccount();
+    acc.now = at(10).getTime();
+    const [laptop, phone] = [device(acc), device(acc)];
+    const p = laptop.make("Bracket", at(0 + ahead));
+    laptop.change(p.id, { note: "first look: bad" }, at(1 + ahead));
+    await laptop.round();
+    await phone.round();
+    assert.equal(phone.one(p.id)!.note, "first look: bad");
+    acc.now = at(11).getTime();
+    phone.change(p.id, { note: "glue stick fixed it" }, at(11)); // later, by the right clock
+    await phone.round();
+    for (let round = 0; round < 3; round++) await laptop.round();
+    await phone.round();
+    for (const note of [acc.rows.get("ada")!.get(p.id)!.note, laptop.one(p.id)!.note, phone.one(p.id)!.note]) assert.equal(note, "glue stick fixed it");
+    // And a note really written on the laptop after that still goes.
+    acc.now = at(20).getTime();
+    laptop.change(p.id, { note: "again" }, at(20 + ahead));
+    await laptop.round();
+    await phone.round();
+    assert.equal(phone.one(p.id)!.note, "again");
+  });
+}
+
+test("a damaged log is filled again from the account, never the other way round", async () => {
+  const acc = fakePrintLogAccount();
+  const [a, b] = [device(acc), device(acc)];
+  const made = [0, 1, 2].map((i) => a.make(`P${i}`, at(i)));
+  await a.round();
+  await b.round();
+  a.storage.setItem(print.PRINT_LOG_KEY, a.storage.getItem(print.PRINT_LOG_KEY)!.slice(0, -20));
+  assert.equal(a.prints().length, 0, "can't be read");
+  const fresh = a.make("After", at(9)); // a print saved over the damaged text
+  assert.deepEqual(await a.round(), done(1, 3, 0));
+  assert.deepEqual(a.prints().map((p) => p.id).sort(), [...made, fresh].map((p) => p.id).sort());
+  await b.round();
+  assert.equal(b.prints().length, 4);
+});
+
+test("a print both had, changed here by a newer app so this one can't read it, stays in the account", async () => {
+  const acc = fakePrintLogAccount();
+  const a = device(acc);
+  const p = a.make("Vase", at(0));
+  await a.round();
+  const text = JSON.parse(a.storage.getItem(print.PRINT_LOG_KEY)!);
+  text.prints[0] = { ...text.prints[0], result: "failed", problem: "elephant-foot" };
+  a.storage.setItem(print.PRINT_LOG_KEY, JSON.stringify(text));
+  for (let round = 0; round < 2; round++) assert.deepEqual(await a.round(), done(0, 0, 0));
+  assert.equal(acc.rows.get("ada")!.size, 1);
+  assert.equal(JSON.parse(a.storage.getItem(print.PRINT_LOG_KEY)!).prints[0].problem, "elephant-foot", `${p.id} as the newer app wrote it`);
+});
+
+test("a deletion made offline is passed on once, and one made while a round runs isn't undone by it", async () => {
+  const acc = fakePrintLogAccount();
+  const a = device(acc);
+  const [p, q] = [a.make("P", at(0)), a.make("Q", at(1))];
+  await a.round();
+  acc.mode = "down";
+  a.remove(p.id);
+  assert.equal((await a.round()).kind, "failed");
+  assert.deepEqual(readLog(a.storage).deleted, [{ id: p.id, owner: "ada" }]);
+  acc.mode = "up";
+  assert.deepEqual(await a.round(), done(0, 0, 1));
+  assert.equal(readLog(a.storage).deleted, undefined, "the account knows");
+  // Q is new to another browser, deleted there between the round's read and its writing.
+  const b = device(acc);
+  assert.deepEqual(await b.round(), done(0, 1, 0));
+  b.remove(q.id);
+  assert.equal(localPrints(b.storage).apply([{ ...q }], []), true);
+  assert.equal(b.one(q.id), undefined);
+});
+
+test("text the database can't take is sent without it; a print refused on its own doesn't stop the others", async () => {
+  const acc = fakePrintLogAccount();
+  const a = device(acc);
+  const half = "\ud83d"; // the first half of an emoji
+  a.make(`Cat ${half}`, at(0));
+  const whole = a.make("Cat 😺", at(1));
+  assert.deepEqual(await a.round(), done(2, 0, 0));
+  assert.deepEqual([...acc.rows.get("ada")!.values()].map((r) => r.name).sort(), ["Cat 😺", "Cat \ufffd"].sort());
+  assert.equal(wirePrint({ ...whole, note: "a\u0000b" }).note, "a\ufffdb");
+  // Three more, of which the account refuses one: hand-worked, the batch of 3 fails, then 1 and 2 go apart.
+  const [x, y, z] = ["x", "y", "z"].map((n, i) => a.make(n, at(5 + i)));
+  const real = acc.as("ada");
+  const client = { asPerson: async (m: "POST", path: string, body: { p_prints?: { id: string }[] }) => (body?.p_prints?.some((r) => r.id === y.id) ? { kind: "failed", reason: "rejected" } : real.asPerson(m, path, body)) } as unknown as AuthClient;
+  const sync = printLogSync({ api: printLogApi(client), userId: "ada", store: a.store, local: localPrints(a.storage), lock: (fn) => fn() });
+  const r = await sync.round();
+  assert.deepEqual(r, { ...done(2, 0, 0), refused: 1 });
+  assert.match(reportWords(r), /couldn't take 1 print, so it stays only in this browser/);
+  assert.deepEqual([x, y, z].map((p) => acc.rows.get("ada")!.has(p.id)), [true, false, true]);
+  // An account that takes none (its service changed, say) is told apart: the round stops and says so.
+  for (let i = 0; i < 40; i++) a.make(`more ${i}`, at(20 + i));
+  let saves = 0;
+  const none = { asPerson: async (m: "POST", path: string, body: object) => (path === "rpc/save_prints" ? (saves++, { kind: "failed", reason: "rejected" }) : real.asPerson(m, path, body)) } as unknown as AuthClient;
+  assert.deepEqual(await printLogSync({ api: printLogApi(none), userId: "ada", store: a.store, local: localPrints(a.storage), lock: (fn) => fn() }).round(), { kind: "failed", reason: "rejected" });
+  assert.ok(saves < 20, `${saves} requests`);
+});
