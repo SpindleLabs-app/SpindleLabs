@@ -34,6 +34,8 @@ export const SECONDS = {
   "chamfer-face-sketch.mjs": 8,
   "chamfer.mjs": 25,
   "chunk-lost.mjs": 22,
+  "click-guard-expert.mjs": 90,
+  "click-guard-jobs.mjs": 200,
   "closed-views.mjs": 106,
   "combine-check.mjs": 49,
   "combine-copy.mjs": 19,
