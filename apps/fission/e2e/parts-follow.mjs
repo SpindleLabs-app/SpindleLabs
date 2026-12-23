@@ -8,7 +8,7 @@
 // (after `npm run build`).
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { extent, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { closePanels, pickPlane, sheetsClearFor } from "./start.mjs";
 
@@ -260,8 +260,8 @@ await check("a pocket clicked from edge to edge and a circle clicked in the midd
   await retype(page, 60, 90);
   await holesAt(page, [[45, 20]], "the middle of 90 × 40");
   const pocket = (await sketches(page))[1];
-  const xs = pocket.curves.filter((c) => c.kind === "line").flatMap((c) => [c.start, c.end]).map((id) => pocket.points.find((p) => p.id === id).x);
-  assert.ok(Math.abs(Math.min(...xs)) < 1e-4 && Math.abs(Math.max(...xs) - 90) < 1e-4, `the pocket from ${Math.min(...xs)} to ${Math.max(...xs)}`);
+  const [left, right] = extent(pocket.curves.filter((c) => c.kind === "line").flatMap((c) => [c.start, c.end]).map((id) => pocket.points.find((p) => p.id === id).x));
+  assert.ok(Math.abs(left) < 1e-4 && Math.abs(right - 90) < 1e-4, `the pocket from ${left} to ${right}`);
   assert.equal(await page.locator("#timeline li[data-failed], #timeline li[data-warned]").count(), 0, "nothing failed or warned");
   await shot(page, "held-90");
   // By eye, in line with nothing.
