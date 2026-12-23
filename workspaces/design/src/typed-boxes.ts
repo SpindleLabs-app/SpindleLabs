@@ -14,6 +14,7 @@ import { currentUnit } from "@fission/ui";
 import { followUnit } from "./properties.ts";
 import { readDiameterIn, readLengthIn } from "./typed-length.ts";
 import { readAngle, readSides, readSweep, shownValue, type Locks, type Reading, type TypedField } from "./typed-entry.ts";
+import { typesStraightAway } from "./extrude-panel.ts";
 import { keepInside } from "./pointer-hint.ts";
 
 export interface TypedBoxEvents {
@@ -205,6 +206,8 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
         if (bad) {
           bad.focus();
           bad.select();
+        } else if (f === "width" && input.value.trim() !== "" && fields.includes("height") && boxes.get("height")!.input.value.trim() === "" && !typesStraightAway(document)) {
+          tabFrom(input, false); // a phone's keyboard has no Tab, and no pointer to say how high: on to Height (A10)
         } else on.enter();
       } else if (e.key === "Escape") {
         // Handled here, never by the shell's Escape (which would also end the line).

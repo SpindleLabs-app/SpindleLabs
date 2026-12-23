@@ -91,6 +91,7 @@ import { showEntries, viewMenuEntries, viewMenuTarget } from "./view-menu.ts";
 import { showAllBodies, showOnlyBody } from "./show-only.ts";
 import { applyChange, pickChange } from "./picking.ts";
 import { DESIGN_SHORTCUTS, designShortcut, sketchToolKey, typedSizeKey } from "./shortcuts.ts";
+import { firstPressSelects, TOOL_PANELS, toolTyping } from "./tool-typing.ts";
 import { sketchPlaceScene } from "./sketch-place.ts";
 import { BuildTimes, ItemTiming } from "./build-times.ts";
 import { showBuildTimes, buildTimeTip } from "./build-time-rows.ts";
@@ -857,7 +858,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     okConstruct: (finish: () => Promise<void>) => okHeld(finish()),
     leave: (tool: ToolName) => LEAVE[tool](),
     // Keys, verbs, the assistant and files.
-    key: (id: string, pasted: string | null, focus: ReturnType<typeof deleteFocus>) => whenDrawn(() => void shortcutNow(id, pasted === null ? undefined : ({ clipboardData: { getData: () => pasted } } as unknown as Event), focus)),
+    key: (id: string, pasted: string | null, focus: ReturnType<typeof deleteFocus>) => {
+      if (typedSizeKey(id) !== null && digitsHeld) (digitsHeld = false), quietPanels();
+      return whenDrawn(() => void shortcutNow(id, pasted === null ? undefined : ({ clipboardData: { getData: () => pasted } } as unknown as Event), focus));
+    },
     copyLater: (token: string) =>
       whenDrawn(() => {
         if (designShortcut("copy-svg", ctx.selection.items) !== null) return void press.action(COPY_SVG);
@@ -874,9 +878,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let checking = 0;
   /** A tool's panel whose OK is being checked takes nothing more once something is pressed after it: it is about to shut, and what is typed next is for what comes up in its turn. */
   const quietPanels = () => {
-    for (const id of ["extrude-panel", "feature-edit", "move-panel", "combine-panel", "chamfer-panel", "shell-panel", "pattern-panel"]) ctx.properties.querySelector(`#${id}`)?.toggleAttribute("inert", checking > 0 && presses.waiting() > 0);
+    for (const id of TOOL_PANELS) ctx.properties.querySelector(`#${id}`)?.toggleAttribute("inert", digitsHeld || (checking > 0 && presses.waiting() > 0));
   };
+  /** Digits typed behind a tool still in line (E, then -5): the panel that opens takes no key itself before them, so they go in as they were typed. */
+  let digitsHeld = false;
   const stopQuieting = presses.onChange(() => {
+    if (presses.waiting() === 0) digitsHeld = false; // called off, or for a tool that never opened
     quietPanels();
     if (presses.waiting() === 0 && toolsWaiting > 0) (toolsWaiting = 0), quietBoxes(); // a tool's key that chose none in its turn
   });
@@ -3298,6 +3305,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (lastScene) showBodies(lastScene); // where the sketch sees them (#540 item 1)
     showBar(doc); // the playback buttons that would roll the sketch back are off (24f5)
     void showOutline();
+    showStart(); // Start here moves on from "Pick a plane" (A8)
   }
 
   /** Line, Rectangle, Circle or an arc (3-point, centre or tangent; the buttons and Create menu, or L, R, C, A and T): what was part way through is dropped, as Escape would, except that a line chain and a tangent arc carry on from each other's last point (`switchTool`). */
@@ -4123,6 +4131,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (chosen) void checkExtrude(chosen);
   }
 
+  /** The tool's panel last brought to the top of Properties. */
+  let toolOnTop: HTMLElement | null = null;
   /** A tool's panel opened or closed: the shell's Undo and Redo say what they would do now (`openTool`), once this change is done. */
   function toolsChanged() {
     panel.clearPassingNote(); // a refusal naming a tool that has closed (or another opened) no longer applies
@@ -4130,6 +4140,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showHiddenSteps();
     queueMicrotask(() => {
       if (putAway) return;
+      const opened = keysToTool.panel();
+      if (opened !== toolOnTop && opened !== null) ctx.properties.scrollTop = 0; // a tool opens at its top, wherever the panel was scrolled (A10)
+      toolOnTop = opened;
       explodeButton.disabled = explodeSpread === null && inspecting.noExplode() !== null; // greyed while a tool is open (A2-5)
       ctx.toolChanged?.();
     });
@@ -6770,6 +6783,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (factsBySheet && !(e as CustomEvent<{ open: boolean }>).detail?.open) (factsBySheet = false), drawFacts();
   };
   ctx.properties.addEventListener("properties-sheet", onPropertiesSheet);
+  // Number boxes and the keys of the open tool (tool-typing.ts), taken off with the workspace too.
+  const typing = new AbortController();
+  for (const root of [ctx.properties, viewport.element]) firstPressSelects(root, typing.signal);
+  const keysToTool = toolTyping(ctx.properties, viewport.element, typing.signal);
 
   /** Opens item `id`'s sizes in the Edit feature panel, out of any sketch or Extrude panel first. */
   function openEdit(id: string) {
@@ -7890,7 +7907,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       presses.press(() => void (taken = shortcutNow(id, e)));
       return taken;
     }
-    if (question || (typedSizeKey(id) !== null && mode.kind !== "edit")) return false;
+    if (question) return false;
     // The clipboard is this event's alone: Copy writes what stands for the bodies it will find in its turn, and Paste brings the text along.
     if (id === "copy-svg" && (mode.kind === "none" || leavingSketch)) {
       const data = (e as ClipboardEvent | undefined)?.clipboardData;
@@ -7902,6 +7919,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (typedSizeKey(id) !== null && typingOnLine()) return shortcutNow(id, e);
     const atOnce = press.key(id, id === "paste-bodies" ? clipboardText(e) : null, deleteFocus());
     if (TOOL_KEY.test(id)) toolWaits(atOnce);
+    if (typedSizeKey(id) !== null && !atOnce) (digitsHeld = true), quietPanels();
     return true;
   }
   /** Escape for what is only on the screen, whatever waits: a drag on the bar, of a sketch point or a Move handle, Pan or Zoom, the Create menu. */
@@ -7982,6 +8000,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         if (combineBox.ready) press.okCombine();
         return true;
       }
+      // And Edit feature's and Construct's (A10): their OK is their own button's.
+      const plain = editBox.editing !== null ? "feature-edit" : constructBox.shown ? "construct-panel" : null;
+      if (plain !== null && !extrudeBox.shown) return onView && (keysToTool.ok(plain), true);
       // Extrude's own Distance box counts as the view too: it has the focus as the panel opens with a mouse (UI audit
       // 2026-11-12, `typesStraightAway`), and its Enter is this OK. In the app the box's keydown takes Enter itself (the
       // shell sends no plain key from a text field), so this never records twice.
@@ -8033,6 +8054,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // L, R, C and A choose the line, rectangle, circle and arc tools while a sketch is edited; otherwise the key does what it would.
     // A digit, point or minus while a line or rectangle is part drawn starts typing its size in the first box (SF4).
     const typedKey = typedSizeKey(id);
+    if (typedKey !== null && mode.kind === "none") return keysToTool.type(typedKey); // the open tool's number box (A10)
     if (typedKey !== null) return mode.kind === "edit" && typedFields(mode.tool).length > 0 ? (typed.start((typed.focused ? (typed.texts()[typedFields(mode.tool)[0]] ?? "") : "") + typedKey), true) : false;
     const kind = sketchToolKey(id);
     if (kind) return mode.kind === "edit" ? (void press.chooseTool(kind), true) : false;
@@ -8133,6 +8155,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       moves++;
       sleep();
       ctx.properties.removeEventListener("properties-sheet", onPropertiesSheet);
+      typing.abort();
       stopHealing?.();
       // Another project's design is open now (not an undo, nor Design let go to save memory).
       if (putAwayByRestore === null && designDoc() !== shownDoc) calls.leave();

@@ -351,7 +351,8 @@ test("the card at phone width: folded to one line while a tool is worked on, the
   const t = made(storage(), { fresh: true, search: "", pending: null }, 375);
   t.landingGone();
   t.path.update(freshDesign(), "none", none);
-  assert.equal(t.path.element.dataset.open, "true", "a button to offer and no tool open: open");
+  assert.equal(t.path.element.dataset.open, "false", "it never opens itself (A8)");
+  assert.equal(t.$("start-path-quick").textContent, "Create sketch", "its button on the line");
   t.path.update(freshDesign(), "plane", none);
   assert.equal(t.path.element.dataset.open, "false", "picking a plane: one line");
   assert.equal(t.path.element.dataset.tool, "plane");
@@ -367,7 +368,35 @@ test("the card at phone width: folded to one line while a tool is worked on, the
   assert.equal(t.path.element.dataset.open, "true");
   t.path.update(sketched(false).doc, "sketch", none);
   assert.equal(t.path.element.dataset.open, "true");
+  // The next tool folds it: it never lies over the drawing. The line says what to do there.
+  t.path.update(sketched(false).doc, "extrude", none);
+  assert.equal(t.path.element.dataset.open, "false");
+  assert.equal(t.path.element.querySelector(".start-path-now")!.textContent, "Drag the arrow, then Finish Extrude.");
   t.window.close();
+});
+
+test("the card at phone width: its one line in each tool, and on a wide screen a fold is remembered", () => {
+  const t = made(storage(), { fresh: true, search: "", pending: null }, 375);
+  t.landingGone();
+  const line = () => t.path.element.querySelector(".start-path-now")!.textContent;
+  t.path.update(freshDesign(), "plane", none);
+  assert.equal(line(), "Pick a plane: XY is the ground.");
+  t.path.update(freshDesign(), "sketch", none);
+  assert.equal(line(), "Draw a closed shape.");
+  t.window.close();
+  const store = storage();
+  const wide = made(store);
+  wide.landingGone();
+  wide.path.update(freshDesign(), "none", none);
+  assert.equal(wide.path.element.dataset.open, "true");
+  assert.equal(wide.path.element.querySelector(".start-path-now")!.textContent, "Sketch a shape");
+  wide.$("start-path-toggle").click();
+  wide.window.close();
+  const again = made(store);
+  again.landingGone();
+  again.path.update(freshDesign(), "none", none);
+  assert.equal(again.path.element.dataset.open, "false", "still folded after a reload");
+  again.window.close();
 });
 
 test("the card: a lit button drawn again (the phone's bar over the view) is lit again within a moment", async () => {
