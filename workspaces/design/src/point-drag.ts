@@ -34,6 +34,11 @@
 //   turns inside out too when the neighbour reverses past a zero length
 //   and the smooth joint becomes a cusp, with the arc's own sweep
 //   unchanged (SL #630): `cornerTurned` refuses that step as well.
+// - A dimension never runs the other way after one step: the solver is told
+//   where the point was, and a step whose answer turns a sized line by more
+//   than a quarter turn (`sizeTurned`: a keyway's side pulled past its own
+//   length came back upside down, a bump) is tried again half as far, at
+//   most SIZE_TRIES times, so the point still slides along; then refused.
 // - A step that the solver refuses, that conflicts, that turns an arc
 //   over or that would shrink a line or arc below MIN_FEATURE is refused:
 //   the sketch stays where the last step left it, and the drag goes on
@@ -291,6 +296,27 @@ export function cornerTurned(sketch: Sketch, before: ReadonlyMap<string, XY>, af
   return null;
 }
 
+/**
+ * The first dimension between two points that turned by more than a quarter
+ * turn between the points `before` and `after`, by id, or null. A drag
+ * step moves its point a few pixels, so only a jump to the shape's mirror
+ * image (or a line shorter than the step) turns one that much.
+ */
+export function sizeTurned(sketch: Sketch, before: ReadonlyMap<string, XY>, after: ReadonlyMap<string, XY>): string | null {
+  for (const c of sketch.constraints) {
+    if (c.kind !== "distance") continue;
+    const [a, b, p, q] = [before.get(c.a)!, before.get(c.b)!, after.get(c.a)!, after.get(c.b)!];
+    if ((b[0] - a[0]) * (q[0] - p[0]) + (b[1] - a[1]) * (q[1] - p[1]) < 0) return c.id;
+  }
+  return null;
+}
+
+/** How many times a step that turns a dimension round is tried, each half as far as the last. */
+export const SIZE_TRIES = 8;
+
+/** Why a step was refused because a dimension would turn round. */
+export const SIZE_TURNED = "A dimension would turn the other way round there, so the point stays where it last was.";
+
 /** One step of a drag: the document with the point there and the sketch solved, or why the step was refused. */
 export type DragStep = { doc: DesignDocument } | { refused: string };
 
@@ -299,18 +325,30 @@ const pointsOf = (sketch: Sketch): Map<string, XY> => new Map(sketch.points.map(
 /**
  * One step of dragging point `pointId` of sketch `sketchId` to `to`: the
  * point moved there and the sketch solved with it held (see the top
- * comment for what is refused). The caller has checked grabProblem.
+ * comment for what is refused, and what is tried again half as far). The
+ * caller has checked grabProblem.
  */
 export async function dragStep(kernel: KernelCalls, doc: DesignDocument, sketchId: string, pointId: string, to: XY): Promise<DragStep> {
+  let got = await solvedAt(kernel, doc, sketchId, pointId, to);
+  for (let k = 1; k < SIZE_TRIES && "refused" in got && got.refused === SIZE_TURNED; k++) {
+    const [x, y] = pointOf(doc, sketchId, pointId);
+    got = await solvedAt(kernel, doc, sketchId, pointId, [x + (to[0] - x) / 2 ** k, y + (to[1] - y) / 2 ** k]);
+  }
+  return got;
+}
+
+/** `dragStep` to `to` itself, in one try. */
+async function solvedAt(kernel: KernelCalls, doc: DesignDocument, sketchId: string, pointId: string, to: XY): Promise<DragStep> {
   const moved = movePoint(doc, sketchId, pointId, to[0], to[1]).sketches.find((s) => s.id === sketchId)!; // throws for a sketch or point not there
   const sketch = doc.sketches.find((s) => s.id === sketchId)!;
-  const request = solverRequest(moved, [pointId], [pointId]); // its own connected part only (#545 item 2)
+  const request = solverRequest(moved, [pointId], [pointId], pointOf(doc, sketchId, pointId)); // its own connected part only (#545 item 2)
   const answer = readAnswer(await kernel.call("solve_sketch", request.text));
   if (answer.result === "refused") return { refused: `The sketch can't be solved there: ${answer.message}.` };
   if (answer.result === "conflict") return { refused: "The sketch's constraints can't all hold there, so the point stays where it last was." };
   const solved = solvedPoints(moved, request, answer.points);
   const tiny = shrunk(moved, solved);
   if (tiny !== null) return { refused: `That would shrink ${curveWord(moved, tiny, "a")} below ${MIN_FEATURE} mm, so the point stays where it last was.` };
+  if (sizeTurned(sketch, pointsOf(sketch), solved) !== null) return { refused: SIZE_TURNED };
   if (turnedOver(sketch, pointsOf(sketch), solved) !== null || cornerTurned(sketch, pointsOf(sketch), solved, true) !== null) return { refused: ARC_TURNED };
   const points = sketch.points.map((p) => {
     const [x, y] = solved.get(p.id)!;
