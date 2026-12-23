@@ -4,13 +4,17 @@
 // to a foot. Measured from a corner the point is in line with there is no foot: the followed point has one Horizontal or Vertical
 // and one distance, both to the same point, and nothing else (that mark is drawn: it says the two are level). They are not drawn,
 // snapped to, dragged, joined or counted in "1 circle and 2 points" (`ownPoints`), and go when their dimension does.
+//
+// A snap that holds (snap-holds.ts) has one point too, following the body and level or upright with the point drawn. A person can
+// make the same two things by hand (a point on a corner, then Horizontal), and theirs must stay in sight; but theirs is always
+// the point first, so a hold numbers its constraint below its point, and that is how it is known (`holders`).
 
 import { followingPoints } from "./constraints.ts";
-import type { DesignDocument, Sketch, SketchPoint } from "./document.ts";
+import { idNumber, type DesignDocument, type Sketch, type SketchPoint } from "./document.ts";
 import { deletePoint, lonePoints } from "./sketch.ts";
 
-/** The feet and the followed points of the sketch's dimensions from bodies; `inLine`: a followed point with no foot, by the point it is level or upright with. */
-export function helperPoints(sketch: Sketch): { feet: ReadonlySet<string>; anchors: ReadonlySet<string>; inLine: ReadonlyMap<string, string> } {
+/** The feet and the followed points of the sketch's dimensions from bodies and snaps that hold; `inLine`: a followed point with no foot, by the point it is level or upright with; `holders`: each hold's constraint, by the point it keeps in place. */
+export function helperPoints(sketch: Sketch): { feet: ReadonlySet<string>; anchors: ReadonlySet<string>; inLine: ReadonlyMap<string, string>; holders: ReadonlyMap<string, string> } {
   const alone = lonePoints(sketch);
   const kinds = new Map<string, Set<string>>();
   const tied = new Map<string, string[]>();
@@ -26,7 +30,18 @@ export function helperPoints(sketch: Sketch): { feet: ReadonlySet<string>; ancho
   const feet = new Set([...kinds].filter(([p, k]) => !follows.has(p) && k.size === 3 && k.has("horizontal") && k.has("vertical") && k.has("distance")).map(([p]) => p));
   const inLine = new Map([...tied].filter(([p, [a, b, ...more]]) => follows.has(p) && a === b && more.length === 0 && kinds.get(p)!.size === 2 && kinds.get(p)!.has("distance") && !kinds.get(p)!.has("coincident")).map(([p, [a]]) => [p, a]));
   const footed = [...tied].filter(([p, others]) => follows.has(p) && others.some((q) => feet.has(q))).map(([p]) => p);
-  return { feet, anchors: new Set([...footed, ...inLine.keys()]), inLine };
+  const holders = new Map<string, string>();
+  const held: string[] = [];
+  for (const c of sketch.constraints) {
+    if (c.kind !== "horizontal" && c.kind !== "vertical") continue;
+    for (const [p, to] of [[c.a, c.b], [c.b, c.a]]) {
+      const [made, point] = [idNumber(c.id), idNumber(p)];
+      if (!alone.has(p) || !follows.has(p) || made === null || point === null || made > point) continue;
+      held.push(p);
+      holders.set(c.id, to);
+    }
+  }
+  return { feet, anchors: new Set([...footed, ...inLine.keys(), ...held]), inLine, holders };
 }
 
 const own = new WeakMap<Sketch, readonly SketchPoint[]>();

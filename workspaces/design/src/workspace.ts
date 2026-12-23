@@ -106,7 +106,7 @@ import { fitPicker } from "./fit-tag.ts";
 import { dragTo, dropTarget, grabProblem, landOn, lostPins, startDrag, type DropTarget } from "./point-drag.ts";
 import { curveToSeparate, curvesAt, SEPARATE_PROJECTED } from "./sketch-join.ts";
 import { PROJECT_AGAIN, projectedOpen, projectPick, sketchEdgeCurves } from "./projection.ts";
-import { sketchEdgeTargets, sketchPlaneCorners } from "./face-edges.ts";
+import { sketchEdgeTargets, sketchPlaneCorners, sketchPlaneMiddles, type EdgeTarget } from "./face-edges.ts";
 import { sketchableFaces, sketchSpot, type SketchSpot } from "./face-pick.ts";
 import { placesFor, placeUnder, replanedSketch, type SketchPlace } from "./sketch-replane.ts";
 import { FACE_NEW_BODY, faceOpen, faceProfile, faceRegion, onPlane, type FaceProfile } from "./face-extrude.ts";
@@ -115,6 +115,7 @@ import { sketchRegions, type RegionRef } from "./regions.ts";
 import { rounding, SNAP_PIXELS, snapOnSketch, snapsNow, withSnap, type BodySnaps, type Snap } from "./snap.ts";
 import { keepTyped } from "./typed-sizes.ts";
 import { ownPoints } from "./helper-points.ts";
+import { addOverHolds, changeOverHolds, GAVE_WAY, holdsOf, holdSnaps, pulledOff, withHolds, withoutHolds, type Hold } from "./snap-holds.ts";
 import { addBodyDimension, bodyPickAt, type BodyDimension } from "./body-dimension.ts";
 import { aimOf, anchorOf, lengthRefused, liveValues, NO_AIM, typedFields, withLocks, type Locks } from "./typed-entry.ts";
 import { typedBoxes } from "./typed-boxes.ts";
@@ -128,7 +129,7 @@ import { clickKind, type ClickKind } from "./select-keys.ts";
 import { bodiesName, colourBodies, deleteBodiesQuestion, deleteItems, deleteManyTarget, hideBodies, selectedBodies } from "./many-bodies.ts";
 import { allBodies, clickedSelection, liveAnchor, NO_BODY_TO_SELECT, SELECT_ALL_LABEL, selectAllTitle } from "./select-all.ts";
 import { changeDimensionTool, clickConstraint, constraintPickAt, constraintStep, dimensionLine, isConstraintTool, selectAt, type ConstraintTool } from "./constraint-tool.ts";
-import { addConstraint, changeDimension, type NewConstraint } from "./constraints.ts";
+import type { NewConstraint } from "./constraints.ts";
 import { toggleConstruction } from "./construction.ts";
 import type { Sketch, SketchPlane } from "./document.ts";
 import { rememberedBetterGrip, rememberedWarmUp, type Fit, } from "@fission/print";
@@ -2058,13 +2059,22 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const plane = sketchPlane(designDoc(), id, placedNow);
     const scene = sceneFor(id);
     // 59a3b2: every construction point drawn (showOrigin draws them, flag or not) and made before the sketch.
-    return { curves: sketchEdgeCurves(designDoc(), id, scene, plane), corners: sketchPlaneCorners(designDoc(), id, scene, plane), constructs: constructSnapPoints(designDoc(), id, plane) };
+    return { curves: sketchEdgeCurves(designDoc(), id, scene, plane), corners: sketchPlaneCorners(designDoc(), id, scene, plane), middles: sketchPlaneMiddles(designDoc(), id, scene, plane), constructs: constructSnapPoints(designDoc(), id, plane) };
   };
   /** Ctrl (Cmd on a Mac) held over the view: snapping and the grid are off while it is (snap.ts `snapsNow`). */
   let modHeld = false;
   /** Where the pointer landed on `doc`'s sketch for `tool`: snap.ts `snapOnSketch` with the body's corners and edges, unless snapping is off now. */
   const snapHere = (doc: DesignDocument, tool: SketchTool, at: SketchXY, rounded: SketchXY, pixel: number | undefined, edges = edgeTargets(tool.sketch), held = modHeld) =>
     snapOnSketch(doc, tool, at, rounded, pixel, edges, bodySnaps(tool.sketch), snapsNow(snapOn, held, gridSnap).points);
+  /** What the clicks of the shape being drawn are to be held to when it is made (snap-holds.ts). */
+  let holdsAsked: readonly Hold[] = [];
+  /** `holdsAsked` with a click's own: where it lands (`at`) and the snap that put it there, null for none. */
+  const holdsNow = (snap: Snap | null, at: SketchXY, edges: readonly EdgeTarget[]): readonly Hold[] => {
+    if (mode.kind !== "edit") return [];
+    const { tool } = mode;
+    const sketch = designDoc().sketches.find((s) => s.id === tool.sketch);
+    return (holdsAsked = sketch ? withHolds(holdsAsked, sketch, tool, at, snap === null ? [] : holdsOf(snap, at, edges, bodySnaps(tool.sketch))) : []);
+  };
   /** The bar's item whose ⋯ shows (a click or tap picked it). */
   let picked: string | null = null;
   /** The body the last clicked timeline step selected, or null. */
@@ -3618,7 +3628,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
           let landed: PointDrag["landed"] = null;
           if (target !== null) {
             // Joined as letting go would record it, from where the drag has got to: what is shown is what is kept.
-            let got = await landOn(kernel, drag.doc, drag.sketch, drag.point, target);
+            let got = await landOn(kernel, withoutHolds(drag.doc, drag.sketch, [drag.point]), drag.sketch, drag.point, target);
             if (stale()) return endDrag(drag);
             if ("refused" in got) {
               // A long jump turns an arc over where small steps don't (dragSteps): walked there first, then joined.
@@ -3626,13 +3636,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
               if (stale()) return endDrag(drag);
               drag.doc = walked.doc;
               if (drag.want !== null) continue;
-              got = await landOn(kernel, drag.doc, drag.sketch, drag.point, target);
+              got = await landOn(kernel, withoutHolds(drag.doc, drag.sketch, [drag.point]), drag.sketch, drag.point, target);
               if (stale()) return endDrag(drag);
             }
             if ("doc" in got) landed = { target, from: drag.doc, doc: got.doc };
             else refused = got.refused;
           }
           if (landed === null) {
+            // Pulled well off the body's edge or line it was held to, it comes away (snap-holds.ts).
+            if (drag.pixel !== undefined) drag.doc = pulledOff(drag.doc, drag.sketch, drag.point, to, 2 * PICK_PIXELS[drag.touch ? "touch" : "mouse"] * drag.pixel);
             const got = await goTo(to);
             if (stale()) return endDrag(drag);
             drag.doc = got.doc;
@@ -3721,9 +3733,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     inTurn(async () => {
       if (mode.kind !== "edit" || toolChanges !== changes) return;
       const before = designDoc();
-      let got: Awaited<ReturnType<typeof changeDimension>>;
+      let got: Awaited<ReturnType<typeof changeOverHolds>>;
       try {
-        got = await changeDimension(kernel, before, tool.sketch, id, value);
+        got = await changeOverHolds(kernel, before, tool.sketch, id, value);
         // Settled as a constraint is (`constrain`): an extrude whose outline the new size spoils keeps its last shape.
         if (!("refused" in got)) got = { ...got, doc: await settleKept(kernel, before, got.doc, bodies) };
       } catch (e) {
@@ -3739,6 +3751,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         return sketchBox.showError(got.refused);
       }
       applySketchEdit(got.doc, SKETCH_STEPS.redimension, tool.sketch);
+      if (got.gave) sketchBox.showError(GAVE_WAY);
       drawSketches();
       await showOutline();
     });
@@ -3823,7 +3836,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const before = designDoc();
     let got: { doc: DesignDocument } | { refused: string };
     try {
-      got = now.changing === undefined || now.asked.kind === "body" ? await addPicked(before, now.sketch, now.asked) : await changeDimension(kernel, before, now.sketch, now.changing, now.asked.value);
+      got = now.changing === undefined || now.asked.kind === "body" ? await addPicked(before, now.sketch, now.asked) : await changeOverHolds(kernel, before, now.sketch, now.changing, now.asked.value);
     } catch (e) {
       got = { refused: e instanceof Error ? e.message : String(e) };
     }
@@ -3909,14 +3922,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
 
   /** A constraint or a dimension put in sketch `sketchId`, one from a body with the points it needs (body-dimension.ts). */
-  const addPicked = (doc: DesignDocument, sketchId: string, add: NewConstraint | BodyDimension) => (add.kind === "body" ? addBodyDimension(kernel, doc, sketchId, add) : addConstraint(kernel, doc, sketchId, add));
+  const addPicked = (doc: DesignDocument, sketchId: string, add: NewConstraint | BodyDimension) => (add.kind === "body" ? addBodyDimension(kernel, doc, sketchId, add) : addOverHolds(kernel, doc, sketchId, add));
 
   function constrain(sketchId: string, add: NewConstraint | BodyDimension, refused: () => void = () => {}) {
     const changes = toolChanges;
     inTurn(async () => {
       if (mode.kind !== "edit" || !isConstraintTool(mode.tool) || toolChanges !== changes) return;
       const before = designDoc();
-      let got: Awaited<ReturnType<typeof addConstraint>>;
+      let got: Awaited<ReturnType<typeof addPicked>>;
       try {
         got = await addPicked(before, sketchId, add);
         // Settled as a drag or a delete is before it is recorded (timeline hunt 2026-11-11): an extrude whose outline
@@ -3935,6 +3948,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         return sketchBox.showError(got.refused);
       }
       applySketchEdit(got.doc, constraintStep(add.kind), sketchId);
+      if (got.gave) sketchBox.showError(GAVE_WAY);
       drawSketches();
       await showOutline();
     });
@@ -7513,7 +7527,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       // Dimension takes a body's corner or edge too, where nothing of the sketch is, shown with the snaps' own marks.
       const body = at && sketch && mine === null && tool.kind === "dimension" ? bodyPickAt(edgeTargets(tool.sketch), bodySnaps(tool.sketch).curves, at, within) : null;
       const hit = body === null ? mine : { body };
-      if (body !== null) mode.snap = body.on === "edge" ? { kind: "on", at: body.at } : { kind: body.target.kind, at: body.at, edge: true };
+      if (body !== null) mode.snap = body.on === "edge" ? { kind: "on", at: body.at, edge: { kind: "line", a: body.line[0], b: body.line[1] } } : { kind: body.target.kind, at: body.at, edge: true };
       mode.pixel = pointer.pixel;
       if (pointer.kind !== "click" || !sketch) mode.tool = { ...tool, hover: hit };
       else if (tool.pending && dimensionTyped() !== null) {
@@ -7580,12 +7594,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (mode.kind !== "edit" || toolChanges !== changes) return;
       // The click lands where the hover showed it would: where it was rounded to (free or on the grid), or on the point or line-up snap.ts finds.
       const edges = edgeTargets(mode.tool.sketch);
-      const snapped = snapHere(designDoc(), mode.tool, at, rounded, pointer.pixel, edges, held).at;
+      const snap = snapHere(designDoc(), mode.tool, at, rounded, pointer.pixel, edges, held);
+      const snapped = snap.at;
       // A typed size overrules the pointer for what it locks (SF4): the point goes where the locks put it, exactly.
       const aim = aimOf(designDoc(), mode.tool, snapped, took);
       if (!aim) return sketchBox.showError(NO_AIM);
       const before = designDoc();
       const given = withLocks(mode.tool, took, snapped);
+      const holds = holdsNow(snap, aim, edges);
       const done = clickAt(before, given, aim);
       // The owner's rule (rebuild.ts): an extrude whose sketch this edit breaks keeps the sketch as it was, in the same undo step.
       // A new point on the face's edges is pinned there (26f), in the same step.
@@ -7593,6 +7609,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (done.drew) {
         try {
           next = await keepTyped(kernel, before, next, given, took); // a size typed for it stays as a dimension (typed-sizes.ts)
+          next = await holdSnaps(kernel, before, next, done.tool.sketch, holds); // on a body's edge or in line with its corner, it stays so (snap-holds.ts)
           next = await settleKept(kernel, before, next, bodies);
         } catch (e) {
           return sketchBox.showError(e instanceof Error ? e.message : String(e));
@@ -7688,21 +7705,25 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       // Where the pointer was as Enter was pressed: its last move, rounded and snapped on the sketch as it is now (the
       // points placed before this one in), else where the last click or hover left it.
       let pointer = mode.pointer;
+      let snap = mode.snap;
       if (from) {
         const rounded = await from.rounded.catch(() => null);
         if (mode.kind !== "edit" || toolChanges !== changes) return;
-        if (rounded) pointer = snapHere(designDoc(), mode.tool, from.at, rounded, from.pixel).at;
+        if (rounded) pointer = (snap = snapHere(designDoc(), mode.tool, from.at, rounded, from.pixel)).at;
       }
       const aim = aimOf(designDoc(), mode.tool, pointer, took);
       if (!aim) return (sketchBox.showError(NO_AIM), giveBack());
       const before = designDoc();
       const given = withLocks(mode.tool, took, pointer);
+      const edges = edgeTargets(mode.tool.sketch);
+      const holds = holdsNow(snap, aim, edges);
       const done = clickAt(before, given, aim);
       // As a click: an extrude whose sketch this breaks keeps the sketch as it was (rebuild.ts), in the same undo step, and a point on the face's edges is pinned (26f).
-      let next = pinNewPoints(before, done.doc, done.tool.sketch, edgeTargets(done.tool.sketch));
+      let next = pinNewPoints(before, done.doc, done.tool.sketch, edges);
       if (done.drew) {
         try {
           next = await keepTyped(kernel, before, next, given, took); // a size typed for it stays as a dimension (typed-sizes.ts)
+          next = await holdSnaps(kernel, before, next, done.tool.sketch, holds); // on a body's edge or in line with its corner, it stays so (snap-holds.ts)
           next = await settleKept(kernel, before, next, bodies);
         } catch (e) {
           return (sketchBox.showError(e instanceof Error ? e.message : String(e)), giveBack());

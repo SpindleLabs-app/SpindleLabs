@@ -96,7 +96,7 @@ test("the pointer lands on a body edge within SNAP_PIXELS: 0.9 × the reach off 
   // Pixels 0.1 mm wide: the reach is SNAP_PIXELS · 0.1 = 1 mm. (13, 0.9) is 0.9 mm above the edge y = 0: on it at (13, 0).
   const reach = SNAP_PIXELS * 0.1;
   const on = snapPointer([13, 0.9 * reach], [13, 0.9], onlyCurves([BOTTOM]), 0.1);
-  assert.deepEqual(on, { kind: "on", at: [13, 0] });
+  assert.deepEqual(on, { kind: "on", at: [13, 0], edge: BOTTOM });
   assert.equal(snapLabel(on), "on edge 13,0");
   assert.deepEqual(snapPointer([13, 1.1 * reach], [13, 1.1], onlyCurves([BOTTOM]), 0.1), { kind: "grid", at: [13, 1.1] });
   // The same 0.9 / 1.1 off a circle of radius 10: the rim's nearest point is on the ray, 10 out.
@@ -111,7 +111,7 @@ test("a point within reach beats an edge, an edge beats lining up, and an edge p
   // 0.6 mm from the corner (40, 0) and 0.5 mm off the edge: the corner wins, though the edge is nearer.
   assert.deepEqual(snapPointer([39.6, 0.5], [39.6, 0.5], t, 0.1), { kind: "endpoint", at: [40, 0] });
   // (13, 0.5): on the edge at (13, 0), though the column x = 13.5 is in reach too.
-  assert.deepEqual(snapPointer([13, 0.5], [13, 0.5], t, 0.1), { kind: "on", at: [13, 0] });
+  assert.deepEqual(snapPointer([13, 0.5], [13, 0.5], t, 0.1), { kind: "on", at: [13, 0], edge: BOTTOM });
   // The tool's first click at (13, 0), 0.5 from the pointer, in reach: landed on exactly (a second click there draws
   // nothing; hunt 2026-11-01), before the edge.
   assert.deepEqual(snapPointer([13, 0.5], [13, 0.5], { ...t, own: [[13, 0]] }, 0.1), { kind: "grid", at: [13, 0] });
@@ -123,22 +123,22 @@ test("a point within reach beats an edge, an edge beats lining up, and an edge p
 
 test("on an edge the point is the rounded point's foot, so a free click reads as rounded along the edge", () => {
   // The pointer at (13.0004, 0.5) is rounded to (13, 0.5) (place_freely, 0.001 mm here); the foot of that on y = 0 is (13, 0), not (13.0004, 0).
-  assert.deepEqual(snapPointer([13.0004, 0.5], [13, 0.5], onlyCurves([BOTTOM]), 0.1), { kind: "on", at: [13, 0] });
+  assert.deepEqual(snapPointer([13.0004, 0.5], [13, 0.5], onlyCurves([BOTTOM]), 0.1), { kind: "on", at: [13, 0], edge: BOTTOM });
   // Which edge is the pointer's own nearest: from (5, 0.7) the edge y = 0 (0.7 away) beats y = 1.5 (0.8), though the rounded (5, 0.8) is midway.
   const upper: EdgeCurve = { kind: "line", a: [0, 1.5], b: [40, 1.5] };
-  assert.deepEqual(snapPointer([5, 0.7], [5, 0.8], onlyCurves([BOTTOM, upper]), 0.1), { kind: "on", at: [5, 0] });
+  assert.deepEqual(snapPointer([5, 0.7], [5, 0.8], onlyCurves([BOTTOM, upper]), 0.1), { kind: "on", at: [5, 0], edge: BOTTOM });
 });
 
 test("of two edges in reach, the nearer is landed on", () => {
   // Edges y = 0 and y = 1.5; from (5, 0.9) the first is 0.9 away, the second 0.6: (5, 1.5).
   const upper: EdgeCurve = { kind: "line", a: [0, 1.5], b: [40, 1.5] };
-  assert.deepEqual(snapPointer([5, 0.9], [5, 0.9], onlyCurves([BOTTOM, upper]), 0.1), { kind: "on", at: [5, 1.5] });
-  assert.deepEqual(snapPointer([5, 0.6], [5, 0.6], onlyCurves([BOTTOM, upper]), 0.1), { kind: "on", at: [5, 0] });
+  assert.deepEqual(snapPointer([5, 0.9], [5, 0.9], onlyCurves([BOTTOM, upper]), 0.1), { kind: "on", at: [5, 1.5], edge: upper });
+  assert.deepEqual(snapPointer([5, 0.6], [5, 0.6], onlyCurves([BOTTOM, upper]), 0.1), { kind: "on", at: [5, 0], edge: BOTTOM });
 });
 
 test("an edge's mark is a diamond MARK_PIXELS out round the point", () => {
   // Pixel 0.1 mm: m = 7 · 0.1 = 0.7 mm; the diamond's corners are (13, ±0.7) and (13 ± 0.7, 0), joined in turn.
-  const marks = snapMarks({ kind: "on", at: [13, 0] }, 0.1);
+  const marks = snapMarks({ kind: "on", at: [13, 0], edge: BOTTOM }, 0.1);
   assert.equal(marks.length, 4);
   const corners = marks.map(([a]) => a);
   for (const want of [[13, -0.7], [13.7, 0], [13, 0.7], [12.3, 0]] as SketchXY[]) assert.ok(corners.some((c) => near(c, want, 1e-12)), `corner ${want}`);
@@ -176,7 +176,7 @@ test("hand-worked: a sketch on the box's top lands on its 8 flat edges, and line
   assert.equal(sketchEdgeCurves(doc, id, scene, mid).length, 8);
   // On the top, 0.5 mm in from the right edge's middle part: on the edge x = 40. Level with the corner (40, 30), 5 mm right of it: lined up.
   const t = snapTargets(doc.sketches.find((s) => s.id === id)!, startTool("line", id), [], { curves, corners: sketchPlaneCorners(doc, id, scene, TOP) });
-  assert.deepEqual(snapPointer([39.5, 7], [39.5, 7], t, 0.1), { kind: "on", at: [40, 7] });
+  assert.deepEqual(snapPointer([39.5, 7], [39.5, 7], t, 0.1), { kind: "on", at: [40, 7], edge: t.curves.find((c) => c.kind === "line" && c.a[0] === 40 && c.b[0] === 40) });
   const level = snapPointer([45, 30.05], [45, 30.05], t, 0.1);
   assert.equal(level.kind, "aligned");
   assert.deepEqual(level.at, [45, 30]);

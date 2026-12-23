@@ -321,9 +321,18 @@ function placedBefore(doc: DesignDocument, sketchId: string, scene: Scene | null
  * with.
  */
 export function sketchPlaneCorners(doc: DesignDocument, sketchId: string, scene: Scene | null, plane: Plane | undefined): SketchXY[] {
+  return inPlane(doc, sketchId, scene, plane, ["endpoint"]);
+}
+
+/** The middles of straight edges and the centres of round ones that lie in the sketch's plane, as `sketchPlaneCorners`: lined up with after the corners, so a hole is easily put in the middle of a face. */
+export function sketchPlaneMiddles(doc: DesignDocument, sketchId: string, scene: Scene | null, plane: Plane | undefined): SketchXY[] {
+  return inPlane(doc, sketchId, scene, plane, ["midpoint", "centre"]);
+}
+
+function inPlane(doc: DesignDocument, sketchId: string, scene: Scene | null, plane: Plane | undefined, kinds: readonly EdgeKind[]): SketchXY[] {
   const out: SketchXY[] = [];
   for (const t of placedBefore(doc, sketchId, scene, plane)) {
-    if (t.kind !== "endpoint" || t.off > SAME_PLACE) continue;
+    if (!kinds.includes(t.kind) || t.off > SAME_PLACE) continue;
     if (!out.some((p) => p[0] === t.at[0] && p[1] === t.at[1])) out.push(t.at);
   }
   return out;

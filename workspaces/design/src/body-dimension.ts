@@ -23,11 +23,12 @@
 // Pure, but for `addBodyDimension`, which asks the kernel's solver as every constraint does.
 
 import type { KernelCalls, SketchXY } from "@fission/core";
-import { addConstraint, dimensionProblem, followingPoints, LEVEL_ROUNDING, levelKind, type Added } from "./constraints.ts";
+import { dimensionProblem, followingPoints, LEVEL_ROUNDING, levelKind, type Added } from "./constraints.ts";
 import { DIMENSION_LIMITS, type DesignDocument, type Sketch } from "./document.ts";
 import type { EdgeTarget, SketchPin } from "./face-edges.ts";
 import { faceFeature, isFacePlane } from "./face-sketch.ts";
 import { drawPoint, pinNewPoints } from "./sketch.ts";
+import { addOverHolds } from "./snap-holds.ts";
 import { toSegment } from "./sketch-select.ts";
 import { nearestOn, SAME_PLACE, type EdgeCurve } from "./snap.ts";
 
@@ -147,7 +148,7 @@ export function bodyDimensionSpans(sketch: Sketch, d: BodyDimension): (readonly 
  * The dimension put in the sketch with its sizes as given, solved by the kernel, or refused with nothing changed. One undo step for
  * the caller. Of an across and an up, one that others hold already is left out; both held already is refused as any dimension is.
  */
-export async function addBodyDimension(kernel: KernelCalls, given: DesignDocument, sketchId: string, d: BodyDimension): Promise<Added> {
+export async function addBodyDimension(kernel: KernelCalls, given: DesignDocument, sketchId: string, d: BodyDimension): Promise<Added & { gave?: true }> {
   for (const v of [d.across, d.up]) {
     const problem = v === undefined ? null : dimensionProblem(v);
     if (problem !== null) return { refused: problem, fighting: [] };
@@ -168,12 +169,13 @@ export async function addBodyDimension(kernel: KernelCalls, given: DesignDocumen
   if (!t) return { refused: `The sketch has no point ${held}.`, fighting: [] };
   const refuse = (why: { refused: string; fighting: string[] }): Added => ({ ...why, fighting: why.fighting.filter((id) => known.has(id) || start.curves.some((c) => c.id === id)) });
   const inLine = d.from.on === "point" && (d.across === undefined ? Math.abs(own.x - t.x) <= LEVEL_ROUNDING : d.up === undefined && Math.abs(own.y - t.y) <= LEVEL_ROUNDING);
+  let gave = false;
   // In line with the point: held so, and the distance is between the two themselves.
   let ends: { across?: [string, string]; up?: [string, string] };
   if (inLine) {
-    const tied = await addConstraint(kernel, doc, sketchId, { kind: d.across === undefined ? "vertical" : "horizontal", a: held, b: d.own });
+    const tied = await addOverHolds(kernel, doc, sketchId, { kind: d.across === undefined ? "vertical" : "horizontal", a: held, b: d.own }, [d.own]);
     if ("refused" in tied && !tied.redundant) return refuse(tied);
-    if ("doc" in tied) doc = tied.doc;
+    if ("doc" in tied) [doc, gave] = [tied.doc, gave || tied.gave === true];
     ends = d.across === undefined ? { up: [held, d.own] } : { across: [held, d.own] };
   } else {
     const both = d.across !== undefined && d.up !== undefined;
@@ -187,7 +189,7 @@ export async function addBodyDimension(kernel: KernelCalls, given: DesignDocumen
   for (const axis of ["across", "up"] as const) {
     const [pair, value] = [ends[axis], d[axis]];
     if (pair === undefined || value === undefined) continue;
-    const got = await addConstraint(kernel, doc, sketchId, { kind: "distance", a: pair[0], b: pair[1], value });
+    const got = await addOverHolds(kernel, doc, sketchId, { kind: "distance", a: pair[0], b: pair[1], value }, [d.own]);
     if ("refused" in got) {
       if (!got.redundant) return refuse(got);
       last ??= got;
@@ -195,8 +197,9 @@ export async function addBodyDimension(kernel: KernelCalls, given: DesignDocumen
     }
     doc = got.doc;
     last = got;
+    gave ||= got.gave === true;
   }
-  return "doc" in last! ? { doc, id: last.id } : refuse(last as { refused: string; fighting: string[] });
+  return "doc" in last! ? { doc, id: last.id, ...(gave ? { gave } : {}) } : refuse(last as { refused: string; fighting: string[] });
 }
 
 /** The point of its own (on no curve) the sketch has following `target` already, or null. */
