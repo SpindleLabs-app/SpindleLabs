@@ -464,6 +464,11 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
       if (retry) clearTimeout(retry);
       retry = null;
       forgetLinks(store, user);
+      try {
+        store.removeItem(SOURCES_KEY); // goes with the account, as the privacy page says; worked out again for a project when it is next open
+      } catch {
+        // Storage blocked: nothing was kept.
+      }
       dialog?.close();
     },
   };

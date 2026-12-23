@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seeded } from "../../../packages/testing/src/index.ts";
-import { bodyLow, combineNames, cornerCompare, sizeCompare, designNames, shownFaces, faceHolds, faceLow, featureBody, fullNames, resolveEdgeName, resolveFaceName, resolveOldEdge, roleOrder, SAME_CORNER, solidHolds } from "../src/boolean-names.ts";
+import { bodyLow, combineNames, cornerCompare, sizeCompare, designNames, shownFaces, faceHolds, faceHoldsSquare, faceLow, featureBody, fullNames, resolveEdgeName, resolveFaceName, resolveOldEdge, roleOrder, SAME_CORNER, solidHolds } from "../src/boolean-names.ts";
 
 /** A view with only what boolean-names.ts reads. */
 function view(v = {}) {
@@ -472,4 +472,27 @@ test("resolveFaceName: a face with no normal (curved) is judged in 3D as before"
   const names = { tagFor: () => ["face:other"], edges: [[]] };
   assert.deepEqual(resolveFaceName([curved], names, { name: "face:t", tag: ["face:mine"], origin: [1.5, 18, 24] }), { body: 0, index: 5, warning: "whole" });
   assert.deepEqual(resolveFaceName([curved], names, { name: "face:t", tag: ["face:mine"], origin: [1.5, 18, 54] }), { body: 0, index: 5, warning: null });
+});
+
+test("faceHoldsSquare by hand on a slanted face: a point moved off along the normal, to either side, is still held; with no normal or no centroid it is judged in 3D (bug-reports #84)", () => {
+  // The normal n = (2, 3, 6)/7 is a unit (4 + 9 + 36 = 49) with three different parts, so each part's sign shows.
+  // The triangle A (1,2,3), B (31,-18,3), C (1,22,-7) lies square to it: AB = (30,-20,0) and AC = (0,20,-10), with
+  // 2·30 - 3·20 = 0 and 3·20 - 6·10 = 0. Its centroid is (33, 6, -1)/3 = (11, 2, -1/3).
+  // q = A + AB/2 + AC/4 = (16, -3, 0.5) is inside it, over 1 mm from every edge.
+  const mesh = { positions: [1, 2, 3, 31, -18, 3, 1, 22, -7], indices: [0, 1, 2], triangle_faces: [0] };
+  const n = [2 / 7, 3 / 7, 6 / 7];
+  const c = [11, 2, -1 / 3];
+  const flat = view({ mesh, face_normals: [n], face_centroids: [c] });
+  const q = [16, -3, 0.5];
+  // 14 mm along n is (4, 6, 12): 14 mm above and below q.
+  const above = [20, 3, 12.5];
+  const below = [12, -9, -11.5];
+  for (const p of [q, above, below]) assert.equal(faceHoldsSquare(flat, 0, p), true, `${p}`);
+  // A - AB/2 - AC/4 = (-14, 7, 5.5) is in the face's plane but outside the triangle: 14 mm above it is not held.
+  assert.equal(faceHoldsSquare(flat, 0, [-10, 13, 17.5]), false);
+  // With no normal (left out, or null on a curved face), or no centroid, the point is judged where it is: only q is on the face.
+  for (const v of [view({ mesh, face_centroids: [c] }), view({ mesh, face_normals: [null], face_centroids: [c] }), view({ mesh, face_normals: [n] }), view({ mesh, face_normals: [n], face_centroids: [] })]) {
+    assert.equal(faceHoldsSquare(v, 0, q), true);
+    assert.equal(faceHoldsSquare(v, 0, above), false);
+  }
 });

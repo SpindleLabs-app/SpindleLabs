@@ -9,7 +9,8 @@
 
 /** Contacted: each `page` description must appear on the privacy page, and no `name`. */
 export const CONTACTED = [
-  { name: "GitHub", page: "our web host", hosts: ["spindlelabs.app", "github.com", "github.io", "githubusercontent.com"], why: "hosts the site (GitHub Pages); the in-browser AI's code is downloaded from GitHub" },
+  { name: "Cloudflare", page: "our web host", hosts: ["spindlelabs.app"], why: "serves the site; browsers may tell it when a part of the site failed to load" },
+  { name: "GitHub", page: "our code-hosting service", hosts: ["github.com", "github.io", "githubusercontent.com"], why: "the in-browser AI's code is downloaded from it; bug reports and feedback are kept there" },
   { name: "Hugging Face", page: "public AI model library", hosts: ["huggingface.co"], why: "the in-browser AI model's files, downloaded once when the person chooses it" },
   { name: "Anthropic", page: "online AI providers", hosts: ["api.anthropic.com"], why: "the AI assistant, only with the person's own key and after showing what is sent" },
   { name: "OpenAI", page: "online AI providers", hosts: ["api.openai.com"], why: "the AI assistant, only with the person's own key and after showing what is sent" },

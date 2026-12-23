@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { emptyProject, projectFromJson, projectToJson, type DataReader } from "@fission/core";
 import { addSketch, deleteItem, designWorkspace, drawRectangle, extrudeSketch, insertPreset, isSketchItem, madePoints, moveMarker, partDocument, suppressItem, type DesignDocument } from "@fission/design";
+import { DESIGN_VERSION } from "../../../workspaces/design/src/document.ts";
 import { buildModel, checkText, DESIGN_RULES, fuzzRound, outerModel, READERS, shrink, timelineEdits, type BuildRules } from "../src/project-fuzz.ts";
 import { seeded } from "../src/index.ts";
 
@@ -27,6 +28,45 @@ test("every saved failing input is handled", () => {
   const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
   assert.ok(files.length >= 6);
   for (const f of files) assert.equal(checkText(readFileSync(join(dir, f), "utf8")), null, f);
+});
+
+/** What `good` was in a file of Design data version `version`: 5 brought the bodies' numbers, 2 the id counter and the sketches. */
+function savedAt(version: number): string {
+  const p = JSON.parse(good);
+  p.workspaces.design.version = version;
+  if (version < 5) for (const key of ["bodies", "nextBody"]) delete p.workspaces.design[key];
+  if (version < 2) for (const key of ["nextId", "sketches"]) delete p.workspaces.design[key];
+  return JSON.stringify(p);
+}
+
+test("a design saved at every older Design data version opens at today's, as the model says (bug-reports #86)", () => {
+  // The model stopped at 33 when 34 came: every older file was reported as changed, but only the nightly's long rounds met one.
+  for (let version = 1; version <= DESIGN_VERSION; version++) {
+    const text = savedAt(version);
+    // Opened, not refused (which checkText also passes).
+    assert.equal((projectFromJson(text, READERS).workspaces.design as DesignDocument).version, DESIGN_VERSION, `version ${version}`);
+    assert.equal(checkText(text), null, `version ${version}`);
+  }
+  // A version this SpindleLabs doesn't know is refused, and the model lets it be.
+  assert.throws(() => projectFromJson(savedAt(DESIGN_VERSION + 1), READERS), /version/);
+  assert.equal(checkText(savedAt(DESIGN_VERSION + 1)), null);
+});
+
+test("the projects older apps really saved open as the model says", () => {
+  const dir = join(import.meta.dirname, "../old-files");
+  // (old-files/later holds Moves and Combines, which this fuzzer doesn't make: journeys/old-files-later.journey.ts checks those.)
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => join(dir, f));
+  assert.ok(files.length >= 17, `${files.length} files`);
+  for (const f of files) {
+    const text = readFileSync(f, "utf8");
+    assert.equal((projectFromJson(text, READERS).workspaces.design as DesignDocument).version, DESIGN_VERSION, f);
+    assert.equal(checkText(text), null, f);
+  }
+});
+
+test("a reader that leaves an older file one version behind is caught at every older version", () => {
+  const behind = broken((d) => ({ ...(designWorkspace.readData!(d) as object), version: DESIGN_VERSION - 1 }));
+  for (let version = 1; version <= DESIGN_VERSION; version++) assert.equal(checkText(savedAt(version), behind)?.kind, "saving lost or changed something the file had", `version ${version}`);
 });
 
 test("the outer model, by hand", () => {
