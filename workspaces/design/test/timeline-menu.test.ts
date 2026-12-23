@@ -324,7 +324,7 @@ const MENU_PLANTS: { name: string; edits: [string, string][]; caught: string }[]
   // 24f4's two: the no-body refusals coming back, on a delete and on the menu's entries.
   {
     name: "no-body-delete-refused",
-    edits: [["  if (host.current() !== before) return;\n", '  if (host.current() !== before) return;\n  if (!plan.next.timeline.features.some((f) => f.intent.type !== "sketch" && !f.suppressed && plan.next.timeline.marker !== "start")) return host.refuse("no body");\n']],
+    edits: [["  if (host.current() !== before) return host.refuse(DELETE_CHANGED);\n", '  if (host.current() !== before) return host.refuse(DELETE_CHANGED);\n  if (!plan.next.timeline.features.some((f) => f.intent.type !== "sketch" && !f.suppressed && plan.next.timeline.marker !== "start")) return host.refuse("no body");\n']],
     caught: "did not record the edit's document",
   },
   {

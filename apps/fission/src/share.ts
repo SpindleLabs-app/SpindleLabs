@@ -11,6 +11,8 @@ import { textForShare } from "./share-text.ts";
 export interface ShareHost {
   /** The open design's name and file text, or null when there is nothing to share yet. */
   current(): { name: string; text: string } | null;
+  /** The same, once everything pressed before is in it (the design may still be working out an OK). */
+  landed?(): Promise<{ name: string; text: string } | null>;
   /** A small picture of what is on screen as a data: address, or null. */
   picture(): string | null;
   /** Opens file text as a new project in this browser (replacing the open one, which is kept); throws when it can't be read. */
@@ -76,7 +78,7 @@ export function startShares(client: AuthClient, host: ShareHost, signInWords: (w
   const parts: ShareParts = {
       name: () => host.current()?.name ?? "",
       make: async () => {
-        const now = host.current();
+        const now = await (host.landed?.() ?? host.current());
         if (!now) throw new Error("there is nothing to share yet. Make something first.");
         // Nothing personal leaves the browser in a shared copy (the open format's share export, see share-text.ts).
         const text = await textForShare(now.text);

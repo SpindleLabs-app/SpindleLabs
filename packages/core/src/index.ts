@@ -27,6 +27,7 @@ export type { BodyReference, EdgeReference, FaceReference, GeometryReference, Ou
 export { resolveReference } from "./model/references.ts";
 export type { History, Selection } from "./model/session.ts";
 export { createSelection, historyNotBuilt } from "./model/session.ts";
+export { createPresses, type Door, type DoorOptions, type Presses, type PressesOptions, type PressOptions } from "./model/presses.ts";
 export { createHistory, MERGE_MS, UNDO_LIMIT, workLanded, type HistoryChange, type HistoryOptions, type HistoryStep, type HistoryStepInfo, type SavedHistory } from "./model/history.ts";
 export type { AimArrow, AimPointer, BuildAreaShown, CornerView, ExtrudeArrow, ExtrudePointer, ExtrudeShow, Framing, MoveHandle, MoveHandlesShow, MoveKind, MovePointer, OfferedProfile, OriginPlane, OriginShown, PickWants, SharedViewport, SketchDrawing, SketchPointer, SketchXY, ViewName, ViewPin, ViewportHighlight, ViewportPick } from "./model/viewport.ts";
 export { NO_HIGHLIGHT, ORIGIN_AT_FIRST } from "./model/viewport.ts";

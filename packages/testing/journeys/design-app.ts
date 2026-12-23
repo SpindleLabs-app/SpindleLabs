@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { ActionRegistry, ChangeNotes, createHistory, createSelection, DependencyGraph, DownstreamRegistry, emptyProject, KernelError, ORIGIN_AT_FIRST, projectFromJson, projectToJson, RepresentationRegistry, type DisplayMesh, type AnalysisOverlay, type ExtrudePointer, type ExtrudeShow, type KernelCalls, type MountedWorkspace, type MoveHandlesShow, type MovePointer, type Command, type OriginPlane, type OriginShown, type Plane, type SharedViewport, type SketchDrawing, type SketchPointer, type ViewportHighlight, type ViewportPick, type WorkspaceContext, type WorkspacePlugin } from "@fission/core";
 import { designWorkspace, type DesignDocument } from "@fission/design";
+import { shellPresses } from "../../../apps/fission/src/shell-presses.ts";
 import { nodeKernel } from "../src/node-kernel.ts";
 
 export const kernel = nodeKernel();
@@ -166,24 +167,11 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
     },
   });
   ctx.history = history;
-  // The shell's Undo and Redo presses (main.ts `undoRedo` and `undoRedoNow`), for `pressUndo` and `pressRedo` below.
-  let pressesWaiting = 0;
-  let pressed: Promise<void> = Promise.resolve();
-  const pressNow = (which: "undo" | "redo") => {
-    history[which]();
-    history.amend();
+  // The shell's own presses (apps/fission/src/shell-presses.ts), for `pressUndo` and `pressRedo` below; a refusal it would say in the top bar fails the test.
+  const say = (words: string) => {
+    throw new Error(words);
   };
-  const shellPress = (which: "undo" | "redo") => {
-    if (pressesWaiting === 0 && !history.busy()) return pressNow(which);
-    pressesWaiting++;
-    const calledOff = history.callsOff(); // as main.ts: a press that waited for work that recorded nothing is dropped
-    pressed = pressed
-      .then(() => history.whenIdle())
-      .then(() => {
-        pressesWaiting--;
-        if (history.callsOff() === calledOff) pressNow(which);
-      });
-  };
+  const shell = shellPresses({ history, openTool: () => view.openTool?.() ?? null, project: () => ctx.project, say, changed: () => {} });
   const startBodies = (await kernel.call("body_count")) as number;
   mount();
   const $ = (sel: string) => document.querySelector(sel) as HTMLElement | null;
@@ -350,14 +338,14 @@ export async function app(start: DesignDocument, plugin: WorkspacePlugin = desig
       await settle();
     },
     /**
-     * Undo or Redo pressed as the shell runs it (apps/fission/src/main.ts `undoRedo`, #503), not waited for: at once
+     * Undo or Redo pressed as the shell runs it (apps/fission/src/shell-presses.ts, #503), not waited for: at once
      * when no press waits and nothing is held in the history, else after the presses before it and the held work, in
      * the order pressed; then the defaults a mount filled in are taken in (`amend`), as `undoRedoNow` does.
      * `presses()` ends when every press so far has run.
      */
-    pressUndo: () => shellPress("undo"),
-    pressRedo: () => shellPress("redo"),
-    presses: () => pressed,
+    pressUndo: () => shell.undoRedo("undo"),
+    pressRedo: () => shell.undoRedo("redo"),
+    presses: () => history.presses.ask(() => {}),
     async undo() {
       const label = history.undo();
       await settle();

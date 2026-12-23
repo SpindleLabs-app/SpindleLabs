@@ -17,7 +17,7 @@ const words = (r: Failed) => (r.kind === "signed-out" ? "You're signed out. Sign
  * The two dialogs' requests (pure of the page, so test/library-app.test.ts in @fission/account drives them on the fake).
  * `samePerson`: whether the person signed in is still the one the Publish dialog was opened for.
  */
-export function libraryParts(client: Client, host: Pick<ShareHost, "current" | "picture">, samePerson: () => boolean = () => true): { publish: PublishParts; mine: MyLibraryParts } {
+export function libraryParts(client: Client, host: Pick<ShareHost, "current" | "landed" | "picture">, samePerson: () => boolean = () => true): { publish: PublishParts; mine: MyLibraryParts } {
   const api = libraryApi(client);
   const publish: PublishParts = {
     name: () => host.current()?.name ?? "",
@@ -29,7 +29,7 @@ export function libraryParts(client: Client, host: Pick<ShareHost, "current" | "
       return p ? PUBLISH_WORDS.bad[p] : null;
     },
     async publish(f: PublishForm) {
-      const now = host.current();
+      const now = await (host.landed?.() ?? host.current());
       if (!now) throw new Error("there is nothing to publish yet. Make something first.");
       const text = await textForShare(now.text);
       if (!samePerson()) throw new Error(PERSON_CHANGED);

@@ -5,8 +5,9 @@
 // an endpoint it lands on it and ends the chain. The same at 375 px wide
 // with taps (no hover, the tap itself snaps). Screenshots at 1280 and
 // 375 px go to E2E_SHOTS when set. And a click still being snapped when the
-// tool changes (L, R, C or Escape) is dropped, never given to the new tool:
-// the kernel's replies are slowed so the key lands while it works. Run with
+// tool changes (L, R, C or Escape) counts as made before that key, as when
+// pressed slowly: it finishes its own tool's shape and is never given to the
+// new tool; the kernel's replies are slowed so the key lands while it works. Run with
 // `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { launch } from "./browser.mjs";
@@ -177,7 +178,7 @@ try {
     await page.context().close();
   });
 
-  await check("a click still being snapped when the tool changes is dropped: C then L, R then Escape (regression)", async () => {
+  await check("a click still being snapped when the tool changes counts as made before it, as pressed slowly: C then L, R then Escape (regression)", async () => {
     const page = await fresh();
     await startSketch(page);
     // Circle: the centre at (0, 0), then the click on the circle at (20, 0) is still with the kernel when L is pressed.
@@ -188,25 +189,34 @@ try {
     await at(page, [20, 0]);
     await page.keyboard.press("l");
     await page.waitForTimeout(800);
-    assert.equal(await data(page, "sketchPoints"), "", "L dropped the centre, and the late click starts nothing");
-    assert.equal(await data(page, "sketchLines"), "0");
+    assert.equal(await data(page, "sketchPoints"), "0,0", "the click finished the circle L came after: its centre stays, and nothing starts at (20, 0)");
+    assert.match(await page.$eval("#undo", (b) => b.title), /Draw circle/);
+    assert.equal(await data(page, "sketchLines"), "64", "the circle is drawn with 64 short sides, and no line");
     await page.evaluate(() => (window.kernelDelay = 0));
     // The line tool starts clean: two clicks draw one line from the first, not from (20, 0).
     await at(page, [10, 10]);
     await at(page, [30, 10]);
-    await points(page, "10,10 30,10");
-    assert.equal(await data(page, "sketchLines"), "1");
+    await points(page, "0,0 10,10 30,10");
+    assert.equal(await data(page, "sketchLines"), "65", "the circle and one line");
     // Rectangle: a first corner, then the opposite corner still with the kernel when Escape is pressed.
     await page.keyboard.press("Escape");
     await page.keyboard.press("r");
     await at(page, [40, 0]);
-    await points(page, "10,10 30,10 40,0");
+    await points(page, "0,0 10,10 30,10 40,0");
     await page.evaluate(() => (window.kernelDelay = 400));
     await at(page, [20, -10]);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(800);
-    assert.equal(await data(page, "sketchPoints"), "10,10 30,10", "Escape dropped the corner, and the late click is no new corner");
-    assert.equal(await data(page, "sketchLines"), "1", "no rectangle");
+    // The rectangle is from (40, 0) to (20, −10): its other corners are (20, 0) and (40, −10), and its four sides join the one line.
+    assert.equal(await data(page, "sketchPoints"), "0,0 10,10 30,10 40,0 20,0 20,-10 40,-10", "the click finished the rectangle, and Escape keeps a finished shape");
+    assert.equal(await data(page, "sketchLines"), "69", "the circle, one line and the rectangle's four sides");
+    // Escape with only a first corner down still drops it.
+    await page.evaluate(() => (window.kernelDelay = 0));
+    await page.keyboard.press("r");
+    await at(page, [-30, 0]);
+    await points(page, "0,0 10,10 30,10 40,0 20,0 20,-10 40,-10 -30,0");
+    await page.keyboard.press("Escape");
+    await points(page, "0,0 10,10 30,10 40,0 20,0 20,-10 40,-10");
     await page.context().close();
   });
 

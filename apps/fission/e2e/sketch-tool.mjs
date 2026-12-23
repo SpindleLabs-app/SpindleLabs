@@ -241,7 +241,7 @@ try {
     await page.context().close();
   });
 
-  await check("a grid size the kernel judges after Undo closed the sketch is dropped with no error", async () => {
+  await check("Undo pressed while the kernel judges a grid size waits for it, then takes the new sketch away with no error", async () => {
     // Found by the monkey tester (seed 5, e2e/regressions/monkey-grid-after-undo.json): Undo while the
     // kernel judged a typed grid size closed the sketch, then the answer threw "Cannot set properties of null (setting 'grid')".
     const page = await fresh();
@@ -252,12 +252,13 @@ try {
     await page.fill("#sketch-grid", "0.5");
     await page.press("#sketch-grid", "Enter");
     await until(page, () => window.kernelHeld > 0, null, "the grid size sent to the kernel");
-    await page.click("#undo");
-    assert.equal(await data(page, "sketching"), "false", "Undo took the new sketch away");
     const before = errors.length;
-    await page.waitForTimeout(800); // the held answer arrives (400 ms) with the sketch gone
-    assert.deepEqual(errors.slice(before), [], "no error when the late answer arrives");
-    assert.equal(await data(page, "sketching"), "false", "the late answer opened nothing");
+    await page.click("#undo");
+    // Undo waits for the size typed before it (400 ms), as every press does, then takes the new sketch away.
+    await until(page, () => document.querySelector("#viewport").dataset.sketching === "false", null, "Undo took the new sketch away");
+    await page.waitForTimeout(800); // longer than any answer is held
+    assert.deepEqual(errors.slice(before), [], "no error from the answer");
+    assert.equal(await data(page, "sketching"), "false", "the answer opened nothing");
     await page.context().close();
   });
 
