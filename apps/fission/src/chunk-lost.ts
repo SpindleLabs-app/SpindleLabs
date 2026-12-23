@@ -20,6 +20,7 @@
 // that work needs no lazy code (opening a file waits on live design only to
 // ask whether to leave a session first, account.ts), it goes on without it.
 import { showNotice } from "./app-notice.ts";
+import { reloadToLatest } from "./app-reload.ts";
 import { isChunkLoadError, lostFile } from "./chunk-error.ts";
 import { liveBuild, reloadedInto, UPDATED } from "./kernel-lost.ts";
 
@@ -39,7 +40,7 @@ export function watchChunks(target: Listens = window, live: () => Promise<string
     try {
       const build = await live();
       if (reloadedInto(build)) return;
-      if (build !== null) showNotice("updated", UPDATED, { label: "Reload", title: "Reload to use the new version; your design is kept", press: () => location.reload() });
+      if (build !== null) showNotice("updated", UPDATED, { label: "Reload", title: "Reload to use the new version; your design is kept", press: () => void reloadToLatest() });
       else {
         const file = lostFile(e, location.href);
         if (file !== null) await askAgain(file);

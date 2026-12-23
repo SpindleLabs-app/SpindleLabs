@@ -683,10 +683,14 @@ try {
         await redo();
         await settled("24,000 mm³");
         assert.deepEqual(await state(), atSketch);
-        // A tap on an item picks it (its ⋯ shows) and moves nothing.
+        // A tap on an item picks it (its ⋯ shows, its body selected) and moves nothing; a second one lets both go.
         await page.tap('#timeline [data-item="feature-1"]');
         await until(page, () => document.querySelector('#timeline [data-more="feature-1"]'), null, "the ⋯");
+        await settled("24,000 mm³");
         assert.deepEqual((await bar(page)), atSketch.bar);
+        await page.waitForTimeout(700); // two taps apart, not a double-tap (which opens the step)
+        await page.tap('#timeline [data-item="feature-1"]');
+        await until(page, () => !document.querySelector('#timeline [data-more="feature-1"]'), null, "the ⋯ gone");
         // Past the last item's 40 px tap area (8 px past its edge, PHONE_TAP_PAD), 16 px past its edge in the row's
         // 24 px end: the end. The bar scrolled to its end first, so the last item is on the screen.
         await page.$eval("#timeline .timeline-bar", (l) => (l.scrollLeft = l.scrollWidth));
@@ -771,6 +775,11 @@ try {
           await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
           if (hold) await hold();
           await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          // The tap that picked it selected its body too: a second tap lets both go, so the panel shows the part again.
+          await rebuilt(page);
+          await page.waitForTimeout(700); // not a double-tap, which opens the step
+          await page.tap(`#timeline [data-item="${id}"]`);
+          await until(page, (i) => !document.querySelector(`#timeline [data-more="${i}"]`), id, `${id} let go`);
         } else {
           await page.mouse.move(x, y);
           await page.mouse.down();

@@ -193,3 +193,18 @@ test("the data: sides are kept, read back, and refused when wrong; a version 34 
   near(opened.normal(1), s.normal(1), "opened as it was cut");
   assert.deepEqual(opened.doc, s.doc);
 });
+
+test("a kernel that stopped while the Chamfer was made says so, never as a refusal of its edges", async () => {
+  const { doc, id, face } = block();
+  const c = insertChamfer(doc, `body:${id}`, [edgeOf(face.top, face.front)], { two: [1, 4] });
+  const s = await seen(c.doc, c.id, `body:${id}`);
+  const gone = new KernelError({ kind: "internal-error", message: "the kernel stopped", inputs: [] });
+  gone.stoppedKernel = true;
+  const cache = new BodyCache({ ...kernel, call: (op: string, ...args: unknown[]) => (op === "body_chamfer" ? Promise.reject(gone) : (kernel.call as (op: string, ...args: unknown[]) => Promise<unknown>)(op, ...args)) } as typeof kernel);
+  try {
+    const r = (await rebuildTimeline(setExtrudeFlip(s.doc, true, id), cache, kernel)).results[c.id];
+    assert.equal(r.status === "failed" ? r.cause : r.status, "stopped");
+  } finally {
+    await cache.close();
+  }
+});

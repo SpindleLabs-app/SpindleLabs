@@ -600,6 +600,8 @@ export interface BarWiring {
   describe?: (summary: string) => string;
   /** 35d4: the failed items that took the kernel too long: "took too long" in their title, and a Retry beside the picked one's ⋯. */
   slow?: ReadonlySet<string>;
+  /** Those the kernel stopped on: a Retry too, their reason said as any other's. */
+  stopped?: ReadonlySet<string>;
   /** Retry pressed on item `id` (35d4). */
   onRetry?(id: string): void;
   /** 26e: the rebuild's warnings by item (a kept shape, a lost plane, a lost source): the item red, the words in its title. */
@@ -770,7 +772,7 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
         wiring.onMenu?.(item.id, { x: r.left, y: r.top });
       });
       slotLi.append(more);
-      if (item.failed && wiring.slow?.has(item.id)) {
+      if (item.failed && (wiring.slow?.has(item.id) || wiring.stopped?.has(item.id))) {
         // 35d4: the item took the kernel too long; Retry tries it again.
         const again = document.createElement("button");
         again.type = "button";

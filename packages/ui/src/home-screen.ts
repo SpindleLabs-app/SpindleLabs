@@ -370,6 +370,7 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
       ok.removeAttribute("id");
       no.removeAttribute("id");
       box.addEventListener("keydown", (e) => {
+        if (e.isComposing) return; // Enter that takes a Japanese word, say, is not the name's
         if (e.key === "Enter") ok.click();
         if (e.key === "Escape") (e.stopPropagation(), no.click());
       });

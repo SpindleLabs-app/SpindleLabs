@@ -63,7 +63,8 @@ export async function chamferSided(kernel: KernelCalls, handle: BodyHandle, edge
       const go = left.filter((x) => x.flip === left[0].flip);
       const own = (edge: number) => go.find((x) => x.edge === edge)?.own ?? edge;
       const next = await kernel.call("body_chamfer", now.body, go.map((x) => x.edge), size, go[0].flip).catch((e: unknown) => {
-        if (!(e instanceof KernelError)) throw e;
+        // Only a refusal names edges; one that says the kernel stopped or took too long is said as it is.
+        if (!(e instanceof KernelError) || e.inputs.length === 0) throw e;
         throw new KernelError({ kind: e.kind, message: e.message, inputs: e.inputs.map((i) => (i.input === "edge" ? { ...i, edge: own(i.edge) } : i)), touches: e.touches, thin: e.thin });
       });
       const faces = next.faces.map((f): ChamferResult["faces"][number] => (f.from === "face" ? now.faces[f.face] : { from: "edge", edge: own(f.edge) }));

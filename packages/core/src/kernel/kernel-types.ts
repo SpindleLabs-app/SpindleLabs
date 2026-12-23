@@ -598,13 +598,15 @@ export type MeasurePick = { body: BodyHandle; vertex?: number; edge?: number; fa
 
 /** What one measured pick is; points and directions in the world (mm), each of length 1. */
 export interface MeasureFacts {
-  kind: "vertex" | "line" | "arc" | "circle" | "plane" | "cylinder" | "sphere" | "body";
+  kind: "vertex" | "line" | "arc" | "circle" | "ellipse" | "elliptic arc" | "crossing loop" | "crossing curve" | "plane" | "cylinder" | "sphere" | "body";
   /** A corner's point. */
   point?: [number, number, number];
   /** An edge's length. */
   length?: number;
-  /** A round edge's or face's radius. */
+  /** A round edge's or face's radius; an ellipse's long half-axis. */
   radius?: number;
+  /** An ellipse's short half-axis. */
+  minor?: number;
   /** A round edge's or sphere's centre; a cylinder's point on its axis level with its lowest rim. */
   centre?: [number, number, number];
   /** A line's direction, a round edge's or cylinder's axis, a flat face's outward normal. */
