@@ -5,6 +5,8 @@
 //     across, then one on to the middle of the edge the thickness runs along, and a circle where they meet: made 36 thick, that
 //     middle goes from 13 to 18 and the circle with it. On XZ the sketch's frame turns the middle into -13.000000000000009
 //     (#87), and the second line took no Vertical;
+//   - on a bracket 60 × 40, a pocket drawn with two clicks from its left edge to its right one, and a circle in line with two
+//     edges' middles: 60 made 90, the pocket still reaches both edges and the circle is still in the middle;
 //   - a bracket 60 × 40 typed; a hole 10 from its far edge; 60 typed over as 90: 50 goes to 80. One undo takes it all back.
 // Then 12 seeded brackets with a random corner's hole and two resizes, against sums. In a browser: apps/fission/e2e/parts-follow.mjs.
 import { test } from "node:test";
@@ -13,7 +15,7 @@ import { designWorkspace, inSketch, rebuildTimeline, BodyCache, type DesignDocum
 import type { Plane } from "@fission/core";
 import { seeded } from "../src/index.ts";
 import { app, kernel } from "./design-app.ts";
-import { editSketch, empty, isSettled, type App } from "./kept-app.ts";
+import { dragPoint, editSketch, empty, isSettled, type App } from "./kept-app.ts";
 
 type V3 = readonly [number, number, number];
 
@@ -121,7 +123,12 @@ for (const { plane, side, start, centre: mid, end } of PLANES)
       await circle(a, to, 6);
       near(centre(a.doc(), id), to, "as drawn");
       const s = a.doc().sketches.find((x) => x.id === id)!;
-      assert.equal(s.constraints.filter((c) => c.kind === "horizontal" || c.kind === "vertical").length, 2, "both lines are held straight");
+      const straight = s.constraints.flatMap((c) => (c.kind === "horizontal" || c.kind === "vertical" ? [[c.a, c.b].sort().join()] : []));
+      const lines = s.curves.flatMap((c) => (c.kind === "line" ? [[c.start, c.end].sort().join()] : []));
+      assert.equal(lines.length, 2);
+      assert.deepEqual(straight.filter((c) => lines.includes(c)).sort(), lines.sort(), "both lines are held straight, once each");
+      // And where they meet, clicked in line with the second edge's middle, is held to it: the first line alone would follow.
+      assert.equal(straight.length, 3);
       await a.finish();
       // 26 made 36 thick in Edit feature: the edge's middle goes from 13 to 18 along it.
       assert.equal(await a.menu(block, "edit"), null);
@@ -178,6 +185,98 @@ test("hand-worked: a hole 10 from a bracket's edge stays 10 from it when the bra
     assert.equal(a.warning(), null);
     await a.undo();
     near(centre(a.doc(), top), [50, 12], "undone");
+  } finally {
+    await a.close();
+  }
+});
+
+/** What the quiet line on leaving a sketch says, or null when it is not shown. */
+const quietLine = (a: App): string | null => {
+  const line = a.$("#wont-follow-line")!;
+  return line.hidden ? null : line.textContent;
+};
+/** Sketch `id`'s drawn reach: least x, least y, greatest x, greatest y of its lines' ends. */
+function reach(doc: DesignDocument, id: string): number[] {
+  const s = doc.sketches.find((x) => x.id === id)!;
+  const ps = s.curves.flatMap((c) => (c.kind === "line" ? [c.start, c.end] : [])).map((q) => s.points.find((p) => p.id === q)!);
+  return [Math.min(...ps.map((p) => p.x)), Math.min(...ps.map((p) => p.y)), Math.max(...ps.map((p) => p.x)), Math.max(...ps.map((p) => p.y))];
+}
+
+test("hand-worked: a pocket clicked from edge to edge and a circle clicked in the middle follow the bracket from 60 to 90; one undo each", async () => {
+  const { a, first, top } = await bracket(60, 40);
+  try {
+    await press(a, "#sketch-tool-rectangle");
+    await a.click(0.2, 6);
+    await a.click(59.9, 13);
+    near(reach(a.doc(), top), [0, 6, 60, 13], "on both edges");
+    assert.equal(a.history.undoLabel(), "Draw rectangle", "what holds it is kept in the same step");
+    await a.undo();
+    assert.deepEqual([a.doc().sketches.at(-1)!.points.length, a.doc().sketches.at(-1)!.constraints.length], [0, 0], "and goes in one undo");
+    await a.redo();
+    await press(a, "#sketch-tool-circle");
+    await a.click(30.2, 20.1); // in line with the middles of a side 60 long and one 40 long
+    a.pointer("move", [34, 20]);
+    await a.settle();
+    await type(a, { diameter: 6 });
+    near(centre(a.doc(), top), [30, 20], "the middle of 60 × 40");
+    await a.finish();
+    assert.equal(quietLine(a), null, "everything in it follows");
+    assert.ok(await isSettled(a.doc()));
+    await retype(a, first, [15, 0], 90);
+    near(reach(a.doc(), top), [0, 6, 90, 13], "90 wide");
+    near(centre(a.doc(), top), [45, 20], "the middle of 90 × 40");
+    assert.equal(a.warning(), null);
+    await a.undo();
+    near([...reach(a.doc(), top), ...centre(a.doc(), top)], [0, 6, 60, 13, 30, 20], "undone");
+  } finally {
+    await a.close();
+  }
+});
+
+test("a point held on an edge slides along it, comes away when pulled well off it, and gives way to a dimension, said on the panel", async () => {
+  const { a, top } = await bracket(60, 40);
+  try {
+    const holds = () => a.doc().sketches.at(-1)!.constraints.filter((c) => c.kind === "vertical" || c.kind === "horizontal").length;
+    await press(a, "#sketch-tool-circle");
+    await a.click(60, 9);
+    a.pointer("move", [63, 9]);
+    await a.settle();
+    await type(a, { diameter: 6 });
+    assert.equal(holds(), 1);
+    await a.key("clear-selection");
+    await dragPoint(a, [60, 9], [60.3, 27]);
+    near(centre(a.doc(), top), [60, 27], "along the edge, still on it");
+    await dragPoint(a, [60, 27], [41, 26]);
+    near(centre(a.doc(), top), [41, 26], "pulled off");
+    assert.equal(holds(), 0);
+    await a.undo();
+    assert.equal(holds(), 1, "back with one undo");
+    // 25 from the left edge, by hand: it can't be on the right one too.
+    await press(a, "#sketch-tool-dimension");
+    await a.click(63, 27);
+    await a.click(0, 11);
+    await type(a, { length: 25 });
+    near(centre(a.doc(), top), [25, 27], "25 from the left edge");
+    assert.match(a.$("#sketch-grid-error")!.textContent!, /now goes by what you set/);
+  } finally {
+    await a.close();
+  }
+});
+
+test("a circle drawn by eye is said not to follow, once, on Finish Sketch, and the words go with the next change", async () => {
+  const { a, first, top } = await bracket(60, 40);
+  try {
+    await circle(a, [17, 11], 4);
+    assert.equal(quietLine(a), null, "not while drawing");
+    await a.finish();
+    assert.equal(quietLine(a), "Sketch 2 won't move if Body 1 changes size. To make it follow, snap to Body 1's edges or add a Dimension from them.");
+    await retype(a, first, [30, 0], 90);
+    near(centre(a.doc(), top), [17, 11], "as it said");
+    assert.equal(quietLine(a), null);
+    await editSketch(a, top);
+    await circle(a, [40, 28], 4);
+    await a.finish();
+    assert.equal(quietLine(a), null, "once is enough");
   } finally {
     await a.close();
   }

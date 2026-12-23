@@ -13,7 +13,7 @@ import { partDocument, type DesignDocument } from "../src/document.ts";
 import { addFaceSketch, addSketch, drawLine } from "../src/sketch.ts";
 import { startTool } from "../src/sketch-tool.ts";
 import { drawnFrame, facePlane } from "../src/face-sketch.ts";
-import { sketchPlaneCorners } from "../src/face-edges.ts";
+import { sketchPlaneCorners, sketchPlaneMiddles } from "../src/face-edges.ts";
 import { sketchEdgeCurves } from "../src/projection.ts";
 import { nameBody } from "../src/naming.ts";
 import { nearestOn, SNAP_PIXELS, snapLabel, snapMarks, snapOnSketch, snapPointer, snapsNow, snapTargets, type EdgeCurve, type SnapTargets } from "../src/snap.ts";
@@ -182,6 +182,26 @@ test("hand-worked: a sketch on the box's top lands on its 8 flat edges, and line
   assert.deepEqual(level.at, [45, 30]);
 });
 
+test("hand-worked: in the box's top the pointer lines up with the 4 edges' middles, after its corners and the axes; none of the edges below", () => {
+  const { view, names } = box();
+  const scene = onlyBody(view, names);
+  const { doc, id } = onTop();
+  // The edges of a 40 × 30 top have their middles at 20 across and at 15 up; the bottom's 4 and the uprights' 4 are off the plane.
+  const middles = sketchPlaneMiddles(doc, id, scene, TOP);
+  assert.deepEqual(middles.map((p) => `${p}`).sort(), ["0,15", "20,0", "20,30", "40,15"]);
+  assert.deepEqual(sketchPlaneMiddles(doc, id, scene, plane([0, 0, 5], [1, 0, 0], [0, 0, 1])), []);
+  const sketch = doc.sketches.find((s) => s.id === id)!;
+  const tool = startTool("circle", id);
+  const t = snapTargets(sketch, tool, [], { curves: [], corners: sketchPlaneCorners(doc, id, scene, TOP), middles });
+  // 0.1 mm a pixel, so 1 mm of reach: 0.9 of it off both middles lines up with both, 1.1 with neither.
+  assert.deepEqual(snapPointer([20.9, 15.9], [20.9, 15.9], t, 0.1).at, [20, 15]);
+  assert.deepEqual(snapPointer([21.1, 16.1], [21.1, 16.1], t, 0.1), { kind: "grid", at: [21.1, 16.1] });
+  // A middle on the y axis (x = 0) is the axis to the guide, as before; so is a corner's line where both are.
+  const round = snapTargets(sketch, tool, [], { curves: [], corners: [], middles: [[0, -15]] });
+  const got = snapPointer([0.4, 9], [0.4, 9], round, 0.1);
+  assert.ok(got.kind === "aligned" && `${got.column}` === "0,0", "the origin's, not the middle's");
+});
+
 test("none offered with no scene, no frame, or for a sketch before the body", () => {
   const { view, names } = box();
   const scene = onlyBody(view, names);
@@ -189,6 +209,7 @@ test("none offered with no scene, no frame, or for a sketch before the body", ()
   assert.deepEqual(sketchEdgeCurves(doc, id, null, TOP), []);
   assert.deepEqual(sketchEdgeCurves(doc, id, scene, undefined), []);
   assert.deepEqual(sketchPlaneCorners(doc, id, null, TOP), []);
+  assert.deepEqual(sketchPlaneMiddles(doc, id, null, TOP), []);
   // A sketch on XY added after the box sees it; the same body named as a feature after the sketch is not offered.
   const xy = addSketch(doc);
   const ground = plane([0, 0, 0], [1, 0, 0], [0, 0, 1]);

@@ -115,6 +115,7 @@ import { sketchRegions, type RegionRef } from "./regions.ts";
 import { rounding, SNAP_PIXELS, snapOnSketch, snapsNow, withSnap, type BodySnaps, type Snap } from "./snap.ts";
 import { keepTyped } from "./typed-sizes.ts";
 import { ownPoints } from "./helper-points.ts";
+import { wontFollow } from "./wont-follow.ts";
 import { addOverHolds, changeOverHolds, GAVE_WAY, holdsOf, holdSnaps, pulledOff, withHolds, withoutHolds, type Hold } from "./snap-holds.ts";
 import { addBodyDimension, bodyPickAt, type BodyDimension } from "./body-dimension.ts";
 import { aimOf, anchorOf, lengthRefused, liveValues, NO_AIM, typedFields, withLocks, type Locks } from "./typed-entry.ts";
@@ -3366,6 +3367,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     drawSketches();
     if (lastScene) showBodies(lastScene); // where the sketch sees them (#540 item 1)
     showBar(doc); // the playback buttons that would roll the sketch back are off (24f5)
+    showLines();
     void showOutline();
   }
 
@@ -3396,6 +3398,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // A point held or waiting its turn (47d4 review: Cancel or an AI step left the sketch mid-drag, and the drag's turn never ended).
     for (const d of [pointDrag, liveDrag]) if (d) cancelDrag(d);
     const drew = mode.kind === "edit" && rebuild && designDoc() !== shownDoc;
+    const left = drew && mode.kind === "edit" ? mode.tool.sketch : null;
     mode = { kind: "none" };
     stopSketchLive(); // the bodies worked out for this design stay drawn until the rebuild below has them
     unlock();
@@ -3411,6 +3414,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showKept();
     showBar(designDoc());
     if (drew) void show(designDoc(), shape);
+    if (left !== null) sayWontFollow(left);
   }
 
   /** Finish Sketch (the toolbar's or the panel's): back to modelling, the camera at the home view (as the owner's CAD suite does, not the view from before the sketch). */
@@ -6241,15 +6245,32 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showBarLine(dropPreviewWords(next, failedNow, { kind: "exact", failed: got.failed }), "exact");
   }
 
-  /** The lines over the view, one at a time (a timeline drag's first, then the AI's, then a sketch's): each hidden while it has no words. */
+  /** The lines over the view, one at a time (a timeline drag's first, then the AI's, then a sketch's, then that a sketch won't follow): each hidden while it has no words. */
   function showLines() {
     let taken = false;
-    for (const line of [barLine, aiLine, sketchLine]) {
+    for (const line of [barLine, aiLine, sketchLine, followLine]) {
       // The AI's words are about the design they were written for: once the design changes they are stale (app hunt A6-6).
-      const on: boolean = shown && !taken && line.textContent !== "" && (line !== aiLine || aiWordsBase === designDoc());
+      const on: boolean = shown && !taken && line.textContent !== "" && (line !== aiLine || aiWordsBase === designDoc()) && (line !== followLine || (followBase === designDoc() && mode.kind === "none"));
       line.hidden = !on;
       taken ||= on;
     }
+  }
+
+  /** That the sketch just left won't move with the bodies before it (wont-follow.ts): once for each sketch, until the design changes or another sketch opens. */
+  const followLine = viewport.element.ownerDocument.createElement("p");
+  followLine.id = "wont-follow-line"; // read by the e2e test
+  followLine.className = "move-panel-hint wont-follow";
+  followLine.setAttribute("role", "status");
+  followLine.hidden = true;
+  viewport.element.append(followLine);
+  let followBase: DesignDocument | null = null;
+  const followSaid = new Set<string>();
+  function sayWontFollow(sketchId: string) {
+    const words = followSaid.has(sketchId) ? null : wontFollow(designDoc(), sketchId);
+    if (words !== null) followSaid.add(sketchId);
+    followLine.textContent = words ?? "";
+    followBase = designDoc();
+    showLines();
   }
 
   /**
@@ -8390,6 +8411,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (barIdle !== null) clearTimeout(barIdle);
       barDrawn = null;
       sketchLine.remove();
+      followLine.remove();
       aiLine.remove();
       stopSketchLive();
       sketchLive = null;

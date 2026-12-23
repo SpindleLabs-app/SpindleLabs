@@ -50,7 +50,8 @@ export function holdsOf(snap: Snap, at: SketchXY, targets: readonly EdgeTarget[]
     if (c.kind !== "line") return [];
     const [a, b] = [c.a, c.b].map(([x, y]) => ({ x, y }));
     const kind = levelKind(a, b);
-    const middle = targets.find((t) => t.kind === "midpoint" && Math.hypot(t.at[0] - (a.x + b.x) / 2, t.at[1] - (a.y + b.y) / 2) <= SAME_PLACE);
+    // A whole round edge seen from the side is a line too, and its centre is that line's middle.
+    const middle = targets.find((t) => t.kind !== "endpoint" && Math.hypot(t.at[0] - (a.x + b.x) / 2, t.at[1] - (a.y + b.y) / 2) <= SAME_PLACE);
     return kind === null || middle === undefined ? [] : [{ at, kind, to: middle }];
   }
   if (snap.kind !== "aligned") return [];
