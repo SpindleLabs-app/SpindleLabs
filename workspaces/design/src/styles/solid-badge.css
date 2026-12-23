@@ -9,7 +9,7 @@
    never stops the next pick, on a phone above all. */
 .solid-badge { position: absolute; z-index: 3; left: 50%; top: 12px; transform: translateX(-50%); width: 420px; max-width: calc(100% - 32px); box-sizing: border-box; padding: 12px 44px 12px 52px; background: var(--look-float); color: var(--text); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-top-light), var(--look-shadow-2); font-size: 13px; pointer-events: none; }
 .solid-badge[hidden] { display: none; }
-.solid-badge .solid-badge-mark { position: absolute; left: 12px; top: 12px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 700; color: var(--on-accent); background: var(--text-dim); }
+.solid-badge .solid-badge-mark { position: absolute; left: 12px; top: 12px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 700; color: var(--surface); background: var(--text-dim); }
 .solid-badge[data-state="solid"] .solid-badge-mark { background: var(--ok); }
 .solid-badge[data-state="problems"] .solid-badge-mark { background: var(--danger); }
 /* Milder (amber): bodies each solid that touch, or a solid file missing a failed timeline item. */

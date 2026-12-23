@@ -2,7 +2,7 @@
 
 Contents of `packages/open-format` (`@fission/open-format`): the reference reader, writer and validator of the open SpindleLabs package format, draft 0.1 (`docs/open-format/spec.md`). The rules are in packages/CLAUDE.md and the root CLAUDE.md. Keep this list current when you add or change a file here.
 
-A self-contained reference for anyone to read: no npm dependencies (not even `@fission/core`), only web-standard APIs present in Node 22 and browsers (`Uint8Array`, `TextDecoder` with `fatal`, `crypto.subtle.digest`, `CompressionStream`/`DecompressionStream('deflate-raw')`). The app uses it only for sharing (`stripForShare` in apps/fission `src/share-text.ts`, community C2c); projects are still saved as plain JSON (phase 0 of the spec's migration plan).
+A self-contained reference for anyone to read: no npm dependencies (not even `@fission/core`), only web-standard APIs present in Node 22 and browsers (`Uint8Array`, `TextDecoder` with `fatal`, `crypto.subtle.digest`, `CompressionStream`/`DecompressionStream('deflate-raw')`). The app uses it for sharing (`stripForShare` in apps/fission `src/share-text.ts`, community C2c) and to open packages (`readPackage` through packages/core `src/model/package-file.ts`, .spindle plan PR 3: phase 1 of the spec's migration plan); projects are still saved as plain JSON.
 
 - `src/errors.ts`: `FormatError` with a stable `code` for every refusal rule (`ERROR_CODES`, one per rule, commented), and the `Warning` codes for optional parts dropped while reading (`WARNING_CODES`). Callers decide by `code`, never by the message.
 - `src/crc32.ts`: CRC-32 as zip uses it (table-driven).
@@ -12,6 +12,7 @@ A self-contained reference for anyone to read: no npm dependencies (not even `@f
 - `src/caches.ts`: structure checks of the caches (`brepProblem`, `meshProblem`, `sourceProblem`, `thumbnailProblem`); each returns what is wrong or null, so a damaged cache is dropped with a warning, never a refusal.
 - `src/package.ts`: `identify` ("PK\x03\x04" or plain), `readPackage` (refuses by rule; drops a damaged, stale or mismatched optional part with a warning and removes it from manifest and parts), `writePackage` (sizes and hashes from the bytes, the manifest validated and written with sorted keys, refuses what a reader would refuse), `plainToPackage` (lossless: the history part is the plain file's exact bytes; default id and revision from its SHA-256), `readAny` (either flavour), `canonicalJson`, `sha256Hex`.
 - `src/share.ts`: `stripForShare` and `PERSONAL_FIELDS` (the spec's section 16 list).
+- `src/unknown.ts`: `unknownIn` (the parts and manifest fields draft 0.1 doesn't name) and `withoutUnknown` (a copy without them). A field added to the format is added to its lists.
 - `src/cli.ts`: `node --experimental-strip-types packages/open-format/src/cli.ts validate <file>` prints `OK package|plain` (and any warnings) or `<code>: <message>`; `convert <plain.spindle> <out.spindle>`. Reaches the file system through `process.getBuiltinModule`, so it type-checks without Node's types.
 - `src/index.ts`: the public exports.
 

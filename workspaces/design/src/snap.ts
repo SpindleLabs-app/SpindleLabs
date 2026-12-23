@@ -142,7 +142,7 @@ const NO_BODY: BodySnaps = { curves: [], corners: [] };
 export type Snap =
   | { kind: "grid"; at: SketchXY }
   /** `edge`: a point of the face's edges (26f), not of the sketch. */
-  | { kind: PointKind; at: SketchXY; edge?: true }
+  | { kind: PointKind; at: SketchXY; edge?: true; /** A dragged point let go here joins it (point-drag.ts `landOn`). */ joins?: true }
   | { kind: "aligned"; at: SketchXY; column: SketchXY | null; row: SketchXY | null }
   /** On a body's edge part way along (not pinned). */
   | { kind: "on"; at: SketchXY };
@@ -353,7 +353,7 @@ export function snapLabel(snap: Snap): string {
   if (snap.kind === "grid") return "";
   if (snap.kind === "on") return `on edge ${xy(snap.at)}`;
   if (snap.kind === "construction") return `construction point ${xy(snap.at)}`;
-  if (snap.kind !== "aligned") return `${snap.edge ? "edge " : ""}${snap.kind} ${xy(snap.at)}`;
+  if (snap.kind !== "aligned") return `${snap.joins ? "join to " : ""}${snap.edge ? "edge " : ""}${snap.kind} ${xy(snap.at)}`;
   const words = [snap.column && (same(snap.column, ORIGIN) ? "on y axis" : `vertical from ${xy(snap.column)}`), snap.row && (same(snap.row, ORIGIN) ? "on x axis" : `horizontal from ${xy(snap.row)}`)];
   return words.filter(Boolean).join(" and ");
 }

@@ -85,7 +85,7 @@ test("a region picked, then a face of the box, then the region again: its previe
   assert.ok(await a.close());
 });
 
-test("regression (48d hunt): another region of the sketch picked while OK's build is out makes OK's extrude out of date, so the disc is never recorded when the plate was picked last", async () => {
+test("regression (48d hunt): another region of the sketch clicked while OK's build is out never changes what OK makes: the disc OK was pressed on, one step, and the click does nothing as after a slow OK", async () => {
   const a = await app(plateWithHole());
   a.$("#extrude")!.click();
   await a.settle();
@@ -96,11 +96,12 @@ test("regression (48d hunt): another region of the sketch picked while OK's buil
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.extrudePointer({ kind: "pick", profile: plate });
   await a.release();
-  assert.equal(a.history.undoLabel(), null, "the disc's OK, out of date, is not recorded");
-  assert.equal(a.extrudeShown()?.chosen, plate, "the panel stays open on the plate");
-  // OK again now makes the plate.
-  (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
-  assert.equal(regionSaved(a)!.outer.length, 4, "the plate, named by its four sides");
+  // Presses made fast end as the same presses made slowly (private bug-reports #62, #76): the click waits for the OK
+  // before it, which closes the panel. It used to put the OK out of date, and the extrude asked for was dropped.
+  assert.equal(a.history.steps().length, 2, "one step beside the start");
+  assert.equal(a.history.undoLabel(), "Extrude Sketch 1");
+  assert.equal(regionSaved(a)!.outer.length, 1, "the disc, named by its circle");
+  assert.equal(a.extrudeShown(), null, "the panel is closed");
   assert.ok(await a.close());
 });

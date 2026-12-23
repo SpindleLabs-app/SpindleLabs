@@ -4,8 +4,9 @@
 // recorded on top and the first step's settle was dropped: Undo went back to a design nobody made (an extrude red and
 // bodiless), and saving wrote it. A size typed meanwhile waited outside the project, so a reload or a project switch
 // dropped it ("10" kept as 1), and anything done meanwhile jumped ahead of it (a Suppress made at the first digit; 6, 7,
-// Insert recorded as distance, Insert, distance). Now every action is recorded at once, in the order made, and a settle
-// answered late is written into the step it belongs to (`History.amendStep`).
+// Insert recorded as distance, Insert, distance). Since the lost-work hunt 2026-12-22 (private bug-reports #62, #76) a
+// second action waits in line until the first step is settled (core's presses.ts), then is recorded: the same presses
+// made fast and slowly end the same. Typing on in one box still reaches the project at once.
 // The design and its hand-worked numbers are undo-unsettled.journey.ts's; Undo and Redo are pressed as the shell
 // presses them (`pressUndo`, `pressRedo`, `presses` in design-app.ts: main.ts `undoRedo`).
 import { test } from "node:test";
@@ -26,6 +27,12 @@ const type = (a: App, box: string, value: string) => {
   input.dispatchEvent(new a.window.Event("input", { bubbles: true }) as unknown as Event);
 };
 const labels = (a: App) => a.history.steps().slice(1).map((s) => s.label);
+/** The press made last waits its turn (core's presses.ts) with only `made` recorded, and is held: leaving the page now asks first (main.ts `askBeforeLeaving`), so a reload never drops it without a word. */
+const inLine = (a: App, made: string[]) => {
+  assert.deepEqual(labels(a), made, "only what was pressed before it is recorded yet");
+  assert.equal(a.history.presses.waiting(), 1);
+  assert.equal(a.history.waitingToRecord(), true);
+};
 /** From now on every kernel call waits until `release`, from the moment the step named `label` is recorded (a worker's answers come in later tasks; this in-process kernel answers in microtasks). */
 const holdFrom = (a: App, label: string) => {
   const stop = a.history.onChange(() => a.history.undoLabel() === label && a.hold());
@@ -137,9 +144,10 @@ for (const [name, second, step, added] of [
     assert.equal(a.history.busy(), true, "the edit is still being settled");
     second(a); // straight after OK
     await turns();
-    assert.deepEqual(labels(a), ["Edit Box 1", step], "recorded at once, in the order made");
+    inLine(a, ["Edit Box 1"]);
     await a.release();
     await a.settle();
+    assert.deepEqual(labels(a), ["Edit Box 1", step], "both recorded, in the order made");
     assert.deepEqual(state(a), BOTH, "the second step is settled too");
     a.pressUndo();
     await a.presses();
@@ -171,8 +179,9 @@ test("a width typed, then Extrude 1 renamed before the kernel has settled the wi
   assert.equal(a.history.busy(), true);
   rename(a, extrudeOf(a).id, "Pad");
   await turns();
-  assert.deepEqual(labels(a), ["Change width", "Rename Extrude 1"]);
+  inLine(a, ["Change width"]);
   await a.release();
+  assert.deepEqual(labels(a), ["Change width", "Rename Extrude 1"]);
   a.pressUndo();
   await a.presses();
   await a.settle();
@@ -193,8 +202,9 @@ test("an AI change accepted before the kernel has settled a width: the AI's chan
   // As the assistant's Accept runs it (packages/ai actions.ts): the commands inside one undo step, at once.
   acceptCommands(a.history, "AI: rename the extrude", [{ op: "rename_item", item: "Extrude 1", name: "Pad" }], (c) => void a.command(c));
   await turns();
-  assert.deepEqual(labels(a), ["Change width", "AI: rename the extrude"]);
+  inLine(a, ["Change width"]);
   await a.release();
+  assert.deepEqual(labels(a), ["Change width", "AI: rename the extrude"]);
   assert.equal(extrudeOf(a).provenance.self.label, "Pad");
   a.pressUndo();
   await a.presses();

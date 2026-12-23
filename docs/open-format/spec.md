@@ -1,6 +1,6 @@
 # The SpindleLabs open file format
 
-**Draft 0.1, not yet used by the app.** Written 2026-11-11. This draft can still change in any way. The app still saves the plain JSON project described in `docs/project-format.md`; nothing here changes that until phase 1 of the migration plan (section 21).
+**Draft 0.1, opened by the app, not yet saved by it.** Written 2026-11-11. This draft can still change in any way. Since phase 1 of the migration plan (section 21, .spindle plan PR 3) the app opens packages; it still saves the plain JSON project described in `docs/project-format.md` until phase 2.
 
 JSON Schemas for this draft: `schema/manifest.schema.json` (the package manifest) `schema/design-18.schema.json` (the history part with Design data version 18, the current one), `schema/design-17.schema.json` (version 17) and `schema/design-16.schema.json` (version 16).
 
@@ -74,7 +74,7 @@ A package also has a quick check that needs no zip library: in a valid package, 
 
 Files saved by older SpindleLabs builds may end in `.spindlelabs.json`, `.panosolid.json` or `.fission.json`. They are plain files. A reader SHOULD open them too.
 
-The app saves plain files with the media type `application/json` today. A reader MUST accept a plain file sent with `application/json`, `application/vnd.spindlelabs.project+json`, or no media type at all.
+The app saved plain files with the media type `application/json` until .spindle plan PR 4, and still does for File > Save as plain JSON. A reader MUST accept a plain file sent with `application/json`, `application/vnd.spindlelabs.project+json`, or no media type at all.
 
 ## 4. The package
 
@@ -120,6 +120,7 @@ A reader MUST refuse a file with an entry breaking any of these rules. These rul
 |---|---|---|
 | entries in the archive (all, including `mimetype`, `manifest.json` and directory entries) | 10,000 | refuse |
 | one entry, unpacked | 256 MiB (268,435,456 bytes) | refuse |
+| `manifest.json` and the history part, unpacked | 64 MiB (67,108,864 bytes) each | refuse |
 | all entries together, unpacked | 1 GiB (1,073,741,824 bytes) | refuse |
 | compression ratio of one entry (unpacked size divided by packed size) | 1000 : 1 | refuse when above |
 | thumbnail part | 32 KiB (32,768 bytes) | refuse the file (its manifest is invalid) |
@@ -684,7 +685,7 @@ A reader validates the structure only: every index in range, every name starting
 
 ## 13. The mesh cache parts
 
-`mesh.json` with `mesh.bin`, optional: a triangle mesh of every body for quick display. Like the B-rep part it is a cache.
+`mesh.json` with `mesh.bin`, optional: a triangle mesh of every body shown (a hidden body is not drawn, so not listed) for quick display. Like the B-rep part it is a cache.
 
 ```json
 {
@@ -710,13 +711,19 @@ A reader validates the structure only: every index in range, every name starting
 - `positions`: `count` vertices from byte `offset` of the data part, each three little-endian 32-bit floats x, y, z in world mm.
 - `indices`: `count` little-endian unsigned 32-bit integers, three per triangle, counter-clockwise seen from outside. `count` is a multiple of 3.
 - `triangleFaces`: one little-endian unsigned 32-bit integer per triangle, an index into this body's `faces` list, so each triangle keeps its face's name.
-- `faces`: the face names, as in the history's naming (10.11).
-- `min`, `max`: the body's bounding box in mm, so a viewer can frame it without reading the data.
+- `faces`: the face names, as in the history's naming (10.11); `null` for a face with no name of its own, which no reference may hold.
+- `min`, `max`: the body's bounding box in mm, so a viewer can frame it without reading the data. SpindleLabs writes the box of the stored (32-bit) positions, the first of equal values kept, and `[0, 0, 0]` for both when a body has no vertices.
+- Layout as SpindleLabs writes it: for each body in turn its positions, then its indices, then its triangles' faces, with no gaps. A reader MUST NOT rely on this: it follows the offsets.
 - Offsets are multiples of 4.
+- No two ranges share a byte, within a body or between bodies.
 
-A reader MUST check: every range inside the data part; every index below the body's vertex count; every face index below the length of `faces`; every float finite. It MUST drop both mesh parts with a warning when any check fails. The mesh-data part is stale whenever its mesh part is.
+A reader MUST check: every range inside the data part, and no two overlapping (checked before reading any numbers); every index below the body's vertex count; every face index below the length of `faces`; every float finite. It MUST drop both mesh parts with a warning when any check fails. The mesh-data part is stale whenever its mesh part is.
 
 32-bit floats keep about seven significant digits: enough for display, not for measuring. A reader that measures uses the B-rep cache or a rebuild.
+
+A writer MUST NOT write a mesh cache that breaks these checks: SpindleLabs checks its own with the reader's rules first and, when one fails, saves the file without a cache. It writes the cache only when the bodies drawn were built from the very history being saved (never during a rebuild), so a save during a rebuild has no cache rather than a wrong one.
+
+**The cache always loses.** SpindleLabs shows a fresh mesh cache at once while it rebuilds the design from the history (.spindle plan PR 5a2): grey and see-through, with a note saying they are the saved shapes and the design is rebuilding, framed as the rebuild will be, and never picked, measured or exported. The rebuild takes its place the moment it is drawn, whatever it comes to (failed items too), and a cache made by another kernel build is shown and rebuilt the same way. Once drawn, the rebuild is compared with the cache number for number (each position as the 32-bit float stored, 0 and -0 told apart; every index, face and name), and the first difference is logged with how many bodies differ. A difference is never a reason to refuse the file, and the next save writes the rebuild's mesh. A stale cache is never shown.
 
 ## 14. Stale cache detection
 
@@ -975,9 +982,9 @@ Converting a plain file into a package is lossless: the history part's bytes are
 
 | Phase | What changes | What stays |
 |---|---|---|
-| 0 (now) | This draft spec and the reference reader (`packages/open-format/`). | The app is unchanged: it saves and opens plain JSON only. |
-| 1 | The app opens packages: it reads the history part and ignores the caches. Needs only the reader. | The app still saves plain JSON. |
-| 2 | The app saves packages: the history, a thumbnail, and a B-rep cache once designs hold shapes that are slow to rebuild. "Save as plain JSON" stays for one release. | Plain JSON opens for ever. |
+| 0 (done) | This draft spec and the reference reader (`packages/open-format/`). | The app is unchanged: it saves and opens plain JSON only. |
+| 1 (done, .spindle plan PR 3) | The app opens packages: it reads the history part and ignores the caches. Needs only the reader. A damaged package is refused naming its error code (section 3 onwards). | |
+| 2 (now, .spindle plan PR 4; mesh cache PR 5) | The app saves packages: the history straight after the manifest, and what an opened package carries (licence, author, remix sources, view, extension parts, unknown fields; its thumbnail while the design is unchanged). PR 5 adds the mesh cache of the bodies drawn (section 13), compared with the rebuild on open; the B-rep cache waits for the kernel to write and read exact bodies. "Save as plain JSON" stays for good as a debugging export. | Plain JSON opens for ever. |
 | 3 | A new Design data version moves view state (`hidden`, `shownPlanes`) to the view part. A JSON Schema is published for every Design version. The media types are registered with IANA. Double-click opening through the web app's file handlers (installed desktop Chromium only) and the OS icon. | Old files still open and upgrade. |
 
 ### 21.3 Data version history

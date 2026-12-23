@@ -79,6 +79,12 @@ export interface TrackSpec {
   soundVersion?: number;
   channels?: number;
   sampleRate?: number;
+  /**
+   * Boxes after the sample entry's fixed fields (codec settings, colr...).
+   * When absent: avc1 gets AVCC (one tiny SPS and PPS), mp4a an esds for
+   * AAC-LC at the spec's rate and channels (sampleRate and channels).
+   */
+  config?: Uint8Array[];
 }
 
 export interface FileSpec {
@@ -101,12 +107,55 @@ function chunkCounts(t: TrackSpec, chunks: number): number[] {
   return counts;
 }
 
+/**
+ * A minimal avcC: version 1, profile 66 (0x42, Baseline), compatibility 0xc0,
+ * level 30 (0x1e), 4-byte NAL lengths (0xff), one 4-byte SPS, one 2-byte PPS.
+ * Its codec string is avc1.42c01e.
+ */
+export const AVCC = box("avcC", Uint8Array.from([1, 0x42, 0xc0, 0x1e, 0xff, 0xe1, 0, 4, 0x67, 0x42, 0xc0, 0x1e, 1, 0, 2, 0x68, 0xce]));
+
+/** Bits, highest first, into bytes (the last byte padded with zeros). */
+export function bits(...fields: [number, number][]): Uint8Array {
+  const out: number[] = [];
+  let acc = 0;
+  let n = 0;
+  for (const [width, value] of fields) {
+    for (let i = width - 1; i >= 0; i--) {
+      acc = acc * 2 + (Math.floor(value / 2 ** i) % 2);
+      if (++n === 8) out.push(acc), (acc = 0), (n = 0);
+    }
+  }
+  if (n > 0) out.push(acc * 2 ** (8 - n));
+  return Uint8Array.from(out);
+}
+
+const ASC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+
+/** An AudioSpecificConfig for AAC-LC (object type 2): the rate by index, or written out (index 15) when not in the table. */
+export function ascLc(sampleRate: number, channels: number): Uint8Array {
+  const index = ASC_RATES.indexOf(sampleRate);
+  return bits([5, 2], [4, index < 0 ? 15 : index], ...(index < 0 ? [[24, sampleRate] as [number, number]] : []), [4, channels], [3, 0]);
+}
+
+/** An MPEG-4 descriptor: tag, one size byte (bodies here are under 128 bytes), body. */
+export function descriptor(tag: number, ...body: Uint8Array[]): Uint8Array {
+  const inner = concat(...body);
+  return concat(u8(tag), u8(inner.length), inner);
+}
+
+/** An esds box: ES descriptor (id 1) > decoder config (object type, audio stream) > decoder specific info, then an SL config. */
+export function esds(oti: number, specific: Uint8Array | null): Uint8Array {
+  return full("esds", 0, 0, descriptor(3, u16(1), u8(0), descriptor(4, u8(oti), u8(0x15), zeros(3), u32(0), u32(0), ...(specific ? [descriptor(5, specific)] : [])), descriptor(6, u8(2))));
+}
+
 export function sampleEntry(t: TrackSpec): Uint8Array {
   const codec = t.codec ?? (t.handler === "soun" ? "mp4a" : "avc1");
+  const config = t.config ?? (codec === "avc1" ? [AVCC] : codec === "mp4a" ? [esds(0x40, ascLc(t.sampleRate ?? (t.soundVersion === 2 ? 96000 : 48000), t.channels ?? (t.soundVersion === 2 ? 2 : 1)))] : []);
   if ((t.handler ?? "vide") === "vide") {
     return box(codec, zeros(6), u16(1), // reserved, data reference index
       zeros(16), u16(t.width ?? 64), u16(t.height ?? 48), // pre_defined and reserved, width, height
-      u32(0x480000), u32(0x480000), zeros(4), u16(1), zeros(32), u16(0x18), be(2, -1)); // 72 dpi, reserved, 1 frame, no name, depth 24, pre_defined -1
+      u32(0x480000), u32(0x480000), zeros(4), u16(1), zeros(32), u16(0x18), be(2, -1), // 72 dpi, reserved, 1 frame, no name, depth 24, pre_defined -1
+      ...config);
   }
   if (t.handler === "soun") {
     const v = t.soundVersion ?? 0;
@@ -117,7 +166,7 @@ export function sampleEntry(t: TrackSpec): Uint8Array {
       new DataView(rate.buffer).setFloat64(0, t.sampleRate ?? 96000);
       head.push(u32(72), rate, u32(t.channels ?? 2), u32(0x7f000000), u32(16), u32(0), u32(0), u32(0));
     }
-    return box(codec, ...head);
+    return box(codec, ...head, ...config);
   }
   return box(codec, zeros(6), u16(1));
 }
@@ -211,4 +260,115 @@ export function mulberry32(seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+// ------------------------------------------------- fragmented files (F1c2)
+
+/** One sample in a track run; a field left out is not written (the tfhd or trex default applies). */
+export interface RunSample {
+  duration?: number;
+  size?: number;
+  flags?: number;
+  cts?: number;
+}
+
+export interface RunSpec {
+  /** trun version (1 = signed composition offsets; this reader reads both as signed). */
+  version?: number;
+  /** Write a data offset pointing at this run's data (true), a given value, or none (false). */
+  dataOffset?: boolean | number;
+  firstFlags?: number;
+  /** Sample count when it should differ from samples.length. */
+  count?: number;
+  samples: RunSample[];
+}
+
+export interface TrafSpec {
+  trackId: number;
+  /** Where its data's base is: tfhd's own offset ("explicit", or a number), the moof (default-base-is-moof), or neither ("implicit"). */
+  base?: "explicit" | "moof" | "implicit" | number;
+  description?: number;
+  duration?: number;
+  size?: number;
+  flags?: number;
+  /** tfdt's decode time, or undefined for no tfdt. */
+  tfdt?: number;
+  tfdtVersion?: number;
+  runs: RunSpec[];
+}
+
+export interface FragmentedSpec {
+  movieTimescale?: number;
+  /** Tracks with their tables usually empty (stts [], sizes [], stsc []). */
+  tracks: TrackSpec[];
+  /** trex per track id: [description, duration, size, flags]; a track missing here has none. Undefined: no mvex at all. */
+  trex?: Record<number, [number, number, number, number]>;
+  fragments: TrafSpec[][];
+  /** Boxes after the last fragment (an mfra, say). */
+  after?: Uint8Array[];
+  /** Put an mehd (fragment duration) first in mvex, as FFmpeg does. */
+  mehd?: boolean;
+  /** Write mvex this many times (1 when absent). */
+  mvexCount?: number;
+}
+
+const runFields = (r: RunSpec) => {
+  const has = (k: keyof RunSample) => r.samples.some((s) => s[k] !== undefined);
+  return (has("duration") ? 0x100 : 0) | (has("size") ? 0x200 : 0) | (has("flags") ? 0x400 : 0) | (has("cts") ? 0x800 : 0);
+};
+
+/** A run's data length: each sample's own size, or the traf's default, or the trex's. */
+function runBytes(r: RunSpec, t: TrafSpec, trex: [number, number, number, number] | undefined): number[] {
+  return r.samples.map((s) => s.size ?? t.size ?? trex?.[2] ?? 0);
+}
+
+function moofBox(spec: FragmentedSpec, trafs: TrafSpec[], seq: number, moofAt: number, dataAt: number): Uint8Array {
+  let at = dataAt;
+  // Neither tfhd base flag: the first traf's base is the moof, a later one's where the previous traf's data ended.
+  let implicit = moofAt;
+  const parts = trafs.map((t) => {
+    const trex = spec.trex?.[t.trackId];
+    const explicit = t.base === "explicit" || typeof t.base === "number";
+    const flags = (explicit ? 1 : 0) | (t.description !== undefined ? 2 : 0) | (t.duration !== undefined ? 8 : 0) | (t.size !== undefined ? 0x10 : 0) | (t.flags !== undefined ? 0x20 : 0) | (t.base === "moof" ? 0x20000 : 0);
+    const base = typeof t.base === "number" ? t.base : explicit || t.base === "moof" ? moofAt : implicit;
+    const tfhd = full("tfhd", 0, flags, u32(t.trackId), ...(explicit ? [u64(base)] : []), ...(t.description !== undefined ? [u32(t.description)] : []), ...(t.duration !== undefined ? [u32(t.duration)] : []), ...(t.size !== undefined ? [u32(t.size)] : []), ...(t.flags !== undefined ? [u32(t.flags)] : []));
+    const tfdt = t.tfdt === undefined ? [] : [t.tfdtVersion === 1 ? full("tfdt", 1, 0, u64(t.tfdt)) : full("tfdt", 0, 0, u32(t.tfdt))];
+    const runs = t.runs.map((r) => {
+      const fields = runFields(r);
+      const write = r.dataOffset !== false;
+      const offset = typeof r.dataOffset === "number" ? r.dataOffset : at - base;
+      const trunFlags = fields | (write ? 1 : 0) | (r.firstFlags !== undefined ? 4 : 0);
+      at += runBytes(r, t, trex).reduce((a, b) => a + b, 0);
+      return full("trun", r.version ?? 0, trunFlags, u32(r.count ?? r.samples.length), ...(write ? [be(4, offset)] : []), ...(r.firstFlags !== undefined ? [u32(r.firstFlags)] : []),
+        ...r.samples.flatMap((s) => [...(fields & 0x100 ? [u32(s.duration ?? 0)] : []), ...(fields & 0x200 ? [u32(s.size ?? 0)] : []), ...(fields & 0x400 ? [u32(s.flags ?? 0)] : []), ...(fields & 0x800 ? [be(4, s.cts ?? 0)] : [])]));
+    });
+    implicit = at;
+    return box("traf", tfhd, ...tfdt, ...runs);
+  });
+  return box("moof", full("mfhd", 0, 0, u32(seq)), ...parts);
+}
+
+/**
+ * A fragmented file: ftyp, moov (with mvex unless trex is undefined), then
+ * per fragment a moof and an mdat holding its samples' bytes in traf and run
+ * order. Sample bytes are the sample's number in its fragment's mdat & 255.
+ * Data offsets point where the bytes are, relative to each traf's base.
+ */
+export function buildFragmented(spec: FragmentedSpec): Uint8Array {
+  const ftyp = box("ftyp", cc("iso5"), u32(512), cc("iso5"), cc("iso6"), cc("mp41"));
+  const mvhd = full("mvhd", 0, 0, u32(0), u32(0), u32(spec.movieTimescale ?? 1000), u32(0), u32(0x10000), u16(0x100), zeros(10), ...IDENTITY.map((x) => be(4, x)), zeros(24), u32(spec.tracks.length + 1));
+  const one = () => box("mvex", ...(spec.mehd ? [full("mehd", 0, 0, u32(1000))] : []), ...Object.entries(spec.trex!).map(([id, [d, dur, size, flags]]) => full("trex", 0, 0, u32(Number(id)), u32(d), u32(dur), u32(size), u32(flags))));
+  const mvex = spec.trex === undefined ? [] : Array.from({ length: spec.mvexCount ?? 1 }, one);
+  const moov = box("moov", mvhd, ...spec.tracks.map((t, i) => trak(t, i + 1, t.chunkOffsets ?? [])), ...mvex);
+  const parts = [ftyp, moov];
+  let at = ftyp.length + moov.length;
+  spec.fragments.forEach((trafs, i) => {
+    const size = moofBox(spec, trafs, i + 1, 0, 0).length;
+    const moof = moofBox(spec, trafs, i + 1, at, at + size + 8);
+    const lengths = trafs.flatMap((t) => t.runs.flatMap((r) => runBytes(r, t, spec.trex?.[t.trackId])));
+    const mdat = box("mdat", ...lengths.map((n, k) => new Uint8Array(n).fill(k & 255)));
+    parts.push(moof, mdat);
+    at += moof.length + mdat.length;
+  });
+  return concat(...parts, ...(spec.after ?? []));
 }

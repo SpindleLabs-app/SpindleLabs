@@ -75,6 +75,33 @@ test("the set covers every case in the plan", () => {
   // No audio, and no video.
   assert.equal(audio("h264-2997.mp4"), undefined);
   assert.equal(video("aac-no-video.mp4"), undefined);
+  // F1c2. Fragmented: moof boxes, one from each keyframe; the first giving
+  // base data offsets in tfhd, the second counting from each moof, with
+  // negative composition offsets and no edit list.
+  const top = (name: string) => {
+    const bytes = readFileSync(join(fixtures, name));
+    const types: string[] = [];
+    for (let at = 0; at < bytes.length; at += bytes.readUInt32BE(at)) types.push(bytes.toString("latin1", at + 4, at + 8));
+    return types;
+  };
+  for (const name of ["h264-frag-aac.mp4", "h264-frag-moof-base.mp4"]) {
+    assert.ok(top(name).filter((t) => t === "moof").length >= 3, name);
+    assert.equal(top(name).indexOf("moov"), 1, name);
+  }
+  assert.equal(video("h264-frag-aac.mp4").frames.length, 60);
+  assert.equal(audio("h264-frag-aac.mp4").late, 1024);
+  // Its runs are trun version 1 (signed composition offsets), one of them −512.
+  const frag = readFileSync(join(fixtures, "h264-frag-moof-base.mp4"));
+  const trun = frag.indexOf("trun", 0, "latin1");
+  assert.equal(frag[trun + 4], 1);
+  assert.ok(frag.includes(Buffer.from([0xff, 0xff, 0xfe, 0x00])), "a composition offset of −512");
+  // HEVC and Opus in MP4; VP9 and AV1 in MP4.
+  assert.deepEqual([video("hevc-opus.mp4").codec, video("hevc-opus.mp4").codecTag, audio("hevc-opus.mp4").codec], ["hevc", "hvc1", "opus"]);
+  assert.deepEqual([video("vp9.mp4").codecTag, video("av1.mp4").codecTag], ["vp09", "av01"]);
+  // Colour tagged: BT.709 full range.
+  assert.deepEqual(video("h264-colr-full.mp4").colour, { range: "pc", space: "bt709", transfer: "bt709", primaries: "bt709" });
+  // 96 kHz stereo AAC.
+  assert.deepEqual([audio("aac-96k-stereo.mp4").sampleRate, audio("aac-96k-stereo.mp4").channels], [96000, 2]);
   // A long GOP: 10 s between keyframes (5 fps, so 50 frames).
   const g = video("h264-long-gop.mp4");
   const keys = g.frames.filter((f: any) => f.key).map((f: any) => f.id);
@@ -99,9 +126,10 @@ test("FFmpeg's reading hangs together: frames in time order, one per packet show
       assert.equal(luma.length, s.width * s.height * s.frames.length);
     }
     for (const a of file.streams.filter((x: any) => x.type === "audio")) {
-      assert.equal(a.sampleRate, 48000);
-      // FT2: each beep lands within 1 ms (48 samples) of where it was put, through a lossy codec.
-      for (const beep of a.beeps) assert.ok(Math.abs(beep.decodedStart - beep.start) <= 48, `${file.file} ${JSON.stringify(beep)}`);
+      assert.equal(a.sampleRate, file.file === "aac-96k-stereo.mp4" ? 96000 : 48000);
+      // FT2: each beep lands within 1 ms (48 samples) of where it was put, through a lossy codec
+      // (after the priming samples a file without an edit list plays: a.late).
+      for (const beep of a.beeps) assert.ok(Math.abs(beep.decodedStart - a.late - beep.start) <= 48, `${file.file} ${JSON.stringify(beep)}`);
     }
   }
 });

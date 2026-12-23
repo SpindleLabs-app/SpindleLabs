@@ -42,9 +42,8 @@ export interface ConstructDeps {
   check(next: DesignDocument, id: string): Promise<Checked>;
   /** Records the design as one undo step. */
   record(step: string, next: DesignDocument): void;
-  /** Notes a kernel check as an OK's (`okCheck`) and holds Undo while it runs (`holdAsked`). */
-  okCheck<T>(work: Promise<T>): Promise<T>;
-  hold<T>(work: Promise<T>): Promise<T>;
+  /** Runs an OK's `finish` in its turn, behind the presses before it, and holds Undo and the presses after it while it checks. */
+  ok(finish: () => Promise<void>): void;
   /** The preview's answer for the workspace to draw (null: none). */
   preview(answer: ConstructAnswer | null): void;
   /** Offers these corners to the view to pick (Viewport.showCorners), null for none. */
@@ -117,7 +116,7 @@ export function constructView(d: ConstructDeps): ConstructView {
       panel.showError("");
       ask();
     },
-    ok: () => void d.hold(finish()),
+    ok: () => d.ok(finish),
     cancel: () => view.close(),
   });
   const hint = d.over.ownerDocument.createElement("p");
@@ -288,12 +287,12 @@ export function constructView(d: ConstructDeps): ConstructView {
     try {
       const key = JSON.stringify(made.make);
       // The answer asked for just these picks, else asked again now.
-      const got = answer !== null && answer.key === key ? answer.made : ((await d.okCheck(d.ask(made.make))) as ConstructAnswer);
+      const got = answer !== null && answer.key === key ? answer.made : ((await d.ask(made.make)) as ConstructAnswer);
       if (openings !== opened) return;
       const inputs = Object.fromEntries(slots().map((s) => [s, filled[s].ref]));
       const inserted = insertConstruct(before, kind, inputs, made.number, got);
       next = inserted.doc;
-      const checked = await d.okCheck(d.check(next, inserted.id));
+      const checked = await d.check(next, inserted.id);
       refused = checked.refused;
       record = checked.numbered ?? next;
     } catch (e) {

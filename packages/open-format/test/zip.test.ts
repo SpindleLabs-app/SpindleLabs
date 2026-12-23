@@ -181,3 +181,17 @@ test('an entry with a data descriptor (as streaming zip writers make) reads', as
   wrong[38 + data.length + 4] ^= 1; // the descriptor's CRC
   await refuses(() => readZipDirectory(wrong), 'header-mismatch');
 });
+
+test('bytes in shared memory are refused as a fault (TypeError), never read as a damaged file', async () => {
+  const { writeZip, readZipDirectory, readEntryData } = await import('../src/zip.ts');
+  const { FormatError } = await import('../src/errors.ts');
+  const text = new TextEncoder().encode('a'.repeat(200));
+  const zip = await writeZip([{ name: 'a.txt', data: text, method: 8 }]);
+  const shared = new Uint8Array(new SharedArrayBuffer(zip.length));
+  shared.set(zip);
+  const entry = readZipDirectory(shared)[0];
+  assert.equal(entry.method, 8, 'deflated, so it goes through the stream');
+  await assert.rejects(() => readEntryData(shared, entry), (e: unknown) => e instanceof TypeError && !(e instanceof FormatError));
+  // The same bytes in ordinary memory unpack.
+  assert.deepEqual([...await readEntryData(zip, readZipDirectory(zip)[0])], [...text]);
+});

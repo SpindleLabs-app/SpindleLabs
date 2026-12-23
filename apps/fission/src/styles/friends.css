@@ -23,3 +23,7 @@
 @media ((pointer: coarse) and (max-width: 1199px)), (max-width: 640px) {
   .friends.account .account-action, .friends.account .account-close, .friends.account .friends-input { min-height: 44px; }
 }
+/* 16 px to type in on a touch screen: smaller text makes iOS Safari zoom the page in on a tap. */
+@media (pointer: coarse), (max-width: 640px) {
+  .friends .friends-input { font-size: 16px; }
+}

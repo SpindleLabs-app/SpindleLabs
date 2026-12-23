@@ -441,3 +441,39 @@ test("a file the browser can't read says why: too big for it past 512 MB, else m
   assert.equal(unreadableMessage("scan.stl", 3 * 1024 ** 3), "Couldn't read “scan.stl”: it is 3072 MB, too big for the browser to read.");
   assert.match(unreadableMessage("scan.stl", MAX_IMAGE_BYTES + 1), /it is 512\.1 MB, too big/);
 });
+
+// .spindle plan PR 3: a package is told from any other zip by its first 77 bytes (spec section 3), worked out by hand
+// here, independent of the open format's writer: a local header (30 bytes), the name "mimetype" (8), then the 39 bytes
+// of the media type.
+const PACKAGE_START = new Uint8Array([
+  ...[0x50, 0x4b, 0x03, 0x04], // "PK\x03\x04"
+  ...new Array(22).fill(0), // version, flags, method 0, time, date, CRC, sizes (not looked at)
+  ...[8, 0, 0, 0], // name length 8, extra length 0
+  ...bytes("mimetype"),
+  ...bytes("application/vnd.spindlelabs.project+zip"),
+]);
+const zipNotOurs = new Uint8Array([0x50, 0x4b, 0x03, 0x04, ...new Array(26).fill(0), ...bytes("3D/3dmodel.model")]);
+
+test("a package's first 77 bytes make it a project, whatever its name", () => {
+  assert.equal(PACKAGE_START.length, 77); // 30 + 8 + 39
+  assert.deepEqual(identifyFile(file("plate.spindle", PACKAGE_START)), is("project"));
+  assert.deepEqual(identifyFile(file("plate.zip", PACKAGE_START)), is("project")); // a strong signature decides alone
+  assert.deepEqual(identifyFile(file("plate", PACKAGE_START)), is("project"));
+  assert.deepEqual(identifyFile(file("plate.png", PACKAGE_START)), is("project"));
+});
+
+test("one byte off in the package's start and only a project's name can make it a project", () => {
+  for (const at of [0, 1, 2, 3, 30, 37, 38, 76]) {
+    const off = PACKAGE_START.slice();
+    off[at] ^= 0x20;
+    const zip = at >= 4; // still starts "PK\x03\x04"
+    // Named like a project and still a zip: the package reader refuses it later, naming the rule it breaks.
+    assert.deepEqual(identifyFile(file("plate.spindle", off)), zip ? is("project") : renamed("project"), `byte ${at}`);
+    assert.deepEqual(identifyFile(file("plate.zip", off)), unknown, `byte ${at}`);
+  }
+  // A 3MF (a zip of another kind) named .3mf is unknown; renamed .spindle, it goes to the package reader to be refused.
+  assert.deepEqual(identifyFile(file("part.3mf", zipNotOurs)), unknown);
+  assert.deepEqual(identifyFile(file("part.spindle", zipNotOurs)), is("project"));
+  // Cut short before the media type ends: not the signature.
+  assert.deepEqual(identifyFile(file("plate.zip", PACKAGE_START.subarray(0, 76))), unknown);
+});

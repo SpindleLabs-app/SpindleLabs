@@ -17,7 +17,10 @@
 // the ones cameras, phones and encoders write: any number of empty edits (a
 // delay before the track starts), then one edit of media at normal speed. An
 // edit at media time M for S movie ticks, after empty edits totalling E
-// movie ticks, shows the samples with M ≤ cts < M + S × ts / movieTs, each at
+// movie ticks, shows the samples on at some time from M to M + S × ts /
+// movieTs: cts < that end, and cts ≥ M or cts + duration > M (F1c2: a sample
+// that starts before M and lasts past it, such as Opus's first packet whose
+// first 312 samples are pre-skip, is on at M, so it is shown), each at
 //     pts = cts − M + delay,   delay = ceil(E × ts / movieTs)
 // (ts the track's timescale, movieTs the movie's). The comparison with the
 // edit's end is exact (done in whole numbers); the delay is moved up to the
@@ -25,13 +28,22 @@
 // ticks don't land on the track's. A segment of 0 means "to the end of the
 // media". Other forms (several media edits, slow motion or held frames by
 // edit rate) are refused, not approximated.
+//
+// FRAGMENTED FILES (F1c2), as streamed or recorded in pieces, keep few or no
+// samples in the movie box: it says the file has fragments (mvex, with a trex
+// of defaults per track), and each fragment (moof, its data in an mdat after
+// it) lists more samples per track (traf: tfhd, tfdt, trun). Fragments are
+// read in file order and their samples added after the movie box's, so the
+// sample arrays and the edit list work the same for both kinds of file.
+// Codec settings and colour (F1c2) are read from the sample entry by codec.ts.
 
 import { VideoError } from "../errors.ts";
 import { boxHeader, children, Cursor, needChild, onlyChild, type Box, type ByteSource } from "./boxes.ts";
+import { readEntryConfig, type Mp4Colour, type Mp4DecoderConfig } from "./codec.ts";
 
 /** The most samples one track may have: 24 hours at 240 frames a second (decision 9's longest and fastest). */
 export const MAX_SAMPLES = 24 * 3600 * 240;
-/** The largest movie box read: 256 MiB (a 24-hour, 240 fps track's tables are about 170 MiB). */
+/** The largest movie box, or fragment header, read: 256 MiB (a 24-hour, 240 fps track's tables are about 170 MiB). */
 export const MAX_MOOV_BYTES = 256 * 1024 * 1024;
 
 export type Mp4TrackKind = "video" | "audio" | "other";
@@ -77,18 +89,28 @@ export interface Mp4Track {
   readonly mediaDuration: number;
   /** The sample entry's four-character code ("avc1", "hvc1", "mp4a", "Opus"...). */
   readonly codec: string;
-  /** The whole sample entry box (its codec configuration boxes are read by F1c2). */
+  /** The whole sample entry box. */
   readonly sampleEntry: Uint8Array;
+  /** What a browser decoder is set up with (codec string and description), or null for a codec this reader doesn't know. */
+  readonly decoder: Mp4DecoderConfig | null;
+  /** Colour from the sample entry (colr, or VP9's vpcC), or null when the stream alone says (video; null otherwise). */
+  readonly colour: Mp4Colour | null;
+  /** An ICC colour profile from colr, as its bytes (video; null otherwise). */
+  readonly icc: Uint8Array | null;
   /** Stored picture size in pixels (video; 0 otherwise). */
   readonly width: number;
   readonly height: number;
   /** Clockwise turn, in degrees, that shows the stored picture the right way up (video; 0 otherwise). */
   readonly rotation: 0 | 90 | 180 | 270;
-  /** Channels and sample rate from the sample entry (audio; 0 otherwise). */
+  /** Channels and sample rate a decoder gives: from the codec settings (esds, dOps) when the codec has them, else the sample entry's (audio; 0 otherwise). */
   readonly channels: number;
   readonly sampleRate: number;
   readonly edits: readonly Mp4Edit[];
-  /** pts = cts + shift for a shown sample; shown means shownFrom ≤ cts < shownTo. */
+  /**
+   * pts = cts + shift for a shown sample. Shown means the sample is on at
+   * some time in [shownFrom, shownTo): it starts before shownTo, and starts
+   * at or after shownFrom or lasts past it (cts + duration > shownFrom).
+   */
   readonly shift: number;
   readonly shownFrom: number;
   readonly shownTo: number;
@@ -102,6 +124,8 @@ export interface Mp4File {
   readonly movieTimescale: number;
   readonly movieDuration: number;
   readonly tracks: readonly Mp4Track[];
+  /** True when the file has fragments (moof), as streamed or recorded in pieces. */
+  readonly fragmented: boolean;
 }
 
 /** One sample, as a plain object. */
@@ -139,23 +163,55 @@ function printable(type: string): boolean {
   return [...type].every((ch) => ch >= " " && ch <= "~");
 }
 
-/** Reads an MP4 or MOV file's structure and sample tables. Only box headers and the movie box are read. */
+/** Reads an MP4 or MOV file's structure and sample tables. Only box headers, the movie box and fragment headers are read. */
 export async function readMp4(source: ByteSource): Promise<Mp4File> {
   const size = source.size;
   if (size === 0) throw new VideoError("mp4-not-mp4", "This file is empty.");
   const top: Box[] = [];
+  let movie: Movie | null = null;
+  // A fragment's header is read with the 16 bytes after it, which hold the next box's header (its mdat's).
+  let ahead: Uint8Array | null = null;
   for (let at = 0; at < size; ) {
-    const head = await source.read(at, Math.min(16, size - at));
+    const head = ahead ?? (await source.read(at, Math.min(16, size - at)));
+    ahead = null;
     if (head.length >= 8 && !printable(String.fromCharCode(head[4], head[5], head[6], head[7]))) {
       throw new VideoError("mp4-not-mp4", top.length === 0 ? "This file isn't an MP4 or MOV video: it doesn't start with an MP4 box." : `This file isn't a whole MP4 or MOV video: the bytes at ${at} aren't an MP4 box.`);
     }
     const box = boxHeader(head, at, size, at);
     top.push(box);
+    if (box.type === "moof") {
+      movie ??= await readMovie(source, top, false);
+      if (!movie) throw new VideoError("mp4-fragment", `This file has a fragment (moof) at byte ${box.start} before its movie box, so the fragment's tracks aren't known.`);
+      if (box.end - box.start > MAX_MOOV_BYTES) {
+        throw new VideoError("mp4-moov-limit", `This file's fragment header at byte ${box.start} is ${box.end - box.start} bytes, more than the ${MAX_MOOV_BYTES} read.`);
+      }
+      const bytes = await source.read(box.start, Math.min(box.end + 16, size) - box.start);
+      readFragment(bytes, box, movie, size);
+      // Empty when the moof ends the file, and then the loop ends too.
+      ahead = bytes.subarray(box.end - box.start);
+    }
     at = box.end;
   }
-  if (top.some((b) => b.type === "moof")) {
-    throw new VideoError("mp4-fragmented", "This MP4 is fragmented (as streamed or recorded in pieces), which isn't read yet.");
-  }
+  movie ??= await readMovie(source, top, true);
+  // Checked again over the whole file: a second ftyp or moov after the fragments.
+  onlyChild(top, "ftyp", "file");
+  onlyChild(top, "moov", "file");
+  const { file, drafts } = movie!;
+  return { ...file, fragmented: top.some((b) => b.type === "moof"), tracks: drafts.map(finishTrack) };
+}
+
+/** The movie box as read, its tracks still taking samples from fragments. */
+interface Movie {
+  readonly file: Omit<Mp4File, "tracks" | "fragmented">;
+  readonly drafts: Draft[];
+  /** Whether the movie box says the file has fragments (mvex). */
+  readonly extends: boolean;
+}
+
+/** Reads ftyp and moov. Without `last`, a file whose moov isn't among the boxes so far gives null. */
+async function readMovie(source: ByteSource, top: Box[], last: boolean): Promise<Movie | null> {
+  const moov = onlyChild(top, "moov", "file");
+  if (!moov && !last) return null;
   let majorBrand: string | null = null;
   const compatibleBrands: string[] = [];
   const ftyp = onlyChild(top, "ftyp", "file");
@@ -166,16 +222,15 @@ export async function readMp4(source: ByteSource): Promise<Mp4File> {
     c.u32(); // minor version
     while (c.left >= 4) compatibleBrands.push(c.fourcc());
   }
-  const moov = onlyChild(top, "moov", "file");
   if (!moov) throw new VideoError("mp4-box-missing", "This file has no movie box (moov), so its frames can't be found. It may be cut short or still being recorded.");
   if (moov.end - moov.start > MAX_MOOV_BYTES) {
     throw new VideoError("mp4-moov-limit", `This file's movie box is ${moov.end - moov.start} bytes, more than the ${MAX_MOOV_BYTES} read.`);
   }
   const bytes = await source.read(moov.start, moov.end - moov.start);
-  return readMoov(bytes, moov, size, majorBrand, compatibleBrands);
+  return readMoov(bytes, moov, source.size, majorBrand, compatibleBrands);
 }
 
-function readMoov(bytes: Uint8Array, moov: Box, fileSize: number, majorBrand: string | null, compatibleBrands: string[]): Mp4File {
+function readMoov(bytes: Uint8Array, moov: Box, fileSize: number, majorBrand: string | null, compatibleBrands: string[]): Movie {
   const base = moov.start;
   const inMoov = children(bytes, moov.body, moov.end, base);
   const mvhd = new Cursor(bytes, needChild(inMoov, "mvhd", "movie box"), base);
@@ -185,8 +240,22 @@ function readMoov(bytes: Uint8Array, moov: Box, fileSize: number, majorBrand: st
   const movieDuration = mv.version === 1 ? mvhd.u64() : mvhd.u32();
   mvhd.skip(80); // rate, volume, reserved, matrix, pre_defined, next track id: present in every movie box
   if (movieTimescale === 0) throw new VideoError("mp4-zero-timescale", "This file's movie box gives a timescale of 0 ticks a second.");
-  const tracks = inMoov.filter((b) => b.type === "trak").map((trak, k) => readTrack(bytes, base, trak, k + 1, movieTimescale, fileSize));
-  return { majorBrand, compatibleBrands, movieTimescale, movieDuration, tracks };
+  const drafts = inMoov.filter((b) => b.type === "trak").map((trak, k) => readTrack(bytes, base, trak, k + 1, movieTimescale, fileSize));
+  // Fragment defaults, one trex per track.
+  const mvex = onlyChild(inMoov, "mvex", "movie box");
+  if (mvex) {
+    for (const box of children(bytes, mvex.body, mvex.end, base).filter((b) => b.type === "trex")) {
+      const c = new Cursor(bytes, box, base);
+      c.versionFlags();
+      const id = c.u32();
+      const defaults = { description: c.u32(), duration: c.u32(), size: c.u32(), flags: c.u32() };
+      for (const d of drafts.filter((x) => x.id === id)) {
+        if (d.trex) throw new VideoError("mp4-box-duplicate", `The movie box has two fragment defaults (trex) for track id ${id} where there should be one.`);
+        d.trex = defaults;
+      }
+    }
+  }
+  return { file: { majorBrand, compatibleBrands, movieTimescale, movieDuration }, drafts, extends: mvex !== undefined };
 }
 
 // (a, b, c, d) of the display matrix in 16.16 for each right-angle turn,
@@ -199,7 +268,71 @@ const TURNS: ReadonlyArray<readonly [number, number, number, number, 0 | 90 | 18
   [0, -0x10000, 0x10000, 0, 270],
 ];
 
-function readTrack(bytes: Uint8Array, base: number, trak: Box, number: number, movieTimescale: number, fileSize: number): Mp4Track {
+/** Fragment defaults for a track (trex). */
+interface TrackDefaults {
+  readonly description: number;
+  readonly duration: number;
+  readonly size: number;
+  readonly flags: number;
+}
+
+/** A track as its movie box gives it, before fragments add samples and the edit list places them. */
+interface Draft extends Omit<Mp4Track, "samples" | "shift" | "shownFrom" | "shownTo"> {
+  readonly where: string;
+  readonly movieTimescale: number;
+  readonly table: SampleTable;
+  /** The latest cts + duration and the earliest cts so far. */
+  end: number;
+  earliest: number;
+  /** Where the next fragment's samples start in decode time, unless its tfdt says. */
+  nextDts: number;
+  trex?: TrackDefaults;
+}
+
+/** Sample arrays that fragments add to, growing by doubling up to MAX_SAMPLES. */
+class SampleTable {
+  count: number;
+  dts: Float64Array;
+  ctsOffset: Int32Array;
+  duration: Uint32Array;
+  offset: Float64Array;
+  size: Uint32Array;
+  key: Uint8Array;
+  constructor(s: Omit<Mp4Samples, "shown">) {
+    this.count = s.count;
+    this.dts = s.dts;
+    this.ctsOffset = s.ctsOffset;
+    this.duration = s.duration;
+    this.offset = s.offset;
+    this.size = s.size;
+    this.key = s.key;
+  }
+  /** Room for `more` samples (the caller has checked count + more ≤ MAX_SAMPLES). */
+  reserve(more: number): void {
+    const need = this.count + more;
+    if (need <= this.dts.length) return;
+    const room = Math.min(MAX_SAMPLES, Math.max(need, 2 * this.dts.length, 1024));
+    const grow = <T extends Float64Array | Int32Array | Uint32Array | Uint8Array>(a: T, make: new (n: number) => T): T => {
+      const b = new make(room);
+      b.set(a.subarray(0, this.count) as any);
+      return b;
+    };
+    this.dts = grow(this.dts, Float64Array);
+    this.ctsOffset = grow(this.ctsOffset, Int32Array);
+    this.duration = grow(this.duration, Uint32Array);
+    this.offset = grow(this.offset, Float64Array);
+    this.size = grow(this.size, Uint32Array);
+    this.key = grow(this.key, Uint8Array);
+  }
+  /** The arrays cut to the sample count. */
+  finish(): Mp4Samples {
+    const n = this.count;
+    const cut = <T extends Float64Array | Int32Array | Uint32Array | Uint8Array>(a: T): T => (a.length === n ? a : (a.slice(0, n) as T));
+    return { count: n, dts: cut(this.dts), ctsOffset: cut(this.ctsOffset), duration: cut(this.duration), offset: cut(this.offset), size: cut(this.size), key: cut(this.key), shown: new Uint8Array(n) };
+  }
+}
+
+function readTrack(bytes: Uint8Array, base: number, trak: Box, number: number, movieTimescale: number, fileSize: number): Draft {
   const where = `track ${number}`;
   const inTrak = children(bytes, trak.body, trak.end, base);
 
@@ -305,6 +438,8 @@ function readTrack(bytes: Uint8Array, base: number, trak: Box, number: number, m
     }
   }
 
+  const config = readEntryConfig(bytes, base, entry, e.at, kind, where);
+
   // Data references: the samples must be in this file.
   const dinf = onlyChild(inMinf, "dinf", `${where}'s media`);
   if (dinf) {
@@ -325,19 +460,27 @@ function readTrack(bytes: Uint8Array, base: number, trak: Box, number: number, m
   }
 
   const { samples, end, earliest } = readSampleTables(bytes, base, inStbl, where, entryCount, fileSize);
-  const { shift, shownFrom, shownTo } = placeEdits(edits, end, earliest, samples.count, timescale, movieTimescale, where);
+  const nextDts = samples.count === 0 ? 0 : samples.dts[samples.count - 1] + samples.duration[samples.count - 1];
+  return { id, kind, handler, timescale, mediaDuration, codec, sampleEntry, ...config, width, height, rotation, channels: config.channels ?? channels, sampleRate: config.sampleRate ?? sampleRate, edits, where, movieTimescale, table: new SampleTable(samples), end, earliest, nextDts };
+}
+
+/** Places a track's samples by its edit list, once every fragment is read. */
+function finishTrack(d: Draft): Mp4Track {
+  const samples = d.table.finish();
+  const { shift, shownFrom, shownTo } = placeEdits(d.edits, d.end, d.earliest, samples.count, d.timescale, d.movieTimescale, d.where);
   samples.shown.forEach((_, k) => {
     const cts = samples.dts[k] + samples.ctsOffset[k];
-    samples.shown[k] = cts >= shownFrom && cts < shownTo ? 1 : 0;
+    samples.shown[k] = cts < shownTo && (cts >= shownFrom || cts + samples.duration[k] > shownFrom) ? 1 : 0;
   });
-  return { id, kind, handler, timescale, mediaDuration, codec, sampleEntry, width, height, rotation, channels, sampleRate, edits, shift, shownFrom, shownTo, samples };
+  const { where: _w, movieTimescale: _m, table: _t, end: _e, earliest: _a, nextDts: _n, trex: _x, ...track } = d;
+  return { ...track, shift, shownFrom, shownTo, samples };
 }
 
 function cap(text: string): string {
   return text[0].toUpperCase() + text.slice(1);
 }
 
-function readSampleTables(bytes: Uint8Array, base: number, inStbl: Box[], where: string, entryCount: number, fileSize: number): { samples: Mp4Samples; end: number; earliest: number } {
+function readSampleTables(bytes: Uint8Array, base: number, inStbl: Box[], where: string, entryCount: number, fileSize: number): { samples: Omit<Mp4Samples, "shown">; end: number; earliest: number } {
   const tableWhere = `${where}'s sample tables`;
   const disagree = (what: string) => new VideoError("mp4-sample-count", `${cap(where)}'s sample tables disagree: ${what}.`);
   const one = (a: string, b: string): Cursor => {
@@ -425,6 +568,18 @@ function readSampleTables(bytes: Uint8Array, base: number, inStbl: Box[], where:
   }
   if (runs > 0) total += (chunks - first[runs - 1] + 1) * perChunk[runs - 1];
   if (total !== count) throw disagree(`the sample-to-chunk table places ${total} samples and the size table lists ${count}`);
+  // One chunk's samples lie one after another from its offset (never below
+  // 0), so with one size for all, a chunk of n samples of c bytes needs
+  // n × c within the file: the per-sample check below would refuse it
+  // anyway, but only after the arrays for every sample were made (merge
+  // review 19 Dec: a 612-byte file made about 600 MB of them).
+  if (constant !== 0) {
+    for (const n of perChunk) {
+      if (n * constant > fileSize) {
+        throw new VideoError("mp4-chunk-offset", `${cap(where)} puts ${n} samples of ${constant} bytes in one chunk, more than the whole ${fileSize}-byte file holds. The file may be cut short.`);
+      }
+    }
+  }
 
   // The tables agree: fill the arrays.
   const size = new Uint32Array(count);
@@ -504,7 +659,7 @@ function readSampleTables(bytes: Uint8Array, base: number, inStbl: Box[], where:
       at += size[k];
     }
   }
-  return { samples: { count, dts, ctsOffset, duration, offset, size, key, shown: new Uint8Array(count) }, end, earliest };
+  return { samples: { count, dts, ctsOffset, duration, offset, size, key }, end, earliest };
 }
 
 function ceilDiv(a: bigint, b: bigint): bigint {
@@ -513,7 +668,7 @@ function ceilDiv(a: bigint, b: bigint): bigint {
   return q * b < a ? q + 1n : q;
 }
 
-function placeEdits(edits: Mp4Edit[], end: number, earliest: number, count: number, timescale: number, movieTimescale: number, where: string): { shift: number; shownFrom: number; shownTo: number } {
+function placeEdits(edits: readonly Mp4Edit[], end: number, earliest: number, count: number, timescale: number, movieTimescale: number, where: string): { shift: number; shownFrom: number; shownTo: number } {
   if (edits.length === 0) return { shift: 0, shownFrom: -Infinity, shownTo: Infinity };
   const form = (what: string) => new VideoError("mp4-edit-list-form", `${cap(where)}'s edit list ${what}, which isn't supported.`);
   let empty = 0n;
@@ -550,4 +705,114 @@ function placeEdits(edits: Mp4Edit[], end: number, earliest: number, count: numb
   const safe = BigInt(Number.MAX_SAFE_INTEGER);
   if (shift + mediaEnd > safe || shift + BigInt(earliest) < -safe) throw new VideoError("time-range", `${cap(where)}'s edit list moves its times past the largest exact whole number.`);
   return { shift: Number(shift), shownFrom: edit.mediaTime, shownTo };
+}
+
+// Track fragment header flags (tfhd) and track run flags (trun), ISO/IEC 14496-12 8.8.7 and 8.8.8.
+const TFHD_BASE_OFFSET = 0x1;
+const TFHD_DESCRIPTION = 0x2;
+const TFHD_DURATION = 0x8;
+const TFHD_SIZE = 0x10;
+const TFHD_FLAGS = 0x20;
+const TFHD_BASE_IS_MOOF = 0x20000;
+const TRUN_DATA_OFFSET = 0x1;
+const TRUN_FIRST_FLAGS = 0x4;
+const TRUN_DURATION = 0x100;
+const TRUN_SIZE = 0x200;
+const TRUN_FLAGS = 0x400;
+const TRUN_CTS = 0x800;
+// Sample flags: "depends on others" (sample_depends_on = 1) and "not a sync sample".
+const DEPENDS_ON_OTHERS = 0x1000000;
+const NOT_SYNC = 0x10000;
+
+/**
+ * One fragment (moof): each track fragment's runs of samples, added to its
+ * track. `bytes` holds the moof from its first byte. Sample data starts at a
+ * base offset: the tfhd's own, the moof's start (default-base-is-moof, or the
+ * first track fragment), or where the previous track fragment's data ended. A
+ * run's data offset counts from that base; a run without one follows the run
+ * before it. Decode times start at the tfdt's time, or where the track's last
+ * samples ended. A sample is a keyframe unless its flags say it isn't a sync
+ * sample or depends on others.
+ */
+function readFragment(bytes: Uint8Array, moof: Box, movie: Movie, fileSize: number): void {
+  const base = moof.start;
+  if (!movie.extends) throw new VideoError("mp4-fragment", `This file has a fragment (moof) at byte ${moof.start}, but its movie box doesn't say it has fragments (no mvex box).`);
+  let implicit = moof.start;
+  for (const traf of children(bytes, moof.body, moof.end, base).filter((b) => b.type === "traf")) {
+    const inTraf = children(bytes, traf.body, traf.end, base);
+    const tfhd = new Cursor(bytes, needChild(inTraf, "tfhd", "track fragment"), base);
+    const { flags } = tfhd.versionFlags();
+    const id = tfhd.u32();
+    const d = movie.drafts.find((x) => x.id === id);
+    if (!d) throw new VideoError("mp4-fragment", `The fragment at byte ${moof.start} holds samples for track id ${id}, which the movie box doesn't have.`);
+    if (!d.trex) throw new VideoError("mp4-fragment", `The fragment at byte ${moof.start} holds samples for ${d.where}, which has no fragment defaults (trex) in the movie box.`);
+    const baseOffset = flags & TFHD_BASE_OFFSET ? tfhd.u64() : flags & TFHD_BASE_IS_MOOF ? moof.start : implicit;
+    const description = flags & TFHD_DESCRIPTION ? tfhd.u32() : d.trex.description;
+    const defaultDuration = flags & TFHD_DURATION ? tfhd.u32() : d.trex.duration;
+    const defaultSize = flags & TFHD_SIZE ? tfhd.u32() : d.trex.size;
+    const defaultFlags = flags & TFHD_FLAGS ? tfhd.u32() : d.trex.flags;
+    if (description !== 1) {
+      throw new VideoError("mp4-sample-descriptions", `${cap(d.where)}'s fragment at byte ${moof.start} uses sample description ${description}, and only the first is read.`);
+    }
+    const tfdtBox = onlyChild(inTraf, "tfdt", "track fragment");
+    if (tfdtBox) {
+      const tfdt = new Cursor(bytes, tfdtBox, base);
+      const time = tfdt.versionFlags().version === 1 ? tfdt.u64() : tfdt.u32();
+      if (time === Infinity) throw new VideoError("time-range", `${cap(d.where)}'s fragment at byte ${moof.start} starts past the largest exact whole number.`);
+      if (time < d.nextDts) {
+        throw new VideoError("mp4-fragment", `${cap(d.where)}'s fragment at byte ${moof.start} starts at decode time ${time}, before the samples already read end (${d.nextDts}).`);
+      }
+      d.nextDts = time;
+    }
+    const t = d.table;
+    let at = baseOffset;
+    for (const trunBox of inTraf.filter((b) => b.type === "trun")) {
+      const trun = new Cursor(bytes, trunBox, base);
+      const r = trun.versionFlags().flags;
+      const count = trun.u32();
+      if (r & TRUN_DATA_OFFSET) at = baseOffset + trun.i32();
+      const firstFlags = r & TRUN_FIRST_FLAGS ? trun.u32() : defaultFlags;
+      trun.table(count, 4 * [TRUN_DURATION, TRUN_SIZE, TRUN_FLAGS, TRUN_CTS].filter((f) => r & f).length);
+      if (t.count + count > MAX_SAMPLES) {
+        throw new VideoError("mp4-too-many-samples", `${cap(d.where)} has more than the ${MAX_SAMPLES} samples (24 hours at 240 frames a second) read, counting its fragments.`);
+      }
+      // The run's samples lie one after another from `at`: with no size of
+      // their own, count × the default must fit before the file's end, which
+      // the loop below would find only after making room for all of them
+      // (merge review 19 Dec). One sample is left to the loop's own words.
+      // A default size of 0 passes that check for any count, so a 700-byte file could claim 20 million empty samples
+      // and have room made for them all (app hunt A6-8): a run of more than one sample of no bytes is refused first.
+      if (count > 1 && !(r & TRUN_SIZE) && defaultSize === 0) {
+        throw new VideoError("mp4-fragment", `${cap(d.where)}'s fragment at byte ${moof.start} lists ${count} samples of 0 bytes each. A sample holds at least one byte.`);
+      }
+      if (count > 1 && !(r & TRUN_SIZE) && at >= 0 && at + count * defaultSize > fileSize) {
+        throw new VideoError("mp4-chunk-offset", `${cap(d.where)}'s fragment at byte ${moof.start} lists ${count} samples of ${defaultSize} bytes from byte ${at}, past the end of the ${fileSize}-byte file. The file may be cut short.`);
+      }
+      t.reserve(count);
+      for (let j = 0; j < count; j++) {
+        const k = t.count;
+        const duration = r & TRUN_DURATION ? trun.u32() : defaultDuration;
+        const size = r & TRUN_SIZE ? trun.u32() : defaultSize;
+        const sampleFlags = r & TRUN_FLAGS ? trun.u32() : j === 0 ? firstFlags : defaultFlags;
+        const ctsOffset = r & TRUN_CTS ? trun.i32() : 0;
+        if (at < 0 || at + size > fileSize) {
+          throw new VideoError("mp4-chunk-offset", `${cap(d.where)}'s sample ${k + 1} lies at bytes ${at} to ${at + size}, ${at < 0 ? "before the start" : `past the end of the ${fileSize}-byte file`}. The file may be cut short.`);
+        }
+        t.dts[k] = d.nextDts;
+        t.ctsOffset[k] = ctsOffset;
+        t.duration[k] = duration;
+        t.offset[k] = at;
+        t.size[k] = size;
+        t.key[k] = sampleFlags & (NOT_SYNC | DEPENDS_ON_OTHERS) ? 0 : 1;
+        t.count++;
+        const cts = d.nextDts + ctsOffset;
+        d.end = Math.max(d.end, cts + duration);
+        d.earliest = Math.min(d.earliest, cts);
+        d.nextDts += duration;
+        at += size;
+      }
+      if (!Number.isSafeInteger(d.end) || !Number.isSafeInteger(d.nextDts)) throw new VideoError("time-range", `${cap(d.where)}'s times run past the largest exact whole number.`);
+    }
+    implicit = at;
+  }
 }

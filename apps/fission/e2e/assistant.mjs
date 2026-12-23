@@ -278,6 +278,58 @@ try {
     }
   });
 
+  await check("live previews 4c: the change is drawn in the view before Accept, Reject draws the part again, Accept draws what was previewed (1280 and 375 px)", async () => {
+    // Worked by hand. The box 40 × 30 × 20 (24,000 mm³) made 50 wide: 50 · 30 · 20 = 30,000 mm³, x 0..50. Then a 30 × 20
+    // rectangle round the origin extruded 10 as a body of its own beside the box: 24,000 + 6,000 = 30,000 mm³, drawn over
+    // x −15..40, y −10..30, z 0..20.
+    const answer = (commands) => JSON.stringify({ commands, explanation: "As asked." });
+    for (const width of [1280, 375]) {
+      const answers = [setPart("box", 50, 30, 20), answer([{ op: "create_sketch", on: "XY" }, { op: "draw_rectangle", width: 30, height: 20 }, { op: "extrude_sketch", distance: 10 }])];
+      const { page } = await fresh(answers, { open: false });
+      const view = (key) => page.$eval("#viewport", (v, k) => v.dataset[k] ?? "", key);
+      const drawnNear = (want, what) => page.waitForFunction((w) => Math.abs(Number(document.querySelector("#viewport").dataset.drawnVolume) - w) < 0.01, want, { timeout: 15000 }).catch(async () => assert.fail(`${what}: drawn ${await view("drawnVolume")}, want ${want}`));
+      const lineOf = () => page.$eval("#ai-preview-line", (l) => (l.hidden ? null : l.textContent));
+      try {
+        if (width === 375) await page.setViewportSize({ width: 375, height: 800 });
+        if (width === 375) await page.click("#menu-toggle");
+        await page.click("#assistant-toggle");
+        await useOllama(page);
+        const steps = await undoTitle(page);
+        await ask(page, "Make it 10 mm wider.");
+        await page.waitForSelector("#ai-preview");
+        await page.waitForFunction(() => document.querySelector("#viewport").dataset.aiPreview === "exact", null, { timeout: 15000 });
+        assert.ok(Math.abs(Number(await view("aiPreviewVolume")) - 30000) < 1e-6, await view("aiPreviewVolume"));
+        await drawnNear(30000, "the wider box drawn before Accept");
+        assert.equal(await view("drawnBox"), "0.000 0.000 0.000 50.000 30.000 20.000");
+        assert.equal(await lineOf(), "Preview: the design as Accept leaves it.");
+        await volume(page, "24,000 mm³"); // nothing changed yet
+        assert.equal(await undoTitle(page), steps);
+        await page.screenshot({ path: `e2e/assistant-live-preview-${width}.png` });
+        await page.click("#ai-reject");
+        await drawnNear(24000, "Reject: the part as it is");
+        assert.equal(await view("drawnBox"), "0.000 0.000 0.000 40.000 30.000 20.000");
+        assert.equal(await view("aiPreview"), "");
+        assert.equal(await lineOf(), null);
+        // A sketch and an extrude, played out as Accept would do them.
+        await ask(page, "Add a 30 by 20 block 10 tall at the origin.");
+        await page.waitForSelector("#ai-preview");
+        await page.waitForFunction(() => document.querySelector("#viewport").dataset.aiPreview === "exact", null, { timeout: 15000 });
+        await drawnNear(30000, "the block drawn beside the box before Accept");
+        assert.equal(await view("drawnBox"), "-15.000 -10.000 0.000 40.000 30.000 20.000");
+        assert.equal(await undoTitle(page), steps, "nothing recorded");
+        await page.click("#ai-accept");
+        await page.waitForFunction(() => document.querySelectorAll("#timeline [data-item]").length === 3, null, { timeout: 8000 });
+        await page.waitForFunction(() => document.querySelector("#viewport").dataset.rebuilding === "false", null, { timeout: 15000 });
+        await drawnNear(30000, "Accept draws what was previewed");
+        assert.equal(await view("drawnBox"), "-15.000 -10.000 0.000 40.000 30.000 20.000");
+        assert.equal(await view("aiPreview"), "");
+        assert.equal(await lineOf(), null);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
   await check("the working out shows above the preview, as plain text: markup in it is never run (AI5c, 1280 and 375 px)", async () => {
     // 40 + 10 = 50: the model's own sums, shown as it wrote them. The tag is text a model could write; it must stay text.
     const said = "The part now is a box 40 mm wide. 10 mm wider makes the width 40 + 10 = 50 mm; depth and height stay. <img src=x onerror=\"window.ranMarkup=1\">";
@@ -928,11 +980,37 @@ try {
     try {
       await useOllama(page);
       await page.selectOption("#ai-provider", "api-key");
-      assert.match(await page.textContent("#ai-key-state"), /No key saved for https:\/\/api.anthropic.com. Pasting or saving one asks https:\/\/api.anthropic.com which models it can use; only the key is sent, nothing from your project\./);
+      assert.match(await page.textContent("#ai-key-state"), /No key saved for https:\/\/api.anthropic.com. Once one is saved, SpindleLabs asks you before it is sent to https:\/\/api.anthropic.com to list the models it can use\./);
       await page.fill("#ai-key", KEY);
       assert.match(await page.textContent("#ai-key-state"), /This is an Anthropic key: Save key to use it/, "a typed key waits for Save key");
       assert.equal(listed.length, 0);
       await page.click("#ai-key-save");
+      // The question is beside the key, on screen, and nothing is sent while it waits.
+      await page.waitForSelector("#ai-models-consent");
+      const ask0 = await page.$eval("#ai-models-consent", (box) => {
+        const r = box.getBoundingClientRect();
+        return { text: box.querySelector("p").textContent, seen: box.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2)) };
+      });
+      assert.deepEqual(ask0, { text: "Ask https://api.anthropic.com which models your key can use? Only your key is sent, nothing from your project.", seen: true });
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/key-question.png` });
+      assert.equal(listed.length, 0);
+      // No: said so, a name can be typed, and looking again (the panel closed and opened) doesn't ask again.
+      await page.click("#ai-models-cancel");
+      await page.waitForFunction(() => /You chose not to send your key/.test(document.querySelector("#ai-model-note").textContent));
+      assert.equal(await page.isVisible("#ai-model"), true);
+      await page.click("#assistant-toggle");
+      await page.click("#assistant-toggle");
+      await page.waitForTimeout(300);
+      assert.equal(await page.isVisible("#ai-models-consent"), false);
+      assert.equal(listed.length, 0);
+      // Another provider chosen while the question is up takes it away, unanswered.
+      await page.click("#ai-check");
+      await page.waitForSelector("#ai-models-consent");
+      await page.selectOption("#ai-vendor", "openai");
+      await page.waitForSelector("#ai-models-consent", { state: "detached" });
+      await page.selectOption("#ai-vendor", "anthropic");
+      await page.waitForSelector("#ai-models-consent");
+      await page.click("#ai-models-send");
       await page.waitForFunction(() => document.querySelector("#ai-model-pick").value === "claude-haiku-5-5");
       assert.deepEqual(listed.map((l) => [l.url, l.headers["x-api-key"]]), [["https://api.anthropic.com/v1/models?limit=1000", KEY]]);
       assert.match(await page.textContent("#ai-key-state"), /A key is saved for https:\/\/api.anthropic.com, in this browser only/);
@@ -1205,6 +1283,7 @@ try {
       await page.selectOption("#ai-provider", "api-key");
       assert.equal(await page.inputValue("#ai-vendor"), "anthropic");
       await paste(page, "#ai-key", OPENAI_KEY);
+      await page.click("#ai-models-send");
       await page.waitForFunction(() => document.querySelector("#ai-model-pick").value === "gpt-5-mini");
       assert.equal(await page.inputValue("#ai-vendor"), "openai");
       assert.match(await page.textContent("#ai-key-state"), /A key is saved for https:\/\/api.openai.com/);

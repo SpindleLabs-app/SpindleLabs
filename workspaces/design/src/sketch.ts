@@ -15,15 +15,16 @@ import { fitId, isFit, type Fit } from "@fission/print";
 import { faceFeature, isFacePlane, squared, type SketchFace, type SketchPlacement } from "./face-sketch.ts";
 import type { EdgeTarget, SketchPin } from "./face-edges.ts";
 import { CONSTRUCT_REF, isConstructPlane } from "./construct-data.ts";
-import { constructOf, counted, curvePoints, insertAt, isConstructItem, insertItem, hasOwnFaces, heldByBody, isSketchItem, pinnable, nameKey, profileLabel, shown, takenNames, type DesignDocument, type ReadyProfile, type Sketch, type SketchCurve, type SketchLineCurve, type SketchPlane, type SketchPoint } from "./document.ts";
+import { constructOf, counted, curvePoints, insertAt, isConstructItem, insertItem, hasOwnFaces, heldByBody, isSketchItem, pinnable, nameKey, profileLabel, shown, sketchInputs, takenNames, type DesignDocument, type ReadyProfile, type Sketch, type SketchCurve, type SketchLineCurve, type SketchPlane, type SketchPoint } from "./document.ts";
 import { sketchRoom } from "./sketch-room.ts";
 import { madePoints, profileCurves, projectedOpen, type EdgeShape, type SketchProjection } from "./projection.ts";
 import { readProfileReference } from "./references.ts";
 import { followingPoints, keptConstraints, withoutCurveConstraints } from "./constraints.ts";
 import { SAME_PLACE } from "./snap.ts";
+import { plainNumbers } from "./sketch-gap.ts";
 
 /** The undo step each sketch edit is recorded as. */
-export const SKETCH_STEPS = { create: "Create sketch", draw: "Draw line", rectangle: "Draw rectangle", circle: "Draw circle", polygon: "Draw polygon", slot: "Draw slot", point: "Draw point", arc: "Draw arc", centre: "Draw centre arc", tangent: "Draw tangent arc", project: "Project", unproject: "Remove projection", delete: "Delete line", move: "Move point", horizontal: "Horizontal", vertical: "Vertical", coincident: "Coincident", fix: "Fix", dimension: "Dimension", redimension: "Change dimension", unconstrain: "Delete constraint", fit: "Tag fit", unfit: "Remove fit" } as const;
+export const SKETCH_STEPS = { create: "Create sketch", draw: "Draw line", rectangle: "Draw rectangle", circle: "Draw circle", polygon: "Draw polygon", slot: "Draw slot", point: "Draw point", arc: "Draw arc", centre: "Draw centre arc", tangent: "Draw tangent arc", project: "Project", unproject: "Remove projection", delete: "Delete line", move: "Move point", join: "Join points", separate: "Separate", horizontal: "Horizontal", vertical: "Vertical", coincident: "Coincident", fix: "Fix", dimension: "Dimension", redimension: "Change dimension", unconstrain: "Delete constraint", fit: "Tag fit", unfit: "Remove fit" } as const;
 
 /**
  * Each origin plane's frame: the sketch's x along `xAxis`, its y along
@@ -165,6 +166,16 @@ export function constructXAxis(n: readonly number[]): [number, number, number] {
   return [x[0] / len + 0, x[1] / len + 0, x[2] / len + 0];
 }
 
+/** The frame a sketch on construction `on` is drawn with (`addConstructSketch`'s words); refused in words for an axis or a point. */
+export function constructDrawn(on: Feature): Plane {
+  const answer = constructOf(on).answer;
+  const label = on.provenance.self.label;
+  if (answer.kind !== "plane") throw new Error(`${label} is ${answer.kind === "axis" ? "an axis" : "a point"}, not a plane: pick a plane or a face to sketch on.`);
+  const drawn = squared({ origin: answer.point, xAxis: constructXAxis(answer.normal), normal: answer.normal });
+  if (drawn === null) throw new Error(`${label} has no frame to sketch in`);
+  return drawn;
+}
+
 /**
  * A new empty sketch on construction plane `item` (step 59a3), put in at the
  * marker like `addSketch`: its plane "construct:<item>", depending on the
@@ -178,13 +189,10 @@ export function addConstructSketch(doc: DesignDocument, item: string): { doc: De
   const at = doc.timeline.features.findIndex((f) => f.id === item);
   const on = doc.timeline.features[at];
   if (on === undefined || !isConstructItem(on)) throw new Error("That construction is no longer in the design: pick another plane or a face.");
-  const answer = constructOf(on).answer;
   const label = on.provenance.self.label;
-  if (answer.kind !== "plane") throw new Error(`${label} is ${answer.kind === "axis" ? "an axis" : "a point"}, not a plane: pick a plane or a face to sketch on.`);
+  const drawn = constructDrawn(on);
   if (at >= insertAt(doc)) throw new Error(`${label} comes after the rollback marker, so a sketch put in at the marker can't be on it`);
   if (on.suppressed) throw new Error(`${label} is suppressed: turn it back on to sketch on it.`);
-  const drawn = squared({ origin: answer.point, xAxis: constructXAxis(answer.normal), normal: answer.normal });
-  if (drawn === null) throw new Error(`${label} has no frame to sketch in`);
   return newSketch(doc, (n) => `Sketch ${n} on ${label}`, { plane: `${CONSTRUCT_REF}${item}` }, [item], [{ workspace: "design", id: item, label }], undefined, drawn);
 }
 
@@ -440,9 +448,9 @@ function withRefs(doc: DesignDocument, sketch: Sketch, pins: SketchPin[], projec
   const next = withSketch(doc, { ...rest, ...(pins.length === 0 ? {} : { pins }), ...(projected.length === 0 ? {} : { projected }) });
   const item = doc.timeline.features.find((f) => f.id === sketch.id);
   if (item === undefined) return next;
-  const plane = item.intent.parameters.plane;
-  const face = isFacePlane(plane) ? faceFeature(plane) : null;
-  const dependsOn = [...new Set([...(face === null ? [] : [face]), ...pins.flatMap((p) => p.feature ?? []), ...projected.map((p) => p.feature)])];
+  // What it is built on as the reader works it out (document.ts sketchInputs): a construction plane too, which this left
+  // out, so deleting a curve of a sketch on one made a project that would not open (app-wide hunt 2026-12-22, A1-1).
+  const dependsOn = sketchInputs(item, { pins, projected });
   if (dependsOn.length === item.dependsOn.length && dependsOn.every((d, k) => d === item.dependsOn[k])) return next;
   const features = doc.timeline.features.map((f) => (f === item ? { ...f, dependsOn } : f));
   return { ...next, timeline: { ...doc.timeline, features } };
@@ -561,7 +569,7 @@ export function projectEdges(doc: DesignDocument, sketchId: string, edges: reado
   };
   for (const e of edges) {
     const on = features.findIndex((f) => f.id === e.feature);
-    if (on < 0 || on > at || !pinnable(features[on], e.edge)) throw new Error(`${shown(e.feature)} is not a solid item before ${sketchItem(doc, sketchId).provenance.self.label} in the timeline, so its edges can't be projected into it`);
+    if (on < 0 || on > at || !pinnable(features[on], e.edge)) throw new Error(`${features[on]?.provenance.self.label ?? shown(e.feature)} is not a solid item before ${sketchItem(doc, sketchId).provenance.self.label} in the timeline, so its edges can't be projected into it`);
     if (projected.some((p) => p.feature === e.feature && p.edge === e.edge)) continue;
     const [id, after] = take(next, "projection");
     next = after;
@@ -590,7 +598,9 @@ export function projectEdges(doc: DesignDocument, sketchId: string, edges: reado
  * (27d: deleted whole): its curve, and its points no other curve shares
  * (a line drawn from a projected corner keeps that corner, now an
  * ordinary point); its feature no longer depended on when nothing else
- * names it.
+ * names it. The sketch's own points on their own (`drawPoint`) stay with
+ * their pins, as in `deleteCurve` (lost work hunt 2026-12-22, L4-1: they
+ * went, their pins stayed, and the project would not open again).
  */
 export function unproject(doc: DesignDocument, sketchId: string, projectionId: string): DesignDocument {
   const sketch = sketchIn(doc, sketchId);
@@ -598,8 +608,8 @@ export function unproject(doc: DesignDocument, sketchId: string, projectionId: s
   if (!p) throw new Error(`sketch ${sketchId} holds no projection ${shown(projectionId)}`);
   const projected = sketch.projected!.filter((x) => x !== p);
   const curves = sketch.curves.filter((c) => c.id !== p.made);
-  const used = usedPoints(curves, projected);
-  return withRefs(doc, { ...sketch, curves, points: sketch.points.filter((q) => used.has(q.id)) }, sketch.pins ?? [], projected);
+  const used = new Set([...usedPoints(curves, projected), ...lonePoints(sketch)]);
+  return withRefs(doc, { ...sketch, curves, points: sketch.points.filter((q) => used.has(q.id)) }, sketch.pins?.filter((q) => used.has(q.point)) ?? [], projected);
 }
 
 /** The sketch's lines as the kernel takes them, rebuilt from point ids (its circles and arcs are in `sketchCurves`). */
@@ -642,9 +652,11 @@ export function curvesOf(points: readonly SketchPoint[], curves: readonly Sketch
  */
 export const TOUCHING_CURVES = "two of its curves cross, touch or come closer than 0.001 mm; move them apart";
 
-/** A sketch_outline answer with TOUCHING_CURVES for the kernel's words when it names two curves. */
+/** A sketch_outline answer with TOUCHING_CURVES for the kernel's words when it names two curves, and any other reason's numbers rounded (sketch-gap.ts). */
 export function plainOutline<T extends { closed: unknown } | { open: string; invalid?: readonly unknown[] }>(out: T): T {
-  return "open" in out && out.invalid?.length === 2 ? { ...out, open: TOUCHING_CURVES } : out;
+  if (!("open" in out)) return out;
+  const open = out.invalid?.length === 2 ? TOUCHING_CURVES : plainNumbers(out.open);
+  return open === out.open ? out : { ...out, open };
 }
 
 export async function askOutline(kernel: KernelCalls, curves: ReturnType<typeof sketchCurves>) {

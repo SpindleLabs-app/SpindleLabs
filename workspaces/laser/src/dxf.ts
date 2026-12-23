@@ -17,13 +17,16 @@
 // - Every part's loops sit on its layer (ops.ts, step L1c): ENGRAVE (colour
 //   7, black/white), SCORE (5, blue) or CUT (1, red), all three named in the
 //   LAYER table so readers that check find them, and the parts written in
-//   the beam's order: engrave, then score, then cut. R12 has no filled
+//   the beam's order: engrave, then score, then cut, each part's holes
+//   before its outer loop and a part lying in another's hole before that
+//   one (sheet.ts, cutOrder), so nothing is cut loose before what is inside
+//   it, by a program that cuts in the file's order. R12 has no filled
 //   areas, so an engraved part is its outline on ENGRAVE (the laser program
 //   fills that layer).
 
 import { svgNumber, type Loop } from "@fission/core";
 import { OP_LOOK, opOf, OPS, type LaserOp } from "./ops.ts";
-import type { Bed, Layout } from "./sheet.ts";
+import { cutOrder, type Bed, type Layout } from "./sheet.ts";
 
 /** The layer a cut part's outline is on. */
 export const CUT_LAYER = OP_LOOK.cut.dxfLayer;
@@ -58,7 +61,7 @@ function loopEntities(loop: Loop, layer: string): string[] {
   return out;
 }
 
-/** The bed as a DXF file (the file's comment): every placed part's outer loop and holes on its layer (`ops` by the part's id; a part not in it is cut), engrave first, then score, then cut. */
+/** The bed as a DXF file (the file's comment): every placed part's holes, then its outer loop, on its layer (`ops` by the part's id; a part not in it is cut), engrave first, then score, then cut. */
 export function sheetDxf(layout: Layout, bed: Bed, ops: Readonly<Record<string, LaserOp>> = {}): string {
   const n = svgNumber;
   const lines = [
@@ -75,7 +78,7 @@ export function sheetDxf(layout: Layout, bed: Bed, ops: Readonly<Record<string, 
     ...pairs(0, "ENDTAB"),
     ...pairs(0, "ENDSEC"),
     ...pairs(0, "SECTION", 2, "ENTITIES"),
-    ...OPS.flatMap((op) => layout.placed.filter((p) => opOf(ops, p.id) === op).flatMap((p) => [p.outline.outer, ...p.outline.holes].flatMap((l) => loopEntities(l, OP_LOOK[op].dxfLayer)))),
+    ...OPS.flatMap((op) => cutOrder(layout.placed.filter((p) => opOf(ops, p.id) === op)).flatMap((p) => [...p.outline.holes, p.outline.outer].flatMap((l) => loopEntities(l, OP_LOOK[op].dxfLayer)))),
     ...pairs(0, "ENDSEC"),
     ...pairs(0, "EOF"),
   ];

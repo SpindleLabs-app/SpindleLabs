@@ -41,12 +41,17 @@ export const AXIS: Readonly<Record<Exclude<Direction, "into">, [number, number, 
  */
 export const FLAT_FACE = 1e-6;
 
+/** A copied summary's second line when the design changed since the Run (bug-reports #33, A4-6), stress or heat. */
+export const STALE_SUMMARY = "Out of date: the design changed since this was run.";
+
 /** The largest relative residual an answer may have to be shown: 1e-6, ten thousand times the solver's own target (1e-10), so only an answer that did not converge is refused. */
 export const MAX_RESIDUAL = 1e-6;
 
 /**
  * How far the holds' reactions may be from balancing the loads, as a share
- * of the loads' total: 1e-6. A converged answer balances to round-off; an
+ * of the loads' total (`loadSize`, each load's size added, so loads that
+ * cancel out, a part squeezed from both sides, are not measured against
+ * round-off): 1e-6. A converged answer balances to round-off; an
  * answer off by more than this carries a load the solver lost.
  */
 export const MAX_IMBALANCE = 1e-6;
@@ -205,6 +210,44 @@ export function stressTestOf(study: Study, now: StudyNow & { pieces?: ReadonlyMa
 
 const finite = (xs: readonly number[]) => xs.every((x) => typeof x === "number" && Number.isFinite(x));
 
+/** Each triangle of a surface on `faces` as its area vector (half the cross product of two sides; outward as the kernel winds them). */
+function areaVectors(r: Pick<StressTestResult, "points" | "triangles" | "triangleFaces">, faces: readonly number[]): number[][] {
+  const on = new Set(faces);
+  const out: number[][] = [];
+  for (let t = 0; t < r.triangleFaces.length; t++) {
+    if (!on.has(r.triangleFaces[t])) continue;
+    const corner = (k: number) => r.points.slice(3 * r.triangles[3 * t + k], 3 * r.triangles[3 * t + k] + 3);
+    const a = corner(0);
+    out.push(cross(sub(corner(1), a), sub(corner(2), a)).map((x) => x / 2));
+  }
+  return out;
+}
+
+/**
+ * The loads' sizes added up (N), what the balance check measures against: each force's length, and each pressure
+ * (MPa = N/mm²) times the area of its faces on the answer's surface (`r`, as it is before it bends). Not the loads'
+ * sum: loads that cancel out (a part squeezed in a vice, pulled from both ends) sum to round-off (bug-reports #33, A4-4).
+ */
+export function loadSize(loads: readonly StressLoad[], r: Pick<StressTestResult, "points" | "triangles" | "triangleFaces">): number {
+  let total = 0;
+  for (const load of loads) total += "force" in load ? length(load.force) : Math.abs(load.pressure) * areaVectors(r, load.faces).reduce((a, v) => a + length(v), 0);
+  return total;
+}
+
+/**
+ * The loads' sum (N), what the kernel should say it `applied`: the forces added, and each pressure pushing into the
+ * part over its faces of the answer's surface, −p times each triangle's outward area vector (the kernel's t = −p n).
+ */
+export function loadSum(loads: readonly StressLoad[], r: Pick<StressTestResult, "points" | "triangles" | "triangleFaces">): [number, number, number] {
+  const sum: [number, number, number] = [0, 0, 0];
+  const add = (v: readonly number[], k: number) => { for (let i = 0; i < 3; i++) sum[i] += k * v[i]; };
+  for (const load of loads) {
+    if ("force" in load) add(load.force, 1);
+    else for (const v of areaVectors(r, load.faces)) add(v, -load.pressure);
+  }
+  return sum;
+}
+
 /**
  * Why the kernel's answer can't be shown, in words; null when it passes
  * every check: its lists fit together and hold numbers, the largest bend and
@@ -212,10 +255,11 @@ const finite = (xs: readonly number[]) => xs.every((x) => typeof x === "number" 
  * or more, the safety factor is the strength (MPa, as sent) over the larger
  * of the largest stress and the largest tension (so it is measured against
  * the highest stress found anywhere, the safe side, never a lower one), the
- * solver converged (MAX_RESIDUAL) and the holds' reactions balance the loads
- * (MAX_IMBALANCE).
+ * solver converged (MAX_RESIDUAL), and the loads it says it applied are those sent (`loads`, `loadSum`) and the holds'
+ * reactions balance them, each to MAX_IMBALANCE of the loads' sizes (`loadSize`). `checkApplied` false leaves out
+ * the applied-against-sent check: a saved test file's own (test-file.ts), whose re-run reports it as a check of its own.
  */
-export function answerProblem(r: StressTestResult, strength: number): string | null {
+export function answerProblem(r: StressTestResult, strength: number, loads: readonly StressLoad[], checkApplied = true): string | null {
   const bad = (why: string) => `TestLab's answer didn't check out (${why}), so it is not shown. Please report this.`;
   const n = r.points.length / 3;
   if (!Number.isInteger(n) || n === 0 || r.displacement.length !== r.points.length || r.vonMises.length !== n) return bad("its lists don't fit together");
@@ -241,9 +285,12 @@ export function answerProblem(r: StressTestResult, strength: number): string | n
   const factorOff = governing > 0 ? r.safetyFactor === null || Math.abs(r.safetyFactor * governing - strength) > 1e-12 * strength : r.safetyFactor !== null;
   if (factorOff) return bad("its safety factor isn't measured against its biggest stress");
   if (!(r.relativeResidual <= MAX_RESIDUAL)) return bad("the solver didn't settle on an answer");
-  const applied = length(r.applied);
+  const size = loadSize(loads, r);
+  const sent = loadSum(loads, r);
+  const lost = length([r.applied[0] - sent[0], r.applied[1] - sent[1], r.applied[2] - sent[2]]);
+  if (!(size > 0) || (checkApplied && !(lost <= MAX_IMBALANCE * size))) return bad("the loads and what holds the part don't balance");
   const off = length([r.applied[0] + r.reaction[0], r.applied[1] + r.reaction[1], r.applied[2] + r.reaction[2]]);
-  if (!(applied > 0) || off > MAX_IMBALANCE * applied) return bad("the loads and what holds the part don't balance");
+  if (off > MAX_IMBALANCE * size) return bad("the loads and what holds the part don't balance");
   return null;
 }
 

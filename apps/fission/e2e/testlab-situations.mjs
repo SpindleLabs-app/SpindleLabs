@@ -1,10 +1,11 @@
 // Browser check of "Start from a situation" (TestLab H5f, behind ?testlab and ?heat), in a real Chromium on the real
 // kernel, at 1280 px with a mouse and 375 px with taps.
 // - The 40 × 30 × 20 box (x 0..40, y 0..30, z 0..20) from Design is tested without being asked; its study is empty, so
-//   "What is it for?" is offered with six situations and Set it up myself.
+//   "What is it for?" is offered with five situations and Set it up myself.
 // - Shelf bracket on a wall: PLA first (UI review R3g: the material comes first, as in the set-up by hand); Next; the
 //   hint over the view asks for the face screwed to the wall; the front (y = 0) tapped; Next; the top (z = 20) tapped;
-//   Next; 5 kg (the starting number); Set it up. The usual boxes then hold
+//   Next; 5 kg (the starting number); Next; "Which way is down when it's in use?" with nothing chosen and Set it up off;
+//   Down, as drawn; Set it up. The usual boxes then hold
 //   exactly that: Front face held, "5 kg hanging (49.0 N) down on 1 face" (5 × 9.80665 = 49.03 N), PLA; Run holds
 //   (testlab-page.mjs works the same set-up by hand: a safety factor near 100).
 // - Heat, Warm part in a room: PLA, the top tapped, 2 W, Hot day outdoors (40 °C); Set it up: Heat 1 on the top at 2 W,
@@ -117,7 +118,7 @@ async function shelfBracket(width) {
   await page.evaluate(() => (location.hash = "#simulate"));
   await until(page, () => document.querySelector(".testlab-situations h3")?.textContent === "What is it for?", null, "What is it for? offered");
   await openPanel(page, "properties", tap);
-  assert.equal(await page.locator(".testlab-situations-pick").count(), 6);
+  assert.equal(await page.locator(".testlab-situations-pick").count(), 5);
   await fits(page, "the chooser");
   await openPanel(page, "properties", tap);
   await shot(page, "chooser", width);
@@ -154,6 +155,18 @@ async function shelfBracket(width) {
   assert.equal(await page.inputValue("select[name=guide-unit]"), "kg");
   await shot(page, "guide-load", width);
   await fits(page, "the guide's load step");
+  await press(page, "[data-testlab=guide-next]", tap);
+  await step(page, 5);
+  await openPanel(page, "properties", tap);
+  assert.match(await page.textContent(".testlab-situations-guide"), /Which way is down when it's in use\?/);
+  assert.equal(await page.locator("[data-testlab^=guide-down-][aria-pressed=true]").count(), 0, "no way is chosen for the person");
+  assert.equal(await page.isDisabled("[data-testlab=guide-finish]"), true, "Set it up waits for it");
+  await shot(page, "guide-down-unsaid", width);
+  await press(page, "[data-testlab=guide-down-down]", tap);
+  await until(page, () => document.querySelector("[data-testlab=guide-finish]")?.disabled === false, null, "said, so Set it up is on");
+  await page.waitForTimeout(300);
+  await shot(page, "guide-down", width);
+  await fits(page, "the guide's which way is down");
   await press(page, "[data-testlab=guide-finish]", tap);
   await until(page, () => /Set up as "Shelf bracket on a wall"/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "set up");
   // Exactly what a hand set-up shows (on a phone each in its own step, H5g3: set up, the steps open at Run).

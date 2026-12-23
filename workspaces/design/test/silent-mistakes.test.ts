@@ -38,6 +38,8 @@ test("hand-worked: a shape with a click not yet a point of the sketch is unfinis
   // sketch has. Neither loses anything.
   const start = clickAt(s.doc, tool("line"), [0, 0]);
   assert.equal(unfinishedWords(start.tool, "Extrude"), null, "a line's start alone");
+  assert.equal(unfinishedWords(start.tool, "Finish Sketch", true), "The line isn't finished: press Enter to draw it at the size typed, or press Finish Sketch again to go on without it.", "with a length typed it would be lost");
+  assert.equal(unfinishedWords(tool("line"), "Finish Sketch", true), null, "nothing clicked: nothing lost");
   const drawn = clickAt(start.doc, start.tool, [10, 0]);
   assert.equal(drawn.drew, true);
   assert.equal(unfinishedWords(drawn.tool, "Extrude"), null, "a chain going has drawn its lines already");

@@ -68,7 +68,7 @@ export function originFrameNow(now: BodyFrame | null | undefined, then: BodyFram
   // origin still gives it the new size (it was dropped when the face's frame kept its origin and axes).
   const size = (origin?.size ?? 1) * k;
   const turn = move ?? ((v: readonly number[]) => [v[0], v[1], v[2]] as [number, number, number]);
-  return { origin: bodyMap(then, now)(o.origin), xAxis: turn(o.xAxis, true), normal: turn(o.normal, true), ...(size !== 1 && { size }), ...(origin?.base && { base: origin.base }) };
+  return { origin: bodyMap(then, now)(o.origin), xAxis: turn(o.xAxis, true), normal: turn(o.normal, true), ...(size !== 1 && { size }), ...(origin?.base && { base: origin.base }), ...(origin?.chamfer && { chamfer: origin.chamfer }) };
 }
 
 /**
@@ -86,6 +86,16 @@ export function namedFrame(b: BuiltBody, face: number, name: string): BodyFrame 
 /** A shown body's frame for face `face` (scene.ts `ShownBody`): per face on a Combine's result, else the body's. */
 export const shownFrame = (b: { frame?: Plane; frames?: readonly (Plane | null)[] }, face: number): Plane | undefined => (b.frames ? (b.frames[face] ?? undefined) : b.frame);
 
+/** Each built body's names by its own item, kept while the body and its view are the ones they were read from: every later sketch on a face asks for them all again. */
+const namesKept = new WeakMap<BuiltBody, { view: BodyView; spec: unknown; curves: unknown; profile: unknown; feature: string; names: BodyNames }>();
+function ownNames(b: BuiltBody, spec: NonNullable<BuiltBody["spec"]>, view: BodyView): BodyNames {
+  const had = namesKept.get(b);
+  if (had && had.view === view && had.spec === spec && had.curves === b.curves && had.profile === b.profile && had.feature === b.feature) return had.names;
+  const names = featureNames(b.feature, { spec, curves: b.curves, profile: b.profile }, view);
+  namesKept.set(b, { view, spec, curves: b.curves, profile: b.profile, feature: b.feature, names });
+  return names;
+}
+
 /**
  * A body's face and edge names on its item (naming.ts `BodyNames`). A
  * Combine's result (35f1) answers there to the names of its item's own
@@ -94,7 +104,7 @@ export const shownFrame = (b: { frame?: Plane; frames?: readonly (Plane | null)[
  * from its tools.
  */
 export function namesOfBody(b: BuiltBody, view: BodyView): BodyNames {
-  if (b.spec !== null) return featureNames(b.feature, { spec: b.spec, curves: b.curves, profile: b.profile }, view);
+  if (b.spec !== null) return ownNames(b, b.spec, view);
   const own = `face:${encodeURIComponent(b.feature)}/`;
   const parts = (b.named?.faces ?? []).map((f) => f.names.find((n) => n.startsWith(own))?.slice(own.length) ?? null);
   const counts = new Map<string, number>();
@@ -110,7 +120,7 @@ export function namesOfBody(b: BuiltBody, view: BodyView): BodyNames {
  */
 export function namedBody(id: string, b: BuiltBody, view: BodyView, place: number): NamedBody {
   if (b.named !== undefined) return { id, handle: b.handle, view, faces: b.named.faces, made: b.named.made };
-  return featureBody(id, b.handle, view, featureNames(b.feature, { spec: b.spec!, curves: b.curves, profile: b.profile }, view), place);
+  return featureBody(id, b.handle, view, ownNames(b, b.spec!, view), place);
 }
 
 /**

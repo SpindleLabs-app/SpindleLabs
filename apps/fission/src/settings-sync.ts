@@ -7,7 +7,7 @@
 // e2e/privacy.test.mjs checks against this one). Never an AI key, a sign-in, a project, or something about one device
 // only (a view left open, the window's layout): those keep their own keys outside this list.
 
-import { type AuthClient, forgetSettingsBase, type SettingSpec, settingsApi, type SettingsReport, settingsSync, type SmallStore } from "@fission/account";
+import { type AuthClient, type SettingSpec, settingsApi, type SettingsReport, settingsSync, type SmallStore } from "@fission/account";
 
 /** The settings that follow you, with what each is in plain words (for the privacy page's list). */
 export const SYNCED_SETTINGS: readonly (SettingSpec & { readonly words: string })[] = [
@@ -63,6 +63,11 @@ export function startSettings(client: AuthClient, store: SmallStore, host: Setti
   async function now(): Promise<void> {
     const user = userId();
     if (!user) return;
+    try {
+      syncFor(user).arrive(); // now, not after a round still running for someone else
+    } catch {
+      // Storage blocked: the round says so.
+    }
     if (running) return running.then(now);
     running = (async () => {
       try {
@@ -122,27 +127,40 @@ export function startSettings(client: AuthClient, store: SmallStore, host: Setti
       const r = await api.read();
       return r.kind === "ok" ? r.value.keep : null;
     },
+    /** Whether settings here from before this person signed in (maybe someone else's) are kept only in this browser. */
+    othersHere(): boolean {
+      const user = userId();
+      return user !== null && !off && syncFor(user).hasAside();
+    },
+    /** Keeps those in the account too, the person having said they are theirs; false when that couldn't be done now. */
+    async keepOthers(): Promise<boolean> {
+      const user = userId();
+      if (!user || !(await syncFor(user).includeAside())) return false;
+      await now();
+      return last?.kind === "done" && !last.tooBig;
+    },
     /** Turns keeping settings on or off on every device; off deletes them from the account. Throws the words when it can't. */
     async setKeeping(on: boolean, failed: (r: Exclude<Awaited<ReturnType<typeof api.setKeeping>>, { kind: "ok" }>) => string): Promise<void> {
       const user = userId();
       const r = await api.setKeeping(on);
       if (r.kind !== "ok") throw new Error(failed(r));
-      if (user) forgetSettingsBase(store, user);
+      if (user) syncFor(user).turnedOff(); // (turned on: the account's copy is a new one, which the round sees)
       off = !on;
       if (on) await now();
     },
     /**
-     * Signing out (called while still signed in) or deleting the account (called after): what this browser and the
-     * account last agreed on goes, and a round still running writes nothing; settings here stay. Signing out notes a
-     * setting changed here but not sent yet, so it is sent the next time this person signs in here (settings.ts signOut).
+     * Signing out, the session ending under the app, or the account `deleted`: what this browser and the account last
+     * agreed on goes, and a round still running writes nothing; settings here stay. Unless the account is gone, a
+     * setting changed here but not sent yet is noted, so it is sent the next time this person signs in here (settings.ts
+     * signOut).
      */
-    forget(user: string): void {
+    forget(user: string, deleted: boolean): void {
       if (timer) clearTimeout(timer);
       timer = null;
       generation++;
       try {
-        if (userId() === user) syncFor(user).signOut();
-        else syncFor(user).forgetAll();
+        if (deleted) syncFor(user).forgetAll();
+        else syncFor(user).signOut();
       } catch {
         // Storage blocked: nothing was kept.
       }

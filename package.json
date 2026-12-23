@@ -1,5 +1,6 @@
 {
   "name": "fission",
+  "license": "LicenseRef-PolyForm-Strict-1.0.0",
   "private": true,
   "workspaces": [
     "packages/*",

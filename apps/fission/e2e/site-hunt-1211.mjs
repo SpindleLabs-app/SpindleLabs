@@ -14,7 +14,7 @@
 // - The print preview's thin-walls warning (Ben: "the print preview text runs off the screen") is a whole line of its own
 //   over the time-lapse, not the end of the heading's one line cut to "…"; at 1280 and at 375 px with taps. The slice is
 //   of a 10 mm cube with a 20 × 0.4 × 10 mm fin beside it (swapped in for the plate's file, as slice-print-fixes.mjs
-//   swaps cubes): the fin is thinner than the 0.65 mm the slicer can print.
+//   swaps cubes): the fin is thinner than the 0.7 mm or so the slicer can print.
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { assertNoErrors, launch, watchErrors } from "./browser.mjs";
@@ -233,7 +233,7 @@ try {
         });
         const note = page.locator("#print-preview-warning");
         await note.waitFor({ state: "visible" });
-        assert.match(await note.textContent(), /^Some walls are thinner than about 0\.65 mm, which can't be printed yet, so about \d+\.\d\d mm³ of the part won't print: make them at least 0\.65 mm thick\.$/);
+        assert.match(await note.textContent(), /^Some walls can't be printed full yet, so about \d+\.\d\d mm³ of the part won't print: walls under about 0\.7 mm are left out, .* Walls 0\.7 mm or 1\.3 mm thick print full\.$/);
         assert.doesNotMatch(await page.textContent("#print-preview-words"), /thinner/, "the heading keeps the slice's own words");
         const fits = await note.evaluate((e) => {
           const r = e.getBoundingClientRect();

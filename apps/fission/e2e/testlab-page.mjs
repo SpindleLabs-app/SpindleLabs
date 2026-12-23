@@ -356,7 +356,7 @@ async function exported(page, tap, width) {
  */
 async function scopeOpensGuide(page, tap, width) {
   const scope = page.locator(".testlab-results-card .testlab-results-scope");
-  assert.equal(await scope.textContent(), "Linear static estimate: no buckling, fatigue, contact, big bends or impacts. What it leaves out");
+  assert.equal(await scope.textContent(), "Linear static estimate: no own weight, buckling, fatigue, contact, big bends or impacts. What it leaves out");
   assert.ok(await scope.isVisible(), "the scope line is on the card");
   if (shots) await page.locator(".testlab-results-card").screenshot({ path: `${shots}/testlab-scope-${width}.png` });
   const link = scope.locator("a[data-guide=testlab]");
@@ -582,7 +582,7 @@ try {
   }
 
   // Check the mesh (H4h): after a Normal Run the box's set-up is solved on Fine too (4.99 mm, as the Mesh choice's) and
-  // the two biggest stresses compared: the panel says Settled or Not settled with both runs' numbers, the result above
+  // the two biggest stresses (or pulls, when a pull sets the safety factor) compared: the panel says Settled or Not settled with both runs' numbers, the result above
   // unchanged, the study's own Mesh still Normal; no word of it suggests a change of shape (Ben's patent rule).
   for (const width of [1280, 375]) {
     await check(`${width} px: Check the mesh compares Normal with Fine and says whether the biggest stress settled (H4h)`, async () => {
@@ -601,7 +601,7 @@ try {
       await until(page, () => document.querySelector(".testlab-meshcheck[data-settles]") !== null || document.querySelector(".testlab-meshcheck-refused") !== null || /^Stopped/.test(document.querySelector(".testlab-page-status")?.textContent ?? ""), null, "the mesh check", 240000);
       assert.equal(await page.locator(".testlab-meshcheck-refused").count(), 0, await page.locator(".testlab-meshcheck").textContent());
       const verdict = await page.locator(".testlab-meshcheck-verdict").textContent();
-      assert.match(verdict, /^(Settled: the biggest stress changed by [\d.]+% from Normal to Fine, within 5%\.|Not settled: the biggest stress (rose|fell) [\d.]+% from Normal to Fine\.)$/);
+      assert.match(verdict, /^(Settled: the biggest (stress|pull) changed by [\d.]+% from Normal to Fine, within 5%\.|Not settled: the biggest (stress|pull) (rose|fell) [\d.]+% from Normal to Fine\.)$/);
       const lines = await page.locator(".testlab-meshcheck-lines li").allTextContents();
       assert.match(lines[0], /^Normal: [\d.,]+ MPa, [\d,]+ points about 10 mm apart\. Fine: [\d.,]+ MPa, [\d,]+ points about 4\.99 mm apart\.$/);
       // H4i: when it didn't settle, the stress away from held faces and sharp inside corners, at 2 × Normal's 10 mm.
@@ -763,10 +763,12 @@ try {
       await page.selectOption(".testlab-page select[name=direction]", "angle");
       // The edge runs along X, so either way along it is 0° or 180° from +X, level.
       await until(page, () => /^Pushes level, towards [+−]X\.$/.test(document.querySelector(".testlab-aim-words")?.textContent ?? ""), null, "the angle starts where it pointed");
-      // Each angle stored before the next, as the amount above: a redraw between the keys and Enter threw "-45" away
-      // once in CI at 1280 px (16 Dec 2026, "the angle typed" timed out).
-      await setStored(page, ".testlab-page input[name=around]", "30");
-      await setStored(page, ".testlab-page input[name=up]", "-45");
+      // Typed and entered straight after each other, no retry: a redraw between the keys and Enter threw "-45" away once
+      // in CI at 1280 px (16 Dec 2026); the page now keeps what is typed across a redraw (typed-carry.ts, merge review C4).
+      await page.fill(".testlab-page input[name=around]", "30");
+      await page.press(".testlab-page input[name=around]", "Enter");
+      await page.fill(".testlab-page input[name=up]", "-45");
+      await page.press(".testlab-page input[name=up]", "Enter");
       await until(page, () => document.querySelector(".testlab-aim-words")?.textContent === "Pushes 30° from +X towards +Y, 45° down.", null, "the angle typed");
       // The Properties panel and the page stay within the window with the angle boxes in.
       const fit = await page.evaluate(() => {

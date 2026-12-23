@@ -360,7 +360,7 @@ try {
     await page.click(".laser-page button[data-arrange]");
     await until(page, (d) => document.querySelector(".laser-flat path.laser-flat-part")?.getAttribute("d") === d, "M3 -3L43 -3L43 -33L3 -33Z", "the part back in the rows");
     await words(page, "1 part on the bed.");
-    assert.equal(await boxOf(page, ".laser-page button[data-arrange]"), null);
+    assert.equal(await page.isDisabled(".laser-page button[data-arrange]"), true, "grey, and still in its place: the boxes under it don't move");
     // One Undo brings the hand-made layout back.
     await page.click("#undo");
     await until(page, () => /^M\d+ /.test(document.querySelector(".laser-flat path.laser-flat-part")?.getAttribute("d") ?? "") && document.querySelector(".laser-flat path.laser-flat-part").getAttribute("d") !== "M3 -3L43 -3L43 -33L3 -33Z", null, "Undo bringing the placed part back");

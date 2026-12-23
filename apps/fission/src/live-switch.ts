@@ -255,3 +255,17 @@ export function liveTabId(tab: Tab | null, make: () => string): string {
   }
   return id;
 }
+
+/**
+ * Live design's start, as everything else waits on it (Ben, 2026-12-18): a session, or null when there is none, which
+ * includes one that failed to start (its code gone with a deploy, the kernel's release never told, anything). Opening a
+ * file, New and a tab wait on it only to ask whether to leave a session first (account.ts `leaveLiveFirst`), so a start
+ * that failed must answer "no session", never pass its failure on: Open said "Couldn't open …: Failed to fetch
+ * dynamically imported module". The failure is still reported, to `report` (the console by default).
+ */
+export function liveStarted<L>(start: Promise<L | null>, report: (e: unknown) => void = (e) => console.error("Live design couldn't start:", e)): Promise<L | null> {
+  return start.catch((e: unknown) => {
+    report(e);
+    return null;
+  });
+}

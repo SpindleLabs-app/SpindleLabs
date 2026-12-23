@@ -59,6 +59,11 @@ export interface Chapter {
   /** The sky colour behind this chapter's scene. */
   tint: string;
 }
+export const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** A card's plain words as HTML. "guided tour" is a link to it (the words promised a tour with no way to it), in a tab of its own: the tour opens its own design, so the one open here stays. */
+export const cardText = (c: Pick<Chapter, "text">): string =>
+  c.text.map((t) => `<p>${escapeHtml(t).replace("guided tour", '<a href="./?demo" target="_blank" rel="noopener">guided tour</a>')}</p>`).join("");
 
 export const CHAPTERS: Chapter[] = [
   {
@@ -378,7 +383,7 @@ export const CHAPTERS: Chapter[] = [
     status: "partly",
     text: [
       "A boolean combines two solids. Join keeps both. Cut takes one away from the other, which is how a hole is drilled. Intersect keeps only the part they share. Scroll through all three.",
-      "Booleans are the hardest part of any kernel: the two skins must be cut exactly where they cross, and the pieces stitched back into one valid skin. Joins and cuts of flat-sided solids work today, through Extrude. Round shapes are being built: some cases work, and the rest are refused with a reason.",
+      "Booleans are the hardest part of any kernel: the two skins must be cut exactly where they cross, and the pieces stitched back into one valid skin. Joining and cutting flat-sided solids is built and can be tried in the guided tour, but is not open to everyone yet. Round shapes are being built: some cases work, and the rest are refused with a reason.",
     ],
     terms: [{ term: "boolean", meaning: "Combining two solids by join, cut or intersect." }],
     scene: "boolean",
@@ -391,7 +396,7 @@ export const CHAPTERS: Chapter[] = [
     status: "built",
     text: [
       "SpindleLabs doesn't borrow another program's engine: the kernel was written from scratch for this app. Geometry bugs are quiet, so nothing counts as done until a test checks it.",
-      "In a measured run of 30,000 random joins, cuts and intersects, not one wrong solid came back: most were built, and the rest were refused with a reason.",
+      "In measured runs of 800,000 random joins, cuts and intersects of flat-faced parts, not one wrong solid came back. The 1% refused would all have touched itself along an edge or at a point, or had a sliver under 1 µm, which isn't a valid solid. A run of 30,000 that mixes in curved parts gave no wrong solids either.",
       "Check it yourself: insert a sphere 40 mm across. Its volume reads 33,510.32164 mm³, which is 4/3 × π × 20³.",
     ],
     detail: [
@@ -430,7 +435,7 @@ export const CHAPTERS: Chapter[] = [
     status: "built",
     text: [
       "TestLab pushes on a part in the computer and shows where it is most stressed, how far it bends and its safety factor. It is built, but not open to everyone yet.",
-      "Every answer is an estimate of one kind: a linear static test. The load comes on slowly and stays, and the part bends only a little. Buckling, fatigue, contact between parts, big bends and impacts are left out.",
+      "Every answer is an estimate of one kind: a linear static test. The load comes on slowly and stays, and the part bends only a little. The part's own weight, buckling, fatigue, contact between parts, big bends and impacts are left out.",
       "Printed parts are weaker across their layers, and the stress at sharp inside corners and held edges reads higher the finer the mesh. For a part that matters, test a real print too.",
     ],
     detail: [

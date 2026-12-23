@@ -20,6 +20,7 @@
 // `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { extent, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
@@ -292,7 +293,7 @@ try {
     await extrudeEnter(page);
     await volume(page, "12,000 mm³");
     const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-    const saved = JSON.parse(await download.path().then((p) => import("node:fs").then((fs) => fs.readFileSync(p, "utf8"))));
+    const saved = JSON.parse(await download.path().then((p) => import("node:fs").then((fs) => projectText(fs.readFileSync(p)))));
     /** Opens `saved` with its design changed by `edit`, as a file from outside. */
     const open = async (edit) => {
       const project = structuredClone(saved);
@@ -521,8 +522,8 @@ try {
       await openPanel(page, "properties", tap);
       assert.deepEqual(await stl(verb), ["spindlelabs-2-bodies.stl", 12 + tris, 24000 + vol]);
       // The extrude sits inside the box (both from 0, not combined), so the file's surfaces cross; each body alone is
-      // solid, so the note says they overlap and offers Combine > Join, never "Not solid" (export hunt 2026-11-12 D).
-      assert.equal(await page.textContent("#action-note"), "Exported spindlelabs-2-bodies.stl. The 2 bodies touch or overlap: each body is solid on its own, but where they meet their surfaces cross, and some slicers refuse such a file (Slice for printing sends them one by one, which is safe). Combine > Join makes them one part.");
+      // solid, so the note says they overlap and what to do, never "Not solid" (export hunt 2026-11-12 D).
+      assert.equal(await page.textContent("#action-note"), "Exported spindlelabs-2-bodies.stl. 2 pieces in the file touch or overlap. If your print program refuses it, use File, then Export 3MF or OBJ.");
       if (shots) await page.screenshot({ path: `${shots}/two-body-stl-${width}.png`, fullPage: true });
       if (width === 375) assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 375), "no sideways scrolling");
       await page.context().close();
@@ -607,7 +608,7 @@ try {
   await check("a file with a sketch on the box's top and one on XZ: each extrude is built in its sketch's frame, and Flip sends the XZ one the other way (26c)", async () => {
     const page = await fresh();
     const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-    const project = JSON.parse(readFileSync(await download.path(), "utf8"));
+    const project = JSON.parse(projectText(readFileSync(await download.path())));
     project.workspaces.design = structuredClone(FACE_DESIGN);
     const open = (p) => page.setInputFiles("#open-file", { name: "faces.fission.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(p)) });
     await open(project);

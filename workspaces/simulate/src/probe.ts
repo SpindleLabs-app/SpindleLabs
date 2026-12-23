@@ -112,6 +112,13 @@ export const NEAR_SHARP_WHY =
 /** What tapping the result does, said under the card. */
 export const PROBE_HINT = "Tap the part to read the number at that spot (up to 3).";
 
+/**
+ * The same for a heat answer. Between the mesh's points a reading is a straight line from one to the next, and beside a
+ * hold in a strong fluid the real curve hangs well below it (bug-reports #40: 22 °C too hot 1 mm from a hold in water,
+ * 0.7 °C in still air, never more than 0.3 °C too cool).
+ */
+export const HEAT_PROBE_HINT = `${PROBE_HINT} Close to a held face in oil or water it can read many degrees too hot: a Fine mesh reads closer.`;
+
 /** One probe as the page shows it: its number, its reading in words, and whether it is near a sharp spot. */
 export interface ProbeShown {
   id: number;
@@ -163,15 +170,15 @@ export function probeLabel(doc: Document, shown: ProbeShown, clear: () => void):
   return label;
 }
 
-/** The readings under a result: the hint, each probe in a list with its whole sentence near a sharp spot and ✕, and Clear all. */
-export function probeSection(doc: Document, list: readonly ProbeShown[], clear: (id: number) => void, clearAll: () => void): HTMLElement {
+/** The readings under a result: the hint (`says`: HEAT_PROBE_HINT for a heat answer), each probe in a list with its whole sentence near a sharp spot and ✕, and Clear all. */
+export function probeSection(doc: Document, list: readonly ProbeShown[], clear: (id: number) => void, clearAll: () => void, says = PROBE_HINT): HTMLElement {
   const section = doc.createElement("section");
   section.className = "testlab-probe-list";
   const h = doc.createElement("h3");
   h.textContent = "Readings";
   const hint = doc.createElement("p");
   hint.className = "testlab-probe-hint";
-  hint.textContent = PROBE_HINT;
+  hint.textContent = says;
   section.append(h, hint);
   if (list.length === 0) return section;
   const ol = doc.createElement("ol");

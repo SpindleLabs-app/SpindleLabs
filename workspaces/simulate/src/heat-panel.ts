@@ -11,9 +11,10 @@ import { warmthSources, warmthWords } from "./how-warm.ts";
 import type { StudyNow } from "./faces.ts";
 import { HEAT_MESHES, heatMeshWords } from "./heat-mesh.ts";
 import { othersIndices } from "./heat-run.ts";
-import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, hasOthers, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, OTHERS_WORDS, ROOMS, roomOf, setCooler, setHeater, setHeatMesh, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatMesh, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
+import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, hasOthers, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, mayWarm, OTHERS_WORDS, ROOMS, roomOf, setCooler, setHeater, setHeatMesh, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatMesh, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
 import type { HeldFace } from "./picks.ts";
 import { groupedOptions } from "./materials.ts";
+import { numberBox } from "./number-box.ts";
 import { quotedInUnit, setTemperatureWords, temperatureBoxValue } from "./temperatures.ts";
 
 /** The overlay id of a heat group's faces in the view while setting up. */
@@ -111,17 +112,9 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     o.selected = chosen;
     return o;
   };
-  const number = (name: string, value: number | string, label: string, change: (x: number) => void) => {
-    const input = el("input");
-    input.type = "number";
-    input.name = name;
-    input.step = "any";
-    input.inputMode = "decimal";
-    input.value = String(value);
-    input.setAttribute("aria-label", label);
-    input.addEventListener("change", () => change(input.value.trim() === "" ? NaN : Number(input.value)));
-    return input;
-  };
+  // A text box read as a plain number (A4-3): "36,5" is 36.5, "98.6F" is refused in words (the unit is the Settings one).
+  const number = (name: string, value: number | string, label: string, change: (x: number) => void) =>
+    numberBox(doc, { name, value, label, change, refuse: (words) => ui.edit(label, () => ({ refused: words })) });
 
   // Made of: only materials with a conductivity; the number used and where it came from.
   const made = el("section", "testlab-page-material");
@@ -240,7 +233,7 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     });
     values.push(room);
     const preset = g.fluid === "own" ? null : FLUIDS[g.fluid];
-    const words = `${coolerWords(g, g.others ? (ui.othersCount ?? undefined) : undefined, unit)}. ${fluidWords(g.fluid, g.fluid === "own" ? g.coefficient : undefined)}.`;
+    const words = `${coolerWords(g, g.others ? (ui.othersCount ?? undefined) : undefined, unit)}. ${fluidWords(g.fluid, g.fluid === "own" ? g.coefficient : undefined, mayWarm(s, g))}.`;
     const groupBox = box("cooled", g, i, values, words);
     if (preset !== null || at !== null) {
       const sources = el("details", "testlab-page-sources");

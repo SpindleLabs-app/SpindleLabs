@@ -58,8 +58,8 @@ export async function liveBuild(): Promise<string | null> {
 }
 
 let reloading = false;
-/** Reloads into the build `live` when the user hasn't started yet (and hasn't been reloaded there before); says whether it did (or already is). */
-function reloadedInto(live: string | null): boolean {
+/** Reloads into the build `live` when the user hasn't started yet (and hasn't been reloaded there before); says whether it did (or already is). Also chunk-lost.ts's. */
+export function reloadedInto(live: string | null): boolean {
   // openLatest and a missing kernel can both find the new build as the page opens: one reload, and no notice while it goes.
   if (reloading) return true;
   if (!reloadFor(live, started(), tabStore())) return false;

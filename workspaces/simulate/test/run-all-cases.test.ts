@@ -24,6 +24,7 @@ import { mountTestLabPage, studyNode } from "../src/index.ts";
 import { pushedSummary } from "../src/phone-steps.ts";
 import type { Result } from "../src/results.ts";
 import { addCase, addLoad, addStudy, emptyTestLab, readTestLab, setLoad, setMaterial, studyOf, toggleHeld, togglePushed, type HeldFace, type Study, type TestLabData } from "../src/study.ts";
+import { quietHistory } from "./quiet-history.ts";
 
 /** A result whose only number read here is its safety factor (null: nothing stressed). */
 const r = (factor: number | null): Result => ({ answer: { safetyFactor: factor } }) as unknown as Result;
@@ -246,7 +247,7 @@ async function page(data: TestLabData) {
   const steps: string[] = [];
   const project = emptyProject();
   project.workspaces.simulate = data;
-  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, history: quietHistory(), changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
   const q = <T extends Element = HTMLElement>(sel: string) => ctx.properties.querySelector(sel) as unknown as T | null;
   const all = (sel: string) => [...ctx.properties.querySelectorAll(sel)] as unknown as HTMLElement[];
   const settle = async () => {
@@ -429,4 +430,20 @@ test("the page: a study with one case has no Run all and no list", async () => {
   await p.click("[data-testlab=run]");
   assert.equal(p.factor(), "3.5");
   assert.equal(p.q(".testlab-case-verdicts"), null);
+});
+
+test("the page: a feature added in Design while Run all cases works leaves the cases out of date, never up to date (bug-reports #33, A4-2)", async () => {
+  const p = await page(withCases([10, 40]).data);
+  p.ctx.project.workspaces.design = { timeline: { features: [{ id: "feature-1" }] } };
+  p.kernel.hold = true;
+  const running = p.click("[data-testlab=run-all]");
+  for (let i = 0; i < 4; i++) await p.settle();
+  (p.ctx.project.workspaces.design as { timeline: { features: object[] } }).timeline.features.push({ id: "feature-2" });
+  p.kernel.hold = false;
+  p.kernel.release!();
+  await running;
+  for (let i = 0; i < 4; i++) await p.settle();
+  assert.equal(p.verdicts().length, 2, "both answers are kept");
+  assert.equal(p.graph.isStale(studyNode(p.study().id)), true);
+  assert.equal(p.q(".testlab-case-verdicts-words")?.textContent, "Out of date: the design changed since these were run.");
 });

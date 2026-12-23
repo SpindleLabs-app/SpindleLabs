@@ -10,10 +10,14 @@
 // 1. Contents with a strong signature decide alone, whatever the name says:
 //    PNG (its 8 signature bytes), JPEG (FF D8 FF), PDF ("%PDF-"), STEP
 //    ("ISO-10303-21;"), a SpindleLabs project (a JSON object with
-//    "formatVersion" in its first 64 KB) and SVG (its first element is <svg).
+//    "formatVersion" in its first 64 KB, or a package: "PK\x03\x04", then
+//    "mimetype" at offset 30 and the package media type at 38, spec section 3)
+//    and SVG (its first element is <svg).
 //    A file named like a project is read whole (up to the project limit,
 //    headBytesFor) and, if its start doesn't show it, parsed: a JSON object
-//    with a "formatVersion" key is a project, wherever the key comes.
+//    with a "formatVersion" key is a project, wherever the key comes; one
+//    that starts "PK\x03\x04" is taken as a package, so the package reader
+//    refuses a damaged one naming what is wrong (.spindle plan PR 3).
 // 2. STL and DXF have weak signatures (an ASCII STL starts with "solid",
 //    which plenty of text does; a binary STL has no signature at all, only
 //    a size that must equal 84 + 50 × its triangle count), so they count
@@ -21,6 +25,7 @@
 // 3. A name that claims a format its contents don't match is refused as
 //    damaged or renamed; anything else is unknown.
 
+import { PACKAGE_MEDIA_TYPE } from "@fission/open-format";
 import { megabytes, tooBig, type WorkspaceId } from "./project.ts";
 import { workspaceName } from "./feature.ts";
 import type { RepresentationKind, RepresentationRegistry } from "./representation.ts";
@@ -137,8 +142,13 @@ function afterPart21Comments(t: string): string {
   }
 }
 
+const ZIP_SIGNATURE = [0x50, 0x4b, 0x03, 0x04];
+/** A SpindleLabs package's first 77 bytes as spec section 3 fixes them: a zip's local header, the stored entry "mimetype" at 30, the media type at 38. */
+const isPackageStart = (head: Uint8Array) => startsWith(head, ZIP_SIGNATURE) && startsWith(head, ascii("mimetype"), 30) && startsWith(head, ascii(PACKAGE_MEDIA_TYPE), 38);
+
 /** The format the contents show by themselves, or null (STL and DXF never show here: their signatures are too weak). */
 function strongFormat(head: Uint8Array): FileFormat | null {
+  if (isPackageStart(head)) return "project";
   if (startsWith(head, PNG_SIGNATURE)) return "png";
   if (startsWith(head, [0xff, 0xd8, 0xff])) return "jpeg";
   if (startsWith(head, ascii("%PDF-"))) return "pdf";
@@ -192,7 +202,7 @@ export function identifyFile(file: FileHead): Identified {
   if (strong) return { ok: true, format: strong };
   const claimed = claimedFormat(file.name);
   if (claimed === null) return { ok: false, reason: "unknown" };
-  if (claimed === "project" && parsesAsProject(file)) return { ok: true, format: "project" };
+  if (claimed === "project" && (parsesAsProject(file) || startsWith(file.head, ZIP_SIGNATURE))) return { ok: true, format: "project" };
   if ((claimed === "stl" || claimed === "dxf") && weakMatches(claimed, file)) return { ok: true, format: claimed };
   return { ok: false, reason: "renamed", claimed };
 }

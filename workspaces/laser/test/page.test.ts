@@ -2,12 +2,15 @@
 // page in a DOM (happy-dom). The real app in Chromium: apps/fission/e2e/laser-page.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSelection, RepresentationRegistry, type Outline, type WorkspaceContext } from "@fission/core";
+import { createHistory, createSelection, RepresentationRegistry, type Outline, type WorkspaceContext } from "@fission/core";
 import { emptyBedNote, flatScene, laserWorkspace, layOut, LEFT_EACH, LEFT_NAMED, leftWords, listMm, layoutWords, mountLaserPage, OUTLINES_LISTER, pairWords, readLaserData, readParts, setLaserShown, sheetSvg, type PartsRelation, type Relate, type SaveText } from "../src/index.ts";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { partsRelation } from "../src/overlap.ts";
 
 const { Window } = await import("happy-dom");
+
+/** A history nothing is held in or recorded to. */
+const quietHistory = () => createHistory({ capture: () => "", restore: () => {} });
 
 const rect = (w: number, h: number): Outline => ({ outer: { path: { corners: [0, 0, w, 0, w, h, 0, h], bulges: [] } }, holes: [] });
 
@@ -59,9 +62,9 @@ test("hand-worked: the flat view is given the bed and each placed part as the fi
   // 30 × 10. It goes right of a: its box starts at x = 5 + 10 + 5 = 20, so the outline moves by 20 − (−5) = 25 across and
   // 5 up: corners (25,5) (45,5) (45,15) (25,15). Each half circle is drawn as two quarter turns of radius 5 through its
   // outermost point, (50,10) on the right and (20,10) on the left; the hole, radius 2 round (35,10), as four quarter turns
-  // from its east point (37,10).
+  // from its east point (37,10), written first (cut while the sheet still holds the slot).
   assert.deepEqual(scene.parts[1].box, { minX: 20, minY: 5, maxX: 50, maxY: 15 });
-  assert.equal(scene.parts[1].d, "M25 -5L45 -5A5 5 0 0 0 50 -10A5 5 0 0 0 45 -15L25 -15A5 5 0 0 0 20 -10A5 5 0 0 0 25 -5Z" + "M37 -10A2 2 0 0 0 35 -12A2 2 0 0 0 33 -10A2 2 0 0 0 35 -8A2 2 0 0 0 37 -10Z");
+  assert.equal(scene.parts[1].d, "M37 -10A2 2 0 0 0 35 -12A2 2 0 0 0 33 -10A2 2 0 0 0 35 -8A2 2 0 0 0 37 -10Z" + "M25 -5L45 -5A5 5 0 0 0 50 -10A5 5 0 0 0 45 -15L25 -15A5 5 0 0 0 20 -10A5 5 0 0 0 25 -5Z");
   // What is drawn is what is saved: the same path data is in the SVG file.
   for (const p of scene.parts) assert.ok(sheetSvg(layout, bed).includes(`d="${p.d}"`), p.label);
   // A part left off the bed (too big) is not drawn.
@@ -195,6 +198,7 @@ function mount(save?: SaveText, laser?: unknown, relate?: Relate, realKernel?: u
     browser: slot(),
     properties: slot(),
     representations: registry,
+    history: quietHistory(),
     selection,
     viewport: { element, showImage: (image: unknown) => viewport.push(`showImage(${image})`), clearImage: () => viewport.push("clearImage"), showBody: refuse("showBody"), setView: refuse("setView"), fit: refuse("fit") },
   } as unknown as WorkspaceContext;
@@ -364,7 +368,7 @@ test("without ?laser the workspace is the placeholder; with it, the page", async
   const slot = () => doc.body.appendChild(doc.createElement("div"));
   const registry = fakeRegistry();
   registry.registerLister(OUTLINES_LISTER, () => []);
-  const ctx = { project: { workspaces: {} }, projectChanged: () => {}, kernel, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, selection: createSelection(), viewport: { element: slot(), showImage: () => {}, clearImage: () => {} } } as unknown as WorkspaceContext;
+  const ctx = { project: { workspaces: {} }, projectChanged: () => {}, history: quietHistory(), kernel, toolbar: slot(), browser: slot(), properties: slot(), representations: registry, selection: createSelection(), viewport: { element: slot(), showImage: () => {}, clearImage: () => {} } } as unknown as WorkspaceContext;
   setLaserShown(false);
   const off = laserWorkspace.mount(ctx);
   assert.equal(ctx.browser.querySelector(".laser-page"), null);
@@ -461,7 +465,7 @@ test("hand-worked: a picked part shows its place; a typed X moves it there, ever
   assert.equal(box.querySelector("legend")!.textContent, "Sketch b");
   assert.deepEqual([field("x").value, field("y").value, field("angle").value], ["66", "3", "0"]);
   assert.equal(partWords(), "In the rows. Move or turn it and every part stays where it is.");
-  assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-arrange]")!.hidden, true); // nothing placed by hand yet
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, true); // nothing placed by hand yet
   assert.equal(placed(), undefined); // picking changes nothing in the project
   assert.deepEqual(changes, []);
   type("x", "100");
@@ -470,7 +474,7 @@ test("hand-worked: a picked part shows its place; a typed X moves it there, ever
   assert.deepEqual(changes, ["Move Sketch b on the laser bed"]);
   assert.deepEqual(drawn(), ["M3 -3L63 -3L63 -43L3 -43Z", "M100 -3L130 -3L130 -13L100 -13Z"]);
   assert.equal(partWords(), "");
-  assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-arrange]")!.hidden, false);
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, false);
   press("button[data-save=svg]");
   await new Promise((r) => setTimeout(r, 0));
   assert.match(saved, /<path id="part-b" d="M100 -3L130 -3L130 -13L100 -13Z"/);
@@ -572,7 +576,7 @@ test("hand-worked: Back in the rows gives one part back to the rows, round the p
   assert.deepEqual(placed(), {});
   assert.equal(changes.at(-1), "Arrange the laser parts in rows");
   assert.deepEqual(drawn(), ["M3 -3L63 -3L63 -43L3 -43Z", "M66 -3L96 -3L96 -13L66 -13Z"]);
-  assert.equal(ctx.properties.querySelector<HTMLElement>("button[data-arrange]")!.hidden, true);
+  assert.equal(ctx.properties.querySelector<HTMLButtonElement>("button[data-arrange]")!.disabled, true);
   mounted.unmount();
 });
 

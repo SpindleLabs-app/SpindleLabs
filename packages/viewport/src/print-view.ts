@@ -22,6 +22,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { momentAt, type Playback, type PrintKind } from "@fission/core";
 import { EMPTY_PLATE_MM } from "./framing.ts";
+import { fitDistance } from "./views.ts";
 
 /** Each kind's colour, as slicers colour them: warm walls, cooler infill, green supports. */
 export const KIND_COLOURS: Record<PrintKind, number> = {
@@ -408,7 +409,7 @@ export function printView(host: HTMLElement, p: Playback): PrintView {
       const centre = bounds.getCenter(new THREE.Vector3());
       const size = bounds.getSize(new THREE.Vector3());
       const radius = Math.max(size.length() / 2, 5);
-      const distance = radius / Math.sin(((camera.fov / 2) * Math.PI) / 180);
+      const distance = fitDistance(radius, camera.fov, camera.aspect); // the narrower way across: a phone held upright cut both sides off
       camera.position.copy(centre).add(new THREE.Vector3(0.45, -1, 0.75).normalize().multiplyScalar(distance * 1.1));
       camera.near = distance / 100;
       camera.far = distance * 100;

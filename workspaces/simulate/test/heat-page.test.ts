@@ -7,6 +7,7 @@ import { ChangeNotes, DependencyGraph, KernelError, emptyProject, Representation
 import { meshSizeOf } from "../src/heat-mesh.ts";
 import { heatPlace, outsideWords } from "../src/heat-results.ts";
 import { COLDEST_OVERLAY, heatGroupOverlay, HEAT_ABOUT, HOTTEST_OVERLAY, mountTestLabPage, readTestFile, readTestLab, setHeatShown, studyNode, TEST_FILE_VERSION, type HeatStudy } from "../src/index.ts";
+import { quietHistory } from "./quiet-history.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -128,7 +129,7 @@ function context(bodies = 1, mesh: DisplayMesh = bodyMesh(NAMES.length)) {
   graph.set({ id: "feature-1", label: "Box 1", workspace: "design", cost: "cheap" });
   const steps: string[] = [];
   const project = emptyProject();
-  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
+  const ctx = { project, projectChanged: (label?: string) => void steps.push(label ?? "Edit"), graph, history: quietHistory(), changeNotes: new ChangeNotes(), toolbar: el(), browser: el(), properties: el(), viewport, representations: registry, kernel } as unknown as WorkspaceContext;
   const q = <T extends Element = HTMLElement>(sel: string) => ctx.properties.querySelector<T & Element>(sel) as unknown as T | null;
   const status = () => q(".testlab-page-status")!.textContent!;
   const settle = async () => {
@@ -870,4 +871,22 @@ test("the °F page check can fail: a bare °C is caught, a quote with its °F or
   assert.deepEqual(bareCelsius("Held at 80 °C on 1 face"), ["Held at 80 °C on 1 face"]);
   assert.deepEqual(bareCelsius("Fridges are kept at 5 °C (41 °F) or colder"), []);
   assert.deepEqual(bareCelsius("Melting temperature 160 °C (320 °F), DSC at 10 °C/min"), []);
+});
+
+test("a feature added in Design while a heat Run works leaves its answer out of date, never up to date (bug-reports #33, A4-2)", async () => {
+  setHeatShown(true);
+  const c = context();
+  c.ctx.project.workspaces.design = { timeline: { features: [{ id: "feature-1" }] } };
+  const page = mountTestLabPage(c.ctx);
+  await page.ready;
+  await readyStudy(c);
+  c.kernel.hold = true;
+  await c.click("[data-testlab=run]");
+  assert.equal(c.kernel.tests.length, 1, "the Run is under way");
+  (c.ctx.project.workspaces.design as { timeline: { features: object[] } }).timeline.features.push({ id: "feature-2" });
+  c.kernel.release!();
+  for (let i = 0; i < 4; i++) await c.settle();
+  assert.ok(c.q(".testlab-heat-card"), "the answer is kept");
+  assert.equal(c.graph.isStale(studyNode(c.heat()!.id)), true);
+  assert.match(c.q(".testlab-page-state")!.textContent!, /^Out of date: the design changed/);
 });

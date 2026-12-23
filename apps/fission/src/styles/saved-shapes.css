@@ -1,0 +1,7 @@
+/* The note over the view while an opened package's saved shapes show and its design rebuilds (src/saved-shapes.ts,
+   .spindle plan PR 5a2): a quiet pill at the top middle of the view, clear of the view cube (top right) and the bottom
+   bar, taking no pointer so the view under it still turns. On a phone it sits under the Browser and Properties pills, wrapping rather than running under the cube. */
+.saved-shapes-note { position: absolute; z-index: 3; top: 10px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 200px); box-sizing: border-box; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: var(--look-radius-pill); background: var(--fill-21-27-38-092); color: var(--text-body); font-size: 12px; line-height: 18px; text-align: center; pointer-events: none; }
+@media (max-width: 640px) {
+  .saved-shapes-note { top: 58px; left: 8px; transform: none; max-width: calc(100% - 112px); text-align: left; } /* under the Browser and Properties pills, left of the view cube */
+}

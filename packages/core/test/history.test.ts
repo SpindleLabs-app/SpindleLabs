@@ -864,6 +864,23 @@ test("a question held work puts to the person keeps it held but not working, unt
   assert.deepEqual([h.busy(), h.working(), idle], [false, false, true]);
 });
 
+test("a press waiting in line behind a question is no work of its own; behind work it is a wait like any", async () => {
+  const h = createHistory({ capture: () => "s", restore: () => {} });
+  let answer!: (yes: boolean) => void;
+  h.presses.press(() => h.hold(h.asking(new Promise<boolean>((r) => (answer = r)))));
+  assert.equal(h.working(), false, "one held, one asking");
+  h.presses.press(() => {});
+  assert.deepEqual([h.busy(), h.working(), h.presses.waiting()], [true, false, 1], "two held, one of them the line: both wait on the person");
+  let other!: () => void;
+  void h.hold(new Promise<void>((r) => (other = r)));
+  assert.equal(h.working(), true, "three held, one asking, one the line: the other runs");
+  other();
+  await new Promise((r) => setImmediate(r));
+  answer(false);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual([h.busy(), h.working(), h.presses.waiting()], [false, false, 0]);
+});
+
 test("a second held work beside one waiting on the person keeps the history working", async () => {
   const h = createHistory({ capture: () => "s", restore: () => {} });
   let answer!: (yes: boolean) => void;

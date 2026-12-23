@@ -13,6 +13,7 @@
 // project.workspaces[id], and says what it can hand to and take from
 // other workspaces.
 
+import type { MeshBody } from "@fission/open-format";
 import type { KernelCalls } from "../kernel/kernel-client.ts";
 import type { ActionRegistry } from "./actions.ts";
 import type { ChangeNotes } from "./change-notes.ts";
@@ -136,6 +137,12 @@ export interface WorkspaceContext {
   toolChanged?(): void;
   /** The name of the file the project was opened from or last saved to, without its ending; null when it has none. Print files take it when the project has no name of its own. */
   fileName?(): string | null;
+  /**
+   * What a workspace keeps for the open project while the page is open, by its id: never saved, not part of undo (Slice's
+   * print choices, bug-reports #39: Undo mounts every workspace afresh, and they went back to their defaults). The shell
+   * empties it when another project is opened. Left out where nothing is kept (tests).
+   */
+  kept?: Map<WorkspaceId, unknown>;
 }
 
 /**
@@ -176,6 +183,12 @@ export interface MountedWorkspace {
    * `run` cannot wait for. Changes nothing. Leave out when `run` judges all.
    */
   check?(commands: readonly Command[]): Promise<string | null>;
+  /**
+   * Draws what `commands` would make, played out as `run` would do them, in place of what is shown, while the AI
+   * assistant's change waits for Accept or Reject (live previews batch 4c); null takes it away. Changes nothing, and
+   * any change to the project takes it away too. Leave out when the workspace draws no preview.
+   */
+  previewCommands?(commands: readonly Command[] | null): void | Promise<void>;
   /** What the AI assistant is told before a request, as things stand now (`AIView`). Leave out when the workspace offers the AI no command. */
   aiView?(): AIView;
   /**
@@ -183,8 +196,9 @@ export interface MountedWorkspace {
    * Fusion's): while one is, Undo cancels just it, taking back no older step, and Redo and History's jumps wait until
    * it closes. `name` is the tool's ("Move"), for the button's words; `cancel` closes it as its own Cancel does. Tell the
    * shell when one opens or closes with `WorkspaceContext.toolChanged`. Leave out when the workspace has no such tools.
+   * `drawing`: no panel but a shape half drawn: Undo drops just it, and Redo and History go on as if it were not there.
    */
-  openTool?(): { name: string; cancel(): void } | null;
+  openTool?(): { name: string; cancel(): void; drawing?: true } | null;
   /** Its entries in the top bar's File ▾ (U0f2a), read each time the menu opens so an entry's off state is current. Leave out when it has none. */
   fileEntries?(): FileEntries;
   /**
@@ -197,6 +211,13 @@ export interface MountedWorkspace {
   follow?(fresh: boolean): Promise<string | null>;
   /** Once what is drawn is the project as it is now (its rebuilds done): the fingerprint of the solids drawn, or null. */
   fingerprint?(): Promise<string | null>;
+  /**
+   * The solids drawn now, as a save's mesh cache holds them (.spindle plan PR 5): each body's id, number, face names and
+   * display mesh, with `design`, the workspace's data they were built from (its object, compared by identity). Null
+   * when what is drawn is not the project as it is now (a rebuild under way or waiting, put away): never waits, so a
+   * save during a rebuild writes no cache rather than a wrong one. Leave out when the workspace draws no solids.
+   */
+  drawnMeshes?(): { design: unknown; bodies: MeshBody[] } | null;
   /** Gone for good (a project opened, its pane closed): stops listening if awake, and empties every slot it filled. */
   unmount(): void;
   /**

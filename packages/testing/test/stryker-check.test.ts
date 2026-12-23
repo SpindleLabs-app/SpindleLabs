@@ -39,6 +39,22 @@ test("two entries and one survivor left: the extra entry must go", () => {
   assert.deepEqual(compare([{ ...entry, file: "packages/y/src/a.ts" }], killed, "packages/x", "x").problems, []);
 });
 
+test("an explained mutant that only ran out of time keeps its entry; a killed one, or a second entry, does not", () => {
+  // bug-reports#27: one of Design's eight equivalent `maker === null => false` timed out on a busy runner (16 Dec),
+  // its entry was removed as stale, and the next night it survived unexplained.
+  const timedOut = (line: number) => ({ ...plus(line), status: "Timeout" });
+  const killed = (line: number) => ({ ...plus(line), status: "Killed" });
+  const of = (mutants: object[]) => ({ files: { "src/a.ts": { source, mutants } } });
+  // By hand: line 1 survives, line 2 timed out; two entries, neither is stale, and the summary counts the one survivor.
+  assert.deepEqual(compare([entry, entry], of([plus(1), timedOut(2)]), "packages/x", "x"), { problems: [], summary: "x: 1 survivors, all explained: true" });
+  // The same with line 2 killed: the second entry is stale.
+  assert.deepEqual(compare([entry, entry], of([plus(1), killed(2)]), "packages/x", "x").problems, [`explained.json lists a mutant that no longer survives (remove it): ${KEY}`]);
+  // One timed out, three entries: the third is still one too many.
+  assert.deepEqual(compare([entry, entry, entry], of([plus(1), timedOut(2)]), "packages/x", "x").problems, [`explained.json lists a mutant that no longer survives (remove it): ${KEY}`]);
+  // A timed-out mutant with no entry is not a survivor to explain.
+  assert.deepEqual(compare([], of([timedOut(1)]), "packages/x", "x"), { problems: [], summary: "x: 0 survivors, all explained: true" });
+});
+
 // Test audit batch 9: two explained.json entries had their code cut at "||" (an entry written from a
 // survivor's "file | kind | code => replacement" line split on "|"), so they matched nothing and the nightly
 // Design target went red on two harmless survivors. Every entry must name code its file really holds.

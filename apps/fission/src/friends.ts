@@ -5,6 +5,7 @@
 // account service decides everything (@fission/account friends.ts); this shows what it says. Styles: styles/friends.css
 // (the dialog wears the account dialog's look, `.account`, too).
 
+import { closeOnBackdrop } from "@fission/ui";
 import { askWords, type AuthClient, type DataResult, FAILURE_WORDS, friendCodeKey, friendCodeShown, FRIENDS_LIMITS, friendsApi, type MyFriends, nameDate, turnWords } from "@fission/account";
 import "./styles/friends.css";
 
@@ -39,9 +40,7 @@ export function friendsDialog(client: Pick<AuthClient, "asPerson">, doc: Documen
   dialog.id = "friends";
   dialog.setAttribute("aria-labelledby", "friends-title");
   doc.body.append(dialog);
-  dialog.addEventListener("click", (e) => {
-    if (e.target === dialog) dialog.close();
-  });
+  closeOnBackdrop(dialog, () => dialog.close());
 
   let note = "";
   let typed = "";

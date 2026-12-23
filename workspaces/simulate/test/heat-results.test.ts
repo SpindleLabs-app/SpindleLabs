@@ -224,6 +224,9 @@ test("the card and the summary by hand", () => {
   ]);
   assert.equal(heatSummaryText(r).split("\n")[0], "TestLab heat result: hottest 100 °C, coldest 20 °C");
   assert.equal(heatSummaryText(r).split("\n").at(-1), "An estimate, not a promise.");
+  // Out of date (bug-reports #33, A4-6): said on the second line.
+  assert.equal(heatSummaryText(r, "C", true).split("\n")[1], "Out of date: the design changed since this was run.");
+  assert.equal(heatSummaryText(r, "C", true).split("\n").length, heatSummaryText(r).split("\n").length + 1);
   // The set-up is a copy: a later edit to the study doesn't change what the card says was tested.
   STUDY.held[0].faces[0].label = "Renamed";
   assert.equal(r.setUp.groups[0].faces[0].label, "Top face");

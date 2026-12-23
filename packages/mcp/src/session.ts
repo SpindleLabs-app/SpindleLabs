@@ -6,13 +6,13 @@
 // No geometry is worked out here.
 
 import {
-  commandSchema, emptyProject, MAX_PROJECT_BYTES, parseCommand, projectFromJson, projectToJson,
-  type CommandSpec, type Feature, type KernelCalls, type Project, type SolidReport,
+  commandSchema, emptyProject, KernelError, MAX_PROJECT_BYTES, parseCommand, projectFromJson, projectToJson, readProjectFile, writeProjectFile,
+  type CommandSpec, type PackageCarry, type Feature, type KernelCalls, type Project, type SolidReport,
 } from "@fission/core";
-import { readAny } from "@fission/open-format";
+import { nowRfc3339, readAny } from "@fission/open-format";
 import { DESIGN_COMMANDS, documentFor, EXTRUDE_OP } from "../../../workspaces/design/src/commands.ts";
 import { bodyHidden, bodyNumbers, readDesignDocument, type DesignDocument } from "../../../workspaces/design/src/document.ts";
-import { BodyCache, rebuildTimeline, type TimelineBuild } from "../../../workspaces/design/src/rebuild.ts";
+import { BodyCache, rebuildTimeline, SlowItems, type TimelineBuild } from "../../../workspaces/design/src/rebuild.ts";
 import { designBodies, failedIds } from "../../../workspaces/design/src/browser.ts";
 import { endStls } from "../../../workspaces/design/src/move-tool.ts";
 import { joinStl } from "../../../workspaces/design/src/actions.ts";
@@ -21,7 +21,7 @@ import { argsProblem, argsSchema, type Args } from "./args.ts";
 import type { ToolAnswer, ToolHost, ToolInfo } from "./protocol.ts";
 
 /** The tool set's version: goes up whenever a tool is added, removed or changes what it takes or gives. */
-export const TOOLS_VERSION = "0.1.0-beta";
+export const TOOLS_VERSION = "0.1.1-beta";
 
 /** The file system as the tools see it (tests pass a stand-in). */
 export interface Files {
@@ -77,7 +77,8 @@ const OWN_TOOLS: Record<string, { description: string; args: Args }> = {
     },
   },
   save_project: {
-    description: "Save the open project as a plain .spindle file the app opens.",
+    description:
+      "Save the open project as a .spindle file the app opens: a plain file for a new project; for one opened from a .spindle package, a package that keeps its licence, author, remix sources and document id.",
     args: {
       path: { ...PATH, description: "absolute path of the .spindle file to write" },
       overwrite: { type: "boolean", optional: true, description: "replace a file already there (false when left out)" },
@@ -85,12 +86,17 @@ const OWN_TOOLS: Record<string, { description: string; args: Args }> = {
   },
 };
 
+/** Builds in a row on fresh kernels before the design is shown as it is, its failed items red. */
+const HEALS = 3;
+
 const BETA = "Beta: SpindleLabs' tool set may change between versions. ";
 
 interface Open {
   project: Project;
   design: DesignDocument;
   build: TimelineBuild;
+  /** What a save carries from the package the project was opened from (core's PackageCarry); null for a plain file or a new project. */
+  carry: PackageCarry | null;
 }
 
 export class Session implements ToolHost {
@@ -98,9 +104,19 @@ export class Session implements ToolHost {
   private cache: BodyCache;
   private kernel: KernelCalls;
   private files: Files;
+  /** Items that took the kernel too long, not tried again until something they are built from changes. */
+  private slow = new SlowItems();
+  /** Kernel restarts so far (a call past its time limit, or one that crashed): the bodies went with the old kernel. */
+  private restarts = 0;
+  /** The restarts when the open design was last built: another since, and it is built again before it is read. */
+  private builtAt = 0;
 
   constructor(kernel: KernelCalls, files: Files) {
     this.kernel = kernel;
+    kernel.onRestart?.(() => {
+      this.restarts++;
+      this.cache.forget();
+    });
     this.files = files;
     this.cache = new BodyCache(kernel);
   }
@@ -125,6 +141,8 @@ export class Session implements ToolHost {
       if (problem) return { ok: false, error: problem };
     } else if (!COMMAND_SPECS.some((c) => c.op === name)) return null;
     try {
+      // The call before this one cost the kernel, and the open design's bodies with it.
+      if (this.open !== null && this.builtAt !== this.restarts && name !== "open_project" && name !== "new_project") this.open.build = await this.build(this.open.design);
       switch (name) {
         case "open_project":
           return await this.openProject(args.path as string);
@@ -137,12 +155,13 @@ export class Session implements ToolHost {
         case "export_stl":
           return await this.exportStl(args.path as string, args.bodies as string[] | undefined, args.overwrite === true);
         case "save_project":
-          return this.save(args.path as string, args.overwrite === true);
+          return await this.save(args.path as string, args.overwrite === true);
         default:
           return await this.command(name, args);
       }
     } catch (e) {
       if (e instanceof Refusal) return { ok: false, error: e.message };
+      if (e instanceof KernelError && e.kind === "timed-out") return { ok: false, error: `${name} took too long: ${e.message}` };
       throw e;
     }
   }
@@ -151,6 +170,18 @@ export class Session implements ToolHost {
   async close(): Promise<void> {
     await this.cache.close();
     this.open = null;
+  }
+
+  /** Builds `design`, and again on the fresh kernel each time one was replaced meanwhile, at most HEALS times (as Design does). */
+  private async build(design: DesignDocument): Promise<TimelineBuild> {
+    for (let heals = 0; ; heals++) {
+      const at = this.restarts;
+      const build = await rebuildTimeline(design, this.cache, this.kernel, this.slow);
+      if (at === this.restarts || heals === HEALS) {
+        this.builtAt = at;
+        return build;
+      }
+    }
   }
 
   private needOpen(): Open {
@@ -163,15 +194,23 @@ export class Session implements ToolHost {
     const size = this.files.size(path);
     if (size > MAX_PROJECT_BYTES) throw new Refusal(`${path} is ${size} bytes; a SpindleLabs project may be at most ${MAX_PROJECT_BYTES}`);
     let project: Project;
+    let carry: PackageCarry | null = null;
+    let unknown: string[] = [];
     try {
-      const read = await readAny(readFile(this.files, path));
+      const bytes = readFile(this.files, path);
+      const read = await readAny(bytes);
       project = projectFromJson(read.history, [{ id: "design", readData: readDesignDocument }]);
+      // A package's own details (licence, author, remix sources, document id, its picture and add-ons) go with the design
+      // into a save, as the app's own save keeps them; a plain save lost them silently (app hunt A6-3).
+      if (read.kind === "package") ({ carry, unknown } = await readProjectFile(bytes));
     } catch (e) {
       throw new Refusal(`can't open ${path}: ${fileWords(e instanceof Error ? e.message : String(e))}`);
     }
     const design = (project.workspaces.design as DesignDocument | undefined) ?? freshDesign();
-    await this.replace(project, design);
-    return { ok: true, data: this.describe(this.open!) };
+    await this.replace(project, design, carry);
+    // What the app asks about on opening: here the client is told, since a save keeps it.
+    const also = unknown.length > 0 ? { alsoHolds: `${fileWords(unknown.join(", "))}; not shown in this design, and save_project keeps it` } : {};
+    return { ok: true, data: { ...this.describe(this.open!), ...also } };
   }
 
   private async newProject(name: string): Promise<ToolAnswer> {
@@ -181,12 +220,13 @@ export class Session implements ToolHost {
   }
 
   /** Builds `design` as the one open, letting the bodies of the one before go. */
-  private async replace(project: Project, design: DesignDocument): Promise<void> {
+  private async replace(project: Project, design: DesignDocument, carry: PackageCarry | null = null): Promise<void> {
     this.open = null;
     await this.cache.close();
     this.cache = new BodyCache(this.kernel);
-    const build = await rebuildTimeline(design, this.cache, this.kernel);
-    this.open = { project, design, build };
+    this.slow = new SlowItems();
+    const build = await this.build(design);
+    this.open = { project, design, build, carry };
   }
 
   private bodies(o: Open): { body: string; name: string; item: string; feature: Feature; hidden: boolean }[] {
@@ -275,13 +315,21 @@ export class Session implements ToolHost {
     };
   }
 
-  private save(path: string, overwrite: boolean): ToolAnswer {
+  private async save(path: string, overwrite: boolean): Promise<ToolAnswer> {
     const o = this.needOpen();
     writablePath(path, ".spindle", overwrite, this.files);
     const text = projectToJson({ ...o.project, workspaces: { ...o.project.workspaces, design: o.design } });
-    const bytes = new TextEncoder().encode(text);
-    writeFile(this.files, path, bytes, overwrite);
-    return { ok: true, data: { path, bytes: bytes.length } };
+    if (o.carry === null) {
+      const bytes = new TextEncoder().encode(text);
+      writeFile(this.files, path, bytes, overwrite);
+      return { ok: true, data: { path, bytes: bytes.length } };
+    }
+    // Opened from a package: written as one, carrying its details (newId is never asked: a carry has its id).
+    const written = await writeProjectFile(text, o.carry, { now: nowRfc3339(), generator: { name: "spindlelabs-beta", version: TOOLS_VERSION }, newId: () => crypto.randomUUID() });
+    writeFile(this.files, path, written.bytes, overwrite);
+    o.carry = written.carry;
+    const doc = written.carry.manifest.document;
+    return { ok: true, data: { path, bytes: written.bytes.length, package: { licence: fileWords(doc.licence), ...(typeof doc.author?.displayName === "string" && { author: fileWords(doc.author.displayName) }) } } };
   }
 
   private async command(op: string, args: Record<string, unknown>): Promise<ToolAnswer> {
@@ -295,11 +343,11 @@ export class Session implements ToolHost {
       throw new Refusal(`${op} refused: ${e instanceof Error ? e.message : String(e)}`);
     }
     const before = new Set(Object.entries(o.build.results).filter(([, r]) => r.status !== "failed").map(([id]) => id));
-    const build = await rebuildTimeline(design, this.cache, this.kernel);
+    const build = await this.build(design);
     // Refused when an item that built before fails now, or the item the command added fails: nothing is recorded.
     const broke = design.timeline.features.filter((f) => build.results[f.id]?.status === "failed" && (before.has(f.id) || !(f.id in o.build.results)));
     if (broke.length > 0) {
-      o.build = await rebuildTimeline(o.design, this.cache, this.kernel);
+      o.build = await this.build(o.design);
       const words = broke.map((f) => `${f.provenance.self.label}: ${fileWords((build.results[f.id] as { message: string }).message)}`).join("; ");
       throw new Refusal(`${op} refused, nothing changed: ${words}`);
     }

@@ -133,6 +133,7 @@ export function versionedStore(store: ProjectStore, kv: KeyValue, readers: reado
     list: () => store.list(),
     open: (id) => store.open(id),
     text: (id) => store.text(id),
+    deleted: (id) => store.deleted(id),
     async save(id, project, read, unchangedSince, behind, writer) {
       // The state this save replaces, read first: after the save it is gone. Only when it could become a version: while
       // the newest version is under `gapMs` older than it (most saves, in a burst of edits), keep() would pass it over,

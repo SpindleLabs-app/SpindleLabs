@@ -6,6 +6,7 @@
 // Undo brings it back until the page is reloaded or closed (the stored
 // project is the cleared one by then; real-use hunt B4). Styles: src/styles/start-fresh.css.
 
+import { closeOnBackdrop } from "@fission/ui";
 import type { FileEntry } from "@fission/core";
 import { DESIGN_VERSION, isSketchItem, type DesignDocument } from "./document.ts";
 
@@ -95,12 +96,7 @@ export function startFresh(slot: HTMLElement, events: { current(): DesignDocumen
     events.confirm();
   });
   // A click on the backdrop (outside the box) is a cancel.
-  dialog.addEventListener("click", (e) => {
-    if (e.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    const { clientX: x, clientY: y } = e as MouseEvent;
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) close();
-  });
+  closeOnBackdrop(dialog, () => close());
   // The app's shortcuts listen on the document: keep this dialog's keys to itself (Escape still closes it, natively).
   dialog.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {

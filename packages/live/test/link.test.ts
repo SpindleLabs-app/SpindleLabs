@@ -2,7 +2,7 @@
 // sync-needed), pointers, the pen's heartbeat, presence, moving topic, ending, catching up page by page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { envelopeFrom, pieceFrom, refusalWords, POINTER_GAP_MS, RETRY_FIRST_MS, RETRY_MAX_MS, type LinkNotice } from "../src/link.ts";
+import { envelopeFrom, pieceFrom, refusalWords, POINTER_GAP_MS, RETRY_FIRST_MS, RETRY_MAX_MS, WAITING_AFTER_MS, type LinkNotice } from "../src/link.ts";
 import { encodeMessage, type ChunkMessage, type LiveMessage } from "../src/messages.ts";
 import { STEP_ANSWERS } from "@fission/account";
 import { LIVE_LIMITS } from "../src/rules.ts";
@@ -90,7 +90,7 @@ test("status: open only while both channels are joined", () => {
     { user: ME, name: "Ben", kernel: "k1" },
     { user: ME, name: "Ben", kernel: "k1" },
   ]);
-  assert.equal(socket.ch(":air").topic, `live:${TOPIC}:air`);
+  assert.equal(socket.ch(":air").topic, `live:${TOPIC}:air:${ME}`, "our own air topic");
   assert.equal(socket.ch(":air").presenceKey, ME);
   assert.equal(socket.ch(":steps").topic, `live:${TOPIC}:steps`);
   assert.equal(socket.ch(":steps").presenceKey, null);
@@ -120,6 +120,58 @@ test("busy: the same step is tried again after 250, 500, 1000 ms, then sent once
     { kind: "sent", seq: 2, part: 0, at: 0, copy: false },
   ]);
   assert.equal(link.waiting(), 0);
+});
+
+/** Everything notified, "waiting" as true (said) or false (over). */
+const waits = (link: ReturnType<typeof makeLink>["link"]) => {
+  const said: (boolean | string)[] = [];
+  link.onNotice((n) => said.push(n.kind === "waiting" ? n.words !== null : n.kind));
+  return said;
+};
+
+test("busy for WAITING_AFTER_MS: said once, and over as soon as it is sent (app hunt 22 Dec, A7-7)", async () => {
+  const { link, calls, clock } = makeLink();
+  const said = waits(link);
+  calls.answer("sendStep", ...Array(8).fill(ok({ status: "busy" })), sent(1), sent(2));
+  link.post([step(1), step(2)]);
+  await settle();
+  // Tries at 0, 250, 750, 1750, 3750, 7750, 11750, 15750 (busy) and 19750 (sent). WAITING_AFTER_MS is 10 s, so the
+  // first busy answer at least 10 s after the first one is at 11750; the one at 15750 says nothing more.
+  assert.equal(WAITING_AFTER_MS, 10_000);
+  await clock.advance(11_749);
+  assert.deepEqual(said, []);
+  await clock.advance(1);
+  assert.deepEqual(said, [true]);
+  await clock.advance(4_000);
+  assert.deepEqual(said, [true]);
+  await clock.advance(4_000);
+  assert.deepEqual(said, [true, false, "sent", "sent"]);
+});
+
+test("a short busy spell says nothing; what is waiting dropped, or refused, ends the words", async () => {
+  const short = makeLink();
+  const a = waits(short.link);
+  // Two spells of 7750 ms each (six busy answers, then sent): neither reaches 10 s, and they don't add up.
+  const spell = Array(6).fill(ok({ status: "busy" }));
+  short.calls.answer("sendStep", ...spell, sent(1), ...spell, sent(2));
+  short.link.post([step(1), step(2)]);
+  await short.clock.advance(24_000);
+  assert.deepEqual(a, ["sent", "sent"]);
+
+  const dropped = makeLink();
+  const b = waits(dropped.link);
+  dropped.calls.answer("sendStep", ...Array(9).fill(ok({ status: "busy" })));
+  dropped.link.post([step(1)]);
+  await dropped.clock.advance(12_000);
+  dropped.link.clearOutbox();
+  assert.deepEqual(b, [true, false]);
+
+  const refused = makeLink();
+  const c = waits(refused.link);
+  refused.calls.answer("sendStep", ...Array(7).fill(ok({ status: "busy" })), ok({ status: "not-holder" }));
+  refused.link.post([step(1)]);
+  await refused.clock.advance(16_000);
+  assert.deepEqual(c, [true, false, "refused"]);
 });
 
 test("the wait after busy doubles up to RETRY_MAX_MS and starts afresh after a send", async () => {
@@ -383,19 +435,84 @@ test("a heartbeat that learns the pen moved stops; a penCall's answer is taken l
 test("presence: newcomers come as hello, leavers as bye; air from someone not here is dropped", async () => {
   const { link, socket } = makeLink();
   socket.joinAll();
+  link.listenTo([OTHER, THIRD, ME, OTHER]); // us and a repeat are skipped
+  assert.deepEqual(socket.channels.filter((c) => c.listen).map((c) => [c.topic, c.presenceKey]), [
+    [`live:${TOPIC}:air:${OTHER}`, null],
+    [`live:${TOPIC}:air:${THIRD}`, null],
+  ], "each other member's own topic, listened to and never tracked on");
   const got: string[] = [];
   link.on((m) => got.push(`${m.type} ${"user" in m ? m.user.slice(-1) : ""}${m.type === "pointer" ? ` ${m.x}` : ""}`));
   const meta = (user: string, name: string) => [{ user, name, kernel: "k1" }];
-  const air = socket.ch(":air");
-  air.presence({ [ME]: meta(ME, "Ben"), [OTHER]: meta(OTHER, "Sam") });
-  air.hear("air", { type: "pointer", session: S, user: OTHER, x: 5, y: 0, z: 0 });
-  air.hear("air", { type: "pointer", session: S, user: THIRD, x: 6, y: 0, z: 0 }); // not here
-  air.hear("air", { type: "pointer", session: S, user: ME, x: 7, y: 0, z: 0 }); // our own
-  air.hear("air", { type: "pointer", session: S, user: OTHER, x: 5, y: 0, z: 0, extra: 1 }); // fails its checks
-  air.hear("air", { type: "hello", session: S, user: OTHER, name: "Spoof", kernel: "k1" }); // who is here comes from presence
-  air.presence({ [ME]: meta(ME, "Ben"), [THIRD]: meta(THIRD, "Ana"), [OTHER + "x"]: meta(OTHER, "Bad key") });
+  socket.ch(":air").presence({ [ME]: meta(ME, "Ben") });
+  socket.ear(OTHER).presence({ [OTHER]: meta(OTHER, "Sam") });
+  socket.ear(OTHER).hear("air", { type: "pointer", session: S, user: OTHER, x: 5, y: 0, z: 0 });
+  socket.ear(THIRD).hear("air", { type: "pointer", session: S, user: THIRD, x: 6, y: 0, z: 0 }); // not here
+  socket.ear(OTHER).hear("air", { type: "pointer", session: S, user: OTHER, x: 5, y: 0, z: 0, extra: 1 }); // fails its checks
+  socket.ear(OTHER).hear("air", { type: "hello", session: S, user: OTHER, name: "Spoof", kernel: "k1" }); // who is here comes from presence
+  socket.ear(THIRD).presence({ [THIRD]: meta(THIRD, "Ana") });
+  socket.ear(OTHER).presence({});
   assert.deepEqual(got, ["hello 1", "pointer 1 5", "hello 2", "bye 1"]);
   assert.deepEqual(link.people().map((p) => p.name).sort(), ["Ana", "Ben"]);
+  // No longer a member (live_state no longer lists them): no longer listened to, so no longer here.
+  link.listenTo([OTHER]);
+  assert.equal(socket.ear(THIRD).left, true);
+  assert.deepEqual(got.at(-1), "bye 2");
+  assert.deepEqual(link.people().map((p) => p.name), ["Ben"]);
+});
+
+test("LV7 B3: a pointer, look or presence claiming another member is dropped, whoever's topic it comes on", async () => {
+  // Realtime carries no sender, so on one shared topic anyone could point or ask everyone to look as Sam. The server
+  // lets only Sam send on Sam's own topic, so the link reads each topic as its member's: a claim of anyone else on it
+  // is dropped. (Worked through: Ana (THIRD) is here; on Ana's topic, messages and presence saying "Sam" give nothing.)
+  const { link, socket } = makeLink();
+  socket.joinAll();
+  link.listenTo([OTHER, THIRD]);
+  const got: string[] = [];
+  link.on((m) => got.push(`${m.type} ${(m as { user: string }).user.slice(-1)}`));
+  socket.ear(THIRD).presence({ [THIRD]: [{ user: THIRD, name: "Ana", kernel: "k1" }] });
+  assert.deepEqual(got, ["hello 2"]);
+  // Sam has left (nothing on Sam's topic); Ana's connection keeps him "here" and speaks as him.
+  socket.ear(THIRD).presence({ [THIRD]: [{ user: THIRD, name: "Ana", kernel: "k1" }], [OTHER]: [{ user: OTHER, name: "Sam", kernel: "k1" }] });
+  socket.ear(THIRD).hear("air", { type: "look", session: S, user: OTHER, x: 1, y: 2, z: 3, size: 4 });
+  socket.ear(THIRD).hear("air", { type: "pointer", session: S, user: OTHER, x: 1, y: 0, z: 0 });
+  assert.deepEqual(got, ["hello 2"], "nothing as Sam");
+  assert.deepEqual(link.people().map((p) => p.user), [THIRD]);
+  // Sam really here: his own topic. Ana still can't speak for him, and he can't speak for Ana.
+  socket.ear(OTHER).presence({ [OTHER]: [{ user: OTHER, name: "Sam", kernel: "k1" }] });
+  socket.ear(THIRD).hear("air", { type: "look", session: S, user: OTHER, x: 1, y: 2, z: 3, size: 4 });
+  socket.ear(OTHER).hear("air", { type: "pointer", session: S, user: THIRD, x: 9, y: 0, z: 0 });
+  socket.ear(OTHER).hear("air", { type: "pointer", session: S, user: OTHER, x: 7, y: 0, z: 0 });
+  assert.deepEqual(got, ["hello 2", "hello 1", "pointer 1"]);
+  // Anything on our own topic (only we may send there) is never read as someone else's.
+  socket.ch(":air").hear("air", { type: "look", session: S, user: OTHER, x: 1, y: 2, z: 3, size: 4 });
+  assert.equal(got.length, 3);
+});
+
+test("moved and ended: the members' topics are left; on the new topic they are listened to again", async () => {
+  const { link, calls, socket } = makeLink();
+  socket.joinAll();
+  link.listenTo([OTHER]);
+  const old = socket.ear(OTHER);
+  old.presence({ [OTHER]: [{ user: OTHER, name: "Sam", kernel: "k1" }] });
+  const NEW = "f".repeat(32);
+  calls.answer("state", ok({ status: "ok", topic: NEW }));
+  socket.ch(":steps").hear("moved", { session: S });
+  await settle();
+  assert.equal(old.left, true);
+  assert.equal(socket.ear(OTHER).topic, `live:${NEW}:air:${OTHER}`);
+  assert.equal(socket.ch(":air").topic, `live:${NEW}:air:${ME}`);
+  link.close();
+  assert.equal(socket.ear(OTHER).left, true);
+  link.listenTo([THIRD]);
+  assert.equal(socket.channels.some((c) => c.topic.endsWith(THIRD)), false, "closed: nobody listened to");
+});
+
+test("serverState listens to the members it lists", async () => {
+  const { link, calls, socket } = makeLink();
+  socket.joinAll();
+  calls.answer("state", ok({ status: "ok", lastSeq: 0, syncSeq: null, pen: { rev: 1, holder: ME, since: 0, asks: [] }, members: [{ id: ME, name: "Ben" }, { id: OTHER, name: "Sam" }] }));
+  await link.serverState();
+  assert.deepEqual(socket.channels.filter((c) => c.listen).map((c) => c.topic), [`live:${TOPIC}:air:${OTHER}`]);
 });
 
 test("moved: the link follows the session to its new topic; if it was us, it ends as removed", async () => {

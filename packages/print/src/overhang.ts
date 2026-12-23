@@ -9,14 +9,50 @@
 // Worked by hand: a wall leaning out by λ from upright has outward normal at λ below the
 // horizontal: n_z = −sin λ. It needs support when λ > angle, that is when
 // −n_z > sin(angle). (A flat underside: λ = 90°, n_z = −1, always; an
-// upright wall: λ = 0, n_z = 0, never; at 45°, −n_z = sin 45° exactly, not.)
+// upright wall: λ = 0, n_z = 0, never; at 45°, −n_z = sin 45° exactly, not,
+// however its corners are rounded: roundingTilt.)
 // Triangles lying on the plate (every corner within 0.01 mm of the lowest
 // point of all the bodies, which the engine puts on the plate) rest on it.
+
+import { restingShare } from "./print-check.ts";
 
 /** The overhang angle the engine's supports use: degrees a wall may lean out from upright and print without them. */
 export const OVERHANG_ANGLE = 45;
 /** How close to the lowest point (mm) a triangle counts as lying on the plate: levelNote's 0.01 mm. */
 export const ON_PLATE_MM = 0.01;
+/** The most a face's rounding may add to the angle, degrees: only a sliver under about a thousandth of a mm across needs more, and it is judged as the file has it. */
+export const MOST_ROUNDING = 1;
+
+/**
+ * How far (radians) a triangle's lean may be off because its corners are written as 32-bit numbers, as a print file has
+ * them: a chamfer of exactly 45° comes back a few millionths of a degree either side, and the side over 45° must not ask
+ * for supports (bug-reports #37). Nothing else is allowed for: the angle itself is the rule's.
+ *
+ * Each coordinate is at most half a step of a 32-bit number off, |x|·2⁻²⁴, so each corner at most
+ * δ = 2⁻²⁴·√(X² + Y² + Z²), X, Y and Z the largest in the triangle. Moving three corners by up to δ along the normal tilts
+ * the plane by a slope of at most 2δ over the triangle's narrowest width, its shortest height: 2·area / longest side.
+ */
+export function roundingTilt(c: readonly number[]): number {
+  const most = [0, 1, 2].map((a) => Math.max(Math.abs(c[a]), Math.abs(c[3 + a]), Math.abs(c[6 + a])));
+  const u = [c[3] - c[0], c[4] - c[1], c[5] - c[2]];
+  const v = [c[6] - c[0], c[7] - c[1], c[8] - c[2]];
+  const twice = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+  const longest = Math.max(Math.hypot(...u), Math.hypot(...v), Math.hypot(v[0] - u[0], v[1] - u[1], v[2] - u[2]));
+  const tilt = (2 * 2 ** -24 * Math.hypot(...most) * longest) / twice;
+  return Math.min(tilt, (MOST_ROUNDING * Math.PI) / 180) || 0;
+}
+
+/**
+ * Whether a face whose unit outward normal has the height `nz` and corners `c` (nine numbers) leans out more than `angle`
+ * degrees from upright, past what its corners' rounding can account for (`roundingTilt`).
+ */
+export function leansPast(nz: number, c: readonly number[], angle: number): boolean {
+  const limit = (angle * Math.PI) / 180;
+  // Asked of the plain rule first: nearly every face is upright, on top or well under the angle.
+  if (!(-nz > Math.sin(limit))) return false;
+  return Math.asin(Math.min(1, -nz)) - limit > roundingTilt(c);
+}
+
 /** Below this much hanging area (mm², a 2 mm × 2.5 mm patch) the hint says supports are not needed: a sliver that small bridges. */
 export const SUPPORTS_MIN_MM2 = 5;
 
@@ -37,17 +73,17 @@ function* triangles(files: readonly Uint8Array[]): Generator<number[]> {
  * The area (mm²) of the bodies' faces that hang out more than `angle` degrees from upright with the plate not under
  * them: what supports would hold up. Faces are oriented by their corners' order (outward by the right-hand rule, as
  * the kernel writes them), never by the file's stored normal. Triangles with no area, or a corner that is not a
- * number, add nothing. 0 for no triangles, and for an angle that is not a number in 0–90. Each body is its own mesh, so
- * a face resting on another body (a plate on a column, before Combine) counts as hanging: the hint words carry no
- * figure for that reason.
+ * number, add nothing. 0 for no triangles, and for an angle that is not a number in 0–90. Of a face over another body (a
+ * plate on a column, before Combine) only the part with nothing under it counts, sampled (print-check.ts's
+ * `restingShare`); past its 50,000 triangles the whole face does.
  */
 export function overhangArea(files: readonly Uint8Array[], angle: number = OVERHANG_ANGLE): number {
   if (!(angle >= 0 && angle <= 90)) return 0;
   let floor = Infinity;
   for (const c of triangles(files)) for (const z of [c[2], c[5], c[8]]) if (Number.isFinite(z)) floor = Math.min(floor, z);
   if (!Number.isFinite(floor)) return 0;
-  const limit = Math.sin((angle * Math.PI) / 180);
   let area = 0;
+  let share: ReturnType<typeof restingShare> | undefined;
   for (const c of triangles(files)) {
     if (!c.every(Number.isFinite)) continue;
     if (Math.max(c[2], c[5], c[8]) - floor <= ON_PLATE_MM) continue; // on the plate
@@ -56,7 +92,10 @@ export function overhangArea(files: readonly Uint8Array[], angle: number = OVERH
     const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     const len = Math.hypot(n[0], n[1], n[2]);
     if (!(len > 0)) continue;
-    if (-n[2] / len > limit) area += len / 2;
+    if (!leansPast(n[2] / len, c, angle)) continue;
+    // The bodies are read as solids only once something hangs.
+    share ??= files.length < 2 ? null : restingShare(files.map((f) => [...triangles([f])]));
+    area += (len / 2) * (share === null ? 1 : share(c));
   }
   return area;
 }

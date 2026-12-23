@@ -11,9 +11,10 @@
 //    19,000 mm³ and the rows are Body 1, Body 3 and the new half Body 4.
 //    1280 px with a mouse and 375 px with taps.
 // 2. With a slow kernel (E2E_KERNEL_DELAY), a choice changed after OK while
-//    the kernel still checks (the operation switched to Join, a tool clicked
-//    out) records nothing and says so with the panel open; OK again records
-//    the new choice. Same bodies as combine.mjs: Box 1 40 × 30 × 20, Box 2
+//    the kernel still checks (the operation switched to Join) records
+//    nothing and says so with the panel open; OK again records the new
+//    choice. A tool clicked out in the view waits its turn: it goes once
+//    the question OK asks of it is cancelled. Same bodies as combine.mjs: Box 1 40 × 30 × 20, Box 2
 //    the same moved (20, 15, 10) (overlap 20 · 15 · 10 = 3,000 mm³), Box 3
 //    10 × 10 × 10 moved 100 along x: as made 24,000 + 24,000 + 1,000 =
 //    49,000 mm³. Box 2 joined to Box 1: 48,000 − 3,000 + 1,000 = 46,000.
@@ -238,7 +239,7 @@ try {
     }
   });
 
-  await check("1280 px, slow kernel: a tool clicked out after OK records nothing and says so; OK again cuts only the tool left", async () => {
+  await check("1280 px, slow kernel: a tool clicked out after OK is taken out once the question OK asks is cancelled; OK again cuts only the tool left", async () => {
     const page = await fresh(slowBrowser, 1280, 800, false, OVERLAP);
     try {
       await volumeIs(page, false, 49000, "as made"); // before Combine opens: no export goes out while it is open (#647)
@@ -246,8 +247,12 @@ try {
       await fields(page, "Body 1 | Body 2, Body 3", "Box 1, then Box 2 and Box 3");
       await okBusy(page);
       await at(page, TOP3);
+      // The click waits its turn (private bug-reports #76): OK asks about Box 3 first, which cuts nothing. Cancelled, the
+      // panel stays open and the click takes Box 3 out.
+      await until(page, () => document.getElementById("cut-ask")?.open === true, null, "OK asks about Box 3", 20000);
+      await fields(page, "Body 1 | Body 2, Body 3", "Box 3 still in until then");
+      await page.click("#cut-ask-cancel");
       await fields(page, "Body 1 | Body 2", "Box 3 taken out");
-      await until(page, (w) => document.getElementById("combine-error")?.hidden === false && document.getElementById("combine-error").textContent === w, CHANGED, "the changed choice said", 20000);
       assert.equal(await page.$eval("#combine-panel", (p) => p.hidden), false, "the panel stays open");
       assert.equal(await undoTitle(page), "Nothing to undo", "nothing recorded");
       assert.deepEqual(await items(page), ITEMS, "no Combine in the timeline");

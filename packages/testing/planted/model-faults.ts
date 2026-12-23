@@ -317,14 +317,14 @@ export const PLANTS: Record<ModelFault, Plant> = {
   },
   "lost-sketch-fails": {
     what: "settleKept never keeps a lost sketch's shape (the rule before 24d2)",
-    edits: [{ file: REBUILD, find: "    else if (was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f))))", replace: "    else if (false && was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f))))" }],
+    edits: [{ file: REBUILD, find: "    else if (was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f), made)))", replace: "    else if (false && was !== undefined && (await makesOutline(kernel, before, sketch, regionOf(f), made)))" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
   "kept-not-forgotten": {
     what: "settleKept never forgets a kept shape and extrudeSpec builds from it even when the sketch is whole again",
     edits: [
-      { file: REBUILD, find: "        if (await makesOutline(kernel, doc, sketch, regionOf(f))) {", replace: "        if (keptOf(doc, f) === undefined && (await makesOutline(kernel, doc, sketch, regionOf(f)))) {" },
+      { file: REBUILD, find: "        if (await makesOutline(kernel, doc, sketch, regionOf(f), made)) {", replace: "        if (keptOf(doc, f) === undefined && (await makesOutline(kernel, doc, sketch, regionOf(f), made))) {" },
       {
         file: REBUILD,
         find: "  const lost = (cause: LostCause, message: string, curves: string[]) => keptSpec(keptOf(doc, f), distance, flip, { cause, sketch: sketchId, message, curves }, kernel, region, both);",
@@ -343,7 +343,7 @@ export const PLANTS: Record<ModelFault, Plant> = {
   },
   "warning-dropped": {
     what: "an extrude built from its kept shape carries no warning",
-    edits: [{ file: REBUILD, find: "curves: idsOf(kept), warning, ...baseOf(kept.placement) };", replace: "curves: idsOf(kept), ...baseOf(kept.placement) };" }],
+    edits: [{ file: REBUILD, find: "curves: idsOf(kept), warning, ...(kept.origin === true", replace: "curves: idsOf(kept), ...(kept.origin === true" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
@@ -629,7 +629,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   },
   "kept-lies-flat": {
     what: "an extrude keeping a deleted sketch that was not on XY keeps its points only, so it is laid on XY",
-    edits: [{ file: REBUILD, find: "        next[f.id] = placement ? { ...shape, placement } : shape;", replace: "        next[f.id] = shape;" }],
+    edits: [{ file: REBUILD, find: "        next[f.id] = placement ? { ...shape, placement, ...(!isPlacedSketch(item) && { origin: true as const }) } : shape;", replace: "        next[f.id] = shape;" }],
     run: ["naming"],
     caught: "hand-worked: the XZ sketch deleted",
     why: "the hand-worked XZ delete comes first in the journey; the seeded sessions catch it too (a face sketch deleted under its cylinder)",
@@ -744,7 +744,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   "ref-not-dependency": {
     fault: "ref-not-dependency",
     what: "a pin's (or, from 27d, a projection's) feature is not one the sketch depends on, so a drag across the link is allowed and deleting the body doesn't ask",
-    edits: [{ file: SKETCH, find: "  const dependsOn = [...new Set([...(face === null ? [] : [face]), ...pins.flatMap((p) => p.feature ?? []), ...projected.map((p) => p.feature)])];", replace: "  const dependsOn = face === null ? [] : [face];" }],
+    edits: [{ file: SKETCH, find: "  const dependsOn = sketchInputs(item, { pins, projected });", replace: "  const dependsOn = sketchInputs(item, {});" }],
     run: ["naming"],
     caught: "Fusion answers",
   },
@@ -766,7 +766,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   },
   "own-face-targets-only": {
     what: "a sketch is offered only its own face's edges, as in 26f, so a centre can't be snapped onto another body or another face",
-    edits: [{ file: EDGES, find: "  const all = scene.bodies.filter((b) => before.has(madeBy(b))).flatMap((b) => placedTargets(b.view, b.names, plane, undefined, madeBy(b)));", replace: "  const facePlane = features[at].intent.parameters.plane;\n  const own = isFacePlane(facePlane) ? findInScene(faceReference(facePlane), scene) : null;\n  const all = own?.status === \"found\" ? scene.bodies.flatMap((b, k) => (k === sceneHit(scene, \"face\", own.index)!.body ? placedTargets(b.view, b.names, plane, sceneHit(scene, \"face\", own.index)!.index) : [])) : [];" }, { file: EDGES, find: 'import { findInScene, madeBy, type Scene } from "./scene.ts";', replace: 'import { findInScene, madeBy, sceneHit, type Scene } from "./scene.ts";' }],
+    edits: [{ file: EDGES, find: "  const maker = pinMaker(doc);\n  // A Pattern's copies share their names, so no point can follow one of them (bug-reports #60): lined up with, never pinned to.\n  const copied = patternCopyMakers(doc);\n  const all = scene.bodies.filter((b) => before.has(madeBy(b))).flatMap((b) => {\n    const by = madeBy(b);\n    // #43: each names the item its corner or edge comes from, not the last to change the body.\n    return placedTargets(b.view, b.names, plane, undefined, by).map((t) => ({ ...t, feature: maker(by, t.name, t.kind === \"endpoint\"), ...(onCopy(b.body, t.name, copied) && { shared: true as const }) }));\n  });", replace: "  const facePlane = features[at].intent.parameters.plane;\n  const own = isFacePlane(facePlane) ? findInScene(faceReference(facePlane), scene) : null;\n  const all = own?.status === \"found\" ? scene.bodies.flatMap((b, k) => (k === sceneHit(scene, \"face\", own.index)!.body ? placedTargets(b.view, b.names, plane, sceneHit(scene, \"face\", own.index)!.index) : [])) : [];" }, { file: EDGES, find: 'import { findInScene, madeBy, type Scene } from "./scene.ts";', replace: 'import { findInScene, madeBy, sceneHit, type Scene } from "./scene.ts";' }],
     run: ["naming"],
     caught: "Design offers no",
     why: "the naming harness snaps onto the target the model names, and finds none to snap onto before any check runs",
@@ -775,7 +775,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   "projection-stays-put": {
     fault: "projection-stays-put",
     what: "a projection is never followed: its curve stays where it was projected, whatever its edge does",
-    edits: [{ file: REBUILD, find: "    projected.push({ id: q.id, ...placesOf(content, q, shape, cornerOrder(body!.view, found.edge, corners) !== null) });", replace: "    projected.push({ id: q.id, points: [] });" }],
+    edits: [{ file: REBUILD, find: "    projected.push({ id: q.id, ...placesOf(content, q, shape, edgeEnds(body!.view, found.edge, corners)) });", replace: "    projected.push({ id: q.id, points: [] });" }],
     run: ["naming"],
     caught: "Fusion answers",
   },
@@ -853,13 +853,13 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   },
   "projection-ends-nearest": {
     what: "a followed line's ends always go to the nearer places, never by its corners' names, so a corner moved past the line's other end swaps them",
-    edits: [{ file: PROJECTION, find: "    const [a, b] = named || moved(shape.a, shape.b) <= moved(shape.b, shape.a) ? [shape.a, shape.b] : [shape.b, shape.a];", replace: "    const [a, b] = moved(shape.a, shape.b) <= moved(shape.b, shape.a) ? [shape.a, shape.b] : [shape.b, shape.a];" }],
+    edits: [{ file: PROJECTION, find: "    const straight = as !== turned ? as : (p.corners === undefined && ends?.ordered === true) || moved(shape.a, shape.b) <= moved(shape.b, shape.a);", replace: "    const straight = moved(shape.a, shape.b) <= moved(shape.b, shape.a);" }],
     run: ["naming"],
     caught: "projection-hunt: C3:",
   },
   "projection-ends-swap": {
     what: "a followed line's ends go in the shape's order with no least-move check, so a round edge seen edge on whose axis turns over swaps them",
-    edits: [{ file: PROJECTION, find: "    const [a, b] = named || moved(shape.a, shape.b) <= moved(shape.b, shape.a) ? [shape.a, shape.b] : [shape.b, shape.a];", replace: "    const [a, b] = [shape.a, shape.b];" }],
+    edits: [{ file: PROJECTION, find: "    const straight = as !== turned ? as : (p.corners === undefined && ends?.ordered === true) || moved(shape.a, shape.b) <= moved(shape.b, shape.a);", replace: "    const straight = true;" }],
     run: ["naming"],
     caught: "projection-hunt: C2:",
   },

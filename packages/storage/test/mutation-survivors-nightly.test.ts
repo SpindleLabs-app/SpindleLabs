@@ -136,17 +136,18 @@ test("journal keys only count with an id after the prefix; other keys are left a
   assert.equal(journal.items.size, 2, "both left as they were");
 });
 
-test("a kept entry (one the store couldn't take last visit) goes back though the store's last save is its own writer's, newer (catches `over !== undefined && holds !== undefined` made true or ||, and `over !== undefined` made true)", async () => {
-  // The store holds 45, saved at 1000 by writer "b". The entry, 46, is marked kept (written 500, by "b"): it is the
-  // project's newest state, shown and owed to the store, so it goes back whatever the times say.
+test("a kept entry (one the store couldn't take last visit) naming no state, over a newer save, is kept beside it, never put over it or dropped (bug-reports #47; catches `entry.base !== null` made true)", async () => {
+  // The store holds 45, saved at 1000 by writer "b". The entry, 46, is marked kept (written 500, by "b"): it is owed to
+  // the store, so it is never just dropped as older; but the store's 45 is newer than it, so it doesn't go over that
+  // either (it did, which put old work over newer saved work: bug-reports #47). Both are kept.
   let t = 1000;
   const store = projectStore(memoryKeyValue(), [], () => new Date(t));
   await store.save("p", part(45), undefined, undefined, false, "b");
   t = 2000;
   const journal = fakeStorage();
   journal.setItem(unsavedKey("p"), journalEntry(projectToJson(part(46)), new Date(500), true, null, "b"));
-  assert.deepEqual(await recoverUnsaved(store, journal, []), []);
-  assert.equal(widthOf(await store.open("p")), 46);
+  assert.equal((await recoverUnsaved(store, journal, [], () => "copy")).length, 1);
+  assert.deepEqual([widthOf(await store.open("p")), widthOf(await store.open("copy"))], [45, 46]);
   assert.equal(journal.items.size, 0);
 });
 

@@ -89,10 +89,17 @@ const C45 = Math.SQRT1_2;
 /** A point `t` along the 45° diagonal and `s` across it (anticlockwise), in the XY plane. */
 const along = (t: number, s: number): [number, number] => [t * C45 - s * C45, t * C45 + s * C45];
 
-/** A closed loop of lines through `pts`, the line tool's way: each line's start shares the last one's end. */
+/** A closed loop of lines through `pts`, the line tool's way: each line's start is the last one's end, the last ends on the first. */
 function loop(doc: DesignDocument, sketch: string, pts: readonly [number, number][]): DesignDocument {
   let d = doc;
-  for (let i = 0; i < pts.length; i++) d = drawLine(d, sketch, pts[i], pts[(i + 1) % pts.length]).doc;
+  const curves = () => d.sketches.find((s) => s.id === sketch)!.curves;
+  let [first, last]: (string | undefined)[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    d = drawLine(d, sketch, last ?? pts[i], i === pts.length - 1 ? first! : pts[i + 1]).doc;
+    const line = curves().at(-1) as { start: string; end: string };
+    first ??= line.start;
+    last = line.end;
+  }
   return d;
 }
 

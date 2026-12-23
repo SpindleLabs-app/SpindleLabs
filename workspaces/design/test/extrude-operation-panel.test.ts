@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bodyChoices, boxesMeet, operationNote, REACH, tickedBodies, touchingOnly, type Bounds } from "../src/extrude-operation.ts";
-import { extrudePanel, NEW_BODY_NOTE } from "../src/extrude-panel.ts";
+import { extrudePanel, FACE_NEW_BODY_NOTE, NEW_BODY_NOTE } from "../src/extrude-panel.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -164,12 +164,43 @@ test("hand-worked: a Cut whose extrude only touches the bodies ticked says it po
   assert.deepEqual(operationNote("cut", one, touchingOnly(down, bodies)), { text: "The extrude is cut from Body 1.", ready: true });
   // Join onto a face is what a sketch on a face is for: touching only is right there, so Join's words don't change.
   assert.deepEqual(operationNote("join", one, touchingOnly(up, bodies)), { text: "The extrude is joined to Body 1.", ready: true });
-  // Two ticked, one reached properly: the Cut does something, so no warning (OK's own question covers the one it misses).
+  // Two ticked, one reached properly: the Cut does something, so no warning, but only the body it goes into is "cut
+  // from" (it said "cut from Body 1 and Body 2" with Body 1 left whole: beginner run 22 Dec 2026).
   const two = [...one, { body: "body:feature-4", label: "Body 2", ticked: true }];
-  assert.deepEqual(operationNote("cut", two, new Set(["body:feature-1"])).text, "The extrude is cut from Body 1 and Body 2.");
+  assert.deepEqual(operationNote("cut", two, new Set(["body:feature-1"])).text, "The extrude is cut from Body 2. It only touches Body 1, which it doesn't cut.");
+  assert.deepEqual(operationNote("cut", two).text, "The extrude is cut from Body 1 and Body 2.");
   // The boundary: sinking into the top by 0.9 × REACH still counts as touching only, 1.1 × REACH counts as reaching in.
   for (const [k, only] of [[0.9, true], [1.1, false]] as const) {
     assert.equal(touchingOnly(box([2, 2, 5 - k * REACH], [6, 6, 25]), bodies).size === 1, only, `${k} × REACH into the top`);
     assert.equal(touchingOnly(box([2, 2, -25], [6, 6, -5 + k * REACH]), bodies).size === 1, only, `${k} × REACH into the bottom`);
   }
+});
+
+test("a new body from a profile on a body's face says it cuts no hole, whatever was chosen in between", () => {
+  const { panel, $ } = setup();
+  const choose = (op: string) => {
+    const select = $<HTMLSelectElement>("extrude-operation");
+    select.value = op;
+    select.dispatchEvent(new (select.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+  };
+  panel.show("Sketch 1", "20", true, true);
+  assert.equal($("extrude-what").textContent, "This adds a separate piece. It does not cut a hole.");
+  // Cut has its own words; back to New body, the face's come back.
+  choose("cut");
+  panel.showBodies([{ body: "body:feature-1", label: "Body 1", ticked: true }], "The extrude is cut from Body 1.", true);
+  assert.equal($("extrude-what").textContent, "The extrude is cut from Body 1.");
+  // A profile picked while Cut is chosen leaves the Cut's words.
+  panel.showProfile("Sketch 1", true);
+  assert.equal($("extrude-what").textContent, "The extrude is cut from Body 1.");
+  choose("new");
+  assert.equal($("extrude-what").textContent, FACE_NEW_BODY_NOTE);
+  // A sketch on a plane picked instead: the ordinary note, and again the face's.
+  panel.showProfile("Sketch 2", false);
+  assert.equal($("extrude-what").textContent, NEW_BODY_NOTE);
+  panel.showProfile("Sketch 1", true);
+  assert.equal($("extrude-what").textContent, FACE_NEW_BODY_NOTE);
+  // Opened again on a plane's sketch, with no Operation row (Combine hidden): the ordinary note.
+  panel.hide();
+  panel.show("Sketch 2", "20");
+  assert.equal($("extrude-what").textContent, NEW_BODY_NOTE);
 });

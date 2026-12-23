@@ -30,20 +30,25 @@ const encoder = new TextEncoder();
 /** A plain file's limit, as the app applies it today. */
 export const MAX_PLAIN_BYTES = 64 * 1024 * 1024;
 
-/** JSON with every object's keys sorted, 2-space indent and a final newline (spec 4.5). */
+/**
+ * JSON with every object's keys sorted, 2-space indent and a final newline (spec 4.5): what JSON.stringify(sorted, null, 2)
+ * writes, except that -0 is written "-0" (JSON.stringify writes "0"), so a field a newer writer put in a manifest comes
+ * back from a save exactly as it was read (.spindle plan PR 4). Strings, other numbers and literals are JSON.stringify's.
+ */
 export function canonicalJson(value: unknown): string {
-  const sort = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(sort);
-    if (typeof v === 'object' && v !== null) {
-      const out: Record<string, unknown> = {};
-      for (const k of Object.keys(v).sort()) {
-        Object.defineProperty(out, k, { value: sort((v as Record<string, unknown>)[k]), enumerable: true, writable: true, configurable: true });
-      }
-      return out;
+  const write = (v: unknown, indent: string): string => {
+    if (Object.is(v, -0)) return '-0';
+    if (typeof v !== 'object' || v === null) return JSON.stringify(v) ?? 'null';
+    const inner = `${indent}  `;
+    if (Array.isArray(v)) {
+      if (v.length === 0) return '[]';
+      return `[\n${v.map((x) => `${inner}${write(x, inner)}`).join(',\n')}\n${indent}]`;
     }
-    return v;
+    const keys = Object.keys(v).sort().filter((k) => (v as Record<string, unknown>)[k] !== undefined);
+    if (keys.length === 0) return '{}';
+    return `{\n${keys.map((k) => `${inner}${JSON.stringify(k)}: ${write((v as Record<string, unknown>)[k], inner)}`).join(',\n')}\n${indent}}`;
   };
-  return `${JSON.stringify(sort(value), null, 2)}\n`;
+  return `${write(value, '')}\n`;
 }
 
 /** "package" when the bytes start "PK\x03\x04", otherwise "plain" (JSON). */
@@ -100,6 +105,7 @@ export async function readPackage(bytes: Uint8Array): Promise<ReadResult> {
   if (!second || second.name !== 'manifest.json' || byOffset[1] !== second) {
     throw new FormatError('manifest-not-second', 'the second entry must be "manifest.json"');
   }
+  if (second.uncompressedSize > MAX_PLAIN_BYTES) throw new FormatError('part-too-large', `manifest.json is over ${MAX_PLAIN_BYTES} bytes`);
   const parsed = validateManifest(parseStrictJsonBytes(await readEntryData(bytes, second), 'manifest.json'));
 
   // the manifest against the zip
@@ -116,6 +122,10 @@ export async function readPackage(bytes: Uint8Array): Promise<ReadResult> {
     if (!e) throw new FormatError('missing-part', `${part.path} is listed in the manifest but not in the file`);
     if (e.uncompressedSize !== part.size) {
       throw new FormatError('size-mismatch-manifest', `${part.path} is ${e.uncompressedSize} bytes; the manifest says ${part.size}`);
+    }
+    // A plain project's own limit, before a byte of it is unpacked.
+    if (part.role === 'history' && e.uncompressedSize > MAX_PLAIN_BYTES) {
+      throw new FormatError('part-too-large', `${part.path} is over ${MAX_PLAIN_BYTES} bytes`);
     }
   }
   const listed = new Set(parsed.parts.map((p) => p.path));
@@ -228,6 +238,7 @@ export async function writePackage(contents: PackageContents): Promise<Uint8Arra
   }
   validateManifest(manifest);
   const historyPart = manifest.parts.find((p) => p.role === 'history')!;
+  if (historyPart.size > MAX_PLAIN_BYTES) throw new FormatError('part-too-large', `${historyPart.path} is over ${MAX_PLAIN_BYTES} bytes`);
   readHistory(contents.parts.get(historyPart.path)!, 'bad-history', historyPart.path);
   const inputs: ZipInput[] = [
     { name: 'mimetype', data: encoder.encode(PACKAGE_MEDIA_TYPE), method: 0 },

@@ -60,8 +60,11 @@ test("Ben's run: 'Would break', where it is pushed and held, the material, and w
   ]);
   assert.equal(
     summaryText(r),
-    ["TestLab result: Would break (safety factor 0.182)", "Part: Body 1", "Made of: PLA, printed", "Pushed: 9,800 N down on Top face", "Held: Top face 2", "It would start to break at about 1,780 N.", "Linear static estimate: no buckling, fatigue, contact, big bends or impacts.", "An estimate, not a promise."].join("\n"),
+    ["TestLab result: Would break (safety factor 0.182)", "Part: Body 1", "Made of: PLA, printed", "Pushed: 9,800 N down on Top face", "Held: Top face 2", "It would start to break at about 1,780 N.", "Linear static estimate: no own weight, buckling, fatigue, contact, big bends or impacts.", "An estimate, not a promise."].join("\n"),
   );
+  // An out-of-date result's summary says so on its second line (bug-reports #33, A4-6), as the card's heading does.
+  assert.deepEqual(summaryText(r, true).split("\n").slice(0, 2), ["TestLab result: Would break (safety factor 0.182)", "Out of date: the design changed since this was run."]);
+  assert.equal(summaryText(r, true).split("\n").length, summaryText(r).split("\n").length + 1);
   // Past breaking the linear 192 MPa and 8.03 mm are not real: the card never shows them, the details say why.
   const doc = new Window().document as unknown as Document;
   const box = resultSection(doc, r, "stress", false, () => {});

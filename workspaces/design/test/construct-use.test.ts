@@ -253,7 +253,10 @@ test("the data: a sketch on a construction plane reads back; every break of it i
   assert.throws(broken((c) => delete c.drawn), { message: `${at} is on a construction plane but has no frame it was drawn with` });
   assert.throws(broken((c) => (c.drawn = { origin: [0, 0, 0], xAxis: [0, 0, 1], normal: [0, 0, 1] })), { message: `${at}'s frame has no frame: its normal is nothing or its xAxis lies along it` });
   assert.throws(broken((c) => (c.face = { frame: c.drawn, side: 1 })), { message: `${at} is on a construction plane but keeps a face's frame` });
-  assert.throws(broken((_, f) => (f.dependsOn = [])), { message: `${at} is on construction ${plane} but does not depend on it` });
+  // Not depending on its plane (an edit dropped it until 22 Dec 2026, app-wide hunt A1-1): read back with it, as it was.
+  const spoiled = JSON.parse(JSON.stringify(doc));
+  spoiled.timeline.features.find((x: { id: string }) => x.id === id).dependsOn = [];
+  assert.deepEqual(readDesignDocument(spoiled), doc);
   assert.throws(broken((_, f) => (((f.intent as Record<string, Record<string, unknown>>).parameters.plane = "construct:feature-1"), (f.dependsOn = ["feature-1"]))), { message: `${at} is on "construct:feature-1", which is not a construction plane before it in the timeline` });
   // A sketch on an origin plane keeps no construction frame.
   assert.throws(broken((_, f) => (((f.intent as Record<string, Record<string, unknown>>).parameters.plane = "XY"), (f.dependsOn = []))), { message: `${at} is on "XY" but keeps a construction plane's frame` });
@@ -365,7 +368,7 @@ test("version 28 (59a3): version 27 data using a construction plane, a Mirror ac
   const as27 = (d: DesignDocument) => ({ ...JSON.parse(JSON.stringify(d)), version: 27 });
   const refused = (what: string) => ({ message: "Design data says version 27 but uses a construction plane or its eye, which version 28 brought", what });
   // A plane alone, no sketch on it, no Mirror, no eye: 26 brought it, so version 27 data with it opens (as the current version).
-  assert.equal(readDesignDocument(as27(settledDoc)).version, 31);
+  assert.equal(readDesignDocument(as27(settledDoc)).version, 34);
   const sketched = addConstructSketch(settledDoc, plane).doc;
   assert.throws(() => readDesignDocument(as27(sketched)), { message: refused("sketch").message });
   // Its `drawn` alone is enough: a version 27 reader never wrote it (the plane put back to XY, so only `drawn` says 28).
@@ -377,11 +380,11 @@ test("version 28 (59a3): version 27 data using a construction plane, a Mirror ac
   const mirrored = insertDuplicates(settledDoc, ["body:feature-1"], `construct:${plane}`).doc;
   assert.throws(() => readDesignDocument(as27(mirrored)), { message: refused("mirror").message });
   // A Mirror across an origin plane is version 12's: still opens.
-  assert.equal(readDesignDocument(as27(insertDuplicates(settledDoc, ["body:feature-1"], "XY").doc)).version, 31);
+  assert.equal(readDesignDocument(as27(insertDuplicates(settledDoc, ["body:feature-1"], "XY").doc)).version, 34);
   assert.throws(() => readDesignDocument(as27(hideRow(settledDoc, plane, true))), { message: refused("eye").message });
   assert.throws(() => readDesignDocument(as27(hideRow(settledDoc, EYE_FOLDERS.constructions, true))), { message: refused("folder").message });
   // Another eye (the Bodies folder's) is older than 28: still opens.
-  assert.equal(readDesignDocument(as27(hideRow(settledDoc, EYE_FOLDERS.bodies, true))).version, 31);
+  assert.equal(readDesignDocument(as27(hideRow(settledDoc, EYE_FOLDERS.bodies, true))).version, 34);
   // Each read back at 28 as saved.
   for (const d of [sketched, mirrored, hideRow(settledDoc, plane, true)]) assert.deepEqual(readDesignDocument(JSON.parse(JSON.stringify(d))), d);
 });

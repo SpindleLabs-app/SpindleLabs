@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { blobSource, bytesSource, MAX_MOOV_BYTES, MAX_SAMPLES, mp4Sample, readMp4, type ByteSource, type Mp4File, type Mp4Track } from "../src/mp4/index.ts";
 import { VideoError, type VideoErrorCode } from "../src/errors.ts";
-import { be, box, buildMp4, cc, concat, find, full, IDENTITY, mulberry32, u16, u32, u64, u8, zeros, type FileSpec, type TrackSpec } from "./mp4-build.ts";
+import { AVCC, be, box, buildMp4, cc, concat, find, full, IDENTITY, mulberry32, u16, u32, u64, u8, zeros, type FileSpec, type TrackSpec } from "./mp4-build.ts";
 
 const fixtures = fileURLToPath(new URL("./fixtures/", import.meta.url));
 const oracle = JSON.parse(readFileSync(join(fixtures, "oracle.json"), "utf8"));
@@ -19,11 +19,16 @@ const samples = (t: Mp4Track) => Array.from({ length: t.samples.count }, (_, k) 
 // ---------------------------------------------------------------- the oracle
 
 // FFmpeg's names for the sample entry codes in the fixtures.
-const CODEC: Record<string, string> = { avc1: "h264", mp4a: "aac" };
+const CODEC: Record<string, string> = { avc1: "h264", mp4a: "aac", hvc1: "hevc", Opus: "opus", vp09: "vp9", av01: "av1" };
+// FFmpeg's names for the colour numbers in the fixtures (ISO/IEC 23091-2: 1 is BT.709 for each, 2 unspecified).
+const PRIMARIES: Record<number, string | null> = { 1: "bt709", 2: null };
+const TRANSFER: Record<number, string | null> = { 1: "bt709", 2: null };
+const MATRIX: Record<number, string | null> = { 1: "bt709", 2: null };
+const hex = (b: Uint8Array | null) => (b ? Buffer.from(b).toString("hex") : null);
 
 test("agrees exactly with FFmpeg on every MP4 fixture: every packet's times, size, byte offset and keyframe flag, every shown frame", async () => {
   const mp4s = oracle.files.filter((f: any) => f.file.endsWith(".mp4"));
-  assert.equal(mp4s.length, 7);
+  assert.equal(mp4s.length, 14);
   for (const file of mp4s) {
     const m = await read(readFileSync(join(fixtures, file.file)));
     assert.equal(m.tracks.length, file.streams.length, file.file);
@@ -32,6 +37,10 @@ test("agrees exactly with FFmpeg on every MP4 fixture: every packet's times, siz
       const where = `${file.file} stream ${i}`;
       assert.equal(t.kind, s.type, where);
       assert.equal(CODEC[t.codec], s.codec, where);
+      assert.equal(t.codec, s.codecTag, where);
+      // F1c2: the description a decoder is given is exactly the configuration FFmpeg hands its own decoder (extradata):
+      // avcC, hvcC and av1C bodies, the AudioSpecificConfig, OpusHead made from dOps; VP9 has none.
+      assert.equal(hex(t.decoder!.description), s.extradata, where);
       // FFmpeg's time base for an MP4 track is 1 / the track's timescale.
       assert.deepEqual([1, t.timescale], s.timeBase, where);
       // How FFmpeg reports times: it moves every packet by the edit list, so
@@ -40,27 +49,45 @@ test("agrees exactly with FFmpeg on every MP4 fixture: every packet's times, siz
       // "discard". Worked through for h264-bframes-aac.mp4's video: elst
       // media time 1024, no gap, so shift = −1024; sample 1 has dts 0 and
       // ctts 1024, so cts 1024: FFmpeg's pts 0, dts −1024, as its JSON says.
+      //
+      // FFmpeg also keeps every pts at or after its dts: in a track with
+      // negative composition offsets and no edit list it moves every pts
+      // later by the most negative offset (its "dts shift"). Order and spacing
+      // are the same; the file's own presentation times are ours. Worked
+      // through for h264-frag-moof-base.mp4: offsets down to −512, so FFmpeg's
+      // first frame is at 512 where the file puts it at 0.
+      let lowest = 0;
+      for (let k = 0; k < t.samples.count; k++) lowest = Math.min(lowest, t.samples.ctsOffset[k]);
+      const ffmpegShift = t.edits.length === 0 ? -lowest : 0;
+      if (file.file === "h264-frag-moof-base.mp4") assert.equal(ffmpegShift, 512);
       assert.equal(t.samples.count, s.packets.length, where);
       s.packets.forEach((p: any, k: number) => {
         const ours = mp4Sample(t, k);
         const at = `${where} packet ${k}`;
-        assert.equal(ours.pts, p.pts, at);
+        assert.equal(ours.pts + ffmpegShift, p.pts, at);
         assert.equal(ours.dts + t.shift, p.dts, at);
         assert.equal(ours.key, p.key, at);
         assert.equal(!ours.shown, p.discard, at);
         assert.equal(ours.size, p.size, at);
         assert.equal(ours.offset, p.pos, at);
         // FFmpeg leaves out packet durations on the variable-rate file; where it gives one it is the stts duration.
-        if (p.duration !== null) assert.equal(ours.duration, p.duration, at);
+        // In a fragmented file's audio it gives AAC's frame length (1024) instead of the trun's:
+        // there ours must reach FFmpeg's next decode time, or for the last its stream length.
+        if (p.duration !== null && !(m.fragmented && t.kind === "audio")) assert.equal(ours.duration, p.duration, at);
+        if (m.fragmented) assert.equal(ours.dts + ours.duration, k + 1 < s.packets.length ? s.packets[k + 1].dts : s.durationTs, at);
       });
       if (s.type === "video") {
         // The decoded frames, in presentation order: the shown samples sorted by pts.
         const shown = samples(t).filter((x) => x.shown).sort((x, y) => x.pts - y.pts);
-        assert.deepEqual(shown.map((x) => x.pts), s.frames.map((f: any) => f.pts), where);
+        assert.deepEqual(shown.map((x) => x.pts + ffmpegShift), s.frames.map((f: any) => f.pts), where);
         assert.deepEqual(shown.map((x) => x.key), s.frames.map((f: any) => f.key), where);
         assert.deepEqual([t.width, t.height], [s.width, s.height], where);
         // FFmpeg's rotation is counterclockwise; ours is the clockwise turn: 360 − theirs.
         assert.equal(t.rotation, (360 - s.rotation) % 360, where);
+        // Colour where the file's sample entry gives it (colr, or VP9's vpcC); FFmpeg may also read it from the stream.
+        if (t.colour) {
+          assert.deepEqual([PRIMARIES[t.colour.primaries], TRANSFER[t.colour.transfer], MATRIX[t.colour.matrix], t.colour.fullRange ? "pc" : "tv"], [s.colour.primaries, s.colour.transfer, s.colour.space, s.colour.range], where);
+        }
       } else {
         assert.deepEqual([t.channels, t.sampleRate], [s.channels, s.sampleRate], where);
       }
@@ -133,7 +160,7 @@ const tiny = concat(
           full("vmhd", 0, 1, zeros(8)),
           box("dinf", full("dref", 0, 0, u32(1), full("url ", 0, 1))),
           box("stbl",
-            full("stsd", 0, 0, u32(1), box("avc1", zeros(6), u16(1), zeros(16), u16(16), u16(16), u32(0x480000), u32(0x480000), zeros(4), u16(1), zeros(32), u16(24), be(2, -1))),
+            full("stsd", 0, 0, u32(1), box("avc1", zeros(6), u16(1), zeros(16), u16(16), u16(16), u32(0x480000), u32(0x480000), zeros(4), u16(1), zeros(32), u16(24), be(2, -1), AVCC)),
             full("stts", 0, 0, u32(1), u32(3), u32(100)),
             full("stss", 0, 0, u32(2), u32(1), u32(3)),
             full("stsc", 0, 0, u32(1), u32(1), u32(3), u32(1)),
@@ -163,8 +190,9 @@ test("hand-worked: a tiny MP4 of 3 samples with an edit list starting at sample 
     const s = mp4Sample(t, k);
     assert.ok(tiny.subarray(s.offset, s.offset + s.size).every((x) => x === fill));
   }
-  // The whole sample entry is kept for the codec configuration (F1c2).
-  assert.equal(t.sampleEntry.length, 86);
+  // The whole sample entry is kept: 86 bytes of fixed fields, then the 25-byte avcC (F1c2).
+  assert.equal(t.sampleEntry.length, 111);
+  assert.deepEqual(t.decoder, { codec: "avc1.42c01e", description: AVCC.subarray(8) });
   assert.equal(String.fromCharCode(...t.sampleEntry.subarray(4, 8)), "avc1");
 });
 
@@ -322,16 +350,17 @@ function model(t: TrackSpec, movieTs: number) {
     }
   }
   let shift = 0;
-  let shown = (_c: number) => true;
+  let shown = (_c: number, _d: number) => true;
   if (t.edits) {
     const gap = t.edits.filter(([, m]) => m === -1).reduce((n, [s]) => n + s, 0);
     let delay = 0;
     while (delay * movieTs < gap * ts) delay++;
     const [seg, m] = t.edits[t.edits.length - 1];
     shift = delay - m;
-    shown = (c) => c >= m && (seg === 0 || (c - m) * movieTs < seg * ts);
+    // On at some time in the edit: starts before its end, and at or after its start or lasting past it.
+    shown = (c, d) => (c >= m || c + d > m) && (seg === 0 || (c - m) * movieTs < seg * ts);
   }
-  return dts.map((d, k) => ({ dts: d, cts: cts[k], pts: cts[k] + shift, duration: durations[k], offset: where[k], size: t.sizes[k], key: key[k], shown: shown(cts[k]) }));
+  return dts.map((d, k) => ({ dts: d, cts: cts[k], pts: cts[k] + shift, duration: durations[k], offset: where[k], size: t.sizes[k], key: key[k], shown: shown(cts[k], durations[k]) }));
 }
 
 test("seeded (2026): 300 random files agree with a simple model sample by sample", async () => {
@@ -423,10 +452,11 @@ test("break: each box the reader needs, cut short, is refused as box-short", asy
   // The co64 and stz2 forms, and the sample entries.
   await refuses(shrinkType(file({ co64: true }), "co64"), "mp4-box-short");
   await refuses(shrinkType(file({ stz2: 8 }), "stz2"), "mp4-box-short");
-  await refuses(shrinkType(file(), "avc1"), "mp4-box-short", /"avc1" box/);
-  await refuses(shrinkType(file({ handler: "soun", codec: "mp4a" }), "mp4a"), "mp4-box-short", /"mp4a" box/);
-  await refuses(shrinkType(file({ handler: "soun", codec: "mp4a", soundVersion: 1 }), "mp4a"), "mp4-box-short");
-  await refuses(shrinkType(file({ handler: "soun", codec: "mp4a", soundVersion: 2 }), "mp4a"), "mp4-box-short");
+  // (The sample entries without their codec settings boxes, so the cut lands in the fixed fields; F1c2's boxes are cut in their own test.)
+  await refuses(shrinkType(file({ config: [] }), "avc1"), "mp4-box-short", /"avc1" box/);
+  await refuses(shrinkType(file({ handler: "soun", codec: "mp4a", config: [] }), "mp4a"), "mp4-box-short", /"mp4a" box/);
+  await refuses(shrinkType(file({ handler: "soun", codec: "mp4a", soundVersion: 1, config: [] }), "mp4a"), "mp4-box-short");
+  await refuses(shrinkType(file({ handler: "soun", codec: "mp4a", soundVersion: 2, config: [] }), "mp4a"), "mp4-box-short");
   // A table whose entry count says more than it holds.
   await refuses(poke(file(), "stts", 4, 2), "mp4-box-short", /lists 2 entries of 8 bytes and holds 8 bytes/);
   await refuses(poke(file(), "stsz", 8, 4), "mp4-box-short");
@@ -548,8 +578,8 @@ test("break: a movie box over the limit is refused before it is read", async () 
   assert.deepEqual(asked, [16]);
 });
 
-test("break: a fragmented MP4 (moof) is refused until F1c2 reads it", async () => {
-  await refuses(concat(tiny, box("moof", full("mfhd", 0, 0, u32(1)))), "mp4-fragmented");
+test("break: a fragment (moof) in a file whose movie box doesn't say it has fragments is refused (F1c2 reads fragmented files)", async () => {
+  await refuses(concat(tiny, box("moof", full("mfhd", 0, 0, u32(1)))), "mp4-fragment", /no mvex box/);
 });
 
 test("break: a zero timescale, movie or track, is refused", async () => {
@@ -622,9 +652,11 @@ test("break: edit times past exact whole numbers are refused as time-range", asy
 });
 
 test("break: durations past 2^53 ticks are refused as time-range", async () => {
-  // 2^22 + 1 samples of size 0 in one chunk, each 2^32 − 1 ticks long: the sum passes 2^53.
+  // 2^22 + 1 samples of size 1 in one chunk, each 2^32 − 1 ticks long: the sum passes 2^53.
   const n = 2 ** 22 + 1;
-  const f = file({ stts: [[n, 0xffffffff]], sizes: [1, 1, 1], constantSize: true, stsc: [[1, n, 1]], chunkOffsets: [28] });
+  // An mdat of n bytes after the movie box, so the chunk's n 1-byte samples
+  // fit in the file (else it is refused before its times are added up).
+  const f = file({ stts: [[n, 0xffffffff]], sizes: [1, 1, 1], constantSize: true, stsc: [[1, n, 1]], chunkOffsets: [28] }, { after: [box("mdat", zeros(n))] });
   await refuses(poke(f, "stsz", 8, n), "time-range", /largest exact whole number/);
 });
 
@@ -657,8 +689,9 @@ test("break: a field the format doesn't allow is refused as bad-field", async ()
   f[find(f, "stz2") + 8 + 7] = 12;
   await refuses(f, "mp4-bad-field", /12 bits each/);
   for (const rate of [NaN, -1, 0, 2 ** 33]) {
-    const a = file({ handler: "soun", codec: "mp4a", soundVersion: 2 });
-    new DataView(a.buffer).setFloat64(find(a, "mp4a") + 8 + 32, rate);
+    // QuickTime PCM ("lpcm"), which has no codec settings: the rate is the entry's.
+    const a = file({ handler: "soun", codec: "lpcm", soundVersion: 2 });
+    new DataView(a.buffer).setFloat64(find(a, "lpcm") + 8 + 32, rate);
     await refuses(a, "mp4-bad-field", new RegExp(`audio sample rate of ${rate}`));
   }
 });
@@ -769,8 +802,9 @@ test("display matrix: each of a, b, c, d is checked", async () => {
 
 test("QuickTime version 2 audio rate: whole numbers from 1 to 2^32 − 1", async () => {
   const at = async (rate: number) => {
-    const a = file({ handler: "soun", codec: "mp4a", soundVersion: 2 });
-    new DataView(a.buffer).setFloat64(find(a, "mp4a") + 8 + 32, rate);
+    // QuickTime PCM ("lpcm"), which has no codec settings: the rate is the entry's.
+    const a = file({ handler: "soun", codec: "lpcm", soundVersion: 2 });
+    new DataView(a.buffer).setFloat64(find(a, "lpcm") + 8 + 32, rate);
     return (await read(a)).tracks[0].sampleRate;
   };
   assert.equal(await at(1), 1);
@@ -841,4 +875,26 @@ test("edit list times: every pts must stay an exact whole number", async () => {
   const past = MAX - 2 ** 31 + 1;
   await assert.rejects(far(past, 0, -1), exactly("time-range", "Track 1's times run past the largest exact whole number."));
   assert.equal(mp4Sample((await far(past - 1, 0, -1)).tracks[0], 0).pts, 0);
+});
+
+test("break: a constant-size chunk bigger than the file is refused before its samples are made (merge review D4)", async () => {
+  // 612 bytes or so claiming MAX_SAMPLES samples of 1 byte in one chunk:
+  // its tables agree, so before this check the reader made every sample's
+  // arrays (about 29 bytes each, 600 MB) and only then found the first one
+  // past the end. One chunk's samples lie one after another from its offset
+  // (never below 0), so k samples of c bytes need k × c ≤ the file's size.
+  const n = MAX_SAMPLES;
+  const f = poke(file({ stts: [[n, 1]], sizes: [1, 1, 1], constantSize: true, stsc: [[1, n, 1]], chunkOffsets: [28] }), "stsz", 8, n);
+  assert.ok(f.length < 1024, String(f.length));
+  await refuses(f, "mp4-chunk-offset", new RegExp(`puts ${n} samples of 1 bytes in one chunk, more than the whole ${f.length}-byte file holds`));
+  // At the edge: as many 1-byte samples as the file has bytes, in one chunk
+  // at offset 0, end exactly at the file's end and read (media data is
+  // never read, so the bytes being the file's own header doesn't matter);
+  // one more is refused by this check. The two files are the same size:
+  // only the counts differ.
+  const at = (k: number) => poke(file({ stts: [[k, 1]], sizes: [1, 1, 1], constantSize: true, stsc: [[1, k, 1]], chunkOffsets: [0] }), "stsz", 8, k);
+  const m = at(1000).length;
+  assert.equal(at(m).length, m);
+  assert.equal((await read(at(m))).tracks[0].samples.count, m);
+  await refuses(at(m + 1), "mp4-chunk-offset", new RegExp(`puts ${m + 1} samples of 1 bytes in one chunk, more than the whole ${m}-byte file holds`));
 });

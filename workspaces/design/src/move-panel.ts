@@ -19,7 +19,7 @@
 // dragging it sets the box and the preview follows, as a typed factor does.
 
 import { readDecimalText, wordsInUnit, type MoveKind, type Unit } from "@fission/core";
-import { currentUnit } from "@fission/ui";
+import { currentUnit, signKey } from "@fission/ui";
 import { MOVE_PARAMS, MOVE_SCALE, type MoveParam } from "./document.ts";
 import { followUnit, sizeBox, type SizeBox } from "./properties.ts";
 import { MOVE_VERBS, type MoveBox, type MoveValues } from "./move.ts";
@@ -74,6 +74,8 @@ export interface MovePanel {
   snapping(words: string | null): void;
   /** Why OK recorded nothing ("" hides it). */
   showError(message: string): void;
+  /** What an edited Move's preview leaves out (move-tool.ts `laterBuildWords`), or null to hide it (app hunt A2-6). */
+  showLater(words: string | null): void;
   /** OK off while the kernel checks the Move, so a second press can't record twice. */
   busy(on: boolean): void;
   /** Whether OK can be pressed now (not busy while the kernel checks), as Enter in a box asks. */
@@ -277,9 +279,11 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
   snap.setAttribute("aria-pressed", "false");
   snap.addEventListener("click", () => on.snap());
   const buttons = el("div", "", "move-panel-buttons");
-  buttons.append(ok, cancel, snap);
+  buttons.append(ok, cancel, snap, signKey(ROWS.flatMap((r) => r.keys).filter((k) => k !== MOVE_SCALE).map((k) => inputs.get(k)!)));
   const note = el("p", "move-note", "move-panel-note");
-  box.append(title, bodies, snapNote, pick, rows[0], rows[1], rows[3], pivot, error, note, buttons);
+  const later = el("p", "move-later", "move-panel-hint");
+  later.hidden = true;
+  box.append(title, bodies, snapNote, pick, rows[0], rows[1], rows[3], pivot, error, later, note, buttons);
   /** The rows this tool shows, and any other that holds something; the note says what OK does with what is shown. */
   const showRows = () => {
     const holds = (keys: readonly MoveBox[]) => keys.some((k) => Number(inputs.get(k)!.value) !== 0);
@@ -324,6 +328,7 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
       showSummary();
       setBodies(m.bodies);
       error.hidden = true;
+      later.hidden = true;
       ok.disabled = false;
       box.hidden = false;
       const first = inputs.get(kind === "rotate" ? "turnX" : kind === "scale" ? MOVE_SCALE : "x")!;
@@ -363,6 +368,10 @@ export function movePanel(slot: HTMLElement, on: MoveEvents): MovePanel {
     showError(message) {
       error.textContent = wordsInUnit(message, unitNow());
       error.hidden = message === "";
+    },
+    showLater(words) {
+      later.textContent = words ?? "";
+      later.hidden = words === null;
     },
     busy(on) {
       ok.disabled = on;

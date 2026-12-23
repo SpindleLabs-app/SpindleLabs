@@ -21,6 +21,9 @@ export const CURVED_FACE = "Sketches go on flat faces or planes, and this face i
 /** What a click on a face with no name of its own says. */
 export const UNNAMED_FACE = "This face has no name of its own (another face shares it), so a sketch on it could not follow it: pick another face or a plane.";
 
+/** What a click on a face named after a Pattern says: its copies share their names, so no sketch goes on one (document.ts `hasOwnFaces`). */
+export const COPY_FACE = "This face is on a Pattern's copy, and the copies share their names, so a sketch on it could not follow it: pick another face or a plane.";
+
 /** Where a click puts the new sketch: an origin plane, a flat face (its name, its feature and the frame it is drawn with), or nowhere with the words why. */
 export type SketchSpot =
   | { kind: "plane"; plane: SketchPlane }
@@ -55,6 +58,7 @@ export function sketchSpot(pick: ViewportPick, scene: Scene | null): SketchSpot 
   const ref = clickedReference(scene, hit.body, hit.index, pick) ?? shownReference(scene, hit.body, "face", hit.index);
   const feature = ref === null ? null : faceFeature(ref.id);
   if (ref === null || feature === null) return { kind: "refused", message: UNNAMED_FACE };
+  if (scene.patterns?.has(feature)) return { kind: "refused", message: COPY_FACE };
   const again = scene.design === undefined ? null : findInScene(ref, scene);
   if (again === null ? feature !== body.feature : again.status !== "found" || again.index !== pick.face) return { kind: "refused", message: UNNAMED_FACE };
   // SL #583 item 3: whether the face is its name's face turned round (a Cut's wall), recorded with the sketch.

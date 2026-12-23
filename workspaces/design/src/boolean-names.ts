@@ -436,9 +436,30 @@ export interface DesignNames {
  * refuses curved faces in a boolean until steps 37 and 38a; two straight
  * sides cross in one line, so the edges they share on a boolean's result
  * lie at the same corner and its name would not tell them apart either.
+ *
+ * Each part is worked out when first read: a rebuild asks for every sketch on a
+ * face, over every body built before it, and mostly reads no part of it (a
+ * face one body carries needs no tag), so a design of 60 linked sketches
+ * spent most of its rebuild naming edges nobody asked about.
  */
 export function designNames(bodies: readonly NamedBody[]): DesignNames {
-  const table = faceTable(bodies);
+  let table: ReturnType<typeof faceTable> | undefined;
+  let all: Pick<DesignNames, "full" | "edges"> | undefined;
+  const faces = () => (table ??= faceTable(bodies));
+  const named = () => (all ??= namesAcross(bodies));
+  return {
+    get full() {
+      return named().full;
+    },
+    get edges() {
+      return named().edges;
+    },
+    tagFor: (body, face, name) => faces().tagOf(faces().at[body][face], name),
+  };
+}
+
+/** Rule 3 and 5's names (`designNames`), worked out. */
+function namesAcross(bodies: readonly NamedBody[]): Pick<DesignNames, "full" | "edges"> {
   const full = fullNames(bodies);
   const raw = bodies.map((b, bi) => {
     const view = b.view;
@@ -467,7 +488,7 @@ export function designNames(bodies: readonly NamedBody[]): DesignNames {
   const count = new Map<string, number>();
   for (const body of said) for (const n of body) if (n !== null) count.set(n, (count.get(n) ?? 0) + 1);
   const edges = raw.map((body, bi) => body.map((e, k) => (e === null ? null : { ...e, name: count.get(said[bi][k]!) === 1 ? said[bi][k] : null })));
-  return { full, edges, tagFor: (body, face, name) => table.tagOf(table.at[body][face], name) };
+  return { full, edges };
 }
 
 /** A face reference by name (a sketch's plane): the name it holds, the tag it was made with on a piece, and the sketch's origin. */
@@ -533,6 +554,20 @@ export function faceHolds(view: BodyView, f: number, p: readonly number[]): bool
 }
 
 /**
+ * Whether face `f` of `view` holds point `p` seen square onto it: on a flat face (one with a normal) `p` is first
+ * moved along the normal onto the face's plane, so a face that moved square to itself since the point was taken (a
+ * box made taller: its top rose, the sketch's middle on it did not) still holds what lies under or over it, as the
+ * timeline model judges it (bug-reports #21); on a curved face `p` is judged where it is (`faceHolds`).
+ */
+export function faceHoldsSquare(view: BodyView, f: number, p: readonly number[]): boolean {
+  const n = view.face_normals?.[f];
+  const c = view.face_centroids?.[f];
+  if (n === null || n === undefined || c === undefined) return faceHolds(view, f, p);
+  const along = (p[0] - c[0]) * n[0] + (p[1] - c[1]) * n[1] + (p[2] - c[2]) * n[2];
+  return faceHolds(view, f, [p[0] - along * n[0], p[1] - along * n[1], p[2] - along * n[2]]);
+}
+
+/**
  * Rule 3's references on the design's bodies: one face carrying the name
  * is it (a tagged reference too: the face is whole again, or the piece it
  * was drawn on is gone and another face carries the name, so it is found
@@ -541,7 +576,8 @@ export function faceHolds(view: BodyView, f: number, p: readonly number[]): bool
  * tagged reference takes the one piece with its tag; one made on the whole
  * face takes the piece holding its origin, else the largest, with a
  * warning. Two pieces with the same tag, or two largest (within TIE), are
- * never guessed between.
+ * never guessed between. "Holds" is `faceHoldsSquare`: the origin seen
+ * square onto a flat face.
  */
 export function resolveFaceName(bodies: readonly NamedBody[], names: DesignNames, ref: FaceNameReference): NameFound {
   const pieces = bodies.flatMap((b, body) => b.faces.flatMap((f, index) => (f.names.includes(ref.name) ? [{ body, index }] : [])));
@@ -550,7 +586,7 @@ export function resolveFaceName(bodies: readonly NamedBody[], names: DesignNames
   if (pieces.length === 1) {
     const [one] = pieces;
     const at = ref.originOn?.(one.body, one.index) ?? ref.origin;
-    const same = want === undefined || names.tagFor(one.body, one.index, ref.name).join(",") === want || at === undefined || faceHolds(bodies[one.body].view, one.index, at);
+    const same = want === undefined || names.tagFor(one.body, one.index, ref.name).join(",") === want || at === undefined || faceHoldsSquare(bodies[one.body].view, one.index, at);
     return { ...one, warning: same ? null : "whole" };
   }
   if (want !== undefined) {
@@ -562,7 +598,7 @@ export function resolveFaceName(bodies: readonly NamedBody[], names: DesignNames
   const originOf = (p: { body: number; index: number }) => ref.originOn?.(p.body, p.index) ?? ref.origin;
   const holding = pieces.filter((p) => {
     const at = originOf(p);
-    return at !== undefined && faceHolds(bodies[p.body].view, p.index, at);
+    return at !== undefined && faceHoldsSquare(bodies[p.body].view, p.index, at);
   });
   if (holding.length === 1) return { ...holding[0], warning: "split" };
   const area = (p: { body: number; index: number }) => bodies[p.body].view.face_areas[p.index];

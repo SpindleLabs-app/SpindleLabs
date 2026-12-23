@@ -54,3 +54,18 @@ test("nothing to accept, or no label, is refused before anything runs", () => {
   assert.throws(() => acceptCommands(h, "  ", [size("width", 50)], run), /needs a label/);
   assert.equal(h.canUndo(), false);
 });
+
+test("accepted while the kernel still settles a step: the commands wait together for it, one step after it; a refused one is told to the shell, half done never", async () => {
+  const { part, h, run } = rig();
+  let settled!: () => void;
+  void h.hold(new Promise<void>((r) => (settled = r)));
+  acceptCommands(h, "AI: made it 50 × 35", [size("width", 50), size("depth", 35)], run);
+  acceptCommands(h, "AI: two", [size("depth", 33), size("width", -1)], run);
+  assert.deepEqual(part, { width: 40, depth: 30 }, "nothing yet");
+  settled();
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(part, { width: 50, depth: 35 });
+  assert.equal(h.undoLabel(), "AI: made it 50 × 35");
+  h.undo();
+  assert.deepEqual(part, { width: 40, depth: 30 });
+});

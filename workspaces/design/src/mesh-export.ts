@@ -9,7 +9,7 @@
 import type { Action, ActionOutcome, ActionRegistry, Feature, SolidProblem, SolidReport } from "@fission/core";
 import { saveFile, type SaveKind } from "@fission/ui";
 import { nameLead, printLead } from "@fission/print";
-import { checkWords, exportNotes, exportShapeName, failedItemsNote, joinStl, shownBodyFeature, type DesignOutcome, type SaveFile } from "./actions.ts";
+import { checkWords, exportNotes, exportShapeName, failedItemsNote, joinStl, oldShapesNote, shownBodyFeature, type DesignOutcome, type SaveFile } from "./actions.ts";
 import { designBodies } from "./browser.ts";
 import { bodyNumbers, type DesignDocument } from "./document.ts";
 import { meshOfStl, objBytes, threeMf, type Mesh } from "./mesh-files.ts";
@@ -159,8 +159,10 @@ function meshAction(format: Format, save: SaveFile): Action {
             solid = joined;
           }
         }
-        // Timeline items that failed are not in the file (#640 1): said as Download STL says them.
-        const missing = failedItemsNote(doc, failed, format.name as "3MF" | "OBJ");
+        // Timeline items that failed are not in the file (#640 1), and others may keep an old shape: said as Download STL says them.
+        const what = format.name as "3MF" | "OBJ";
+        const [without, old] = [failedItemsNote(doc, failed, what), oldShapesNote(doc, failed, what)];
+        const missing = [without, old].filter(Boolean).join(" ");
         const saved = await save(format.pack(kept.map((m) => m.mesh)), file);
         if (saved === false) return { message: `Export ${format.name} cancelled: nothing was saved.`, bad: false };
         // The red marks follow this file's check, as Download STL's do: set when it found places, cleared otherwise.
@@ -170,8 +172,8 @@ function meshAction(format: Format, save: SaveFile): Action {
         const warnings = kept.flatMap((m) => (m.file.warning ? [one ? precisionWords(m.file.warning, format.name) : `${place(m.body)}: ${precisionWords(m.file.warning, format.name)}`] : []));
         const left = [...nothingWords(nothing, format.name, true), ...flatWords(flat, format.name, true)];
         const message = [`Exported ${typeof saved === "string" && saved !== "" ? saved : file}.`, missing, checkWords(solid, unchecked, missing, touching, true), ...left, ...warnings, format.note].filter(Boolean).join(" ");
-        const notes = exportNotes(missing, touching, true);
-        const outcome: DesignOutcome = { message, bad: warnings.length > 0 || left.length > 0 || solid?.verdict !== "solid" || missing !== "", ...(solid && { solid }), ...(notes && { notes }) };
+        const notes = exportNotes(without, old, touching, true);
+        const outcome: DesignOutcome = { message, bad: warnings.length > 0 || left.length > 0 || solid?.verdict !== "solid" || missing !== "", ...(solid && { solid }), ...(notes && { notes }), ...(touching !== undefined && !missing && warnings.length === 0 && left.length === 0 && { mild: true as const }) };
         return outcome;
       } catch (e) {
         return { message: e instanceof Error ? e.message : String(e), bad: true };

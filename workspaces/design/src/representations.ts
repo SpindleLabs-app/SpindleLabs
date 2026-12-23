@@ -7,8 +7,8 @@
 // this same producer, so there is no sketch-only path.
 
 import type { BodyFaces, BodyReference, BodySpec, FaceFound, FaceReference, KernelCalls, LentBody, Outline, Plane, Producible, Producer, Project, RepresentationRegistry, SourceLookup } from "@fission/core";
-import { bodyFeatures, designBodies, failedIds } from "./browser.ts";
-import { bodyHidden, bodyIdOf, bodyItem, bodyNumbers, kernelHeld, profileLabel, readDesignDocument, type DesignDocument } from "./document.ts";
+import { bodyFeatures, designBodies, failedIds, oldShapes } from "./browser.ts";
+import { bodyHidden, bodyIdOf, bodyItem, bodyNumbers, buildingItems, isSketchExtrude, kernelHeld, profileLabel, readDesignDocument, type DesignDocument } from "./document.ts";
 import { endSpec, endStls } from "./move-tool.ts";
 import { BodyCache, rebuildTimeline } from "./rebuild.ts";
 import { bodyWords } from "./body-uses.ts";
@@ -274,6 +274,13 @@ export function registerDesign(registry: RepresentationRegistry, kernel: KernelC
     settling.set(data, work);
     return work;
   });
+  // The sketches an extrude now builds from that have a circle tagged with a fit (fit-tag.ts), by their names: the bodies
+  // have it at the size typed, whatever fit it is for (bug-reports #37).
+  const fittedSketches = (doc: DesignDocument): string[] => {
+    const used = new Set([...buildingItems(doc)].filter(isSketchExtrude).flatMap((f) => f.dependsOn));
+    const fitted = new Set(doc.sketches.filter((s) => used.has(s.id) && s.curves.some((c) => c.kind === "circle" && c.fit !== undefined)).map((s) => s.id));
+    return doc.timeline.features.filter((f) => fitted.has(f.id)).map((f) => f.provenance.self.label);
+  };
   // What that list leaves out, for a workspace that takes it to say so (SL #761 follow-up): the timeline items the last
   // rebuild failed, by their names in the timeline, and the built bodies their eyes hide, by their browser names.
   registry.registerLeftOut("design", (project) => {
@@ -286,11 +293,15 @@ export function registerDesign(registry: RepresentationRegistry, kernel: KernelC
     const failed = rebuilt.get(project.workspaces.design as object) ?? NO_FAILED;
     const numbers = bodyNumbers(doc);
     const hidden = designBodies(doc, failed).flatMap(({ body }) => (bodyHidden(doc, body) && numbers.has(body) ? [numbers.get(body)!] : [])).sort((a, b) => a - b);
-    return { failed: doc.timeline.features.filter((f) => failed.has(f.id)).map((f) => f.provenance.self.label), hidden: hidden.map((n) => `Body ${n}`) };
+    const unfitted = fittedSketches(doc);
+    const old = oldShapes(doc, failed);
+    return { failed: doc.timeline.features.filter((f) => failed.has(f.id)).map((f) => f.provenance.self.label), hidden: hidden.map((n) => `Body ${n}`), ...(old.length > 0 && { old }), ...(unfitted.length > 0 && { unfitted }) };
   });
   // What Laser (and any workspace that takes flat shapes) can list: every ready-made profile and every sketch with
-  // curves that is not suppressed, by its name in the browser, as exact outlines (a sketch's found by the kernel when
+  // curves that the design builds now, by its name in the browser, as exact outlines (a sketch's found by the kernel when
   // delivered, so an open one is refused then, in words). A lister of its own, so the bodies' list stays bodies.
+  // Suppressed, or rolled back past the marker, a shape is not in the design DesignLab shows, so it is never cut
+  // (bug-reports #41); a profile is there while an item made from it builds.
   registry.registerLister(DESIGN_OUTLINES, (project) => {
     let doc: DesignDocument;
     try {
@@ -298,19 +309,21 @@ export function registerDesign(registry: RepresentationRegistry, kernel: KernelC
     } catch {
       return [];
     }
-    const items = new Map(doc.timeline.features.map((f) => [f.id, f]));
+    const building = [...buildingItems(doc)];
+    const items = new Map(building.map((f) => [f.id, f]));
+    const inUse = new Set(building.flatMap((f) => f.dependsOn));
     // Each picked in the one selection as Design picks it (its outline's reference), so a part picked in Laser is the
     // profile or sketch picked in Design and back (L1b3).
     const selectAs = (id: string) => (/^[^:/]+$/.test(id) ? { selectAs: profileReference(id) } : {});
     return designObjects(doc, kernel).flatMap((o) => {
       if (o.type === "design.profile") {
         const p = doc.profiles.find((x) => x.id === o.id);
-        return p ? [{ ...o, label: profileLabel(p), ...selectAs(o.id) }] : [];
+        return p && inUse.has(p.id) ? [{ ...o, label: profileLabel(p), ...selectAs(o.id) }] : [];
       }
       if (o.type !== "design.sketch") return [];
       const sketch = doc.sketches.find((x) => x.id === o.id);
       const item = items.get(o.id);
-      if (!sketch || sketch.curves.length === 0 || !item || item.suppressed) return [];
+      if (!sketch || sketch.curves.length === 0 || !item) return [];
       return [{ ...o, label: item.provenance.self.label, ...selectAs(o.id) }];
     });
   });

@@ -9,15 +9,18 @@
 // - a Join's tool that changes nothing stays a piece of its own, or is
 //   swallowed: Join anyway;
 // - an operation extrude that misses leaves no body of its own (Cut), or
-//   a separate piece (Join), likely pointing the wrong way: Flip says so.
+//   a separate piece (Join), likely pointing the wrong way: Flip says so;
+// - an operation extrude's Cut that misses one body ticked and cuts another
+//   says which is which, never that it removes nothing.
 // Cancel goes back to the open panel with nothing recorded; it has the
 // focus, so Enter alone records nothing. A later edit that makes a
 // recorded one miss can't ask: its row says so (workspace.ts warningsOf).
 
+import { closeOnBackdrop } from "@fission/ui";
 import { KERNEL_BOOLEAN_STOPPED, KernelError, type KernelCalls } from "@fission/core";
 import { bodyNumbers, type DesignDocument } from "./document.ts";
 import { BodyCache, rebuildTimeline, takenInDoc } from "./rebuild.ts";
-import { listWords, type Miss } from "./misses.ts";
+import { joinParts, listWords, orWords, type Miss } from "./misses.ts";
 
 /** What OK's check found: the rebuild's refusal, else the tools that change nothing (none: record at once). */
 export interface Checked {
@@ -40,6 +43,8 @@ export interface Checked {
    * is asked about first (`breaksWords`). Empty when nothing is given to compare with.
    */
   breaks?: string[];
+  /** How many separate bodies a Combine's or an extrude's boolean left (a Join of bodies that don't meet leaves more than one). */
+  pieces?: number;
 }
 
 /** The results a build gave each item, as `checkedItem` compares them: failed, or how many bodies a Move left out. */
@@ -86,7 +91,7 @@ export async function checkedItem(kernel: KernelCalls, next: DesignDocument, id:
     const r = build.results[id];
     if (r?.status === "failed") return { refused: r.message, misses: [], ...(r.bodies !== undefined ? { bodies: r.bodies } : {}) };
     const breaks = brokenLater(next, id, before, build.results);
-    return { refused: null, misses: r?.status === "built" ? (r.misses?.list ?? []) : [], numbered: takenInDoc(next, build), breaks };
+    return { refused: null, misses: r?.status === "built" ? (r.misses?.list ?? []) : [], numbered: takenInDoc(next, build), breaks, ...(r?.status === "built" && r.bodies !== undefined && { pieces: r.bodies.length }) };
   } finally {
     await cache.close();
   }
@@ -99,8 +104,8 @@ export interface AskWords {
   go: string;
 }
 
-/** What is asked about: a Combine (its Keep tools), or an operation extrude (its own body's id). */
-export type Asking = { kind: "combine"; keepTools: boolean } | { kind: "extrude"; label: string; own: string };
+/** What is asked about: a Combine (its Keep tools), or an operation extrude (its own body's id, and the bodies its Cut does take something from, misses.ts `cutBodies`). */
+export type Asking = { kind: "combine"; keepTools: boolean } | { kind: "extrude"; label: string; own: string; cuts?: readonly string[] };
 
 /** Body ids in words, as the browser shows them ("Body 2"), else `fallback`'s. */
 export function bodyNamer(doc: DesignDocument, fallback: (body: string) => string): (body: string) => string {
@@ -111,12 +116,29 @@ export function bodyNamer(doc: DesignDocument, fallback: (body: string) => strin
 /** The question for these misses of a Cut or Join (never empty: OK records at once without misses). */
 export function askWords(op: "cut" | "join", misses: readonly Miss[], name: (body: string) => string, asking: Asking): AskWords {
   const targets = [...new Set(misses.map((m) => m.target))].map(name);
-  const or = targets.length <= 1 ? (targets[0] ?? "") : `${targets.slice(0, -1).join(", ")} or ${targets.at(-1)}`;
+  const or = orWords(targets);
+  const join = asking.kind === "extrude" && op === "join" ? joinParts(misses, asking.own) : null;
+  if (asking.kind === "extrude" && join !== null) {
+    const turn = "It may point the wrong way: Flip turns it round.";
+    if (join.inside) return { heading: "The join adds nothing", words: `${asking.label} lies wholly inside ${orWords(join.inside.map(name))}, so joining it adds nothing. ${turn} Join anyway, or cancel and change it?`, go: "Join anyway" };
+    const missed = orWords(join.apart.map(name));
+    if (join.joined.length === 0) return { heading: "The join adds nothing", words: `${asking.label} doesn't reach ${missed}, so it stays a separate piece. ${turn} Join anyway, or cancel and change it?`, go: "Join anyway" };
+    const joined = listWords(join.joined.map(name));
+    return { heading: `This joins ${joined}, not ${missed}`, words: `${asking.label} doesn't reach ${missed}, so it is joined to ${joined} only. Join ${joined} anyway, or cancel and change it?`, go: `Join ${joined}` };
+  }
   if (asking.kind === "extrude" && misses.every((m) => m.tools.length === 1 && m.tools[0] === asking.own)) {
     const turn = "It may point the wrong way: Flip turns it round.";
     // SL #583 item 3: none of its faces left, it lies wholly inside, so it neither reaches nothing nor stays apart.
     if (op === "join" && misses.every((m) => m.inside?.includes(asking.own))) {
       return { heading: "The join adds nothing", words: `${asking.label} lies wholly inside ${or}, so joining it adds nothing. ${turn} Join anyway, or cancel and change it?`, go: "Join anyway" };
+    }
+    if (op === "cut" && asking.cuts !== undefined && asking.cuts.length > 0) {
+      const cuts = listWords(asking.cuts.map(name));
+      return {
+        heading: `This cuts ${cuts}, not ${or}`,
+        words: `${asking.label} doesn't reach ${or}, so only ${cuts} ${asking.cuts.length === 1 ? "is" : "are"} cut. Cut ${cuts} anyway, or cancel and change it: Flip turns it round.`,
+        go: `Cut ${cuts}`,
+      };
     }
     return op === "cut"
       ? { heading: "The cut removes nothing", words: `${asking.label} doesn't reach ${or}, so it cuts nothing and leaves no body of its own. ${turn} Cut anyway, or cancel and change it?`, go: "Cut anyway" }
@@ -186,12 +208,7 @@ export function cutAsk(slot: HTMLElement): CutAsk {
   };
   cancel.addEventListener("click", () => end(false));
   go.addEventListener("click", () => end(true));
-  dialog.addEventListener("click", (e) => {
-    if (e.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    const { clientX: x, clientY: y } = e as MouseEvent;
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) end(false);
-  });
+  closeOnBackdrop(dialog, () => end(false));
   dialog.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       e.preventDefault();

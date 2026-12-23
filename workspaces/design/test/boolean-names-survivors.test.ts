@@ -421,3 +421,55 @@ test("combineNames: two pieces with the same faces share a remembered piece's fa
   const r = combineNames("feature-9", "difference", t, [tool], result, views, 1, new Map([["body:feature-9/piece:5", ["face:u/a"]]]));
   assert.deepEqual([r.bodies.map((b) => [b.id, b.handle]), r.nextPiece], [[["body:t", 100], ["body:feature-9/piece:1", 101], ["body:feature-9/piece:2", 102]], 3]);
 });
+
+// bug-reports #21 (nightly timeline fuzzing, seeds 12533730552279023646 and 18304726586209635915): a sketch on a box's
+// top whose box was made taller since keeps its middle at the height it was drawn at, so judged in 3D the top no
+// longer held it and Design warned that the sketch's piece was gone. A point is judged on a flat face square onto it.
+
+/** The box [lo, hi] as a view: its mesh (`boxMesh`), each face's outward normal and centroid. */
+function boxView(lo, hi) {
+  const mid = (i) => (lo[i] + hi[i]) / 2;
+  const face_normals = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
+  const face_centroids = [[lo[0], mid(1), mid(2)], [hi[0], mid(1), mid(2)], [mid(0), lo[1], mid(2)], [mid(0), hi[1], mid(2)], [mid(0), mid(1), lo[2]], [mid(0), mid(1), hi[2]]];
+  const area = (a, b) => (hi[a] - lo[a]) * (hi[b] - lo[b]);
+  return view({ mesh: boxMesh(lo, hi), face_normals, face_centroids, face_areas: [area(1, 2), area(1, 2), area(0, 2), area(0, 2), area(0, 1), area(0, 1)] });
+}
+
+test("resolveFaceName: a point is judged square onto a flat face, so a top raised since its sketch was drawn still holds the sketch's middle", () => {
+  // Hand-worked from seed 12533730552279023646: the box 8 x 40, its top raised from z 24 to z 54; the one face carrying
+  // face:t (index 5) is tagged [back, front, left, right], the reference [front, left] (the piece it was drawn on). The
+  // sketch's middle (1.5, 18) at its drawn height z 24 lies under the top (x 0..8, y 0..40): held, so no warning.
+  const names = (tag) => ({ tagFor: (_b, i) => (i === 5 ? tag : []), edges: [[]] });
+  const tall = body("body:t", 1, boxView([0, 0, 0], [8, 40, 54]), [[], [], [], [], [], ["face:t"]]);
+  const whole = names(["face:back", "face:front", "face:left", "face:right"]);
+  assert.deepEqual(resolveFaceName([tall], whole, { name: "face:t", tag: ["face:front", "face:left"], origin: [1.5, 18, 24] }), { body: 0, index: 5, warning: null });
+  // Below the face as far as above it: held too (square onto the plane, either side).
+  assert.deepEqual(resolveFaceName([tall], whole, { name: "face:t", tag: ["face:front", "face:left"], origin: [1.5, 18, 84] }), { body: 0, index: 5, warning: null });
+  // Off the top by x (8 + 1e-3, more than SAME_CORNER): the piece is gone, found with the warning "whole", at any height.
+  assert.deepEqual(resolveFaceName([tall], whole, { name: "face:t", tag: ["face:front", "face:left"], origin: [8.001, 18, 54] }), { body: 0, index: 5, warning: "whole" });
+  assert.deepEqual(resolveFaceName([tall], whole, { name: "face:t", tag: ["face:front", "face:left"], origin: [8.001, 18, 24] }), { body: 0, index: 5, warning: "whole" });
+  // originOn wins over origin, and is judged square onto the face the same way.
+  assert.deepEqual(resolveFaceName([tall], whole, { name: "face:t", tag: ["face:front", "face:left"], origin: [100, 100, 0], originOn: () => [7, 39, 0] }), { body: 0, index: 5, warning: null });
+});
+
+test("resolveFaceName: among pieces of a whole-face reference, the piece under the origin seen square onto each piece is taken", () => {
+  // Two equal pieces of face:t, tops of boxes x 0..5 and x 5..10 (y 0..10) at z 10: a reference made on the whole
+  // face with its origin (7, 5) at z 3, drawn before the boxes grew, goes to the second piece with "split". Judged in
+  // 3D neither piece holds it and the two are equally large: ambiguous, never guessed.
+  const a = body("body:a", 1, boxView([0, 0, 0], [5, 10, 10]), [[], [], [], [], [], ["face:t"]]);
+  const b = body("body:b", 2, boxView([5, 0, 0], [10, 10, 10]), [[], [], [], [], [], ["face:t"]]);
+  const names = { tagFor: () => [], edges: [[], []] };
+  assert.deepEqual(resolveFaceName([a, b], names, { name: "face:t", origin: [7, 5, 3] }), { body: 1, index: 5, warning: "split" });
+  assert.deepEqual(resolveFaceName([a, b], names, { name: "face:t", origin: [2, 5, 30] }), { body: 0, index: 5, warning: "split" });
+  // Under neither piece (y 11): the largest, and these tie: ambiguous.
+  assert.deepEqual(resolveFaceName([a, b], names, { name: "face:t", origin: [7, 11, 10] }), { ambiguous: 2 });
+});
+
+test("resolveFaceName: a face with no normal (curved) is judged in 3D as before", () => {
+  // The same raised top told it has no normal: the middle at z 24 is 30 mm off it, so the piece is gone, warned "whole".
+  const v = boxView([0, 0, 0], [8, 40, 54]);
+  const curved = body("body:c", 1, { ...v, face_normals: v.face_normals.map((n, i) => (i === 5 ? null : n)) }, [[], [], [], [], [], ["face:t"]]);
+  const names = { tagFor: () => ["face:other"], edges: [[]] };
+  assert.deepEqual(resolveFaceName([curved], names, { name: "face:t", tag: ["face:mine"], origin: [1.5, 18, 24] }), { body: 0, index: 5, warning: "whole" });
+  assert.deepEqual(resolveFaceName([curved], names, { name: "face:t", tag: ["face:mine"], origin: [1.5, 18, 54] }), { body: 0, index: 5, warning: null });
+});

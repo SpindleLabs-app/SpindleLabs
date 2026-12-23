@@ -206,3 +206,66 @@ test("AU-5: print and slice split one target's mutants and keep its command word
   assert.deepEqual([slice.timeoutFactor, slice.timeoutMS, slice.inPlace], [print.timeoutFactor, print.timeoutMS, print.inPlace]);
   assert.deepEqual([...print.mutate, ...slice.mutate].sort(), ["src/overhang.ts", "src/print-check.ts", "src/slice-run.ts"]);
 });
+
+/** The tests a sandboxed target runs (any target without "inPlace": Stryker copies only its folder into .stryker-tmp/sandbox-x and runs there) that reach outside that folder by a relative path, as "<target>.json runs test/x.test.ts, which imports <path> from outside <folder>". Such an import works in the real folder but not in the copy, so the first, unmutated run fails and the leg ends with no report (bug-reports#25: testlab's scope-line.test.ts read the guide's chapters by ../../../packages/viewport, two nights running). A type-only import or a `typeof import(...)` is erased before it runs, so it is fine (packages/account finds such files with its repoFile(), its sandbox-paths.test.ts). */
+function sandboxEscapes(dir: string, target: string, folder: string, read: Read): string[] {
+  const c = JSON.parse(read(join(dir, `${target}.json`)) ?? "{}") as { inPlace?: boolean; commandRunner: { command: string } };
+  if (c.inPlace) return [];
+  const command = c.commandRunner.command;
+  const testDir = join(root, folder, "test");
+  const files = readdirSync(testDir).filter((f) => f.endsWith(".ts")).sort();
+  const runs = (f: string) => command.includes("test/*.test.ts") || command.split(/[\s'"]+/).includes(`test/${f}`);
+  const problems: string[] = [];
+  let seen = new Set<string>();
+  const visit = (f: string, from: string) => {
+    if (seen.has(f)) return;
+    seen.add(f);
+    // Comments and `typeof import("...")` types never run.
+    const text = (read(join(testDir, f)) ?? "")
+      .split("\n")
+      .filter((l) => !/^\s*(\/\/|\*)/.test(l))
+      .join("\n")
+      .replace(/typeof import\(\s*"[^"]*"\s*\)/g, "")
+      .replace(/`[^`\n]*`/g, "``"); // nor does an import written inside a one-line template string
+    const specs = [
+      ...[...text.matchAll(/^\s*import\s+(?!type\b)[^;]*?from\s*"(\.{1,2}\/[^"]+)"/gm)].map((m) => m[1]),
+      ...[...text.matchAll(/\bimport\(\s*"(\.{1,2}\/[^"]+)"\s*\)/g)].map((m) => m[1]),
+    ];
+    for (const s of specs) {
+      const target_ = join(testDir, s);
+      if (!target_.startsWith(join(root, folder) + "/")) problems.push(`${target}.json runs test/${from}, which imports ${s} from outside ${folder}`);
+      else if (dirname(target_) === testDir && files.includes(s.slice(2))) visit(s.slice(2), from);
+    }
+  };
+  for (const f of files.filter((f) => f.endsWith(".test.ts") && runs(f))) {
+    seen = new Set();
+    visit(f, f);
+  }
+  return problems;
+}
+
+test("no sandboxed Stryker target runs a test that imports from outside its folder", () => {
+  const runSh = readFileSync(join(stryker, "run.sh"), "utf8");
+  const dirs = Object.fromEntries([...(/declare -A dirs=\((.*)\)/.exec(runSh)![1]).matchAll(/\[(\w+)\]=([\w/]+)/g)].map((m) => [m[1], m[2]]));
+  for (const [target, folder] of Object.entries(dirs)) assert.deepEqual(sandboxEscapes(stryker, target, folder, readReal), [], target);
+});
+
+test("an import reaching outside a sandboxed target's folder is caught, also through a helper; a type-only one and an in-place target's are not", () => {
+  const scope = join(root, "workspaces/simulate/test/scope-line.test.ts");
+  const helper = join(root, "workspaces/simulate/test/shape-words.ts");
+  const withText = (file: string, text: (real: string) => string): Read => (p) => (p === file ? text(readReal(p) ?? "") : readReal(p));
+  // The bug itself, put back: the chapters read by a path out of workspaces/simulate.
+  const escaped = withText(scope, (t) => `import { CHAPTERS } from "../../../packages/viewport/src/guide/chapters.ts";\n${t}`);
+  assert.deepEqual(sandboxEscapes(stryker, "testlab", "workspaces/simulate", escaped), [
+    "testlab.json runs test/scope-line.test.ts, which imports ../../../packages/viewport/src/guide/chapters.ts from outside workspaces/simulate",
+  ]);
+  // A dynamic import out of the folder, from a helper the test imports (scope-line.test.ts imports ./shape-words.ts).
+  assert.match(readReal(scope) ?? "", /from "\.\/shape-words\.ts"/);
+  const viaHelper = withText(helper, (t) => `${t}\nawait import("../../design/src/document.ts");\n`);
+  assert.ok(sandboxEscapes(stryker, "testlab", "workspaces/simulate", viaHelper).includes("testlab.json runs test/scope-line.test.ts, which imports ../../design/src/document.ts from outside workspaces/simulate"));
+  // A type-only import is erased before the test runs.
+  assert.deepEqual(sandboxEscapes(stryker, "testlab", "workspaces/simulate", withText(scope, (t) => `import type { Chapter } from "../../../packages/viewport/src/guide/chapters.ts";\n${t}`)), []);
+  // design.json runs in place, so its tests' ../../../packages imports are fine.
+  assert.ok(readdirSync(join(root, "workspaces/design/test")).some((f) => /"\.\.\/\.\.\/\.\.\/packages\//.test(readFileSync(join(root, "workspaces/design/test", f), "utf8"))));
+  assert.deepEqual(sandboxEscapes(stryker, "design", "workspaces/design", readReal), []);
+});

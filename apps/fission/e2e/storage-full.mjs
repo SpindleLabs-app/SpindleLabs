@@ -10,6 +10,7 @@
 // Run with `npm run e2e` (after `npm run build`).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { projectText } from "./saved-project.mjs";
 import { preview } from "vite";
 import { browserName, launch, listenErrors } from "./browser.mjs";
 import { pinProperties } from "./properties.mjs";
@@ -45,7 +46,7 @@ async function typeWidth(page, value) {
 }
 async function saveFile(page) {
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
-  return readFileSync(await download.path(), "utf8");
+  return projectText(readFileSync(await download.path()));
 }
 const showList = async (page) => {
   await chooseFile(page, "file-projects");
@@ -136,6 +137,108 @@ try {
     );
     assert.equal(left, 1, "one project's text is left in the store");
     assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  await check("storage full: a design never stored, open in two tabs: once there is room, the tab left behind never puts its old state over the other's saved work, and a change of its own is kept apart (bug-reports #47)", async () => {
+    // As the engines hunt did it (22 Dec 2026): a new design made with no room, reloaded, opened in a second tab; room
+    // is made; tab 1 types width 60 (60 × 30 × 20 = 36,000 mm³) and says Saved. Untouched, tab 2 tried its own failed
+    // save again within 30 s and put 50 back. The wait below is longer than that.
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const open = async () => {
+      const page = await context.newPage();
+      await page.goto(`${origin}/?test-hooks#design`);
+      return page;
+    };
+    const show = (page, state) =>
+      page.evaluate((s) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => s });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+    const kept = (page) =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const r = indexedDB.open("fission");
+            r.onsuccess = () => {
+              const q = r.result.transaction("kv").objectStore("kv").getAll(IDBKeyRange.bound("project/", "project/\uffff"));
+              q.onsuccess = () => {
+                r.result.close();
+                resolve(
+                  q.result
+                    .map((text) => JSON.parse(text))
+                    .map((p) => `${p.name}: ${p.workspaces.design.timeline.features.map((f) => `${f.intent.parameters.width}x${f.intent.parameters.height}`).join()}`)
+                    .sort(),
+                );
+              };
+            };
+          }),
+      );
+    const one = await open();
+    await one.locator("#start-hint").waitFor();
+    const cdp = await context.newCDPSession(one);
+    await fillStorage(one, cdp);
+    // A full store can shrink a little by itself (the browser tidies its files), and this small design then fitted after
+    // all, about one run in four on a busy machine. Room is made below by lifting the cap, so it can sit far under what is used.
+    await cdp.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: 1024 });
+    await startWithBox(one);
+    await pinProperties(one);
+    await typeWidth(one, "50");
+    await volume(one, "30,000 mm³");
+    await notSaved(one);
+    await one.waitForTimeout(1500);
+    await one.reload();
+    await volume(one, "30,000 mm³");
+    await pinProperties(one);
+    const two = await open();
+    await volume(two, "30,000 mm³");
+    await pinProperties(two);
+    await notSaved(two);
+    await two.waitForTimeout(2000); // its first try is refused, so it will try again by itself
+    await show(two, "hidden");
+    await one.bringToFront();
+    await one.waitForTimeout(1000); // the try tab 2 made on being hidden is refused before there is room
+    await cdp.send("Storage.overrideQuotaForOrigin", { origin });
+    await typeWidth(one, "60");
+    await volume(one, "36,000 mm³");
+    await saved(one);
+    await until(two, () => /changed in another tab/.test(document.querySelector("#save-status").textContent), null, "tab 2, untouched, told that the design changed", 75_000);
+    assert.deepEqual(await kept(one), ["Untitled: 60x20"]);
+    assert.match(await status(one), /^Saved/);
+    await show(two, "visible");
+    await two.bringToFront();
+    await two.fill("#height", "25");
+    await volume(two, "37,500 mm³");
+    await two.waitForTimeout(1500);
+    assert.match(await status(two), /changed in another tab/);
+    assert.deepEqual(await kept(two), ["Untitled: 60x20"]);
+    await two.reload();
+    await volume(two, "36,000 mm³");
+    assert.deepEqual(await kept(two), ["Untitled (kept copy): 50x25", "Untitled: 60x20"]);
+    await context.close();
+  });
+
+  await check("a design deleted in another tab is said to be gone when its own tab is shown again, not Saved (bug-reports #47)", async () => {
+    const { context, page: two } = await twoProjects(); // Second is open here
+    const one = await context.newPage();
+    await one.goto(`${origin}/?test-hooks#design`);
+    await volume(one, "27,000 mm³");
+    await saved(one);
+    await two.bringToFront();
+    await showList(two);
+    await two.locator("#projects-items .project-row:not([data-open]) .project-open").first().click();
+    await volume(two, "30,000 mm³");
+    await saved(two);
+    await showList(two);
+    const second = two.locator("#projects-items .project-row:not([data-open])").first();
+    await second.locator(".project-delete").click();
+    await second.locator(".project-delete-sure").click();
+    await until(two, () => document.querySelectorAll("#projects-items .project-row").length === 1, null, "the deleted project leaving the list");
+    await one.bringToFront();
+    await one.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await notSaved(one);
+    assert.match(await status(one), /deleted in another tab.*Use Save to keep it as a file/);
+    if (process.env.SHOT) await one.screenshot({ path: process.env.SHOT });
     await context.close();
   });
 

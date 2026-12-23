@@ -54,7 +54,7 @@ async function sizes(spec: BodySpec): Promise<{ kernel: number; heat: number; ap
   try {
     const view = await kernel.call("body_view", body);
     const r = await kernel.call("stress_test", body, testOf());
-    assert.equal(answerProblem(r, 35), null);
+    assert.equal(answerProblem(r, 35, testOf().loads), null);
     const heat = await kernel.call("heat_test", body, { conductivity: 0.182, held: [{ faces: [0], temperature: 50 }] });
     const app = Math.min(...partBoxes(view.mesh).map((b) => kernelSizeOf(b)!));
     const fine = meshSizeOf("fine", view.mesh) as number;
@@ -62,12 +62,12 @@ async function sizes(spec: BodySpec): Promise<{ kernel: number; heat: number; ap
     assert.ok(fine <= FINE_SHARE * r.size, `Fine ${fine} is over half the kernel's own ${r.size}`);
     const f = await kernel.call("stress_test", body, testOf(fine));
     assert.equal(f.size, fine);
-    assert.equal(answerProblem(f, 35), null);
+    assert.equal(answerProblem(f, 35, testOf().loads), null);
     assert.ok(f.nodes > r.nodes, `Fine has more points: ${f.nodes} against ${r.nodes}`);
     const coarse = meshSizeOf("coarse", view.mesh) as number;
     const c = await kernel.call("stress_test", body, testOf(coarse));
     assert.equal(c.size, coarse);
-    assert.equal(answerProblem(c, 35), null);
+    assert.equal(answerProblem(c, 35, testOf().loads), null);
     return { kernel: r.size, heat: heat.size, app, points: { coarse: c.nodes, normal: r.nodes }, stress: { coarse: c.maxVonMises, normal: r.maxVonMises, fine: f.maxVonMises } };
   } finally {
     await kernel.call("body_free", body);
