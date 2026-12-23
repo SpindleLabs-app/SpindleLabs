@@ -161,7 +161,7 @@ for (const [width, touch] of [[1280, false], [375, true]]) {
 await check("1280 px: the keyboard's focus shows the card; an item after the rollback marker says so, with no picture", async () => {
   const { page, context } = await open(1280, "dark", false);
   try {
-    await page.focus('#timeline li[data-item="feature-13"]');
+    await page.focus('#timeline li[data-item="feature-13"] .timeline-bar-press');
     await page.waitForFunction(() => document.getElementById("timeline-card")?.dataset.item === "feature-13");
     await page.click('[data-button="start"]');
     await page.waitForFunction(() => document.querySelector('#timeline li[data-item="feature-1"]')?.dataset.rolledBack === "true");

@@ -216,12 +216,12 @@
       <div id="file-bar" class="app-bar app-bar-file" role="group" aria-label="File"><!-- File ▾ goes first (src/main.ts, @fission/ui file-menu.ts) -->
         <button id="save" type="button" title="Save the whole project as a .spindle file">Save</button>
         <div id="undo-redo" class="undo-redo" role="group" aria-label="Undo and redo">
-          <button id="undo" type="button" aria-label="Undo" disabled></button>
-          <button id="redo" type="button" aria-label="Redo" disabled></button>
+          <button id="undo" type="button" aria-label="Undo" aria-disabled="true" data-greyed></button>
+          <button id="redo" type="button" aria-label="Redo" aria-disabled="true" data-greyed></button>
         </div>
       </div>
       <nav id="workspaces" class="workspace-tabs" aria-label="Workspaces"></nav>
-      <span id="save-status" role="status" aria-live="polite"></span>
+      <span id="save-status"></span><!-- no live region: src/save-said.ts says what matters -->
       <button id="menu-toggle" type="button" aria-expanded="false" aria-controls="topbar-actions" title="The AI assistant, the guide, Community and Settings">Menu</button>
       <div id="topbar-actions" class="app-bar app-bar-end">
         <button id="assistant-toggle" type="button" aria-pressed="false" title="The optional AI assistant. No AI provider is active: nothing is sent anywhere.">AI <span id="ai-status">off</span></button>

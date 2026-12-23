@@ -1228,7 +1228,7 @@ try {
     await page.waitForFunction(() => document.querySelector("#save-status")?.dataset.state === "saved");
     await openPanel(page, "properties", false); // a sheet, closed until its toggle (U5): the size boxes are in it
     await setSize("width", 41);
-    await page.waitForFunction(() => document.querySelector("#volume")?.textContent === "24,600 mm³" && !document.querySelector("#undo").disabled); // 41·30·20
+    await page.waitForFunction(() => document.querySelector("#volume")?.textContent === "24,600 mm³" && !document.querySelector("#undo").hasAttribute("aria-disabled")); // 41·30·20
     // Tab from the top and note each region and how far down the page it is drawn.
     const tabRegions = async (last = "timeline") => {
       // Start on the page's first focusable element (in the top bar), whatever was clicked last.

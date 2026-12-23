@@ -186,7 +186,7 @@ try {
       const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save")]);
       const other = { ...JSON.parse(projectText(readFileSync(await download.path()))), name: "Other" };
       await page.setInputFiles("#open-file", { name: "other.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(other)) });
-      await until(page, () => document.querySelector("#save-status")?.dataset.state === "saved" && document.querySelector("#undo")?.disabled, null, "Other opened, nothing to undo");
+      await until(page, () => document.querySelector("#save-status")?.dataset.state === "saved" && document.querySelector("#undo")?.hasAttribute("aria-disabled"), null, "Other opened, nothing to undo");
       await settled(page);
       await chooseFile(page, "file-projects");
       await until(page, () => document.querySelectorAll("#projects-items .project-row").length >= 2, null, "the list").catch(async (e) => {

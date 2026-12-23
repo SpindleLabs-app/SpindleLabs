@@ -236,6 +236,17 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   let note = "";
   /** Says a finished run's answer to a screen reader (@fission/ui announcer.ts): the status told its progress and then nothing. */
   const announce = announcer(doc);
+  /**
+   * The status's lines (or the guide's) as last drawn. The panel is made afresh on every redraw, so as a live region its
+   * status was read out again each time ("Set up as …" on Run): only a line that wasn't there before is said (bug-reports #52).
+   */
+  let told: ReadonlySet<string> = new Set();
+  const tellNew = (lines: readonly string[]) => {
+    const now = lines.filter((l) => l !== "");
+    const fresh = now.filter((l) => !told.has(l));
+    told = new Set(now);
+    if (fresh.length > 0) announce(fresh.join(" "));
+  };
   let shownOverlays: string[] = [];
   let framedBody: string | null = null;
   /** Whether Run checked the study, as it is now, against the design on screen since this mount (a remount starts not run: nothing is saved). */
@@ -770,10 +781,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    */
   const statusAndRun = (s: TestStudy | null, problems: readonly string[], notes: readonly string[]): { words: HTMLElement; run: HTMLElement[] } => {
     const words = el("div", "testlab-page-status");
-    words.setAttribute("role", "status");
     // What happened on its own line, then each thing to fix on a line of its own below it (SL #820 D-6); the spaces
     // between keep the words apart for a screen reader and for anything reading the whole status.
-    const first = [note, picking ? "Tap faces of the body to pick them; tap a picked face to let it go." : "", ...notes].filter((x) => x !== "").join(" ");
+    const lines = [note, picking ? "Tap faces of the body to pick them; tap a picked face to let it go." : "", ...notes].filter((x) => x !== "");
+    tellNew([...lines, ...problems]);
+    const first = lines.join(" ");
     if (first !== "") words.append(el("p", undefined, first));
     if (problems.length > 0) {
       if (first !== "") words.append(" ");
@@ -994,6 +1006,12 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     guide = { ...guide, step: to, note: "" };
     void show(false);
   };
+  /** Says which faces a guide's answer took on or let go: only the panel's list showed it (bug-reports #52). */
+  const sayFaces = (before: readonly HeldFace[], after: readonly HeldFace[]) => {
+    const not = (from: readonly HeldFace[], other: readonly HeldFace[]) => from.filter((f) => !other.some((o) => o.ref.id === f.ref.id)).map((f) => f.label);
+    const [on, off] = [not(after, before), not(before, after)];
+    announce([on.length > 0 ? `${listWords(on)} picked.` : "", off.length > 0 ? `${listWords(off)} let go.` : ""].filter((x) => x !== "").join(" "));
+  };
   /** H5f: a tap on the part while a situation is answered: on a pick step, the face added to (or taken off) its role. */
   const guideTap = (pick: ViewportPick) => {
     const g = guide;
@@ -1009,6 +1027,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       return draw();
     }
     const r = swap === null ? tapFace(g.answers, step.role, face) : swap.next === null ? tapFace(g.answers, step.role, swap.prev) : tapFace(tapFace(g.answers, step.role, swap.prev).answers, step.role, swap.next);
+    sayFaces(g.answers.faces[step.role], r.answers.faces[step.role]);
     guide = { ...g, answers: r.answers, note: r.taken.length === 0 ? "" : `${face.label} was taken off ${r.taken.map((x) => ROLE_WORDS[x]).join(" and ")}: a face can't be both.` };
     void show(false);
   };
@@ -1030,6 +1049,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const s = current();
     panel.replaceChildren();
     panel.append(el("h2", undefined, s === null ? "TestLab" : `${s.name}: ${s.kind === "heat" ? "heat" : "static stress"}`));
+    tellNew([g.note, stepProblem(g.sit.steps[g.step], g.answers, temperatureUnit()) ?? ""]);
     panel.append(
       guideSection(doc, {
         ...g,
@@ -1046,7 +1066,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         },
         untap: (role, f) => {
           if (guide === null) return;
-          guide = { ...guide, answers: tapFace(guide.answers, role, f).answers, note: "" };
+          const answers = tapFace(guide.answers, role, f).answers;
+          sayFaces(guide.answers.faces[role], answers.faces[role]);
+          guide = { ...guide, answers, note: "" };
           void show(false);
         },
         back: () => guideStep(Math.max(0, g.step - 1)),
@@ -2006,6 +2028,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const problems = heatReady(s);
     if (problems.length > 0) {
       note = "Not run: fix what is said below first.";
+      told = new Set(); // a second Run that is refused says so again
       draw();
       return;
     }
@@ -2164,6 +2187,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const problems = refused !== null ? [refused] : readyProblems(s, [...group.missing, ...(now?.lost ?? [])], caseName());
     if (problems.length > 0) {
       note = "Not run: fix what is said below first.";
+      told = new Set(); // a second Run that is refused says so again
       draw();
       return;
     }
@@ -2249,6 +2273,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const problems = refused !== null ? [refused] : allCasesProblems(full, [...group.missing, ...(shownNow === null ? [] : joinProblems(shownNow)), ...(now?.lost ?? [])]);
     if (problems.length > 0) {
       note = "Not run: fix what is said below first.";
+      told = new Set(); // a second Run that is refused says so again
       draw();
       // Each case's problems, not only the shown one's: said in the status (the panel shows the shown case's own).
       const list = panel.querySelector(".testlab-page-status");
@@ -2262,6 +2287,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         });
         list.querySelector(".testlab-page-problems")?.remove();
         list.append(" ", ul);
+        tellNew([note, ...problems]);
       }
       return;
     }

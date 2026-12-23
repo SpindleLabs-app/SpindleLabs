@@ -415,6 +415,27 @@ test("the bar shows while it slices, follows the engine's reports forward only, 
   assert.equal(stopped, 2);
 });
 
+test("bug-reports #52: each stage of a slice is said once, never its counts; those change on screen only", async () => {
+  let report: ((p: { fraction: number; stage: string; done: number; total: number }) => void) | null = null;
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  const { doc, panel } = panelIn(async () => (await held, { layers: 3, filamentMm: 1, filamentG: 1, printTimeS: 60, unprintedVolume: 0 }), objects, { onProgress: (l) => ((report = l as typeof report), () => {}) });
+  const stage = doc.querySelector(".slice-page-stage") as unknown as HTMLElement;
+  const said = () => [...doc.querySelectorAll("#said p")].map((p) => p.textContent);
+  assert.equal(stage.hasAttribute("role") || stage.hasAttribute("aria-live"), false);
+  const running = panel.slice();
+  await new Promise((r) => setTimeout(r, 0));
+  for (let i = 1; i <= 10; i++) report!({ fraction: i / 20, stage: "walls", done: i, total: 10 });
+  assert.equal(stage.textContent, "Walls: layer 10 of 10");
+  assert.deepEqual(said(), ["Walls…"]);
+  report!({ fraction: 0.6, stage: "infill", done: 1, total: 1 });
+  report!({ fraction: 0.7, stage: "paths", done: 3, total: 10 });
+  report!({ fraction: 0.8, stage: "paths", done: 4, total: 10 });
+  assert.deepEqual(said(), ["Walls…", "Infill and solid layers…", "Putting the paths in order…"]);
+  release();
+  await running;
+});
+
 test("a printer preset picked puts every setting in (the selects, ticks, file, plate and nozzle), and a change afterwards marks it changed", () => {
   const stored = new Map<string, string>();
   const settings = { layerHeight: 0.12, walls: 4, infill: 40, supports: "tree", warmUp: false, betterGrip: true, format: "p1s", plate: "smooth", nozzle: "high-flow" };
