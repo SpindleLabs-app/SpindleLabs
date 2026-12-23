@@ -225,6 +225,54 @@ test("a Combine works on both halves, as its target and as its tool, in every op
   are((await asTool("intersect", sheet, at, true)).cut, [[2400, [0, 0, 0, 40, 30, 2]], [960, [44, 0, 0, 60, 30, 2]], LEFT, RIGHT], "intersect, the halves kept");
 });
 
+test("a Join that makes the halves one body again, and a Move after it: the Move lifts it all and says nothing is missing", async () => {
+  const lid = (d: DesignDocument) => {
+    const b = insertPreset(d, "box", 60, 30, 5);
+    const at = insertMove(b.doc, [bodyIdOf(b.id)], { ...NO_MOVE, z: 20 }).doc;
+    return { doc: at, body: bodyIdOf(b.id) };
+  };
+  const { cut } = await through((d) => {
+    const l = lid(d);
+    return insertMove(insertCombine(l.doc, BAR, [l.body], "join").doc, [BAR], { ...NO_MOVE, z: 50 }).doc;
+  });
+  are(cut, [[42600, [0, 0, 50, 60, 30, 75]]], "one body, lifted");
+  assert.deepEqual(words(cut), []);
+  // The Join off while the bar comes apart, so the Move takes the far half; then on again.
+  const g = grooved();
+  const l = lid((await settled(g.doc)).doc);
+  const j = insertCombine(l.doc, BAR, [l.body], "join");
+  const m = await settled(insertMove(j.doc, [BAR], { ...NO_MOVE, z: 50 }).doc);
+  const off = await settled(g.blade(suppressItem(m.doc, j.id, true), -5));
+  are(off, [LEFT, RIGHT].map((x) => slid(x, 0, 0, 50)), "both halves lifted", [l.body]);
+  const on = await settled(suppressItem(off.doc, j.id, false));
+  are(on, [[42600, [0, 0, 50, 60, 30, 75]]], "one body, lifted");
+  assert.deepEqual(words(on), [], "the far half is in the bar again, not missing");
+});
+
+test("an Intersect of two bodies that both came apart, each half meeting one of the other's: what is after it takes every part left", async () => {
+  // The bar's halves x 0..40 and 44..60; a second bar 60 × 10 × 20 at y 10..20 the same blade cuts at the same place.
+  // Its own halves meet only their own: 40 × 10 × 20 = 8,000 and 16 × 10 × 20 = 3,200.
+  const t = insertPreset(partDocument("box", 60, 30, 20), "box", 4, 40, 40);
+  const blade = bodyIdOf(t.id);
+  const m = insertMove(t.doc, [blade], { ...NO_MOVE, x: 40, y: -5, z: 10 });
+  const c = insertCombine(m.doc, BAR, [blade], "cut", true);
+  const o = insertPreset(c.doc, "box", 60, 10, 20);
+  const other = bodyIdOf(o.id);
+  const om = insertMove(o.doc, [other], { ...NO_MOVE, y: 10 });
+  const oc = insertCombine(om.doc, other, [blade], "cut");
+  const x = insertCombine(oc.doc, BAR, [other], "intersect");
+  const copy = insertDuplicates(x.doc, [BAR]);
+  const up = insertMove(copy.doc, [bodyIdOf(copy.ids[0])], { ...NO_MOVE, z: 50 });
+  const before = await settled(up.doc);
+  const both: [number, Box][] = [[8000, [0, 10, 0, 40, 20, 20]], [3200, [44, 10, 0, 60, 20, 20]]];
+  const cut = await settled(changedMove(before.doc, m.id, { ...NO_MOVE, x: 40, y: -5, z: -5 }));
+  are(cut, [...both, ...both.map((b) => slid(b, 0, 0, 50))], "both parts left, and both copied and lifted");
+  assert.deepEqual(words(cut), []);
+  assert.deepEqual((await settled(cut.doc)).at, cut.at, "opened again: the same");
+  const back = await settled(changedMove(cut.doc, m.id, { ...NO_MOVE, x: 40, y: -5, z: 10 }));
+  assert.deepEqual([back.at, words(back)], [before.at, []], "lifted again: as it was");
+});
+
 test("nothing left of any part still fails, in words, and a tool that reaches no part still says so", async () => {
   const g = grooved();
   const s = await settled(g.doc);

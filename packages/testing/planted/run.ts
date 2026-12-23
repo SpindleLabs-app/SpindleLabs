@@ -45,8 +45,8 @@ export function planted(text: string, plant: Pick<Plant, "edits">, file: string)
 
 /** The check that failed: the timeline session's, or "history-fuzz: <first assertion line>"; null when it passed. */
 function runCheck(run: Plant["run"][number] | "stack"): string | null {
-  if (run === "timeline") {
-    const r = spawnSync(process.execPath, [...node, "planted/session.ts"], { cwd: TESTING, encoding: "utf8" });
+  if (run === "timeline" || run === "split") {
+    const r = spawnSync(process.execPath, [...node, "planted/session.ts", ...(run === "split" ? ["split"] : [])], { cwd: TESTING, encoding: "utf8" });
     const line = r.stdout.trim().split("\n").pop() ?? "";
     if (r.status !== 0 || !line.startsWith("{")) return `threw: ${(r.stderr || line).trim().split("\n").slice(-3).join(" ")}`;
     return JSON.parse(line).check;

@@ -57,7 +57,7 @@ import { edgeEnds, edgeNamed, edgeShape, madeKind, profileCurves, placesOf, proj
 import { changedMove, movedBodies, moveMotions, movedSpec, moveValues } from "./move.ts";
 import { mirrorMotion, mirrorOf } from "./duplicate.ts";
 import { splitParameters, splitsFrom, splitsOf, withSplits, type Split } from "./splits.ts";
-import { bodiesUsed } from "./body-uses.ts";
+import { bodiesGiven, bodiesUsed } from "./body-uses.ts";
 import { copyIds, CURVED_JOIN, KERNEL_INPUT_WORDS, patternRequest, patternValuesOf, turnAxisItem, type PatternRequest } from "./pattern-values.ts";
 import { readDesignReference, resolveReference, sharedBy } from "./references.ts";
 import { planeOf, plainOutline, sketchCurves } from "./sketch.ts";
@@ -1593,11 +1593,18 @@ function newSplits(doc: DesignDocument, f: Feature, bodies: Readonly<Bodies>): S
   return fresh;
 }
 
-/** The pieces item `f` works on beside its bodies: every one it keeps or takes now (`all`, a kept one's place in it never changing), those that are here (`here`: still off the body it came off, or its body is whole again), and the new ones. */
+/** The pieces item `f` works on beside its bodies: every one it keeps or takes now (`all`, a kept one's place in it never changing), those that are here (`here`: still off a body or a piece it works on; its body whole again, there is none), and the new ones. */
 function splitsNow(doc: DesignDocument, f: Feature, bodies: Readonly<Bodies>): { all: Split[]; here: Split[]; fresh: Split[] } {
   const fresh = newSplits(doc, f, bodies);
   const all = [...splitsOf(f), ...fresh];
-  return { all, here: all.filter((s) => bodies[s.piece]?.from === s.of), fresh };
+  const works = new Set([...bodiesGiven(f), ...all.map((s) => s.piece)]);
+  const here = new Map(all.flatMap((s) => (bodies[s.piece]?.from !== undefined && works.has(bodies[s.piece].from!) ? [[s.piece, bodies[s.piece].from!] as const] : [])));
+  // Off the nearest one it works on: a piece off a piece that has gone since is off what that one came off.
+  const off = (b: string): string => {
+    const s = here.has(b) ? undefined : all.find((x) => x.piece === b);
+    return s === undefined ? b : off(s.of);
+  };
+  return { all, here: all.filter((s) => here.has(s.piece)).map((s) => ({ piece: s.piece, of: off(here.get(s.piece)!) })), fresh };
 }
 
 /** `doc` with each Chamfer holding the faces its first distances are along, as `build` first found them (`sides`); `doc` itself when all do. */
@@ -1964,6 +1971,9 @@ async function moveBodies(doc: DesignDocument, f: Feature, done: Record<string, 
     else if (r.status !== "built") gone.push({ body, said: `${label(id)} is not built`, failed: { status: "failed", cause: "failed-input", input: id, message: `${label(id)} is not built, so ${name} can't move it` } });
     // A piece its item no longer makes, split from a body this Move holds that is here: that body holds it again (SL #583 item 2).
     else if (b === undefined && isPiece(body) && !r.bodies?.includes(body) && splitBy(doc, id, body).some((t) => held.includes(t) && bodies[t] !== undefined)) continue;
+    // A piece an earlier item working on the whole of a body this Move holds took in with it (a Join of its halves): it is
+    // in that body again (bug-reports #75 M2-6).
+    else if (b === undefined && isPiece(body) && takenBack(doc, f, body, done).some((t) => held.includes(t) && bodies[t] !== undefined)) continue;
     // An operation extrude's own body (its part that touched nothing), not made now because it touches: it is part of the
     // bodies the extrude works on. Quiet only when the Move holds every one of those still here (bug-reports #61, L3-6).
     else if (b === undefined && isOwnLump(doc, body) && !r.bodies?.includes(body) && mergedInto(splitBy(doc, id, body), bodies, held)) continue;
@@ -2015,6 +2025,18 @@ async function moveBodies(doc: DesignDocument, f: Feature, done: Record<string, 
   const holds = from.map(([, b]) => b.handle);
   for (const [id, b] of moved) bodies[id] = b;
   return { status: "built", holds, ...missing, ...(takes.length > 0 ? { takes } : {}) };
+}
+
+/** The bodies `piece` is a part of to a built item before `f` that changes them: what it left of the piece is in them, or a part of theirs. */
+function takenBack(doc: DesignDocument, f: Feature, piece: string, done: Record<string, FeatureResult>): string[] {
+  const before = doc.timeline.features.slice(0, doc.timeline.features.indexOf(f));
+  return before.flatMap((x) => {
+    const r = done[x.id];
+    if (r?.status !== "built") return [];
+    const splits = [...splitsOf(x), ...(r.splits ?? [])];
+    const changes = splits.length === 0 ? [] : isCombineItem(x) ? [combineBodies(x).target] : (extrudeOperation(x)?.bodies ?? []);
+    return changes.filter((t) => splitsFrom(splits, [t]).some((s) => s.piece === piece));
+  });
 }
 
 /** Whether `body` is an operation extrude's own body: the part of it that touched none of the bodies it works on. */
@@ -2985,19 +3007,35 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
     }
     holds.push(...pending.map((x) => x.handle));
   }
-  // A body with nothing left of the part keeping its id, but another part still here, is that part now.
-  const targets = [...new Set(steps.map((s) => s.again ?? s.target))].filter((t) => !splits.some((s) => s.piece === t));
-  for (const target of splits.length === 0 ? [] : targets) {
-    if (target in work) continue;
-    const parts = new Set(splitsFrom(splits, [target]).map((s) => s.piece));
-    // Its other parts first, then the pieces this item made of them.
-    const left = [...parts].find((p) => p in work) ?? ids.find((id) => id in work && (work[id].from === target || parts.has(work[id].from!)));
-    if (left === undefined) return { status: "failed", cause: "error", message: `${label} can't be made: it would leave nothing of ${target}`, ...(made.length > 0 ? { holds: made } : {}) };
+  // A body with nothing left of the part keeping its id, but another part still here, is that part now, and what came
+  // off that part is off the body. First each piece it was in, with what this item made of it (an Intersect with a tool
+  // in parts); one with nothing left at all is gone, and what came off it is off what it came off.
+  const become = (left: string, target: string, from: string | undefined) => {
     const { from: _from, ...part } = work[left];
-    work[target] = part;
+    // It is that body's item's from here on, as every other part keeping its id is.
+    work[target] = { ...part, feature: bodies[target].feature, ...(from !== undefined && { from }) };
     delete work[left];
     delete pieceFaces[left];
     ids.splice(0, ids.length, ...new Set(ids.map((id) => (id === left ? target : id))));
+    offNow(left, target);
+  };
+  const offNow = (gone: string, onto: string) => {
+    for (const [id, b] of Object.entries(work)) if (b.from === gone && id !== onto) work[id] = { ...b, from: onto };
+  };
+  const targets = [...new Set(steps.map((s) => s.again ?? s.target))];
+  for (const { piece, of } of splits) {
+    if (piece in work || !targets.includes(piece)) continue;
+    const left = ids.find((id) => id in work && work[id].from === piece);
+    if (left !== undefined) become(left, piece, of);
+    else offNow(piece, of);
+  }
+  for (const target of splits.length === 0 ? [] : targets.filter((t) => !splits.some((s) => s.piece === t))) {
+    if (target in work) continue;
+    const parts = splitsFrom(splits, [target]).map((s) => s.piece);
+    // Its other parts first, then the pieces this item made of it.
+    const left = parts.find((p) => p in work) ?? ids.find((id) => id in work && work[id].from === target);
+    if (left === undefined) return { status: "failed", cause: "error", message: `${label} can't be made: it would leave nothing of ${target}`, ...(made.length > 0 ? { holds: made } : {}) };
+    become(left, target, undefined);
   }
   // One numbering for the whole item (docs/document-model.md section 8, "one feature, one renaming"): each remembered
   // piece stays on the piece with its faces, whichever boolean made it, and the others take the numbers no piece has.

@@ -29,11 +29,12 @@ export interface Plant {
   edits: Edit[];
   /**
    * The checks to run, in order, until one fails: "timeline", Design's
-   * seeded sessions against the model (12 seeds × 150 steps); "history",
+   * seeded sessions against the model (12 seeds × 150 steps); "split",
+   * its sessions of bodies coming apart (`splitSession`); "history",
    * test/history-fuzz.test.ts; "naming", journeys/naming.journey.ts (step
    * 26c: Design against the naming model on the real kernel).
    */
-  run: ("timeline" | "history" | "naming" | "follow")[];
+  run: ("timeline" | "split" | "history" | "naming" | "follow")[];
   /** The timeline session's failing check, or text in history-fuzz's or the naming journey's failure. */
   caught: string;
   /** Why the check differs from the model's own, when it does. */
@@ -174,7 +175,7 @@ export const PLANTS: Record<ModelFault, Plant> = {
   // recorded on that kernel built locally with the sessions given MODEL_KNOWS, 2026-11-04.
   "combine-tool-kept": {
     what: "a Combine leaves its tools in the design though Keep tools is off",
-    edits: [{ file: REBUILD, find: "    for (const tool of step.keepTools ? [] : step.tools) delete work[tool];", replace: "    for (const tool of step.keepTools ? [] : step.tools.slice(0, 0)) delete work[tool];" }],
+    edits: [{ file: REBUILD, find: "    for (const tool of [...(step.keepTools ? (step.pieces ?? []) : step.tools), ...(step.uses ?? [])]) delete work[tool];", replace: "    for (const tool of step.keepTools ? (step.pieces ?? []) : step.tools.slice(0, 0)) delete work[tool];" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
@@ -259,7 +260,7 @@ export const PLANTS: Record<ModelFault, Plant> = {
   },
   "combine-copy-refused": {
     what: "a Duplicate of a Combine's result fails, as before 35f1f2c",
-    edits: [{ file: REBUILD, find: "  if (b.spec === null) {\n    // 35f1f2c:", replace: "  if (b.spec === null) {\n    if (Number(\"1\")) return { status: \"failed\", cause: \"error\", message: `${label} can't copy a Combine's result yet` };\n    // 35f1f2c:" }],
+    edits: [{ file: REBUILD, find: "  const motion = plane === undefined ? null : mirrorMotion(plane, answer);\n", replace: "  if (b.spec === null && Number(\"1\")) return { status: \"failed\", cause: \"error\", message: `${label} can't copy a Combine's result yet` };\n  const motion = plane === undefined ? null : mirrorMotion(plane, answer);\n" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
@@ -472,15 +473,27 @@ export const PLANTS: Record<ModelFault, Plant> = {
     run: ["timeline"],
     caught: "outcome differs from the model",
   },
+  "split-copied-in-half": {
+    what: "a Duplicate of a body that came apart copies only the part keeping the body's id (bug-reports #75 M2-6)",
+    edits: [{ file: REBUILD, find: "  for (const s of splits.here) copies.push(", replace: "  for (const s of splits.here.slice(0, 0)) copies.push(" }],
+    run: ["split"],
+    caught: "the rebuild differs from the model",
+  },
+  "split-combined-in-half": {
+    what: "a Combine of a body that came apart works on only the part keeping the body's id (bug-reports #75 M2-6)",
+    edits: [{ file: REBUILD, find: "splitSteps([target], tools, keepTools, operation, splits.here), operation, \"combine\", done, bodies, cache, false, splits.here);", replace: "splitSteps([target], tools, keepTools, operation, []), operation, \"combine\", done, bodies, cache, false, []);" }],
+    run: ["split"],
+    caught: "the rebuild differs from the model",
+  },
   "duplicate-no-body": {
     what: "a Duplicate builds but makes no copy (35e2)",
-    edits: [{ file: REBUILD, find: "  bodies[id] = { feature: f.id, handle: spec === b.spec ? b.handle : await cache.body(spec), spec, ...(b.curves ? { curves: b.curves } : {}), ...(b.base && { base: b.base }) };\n  return { status: \"built\", bodies: [id] };", replace: "  return { status: \"built\" };" }],
+    edits: [{ file: REBUILD, find: "  for (const [to, copy] of copies) bodies[to] = copy;", replace: "  if (Number(\"1\")) return { status: \"built\" };\n  for (const [to, copy] of copies) bodies[to] = copy;" }],
     run: ["timeline"],
     caught: "the rebuild differs from the model",
   },
   "duplicate-source-names": {
     what: "a copy's faces keep the names of the body it was copied from (35e2)",
-    edits: [{ file: REBUILD, find: "  bodies[id] = { feature: f.id, handle:", replace: "  bodies[id] = { feature: b.feature, handle:" }],
+    edits: [{ file: REBUILD, find: "      return { feature: f.id, handle: spec === b.spec", replace: "      return { feature: b.feature, handle: spec === b.spec" }],
     run: ["timeline"],
     caught: "two faces share a name",
   },

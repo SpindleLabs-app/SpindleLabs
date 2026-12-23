@@ -11,7 +11,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { nodeKernel } from "../src/node-kernel.ts";
 import { designSubject, edgeMatches } from "../src/timeline-design.ts";
-import { failureOf, randomSession, type SessionOp } from "../src/timeline-session.ts";
+import { failureOf, randomSession, splitSession, type SessionOp } from "../src/timeline-session.ts";
 
 const STEPS = 150;
 const SAVED = new URL("../test/regressions/timeline-design/", import.meta.url);
@@ -19,7 +19,8 @@ const saved = readdirSync(SAVED)
   .filter((f) => f.endsWith(".json"))
   .sort()
   .map((f) => ({ label: f, steps: (JSON.parse(readFileSync(new URL(f, SAVED), "utf8")) as { steps: SessionOp[] }).steps }));
-const sessions = [...Array.from({ length: 30 }, (_, i) => ({ label: String(i + 1), steps: randomSession(BigInt(i + 1), STEPS) })), ...saved];
+// "split": the sessions of bodies coming apart instead (bug-reports #75 M2-6).
+const sessions = process.argv[2] === "split" ? Array.from({ length: 24 }, (_, i) => ({ label: `split ${i + 1}`, steps: splitSession(BigInt(i + 1), 40) })) : [...Array.from({ length: 30 }, (_, i) => ({ label: String(i + 1), steps: randomSession(BigInt(i + 1), STEPS) })), ...saved];
 let out: { check: string | null; seed?: string; message?: string } = { check: null };
 for (const { label: seed, steps } of sessions) {
   const subject = designSubject(nodeKernel());
