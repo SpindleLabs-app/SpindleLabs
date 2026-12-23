@@ -271,6 +271,23 @@ test("the data: a sketch on a construction plane reads back; every break of it i
   assert.throws(() => readDesignDocument(onAxis), { message: `${at} is on "construct:${axis.id}", which is not a construction plane before it in the timeline` });
 });
 
+test("only a sketch is put back on its construction plane: a stray `plane` on another item is kept as it is, and never makes it depend on that plane (bug-reports #27)", async () => {
+  const { doc: d0, id: plane } = insertConstruct(partDocument("box", 40, 30, 20), "offset_plane", { plane: TOP }, 5, PLANE);
+  const s = addConstructSketch(await settled(d0), plane);
+  const drawn = drawRectangle(s.doc, s.id, [0, 0], [10, 20]).doc;
+  const ex = extrudeSketch(drawn, s.id, 10);
+  // The extrude depends on exactly its sketch; the box on nothing. Neither reads a `plane`.
+  for (const id of [ex.id, "feature-1"]) {
+    const d = JSON.parse(JSON.stringify(ex.doc));
+    const item = d.timeline.features.find((x: { id: string }) => x.id === id);
+    const was = item.dependsOn;
+    item.intent.parameters.plane = `construct:${plane}`;
+    const read = readDesignDocument(JSON.parse(JSON.stringify(d)));
+    assert.deepEqual(read, d, id);
+    assert.deepEqual(read.timeline.features.find((x) => x.id === id)!.dependsOn, was, id);
+  }
+});
+
 test("constructXAxis: X seen onto the plane, or Y when X is within 30° of the normal (0.9× and 1.1× of the half-length threshold)", () => {
   // XY-like, XZ-like and YZ-like planes are drawn as those origin planes are.
   near(constructXAxis([0, 0, 1]), [1, 0, 0], "XY");
