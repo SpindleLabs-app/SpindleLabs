@@ -1412,6 +1412,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // stayed red until the next edit (real-use hunt E2); a design that traps every fresh kernel stops after HEALS builds
   // in a row and shows the failure, rather than restarting forever.
   const HEALS = 3;
+  /** The items a stop has left out so far, as the last heal found them: a heal that left out another got further, so it doesn't count towards HEALS. */
+  let leftOut = 0;
   let healing = false;
   let again = false;
   let heals = 0;
@@ -1423,6 +1425,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     heals++;
     healRun = show(designDoc(), shape).finally(() => {
       healing = false;
+      const left = slow.left(designDoc()).length;
+      if (left > leftOut) heals = 0;
+      leftOut = left;
       if (!again) heals = 0;
       else if (heals < HEALS) heal();
       else heals = 0;
@@ -1474,11 +1479,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const started = performance.now();
     const build = await rebuildTimeline(doc, bodies, calls, slow, timing);
     // 35d4: a body whose view took too long is failed as its build would be, and not tried again until Retry.
-    const drawn = await shownBodies(doc, build, bodies, (id) => {
+    const drawn = await shownBodies(doc, build, bodies, (id, stopped) => {
       const f = doc.timeline.features.find((x) => x.id === id)!;
+      if (stopped) return slow.noteStop(doc, f);
       slow.note(doc, f);
       build.results[id] = { status: "failed", cause: "timed-out", message: tookTooLong(f.provenance.self.label) };
     });
+    slow.drawn(build);
     // The kernel keeps a display mesh only for the bodies on screen (35d2's store): the rest are hidden there.
     await bodies.showOnly(drawn.flatMap((b) => {
       const r = build.bodies[b.body];
@@ -1492,6 +1499,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     builtFor = doc;
     builtBodies = new Set(Object.keys(build.bodies));
     slowNow = new Set(Object.keys(build.results).filter((id) => { const r = build.results[id]; return r.status === "failed" && r.cause === "timed-out"; }));
+    stoppedNow = new Set(Object.keys(build.results).filter((id) => { const r = build.results[id]; return r.status === "failed" && r.cause === "stopped"; }));
     resultsNow = build.results;
     reasonsNow = new Map(Object.entries(build.results).flatMap(([id, r]) => (r.status === "failed" && r.message ? [[id, r.message] as const] : [])));
     handlesNow = Object.fromEntries(Object.entries(build.bodies).map(([id, b]) => [id, b.handle]));
@@ -1996,6 +2004,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const showsDone: (() => void)[] = [];
   /** Those of them that took the kernel too long (35d4): each with a Retry on its row. */
   let slowNow: ReadonlySet<string> = new Set();
+  /** Those the kernel stopped on, or that a design too big for the device leaves out (`SlowItems`): a Retry too, with words of their own. */
+  let stoppedNow: ReadonlySet<string> = new Set();
   /** Retry on a row (35d4): the item that took too long is tried once more, and the design built again with it. */
   function retry(id: string) {
     if (!slow.retry(id)) return;
@@ -2077,6 +2087,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       describe: (summary) => summaryInUnit(summary, currentUnit(ctx.timeline!.ownerDocument)),
       failed: failedNow,
       slow: slowNow,
+      stopped: stoppedNow,
       onRetry: retry,
       warnings: warnedRows(),
       reasons: reasonsNow,
@@ -2129,7 +2140,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       row.classList.toggle("timeline-menu-greyed", by !== undefined);
       if (by !== undefined) row.title = `Greyed: ${by} is suppressed`;
       else if (row.title.startsWith("Greyed: ")) row.title = row.dataset.tip ?? "";
-      retryOn(row, slowNow.has(id), retry);
+      retryOn(row, slowNow.has(id) || stoppedNow.has(id), retry);
     }
     showTimes();
   }
