@@ -115,9 +115,11 @@ async function follows(page, width, tap) {
       return card.left <= name.left && name.right <= quick.left && quick.right <= close.left && close.right <= card.right && name.top >= card.top && name.bottom <= card.bottom && quick.width >= 44 && quick.height >= 44;
     });
     assert.ok(await inRow(), `${what}: its button beside its name, not over it`);
-    const wider = await page.addStyleTag({ content: "#start-path, #start-path * { letter-spacing: 1.2px !important; }" });
-    assert.ok(await inRow(), `${what}: the same in wider letters`);
-    await wider.evaluate((style) => style.remove());
+    for (const [font, spacing] of [["inherit", 1.2], ["inherit", 2.4], ["DejaVu Sans, Verdana, sans-serif", 0], ["DejaVu Sans, Verdana, sans-serif", 1.2]]) {
+      const wider = await page.addStyleTag({ content: `#start-path, #start-path * { letter-spacing: ${spacing}px !important; ${font === "inherit" ? "" : `font-family: ${font} !important;`} }` });
+      assert.ok(await inRow(), `${what}: the same in wider letters (${font}, ${spacing} px apart)`);
+      await wider.evaluate((style) => style.remove());
+    }
   }
   await shot(page, `${width}-1-blank`);
 
