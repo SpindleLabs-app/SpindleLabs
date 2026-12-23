@@ -2031,7 +2031,8 @@ if (__ACCOUNTS__)
         shell: liveShell,
         reports: {
           send: (payload) => sendBugReport(bugReportEndpoint(location.origin, (window as { __bugReportService?: string }).__bugReportService), payload),
-          allowed: () => bugReportEndpoint(location.origin, (window as { __bugReportService?: string }).__bugReportService) !== "" && (settings().get(COUNTS_KEY, "on") as string) !== "off",
+          endpoint: () => bugReportEndpoint(location.origin, (window as { __bugReportService?: string }).__bugReportService),
+          setting: () => settings().get(COUNTS_KEY, "on"),
           facts: () => ({ app: __APP_VERSION__ ?? "unknown", browser: navigator.userAgent }),
         },
       })) ?? null;
