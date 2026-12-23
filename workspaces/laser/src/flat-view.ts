@@ -121,7 +121,7 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
   element.className = "laser-flat";
   const svg = doc.createElementNS(SVG, "svg");
   svg.setAttribute("class", "laser-flat-sheet");
-  svg.setAttribute("role", "img");
+  svg.setAttribute("role", "group"); // not img: its parts are buttons, which an image would hide (bug-reports #52)
   svg.setAttribute("tabindex", "0");
   const world = svg.appendChild(doc.createElementNS(SVG, "g"));
   world.setAttribute("class", "laser-flat-world");

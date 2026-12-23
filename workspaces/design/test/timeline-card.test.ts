@@ -392,9 +392,9 @@ test("a sketch's card draws its outline; an item not built says why", () => {
 
 test("the keyboard: focusing an item shows its card, leaving it hides it", () => {
   const { item, card } = bar(threeItems());
-  item("feature-3").dispatchEvent(new (item("feature-3").ownerDocument.defaultView as unknown as typeof globalThis).Event("focus"));
+  item("feature-3").querySelector(".timeline-bar-press")!.dispatchEvent(new (item("feature-3").ownerDocument.defaultView as unknown as typeof globalThis).Event("focus"));
   assert.equal(card()!.dataset.item, "feature-3");
-  item("feature-3").dispatchEvent(new (item("feature-3").ownerDocument.defaultView as unknown as typeof globalThis).Event("blur"));
+  item("feature-3").querySelector(".timeline-bar-press")!.dispatchEvent(new (item("feature-3").ownerDocument.defaultView as unknown as typeof globalThis).Event("blur"));
   assert.equal(card()!.hidden, true);
 });
 

@@ -61,7 +61,7 @@ import { noteRebuild, registerDesign } from "./representations.ts";
 import { builtFrom, DESIGN_COMMANDS, documentFor, DRAW_OPS, DRAW_STEPS, drawingFor, drawRefused, EXTRUDE_OP, commandDistance, extrudeTarget, RENAME_OP, renameTarget } from "./commands.ts";
 import { buildSpec } from "./spec.ts";
 import { SHAPE_LABELS, toolbarGroups, type ToolButton } from "./toolbar.ts";
-import { announcer, buildTimesShown, currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
+import { announcer, buildTimesShown, currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, greyOut, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
 import { comingItems, type ComingGroup } from "./coming-soon.ts";
 import { INSERT_SIZES, INSERT_TITLE, inserted, insertSections, insertStep } from "./insert.ts";
 import { exampleDesign, exampleStep, insertedDesign, type ExampleModel } from "./samples.ts";
@@ -322,7 +322,7 @@ function toolbar(slot: HTMLElement, onClick: (b: ToolButton) => void, onSketch: 
   // Exploded view (explode.ts): the bodies drawn pulled apart, view only; pressed while on.
   const explode = button("inspect-explode", "Exploded view", EXPLODE_TITLE, () => inspect.explode());
   explode.setAttribute("aria-pressed", "false");
-  explode.disabled = true; // until two bodies are shown (workspace: after each build)
+  greyOut(explode, true); // until two bodies are shown (workspace: after each build)
   const inspectSections = (): MenuSection[] => [
     {
       items: [
@@ -561,8 +561,7 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
     if (n.folderHidden) eye.setAttribute("aria-description", "Its folder is hidden, so it isn't drawn now");
     eye.title = words;
     eye.append(iconSvg(document, n.hidden ? "eye-off" : "eye", 16));
-    eye.addEventListener("click", (e) => {
-      e.preventDefault(); // in a folder's summary: the press is the eye's, not the fold's
+    eye.addEventListener("click", () => {
       onEye(n.id);
     });
     return eye;
@@ -588,10 +587,18 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
         summary.textContent = n.label;
         summary.prepend(rowIcon(document, n.icon)); // U0f3: a folder before each group's name
         // A folder's eye (Ben, 2026-10-29): shut, nothing in it is drawn; its press doesn't fold the folder.
+        // Beside the title, not in it: a button inside a button is lost to a screen reader (bug-reports #52). Laid over the
+        // room the title keeps for it (browser-fold.css).
+        li.className = "browser-folder";
         const shut = eyeOf(n);
-        if (shut) summary.prepend(shut);
+        if (shut) {
+          const room = document.createElement("span");
+          room.className = "browser-eye-room";
+          summary.prepend(room);
+          li.append(shut);
+        }
         // The Bodies folder's All (Ben, 2026-12-10): selects every body its rows can select; a button, so a phone has it too.
-        if (n.id === "bodies") summary.append(selectAllButton(document, onSelectAll));
+        if (n.id === "bodies") li.append(selectAllButton(document, onSelectAll));
         details.append(summary, list(n.children));
         li.append(details);
       } else {
@@ -668,7 +675,7 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
   slot.replaceChildren(fold);
 }
 
-/** The Bodies folder's All button (select-all.ts): in its title, a press that selects and never folds the folder. */
+/** The Bodies folder's All button (select-all.ts): on its title's line, a press that selects and never folds the folder. */
 function selectAllButton(document: Document, onSelectAll: () => void): HTMLButtonElement {
   const all = document.createElement("button");
   all.type = "button";
@@ -677,10 +684,7 @@ function selectAllButton(document: Document, onSelectAll: () => void): HTMLButto
   const words = selectAllTitle(chordLabel(parseChord("Mod+A"), /Mac|iPhone|iPad/.test(document.defaultView?.navigator.platform ?? "")));
   all.title = words;
   all.setAttribute("aria-label", words);
-  all.addEventListener("click", (e) => {
-    e.preventDefault(); // in the folder's summary: the press is the button's, not the fold's
-    onSelectAll();
-  });
+  all.addEventListener("click", () => onSelectAll());
   return all;
 }
 
@@ -5056,7 +5060,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Exploded view greyed while it can't be turned on, its description saying why as the Inspect menu does (bug-reports #52). */
   function greyExplode() {
     const why = explodeSpread === null ? inspecting.noExplode() : null;
-    explodeButton.disabled = why !== null;
+    greyOut(explodeButton, why !== null);
     const title = why === null ? EXPLODE_TITLE : `${EXPLODE_TITLE}\n${why}`;
     if (explodeButton.title !== title) explodeButton.title = title;
   }

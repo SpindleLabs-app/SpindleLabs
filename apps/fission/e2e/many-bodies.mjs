@@ -144,7 +144,7 @@ try {
     await fourBodies(page, true);
     await openPanel(page, "browser", true);
     await openFolders(page);
-    await page.tap('#browser details[data-node="bodies"] > summary .select-all-bodies');
+    await page.tap('#browser .browser-folder:has(> details[data-node="bodies"]) > .select-all-bodies');
     await until(page, () => (document.body.dataset.selection ?? "").split(" ").filter((s) => s.startsWith("body:")).length === 4, null, "all four selected");
     await openPanel(page, "properties", true);
     await page.locator("#body-colour").scrollIntoViewIfNeeded();

@@ -153,7 +153,7 @@ if (!WITH_TABS) {
     await context.close();
   });
 
-  const undoOn = (page) => page.$eval("#undo", (b) => !b.disabled);
+  const undoOn = (page) => page.$eval("#undo", (b) => !b.hasAttribute("aria-disabled"));
   const camera = (page) => page.evaluate(() => window.fissionTest.camera());
 
   await check("Delete on a tab closes that tab and leaves the body picked in the design on screen", async () => {
@@ -175,7 +175,7 @@ if (!WITH_TABS) {
     await saved(page);
     await page.click(".design-tabs-tab:first-child .design-tabs-main");
     await volume(page, "24,000 mm³");
-    await until(page, () => !document.querySelector("#undo").disabled, null, "Undo in the first tab (its box was inserted there)");
+    await until(page, () => !document.querySelector("#undo").hasAttribute("aria-disabled"), null, "Undo in the first tab (its box was inserted there)");
     await page.click("#undo"); // takes the box back out of the first tab
     await page.locator("#start-hint").waitFor();
     await page.click(".design-tabs-tab:last-child .design-tabs-main");
@@ -184,7 +184,7 @@ if (!WITH_TABS) {
     await page.click(".design-tabs-tab:first-child .design-tabs-main");
     await page.locator("#start-hint").waitFor(); // the first tab stayed as it was undone
     assert.equal(await undoOn(page), false, "the undone box has no steps left to undo");
-    await until(page, () => !document.querySelector("#redo").disabled, null, "Redo kept in the first tab");
+    await until(page, () => !document.querySelector("#redo").hasAttribute("aria-disabled"), null, "Redo kept in the first tab");
     await context.close();
   });
 
@@ -504,7 +504,7 @@ if (!WITH_TABS) {
     await page.click(".design-tabs-tab[data-active=true] .design-tabs-close");
     await until(page, (k) => document.body.dataset.projectId === k, first, "the first new design on screen");
     await page.waitForTimeout(1500);
-    assert.equal(await page.$eval("#redo", (x) => x.disabled), true, `the first design did nothing, so it has nothing to redo (Redo says ${await page.getAttribute("#redo", "title")})`);
+    assert.equal(await page.$eval("#redo", (x) => x.hasAttribute("aria-disabled")), true, `the first design did nothing, so it has nothing to redo (Redo says ${await page.getAttribute("#redo", "title")})`);
     await context.close();
   });
 

@@ -494,7 +494,7 @@ async function act(s, a) {
       return true;
     }
     case "undo-redo": {
-      const can = await page.evaluate(() => !document.getElementById("undo").disabled);
+      const can = await page.evaluate(() => !document.getElementById("undo").hasAttribute("aria-disabled"));
       if (!can) return false;
       const before = await save(s);
       const label = (await settle(page)).undo;
@@ -516,7 +516,7 @@ async function act(s, a) {
         if (!after.waiting && after.asked) fail("undo then redo", `after ${label}, the question is still open but Undo no longer shows it waits`);
         return true;
       }
-      const redoable = await page.evaluate(() => !document.getElementById("redo").disabled);
+      const redoable = await page.evaluate(() => !document.getElementById("redo").hasAttribute("aria-disabled"));
       if (!redoable) fail("undo then redo", `after ${label}, Redo is off`);
       await page.evaluate(() => document.getElementById("redo").click());
       const back = await settle(page);

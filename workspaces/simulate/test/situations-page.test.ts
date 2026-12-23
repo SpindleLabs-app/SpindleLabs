@@ -417,3 +417,20 @@ test("a part with a round face is told at the start, before any question, that i
   assert.equal(flat.c.q(".testlab-page-round"), null);
   flat.page.unmount();
 });
+
+test("bug-reports #52: a face tapped for a question is said, picked and let go, and so is why Next waits, once", async () => {
+  const { c, page } = await mounted("static");
+  await c.click("[data-testlab=situation-hook]");
+  await madeOf(c, "petg");
+  const doc = c.ctx.properties.ownerDocument;
+  const said = () => [...doc.querySelectorAll("#said p")].map((p) => p.textContent);
+  assert.equal(said().filter((w) => /Tap at least one face/.test(w!)).length, 1, JSON.stringify(said()));
+  assert.equal(c.q(".testlab-situations-guide-status")!.hasAttribute("role"), false);
+  await c.tap("back");
+  assert.equal(said().at(-1), "Back face picked.");
+  await c.tap("top");
+  assert.equal(said().at(-1), "Top face picked.");
+  await c.tap("top");
+  assert.equal(said().at(-1), "Top face let go.");
+  page.unmount();
+});

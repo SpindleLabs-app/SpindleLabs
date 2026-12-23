@@ -8,11 +8,11 @@ import { shellPresses } from "../src/shell-presses.ts";
 const tick = () => new Promise((r) => setImmediate(r));
 /** A project whose name is its whole design, with steps "a" (the start), "b" and "c". */
 function shell() {
-  const at = { project: emptyProject("a"), tool: null, said: [], changes: 0 };
+  const at = { project: emptyProject("a"), tool: null, said: [], did: [], changes: 0 };
   const history = createHistory({ capture: () => at.project.name, restore: (name) => void (at.project = emptyProject(name)) });
   const name = (n) => ((at.project = emptyProject(n)), history.record(`Name ${n}`));
   name("b"), name("c");
-  const presses = shellPresses({ history, openTool: () => at.tool, project: () => at.project, say: (w) => void at.said.push(w), changed: () => void at.changes++ });
+  const presses = shellPresses({ history, openTool: () => at.tool, project: () => at.project, say: (w) => void at.said.push(w), did: (w) => void at.did.push(w), changed: () => void at.changes++ });
   /** Work the kernel still does; ended by the function given back. */
   const held = (then = () => {}) => {
     let end;
@@ -30,6 +30,20 @@ test("Undo runs at once on a quiet app, and twice pressed takes back two steps",
   assert.equal(at.project.name, "a");
   presses.undoRedo("redo");
   assert.equal(at.project.name, "b");
+});
+
+test("Undo and Redo say the step they took, or the tool they closed; with nothing to take, nothing (bug-reports #52)", () => {
+  const { at, presses } = shell();
+  presses.undoRedo("undo");
+  presses.undoRedo("redo");
+  assert.deepEqual(at.did.splice(0), ["Undid Name c", "Redid Name c"]);
+  at.tool = { name: "Extrude", cancel: () => void (at.tool = null) };
+  presses.undoRedo("redo");
+  assert.deepEqual(at.did, [], "Redo waits until the tool closes");
+  presses.undoRedo("undo");
+  assert.deepEqual(at.did.splice(0), ["Cancelled Extrude"]);
+  for (let i = 0; i < 4; i++) presses.undoRedo("undo");
+  assert.deepEqual(at.did, ["Undid Name c", "Undid Name b"]);
 });
 
 test("Undo pressed while an OK is checked waits, is counted, and takes back the step the OK recorded", async () => {

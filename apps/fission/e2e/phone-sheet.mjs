@@ -323,7 +323,7 @@ for (const [width, height] of [[375, 667], [667, 375]]) {
   const sheetShare = await covered();
   assert.ok(sheetShare > 0.4, `control: an open sheet counts as covering the view (${sheetShare})`);
   await page.tap("#properties-toggle");
-  const tools = await page.$$eval("#toolbar button.toolbar-group-tool", (bs) => bs.filter((b) => b.offsetParent && !b.disabled).map((b) => b.id));
+  const tools = await page.$$eval("#toolbar button.toolbar-group-tool", (bs) => bs.filter((b) => b.offsetParent && !b.disabled && !b.hasAttribute("aria-disabled")).map((b) => b.id));
   assert.ok(tools.includes("create-sketch") && tools.includes("extrude"), `the tools found: ${tools}`);
   for (const id of tools.filter((t) => !SHOWS_ITS_SHEET.has(t))) {
     await page.tap(`#${id}`);

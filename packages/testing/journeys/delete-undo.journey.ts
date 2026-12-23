@@ -74,7 +74,7 @@ test("the Delete key on the picked timeline item is held the same way", async (t
   const { a, step } = await typed();
   t.after(() => a.release());
   const box = a.doc().timeline.features[0].id;
-  (a.$(`.timeline-bar-item[data-item="${box}"]`) as HTMLElement).focus();
+  (a.$(`.timeline-bar-item[data-item="${box}"] .timeline-bar-press`) as HTMLElement).focus();
   a.hold();
   // The Delete key reads where the focus is from the page's own `document`, which this harness keeps on its window.
   const page = globalThis as { document?: unknown; HTMLElement?: unknown };
