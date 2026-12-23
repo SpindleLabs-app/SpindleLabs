@@ -31,7 +31,7 @@ import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf,
 import { ProjectGone, shellTabs, StayedLive, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { keepTyping } from "./keep-typing.ts";
-import { closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
@@ -786,15 +786,6 @@ document.addEventListener("keydown", (e) => {
 // The browser closing the database under the page (site data cleared): the open project is stored again at once
 // (export hunt 2026-11-12, #643 item 4: the mark said "Saved" over an empty store, and a reload opened nothing).
 const store = localStore(workspaces, () => autosave?.lost());
-// The kept project's undo steps, kept beside it in this browser (step 89), so a reload carries on where it was.
-// Written as each save lands, never by a tab whose saves are refused (another tab stored the project since).
-const steps = keptSteps(ctx.history, store.steps, () => projectToJson(ctx.project), {
-  refused: () => autosave?.refused() ?? false,
-  ownTimes: () => autosave?.ownTimes(), // only over this tab's own state (#642 item 4)
-  upgrade: (snapshot) => projectToJson(projectFromJson(snapshot, workspaces)), // as the project itself is read when it opens
-});
-/** Projects whose last change came back from the unsaved-changes journal at this start: their kept steps end before it (#627 item 7). */
-const leftWithChange = new Set<string>();
 /** The browser's localStorage, or null when storage is turned off (then the guard and the journal keep nothing). */
 const local = (() => {
   try {
@@ -803,6 +794,16 @@ const local = (() => {
     return null;
   }
 })();
+// The kept project's undo steps, kept beside it in this browser (step 89), so a reload carries on where it was.
+// Written as each save lands, never by a tab whose saves are refused (another tab stored the project since).
+const steps = keptSteps(ctx.history, store.steps, () => projectToJson(ctx.project), {
+  refused: () => autosave?.refused() ?? false,
+  ownTimes: () => autosave?.ownTimes(), // only over this tab's own state (#642 item 4)
+  upgrade: (snapshot) => projectToJson(projectFromJson(snapshot, workspaces)), // as the project itself is read when it opens
+  word: local, // a reload in the moment between a save and its steps keeps the history (bug-reports #62, L1-8)
+});
+/** Projects whose last change came back from the unsaved-changes journal at this start: their kept steps end before it (#627 item 7). */
+const leftWithChange = new Set<string>();
 /** This tab's own storage (sessionStorage), or null when storage is turned off. */
 const session = (() => {
   try {
@@ -928,7 +929,7 @@ function keep(id: string, stored = false, storedAt: Date | null = null, fromKept
   // Following the undo history: an amend (a face sketch settled, a pinned point followed once the kernel answers) is a
   // change no one records, and it can come after the edit was stored (hunt 26h). One that changes nothing (the history
   // started afresh on a reopened project) is not.
-  steps.follow(id, leftWithChange.delete(id)); // its kept steps put back once read, if they end at the project as it is (after the reset that follows)
+  steps.follow(id, leftWithChange.delete(id), stored ? storedAt : null); // its kept steps put back once read, if they end at the project as it is (after the reset that follows)
   autosave = startAutosave(store, id, () => ctx.project, (s) => (s.state === "saved" && (steps.saved(), openedFile || ctx.history.canUndo()) && askToKeepStorage(), saveStatus(s)), { journal: local, follows: ctx.history, reads: (text) => projectFromJson(text, workspaces), stored, storedAt, fromKept });
   document.body.dataset.projectId = id; // read by the e2e test
   try {
@@ -1745,20 +1746,23 @@ document.addEventListener(
   },
   true,
 );
+/** Keys of ours the browser would open a box of its own for: Save page, Open, Bookmark. */
+const BROWSER_KEYS = new Set<Chord>(["Mod+s", "Mod+Shift+s", "Mod+o", "Mod+d"].map(parseChord));
 function runShortcut(chord: Chord, e: Event) {
   // Taken already by what the key was pressed in (a list's own Escape, a panel's Enter): one press does one thing (B5-1, B5-5).
   if (e.defaultPrevented) return;
   // Every dialog the app opens is modal (the key list, the guide, Design's item menu and its questions): while one is
   // open no shortcut runs, so Escape is the dialog's own and the browser closes it, wherever the focus went
   // (timeline hunt, finding 13: the item menu stayed open once the focus had left it).
-  if (document.querySelector("dialog[open]")) return;
+  // The keys the browser has its own box for are still the app's: Ctrl+S opened the browser's Save page over Settings.
+  if (document.querySelector("dialog[open]")) return void (BROWSER_KEYS.has(chord) && e.preventDefault());
   const panes = panesInUse();
   const entry = shortcuts.lookup(chord, panes.map((p) => pool.showing(p)!));
   // WebKit sends copy, cut and paste to the box the text caret was last in, even one hidden since: with the focus in no text box they are the app's (B1-2).
   const on = e.type === "keydown" || inText(document.activeElement) ? e.target : document.activeElement;
   if (!entry || (!entry.inText && inText(on) && !(UNDO_KEYS.has(entry.id) && undoIsOurs(on)))) return;
   const done = entry.scope === "app" ? shellShortcuts[entry.id]?.(e) : pool.awake(panes.find((p) => pool.showing(p) === entry.scope)!)?.view.shortcut?.(entry.id, e);
-  if (done === false || done === undefined) return;
+  if (done === false || done === undefined) return void (BROWSER_KEYS.has(chord) && e.preventDefault()); // Ctrl+D with nothing picked bookmarked the page
   e.preventDefault();
   if (e instanceof KeyboardEvent && !HELD_KEYS.has(entry.id)) ranBy = e.code;
 }
@@ -1824,6 +1828,7 @@ if (__ACCOUNTS__ && (countService || (!__TEST_HOOKS__ && !navigator.webdriver)))
 }
 // The theme (U1b, U2a): the page already wears it (public/theme-init.js ran before the first paint); this keeps it in step with the Settings choice and the device.
 // The browser checks switch the tooltips off (e2e/browser.mjs) so code that reads a title under the mouse sees it; e2e/tooltip.mjs keeps them on. The live build has no such switch.
+startKeyFocus(document);
 if (!(__TEST_HOOKS__ && (window as unknown as { __noTooltips?: boolean }).__noTooltips)) startTooltips(document);
 // Units (U2c2): the page wears the stored unit (data-unit) and tells the screens when it changes.
 const chooseUnit = startUnits(document, settings());

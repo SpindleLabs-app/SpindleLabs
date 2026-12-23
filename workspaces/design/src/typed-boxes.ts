@@ -71,6 +71,8 @@ export interface TypedBoxes {
    */
   restore(texts: Partial<Record<TypedField, string>>): boolean;
   hide(): void;
+  /** Out of sight while another workspace shows, with what was typed kept: it still locks its size, and the next `show` has it again. */
+  sleep(): void;
   /**
    * Puts `el` under box `field` whenever that box shows (FK2: the fit list under Diameter), or takes it away (null).
    * The boxes only place it; whoever made it hears it.
@@ -98,6 +100,8 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
   host.append(root);
   let fields: TypedField[] = [];
   const boxes = new Map<TypedField, { row: HTMLElement; input: HTMLInputElement; unit: HTMLElement; lock: HTMLElement; error: HTMLElement }>();
+  /** Another workspace shows: what was typed waits here, and still follows the unit. */
+  let asleep = false;
   const unitNow = (): Unit => currentUnit(document);
   const extras = new Map<TypedField, HTMLElement>();
   /** Each extra right under its box's row, when its box shows. */
@@ -217,7 +221,7 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
 
   /** The unit changed (Settings): the labels say it, and a length already typed is shown as the same length in it. */
   const onUnit = (): boolean => {
-    if (!root.isConnected) return false;
+    if (!root.isConnected && !asleep) return false;
     const to = unitNow();
     for (const [f, b] of boxes) {
       const label = unitOf(f, to);
@@ -232,7 +236,7 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
       b.input.placeholder = "";
       mark(f);
     }
-    on.locks(locks());
+    if (!asleep) on.locks(locks()); // asleep, the size locked is the same length still
     return true;
   };
   followUnit(document, onUnit);
@@ -248,6 +252,7 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
     },
     show(next, live, x, y, avoid) {
       if (next.length === 0) return api.hide();
+      asleep = false;
       if (next.join() !== fields.join()) {
         const had = api.focused;
         fields = [...next];
@@ -317,7 +322,13 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
       on.locks(locks());
       return true;
     },
+    sleep() {
+      if (api.focused) (document.activeElement as HTMLElement | null)?.blur();
+      root.hidden = true;
+      asleep = true;
+    },
     hide() {
+      asleep = false;
       if (api.focused) (document.activeElement as HTMLElement | null)?.blur();
       for (const f of fields) boxes.get(f)!.input.value = "";
       fields = [];

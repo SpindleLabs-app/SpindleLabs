@@ -63,7 +63,7 @@ test("a file that never comes is said in words, and the example can be asked for
     h.arrive(false);
     await a.settle();
     assert.equal(note(a), "");
-    assert.match(a.error()!, /Robot arm couldn't be added: the network dropped/);
+    assert.match(a.error()!, /Robot arm couldn't be added: it didn't download\. Check the connection, then reload\./);
     await press(a);
     assert.equal(h.asked.times, 2);
     h.arrive();

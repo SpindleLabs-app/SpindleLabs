@@ -218,6 +218,8 @@ export class KernelError extends Error {
   readonly touches: KernelTouch[];
   /** Where a "thin-result" would be too thin; empty for every other kind. */
   readonly thin: KernelThin[];
+  /** Set on the one call the kernel stopped in the middle of (out of memory, or an internal error): asked again, it is likely to stop the next kernel too. */
+  stoppedKernel?: true;
   constructor(failure: KernelFailure) {
     // Its name stays "Error", so String(e) reads as it always has.
     super(failure.message);
@@ -502,7 +504,7 @@ export class KernelClient implements KernelCalls {
         return this.watchHead();
       }
       const reply = event.data;
-      if (!reply.ok && reply.stopped) return this.restart();
+      if (!reply.ok && reply.stopped) return this.restart(KERNEL_RESTARTED, undefined, undefined, reply.id);
       if (!reply.ok && reply.missing) this.lost();
       const p = this.pending.get(reply.id);
       if (!p) return;
@@ -523,7 +525,7 @@ export class KernelClient implements KernelCalls {
     worker.onerror = (event) => {
       event.preventDefault();
       if (worker !== this.worker) return;
-      if (this.started && event.message) return this.restart();
+      if (this.started && event.message) return this.restart(KERNEL_RESTARTED, undefined, undefined, this.pending.keys().next().value); // the worker takes them in order, so it crashed in the first
       const why = event.message ? "stopped unexpectedly" : "didn't start (its worker didn't load)";
       this.failed = new KernelError({ kind: "internal", inputs: [], message: `The geometry kernel ${why}. Reload the page to try again.` });
       this.pending.forEach((p) => p.reject(this.failed!));
@@ -541,18 +543,21 @@ export class KernelClient implements KernelCalls {
    * never answers again), except `slow`, which fails alone with
    * KERNEL_TOOK_TOO_LONG ("timed-out"); then the listeners hear of it, so
    * the bodies the old one kept are forgotten and the design is built again
-   * on the new one.
+   * on the new one. `culprit` is the call it trapped or crashed in, whose
+   * error says so (`stoppedKernel`).
    */
-  private restart(message = KERNEL_RESTARTED, slow?: number, stopping?: { calls: (op: keyof KernelOps) => boolean; words: string }) {
+  private restart(message = KERNEL_RESTARTED, slow?: number, stopping?: { calls: (op: keyof KernelOps) => boolean; words: string }, culprit?: number) {
     this.worker.terminate();
     const stopped = new KernelError({ kind: "internal", inputs: [], message });
     const tooLong = new KernelError({ kind: "timed-out", inputs: [], message: KERNEL_TOOK_TOO_LONG });
     const asked = stopping && new KernelError({ kind: "internal", inputs: [], message: stopping.words });
+    const inIt = new KernelError({ kind: "internal", inputs: [], message });
+    inIt.stoppedKernel = true;
     const waiting = [...this.pending];
     this.pending.clear();
     this.retire();
     this.start();
-    waiting.forEach(([id, p]) => p.reject(id === slow ? tooLong : asked && stopping.calls(p.op) ? asked : stopped));
+    waiting.forEach(([id, p]) => p.reject(id === slow ? tooLong : id === culprit ? inIt : asked && stopping.calls(p.op) ? asked : stopped));
     this.restartListeners.forEach((listener) => listener());
   }
 

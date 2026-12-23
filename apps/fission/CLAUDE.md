@@ -138,6 +138,8 @@ Contents of `apps/fission`; the rules are in packages/CLAUDE.md and the root CLA
 - `e2e/no-jumps.mjs` (port 4988) on `e2e/no-jumps-wall.spindle` and `e2e/no-jumps-crescent.spindle` (saved by Design data version 31): bodies stay put when a sketch before them is deleted or drawn across.
 - `e2e/construct.mjs` (port 4965): without `?construct` only greyed tools; with it, 14 kinds, offset plane, point, axis, refusals, the bar's Finish Construct.
 - `e2e/construct-use.mjs` (port 4966): sketching on and mirroring across a construction plane (`phone-float.ts` proxies the panel's plane buttons); the Construction folder's eye.
+- The app's own code can't start (a start file that didn't download, a browser too old to read it): `public/start-lost.js` (a classic script in <head>, since nothing in the bundle runs then) puts words and Reload where the loading shapes were; its styles `src/styles/start-lost.css` are linked from index.html. Tests `e2e/start-lost.test.mjs`, `e2e/start-lost.mjs`.
+- `src/app-reload.ts` `reloadToLatest`: the Reload of "SpindleLabs was updated" notices; under a kept (offline) copy it lets the newer version take over first. Tests `e2e/start-lost.test.mjs`, `e2e/offline.mjs`.
 - No 3D drawing: `src/no-3d.ts` (`webglWorks`, `showNo3d`, `src/styles/no-3d.css`): with no WebGL 2 main.ts puts plain words where the loading shapes were and starts nothing. Tests `e2e/no-3d.test.mjs`, `e2e/no-webgl.mjs`.
 - `e2e/refit-angle.mjs` (port 4419): a size change refits the camera only when the part leaves the view, keeping the angle.
 - `e2e/pattern.mjs` (port 4967): without `?pattern` only a greyed Pattern; with it, a linear pattern, refusals, Edit feature, the bar's Finish Pattern. main.ts opens the sheet for Pattern's boxes as for Combine's.

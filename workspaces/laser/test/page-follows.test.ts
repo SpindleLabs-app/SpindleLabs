@@ -133,3 +133,11 @@ test("30 parts on one spot: 435 pairs, more than the 400 answers kept, are each 
   assert.equal(asked, (n * (n - 1)) / 2);
   t.mounted.unmount();
 });
+
+test("Save is off until the bed is first read, so a press at once never saves an empty file (private bug-reports #73)", async () => {
+  const t = setUp([40]);
+  assert.equal(t.button.disabled, true);
+  await t.mounted.ready;
+  assert.equal(t.button.disabled, false);
+  t.mounted.unmount();
+});

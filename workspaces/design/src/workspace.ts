@@ -814,6 +814,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       }),
     select: (ref: GeometryReference, kind: ClickKind, rows: readonly GeometryReference[]) => choosing(() => selectRow(ref, kind, rows)),
     selectOnly: (item: GeometryReference) => choosing(() => ctx.selection.set([item])),
+    selectNone: () => choosing(() => ctx.selection.clear()),
     pick: (pick: ViewportPick, drawn: Scene | null, result: ResultDrawn, faces: Scene | null) => choosing(() => pickAt(pick, drawn, result, faces)),
     extrudePick: (pointer: ExtrudePointer) => (offering === null ? extrudePointer(pointer) : ctx.history.hold(offering.then(() => extrudePointer(pointer)), true)),
     selectAllBodies: () => void selectAllBodies(),
@@ -1412,6 +1413,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // stayed red until the next edit (real-use hunt E2); a design that traps every fresh kernel stops after HEALS builds
   // in a row and shows the failure, rather than restarting forever.
   const HEALS = 3;
+  /** The items a stop has left out so far, as the last heal found them: a heal that left out another got further, so it doesn't count towards HEALS. */
+  let leftOut = 0;
   let healing = false;
   let again = false;
   let heals = 0;
@@ -1423,6 +1426,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     heals++;
     healRun = show(designDoc(), shape).finally(() => {
       healing = false;
+      const left = slow.left(designDoc()).length;
+      if (left > leftOut) heals = 0;
+      leftOut = left;
       if (!again) heals = 0;
       else if (heals < HEALS) heal();
       else heals = 0;
@@ -1474,11 +1480,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const started = performance.now();
     const build = await rebuildTimeline(doc, bodies, calls, slow, timing);
     // 35d4: a body whose view took too long is failed as its build would be, and not tried again until Retry.
-    const drawn = await shownBodies(doc, build, bodies, (id) => {
+    const drawn = await shownBodies(doc, build, bodies, (id, stopped) => {
       const f = doc.timeline.features.find((x) => x.id === id)!;
+      if (stopped) return slow.noteStop(doc, f);
       slow.note(doc, f);
       build.results[id] = { status: "failed", cause: "timed-out", message: tookTooLong(f.provenance.self.label) };
     });
+    slow.drawn(build);
     // The kernel keeps a display mesh only for the bodies on screen (35d2's store): the rest are hidden there.
     await bodies.showOnly(drawn.flatMap((b) => {
       const r = build.bodies[b.body];
@@ -1492,6 +1500,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     builtFor = doc;
     builtBodies = new Set(Object.keys(build.bodies));
     slowNow = new Set(Object.keys(build.results).filter((id) => { const r = build.results[id]; return r.status === "failed" && r.cause === "timed-out"; }));
+    stoppedNow = new Set(Object.keys(build.results).filter((id) => { const r = build.results[id]; return r.status === "failed" && r.cause === "stopped"; }));
     resultsNow = build.results;
     reasonsNow = new Map(Object.entries(build.results).flatMap(([id, r]) => (r.status === "failed" && r.message ? [[id, r.message] as const] : [])));
     handlesNow = Object.fromEntries(Object.entries(build.bodies).map(([id, b]) => [id, b.handle]));
@@ -1655,6 +1664,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** set_part on the body the boxes describe: this shape, and the sizes the command names (the rest kept). */
   function setPart(command: Command) {
+    leaveEdit(); // as a typed size: an Edit feature panel left open holds the sizes from before, and its OK would write them back
     const kind = command.shape as ShapeKind;
     shape = kind;
     for (const [i, key] of SIZE_KEYS.entries()) if (typeof command[key] === "number") inputs[i].value = String(command[key]);
@@ -1847,8 +1857,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         if (!putAway) panel.showActionNote("", false);
       });
       if (!putAway) press.landExample(example, text);
-    } catch (e) {
-      if (!putAway) exampleRefused(example, e);
+    } catch {
+      // Only its file can fail here: never the browser's own words with the file's address (offline, one never opened before isn't kept).
+      if (!putAway) panel.showError(`${example.label} couldn't be added: it didn't download. Check the connection, then reload.`);
     }
   }
   const exampleRefused = (example: ExampleModel, e: unknown) => panel.showError(`${example.label} couldn't be added: ${e instanceof Error ? e.message : String(e)}`);
@@ -1995,6 +2006,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const showsDone: (() => void)[] = [];
   /** Those of them that took the kernel too long (35d4): each with a Retry on its row. */
   let slowNow: ReadonlySet<string> = new Set();
+  /** Those the kernel stopped on, or that a design too big for the device leaves out (`SlowItems`): a Retry too, with words of their own. */
+  let stoppedNow: ReadonlySet<string> = new Set();
   /** Retry on a row (35d4): the item that took too long is tried once more, and the design built again with it. */
   function retry(id: string) {
     if (!slow.retry(id)) return;
@@ -2051,6 +2064,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     snapOnSketch(doc, tool, at, rounded, pixel, edges, bodySnaps(tool.sketch), snapsNow(snapOn, held, gridSnap).points);
   /** The bar's item whose ⋯ shows (a click or tap picked it). */
   let picked: string | null = null;
+  /** The body the last clicked timeline step selected, or null. */
+  let stepBody: string | null = null;
+  const onlyStepBody = () => stepBody !== null && ctx.selection.items.length === 1 && ctx.selection.items[0]!.kind === "body" && ctx.selection.items[0]!.id === stepBody;
   /** The sketch being edited, whose own Suppress and Delete are off. */
   const editingId = () => (mode.kind === "edit" && editingSketch ? editingSketch.id : null);
 
@@ -2076,6 +2092,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       describe: (summary) => summaryInUnit(summary, currentUnit(ctx.timeline!.ownerDocument)),
       failed: failedNow,
       slow: slowNow,
+      stopped: stoppedNow,
       onRetry: retry,
       warnings: warnedRows(),
       reasons: reasonsNow,
@@ -2085,6 +2102,19 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       onPick: (id) => {
         picked = picked === id ? null : id;
         showBar(designDoc());
+        // The step's body with it, so Properties shows this step's sizes, not the last one's (private bug-reports #68).
+        // A tool open takes its own picks, and a step with no body of its own leaves what is selected.
+        const body = bodyReference(bodyIdOf(id));
+        const itsBody = lastScene?.bodies.some((b) => b.body === body.id) === true;
+        if (mode.kind !== "none" || extruding || clicksTaken() || !itsBody) return;
+        // A second click puts the step's ⋯ away and lets its body go with it.
+        if (picked === id) {
+          // A face or edge already picked on this body stays: Properties shows the body's sizes for it too.
+          const on = pickedBodies(ctx.selection.items, lastScene);
+          if (on.length === 1 && on[0] === body.id) return;
+          stepBody = body.id;
+          pressPick(press.selectOnly(body));
+        } else if (onlyStepBody()) pressPick(press.selectNone());
       },
       onMenu: (id, at) => openMenu(id, at),
       // 25a3: a double-click opens the item: Edit Sketch, or Edit feature.
@@ -2128,7 +2158,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       row.classList.toggle("timeline-menu-greyed", by !== undefined);
       if (by !== undefined) row.title = `Greyed: ${by} is suppressed`;
       else if (row.title.startsWith("Greyed: ")) row.title = row.dataset.tip ?? "";
-      retryOn(row, slowNow.has(id), retry);
+      retryOn(row, slowNow.has(id) || stoppedNow.has(id), retry);
     }
     showTimes();
   }
@@ -2475,6 +2505,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * jump land on it settled; the steps on top settle from the same `unsettled`, since they were made on `doc`.
    */
   async function settledBy(from: DesignDocument, doc: DesignDocument, step: HistoryStep): Promise<DesignDocument> {
+    const drawing = showing;
     let next: DesignDocument;
     try {
       next = await settleKept(kernel, from, doc, bodies);
@@ -2487,7 +2518,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       return doc;
     }
     unsettled = null;
-    if (next !== doc) takeIn(doc, next);
+    if (next !== doc) {
+      takeIn(doc, next);
+      // A later draw of the same design (the kernel stopped and it was built again) began before it was settled: a
+      // sketch that lost its face stayed where it was drawn first (private bug-reports #73).
+      if (showing !== drawing) void show(next, shape);
+    }
     return next;
   }
   /**
@@ -2592,7 +2628,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       // note (17e); so do ones whose name now names two (25a4: never a guess);
       // the rest follow their names, however the kernel numbers them now.
       const outlines = [...doc.profiles.map((p) => p.id), ...doc.sketches.flatMap((s) => (s.curves.length > 0 ? [s.id] : []))];
-      const { kept, dropped, shared, followed } = survivors(ctx.selection.items, scene, outlines, (id) => doc.timeline.features.some((f) => f.id === id), (b) => bodyHidden(doc, b));
+      // A step's body no longer built (suppressed, rolled back) is let go, so the panel shows the part again rather than a dash.
+      const chosen = onlyStepBody() && !scene.bodies.some((b) => b.body === stepBody) ? [] : ctx.selection.items;
+      const { kept, dropped, shared, followed } = survivors(chosen, scene, outlines, (id) => doc.timeline.features.some((f) => f.id === id), (b) => bodyHidden(doc, b));
       lastScene = scene;
       lastSceneFor = taken ? value.followed : doc;
       measureBox.rebuilt(); // the bodies picked may have changed
@@ -7753,7 +7791,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     globalThis.removeEventListener?.("keyup", onHeldKey);
     globalThis.removeEventListener?.("blur", onLostFocus);
     clearTimeout(heldShow);
-    typed.hide();
+    typed.sleep(); // a size typed still locks, so it is there to see on coming back
     sketchBar.showType(false);
     hint.hide();
     moveHint.hidden = true;
@@ -8103,6 +8141,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       areaNote.remove();
       viewport.showSketches([]);
       viewport.showOrigin(ORIGIN_AT_FIRST);
+      typed.hide();
       typed.under("diameter", null);
       fitList.dispose();
       typed.element.remove();
