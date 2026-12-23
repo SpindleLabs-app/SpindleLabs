@@ -99,9 +99,9 @@ test("hand-worked: the Edit panel's list keeps an extrude's own bodies, reached 
   ];
   // The extrude x 2..6, y 2..6, z 0..20 reaches Body 1 (x 0..10) only; Body 2 starts at x 100.
   const reach: Bounds = [[2, 2, 0], [6, 6, 20]];
-  assert.deepEqual(bodyChoices(reach, bodies, new Set()).map((b) => b.body), ["body:feature-1"]);
+  assert.deepEqual(bodyChoices([reach], bodies, new Set()).map((b) => b.body), ["body:feature-1"]);
   // Body 2 one of its own: listed (and ticked) though its box is 94 mm away, so OK never drops it without the person seeing.
-  assert.deepEqual(bodyChoices(reach, bodies, new Set(), new Set(["body:feature-4"])), [
+  assert.deepEqual(bodyChoices([reach], bodies, new Set(), new Set(["body:feature-4"])), [
     { body: "body:feature-1", label: "Body 1", ticked: true },
     { body: "body:feature-4", label: "Body 2", ticked: true },
   ]);

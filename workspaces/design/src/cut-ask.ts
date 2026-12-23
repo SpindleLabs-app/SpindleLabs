@@ -20,7 +20,7 @@ import { closeOnBackdrop } from "@fission/ui";
 import { KERNEL_BOOLEAN_STOPPED, KernelError, type KernelCalls } from "@fission/core";
 import { bodyNumbers, type DesignDocument } from "./document.ts";
 import { BodyCache, rebuildTimeline, takenInDoc } from "./rebuild.ts";
-import { joinParts, listWords, orWords, type Miss } from "./misses.ts";
+import { idleParts, shapesWords, joinParts, listWords, orWords, type Miss } from "./misses.ts";
 
 /** What OK's check found: the rebuild's refusal, else the tools that change nothing (none: record at once). */
 export interface Checked {
@@ -115,6 +115,19 @@ export function bodyNamer(doc: DesignDocument, fallback: (body: string) => strin
 
 /** The question for these misses of a Cut or Join (never empty: OK records at once without misses). */
 export function askWords(op: "cut" | "join", misses: readonly Miss[], name: (body: string) => string, asking: Asking): AskWords {
+  const { idle, rest } = idleParts(misses);
+  if (asking.kind === "extrude" && idle > 0) {
+    // Some of its shapes do their part: said beside whatever else it misses.
+    const one = idle === 1;
+    const some = shapesWords(idle, `${asking.label}'s`);
+    const said = `${some[0].toUpperCase()}${some.slice(1)} ${one ? "doesn't" : "don't"} reach a body, so ${one ? "it" : "they"} ${op === "cut" ? `${one ? "cuts" : "cut"} nothing` : one ? "stays a separate piece" : "stay separate pieces"}.`;
+    if (rest.length > 0) {
+      const other = askWords(op, rest, name, asking);
+      return { ...other, words: `${said} ${other.words}` };
+    }
+    const verb = op === "cut" ? "Cut" : "Join";
+    return { heading: `${one ? "One shape" : `${idle} shapes`} ${op === "cut" ? (one ? "cuts nothing" : "cut nothing") : one ? "isn't joined" : "aren't joined"}`, words: `${said} ${verb} the rest anyway, or cancel and change it?`, go: `${verb} the rest` };
+  }
   const targets = [...new Set(misses.map((m) => m.target))].map(name);
   const or = orWords(targets);
   const join = asking.kind === "extrude" && op === "join" ? joinParts(misses, asking.own) : null;

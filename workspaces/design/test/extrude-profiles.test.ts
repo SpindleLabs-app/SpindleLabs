@@ -133,7 +133,7 @@ test("self-consistency: flipped, the bodies go the other way with the same volum
   near(view.bounds[1][2], 0);
 });
 
-test("refusals: no profile twice, no sketch after the marker, no other item, and no operation with several profiles yet", async () => {
+test("refusals: no profile twice, no sketch after the marker, no other item; with an operation too", async () => {
   const s = sketched(freshDesign(), [[0, 0], [10, 10]], [[10, 0], [20, 10]]);
   const a = await regionAt(s.doc, s.id, 5, 5);
   const b = await regionAt(s.doc, s.id, 15, 5);
@@ -142,7 +142,10 @@ test("refusals: no profile twice, no sketch after the marker, no other item, and
   assert.throws(() => extrudeSketch(s.doc, s.id, 5, false, a, null, [{ sketch: "feature-99" }]), /not a sketch/);
   const box = extrudeSketch(s.doc, s.id, 5, false, a);
   assert.throws(() => extrudeSketch(box.doc, s.id, 5, false, a, null, [{ sketch: box.id }]), /not a sketch/);
-  assert.throws(() => extrudeSketch(s.doc, s.id, 5, false, a, { operation: "join", bodies: [`body:${box.id}`] }, [{ sketch: s.id, region: b }]), /one profile/);
+  // Since version 36 an operation takes several (extrude-several-operation.test.ts), never the same twice.
+  const op = { operation: "join" as const, bodies: [`body:${box.id}`] };
+  assert.throws(() => extrudeSketch(box.doc, s.id, 5, false, a, op, [{ sketch: s.id, region: a }]), /picked twice/);
+  assert.doesNotThrow(() => extrudeSketch(box.doc, s.id, 5, false, a, op, [{ sketch: s.id, region: b }]));
 });
 
 test("the file: version 18 keeps `more`; the reader refuses bad ones and older versions holding one", async () => {

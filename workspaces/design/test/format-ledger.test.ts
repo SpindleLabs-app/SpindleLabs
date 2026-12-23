@@ -88,7 +88,8 @@ export function propertyNames(source: string, name: string): string[] {
 // a sketch on its plane that body's frame (`drawnOn`), a Chamfer the faces its distances are along (`sides`), and an item
 // working on whole bodies the pieces that came off them since (`splits`); a version 34 reader would drop them and turn,
 // swap or leave out what they hold.
-const LEDGER_VERSION = 35;
+// Design data version 36: an extrude with an `operation` may hold more profiles (`more`); a version 35 reader would refuse it as broken.
+const LEDGER_VERSION = 36;
 const LEDGER: { file: string; type: string; names: string[] }[] = [
   { file: "workspaces/design/src/document.ts", type: "DesignDocument", names: ["version", "nextId", "profiles", "sketches", "timeline", "kept", "bodies", "nextBody", "hidden", "shownPlanes", "colours"] },
   { file: "workspaces/design/src/document.ts", type: "Sketch", names: ["id", "points", "curves", "constraints", "face", "drawn", "drawnOn", "pins", "projected"] },

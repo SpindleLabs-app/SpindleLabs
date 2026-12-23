@@ -298,7 +298,7 @@ export type Marker = string;
 
 export interface DesignDocument {
   /** Version of this part of the project file (see docs/project-format.md). */
-  version: 35;
+  version: 36;
   /** The number the next new id gets. Ids are never reused, even after a delete (docs/document-model.md, section 2). */
   nextId: number;
   profiles: ReadyProfile[];
@@ -1824,8 +1824,9 @@ function checkCombine(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<
  * intersect, always with `bodies`, a list of one or more bodies made
  * before it (an item's own, or a numbered piece), none twice; or neither.
  * A body whose item was deleted is kept (the extrude then fails, naming
- * it, as a Combine does). It depends on its sketch, then exactly on the
- * items that made its bodies, in their order.
+ * it, as a Combine does). It depends on its sketch (its sketches, of
+ * several profiles: version 36), then exactly on the items that made its
+ * bodies, in their order.
  */
 function checkOperation(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
   const at = `Design extrude ${f.id}`;
@@ -1844,9 +1845,10 @@ function checkOperation(d: Partial<DesignDocument>, f: Feature, byId: ReadonlyMa
     once.add(id);
   }
   checkSplits(f, at, p.bodies as unknown[], byId);
-  const want = [p.sketch as string, ...operationMakers(f).filter((m) => m !== p.sketch)];
+  const sketches = extrudeSketches(f);
+  const want = [...sketches, ...operationMakers(f)];
   if (!Array.isArray(f.dependsOn) || f.dependsOn.length !== want.length || want.some((m, i) => f.dependsOn[i] !== m))
-    throw new Error(`${at} must depend on its sketch, then exactly on the items that made the bodies it ${p.operation}s, in their order (${want.join(", ")})`);
+    throw new Error(`${at} must depend on ${sketches.length === 1 ? "its sketch" : "its sketches"}, then exactly on the items that made the bodies it ${p.operation}s, in their order (${want.join(", ")})`);
 }
 
 /**
@@ -2313,6 +2315,12 @@ function hasVersion35Fields(d: Record<string, unknown>): boolean {
   });
 }
 
+/** Whether older data has an extrude with both other profiles (`more`) and an `operation`, which only version 36 has. */
+function hasVersion36Fields(d: Record<string, unknown>): boolean {
+  const features = isRecord(d.timeline) && Array.isArray(d.timeline.features) ? d.timeline.features : [];
+  return features.some((f) => isRecord(f) && isRecord(f.intent) && f.intent.type === "extrude" && isRecord(f.intent.parameters) && Object.hasOwn(f.intent.parameters, "more") && Object.hasOwn(f.intent.parameters, "operation"));
+}
+
 /** Whether version 29 data has a face sketch marked `unbased`, which only version 30 marks. */
 function hasVersion30Fields(d: Record<string, unknown>): boolean {
   return Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && isRecord(s.face) && Object.hasOwn(s.face, "unbased"));
@@ -2499,13 +2507,12 @@ function checkPresets(features: readonly Feature[], profiles: ReadonlyMap<unknow
  * Checks an extrude's other profiles (version 18): a list of one to
  * MORE_PROFILES_LIMIT `{ sketch, region? }`, each sketch a sketch before
  * the extrude (or one deleted since: its kept shape stands in), its region
- * as `checkRegion` checks one, no profile the first or another again, and
- * no operation with them (one profile for Join, Cut and Intersect for now).
+ * as `checkRegion` checks one, and no profile the first or another again.
+ * From version 36 with an operation too (`checkOperation`).
  */
 function checkMore(more: unknown, f: Feature, i: number, byId: ReadonlyMap<string, { item: Feature; at: number }>): void {
   const where = `Design feature ${f.id}'s more profiles`;
   if (!Array.isArray(more) || more.length === 0 || more.length > MORE_PROFILES_LIMIT) throw new Error(`${where} are not a list of 1 to ${MORE_PROFILES_LIMIT} profiles`);
-  if (Object.hasOwn(f.intent.parameters, "operation")) throw new Error(`${where} come with an operation, which takes one profile`);
   const seen: ProfileRef[] = [{ sketch: f.intent.parameters.sketch as string, ...(Object.hasOwn(f.intent.parameters, "region") ? { region: f.intent.parameters.region as ProfileRef["region"] } : {}) }];
   for (const p of more) {
     if (!isRecord(p) || typeof p.sketch !== "string") throw new Error(`${where} hold ${shown(p)}, not a sketch and its region`);
@@ -2523,7 +2530,7 @@ function checkMore(more: unknown, f: Feature, i: number, byId: ReadonlyMap<strin
 export const COLOUR_SHAPE = /^#[0-9a-f]{6}$/;
 
 /** The Design data version this SpindleLabs writes; readDesignDocument upgrades older data to it. */
-export const DESIGN_VERSION = 35;
+export const DESIGN_VERSION = 36;
 
 /**
  * `d` with sketch items `at`, each on a construction plane, depending on that plane, first (as `sketchInputs` lists it):
@@ -2707,10 +2714,14 @@ export function readDesignDocument(data: unknown): DesignDocument {
   // every piece of a body cut in pieces, which a version 34 reader would drop or refuse; other version 34 data is read as
   // it is, everything where it was saved, and its next rebuild writes them.
   if (v34.version === 34 && hasVersion35Fields(v34)) throw new Error(`Design data says version ${shown(given)} but has ${VERSION_35_WORDS}, which version 35 brought`);
-  const d = (v34.version === 34 ? { ...v34, version: 35 } : v34) as Partial<DesignDocument>;
+  const v35 = v34.version === 34 ? { ...v34, version: 35 } : v34;
+  // Version 36 lets an extrude of several profiles join, cut or intersect (four screw holes in one Cut), which a version
+  // 35 reader refuses to open; other version 35 data is read as it is.
+  if (v35.version === 35 && hasVersion36Fields(v35)) throw new Error(`Design data says version ${shown(given)} but has an extrude of several profiles that joins, cuts or intersects, which version 36 brought`);
+  const d = (v35.version === 35 ? { ...v35, version: 36 } : v35) as Partial<DesignDocument>;
   // Text quoted, so "5" (text) never reads as the 5 it is not (app sweep, finding 25).
   // A whole number above DESIGN_VERSION is from a newer SpindleLabs (kept by the unsaved-changes journal for it); anything else is wrong.
-  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34 or 35)`);
+  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35 or 36)`);
   // An empty timeline is an empty design (24f4: everything deleted), shown with no body.
   if (!Array.isArray(d.profiles) || !Array.isArray(d.timeline?.features)) throw new Error("Design data has no timeline");
   if (!Array.isArray(d.sketches)) throw new Error("Design data has no sketches list");
@@ -2800,7 +2811,7 @@ export function readDesignDocument(data: unknown): DesignDocument {
     const there = byId.get(p.sketch as string)?.at ?? -1;
     if (typeof p.sketch !== "string" || (there >= 0 && (there > i || !isSketchItem(d.timeline.features[there]))))
       throw new Error(`Design feature ${f.id} extrudes ${shown(p.sketch)}, which is not a sketch before it in the timeline`);
-    // Its other profiles (version 18), each of a sketch before it (or deleted), none twice, none with an operation.
+    // Its other profiles (version 18), each of a sketch before it (or deleted), none twice.
     if (Object.hasOwn(p, "more")) checkMore(p.more, f, i, byId);
     const extruded = extrudeSketches(f);
     if (!Array.isArray(f.dependsOn) || !f.dependsOn.includes(p.sketch as string) || (!Object.hasOwn(p, "operation") && (f.dependsOn.length !== extruded.length || extruded.some((s, k) => f.dependsOn[k] !== s))))
