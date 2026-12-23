@@ -36,12 +36,10 @@ export type EditPreviewWay = "in-place" | "see-through";
  * How an edited item's preview is drawn, and the line under its sizes. `operation` is an extrude's (null: a
  * Box, Cylinder or Sphere, or an extrude making a new body); `later`, whether a later item changes its body.
  */
-export function editPreviewPlan(operation: ExtrudeOperation | null, later: boolean, item: { profiles: number; drawn: boolean } = { profiles: 1, drawn: true }): { way: EditPreviewWay; words: string } {
+export function editPreviewPlan(operation: ExtrudeOperation | null, later: boolean, item: { drawn: boolean } = { drawn: true }): { way: EditPreviewWay; words: string } {
   if (later) return { way: "see-through", words: LATER_WORDS };
   // App hunt A2-4: the body isn't on screen (suppressed, hidden, after the marker), so nothing could be drawn in its place.
   if (!item.drawn) return { way: "see-through", words: NOT_DRAWN_WORDS };
-  // App hunt A2-1: the preview builds an extrude's first profile only, so with several it is no exact preview.
-  if (item.profiles > 1) return { way: "see-through", words: severalWords(item.profiles) };
   if (operation === null || operation === "new") return { way: "in-place", words: EXACT_WORDS };
   return { way: "see-through", words: OPERATION_WORDS[operation] };
 }
@@ -58,10 +56,24 @@ export const OPERATION_WORDS: Record<Exclude<ExtrudeOperation, "new">, string> =
 };
 /** The edited item's body is not drawn (suppressed, hidden or past the marker): its shape at the new sizes is drawn see-through. */
 export const NOT_DRAWN_WORDS = "Preview: the see-through shape is this item at the new sizes. It is suppressed, hidden or after the marker, so its body isn't drawn.";
-/** An extrude of `n` profiles: only the first is built for the preview (see-through); OK builds every one. */
-export const severalWords = (n: number) => `Preview: the see-through shape is the first of this extrude's ${n} profiles at the new sizes. OK builds all ${n}.`;
 /** Sizes the kernel can't build (or can't read): nothing drawn, the old body shown. */
 export const NO_BUILD_WORDS = "No preview: these sizes don't make a body. OK says why.";
+
+/**
+ * The edited item's bodies as they are (`own`, its body ids in the order the last build numbered them) with the previewed
+ * ones, `views`, in their places, each id kept so the body keeps its colour: an extrude of several profiles apart makes
+ * several (app hunt A2-1). `bodies` is every body drawn, in its order; a previewed body with no place among them (hidden)
+ * is left out, one past those built is drawn last under the first one's id.
+ */
+export function bodiesInPlace<V>(bodies: readonly { body: string; view: V }[], own: readonly string[], views: readonly V[]): { body: string; view: V }[] {
+  const now = new Map(own.map((id, k) => [id, views[k]] as const));
+  const swapped = bodies.flatMap((b): { body: string; view: V }[] => {
+    if (!now.has(b.body)) return [b];
+    const view = now.get(b.body);
+    return view === undefined ? [] : [{ body: b.body, view }];
+  });
+  return [...swapped, ...views.slice(own.length).map((view) => ({ body: own[0], view }))];
+}
 
 /** Display meshes drawn as one (a Shell's pieces, see-through): positions and normals one after another, indices moved on. */
 export function joinMeshes(meshes: readonly DisplayMesh[]): DisplayMesh {

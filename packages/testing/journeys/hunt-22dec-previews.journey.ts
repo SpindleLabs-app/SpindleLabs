@@ -1,18 +1,19 @@
 // The 22 Dec 2026 app hunt's preview findings (bug-reports #36), each a run of the hunt's own journey that failed
 // before its fix, in the real Design workspace on the real kernel, with the helper kernel the exact previews use:
-// A2-1: Edit feature on an Extrude of two profiles never claims "the body as OK makes it" (it built the first alone).
+// A2-1: Edit feature on an Extrude of two profiles previews both, as OK makes them (it built the first alone).
 // A2-2: an edited Combine's exact preview puts a sketch whose face the edit removes where it last was, as OK does.
 // A2-3: a sketch corner dragged so the outline crosses itself: the live bodies are what letting go keeps (the extrude
 //   keeps its last shape), not "would fail" and the extrude gone.
 // A2-4: Edit feature on a suppressed Box says its body isn't drawn, rather than "the body as OK makes it".
-// A2-6: Edit feature on a Move with an extrude built on the moved box says the preview shows only the Move.
+// A2-6: Edit feature on a Move with an extrude built on the moved box previews the extrude moved too.
 // Volumes by hand beside each.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh } from "@fission/core";
 import { addSketch, drawRectangle, extrudeSketch, insertCombine, insertMove, insertPreset, NO_MOVE, partDocument, setCombineShown, suppressItem, type DesignDocument } from "@fission/design";
-import { NOT_DRAWN_WORDS, severalWords } from "../../../workspaces/design/src/edit-preview.ts";
-import { MOVE_LATER_WORDS } from "../../../workspaces/design/src/move-tool.ts";
+import { EXACT_WORDS, NOT_DRAWN_WORDS } from "../../../workspaces/design/src/edit-preview.ts";
+import { setExtrudeOperation } from "../../../workspaces/design/src/extrude.ts";
+import { MOVE_EXACT_WORDS, MOVE_LATER_WORDS } from "../../../workspaces/design/src/move-tool.ts";
 import { BodyCache, rebuildTimeline } from "../../../workspaces/design/src/rebuild.ts";
 import { shownBodies } from "../../../workspaces/design/src/scene.ts";
 import { app, kernel, meshVolume } from "./design-app.ts";
@@ -71,8 +72,16 @@ async function faceSketch(doc: DesignDocument, x: number, z: number): Promise<{ 
   return { doc: out, id };
 }
 
-test("A2-1: Edit feature on an Extrude of two squares says the preview is its first profile only", async () => {
-  // A 5 mm box, then one sketch with two 10 × 10 squares apart, extruded together 10 high: 125 + 2 · 1000 = 2125 mm³.
+/** OK in panel `sel`, then the bodies as the rebuild made them. */
+async function okThen(a: App, sel: string) {
+  (a.$(sel) as HTMLElement).click();
+  await settle(a);
+  return measure(a.mesh());
+}
+
+test("A2-1: Edit feature on an Extrude of two squares apart previews both, as OK makes them", async () => {
+  // A 5 mm box, then one sketch with two 10 × 10 squares apart, extruded together 10 high: 125 + 2 · 1000 = 2125 mm³;
+  // at 20 high 125 + 2 · 2000 = 4125.
   const s = addSketch(partDocument("box", 5, 5, 5));
   let doc = drawRectangle(s.doc, s.id, [20, 0], [30, 10]).doc;
   doc = drawRectangle(doc, s.id, [40, 0], [50, 10]).doc;
@@ -82,7 +91,48 @@ test("A2-1: Edit feature on an Extrude of two squares says the preview is its fi
   const id = a.doc().timeline.features.at(-1)!.id;
   await a.menu(id, "edit");
   await typeInto(a, "#feature-edit input[inputmode=decimal]", "20");
-  assert.match(words(a, "#feature-edit"), new RegExp(severalWords(2).replace(/[.]/g, "\\.")), "no exact claim");
+  const panel = a.$("#feature-edit") as HTMLElement;
+  assert.equal(Number(panel.dataset.previewVolume).toFixed(3), "4000.000", "both profiles built");
+  assert.ok(words(a, "#feature-edit").includes(EXACT_WORDS), words(a, "#feature-edit"));
+  // The sketch offers two regions, so its extrude is drawn see-through over them and its two bodies are out of the way.
+  assert.deepEqual(measure((a.extrudeShown() as { preview: DisplayMesh | null } | null)?.preview ?? null), { volume: 4000, top: 20 });
+  assert.equal(measure(a.mesh())?.volume, 125, "neither old body left standing in the preview");
+  assert.deepEqual(await okThen(a, "#feature-edit-ok"), { volume: 4125, top: 20 });
+  await a.close();
+});
+
+test("A2-1: two squares of two sketches that share a side preview as the one body OK makes", async () => {
+  // Squares x 20..30 and 30..40 in a sketch each, extruded together 10 → 20: one body 20 × 10 × 20 = 4000, and the
+  // 5 mm box 125. Drawn apart, the shared wall would be drawn inside it.
+  const s = addSketch(partDocument("box", 5, 5, 5));
+  const t = addSketch(drawRectangle(s.doc, s.id, [20, 0], [30, 10]).doc);
+  const a = await app(drawRectangle(t.doc, t.id, [30, 0], [40, 10]).doc, undefined, { helper: true });
+  await extrudeSeveral(a as never, [[25, 5], [35, 5]], "10");
+  assert.equal(measure(a.mesh())?.volume, 2125);
+  await a.menu(a.doc().timeline.features.at(-1)!.id, "edit");
+  await typeInto(a, "#feature-edit input[inputmode=decimal]", "20");
+  const panel = a.$("#feature-edit") as HTMLElement;
+  assert.equal(panel.dataset.previewWay, "in-place");
+  const preview = measure(a.mesh());
+  const triangles = a.mesh()!.indices.length;
+  assert.deepEqual(preview, { volume: 4125, top: 20 });
+  assert.deepEqual(await okThen(a, "#feature-edit-ok"), preview);
+  assert.equal(a.mesh()!.indices.length, triangles, "the same faces: no wall inside");
+  await a.close();
+});
+
+test("A2-1: two squares of two sketches apart preview in place as the two bodies OK makes", async () => {
+  // Squares x 20..30 and 40..50 in a sketch each, 10 → 20 high: 2 · 2000 and the 5 mm box: 4125 mm³.
+  const s = addSketch(partDocument("box", 5, 5, 5));
+  const t = addSketch(drawRectangle(s.doc, s.id, [20, 0], [30, 10]).doc);
+  const a = await app(drawRectangle(t.doc, t.id, [40, 0], [50, 10]).doc, undefined, { helper: true });
+  await extrudeSeveral(a as never, [[25, 5], [45, 5]], "10");
+  await a.menu(a.doc().timeline.features.at(-1)!.id, "edit");
+  await typeInto(a, "#feature-edit input[inputmode=decimal]", "20");
+  assert.equal((a.$("#feature-edit") as HTMLElement).dataset.previewWay, "in-place");
+  const preview = measure(a.mesh());
+  assert.deepEqual(preview, { volume: 4125, top: 20 });
+  assert.deepEqual(await okThen(a, "#feature-edit-ok"), preview);
   await a.close();
 });
 
@@ -157,16 +207,92 @@ test("A2-4: Edit feature on a suppressed Box says its body isn't drawn", async (
   await a.close();
 });
 
-test("A2-6: Edit feature on a Move with an extrude built on the moved box says the preview shows only the Move", async () => {
-  // Box 40 × 30 × 20 moved x 10; a 10 × 10 sketch on its top extruded 5 (a boss that follows the box on OK).
+/** Box 40 × 30 × 20 moved x 10, then a 10 × 10 sketch on its top (x 20..30), for something to be built on. */
+async function movedBoxWithSketch() {
   const m = insertMove(partDocument("box", 40, 30, 20), ["body:feature-1"], { ...NO_MOVE, x: 10 });
   const s = await faceSketch(m.doc, 30, 20);
-  const doc = extrudeSketch(drawRectangle(s.doc, s.id, [5, 5], [15, 15]).doc, s.id, 5).doc;
-  const a = await app(doc);
-  await a.menu(m.id, "edit");
+  return { move: m.id, sketch: s.id, doc: drawRectangle(s.doc, s.id, [20, 5], [30, 15]).doc };
+}
+/** The mesh's lowest and highest x, to 0.001 mm. */
+const acrossX = (m: DisplayMesh | null) => {
+  const xs = (m?.positions ?? []).filter((_, i) => i % 3 === 0);
+  return [Math.min(...xs), Math.max(...xs)].map((x) => Math.round(x * 1000) / 1000);
+};
+
+test("A2-6: Edit feature on a Move with an extrude built on the moved box previews the extrude moved too", async () => {
+  // The boss, 10 × 10 × 5 = 500, follows the box: 24000 + 500 at x 60..100, as OK makes it.
+  const d = await movedBoxWithSketch();
+  const a = await app(extrudeSketch(d.doc, d.sketch, 5).doc, undefined, { helper: true });
+  await a.menu(d.move, "edit");
   await typeInto(a, "#move-x", "60");
   const later = a.$("#move-later") as HTMLElement;
   assert.equal(later.hidden, false);
-  assert.equal(later.textContent, MOVE_LATER_WORDS);
+  assert.equal(later.textContent, MOVE_EXACT_WORDS);
+  assert.deepEqual(measure(a.mesh()), { volume: 24500, top: 25 });
+  assert.deepEqual(acrossX(a.mesh()), [60, 100], "nothing left at the old place (x 10..50)");
+  // Typed back to what it was: nothing to preview, and no words.
+  await typeInto(a, "#move-x", "10");
+  assert.equal(later.hidden, true);
+  assert.deepEqual(acrossX(a.mesh()), [10, 50]);
+  await typeInto(a, "#move-x", "60");
+  const preview = [measure(a.mesh()), acrossX(a.mesh())];
+  assert.deepEqual([await okThen(a, "#move-ok"), acrossX(a.mesh())], preview);
+  await a.close();
+});
+
+test("A2-6: a Cut after an edited Move is previewed as OK makes it", async () => {
+  // Box 40 × 30 × 20 (24000) moved x 10, then a 10 × 10 pocket 5 deep cut in its top. Moved x 60
+  // instead, the pocket goes with it: 23500 at x 60..100.
+  const d = await movedBoxWithSketch();
+  const e = extrudeSketch(d.doc, d.sketch, 5, true);
+  const a = await app(setExtrudeOperation(e.doc, e.id, { operation: "cut", bodies: ["body:feature-1"] }), undefined, { helper: true });
+  assert.equal(measure(a.mesh())?.volume, 23500);
+  await a.menu(d.move, "edit");
+  await typeInto(a, "#move-x", "60");
+  assert.deepEqual([measure(a.mesh())?.volume, acrossX(a.mesh())], [23500, [60, 100]]);
+  const preview = [measure(a.mesh()), acrossX(a.mesh())];
+  assert.deepEqual([await okThen(a, "#move-ok"), acrossX(a.mesh())], preview);
+  await a.close();
+});
+
+test("A2-6: with no helper kernel an edited Move says its preview leaves the items after it where they are", async () => {
+  const d = await movedBoxWithSketch();
+  const a = await app(extrudeSketch(d.doc, d.sketch, 5).doc);
+  await a.menu(d.move, "edit");
+  await typeInto(a, "#move-x", "60");
+  assert.equal((a.$("#move-later") as HTMLElement).textContent, MOVE_LATER_WORDS);
+  await a.close();
+});
+
+test("A2-6: an edited Move dragged moves at once and asks no kernel until the drag rests; Snap puts the result away", async () => {
+  const d = await movedBoxWithSketch();
+  const a = await app(extrudeSketch(d.doc, d.sketch, 5).doc, undefined, { helper: true });
+  await a.menu(d.move, "edit");
+  const panel = a.$("#move-panel") as HTMLElement;
+  // Each step of the drag is drawn before anything is awaited: the box at once, the boss where it was (x 20..30).
+  for (const amount of [10, 30, 50]) {
+    void a.movePointer({ handle: "x", amount, done: false } as never);
+    assert.deepEqual(acrossX(a.mesh()), [Math.min(10 + amount, 20), 50 + amount], `${amount} mm: the box moved at once`);
+    assert.equal(panel.dataset.previewState, "working");
+  }
+  await a.movePointer({ handle: "x", amount: 50, done: true } as never);
+  await settle(a);
+  assert.equal(panel.dataset.previewState, "exact");
+  assert.equal(Number(panel.dataset.previewVolume).toFixed(3), "24500.000");
+  assert.deepEqual(acrossX(a.mesh()), [60, 100]);
+  // Snap puts the result away (a pick is read on the bodies as numbered in the scene), and leaving Snap brings it back.
+  (a.$("#move-snap") as HTMLElement).click();
+  await settle(a);
+  assert.equal(panel.dataset.previewState, "");
+  assert.deepEqual(acrossX(a.mesh()), [20, 100], "the box moved, the boss as built");
+  (a.$("#move-snap") as HTMLElement).click();
+  await settle(a);
+  assert.deepEqual(acrossX(a.mesh()), [60, 100]);
+  // Cancel: everything as it was, and nothing recorded.
+  const before = a.doc();
+  (a.$("#move-cancel") as HTMLElement).click();
+  await settle(a);
+  assert.deepEqual(acrossX(a.mesh()), [10, 50]);
+  assert.equal(a.doc(), before);
   await a.close();
 });
