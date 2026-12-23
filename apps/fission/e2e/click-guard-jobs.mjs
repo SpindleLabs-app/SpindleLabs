@@ -214,16 +214,17 @@ try {
     const browsers = await Promise.all([launch(), launch(), launch()]);
     const [extra, laid, shrunk] = await Promise.all([
       walk(browsers[0], "laptop", "name tag", { extra: true }),
-      walk(browsers[1], "laptop", "name tag", { css: "#start-path { left: 0 !important; top: 200px !important; width: 400px !important; height: 200px !important; right: auto !important; bottom: auto !important; transform: none !important; z-index: 999 }" }),
+      walk(browsers[1], "laptop", "name tag", { css: "#start-path { left: 0 !important; top: 0 !important; width: 400px !important; height: 320px !important; right: auto !important; bottom: auto !important; transform: none !important; z-index: 999 }" }),
       walk(browsers[2], "phone", "name tag", { css: "#sketch-tool-circle { min-width: 0 !important; width: 24px !important }" }),
     ]);
     await Promise.all(browsers.map((b) => b.close()));
+    const caught = (what, ok, seen) => report(ok, `${ok ? "the break" : "FAIL the break"} "${what}" is ${ok ? "caught" : "not caught"}: ${seen}`);
     const over = judgeWalk("name tag, laptop", extra, JOB_LIMITS["name tag"]?.laptop);
-    report(!over.ok && /1 more click\(s\)/.test(over.line), `the break "one needless click" is caught: ${over.line}`);
+    caught("one needless click", !over.ok && /1 more click\(s\)/.test(over.line), over.line);
     const covers = judgeFaults(laid.faults.keys(), KNOWN_FAULTS.laptop).fresh;
-    report(covers.some((f) => /^covered: .* under #start-path$/.test(f)), `the break "Start here over the Browser" is caught: ${covers.join("; ")}`);
+    caught("Start here over the Browser", covers.some((f) => /^covered: .* under #start-path$/.test(f)), covers.join("; "));
     const small = judgeFaults(shrunk.faults.keys(), KNOWN_FAULTS.phone).fresh;
-    report(small.length === 1 && small[0] === "small: #sketch-tool-circle", `the break "a 24 px button" is caught: ${small.join("; ")}`);
+    caught("a 24 px button", small.length === 1 && small[0] === "small: #sketch-tool-circle", small.join("; "));
   }
   report(errors.length === 0, `${errors.length ? "FAIL" : "PASS"} no page errors${errors.map((e) => `\n  ${e}`).join("")}`);
 } finally {
