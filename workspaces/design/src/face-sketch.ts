@@ -41,6 +41,7 @@
 
 import type { BodySpec, BodyView, Feature, GeometryReference, Motion, Plane, StableId } from "@fission/core";
 import { readDesignReference } from "./references.ts";
+import { sinCos } from "./same-bits.ts";
 
 type Vec3 = [number, number, number];
 
@@ -252,8 +253,8 @@ export const worldFrame = (): Plane => ({ origin: [0, 0, 0], xAxis: [1, 0, 0], n
  * R v = v cos a + (k × v) sin a + k (k · v)(1 − cos a).
  */
 function spun(v: readonly number[], k: readonly number[], angle: number): Vec3 {
-  const c = Math.cos(angle);
-  return add(add(scale(v, c), scale(cross(k, v), Math.sin(angle))), scale(k, dot(k, v) * (1 - c)));
+  const [s, c] = sinCos(angle);
+  return add(add(scale(v, c), scale(cross(k, v), s)), scale(k, dot(k, v) * (1 - c)));
 }
 
 /**
