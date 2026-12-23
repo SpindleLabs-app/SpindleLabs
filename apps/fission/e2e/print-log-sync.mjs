@@ -207,7 +207,7 @@ try {
     await untilNode(() => svc.calls.some((c) => c.endsWith("my_print_log")), "a first round");
     await openLog(a);
     await until(a.page, () => document.getElementById("print-log-keep")?.checked === true, undefined, "the box ticked");
-    assert.match(await a.page.textContent("#print-log-others"), /^1 print in this browser was made while signed out, so it is kept only here\. On a shared computer it may be someone else's\./);
+    assert.match(await a.page.textContent("#print-log-others"), /^1 print in this browser was made while signed out or with an account since deleted, so it is kept only here\. On a shared computer it may be someone else's\./);
     assert.equal(svc.rows.size, 0, "not sent without asking");
     if (shots) await a.page.screenshot({ path: `${shots}/print-log-sync-1280.png` });
     await a.press("#print-log-close");
