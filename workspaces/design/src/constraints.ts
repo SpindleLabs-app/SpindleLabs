@@ -469,13 +469,22 @@ export function keptConstraints(sketch: Pick<Sketch, "points" | "constraints" | 
  * How far (mm) from level or upright a line may be and still have been drawn so: what rounding leaves, never a slope a person
  * could draw. A body's point seen in a sketch comes through the sketch's frame, so an edge's middle can read
  * -13.000000000000009 where the click beside it reads -13 (bug-reports #87). At the modelling range's end, 1,000,000 mm, a
- * double's last place is 1.2e-10 and the frame rounds a few times.
+ * double's last place is 1.2e-10 and a turned frame adds up several: 6e-10 measured. Further out than that range the rounding can
+ * be more, and a line there is then only left without its Horizontal or Vertical. A slope typed on a line under a millimetre can
+ * be within it (0.05 mm at 1e-6 degrees); held level, its end moves by no more than this.
  */
 export const LEVEL_ROUNDING = 1e-9;
 
-/** Whether points `a` and `b` are level (Horizontal) or upright (Vertical) as drawn, to within `LEVEL_ROUNDING`; null for neither. */
+/**
+ * Whether points `a` and `b` are level (Horizontal) or upright (Vertical) as drawn, to within `LEVEL_ROUNDING`; null for neither.
+ * Within it both ways, the way they are further apart. Not where making them exactly so would leave them under MIN_FEATURE
+ * apart: a line of the least size, a hair off level, is then left as it is and keeps its length.
+ */
 export function levelKind(a: { x: number; y: number }, b: { x: number; y: number }): "horizontal" | "vertical" | null {
-  return Math.abs(a.y - b.y) <= LEVEL_ROUNDING ? "horizontal" : Math.abs(a.x - b.x) <= LEVEL_ROUNDING ? "vertical" : null;
+  const [dx, dy] = [Math.abs(a.x - b.x), Math.abs(a.y - b.y)];
+  const [off, along] = [Math.min(dx, dy), Math.max(dx, dy)];
+  if (off > LEVEL_ROUNDING || (off > 0 && along < MIN_FEATURE)) return null;
+  return dy <= dx ? "horizontal" : "vertical";
 }
 
 /**

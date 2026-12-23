@@ -45,7 +45,7 @@ const PLANTS: Plant[] = [
   { name: "follower-left-behind", file: "helpers", find: 'for (const kind of ["feet", "anchors"] as const)', replace: 'for (const kind of ["feet"] as const)', caught: "helpers" },
   { name: "height-kept-as-width", file: "typed", find: '[locks.height, "vertical"]', replace: '[locks.height, "horizontal"]', caught: "typed" },
   { name: "typed-size-kept-though-not-drawn", file: "constraints", find: "Math.hypot(p.x - sketch.points[k].x, p.y - sketch.points[k].y) > HELD_STILL", replace: "false", caught: "typed" },
-  { name: "level-to-the-last-bit", file: "constraints", find: "Math.abs(a.x - b.x) <= LEVEL_ROUNDING", replace: "a.x === b.x", caught: "level" },
+  { name: "level-to-the-last-bit", file: "constraints", find: "off > LEVEL_ROUNDING", replace: "off > 0", caught: "level" },
   { name: "level-to-a-slope", file: "constraints", find: "export const LEVEL_ROUNDING = 1e-9;", replace: "export const LEVEL_ROUNDING = 1e-3;", caught: "level" },
 ];
 
