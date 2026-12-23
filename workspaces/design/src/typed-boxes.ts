@@ -26,7 +26,7 @@ export interface TypedBoxEvents {
 }
 
 /** Each box's label (read by people and the e2e test) and how its text is read. */
-export const FIELD_LABELS: Record<TypedField, string> = { length: "Length", angle: "Angle", width: "Width", height: "Height", radius: "Radius", sweep: "Arc angle", diameter: "Diameter", sides: "Sides" };
+export const FIELD_LABELS: Record<TypedField, string> = { length: "Length", angle: "Angle", width: "Width", height: "Height", radius: "Radius", sweep: "Arc angle", diameter: "Diameter", sides: "Sides", across: "Across", up: "Up" };
 /** The angles are degrees, a polygon's sides a count with no unit; every other box holds a length, in the unit chosen in Settings (U2c3). */
 const unitOf = (field: TypedField, length: Unit): string => (field === "angle" || field === "sweep" ? "°" : field === "sides" ? "" : length);
 /** What a box's text means, in millimetres for a length: `unit` is the Settings choice. */

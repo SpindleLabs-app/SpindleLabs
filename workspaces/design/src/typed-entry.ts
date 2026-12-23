@@ -24,7 +24,7 @@ import { isConstraintTool } from "./constraint-tool.ts";
 import { isShapeTool, MAX_SIDES, shapeAim, shapeAnchor, shapeFields, shapeLive, shapeWithLocks } from "./sketch-shapes.ts";
 
 /** The boxes a tool shows: a line's length and angle, a rectangle's width and height, a centre arc's radius and angle, then its arc angle (`sweep`), a circle's diameter, a polygon's number of sides (sketch-shapes.ts). */
-export type TypedField = "length" | "angle" | "width" | "height" | "radius" | "sweep" | "diameter" | "sides";
+export type TypedField = "length" | "angle" | "width" | "height" | "radius" | "sweep" | "diameter" | "sides" | "across" | "up";
 
 /** The values typed and accepted so far, each locking its size; absent ones follow the pointer. */
 export type Locks = Partial<Record<TypedField, number>>;
@@ -220,6 +220,8 @@ export function typedFields(tool: SketchTool): TypedField[] {
   if (tool.kind === "centre" && tool.centre !== null) return tool.start === null ? ["radius", "angle"] : ["sweep"];
   if (tool.kind === "circle" && tool.centre !== null) return ["diameter"];
   // A dimension waiting for its value (47e): one box, a diameter's or a length's (a radius's for an arc).
+  // From a body's corner, how far across and how far up; from its edge, the one distance (body-dimension.ts).
+  if (isConstraintTool(tool) && tool.pending?.kind === "body") return tool.pending.across !== undefined && tool.pending.up !== undefined ? ["across", "up"] : ["length"];
   if (isConstraintTool(tool) && tool.pending) return [tool.pending.kind === "diameter" ? "diameter" : (tool.pendingField ?? "length")];
   return [];
 }

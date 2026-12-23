@@ -7,6 +7,8 @@
    over the base layout's "#workspace button". */
 .sketch-labels { position: absolute; inset: 0; z-index: 15; pointer-events: none; overflow: hidden; }
 .sketch-labels .sketch-label:not(#none) { position: absolute; left: 0; top: 0; pointer-events: auto; padding: 1px 5px; font: 12px ui-monospace, monospace; line-height: 16px; white-space: nowrap; color: var(--text-soft); background: var(--fill-22-25-30-092); border: 1px solid var(--accent); border-radius: var(--look-radius-s); cursor: text; touch-action: manipulation; }
+/* While a tool draws, a tag lets the press through to the sketch: with typed sizes kept as dimensions, one often lies where the next circle goes. */
+.sketch-labels:is([data-sketch-labels-take="false"] *) .sketch-label:not(#none) { pointer-events: none; }
 .sketch-labels .sketch-label[hidden] { display: none; }
 .sketch-labels .sketch-label:hover { color: var(--white); }
 .sketch-labels .sketch-label-fighting:not(#none) { border-color: var(--danger); color: var(--text-ff9b9b); }
