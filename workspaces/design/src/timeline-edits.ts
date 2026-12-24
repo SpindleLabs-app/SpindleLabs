@@ -14,7 +14,7 @@
 
 import { bodiesChanged, bodyWords, readings, shapings, sketchHolds } from "./body-uses.ts";
 import type { Feature } from "@fission/core";
-import { bodyIdOf, holdsIn, bodyItem, combineBodies, constructOf, isCombineItem, EYE_ROWS, eyeOrder, isExtrudeJoin, isHidden, isOperationExtrude, isPiece, isDuplicateItem, isMoveItem, isSketchItem, isConstructItem, makesBody, NAME_LIMIT, numberBodies, numberedWhenBuilt, operationMakers, ORIGIN_PLANES, nameKey, relabelled, shown, takenNames, type DesignDocument, type Sketch } from "./document.ts";
+import { bodyIdOf, holdsIn, bodyItem, combineBodies, constructOf, endItems, isCombineItem, EYE_ROWS, eyeOrder, isExtrudeJoin, isHidden, isOperationExtrude, isPiece, isDuplicateItem, isMoveItem, isSketchItem, isConstructItem, makesBody, NAME_LIMIT, numberBodies, numberedWhenBuilt, operationMakers, ORIGIN_PLANES, nameKey, relabelled, shown, takenNames, type DesignDocument, type Sketch } from "./document.ts";
 import { faceFeature, isFacePlane } from "./face-sketch.ts";
 import { renamedSummary } from "./summary-names.ts";
 import { constructPlaneItem } from "./construct-data.ts";
@@ -219,7 +219,7 @@ export function usedSketchHidden(doc: DesignDocument, id: string): DesignDocumen
 function link(doc: DesignDocument, f: Feature, on: Feature): string {
   if (isMoveItem(f)) return "a move of";
   if (isDuplicateItem(f)) return isConstructItem(on) ? "mirrored across" : "a copy of";
-  if (!isSketchItem(f)) return "built from";
+  if (!isSketchItem(f)) return endItems(f).includes(on.id) && !operationMakers(f).includes(on.id) ? "going up to a face of" : "built from";
   const plane = f.intent.parameters.plane;
   if (isFacePlane(plane) && faceFeature(plane) === on.id) return "drawn on a face of";
   if (constructPlaneItem(plane) === on.id) return "drawn on";

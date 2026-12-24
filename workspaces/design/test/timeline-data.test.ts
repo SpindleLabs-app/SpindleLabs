@@ -71,7 +71,7 @@ test("the real version 2 file (saved by main before 25d1) opens as version 36 wi
   const doc = projectFromJson(REAL_V2, DESIGN).workspaces.design as DesignDocument;
   assert.deepEqual(partOf(doc), { shape: "sketch-extrude", sizes: { height: 10 } });
   // Saved, it is version 6 (the current one).
-  assert.equal(JSON.parse(projectToJson(projectFromJson(REAL_V2, DESIGN))).workspaces.design.version, 36);
+  assert.equal(JSON.parse(projectToJson(projectFromJson(REAL_V2, DESIGN))).workspaces.design.version, 37);
 });
 
 test("the fixture test fails for a migration broken on purpose, each way", () => {

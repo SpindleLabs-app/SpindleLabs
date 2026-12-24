@@ -261,7 +261,7 @@ test("an extrude with other profiles and an operation depends on each of its ske
   assert.doesNotThrow(() => readDesignDocument(clone(joined)), "the control: the Join alone is read");
   lastExtrude(joined).intent.parameters.more = [{ sketch: ids[1] }];
   lastExtrude(joined).dependsOn.push(ids[1]);
-  // The second sketch after the bodies' item, or left out, is refused; before it, read (version 36).
+  // The second sketch after the bodies' item, or left out, is refused; before it, read (version 37).
   assert.throws(() => readDesignDocument(clone(joined)), /must depend on its sketches, then exactly on the items that made the bodies/);
   lastExtrude(joined).dependsOn = [ids[0], "feature-1"];
   assert.throws(() => readDesignDocument(clone(joined)), /depend/);

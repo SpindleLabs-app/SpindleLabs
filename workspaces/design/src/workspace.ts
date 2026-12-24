@@ -9,9 +9,10 @@ import { leavable } from "./left-behind.ts";
 import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-fingerprint.ts";
 import { drawnMeshes } from "./drawn-meshes.ts";
 import { keptOf, bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, bodyNumbers, combineBodies, EYE_FOLDERS, CHAMFER_MAX, isChamferItem, isShellItem, shellOf, isCombineItem, extrudeOperation, insertAt, isHidden, isMoveItem, isOperationExtrude, isPiece, isSketchExtrude, isSketchItem, ORIGIN_AXES, ORIGIN_PLANES as EYE_PLANES, builds, counted, ownShape, originDrawn, partFeature, partOf, readDesignDocument, shapeOf, withPartAt, SKETCH_PLANES, type ChamferSizing, type DesignDocument, type MoveParam, type PartKind, isPatternItem } from "./document.ts";
-import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, itemViews, previewSpec, setExtrudeDistance, setExtrudeOperation, setExtrudeSymmetric, setExtrudeThrough, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
+import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeEnd, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, itemViews, previewSpec, setExtrudeDistance, setExtrudeOperation, setExtrudeSymmetric, setExtrudeThrough, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
 import { extrudePanel } from "./extrude-panel.ts";
-import { isThroughParams, throughDistance, throughWords, type ThroughRefusal } from "./extrude-through.ts";
+import { throughDistance, throughWords, withDistance, type ThroughRefusal } from "./extrude-through.ts";
+import { endLength } from "./found-end.ts";
 import { FACE_ALONE, joinedView, pickedWords, severalWords, togglePick, type PickedProfile } from "./extrude-picks.ts";
 import { bodyChoices, operationNote, tickedBodies, touchingOnly, type BodyChoice, type Bounds, type ExtrudeOperation, type ListedBody } from "./extrude-operation.ts";
 import { bodiesUsed, operationWords } from "./body-uses.ts";
@@ -5051,14 +5052,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (op !== null && editOps !== null && (op === "new" || editOps.candidates !== null)) next = setExtrudeOperation(next, id, op === "new" ? null : { operation: op, bodies: tickedBodies(editOps.choices) });
       if (through === true) next = setExtrudeThrough(next, true, id);
       const item = next.timeline.features.find((f) => f.id === id)!;
-      // Through all (batch 3): as long as the rebuild makes it (rebuild.ts `throughNow`), from the boxes of the bodies it
-      // works on as they are built just before it; with none of them there, at the distance typed, as the rebuild does.
-      const picked = isThroughParams(item.intent.parameters) ? bodiesUsed(item) : [];
-      const before = picked.length === 0 ? new Map<string, Bounds>() : await boxesBefore(doc, id);
+      const made = await itemViews(kernel, next, item, lengthBefore(doc, item));
       if (!current()) return;
-      const made = await itemViews(kernel, next, item, picked.flatMap((b) => (before.has(b) ? [before.get(b)!] : [])));
-      if (!current()) return;
-      if (typeof made === "string") return setEditDrawn(null, throughWords(item.provenance.self.label, made));
+      if (typeof made === "string") return setEditDrawn(null, made);
       views = made;
     } catch {
       if (current()) setEditDrawn(null, NO_BUILD_WORDS);
@@ -5074,24 +5070,39 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const plan = editPreviewPlan(op, laterChanges(doc, id), { drawn: own.some((b) => onScreen.has(b)), all: own.every((b) => onScreen.has(b)), bodiless });
     setEditDrawn({ id, views, way: plan.way, op }, plan.words);
   }
-  /** The boxes of the bodies built just before item `id` of `doc`, by body id (`loadEditBodies`' rolled-back build), kept for the design and item asked. */
-  let boxesHeld: { doc: DesignDocument; id: string; boxes: Promise<Map<string, Bounds>> } | null = null;
-  function boxesBefore(doc: DesignDocument, id: string): Promise<Map<string, Bounds>> {
-    if (boxesHeld !== null && boxesHeld.doc === doc && boxesHeld.id === id) return boxesHeld.boxes;
-    const boxes = (async () => {
-      const at = doc.timeline.features.findIndex((f) => f.id === id);
-      const rolled: DesignDocument = { ...doc, timeline: { ...doc.timeline, marker: at === 0 ? "start" : doc.timeline.features[at - 1].id } };
-      const store = BodyCache.ofItsOwn(kernel);
-      try {
-        const build = await rebuildTimeline(rolled, store, kernel);
-        return new Map(await Promise.all(Object.entries(build.bodies).map(async ([body, b]) => [body, (await store.view(b.handle)).bounds] as const)));
-      } finally {
-        await store.close();
-      }
-    })();
-    boxesHeld = { doc, id, boxes };
-    boxes.catch(() => boxesHeld?.boxes === boxes && (boxesHeld = null)); // a refusal is asked again next time
-    return boxes;
+  /** The lengths found just before item `id` of `doc`, by the end, the bodies picked and the profile, kept for the design and item asked. */
+  let lengthsHeld: { doc: DesignDocument; id: string; found: Map<string, Promise<number | string | null>> } | null = null;
+  /**
+   * How far each profile of `item` goes, as the rebuild makes it (rebuild.ts `endNow`): Through all, through one wall or
+   * up to a face, from the bodies as they are built just before it in `doc`; with none of them there, at the distance typed.
+   */
+  function lengthBefore(doc: DesignDocument, item: Feature): (spec: BodySpec) => Promise<number | string | null> {
+    const id = item.id;
+    return (spec) => {
+      const end = extrudeEnd(item);
+      if (end === "distance") return Promise.resolve(null);
+      const picked = isOperationExtrude(item) ? bodiesUsed(item) : [];
+      if (lengthsHeld?.doc !== doc || lengthsHeld.id !== id) lengthsHeld = { doc, id, found: new Map() };
+      const { found } = lengthsHeld;
+      const key = JSON.stringify([end, picked, withDistance(spec, 1)]);
+      const had = found.get(key);
+      if (had !== undefined) return had;
+      const asked = builtBefore(doc, id, (build, store) => endLength(end, spec, build.bodies, picked, item.provenance.self.label, store));
+      found.set(key, asked);
+      asked.catch(() => found.delete(key)); // a refusal is asked again next time
+      return asked;
+    };
+  }
+  /** What `read` makes of the design as built just before item `id` of `doc`, in a body store of its own. */
+  async function builtBefore<T>(doc: DesignDocument, id: string, read: (build: TimelineBuild, store: BodyCache) => Promise<T>): Promise<T> {
+    const at = doc.timeline.features.findIndex((f) => f.id === id);
+    const rolled: DesignDocument = { ...doc, timeline: { ...doc.timeline, marker: at === 0 ? "start" : doc.timeline.features[at - 1].id } };
+    const store = BodyCache.ofItsOwn(kernel);
+    try {
+      return await read(await rebuildTimeline(rolled, store, kernel), store);
+    } finally {
+      await store.close();
+    }
   }
   function setEditDrawn(drawn: typeof editDrawn, words: string | null) {
     editDrawn = drawn;
@@ -5175,7 +5186,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
 
   /** The box round each body the profiles of extrude `f` of `doc` make, as the kernel builds them. */
   async function ownBoxes(doc: DesignDocument, f: Feature): Promise<Bounds[]> {
-    const views = await itemViews(kernel, doc, f);
+    const views = await itemViews(kernel, doc, f, lengthBefore(doc, f));
     return typeof views === "string" ? [] : views.map((v) => v.bounds);
   }
   /**

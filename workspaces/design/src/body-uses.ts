@@ -15,7 +15,7 @@
 //   change is (extrude.ts `setExtrudeOperation`).
 
 import type { Feature } from "@fission/core";
-import { bodyItem, bodyNumbers, chamferOf, combineBodies, extrudeOperation, isChamferItem, isCombineItem, isDuplicateItem, isMoveItem, isPatternItem, isPiece, isShellItem, isSketchItem, shellOf, sketchInputs, type DesignDocument } from "./document.ts";
+import { bodyItem, bodyNumbers, chamferOf, combineBodies, endItems, extrudeOperation, isChamferItem, isCombineItem, isDuplicateItem, isMoveItem, isPatternItem, isPiece, isShellItem, isSketchItem, shellOf, sketchInputs, type DesignDocument } from "./document.ts";
 import { faceFeature, isFacePlane } from "./face-sketch.ts";
 import { listWords } from "./misses.ts";
 import { withSplits } from "./splits.ts";
@@ -130,7 +130,7 @@ export function bodyWords(doc: DesignDocument, body: string): string {
 const comesOut = (f: Feature): string[] => (isMoveItem(f) ? [] : isCombineItem(f) ? withSplits(f, [combineBodies(f).target]) : bodiesChanged(f));
 
 /** How a sketch hangs on a body (SL #676 item 3): drawn on one of its faces, or following one of its edges (a pin or a projection). */
-export type SketchHold = "drawn on" | "following an edge of";
+export type SketchHold = "drawn on" | "following an edge of" | "going up to a face of";
 
 /**
  * The bodies sketch `f` lies on or follows, at its place in `doc`'s
@@ -146,11 +146,13 @@ export type SketchHold = "drawn on" | "following an edge of";
  * one it misses changes the part with none.
  */
 export function sketchHolds(doc: DesignDocument, f: Feature): ((body: string) => SketchHold | null) | null {
-  if (!isSketchItem(f)) return null;
+  // An extrude going up to a face (version 37) ends where that face is at its place in the timeline, so it hangs on the face's body as a sketch does.
+  const ends = endItems(f);
+  if (!isSketchItem(f) && ends.length === 0) return null;
   const content = doc.sketches.find((s) => s.id === f.id);
   const plane = f.intent.parameters.plane;
   const face = isFacePlane(plane) ? faceFeature(plane) : null;
-  const inputs = sketchInputs(f, content);
+  const inputs = isSketchItem(f) ? sketchInputs(f, content) : ends;
   if (inputs.length === 0) return null;
   // Per hold: the items whose bodies and pieces it is on, and the bodies taken in since.
   const chains = new Map<SketchHold, { items: Set<string>; bodies: Set<string> }>();
@@ -159,7 +161,7 @@ export function sketchHolds(doc: DesignDocument, f: Feature): ((body: string) =>
     c.items.add(item);
     chains.set(hold, c);
   };
-  for (const id of inputs) add(id === face ? "drawn on" : "following an edge of", id);
+  for (const id of inputs) add(ends.length > 0 ? "going up to a face of" : id === face ? "drawn on" : "following an edge of", id);
   const inChain = (c: { items: Set<string>; bodies: Set<string> }, b: string) => c.bodies.has(b) || (bodyItem(b) !== null && c.items.has(bodyItem(b)!));
   for (const g of doc.timeline.features) {
     if (g === f) break;
