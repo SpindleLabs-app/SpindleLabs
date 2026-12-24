@@ -307,7 +307,14 @@ class Workflows(unittest.TestCase):
         # it and fails unless it passed or was skipped.
         self.assertIn("accounts-db", re.search(r"needs: (.*)", ci["kernel"]).group(1))
         self.assertIn("success|skipped) ", ci["kernel"])
-        self.assertIn("python3 -u -m unittest discover -s supabase/test -v", ci["accounts-db"])
+        self.assertIn("python3 -u supabase/test/parts.py ${{ matrix.part }} ", ci["accounts-db"])
+        self.assertIn("ACCOUNTS_DB: ${{ needs.accounts-db.result }}", ci["kernel"])
+        self.assertNotIn("continue-on-error", ci["accounts-db"] + ci["kernel"])
+        # The step itself, run on each result GitHub can give for the job's parts together.
+        step = re.search(r"(?ms)^ +case \"\$ACCOUNTS_DB\".*?^ +esac$", ci["kernel"]).group(0)
+        for result, code in (("success", 0), ("skipped", 0), ("failure", 1), ("cancelled", 1), ("", 1)):
+            ran = subprocess.run(["bash", "-e", "-c", step], env={**os.environ, "ACCOUNTS_DB": result}, capture_output=True)
+            self.assertEqual(ran.returncode, code, result)
         for job in ("app-design", "app-rest", "app-journeys", "baseline", "e2e-shard", "e2e-switches", "e2e-quick", "browsers", "phone", "accounts-db"):
             self.assertIn("needs.mode.outputs.docs != 'true'", ci[job], job)
             self.assertIn("mode", re.search(r"needs: (.*)", ci[job]).group(1), job)
