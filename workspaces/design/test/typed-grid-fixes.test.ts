@@ -8,6 +8,7 @@
 // - a grid of 1e300 was answered with the kernel's 356-character refusal.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ownPoints } from "../src/helper-points.ts";
 import { partDocument } from "../src/document.ts";
 import { DEFAULT_GRID } from "../src/sketch-tool.ts";
 import { app } from "../../../packages/testing/journeys/design-app.ts";
@@ -46,7 +47,8 @@ async function grid(a: App, text: string) {
   box.dispatchEvent(new a.window.Event("change") as unknown as Event);
   await a.settle();
 }
-const points = (a: App) => a.doc().sketches[0].points.map((p) => [p.x, p.y]);
+/** The points drawn; not the one a snap that holds keeps for itself (the click at 20 across is in line with the middle of the box's edge). */
+const points = (a: App) => ownPoints(a.doc().sketches[0]).map((p) => [p.x, p.y]);
 const gridError = (a: App) => (a.$("#sketch-grid-error")!.hidden ? "" : a.$("#sketch-grid-error")!.textContent ?? "");
 
 test("regression: a second Enter with nothing typed and the pointer still places nothing; after a real move it places as a click", async () => {

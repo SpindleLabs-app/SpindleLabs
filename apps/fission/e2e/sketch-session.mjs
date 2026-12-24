@@ -190,7 +190,15 @@ async function agree(page, m, where) {
 function fileSketch(file, index) {
   const sk = file.workspaces.design.sketches[index];
   const at = new Map(sk.points.map((p) => [p.id, [p.x, p.y]]));
-  assert.equal(new Set(sk.points.map((p) => key([p.x, p.y]))).size, sk.points.length, "no two points in one place");
+  // Every point drawn is in a place of its own; any other is a snap's that holds to the box (pinned to it, and level or upright with
+  // a drawn point by one constraint made just before it), and may lie on a drawn one.
+  const drawn = new Set(sk.curves.flatMap((c) => (c.kind === "line" ? [c.start, c.end] : [c.centre])));
+  assert.equal(new Set([...drawn].map((id) => key(at.get(id)))).size, drawn.size, "no two points in one place");
+  const number = (id) => Number(id.split("-").at(-1));
+  for (const { id } of sk.points.filter((p) => !drawn.has(p.id))) {
+    const ties = sk.constraints.filter((c) => c.a === id || c.b === id);
+    assert.ok(ties.length === 1 && ["horizontal", "vertical"].includes(ties[0].kind) && number(ties[0].id) < number(id) && drawn.has(ties[0].a === id ? ties[0].b : ties[0].a) && sk.pins?.some((p) => p.point === id), `${id} is neither drawn nor a hold's`);
+  }
   return {
     lines: sk.curves.filter((c) => c.kind === "line").map((c) => ({ a: at.get(c.start), b: at.get(c.end) })),
     circles: sk.curves.filter((c) => c.kind === "circle").map((c) => ({ centre: at.get(c.centre), radius: c.radius })),

@@ -9,7 +9,7 @@ import type { GeometryReference } from "@fission/core";
 import { bodyItem, type DesignDocument } from "./document.ts";
 import { setBodyColour } from "./body-colour.ts";
 import { bodyRows } from "./browser.ts";
-import { deleteItem, hideBody, itemName } from "./timeline-edits.ts";
+import { deleteItem, hideBody, itemName, lineUpsLetGo } from "./timeline-edits.ts";
 import { listWords, type DeleteQuestion } from "./delete-ask.ts";
 
 /** The selected bodies' ids, once each, in selection order: only whole bodies (a face or edge picked is not its body). */
@@ -88,7 +88,8 @@ function namesWords(names: readonly string[]): string {
  */
 export function deleteBodiesQuestion(doc: DesignDocument, count: number, items: readonly string[]): DeleteQuestion {
   const going = new Set(items);
-  const features = doc.timeline.features;
+  const all = doc.sketches.map((s) => s.id);
+  const { features } = items.reduce((d, id) => lineUpsLetGo(d, all, id), doc).timeline; // a sketch only in line with a body doesn't use it
   const names = features.filter((f) => going.has(f.id)).map(itemName);
   const built = features.filter((f) => !going.has(f.id) && f.dependsOn.some((d) => going.has(d)));
   // An item a body's row stands for is the body's maker: a later Move, Combine, Chamfer or Duplicate of it names it in dependsOn.

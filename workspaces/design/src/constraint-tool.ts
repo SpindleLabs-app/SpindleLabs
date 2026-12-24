@@ -270,7 +270,7 @@ export function constraintMarks(sketch: Sketch, size: number): Map<string, Segme
   const xy = new Map(sketch.points.map((p) => [p.id, [p.x, p.y] as SketchXY]));
   const h = size / 2;
   const marks = new Map<string, Segment[]>();
-  const { feet } = helperPoints(sketch);
+  const { feet, holders } = helperPoints(sketch);
   for (const c of sketch.constraints) {
     // What ties a dimension from a body to its place is the dimension's own, and isn't drawn (helper-points.ts).
     if ((c.kind === "horizontal" || c.kind === "vertical") && (feet.has(c.a) || feet.has(c.b))) continue;
@@ -295,7 +295,8 @@ export function constraintMarks(sketch: Sketch, size: number): Map<string, Segme
       marks.set(c.id, d.map((q, i) => [q, d[(i + 1) % 4]] as Segment));
       continue;
     }
-    const m: SketchXY = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    // A snap that holds is marked at the point it holds: the body's point it follows is not drawn, and may be far off.
+    const m: SketchXY = xy.get(holders.get(c.id) ?? "") ?? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     marks.set(c.id, c.kind === "horizontal" ? [[[m[0] - h, m[1] + size], [m[0] + h, m[1] + size]]] : [[[m[0] + size, m[1] - h], [m[0] + size, m[1] + h]]]);
   }
   return marks;

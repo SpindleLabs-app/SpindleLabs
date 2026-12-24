@@ -232,9 +232,9 @@ const PLANTS: { name: string; find: string; replace: string }[] = [
   // A sketch just made on a face (not rebuilt since) offers no edges: the 26f bug this journey found, the targets looked only at the rebuild's placements.
   { name: "new-sketch-no-edges", find: "const edgeTargets = (id: string) => sketchEdgeTargets(designDoc(), id, sceneFor(id), sketchPlane(designDoc(), id, placedNow));", replace: "const edgeTargets = (id: string) => sketchEdgeTargets(designDoc(), id, sceneFor(id), placedNow.get(id));" },
   // A click snaps onto the edges but its point is never pinned.
-  { name: "click-not-pinned", find: "      let next = pinNewPoints(before, done.doc, done.tool.sketch, edges);", replace: "      let next = done.doc;" },
+  { name: "click-not-pinned", find: "// A new point on the face's edges is pinned there (26f), in the same step.\n      let next = pinNewPoints(before, done.doc, done.tool.sketch, edges);", replace: "\n      let next = done.doc;" },
   // The hover shows the edge's snap, but the click ignores it.
-  { name: "click-ignores-edges", find: "      const snapped = snapHere(designDoc(), mode.tool, at, rounded, pointer.pixel, edges, held).at;", replace: "      const snapped = snapHere(designDoc(), mode.tool, at, rounded, pointer.pixel, [], held).at;" },
+  { name: "click-ignores-edges", find: "      const snap = snapHere(designDoc(), mode.tool, at, rounded, pointer.pixel, edges, held);", replace: "      const snap = snapHere(designDoc(), mode.tool, at, rounded, pointer.pixel, [], held);" },
   // The settle runs on the click's document, dropping the pin made from it.
   { name: "settle-drops-pin", find: "          next = await settleKept(kernel, before, next, bodies);\n        } catch (e) {\n          return sketchBox.showError(e instanceof Error ? e.message : String(e));\n        }\n        // Undo, Escape", replace: "          next = await settleKept(kernel, before, done.doc, bodies);\n        } catch (e) {\n          return sketchBox.showError(e instanceof Error ? e.message : String(e));\n        }\n        // Undo, Escape" },
   // The rebuild's followed points never taken into the document: drawn, saved and held where they were snapped.

@@ -763,7 +763,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   },
   "pin-never-greys": {
     what: "a sketch is greyed only by its face's feature, so one pinned to a suppressed body is built, its point lost, instead of greyed (rule 13)",
-    edits: [{ file: REBUILD, find: "  for (const id of sketchInputs(f, content)) {", replace: "  for (const id of sketchInputs(f, { projected: content.projected })) {" }],
+    edits: [{ file: REBUILD, find: "  for (const id of sketchNeeds(f, content)) {", replace: "  for (const id of sketchNeeds(f, { ...content, pins: undefined })) {" }],
     run: ["naming"],
     caught: "seeded",
     why: "no hand-worked case suppresses a pinned body (27a's suppress case is a projection's, 27d's); the seeded sessions' suppress-ref steps do",
@@ -771,8 +771,8 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   "greys-ignore-pins": {
     what: "the timeline's own reading of what is greyed (document.ts, for the bar, the browser and which bodies are shown) leaves pins out, so it disagrees with the rebuild about a sketch pinned to a suppressed body",
     edits: [
-      { file: DOCUMENT, find: "sketchInputs(f, a.contents.get(f.id))", replace: "sketchInputs(f, { projected: a.contents.get(f.id)?.projected })" },
-      { file: DOCUMENT, find: "sketchInputs(f, contents.get(f.id))", replace: "sketchInputs(f, { projected: contents.get(f.id)?.projected })" },
+      { file: DOCUMENT, find: "sketchNeeds(f, a.contents.get(f.id))", replace: "sketchNeeds(f, { ...a.contents.get(f.id), pins: undefined })" },
+      { file: DOCUMENT, find: "sketchNeeds(f, contents.get(f.id))", replace: "sketchNeeds(f, { ...contents.get(f.id), pins: undefined })" },
     ],
     run: ["naming"],
     caught: "seeded",
@@ -852,7 +852,7 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   },
   "projection-never-greys": {
     what: "a sketch is greyed by its face's feature and its pins' only, so one projecting a suppressed body's edge is built, its projection lost, instead of greyed (rule 13)",
-    edits: [{ file: REBUILD, find: "  for (const id of sketchInputs(f, content)) {", replace: "  for (const id of sketchInputs(f, { pins: content.pins })) {" }],
+    edits: [{ file: REBUILD, find: "  for (const id of sketchNeeds(f, content)) {", replace: "  for (const id of sketchNeeds(f, { ...content, projected: undefined })) {" }],
     run: ["naming"],
     caught: "Fusion answers",
   },

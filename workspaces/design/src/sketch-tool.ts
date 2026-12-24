@@ -762,7 +762,7 @@ export function sketchDrawings(doc: DesignDocument, editing: { tool: SketchTool;
     if (editing?.tool.sketch !== s.id) return lost.has(s.id) ? { plane, ...side, lines, ...construction, ...projected, lost: true as const } : { plane, ...side, lines, ...construction, ...projected };
     const points: SketchXY[] = ownPoints(s).map((p) => [p.x, p.y]);
     const tool = editing.tool;
-    for (const at of pendingClicks(tool)) if (!s.points.some((p) => p.x === at[0] && p.y === at[1])) points.push([at[0], at[1]]);
+    for (const at of pendingClicks(tool)) if (!points.some((p) => p[0] === at[0] && p[1] === at[1])) points.push([at[0], at[1]]);
     // The Select tool's picks lit, and the curve under the pointer (sketch-select.ts); a pick an undo took out is passed over.
     // A sketch point on its own (52c) lights as a ring round it, POINT_RING_PIXELS across.
     const ring = POINT_RING_PIXELS * (editing.pixel !== undefined && editing.pixel > 0 ? editing.pixel : 0.1);

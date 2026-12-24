@@ -148,7 +148,7 @@ export function deleteCurves(doc: DesignDocument, sketchId: string, ids: readonl
     const sketch = next.sketches.find((s) => s.id === sketchId);
     if (sketch && lonePoints(sketch).has(id)) next = deletePoint(next, sketchId, id);
   }
-  // A dimension from a body takes the points it put in for itself with it.
+  // A dimension from a body, or a snap that held, takes the points it put in for itself with it.
   return withoutLooseHelpers(doc, next, sketchId);
 }
 
