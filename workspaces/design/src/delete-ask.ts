@@ -20,7 +20,7 @@ import { movedBodies } from "./move.ts";
 import { faceFeature, isFaceSketch } from "./face-sketch.ts";
 import { constructPlaneItem } from "./construct-data.ts";
 import { settleKept, type BodyCache } from "./rebuild.ts";
-import { deleteItem, itemName } from "./timeline-edits.ts";
+import { deleteItem, itemName, lineUpsLetGo } from "./timeline-edits.ts";
 import { bodyWords, shapings } from "./body-uses.ts";
 import { profileParts } from "./extrude-profiles.ts";
 
@@ -57,7 +57,8 @@ export function listWords(names: readonly string[]): string {
  * when `after` keeps one for it; otherwise it has none to keep and fails.
  * A sketch on one of its faces stays, held where it is (26c, Q1).
  */
-export function deleteWords(before: DesignDocument, after: DesignDocument, id: string): DeleteQuestion | null {
+export function deleteWords(was: DesignDocument, after: DesignDocument, id: string): DeleteQuestion | null {
+  const before = lineUpsLetGo(was, was.sketches.map((s) => s.id), id); // a sketch only in line with it doesn't use it
   const item = before.timeline.features.find((f) => f.id === id);
   if (!item) throw new Error(`there is no item ${id} in the timeline`);
   const name = itemName(item);

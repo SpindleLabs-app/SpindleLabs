@@ -9,7 +9,7 @@
 // the constraint is deleted. The mark is drawn beside the point held, so it can be seen, picked and deleted.
 //
 // What is not held: a snap to a slanted or round edge (the solver has no rule for either yet); lining up with the sketch's own
-// points, the origin or an axis (nothing of a body is followed, and a rule nobody asked for would tie two shapes together); and
+// points, the origin or an axis, even where a body's corner is in that line too (nothing of a body is followed, and a rule nobody asked for would tie two shapes together); and
 // anything clicked with Ctrl held or Shape snap off, which gives no snap. A size typed wins over a hold: sizes are kept first
 // (typed-sizes.ts), and a hold that adds nothing to them, fights them or would move anything is left out (`held`),
 // so nothing drawn is ever refused for one.
@@ -21,7 +21,7 @@ import type { KernelCalls, SketchXY } from "@fission/core";
 import { addConstraint, changeDimension, holdsAsDrawn, levelKind, type Added, type Changed, type NewConstraint } from "./constraints.ts";
 import { counted, type DesignDocument, type Sketch, type SketchConstraint } from "./document.ts";
 import type { EdgeTarget } from "./face-edges.ts";
-import { ORIGIN, ownClicks, SAME_PLACE, type BodySnaps, type Snap } from "./snap.ts";
+import { ownClicks, SAME_PLACE, type BodySnaps, type Snap } from "./snap.ts";
 import { helperPoints } from "./helper-points.ts";
 import { drawPoint, pinNewPoints } from "./sketch.ts";
 import { SketchFull, sketchRoom } from "./sketch-room.ts";
@@ -41,8 +41,8 @@ export interface Hold {
 /**
  * What the snap a click landed by holds the point placed at `at` to (two rules where it lined up with two corners); `targets`: the bodies' points the sketch can
  * follow; `body`: those of them it lines up with. Where a point of the sketch and a body's are both in line with the click, the guide is
- * drawn from the sketch's, and the nearest corner in that line, else the nearest middle or centre, is what it is held to; not where
- * the guide shown is an axis.
+ * drawn from the sketch's, and the nearest corner in that line, else the nearest middle or centre, is what it is held to; not
+ * where that line is one of the sketch's axes, whatever else is in line there.
  */
 export function holdsOf(snap: Snap, at: SketchXY, targets: readonly EdgeTarget[], body: Pick<BodySnaps, "corners" | "middles">): Hold[] {
   if (snap.kind === "on") {
@@ -56,9 +56,8 @@ export function holdsOf(snap: Snap, at: SketchXY, targets: readonly EdgeTarget[]
   }
   if (snap.kind !== "aligned") return [];
   const follow = (p: SketchXY | null, k: 0 | 1) => {
-    if (p === null) return undefined;
+    if (p === null || p[k] === 0) return undefined; // on one of the sketch's own axes: that is what it is drawn on
     const there = (c: SketchXY) => targets.find((t) => t.at[0] === c[0] && t.at[1] === c[1]);
-    if (p === ORIGIN) return there(p);
     const nearest = (of: readonly SketchXY[]) => of.filter((c) => c[k] === p[k]).sort((c, d) => Math.abs(c[1 - k] - at[1 - k]) - Math.abs(d[1 - k] - at[1 - k]))[0];
     const near = nearest(body.corners) ?? nearest(body.middles ?? []);
     return near && there(near);

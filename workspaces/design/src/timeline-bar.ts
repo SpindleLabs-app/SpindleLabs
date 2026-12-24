@@ -15,7 +15,7 @@ import { buildingItems, duplicatedBody, greyedBy, greyedItems, isChamferItem, is
 import { canEditFeature } from "./feature-edit.ts";
 import { moveKindOf } from "./move.ts";
 import { mirrorOf } from "./duplicate.ts";
-import { deleteItem, itemName, moveMarker, reorderItem, suppressItem, TIMELINE_STEPS } from "./timeline-edits.ts";
+import { deleteItem, itemName, lineUpsLetGo, moveMarker, reorderItem, suppressItem, TIMELINE_STEPS } from "./timeline-edits.ts";
 import { dragItem } from "./timeline-reorder.ts";
 import { hideCard, showCard } from "./timeline-card.ts";
 import type { Scene } from "./scene.ts";
@@ -383,7 +383,10 @@ export function barEdit(doc: DesignDocument, a: BarAction, editing: string | nul
   if (a.action === "new-face") return { kind: "new-face", id: a.id };
   if (a.action === "rename") return { kind: "rename", id: a.id };
   if (a.action === "marker") return markerTo(doc, k + 1, editing);
-  if (a.action === "delete") return { kind: "delete", step: TIMELINE_STEPS.delete(name), doc: deleteItem(doc, a.id), ask: features.some((f) => f.dependsOn.includes(a.id)) };
+  if (a.action === "delete") {
+    const { features } = lineUpsLetGo(doc, doc.sketches.map((s) => s.id), a.id).timeline; // a sketch only in line with it asks nothing
+    return { kind: "delete", step: TIMELINE_STEPS.delete(name), doc: deleteItem(doc, a.id), ask: features.some((f) => f.dependsOn.includes(a.id)) };
+  }
   const on = a.action === "suppress";
   return { kind: "edit", step: on ? TIMELINE_STEPS.suppress(name) : TIMELINE_STEPS.unsuppress(name), doc: suppressItem(doc, a.id, on) };
 }

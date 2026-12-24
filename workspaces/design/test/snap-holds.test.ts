@@ -11,7 +11,7 @@ import type { Plane, SketchXY } from "@fission/core";
 import { addBodyDimension, bodyDimension } from "../src/body-dimension.ts";
 import { constraintMarks } from "../src/constraint-tool.ts";
 import { addConstraint, LEVEL_ROUNDING } from "../src/constraints.ts";
-import { partDocument, readDesignDocument, type DesignDocument, type Sketch } from "../src/document.ts";
+import { greyedBy, partDocument, readDesignDocument, type DesignDocument, type Sketch } from "../src/document.ts";
 import type { EdgeTarget } from "../src/face-edges.ts";
 import { drawnFrame, facePlane } from "../src/face-sketch.ts";
 import { editFeature } from "../src/feature-edit.ts";
@@ -23,6 +23,10 @@ import { clickAt, curveCount, sketchDrawings, startTool, type SketchTool } from 
 import { snapOnSketch, type EdgeCurve, type Snap } from "../src/snap.ts";
 import { addOverHolds, changeOverHolds, holdsOf, holdSnaps, pulledOff, withHolds, withoutHolds, type Hold } from "../src/snap-holds.ts";
 import { keepTyped } from "../src/typed-sizes.ts";
+import { extrudeSketch } from "../src/extrude.ts";
+import { planDelete } from "../src/delete-ask.ts";
+import { deleteBodiesQuestion } from "../src/many-bodies.ts";
+import { reorderItem, suppressItem } from "../src/timeline-edits.ts";
 import { looseShapes, wontFollow } from "../src/wont-follow.ts";
 
 const kernel = nodeKernel();
@@ -123,6 +127,68 @@ test("not held: Ctrl held, a slanted edge, a round one, the axes, and the sketch
   const snap = snapOnSketch(xy.doc, startTool("circle", xy.id), [70, 0.2], [70, 0.2], 0.1);
   assert.equal(snap.kind, "aligned");
   assert.deepEqual(holdsOf(snap, snap.at, [target([20, 0], "midpoint", "m")], { corners: [], middles: [[20, 0]] }), []);
+});
+
+test("hand-worked: a line-up on the sketch's own axis is the axis's, not a body's; a click on an edge that lies along it is still the edge's", async () => {
+  const { doc } = onTop();
+  // On XY the box's front edge is the x axis. A square from (50, 0) to (60, 10): (50, 0) is level with the corner (40, 0), and on the
+  // axis. At y = 30, off it, the corner (40, 30) has it.
+  const xy = addSketch(doc, "XY");
+  assert.equal(holds(await draw(xy.doc, xy.id, "rectangle", [[50, 0], [60, 10]]), xy.id), 0);
+  assert.equal(holds(await draw(xy.doc, xy.id, "rectangle", [[50, 30], [60, 41]]), xy.id), 1);
+  // On the edge itself, 8 along it.
+  assert.equal(holds(await draw(xy.doc, xy.id, "rectangle", [[8, 0], [13, 10]]), xy.id), 1);
+});
+
+test("hand-worked: a body suppressed greys a sketch snapped to its corner, and leaves one only in line with it, and what is built from it, as they were", async () => {
+  const { doc } = onTop();
+  const xy = addSketch(doc, "XY");
+  const cache = new BodyCache(kernel);
+  try {
+    // From (50, 30), in line with the corner (40, 30), to (60, 41), 10 up: 10 × 11 × 10 = 1100. From the corner itself it goes with
+    // the box, with a circle beside it that is only in line with the corner or without.
+    for (const [from, volume, held] of [[[50, 30], 1100, 1], [[40, 30], null, 0], [[40, 30], null, 1]] as const) {
+      const square = await draw(xy.doc, xy.id, "rectangle", [[...from], [60, 41]]);
+      const drawn = extrudeSketch(volume === null && held === 1 ? await draw(square, xy.id, "circle", [[80, 30], [83, 30]]) : square, xy.id, 10);
+      assert.equal(holds(drawn.doc, xy.id), held);
+      const off = suppressItem(drawn.doc, "feature-1", true);
+      const by = (id: string) => greyedBy(off, off.timeline.features.find((f) => f.id === id)!);
+      assert.deepEqual([by(xy.id), by(drawn.id)], volume === null ? ["feature-1", "feature-1"] : [null, null], `${from}`);
+      const built = await rebuildTimeline(off, cache, kernel);
+      const bodies = Object.values(built.bodies);
+      assert.equal(bodies.length, volume === null ? 0 : 1);
+      if (volume !== null) assert.ok(Math.abs((await cache.view(bodies[0].handle)).volume - volume) < 1e-6);
+      // On again, it still follows: 35 deep, the corner and the square's side are at 35.
+      if (volume !== null) near([reach((await resized(suppressItem(off, "feature-1", false), { depth: 35 })).doc, xy.id)[1]], [35], "in line again");
+    }
+  } finally {
+    await cache.close();
+  }
+});
+
+test("a body goes past, or is deleted under, a sketch only in line with it: the line-up is let go, with no question; one snapped to its corner refuses and asks", async () => {
+  const { doc } = onTop();
+  const xy = addSketch({ ...doc, sketches: [], timeline: { ...doc.timeline, features: doc.timeline.features.slice(0, 1) } }, "XY");
+  const inLine = await draw(xy.doc, xy.id, "rectangle", [[50, 30], [60, 41]]);
+  const snapped = await draw(xy.doc, xy.id, "rectangle", [[40, 30], [60, 41]]);
+  const both = await draw(snapped, xy.id, "circle", [[80, 30], [83, 30]]);
+  assert.deepEqual([inLine, snapped, both].map((d) => holds(d, xy.id)), [1, 0, 1]);
+  for (const [id, to] of [["feature-1", 1], [xy.id, 0]] as const) {
+    const moved = reorderItem(inLine, id, to);
+    assert.ok("doc" in moved, "refused" in moved ? moved.message : "");
+    assert.deepEqual(moved.doc.timeline.features.map((f) => f.id), [xy.id, "feature-1"]);
+    assert.deepEqual([holds(moved.doc, xy.id), sketchOf(moved.doc, xy.id).points.length, moved.doc.timeline.features[0].dependsOn], [0, 4, []]);
+    assert.deepEqual(readDesignDocument(JSON.parse(JSON.stringify(moved.doc))), moved.doc, "it opens again");
+    for (const d of [snapped, both]) assert.ok("refused" in reorderItem(d, id, to), "a corner snapped to is not let go");
+  }
+  // Put back where it is, nothing is let go.
+  assert.deepEqual(reorderItem(inLine, xy.id, 1), { doc: inLine });
+  const plan = await planDelete(kernel, inLine, "feature-1");
+  assert.equal(plan.ask, null);
+  assert.deepEqual([holds(plan.next, xy.id), sketchOf(plan.next, xy.id).points.length, sketchOf(plan.next, xy.id).pins], [0, 4, undefined]);
+  assert.match((await planDelete(kernel, both, "feature-1")).ask!.words, /snapped points/);
+  assert.equal(deleteBodiesQuestion(inLine, 2, ["feature-1"]).words, "Box 1 goes. Undo brings them all back.");
+  assert.match(deleteBodiesQuestion(both, 2, ["feature-1"]).words, /Sketch 1 is built from or uses them/);
 });
 
 test("boundary: an edge 0.9 × LEVEL_ROUNDING off level is held to, one 1.1 × off is not", () => {

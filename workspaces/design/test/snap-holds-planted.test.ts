@@ -1,4 +1,4 @@
-// Bugs planted in the snaps that hold (snap-holds.ts, helper-points.ts `holders`) and in the line for a sketch nothing ties
+// Bugs planted in the snaps that hold (snap-holds.ts, document.ts `holdsIn`) and in the line for a sketch nothing ties
 // (wont-follow.ts), one at a time: each must make snap-holds.test.ts fail by the test recorded for it, and with none it passes. Each
 // plant is a text edit of the real source; the test file runs from a copy in a temporary folder that imports the planted copies
 // and, for the rest, src/ itself, so src/ is never touched.
@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /** The planted files, copied together so that they import each other's copies. */
-const COPIED = ["snap-holds.ts", "helper-points.ts", "wont-follow.ts", "constraints.ts", "sketch-select.ts", "sketch.ts", "body-dimension.ts"];
+const COPIED = ["document.ts", "snap-holds.ts", "helper-points.ts", "wont-follow.ts", "constraints.ts", "sketch-select.ts", "sketch.ts", "body-dimension.ts", "rebuild.ts", "timeline-edits.ts", "delete-ask.ts"];
 
 interface Plant {
   name: string;
@@ -31,7 +31,12 @@ const PLANTS: Plant[] = [
   { name: "all-holds-given-up", file: "snap-holds.ts", find: "if (held.length > 1)", replace: "if (held.length < 0)", caught: "a dimension a hold stands against" },
   { name: "fix-leaves-the-hold", file: "snap-holds.ts", find: "if (free !== doc) {", replace: "if (free === null) {", caught: "a width typed over, Fix" },
   { name: "pulled-off-by-the-slide", file: "snap-holds.ts", find: '=== "horizontal" ? to[1] - p.y : to[0] - p.x', replace: '=== "horizontal" ? to[0] - p.x : to[1] - p.y', caught: "boundary: pulled 0.9" },
-  { name: "a-persons-own-point-hidden", file: "helper-points.ts", find: " || made > point) continue;", replace: ") continue;", caught: "a person's own point" },
+  { name: "a-persons-own-point-hidden", file: "document.ts", find: " && made < at ? [", replace: " ? [", caught: "a person's own point" },
+  { name: "axis-left-to-the-body", file: "snap-holds.ts", find: "p === null || p[k] === 0", replace: "p === null", caught: "hand-worked: a line-up on the sketch's own axis" },
+  { name: "greyed-by-a-line-up", file: "document.ts", find: "content === undefined || holds.size === 0 ? content : {", replace: "content === undefined || holds.size >= 0 ? content : {", caught: "hand-worked: a body suppressed greys" },
+  { name: "corner-snap-not-greyed", file: "document.ts", find: "content.pins!.filter((p) => !holds.has(p.point))", replace: "[]", caught: "hand-worked: a body suppressed greys" },
+  { name: "line-up-refuses-a-drag", file: "timeline-edits.ts", find: "free === doc ? asked", replace: "free !== null ? asked", caught: "a body goes past" },
+  { name: "deleting-asks-over-a-line-up", file: "delete-ask.ts", find: "= lineUpsLetGo(was, was.sketches.map((s) => s.id), id);", replace: "= was;", caught: "a body goes past" },
   { name: "origin-not-spared", file: "wont-follow.ts", find: "!s.onOrigin && ", replace: "", caught: "hand-worked: the line is said" },
   { name: "part-said-as-all", file: "wont-follow.ts", find: 'loose.length === drawn.length ? "all" : "part"', replace: '"all"', caught: "hand-worked: the line is said" },
 ];
