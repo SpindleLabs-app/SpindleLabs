@@ -1,0 +1,2 @@
+Quick presses, 72851990719357: 1 kind(s) of failure
+failure: design+undo-list | model 0 restore duplicate colour: design+undo-list | fast: Restore the version from 10:00 > Duplicate bodies > Colour Body 3 (at 5) | slow: Restore the version from 10:00 > Duplicate bodies > Colour 2 bodies (at 5) | .colours.body:feature-1: undefined | slow "#c4c8cc" | replay: npm run presses -w @fission/testing -- row "model 0 restore duplicate colour"

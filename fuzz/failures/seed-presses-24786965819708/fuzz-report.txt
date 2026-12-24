@@ -1,0 +1,2 @@
+Quick presses, 24786965819708: 1 kind(s) of failure
+failure: design+undo-list | model 0 height reorder width: design+undo-list | fast: Change height > Move Sketch 2 in the timeline (at 4) | slow: Change height > Move Sketch 2 in the timeline > Change width (at 5) | .sketches.0.points.0.x: 40 | slow 44 | .sketches.0.points.3.x: 40 | slow 44 | .timeline.features.0.intent.parameters.width: 40 | slow 44 | .timeline.features.0.intent.summary: "Box: 40 × 30 × 23 mm" | slow "Box: 44 × 30 × 23 mm" | replay: npm run presses -w @fission/testing -- row "model 0 height reorder width"
