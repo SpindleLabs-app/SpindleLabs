@@ -59,7 +59,7 @@ test("control: an entry from a version newer than 38 is kept aside as newer, not
   const store = projectStore(kv, DESIGN);
   await store.save("p", part(18, 5), new Date(1000));
   const j = journal();
-  j.setItem(unsavedKey("p"), journalEntry(projectToJson(part(38, 7)), new Date(2000)));
+  j.setItem(unsavedKey("p"), journalEntry(projectToJson(part(39, 7)), new Date(2000)));
   const problems = await recoverUnsaved(store, j, DESIGN);
   assert.equal(problems.length, 1);
   assert.match(problems[0], /made by a newer SpindleLabs/);
