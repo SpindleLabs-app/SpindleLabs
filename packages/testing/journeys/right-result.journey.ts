@@ -46,7 +46,10 @@ async function extrude(a: App, mm: string, operation?: string) {
     await a.settle();
   };
   await set("#extrude-distance", mm, "input");
-  if (operation) await set("#extrude-operation", operation, "change");
+  if (operation) {
+    (a.$(`#extrude-operation input[value="${operation}"]`) as HTMLElement).click();
+    await a.settle();
+  }
   a.$("#extrude-ok")!.click();
   await a.settle();
 }

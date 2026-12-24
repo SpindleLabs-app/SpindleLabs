@@ -208,11 +208,7 @@ test("the Extrude panel: Through all is off until Cut or Intersect, takes the bo
   const both = slot.querySelector<HTMLButtonElement>("#extrude-symmetric")!;
   const input = slot.querySelector<HTMLInputElement>("#extrude-distance")!;
   const words = slot.querySelector<HTMLElement>("#extrude-through-words")!;
-  const select = slot.querySelector<HTMLSelectElement>("#extrude-operation")!;
-  const choose = (op: string) => {
-    select.value = op;
-    select.dispatchEvent(new win.Event("change"));
-  };
+  const choose = (op: string) => slot.querySelector<HTMLInputElement>(`#extrude-operation input[value="${op}"]`)!.click();
   assert.deepEqual([through.hidden, through.disabled, through.title], [false, true, THROUGH_ONLY_CUT], "New body: off, saying why");
   choose("join");
   assert.equal(through.disabled, true, "Join: off");
@@ -261,9 +257,7 @@ test("the Edit feature panel: Through all ticked for a Cut greys the distance an
   assert.deepEqual([p.through, distance.disabled, both.disabled], [false, false, false]);
   through().checked = true;
   through().dispatchEvent(new win.Event("change"));
-  const select = slot.querySelector<HTMLSelectElement>("#edit-operation")!;
-  select.value = "join";
-  select.dispatchEvent(new win.Event("change"));
+  slot.querySelector<HTMLInputElement>('#edit-operation input[value="join"]')!.click();
   assert.deepEqual([p.through, through().disabled, distance.disabled], [false, true, false], "a Join lets go");
   // A preset has no such box.
   p.show({ id: "feature-1", name: "Box 1", shape: "box", sizes: { width: 1, depth: 1, height: 1 }, keys: ["width", "depth", "height"] });

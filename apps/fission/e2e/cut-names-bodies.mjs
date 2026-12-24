@@ -57,7 +57,7 @@ try {
     await press(page, "#extrude", tap);
     await until(page, () => /Sketch 1 makes a closed outline/.test(document.getElementById("extrude-status")?.textContent ?? ""), null, "Sketch 1 chosen");
     if (tap) await openPanel(page, "properties", true);
-    await page.selectOption("#extrude-operation", "cut");
+    await page.click('#extrude-operation input[value="cut"]');
     await press(page, "#extrude-through", tap);
     await until(page, () => document.querySelectorAll("#extrude-bodies input[type=checkbox]").length === 1, null, "one body listed");
     assert.deepEqual(await bodies(page), ["Body 1"]);

@@ -236,7 +236,7 @@ try {
       if (tap) await openPanel(page, "properties", true);
       await profileSays(page, "4 selected");
       await typeDistance(page, -10, tap);
-      await page.selectOption("#extrude-operation", "cut");
+      await page.click('#extrude-operation input[value="cut"]');
       await previewIs(page, 4 * Math.PI * 6.25 * 10);
       await until(page, () => /The extrude is cut from Body 1\./.test(document.querySelector("#extrude-panel").textContent), null, "what OK does");
       assert.equal(await page.textContent("#extrude-status"), "4 profiles picked: OK extrudes them as one item.");

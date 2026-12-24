@@ -43,10 +43,8 @@ async function type(a: App, text: string) {
   box.dispatchEvent(new a.window.Event("input", { bubbles: true }) as unknown as Event);
   await a.settle();
 }
-async function chooseCut(a: App) {
-  const op = a.$("#extrude-operation") as HTMLSelectElement;
-  op.value = "cut";
-  op.dispatchEvent(new a.window.Event("change", { bubbles: true }) as unknown as Event);
+async function choose(a: App, operation: string) {
+  (a.$(`#extrude-operation input[value="${operation}"]`) as HTMLElement).click();
   await a.settle();
 }
 
@@ -54,7 +52,7 @@ async function chooseCut(a: App) {
 async function throughCut(a: App, typed?: string) {
   await press(a, "#extrude");
   if (typed !== undefined) await type(a, typed);
-  await chooseCut(a);
+  await choose(a, "cut");
   await press(a, "#extrude-through");
 }
 
@@ -92,7 +90,7 @@ test("a face picked with no sketch drawn goes into its body too", async () => {
   const a = await app(insertMove(b.doc, [`body:${b.id}`], { ...NO_MOVE, x: 5, y: 5, z: 20 }).doc);
   await press(a, "#extrude");
   await a.extrudePointer({ kind: "pick", profile: String(facePlane(b.id, "top")) });
-  await chooseCut(a);
+  await choose(a, "cut");
   await press(a, "#extrude-through");
   assert.equal(a.$("#extrude-error")!.textContent, "");
   assert.ok(close(Number(a.$("#extrude-panel")!.dataset.previewVolume), 3_100), a.$("#extrude-panel")!.dataset.previewVolume);
@@ -139,7 +137,7 @@ test("a Cut that reaches no body still says it removes nothing", async () => {
   const a = await app(design(true));
   await press(a, "#extrude");
   await type(a, "5"); // out of Body 1's top, z 20..25: 5 mm short of Body 2
-  await chooseCut(a);
+  await choose(a, "cut");
   assert.deepEqual(ticked(a), ["Body 1:true"]);
   await press(a, "#extrude-ok");
   assert.equal(asked(a).heading, "The cut removes nothing");
@@ -185,7 +183,10 @@ test("Extrude as a new body says it cuts no hole when its sketch is on a face, p
   const a = await app(design(false, "top"));
   await press(a, "#extrude");
   assert.equal(a.$("#extrude-what")!.textContent, NOTE);
+  // Pushed in, Extrude chooses Cut by itself (extrude-auto.ts); New body picked by hand is that plug, and says so.
   await type(a, "-5");
+  assert.match(a.$("#extrude-what")!.textContent!, /^The extrude is cut from Body 1\./);
+  await choose(a, "new");
   assert.equal(a.$("#extrude-what")!.textContent, NOTE);
   // A flat face of the box itself picked instead is on a body too.
   await a.extrudePointer({ kind: "pick", profile: String(facePlane("feature-1", "bottom")) });

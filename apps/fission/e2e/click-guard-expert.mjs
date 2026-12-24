@@ -84,13 +84,7 @@ async function extrudeOpen(w) {
   await w.key("e");
   await w.until("Extrude open", () => document.getElementById("extrude-panel")?.hidden === false);
 }
-/** The Operation list, by its letter, then the region: that press shuts the list, which takes the letter's choice. */
-async function operation(w, letter, value, region) {
-  await w.press("#extrude-operation");
-  await w.type(letter);
-  await w.at(region);
-  await w.until(`Operation ${value}`, (v) => document.getElementById("extrude-operation").value === v, value);
-}
+const operationIs = (w, value) => w.until(`Operation ${value}`, (v) => document.querySelector("#extrude-operation input:checked")?.value === v, value);
 /** Enter as OK; the timeline then holds `steps`. */
 async function ok(w, steps) {
   await w.extrudeReady();
@@ -143,7 +137,8 @@ const TASKS = {
         // Both holes in one Cut: Ctrl held for the second.
         await extrudeOpen(w);
         await w.type("-5");
-        await operation(w, "c", "cut", holes[0]);
+        await w.at(holes[0]);
+        await operationIs(w, "cut"); // chosen by itself
         for (const hole of holes.slice(1)) await w.at(hole, { hold: "Control" });
         await w.until("both holes picked", (n) => document.getElementById("extrude-profile")?.textContent === `${n} selected`, holes.length);
         await ok(w, (steps += 2));
@@ -170,7 +165,9 @@ const TASKS = {
       await w.key("Escape");
       await extrudeOpen(w);
       await w.type("5");
-      await operation(w, "j", "join", [0, 3, 30]);
+      await w.key("a"); // Add to it
+      await operationIs(w, "join");
+      await w.at([0, 3, 30]);
       await ok(w, 4);
     },
   },

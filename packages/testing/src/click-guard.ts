@@ -24,8 +24,8 @@ export type Screen = keyof typeof SCREENS;
 /** The expert's cleanest routes at 1366 × 700 with every preview switch on, a new design tab and the saved STL included (the resize starts from the finished box and doesn't save). */
 export const EXPERT_LIMITS: Record<string, Count> = {
   "name tag": { clicks: 6, keys: 23 },
-  "bracket, two cuts": { clicks: 18, keys: 63 },
-  "bracket, joined": { clicks: 14, keys: 52 },
+  "bracket, two cuts": { clicks: 16, keys: 61 },
+  "bracket, joined": { clicks: 13, keys: 52 },
   "box and lid": { clicks: 8, keys: 34 },
   "resize 60 to 70": { clicks: 5, keys: 3 },
 };

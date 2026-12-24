@@ -19,6 +19,10 @@
 .extrude .extrude-buttons { display: flex; gap: 6px; margin-top: 4px; }
 /* OK is the box's main action (UX2): bright blue, the one filled button. */
 .extrude #extrude-ok { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); font-weight: 600; box-shadow: var(--look-primary-glow); }
+/* With the Operation row (longer than a laptop's screen) OK and Cancel stay at the foot of the panel as it scrolls. */
+@media (min-width: 701px) {
+  .extrude .extrude-buttons-kept { position: sticky; bottom: -16px; /* over the panel's own 16 px of padding, so nothing shows below */ padding: 8px 0 16px; background: var(--surface); }
+}
 .extrude button:disabled { opacity: 0.45; cursor: default; }
 /* Flip (26c; UX1b a button turning the distance's sign), after the distance. */
 .extrude .extrude-flip { margin-left: 4px; }
@@ -30,13 +34,11 @@
 .extrude .extrude-row input { transition: box-shadow 0.3s, border-color 0.3s, background-color 0.3s; }
 .extrude .extrude-row input.extrude-dragged { border-color: var(--look-accent, var(--accent)); background-color: color-mix(in srgb, var(--look-accent, var(--accent)) 12%, var(--look-field, var(--page))); box-shadow: 0 0 0 1px color-mix(in srgb, var(--look-accent, var(--accent)) 55%, transparent), 0 0 12px color-mix(in srgb, var(--look-accent, var(--accent)) 45%, transparent); }
 /* The Operation row (Fusion's New body, Join, Cut, Intersect; only with ?combine) and, for the last three, the bodies the extrude reaches, each ticked or not. */
-.extrude .extrude-operation { min-width: 8em; }
 .extrude .extrude-bodies { border: 1px solid var(--line-6cc4ff); border-radius: 4px; margin: 6px 0; padding: 4px 8px; }
 .extrude .extrude-bodies legend { padding: 0 4px; min-width: 0; }
 .extrude .extrude-body { display: flex; align-items: center; justify-content: flex-start; gap: 8px; margin: 2px 0; cursor: pointer; }
 .extrude .extrude-body input { flex: none; width: 16px; height: 16px; min-height: 0; margin: 0; }
 @media (max-width: 700px) {
-  .extrude .extrude-operation { min-height: 44px; }
   .extrude .extrude-body { min-height: 44px; }
   .extrude .extrude-body input { width: 22px; height: 22px; min-height: 0; }
 }

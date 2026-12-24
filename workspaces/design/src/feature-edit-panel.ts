@@ -13,7 +13,8 @@
 import { wordsInUnit } from "@fission/core";
 import { currentUnit } from "@fission/ui";
 import type { EditableFeature } from "./feature-edit.ts";
-import { EXTRUDE_OPERATION_WORDS, EXTRUDE_OPERATIONS, type BodyChoice, type ExtrudeOperation } from "./extrude-operation.ts";
+import type { BodyChoice, ExtrudeOperation } from "./extrude-operation.ts";
+import { operationPictures, type OperationPictures } from "./operation-pictures.ts";
 import { THROUGH_ONLY_CUT, THROUGH_TITLE, THROUGH_WORDS } from "./extrude-through.ts";
 import { followUnit, parameterRows, sizeBox, type SizeBox, type SizeKey } from "./properties.ts";
 
@@ -85,7 +86,7 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
   let throughNow: () => void = () => {};
   let region: HTMLElement | null = null;
   let preview: HTMLElement | null = null;
-  let select: HTMLSelectElement | null = null;
+  let select: OperationPictures | null = null;
   let bodies: HTMLElement | null = null;
   let note: HTMLElement | null = null;
   let operationSlot: HTMLElement | null = null;
@@ -240,25 +241,15 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
       if (!operationSlot || !bodies || !note) return;
       const list = bodies;
       const words = note;
-      const s = el("select", "edit-operation", "feature-edit-operation-select");
-      s.setAttribute("aria-label", "Operation");
-      for (const op of EXTRUDE_OPERATIONS) {
-        const option = el("option", "", "", EXTRUDE_OPERATION_WORDS[op]);
-        option.value = op;
-        s.append(option);
-      }
-      s.value = operation;
-      s.addEventListener("change", () => {
-        list.hidden = words.hidden = s.value === "new";
+      const row = operationPictures(slot.ownerDocument, "edit-operation", operation, (op) => {
+        list.hidden = words.hidden = op === "new";
         throughNow();
         okNow();
-        on.operation?.(s.value as ExtrudeOperation);
+        on.operation?.(op);
       });
-      select = s;
+      select = row;
       list.hidden = words.hidden = operation === "new";
-      const row = el("label", "", "feature-edit-row");
-      row.append("Operation ", s);
-      operationSlot.replaceChildren(row);
+      operationSlot.replaceChildren(row.element);
       throughNow();
       okNow();
     },
@@ -284,7 +275,7 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
       okNow();
     },
     get operation() {
-      return (select?.value as ExtrudeOperation | undefined) ?? null;
+      return select?.value ?? null;
     },
     get through() {
       return through === null ? null : through.checked;
