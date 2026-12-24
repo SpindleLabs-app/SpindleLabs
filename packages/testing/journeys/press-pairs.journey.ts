@@ -24,6 +24,20 @@ const ROWS: [why: string, rows: string[]][] = [
     "model 0 undo duplicate", "model 0 undo delete-key", "model 0 export-stl open", "model 1 move-edit-ok new-project insert-box",
     "sketch 0 edit-extrude-ok save delete", "sketch 0 rename export-stl delete", "model 0 edit-ok undo export-stl", "model 0 eye rename", "model 0 edit-ok new",
   ]],
+  // Found by the seeded rows on 24 Dec 2026 (private bug-reports #99 to #102): only rows of three presses and more went wrong.
+  ["a size typed while others wait is for its own body, in its own step", [
+    "model 1 height undo width", "model 0 height reorder width", "model 0 shape height width", "model 0 width shape height",
+    "model 0 undo insert-box height width suppress", "sketch 0 shape circle width height rename", "sketch 1 dimension-enter height away",
+    "sketch 1 eye dimension-typed extrude-key extrude-ok",
+  ]],
+  ["what waits for the bodies to be drawn keeps its place in line", [
+    "model 0 restore duplicate colour", "model 0 undo height duplicate colour", "sketch 0 open marker height duplicate marker", "sketch 0 restore save-plain duplicate height",
+    "sketch 0 escape colour extrude-ok shape delete-key", "sketch 0 horizontal export-stl undo sketch-delete delete-box", "sketch 1 circle undo sketch-delete save",
+    "sketch 3 eye dimension-enter eye move-edit-ok", "model 3 eye eye move-edit-ok", "model 0 colour undo new-sketch-drawn", "model 0 suppress new-sketch-drawn away shape", "sketch 0 dimension-typed eye reorder", "model 0 height restore eye delete-key", "model 3 edit-ok undo export-3mf export-3mf",
+  ]],
+  ["Copy pressed as the sketch is left, and Escape after coming back", [
+    "sketch 0 shape extrude-key suppress copy-paste", "sketch 0 typed-line restore copy-paste", "sketch 3 move-edit-ok away escape eye-origin width", "model 3 copy-paste away save copy-paste escape",
+  ]],
 ];
 
 for (const [why, rows] of ROWS) {

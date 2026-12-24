@@ -23,6 +23,8 @@ export interface PressOptions {
   key?: string;
   /** An OK that Cancel or Escape pressed straight after it takes back (`callOff`). */
   cancellable?: boolean;
+  /** It opens a tool, whose panel starts afresh (`opening`). */
+  opens?: boolean;
 }
 
 export interface PressesOptions {
@@ -51,6 +53,12 @@ export interface Presses {
   /** Work the next press must wait for, begun outside a press or not returned by it (a step settling). Returns it. */
   work<T>(work: Promise<T>): Promise<T>;
   /**
+   * `run` as a part of the press being carried out now, for when that press goes on later (once the bodies are drawn): a
+   * press made from inside it is part of that press still, not a new one at the end of the line, behind what was pressed
+   * after it. The press must be waiting for it (what it returned, or `work`). Outside a press it is `run` itself.
+   */
+  within<A extends unknown[], T>(run: (...args: A) => T): (...args: A) => T;
+  /**
    * Cancel or Escape: takes back the OK pressed last, when nothing was pressed after it: one still in line never runs,
    * and one being checked is waited for no longer (its panel shut, it records nothing). False when the last press was
    * no such OK: Cancel is then a press like any other.
@@ -68,6 +76,8 @@ export interface Presses {
   shut(name: string, handlers: object): void;
   /** How many presses stand in line. */
   waiting(): number;
+  /** Whether a press that opens a tool stands in line or is still opening it. */
+  opening(): boolean;
   /** Whether a press made now would run at once. */
   clear(): boolean;
   /** Called when `waiting` or `clear` may have changed; returns an unsubscribe. */
@@ -166,6 +176,19 @@ export function createPresses(options: PressesOptions = {}): Presses {
       changed();
       return work;
     },
+    within(run) {
+      const mine = now;
+      if (mine === null) return run;
+      return (...args) => {
+        const before = now;
+        now = mine;
+        try {
+          return run(...args);
+        } finally {
+          now = before;
+        }
+      };
+    },
     callOff() {
       if (line.length > 0) {
         if (line.at(-1)!.options.cancellable !== true) return false;
@@ -203,6 +226,7 @@ export function createPresses(options: PressesOptions = {}): Presses {
       if (doors.get(name) === handlers) doors.delete(name);
     },
     waiting: () => line.length,
+    opening: () => line.some((p) => p.options.opens === true) || [...under.values()].some((from) => from?.opens === true),
     clear: () => line.length === 0 && under.size === 0,
     onChange(listener) {
       listeners.add(listener);

@@ -151,3 +151,25 @@ test("Depth typed for Box 2, the Cut's tool, right after the Combine's OK change
   assert.ok(Math.abs(a.volume() - 80) < 1e-6, `${a.volume()}`);
   await a.close();
 });
+
+test("Box 1's Height and then its Width typed right after an Extrude's OK are two steps, each with only its own size", async () => {
+  const a = await app(boxAndSketch());
+  await extrudeFive(a);
+  (a.$("#extrude-ok") as HTMLButtonElement).click();
+  type(a, "#height", "20");
+  type(a, "#width", "14");
+  const shown = () => ["#height", "#width"].map((s) => (a.$(s) as HTMLInputElement).value);
+  assert.deepEqual(shown(), ["20", "14"], "the boxes show what was typed while it waits");
+  await a.settle();
+  // Nothing is selected, so the boxes end on the last body, the extrude: its 5 mm distance.
+  assert.equal(shown()[0], "5");
+  // Box 1 14·10·20 = 2,800 and the extrude 40·30·5 = 6,000: 8,800 mm³.
+  assert.ok(Math.abs(a.volume() - 8800) < 1e-6, `${a.volume()}`);
+  assert.deepEqual(a.history.steps().slice(-2).map((s) => s.label), ["Change height", "Change width"]);
+  // The Height's step was made before the Width: one Undo leaves 10·10·20 + 6,000 = 8,000 mm³.
+  a.history.undo();
+  await a.settle();
+  assert.deepEqual([params(a, "feature-1").width, params(a, "feature-1").height], [10, 20]);
+  assert.ok(Math.abs(a.volume() - 8000) < 1e-6, `${a.volume()}`);
+  await a.close();
+});

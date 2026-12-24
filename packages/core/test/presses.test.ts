@@ -440,3 +440,61 @@ test("the seeded check can fail: with presses that don't wait, most sequences en
   }
   assert.ok(wrong > 100, `${wrong} of 200 ended otherwise`);
 });
+
+test("a press that goes on later keeps its place: what it presses then goes before what was pressed after it", async () => {
+  // Duplicate waits for the bodies to be drawn, then presses its own command; Colour was pressed after it. Slowly: duplicate, colour.
+  for (const kept of [true, false]) {
+    const p = createPresses();
+    const log: string[] = [];
+    const drawn = work();
+    const copied = work();
+    p.press(() => {
+      const go = () => void p.press(() => (log.push("duplicate"), copied.done));
+      return drawn.done.then(kept ? p.within(go) : go);
+    });
+    p.press(() => log.push("colour"));
+    drawn.end();
+    await tick();
+    // Without `within` it is a new press, at the end of the line: the fault of private bug-reports #100.
+    assert.deepEqual(log, kept ? ["duplicate"] : ["colour", "duplicate"]);
+    copied.end();
+    await tick();
+    assert.deepEqual(log, kept ? ["duplicate", "colour"] : ["colour", "duplicate"]);
+    assert.equal(p.clear(), true);
+  }
+});
+
+test("within gives back what it runs, passes its arguments on, and is over when it throws; outside a press it changes nothing", () => {
+  const p = createPresses();
+  const twice = (n: number) => 2 * n;
+  assert.equal(p.within(twice), twice);
+  let later!: (n: number) => number;
+  let bad!: () => void;
+  p.press(() => {
+    later = p.within(twice);
+    bad = p.within(() => {
+      throw new Error("no");
+    });
+  });
+  assert.equal(later(3), 6);
+  assert.throws(bad, /no/);
+  // A press made now is a press of its own again: its work is under way, so the next one waits.
+  p.press(() => new Promise<void>(() => {}));
+  assert.equal(p.press(() => {}), false);
+});
+
+test("opening: from the press of a tool until it is open, waiting in line or at work, and for no other press", async () => {
+  const p = createPresses();
+  const [first, tool] = [work(), work()];
+  p.press(() => first.done);
+  assert.equal(p.opening(), false, "work of a press that opens nothing");
+  p.press(() => tool.done, { opens: true });
+  assert.equal(p.opening(), true, "in line");
+  first.end();
+  await tick();
+  assert.equal(p.waiting(), 0);
+  assert.equal(p.opening(), true, "being opened");
+  tool.end();
+  await tick();
+  assert.equal(p.opening(), false);
+});
