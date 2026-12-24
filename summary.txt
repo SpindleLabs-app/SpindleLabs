@@ -1,21 +1,15 @@
-New failures this run (kinds of problem no earlier run found): 6
-  - check TypeScript mutants: survivors no test kills in packages/ai/src/actions.ts
-  - check TypeScript mutants: survivors no test kills in packages/core/src/model/presses.ts
-  - check TypeScript mutants: survivors no test kills in packages/print/src/overhang.ts
-  - check TypeScript mutants: survivors no test kills in packages/print/src/slice-run.ts
-  - check TypeScript mutants: the design leg stopped before its report
-  - check app plants: the monkey's planted bugs: throw-on-empty-length not caught as recorded
+New failures this run (kinds of problem no earlier run found): 0
 new-failures.csv has one line per run; kinds-seen.txt lists every kind found so far.
 
-SpindleLabs nightly results (updated 2026-12-23 19:42 UTC)
+SpindleLabs nightly results (updated 2026-12-24 20:46 UTC)
 
 No random-testing rounds are recorded on this branch: the kernel's random testing keeps its
 results privately. The sections below are this repository's own nightly checks.
 
 Latest magic-moment journeys against tests/baseline.json (FLAG: an extra click, the slowest walk more than 15% over the baseline, or more than 15% slower than main's build on the same runner; past twice the baseline or 30% slower than main it fails):
-  tested commit dd75b38 on main, 2026-12-23 19:42 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51362873267)
-  OK Design: shape to STL: 4 clicks (baseline 4), slowest 1.17 s = 39.77× the fixed workload (baseline 1.16 s)
-  OK Design: sketch to STL: 8 clicks (baseline 8), slowest 2.75 s = 94.45× the fixed workload (baseline 9.70 s)
+  tested commit f301cd5 on main, 2026-12-24 20:46 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51610060932)
+  FLAG Design: shape to STL: slowest 1.60 s = 38.90× the fixed workload, baseline 1.16 s (38% over, flag above 15%, fail above 100%)
+  OK Design: sketch to STL: 8 clicks (baseline 8), slowest 3.70 s = 90.20× the fixed workload (baseline 9.70 s)
   PENDING Box to laser panels: waits for Laser (L1–L3), X13
   PENDING Logo to everything: waits for Vector (V3), Laser (L1), Render (R1)
   PENDING Enclosure and board: waits for Circuit (E3), Slice (P1)
@@ -24,71 +18,71 @@ Latest magic-moment journeys against tests/baseline.json (FLAG: an extra click, 
 journeys/flags.txt lists every FLAG line so far.
 
 Latest golden models run (tests/golden rebuilt and checked against their hand-worked answers, timed against tests/baseline.json; a failing model files a random-testing issue):
-  tested commit dd75b38 on main, 2026-12-23 19:42 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51362873267)
-  seed 1798040674, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1798040674 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
-  box-minus-box: 50 rebuilds, fastest 2.6 ms, slowest 21.9 ms, OK
-  bracket-two-holes: 50 rebuilds, fastest 2.9 ms, slowest 29.1 ms, OK
-  enclosure: 50 rebuilds, fastest 1.4 ms, slowest 13.4 ms, OK
-  f2-gap-join: 50 rebuilds, fastest 2.2 ms, slowest 29.5 ms, OK
-  far-wall-outside: 50 rebuilds, fastest 2.9 ms, slowest 6.0 ms, OK
-  flush-blocks: 50 rebuilds, fastest 2.7 ms, slowest 32.7 ms, OK
-  gear: 50 rebuilds, fastest 11.9 ms, slowest 51.1 ms, OK
-  hollow-box: 50 rebuilds, fastest 2.8 ms, slowest 55.4 ms, OK
-  km-plate: 50 rebuilds, fastest 2.8 ms, slowest 14.3 ms, OK
-  l-bracket: 50 rebuilds, fastest 0.4 ms, slowest 1.7 ms, OK
-  micron-cube-halved: 50 rebuilds, fastest 1.1 ms, slowest 69.0 ms, OK
-  small-cube-halved: 50 rebuilds, fastest 2.1 ms, slowest 4.2 ms, OK
-  stepped-boss: 50 rebuilds, fastest 2.7 ms, slowest 17.4 ms, OK
-  thirty-features: 50 rebuilds, fastest 10.0 ms, slowest 23.1 ms, OK
+  tested commit f301cd5 on main, 2026-12-24 20:46 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51610060932)
+  seed 1798124651, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1798124651 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
+  box-minus-box: 50 rebuilds, fastest 2.6 ms, slowest 8.8 ms, OK
+  bracket-two-holes: 50 rebuilds, fastest 2.8 ms, slowest 8.7 ms, OK
+  enclosure: 50 rebuilds, fastest 1.4 ms, slowest 5.4 ms, OK
+  f2-gap-join: 50 rebuilds, fastest 2.2 ms, slowest 18.6 ms, OK
+  far-wall-outside: 50 rebuilds, fastest 3.0 ms, slowest 12.2 ms, OK
+  flush-blocks: 50 rebuilds, fastest 2.8 ms, slowest 88.9 ms, OK
+  gear: 50 rebuilds, fastest 11.0 ms, slowest 39.1 ms, OK
+  hollow-box: 50 rebuilds, fastest 2.7 ms, slowest 9.7 ms, OK
+  km-plate: 50 rebuilds, fastest 2.8 ms, slowest 6.1 ms, OK
+  l-bracket: 50 rebuilds, fastest 0.4 ms, slowest 2.2 ms, OK
+  micron-cube-halved: 50 rebuilds, fastest 1.3 ms, slowest 6.4 ms, OK
+  small-cube-halved: 50 rebuilds, fastest 2.2 ms, slowest 7.2 ms, OK
+  stepped-boss: 50 rebuilds, fastest 2.7 ms, slowest 14.8 ms, OK
+  thirty-features: 50 rebuilds, fastest 10.0 ms, slowest 38.9 ms, OK
   | metric | baseline | now | change | |
   | app.golden_box_minus_box.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_box_minus_box.relative_time | 0.0499 | 0.046 | -7.8% |  |
+  | app.golden_box_minus_box.relative_time | 0.0499 | 0.05 | +0.2% |  |
   | app.golden_bracket_two_holes.kernel_calls | 2 | 2 | +0.0% |  |
-  | app.golden_bracket_two_holes.relative_time | 0.0409 | 0.0529 | +29.3% | slower (flag) |
+  | app.golden_bracket_two_holes.relative_time | 0.0409 | 0.0544 | +33.0% | slower (flag) |
   | app.golden_enclosure.kernel_calls | 14 | 14 | +0.0% |  |
-  | app.golden_enclosure.relative_time | 0.0284 | 0.0244 | -14.1% |  |
+  | app.golden_enclosure.relative_time | 0.0284 | 0.024 | -15.5% | better: lower the baseline? |
   | app.golden_f2_gap_join.kernel_calls | 7 | 7 | +0.0% |  |
-  | app.golden_f2_gap_join.relative_time | 0.0453 | 0.0391 | -13.7% |  |
+  | app.golden_f2_gap_join.relative_time | 0.0453 | 0.0411 | -9.3% |  |
   | app.golden_far_wall_outside.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_far_wall_outside.relative_time | 0.0547 | 0.0527 | -3.7% |  |
+  | app.golden_far_wall_outside.relative_time | 0.0547 | 0.0562 | +2.7% |  |
   | app.golden_flush_blocks.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_flush_blocks.relative_time | 0.0484 | 0.0486 | +0.4% |  |
+  | app.golden_flush_blocks.relative_time | 0.0484 | 0.0512 | +5.8% |  |
   | app.golden_gear.kernel_calls | 3 | 3 | +0.0% |  |
-  | app.golden_gear.relative_time | 0.1926 | 0.2207 | +14.6% |  |
+  | app.golden_gear.relative_time | 0.1926 | 0.2129 | +10.5% |  |
   | app.golden_hollow_box.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_hollow_box.relative_time | 0.0509 | 0.0508 | -0.2% |  |
+  | app.golden_hollow_box.relative_time | 0.0509 | 0.0528 | +3.7% |  |
   | app.golden_km_plate.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_km_plate.relative_time | 0.0502 | 0.0499 | -0.6% |  |
+  | app.golden_km_plate.relative_time | 0.0502 | 0.0519 | +3.4% |  |
   | app.golden_l_bracket.kernel_calls | 3 | 3 | +0.0% |  |
-  | app.golden_l_bracket.relative_time | 0.0065 | 0.0058 | -10.8% |  |
+  | app.golden_l_bracket.relative_time | 0.0065 | 0.0052 | -20.0% | better: lower the baseline? |
   | app.golden_micron_cube_halved.kernel_calls | 7 | 7 | +0.0% |  |
-  | app.golden_micron_cube_halved.relative_time | 0.0208 | 0.0179 | -13.9% |  |
+  | app.golden_micron_cube_halved.relative_time | 0.0208 | 0.0224 | +7.7% |  |
   | app.golden_models.failed_percent | 0 | 0 | - |  |
   | app.golden_small_cube_halved.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_small_cube_halved.relative_time | 0.038 | 0.038 | +0.0% |  |
+  | app.golden_small_cube_halved.relative_time | 0.038 | 0.0401 | +5.5% |  |
   | app.golden_stepped_boss.kernel_calls | 8 | 8 | +0.0% |  |
-  | app.golden_stepped_boss.relative_time | 0.039 | 0.0481 | +23.3% | slower (flag) |
+  | app.golden_stepped_boss.relative_time | 0.039 | 0.0513 | +31.5% | slower (flag) |
   | app.golden_thirty_features.kernel_calls | 47 | 47 | +0.0% |  |
-  | app.golden_thirty_features.relative_time | 0.1632 | 0.1851 | +13.4% |  |
-  0 metric(s) failed, 2 flagged, 0 better.
+  | app.golden_thirty_features.relative_time | 0.1632 | 0.191 | +17.0% | slower (flag) |
+  0 metric(s) failed, 3 flagged, 2 better.
   Golden STEP files: 37 bodies read by OpenCascade, 0 disagreement(s)
 golden/log.txt has one line per night.
 
 Latest monkey sessions (seeded 2,000-action sessions in the real app, every check after every action; a failing seed files a random-testing issue):
-  tested commit dd75b38 on main, 2026-12-23 19:42 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51362873267)
-  Monkey, seeds 202612230-202612231: 2 session(s) of 2000 actions in Chromium; 29 Combines made of 52 tried; every check passed after every action
-  seed 202612230: pass (2000 actions)
-  seed 202612231: pass (2000 actions)
+  tested commit f301cd5 on main, 2026-12-24 20:46 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51610060932)
+  Monkey, seeds 202612240-202612241: 2 session(s) of 2000 actions in Chromium; 21 Combines made of 37 tried; every check passed after every action
+  seed 202612240: pass (2000 actions)
+  seed 202612241: pass (2000 actions)
 monkey/log.txt has one line per night.
 
 Latest TypeScript mutation run (packages/testing/stryker, survivors must be killed or explained):
-  tested commit dd75b38 on main, 2026-12-23 19:42 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51362873267)
-  All files        |  97.14 |   97.14 |     1397 |        99 |         44 |        0 |        0 |
+  tested commit f301cd5 on main, 2026-12-24 20:46 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51610060932)
+  All files        |  97.06 |   97.06 |     1420 |        99 |         46 |        0 |        0 |
    feature.ts      | 100.00 |  100.00 |       24 |         0 |          0 |        0 |        0 |
    history.ts      |  95.48 |   95.48 |      426 |        18 |         21 |        0 |        0 |
    json-text.ts    |  96.80 |   96.80 |      280 |        53 |         11 |        0 |        0 |
    package-file.ts |  97.41 |   97.41 |      338 |         0 |          9 |        0 |        0 |
-   presses.ts      |  99.33 |   99.33 |      125 |        24 |          1 |        0 |        0 |
+   presses.ts      |  98.29 |   98.29 |      148 |        24 |          3 |        0 |        0 |
    project.ts      |  99.05 |   99.05 |      204 |         4 |          2 |        0 |        0 |
   UNEXPLAINED survivor at packages/core/src/model/history.ts:294: packages/core/src/model/history.ts | ArrowFunction | () => void lineWaits-- => () => undefined
   UNEXPLAINED survivor at packages/core/src/model/history.ts:294: packages/core/src/model/history.ts | UpdateOperator | lineWaits-- => lineWaits++
@@ -98,9 +92,11 @@ Latest TypeScript mutation run (packages/testing/stryker, survivors must be kill
   UNEXPLAINED survivor at packages/core/src/model/package-file.ts:138: packages/core/src/model/package-file.ts | EqualityOperator | plain.length > 40 => plain.length >= 40
   UNEXPLAINED survivor at packages/core/src/model/package-file.ts:143: packages/core/src/model/package-file.ts | EqualityOperator | names.length > 3 => names.length >= 3
   UNEXPLAINED survivor at packages/core/src/model/package-file.ts:165: packages/core/src/model/package-file.ts | ArrayDeclaration | [] => ["Stryker was here"]
-  UNEXPLAINED survivor at packages/core/src/model/presses.ts:195: packages/core/src/model/presses.ts | OptionalChaining | options.lost?.(settings.what) => options.lost(settings.what)
-  core: 44 survivors, all explained: false
-  9 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+  UNEXPLAINED survivor at packages/core/src/model/presses.ts:218: packages/core/src/model/presses.ts | OptionalChaining | options.lost?.(settings.what) => options.lost(settings.what)
+  UNEXPLAINED survivor at packages/core/src/model/presses.ts:229: packages/core/src/model/presses.ts | ConditionalExpression | p.options.opens === true => true
+  UNEXPLAINED survivor at packages/core/src/model/presses.ts:229: packages/core/src/model/presses.ts | OptionalChaining | from?.opens => from.opens
+  core: 46 survivors, all explained: false
+  11 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
   design: no report (the job stopped before the check)
   All files     |  92.82 |   92.82 |     1370 |        53 |        110 |        0 |        0 |
    autosave.ts  |  89.67 |   89.67 |      559 |         5 |         65 |        0 |        0 |
@@ -109,8 +105,8 @@ Latest TypeScript mutation run (packages/testing/stryker, survivors must be kill
    store.ts     |  93.83 |   93.83 |      295 |         9 |         20 |        0 |        0 |
    unsaved.ts   |  96.07 |   96.07 |      426 |        14 |         18 |        0 |        0 |
   UNEXPLAINED survivor at packages/storage/src/autosave.ts:397: packages/storage/src/autosave.ts | ConditionalExpression | journalVersion === null => false
-  UNEXPLAINED survivor at packages/storage/src/autosave.ts:634: packages/storage/src/autosave.ts | LogicalOperator | stopped || storedVersion === version => stopped && storedVersion === version
   UNEXPLAINED survivor at packages/storage/src/autosave.ts:634: packages/storage/src/autosave.ts | ConditionalExpression | stopped || storedVersion === version => false
+  UNEXPLAINED survivor at packages/storage/src/autosave.ts:634: packages/storage/src/autosave.ts | LogicalOperator | stopped || storedVersion === version => stopped && storedVersion === version
   UNEXPLAINED survivor at packages/storage/src/autosave.ts:634: packages/storage/src/autosave.ts | ConditionalExpression | storedVersion === version => false
   UNEXPLAINED survivor at packages/storage/src/autosave.ts:636: packages/storage/src/autosave.ts | ConditionalExpression | timer !== null => true
   UNEXPLAINED survivor at packages/storage/src/autosave.ts:636: packages/storage/src/autosave.ts | ConditionalExpression | timer !== null => false
@@ -159,14 +155,14 @@ Latest TypeScript mutation run (packages/testing/stryker, survivors must be kill
    views.ts       |  96.43 |   96.43 |      270 |         0 |         10 |        0 |        0 |
   viewport: 43 survivors, all explained: true
    features.ts    | 100.00 |  100.00 |       76 |         0 |          0 |        0 |        0 |
-   hosted.ts      |  98.99 |   98.99 |      487 |         3 |          5 |        0 |        0 |
-   http.ts        |  97.20 |   97.20 |       89 |        15 |          3 |        0 |        0 |
+   hosted.ts      |  98.99 |   98.99 |      488 |         2 |          5 |        0 |        0 |
+   http.ts        |  97.20 |   97.20 |       90 |        14 |          3 |        0 |        0 |
    keys.ts        | 100.00 |  100.00 |       51 |         0 |          0 |        0 |        0 |
    local.ts       |  96.31 |   96.31 |      287 |         0 |         11 |        0 |        0 |
-   ollama.ts      |  97.70 |   97.70 |      169 |         1 |          4 |        0 |        0 |
+   ollama.ts      |  97.70 |   97.70 |      170 |         0 |          4 |        0 |        0 |
    prompt.ts      | 100.00 |  100.00 |       48 |         0 |          0 |        0 |        0 |
    providers.ts   |  98.51 |   98.51 |      198 |         0 |          3 |        0 |        0 |
-   specialists.ts | 100.00 |  100.00 |       34 |         1 |          0 |        0 |        0 |
+   specialists.ts | 100.00 |  100.00 |       35 |         0 |          0 |        0 |        0 |
   UNEXPLAINED survivor at packages/ai/src/actions.ts:80: packages/ai/src/actions.ts | ObjectLiteral | { what: withPrefix(o.label) } => {}
   UNEXPLAINED survivor at packages/ai/src/actions.ts:117: packages/ai/src/actions.ts | ConditionalExpression | pressed => false
   UNEXPLAINED survivor at packages/ai/src/actions.ts:120: packages/ai/src/actions.ts | ObjectLiteral | { what: withPrefix(label) } => {}
@@ -179,9 +175,16 @@ Latest TypeScript mutation run (packages/testing/stryker, survivors must be kill
   UNEXPLAINED survivor at packages/ai/src/local.ts:198: packages/ai/src/local.ts | ConditionalExpression | id === IN_BROWSER_MODEL => true
   ai: 33 survivors, all explained: false
   10 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
-  All files                |  90.09 |   90.09 |     1303 |        52 |        149 |        0 |        0 |
-   boolean-naming-model.ts |  90.09 |   90.09 |     1303 |        52 |        149 |        0 |        0 |
-  naming: 149 survivors, all explained: true
+  All files                |  89.90 |   89.90 |     1310 |        52 |        153 |        0 |        0 |
+   boolean-naming-model.ts |  89.90 |   89.90 |     1310 |        52 |        153 |        0 |        0 |
+  UNEXPLAINED survivor at packages/testing/src/boolean-naming-model.ts:795: packages/testing/src/boolean-naming-model.ts | ArrowFunction | (t) => f.parts?.includes(t.id) => () => undefined
+  UNEXPLAINED survivor at packages/testing/src/boolean-naming-model.ts:796: packages/testing/src/boolean-naming-model.ts | ConditionalExpression | f.as !== undefined => false
+  UNEXPLAINED survivor at packages/testing/src/boolean-naming-model.ts:796: packages/testing/src/boolean-naming-model.ts | ObjectLiteral | { ...out[0], id: f.as } => {}
+  UNEXPLAINED survivor at packages/testing/src/boolean-naming-model.ts:797: packages/testing/src/boolean-naming-model.ts | ConditionalExpression | f.as === undefined => true
+  UNEXPLAINED survivor at packages/testing/src/boolean-naming-model.ts:797: packages/testing/src/boolean-naming-model.ts | ArrayDeclaration | [b, ...out] => []
+  explained.json lists a mutant that no longer survives (remove it): packages/testing/src/boolean-naming-model.ts | ArrayDeclaration | [] => ["Stryker was here"]
+  naming: 153 survivors, all explained: false
+  6 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
   All files         |  94.14 |   94.14 |      893 |         6 |         56 |        0 |        0 |
    boolean-names.ts |  94.14 |   94.14 |      893 |         6 |         56 |        0 |        0 |
   combine: 56 survivors, all explained: true
@@ -189,30 +192,30 @@ Latest TypeScript mutation run (packages/testing/stryker, survivors must be kill
    overhang.ts    |  87.83 |   87.83 |      166 |         0 |         23 |        0 |        0 |
    print-check.ts |  88.68 |   88.68 |      773 |        18 |        101 |        0 |        0 |
   UNEXPLAINED survivor at packages/print/src/overhang.ts:36: packages/print/src/overhang.ts | ArithmeticOperator | 3 + a => 3 - a
-  UNEXPLAINED survivor at packages/print/src/overhang.ts:37: packages/print/src/overhang.ts | ArithmeticOperator | c[4] - c[1] => c[4] + c[1]
   UNEXPLAINED survivor at packages/print/src/overhang.ts:36: packages/print/src/overhang.ts | ArithmeticOperator | 6 + a => 6 - a
+  UNEXPLAINED survivor at packages/print/src/overhang.ts:37: packages/print/src/overhang.ts | ArithmeticOperator | c[4] - c[1] => c[4] + c[1]
   UNEXPLAINED survivor at packages/print/src/overhang.ts:39: packages/print/src/overhang.ts | ArithmeticOperator | u[1] * v[2] - u[2] * v[1] => u[1] * v[2] + u[2] * v[1]
   UNEXPLAINED survivor at packages/print/src/overhang.ts:39: packages/print/src/overhang.ts | ArithmeticOperator | u[2] * v[1] => u[2] / v[1]
   UNEXPLAINED survivor at packages/print/src/overhang.ts:39: packages/print/src/overhang.ts | ArithmeticOperator | u[2] * v[0] - u[0] * v[2] => u[2] * v[0] + u[0] * v[2]
   UNEXPLAINED survivor at packages/print/src/overhang.ts:40: packages/print/src/overhang.ts | ArithmeticOperator | v[0] - u[0] => v[0] + u[0]
   UNEXPLAINED survivor at packages/print/src/overhang.ts:40: packages/print/src/overhang.ts | ArithmeticOperator | v[1] - u[1] => v[1] + u[1]
   UNEXPLAINED survivor at packages/print/src/overhang.ts:40: packages/print/src/overhang.ts | ArithmeticOperator | v[2] - u[2] => v[2] + u[2]
-  UNEXPLAINED survivor at packages/print/src/overhang.ts:52: packages/print/src/overhang.ts | ConditionalExpression | !(-nz > Math.sin(limit)) => false
   UNEXPLAINED survivor at packages/print/src/overhang.ts:52: packages/print/src/overhang.ts | ConditionalExpression | -nz > Math.sin(limit) => true
+  UNEXPLAINED survivor at packages/print/src/overhang.ts:52: packages/print/src/overhang.ts | ConditionalExpression | !(-nz > Math.sin(limit)) => false
   UNEXPLAINED survivor at packages/print/src/overhang.ts:52: packages/print/src/overhang.ts | EqualityOperator | -nz > Math.sin(limit) => -nz >= Math.sin(limit)
   UNEXPLAINED survivor at packages/print/src/overhang.ts:53: packages/print/src/overhang.ts | EqualityOperator | Math.asin(Math.min(1, -nz)) - limit > roundingTilt(c) => Math.asin(Math.min(1, -nz)) - limit >= roundingTilt(c)
   UNEXPLAINED survivor at packages/print/src/overhang.ts:81: packages/print/src/overhang.ts | ConditionalExpression | angle <= 90 => true
   print: 124 survivors, all explained: false
   14 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
-  All files |  70.69 |   70.69 |      294 |        22 |        131 |        0 |        0 |
-   solid.ts |  70.69 |   70.69 |      294 |        22 |        131 |        0 |        0 |
+  All files |  70.69 |   70.69 |      296 |        20 |        131 |        0 |        0 |
+   solid.ts |  70.69 |   70.69 |      296 |        20 |        131 |        0 |        0 |
   solid: 131 survivors, all explained: true
   All files     |  95.72 |   95.72 |      913 |         4 |         41 |        0 |        0 |
    slice-run.ts |  95.72 |   95.72 |      913 |         4 |         41 |        0 |        0 |
   UNEXPLAINED survivor at packages/print/src/slice-run.ts:194: packages/print/src/slice-run.ts | OptionalChaining | buildArea(files.map((f) => { const positions = [...stlCorners(f)]; return { positions, indices: Array.from({ length: positions.length / 3 }, (_, i) => i) }; }), P1S_AREA, extras)?.outside => buildArea(files.map(f => { const positions = [...stlCorners(f)]; return { positions, indices: Array.from({ length: positions.length / 3 }, (_, i) => i) }; }), P1S_AREA, extras).outside
   UNEXPLAINED survivor at packages/print/src/slice-run.ts:196: packages/print/src/slice-run.ts | ObjectLiteral | { length: positions.length / 3 } => {}
-  UNEXPLAINED survivor at packages/print/src/slice-run.ts:196: packages/print/src/slice-run.ts | ArithmeticOperator | positions.length / 3 => positions.length * 3
   UNEXPLAINED survivor at packages/print/src/slice-run.ts:196: packages/print/src/slice-run.ts | ArrowFunction | (_, i) => i => () => undefined
+  UNEXPLAINED survivor at packages/print/src/slice-run.ts:196: packages/print/src/slice-run.ts | ArithmeticOperator | positions.length / 3 => positions.length * 3
   UNEXPLAINED survivor at packages/print/src/slice-run.ts:408: packages/print/src/slice-run.ts | Regex | /^\(-?[\d.]+, -?[\d.]+\) on layer \d+ is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/ => /\(-?[\d.]+, -?[\d.]+\) on layer \d+ is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/
   UNEXPLAINED survivor at packages/print/src/slice-run.ts:408: packages/print/src/slice-run.ts | Regex | /^\(-?[\d.]+, -?[\d.]+\) on layer \d+ is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/ => /^\(-?[\d.]+, -?[\d.]+\) on layer \d is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/
   slice: 41 survivors, all explained: false

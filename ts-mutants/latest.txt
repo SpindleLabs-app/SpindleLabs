@@ -1,10 +1,10 @@
-tested commit dd75b38 on main, 2026-12-23 19:42 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51362873267)
-All files        |  97.14 |   97.14 |     1397 |        99 |         44 |        0 |        0 |
+tested commit f301cd5 on main, 2026-12-24 20:46 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51610060932)
+All files        |  97.06 |   97.06 |     1420 |        99 |         46 |        0 |        0 |
  feature.ts      | 100.00 |  100.00 |       24 |         0 |          0 |        0 |        0 |
  history.ts      |  95.48 |   95.48 |      426 |        18 |         21 |        0 |        0 |
  json-text.ts    |  96.80 |   96.80 |      280 |        53 |         11 |        0 |        0 |
  package-file.ts |  97.41 |   97.41 |      338 |         0 |          9 |        0 |        0 |
- presses.ts      |  99.33 |   99.33 |      125 |        24 |          1 |        0 |        0 |
+ presses.ts      |  98.29 |   98.29 |      148 |        24 |          3 |        0 |        0 |
  project.ts      |  99.05 |   99.05 |      204 |         4 |          2 |        0 |        0 |
 UNEXPLAINED survivor at packages/core/src/model/history.ts:294: packages/core/src/model/history.ts | ArrowFunction | () => void lineWaits-- => () => undefined
 UNEXPLAINED survivor at packages/core/src/model/history.ts:294: packages/core/src/model/history.ts | UpdateOperator | lineWaits-- => lineWaits++
@@ -14,9 +14,11 @@ UNEXPLAINED survivor at packages/core/src/model/history.ts:528: packages/core/sr
 UNEXPLAINED survivor at packages/core/src/model/package-file.ts:138: packages/core/src/model/package-file.ts | EqualityOperator | plain.length > 40 => plain.length >= 40
 UNEXPLAINED survivor at packages/core/src/model/package-file.ts:143: packages/core/src/model/package-file.ts | EqualityOperator | names.length > 3 => names.length >= 3
 UNEXPLAINED survivor at packages/core/src/model/package-file.ts:165: packages/core/src/model/package-file.ts | ArrayDeclaration | [] => ["Stryker was here"]
-UNEXPLAINED survivor at packages/core/src/model/presses.ts:195: packages/core/src/model/presses.ts | OptionalChaining | options.lost?.(settings.what) => options.lost(settings.what)
-core: 44 survivors, all explained: false
-9 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
+UNEXPLAINED survivor at packages/core/src/model/presses.ts:218: packages/core/src/model/presses.ts | OptionalChaining | options.lost?.(settings.what) => options.lost(settings.what)
+UNEXPLAINED survivor at packages/core/src/model/presses.ts:229: packages/core/src/model/presses.ts | ConditionalExpression | p.options.opens === true => true
+UNEXPLAINED survivor at packages/core/src/model/presses.ts:229: packages/core/src/model/presses.ts | OptionalChaining | from?.opens => from.opens
+core: 46 survivors, all explained: false
+11 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
 design: no report (the job stopped before the check)
 All files     |  92.82 |   92.82 |     1370 |        53 |        110 |        0 |        0 |
  autosave.ts  |  89.67 |   89.67 |      559 |         5 |         65 |        0 |        0 |
@@ -25,8 +27,8 @@ All files     |  92.82 |   92.82 |     1370 |        53 |        110 |        0 
  store.ts     |  93.83 |   93.83 |      295 |         9 |         20 |        0 |        0 |
  unsaved.ts   |  96.07 |   96.07 |      426 |        14 |         18 |        0 |        0 |
 UNEXPLAINED survivor at packages/storage/src/autosave.ts:397: packages/storage/src/autosave.ts | ConditionalExpression | journalVersion === null => false
-UNEXPLAINED survivor at packages/storage/src/autosave.ts:634: packages/storage/src/autosave.ts | LogicalOperator | stopped || storedVersion === version => stopped && storedVersion === version
 UNEXPLAINED survivor at packages/storage/src/autosave.ts:634: packages/storage/src/autosave.ts | ConditionalExpression | stopped || storedVersion === version => false
+UNEXPLAINED survivor at packages/storage/src/autosave.ts:634: packages/storage/src/autosave.ts | LogicalOperator | stopped || storedVersion === version => stopped && storedVersion === version
 UNEXPLAINED survivor at packages/storage/src/autosave.ts:634: packages/storage/src/autosave.ts | ConditionalExpression | storedVersion === version => false
 UNEXPLAINED survivor at packages/storage/src/autosave.ts:636: packages/storage/src/autosave.ts | ConditionalExpression | timer !== null => true
 UNEXPLAINED survivor at packages/storage/src/autosave.ts:636: packages/storage/src/autosave.ts | ConditionalExpression | timer !== null => false
@@ -75,14 +77,14 @@ All files       |  96.90 |   96.90 |     1334 |         9 |         43 |        
  views.ts       |  96.43 |   96.43 |      270 |         0 |         10 |        0 |        0 |
 viewport: 43 survivors, all explained: true
  features.ts    | 100.00 |  100.00 |       76 |         0 |          0 |        0 |        0 |
- hosted.ts      |  98.99 |   98.99 |      487 |         3 |          5 |        0 |        0 |
- http.ts        |  97.20 |   97.20 |       89 |        15 |          3 |        0 |        0 |
+ hosted.ts      |  98.99 |   98.99 |      488 |         2 |          5 |        0 |        0 |
+ http.ts        |  97.20 |   97.20 |       90 |        14 |          3 |        0 |        0 |
  keys.ts        | 100.00 |  100.00 |       51 |         0 |          0 |        0 |        0 |
  local.ts       |  96.31 |   96.31 |      287 |         0 |         11 |        0 |        0 |
- ollama.ts      |  97.70 |   97.70 |      169 |         1 |          4 |        0 |        0 |
+ ollama.ts      |  97.70 |   97.70 |      170 |         0 |          4 |        0 |        0 |
  prompt.ts      | 100.00 |  100.00 |       48 |         0 |          0 |        0 |        0 |
  providers.ts   |  98.51 |   98.51 |      198 |         0 |          3 |        0 |        0 |
- specialists.ts | 100.00 |  100.00 |       34 |         1 |          0 |        0 |        0 |
+ specialists.ts | 100.00 |  100.00 |       35 |         0 |          0 |        0 |        0 |
 UNEXPLAINED survivor at packages/ai/src/actions.ts:80: packages/ai/src/actions.ts | ObjectLiteral | { what: withPrefix(o.label) } => {}
 UNEXPLAINED survivor at packages/ai/src/actions.ts:117: packages/ai/src/actions.ts | ConditionalExpression | pressed => false
 UNEXPLAINED survivor at packages/ai/src/actions.ts:120: packages/ai/src/actions.ts | ObjectLiteral | { what: withPrefix(label) } => {}
@@ -95,9 +97,16 @@ UNEXPLAINED survivor at packages/ai/src/local.ts:154: packages/ai/src/local.ts |
 UNEXPLAINED survivor at packages/ai/src/local.ts:198: packages/ai/src/local.ts | ConditionalExpression | id === IN_BROWSER_MODEL => true
 ai: 33 survivors, all explained: false
 10 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
-All files                |  90.09 |   90.09 |     1303 |        52 |        149 |        0 |        0 |
- boolean-naming-model.ts |  90.09 |   90.09 |     1303 |        52 |        149 |        0 |        0 |
-naming: 149 survivors, all explained: true
+All files                |  89.90 |   89.90 |     1310 |        52 |        153 |        0 |        0 |
+ boolean-naming-model.ts |  89.90 |   89.90 |     1310 |        52 |        153 |        0 |        0 |
+UNEXPLAINED survivor at packages/testing/src/boolean-naming-model.ts:795: packages/testing/src/boolean-naming-model.ts | ArrowFunction | (t) => f.parts?.includes(t.id) => () => undefined
+UNEXPLAINED survivor at packages/testing/src/boolean-naming-model.ts:796: packages/testing/src/boolean-naming-model.ts | ConditionalExpression | f.as !== undefined => false
+UNEXPLAINED survivor at packages/testing/src/boolean-naming-model.ts:796: packages/testing/src/boolean-naming-model.ts | ObjectLiteral | { ...out[0], id: f.as } => {}
+UNEXPLAINED survivor at packages/testing/src/boolean-naming-model.ts:797: packages/testing/src/boolean-naming-model.ts | ConditionalExpression | f.as === undefined => true
+UNEXPLAINED survivor at packages/testing/src/boolean-naming-model.ts:797: packages/testing/src/boolean-naming-model.ts | ArrayDeclaration | [b, ...out] => []
+explained.json lists a mutant that no longer survives (remove it): packages/testing/src/boolean-naming-model.ts | ArrayDeclaration | [] => ["Stryker was here"]
+naming: 153 survivors, all explained: false
+6 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
 All files         |  94.14 |   94.14 |      893 |         6 |         56 |        0 |        0 |
  boolean-names.ts |  94.14 |   94.14 |      893 |         6 |         56 |        0 |        0 |
 combine: 56 survivors, all explained: true
@@ -105,30 +114,30 @@ All files       |  88.53 |   88.53 |      939 |        18 |        124 |        
  overhang.ts    |  87.83 |   87.83 |      166 |         0 |         23 |        0 |        0 |
  print-check.ts |  88.68 |   88.68 |      773 |        18 |        101 |        0 |        0 |
 UNEXPLAINED survivor at packages/print/src/overhang.ts:36: packages/print/src/overhang.ts | ArithmeticOperator | 3 + a => 3 - a
-UNEXPLAINED survivor at packages/print/src/overhang.ts:37: packages/print/src/overhang.ts | ArithmeticOperator | c[4] - c[1] => c[4] + c[1]
 UNEXPLAINED survivor at packages/print/src/overhang.ts:36: packages/print/src/overhang.ts | ArithmeticOperator | 6 + a => 6 - a
+UNEXPLAINED survivor at packages/print/src/overhang.ts:37: packages/print/src/overhang.ts | ArithmeticOperator | c[4] - c[1] => c[4] + c[1]
 UNEXPLAINED survivor at packages/print/src/overhang.ts:39: packages/print/src/overhang.ts | ArithmeticOperator | u[1] * v[2] - u[2] * v[1] => u[1] * v[2] + u[2] * v[1]
 UNEXPLAINED survivor at packages/print/src/overhang.ts:39: packages/print/src/overhang.ts | ArithmeticOperator | u[2] * v[1] => u[2] / v[1]
 UNEXPLAINED survivor at packages/print/src/overhang.ts:39: packages/print/src/overhang.ts | ArithmeticOperator | u[2] * v[0] - u[0] * v[2] => u[2] * v[0] + u[0] * v[2]
 UNEXPLAINED survivor at packages/print/src/overhang.ts:40: packages/print/src/overhang.ts | ArithmeticOperator | v[0] - u[0] => v[0] + u[0]
 UNEXPLAINED survivor at packages/print/src/overhang.ts:40: packages/print/src/overhang.ts | ArithmeticOperator | v[1] - u[1] => v[1] + u[1]
 UNEXPLAINED survivor at packages/print/src/overhang.ts:40: packages/print/src/overhang.ts | ArithmeticOperator | v[2] - u[2] => v[2] + u[2]
-UNEXPLAINED survivor at packages/print/src/overhang.ts:52: packages/print/src/overhang.ts | ConditionalExpression | !(-nz > Math.sin(limit)) => false
 UNEXPLAINED survivor at packages/print/src/overhang.ts:52: packages/print/src/overhang.ts | ConditionalExpression | -nz > Math.sin(limit) => true
+UNEXPLAINED survivor at packages/print/src/overhang.ts:52: packages/print/src/overhang.ts | ConditionalExpression | !(-nz > Math.sin(limit)) => false
 UNEXPLAINED survivor at packages/print/src/overhang.ts:52: packages/print/src/overhang.ts | EqualityOperator | -nz > Math.sin(limit) => -nz >= Math.sin(limit)
 UNEXPLAINED survivor at packages/print/src/overhang.ts:53: packages/print/src/overhang.ts | EqualityOperator | Math.asin(Math.min(1, -nz)) - limit > roundingTilt(c) => Math.asin(Math.min(1, -nz)) - limit >= roundingTilt(c)
 UNEXPLAINED survivor at packages/print/src/overhang.ts:81: packages/print/src/overhang.ts | ConditionalExpression | angle <= 90 => true
 print: 124 survivors, all explained: false
 14 problem(s): kill each survivor with a test, or explain in explained.json why no caller can tell
-All files |  70.69 |   70.69 |      294 |        22 |        131 |        0 |        0 |
- solid.ts |  70.69 |   70.69 |      294 |        22 |        131 |        0 |        0 |
+All files |  70.69 |   70.69 |      296 |        20 |        131 |        0 |        0 |
+ solid.ts |  70.69 |   70.69 |      296 |        20 |        131 |        0 |        0 |
 solid: 131 survivors, all explained: true
 All files     |  95.72 |   95.72 |      913 |         4 |         41 |        0 |        0 |
  slice-run.ts |  95.72 |   95.72 |      913 |         4 |         41 |        0 |        0 |
 UNEXPLAINED survivor at packages/print/src/slice-run.ts:194: packages/print/src/slice-run.ts | OptionalChaining | buildArea(files.map((f) => { const positions = [...stlCorners(f)]; return { positions, indices: Array.from({ length: positions.length / 3 }, (_, i) => i) }; }), P1S_AREA, extras)?.outside => buildArea(files.map(f => { const positions = [...stlCorners(f)]; return { positions, indices: Array.from({ length: positions.length / 3 }, (_, i) => i) }; }), P1S_AREA, extras).outside
 UNEXPLAINED survivor at packages/print/src/slice-run.ts:196: packages/print/src/slice-run.ts | ObjectLiteral | { length: positions.length / 3 } => {}
-UNEXPLAINED survivor at packages/print/src/slice-run.ts:196: packages/print/src/slice-run.ts | ArithmeticOperator | positions.length / 3 => positions.length * 3
 UNEXPLAINED survivor at packages/print/src/slice-run.ts:196: packages/print/src/slice-run.ts | ArrowFunction | (_, i) => i => () => undefined
+UNEXPLAINED survivor at packages/print/src/slice-run.ts:196: packages/print/src/slice-run.ts | ArithmeticOperator | positions.length / 3 => positions.length * 3
 UNEXPLAINED survivor at packages/print/src/slice-run.ts:408: packages/print/src/slice-run.ts | Regex | /^\(-?[\d.]+, -?[\d.]+\) on layer \d+ is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/ => /\(-?[\d.]+, -?[\d.]+\) on layer \d+ is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/
 UNEXPLAINED survivor at packages/print/src/slice-run.ts:408: packages/print/src/slice-run.ts | Regex | /^\(-?[\d.]+, -?[\d.]+\) on layer \d+ is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/ => /^\(-?[\d.]+, -?[\d.]+\) on layer \d is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/
 slice: 41 survivors, all explained: false

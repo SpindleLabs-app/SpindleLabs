@@ -1,48 +1,48 @@
-tested commit dd75b38 on main, 2026-12-23 19:42 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51362873267)
-seed 1798040674, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1798040674 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
-box-minus-box: 50 rebuilds, fastest 2.6 ms, slowest 21.9 ms, OK
-bracket-two-holes: 50 rebuilds, fastest 2.9 ms, slowest 29.1 ms, OK
-enclosure: 50 rebuilds, fastest 1.4 ms, slowest 13.4 ms, OK
-f2-gap-join: 50 rebuilds, fastest 2.2 ms, slowest 29.5 ms, OK
-far-wall-outside: 50 rebuilds, fastest 2.9 ms, slowest 6.0 ms, OK
-flush-blocks: 50 rebuilds, fastest 2.7 ms, slowest 32.7 ms, OK
-gear: 50 rebuilds, fastest 11.9 ms, slowest 51.1 ms, OK
-hollow-box: 50 rebuilds, fastest 2.8 ms, slowest 55.4 ms, OK
-km-plate: 50 rebuilds, fastest 2.8 ms, slowest 14.3 ms, OK
-l-bracket: 50 rebuilds, fastest 0.4 ms, slowest 1.7 ms, OK
-micron-cube-halved: 50 rebuilds, fastest 1.1 ms, slowest 69.0 ms, OK
-small-cube-halved: 50 rebuilds, fastest 2.1 ms, slowest 4.2 ms, OK
-stepped-boss: 50 rebuilds, fastest 2.7 ms, slowest 17.4 ms, OK
-thirty-features: 50 rebuilds, fastest 10.0 ms, slowest 23.1 ms, OK
+tested commit f301cd5 on main, 2026-12-24 20:46 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51610060932)
+seed 1798124651, 50 rounds of 14 models; every answer right and the same every round; replay: FISSION_SEED=1798124651 FISSION_GOLDEN_ROUNDS=50 npm run golden -w @fission/testing
+box-minus-box: 50 rebuilds, fastest 2.6 ms, slowest 8.8 ms, OK
+bracket-two-holes: 50 rebuilds, fastest 2.8 ms, slowest 8.7 ms, OK
+enclosure: 50 rebuilds, fastest 1.4 ms, slowest 5.4 ms, OK
+f2-gap-join: 50 rebuilds, fastest 2.2 ms, slowest 18.6 ms, OK
+far-wall-outside: 50 rebuilds, fastest 3.0 ms, slowest 12.2 ms, OK
+flush-blocks: 50 rebuilds, fastest 2.8 ms, slowest 88.9 ms, OK
+gear: 50 rebuilds, fastest 11.0 ms, slowest 39.1 ms, OK
+hollow-box: 50 rebuilds, fastest 2.7 ms, slowest 9.7 ms, OK
+km-plate: 50 rebuilds, fastest 2.8 ms, slowest 6.1 ms, OK
+l-bracket: 50 rebuilds, fastest 0.4 ms, slowest 2.2 ms, OK
+micron-cube-halved: 50 rebuilds, fastest 1.3 ms, slowest 6.4 ms, OK
+small-cube-halved: 50 rebuilds, fastest 2.2 ms, slowest 7.2 ms, OK
+stepped-boss: 50 rebuilds, fastest 2.7 ms, slowest 14.8 ms, OK
+thirty-features: 50 rebuilds, fastest 10.0 ms, slowest 38.9 ms, OK
 | metric | baseline | now | change | |
 | app.golden_box_minus_box.kernel_calls | 8 | 8 | +0.0% |  |
-| app.golden_box_minus_box.relative_time | 0.0499 | 0.046 | -7.8% |  |
+| app.golden_box_minus_box.relative_time | 0.0499 | 0.05 | +0.2% |  |
 | app.golden_bracket_two_holes.kernel_calls | 2 | 2 | +0.0% |  |
-| app.golden_bracket_two_holes.relative_time | 0.0409 | 0.0529 | +29.3% | slower (flag) |
+| app.golden_bracket_two_holes.relative_time | 0.0409 | 0.0544 | +33.0% | slower (flag) |
 | app.golden_enclosure.kernel_calls | 14 | 14 | +0.0% |  |
-| app.golden_enclosure.relative_time | 0.0284 | 0.0244 | -14.1% |  |
+| app.golden_enclosure.relative_time | 0.0284 | 0.024 | -15.5% | better: lower the baseline? |
 | app.golden_f2_gap_join.kernel_calls | 7 | 7 | +0.0% |  |
-| app.golden_f2_gap_join.relative_time | 0.0453 | 0.0391 | -13.7% |  |
+| app.golden_f2_gap_join.relative_time | 0.0453 | 0.0411 | -9.3% |  |
 | app.golden_far_wall_outside.kernel_calls | 8 | 8 | +0.0% |  |
-| app.golden_far_wall_outside.relative_time | 0.0547 | 0.0527 | -3.7% |  |
+| app.golden_far_wall_outside.relative_time | 0.0547 | 0.0562 | +2.7% |  |
 | app.golden_flush_blocks.kernel_calls | 8 | 8 | +0.0% |  |
-| app.golden_flush_blocks.relative_time | 0.0484 | 0.0486 | +0.4% |  |
+| app.golden_flush_blocks.relative_time | 0.0484 | 0.0512 | +5.8% |  |
 | app.golden_gear.kernel_calls | 3 | 3 | +0.0% |  |
-| app.golden_gear.relative_time | 0.1926 | 0.2207 | +14.6% |  |
+| app.golden_gear.relative_time | 0.1926 | 0.2129 | +10.5% |  |
 | app.golden_hollow_box.kernel_calls | 8 | 8 | +0.0% |  |
-| app.golden_hollow_box.relative_time | 0.0509 | 0.0508 | -0.2% |  |
+| app.golden_hollow_box.relative_time | 0.0509 | 0.0528 | +3.7% |  |
 | app.golden_km_plate.kernel_calls | 8 | 8 | +0.0% |  |
-| app.golden_km_plate.relative_time | 0.0502 | 0.0499 | -0.6% |  |
+| app.golden_km_plate.relative_time | 0.0502 | 0.0519 | +3.4% |  |
 | app.golden_l_bracket.kernel_calls | 3 | 3 | +0.0% |  |
-| app.golden_l_bracket.relative_time | 0.0065 | 0.0058 | -10.8% |  |
+| app.golden_l_bracket.relative_time | 0.0065 | 0.0052 | -20.0% | better: lower the baseline? |
 | app.golden_micron_cube_halved.kernel_calls | 7 | 7 | +0.0% |  |
-| app.golden_micron_cube_halved.relative_time | 0.0208 | 0.0179 | -13.9% |  |
+| app.golden_micron_cube_halved.relative_time | 0.0208 | 0.0224 | +7.7% |  |
 | app.golden_models.failed_percent | 0 | 0 | - |  |
 | app.golden_small_cube_halved.kernel_calls | 8 | 8 | +0.0% |  |
-| app.golden_small_cube_halved.relative_time | 0.038 | 0.038 | +0.0% |  |
+| app.golden_small_cube_halved.relative_time | 0.038 | 0.0401 | +5.5% |  |
 | app.golden_stepped_boss.kernel_calls | 8 | 8 | +0.0% |  |
-| app.golden_stepped_boss.relative_time | 0.039 | 0.0481 | +23.3% | slower (flag) |
+| app.golden_stepped_boss.relative_time | 0.039 | 0.0513 | +31.5% | slower (flag) |
 | app.golden_thirty_features.kernel_calls | 47 | 47 | +0.0% |  |
-| app.golden_thirty_features.relative_time | 0.1632 | 0.1851 | +13.4% |  |
-0 metric(s) failed, 2 flagged, 0 better.
+| app.golden_thirty_features.relative_time | 0.1632 | 0.191 | +17.0% | slower (flag) |
+0 metric(s) failed, 3 flagged, 2 better.
 Golden STEP files: 37 bodies read by OpenCascade, 0 disagreement(s)
