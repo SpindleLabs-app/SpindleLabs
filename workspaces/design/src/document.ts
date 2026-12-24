@@ -298,7 +298,7 @@ export type Marker = string;
 
 export interface DesignDocument {
   /** Version of this part of the project file (see docs/project-format.md). */
-  version: 37;
+  version: 38;
   /** The number the next new id gets. Ids are never reused, even after a delete (docs/document-model.md, section 2). */
   nextId: number;
   profiles: ReadyProfile[];
@@ -1453,6 +1453,7 @@ function checkFaceSketch(f: Feature, content: Sketch, byId: ReadonlyMap<string, 
   // SL #759 item 4 (version 30): marked as drawn before, its body frame recorded without its body's base; only ever true, and with a body frame.
   if (Object.hasOwn(face, "unbased") && (face.unbased !== true || !Object.hasOwn(face, "body"))) throw new Error(`${at}'s unbased must be true, on a sketch with a body frame, not ${shown(face.unbased)}`);
   if (Object.hasOwn(face, "unchamfered") && (face.unchamfered !== true || !Object.hasOwn(face, "body"))) throw new Error(`${at}'s unchamfered must be true, on a sketch with a body frame, not ${shown(face.unchamfered)}`);
+  if (Object.hasOwn(face, "sided") && face.sided !== true) throw new Error(`${at}'s sided must be true or left out, not ${shown(face.sided)}`);
   // SL #539: the body's size when drawn (its scale factors multiplied), a number above 0.
   const body = face.body as Record<string, unknown> | undefined;
   if (body !== undefined && Object.hasOwn(body, "size") && !(typeof body.size === "number" && Number.isFinite(body.size) && body.size > 0)) throw new Error(`${at}'s body frame's size must be a number above 0, not ${shown(body.size)}`);
@@ -2262,6 +2263,22 @@ function hasVersion37Fields(d: Record<string, unknown>): boolean {
   return features.some((f) => isRecord(f) && isRecord(f.intent) && f.intent.type === "extrude" && isRecord(f.intent.parameters) && (Object.hasOwn(f.intent.parameters, "to") || Object.hasOwn(f.intent.parameters, "wall")));
 }
 
+/** Whether older data has a face sketch marked `sided`, which only version 38 marks. */
+function hasVersion38Fields(d: Record<string, unknown>): boolean {
+  return Array.isArray(d.sketches) && d.sketches.some((s) => isRecord(s) && isRecord(s.face) && Object.hasOwn(s.face, "sided"));
+}
+
+/**
+ * Version 37 data as version 38 (bug-reports #75): every sketch on a face marked `sided`, so one whose face an extrude's
+ * Flip had turned round is built on the side it was saved on; the first rebuild with the face still the way it was drawn
+ * takes the mark off (rebuild.ts `unsided`), and from then on the sketch turns round with its face.
+ */
+export function migrateDesignV37(d: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(d.sketches)) return { ...d, version: 38 };
+  const sketches = d.sketches.map((s) => (isRecord(s) && isRecord(s.face) ? { ...s, face: { ...s.face, sided: true } } : s));
+  return { ...d, sketches, version: 38 };
+}
+
 /**
  * How an extrude ends, checked: Through all (version 23), through the first wall only or up to a face (version 37), one of
  * them at most and never symmetric; the face's item before it, or deleted since (the extrude then fails, saying so).
@@ -2572,7 +2589,7 @@ function checkMore(more: unknown, f: Feature, i: number, byId: ReadonlyMap<strin
 export const COLOUR_SHAPE = /^#[0-9a-f]{6}$/;
 
 /** The Design data version this SpindleLabs writes; readDesignDocument upgrades older data to it. */
-export const DESIGN_VERSION = 37;
+export const DESIGN_VERSION = 38;
 
 /**
  * `d` with sketch items `at`, each on a construction plane, depending on that plane, first (as `sketchInputs` lists it):
@@ -2764,10 +2781,14 @@ export function readDesignDocument(data: unknown): DesignDocument {
   // Version 37 lets an extrude go up to a face or through the first wall only, which a version 36 reader would build at the
   // distance last typed; other version 36 data is read as it is.
   if (v36.version === 36 && hasVersion37Fields(v36)) throw new Error(`Design data says version ${shown(given)} but has an extrude going up to a face or through one wall only, which version 37 brought`);
-  const d = (v36.version === 36 ? { ...v36, version: 37 } : v36) as Partial<DesignDocument>;
+  const v37 = v36.version === 36 ? { ...v36, version: 37 } : v36;
+  // Version 38 (bug-reports #75): a sketch on an extrude's end turns round with it when the extrude is flipped; one from
+  // before is marked, and keeps its side as a version 37 reader kept it.
+  if (v37.version === 37 && hasVersion38Fields(v37)) throw new Error(`Design data says version ${shown(given)} but has a sketch marked as drawn before version 38, which only version 38 marks`);
+  const d = (v37.version === 37 ? migrateDesignV37(v37) : v37) as Partial<DesignDocument>;
   // Text quoted, so "5" (text) never reads as the 5 it is not (app sweep, finding 25).
   // A whole number above DESIGN_VERSION is from a newer SpindleLabs (kept by the unsaved-changes journal for it); anything else is wrong.
-  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36 or 37)`);
+  if (d.version !== DESIGN_VERSION) throw new (Number.isSafeInteger(d.version) && d.version! > DESIGN_VERSION ? NewerFormatError : Error)(`Design data version ${typeof d.version === "string" ? JSON.stringify(d.version) : shown(d.version)} is not one this SpindleLabs reads (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37 or 38)`);
   // An empty timeline is an empty design (24f4: everything deleted), shown with no body.
   if (!Array.isArray(d.profiles) || !Array.isArray(d.timeline?.features)) throw new Error("Design data has no timeline");
   if (!Array.isArray(d.sketches)) throw new Error("Design data has no sketches list");

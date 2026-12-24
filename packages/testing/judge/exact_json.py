@@ -161,8 +161,8 @@ def _project(name, workspaces):
 
 GOLDEN = {
     "empty": _project("Untitled", {}),
-    "box": _project("One box", {"design": {"version": 37, "nextId": 2, "profiles": [], "sketches": [], "timeline": {"features": [_feature("feature-1", "box", {"width": 40, "depth": 30, "height": 20}, "Box: 40 × 30 × 20 mm", "Box 1")]}, "bodies": [{"id": "body:feature-1", "number": 1}], "nextBody": 2}}),
-    "numbers": _project("Awkward numbers", {"design": {"version": 37, "nextId": 7, "profiles": [], "sketches": [{"id": "sketch-1", "points": [{"id": "point-2", "x": -0.0, "y": 5e-324}, {"id": "point-3", "x": 1e21, "y": 0.1 + 0.2}, {"id": "point-4", "x": float(9007199254740993), "y": -0.0}], "curves": [], "constraints": []}], "timeline": {"features": [_feature("sketch-1", "sketch", {"plane": "XY"}, "Sketch 1 on the XY plane", "Sketch 1")]}, "bodies": [], "nextBody": 1}}),
+    "box": _project("One box", {"design": {"version": 38, "nextId": 2, "profiles": [], "sketches": [], "timeline": {"features": [_feature("feature-1", "box", {"width": 40, "depth": 30, "height": 20}, "Box: 40 × 30 × 20 mm", "Box 1")]}, "bodies": [{"id": "body:feature-1", "number": 1}], "nextBody": 2}}),
+    "numbers": _project("Awkward numbers", {"design": {"version": 38, "nextId": 7, "profiles": [], "sketches": [{"id": "sketch-1", "points": [{"id": "point-2", "x": -0.0, "y": 5e-324}, {"id": "point-3", "x": 1e21, "y": 0.1 + 0.2}, {"id": "point-4", "x": float(9007199254740993), "y": -0.0}], "curves": [], "constraints": []}], "timeline": {"features": [_feature("sketch-1", "sketch", {"plane": "XY"}, "Sketch 1 on the XY plane", "Sketch 1")]}, "bodies": [], "nextBody": 1}}),
 }
 
 

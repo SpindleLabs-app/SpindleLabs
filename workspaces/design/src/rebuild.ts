@@ -47,7 +47,7 @@ import { centredSpec, isSymmetricParams } from "./extrude-symmetric.ts";
 import { isThroughParams, throughDistance, throughWords, withDistance } from "./extrude-through.ts";
 import { endIsFound, endOfParams, endWords } from "./extrude-end.ts";
 import { foundLength } from "./found-end.ts";
-import { bareFrame, carried, faceFeature, faceReference, frameNow, frameOf, isFaceSketch, movedFrame, offBase, offChamfer, onChamfer, chamferFrame, onBase, planeWords, sketchMiddle, squared, worldFrame, type BodyFrame, type PlaneWarning, type SketchPlacement } from "./face-sketch.ts";
+import { bareFrame, carried, faceFeature, faceReference, frameNow, frameOf, isFaceSketch, movedFrame, offBase, offChamfer, onChamfer, chamferFrame, onBase, planeWords, sideNow, sketchMiddle, squared, worldFrame, type BodyFrame, type PlaneWarning, type SketchPlacement } from "./face-sketch.ts";
 import { inSketch, pinNow, pointWords, vertexNames, type PinNow, type PointWarning, type SketchPin } from "./face-edges.ts";
 import { cornerByFaces, edgeByFaces, facePairs, type FoundAt } from "./pin-maker.ts";
 import type { BodyNames } from "./naming.ts";
@@ -120,6 +120,10 @@ export type FeatureResult =
       unmark?: true;
       /** A face sketch marked as drawn before version 30 (`SketchFace.unbased`): its body frame as today's rule records it, which carries it as before (SL #759 item 4); `followedDoc` writes it and takes the mark off. */
       rebased?: BodyFrame;
+      /** A face sketch whose face turned round since it was last built (an extrude flipped): the side of its plane it is on now; `followedDoc` keeps it. */
+      side?: 1 | -1;
+      /** A face sketch marked as drawn before version 38 (`SketchFace.sided`) whose face is still the way it was: `followedDoc` takes the mark off. */
+      unsided?: true;
       /** A Move's (35e2): the bodies it moved, as they were before it, kept so the next rebuild needn't build them again. */
       holds?: BodyHandle[];
       /** A construction's (step 59a1): where it is now, made again from its names, or held at its last answer (`held`). */
@@ -1462,7 +1466,11 @@ async function placeSketch(f: Feature, done: Record<string, FeatureResult>, bodi
     const anchor = sketchMiddle(squared(p.frame)!, ownPoints(content));
     const carry = p.body === undefined ? null : carried(p.body, carriedBy(now) ?? undefined, anchor);
     const outward = view.face_normals[face]!;
-    const placement = { plane: frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry), side: p.side };
+    const at = frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry);
+    // Its face turned round since (an extrude flipped, bug-reports #75): it turns with it, but for one from before version 38.
+    const faces = sideNow(at, outward);
+    const placement = { plane: at, side: p.sided === true ? p.side : faces };
+    const turned = faces === p.side ? p.sided === true && { unsided: true as const } : p.sided !== true && { side: faces };
     const warn = split ? { plane: { cause: "plane-split" as const, face: plane, message: planeWords("plane-split", f.provenance.self.label, whole) } } : {};
     // SL #759 item 2: the mark from before version 22 changes nothing while no face built holds the sketch's name as an
     // input face that is not its first, so `followedDoc` takes it off (`unmark`) and a later merge carries the sketch by
@@ -1479,7 +1487,7 @@ async function placeSketch(f: Feature, done: Record<string, FeatureResult>, bodi
     const sized = (anchor !== undefined && p.body?.size !== undefined) || (carriedBy(now)?.size ?? 1) === (p.body?.size ?? 1);
     const marked = p.unbased === true || p.unchamfered === true;
     const rebased = !marked || p.body === undefined ? undefined : chamfer === undefined && base === undefined ? p.body : !sized ? undefined : chamfer !== undefined ? onChamfer(p.body, chamfer) : onBase(p.body, base!);
-    return { status: "built", placement, ...warn, ...(unmark && { unmark: true as const }), ...(rebased && { rebased }), ...(await follow(f, index, done, bodies, cache, placement.plane, featureId, kernel)) };
+    return { status: "built", placement, ...warn, ...(unmark && { unmark: true as const }), ...(rebased && { rebased }), ...turned, ...(await follow(f, index, done, bodies, cache, placement.plane, featureId, kernel)) };
   };
   // SL #430: a reference made on a piece (it holds a tag) is read by rule 3 even when no Combine is built now (the one
   // that split its face suppressed, or no longer touching): found on the face whole again, with a warning when that face
@@ -1536,6 +1544,11 @@ export function followedSketch(content: Sketch, r: FeatureResult | undefined): S
     const { first: _, ...face } = content.face;
     content = { ...content, face };
   }
+  if (r.unsided && content.face?.sided === true) {
+    const { sided: _, ...face } = content.face;
+    content = { ...content, face };
+  }
+  if (r.side !== undefined && content.face !== undefined && content.face.side !== r.side) content = { ...content, face: { ...content.face, side: r.side } };
   if (r.drawnOn && content.drawn !== undefined && content.drawnOn === undefined) content = { ...content, ...r.drawnOn };
   if (r.rebased && (content.face?.unbased === true || content.face?.unchamfered === true)) {
     const { unbased: _, unchamfered: __, ...face } = content.face;
