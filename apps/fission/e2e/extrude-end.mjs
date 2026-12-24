@@ -103,6 +103,8 @@ const post = async ({ page, press, shot, at, ok, tap }) => {
   await press("#extrude-to");
   assert.equal(await page.isDisabled("#extrude-ok"), true, "OK waits for the face");
   await shot("pick");
+  // With the sheet shut the phone's floating bar says what to do next.
+  if (tap) assert.match(await page.textContent("#phone-float"), /Now click the flat face to stop at\./);
   await at([95, 20, 50]);
   await previewIs(page, "extrude-panel", 500 * Math.PI);
   assert.equal(await page.textContent("#extrude-to-face"), "Face of Box 2");

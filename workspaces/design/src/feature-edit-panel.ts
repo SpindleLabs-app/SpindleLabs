@@ -215,6 +215,7 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
           toTick.disabled = symmetric?.checked === true;
           face.hidden = !toTick.checked;
           if (!toPicked) face.textContent = toTick.checked ? TO_PICK : "";
+          if (!toPicked) face.toggleAttribute("data-wait", toTick.checked);
           const found = ends.some((e) => e.checked);
           if (distance) distance.disabled = found;
           if (symmetric) symmetric.disabled = found;
@@ -345,6 +346,7 @@ export function featureEditPanel(slot: HTMLElement, on: FeatureEditEvents): Feat
       if (!toFace) return;
       toPicked = label !== null;
       toFace.textContent = label ?? TO_PICK;
+      toFace.toggleAttribute("data-wait", label === null); // read by the phone's floating bar (phone-float.ts)
       okNow();
     },
     showFlip(on) {
