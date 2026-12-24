@@ -123,7 +123,7 @@ try {
         // The cache: one body (the box), its six faces by name, twelve triangles, stamped with this history and kernel.
         const cache = (await readProjectFile(new Uint8Array(pkg))).mesh;
         assert.equal(cache.source.historySha256, sha(plain.bytes));
-        assert.equal(`kernel v${cache.source.kernel}`, await page.textContent("#version"));
+        assert.equal(cache.source.kernel, await page.getAttribute("#topbar", "data-kernel"));
         assert.deepEqual(cache.bodies.map((b) => [b.id, b.number, b.faces.length, b.triangleFaces.length]), [["body:feature-1", 1, 6, 12]]);
         assert.deepEqual([cache.bodies[0].min, cache.bodies[0].max], [[0, 0, 0], [50, 30, 20]]);
 

@@ -137,7 +137,7 @@ async function newApp(width, serviceWorkers = "allow", allow = []) {
   watchErrors(page, [...OFFLINE_EXPECTED, ...allow]);
   return { context, page };
 }
-const kernelUp = (page) => page.waitForFunction(() => /kernel v/.test(document.querySelector("#version")?.textContent ?? ""), null, { timeout: 20000 });
+const kernelUp = (page) => page.waitForFunction(() => !!document.getElementById("topbar")?.dataset.kernel, null, { timeout: 20000 });
 /** Waits (up to 20 s) for an active worker: a failed install fails the check rather than waiting for ever. */
 const swReady = (page) =>
   page.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(() => done(false), 20000))])).then((ok) => assert.ok(ok, "the worker installed and is active"));

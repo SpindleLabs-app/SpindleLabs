@@ -1068,8 +1068,8 @@ try {
     assert.equal(await page.isVisible("#properties"), true);
     // Tab from the top of the page and note which region each stop is in;
     // the regions must come in reading order, each once.
-    // Start on the page's first control (the top bar's), whatever the last check clicked: WebKit starts Tab from there.
-    await page.evaluate(() => document.querySelector("#topbar :is(a[href], button, input, select)").focus());
+    // Start on the page's first control (the top bar's; not the version, hidden on narrow bars), whatever the last check clicked: WebKit starts Tab from there.
+    await page.evaluate(() => document.querySelector("#topbar :is(a[href], button:not(#version), input, select)").focus());
     const regions = ["topbar"];
     for (let i = 0; i < 120 && regions.at(-1) !== "properties"; i++) {
       await page.keyboard.press("Tab");
@@ -1232,7 +1232,7 @@ try {
     // Tab from the top and note each region and how far down the page it is drawn.
     const tabRegions = async (last = "timeline") => {
       // Start on the page's first focusable element (in the top bar), whatever was clicked last.
-      await page.evaluate(() => document.querySelector("#topbar :is(a[href], button, input, select)").focus());
+      await page.evaluate(() => document.querySelector("#topbar :is(a[href], button:not(#version), input, select)").focus());
       const regions = [{ id: "topbar", top: 0 }];
       // Ends at `last`, or when Tab wraps round to the top bar again (a closed sheet has no stops).
       for (let i = 0; i < 120 && regions.at(-1)?.id !== last; i++) {

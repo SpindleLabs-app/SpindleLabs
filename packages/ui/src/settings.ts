@@ -88,8 +88,10 @@ export class SettingsStore {
 }
 
 export interface SettingsParts {
-  /** "kernel v0.1.2" or "" while the kernel loads. */
-  version: string;
+  /** The app's version as What's new names it, "0.41.80"; null in a build that doesn't know it. */
+  version: string | null;
+  /** The kernel's own version, "0.34.13" (its releases are numbered apart from the app's); null while it loads. */
+  kernel?: string | null;
   onShortcuts: () => void;
   /** The stored theme choice and the way to change it (U2a); the Theme row shows only when both are given. */
   theme?: ThemeChoice;
@@ -289,7 +291,8 @@ export function fillSettings(dialog: HTMLDialogElement, parts: SettingsParts): v
         card.append(row);
       }
     } else if (s.id === "about") {
-      card.append(el("p", undefined, parts.version ? `SpindleLabs, ${parts.version}` : "SpindleLabs"));
+      card.append(el("p", undefined, parts.version ? `SpindleLabs ${parts.version}` : "SpindleLabs"));
+      if (parts.kernel) card.append(el("p", "settings-kernel", `Kernel ${parts.kernel} (the geometry engine, numbered separately)`));
       if (parts.onWhatsNew) {
         const row = el("div", "settings-row");
         const show = el("button", "settings-action", "Show");

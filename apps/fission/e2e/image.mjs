@@ -400,7 +400,7 @@ try {
   /** Tabs from the top bar; gives the regions in the order focus visits them, and each stop's control. */
   const focusOrder = async (p, last) => {
     // Start from the top bar's first control, wherever focus was before (a tap leaves it in the browser).
-    await p.focus("#topbar button");
+    await p.focus("#topbar button:not(#version)");
     const regions = ["topbar"];
     const stops = [];
     for (let i = 0; i < 120 && !(regions.at(-1) === "properties" && stops.at(-1) === last); i++) {

@@ -190,7 +190,7 @@ await check("a 404 the browser may keep: the kernel starts by itself, and an exa
   try {
     site.blip(/\.wasm$/);
     await page.goto(`${site.url}?test-hooks#design`);
-    await page.waitForFunction(() => /kernel v/.test(document.querySelector("#version")?.textContent ?? ""), null, { timeout: 20000 });
+    await page.waitForFunction(() => !!document.getElementById("topbar")?.dataset.kernel, null, { timeout: 20000 });
     await open(page);
     site.blip(/gingerbread-house-.*\.js$/);
     await press(page, "#insert", 1280);

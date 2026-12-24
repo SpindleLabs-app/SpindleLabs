@@ -88,7 +88,7 @@ async function check(name, fn) {
     console.log(`not ok - ${name}\n  ${e.stack?.split("\n").slice(0, 12).join("\n  ")}`);
   }
 }
-const kernelUp = (page) => page.waitForFunction(() => /kernel v/.test(document.querySelector("#version")?.textContent ?? ""), null, { timeout: 20000 });
+const kernelUp = (page) => page.waitForFunction(() => !!document.getElementById("topbar")?.dataset.kernel, null, { timeout: 20000 });
 const state = (page) =>
   page.evaluate(async () => ({
     registrations: (await navigator.serviceWorker.getRegistrations()).length,
