@@ -682,8 +682,12 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
   const markerRow = () => {
     const li = document.createElement("li");
     li.className = "timeline-bar-marker";
-    li.setAttribute("role", "separator");
-    li.setAttribute("aria-label", "Rollback marker");
+    // The separator is inside its list item: a list holds items alone (bug-reports #52).
+    const line = document.createElement("span");
+    line.setAttribute("role", "separator");
+    line.setAttribute("aria-orientation", "vertical");
+    line.setAttribute("aria-label", "Rollback marker");
+    li.append(line);
     li.title = "Rollback marker: the items after it are not built. Drag it to roll back or forward";
     dragMarker(list, li, act, () => showTimelineBar(slot, doc, wiring), marker, (a) => wiring.onDragPreview?.(a));
     return li;
@@ -710,8 +714,13 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
     li.title = words;
     // Its card (timeline-card.ts) says all this and shows its shape, so the app's own hover box holds the title back and shows nothing.
     li.dataset.ownTip = "";
-    li.tabIndex = 0;
-    if (wiring.picked === item.id) li.setAttribute("aria-current", "true"); // the picked one, said as well as shown
+    // What takes the focus is a button filling the item, so a screen reader says it can be pressed (bug-reports #52). Not a
+    // <button>: Safari gives a clicked one no focus, and Delete is for the item that has it.
+    const press = document.createElement("span");
+    press.className = "timeline-bar-press";
+    press.setAttribute("role", "button");
+    press.tabIndex = 0;
+    if (wiring.picked === item.id) press.setAttribute("aria-current", "true"); // the picked one, said as well as shown
     li.addEventListener("pointerenter", (e) => {
       if (e.pointerType !== "touch" && e.buttons === 0) card(li, i);
     });
@@ -720,8 +729,8 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
       pickedBy.set(slot, e.pointerType);
       if (e.pointerType !== "touch") hideCard(document); // a press may start a drag
     });
-    li.addEventListener("focus", () => card(li, i));
-    li.addEventListener("blur", () => hideCard(document));
+    press.addEventListener("focus", () => card(li, i));
+    press.addEventListener("blur", () => hideCard(document));
     li.addEventListener("contextmenu", (e) => {
       e.preventDefault();
       const m = e as MouseEvent;
@@ -738,17 +747,20 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
       lastClicks.set(slot, { id: item.id, at, x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
       wiring.onPick?.(item.id);
     });
-    li.addEventListener("keydown", (e) => {
-      if ((e as KeyboardEvent).key === "Enter") wiring.onPick?.(item.id);
+    press.addEventListener("keydown", (e) => {
+      const { key } = e as KeyboardEvent;
+      if (key === " ") e.preventDefault(); // Space presses a button; it never scrolls the page
+      if (key === "Enter" || key === " ") wiring.onPick?.(item.id);
     });
     // 24f6: dragged to a new place; a finger drags it once it is picked (a tap), and scrolls the row elsewhere.
     if (wiring.picked === item.id) li.classList.add("timeline-reorder-picked");
     dragItem(row, list, li, { doc, id: item.id, editing: wiring.editing ?? null, picked: wiring.picked === item.id, act, cancel: () => showTimelineBar(slot, doc, wiring), preview: (a) => wiring.onDragPreview?.(a) });
-    li.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[item.icon]}</svg>`;
+    press.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[item.icon]}</svg>`;
     const name = document.createElement("span");
     name.className = "timeline-bar-name";
     name.textContent = words;
-    li.append(name);
+    press.append(name);
+    li.append(press);
     list.append(li);
     if (wiring.picked === item.id) {
       // The picked item's ⋯: its menu, opening upward from the bar.
@@ -852,7 +864,7 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
   const had = on !== null && slot.contains(on) && on.matches(":focus-visible") ? on.closest<HTMLElement>("[data-item]")?.dataset.item : undefined;
   slot.replaceChildren(row);
   list.scrollLeft = scroll;
-  if (had !== undefined) [...list.querySelectorAll<HTMLElement>("[data-item]")].find((el) => el.dataset.item === had)?.focus({ preventScroll: true });
+  if (had !== undefined) [...list.querySelectorAll<HTMLElement>("[data-item]")].find((el) => el.dataset.item === had)?.querySelector<HTMLElement>(".timeline-bar-press")?.focus({ preventScroll: true });
   const shown = list.querySelector<HTMLElement>(".timeline-bar-more-slot") ?? (markerWas !== undefined && markerWas !== marker ? list.querySelector<HTMLElement>(".timeline-bar-marker") : null);
   if (shown) {
     // The picked item and its ⋯ together; measured from the start of the scrolled row, as `barEdges` measures.

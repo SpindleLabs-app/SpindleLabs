@@ -91,9 +91,9 @@ async function askAi(p, answer) {
   // A2-5: with Move open, Exploded view is greyed (the search box or a key changes nothing either).
   await p.click("#move");
   await p.waitForFunction(() => document.getElementById("move-panel")?.hidden === false);
-  await p.waitForFunction(() => document.getElementById("inspect-explode")?.disabled === true, null, { timeout: 5000 });
+  await p.waitForFunction(() => document.getElementById("inspect-explode")?.hasAttribute("aria-disabled") === true, null, { timeout: 5000 });
   await p.evaluate(() => document.getElementById("move-cancel").click());
-  await p.waitForFunction(() => document.getElementById("inspect-explode")?.disabled === false, null, { timeout: 5000 });
+  await p.waitForFunction(() => document.getElementById("inspect-explode")?.hasAttribute("aria-disabled") === false, null, { timeout: 5000 });
   await p.evaluate(() => document.getElementById("inspect-explode").click());
   await p.waitForFunction(() => document.getElementById("explode-bar")?.hidden === false);
   // A6-9: SliceLab has no Exploded view bar; DesignLab's comes back with DesignLab.

@@ -118,7 +118,7 @@ async function pickFace(page, tap) {
 }
 /** The bodies drawn, by the box round them. */
 const drawn = (page, box, what) => until(page, (want) => document.querySelector("#viewport").dataset.drawnBox === want, [0, 1].map((k) => box.map((r) => r[k].toFixed(3)).join(" ")).join(" "), what);
-const undoOff = (page) => page.$eval("#undo", (b) => b.disabled);
+const undoOff = (page) => page.$eval("#undo", (b) => b.hasAttribute("aria-disabled"));
 const shot = async (page, name) => shots && (await page.screenshot({ path: `${shots}/new-face-${name}.png` }));
 
 let failed = 0;

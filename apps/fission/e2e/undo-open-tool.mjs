@@ -45,8 +45,8 @@ const settle = async (page, ms = 600) => {
 };
 const volume = (page, text) => until(page, (t) => document.querySelector("#volume")?.textContent === t, text, `volume ${text}`);
 const items = (page) => page.$$eval("#timeline [data-item]", (els) => els.map((e) => e.dataset.item));
-const undoButton = (page) => page.evaluate(() => ({ off: document.getElementById("undo").disabled, title: document.getElementById("undo").title }));
-const redoButton = (page) => page.evaluate(() => ({ off: document.getElementById("redo").disabled, title: document.getElementById("redo").title }));
+const undoButton = (page) => page.evaluate(() => ({ off: document.getElementById("undo").hasAttribute("aria-disabled"), title: document.getElementById("undo").title }));
+const redoButton = (page) => page.evaluate(() => ({ off: document.getElementById("redo").hasAttribute("aria-disabled"), title: document.getElementById("redo").title }));
 const ctrlZ = async (page) => {
   await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
   await page.keyboard.press("Control+z");

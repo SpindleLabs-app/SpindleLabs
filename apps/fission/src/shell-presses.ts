@@ -11,6 +11,8 @@ export interface ShellPressesHost {
   project(): Project;
   /** Said in the top bar for a while. */
   say(words: string): void;
+  /** What an Undo or Redo just did, for a screen reader: the page shows it only by the design changing (bug-reports #52). */
+  did?(words: string): void;
   /** The presses waiting, or what Undo and Redo would do, changed. */
   changed(): void;
 }
@@ -43,15 +45,20 @@ export function shellPresses(host: ShellPressesHost): ShellPresses {
   const undoRedoNow = (which: "undo" | "redo") => {
     const tool = host.openTool();
     if (tool && !(tool.drawing && which === "redo")) {
-      if (which === "undo") tool.cancel();
+      if (which === "undo") {
+        tool.cancel();
+        host.did?.(`Cancelled ${tool.name}`);
+      }
       return host.changed();
     }
+    const step = which === "undo" ? history.undoLabel() : history.redoLabel();
     try {
       history[which]();
     } catch (e) {
       return host.say(`Couldn't ${which}: ${e instanceof Error ? e.message : String(e)}`);
     }
     history.amend(); // defaults the remounted workspaces filled in
+    if (step !== null) host.did?.(`${which === "undo" ? "Undid" : "Redid"} ${step}`);
   };
   /** An OK's question is up and nothing else runs: the wait is for the person's answer, however long that takes. */
   const asking = () => history.busy() && !history.working();

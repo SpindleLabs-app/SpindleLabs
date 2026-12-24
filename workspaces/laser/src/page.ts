@@ -22,7 +22,7 @@
 // marked on both parts. Styles: src/styles/laser-page.css.
 
 import { commaWords, NewerFormatError, readDecimalText, workLanded, type GeometryReference, type ListedObject, type MountedWorkspace, type Outline, type RepresentationRegistry, type WorkspaceContext } from "@fission/core";
-import { saveFile, signKey, type SaveKind } from "@fission/ui";
+import { announcer, saveFile, signKey, type SaveKind } from "@fission/ui";
 import { planeSeenAs } from "@fission/viewport";
 import { sheetDxf } from "./dxf.ts";
 import { createFlatView, type FlatScene } from "./flat-view.ts";
@@ -343,7 +343,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
 <label class="laser-page-field">X <input name="x" type="text" inputmode="decimal" autocomplete="off"> mm</label>
 <label class="laser-page-field">Y <input name="y" type="text" inputmode="decimal" autocomplete="off"> mm</label>
 <label class="laser-page-field">Angle <input name="angle" type="text" inputmode="decimal" autocomplete="off"> °</label>
-<p class="laser-page-part-words" role="status"></p>
+<p class="laser-page-part-words"></p>
 <div class="laser-page-turns"><button type="button" data-turn="90">Turn left</button><button type="button" data-turn="-90">Turn right</button><button type="button" data-flip>Flip</button><button type="button" data-rows>Back in the rows</button></div>
 </fieldset>
 <div class="laser-page-files"><button type="button" data-save="svg" disabled>Save SVG</button><button type="button" data-save="dxf" disabled>Save DXF</button></div>
@@ -355,6 +355,13 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
   const arrange = panel.querySelector<HTMLButtonElement>("button[data-arrange]")!;
   const partBox = panel.querySelector<HTMLFieldSetElement>(".laser-page-part")!;
   const partWords = panel.querySelector<HTMLElement>(".laser-page-part-words")!;
+  // The part's own line is no live region: a part off the bed is said by the bed's status already, and was said twice
+  // (bug-reports #52). What only this line says (a number refused) is said by `refusePart`.
+  const say = announcer(doc);
+  const refusePart = (why: string) => {
+    partWords.textContent = why;
+    say(why);
+  };
 
   /** Why the bed typed can't be used, while it is still in the boxes: no file is saved for the bed before it. */
   let bedRefused: string | null = null;
@@ -400,7 +407,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     select(p.id);
     if (why) {
       draw(false);
-      partWords.textContent = why;
+      refusePart(why);
       return false;
     }
     const now = data();
@@ -418,7 +425,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     if (!p || !source || !("outline" in source)) return;
     const angle = to ?? p.angle + by;
     if (!Number.isFinite(angle)) {
-      partWords.textContent = "A part's place and angle must be numbers.";
+      refusePart("A part's place and angle must be numbers.");
       return;
     }
     put(p, turnedOnTheSpot(source.outline, p, angle, p.flip), `Turn ${p.label} on the laser bed`);
@@ -509,7 +516,8 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
         return li;
       }),
     );
-    words.textContent = bedRefused ?? layoutWords(layout, offered.length, d.bed, pairs);
+    const bedWords = bedRefused ?? layoutWords(layout, offered.length, d.bed, pairs);
+    if (words.textContent !== bedWords) words.textContent = bedWords; // the same words put in again would be read again
     for (const b of buttons) b.disabled = bedRefused !== null || layout.placed.length === 0;
     arrange.disabled = Object.keys(d.placed).length === 0;
     partBox.hidden = part === null;
@@ -533,7 +541,7 @@ export function mountLaserPage(ctx: WorkspaceContext, save?: SaveText, relate?: 
     if (!p) return;
     const typed = readBox(input(name).value);
     if (typeof typed === "string") {
-      partWords.textContent = typed; // the box keeps its text, to be put right
+      refusePart(typed); // the box keeps its text, to be put right
       return;
     }
     if (name === "angle") return turn(p.id, 0, typed);

@@ -43,6 +43,7 @@ export { askedWords as liveAskedWords, BACK_LABEL as LIVE_BACK_LABEL, HIDDEN_FAI
 export { penControls as livePenControls, type LivePenView, type PenControls as LivePenControls, type PenParts as LivePenParts, type PenTapView as LivePenTap } from "./live-pen.ts";
 export { likeCountText, likeRow, type LikeParts, type LikeRow, type LikeState, SIGN_IN_TO_LIKE } from "./like.ts";
 export { ACCOUNT_NOTE, ACCOUNT_TAG, NOT_KEPT, NO_VERSIONS, VERSIONS_NOTE, VERSIONS_TITLE, versionList, versionRows, versionTime, type AccountVersions, type VersionList, type VersionListParts, type VersionPlace, type VersionRow } from "./version-list.ts";
+export { greyOut, isGreyed } from "./greyed.ts";
 export { startTooltips, tipWords, quickInfoFor, TIP_SHORT_MAX, type TipWords, type Tooltips } from "./tooltip.ts";
 export { agoWords, historyPanel, stepWords, type HistoryPanel, type HistoryPanelParts } from "./history-panel.ts";
 export { BUILD_TIMES_SETTING, buildTimesShown, DEFAULT_BUILD_TIMES_ON, readBuildTimes, currentDesignDefaults, DEFAULT_GRID_MM, DEFAULT_GRID_SNAP_ON, GRID_SIZE_SETTING, GRID_SNAP_SETTING, readGridSize, readGridSnap, startDesignDefaults, type DesignDefaultChoices, type DesignDefaults } from "./design-defaults.ts";

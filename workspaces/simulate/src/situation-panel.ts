@@ -184,7 +184,6 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
   box.append(row);
   const problem = stepProblem(step, a, ui.temperature);
   const said = el("div", "testlab-situations-guide-status");
-  said.setAttribute("role", "status");
   for (const words of [ui.note, problem ?? ""]) if (words !== "") said.append(el("p", undefined, words));
   box.append(said);
   const last = ui.step === sit.steps.length - 1;

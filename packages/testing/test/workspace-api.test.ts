@@ -637,11 +637,13 @@ test("Design's eye hides Body 1 and shows it again, one undo step each, and a hi
   assert.equal(eye().nextElementSibling, bodyRow());
   assert.equal(bodyRow().tagName, "BUTTON");
   assert.equal(drawn.at(-1), 3, "the box is drawn");
-  // Every row and group has its icon before its words (a folder's title starts with its eye, Ben 2026-10-29, then the icon), and its words are its name alone.
+  // Every row and group has its icon before its words (a folder's title starts with room for its eye, which stands beside it: bug-reports #52), and its words are its name alone.
   const rows = [...ctx.browser.querySelectorAll<HTMLElement>(".tree-row, .tree summary")];
-  const firstBesidesEye = (r: HTMLElement) => [...r.children].find((c) => !c.matches(".browser-row-eye"));
+  const firstBesidesEye = (r: HTMLElement) => [...r.children].find((c) => !c.matches(".browser-eye-room"));
   assert.deepEqual(rows.filter((r) => firstBesidesEye(r)?.matches("svg.browser-row-icon") !== true).map((r) => r.textContent), []);
-  assert.deepEqual(rows.filter((r) => r.firstElementChild?.matches(".browser-row-eye")).map((r) => r.textContent), ["Sketches", "BodiesSelect all", "Origin"], "only the folders' titles hold an eye (Bodies' also its Select all button)");
+  assert.deepEqual(rows.filter((r) => r.firstElementChild?.matches(".browser-eye-room")).map((r) => r.textContent), ["Sketches", "Bodies", "Origin"], "only the folders' titles keep room for an eye");
+  assert.equal(ctx.browser.querySelectorAll("summary button").length, 0, "no button inside a title, itself a button");
+  assert.deepEqual([...ctx.browser.querySelectorAll(".browser-folder")].map((f) => [f.querySelector("summary")!.textContent, [...f.children].filter((c) => c.tagName === "BUTTON").map((b) => b.getAttribute("aria-label") ?? b.textContent)]).filter(([, b]) => b!.length > 0), [["Sketches", ["Hide Sketches"]], ["Bodies", ["Hide Bodies", "Select all bodies (Ctrl+A)"]], ["Origin", ["Hide Origin"]]]);
   assert.equal(bodyRow().textContent, "Body 1");
   // Body 1 selected, then hidden: the selection goes, the row is dimmed and selects nothing, nothing is drawn.
   bodyRow().click();
@@ -676,7 +678,7 @@ test("Design's eye hides Body 1 and shows it again, one undo step each, and a hi
   mounted.unmount();
 });
 
-// An eye on everything (Ben, 2026-10-29): the folders' eyes in their
+// An eye on everything (Ben, 2026-10-29): the folders' eyes by their
 // titles (pressing one doesn't fold it) and the origin's rows' eyes, each
 // one undo step by the row's name; the origin's axes and planes handed to
 // the view, and put back as they start when Design is put away.
@@ -702,10 +704,10 @@ test("Design's folder and origin eyes: one undo step each, the view told, a fold
   // At first: every axis and no plane, the planes' eyes shut and the axes' open.
   assert.deepEqual(said(origins.at(-1)), [true, true, true]);
   assert.deepEqual(["origin-xy", "origin-x", "bodies", "origin"].map((id) => [eye(id).getAttribute("aria-label"), eye(id).dataset.shut]), [["Show XY plane", "true"], ["Hide X axis", "false"], ["Hide Bodies", "false"], ["Hide Origin", "false"]]);
-  // A folder's eye is in its title, before its icon; pressing it leaves the folder as it was (Bodies open, Origin folded).
+  // A folder's eye is beside its title, before it (bug-reports #52: a button in the title's own is lost to a screen reader); pressing it leaves the folder as it was (Bodies open, Origin folded).
   const folder = (id: string) => ctx.browser.querySelector<HTMLDetailsElement>(`details[data-node="${id}"]`)!;
-  assert.equal(eye("bodies").parentElement!.tagName, "SUMMARY");
-  assert.equal(eye("bodies").nextElementSibling!.matches("svg.browser-row-icon"), true);
+  assert.equal(eye("bodies").parentElement, folder("bodies").parentElement);
+  assert.ok(eye("bodies").compareDocumentPosition(folder("bodies")) & 4, "read before the folder");
   const wasOpen = [folder("bodies").open, folder("origin").open];
   eye("bodies").click();
   await settle();

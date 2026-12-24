@@ -110,7 +110,7 @@ try {
     assert.match((await page.getAttribute("#inspect-menu-explode", "title")) ?? "", /Exploded view/);
     await page.keyboard.press("Escape");
     await addCylinder(page);
-    await until(page, () => !document.getElementById("inspect-explode").disabled, null, "Exploded view on with two bodies");
+    await until(page, () => !document.getElementById("inspect-explode").hasAttribute("aria-disabled"), null, "Exploded view on with two bodies");
     const undoBefore = await page.getAttribute("#undo", "title");
     const together = await drawnBox(page);
     assert.notEqual(together, "", "the drawn box is noted");
@@ -149,7 +149,7 @@ try {
   await check("print check: its marks are drawn where the bodies really are, so while exploded they go away and come back after Done", async () => {
     const page = await fresh();
     await addCylinder(page);
-    await until(page, () => !document.getElementById("inspect-explode").disabled, null, "Exploded view on with two bodies");
+    await until(page, () => !document.getElementById("inspect-explode").hasAttribute("aria-disabled"), null, "Exploded view on with two bodies");
     await page.click("#inspect-print-check");
     await until(page, () => !!document.querySelector("#viewport").dataset.printCheck, null, "the print check's summary");
     const before = await page.evaluate(() => document.querySelector("#viewport").dataset.printCheck);

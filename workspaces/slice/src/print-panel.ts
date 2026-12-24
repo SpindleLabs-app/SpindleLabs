@@ -3,7 +3,7 @@
 // Design's Slice for printing dialog does. The bodies' exact STL files come through the representation registry (Design
 // hands them out as data), never from Design's code; the engine calls are @fission/print's. Styles: src/styles/slice-page.css.
 
-import { GCODE_KIND, repeatGuard } from "@fission/ui";
+import { announcer, GCODE_KIND, repeatGuard } from "@fission/ui";
 import type { BuildPlate, FilamentType, KernelCalls, SliceProgress, SupportStyle, ListedObject, RepresentationRegistry } from "@fission/core";
 import {
   costWords,
@@ -71,6 +71,11 @@ export async function plateFiles(registry: RepresentationRegistry, objects: read
   }
   return files;
 }
+
+/** Said while the file is written, with the seconds so far. */
+const STILL_WRITING = "Still writing the file";
+/** How often a screen reader is told so. */
+const STILL_WRITING_SAID_MS = 30_000;
 
 /** Said after a saved file goes into the print log. */
 export const PRINT_LOGGED_WORDS = "Added to your print log.";
@@ -466,7 +471,15 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
   meter.max = 1;
   const stage = doc.createElement("span");
   stage.className = "slice-page-stage";
-  stage.setAttribute("role", "status");
+  // Its layer and second counts change many times a second, so it is no live region (bug-reports #52): each stage is said once,
+  // without its counts, and a long file write now and then.
+  const say = announcer(doc);
+  let stageSaid = "";
+  const showStage = (words: string) => {
+    stage.textContent = words;
+    const plain = words.replace(/(: layer \d+ of \d+|…( \d+ s so far)?)$/, "…");
+    if (plain !== stageSaid && !plain.startsWith(STILL_WRITING)) say((stageSaid = plain));
+  };
   bar.append(meter, stage);
   element.append(button, previewButton, download, bar, status, hint, cost);
   // Printer presets: the settings saved under a name in this browser (slice-presets.ts, shared with the dialog), picked
@@ -549,7 +562,8 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
   showSettings();
   const showProgress = (): (() => void) => {
     meter.removeAttribute("value");
-    stage.textContent = progressWords(null);
+    stageSaid = "";
+    showStage(progressWords(null));
     bar.hidden = false;
     let best = 0;
     const win = doc.defaultView;
@@ -563,11 +577,17 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     const startCreep = () => {
       const fileAt = now();
       const from = best;
+      let told = 0;
       creep =
         win?.setInterval(() => {
           const inFile = now() - fileAt;
           meter.value = Math.max(meter.value, fileCrawl(from, fileAt - started, inFile));
-          if (inFile >= 1000) stage.textContent = `Still writing the file… ${Math.floor(inFile / 1000)} s so far`;
+          if (inFile >= 1000) showStage(`${STILL_WRITING}… ${Math.floor(inFile / 1000)} s so far`);
+          const due = Math.floor(inFile / STILL_WRITING_SAID_MS);
+          if (due > told) {
+            told = due;
+            say(`${STILL_WRITING}, ${Math.floor(inFile / 1000)} seconds so far`);
+          }
         }, 250) ?? null;
     };
     const stop = parts.onProgress?.((p) => {
@@ -575,7 +595,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
       if (!(p.fraction >= best)) return;
       best = p.fraction;
       meter.value = Math.max(creep === null ? 0 : meter.value, Math.min(1, Math.max(0, p.fraction)));
-      if (creep === null || p.stage !== "file" || p.fraction >= 1) stage.textContent = progressWords(p);
+      if (creep === null || p.stage !== "file" || p.fraction >= 1) showStage(progressWords(p));
       if (p.fraction >= 1) stopCreep();
       else if (p.stage === "file" && creep === null) startCreep();
     });
