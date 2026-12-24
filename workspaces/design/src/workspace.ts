@@ -861,8 +861,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     landExample,
     duplicate: (bodies?: readonly string[], mirror?: MirrorPlane) => typedFirst(() => whenBuilt(() => duplicateBodies(bodies, mirror))),
     startFresh: () => (ctx.startedFresh?.(), clearDesign()),
-    openItem: (id: string) => typedFirst(() => openItem(id)),
-    menuEntry: (id: string, action: MenuEntry["action"], many: readonly string[] | null) => typedFirst(() => menuEntry(id, action, many)),
+    openItem: (id: string) => typedFirst(() => onDrawn(id, () => openItem(id))),
+    menuEntry: (id: string, action: MenuEntry["action"], many: readonly string[] | null) => typedFirst(() => (action === "edit" ? onDrawn(id, () => menuEntry(id, action, many)) : menuEntry(id, action, many))),
     rename: (id: string, typed: string) => void renameEntry(menuHost, id, typed),
     showFrom,
     toggleHidden,
@@ -995,6 +995,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** `run` once the bodies on screen are the design's as it is now: what reads the body picked, or where it is, just after an Undo or a size typed. */
   function whenBuilt(run: () => unknown): unknown {
     return bodiesDrawn() ? run() : onceBuilt(run);
+  }
+  /** `run`, which may edit item `id`: a Move, Combine or Pattern picks its bodies out of the ones drawn, so it waits for those (just shown by its eye, a Move's body was not there and its OK refused). */
+  function onDrawn(id: string, run: () => unknown): unknown {
+    const item = designDoc().timeline.features.find((f) => f.id === id);
+    return item !== undefined && (isMoveItem(item) || isCombineItem(item) || isPatternItem(item)) ? whenBuilt(run) : run();
   }
   /** Whether the bodies on screen are the design's as it is now (or nothing is being drawn). */
   function bodiesDrawn(): boolean {
