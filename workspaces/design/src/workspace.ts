@@ -928,7 +928,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // Keys, verbs, the assistant and files.
     key: (id: string, pasted: string | null, focus: ReturnType<typeof deleteFocus>) => {
       if (typedSizeKey(id) !== null && digitsHeld) (digitsHeld = false), quietPanels();
-      return whenDrawn(() => void shortcutNow(id, pasted === null ? undefined : ({ clipboardData: { getData: () => pasted } } as unknown as Event), focus));
+      return (readsPicked(id) ? whenBuilt : whenDrawn)(() => void shortcutNow(id, pasted === null ? undefined : ({ clipboardData: { getData: () => pasted } } as unknown as Event), focus));
     },
     copyLater: (token: string) =>
       whenDrawn(() => {
@@ -938,6 +938,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       }),
     action: (id: string) => actionRead(id, () => ctx.selection.items),
     exportStl: () => new Promise<void>((read) => void exportShown(read).finally(read)),
+    askMesh: () => meshChoice.ask(), // in its turn: an Undo still waiting puts this mount away, and its dialog with it
     exportMesh: (action: string, name: string) => actionRead(action, bodiesShown, () => hiddenStlNote(designDoc(), failedNow).replace(/\bSTL\b/g, name)),
     slice: () => sliceAsked(),
     command: (command: Command, done: () => void, failed: (error: unknown) => void) => (async () => void (await runNow(command)))().then(done, failed),
@@ -990,6 +991,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Design was just opened (an Undo opens it afresh) and its bodies are still being drawn: which body is selected is read from them. */
   const undrawn = () => lastScene === null && showsRunning > 0;
   const whenDrawn = (run: () => unknown): unknown => (undrawn() ? onceBuilt(run) : run());
+  /** Delete outside a sketch: whether the body picked is still one to delete (not just hidden by its eye) is read from the bodies as drawn. */
+  const readsPicked = (id: string) => id === "delete-selection" && mode.kind === "none";
   /** `run` once the rebuild under way has ended, held as an OK still checked is: nothing is recorded yet. */
   const onceBuilt = (run: () => unknown) => ctx.history.hold(builtNow().then(presses.within(() => (putAway ? undefined : run()))), true);
   /** `run` once the bodies on screen are the design's as it is now: what reads the body picked, or where it is, just after an Undo or a size typed. */
@@ -1931,13 +1934,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // A restart cut the box's first build off: the heal builds it again on the fresh kernel, and the Move opens once
     // it is drawn (issue #627 item 13: the box was inserted and saved but its Move never opened).
     while (restarts !== seen && healing) await healRun.catch(() => {});
-    const body = bodyIdOf(added.id);
-    const built = (lastScene?.bodies ?? []).some((b) => b.body === body);
-    if (!built || designDoc() !== added.doc || mode.kind !== "none" || extruding || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || deleting.open !== null) return;
-    ctx.selection.set([bodyReference(body)]);
-    startMove();
-    moveFromInsert = true;
-    moveAfterStep = true;
+    await onceDrawn(() => {
+      const body = bodyIdOf(added.id);
+      const built = (lastScene?.bodies ?? []).some((b) => b.body === body);
+      if (!built || designDoc() !== added.doc || mode.kind !== "none" || extruding || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || deleting.open !== null) return;
+      ctx.selection.set([bodyReference(body)]);
+      startMove();
+      moveFromInsert = true;
+      moveAfterStep = true;
+    });
   }
 
   /** The example being fetched for Insert, null when none is. */
@@ -2093,14 +2098,28 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }
     ctx.selection.clear();
     await update(mirror === undefined ? DUPLICATE_STEP : MIRROR_STEP, undefined, added.doc);
-    const shownNow = new Set((lastScene?.bodies ?? []).map((b) => b.body));
-    const copies = copiesOf(added.ids).filter((b) => shownNow.has(b));
-    if (copies.length === 0 || designDoc() !== added.doc || mode.kind !== "none" || extruding || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || deleting.open !== null) return;
-    ctx.selection.set(copies.map(bodyReference));
-    if (mirror === undefined) {
-      startMove();
-      moveAfterStep = true;
-    }
+    await onceDrawn(() => {
+      const shownNow = new Set((lastScene?.bodies ?? []).map((b) => b.body));
+      const copies = copiesOf(added.ids).filter((b) => shownNow.has(b));
+      if (copies.length === 0 || designDoc() !== added.doc || mode.kind !== "none" || extruding || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || deleting.open !== null) return;
+      ctx.selection.set(copies.map(bodyReference));
+      if (mirror === undefined) {
+        startMove();
+        moveAfterStep = true;
+      }
+    });
+  }
+
+  /** What `onceDrawn` kept for when Design is back on screen. */
+  let whenBack: (() => void) | null = null;
+  /**
+   * `run` once the bodies are drawn. Design left meanwhile draws them when it is back, so `run` waits for that (`wake`),
+   * holding nothing: a Duplicate made just before leaving still comes back picked, in its Move.
+   */
+  async function onceDrawn(run: () => void) {
+    await builtNow();
+    if (!shown && missed && !putAway) whenBack = run;
+    else run();
   }
 
   /** The sketches whose plane the last rebuild found lost (26e): drawn red where they stay. */
@@ -2406,6 +2425,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function deleteKey(focus = deleteFocus()): boolean {
     const doc = ctx.project.workspaces.design as DesignDocument | undefined;
     if (!doc || extruding || clicksTaken() || deleting.open !== null) return false;
+    // A row that takes no click any more by this key's turn (its body hidden meanwhile) was not there to press Delete on.
+    if (focus !== null && "row" in focus && !rowPressable(focus.node)) focus = null;
     // Two or more bodies selected, and the focus on none of anything else: one Delete of them all, asked once (many-bodies.ts).
     const items = deleteManyTarget(doc, ctx.selection.items, focus === null ? undefined : "item" in focus ? focus.item : rowItem(focus.node, doc, failedNow), failedNow);
     if (items !== null) return deleteBodies(selectedBodies(ctx.selection.items).length, items), true;
@@ -2414,12 +2435,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     void menuEntry(target, "delete");
     return true;
   }
+  const rowPressable = (node: string) => [...ctx.browser.querySelectorAll<HTMLElement>("button[data-node], details[data-node]")].some((b) => b.dataset.node === node);
   /** The timeline row or bar item with the focus, which Delete is for; read as the key is pressed. */
-  function deleteFocus(): { item: string } | { node: string } | null {
+  function deleteFocus(): { item: string } | { node: string; row?: true } | null {
     const on = ctx.browser.ownerDocument.activeElement;
     const barItem = on?.closest<HTMLElement>("[data-item]") ?? null;
     const row = on && ctx.browser.contains(on) ? on.closest<HTMLElement>("[data-node], [data-more]") : null;
-    return barItem?.dataset.item !== undefined ? { item: barItem.dataset.item } : row ? { node: row.dataset.node ?? row.dataset.more! } : null;
+    return barItem?.dataset.item !== undefined ? { item: barItem.dataset.item } : row ? (row.dataset.node !== undefined ? { node: row.dataset.node, row: true } : { node: row.dataset.more! }) : null;
   }
 
   /**
@@ -8174,7 +8196,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (!presses.clear() && letGo()) return true;
       presses.callOff(); // an OK just pressed (no question of its open), as Cancel does (SL #706)
     }
-    if (presses.clear() && (id === "clear-selection" || mode.kind !== "none" || !undrawn())) {
+    if (presses.clear() && (id === "clear-selection" || mode.kind !== "none" || !(readsPicked(id) ? !bodiesDrawn() : undrawn()))) {
       let taken = false;
       presses.press(() => void (taken = shortcutNow(id, e)));
       return taken;
@@ -8373,7 +8395,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         new: fresh.entry(doc, mode.kind !== "none"),
         exports: [
           { id: "file-export-stl", label: "Export STL", title: `Export STL: ${stl.summary}`, off: bodies.length === 0 ? noBodyWords(doc, failedNow) : undefined, run: () => void press.exportStl() },
-          { id: EXPORT_CHOICE_ID, label: EXPORT_CHOICE_LABEL, title: `Export 3MF or OBJ: every body shown, as one 3MF file for a slicer (sizes in millimetres, each body its own object) or one OBJ file for another 3D program`, off: bodies.length === 0 ? noBodyWords(doc, failedNow) : undefined, run: () => meshChoice.ask() },
+          { id: EXPORT_CHOICE_ID, label: EXPORT_CHOICE_LABEL, title: `Export 3MF or OBJ: every body shown, as one 3MF file for a slicer (sizes in millimetres, each body its own object) or one OBJ file for another 3D program`, off: bodies.length === 0 ? noBodyWords(doc, failedNow) : undefined, run: () => void press.askMesh() },
           { id: "file-save-picture", label: "Save picture (PNG)", title: "Save picture: the view as it is on screen, as a PNG file", off: viewport.picture ? undefined : "This browser can't make a picture of the view", run: () => void savePicture() },
           { id: "file-slice-print", label: "Slice for printing", title: "Slice for printing: turn the bodies shown into a print file for a Bambu Lab P1S (0.4 mm nozzle, PLA).", off: bodies.length === 0 ? noBodyWords(doc, failedNow) : undefined, run: () => void press.slice() },
         ],
@@ -8406,7 +8428,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       // (never rebuilt from the size boxes, which would add a box to a design with
       // no body; hunt 2026-10-21). Otherwise the body is still in the viewport;
       // redraw what others may have changed.
-      if (missed) return void show(designDoc(), shape);
+      if (missed) {
+        const back = whenBack;
+        whenBack = null;
+        if (back === null) return void show(designDoc(), shape);
+        return void presses.press(() => show(designDoc(), shape).then(presses.within(back)), { opens: true });
+      }
       showSelection();
       markStale();
     },
