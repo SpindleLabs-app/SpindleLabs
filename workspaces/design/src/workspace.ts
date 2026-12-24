@@ -885,7 +885,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     selectOnly: (item: GeometryReference) => choosing(() => ctx.selection.set([item])),
     selectNone: () => choosing(() => ctx.selection.clear()),
     pick: (pick: ViewportPick, drawn: Scene | null, result: ResultDrawn, faces: Scene | null) => choosing(() => pickAt(pick, drawn, result, faces)),
-    extrudePick: (pointer: ExtrudePointer) => (offering === null ? extrudePointer(pointer) : ctx.history.hold(offering.then(() => extrudePointer(pointer)), true)),
+    // `scene`: the bodies on screen when it was clicked. A face to stop at (version 37) is measured from the bodies as they are now, so it waits for those.
+    extrudePick: (pointer: ExtrudePointer, scene: Scene | null) => {
+      const pick = () => (extruding?.picking || editEnd?.picking ? whenBuilt(() => extrudePointer(pointer, scene)) : extrudePointer(pointer, scene));
+      return offering === null ? pick() : ctx.history.hold(offering.then(presses.within(pick)), true);
+    },
+    // Where an extrude ends, in its turn after the clicks in the view that still wait: a click on a sketch is not taken for the face to stop at.
+    extrudeEnd: (how: "through" | "wall" | "to" | "again", on: boolean, typed: string) => (how === "through" || how === "wall" ? goThrough(on, typed) : goUpTo(how, on, typed)),
+    editUpTo: (how: "to" | "again", on: boolean) => editUpTo(how, on),
     selectAllBodies: () => void selectAllBodies(),
     shape: (kind: ShapeKind, part: HeldPart) => {
       const change = () => {
@@ -4245,21 +4252,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // Through all (version 23): the preview as long as the bodies ticked reach, built afresh; the arrow is put away meanwhile.
     // Pressed for a profile on a body's face it starts into that body (a positive distance goes out of a face): out of it,
     // it reached nothing, or went on to cut the next body. Flip turns it round as ever.
-    through: (on, typed) => goThrough(on, typed),
+    through: (on, typed) => void press.extrudeEnd("through", on, typed),
     // Through this wall only (version 37): the same, as far as the first wall.
-    wall: (on, typed) => goThrough(on, typed),
+    wall: (on, typed) => void press.extrudeEnd("wall", on, typed),
     // Up to a face (version 37): the next click in the view picks the face; let go, the distance it went is the one typed.
-    to: (on, typed) => {
-      if (!extruding) return;
-      Object.assign(extruding, { to: null, picking: on, distance: null, reached: null, auto: null });
-      extrudeDistance(on ? null : signedDistance(typed));
-    },
-    toAgain: () => {
-      if (!extruding) return;
-      Object.assign(extruding, { to: null, picking: true, auto: null });
-      extrudeBox.showTo(null);
-      extrudeDistance(null);
-    },
+    to: (on, typed) => void press.extrudeEnd("to", on, typed),
+    toAgain: () => void press.extrudeEnd("again", true, ""),
     clear: () => chooseProfile(null),
     ok: (typed) => void press.okExtrude(typed),
     cancel: () => cancelTool("Extrude"),
@@ -4299,6 +4297,24 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     extrudeBox.showBodies(e.choices, note.ready ? `${note.text} ${EXTRUDE_TINT_WORDS[e.operation]}${alsoWords(also)}` : note.text, note.ready);
   }
 
+  /** Up to a face pressed or let go, or its face to be picked again: the next click in the view picks the face; let go, the distance it went is the one typed. */
+  function goUpTo(how: "to" | "again", on: boolean, typed: string) {
+    if (!extruding) return;
+    Object.assign(extruding, { to: null, picking: on, auto: null }, how === "to" ? { distance: null, reached: null } : {});
+    if (how === "again") extrudeBox.showTo(null);
+    extrudeDistance(on ? null : signedDistance(typed));
+  }
+  /** The same in Edit feature: ticked, the next click picks the face; the face it had is kept for ticking it again. */
+  function editUpTo(how: "to" | "again", on: boolean) {
+    if (editEnd === null) return;
+    if (how === "again") {
+      editEnd.to = null;
+      editBox.showTo(null);
+    }
+    editEnd.picking = on && editEnd.to === null;
+    drawEditPreview();
+    if (editEnd.picking) offered(offerEditFaces());
+  }
   /** Through all or Through this wall only pressed or let go: into the body the profile lies on when pressed, the preview built afresh. */
   function goThrough(on: boolean, typed: string) {
     if (extruding) {
@@ -4326,11 +4342,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     faces.filter((o) => o.face === true && (spec === null || canEndOn(spec, { normal: o.plane.normal, point: o.plane.origin })));
 
   /** A click while Up to a face waits for its face: the face clicked, or why it can't be the one (the pick goes on). */
-  function pickEnd(pointer: { profile: string | null; face?: number | null }) {
+  function pickEnd(pointer: { profile: string | null; face?: number | null }, scene: Scene | null) {
     const e = extruding;
     if (!e) return;
     const offered = pointer.profile === null ? undefined : e.faces.get(pointer.profile);
-    const picked = offered ? { to: offered.face, label: offered.label } : pointer.face != null ? endFaceAt(designDoc(), lastScene, pointer.face, null) : null;
+    const picked = offered ? { to: offered.face, label: offered.label } : pointer.face != null ? endFaceAt(designDoc(), scene, pointer.face, null) : null;
     if (picked === null) return;
     if ("refused" in picked) return void extrudeBox.showError(picked.refused);
     const plane = endPlane(picked.to);
@@ -4694,17 +4710,17 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // none keeps the choice, as Fusion does); the arrow dragged sets the distance in whole mm.
   /** What the arrow's drag now under way began from, in which Extrude; null between drags. */
   let arrowFrom: { of: object; typed: string; distance: number | null } | null = null;
-  const onExtrudePointer: SharedViewport["onExtrudePointer"] = (pointer) => void (pointer.kind === "pick" ? press.extrudePick(pointer) : extrudePointer(pointer));
-  const extrudePointer = (pointer: ExtrudePointer) => {
+  const onExtrudePointer: SharedViewport["onExtrudePointer"] = (pointer) => void (pointer.kind === "pick" ? press.extrudePick(pointer, lastScene) : extrudePointer(pointer));
+  const extrudePointer = (pointer: ExtrudePointer, scene: Scene | null = lastScene) => {
     // Chamfer's arrow (Ben, 2026-11-16): its drag sets the distance; its clicks pick edges through onPick.
     if (chamferBox.shown && chamferShowing) return void (pointer.kind === "drag" && chamferDrag(pointer.distance, pointer.done, pointer.cancelled === true));
     if (!extruding) {
-      if (editEnd?.picking && pointer.kind === "pick") return pickEditEnd(pointer);
+      if (editEnd?.picking && pointer.kind === "pick") return pickEditEnd(pointer, scene);
       if (editRegions !== null && pointer.kind === "pick" && pointer.profile !== null) pickEditRegion(pointer.profile);
       return;
     }
     if (pointer.kind === "pick") {
-      if (extruding.picking) return pickEnd(pointer);
+      if (extruding.picking) return pickEnd(pointer, scene);
       // Ctrl, Cmd or Shift held, or Pick several on: adds the profile, or takes it away (version 18).
       if (pointer.profile !== null && (pointer.add === true || extruding.pickMany)) return void addProfile(pointer.profile);
       if (pointer.profile !== null) return void chooseProfile(pointer.profile);
@@ -5128,19 +5144,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (editBox.through === true || editBox.wall === true) scheduleEditPreview(); // as long as the bodies ticked now reach
     },
     // Up to a face (version 37): ticked, the next click in the view picks the face; the face it had is kept for ticking it again.
-    to: (on) => {
-      if (editEnd === null) return;
-      editEnd.picking = on && editEnd.to === null;
-      drawEditPreview();
-      if (editEnd.picking) offered(offerEditFaces());
-    },
-    toAgain: () => {
-      if (editEnd === null) return;
-      Object.assign(editEnd, { to: null, picking: true });
-      editBox.showTo(null);
-      drawEditPreview();
-      offered(offerEditFaces());
-    },
+    to: (on) => void press.editUpTo("to", on),
+    toAgain: () => void press.editUpTo("again", true),
     sizes: (typed, flip, symmetric) => (void reachAgain(typed, flip, symmetric), scheduleEditPreview()),
   });
   /**
@@ -5250,6 +5255,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const e = editEnd;
     const doc = designDoc();
     if (e === null) return;
+    if (!bodiesDrawn()) await builtNow(); // opened straight after an Undo or a size typed: the faces are the bodies' as they are now
+    if (editEnd !== e || designDoc() !== doc) return;
     const item = doc.timeline.features.find((f) => f.id === e.id)!;
     const [{ offers }, spec] = await Promise.all([offerFaces(doc, lastScene), featureSpec(kernel, doc, item).catch(() => null)]);
     if (editEnd !== e || designDoc() !== doc) return;
@@ -5259,11 +5266,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (e.picking) drawEditPreview();
   }
   /** A click while Edit feature's Up to a face waits for its face: Flip is set to the side the face lies on. */
-  function pickEditEnd(pointer: { profile: string | null; face?: number | null }) {
+  function pickEditEnd(pointer: { profile: string | null; face?: number | null }, scene: Scene | null) {
     const e = editEnd;
     if (e === null) return;
     const doc = designDoc();
-    const picked = pointer.profile !== null && e.faces.some((o) => o.id === pointer.profile) ? { to: pointer.profile, label: endFaceLabel(doc, pointer.profile) } : pointer.face != null ? endFaceAt(doc, lastScene, pointer.face, e.id) : null;
+    const picked = pointer.profile !== null && e.faces.some((o) => o.id === pointer.profile) ? { to: pointer.profile, label: endFaceLabel(doc, pointer.profile) } : pointer.face != null ? endFaceAt(doc, scene, pointer.face, e.id) : null;
     if (picked === null) return;
     if ("refused" in picked) return void editBox.showError(picked.refused);
     const plane = endPlane(picked.to);
