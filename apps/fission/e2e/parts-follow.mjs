@@ -2,11 +2,13 @@
 // sizes typed and extruded 10; a hole drawn on its top; Dimension, a click on the hole's rim and one on the body's right edge, 10
 // typed: its centre goes to 60 − 10 = 50, still 12 up. A second hole 45 across and 15 up from the back right corner: 60 − 45 = 15
 // across and 40 − 15 = 25 up. Then the bracket's 60 double-clicked and typed 90: the holes go to 80 and 45. Undone, 50 and 15.
-// 1280 px with a mouse; 375 px with taps does the first hole. Screenshots go to E2E_SHOTS when set. Run with `npm run e2e`
+// Then snaps that hold: a pocket clicked from the left edge to the right one and a circle clicked in the middle still reach both
+// edges and stay in the middle at 90; and a circle placed by eye is said not to follow, in one line over the view.
+// 1280 px with a mouse; 375 px with taps does the first hole, a circle on the right edge and the line. Screenshots go to E2E_SHOTS when set. Run with `npm run e2e`
 // (after `npm run build`).
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
-import { launch } from "./browser.mjs";
+import { extent, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { closePanels, pickPlane, sheetsClearFor } from "./start.mjs";
 
@@ -143,6 +145,34 @@ async function check(name, width, touch, fn) {
   }
 }
 
+/** The bracket's typed `was` double-clicked in its sketch and typed `now`, the sketch finished. */
+async function retype(page, was, now) {
+  const [first] = await sketches(page);
+  const width = first.constraints.find((c) => c.kind === "distance" && c.value === was);
+  await page.locator(`#timeline li[data-item="${first.id}"]`).dblclick();
+  const label = page.locator(`[data-dimension="${width.id}"]`);
+  await label.waitFor();
+  await still(page);
+  const b = await label.boundingBox();
+  await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+  await until(page, () => document.activeElement?.tagName === "INPUT", null, `the ${was} open to type`);
+  await page.keyboard.press("Control+A");
+  await page.keyboard.type(String(now));
+  await page.keyboard.press("Enter");
+  await until(page, ([id, mm]) => document.querySelector(`[data-dimension="${id}"]`)?.textContent?.includes(mm), [width.id, String(now)], `${now} taken`);
+  await page.click("#finish-sketch");
+  await sketching(page, false);
+  await rebuilt(page);
+}
+/** The words shown over the view on leaving a sketch, wholly on screen and under nothing; null when there are none. */
+const quietLine = (page) => page.evaluate(() => {
+  const line = document.querySelector("#wont-follow-line");
+  if (!line || line.hidden) return null;
+  const b = line.getBoundingClientRect();
+  if (b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight) return `off screen: ${JSON.stringify(b)}`;
+  return line.textContent;
+});
+
 /** A hole drawn at `c`, its rim and then the body at `on` picked with Dimension, the sizes typed. */
 async function hole(page, c, on, sizes, name, tap) {
   await press(page, "#sketch-tool-circle", tap);
@@ -205,6 +235,70 @@ await check("a hole 10 from the edge and one 45 across from the corner stay so w
   await page.keyboard.press("Control+Z");
   await rebuilt(page);
   await holesAt(page, [[50, 12], [15, 25]], "undone");
+});
+
+await check("a pocket clicked from edge to edge and a circle clicked in the middle follow the 60 to 90; one placed by eye is said not to", 1280, false, async (page) => {
+  await bracket(page, false);
+  await onTop(page, false);
+  await press(page, "#sketch-tool-rectangle");
+  await at(page, [0, 6, 10]);
+  await at(page, [60, 13, 10]);
+  await until(page, () => document.querySelector("#viewport").dataset.sketchLines === "4", null, "the pocket");
+  await press(page, "#sketch-tool-circle");
+  const mid = await screen(page, [30, 20, 10]);
+  await page.mouse.move(mid.x, mid.y);
+  await shot(page, "middle-guides");
+  await at(page, [30, 20, 10]);
+  await page.mouse.move(...Object.values(await screen(page, [34, 20, 10])));
+  await type(page, { diameter: 6 });
+  await holesAt(page, [[30, 20]], "the middle of 60 × 40");
+  await page.keyboard.press("Escape");
+  await shot(page, "held");
+  await page.click("#finish-sketch");
+  await sketching(page, false);
+  assert.equal(await quietLine(page), null, "all of it follows");
+  await retype(page, 60, 90);
+  await holesAt(page, [[45, 20]], "the middle of 90 × 40");
+  const pocket = (await sketches(page))[1];
+  const [left, right] = extent(pocket.curves.filter((c) => c.kind === "line").flatMap((c) => [c.start, c.end]).map((id) => pocket.points.find((p) => p.id === id).x));
+  assert.ok(Math.abs(left) < 1e-4 && Math.abs(right - 90) < 1e-4, `the pocket from ${left} to ${right}`);
+  assert.equal(await page.locator("#timeline li[data-failed], #timeline li[data-warned]").count(), 0, "nothing failed or warned");
+  await shot(page, "held-90");
+  // By eye, in line with nothing.
+  await onTop(page, false);
+  await press(page, "#sketch-tool-circle");
+  await at(page, [70, 28, 10]);
+  await page.mouse.move(...Object.values(await screen(page, [73, 28, 10])));
+  await type(page, { diameter: 5 });
+  await page.click("#finish-sketch");
+  await sketching(page, false);
+  await until(page, () => document.querySelector("#wont-follow-line")?.hidden === false, null, "the line said");
+  assert.match(await quietLine(page), /^Sketch 3 won't move if Body 1 changes size\. To make it follow, snap to Body 1's edges or add a Dimension from them\.$/);
+  await shot(page, "by-eye");
+});
+
+await check("on a phone, with taps, a circle on the body's edge is held there and one placed by eye is said not to follow", 375, true, async (page) => {
+  await bracket(page, true);
+  await onTop(page, true);
+  const [x, y] = await far(page);
+  await press(page, "#sketch-tool-circle", true);
+  await at(page, [x, y - 27, 10], true);
+  await type(page, { diameter: 8 });
+  await until(page, () => JSON.parse(window.fissionTest.projectText()).workspaces.design.sketches.at(-1).constraints.some((c) => c.kind === "vertical"), null, "held on the edge");
+  const [c] = await centres(page);
+  assert.equal(c.x, x);
+  await press(page, "#finish-sketch", true);
+  await sketching(page, false);
+  assert.equal(await quietLine(page), null);
+  await onTop(page, true);
+  await press(page, "#sketch-tool-circle", true);
+  await at(page, [x - 18, y - 30, 10], true);
+  await type(page, { diameter: 5 });
+  await press(page, "#finish-sketch", true);
+  await sketching(page, false);
+  await until(page, () => document.querySelector("#wont-follow-line")?.hidden === false, null, "the line said");
+  assert.match(await quietLine(page), /^Sketch 3 won't move/);
+  await shot(page, "phone-by-eye");
 });
 
 await check("on a phone, with taps, a hole is dimensioned from the body's edge", 375, true, async (page) => {

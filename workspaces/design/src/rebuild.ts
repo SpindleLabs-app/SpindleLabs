@@ -42,7 +42,7 @@ import { chamferSided, sideOf, sideTurned } from "./chamfer-sides.ts";
 import { ownPoints } from "./own-points.ts";
 import { laidOnPlane } from "./construct-lay.ts";
 import { CONSTRUCT_KINDS, constructPlaneItem, isConstructPlane, readConstructRef, sameAnswer, sameBase, sameWay, type ConstructAnswer, type ConstructBase, type ConstructParams, type LineWay } from "./construct-data.ts";
-import { bodyIdOf, bodyItem, bodyNumbers, buildingItems, chamferOf, constructOf, isChamferItem, isConstructItem, insideWallName, isShellItem, shellOf, isPatternItem, isPiece, numberPieces, combineBodies, duplicatedBody, extrudeOperation, isCombineItem, isDuplicateItem, isOperationExtrude, isMoveItem, isSketchExtrude, isSketchItem, keepsSplits, keptOf, ownShape, profileSizeRefused, sketchInputs, specOf, type CombineOperation, type DesignDocument, type KeptShape, type Sketch, type SketchPlane } from "./document.ts";
+import { bodyIdOf, bodyItem, bodyNumbers, buildingItems, chamferOf, constructOf, isChamferItem, isConstructItem, insideWallName, isShellItem, shellOf, isPatternItem, isPiece, numberPieces, combineBodies, duplicatedBody, extrudeOperation, isCombineItem, isDuplicateItem, isOperationExtrude, isMoveItem, isSketchExtrude, isSketchItem, keepsSplits, keptOf, ownShape, profileSizeRefused, sketchNeeds, specOf, type CombineOperation, type DesignDocument, type KeptShape, type Sketch, type SketchPlane } from "./document.ts";
 import { centredSpec, isSymmetricParams } from "./extrude-symmetric.ts";
 import { isThroughParams, throughDistance, throughWords, withDistance } from "./extrude-through.ts";
 import { bareFrame, carried, faceFeature, faceReference, frameNow, frameOf, isFaceSketch, movedFrame, offBase, offChamfer, onChamfer, chamferFrame, onBase, planeWords, sketchMiddle, squared, worldFrame, type BodyFrame, type PlaneWarning, type SketchPlacement } from "./face-sketch.ts";
@@ -1413,8 +1413,8 @@ function profileCapNamed(list: readonly NamedBody[], name: string, tag: readonly
 async function placeSketch(f: Feature, done: Record<string, FeatureResult>, bodies: Bodies, cache: BodyCache, index: DocIndex, kernel: KernelCalls): Promise<FeatureResult> {
   const content = index.sketches.get(f.id)!;
   const featureId = isFaceSketch(f) ? faceFeature(f.intent.parameters.plane as string)! : null;
-  // Q3 and rule 13: the face's feature first, then each a pin names, then each a projection names (27d), in order.
-  for (const id of sketchInputs(f, content)) {
+  // Q3 and rule 13: the face's feature first, then each a pin names, then each a projection names (27d), in order; not one only lined up with (`sketchNeeds`).
+  for (const id of sketchNeeds(f, content)) {
     const on = done[id];
     if (on?.status === "suppressed") return { status: "greyed", by: id };
     if (on?.status === "greyed") return { status: "greyed", by: on.by };

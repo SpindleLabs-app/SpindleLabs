@@ -14,11 +14,12 @@
 
 import { bodiesChanged, bodyWords, readings, shapings, sketchHolds } from "./body-uses.ts";
 import type { Feature } from "@fission/core";
-import { bodyIdOf, bodyItem, combineBodies, constructOf, isCombineItem, EYE_ROWS, eyeOrder, isExtrudeJoin, isHidden, isOperationExtrude, isPiece, isDuplicateItem, isMoveItem, isSketchItem, isConstructItem, makesBody, NAME_LIMIT, numberBodies, numberedWhenBuilt, operationMakers, ORIGIN_PLANES, nameKey, relabelled, shown, takenNames, type DesignDocument, type Sketch } from "./document.ts";
+import { bodyIdOf, holdsIn, bodyItem, combineBodies, constructOf, isCombineItem, EYE_ROWS, eyeOrder, isExtrudeJoin, isHidden, isOperationExtrude, isPiece, isDuplicateItem, isMoveItem, isSketchItem, isConstructItem, makesBody, NAME_LIMIT, numberBodies, numberedWhenBuilt, operationMakers, ORIGIN_PLANES, nameKey, relabelled, shown, takenNames, type DesignDocument, type Sketch } from "./document.ts";
 import { faceFeature, isFacePlane } from "./face-sketch.ts";
 import { renamedSummary } from "./summary-names.ts";
 import { constructPlaneItem } from "./construct-data.ts";
 import { laidOnPlane } from "./construct-lay.ts";
+import { deleteCurves } from "./sketch-select.ts";
 
 /** The undo step each timeline edit is recorded as, from the item's name ("Delete Sketch 1"). */
 export const TIMELINE_STEPS = {
@@ -73,7 +74,9 @@ export function deleteItem(doc: DesignDocument, id: string): DesignDocument {
 }
 
 /** `deleteItem` before its body's number goes. */
-function deletedItem(doc: DesignDocument, id: string): DesignDocument {
+function deletedItem(was: DesignDocument, id: string): DesignDocument {
+  // A sketch only in line with its body lets that go and stays as it is; a point snapped to it is kept, and says it is lost.
+  const doc = lineUpsLetGo(was, was.sketches.map((s) => s.id), id);
   const item = itemIn(doc, id);
   const all = doc.timeline.features;
   const k = all.indexOf(item);
@@ -242,6 +245,32 @@ function link(doc: DesignDocument, f: Feature, on: Feature): string {
  * item 2), for the items that made its target and its tools.
  */
 export function reorderItem(doc: DesignDocument, id: string, to: number): Reordered {
+  const asked = reordered(doc, id, to);
+  if ("doc" in asked) return asked;
+  // In the way only because a sketch is in line with a body (snap-holds.ts): nobody asked for that in words, so it is let go,
+  // those of the sketch dragged or of the ones dragged past.
+  const all = doc.timeline.features;
+  const k = all.findIndex((f) => f.id === id);
+  const passed = to < k ? all.slice(to, k + 1) : all.slice(k, to + 1);
+  const free = lineUpsLetGo(doc, isSketchItem(all[k]) ? [id] : passed.map((f) => f.id));
+  const got = free === doc ? asked : reordered(free, id, to);
+  return "doc" in got ? got : asked;
+}
+
+/** The document with the sketches `sketches` no longer held in line with a body (snap-holds.ts), or with what `feature` made only; itself when none is. */
+export function lineUpsLetGo(doc: DesignDocument, sketches: readonly string[], feature?: string): DesignDocument {
+  let next = doc;
+  for (const s of doc.sketches) {
+    if (!sketches.includes(s.id) || s.pins === undefined) continue;
+    const plane = doc.timeline.features.find((f) => f.id === s.id)?.intent.parameters.plane;
+    const on = new Map(s.pins.map((p) => [p.point, p.feature ?? (isFacePlane(plane) ? faceFeature(plane) : null)]));
+    const ids = holdsIn(s).filter((h) => feature === undefined || on.get(h.point) === feature).map((h) => h.constraint);
+    if (ids.length > 0) next = deleteCurves(next, s.id, ids);
+  }
+  return next;
+}
+
+function reordered(doc: DesignDocument, id: string, to: number): Reordered {
   const item = itemIn(doc, id);
   const features = doc.timeline.features.filter((f) => f !== item);
   if (!Number.isInteger(to) || to < 0 || to > features.length) throw new Error(`${itemName(item)} can't go to place ${shown(to)} of a timeline of ${features.length + 1} items`);

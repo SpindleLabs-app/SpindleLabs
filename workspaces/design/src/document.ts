@@ -2953,6 +2953,35 @@ export function sketchInputs(f: Feature, content: Pick<Sketch, "pins" | "project
 }
 
 /**
+ * The sketch's snaps that hold (snap-holds.ts): each one's constraint, its own point, and the point it keeps in place. That point of
+ * its own is on no curve, follows a body, and is level or upright with the point drawn by a constraint numbered below it, which
+ * none made by a person is: they pick points that are there.
+ */
+export function holdsIn(sketch: Pick<Sketch, "curves" | "constraints" | "pins">): { constraint: string; point: string; held: string }[] {
+  const pinned = new Set(sketch.pins?.map((p) => p.point));
+  if (pinned.size === 0) return [];
+  for (const c of sketch.curves) for (const p of curvePoints(c)) pinned.delete(p);
+  return sketch.constraints.flatMap((c) =>
+    c.kind !== "horizontal" && c.kind !== "vertical"
+      ? []
+      : [[c.a, c.b], [c.b, c.a]].flatMap(([point, held]) => {
+          const [made, at] = [idNumber(c.id), idNumber(point)];
+          return pinned.has(point) && made !== null && at !== null && made < at ? [{ constraint: c.id, point, held }] : [];
+        }),
+  );
+}
+
+/**
+ * What a sketch goes grey with: its `sketchInputs` less any body its points are only held in line with (`holdsIn`). Nobody asked
+ * for that tie in words, so with the body suppressed the sketch, and what is built from it, stay as they are, and follow it
+ * again when it is back.
+ */
+export function sketchNeeds(f: Feature, content: Sketch | undefined): string[] {
+  const holds = new Set(content?.pins ? holdsIn(content).map((h) => h.point) : []);
+  return sketchInputs(f, content === undefined || holds.size === 0 ? content : { ...content, pins: content.pins!.filter((p) => !holds.has(p.point)) });
+}
+
+/**
  * One question's lookups and answers (app hunt 11-04): `greyedBy` and
  * `builds` ask again about what each item is built on, so without these a
  * stack of sketches each pinned to the two bodies before it took time
@@ -2983,9 +3012,9 @@ function asking(document: DesignDocument): Asked {
   return { document, byId, sketches, contents, marker: end, greyed: new Map(), builds: new Map() };
 }
 
-/** What an item is built on, of the items in the timeline: a sketch's (`sketchInputs`); an extrude of a sketch, the sketch, then (with an operation) the items that made its bodies; else nothing. */
+/** What an item is built on, of the items in the timeline: a sketch's (`sketchNeeds`); an extrude of a sketch, the sketch, then (with an operation) the items that made its bodies; else nothing. */
 function inputsOf(a: Asked, f: Feature): Feature[] {
-  if (isSketchItem(f)) return sketchInputs(f, a.contents.get(f.id)).flatMap((id) => a.byId.get(id) ?? []);
+  if (isSketchItem(f)) return sketchNeeds(f, a.contents.get(f.id)).flatMap((id) => a.byId.get(id) ?? []);
   // A construction is greyed by what it is made from, as a sketch by its face; it builds, followed or held, as a sketch does.
   if (isConstructItem(f)) return f.dependsOn.flatMap((id) => a.byId.get(id) ?? []);
   if (onBodies(f)) return f.dependsOn.flatMap((id) => a.byId.get(id) ?? []);
@@ -3081,7 +3110,7 @@ function walk(document: DesignDocument): { building: Set<Feature>; greyed: Map<F
     // An extrude's sketches: one per profile's sketch, each once (version 18), the first profile's first.
     const extruded = isSketchExtrude(f) ? extrudeSketches(f) : [];
     const own = extruded.flatMap((id) => sketches.get(id) ?? []);
-    const inputs = isSketchItem(f) ? sketchInputs(f, contents.get(f.id)).flatMap((id) => byId.get(id) ?? []) : onBodies(f) || isConstructItem(f) ? f.dependsOn.flatMap((id) => byId.get(id) ?? []) : [...own, ...makersOf(byId, f)];
+    const inputs = isSketchItem(f) ? sketchNeeds(f, contents.get(f.id)).flatMap((id) => byId.get(id) ?? []) : onBodies(f) || isConstructItem(f) ? f.dependsOn.flatMap((id) => byId.get(id) ?? []) : [...own, ...makersOf(byId, f)];
     // Each profile's sketch, or its own kept shape when the sketch is gone (version 20: one per profile, `profileParts`).
     const partBuilds = (part: Feature) => {
       const input = sketches.get(part.intent.parameters.sketch);

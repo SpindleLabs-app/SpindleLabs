@@ -76,9 +76,10 @@ type Hole = "none" | "combine" | "extrude" | "join";
  * 10 × 10 × 20 = 2,000 through Box 1's part, 46,000); "extrude", a rectangle x 5..15, y 5..15 on XY extruded 20 as a Cut
  * of Body 1 (the same hole); "join", Box 3 40 × 30 × 20 moved x +80 joined to Body 1 by Combine 2 (72,000, the top x
  * 0..120); "none". `off`: that later item suppressed while the pad is drawn. Then Create sketch clicked on the top at
- * (60, 15), over Box 2's part: a pad x 55..65, y 10..20, extruded 5 (500, z 20..25).
+ * (60, 15), over Box 2's part: a pad x 55..65, y 10..20, extruded 5 (500, z 20..25). Its corners are placed with Shape snap off:
+ * y 10 is in line with the middle of the hole's side (y 5..15), and a corner snapped there stays in line with the hole (`snap`).
  */
-async function start(later: Hole, off = false, lift = 0) {
+async function start(later: Hole, off = false, lift = 0, snap = false) {
   let doc: DesignDocument = partDocument("box", 40, 30, 20);
   const box1 = doc.timeline.features[0].id;
   const b2 = insertPreset(doc, "box", 40, 30, 20);
@@ -102,7 +103,10 @@ async function start(later: Hole, off = false, lift = 0) {
   const top = facesWhere(a.mesh()!, (p) => p[2] === 20 + lift);
   assert.equal(top.length, 1, "one top face");
   await a.pick({ face: top[0], point: [60, 15, 20 + lift] } as never);
-  for (const [x, y] of [[55, 10], [65, 10], [65, 20], [55, 20], [55.3, 9.8]]) await a.click(x, y);
+  if (!snap) a.$("#sketch-snap")!.click();
+  for (const [x, y] of [[55, 10], [65, 10], [65, 20], [55, 20]]) await a.click(x, y);
+  if (!snap) a.$("#sketch-snap")!.click();
+  await a.click(55.3, 9.8); // back on the first corner
   a.$("#sketch-extrude")!.click();
   await a.settle();
   (a.$("#extrude-distance") as HTMLInputElement).value = "5";
@@ -127,6 +131,18 @@ for (const later of ["none", "combine", "extrude", "join"] as const) {
     assert.ok(await a.close());
   });
 }
+
+// Worked by hand: with Shape snap on the pad's near corners, at y 10, are in line with the middle of the hole's side and stay so.
+// Box 2 taken 10 along y takes the far corners from y 20 to 30 with it and the near ones stay level with the hole, at 10.
+test("a pad on Box 2's part snapped in line with a hole in Box 1's: that side stays in line with the hole when Box 2 moves", async () => {
+  const s = await start("combine", false, 0, true);
+  const a = s.a;
+  assert.deepEqual((await pad(a, s.pad)).pad, [[55, 10, 20], [65, 20, 25]]);
+  await editMove(a, s.move, { y: "10" });
+  assert.deepEqual((await pad(a, s.pad)).pad, [[55, 10, 20], [65, 30, 25]]);
+  assert.equal(a.warning(), null);
+  assert.ok(await a.close());
+});
 
 // Worked by hand: the hole is at x 5..15, 40 mm from the pad, and the top it cuts stays one face at z 20, so nothing
 // the pad stands on changes: switched on (46,000) or off again (48,000, and with the Combine off Box 3, 10 × 10 × 30 =
