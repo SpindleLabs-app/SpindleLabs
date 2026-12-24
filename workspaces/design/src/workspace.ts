@@ -8137,6 +8137,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** A size typed in box `i`, kept through the redraws since and put back in the box, for the body it was typed for (`boxesBackTo`), not the one the boxes show once the presses before it have landed. */
   function sizePressed(i: number, typed: string, part: HeldPart, start: string | null, typing: number) {
     if (typedAhead[i] === typing) typedAhead[i] = 0;
+    for (const [j, box] of inputs.entries()) if (j !== i && typedAhead[j] === 0) sizeTexts[j] = box.value; // nothing waits in it: it is as it shows
     if (!boxesBackTo(part)) return putSize(i, sizeTexts[i]);
     editStart[i] = part === "shown" ? (saved?.sizes[i] ?? null) : start;
     putSize(i, typed);
