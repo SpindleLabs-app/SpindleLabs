@@ -245,6 +245,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       const showTo = (label: string | null) => {
         toPicked = label !== null;
         toFace.textContent = label ?? TO_PICK;
+        toFace.toggleAttribute("data-wait", label === null); // read by the phone's floating bar (phone-float.ts)
         okNow();
       };
       const buttonOf = { through, wall, to: upTo };
