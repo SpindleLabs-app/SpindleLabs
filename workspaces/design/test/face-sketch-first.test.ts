@@ -34,8 +34,8 @@ test("hand-worked upgrade: version 21's face sketch with a body frame opens mark
   // no `face` at all, so nothing is added to it; everything else is as written.
   const opened = readDesignDocument({ ...json(doc), version: 21 });
   assert.equal(opened.version, 38);
-  // Version 30 (SL #759 item 4) marks it as drawn before that too (`unbased`), as every face sketch with a body frame.
-  assert.deepEqual(faceOf(opened, top), { ...faceOf(doc, top), first: true, unbased: true });
+  // Version 30 (SL #759 item 4) marks it as drawn before that too (`unbased`), as every face sketch with a body frame, and version 38 so too (`sided`).
+  assert.deepEqual(faceOf(opened, top), { ...faceOf(doc, top), first: true, unbased: true, sided: true });
   assert.equal(faceOf(opened, flat), undefined);
   assert.deepEqual({ ...opened, sketches: [] }, { ...doc, sketches: [] });
   // Saved and opened again: still marked, nothing more.

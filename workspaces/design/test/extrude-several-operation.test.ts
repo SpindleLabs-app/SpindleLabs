@@ -301,7 +301,8 @@ test("the data: version 36 holds several profiles with an operation, older versi
   assert.throws(() => readDesignDocument({ ...JSON.parse(JSON.stringify(doc)), version: 35 }), /says version 35 but has an extrude of several profiles that joins, cuts or intersects, which version 36 brought/);
   // One profile, or several as a new body, in version 35 data opens as it is.
   for (const fine of [await several(p.doc, p.sketch, p.holes, -4, null), await several(p.doc, p.sketch, p.holes.slice(0, 1), -4, { operation: "cut", bodies: [BOX] })])
-    assert.deepEqual(readDesignDocument({ ...JSON.parse(JSON.stringify(fine.doc)), version: 35 }), fine.doc);
+    // Its sketch on a face is marked as drawn before version 38.
+    assert.deepEqual(readDesignDocument({ ...JSON.parse(JSON.stringify(fine.doc)), version: 35 }), { ...fine.doc, sketches: fine.doc.sketches.map((s) => (s.face ? { ...s, face: { ...s.face, sided: true } } : s)) });
   const broken = (change: (f: { dependsOn: string[] }) => void) => {
     const d = JSON.parse(JSON.stringify(doc));
     change(d.timeline.features[2]);

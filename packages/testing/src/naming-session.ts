@@ -339,7 +339,6 @@ export async function runNaming(subject: NamingSubject, setup: Setup, steps: rea
     last = renamed(first, mod);
     const d = namingDiff(want, last);
     if (d) throw fail("rebuild", d);
-    const faces = namingFaces(model.doc);
     for (const item of model.doc.items) {
       const res = want.results[item.id];
       if (res.kind === "suppressed" || res.kind === "greyed") {

@@ -47,8 +47,8 @@ test("the version tells old from new: the same data says version 3 and is rename
 });
 
 test("data newer than version 30 is refused, naming the versions this SpindleLabs reads", () => {
-  const data = { ...JSON.parse(JSON.stringify(partDocument("box", 40, 30, 20))), version: 38 };
-  assert.throws(() => readDesignDocument(data), /Design data version 38 is not one this SpindleLabs reads \(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36 or 38\)/);
+  const data = { ...JSON.parse(JSON.stringify(partDocument("box", 40, 30, 20))), version: 39 };
+  assert.throws(() => readDesignDocument(data), /Design data version 39 is not one this SpindleLabs reads \(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37 or 38\)/);
 });
 
 /** partDocument's box as file data, broken by `mutate`. */
@@ -132,7 +132,7 @@ test("an item depending on itself, or on an item after it, is refused on open na
 test("design data newer than version 38 is refused as a NewerFormatError; text '38' or 35.5 is not newer, only wrong", async () => {
   const { NewerFormatError } = await import("@fission/core");
   const data = (version: unknown) => ({ ...JSON.parse(JSON.stringify(partDocument("box", 40, 30, 20))), version });
-  assert.throws(() => readDesignDocument(data(38)), (e) => e instanceof NewerFormatError);
-  assert.throws(() => projectFromJson(projectToJson({ ...emptyProject("P"), workspaces: { design: data(38) } }), [designWorkspace]), (e) => e instanceof NewerFormatError && /design workspace's data: Design data version 38/.test(e.message));
+  assert.throws(() => readDesignDocument(data(39)), (e) => e instanceof NewerFormatError);
+  assert.throws(() => projectFromJson(projectToJson({ ...emptyProject("P"), workspaces: { design: data(39) } }), [designWorkspace]), (e) => e instanceof NewerFormatError && /design workspace's data: Design data version 39/.test(e.message));
   for (const v of ["38", 35.5]) assert.throws(() => readDesignDocument(data(v)), (e) => e instanceof Error && !(e instanceof NewerFormatError));
 });

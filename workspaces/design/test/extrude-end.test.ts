@@ -249,7 +249,7 @@ test("the data: it reads back the same, older data can't hold an end, and each w
   const face = `face:${shelf.item}/bottom`;
   const up = extruded(shelf.doc, [2, 2], [6, 6], 5, { to: face });
   const wall = extruded(shelf.doc, [2, 2], [6, 6], 5, "wall", { operation: "cut", bodies: [shelf.body] });
-  assert.equal(DESIGN_VERSION, 37);
+  assert.equal(DESIGN_VERSION, 38);
   for (const d of [up.doc, wall.doc]) assert.deepEqual(readDesignDocument(JSON.parse(JSON.stringify(d))), d);
   for (const d of [up.doc, wall.doc]) assert.throws(() => readDesignDocument({ ...JSON.parse(JSON.stringify(d)), version: 36 }), /says version 36 but has an extrude going up to a face or through one wall only/);
   const plain = setExtrudeEnd(up.doc, "distance", up.id);
