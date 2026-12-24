@@ -322,7 +322,7 @@ test(`seeded: ${SEEDS} sessions × ${STEPS} steps on Design agree with the model
     "sketch:followed",
     "sketch:side",
     "sketch:turned",
-    "sketch:facing-in",
+    "sketch:turned-round",
     "sketch:plane-lost",
     "solid:source-lost",
     "solid:kept",

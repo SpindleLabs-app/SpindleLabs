@@ -121,7 +121,9 @@ function placementOf(p: StackPrism, built: readonly ModelBody[]): Placement {
   const face = built[p.on.prism].faces.find((f) => faceName(f.key) === faceName(p.on!.face));
   if (!face || !face.outward) throw new Error(`prism ${p.on.prism} has no flat face ${faceName(p.on.face)}`);
   const point = face.corners ? face.corners[0] : face.disc!.centre;
-  return { ...frameNow(p.on.drawn, p.on.side, face.outward, point), side: p.on.side };
+  const frame = frameNow(p.on.drawn, p.on.side, face.outward, point);
+  // It looks the way its face does now (naming-model.ts rule 2, Design data version 38).
+  return { ...frame, side: dot(frame.normal, face.outward) < 0 ? -1 : 1 };
 }
 
 /** One prism in the world, its sketch placed by `placement`. */

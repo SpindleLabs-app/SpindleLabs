@@ -19,11 +19,11 @@
 //    that plane, so editing the outline under it never moves the circle
 //    across the face (answer 1: the 40 × 30 rectangle becomes 60 × 30 and
 //    the hole stays put; answer 5: a longer extrude carries the sketch up).
-// 2. A face sketch keeps the side it was drawn from: it faces the face's
-//    outward normal when drawn and never flips after. A cut goes against
-//    that way by its depth, so flipping the extrude under it leaves the cut
-//    pointing away from the body (answer 2: "No target body"; the body
-//    stays).
+// 2. A face sketch always faces the way its face looks out of the body, so
+//    flipping the extrude under it turns it round with the face and a cut,
+//    which goes against that way by its depth, still goes into the body
+//    (Design data version 38, 24 Dec 2026; until then it kept the side it was
+//    drawn from and the cut of answer 2 found no target body).
 // 3. A cut builds when its circle and its body overlap with some area and
 //    some height, however little (answer 3: the hypotenuse through the hole
 //    cuts the hole in half, no error), and fails "no target body" when they
@@ -58,7 +58,7 @@
 //    shortest way, keeping the face side its normal was on (the normal of
 //    the plane nearer the one drawn; a face turned exactly a right angle
 //    takes its outward side); the sketch's own side against that normal
-//    (rule 2) never changes. A side's frame is then (along the side, up).
+//    is the way the face looks now (rule 2). A side's frame is then (along the side, up).
 // 9. Suppressing a feature greys every item built on it, all the way down,
 //    with no warning (Q3); nothing else changes, and unsuppressing brings
 //    them back as they were.
@@ -270,7 +270,7 @@ export interface DeletePlan {
 export type NamingFault =
   | "frame-follows-face"
   | "plane-stays-put"
-  | "normal-follows-face"
+  | "side-stays"
   | "bite-fails"
   | "empty-cut-builds"
   | "delete-keeps-dependents"
@@ -308,7 +308,7 @@ export type NamingFault =
 export const NAMING_FAULTS: readonly NamingFault[] = [
   "frame-follows-face",
   "plane-stays-put",
-  "normal-follows-face",
+  "side-stays",
   "bite-fails",
   "empty-cut-builds",
   "delete-keeps-dependents",
@@ -609,7 +609,7 @@ export function placeOn(faces: readonly ModelFace[], s: FaceSketch, faults: Read
     if (faults.has("plane-stays-put")) origin = s.drawn.origin;
     if (faults.has("origin-at-corner")) origin = f.point;
     if (faults.has("frame-follows-face")) origin = [origin[0] + f.centroid[0] - s.drawn.centroid[0], origin[1] + f.centroid[1] - s.drawn.centroid[1], origin[2]];
-    const side = faults.has("normal-follows-face") ? sign(dot3(frame.normal, f.outward)) : s.side;
+    const side = faults.has("side-stays") ? s.side : sign(dot3(frame.normal, f.outward));
     return { placement: { ...frame, origin, side }, matches: 1 };
   }
   const placement = faults.has("lost-plane-moves") ? XY_PLACEMENT : (s.kept ?? XY_PLACEMENT);
