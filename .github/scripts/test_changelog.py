@@ -1,5 +1,6 @@
 """Tests for changelog.py: python3 -m unittest discover -s .github/scripts"""
 
+import json
 import os
 import random
 import shutil
@@ -614,6 +615,28 @@ class WhatsNewInPr(unittest.TestCase):
         self.assertIn("don't delete it", problems[0])
 
 
+class CheckTimes(unittest.TestCase):
+    SECTIONS = parse_changelog("# C\n\n## 0.2.1 (2026-10-29)\n\n- c\n\n## 0.2.0 (2026-10-28)\n\n- b\n\n## 0.1.0 (2026-10-27)\n\n- a\n")[1]
+    GOOD = {"0.2.0": "2026-10-28T23:30:00Z", "0.2.1": "2026-10-29T02:00:00Z"}
+
+    def problems(self, **changes):
+        times = {**self.GOOD, **{k.replace("v", "").replace("_", "."): t for k, t in changes.items()}}
+        return changelog.check_times(json.dumps({k: t for k, t in times.items() if t}), self.SECTIONS)
+
+    def test_in_order(self):
+        self.assertEqual(self.problems(), [])  # 0.1.0 is older than the first time kept: its day is enough
+
+    def test_each_break_is_caught(self):
+        t = changelog.TIMES
+        self.assertEqual(self.problems(v0_2_1=None), [f"{t}: 0.2.1 has no time; fold with changelog.py fold"])
+        self.assertEqual(self.problems(v0_2_1="2026-10-30T00:00:00Z"),
+                         [f"{t}: 0.2.1 has the time 2026-10-30T00:00:00Z, but CHANGELOG.md dates it 2026-10-29"])
+        self.assertEqual(self.problems(v0_2_1="2026-10-29"), [f"{t}: 0.2.1 has the time 2026-10-29, but CHANGELOG.md dates it 2026-10-29"])
+        self.assertEqual(self.problems(v0_3_0="2026-10-29T02:00:00Z"), [f"{t}: 0.3.0 is not a version in CHANGELOG.md"])
+        for bad in ("[]", "nonsense"):
+            self.assertIn("isn't a JSON object", changelog.check_times(bad, self.SECTIONS)[0])
+
+
 class RealGit(unittest.TestCase):
     """The commands on real repositories: pull requests merged with merge
     commits (as the merge queue does), in an order unlike their names'."""
@@ -717,8 +740,13 @@ class RealGit(unittest.TestCase):
         self.assertEqual(code, 0, after)
         self.assertTrue(after.startswith(START.split("## ")[0] + "## 0.32.24 (2026-10-30)\n\n- Entry b.\n\n## 0.32.23 (2026-10-29)"), after)
         self.assertEqual(self.run_script("check"), (0, "CHANGELOG.md and changelog.d/ are in order\n"))
-        # The folded versions have only their day now; the new one its moment.
-        self.assertEqual(self.run_script("times"), (0, '{"0.32.24": "2026-10-30T02:00:00Z"}\n'))
+        # The fold kept the moments, so no date in the app moves; the new version adds its own.
+        self.assertEqual(self.run_script("times"), (0, '{"0.32.22": "2026-10-28T23:30:00Z", "0.32.23": "2026-10-29T02:00:00Z", '
+                                                       '"0.32.24": "2026-10-30T02:00:00Z"}\n'))
+        # A second fold keeps them all.
+        self.assertEqual(self.run_script("fold")[0], 0)
+        self.assertEqual(self.run_script("times")[1].count("Z"), 3)
+        self.assertEqual(self.run_script("check")[0], 0)
 
     def test_times_leave_out_a_line_joining_a_folded_version(self):
         # n (none) joins 0.32.21, which CHANGELOG.md already dates the 27th:

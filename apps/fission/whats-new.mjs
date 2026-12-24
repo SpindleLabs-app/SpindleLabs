@@ -11,8 +11,8 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SCRIPT = fileURLToPath(new URL("../../.github/scripts/changelog.py", import.meta.url));
 
 /**
- * { text, version, times }: the numbered list, the version and when each version reached main (UTC; those folded into
- * CHANGELOG.md have only the day in the list), or the committed file, null and {} when they can't be worked out.
+ * { text, version, times }: the numbered list, the version and when each version reached main (UTC; versions
+ * up to 0.35.41 have only the day in the list), or the committed file, null and {} when they can't be worked out.
  * `exact` (SPINDLE_WHATS_NEW_EXACT=1, the live build in pages.yml) throws instead of falling back, so the live site
  * never ships without the newest changes. `run` is execFileSync (a test passes a fake).
  */
