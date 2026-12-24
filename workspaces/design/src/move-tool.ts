@@ -9,10 +9,11 @@
 // move.ts.
 
 import type { BodySpec, DisplayMesh, Feature, GeometryReference, KernelCalls, MoveHandle, StlFile } from "@fission/core";
-import { actsOnBodies, bodyIdOf, bodyItem, constructOf, isDuplicateItem, isMoveItem, isOperationExtrude, kernelHeld, MOVE_PARAMS, type DesignDocument, type SketchPlane } from "./document.ts";
+import { actsOnBodies, bodyIdOf, bodyItem, constructOf, isDuplicateItem, isMoveItem, isOperationExtrude, isSketchExtrude, kernelHeld, MOVE_PARAMS, type DesignDocument, type SketchPlane } from "./document.ts";
 import { mirrorOf, type MirrorPlane } from "./duplicate.ts";
 import { constructPlaneItem } from "./construct-data.ts";
 import { featureSpec } from "./extrude.ts";
+import { endIsFound } from "./extrude-end.ts";
 import { factorOf, madeAfter, movedBodies, moveValues, type MoveBox, type MoveValues } from "./move.ts";
 import { BodyCache, rebuildTimeline } from "./rebuild.ts";
 import { bodyOf, type Scene } from "./scene.ts";
@@ -413,7 +414,7 @@ export async function refusedMove(kernel: KernelCalls, next: DesignDocument, id:
 /**
  * The body solid feature `f` ends as in `doc`: what the STL download and
  * other workspaces are handed. A body no Move moves is its feature's own
- * (`featureSpec`); one a Move moves is the rebuild's (on a body store of
+ * (`featureSpec`); one a Move moves, or that ends on a face, is the rebuild's (on a body store of
  * its own), so it is where the timeline put it, or refused with the
  * rebuild's words when it is not built (35e2b's browser check: the STL of a
  * moved box came out where the box was made).
@@ -424,14 +425,15 @@ export async function endSpec(kernel: KernelCalls, doc: DesignDocument, f: Featu
 
 /**
  * `endSpec` of each of `features`, in order, with one rebuild for all the
- * moved ones (clumsy hunt 2026-11-04: the STL of 50 moved bodies rebuilt the
+ * ones it must place or measure (clumsy hunt 2026-11-04: the STL of 50 moved bodies rebuilt the
  * whole design 50 times, minutes with nothing on screen). Throws for the
  * first one that is not built, as `endSpec` does.
  */
 export async function endSpecs(kernel: KernelCalls, doc: DesignDocument, features: readonly Feature[]): Promise<BodySpec[]> {
   // Moved, or used by a Combine (35f1): only a rebuild says where it ends.
   // A Duplicate's copy (35e2) too: only the rebuild makes it.
-  const moved = (f: Feature) => isDuplicateItem(f) || doc.timeline.features.some((m) => (actsOnBodies(m) || isOperationExtrude(m)) && m.dependsOn.includes(f.id));
+  // So is an extrude up to a face (version 37), whose length only the rebuild finds.
+  const moved = (f: Feature) => isDuplicateItem(f) || (isSketchExtrude(f) && endIsFound(f.intent.parameters)) || doc.timeline.features.some((m) => (actsOnBodies(m) || isOperationExtrude(m)) && m.dependsOn.includes(f.id));
   let build: Awaited<ReturnType<typeof rebuildTimeline>> | null = null;
   if (features.some(moved)) {
     const cache = BodyCache.ofItsOwn(kernel);

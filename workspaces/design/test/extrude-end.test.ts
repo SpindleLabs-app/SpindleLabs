@@ -7,7 +7,7 @@
 // refusals, the version step) and the edits that keep or let go of an end.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { BodySpec } from "@fission/core";
+import { KernelError, type BodySpec, type KernelCalls } from "@fission/core";
 import { nodeKernel } from "../../../packages/testing/src/node-kernel.ts";
 import { sketchHolds } from "../src/body-uses.ts";
 import { changePreset, DESIGN_VERSION, insertPreset, partDocument, readDesignDocument, type DesignDocument } from "../src/document.ts";
@@ -16,6 +16,9 @@ import { distanceTo, END_PARALLEL, endWords, levelPlane, throughWall, TO_NO_SYMM
 import { setExtrudeFlip } from "../src/extrude.ts";
 import { drawnOnFace } from "../src/face-sketch.ts";
 import { insertMove, NO_MOVE } from "../src/move.ts";
+import { endSpec, endStls } from "../src/move-tool.ts";
+import { CURVED_END, endFaceAt, laterEnd } from "../src/end-face.ts";
+import { joinBodies, shownBodies } from "../src/scene.ts";
 import { BodyCache, rebuildTimeline } from "../src/rebuild.ts";
 import { addFaceSketch, addSketch, drawRectangle } from "../src/sketch.ts";
 import { MAX_TYPED, MIN_TYPED } from "../src/typed-entry.ts";
@@ -303,4 +306,79 @@ test("the edits: each end takes the last one's place, says itself in the summary
   // The body whose face it is is held by it, so it can't be moved past what makes that face.
   const holds = sketchHolds(ended(to), item(ended(to)))!;
   assert.deepEqual([marker.body, plate.body].map(holds), ["going up to a face of", null]);
+});
+
+test("the STL of an extrude up to a face is as long as the rebuild makes it, not the distance typed last; a refused one says why", async () => {
+  // A 10 × 10 post from z = 0 up to a shelf's underside at z 25, typed as 4: the STL reaches 25 (the browser check found it 4 long).
+  const shelf = box(null, [40, 40, 5], [0, 0, 25]);
+  const post = extruded(shelf.doc, [10, 10], [20, 20], 4, { to: `face:${shelf.item}/bottom` });
+  const feature = post.doc.timeline.features.find((f) => f.id === post.id)!;
+  const [stl] = await endStls(kernel, post.doc, [{ body: `body:${post.id}`, feature, name: "Post" }]);
+  const b = new DataView(stl.bytes.buffer, stl.bytes.byteOffset, stl.bytes.byteLength);
+  const heights = Array.from({ length: b.getUint32(80, true) * 3 }, (_, k) => b.getFloat32(84 + 50 * Math.floor(k / 3) + 12 + 12 * (k % 3) + 8, true));
+  assert.deepEqual([Math.min(...heights), Math.max(...heights)], [0, 25]);
+  // The shelf moved to z −5: its underside is behind.
+  const behind = extruded(box(null, [40, 40, 5], [0, 0, -9]).doc, [10, 10], [20, 20], 4, { to: `face:${shelf.item}/bottom` });
+  await assert.rejects(endSpec(kernel, behind.doc, behind.doc.timeline.features.find((f) => f.id === behind.id)!), /behind/);
+});
+
+test("what the wall was found from is kept with the build, so a rebuild of an unchanged design asks the kernel for no body again", async () => {
+  const p = pipe(3);
+  const one = extruded(insertMove(p.doc, [p.body], { ...NO_MOVE, z: 15 }).doc, [10, -2], [14, 2], 1, "wall", { operation: "cut", bodies: [p.body] });
+  let made = 0;
+  const counted: KernelCalls = { ...kernel, call: ((op: string, ...args: never[]) => {
+    if (/^body_(build|boolean|move)$/.test(op)) made++;
+    return (kernel.call as (op: string, ...args: never[]) => Promise<unknown>)(op, ...args);
+  }) as KernelCalls["call"] };
+  const cache = new BodyCache(counted);
+  try {
+    await rebuildTimeline(one.doc, cache, counted);
+    assert.ok(made > 0);
+    made = 0;
+    await rebuildTimeline(one.doc, cache, counted);
+    assert.equal(made, 0);
+  } finally {
+    await cache.close();
+  }
+});
+
+test("an Intersect the kernel refuses while looking for the wall is that refusal, never read as no wall there", async () => {
+  const p = pipe(3);
+  const one = extruded(insertMove(p.doc, [p.body], { ...NO_MOVE, z: 15 }).doc, [10, -2], [14, 2], 1, "wall", { operation: "cut", bodies: [p.body] });
+  const refusing: KernelCalls = { ...kernel, call: ((op: string, ...args: unknown[]) =>
+    op === "body_boolean" && args[2] === "intersect" ? Promise.reject(new KernelError({ kind: "invalid-result", message: "planted refusal", inputs: [] } as never)) : (kernel.call as (op: string, ...args: unknown[]) => Promise<unknown>)(op, ...args)) as KernelCalls["call"] };
+  const cache = new BodyCache(refusing);
+  try {
+    const r = (await rebuildTimeline(one.doc, cache, refusing)).results[one.id];
+    assert.equal(r.status, "failed");
+    assert.match((r as { message: string }).message, /planted refusal/);
+  } finally {
+    await cache.close();
+  }
+});
+
+test("a face is refused as an end in words: curved, the extrude's own, a later item's; a flat one of an earlier item is taken", async () => {
+  // Box 1, a square post 5 up from it, then a cylinder made after the post.
+  const one = box(null, [40, 40, 10]);
+  const post = extruded(one.doc, [10, 10], [20, 20], 5, "distance");
+  const doc = insertPreset(post.doc, "cylinder", 10, 10, 8).doc;
+  const cache = new BodyCache(kernel);
+  try {
+    const build = await rebuildTimeline(doc, cache, kernel);
+    const scene = joinBodies(await shownBodies(doc, build, cache), build);
+    const said = (id: string | null) => {
+      const out = new Set<string>();
+      for (let f = 0; f < scene.bodies.reduce((n, b) => n + b.view.faces, 0); f++) {
+        const got = endFaceAt(doc, scene, f, id);
+        assert.ok(got !== null, `face ${f}`);
+        out.add("refused" in got ? got.refused : got.to.split("/")[0]);
+      }
+      return [...out].sort();
+    };
+    assert.deepEqual(said(post.id), [CURVED_END, `face:${one.item}`, laterEnd("the extrude itself"), laterEnd("Cylinder 1")].sort());
+    // For a new extrude, at the end of the timeline, every flat face will do.
+    assert.deepEqual(said(null), [CURVED_END, `face:${one.item}`, `face:${post.id}`, `face:${doc.timeline.features.at(-1)!.id}`].sort());
+  } finally {
+    await cache.close();
+  }
 });

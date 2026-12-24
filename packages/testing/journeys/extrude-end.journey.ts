@@ -63,8 +63,17 @@ test("a post up to a shelf: only faces level with it are offered, the preview re
   assert.deepEqual([p.to, p.distance, p.flip], [`face:${other}/bottom`, 20, undefined]);
   assert.match(last(a.doc()).intent.summary, /up to a face of Box 2/);
   assert.deepEqual(reopen(a.doc()), a.doc());
+  assert.equal((a.$("#height-row") as HTMLElement).hidden, true, "no distance to type in the Parameters section");
   const rod = `body:${last(a.doc()).id}`;
   near((await fresh(changePreset(a.doc(), "feature-1", "box", 60, 40, 35))).bodies[rod].vol, 15 * ROD, "Box 1 made 35 tall");
+  // The same edit made in the app, which rebuilds only what the edit reaches: the post on screen is 15 long too.
+  await a.menu("feature-1", "edit");
+  await type(a, "35", "#edit-height");
+  await press(a, "#feature-edit-ok");
+  // The mesh drawn holds the two boxes, 84,000 and 24,000 mm³, and the post, less what its polygon leaves of the circle.
+  const drawn = (a.volume() - 108_000) / (15 * ROD);
+  assert.ok(drawn > 0.95 && drawn < 1.0001, `made 35 tall in the app: ${drawn} of the post`);
+  assert.equal((await fresh(a.doc())).bodies[rod].hi[2], 50);
   await a.close();
 });
 

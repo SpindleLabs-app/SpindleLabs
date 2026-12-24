@@ -8,7 +8,8 @@ import { areaIn, boxShown, commaWords, describeProvenance, readSizeText, summary
 import { currentUnit, downstreamChip, formatQuantity as fmt, UNIT_EVENT, type ChipInfo } from "@fission/ui";
 import { densityWords, massMaterials, massShown, readMassMaterial, SOLID_NOTE, writeMassMaterial } from "./body-mass.ts";
 import { SHAPES } from "./commands.ts";
-import type { PartKind } from "./document.ts";
+import { isSketchExtrude, type PartKind } from "./document.ts";
+import { endIsFound } from "./extrude-end.ts";
 import { SHAPE_LABELS } from "./toolbar.ts";
 import { NAME_NOTE } from "./references.ts";
 import { lengthRefused, MIN_TYPED } from "./typed-entry.ts";
@@ -418,6 +419,8 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
       shownFeature = feature;
       drawIntent();
       $("provenance").textContent = feature === null ? NONE : describeProvenance(feature.provenance);
+      // An extrude whose length is found (Through all, up to a face) has no distance to type here: Edit feature lets it go first.
+      if (feature !== null && isSketchExtrude(feature)) $("height-row").hidden = endIsFound(feature.intent.parameters);
       $("no-part").hidden = feature !== null;
       // With nothing selected the rest of the panel is about the last body made: said, or its sizes read as nobody's (Ben 2026-12-22).
       $("selection-about").textContent = feature === null ? "" : ` The sizes and numbers below are for ${feature.provenance.self.label}.`;

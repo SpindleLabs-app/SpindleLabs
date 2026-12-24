@@ -62,7 +62,7 @@ export const extrudeSummaryOf = (f: Feature): string => {
 };
 
 /** How far an extrude goes, in its summary: "by 5 mm", "through all", "through one wall", "up to a face of Box 1". */
-function endSaid(f: Feature, distance: number): string {
+export function endSaid(f: Feature, distance: number): string {
   const end = extrudeEnd(f);
   if (typeof end === "string") return end === "through" ? "through all" : end === "wall" ? "through one wall" : `by ${distance} mm`;
   const [item] = endItems(f);
