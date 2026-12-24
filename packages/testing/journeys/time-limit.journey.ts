@@ -142,11 +142,17 @@ test("legal calls of each size take less than their units × the calibration, wi
   // Export STL's "this is solid" check of long, many-toothed parts (hunt B2, 2026-11-12: priced at a thousandth of a unit
   // a triangle, the comb took about 150 times its units and the 10 s floor hid it on a fast machine, while the browser
   // took 14.5 s and was stopped). Each a legal extrude under the 2,000 profile corners, its STL checked as Download STL does.
-  for (const [what, spec] of [["a 249.5 mm comb of 499 teeth", comb()], ["a 250 mm strip with 499 slots", slotted()], ["a 3 m strip with 600 round holes", holed(600)]] as const) {
+  // The comb and the slotted strip may take 1.3 times their units since kernel 0.34.27 (2026-12-24), which checks them
+  // slower: side by side on one quiet machine the comb took 0.84 of its units against 0.69 and the strip 0.80 against
+  // 0.59. On CI's shared machines the comb came out at 0.78, 0.89, 1.21 and 1.24 over four runs (0.60 to 0.94 with the
+  // kernel before, over ten) and the strip at 0.72 and 0.84 (0.52 to 0.96 before). The app's own limit is unchanged, four
+  // times the units, so neither part comes near being stopped. Back to 1 once the kernel's check is as fast again.
+  const SLOWER_CHECK = 1.3;
+  for (const [what, spec, slower] of [["a 249.5 mm comb of 499 teeth", comb(), SLOWER_CHECK], ["a 250 mm strip with 499 slots", slotted(), SLOWER_CHECK], ["a 3 m strip with 600 round holes", holed(600), 1]] as const) {
     const file = entry.export_stl(spec, "part").bytes;
     // 50 bytes a triangle after the 84-byte header.
     const triangles = (file.length - 84) / 50;
-    check(`${what} (${triangles} triangles) checked solid`, callUnits("check_solid", [file], () => undefined), () => {
+    check(`${what} (${triangles} triangles) checked solid`, slower * callUnits("check_solid", [file], () => undefined), () => {
       const [ms, report] = timed(() => entry.check_solid(file));
       // A sound part is never called broken; the check may stop at its own budget and say "unfinished" (these do today).
       assert.notEqual(report.verdict, "problems", what);
