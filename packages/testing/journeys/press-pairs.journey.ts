@@ -38,6 +38,11 @@ const ROWS: [why: string, rows: string[]][] = [
   ["Copy pressed as the sketch is left, and Escape after coming back", [
     "sketch 0 shape extrude-key suppress copy-paste", "sketch 0 typed-line restore copy-paste", "sketch 3 move-edit-ok away escape eye-origin width", "model 3 copy-paste away save copy-paste escape",
   ]],
+  // Extrude up to a face (24 Dec 2026): straight after an Undo Edit feature offered no face to pick, and of two extrudes in a row the second had none.
+  ["the flat face an extrude stops at, picked while others wait", [
+    "model 0 undo edit-to-ok", "model 0 height undo edit-to-ok", "model 0 extrude-to-ok extrude-to-ok", "model 0 extrude-ok extrude-to-ok", "model 0 suppress undo extrude-to-ok",
+    "model 0 height extrude-to-ok", "model 1 height edit-to-ok", "model 0 edit-to-ok height", "model 0 edit-to-ok undo",
+  ]],
 ];
 
 for (const [why, rows] of ROWS) {
