@@ -27,6 +27,9 @@ import { MAX_TYPED, MIN_TYPED } from "./typed-entry.ts";
 /** How an extrude's length is found: the distance typed, through every body it works on, through the first wall, or up to the face so named. */
 export type ExtrudeEnd = "distance" | "through" | "wall" | { to: string };
 
+/** Which of them, as the panels' buttons say it. */
+export type EndKind = "distance" | "through" | "wall" | "to";
+
 /** The end an extrude's parameters say. */
 export function endOfParams(p: Readonly<Record<string, unknown>>): ExtrudeEnd {
   if (typeof p.to === "string") return { to: p.to };
@@ -47,6 +50,9 @@ export const WALL_WORDS = "Through this wall only";
 export const WALL_TITLE = "Cut through the first wall only and leave whatever is behind it: if the wall is made thicker later, the cut still goes through it";
 export const WALL_ONLY_CUT = "Through this wall only is for Cut.";
 export const WALL_NO_SYMMETRIC = "Through this wall only goes one way from the sketch: turn it off for Symmetric (Flip turns its way round).";
+
+/** The panel's words for several profiles with the face between their sketches. */
+export const TO_BETWEEN = "The shapes picked lie on both sides of this face, so they can't all go up to it: pick another face.";
 
 /** Why an extrude's end can't be found. */
 export type EndRefusal = "lost" | "ambiguous" | "curved" | "slanted" | "level" | "behind" | "too-far" | "no-wall";
@@ -79,6 +85,12 @@ export function wayOf(spec: BodySpec): { origin: readonly number[]; way: [number
 export function aheadTo(spec: BodySpec, face: FlatFace): number | "slanted" {
   const at = wayOf(spec)!;
   return sine(face.normal, at.way) > END_PARALLEL ? "slanted" : dot(from(face.point, at.origin), at.way);
+}
+
+/** Whether extrude `spec`, turned either way, could end on `face`. */
+export function canEndOn(spec: BodySpec, face: FlatFace): boolean {
+  const d = aheadTo(spec, face);
+  return typeof d === "number" && Math.abs(d) >= MIN_TYPED && Math.abs(d) <= MAX_TYPED;
 }
 
 /** The distance extrude `spec` goes to end on `face`, or why it can't. */

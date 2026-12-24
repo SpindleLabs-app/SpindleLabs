@@ -202,7 +202,7 @@ test("Design data the panel can't show is refused when the file is opened, each 
   assert.throws(broken((d) => (d.timeline.features = {})), /Design data has no timeline/);
   // Everything deleted (24f4): opens as a design with no body.
   assert.equal(partOf(projectFromJson(JSON.stringify({ ...JSON.parse(HAND_WRITTEN), workspaces: { design: { ...JSON.parse(HAND_WRITTEN).workspaces.design, profiles: [], timeline: { features: [] } } } }), DESIGN).workspaces.design as DesignDocument), null);
-  assert.throws(broken((d) => ((d as { version: number }).version = 37)), /Design data version 38 is not one this SpindleLabs reads \(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36 or 37\)/);
+  assert.throws(broken((d) => ((d as { version: number }).version = 38)), /Design data version 38 is not one this SpindleLabs reads \(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36 or 37\)/);
   const extrude = (edit: (d: DesignDocument) => void) => {
     const doc = partDocument("slot", 40, 30, 20);
     edit(doc);

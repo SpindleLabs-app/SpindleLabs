@@ -12,7 +12,8 @@
 
 import { commaWords, KernelError, readSizeText, type BodySpec, type Feature, type KernelCalls } from "@fission/core";
 import { changePreset, isOperationExtrude, profileSizeRefused, isSketchExtrude, ownShape, shapeOf, shown, specOf, type DesignDocument, type PartKind, type PartSizes } from "./document.ts";
-import { featureSpec, isFlipped, isSymmetric, isThrough, setExtrudeDistance, setExtrudeFlip, setExtrudeRegion, setExtrudeSymmetric } from "./extrude.ts";
+import { endFaceLabel } from "./end-face.ts";
+import { extrudeEnd, featureSpec, isFlipped, isSymmetric, isThrough, setExtrudeDistance, setExtrudeFlip, setExtrudeRegion, setExtrudeSymmetric } from "./extrude.ts";
 import type { RegionRef } from "./regions.ts";
 import type { Outline } from "./profiles.ts";
 import { parameterRows, SIZE_KEYS, type SizeKey } from "./properties.ts";
@@ -32,6 +33,10 @@ export interface EditableFeature {
   symmetric?: boolean;
   /** An extrude of a sketch's Through all (version 23; only a Cut or Intersect can tick it). */
   through?: boolean;
+  /** Its Through this wall only (version 37; only a Cut can tick it). */
+  wall?: boolean;
+  /** The face it goes up to (version 37), in words; none while it goes up to none. */
+  upTo?: string;
 }
 
 function featureIn(doc: DesignDocument, id: string): Feature {
@@ -43,13 +48,19 @@ function featureIn(doc: DesignDocument, id: string): Feature {
 /** Whether item `id` has sizes to edit: every solid feature (a preset or an extrude of a sketch); a sketch is edited with Edit Sketch (25a3), a Move with its own panel (35e2b). */
 export const canEditFeature = (f: Feature) => ownShape(f) || isOperationExtrude(f);
 
+/** An extrude's Through this wall only and Up to a face, as the panel shows them. */
+function endShown(doc: DesignDocument, f: Feature): Pick<EditableFeature, "wall" | "upTo"> {
+  const end = extrudeEnd(f);
+  return { wall: end === "wall", ...(typeof end !== "string" && { upTo: endFaceLabel(doc, end.to) }) };
+}
+
 /** Item `id`'s sizes as the panel shows them: the boxes its shape uses (parameterRows), with the values it has now. */
 export function editableFeature(doc: DesignDocument, id: string): EditableFeature {
   const f = featureIn(doc, id);
   if (!canEditFeature(f)) throw new Error(`${itemName(f)} is a sketch: it has no sizes to edit`);
   const { shape, sizes } = shapeOf(doc, f);
   const keys = parameterRows(shape).filter((r) => r.shown).map((r) => r.key);
-  return isSketchExtrude(f) ? { id, name: itemName(f), shape, sizes, keys, flip: isFlipped(f), symmetric: isSymmetric(f), through: isThrough(f) } : { id, name: itemName(f), shape, sizes, keys };
+  return isSketchExtrude(f) ? { id, name: itemName(f), shape, sizes, keys, flip: isFlipped(f), symmetric: isSymmetric(f), through: isThrough(f), ...endShown(doc, f) } : { id, name: itemName(f), shape, sizes, keys };
 }
 
 /** OK's words when the design changed while the kernel checked the sizes (another edit, Undo): nothing was recorded. */

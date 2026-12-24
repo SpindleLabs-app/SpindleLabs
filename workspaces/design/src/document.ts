@@ -2860,7 +2860,8 @@ export function readDesignDocument(data: unknown): DesignDocument {
     // Its other profiles (version 18), each of a sketch before it (or deleted), none twice.
     if (Object.hasOwn(p, "more")) checkMore(p.more, f, i, byId);
     const extruded = extrudeSketches(f);
-    const needs = extrudeInputs(f);
+    // An operation's own list is checked with its bodies (`checkOperation`).
+    const needs = Object.hasOwn(p, "operation") ? extruded : [...extruded, ...endItems(f)];
     if (!Array.isArray(f.dependsOn) || !f.dependsOn.includes(p.sketch as string) || (!Object.hasOwn(p, "operation") && (f.dependsOn.length !== needs.length || needs.some((s, k) => f.dependsOn[k] !== s))))
       throw new Error(needs.length > extruded.length ? `Design feature ${f.id} must depend on exactly what it extrudes and the item whose face it goes up to (${needs.join(", ")})` : extruded.length === 1 ? `Design feature ${f.id} extrudes ${p.sketch} but does not depend on it` : `Design feature ${f.id} extrudes ${extruded.join(" and ")} but does not depend on exactly them, in that order`);
     if (!isFiniteNumber(p.distance)) throw new Error(`Design feature ${f.id}: distance ${shown(p.distance)} is not a number of mm`);
