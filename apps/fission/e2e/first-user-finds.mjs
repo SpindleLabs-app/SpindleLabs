@@ -72,7 +72,7 @@ try {
   await until(page, () => document.querySelector("#viewport").dataset.rebuilding === "false", null, "built");
   await page.click("#extrude");
   await until(page, () => /closed outline/.test(document.getElementById("extrude-status").textContent), null, "Sketch 1 chosen");
-  await page.selectOption("#extrude-operation", "cut");
+  await page.click('#extrude-operation input[value="cut"]');
   await page.fill("#extrude-distance", "-5");
   await until(page, () => !document.getElementById("extrude-ok").disabled, null, "OK on");
   await page.click("#extrude-ok");

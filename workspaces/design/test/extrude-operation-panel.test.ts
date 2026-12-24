@@ -81,7 +81,10 @@ function setup() {
     tick: (body, on) => heard.push(`tick ${body} ${on}`),
   });
   const $ = <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
-  return { window, doc, panel, heard, $ };
+  /** A press on an operation's picture, and the one shown as picked. */
+  const choose = (op: string) => doc.querySelector<HTMLInputElement>(`#extrude-operation input[value="${op}"]`)!.click();
+  const shown = () => doc.querySelector<HTMLInputElement>("#extrude-operation input:checked")!.value;
+  return { window, doc, panel, heard, $, choose, shown };
 }
 
 test("without operations (Combine hidden) the panel has no Operation row and says the extrude is a new body", () => {
@@ -95,18 +98,16 @@ test("without operations (Combine hidden) the panel has no Operation row and say
 });
 
 test("hand-worked: the Operation row starts at New body; Cut shows the list, and OK needs both a closed outline and a body ticked", () => {
-  const { panel, heard, $ } = setup();
+  const { panel, heard, $, choose, shown } = setup();
   panel.show("Sketch 1", "20", true);
-  const select = $<HTMLSelectElement>("extrude-operation");
-  assert.deepEqual([...select.options].map((o) => [o.value, o.textContent]), [["new", "New body"], ["join", "Join"], ["cut", "Cut"], ["intersect", "Intersect"]]);
-  assert.equal(select.value, "new");
+  assert.deepEqual([...$("extrude-operation").querySelectorAll("label")].map((l) => [l.querySelector("input")!.value, l.textContent]), [["new", "Separate piece"], ["join", "Add to it"], ["cut", "Cut away"], ["intersect", "Intersect"]]);
+  assert.equal(shown(), "new");
   assert.equal($("extrude-bodies").hidden, true);
   // New body with a closed outline: OK on.
   panel.showStatus("Sketch 1 makes a closed outline.", true);
   assert.equal(panel.ready, true);
   // Cut: the list shows; with nothing listed yet OK is off.
-  select.value = "cut";
-  select.dispatchEvent(new (select.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+  choose("cut");
   assert.deepEqual(heard, ["operation cut"]);
   assert.equal(panel.operation, "cut");
   assert.equal($("extrude-bodies").hidden, false);
@@ -131,23 +132,21 @@ test("hand-worked: the Operation row starts at New body; Cut shows the list, and
   panel.showStatus("Sketch 1 makes a closed outline.", true);
   panel.showBodies([], "Tick a body to cut.", false);
   assert.equal(panel.ready, false);
-  select.value = "new";
-  select.dispatchEvent(new (select.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
+  choose("new");
   assert.equal($("extrude-bodies").hidden, true);
   assert.equal($("extrude-what").textContent, NEW_BODY_NOTE);
   assert.equal(panel.ready, true);
 });
 
 test("the list's words never show under New body, and opening the panel again starts at New body", () => {
-  const { panel, $ } = setup();
+  const { panel, $, choose, shown } = setup();
   panel.show("Sketch 1", "20", true);
   panel.showBodies([{ body: "body:feature-1", label: "Body 1", ticked: true }], "The extrude is cut from Body 1.", true);
   assert.equal($("extrude-what").textContent, NEW_BODY_NOTE);
-  const select = $<HTMLSelectElement>("extrude-operation");
-  select.value = "join";
+  choose("join");
   panel.hide();
   panel.show("Sketch 2", "5", true);
-  assert.equal($<HTMLSelectElement>("extrude-operation").value, "new");
+  assert.equal(shown(), "new");
   assert.equal(panel.operation, "new");
 });
 
@@ -177,12 +176,7 @@ test("hand-worked: a Cut whose extrude only touches the bodies ticked says it po
 });
 
 test("a new body from a profile on a body's face says it cuts no hole, whatever was chosen in between", () => {
-  const { panel, $ } = setup();
-  const choose = (op: string) => {
-    const select = $<HTMLSelectElement>("extrude-operation");
-    select.value = op;
-    select.dispatchEvent(new (select.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("change"));
-  };
+  const { panel, $, choose } = setup();
   panel.show("Sketch 1", "20", true, true);
   assert.equal($("extrude-what").textContent, "This adds a separate piece. It does not cut a hole.");
   // Cut has its own words; back to New body, the face's come back.
@@ -215,4 +209,30 @@ test("hand-worked: of an extrude's several boxes, one is enough to reach a body,
   assert.equal(touchingOnly([on, into], bodies).size, 0);
   assert.equal(touchingOnly([into, on], bodies).size, 0);
   assert.equal(touchingOnly([far], bodies).size, 0);
+});
+
+test("the three letters pick their pictures from the Distance box and typed sizes keep theirs; the picture shown pressed again is still a pick", () => {
+  const { window, panel, heard, $, shown } = setup();
+  panel.show("Sketch 1", "20", true);
+  const key = (k: string, held = {}) => {
+    const e = new (window as unknown as { KeyboardEvent: typeof KeyboardEvent }).KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true, ...held });
+    $("extrude-distance").dispatchEvent(e);
+    return [shown(), e.defaultPrevented];
+  };
+  assert.deepEqual(key("x"), ["cut", true]);
+  assert.deepEqual(key("A"), ["join", true]);
+  assert.deepEqual(key("p"), ["new", true]);
+  assert.deepEqual(key("x", { ctrlKey: true }), ["new", false], "Ctrl+X still cuts text");
+  // Every letter a size can hold (mm, cm, in, ft) goes in the box.
+  for (const k of [..."mcinft0123456789.-"]) assert.deepEqual(key(k), ["new", false], k);
+  assert.deepEqual(heard, ["operation cut", "operation join", "operation new"]);
+  $("extrude-operation").querySelector<HTMLInputElement>('input[value="new"]')!.click();
+  assert.deepEqual(heard.at(-1), "operation new");
+  assert.equal(heard.length, 4);
+  // What Extrude chose by itself is shown and not reported; from the view the letters do the same; hidden, they do nothing.
+  panel.showOperation("cut");
+  assert.deepEqual([shown(), heard.length], ["cut", 4]);
+  assert.deepEqual([panel.pickKey("a"), shown(), panel.pickKey("z")], [true, "join", false]);
+  panel.show("Sketch 1", "20");
+  assert.equal(panel.pickKey("x"), false);
 });

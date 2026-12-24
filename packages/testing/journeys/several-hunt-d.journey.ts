@@ -69,9 +69,7 @@ test("D2: Edit feature makes a two-profile extrude a Join: both squares joined, 
   const a = await app(doc);
   assert.equal(r6(a.volume()), 4200);
   assert.equal(await a.menu(extrude, "edit"), null);
-  const sel = a.$("#edit-operation") as HTMLSelectElement;
-  sel.value = "join";
-  sel.dispatchEvent(new a.window.Event("change", { bubbles: true }) as unknown as Event);
+  (a.$('#edit-operation input[value="join"]') as HTMLElement).click();
   await a.settle();
   a.$("#feature-edit-ok")!.click();
   await a.settle();

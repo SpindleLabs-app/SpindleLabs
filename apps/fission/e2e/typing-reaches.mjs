@@ -135,8 +135,7 @@ try {
       });
       await check("A10: Enter after Through all is OK, and it stays on", false, async (page, w) => {
         await cutOpen(w);
-        await page.click("#extrude-operation");
-        await page.selectOption("#extrude-operation", "cut");
+        await page.click('#extrude-operation input[value="cut"]');
         await page.click("#extrude-through");
         assert.equal(await page.getAttribute("#extrude-through", "aria-pressed"), "true");
         await w.extrudeReady();
@@ -144,12 +143,11 @@ try {
         await page.waitForFunction(() => document.getElementById("extrude-panel")?.hidden === true, null, { timeout: 8000 }).catch(async () => assert.fail(`Enter made nothing; Through all is ${await page.getAttribute("#extrude-through", "aria-pressed")}`));
         await w.until("a hole through", () => document.querySelector("#volume")?.textContent === "22,000 mm³"); // 24,000 − 10 · 10 · 20
       });
-      await check("A10: a number typed after a button or a list in the panel is the Distance", false, async (page, w) => {
+      await check("A10: a number typed after a button or a picture in the panel is the Distance", false, async (page, w) => {
         await cutOpen(w);
-        await page.click("#extrude-operation");
-        await page.selectOption("#extrude-operation", "cut");
+        await page.click('#extrude-operation input[value="cut"]');
         await page.keyboard.type("6");
-        await becomes(page, "#extrude-distance", "6", "after the Operation list");
+        await becomes(page, "#extrude-distance", "6", "after the Operation pictures");
         await page.click("#extrude-symmetric");
         await page.keyboard.type("8");
         await becomes(page, "#extrude-distance", "8", "after Symmetric");

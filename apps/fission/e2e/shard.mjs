@@ -71,6 +71,7 @@ export const SECONDS = {
   "export-3mf.mjs": 14,
   "export-failed.mjs": 4,
   "export-rebuilding.mjs": 16,
+  "extrude-chooses.mjs": 12,
   "extrude-drag.mjs": 29,
   "extrude-operation.mjs": 22,
   "extrude-regions.mjs": 30,

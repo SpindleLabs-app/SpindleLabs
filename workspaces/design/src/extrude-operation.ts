@@ -12,8 +12,8 @@ import type { BodyView } from "@fission/core";
 import { COMBINE_OPERATIONS, type CombineOperation } from "./document.ts";
 import { listWords } from "./misses.ts";
 
-/** What Extrude's panel calls each operation (Fusion's: New Body, Join, Cut, Intersect). */
-export const EXTRUDE_OPERATION_WORDS: Record<ExtrudeOperation, string> = { new: "New body", join: "Join", cut: "Cut", intersect: "Intersect" };
+/** What Extrude's panel calls each operation, in plain words (other programs' New body, Join, Cut and Intersect; operation-pictures.ts). */
+export const EXTRUDE_OPERATION_WORDS: Record<ExtrudeOperation, string> = { new: "Separate piece", join: "Add to it", cut: "Cut away", intersect: "Intersect" };
 
 /** Extrude's operations: a new body (the default, and the only one while Combine is hidden), or Join, Cut or Intersect with bodies before it. */
 export type ExtrudeOperation = "new" | CombineOperation;
@@ -90,7 +90,7 @@ export function touchingOnly(reach: readonly Bounds[], bodies: readonly ListedBo
  */
 export function operationNote(operation: "join" | "cut" | "intersect", list: readonly BodyChoice[], touching: ReadonlySet<string> = new Set()): { text: string; ready: boolean } {
   const ticked = list.filter((b) => b.ticked);
-  if (list.length === 0) return { text: "The extrude reaches no body yet: change the distance or the profile, or pick New body.", ready: false };
+  if (list.length === 0) return { text: "The extrude reaches no body yet: change the distance or the profile, or pick Separate piece.", ready: false };
   if (ticked.length === 0) return { text: `Tick a body to ${operation === "join" ? "join to" : operation}.`, ready: false };
   const names = ticked.map((b) => b.label);
   const listed = listWords(names);
