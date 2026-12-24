@@ -292,9 +292,14 @@ export async function keepSize(kernel: KernelCalls, doc: DesignDocument, sketchI
   if (namingProblem(sketch, c) !== null || sketch.constraints.length >= MAX_SKETCH_CONSTRAINTS) return doc;
   const made: SketchConstraint = { id: `constraint-${doc.nextId}`, ...c };
   const trial: Sketch = { ...sketch, constraints: [...sketch.constraints, made] };
-  const got = await solvedWith(kernel, trial, made, made.kind === "distance" ? [heldEnd(sketch, made.a, made.b)] : [], true);
-  if ("refused" in got || got.sketch.points.some((p, k) => Math.hypot(p.x - sketch.points[k].x, p.y - sketch.points[k].y) > HELD_STILL)) return doc;
+  if (!(await holdsAsDrawn(kernel, trial, made, made.kind === "distance" ? [heldEnd(sketch, made.a, made.b)] : []))) return doc;
   return { ...doc, nextId: counted(doc.nextId + 1), sketches: doc.sketches.map((s) => (s === sketch ? trial : s)) };
+}
+
+/** Whether `trial`'s newest constraint `made` can stay with nothing moving: it solves, adds something to the others, and leaves every point where it was drawn. */
+export async function holdsAsDrawn(kernel: KernelCalls, trial: Sketch, made: SketchConstraint, held: string[]): Promise<boolean> {
+  const got = await solvedWith(kernel, trial, made, held, true);
+  return !("refused" in got) && got.sketch.points.every((p, k) => Math.hypot(p.x - trial.points[k].x, p.y - trial.points[k].y) <= HELD_STILL);
 }
 
 /**

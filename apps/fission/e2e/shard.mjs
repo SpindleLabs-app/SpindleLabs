@@ -153,7 +153,7 @@ export const SECONDS = {
   "open-file.mjs": 25,
   "open-tool-export.mjs": 38,
   "parameters-follow.mjs": 6,
-  "parts-follow.mjs": 12,
+  "parts-follow.mjs": 20,
   "pattern-axis.mjs": 8,
   "pattern.mjs": 26,
   "phone-community.mjs": 4,
