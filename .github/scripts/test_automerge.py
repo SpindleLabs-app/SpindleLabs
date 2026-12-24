@@ -83,6 +83,39 @@ class CiState(unittest.TestCase):
         self.assertEqual(ci_state(rest + [check("accounts database"), check("kernel")]), "success")
         self.assertEqual(ci_state(rest + [check("accounts database", conclusion="skipped"), check("kernel")]), "success")
 
+    def test_the_accounts_database_parts_gate_like_the_one_job_did(self):
+        rest = [check("app"), check("baseline"), check("mutants-in-diff"), check("e2e")]
+        one, two = "accounts database (1/2)", "accounts database (2/2)"
+        self.assertEqual(ci_state(rest + [check(one), check(two, "in_progress", None)]), "pending")
+        self.assertEqual(ci_state(rest + [check(one), check(two, "queued", None)]), "pending")
+        # Both passed, kernel not reported yet: not a pass.
+        self.assertEqual(ci_state(rest + [check(one), check(two)]), "none")
+        for bad in ("failure", "cancelled", "timed_out"):
+            self.assertEqual(ci_state(rest + [check(one, conclusion=bad), check(two)]), "failure")
+            self.assertEqual(ci_state(rest + [check(one), check(two, conclusion=bad), check("kernel", conclusion="failure")]), "failure")
+        self.assertEqual(ci_state(rest + [check(one), check(two), check("kernel")]), "success")
+        # Docs only: one skipped check, named with the unexpanded matrix text.
+        self.assertEqual(ci_state(rest + [check("accounts database (${{ matrix.part }}/2)", conclusion="skipped"), check("kernel")]), "success")
+
+    def test_a_replaced_runs_accounts_database_checks_do_not_block_a_later_green_run(self):
+        # A head whose first run was cancelled as one job (before the split) or as parts, and whose later run names
+        # them differently: the later kernel passed, so its own accounts database did, and the old ones are settled.
+        def at(hour, *names, first=0, **kw):
+            return [check(n, started=f"2026-12-24T{hour:02}:00:00Z", id=100 * hour + first + i, **kw) for i, n in enumerate(names)]
+        rest = at(2, "app", "baseline", "mutants-in-diff", "e2e")
+        parts = at(2, "accounts database (1/2)", "accounts database (2/2)", first=10)
+        kernel = at(3, "kernel")
+        for old in (at(1, "accounts database", conclusion="cancelled"),
+                    at(1, "accounts database (1/3)", "accounts database (3/3)", conclusion="cancelled")):
+            self.assertEqual(ci_state(old + rest + parts + kernel), "success")
+            # Only a kernel that passed settles them: not one that failed, was skipped or is still to come.
+            self.assertEqual(ci_state(old + rest + parts), "failure")
+            for ended in ("failure", "skipped", "cancelled"):
+                self.assertEqual(ci_state(old + rest + parts + at(3, "kernel", conclusion=ended)), "failure")
+        # A part newer than the kernel that passed (a rerun) still decides.
+        self.assertEqual(ci_state(rest + parts + kernel + at(4, "accounts database (2/2)", conclusion="failure")), "failure")
+        self.assertEqual(ci_state(rest + parts + kernel + at(4, "accounts database (2/2)", status="in_progress")), "pending")
+
     def test_a_strangers_run_on_the_same_commit_does_not_count(self):
         # Check runs belong to a commit, not a pull request: a fork pull request
         # whose head is the same commit adds its own run's checks to it (security
