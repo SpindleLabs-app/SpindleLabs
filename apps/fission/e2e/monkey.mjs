@@ -107,7 +107,7 @@ async function open(browser) {
   });
   await page.goto(url);
   // A new project starts empty (U0c): ready once the kernel has said its version and the start hint shows.
-  await page.waitForFunction(() => /kernel v/.test(document.getElementById("version")?.textContent ?? "") && document.querySelector("#start-hint")?.hidden === false, null, { timeout: 20000 });
+  await page.waitForFunction(() => !!document.getElementById("topbar")?.dataset.kernel && document.querySelector("#start-hint")?.hidden === false, null, { timeout: 20000 });
   return { context, page, errors, asks, saved: null, savedName: "Untitled.spindle", known: new Set(), design: null, seen: new Set(), combined: new Set(), tried: 0 };
 }
 
@@ -484,7 +484,7 @@ async function act(s, a) {
       const design = JSON.parse(before).workspaces?.design;
       const empty = !design || (design.timeline?.features?.length ?? 0) + (design.sketches?.length ?? 0) === 0;
       await page.waitForFunction(
-        (empty) => /kernel v/.test(document.getElementById("version")?.textContent ?? "") && (location.hash !== "#design" || document.querySelector(empty ? "#timeline .timeline-marker" : "#timeline li[data-item]") !== null),
+        (empty) => !!document.getElementById("topbar")?.dataset.kernel && (location.hash !== "#design" || document.querySelector(empty ? "#timeline .timeline-marker" : "#timeline li[data-item]") !== null),
         empty,
         { timeout: 20000 },
       );

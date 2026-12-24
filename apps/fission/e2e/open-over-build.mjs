@@ -36,7 +36,7 @@ try {
     };
   });
   await page.goto("http://localhost:4272/#design");
-  await page.waitForFunction(() => /kernel v\d/.test(document.querySelector("#version")?.textContent ?? ""), null, { timeout: 60000 });
+  await page.waitForFunction(() => !!document.getElementById("topbar")?.dataset.kernel, null, { timeout: 60000 });
   const open = (name, buffer) => page.setInputFiles("#open-file", { name, mimeType: "application/octet-stream", buffer });
   /** Until the small project's one item list and volume show, and its build has ended. */
   const built = (timeout) =>
