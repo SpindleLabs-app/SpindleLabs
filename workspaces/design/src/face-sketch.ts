@@ -16,7 +16,9 @@
 //   against it (side −1), so its x and y still read as the world's.
 // - On every rebuild the frame turns with the face the shortest way from
 //   the frame as drawn (never from the last one: two shortest turns are
-//   not one), keeping the side of the face its normal was on.
+//   not one), its x and y still the world's. When the face turns round
+//   (its extrude flipped) the sketch turns with it: `side` is worked out
+//   again (`sideNow`, version 38), so what stands on the face stays out of it.
 // - From 35e2h it is first carried by what the Moves before it did to the
 //   face's body since it was drawn (`body`: where they had put the body's
 //   own frame, the world's, when drawn; `bodyFrame` now), so a Move edited
