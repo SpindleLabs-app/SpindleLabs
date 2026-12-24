@@ -31,7 +31,7 @@ import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf,
 import { ProjectGone, shellTabs, Stayed, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { keepTyping } from "./keep-typing.ts";
-import { startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { showAppVersion, startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
 import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
@@ -1822,19 +1822,22 @@ function showShortcuts(back?: () => void) {
 // What's new (Settings > About): the public list of changes, built in from WHATS_NEW.md (whats-new.mjs). Like the
 // shortcuts list, Close and Escape go back to Settings.
 declare const __WHATS_NEW__: string;
+declare const __WHATS_NEW_TIMES__: Record<string, string>;
 declare const __APP_VERSION__: string | null;
 const whatsNewDialog = Object.assign(document.createElement("dialog"), { id: "whats-new", className: "whats-new" });
 whatsNewDialog.setAttribute("aria-labelledby", "whats-new-title");
 document.body.append(whatsNewDialog);
 function showWhatsNew(back?: () => void) {
   const note = Object.assign(document.createElement("p"), { className: "whats-new-note", textContent: whatsNewNote(__APP_VERSION__) });
-  whatsNewDialog.innerHTML = `<header class="whats-new-head"><div class="whats-new-title"><h2 id="whats-new-title">What's new</h2><button type="button" class="close">Close</button></div></header><div class="whats-new-body">${whatsNewList(parseWhatsNew(__WHATS_NEW__))}</div>`;
+  whatsNewDialog.innerHTML = `<header class="whats-new-head"><div class="whats-new-title"><h2 id="whats-new-title">What's new</h2><button type="button" class="close">Close</button></div></header><div class="whats-new-body">${whatsNewList(parseWhatsNew(__WHATS_NEW__, __WHATS_NEW_TIMES__))}</div>`;
   whatsNewDialog.querySelector(".whats-new-head")!.append(note);
   whatsNewDialog.querySelector(".close")!.addEventListener("click", () => whatsNewDialog.close());
   if (back) whatsNewDialog.addEventListener("close", back, { once: true });
   whatsNewDialog.showModal();
   whatsNewDialog.querySelector<HTMLElement>(".whats-new-body")!.scrollTop = 0;
 }
+// The top bar's number is What's new's own (the kernel's is in Settings > About); a press opens the list.
+showAppVersion($("version") as HTMLButtonElement, __APP_VERSION__, () => showWhatsNew());
 // Settings: a card dialog of sections (@fission/ui settings.ts), kept in this
 // browser alone. Close, Escape and a tap outside the card all leave it.
 const settingsDialog = Object.assign(document.createElement("dialog"), { id: "settings", className: "settings" });
@@ -1891,7 +1894,7 @@ function backFromWhatsNew() {
   document.getElementById("settings-whats-new")?.focus();
 }
 function fillSettingsNow(backToSettings: () => void) {
-  fillSettings(settingsDialog, { version: $("version").textContent ?? "", onShortcuts: () => showShortcuts(backToSettings), onWhatsNew: () => showWhatsNew(backFromWhatsNew), theme: readThemeChoice(settings()), onTheme: chooseTheme, custom: readCustom(settings()), onCustom: (c) => applyCustom(document, settings(), c).notes, unit: readUnitChoice(settings()), onUnit: chooseUnit, ...(heatShown() ? { temperature: readTemperatureChoice(settings()), onTemperature: chooseTemperature } : {}), onReportBug: () => bugReport.show(), onFeedback: () => feedback.show(), ...(__ACCOUNTS__ ? { counts: (settings().get(COUNTS_KEY, "on") as string) !== "off", onCounts: (on: boolean) => settings().set(COUNTS_KEY, on ? "on" : "off") } : {}), mouse: readMouseChoice(settings()), onMouse: chooseMouse, grid: readGridSize(settings()), onGrid: designDefaults.setGrid, snap: readGridSnap(settings()), onSnap: designDefaults.setSnap, buildTimes: readBuildTimes(settings()), onBuildTimes: designDefaults.setBuildTimes, onAiSettings: showAiSettings, ...(home ? { motion: motionChoiceOf(settings().get(HOME_MOTION_KEY, "system")), onMotion: (choice: MotionChoice) => settings().set(HOME_MOTION_KEY, choice) } : {}) });
+  fillSettings(settingsDialog, { version: __APP_VERSION__, kernel: kernelBuild, onShortcuts: () => showShortcuts(backToSettings), onWhatsNew: () => showWhatsNew(backFromWhatsNew), theme: readThemeChoice(settings()), onTheme: chooseTheme, custom: readCustom(settings()), onCustom: (c) => applyCustom(document, settings(), c).notes, unit: readUnitChoice(settings()), onUnit: chooseUnit, ...(heatShown() ? { temperature: readTemperatureChoice(settings()), onTemperature: chooseTemperature } : {}), onReportBug: () => bugReport.show(), onFeedback: () => feedback.show(), ...(__ACCOUNTS__ ? { counts: (settings().get(COUNTS_KEY, "on") as string) !== "off", onCounts: (on: boolean) => settings().set(COUNTS_KEY, on ? "on" : "off") } : {}), mouse: readMouseChoice(settings()), onMouse: chooseMouse, grid: readGridSize(settings()), onGrid: designDefaults.setGrid, snap: readGridSnap(settings()), onSnap: designDefaults.setSnap, buildTimes: readBuildTimes(settings()), onBuildTimes: designDefaults.setBuildTimes, onAiSettings: showAiSettings, ...(home ? { motion: motionChoiceOf(settings().get(HOME_MOTION_KEY, "system")), onMotion: (choice: MotionChoice) => settings().set(HOME_MOTION_KEY, choice) } : {}) });
 }
 // Report a bug (Ben, 2026-11-04, easier 2026-11-11; @fission/ui bug-report.ts): from Settings > About, one optional
 // box and the open design attached (ticked by default), sent to the report service when there is one, else a filled-in
@@ -1905,7 +1908,7 @@ const keepError = (text: string) => {
 window.addEventListener("error", (e) => keepError(`${e.message}${e.filename ? ` (${e.filename.split("/").pop()}:${e.lineno})` : ""}`));
 window.addEventListener("unhandledrejection", (e) => keepError(`Unhandled: ${e.reason instanceof Error ? `${e.reason.name}: ${e.reason.message}` : String(e.reason)}`));
 const bugReport = bugReportDialog(document, {
-  facts: () => ({ version: `${__APP_VERSION__ ?? "unknown"} (${$("version").textContent || "kernel not started"})`, browser: navigator.userAgent, screen: `${innerWidth} × ${innerHeight}`, workspace: current, errors: [...recentErrors] }),
+  facts: () => ({ version: `${__APP_VERSION__ ?? "unknown"} (${kernelBuild === null ? "kernel not started" : `kernel v${kernelBuild}`})`, browser: navigator.userAgent, screen: `${innerWidth} × ${innerHeight}`, workspace: current, errors: [...recentErrors] }),
   design: () => ({ name: projectFile || ctx.project.name || "Untitled", text: projectToJson(ctx.project) }),
   open: (url) => void window.open(url, "_blank", "noopener"),
   download: (name, text) => {
@@ -1920,7 +1923,7 @@ const bugReport = bugReportDialog(document, {
 // message, an optional reply address and an optional picture of the 3D view (shown before it goes), sent privately to
 // the same service as Report a bug; never the design.
 const feedback = feedbackDialog(document, {
-  facts: () => ({ appVersion: __APP_VERSION__ ?? "unknown", kernelVersion: ($("version").textContent ?? "").replace(/^kernel v/, "") || "not started", browser: navigator.userAgent, screen: `${innerWidth} × ${innerHeight}`, workspace: current }),
+  facts: () => ({ appVersion: __APP_VERSION__ ?? "unknown", kernelVersion: kernelBuild ?? "not started", browser: navigator.userAgent, screen: `${innerWidth} × ${innerHeight}`, workspace: current }),
   picture: async () => {
     const png = await viewer.picture().catch(() => null);
     return png ? shrinkPicture(document, png) : null;
@@ -1941,7 +1944,7 @@ ctx.history.onChange(() => {
   bodiesSeen = now;
 });
 closeOnBackdrop(settingsDialog, () => settingsDialog.close());
-/** The kernel's release, once it has started (the top bar shows it; live design waits for it). */
+/** The kernel's release, once it has started (Settings > About shows it; live design waits for it). */
 const kernelVersion = ctx.kernel.call("kernel_version") as Promise<string>;
 /**
  * Before another design takes the open one's place: true at once unless in a live session, where it asks to leave (or
@@ -1978,7 +1981,7 @@ function keptLiveCopy(id: string): void {
 }
 function liveShell(): LiveShell {
   return {
-    kernel: ($("version").textContent ?? "").replace(/^kernel v/, "") || "unknown",
+    kernel: kernelBuild ?? "unknown",
     history: ctx.history,
     project: () => ctx.project,
     setProject(project) {
@@ -2088,7 +2091,7 @@ if (__ACCOUNTS__)
         // Live design (LV1e, ?live): the open design's name and this page's kernel release; started once the kernel has
         // said its release. LV1d2: the shell's parts the Design hook works on, and where a fingerprint report goes.
         designName: () => (ctx.project ? ctx.project.name || "Untitled" : null),
-        kernel: () => ($("version").textContent ?? "").replace(/^kernel v/, "") || "unknown",
+        kernel: () => kernelBuild ?? "unknown",
         view: viewer, // pointers and "look here" (LV1f)
         ready: kernelVersion,
         shell: liveShell,
@@ -2464,8 +2467,7 @@ if (previews().demo)
 appLoaded(started.then(shownOnScreen), ctx.kernel); // index.html's skeleton goes once the project is shown and the kernel has answered
 kernelVersion.then((v) => {
   kernelBuild = v;
-  $("version").textContent = `kernel v${v}`;
-  $("version").parentElement!.title = `SpindleLabs, kernel v${v}`; // where the version shows when the bar has no room for it
+  $("topbar").dataset.kernel = v; // the kernel has answered: what the browser checks wait for
 }, () => {}); // a kernel that didn't start says so where the part would be (Design's error line), not as an uncaught error
 
 // Offline mode: the service worker keeps this build for use with no connection, and offers a new one when it ships.

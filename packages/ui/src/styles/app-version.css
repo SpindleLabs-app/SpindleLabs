@@ -1,0 +1,5 @@
+/* The app's version beside its name in the top bar (app-version.ts), a small quiet button that opens What's new. ":not(#none)" lifts the rules over the base layout's "#topbar button". */
+.app-version:not(#none) { padding: 2px 4px; border: 0; border-radius: var(--look-radius-s); font-size: 12px; font-weight: normal; color: var(--text-dim); }
+.app-version:not(#none):hover { color: var(--text-body); text-decoration: underline; }
+/* Under 1440 px it gives its room to the bar; it stays in the name's tooltip and in Settings > About. */
+@media (max-width: 1439px) { .app-version:not(#none) { display: none; } }

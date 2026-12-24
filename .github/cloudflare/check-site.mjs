@@ -24,7 +24,7 @@ import { assertNoErrors, launch, watchErrors } from "../../apps/fission/e2e/brow
 import { startWithBox } from "../../apps/fission/e2e/start.mjs";
 
 const site = new URL(process.argv[2] ?? "http://127.0.0.1:8788/").href;
-const kernelUp = (page) => page.waitForFunction(() => /kernel v/.test(document.querySelector("#version")?.textContent ?? ""), null, { timeout: 30000 });
+const kernelUp = (page) => page.waitForFunction(() => !!document.getElementById("topbar")?.dataset.kernel, null, { timeout: 30000 });
 const failures = [];
 async function check(name, fn) {
   try {

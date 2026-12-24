@@ -339,9 +339,6 @@ body { display: flex; flex-direction: column; }
 /* Top bar: name, workspace tabs, community. */
 #topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding: 0 12px; min-height: 44px; background: linear-gradient(180deg, var(--fill-1b2332), var(--surface)); border-bottom: 1px solid var(--look-edge); box-shadow: var(--look-top-light); flex-shrink: 0; }
 #topbar h1 { font-size: 16px; margin: 0; white-space: nowrap; }
-#version { font-size: 12px; color: var(--text-dim); font-weight: normal; }
-/* Under 1440 px the kernel version gives its room to the bar; it stays in the name's tooltip. */
-@media (max-width: 1439px) { #topbar h1 #version { display: none; } }
 /* Basis 0, so the workspace button's row takes the room that is left and never pushes the rest onto a second row. */
 #workspaces { display: flex; gap: 2px; flex: 1 1 0; min-width: 0; }
 /* From 1200 px the project's name (styles/project-name.css) takes the room that is left instead, so the workspace button keeps its own width and the name gives way first. Narrower, the name is left out and the row is as it was (Sign in and wide system fonts need all of it). */
@@ -490,7 +487,6 @@ label input:is([type="checkbox"], [type="radio"]) { flex: none; } /* a tick box 
   #workspace[data-browser="closed"] #browser, #workspace[data-properties="closed"] #properties { display: none; }
   #workspace #assistant { width: auto; order: 5; flex-shrink: 0; border-left: none; border-top: 1px solid var(--line); }
   #topbar { gap: 8px; padding: 0 8px; }
-  #topbar h1 #version { display: none; }
   /* A little smaller, so File ▾ and the workspace button fit beside the name in the wider system fonts. */
   #topbar h1 { font-size: 14px; }
   /* AI, Guide and Community fold behind Menu, so File ▾ and the workspace

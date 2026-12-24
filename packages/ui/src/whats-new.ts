@@ -7,8 +7,10 @@
 export interface WhatsNewVersion {
   /** "0.35.41". */
   version: string;
-  /** "2026-11-07", the day it reached main. */
+  /** "2026-11-07", the UTC day it reached main. */
   date: string;
+  /** "2026-11-07T23:57:21Z", the moment it reached main, when the build knew it. */
+  time?: string;
   /** One plain-words line per change. */
   entries: string[];
 }
@@ -20,16 +22,16 @@ const HEADING = /^## (\d+\.\d+\.\d+) \((\d{4})-(\d{2})-(\d{2})\)$/;
  * before the first version heading (the title and its note) is left out, a
  * "- " line is one entry, an indented line carries on the entry above it,
  * and a version with no entries is dropped, so a bad hand edit can never
- * show an empty heading.
+ * show an empty heading. `times` gives versions the moment they reached main.
  */
-export function parseWhatsNew(text: string): WhatsNewVersion[] {
+export function parseWhatsNew(text: string, times: Readonly<Record<string, string>> = {}): WhatsNewVersion[] {
   const out: WhatsNewVersion[] = [];
   let current: WhatsNewVersion | null = null;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trimEnd();
     const m = HEADING.exec(line);
     if (m) {
-      current = { version: m[1]!, date: `${m[2]}-${m[3]}-${m[4]}`, entries: [] };
+      current = { version: m[1]!, date: `${m[2]}-${m[3]}-${m[4]}`, entries: [], ...(times[m[1]!] === undefined ? {} : { time: times[m[1]!]! }) };
       out.push(current);
     } else if (line.startsWith("## ")) {
       current = null; // a heading that isn't a version: its lines aren't shown
@@ -51,6 +53,14 @@ export function whatsNewDate(iso: string): string {
   return m && month ? `${Number(m[3])} ${month} ${m[1]}` : iso;
 }
 
+/** The calendar day a version came out where the reader is: the file's dates are UTC, so a morning in Perth is still the day before there. */
+function readersDay(v: WhatsNewVersion): string {
+  const t = new Date(v.time ?? NaN);
+  if (Number.isNaN(t.getTime())) return v.date;
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${t.getFullYear()}-${two(t.getMonth() + 1)}-${two(t.getDate())}`;
+}
+
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** HTML for the list: one section per version, its number and date, then its changes. Every word is escaped. */
@@ -59,7 +69,7 @@ export function whatsNewList(versions: readonly WhatsNewVersion[]): string {
   return versions
     .map(
       (v) =>
-        `<section data-version="${escape(v.version)}"><h3>${escape(v.version)} <time datetime="${escape(v.date)}">${escape(whatsNewDate(v.date))}</time></h3><ul>` +
+        `<section data-version="${escape(v.version)}"><h3>${escape(v.version)} <time datetime="${escape(v.time ?? v.date)}">${escape(whatsNewDate(readersDay(v)))}</time></h3><ul>` +
         v.entries.map((e) => `<li>${escape(e)}</li>`).join("") +
         `</ul></section>`,
     )
