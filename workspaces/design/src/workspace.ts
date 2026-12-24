@@ -699,6 +699,8 @@ interface Warned {
 
 /** Bodies copied while presses waited: what Copy put on the clipboard for them, and what it stands for (`copiedText`). */
 let copiedLater: { token: string; text: string } | null = null;
+/** Counts each typing in a size box, whichever mount it was made in (`typedAhead`). */
+let typings = 0;
 /** What a click on a body says when its bodies were drawn again before its turn came, with a tool open that reads the face by its number. */
 const DRAWN_AGAIN = "The bodies were drawn again as you clicked, so that click picked nothing. Click again.";
 /** The open design's token for copied bodies (duplicate.ts `copiedText`). */
@@ -707,9 +709,21 @@ let designToken = "0";
 function mount(ctx: WorkspaceContext): MountedWorkspace {
   const panel = propertiesPanel(ctx.properties);
   const { inputs } = panel;
+  /**
+   * The size boxes' texts as the presses carried out so far leave them: what an edit is made of. A box itself can be
+   * ahead, showing a size typed that still waits its turn: made of the boxes, a Height took the Width typed after it into
+   * its own step, or gave it to another body and lost it (private bug-reports #100, #102).
+   */
+  const sizeTexts = inputs.map((i) => i.value);
+  /** Which typing in each box still waits its turn (0: none): the box keeps showing it. */
+  const typedAhead = inputs.map(() => 0);
+  const putSize = (i: number, text: string) => {
+    sizeTexts[i] = text;
+    if (typedAhead[i] === 0 && inputs[i].value !== text) inputs[i].value = text;
+  };
   // The Body section's Colour row (step 66b): a pick is one undo step "Colour Body 3"; a drag across the custom picker is one.
   let colourRun = 0;
-  const colours = colourRow(ctx.properties.querySelector<HTMLElement>("#body-colour-term")!, ctx.properties.querySelector<HTMLElement>("#body-colour")!, (body, colour, running) => press.colour(pickedFirst > 0 ? null : body, colour, running));
+  const colours = colourRow(ctx.properties.querySelector<HTMLElement>("#body-colour-term")!, ctx.properties.querySelector<HTMLElement>("#body-colour")!, (body, colour, running) => press.colour(pickAhead() ? null : body, colour, running));
   let shape: PartKind = "box";
   const held = ctx.project.workspaces.design as DesignDocument | undefined;
   /** A document the project holds that this panel did not make (an opened file): shown as it is, and framed. */
@@ -723,14 +737,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let boxesPart: string | null = null;
   if (saved && held === saved.doc) {
     shape = saved.shape;
-    inputs.forEach((input, i) => (input.value = saved!.sizes[i]));
+    saved.sizes.forEach((text, i) => putSize(i, text));
     boxesPart = saved.part;
     remounted = held;
   } else if (held) {
     const part = partOf(held); // readDesignDocument checked it when the file was opened; null when it has no body (24f4)
     if (part) {
       shape = part.shape;
-      for (const [i, key] of SIZE_KEYS.entries()) if (part.sizes[key] !== undefined) inputs[i].value = String(part.sizes[key]);
+      for (const [i, key] of SIZE_KEYS.entries()) if (part.sizes[key] !== undefined) putSize(i, String(part.sizes[key]));
       boxesPart = partFeature(held)!.id;
     }
     loaded = held;
@@ -817,10 +831,21 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Clicks on bodies still in line: a size typed after one is for the body it brings. */
   let pickedFirst = 0;
   const pressPick = (atOnce: boolean) => void (atOnce || pickedFirst++);
+  /** The body picked last was picked while the bodies were being drawn again: the boxes come to it once they are. */
+  let pickedUndrawn = false;
   const choosing = (run: () => void) => {
     pickedFirst = Math.max(0, pickedFirst - 1);
     run();
+    pickedUndrawn = !bodiesDrawn();
   };
+  /** Whether what is typed or chosen now is for a body picked that the boxes don't show yet. */
+  const pickAhead = () => pickedFirst > 0 || (pickedUndrawn &&= !bodiesDrawn());
+  /** `run` once the boxes and the colours show the body picked: which one it is, is read from the bodies as drawn. */
+  const onPicked = (run: () => void) =>
+    whenBuilt(() => {
+      followSelection(designDoc());
+      run();
+    });
   const handlers = {
     startSketch: () => typedFirst(startSketch),
     startExtrude: () => typedFirst(() => whenBuilt(startExtrude)),
@@ -842,7 +867,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showFrom,
     toggleHidden,
     /** Picked while a click on a body was still in line (null): for the bodies it brings. */
-    colour: (bodies: readonly string[] | null, colour: string | null, running: boolean) => colourBody(bodies ?? coloured, colour, running),
+    colour: (bodies: readonly string[] | null, colour: string | null, running: boolean) => (bodies === null ? onPicked(() => colourBody(coloured, colour, running)) : colourBody(bodies, colour, running)),
     barAction: (a: Exclude<BarAction, { kind: "menu" }>) =>
       typedFirst(() => {
         const refused = barAction(a);
@@ -857,11 +882,17 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     extrudePick: (pointer: ExtrudePointer) => (offering === null ? extrudePointer(pointer) : ctx.history.hold(offering.then(() => extrudePointer(pointer)), true)),
     selectAllBodies: () => void selectAllBodies(),
     shape: (kind: ShapeKind, part: HeldPart) => {
-      if (!boxesBackTo(part)) return;
-      leaveEdit(); // as a typed size
-      void setPart({ op: "set_part", shape: kind });
+      const change = () => {
+        if (!boxesBackTo(part)) return;
+        leaveEdit(); // as a typed size
+        void setPart({ op: "set_part", shape: kind });
+      };
+      return part === "shown" ? onPicked(change) : change();
     },
-    size: (i: number, typed: string, part: HeldPart, start: string | null) => sizePressed(i, typed, part, start),
+    size: (i: number, typed: string, part: HeldPart, start: string | null, typing: number) => {
+      const change = () => sizePressed(i, typed, part, start, typing);
+      return part === "shown" ? onPicked(change) : change();
+    },
     sizeLeft: (i: number) => restoreRefused(i),
     // Sketching.
     pickPlane,
@@ -902,7 +933,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     copyLater: (token: string) =>
       whenDrawn(() => {
         if (designShortcut("copy-svg", ctx.selection.items) !== null) return void press.action(COPY_SVG);
-        const bodies = pickedBodies(ctx.selection.items, lastScene);
+        const bodies = mode.kind === "none" ? pickedBodies(ctx.selection.items, lastScene) : [];
         copiedLater = bodies.length === 0 ? null : { token, text: copiedText(designToken, bodies, designDoc()) };
       }),
     action: (id: string) => actionRead(id, () => ctx.selection.items),
@@ -913,9 +944,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   };
   /** The OKs being checked now. */
   let checking = 0;
-  /** A tool's panel whose OK is being checked takes nothing more once something is pressed after it: it is about to shut, and what is typed next is for what comes up in its turn. */
+  /** A tool about to open starts its panel afresh, so what was typed in the one still up was lost (private bug-reports #100): it takes nothing until then. A tool's panel whose OK is being checked takes nothing more once something is pressed after it: it is about to shut, and what is typed next is for what comes up in its turn. */
   const quietPanels = () => {
-    for (const id of TOOL_PANELS) ctx.properties.querySelector(`#${id}`)?.toggleAttribute("inert", digitsHeld || (checking > 0 && presses.waiting() > 0));
+    for (const id of TOOL_PANELS) ctx.properties.querySelector(`#${id}`)?.toggleAttribute("inert", digitsHeld || presses.opening() || (checking > 0 && presses.waiting() > 0));
   };
   /** Digits typed behind a tool still in line (E, then -5): the panel that opens takes no key itself before them, so they go in as they were typed. */
   let digitsHeld = false;
@@ -929,8 +960,21 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     void holdAsked(finish.finally(() => void checking--)).finally(quietPanels);
   };
   const ok = { cancellable: true };
+  const opens = { opens: true };
   const press = presses.door("design", handlers, {
     size: (i) => ({ key: `size ${i}`, what: "the size typed" }),
+    startExtrude: opens,
+    startMove: opens,
+    startCombine: opens,
+    startChamfer: opens,
+    startPattern: opens,
+    startShell: opens,
+    startConstruct: opens,
+    startMeasure: opens,
+    insertBody: opens,
+    duplicate: opens,
+    openItem: opens,
+    menuEntry: (_id, action) => ({ opens: action === "edit" }),
     okExtrude: { ...ok, what: "Extrude" },
     okEdit: { ...ok, what: "Edit" },
     okMove: { ...ok, what: "Move" },
@@ -939,7 +983,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     okShell: { ...ok, what: "Shell" },
     okPattern: { ...ok, what: "Pattern" },
     okConstruct: ok,
-    key: (id) => ({ cancellable: id === "extrude-ok" }),
+    key: (id) => ({ cancellable: id === "extrude-ok", opens: /-tool$|^(duplicate|paste)-bodies$/.test(id) }),
   });
   type ToolName = "Extrude" | "Edit" | "Move" | "Combine" | "Chamfer" | "Shell" | "Pattern";
   const LEAVE: Record<ToolName, () => void> = { Extrude: () => leaveExtrude(), Edit: () => leaveEdit(), Move: () => leaveMove(), Combine: () => leaveCombine(), Chamfer: () => leaveChamfer(), Shell: () => leaveShell(), Pattern: () => leavePattern() };
@@ -947,11 +991,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const undrawn = () => lastScene === null && showsRunning > 0;
   const whenDrawn = (run: () => unknown): unknown => (undrawn() ? onceBuilt(run) : run());
   /** `run` once the rebuild under way has ended, held as an OK still checked is: nothing is recorded yet. */
-  const onceBuilt = (run: () => unknown) => ctx.history.hold(builtNow().then(() => (putAway ? undefined : run())), true);
+  const onceBuilt = (run: () => unknown) => ctx.history.hold(builtNow().then(presses.within(() => (putAway ? undefined : run()))), true);
   /** `run` once the bodies on screen are the design's as it is now: what reads the body picked, or where it is, just after an Undo or a size typed. */
   function whenBuilt(run: () => unknown): unknown {
-    if (showsRunning === 0 || lastSceneFor === designDoc()) return run();
-    return onceBuilt(run);
+    return bodiesDrawn() ? run() : onceBuilt(run);
+  }
+  /** Whether the bodies on screen are the design's as it is now (or nothing is being drawn). */
+  function bodiesDrawn(): boolean {
+    return showsRunning === 0 || lastSceneFor === designDoc();
   }
   const { insert: insertMenu, facts: factsButton, printCheck: printCheckButton, explode: explodeButton, measure: measureButton, search: searchButton, commands } = toolbar(ctx.toolbar, (b) => run(b.command), () => press.startSketch(), () => press.startExtrude(), () => press.startMove(), () => press.startMove(null, "rotate"), () => press.startCombine(), () => press.startChamfer(), () => press.startPattern(), () => press.startShell(), (kind) => press.startConstruct(kind), (kind) => press.insertBody(kind), (example) => press.insertExample(example), inspecting, { run: () => press.duplicate(), off: duplicateOff, mirror: (plane) => press.duplicate(undefined, plane), preview: (plane) => mirrorPreview(plane), planes: mirrorPlanes, scale: () => press.startMove(null, "scale") });
   // S: the command search box over the page (Ben's keys 10-29), listing what the toolbar offers now.
@@ -1666,11 +1713,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function showPartSizes(doc: DesignDocument, part: Feature) {
     const { shape: kind, sizes } = shapeOf(doc, part);
     shape = kind;
-    for (const [i, key] of SIZE_KEYS.entries()) if (sizes[key] !== undefined) inputs[i].value = String(sizes[key]);
+    for (const [i, key] of SIZE_KEYS.entries()) if (sizes[key] !== undefined) putSize(i, String(sizes[key]));
     boxesPart = part.id;
     editStart.fill(null); // another body's sizes: an edit begun in the boxes was for the last one
     panel.setShape(kind, kind);
-    if (saved) saved = { ...saved, shape, sizes: inputs.map((i) => i.value), part: boxesPart };
+    if (saved) saved = { ...saved, shape, sizes: [...sizeTexts], part: boxesPart };
   }
   /**
    * The boxes brought to the body the Feature section describes (`panelPart`): the selected body, else the last
@@ -1725,13 +1772,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     leaveEdit(); // as a typed size: an Edit feature panel left open holds the sizes from before, and its OK would write them back
     const kind = command.shape as ShapeKind;
     shape = kind;
-    for (const [i, key] of SIZE_KEYS.entries()) if (typeof command[key] === "number") inputs[i].value = String(command[key]);
+    for (const [i, key] of SIZE_KEYS.entries()) if (typeof command[key] === "number") putSize(i, String(command[key]));
     return update(`Change shape to ${SHAPE_LABELS[kind] ?? kind}`);
   }
 
   /** Why the panel's sizes for `kind` can't be taken, and which box it is about (`sizeRefusal`: the first shown box that isn't from 0.001 mm to 1 km, a round shape's radius, a slot's depth), or null. */
   function refusedSize(kind: PartKind): { why: string; box: SizeKey } | null {
-    const refused = sizeRefusal(kind, Object.fromEntries(SIZE_KEYS.map((k, i) => [k, inputs[i].value])) as Record<SizeKey, string>);
+    const refused = sizeRefusal(kind, Object.fromEntries(SIZE_KEYS.map((k, i) => [k, sizeTexts[i]])) as Record<SizeKey, string>);
     return refused && { why: wordsInUnit(refused.why, currentUnit(ctx.properties.ownerDocument)), box: refused.box };
   }
   /** The undo step a key typed in box `i` makes: one step a box and body (the merge key). */
@@ -1746,9 +1793,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     editStart[i] = null;
     const why = saved === null ? null : (refusedSize(shape)?.why ?? null);
     if (saved === null || why === null) return;
-    const typed = inputs[i].value;
+    const typed = sizeTexts[i];
     const back = start ?? saved.sizes[i];
-    inputs[i].value = back;
+    putSize(i, back);
     if (refusedSize(shape) !== null) return;
     if (back !== saved.sizes[i]) {
       if (putAway || !shown) return; // a box left as Design was put away (an Undo's remount) builds nothing
@@ -1781,7 +1828,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // (#537): that settle is written into its own step when it comes (`settledBy`), so every step is the settled design.
     // A size that waited its turn instead was not in the project until then, so a reload or another project dropped it
     // (#627: "10" kept as 1), and an action meanwhile went ahead of it (#622: a Suppress made at the first digit).
-    await makeEdit(kind, inputs.map((i) => i.value), label, mergeKey, next);
+    await makeEdit(kind, [...sizeTexts], label, mergeKey, next);
   }
   /** `update`'s edit made, recorded and shown as far as asking the kernel to settle it; resolves when it is drawn. `sizes` are the boxes' as typed, for the body they describe (`boxesPart`). */
   function makeEdit(kind: PartKind, sizes: string[], label?: string, mergeKey?: string, next?: DesignDocument): Promise<void> {
@@ -1844,7 +1891,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (mode.kind !== "none") leaveSketch(false); // update() below shows the fresh design
     ctx.selection.clear();
     shape = "box";
-    inputs.forEach((input, i) => (input.value = DEFAULT_SIZES[SIZE_KEYS[i]]));
+    inputs.forEach((_, i) => putSize(i, DEFAULT_SIZES[SIZE_KEYS[i]]));
     boxesPart = null;
     framedKind = null; // a new part: frame it
     return update(START_FRESH_STEP, undefined, freshDesign());
@@ -1868,7 +1915,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const doc = designDoc();
     ctx.selection.clear();
     shape = kind;
-    inputs.forEach((input, i) => (input.value = String(INSERT_SIZES[SIZE_KEYS[i]])));
+    inputs.forEach((_, i) => putSize(i, String(INSERT_SIZES[SIZE_KEYS[i]])));
     if (partFeature(doc) === null) framedKind = null;
     const added = inserted(doc, kind);
     boxesPart = added.id;
@@ -2448,11 +2495,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const part = partOf(next);
       if (part) {
         shape = part.shape;
-        for (const [i, key] of SIZE_KEYS.entries()) if (part.sizes[key] !== undefined) inputs[i].value = String(part.sizes[key]);
+        for (const [i, key] of SIZE_KEYS.entries()) if (part.sizes[key] !== undefined) putSize(i, String(part.sizes[key]));
         boxesPart = partFeature(next)!.id;
       } else if (shape === "sketch-extrude") {
         shape = "box";
-        inputs.forEach((input, i) => (input.value = DEFAULT_SIZES[SIZE_KEYS[i]]));
+        inputs.forEach((_, i) => putSize(i, DEFAULT_SIZES[SIZE_KEYS[i]]));
         boxesPart = null;
       } else boxesPart = null;
       void update(step, undefined, next);
@@ -2804,7 +2851,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (dimensionTyped() === null) return run();
     placeDimension();
     if (dimensionOpen()) return;
-    const then = () => (dimensionOpen() ? undefined : run());
+    const then = presses.within(() => (dimensionOpen() ? undefined : run()));
     return ctx.history.hold(clicks.then(then, then));
   }
   /** Why Create sketch refused the face picked, by the pointer too: on a phone the panel's words wait in the shut sheet. */
@@ -2981,7 +3028,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     syncGraph(ctx.graph, next, before, ctx.changeNotes);
     ctx.graph.markFresh(sketchId);
     ctx.project.workspaces.design = next;
-    saved = { doc: next, shape, sizes: inputs.map((i) => i.value), part: boxesPart };
+    saved = { doc: next, shape, sizes: [...sizeTexts], part: boxesPart };
     ctx.projectChanged(label);
     drawBrowser(next);
     showStart();
@@ -3164,7 +3211,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const made = extrudeSketch(doc, id, Math.abs(d), d < 0);
     if (mode.kind !== "none") leaveSketch(false);
     shape = "sketch-extrude";
-    inputs[SIZE_KEYS.indexOf("height")].value = String(Math.abs(d));
+    putSize(SIZE_KEYS.indexOf("height"), String(Math.abs(d)));
     boxesPart = made.id;
     return update(extrudeStep(doc, id), undefined, usedSketchHidden(made.doc, id));
   }
@@ -3216,7 +3263,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   async function aiPlayed(commands: readonly Command[], check: boolean): Promise<DesignDocument> {
     let doc = designDoc();
     let open: string | null = mode.kind === "edit" ? mode.tool.sketch : null;
-    const sizes = inputs.map((i) => i.value);
+    const sizes = [...sizeTexts];
     let part = boxesPart;
     for (const c of commands) {
       if (c.op === "create_sketch") {
@@ -4768,7 +4815,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (designDoc() !== before) return extrudeBox.showError(EXTRUDE_CHANGED);
     leaveExtrude();
     shape = "sketch-extrude";
-    inputs[SIZE_KEYS.indexOf("height")].value = String(Math.abs(distance));
+    putSize(SIZE_KEYS.indexOf("height"), String(Math.abs(distance)));
     boxesPart = made.id;
     // Recorded as update starts (before its first wait), so the Undo held for this OK (`hold`) can go while it shows.
     // SL #611 C6: every sketch its profiles come from is hidden, not only the first's.
@@ -7614,7 +7661,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * 2026-11-12, #622: within 0.2 s of the click in a browser). Not called off when it records nothing: a line's first
    * point is no step, and Undo after it does what it does when waited for.
    */
-  const inTurn = (turn: () => Promise<void>) => void presses.press(() => void (clicks = ctx.history.hold(clicks.then(turn), true)));
+  const inTurn = (turn: () => Promise<void>) => void presses.press(() => void (clicks = ctx.history.hold(clicks.then(presses.within(turn)), true)));
   /** What a click on the sketch is made with, read as it is pressed: the sizes typed, Ctrl or Cmd held, and the moves before it (`moves`). */
   type ClickWith = { took: Locks; held: boolean; movedAt: number };
   const onSketchPointer = (pointer: SketchPointer) => {
@@ -8047,7 +8094,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!shown) return;
     const kind = panel.shapeChoice.value as ShapeKind;
     if (!kind) return;
-    press.shape(kind, pickedFirst > 0 ? "shown" : heldPart());
+    press.shape(kind, pickAhead() ? "shown" : heldPart());
   });
   /** The body a size or Shape is for; "shown": a click on a body was still in line, so what is typed after it is for the body it brings (private bug-reports #76, rule 2). */
   type HeldPart = { id: string; label: string } | null | "shown";
@@ -8088,10 +8135,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // Typing in one box is one undo step (the merge key), named for the box; typing for another body is another step
   // (the key names the body: Undo after typing for Body 1 put back Body 2's width typed before it, bug hunt 2026-11-01).
   /** A size typed in box `i`, kept through the redraws since and put back in the box, for the body it was typed for (`boxesBackTo`), not the one the boxes show once the presses before it have landed. */
-  function sizePressed(i: number, typed: string, part: HeldPart, start: string | null) {
-    if (!boxesBackTo(part)) return;
+  function sizePressed(i: number, typed: string, part: HeldPart, start: string | null, typing: number) {
+    if (typedAhead[i] === typing) typedAhead[i] = 0;
+    if (!boxesBackTo(part)) return putSize(i, sizeTexts[i]);
     editStart[i] = part === "shown" ? (saved?.sizes[i] ?? null) : start;
-    if (inputs[i].value !== typed) inputs[i].value = typed;
+    putSize(i, typed);
     sizeTyped();
     void update(...sizeStep(i));
   }
@@ -8099,7 +8147,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     input.addEventListener("input", () => {
       if (!shown) return;
       if (editStart[i] === null && saved !== null) editStart[i] = saved.sizes[i];
-      press.size(i, input.value, pickedFirst > 0 ? "shown" : heldPart(), editStart[i]);
+      typedAhead[i] = ++typings;
+      press.size(i, input.value, pickAhead() ? "shown" : heldPart(), editStart[i], typedAhead[i]);
     });
     // Left (or Enter): a refused size gives way to the one from before the edit. Blur too: Firefox gave no change for a
     // number box left empty after 0 and -5 (hunt 26h, CI's browsers job).
@@ -8126,7 +8175,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     }
     if (question) return false;
     // The clipboard is this event's alone: Copy writes what stands for the bodies it will find in its turn, and Paste brings the text along.
-    if (id === "copy-svg" && (mode.kind === "none" || leavingSketch)) {
+    if (id === "copy-svg" && (mode.kind === "none" || leavingSketch || presses.waiting() > clicksWaiting)) {
       const data = (e as ClipboardEvent | undefined)?.clipboardData;
       if (!data) return false;
       const token = `SpindleLabs bodies copied ${Math.floor(Math.random() * 2 ** 48).toString(36)}`;
@@ -8300,7 +8349,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     follow: followOutside,
     fingerprint: drawnFingerprint,
     drawnMeshes: drawnNow,
-    sleep,
+    sleep() {
+      // Leaving is a press too: Escape after coming back is no longer the one straight after an OK, which it took back unsaid (#100).
+      if (shown && !presses.clear()) presses.press(() => {});
+      sleep();
+    },
     run,
     check: aiCheck,
     previewCommands,
@@ -8326,7 +8379,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       // The sizes set_part keeps are the last body's (`run`), even while the boxes show a selected one.
       const last = doc ? partFeature(doc) : null;
       const kept = last !== null && last.id !== boxesPart ? shapeOf(doc!, last).sizes : {};
-      const [width, depth, height] = SIZE_KEYS.map((key, i) => kept[key] ?? Number(inputs[i].value));
+      const [width, depth, height] = SIZE_KEYS.map((key, i) => kept[key] ?? Number(sizeTexts[i]));
       const label = (id: string) => doc?.timeline.features.find((f) => f.id === id)?.provenance.self.label ?? id;
       return designAIView(doc, failedNow, { width, depth, height }, aiFaces(lastScene, label), mode.kind === "edit" ? mode.tool.sketch : null);
     },
