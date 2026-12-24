@@ -35,7 +35,7 @@ async function firstVisit(browser, screen, name, css) {
 }
 
 async function firstSketch(w) {
-  await w.press("#start-path-sketch");
+  await w.press("#start-path-quick", "#start-path-sketch");
   await w.press("#float-plane-XY", "#sketch-plane-XY");
   await w.sketching();
 }
@@ -82,7 +82,7 @@ async function extrude(w, mm, region) {
   await w.extrudeReady();
   await w.press("#extrude-ok");
 }
-const save = (w) => w.saves(() => w.press("#start-path-export", "#tool-export_stl"));
+const save = (w) => w.saves(() => w.press("#start-path-quick", "#start-path-export", "#tool-export_stl"));
 
 /** A 5 mm hole. In the saved STL it is a polygon, up to 0.5 mm³ short of its circle through 5 mm; a hole missed would be 58 mm³ out or more. */
 const HOLE = Math.PI * 2.5 * 2.5;

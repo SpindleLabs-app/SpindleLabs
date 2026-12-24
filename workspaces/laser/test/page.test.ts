@@ -552,6 +552,26 @@ test("hand-worked: Turn left turns the part a quarter turn about its middle; rea
   mounted.unmount();
 });
 
+test("bug-reports #52: a part off the bed is heard once, from the bed's own words; a number refused is heard too; the bed is no image", async () => {
+  const { ctx, element, type, press, words, partWords, mounted } = await withPicked();
+  const doc = ctx.properties.ownerDocument;
+  const said = () => [...doc.querySelectorAll("#said p")].map((p) => p.textContent);
+  type("x", "100");
+  press('button[data-turn="90"]');
+  assert.match(words()!, /Sketch b is off the bed/);
+  assert.match(partWords()!, /Sketch b is off the bed/);
+  const live = [...ctx.properties.querySelectorAll('[role="status"], [role="alert"], [aria-live]')].filter((e) => /off the bed/.test(e.textContent ?? ""));
+  assert.deepEqual(live.map((e) => e.className), ["laser-page-words"]);
+  assert.deepEqual(said(), []);
+  type("x", "20000");
+  assert.deepEqual(said(), ["A part can be put at most 10000 mm from the bed's corner."]);
+  type("angle", "");
+  assert.equal(said().at(-1), "A part's place and angle must be numbers.");
+  // An image hides what is in it; the parts are buttons.
+  assert.equal(element.querySelector(".laser-flat svg")!.getAttribute("role"), "group");
+  mounted.unmount();
+});
+
 test("a picked part taken off the bed is let go: back on the bed, it is not picked", async () => {
   const { ctx, window, mounted } = await withPicked();
   const box = ctx.properties.querySelector<HTMLElement>(".laser-page-part")!;

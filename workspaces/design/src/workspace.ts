@@ -62,7 +62,7 @@ import { noteRebuild, registerDesign } from "./representations.ts";
 import { builtFrom, DESIGN_COMMANDS, documentFor, DRAW_OPS, DRAW_STEPS, drawingFor, drawRefused, EXTRUDE_OP, commandDistance, extrudeTarget, RENAME_OP, renameTarget } from "./commands.ts";
 import { buildSpec } from "./spec.ts";
 import { SHAPE_LABELS, toolbarGroups, type ToolButton } from "./toolbar.ts";
-import { announcer, buildTimesShown, currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
+import { announcer, buildTimesShown, currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, greyOut, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
 import { comingItems, type ComingGroup } from "./coming-soon.ts";
 import { INSERT_SIZES, INSERT_TITLE, inserted, insertSections, insertStep } from "./insert.ts";
 import { exampleDesign, exampleStep, insertedDesign, type ExampleModel } from "./samples.ts";
@@ -92,6 +92,7 @@ import { showEntries, viewMenuEntries, viewMenuTarget } from "./view-menu.ts";
 import { showAllBodies, showOnlyBody } from "./show-only.ts";
 import { applyChange, pickChange } from "./picking.ts";
 import { DESIGN_SHORTCUTS, designShortcut, sketchToolKey, typedSizeKey } from "./shortcuts.ts";
+import { firstPressSelects, TOOL_PANELS, toolTyping } from "./tool-typing.ts";
 import { sketchPlaceScene } from "./sketch-place.ts";
 import { BuildTimes, ItemTiming } from "./build-times.ts";
 import { showBuildTimes, buildTimeTip } from "./build-time-rows.ts";
@@ -322,7 +323,7 @@ function toolbar(slot: HTMLElement, onClick: (b: ToolButton) => void, onSketch: 
   // Exploded view (explode.ts): the bodies drawn pulled apart, view only; pressed while on.
   const explode = button("inspect-explode", "Exploded view", EXPLODE_TITLE, () => inspect.explode());
   explode.setAttribute("aria-pressed", "false");
-  explode.disabled = true; // until two bodies are shown (workspace: after each build)
+  greyOut(explode, true); // until two bodies are shown (workspace: after each build)
   const inspectSections = (): MenuSection[] => [
     {
       items: [
@@ -561,8 +562,7 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
     if (n.folderHidden) eye.setAttribute("aria-description", "Its folder is hidden, so it isn't drawn now");
     eye.title = words;
     eye.append(iconSvg(document, n.hidden ? "eye-off" : "eye", 16));
-    eye.addEventListener("click", (e) => {
-      e.preventDefault(); // in a folder's summary: the press is the eye's, not the fold's
+    eye.addEventListener("click", () => {
       onEye(n.id);
     });
     return eye;
@@ -588,10 +588,18 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
         summary.textContent = n.label;
         summary.prepend(rowIcon(document, n.icon)); // U0f3: a folder before each group's name
         // A folder's eye (Ben, 2026-10-29): shut, nothing in it is drawn; its press doesn't fold the folder.
+        // Beside the title, not in it: a button inside a button is lost to a screen reader (bug-reports #52). Laid over the
+        // room the title keeps for it (browser-fold.css).
+        li.className = "browser-folder";
         const shut = eyeOf(n);
-        if (shut) summary.prepend(shut);
+        if (shut) {
+          const room = document.createElement("span");
+          room.className = "browser-eye-room";
+          summary.prepend(room);
+          li.append(shut);
+        }
         // The Bodies folder's All (Ben, 2026-12-10): selects every body its rows can select; a button, so a phone has it too.
-        if (n.id === "bodies") summary.append(selectAllButton(document, onSelectAll));
+        if (n.id === "bodies") li.append(selectAllButton(document, onSelectAll));
         details.append(summary, list(n.children));
         li.append(details);
       } else {
@@ -668,7 +676,7 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
   slot.replaceChildren(fold);
 }
 
-/** The Bodies folder's All button (select-all.ts): in its title, a press that selects and never folds the folder. */
+/** The Bodies folder's All button (select-all.ts): on its title's line, a press that selects and never folds the folder. */
 function selectAllButton(document: Document, onSelectAll: () => void): HTMLButtonElement {
   const all = document.createElement("button");
   all.type = "button";
@@ -677,10 +685,7 @@ function selectAllButton(document: Document, onSelectAll: () => void): HTMLButto
   const words = selectAllTitle(chordLabel(parseChord("Mod+A"), /Mac|iPhone|iPad/.test(document.defaultView?.navigator.platform ?? "")));
   all.title = words;
   all.setAttribute("aria-label", words);
-  all.addEventListener("click", (e) => {
-    e.preventDefault(); // in the folder's summary: the press is the button's, not the fold's
-    onSelectAll();
-  });
+  all.addEventListener("click", () => onSelectAll());
   return all;
 }
 
@@ -891,7 +896,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     okConstruct: (finish: () => Promise<void>) => okHeld(finish()),
     leave: (tool: ToolName) => LEAVE[tool](),
     // Keys, verbs, the assistant and files.
-    key: (id: string, pasted: string | null, focus: ReturnType<typeof deleteFocus>) => whenDrawn(() => void shortcutNow(id, pasted === null ? undefined : ({ clipboardData: { getData: () => pasted } } as unknown as Event), focus)),
+    key: (id: string, pasted: string | null, focus: ReturnType<typeof deleteFocus>) => {
+      if (typedSizeKey(id) !== null && digitsHeld) (digitsHeld = false), quietPanels();
+      return whenDrawn(() => void shortcutNow(id, pasted === null ? undefined : ({ clipboardData: { getData: () => pasted } } as unknown as Event), focus));
+    },
     copyLater: (token: string) =>
       whenDrawn(() => {
         if (designShortcut("copy-svg", ctx.selection.items) !== null) return void press.action(COPY_SVG);
@@ -908,9 +916,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   let checking = 0;
   /** A tool's panel whose OK is being checked takes nothing more once something is pressed after it: it is about to shut, and what is typed next is for what comes up in its turn. */
   const quietPanels = () => {
-    for (const id of ["extrude-panel", "feature-edit", "move-panel", "combine-panel", "chamfer-panel", "shell-panel", "pattern-panel"]) ctx.properties.querySelector(`#${id}`)?.toggleAttribute("inert", checking > 0 && presses.waiting() > 0);
+    for (const id of TOOL_PANELS) ctx.properties.querySelector(`#${id}`)?.toggleAttribute("inert", digitsHeld || (checking > 0 && presses.waiting() > 0));
   };
+  /** Digits typed behind a tool still in line (E, then -5): the panel that opens takes no key itself before them, so they go in as they were typed. */
+  let digitsHeld = false;
   const stopQuieting = presses.onChange(() => {
+    if (presses.waiting() === 0) digitsHeld = false; // called off, or for a tool that never opened
     quietPanels();
     if (presses.waiting() === 0 && toolsWaiting > 0) (toolsWaiting = 0), quietBoxes(); // a tool's key that chose none in its turn
   });
@@ -3358,6 +3369,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (lastScene) showBodies(lastScene); // where the sketch sees them (#540 item 1)
     showBar(doc); // the playback buttons that would roll the sketch back are off (24f5)
     void showOutline();
+    showStart(); // Start here moves on: the plane is picked (A8)
   }
 
   /** Line, Rectangle, Circle or an arc (3-point, centre or tangent; the buttons and Create menu, or L, R, C, A and T): what was part way through is dropped, as Escape would, except that a line chain and a tangent arc carry on from each other's last point (`switchTool`). */
@@ -4306,6 +4318,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (chosen) void checkExtrude(chosen);
   }
 
+  /** The tool's panel last brought to the top of Properties. */
+  let toolOnTop: HTMLElement | null = null;
   /** A tool's panel opened or closed: the shell's Undo and Redo say what they would do now (`openTool`), once this change is done. */
   function toolsChanged() {
     panel.clearPassingNote(); // a refusal naming a tool that has closed (or another opened) no longer applies
@@ -4313,6 +4327,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showHiddenSteps();
     queueMicrotask(() => {
       if (putAway) return;
+      const opened = keysToTool.panel();
+      if (opened !== toolOnTop && opened !== null) ctx.properties.scrollTop = 0; // a tool opens at its top, wherever the panel was scrolled (A10)
+      toolOnTop = opened;
       greyExplode(); // greyed while a tool is open (A2-5)
       ctx.toolChanged?.();
     });
@@ -5155,7 +5172,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Exploded view greyed while it can't be turned on, its description saying why as the Inspect menu does (bug-reports #52). */
   function greyExplode() {
     const why = explodeSpread === null ? inspecting.noExplode() : null;
-    explodeButton.disabled = why !== null;
+    greyOut(explodeButton, why !== null);
     const title = why === null ? EXPLODE_TITLE : `${EXPLODE_TITLE}\n${why}`;
     if (explodeButton.title !== title) explodeButton.title = title;
   }
@@ -6995,6 +7012,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (factsBySheet && !(e as CustomEvent<{ open: boolean }>).detail?.open) (factsBySheet = false), drawFacts();
   };
   ctx.properties.addEventListener("properties-sheet", onPropertiesSheet);
+  // Number boxes and the keys of the open tool (tool-typing.ts), taken off with the workspace too.
+  const typing = new AbortController();
+  for (const root of [ctx.properties, viewport.element]) firstPressSelects(root, typing.signal);
+  const keysToTool = toolTyping(ctx.properties, viewport.element, typing.signal);
 
   /** Opens item `id`'s sizes in the Edit feature panel, out of any sketch or Extrude panel first. */
   function openEdit(id: string) {
@@ -8215,7 +8236,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       presses.press(() => void (taken = shortcutNow(id, e)));
       return taken;
     }
-    if (question || (typedSizeKey(id) !== null && mode.kind !== "edit")) return false;
+    if (question) return false;
     // The clipboard is this event's alone: Copy writes what stands for the bodies it will find in its turn, and Paste brings the text along.
     if (id === "copy-svg" && (mode.kind === "none" || leavingSketch)) {
       const data = (e as ClipboardEvent | undefined)?.clipboardData;
@@ -8227,6 +8248,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (typedSizeKey(id) !== null && typingOnLine()) return shortcutNow(id, e);
     const atOnce = press.key(id, id === "paste-bodies" ? clipboardText(e) : null, deleteFocus());
     if (TOOL_KEY.test(id)) toolWaits(atOnce);
+    if (typedSizeKey(id) !== null && !atOnce) (digitsHeld = true), quietPanels();
     return true;
   }
   /** Escape for what is only on the screen, whatever waits: a drag on the bar, of a sketch point or a Move handle, Pan or Zoom, the Create menu. */
@@ -8307,6 +8329,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         if (combineBox.ready) press.okCombine();
         return true;
       }
+      // And Edit feature's and Construct's (A10): their OK is their own button's.
+      const plain = editBox.editing !== null ? "feature-edit" : constructBox.shown ? "construct-panel" : null;
+      if (plain !== null && !extrudeBox.shown) return onView && (keysToTool.ok(plain), true);
       // Extrude's own Distance box counts as the view too: it has the focus as the panel opens with a mouse (UI audit
       // 2026-11-12, `typesStraightAway`), and its Enter is this OK. In the app the box's keydown takes Enter itself (the
       // shell sends no plain key from a text field), so this never records twice.
@@ -8361,6 +8386,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // L, R, C and A choose the line, rectangle, circle and arc tools while a sketch is edited; otherwise the key does what it would.
     // A digit, point or minus while a line or rectangle is part drawn starts typing its size in the first box (SF4).
     const typedKey = typedSizeKey(id);
+    if (typedKey !== null && mode.kind === "none") return keysToTool.type(typedKey); // the open tool's number box (A10)
     if (typedKey !== null) return mode.kind === "edit" && typedFields(mode.tool).length > 0 ? (typed.start((typed.focused ? (typed.texts()[typedFields(mode.tool)[0]] ?? "") : "") + typedKey), true) : false;
     const kind = sketchToolKey(id);
     if (kind) return mode.kind === "edit" ? (void press.chooseTool(kind), true) : false;
@@ -8461,6 +8487,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       moves++;
       sleep();
       ctx.properties.removeEventListener("properties-sheet", onPropertiesSheet);
+      typing.abort();
       stopHealing?.();
       // Another project's design is open now (not an undo, nor Design let go to save memory).
       if (putAwayByRestore === null && designDoc() !== shownDoc) calls.leave();
@@ -8509,7 +8536,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       constructBox.dispose();
       viewport.clearOverlay(CONSTRUCT_OVERLAY);
       startCard.element.remove();
-      firstPath.element.remove();
+      firstPath.remove();
       solidCard.element.remove();
       ctx.viewport.clearOverlay(SOLID_OVERLAY); // the card that explained the marks is gone (an Undo mounts Design again)
       if (fold) {

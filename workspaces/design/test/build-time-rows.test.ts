@@ -41,6 +41,15 @@ function browserPage(ids: string[]) {
   return { page, slot };
 }
 
+test("the folder's name and its time are two words, not \"Timeline145 ms\"; drawn again, still one space (bug-reports #52)", () => {
+  const { slot } = browserPage(["feature-1"]);
+  const summary = slot.querySelector("summary")!;
+  for (let i = 0; i < 2; i++) {
+    showBuildTimes(slot, () => 145, 145, true);
+    assert.equal(summary.textContent, "Timeline 145 ms");
+  }
+});
+
 test("each Timeline row gets its time before its ⋯, the folder the whole rebuild's; drawn again, never twice", () => {
   const { slot } = browserPage(["feature-1", "sketch-2", "feature-3"]);
   const times = new Map([["feature-1", 12.4], ["feature-3", 1449]]);

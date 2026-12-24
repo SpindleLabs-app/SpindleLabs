@@ -270,6 +270,7 @@ export const SECONDS = {
   "tooltip.mjs": 12,
   "touch-fingers.mjs": 75,
   "typed-entry.mjs": 82,
+  "typing-reaches.mjs": 60,
   "ui-review-quiet.mjs": 6,
   "undo-open-tool.mjs": 48,
   "undo-settle-order.mjs": 11,

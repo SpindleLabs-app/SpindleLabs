@@ -10,7 +10,7 @@
   .colour-swatch, .colour-custom, .overlay-legend li::before { forced-color-adjust: none; }
   .colour-swatch[aria-pressed="true"], .colour-custom[data-picked] { outline-color: Highlight !important; }
   .timeline-bar .timeline-bar-item[data-failed="true"] { border: 3px dashed CanvasText; }
-  .timeline-bar .timeline-bar-item[aria-current="true"] { outline: 2px solid Highlight; }
+  .timeline-bar .timeline-bar-item:has(> [aria-current="true"]) { outline: 2px solid Highlight; }
   .timeline-bar .timeline-bar-marker { forced-color-adjust: none; background: Highlight; }
   .timeline-menu.timeline-menu-failed:not(#none) { text-decoration: underline wavy; }
 }

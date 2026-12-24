@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 import { TIP_SHORT_MAX, quickInfoFor, startTooltips, tipWords } from "../src/tooltip.ts";
+import { greyOut } from "../src/greyed.ts";
 
 const page = () => {
   const window = new Window();
@@ -94,6 +95,16 @@ test("a finger's tap on a greyed button says why it is off, until the next touch
   fire(window, doc.body, "pointerdown", {});
   assert.equal(box.hidden, true);
   assert.equal(doc.getElementById("off")!.getAttribute("title"), "Delete: pick a curve first");
+  // One greyed out but still reached with Tab (greyed.ts) says why too, and nothing once it is back on.
+  const on = doc.getElementById("on") as HTMLButtonElement;
+  greyOut(on, true);
+  touch("on", "touchstart", 5), touch("on", "touchend", 5);
+  assert.equal(box.hidden, false);
+  assert.equal(box.querySelector(".words")!.textContent, "Undo");
+  fire(window, doc.body, "pointerdown", {});
+  greyOut(on, false);
+  touch("on", "touchstart", 5), touch("on", "touchend", 5);
+  assert.equal(box.hidden, true);
   t.stop();
 });
 

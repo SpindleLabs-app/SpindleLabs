@@ -214,7 +214,7 @@ export function startTooltips(doc: Document): Tooltips {
     const t = (e as TouchEvent).changedTouches?.[0];
     if (!t) return;
     if (e.type === "touchstart") return void (from = { x: t.clientX, y: t.clientY });
-    const button = (e.target as Element | null)?.closest?.("button:disabled[title]") as HTMLElement | null;
+    const button = (e.target as Element | null)?.closest?.("button:disabled[title], button[data-greyed][title]") as HTMLElement | null;
     if (!button || from === null || Math.hypot(t.clientX - from.x, t.clientY - from.y) > TAP_PX) return;
     if (on) hide();
     const text = hold(button);

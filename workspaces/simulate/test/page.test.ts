@@ -1630,11 +1630,41 @@ test("bug-reports #52: a finished run says its answer, and Run, whose place the 
   doc.body.append(c.ctx.properties); // on the page, so a button can hold the focus
   const said = () => [...doc.querySelectorAll("#said p")].map((p) => p.textContent);
   last<HTMLElement>(c, "[data-testlab=run]")!.focus();
+  const before = said();
   c.click("[data-testlab=run]");
   for (let i = 0; i < 6; i++) await c.settle();
   // PLA across the layers: 35 MPa over the stand-in's 10 MPa is 3.5, over the 1.5 that Holds asks.
-  assert.deepEqual(said(), ["Result: Holds, safety factor 3.5."]);
+  assert.deepEqual(said(), [...before, "Result: Holds, safety factor 3.5."].slice(-4), "the answer, and none of the status over again (the last four said are kept)");
   assert.equal((doc.activeElement as HTMLElement | null)?.dataset.testlab, "run");
+  page.unmount();
+});
+
+test("bug-reports #52: the status says a line when it is new, not on every redraw, and a Run refused twice is heard twice", async () => {
+  const c = context(1);
+  design.names["body:feature-1"] = ["top", "bottom", "front", null];
+  const page = mountTestLabPage(c.ctx);
+  for (let i = 0; i < 4; i++) await c.settle();
+  const doc = c.ctx.properties.ownerDocument;
+  const all: string[] = [];
+  const region = doc.querySelector("#said")!;
+  const append = region.append.bind(region);
+  region.append = (...nodes) => (all.push(...nodes.map((n) => (typeof n === "string" ? n : (n.textContent ?? "")))), append(...nodes));
+  const redraw = async () => {
+    page.sleep!();
+    page.wake!();
+    for (let i = 0; i < 3; i++) await c.settle();
+  };
+  await redraw();
+  assert.deepEqual(all, [], "drawn again with nothing new");
+  assert.equal(c.ctx.properties.querySelector(".testlab-page-status")!.hasAttribute("role"), false, "made afresh each redraw, a live region would be read again");
+  for (let i = 0; i < 2; i++) {
+    c.click("[data-testlab=run]");
+    for (let k = 0; k < 3; k++) await c.settle();
+  }
+  const refusals = all.filter((w) => w.startsWith("Not run: fix what is said below first."));
+  assert.equal(refusals.length, 2, JSON.stringify(all));
+  assert.equal(refusals[0], refusals[1], "each with what there is to fix");
+  assert.match(refusals[0], /Choose what the part is made of/);
   page.unmount();
 });
 

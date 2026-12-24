@@ -14,6 +14,11 @@ const APP = "https://spindlelabs.app/";
 const settle = async (n = 200) => {
   for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r));
 };
+/** Until `done`, or 20 s, whichever is first. A save works out its design's SHA-256 on another thread, which a busy machine can take longer over than any count of turns. */
+const until = async (done: () => boolean) => {
+  const start = performance.now();
+  while (!done() && performance.now() - start < 20_000) await new Promise((r) => setImmediate(r));
+};
 
 test("when the service no longer accepts this browser's session, the shell is told once, and the words say so", async () => {
   const nav = globalThis.navigator as unknown as { locks?: unknown };
@@ -57,6 +62,7 @@ test("when the service no longer accepts this browser's session, the shell is to
     designs.saved(); // main.ts calls this on every "Saved"
     mock.timers.tick(5000);
     mock.timers.reset();
+    await until(() => client.state().kind !== "signed-in");
     await settle();
     mock.timers.enable({ apis: ["setTimeout"] });
     const before = svc.calls.length;
@@ -67,6 +73,7 @@ test("when the service no longer accepts this browser's session, the shell is to
       mock.timers.tick(RETRY_MAX_MS * 6);
     }
     mock.timers.reset();
+    await until(() => client.state().kind !== "signed-in");
     await settle();
     const state = client.state().kind;
     assert.equal(state, "signed-out");

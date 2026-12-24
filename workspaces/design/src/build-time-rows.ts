@@ -40,7 +40,10 @@ export function showBuildTimes(slot: HTMLElement, msOf: (id: string) => number |
   const folder = slot.querySelector<HTMLElement>('details[data-node="timeline"]');
   if (!folder) return;
   const summary = folder.querySelector(":scope > summary");
-  if (summary && total !== null) summary.append(buildTimeElement(page, total, "total", always));
+  if (summary && total !== null) {
+    if (!/\s$/.test(summary.textContent ?? "")) summary.append(" "); // or a screen reader reads "Timeline145 ms" (bug-reports #52)
+    summary.append(buildTimeElement(page, total, "total", always));
+  }
   for (const row of folder.querySelectorAll<HTMLElement>(".tree-row[data-node]")) {
     const ms = msOf(row.dataset.node!);
     if (ms === undefined) continue;

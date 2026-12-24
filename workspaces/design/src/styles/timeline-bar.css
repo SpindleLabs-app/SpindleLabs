@@ -17,7 +17,8 @@
    ":not(#none)" lifts a rule over the base layout's "#workspace button". */
 .timeline-bar .timeline-bar-item[data-failed="true"] { color: var(--danger); border-color: var(--line-e0656d); background: var(--fill-3a2226); }
 .timeline-bar .timeline-bar-item { cursor: pointer; }
-.timeline-bar .timeline-bar-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.timeline-bar .timeline-bar-press { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; outline: none; }
+.timeline-bar .timeline-bar-item:has(> .timeline-bar-press:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .timeline-bar .timeline-bar-more-slot { flex-shrink: 0; display: inline-flex; }
 .timeline-bar .timeline-bar-more:not(#none) { min-width: 28px; height: 22px; padding: 0 6px; background: var(--line); border: 1px solid var(--accent); border-radius: 3px; color: var(--text); line-height: 1; cursor: pointer; }
 /* Step 24f5: the marker is dragged: its grab area reaches the items on

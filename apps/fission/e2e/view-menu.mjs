@@ -158,7 +158,7 @@ try {
     await page.keyboard.press("Control+z");
     await until(page, () => document.querySelectorAll("#timeline [data-item]").length === 1, null, "Ctrl+Z brings it back");
     // Backspace with Box 1's bar item focused (the keyboard's way to a timeline item).
-    await page.focus("#timeline [data-item]");
+    await page.focus("#timeline [data-item] .timeline-bar-press");
     await page.keyboard.press("Backspace");
     await until(page, () => document.querySelectorAll("#timeline [data-item]").length === 0, null, "Backspace on the bar item deletes it");
     await shot(page, "delete-key-1280");

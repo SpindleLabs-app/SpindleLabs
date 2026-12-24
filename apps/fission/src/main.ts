@@ -38,7 +38,7 @@ import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, Pro
 import { listedProjects } from "./projects.ts";
 import { startPrintLog } from "./print-log.ts";
 import { versionList, versionTime, type VersionPlace } from "@fission/ui";
-import { watchScrollMore } from "@fission/ui";
+import { announcer, greyOut, isGreyed, watchScrollMore } from "@fission/ui";
 import { createAssistant } from "./assistant.ts";
 import { startOffline } from "./offline.ts";
 import { openLatest, watchKernel } from "./kernel-lost.ts";
@@ -48,6 +48,7 @@ import { startPhoneFloat } from "./phone-float.ts";
 import { sheetDrag } from "./sheet-drag.ts";
 import { watchSheetCover } from "./sheet-cover.ts";
 import { liftOverSheets } from "./undo-lift.ts";
+import { saveSaid } from "./save-said.ts";
 import { appLoaded } from "./loading.ts";
 import { ALL_WORKSPACES_SWITCH, greyedInMenu, listedWorkspaces } from "./listed-workspaces.ts";
 import { BodyCache, designWorkspace } from "@fission/design";
@@ -281,8 +282,10 @@ ctx.history = createHistory({
     lost: (what) => passingStatus(`DesignLab closed before ${what ?? "your last click or key"} was carried out, so it changed nothing.`),
   },
 });
+/** Words for a screen reader (@fission/ui announcer.ts). */
+const say = announcer(document);
 /** The shell's own presses, in one line with every other (shell-presses.ts). */
-const presses = shellPresses({ history: ctx.history, openTool, project: () => ctx.project, say: (words) => passingStatus(words), changed: () => refreshUndoRedo() });
+const presses = shellPresses({ history: ctx.history, openTool, project: () => ctx.project, say: (words) => passingStatus(words), changed: () => refreshUndoRedo(), did: (words) => say(words) });
 /** Mounts in progress: a change a workspace makes while being mounted is a default filled in, not an undo step. */
 let mounting = 0;
 /**
@@ -877,12 +880,14 @@ let shownStatus: AutosaveStatus = { state: "saved" };
 let markTabs: (() => void) | null = null;
 /** Marks that say "Saving…" only while an opened project is stored again as it is: no change of the person's is waiting (tabs hunt A5). */
 const storingAgain = new WeakSet<AutosaveStatus>();
+const sayUnsaved = saveSaid(say);
 const saveStatus = (s: AutosaveStatus) => {
   shownStatus = s;
   const el = $("save-status");
   el.dataset.state = s.state; // read by the e2e test
   el.textContent = s.state === "saving" ? "Saving…" : s.state === "saved" ? "Saved" : `Not saved: ${s.message}`;
   el.title = el.textContent; // the words behind the mark at phone width
+  sayUnsaved(s);
   if (s.state === "saved") accountHooks?.saved(); // My designs: kept in the account a few seconds later, when signed in
   askWhileUnsaved();
   markTabs?.();
@@ -2134,14 +2139,14 @@ function showUndoRedo() {
     b.dataset.projectStep = label === null ? `Nothing to ${id}` : `${verb} ${label} (${chordLabel(chord, mac)})`;
     if (tool && !waiting && !(tool.drawing && id === "redo")) {
       // A tool open: Undo cancels it alone, Redo waits until it closes (issue #520).
-      b.disabled = id === "redo";
+      greyOut(b, id === "redo");
       b.title = id === "undo" ? `Undo: cancel ${tool.name} (${chordLabel(chord, mac)})` : `Redo waits until ${tool.name} is closed (OK or Cancel)`;
       continue;
     }
     // From the moment an OK is pressed (held work, `history.hold`) Undo would take it back once it lands, so it says so and
     // takes a press (SL #708 item 3: it stayed grey, or named the step before, until the kernel answered, and a press was lost).
     const ahead = id === "undo" && ctx.history.busy();
-    b.disabled = label === null && !waiting && !ahead;
+    greyOut(b, label === null && !waiting && !ahead);
     b.title = waiting || ahead ? `${verb} waits for the change still being worked out${id === "undo" ? ", then takes it back" : ""}` : label === null ? `Nothing to ${id}` : `${verb} ${label} (${chordLabel(chord, mac)})`;
   }
 }
@@ -2162,8 +2167,7 @@ placeUndoRedo();
 // An open sheet lifts the docked pair above its top edge, so a size mistyped in it can be undone (SL #623 item 6).
 liftOverSheets(document, $("undo-redo"), phone);
 for (const id of ["undo", "redo"] as const) $(id).append(iconSvg(document, id)); // named by aria-label
-$("undo").addEventListener("click", () => undoRedo("undo"));
-$("redo").addEventListener("click", () => undoRedo("redo"));
+for (const id of ["undo", "redo"] as const) $(id).addEventListener("click", () => isGreyed($<HTMLButtonElement>(id)) || undoRedo(id));
 ctx.history.onChange(showUndoRedo);
 ctx.history.onChange(notice.changed); // a passing notice goes at the next change
 refreshUndoRedo = showUndoRedo;

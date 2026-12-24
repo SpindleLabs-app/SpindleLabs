@@ -353,7 +353,7 @@ await check("Fit and Home after zooming in; Look at turns on in a sketch and loo
     await page.click("#create-sketch");
     await pickPlane(page, "XY", false);
     await page.waitForFunction(() => document.querySelector("#viewport").dataset.sketching === "true");
-    await page.waitForFunction(() => !document.querySelector("[data-view=look-at]").disabled);
+    await page.waitForFunction(() => !document.querySelector("[data-view=look-at]").hasAttribute("aria-disabled"));
     // Looking straight down, a sideways orbit only spins round Z and dragging down is already at the pole; drag up to tilt.
     // In the middle of the view: clear of the floating browser on the left (SF3d) and the sketch's floating properties on the right (U0b).
     await drag(page, [box.x + box.width / 2, box.y + 300], [0, -60], "middle", ["Shift"]);
@@ -364,7 +364,7 @@ await check("Fit and Home after zooming in; Look at turns on in a sketch and loo
     closeTo(frame(await camera(page)).forward, [0, 0, -1], 1e-5, "straight down onto the XY plane");
     closeTo(frame(await camera(page)).up, [0, 1, 0], 1e-5, "its y axis up");
     await page.click("#finish-sketch");
-    await page.waitForFunction(() => document.querySelector("[data-view=look-at]").disabled);
+    await page.waitForFunction(() => document.querySelector("[data-view=look-at]").hasAttribute("aria-disabled"));
   } finally {
     await page.context().close();
   }
