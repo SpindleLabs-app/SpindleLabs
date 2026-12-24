@@ -33,7 +33,7 @@ const ROWS: [why: string, rows: string[]][] = [
   ["what waits for the bodies to be drawn keeps its place in line", [
     "model 0 restore duplicate colour", "model 0 undo height duplicate colour", "sketch 0 open marker height duplicate marker", "sketch 0 restore save-plain duplicate height",
     "sketch 0 escape colour extrude-ok shape delete-key", "sketch 0 horizontal export-stl undo sketch-delete delete-box", "sketch 1 circle undo sketch-delete save",
-    "sketch 3 eye dimension-enter eye move-edit-ok", "model 3 eye eye move-edit-ok", "model 0 height restore eye delete-key", "model 3 edit-ok undo export-3mf export-3mf",
+    "sketch 3 eye dimension-enter eye move-edit-ok", "model 3 eye eye move-edit-ok", "model 0 colour undo new-sketch-drawn", "model 0 suppress new-sketch-drawn away shape", "sketch 0 dimension-typed eye reorder", "model 0 height restore eye delete-key", "model 3 edit-ok undo export-3mf export-3mf",
   ]],
   ["Copy pressed as the sketch is left, and Escape after coming back", [
     "sketch 0 shape extrude-key suppress copy-paste", "sketch 0 typed-line restore copy-paste", "sketch 3 move-edit-ok away escape eye-origin width", "model 3 copy-paste away save copy-paste escape",

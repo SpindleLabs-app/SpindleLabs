@@ -916,7 +916,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     pickLabel,
     placeDimension,
     placeTyped,
-    sketchClick: (pointer: SketchPointer, how: ClickWith) => ((clicksWaiting = Math.max(0, clicksWaiting - 1)), sketchPointer(pointer, how)),
+    sketchClick: (pointer: SketchPointer, how: ClickWith) => ((clicksWaiting = Math.max(0, clicksWaiting - 1)), whenBuilt(() => sketchPointer(pointer, how))), // it snaps to the bodies as drawn: just after an Undo there were none, and one just suppressed was still there
     // The tools' OKs, and a Cancel that has to wait.
     okExtrude: (...typed: Parameters<typeof finishExtrude>) => okHeld(finishExtrude(...typed)),
     okEdit: (...typed: Parameters<typeof finishEdit>) => okHeld(finishEdit(...typed)),
@@ -2267,7 +2267,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       onAction: (a) => {
         if (a.kind === "menu") return;
         // In its turn (SL #819 B-2), on the design the presses before it left; a refusal is then drawn beside the bar.
-        if (!presses.clear()) return void press.barAction(a);
+        // A dimension typed and not entered is taken first (`typedFirst`): the sketch a dragged item closes dropped it.
+        if (!presses.clear() || dimensionTyped() !== null || dimensionRefused() !== null) return void press.barAction(a);
         let refused: string | undefined;
         presses.press(() => void (refused = barAction(a)));
         return refused;
