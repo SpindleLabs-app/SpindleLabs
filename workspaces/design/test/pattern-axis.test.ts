@@ -194,7 +194,7 @@ test("Edit feature changes what it turns round, and what it depends on with it; 
 });
 
 test("the data: version 29 holds a Pattern round an axis and reads back the same; version 28 holding one is refused; every break is refused", async () => {
-  assert.equal(DESIGN_VERSION, 37);
+  assert.equal(DESIGN_VERSION, 38);
   const { doc: d0, plane, axis } = await cubeAndAxis();
   const { doc, id } = insertPattern(d0, ["body:feature-1"], round(`construct:${axis}`));
   const json = JSON.parse(JSON.stringify(doc));
@@ -205,7 +205,7 @@ test("the data: version 29 holds a Pattern round an axis and reads back the same
   const d28 = JSON.parse(JSON.stringify(d0)) as DesignDocument;
   for (const f of d28.timeline.features) for (const key of ["way", "base"]) delete f.intent.parameters[key];
   const plain = insertPattern(d28, ["body:feature-1"], { kind: "circular", axis: "Z", centre: [0, 0, 0], count: 4, angle: 360, join: false }).doc;
-  assert.equal(readDesignDocument({ ...JSON.parse(JSON.stringify(plain)), version: 28 }).version, 37);
+  assert.equal(readDesignDocument({ ...JSON.parse(JSON.stringify(plain)), version: 28 }).version, 38);
   const at = doc.timeline.features.findIndex((f) => f.id === id);
   const broken = (change: (p: Record<string, unknown>, f: Record<string, unknown>, d: Record<string, any>) => void) => () => {
     const d = JSON.parse(JSON.stringify(doc));

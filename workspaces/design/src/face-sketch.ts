@@ -16,7 +16,9 @@
 //   against it (side −1), so its x and y still read as the world's.
 // - On every rebuild the frame turns with the face the shortest way from
 //   the frame as drawn (never from the last one: two shortest turns are
-//   not one), keeping the side of the face its normal was on.
+//   not one), its x and y still the world's. When the face turns round
+//   (its extrude flipped) the sketch turns with it: `side` is worked out
+//   again (`sideNow`, version 38), so what stands on the face stays out of it.
 // - From 35e2h it is first carried by what the Moves before it did to the
 //   face's body since it was drawn (`body`: where they had put the body's
 //   own frame, the world's, when drawn; `bodyFrame` now), so a Move edited
@@ -130,6 +132,13 @@ export interface SketchFace {
    * the mark off, so an old design opens as it was saved.
    */
   unchamfered?: true;
+  /**
+   * Drawn before Design data version 38 (set on every face sketch as it is read, bug-reports #75): it keeps `side` even
+   * when its face turns round (an extrude flipped), so what is extruded out of the face then goes into the body, as the
+   * file was saved. From version 38 the side follows the face (`sideNow`). A rebuild on which the mark changes nothing
+   * takes it off.
+   */
+  sided?: true;
 }
 
 /** The origin planes in the order a tie is broken (sketch.ts PLANES; the model's ORIGIN_FRAMES). */
@@ -488,6 +497,12 @@ function carriedNow(drawn: Plane, outward: readonly number[], point: readonly nu
   const o = carry([0, 0, 0], false);
   return squared({ origin: add(o, scale(n, dot(point, n) - dot(o, n))), xAxis: turned(x, along, n), normal: n })!;
 }
+
+/**
+ * Which side of its plane a sketch placed at `plane` is on now that its face's outward normal is `outward`: an extrude
+ * flipped turns its ends round and its pegs with them, each point of the sketch where it was seen from above.
+ */
+export const sideNow = (plane: Plane, outward: readonly number[]): 1 | -1 => sign(dot(plane.normal, outward));
 
 /** Whether a sketch item's plane is a face's name, not an origin plane. */
 export const isFacePlane = (plane: unknown): plane is string => typeof plane === "string" && plane.startsWith("face:");

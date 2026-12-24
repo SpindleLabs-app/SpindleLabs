@@ -527,20 +527,14 @@ export const NAMING_PLANTS: Record<string, NamingPlant> = {
   "plane-stays-put": {
     fault: "plane-stays-put",
     what: "a face sketch stays on the plane it was drawn on, whatever its face does",
-    edits: [{ file: REBUILD, find: "const placement = { plane: frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry), side: p.side };", replace: "const placement = { plane: squared(p.frame)!, side: p.side };" }],
+    edits: [{ file: REBUILD, find: "const at = frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry);", replace: "const at = squared(p.frame)!;" }],
     run: ["naming"],
     caught: "Fusion answers",
   },
-  "normal-follows-face": {
-    fault: "normal-follows-face",
-    what: "a face sketch's side is worked out again from its face, so it flips with the face",
-    edits: [
-      {
-        file: REBUILD,
-        find: "const placement = { plane: frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry), side: p.side };",
-        replace: "const placement = { plane: frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry), side: frameNow(squared(p.frame)!, outward, view.face_centroids[face], carry).normal.reduce((a, x, k) => a + x * outward[k], 0) < 0 ? -1 : 1 };",
-      },
-    ],
+  "side-stays": {
+    fault: "side-stays",
+    what: "a face sketch keeps the side it was drawn from when its face turns round, as before Design data version 38",
+    edits: [{ file: REBUILD, find: "const faces = sideNow(at, outward);", replace: "const faces = p.side;" }],
     run: ["naming"],
     caught: "Fusion answers",
   },

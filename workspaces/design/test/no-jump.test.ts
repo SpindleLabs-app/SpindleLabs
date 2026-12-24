@@ -455,7 +455,7 @@ test("a version 31 file with a sketch on a Chamfer's face and one on a construct
   const k = addConstructSketch(plane.doc, plane.id);
   const data = JSON.parse(JSON.stringify(k.doc));
   data.version = 31;
-  for (const s of data.sketches) delete s.face?.unchamfered;
+  for (const s of data.sketches) delete s.face?.unchamfered, delete s.face?.sided; // marks a version 31 file never had
   data.timeline.features.find((f: any) => f.id === k.id).dependsOn = [];
   const doc = readDesignDocument(data);
   assert.equal(doc.sketches[0].face!.unchamfered, true);

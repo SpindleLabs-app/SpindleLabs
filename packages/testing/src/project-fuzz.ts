@@ -35,7 +35,7 @@ import {
   madePoints,
   migrateDesignV5,
   migrateDesignV15,
-  migrateDesignV19, migrateDesignV21, migrateDesignV29, migrateDesignV32,
+  migrateDesignV19, migrateDesignV21, migrateDesignV29, migrateDesignV32, migrateDesignV37,
   withKindPieces,
   drawRectangle,
   editFeature,
@@ -704,7 +704,9 @@ export function checkText(text: string, readers: readonly DataReader[] = READERS
     // 30 to 31 (step 66b: bodies' colours) changes no field; 31 to 32 (#43) names each pin's and projection's item anew; 32 to 33 marks each
     // sketch on a Chamfer's face as drawn before (`unchamfered`, bug-reports #61). 33 to 34 (a projected line's corners, #75) changes no field.
     const v33 = reached(v30, 33) ? v30 : migrateDesignV32({ ...v30, version: 32 } as unknown as Record<string, unknown>);
-    const settled = numberBodies(reached(v30, 32) ? (v33 as unknown as DesignDocument) : withMakers(v33 as unknown as DesignDocument));
+    // 34 to 37 change no field; 37 to 38 marks each face sketch as drawn before (`sided`, bug-reports #75).
+    const v38 = reached(v33, 38) ? v33 : migrateDesignV37({ ...v33, version: 37 } as unknown as Record<string, unknown>);
+    const settled = numberBodies(reached(v30, 32) ? (v38 as unknown as DesignDocument) : withMakers(v38 as unknown as DesignDocument));
     // A version that changes no field still raises the number, so what opened is at the one Design writes: a later such
     // version needs nothing here, one that changes a field needs its own line above (bug-reports #86).
     upgraded.workspaces.design = { ...settled, version: DESIGN_VERSION };

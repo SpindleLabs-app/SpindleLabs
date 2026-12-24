@@ -90,7 +90,9 @@ export function propertyNames(source: string, name: string): string[] {
 // swap or leave out what they hold.
 // Design data version 36: an extrude with an `operation` may hold more profiles (`more`); a version 35 reader would refuse it as broken.
 // Design data version 37: an extrude may go up to a face (`to`) or through the first wall only (`wall`); a version 36 reader would build it at the distance last typed.
-const LEDGER_VERSION = 37;
+// Design data version 38 (bug-reports #75): a face sketch turns round with its face when an extrude is flipped; one drawn
+// before is marked `sided` as it is read and keeps its side; a version 37 reader would leave its extrude inside the body.
+const LEDGER_VERSION = 38;
 const LEDGER: { file: string; type: string; names: string[] }[] = [
   { file: "workspaces/design/src/document.ts", type: "DesignDocument", names: ["version", "nextId", "profiles", "sketches", "timeline", "kept", "bodies", "nextBody", "hidden", "shownPlanes", "colours"] },
   { file: "workspaces/design/src/document.ts", type: "Sketch", names: ["id", "points", "curves", "constraints", "face", "drawn", "drawnOn", "pins", "projected"] },
@@ -100,7 +102,7 @@ const LEDGER: { file: string; type: string; names: string[] }[] = [
   { file: "workspaces/design/src/document.ts", type: "SketchArcCurve", names: ["id", "kind", "start", "end", "centre", "construction"] },
   { file: "workspaces/design/src/document.ts", type: "SketchDistance", names: ["id", "kind", "a", "b", "value"] },
   { file: "workspaces/design/src/document.ts", type: "SketchDiameter", names: ["id", "kind", "circle", "value"] },
-  { file: "workspaces/design/src/face-sketch.ts", type: "SketchFace", names: ["frame", "side", "held", "body", "reversed", "first", "unbased", "unchamfered"] },
+  { file: "workspaces/design/src/face-sketch.ts", type: "SketchFace", names: ["frame", "side", "held", "body", "reversed", "first", "unbased", "unchamfered", "sided"] },
   { file: "workspaces/design/src/projection.ts", type: "SketchProjection", names: ["id", "feature", "edge", "made", "corners"] },
   { file: "workspaces/design/src/regions.ts", type: "RegionRef", names: ["outer", "centroid"] },
   { file: "workspaces/design/src/regions.ts", type: "RegionPiece", names: ["curve", "reversed"] },

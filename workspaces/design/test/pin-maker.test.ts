@@ -121,7 +121,7 @@ test("a version 31 file, whose pins and projections named the last cut, opens wi
   assert.deepEqual(reopened(old, 32), old);
   // Suppressed, the cut had turned the roof off: opening must not turn it on again.
   const off = suppressItem(old, door, true);
-  assert.deepEqual(reopened(off, 31), { ...off, version: 37 });
+  assert.deepEqual(reopened(off, 31), { ...off, version: 38 });
 });
 
 test("bug-reports #60: files saved with points on a shelled or patterned body's own item, which never opened again, open now", async () => {

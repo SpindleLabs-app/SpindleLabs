@@ -201,7 +201,7 @@ test("upgrade: a version 15 file whose Join's piece a Move, a Copy, a Combine, a
   const raw = JSON.parse(V15);
   assert.equal(raw.version, 15);
   const doc = readDesignDocument(raw);
-  assert.equal(doc.version, 37);
+  assert.equal(doc.version, 38);
   // Every name of the piece is the extrude's own id now, its number and faces kept; nothing else changed.
   const own = "body:feature-11";
   const was = "body:feature-11/piece:1";
@@ -214,7 +214,11 @@ test("upgrade: a version 15 file whose Join's piece a Move, a Copy, a Combine, a
   assert.deepEqual(doc.hidden, [own]);
   assert.equal(JSON.stringify(doc).includes("piece:"), false);
   // SL #512 item 1: and the words naming that piece say the Join's own body as today's do ("Copy of Extrude 1").
-  assert.equal(JSON.stringify({ ...doc, version: 15 }), JSON.stringify(raw).replaceAll(was, own).replaceAll("a piece of Extrude 1", "Extrude 1"));
+  // Version 38 marks its sketch on a face as drawn before it.
+  const marked = doc.sketches.filter((s) => s.face !== undefined);
+  assert.ok(marked.every((s) => s.face!.sided === true));
+  const unmarked = doc.sketches.map((s) => (s.face === undefined ? s : { ...s, face: { ...s.face, sided: undefined } }));
+  assert.equal(JSON.stringify({ ...doc, version: 15, sketches: unmarked }), JSON.stringify(raw).replaceAll(was, own).replaceAll("a piece of Extrude 1", "Extrude 1"));
   const b = await built(doc);
   for (const id of Object.keys(b.build.results)) assert.equal(b.build.results[id].status, "built", id);
   assert.deepEqual(Object.keys(b.build.bodies).sort(), ["body:feature-1", own, "body:feature-15", "body:feature-17"]);
@@ -226,9 +230,10 @@ test("upgrade: a version 15 file whose Join's piece a Move, a Copy, a Combine, a
   assert.deepEqual(b.views["body:feature-15"].bounds, [[21, 1, 10], [23, 3, 15]]);
   near(b.views["body:feature-17"].volume, 160);
   assert.deepEqual(b.views["body:feature-17"].bounds, [[120, 0, 0], [124, 4, 10]]);
-  // The sketch on the piece's top is placed where main placed it, with no warning, and no piece is renumbered.
+  // The sketch on the piece's top is placed where main placed it, with no warning and its version 38 mark
+  // of no more use, and no piece is renumbered.
   const s = b.build.results["sketch-12"];
-  assert.deepEqual(s, { status: "built", placement: { plane: { origin: [0, 0, 10], xAxis: [1, 0, 0], normal: [0, 0, 1] }, side: 1 } });
+  assert.deepEqual(s, { status: "built", placement: { plane: { origin: [0, 0, 10], xAxis: [1, 0, 0], normal: [0, 0, 1] }, side: 1 }, unsided: true });
   assert.ok(Object.values(b.build.results).every((r) => r.status !== "built" || r.pieces === undefined));
   // Its bodies list unchanged by the build (the faces were remembered), and saved it is version 16 and reads back the same.
   assert.deepEqual(b.doc, doc);
@@ -261,5 +266,6 @@ test("upgrade, by hand: a Join's piece k is k − 1 and piece 1 the extrude's ow
   const b = { ...JSON.parse(V15), version: 15 };
   b.hidden = ["body:feature-11"];
   assert.throws(() => readDesignDocument(b), /says version 15 but names body:feature-11, an Extrude Join's own body/);
-  assert.equal(readDesignDocument({ ...readDesignDocument(JSON.parse(V15)), version: 16 }).hidden![0], "body:feature-11");
+  const v16 = migrateDesignV15(JSON.parse(V15));
+  assert.equal(readDesignDocument(v16).hidden![0], "body:feature-11");
 });
