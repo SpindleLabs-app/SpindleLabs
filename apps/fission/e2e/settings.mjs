@@ -112,10 +112,11 @@ try {
   }
   await check("About shows the kernel version once it is known", async () => {
     const page = await fresh(1280);
-    await page.waitForFunction(() => /kernel v/.test(document.getElementById("version")?.textContent ?? ""));
+    await page.waitForFunction(() => !!document.getElementById("topbar")?.dataset.kernel);
     await openSettings(page, false);
-    const about = await page.textContent("#settings [data-section=about] p");
-    assert.match(about, /^SpindleLabs, kernel v\d/);
+    const about = await page.$$eval("#settings [data-section=about] p", (ps) => ps.map((p) => p.textContent));
+    assert.match(about[0], /^SpindleLabs( \d+\.\d+\.\d+)?$/);
+    assert.equal(about[1], `Kernel ${await page.getAttribute("#topbar", "data-kernel")} (the geometry engine, numbered separately)`);
     await page.context().close();
   });
   assert.deepEqual(errors, [], "no page errors");

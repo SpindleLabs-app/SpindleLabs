@@ -81,6 +81,9 @@ Commands (ROOT defaults to the repository root):
   public [ROOT]     WHATS_NEW.md with every public line not folded in yet,
                     numbered (the app's build reads this; needs the history
                     like show)
+  times [ROOT]      JSON, version -> the UTC moment it reached main, for the
+                    versions not folded in yet (the app shows the reader's
+                    own day from it)
 
 The pure parts (parse_fragment, parse_changelog, number, render) are tested
 by hand-worked cases and seeded random merge orders in test_changelog.py.
@@ -430,29 +433,30 @@ def read_fragments(root):
 
 
 def merge_order(root):
-    """{fragment name: (position, date)} from main's first-parent history:
+    """{fragment name: (position, UTC time)} from main's first-parent history:
     the commit that added each one (its latest addition), oldest first."""
     if git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
         raise RuntimeError("this clone is shallow, so the merge order can't be read: git fetch --unshallow origin")
     out = git(root, "log", "--first-parent", "--diff-merges=first-parent", "--diff-filter=A", "--reverse",
-              "--name-only", "--date=format-local:%Y-%m-%d", "--format=%x01%cd", "--", FRAGMENTS + "/")
-    order, position, date = {}, 0, None
+              "--name-only", "--date=format-local:%Y-%m-%dT%H:%M:%SZ", "--format=%x01%cd", "--", FRAGMENTS + "/")
+    order, position, time = {}, 0, None
     for line in out.splitlines():
         if line.startswith("\x01"):
-            position, date = position + 1, line[1:]
+            position, time = position + 1, line[1:]
         elif line.startswith(FRAGMENTS + "/"):
-            order[line[len(FRAGMENTS) + 1:]] = (position, date)
+            order[line[len(FRAGMENTS) + 1:]] = (position, time)
     return order
 
 
-def ordered(root, fragments, today):
+def ordered(root, fragments, now):
     """(the fragments oldest merged first, the names of those not committed
-    yet). One not committed yet comes last, dated today; a tie (one commit
+    yet). One not committed yet comes last, dated now; a tie (one commit
     adding two) goes by name."""
     order = merge_order(root)
-    late = (float("inf"), today)
+    late = (float("inf"), now)
     for f in fragments.values():
-        f.date = order.get(f.name, late)[1]
+        f.time = order.get(f.name, late)[1]
+        f.date = f.time[:10]
     pending = sorted(n for n in fragments if n not in order)
     return sorted(fragments.values(), key=lambda f: (order.get(f.name, late)[0], f.name)), pending
 
@@ -464,9 +468,22 @@ def numbered(root):
     if problems:
         raise ValueError("\n".join(problems))
     preamble, sections = parse_changelog(read(os.path.join(root, "CHANGELOG.md")))
-    today = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
-    merged, pending = ordered(root, fragments, today)
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    merged, pending = ordered(root, fragments, now)
     return preamble, number(sections, merged), fragments, pending, versions_of(sections, merged)
+
+
+def times_text(root, assigned):
+    """JSON {"X.Y.Z": the UTC time it began}, for the versions the fragments
+    begin; one already folded into CHANGELOG.md has only its day there."""
+    import json
+
+    folded = {s.version for s in parse_changelog(read(os.path.join(root, "CHANGELOG.md")))[1]}
+    times = {}
+    for f, version in assigned:
+        if version not in folded:
+            times.setdefault(".".join(map(str, version)), f.time)
+    return json.dumps(times) + "\n"
 
 
 def public_text(root, sections, assigned):
@@ -668,7 +685,7 @@ def main(argv):
             if not problems:
                 print("this pull request's changelog files are in order")
             return 1 if problems else 0
-        if command in ("show", "version", "fold", "public"):
+        if command in ("show", "version", "fold", "public", "times"):
             root = root_dir(argv, 2)
             preamble, sections, fragments, pending, assigned = numbered(root)
             if command == "fold" and pending:
@@ -680,6 +697,8 @@ def main(argv):
                 print(".".join(map(str, sections[0].version)))
             elif command == "public":
                 sys.stdout.write(public_text(root, sections, assigned))
+            elif command == "times":
+                sys.stdout.write(times_text(root, assigned))
             else:
                 whats_new = public_text(root, sections, assigned)
                 with open(os.path.join(root, "CHANGELOG.md"), "w", encoding="utf-8") as f:

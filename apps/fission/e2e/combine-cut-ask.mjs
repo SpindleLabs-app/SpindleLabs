@@ -171,7 +171,7 @@ try {
     const asked = [];
     page.on("dialog", (d) => (asked.push(d.type()), d.accept()));
     await page.reload();
-    await until(page, () => /kernel v/.test(document.getElementById("version")?.textContent ?? ""), null, "reloaded");
+    await until(page, () => !!document.getElementById("topbar")?.dataset.kernel, null, "reloaded");
     assert.deepEqual(asked, [], "a saved page asks nothing before a reload");
     await page.context().close();
   }

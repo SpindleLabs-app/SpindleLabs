@@ -694,6 +694,10 @@ class RealGit(unittest.TestCase):
         self.assertEqual(public, PUBLIC_START.replace("## 0.32.21", "## 0.32.23 (2026-10-29)\n\n- Public m.\n\n"
                                                       "## 0.32.22 (2026-10-28)\n\n- Public z.\n\n## 0.32.21"))
 
+        # When each began: z's merge and a's; m only joined a's version.
+        self.assertEqual(self.run_script("times"),
+                         (0, '{"0.32.22": "2026-10-28T23:30:00Z", "0.32.23": "2026-10-29T02:00:00Z"}\n'))
+
         # Fold, commit it as a pull request would, then one more fix merges:
         # the numbers before the fold stay, the new one follows on.
         code, out = self.run_script("fold")
@@ -713,6 +717,15 @@ class RealGit(unittest.TestCase):
         self.assertEqual(code, 0, after)
         self.assertTrue(after.startswith(START.split("## ")[0] + "## 0.32.24 (2026-10-30)\n\n- Entry b.\n\n## 0.32.23 (2026-10-29)"), after)
         self.assertEqual(self.run_script("check"), (0, "CHANGELOG.md and changelog.d/ are in order\n"))
+        # The folded versions have only their day now; the new one its moment.
+        self.assertEqual(self.run_script("times"), (0, '{"0.32.24": "2026-10-30T02:00:00Z"}\n'))
+
+    def test_times_leave_out_a_line_joining_a_folded_version(self):
+        # n (none) joins 0.32.21, which CHANGELOG.md already dates the 27th:
+        # n's own merge must not move that version's day.
+        self.branch("n", "none")
+        self.merge("n", "2026-10-29T03:00:00Z")
+        self.assertEqual(self.run_script("times"), (0, "{}\n"))
 
     def test_fold_refuses_uncommitted_fragments(self):
         self.write("changelog.d/local.md", "fix\n\n- Not merged.\n")

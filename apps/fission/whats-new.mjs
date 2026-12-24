@@ -11,7 +11,8 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SCRIPT = fileURLToPath(new URL("../../.github/scripts/changelog.py", import.meta.url));
 
 /**
- * { text, version }: the numbered list and version, or the committed file and null when they can't be worked out.
+ * { text, version, times }: the numbered list, the version and when each version reached main (UTC; those folded into
+ * CHANGELOG.md have only the day in the list), or the committed file, null and {} when they can't be worked out.
  * `exact` (SPINDLE_WHATS_NEW_EXACT=1, the live build in pages.yml) throws instead of falling back, so the live site
  * never ships without the newest changes. `run` is execFileSync (a test passes a fake).
  */
@@ -20,11 +21,12 @@ export function whatsNew(run = execFileSync, read = (path) => readFileSync(path,
   try {
     const text = ask("public");
     const version = ask("version").trim();
-    if (/^\d+\.\d+\.\d+$/.test(version) && text.startsWith("# What's new")) return { text, version };
+    const times = JSON.parse(ask("times"));
+    if (/^\d+\.\d+\.\d+$/.test(version) && text.startsWith("# What's new")) return { text, version, times };
   } catch (e) {
     // No history, no Python, or a changelog problem (CI's own check reports those): fall back below.
     if (exact) throw new Error(`What's new needs main's whole history (git fetch --unshallow) and Python: ${e.stdout || e.message}`);
   }
   if (exact) throw new Error("What's new: changelog.py gave no version or no list");
-  return { text: read(`${ROOT}WHATS_NEW.md`), version: null };
+  return { text: read(`${ROOT}WHATS_NEW.md`), version: null, times: {} };
 }

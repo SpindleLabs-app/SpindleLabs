@@ -64,6 +64,36 @@ test("the list: one section per version with its date, every word escaped", () =
   assert.match(whatsNewList([]), /Nothing to show yet/);
 });
 
+test("hand-worked: a version shows the reader's own day where the moment is known", () => {
+  const zone = process.env.TZ;
+  const shown = (tz: string, time?: string) => {
+    process.env.TZ = tz;
+    return /<time datetime="([^"]*)">([^<]*)</.exec(whatsNewList([{ version: "0.41.80", date: "2026-12-23", entries: ["x"], ...(time ? { time } : {}) }]))!.slice(1);
+  };
+  try {
+    const t = "2026-12-23T23:57:21Z";
+    // Perth is UTC+8: 23:57 on the 23rd is 07:57 on the 24th. New York is UTC-5 in December: 18:57 on the 23rd.
+    assert.deepEqual(shown("Australia/Perth", t), [t, "24 Dec 2026"]);
+    assert.deepEqual(shown("America/New_York", t), [t, "23 Dec 2026"]);
+    // 15:59:59Z is Perth's last second of the 23rd, 16:00Z its first of the 24th; the year turns too.
+    assert.equal(shown("Australia/Perth", "2026-12-23T15:59:59Z")[1], "23 Dec 2026");
+    assert.equal(shown("Australia/Perth", "2026-12-23T16:00:00Z")[1], "24 Dec 2026");
+    assert.equal(shown("Australia/Perth", "2026-12-31T16:00:00Z")[1], "1 Jan 2027");
+    // Only the day known, or a time that isn't one: the file's day, wherever the reader is.
+    for (const tz of ["Australia/Perth", "America/New_York"]) assert.deepEqual(shown(tz), ["2026-12-23", "23 Dec 2026"]);
+    assert.equal(shown("Australia/Perth", "soon")[1], "23 Dec 2026");
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});
+
+test("the build's times go to their own versions, and a version without one has none", () => {
+  const [a, b] = parseWhatsNew(SAMPLE, { "0.35.41": "2026-11-07T01:00:00Z" });
+  assert.equal(a!.time, "2026-11-07T01:00:00Z");
+  assert.equal("time" in b!, false);
+});
+
 test("the note names the version only when the build knew it", () => {
   assert.match(whatsNewNote("0.35.41"), /^You have SpindleLabs 0\.35\.41\. /);
   assert.doesNotMatch(whatsNewNote(null), /You have/);
@@ -89,7 +119,7 @@ test("Settings > About has What's new only when the shell gives it, and Show clo
   const dialog = window.document.createElement("dialog") as unknown as HTMLDialogElement;
   window.document.body.append(dialog as unknown as Node);
   let opened = 0;
-  fillSettings(dialog, { version: "kernel v1", onShortcuts: () => {}, onWhatsNew: () => opened++ });
+  fillSettings(dialog, { version: "0.41.80", onShortcuts: () => {}, onWhatsNew: () => opened++ });
   const show = dialog.querySelector<HTMLButtonElement>("[data-section=about] #settings-whats-new");
   assert.ok(show, "the row is in About");
   assert.equal(show.textContent, "Show");
