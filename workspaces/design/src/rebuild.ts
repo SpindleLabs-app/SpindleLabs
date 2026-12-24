@@ -42,9 +42,11 @@ import { chamferSided, sideOf, sideTurned } from "./chamfer-sides.ts";
 import { ownPoints } from "./own-points.ts";
 import { laidOnPlane } from "./construct-lay.ts";
 import { CONSTRUCT_KINDS, constructPlaneItem, isConstructPlane, readConstructRef, sameAnswer, sameBase, sameWay, type ConstructAnswer, type ConstructBase, type ConstructParams, type LineWay } from "./construct-data.ts";
-import { bodyIdOf, bodyItem, bodyNumbers, buildingItems, chamferOf, constructOf, isChamferItem, isConstructItem, insideWallName, isShellItem, shellOf, isPatternItem, isPiece, numberPieces, combineBodies, duplicatedBody, extrudeOperation, isCombineItem, isDuplicateItem, isOperationExtrude, isMoveItem, isSketchExtrude, isSketchItem, keepsSplits, keptOf, ownShape, profileSizeRefused, sketchNeeds, specOf, type CombineOperation, type DesignDocument, type KeptShape, type Sketch, type SketchPlane } from "./document.ts";
+import { bodyIdOf, bodyItem, bodyNumbers, buildingItems, chamferOf, constructOf, isChamferItem, isConstructItem, insideWallName, isShellItem, shellOf, isPatternItem, isPiece, numberPieces, combineBodies, duplicatedBody, endItems, extrudeOperation, isCombineItem, isDuplicateItem, isOperationExtrude, isMoveItem, isSketchExtrude, isSketchItem, keepsSplits, keptOf, ownShape, profileSizeRefused, sketchNeeds, specOf, type CombineOperation, type DesignDocument, type KeptShape, type Sketch, type SketchPlane } from "./document.ts";
 import { centredSpec, isSymmetricParams } from "./extrude-symmetric.ts";
 import { isThroughParams, throughDistance, throughWords, withDistance } from "./extrude-through.ts";
+import { endIsFound, endOfParams, endWords } from "./extrude-end.ts";
+import { foundLength } from "./found-end.ts";
 import { bareFrame, carried, faceFeature, faceReference, frameNow, frameOf, isFaceSketch, movedFrame, offBase, offChamfer, onChamfer, chamferFrame, onBase, planeWords, sketchMiddle, squared, worldFrame, type BodyFrame, type PlaneWarning, type SketchPlacement } from "./face-sketch.ts";
 import { inSketch, pinNow, pointWords, vertexNames, type PinNow, type PointWarning, type SketchPin } from "./face-edges.ts";
 import { cornerByFaces, edgeByFaces, facePairs, type FoundAt } from "./pin-maker.ts";
@@ -1344,8 +1346,8 @@ function bodiesAtOnce(doc: DesignDocument, cache: BodyCache, kernel: KernelCalls
     // A sketch on a face is placed on its face as built, and a pinned point (27c) follows its body, so its extrude waits for the loop.
     const on = isSketchExtrude(f) ? index.items.get(f.intent.parameters.sketch as string) : undefined;
     if (on !== undefined && (isPlacedSketch(on) || follows(index.sketches.get(on.id)))) continue;
-    // Through all (version 23): its length is the bodies' before it, known only in the loop.
-    if (isThroughParams(f.intent.parameters)) continue;
+    // Through all (version 23), through one wall or up to a face (version 37): its length is the bodies' before it, known only in the loop.
+    if (isSketchExtrude(f) && endIsFound(f.intent.parameters)) continue;
     // Each body asked for is put down to its item's build time (build-times.ts), whenever its answer comes.
     const asked = (spec: BodySpec) => {
       timing?.owns(spec, f.id);
@@ -1969,6 +1971,9 @@ async function buildFeature(doc: DesignDocument, f: Feature, done: Record<string
     }
     // Each profile as a one-profile extrude (version 18: several, `profileParts`; the first is the extrude itself).
     const parts: { self: Omit<BuiltBody, "feature">; rest: Partial<Extract<FeatureResult, { status: "built" }>> }[] = [];
+    // The kernel bodies its length was found from (version 37), held so the next rebuild finds them.
+    const found: BodyHandle[] = [];
+    const holding = (r: FeatureResult): FeatureResult => (found.length > 0 && (r.status === "built" || r.status === "failed") ? { ...r, holds: [...(r.holds ?? []), ...found] } : r);
     for (const part of profileParts(f)) {
       const sketchId = part.intent.parameters.sketch as string;
       const item = index.items.get(sketchId);
@@ -1981,9 +1986,16 @@ async function buildFeature(doc: DesignDocument, f: Feature, done: Record<string
       const placed = item !== undefined && isPlacedSketch(item) && input?.status === "built" ? input.placement : undefined;
       const asked = await extrudeSpec(kernel, doc, part, index, placed);
       if ("status" in asked) return asked;
-      // Through all (version 23): as long as the bodies it works on reach now, worked out on every rebuild, never stored.
-      const spec = isThroughParams(f.intent.parameters) ? await throughNow(doc, f, asked, bodies, cache) : asked;
-      if ("status" in spec) return spec;
+      // Up to a face (version 37), greyed with the item whose face it is, as a sketch on it is.
+      for (const id of endItems(f)) {
+        const r = done[id];
+        if (r?.status === "suppressed") return { status: "greyed", by: id };
+        if (r?.status === "greyed") return { status: "greyed", by: r.by };
+        if (r?.status === "failed") return { status: "failed", cause: "failed-input", input: id, message: `${index.items.get(id)!.provenance.self.label} is not built` };
+      }
+      // Through all (version 23), through one wall or up to a face (version 37): as long as the bodies say now, worked out on every rebuild, never stored.
+      const spec = endIsFound(f.intent.parameters) ? await endNow(doc, f, asked, bodies, cache, found) : asked;
+      if ("status" in spec) return holding(spec);
       // 35f1e: a sketch placed on a piece of its split face is not held, so its extrude's source is not lost.
       const lost = input?.status === "built" && input.plane?.cause !== "plane-split" ? input.plane : undefined;
       const source = lost && { ...lost, sketch: sketchId, message: `${f.provenance.self.label}'s source is lost: ${item!.provenance.self.label}'s plane is ${lost.cause === "plane-lost" ? "lost" : "ambiguous"}, so it stays where it was` };
@@ -1993,7 +2005,7 @@ async function buildFeature(doc: DesignDocument, f: Feature, done: Record<string
     // The first warning and lost source of any profile is the item's (one each per item).
     const rest = Object.assign({}, ...parts.map((p) => p.rest).reverse()) as Partial<Extract<FeatureResult, { status: "built" }>>;
     const self = parts[0].self;
-    if (isOperationExtrude(f)) return await operationRun(doc, f, parts.map((p) => p.self), rest, done, bodies, cache);
+    if (isOperationExtrude(f)) return holding(await operationRun(doc, f, parts.map((p) => p.self), rest, done, bodies, cache));
     if (parts.length > 1) return await unitedRun(doc, f, parts.map((p) => p.self), rest, done, bodies, cache);
     return made(self, rest);
   } catch (e) {
@@ -3276,9 +3288,18 @@ export function builtPieceFaces(build: Pick<TimelineBuild, "results">): Map<stri
  * is not there (deleted, used up) counts for nothing here, and the boolean
  * says so as for any extrude; with none there the spec is left as it is.
  * Refused in words when the bodies all lie behind its sketch.
+ *
+ * Through this wall only and Up to a face (version 37) are found by
+ * found-end.ts, the kernel bodies made for it added to `holds`.
  */
-async function throughNow(doc: DesignDocument, f: Feature, asked: ExtrudeSpec, bodies: Bodies, cache: BodyCache): Promise<ExtrudeSpec | Extract<FeatureResult, { status: "failed" }>> {
+async function endNow(doc: DesignDocument, f: Feature, asked: ExtrudeSpec, bodies: Bodies, cache: BodyCache, holds: BodyHandle[]): Promise<ExtrudeSpec | Extract<FeatureResult, { status: "failed" }>> {
   const picked = [...(extrudeOperation(f)?.bodies ?? []), ...(isOperationExtrude(f) ? splitsNow(doc, f, bodies).here.map((s) => s.piece) : [])].map((id) => bodies[id]).filter((b) => b !== undefined);
+  if (!isThroughParams(f.intent.parameters)) {
+    const got = await foundLength(endOfParams(f.intent.parameters), asked.spec, bodies, picked.map((b) => b.handle), cache);
+    if (got === null) return asked;
+    holds.push(...got.holds);
+    return "why" in got ? { status: "failed", cause: "error", message: endWords(f.provenance.self.label, got.why) } : { ...asked, spec: withDistance(asked.spec, got.distance) };
+  }
   if (picked.length === 0) return asked;
   const boxes = await Promise.all(picked.map(async (b) => (await cache.view(b.handle)).bounds));
   const d = throughDistance(asked.spec, boxes);

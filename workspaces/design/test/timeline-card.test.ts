@@ -62,6 +62,9 @@ test("the card names each kind of item and its key values in words, worked by ha
   // A flipped extrude says so.
   const flipped = { ...doc, timeline: { ...doc.timeline, features: doc.timeline.features.map((f) => (f.id === "feature-3" ? { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, flip: true } } } : f)) } };
   assert.deepEqual(facts(flipped, "feature-3").details, ["10 mm from Sketch 1, flipped", "A new body"]);
+  // One up to a face says the face's item, not a distance that is not its length.
+  const upTo = { ...doc, timeline: { ...doc.timeline, features: doc.timeline.features.map((f) => (f.id === "feature-3" ? { ...f, provenance: { ...f.provenance, from: [...f.provenance.from, { workspace: "design" as const, id: "feature-1", label: "Box 1" }] }, intent: { ...f.intent, parameters: { ...f.intent.parameters, to: "face:feature-1/top" } } } : f)) } };
+  assert.deepEqual(facts(upTo, "feature-3").details, ["Up to a face of Box 1 from Sketch 1", "A new body"]);
   // A cylinder of diameter 16 and height 30; a sphere of diameter 20.
   const cyl = insertPreset(partDocument("box", 1, 1, 1), "cylinder", 16, 16, 30).doc;
   assert.deepEqual(facts(cyl, cyl.timeline.features[1].id).details, ["⌀16 mm, 30 mm high"]);

@@ -20,7 +20,8 @@ import { boxShown, summaryInUnit, type Feature, type Unit } from "@fission/core"
 import { currentUnit } from "@fission/ui";
 import { CONSTRUCT_KINDS, isConstructKind } from "./construct-data.ts";
 import { bodyIdOf, isSketchExtrude, type DesignDocument, type Sketch, type SketchPoint } from "./document.ts";
-import { isFlipped } from "./extrude.ts";
+import { endSaid, isFlipped } from "./extrude.ts";
+import { endIsFound } from "./extrude-end.ts";
 import { moveKindOf, MOVE_VERBS } from "./move.ts";
 import { mirrorOf } from "./duplicate.ts";
 import type { Scene } from "./scene.ts";
@@ -86,7 +87,8 @@ export function cardFacts(doc: DesignDocument, f: Feature, item: TimelineBarItem
     kind = "Extrude";
     if (isSketchExtrude(f)) {
       const from = doc.timeline.features.find((g) => g.id === p.sketch);
-      details = [`${len(p.distance)} from ${from ? itemName(from) : "a sketch that is gone"}${isFlipped(f) ? ", flipped" : ""}`, "A new body"];
+      const end = endIsFound(p) ? endSaid(f, 0) : "";
+      details = [`${end === "" ? len(p.distance) : end[0].toUpperCase() + end.slice(1)} from ${from ? itemName(from) : "a sketch that is gone"}${isFlipped(f) ? ", flipped" : ""}`, "A new body"];
     } else details = [summary.replace(/^Extrude: /, "")];
   } else if (type === "move") {
     kind = MOVE_VERBS[moveKindOf(f)];

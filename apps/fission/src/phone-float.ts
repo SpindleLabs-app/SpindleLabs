@@ -36,7 +36,7 @@ interface Ender {
 export const ENDERS: readonly Ender[] = [
   // Pick a new face (bug-reports #44): the planes stay offered (`floatState`) until a place is picked, then Finish and Cancel; another face can still be tapped.
   { kind: "new-face", panel: "#new-face-ok:enabled", ok: "#new-face-ok", cancel: "#sketch-cancel", label: "Finish Pick", errors: ["#sketch-pick-error"], status: null },
-  { kind: "extrude", panel: "#extrude-panel", ok: "#extrude-ok", cancel: "#extrude-cancel", label: "Finish Extrude", errors: ["#extrude-error"], status: "#extrude-status" },
+  { kind: "extrude", panel: "#extrude-panel", ok: "#extrude-ok", cancel: "#extrude-cancel", label: "Finish Extrude", errors: ["#extrude-error"], status: "#extrude-to-face[data-wait]:not([hidden]), #extrude-status" },
   // Rotate is Move's panel opened as Rotate (Ben, 2026-10-29: two tools), so it is looked for first.
   { kind: "rotate", panel: '#move-panel[data-kind="rotate"]', ok: "#move-ok", cancel: "#move-cancel", label: "Finish Rotate", errors: ["#move-error"], status: null },
   // Scale (step 35e2) is Move's panel opened as Scale, likewise.
@@ -53,7 +53,7 @@ export const ENDERS: readonly Ender[] = [
   { kind: "pattern", panel: "#pattern-panel", ok: "#pattern-ok", cancel: "#pattern-cancel", label: "Finish Pattern", errors: ["#pattern-error"], status: null },
   // Construct (step 59a2): faces, edges and corners are tapped on the view with the sheet shut, so Finish and Cancel stay in reach here.
   { kind: "construct", panel: "#construct-panel", ok: "#construct-ok", cancel: "#construct-cancel", label: "Finish Construct", errors: ["#construct-error"], status: null },
-  { kind: "edit", panel: "#feature-edit", ok: "#feature-edit-ok", cancel: "#feature-edit-cancel", label: "Finish Edit", errors: ["#feature-edit-error"], status: null },
+  { kind: "edit", panel: "#feature-edit", ok: "#feature-edit-ok", cancel: "#feature-edit-cancel", label: "Finish Edit", errors: ["#feature-edit-error"], status: "#edit-to-face[data-wait]" },
   // Extrude beside Finish Sketch (UI audit 2026-11-12): the sketch toolbar's Extrude sits past the screen's right edge at
   // phone width, so a box took Finish Sketch then Extrude along the main toolbar. It presses the toolbar's own Extrude,
   // which finishes the sketch and offers it (a shape half drawn waits once, as there).

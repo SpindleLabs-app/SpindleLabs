@@ -296,7 +296,7 @@ test("Edit feature: a new body of two profiles made a Cut and back, its pieces g
 test("the data: version 36 holds several profiles with an operation, older versions never", async () => {
   const p = plate();
   const { doc } = await several(p.doc, p.sketch, p.holes, -4, { operation: "cut", bodies: [BOX] });
-  assert.equal(doc.version, 36);
+  assert.equal(doc.version, 37);
   assert.deepEqual(readDesignDocument(JSON.parse(JSON.stringify(doc))), doc);
   assert.throws(() => readDesignDocument({ ...JSON.parse(JSON.stringify(doc)), version: 35 }), /says version 35 but has an extrude of several profiles that joins, cuts or intersects, which version 36 brought/);
   // One profile, or several as a new body, in version 35 data opens as it is.

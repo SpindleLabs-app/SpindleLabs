@@ -100,6 +100,10 @@ const enter = (sel: string): Press => (a) => { const e = there(a, sel); if (!e) 
 const panelOf = (title: string, id: string, press: Press): Press => (a) => { const name = a.doc().timeline.features.find((f) => f.id === id)?.provenance.self.label; const t = a.$(title); return t !== null && !t.closest("[hidden]") && t.textContent === `Edit ${name}` && press(a); };
 /** `press` in a new Move of Body 1. */
 const newMove = (press: Press): Press => (a) => { const t = a.$("#move-title"), name = a.doc().timeline.features.find((f) => f.id === B1)?.provenance.self.label; return t !== null && !t.closest("[hidden]") && t.textContent === "Move" && a.$("#move-bodies")?.textContent === `Body: ${name}` && press(a); };
+/** An offered outline or face clicked in the view, the first `which` takes. */
+const offer = (which: (id: string) => boolean): Press => (a) => { const p = a.extrudeShown()?.profiles.find((x) => which(x.id)); if (!p) return false; (a.ctx.viewport as any).onExtrudePointer?.({ kind: "pick", profile: p.id }); return true; };
+/** Body 1's top face, by name. */
+const TOP1 = "face:feature-1/top";
 const noDialog = (a: App) => a.doc$.querySelector("dialog[open]") === null;
 const key = (id: string, when: Press = () => true): Press => (a) => { if (!noDialog(a) || !when(a)) return false; a.view().shortcut?.(id); return true; };
 /** Item `id`'s menu on the bar, then an entry. */
@@ -190,6 +194,9 @@ export function actions(): Record<string, Action> {
     "move-new-ok": { press: [select(1), key("move-tool"), newMove(type("#move-y", "-60")), newMove(btn("#move-ok"))] },
     "move-cancel": { press: [select(1), key("move-tool"), newMove(type("#move-y", "-61")), newMove(btn("#move-cancel"))] },
     "extrude-ok": { press: [btn("#extrude"), (a) => { const p = a.extrudeShown()?.profiles.find((x) => x.id.startsWith(S2)); if (!p) return false; (a.ctx.viewport as any).onExtrudePointer?.({ kind: "pick", profile: p.id }); return true; }, type("#extrude-distance", "6"), btn("#extrude-ok")] },
+    // Up to a face: the flat face to stop at picked in the view, in Extrude and in Edit feature.
+    "extrude-to-ok": { press: [btn("#extrude"), offer((id) => id.startsWith(S2)), btn("#extrude-to"), offer((id) => id === TOP1), btn("#extrude-ok")] },
+    "edit-to-ok": { press: [menu(EX, "edit"), panelOf("#feature-edit-title", EX, btn("#edit-to")), panelOf("#feature-edit-title", EX, offer((id) => id === TOP1)), panelOf("#feature-edit-title", EX, btn("#feature-edit-ok"))] },
     "extrude-cancel": { press: [btn("#extrude"), btn("#extrude-cancel")] },
     // Sketching.
     "new-sketch": { press: [btn("#create-sketch"), btn("#sketch-plane-XZ")] },

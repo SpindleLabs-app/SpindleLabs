@@ -22,6 +22,7 @@ import { followUnit, sizeBox, type SizeBox } from "./properties.ts";
 import type { BodyChoice, ExtrudeOperation } from "./extrude-operation.ts";
 import { operationOfKey, operationPictures, type OperationPictures } from "./operation-pictures.ts";
 import { THROUGH_ONLY_CUT, THROUGH_TITLE, THROUGH_WORDS } from "./extrude-through.ts";
+import { TO_PICK, TO_TITLE, TO_WORDS, WALL_ONLY_CUT, WALL_TITLE, WALL_WORDS, type EndKind } from "./extrude-end.ts";
 
 export interface ExtrudePanelEvents {
   /** The distance box changed as typed (every keystroke), so the preview and arrow follow it. */
@@ -32,6 +33,12 @@ export interface ExtrudePanelEvents {
   symmetric?(on: boolean, typed: string): void;
   /** Through all pressed or let go (version 23, a Cut or Intersect only), with the distance as typed (kept for when it is let go). */
   through?(on: boolean, typed: string): void;
+  /** Through this wall only pressed or let go (version 37, a Cut only), as `through`. */
+  wall?(on: boolean, typed: string): void;
+  /** Up to a face pressed or let go (version 37): on, the next click in the view picks the face. */
+  to?(on: boolean, typed: string): void;
+  /** The face picked pressed: the next click in the view picks another. */
+  toAgain?(): void;
   /** ✕: no profile chosen. */
   clear(): void;
   /** OK (or Enter in the distance box), with the distance as typed. */
@@ -76,6 +83,10 @@ export interface ExtrudePanel {
   readonly symmetric: boolean;
   /** Whether Through all is pressed (version 23): the extrude goes through every body ticked, however thick. */
   readonly through: boolean;
+  /** How the extrude ends: the distance typed, or the one of Through all, Through this wall only and Up to a face that is pressed. */
+  readonly end: EndKind;
+  /** The face Up to a face goes to, in words; null while the next click in the view picks it (OK waits for it). */
+  showTo(label: string | null): void;
 }
 
 /** Symmetric's tooltip (53a1): what it makes, and that the distance is the whole thickness. */
@@ -122,16 +133,18 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
     return e;
   };
   /** The distance is millimetres everywhere outside the box (`field.value`); the box shows the unit chosen in Settings (U2c3). */
-  let parts: { status: HTMLElement; error: HTMLElement; ok: HTMLButtonElement; input: HTMLInputElement; field: SizeBox; profile: HTMLElement; clear: HTMLButtonElement; onUnit: () => boolean; note: HTMLElement; pictures: OperationPictures | null; bodies: HTMLElement; both: HTMLButtonElement; through: HTMLButtonElement; operationShown: () => boolean } | null = null;
+  let parts: { status: HTMLElement; error: HTMLElement; ok: HTMLButtonElement; input: HTMLInputElement; field: SizeBox; profile: HTMLElement; clear: HTMLButtonElement; onUnit: () => boolean; note: HTMLElement; pictures: OperationPictures | null; bodies: HTMLElement; both: HTMLButtonElement; ends: { readonly value: EndKind; showTo(label: string | null): void }; operationShown: () => unknown } | null = null;
   // OK needs both: the kernel's closed outline, and (Join, Cut, Intersect) a body ticked.
   let closed = false;
   let bodiesReady = true;
+  /** Up to a face has its face. */
+  let toPicked = false;
   const operationOf = () => parts?.pictures?.value ?? "new";
   /** Whether the profile chosen lies on a body's face (`showProfile`). */
   let onFace = false;
   const newBodyNote = () => (onFace ? FACE_NEW_BODY_NOTE : NEW_BODY_NOTE);
   const okNow = () => {
-    if (parts) parts.ok.disabled = !(closed && (operationOf() === "new" || bodiesReady));
+    if (parts) parts.ok.disabled = !(closed && (operationOf() === "new" || bodiesReady) && !(parts.ends.value === "to" && !toPicked));
   };
   const pickKey = (key: string): boolean => {
     const op = parts?.pictures ? operationOfKey(key) : null;
@@ -198,7 +211,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
         flip.title = pressed ? "A symmetric extrude goes both ways from the sketch's plane: there is nothing to flip" : FLIP_TITLE;
         const n = Number(field.value);
         if (pressed && field.value.trim() !== "" && Number.isFinite(n) && n < 0) field.value = String(-n);
-        through.disabled = pressed || !cuts();
+        throughNow();
         on.symmetric?.(pressed, field.value);
       });
       // Through all (version 23, Fusion's All extent): only with the Operation row, pressable for a Cut or Intersect. While
@@ -212,29 +225,66 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       const throughWords = el("span", "extrude-through-words", "extrude-through", "through every body ticked");
       throughWords.dataset.part = "words";
       throughWords.hidden = true;
-      const setThrough = (pressed: boolean) => {
-        through.setAttribute("aria-pressed", String(pressed));
+      // Through this wall only, and Up to a face (version 37), the same way: at most one of the three is pressed. Up to a face
+      // is for a separate piece too, so it is there without the Operation row; the face it goes to stands where the box was.
+      const wall = el("button", "extrude-wall", "extrude-end", WALL_WORDS);
+      const upTo = el("button", "extrude-to", "extrude-end", TO_WORDS);
+      upTo.title = TO_TITLE;
+      for (const b of [wall, upTo]) {
+        b.type = "button";
+        b.dataset.part = "button"; // styles/extrude-end.css
+        b.setAttribute("aria-pressed", "false");
+      }
+      wall.hidden = !operations;
+      const toFace = el("button", "extrude-to-face", "extrude-end");
+      toFace.type = "button";
+      toFace.dataset.part = "face";
+      toFace.title = "Pick another face";
+      toFace.hidden = true;
+      toFace.addEventListener("click", () => on.toAgain?.());
+      const showTo = (label: string | null) => {
+        toPicked = label !== null;
+        toFace.textContent = label ?? TO_PICK;
+        toFace.toggleAttribute("data-wait", label === null); // read by the phone's floating bar (phone-float.ts)
+        okNow();
+      };
+      const buttonOf = { through, wall, to: upTo };
+      const endNow = (): EndKind => (["through", "wall", "to"] as const).find((k) => buttonOf[k].getAttribute("aria-pressed") === "true") ?? "distance";
+      const setEnd = (end: EndKind) => {
+        const pressed = end !== "distance";
+        for (const k of ["through", "wall", "to"] as const) buttonOf[k].setAttribute("aria-pressed", String(k === end));
         input.hidden = pressed;
         unitName.hidden = pressed;
-        throughWords.hidden = !pressed;
+        throughWords.hidden = end !== "through" && end !== "wall";
+        throughWords.textContent = end === "wall" ? "through the first wall only" : "through every body ticked";
+        toFace.hidden = end !== "to";
+        showTo(null);
         both.disabled = pressed;
+        // The side the face lies on is the way it goes.
+        flip.disabled = end === "to";
+        flip.title = end === "to" ? "The extrude goes towards the face picked: there is nothing to flip" : FLIP_TITLE;
         // Flip turns the box's sign: a box at 0 (where Extrude starts) is 1 mm, so Flip has a way to turn.
         const n = Number(field.value);
         if (pressed && (field.value.trim() === "" || !Number.isFinite(n) || n === 0)) field.value = "1";
       };
       const throughNow = () => {
-        through.disabled = !cuts() || both.getAttribute("aria-pressed") === "true";
+        const symmetric = both.getAttribute("aria-pressed") === "true";
+        through.disabled = !cuts() || symmetric;
         through.title = cuts() ? THROUGH_TITLE : THROUGH_ONLY_CUT;
+        wall.disabled = pictures?.value !== "cut" || symmetric;
+        wall.title = pictures?.value === "cut" ? WALL_TITLE : WALL_ONLY_CUT;
+        upTo.disabled = symmetric;
       };
-      through.addEventListener("click", () => {
-        const pressed = through.getAttribute("aria-pressed") !== "true";
-        setThrough(pressed);
-        on.through?.(pressed, field.value);
-      });
+      for (const k of ["through", "wall", "to"] as const)
+        buttonOf[k].addEventListener("click", () => {
+          const pressed = endNow() !== k;
+          setEnd(pressed ? k : "distance");
+          on[k]?.(pressed, field.value);
+        });
       through.hidden = !operations;
       const distanceRow = el("label", "", "extrude-row");
       const unitName = el("span", "", "unit-name", currentUnit(document));
-      distanceRow.append(el("span", "", "extrude-label", "Distance"), input, throughWords, " ", unitName, " ", flip, " ", both, " ", through);
+      distanceRow.append(el("span", "", "extrude-label", "Distance"), input, throughWords, toFace, " ", unitName, " ", flip, " ", both, " ", upTo, " ", through, " ", wall);
       const status = el("p", "extrude-status", "extrude-status");
       status.setAttribute("role", "status");
       const error = el("p", "extrude-error", "bad");
@@ -255,8 +305,8 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       const note = el("p", "extrude-what", "extrude-note", NEW_BODY_NOTE);
       // The Operation row (Fusion's), only while Combine is shown: hidden, an extrude is always a new body, as before.
       let pictures: OperationPictures | null = null;
-      /** The panel follows the operation in its row; true when Through all let go. */
-      let operationShown = () => false;
+      /** The panel follows the operation in its row; which of Through all and Through this wall only let go, if one did. */
+      let operationShown = (): "through" | "wall" | null => null;
       const rows: HTMLElement[] = [];
       const bodies = el("fieldset", "extrude-bodies", "extrude-bodies");
       bodies.hidden = true;
@@ -266,8 +316,9 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
           bodies.hidden = op === "new";
           if (op === "new") note.textContent = newBodyNote();
           // A new body or a Join has nothing to go through: Through all lets go, and says why it is off.
-          const let_go = !cuts() && through.getAttribute("aria-pressed") === "true";
-          if (let_go) setThrough(false);
+          const end = endNow();
+          const let_go = (end === "through" && !cuts()) || (end === "wall" && op !== "cut") ? end : null;
+          if (let_go !== null) setEnd("distance");
           throughNow();
           okNow();
           return let_go;
@@ -275,7 +326,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
         pictures = operationPictures(document, "extrude-operation", "new", (op) => {
           const let_go = operationShown();
           on.operation?.(op);
-          if (let_go) on.through?.(false, field.value);
+          if (let_go !== null) on[let_go]?.(false, field.value);
         });
         rows.push(pictures.element, bodies);
       }
@@ -286,7 +337,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
         distanceRow,
         status, // "3 regions: tap the one to extrude" right after the distance: at the panel's foot it was cut off
         severalRow,
-        el("p", "", "extrude-note", `Drag the arrow in the view or type the distance; a negative one goes the other way. Symmetric goes half each way.${operations ? " Through all cuts right through, however thick the part gets." : ""}`),
+        el("p", "", "extrude-note", `Drag the arrow in the view or type the distance; a negative one goes the other way. Symmetric goes half each way. Up to a face stops at a flat face you click.${operations ? " Through all cuts right through, however thick the part gets; Through this wall only leaves what is behind it." : ""}`),
         ...rows,
         error,
         note,
@@ -294,6 +345,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       );
       closed = false;
       bodiesReady = true;
+      toPicked = false;
       /** Shows the unit now chosen; false once this panel was closed or opened again, and it is no longer wanted. */
       const onUnit = (): boolean => {
         if (parts?.input !== input) return false;
@@ -302,7 +354,7 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
         input.setAttribute("aria-label", `Distance in ${currentUnit(document)}`);
         return true;
       };
-      parts = { status, error, ok, input, field, profile, clear, onUnit, note, pictures, bodies, both, through, operationShown }; // `onUnit` is held here: the page's listener holds it only weakly
+      parts = { status, error, ok, input, field, profile, clear, onUnit, note, pictures, bodies, both, ends: { get value() { return endNow(); }, showTo }, operationShown }; // `onUnit` is held here: the page's listener holds it only weakly
       followUnit(document, onUnit);
       this.showProfile(chosen, face);
       box.hidden = false;
@@ -388,7 +440,13 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       return parts?.both.getAttribute("aria-pressed") === "true";
     },
     get through() {
-      return parts?.through.getAttribute("aria-pressed") === "true";
+      return parts?.ends.value === "through";
+    },
+    get end() {
+      return parts?.ends.value ?? "distance";
+    },
+    showTo(label) {
+      parts?.ends.showTo(label);
     },
   };
 }

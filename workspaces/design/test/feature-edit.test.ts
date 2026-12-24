@@ -384,7 +384,7 @@ test("the panel: a box per size its shape uses with its value, Enter or OK repor
   // An extrude: one Distance box, Flip (26c) ticked as it is now, and Symmetric (53a1) off as it is now; Through all
   // (version 23) only with the Operation row, which this panel has not had (Combine hidden), so not shown.
   panel.show(edit.editableFeature(d, "feature-11"));
-  assert.deepEqual([...doc.querySelectorAll(".feature-edit-row:not([hidden])")].map((r) => r.textContent!.trim()), ["Distance  mm", "Flip", "Symmetric"]);
+  assert.deepEqual([...doc.querySelectorAll(".feature-edit-row:not([hidden])")].map((r) => r.textContent!.trim()), ["Distance  mm", "Flip", "Symmetric", "Up to a face"]);
   assert.equal($("edit-through").checked, false);
   assert.equal($("edit-symmetric").checked, false);
   assert.equal($("edit-height").value, "10");
