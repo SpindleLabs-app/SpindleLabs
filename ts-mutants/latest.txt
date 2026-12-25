@@ -1,4 +1,4 @@
-tested commit f301cd5 on main, 2026-12-24 20:46 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51610060932)
+tested commit afe90c9 on main, 2026-12-25 19:54 UTC (https://github.com/SpindleLabs-app/SpindleLabs/actions/runs/51803603607)
 All files        |  97.06 |   97.06 |     1420 |        99 |         46 |        0 |        0 |
  feature.ts      | 100.00 |  100.00 |       24 |         0 |          0 |        0 |        0 |
  history.ts      |  95.48 |   95.48 |      426 |        18 |         21 |        0 |        0 |
@@ -27,8 +27,8 @@ All files     |  92.82 |   92.82 |     1370 |        53 |        110 |        0 
  store.ts     |  93.83 |   93.83 |      295 |         9 |         20 |        0 |        0 |
  unsaved.ts   |  96.07 |   96.07 |      426 |        14 |         18 |        0 |        0 |
 UNEXPLAINED survivor at packages/storage/src/autosave.ts:397: packages/storage/src/autosave.ts | ConditionalExpression | journalVersion === null => false
-UNEXPLAINED survivor at packages/storage/src/autosave.ts:634: packages/storage/src/autosave.ts | ConditionalExpression | stopped || storedVersion === version => false
 UNEXPLAINED survivor at packages/storage/src/autosave.ts:634: packages/storage/src/autosave.ts | LogicalOperator | stopped || storedVersion === version => stopped && storedVersion === version
+UNEXPLAINED survivor at packages/storage/src/autosave.ts:634: packages/storage/src/autosave.ts | ConditionalExpression | stopped || storedVersion === version => false
 UNEXPLAINED survivor at packages/storage/src/autosave.ts:634: packages/storage/src/autosave.ts | ConditionalExpression | storedVersion === version => false
 UNEXPLAINED survivor at packages/storage/src/autosave.ts:636: packages/storage/src/autosave.ts | ConditionalExpression | timer !== null => true
 UNEXPLAINED survivor at packages/storage/src/autosave.ts:636: packages/storage/src/autosave.ts | ConditionalExpression | timer !== null => false
@@ -76,14 +76,14 @@ All files       |  96.90 |   96.90 |     1334 |         9 |         43 |        
  sketch-view.ts |  92.92 |   92.92 |      222 |         1 |         17 |        0 |        0 |
  views.ts       |  96.43 |   96.43 |      270 |         0 |         10 |        0 |        0 |
 viewport: 43 survivors, all explained: true
- features.ts    | 100.00 |  100.00 |       76 |         0 |          0 |        0 |        0 |
- hosted.ts      |  98.99 |   98.99 |      488 |         2 |          5 |        0 |        0 |
+ features.ts    | 100.00 |  100.00 |       75 |         1 |          0 |        0 |        0 |
+ hosted.ts      |  98.99 |   98.99 |      489 |         1 |          5 |        0 |        0 |
  http.ts        |  97.20 |   97.20 |       90 |        14 |          3 |        0 |        0 |
- keys.ts        | 100.00 |  100.00 |       51 |         0 |          0 |        0 |        0 |
- local.ts       |  96.31 |   96.31 |      287 |         0 |         11 |        0 |        0 |
- ollama.ts      |  97.70 |   97.70 |      170 |         0 |          4 |        0 |        0 |
- prompt.ts      | 100.00 |  100.00 |       48 |         0 |          0 |        0 |        0 |
- providers.ts   |  98.51 |   98.51 |      198 |         0 |          3 |        0 |        0 |
+ keys.ts        | 100.00 |  100.00 |       50 |         1 |          0 |        0 |        0 |
+ local.ts       |  96.31 |   96.31 |      286 |         1 |         11 |        0 |        0 |
+ ollama.ts      |  97.70 |   97.70 |      168 |         2 |          4 |        0 |        0 |
+ prompt.ts      | 100.00 |  100.00 |       47 |         1 |          0 |        0 |        0 |
+ providers.ts   |  98.51 |   98.51 |      196 |         2 |          3 |        0 |        0 |
  specialists.ts | 100.00 |  100.00 |       35 |         0 |          0 |        0 |        0 |
 UNEXPLAINED survivor at packages/ai/src/actions.ts:80: packages/ai/src/actions.ts | ObjectLiteral | { what: withPrefix(o.label) } => {}
 UNEXPLAINED survivor at packages/ai/src/actions.ts:117: packages/ai/src/actions.ts | ConditionalExpression | pressed => false
@@ -122,8 +122,8 @@ UNEXPLAINED survivor at packages/print/src/overhang.ts:39: packages/print/src/ov
 UNEXPLAINED survivor at packages/print/src/overhang.ts:40: packages/print/src/overhang.ts | ArithmeticOperator | v[0] - u[0] => v[0] + u[0]
 UNEXPLAINED survivor at packages/print/src/overhang.ts:40: packages/print/src/overhang.ts | ArithmeticOperator | v[1] - u[1] => v[1] + u[1]
 UNEXPLAINED survivor at packages/print/src/overhang.ts:40: packages/print/src/overhang.ts | ArithmeticOperator | v[2] - u[2] => v[2] + u[2]
-UNEXPLAINED survivor at packages/print/src/overhang.ts:52: packages/print/src/overhang.ts | ConditionalExpression | -nz > Math.sin(limit) => true
 UNEXPLAINED survivor at packages/print/src/overhang.ts:52: packages/print/src/overhang.ts | ConditionalExpression | !(-nz > Math.sin(limit)) => false
+UNEXPLAINED survivor at packages/print/src/overhang.ts:52: packages/print/src/overhang.ts | ConditionalExpression | -nz > Math.sin(limit) => true
 UNEXPLAINED survivor at packages/print/src/overhang.ts:52: packages/print/src/overhang.ts | EqualityOperator | -nz > Math.sin(limit) => -nz >= Math.sin(limit)
 UNEXPLAINED survivor at packages/print/src/overhang.ts:53: packages/print/src/overhang.ts | EqualityOperator | Math.asin(Math.min(1, -nz)) - limit > roundingTilt(c) => Math.asin(Math.min(1, -nz)) - limit >= roundingTilt(c)
 UNEXPLAINED survivor at packages/print/src/overhang.ts:81: packages/print/src/overhang.ts | ConditionalExpression | angle <= 90 => true
@@ -135,9 +135,9 @@ solid: 131 survivors, all explained: true
 All files     |  95.72 |   95.72 |      913 |         4 |         41 |        0 |        0 |
  slice-run.ts |  95.72 |   95.72 |      913 |         4 |         41 |        0 |        0 |
 UNEXPLAINED survivor at packages/print/src/slice-run.ts:194: packages/print/src/slice-run.ts | OptionalChaining | buildArea(files.map((f) => { const positions = [...stlCorners(f)]; return { positions, indices: Array.from({ length: positions.length / 3 }, (_, i) => i) }; }), P1S_AREA, extras)?.outside => buildArea(files.map(f => { const positions = [...stlCorners(f)]; return { positions, indices: Array.from({ length: positions.length / 3 }, (_, i) => i) }; }), P1S_AREA, extras).outside
+UNEXPLAINED survivor at packages/print/src/slice-run.ts:196: packages/print/src/slice-run.ts | ArithmeticOperator | positions.length / 3 => positions.length * 3
 UNEXPLAINED survivor at packages/print/src/slice-run.ts:196: packages/print/src/slice-run.ts | ObjectLiteral | { length: positions.length / 3 } => {}
 UNEXPLAINED survivor at packages/print/src/slice-run.ts:196: packages/print/src/slice-run.ts | ArrowFunction | (_, i) => i => () => undefined
-UNEXPLAINED survivor at packages/print/src/slice-run.ts:196: packages/print/src/slice-run.ts | ArithmeticOperator | positions.length / 3 => positions.length * 3
 UNEXPLAINED survivor at packages/print/src/slice-run.ts:408: packages/print/src/slice-run.ts | Regex | /^\(-?[\d.]+, -?[\d.]+\) on layer \d+ is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/ => /\(-?[\d.]+, -?[\d.]+\) on layer \d+ is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/
 UNEXPLAINED survivor at packages/print/src/slice-run.ts:408: packages/print/src/slice-run.ts | Regex | /^\(-?[\d.]+, -?[\d.]+\) on layer \d+ is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/ => /^\(-?[\d.]+, -?[\d.]+\) on layer \d is (off the \d+ [x×] \d+ mm bed|over the prime line's strip)/
 slice: 41 survivors, all explained: false
