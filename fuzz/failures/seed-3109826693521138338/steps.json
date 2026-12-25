@@ -1,0 +1,3305 @@
+{
+ "seed": "3109826693521138338",
+ "check": "the rebuild differs from the model",
+ "steps": [
+  {
+   "op": "redraw-curve",
+   "pick": 0.049489161915122204
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.7228266534967251
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.12212453156487857,
+   "distance": 31
+  },
+  {
+   "op": "add-combine",
+   "target": 0.4023351344809194,
+   "tool": 0.08362767891613998,
+   "operation": "intersect",
+   "keep": false
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.7556220806199386
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.33570827407522785
+  },
+  {
+   "op": "reorder",
+   "pick": 0.46639440861801473,
+   "to": 0.49206782710513497
+  },
+  {
+   "op": "add-duplicate",
+   "pick": 0.42384612629313456
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.16842285611193142,
+   "distance": 36
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "set-size",
+   "pick": 0.7322997394414102,
+   "value": 39
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.5550974701927947,
+   "to": [
+    42,
+    56
+   ]
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.7188214352354659
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.36868234182826765,
+   "to": [
+    -57,
+    -26
+   ]
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.9901916724030984,
+   "to": [
+    -34,
+    -11
+   ]
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.442909874663319,
+   "to": [
+    4,
+    -38
+   ]
+  },
+  {
+   "op": "delete-item",
+   "pick": 0.40824572559373273
+  },
+  {
+   "op": "add-move",
+   "pick": 0.5747012753552004,
+   "other": null,
+   "shift": [
+    0,
+    -26,
+    35
+   ],
+   "turnZ": 270,
+   "pivot": [
+    16,
+    -11
+   ]
+  },
+  {
+   "op": "marker",
+   "pick": 0.6099703834162211
+  },
+  {
+   "op": "reorder",
+   "pick": 0.18354444385683777,
+   "to": 0.21117403280832714
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.5395037015315441,
+   "distance": 43
+  },
+  {
+   "op": "set-size",
+   "pick": 0.299550609802543,
+   "value": 47
+  },
+  {
+   "op": "add-preset",
+   "kind": "cylinder",
+   "sizes": [
+    1,
+    47
+   ]
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.5922584352453779,
+   "to": [
+    -10,
+    -49
+   ]
+  },
+  {
+   "op": "suppress",
+   "pick": 0.613001065371698
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.40521908921773164,
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     3,
+     -1
+    ],
+    "radius": 3
+   }
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "delete-item",
+   "pick": 0.19668688946265156
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "slot",
+    "at": [
+     -27,
+     32
+    ],
+    "length": 30,
+    "radius": 11
+   }
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.8759932019958964
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.4456597760469635,
+   "distance": 43
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "slot",
+    "at": [
+     5,
+     -20
+    ],
+    "length": 26,
+    "radius": 8
+   }
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.9270310022352659,
+   "to": [
+    -53,
+    -9
+   ]
+  },
+  {
+   "op": "set-size",
+   "pick": 0.22423398010461904,
+   "value": 23
+  },
+  {
+   "op": "set-move",
+   "pick": 0.5783034131443043,
+   "shift": [
+    -24,
+    25,
+    30
+   ],
+   "turnZ": 90,
+   "pivot": [
+    -7,
+    14
+   ],
+   "swap": null
+  },
+  {
+   "op": "suppress",
+   "pick": 0.9608028614307418
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.7257692379593321,
+   "to": [
+    54,
+    53
+   ]
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.12540024647593517,
+   "distance": 26
+  },
+  {
+   "op": "delete-item",
+   "pick": 0.9389815742439485
+  },
+  {
+   "op": "add-combine",
+   "target": 0.3930304012385065,
+   "tool": 0.005285029926157869,
+   "operation": "join",
+   "keep": false
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.5890353261105042,
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      9,
+      -28
+     ],
+     [
+      -41,
+      24
+     ],
+     [
+      -9,
+      40
+     ],
+     [
+      -8,
+      15
+     ]
+    ]
+   }
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      -3,
+      -10
+     ],
+     [
+      -10,
+      -19
+     ],
+     [
+      -16,
+      2
+     ],
+     [
+      21,
+      26
+     ],
+     [
+      25,
+      28
+     ],
+     [
+      12,
+      14
+     ]
+    ]
+   }
+  },
+  {
+   "op": "add-move",
+   "pick": 0.6001512518431091,
+   "other": null,
+   "shift": [
+    -27,
+    0,
+    1
+   ],
+   "turnZ": 180,
+   "pivot": [
+    2,
+    -17
+   ]
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.8249520480006597,
+   "to": [
+    -42,
+    -34
+   ]
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.7913495310752081,
+   "to": [
+    -51,
+    24
+   ]
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      1,
+      21
+     ],
+     [
+      -18,
+      29
+     ],
+     [
+      -7,
+      19
+     ],
+     [
+      8,
+      -18
+     ]
+    ]
+   }
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.9335988775218214,
+   "to": [
+    -9,
+    -16
+   ]
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      15,
+      -11
+     ],
+     [
+      -12,
+      2
+     ],
+     [
+      -15,
+      1
+     ],
+     [
+      -29,
+      -8
+     ],
+     [
+      -43,
+      -9
+     ],
+     [
+      -20,
+      -41
+     ]
+    ]
+   }
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.23246144614082265
+  },
+  {
+   "op": "set-size",
+   "pick": 0.6645044643891507,
+   "value": 47
+  },
+  {
+   "op": "save-open"
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.8882669150221572
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "delete-curve",
+   "pick": 0.698099717955459
+  },
+  {
+   "op": "suppress",
+   "pick": 0.08930712934835028
+  },
+  {
+   "op": "add-move",
+   "pick": 0.8400413071912362,
+   "other": 0.36139441895302493,
+   "shift": [
+    -5,
+    7,
+    -35
+   ],
+   "turnZ": 0,
+   "pivot": [
+    23,
+    -21
+   ]
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      13,
+      -7
+     ],
+     [
+      -9,
+      -6
+     ],
+     [
+      -43,
+      -10
+     ]
+    ]
+   }
+  },
+  {
+   "op": "add-move",
+   "pick": 0.9869488975179018,
+   "other": 0.42413467360266077,
+   "shift": [
+    36,
+    -32,
+    -8
+   ],
+   "turnZ": 270,
+   "pivot": [
+    17,
+    10
+   ]
+  },
+  {
+   "op": "reorder",
+   "pick": 0.31336666264281754,
+   "to": 0.09410973245555809
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.1203061319380676,
+   "distance": 4
+  },
+  {
+   "op": "marker",
+   "pick": 0.6009532222348228
+  },
+  {
+   "op": "reorder",
+   "pick": 0.7057397136979623,
+   "to": 0.9146063216167102
+  },
+  {
+   "op": "suppress",
+   "pick": 0.01093301790951029
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.5696649114062335
+  },
+  {
+   "op": "marker",
+   "pick": 0.7921921247636324
+  },
+  {
+   "op": "add-move",
+   "pick": 0.011262992287446538,
+   "other": 0.3569813095762213,
+   "shift": [
+    28,
+    39,
+    22
+   ],
+   "turnZ": 0,
+   "pivot": [
+    25,
+    -16
+   ]
+  },
+  {
+   "op": "marker",
+   "pick": 0.07768925490435818
+  },
+  {
+   "op": "reorder",
+   "pick": 0.8774028628495104,
+   "to": 0.2182110195840028
+  },
+  {
+   "op": "add-combine",
+   "target": 0.8856622614253272,
+   "tool": 0.383081996541055,
+   "operation": "join",
+   "keep": false
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.47448285999034356,
+   "to": [
+    32,
+    -33
+   ]
+  },
+  {
+   "op": "add-move",
+   "pick": 0.8884675804048683,
+   "other": null,
+   "shift": [
+    28,
+    27,
+    25
+   ],
+   "turnZ": 270,
+   "pivot": [
+    8,
+    22
+   ]
+  },
+  {
+   "op": "set-size",
+   "pick": 0.26218149030218396,
+   "value": 37
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      4,
+      -46
+     ],
+     [
+      -8,
+      -33
+     ],
+     [
+      2,
+      5
+     ],
+     [
+      32,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "op": "reorder",
+   "pick": 0.8065791292961902,
+   "to": 0.24727818157919557
+  },
+  {
+   "op": "add-duplicate",
+   "pick": 0.6315287414770573
+  },
+  {
+   "op": "add-move",
+   "pick": 0.6922141212415818,
+   "other": null,
+   "shift": [
+    28,
+    -20,
+    -36
+   ],
+   "turnZ": 90,
+   "pivot": [
+    -15,
+    -19
+   ]
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.6077361545300587,
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      25,
+      -7
+     ],
+     [
+      17,
+      -45
+     ],
+     [
+      4,
+      -29
+     ],
+     [
+      -3,
+      14
+     ],
+     [
+      13,
+      34
+     ],
+     [
+      21,
+      27
+     ]
+    ]
+   }
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.2754297598135761
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.7491224179441287,
+   "distance": 31
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.5550864519304052,
+   "distance": 18
+  },
+  {
+   "op": "marker",
+   "pick": 0.9122911489244572
+  },
+  {
+   "op": "set-combine",
+   "pick": 0.8908672873052905,
+   "operation": "cut"
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.9061369902766192
+  },
+  {
+   "op": "set-move",
+   "pick": 0.959539707182554,
+   "shift": [
+    11,
+    -5,
+    27
+   ],
+   "turnZ": 303,
+   "pivot": [
+    30,
+    12
+   ],
+   "swap": 0.8786191215476622
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     -34,
+     -14
+    ],
+    "radius": 24
+   }
+  },
+  {
+   "op": "suppress",
+   "pick": 0.19182733293191478
+  },
+  {
+   "op": "set-move",
+   "pick": 0.1637998380902318,
+   "shift": [
+    -5,
+    0,
+    26
+   ],
+   "turnZ": 0,
+   "pivot": [
+    24,
+    -26
+   ],
+   "swap": null
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.4541394499813962,
+   "to": [
+    47,
+    51
+   ]
+  },
+  {
+   "op": "delete-curve",
+   "pick": 0.555543276470782
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.27950473245847485,
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     -15,
+     -13
+    ],
+    "radius": 19
+   }
+  },
+  {
+   "op": "set-size",
+   "pick": 0.8197689504235594,
+   "value": 35
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.7251868896547173,
+   "distance": 8
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     26,
+     -17
+    ],
+    "radius": 20
+   }
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.6616722597833609
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.28203130954825417,
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      -9,
+      2
+     ],
+     [
+      -17,
+      -1
+     ],
+     [
+      -41,
+      -8
+     ],
+     [
+      -43,
+      4
+     ],
+     [
+      -17,
+      24
+     ],
+     [
+      -11,
+      18
+     ]
+    ]
+   }
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      21,
+      -2
+     ],
+     [
+      7,
+      20
+     ],
+     [
+      -7,
+      -2
+     ],
+     [
+      -21,
+      -14
+     ],
+     [
+      -15,
+      -31
+     ],
+     [
+      11,
+      -43
+     ]
+    ]
+   }
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.20919068143604003
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.5985080697926567,
+   "distance": 1
+  },
+  {
+   "op": "add-combine",
+   "target": 0.869678157897792,
+   "tool": 0.2603939363960437,
+   "operation": "join",
+   "keep": true
+  },
+  {
+   "op": "set-move",
+   "pick": 0.5257441953992767,
+   "shift": [
+    0,
+    11,
+    -1
+   ],
+   "turnZ": 270,
+   "pivot": [
+    -9,
+    -8
+   ],
+   "swap": null
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.8898770186224946
+  },
+  {
+   "op": "marker",
+   "pick": 0.5673986878404828
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.20638643775753673,
+   "to": [
+    -20,
+    -14
+   ]
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.11893710362216137
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.8107927561240198
+  },
+  {
+   "op": "add-combine",
+   "target": 0.4808164015024189,
+   "tool": 0.9523101100997466,
+   "operation": "intersect",
+   "keep": false
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.30263100640439733,
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      10,
+      11
+     ],
+     [
+      0,
+      -3
+     ],
+     [
+      -2,
+      -3
+     ],
+     [
+      -30,
+      16
+     ],
+     [
+      -11,
+      28
+     ],
+     [
+      15,
+      48
+     ]
+    ]
+   }
+  },
+  {
+   "op": "add-combine",
+   "target": 0.734240754454694,
+   "tool": 0.9892448066398751,
+   "operation": "intersect",
+   "keep": false
+  },
+  {
+   "op": "reorder",
+   "pick": 0.28969468545310906,
+   "to": 0.8694945180410772
+  },
+  {
+   "op": "suppress",
+   "pick": 0.6875510874512891
+  },
+  {
+   "op": "delete-curve",
+   "pick": 0.02570626198583925
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      10,
+      32
+     ],
+     [
+      -5,
+      9
+     ],
+     [
+      -43,
+      -15
+     ],
+     [
+      -26,
+      -34
+     ],
+     [
+      5,
+      -31
+     ],
+     [
+      34,
+      -11
+     ]
+    ]
+   }
+  },
+  {
+   "op": "reorder",
+   "pick": 0.3087718679302556,
+   "to": 0.7755307321391581
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.26910523629890926,
+   "distance": 38
+  },
+  {
+   "op": "reorder",
+   "pick": 0.3152326516100642,
+   "to": 0.027864114221510472
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.745051631947861,
+   "distance": 25
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.48425491772258444,
+   "distance": 37
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.591050301638995,
+   "distance": 10
+  },
+  {
+   "op": "reorder",
+   "pick": 0.9130019407337836,
+   "to": 0.11072906259449389
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.9218786338439636,
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     -35,
+     19
+    ],
+    "radius": 8
+   }
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "reorder",
+   "pick": 0.36670562347578217,
+   "to": 0.3824694617136487
+  },
+  {
+   "op": "delete-item",
+   "pick": 0.4027774668546318
+  },
+  {
+   "op": "set-combine",
+   "pick": 0.6015932125332522,
+   "operation": "join"
+  },
+  {
+   "op": "reorder",
+   "pick": 0.8647128872939084,
+   "to": 0.9469627831245744
+  },
+  {
+   "op": "reorder",
+   "pick": 0.1133673243695803,
+   "to": 0.7911812409339862
+  },
+  {
+   "op": "add-preset",
+   "kind": "sphere",
+   "sizes": [
+    45
+   ]
+  },
+  {
+   "op": "set-size",
+   "pick": 0.8732687905308206,
+   "value": 17
+  },
+  {
+   "op": "reorder",
+   "pick": 0.3882945596031806,
+   "to": 0.023125561818424067
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "reorder",
+   "pick": 0.6348824268867604,
+   "to": 0.14161530466826522
+  },
+  {
+   "op": "set-size",
+   "pick": 0.3154562220203586,
+   "value": 39
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "add-preset",
+   "kind": "cylinder",
+   "sizes": [
+    31,
+    44
+   ]
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.3052384001736278,
+   "distance": 28
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.46771276673751605,
+   "to": [
+    -37,
+    8
+   ]
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "add-duplicate",
+   "pick": 0.07494463422058117
+  },
+  {
+   "op": "delete-curve",
+   "pick": 0.9192321452483095
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.8585040180515916
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.7916377587086239
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.2136744432725325,
+   "to": [
+    -22,
+    41
+   ]
+  },
+  {
+   "op": "suppress",
+   "pick": 0.4531183716531234
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "set-size",
+   "pick": 0.9753040367710992,
+   "value": 27
+  },
+  {
+   "op": "set-combine",
+   "pick": 0.05693080140867557,
+   "operation": "intersect"
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.09527590729341695,
+   "to": [
+    -7,
+    -37
+   ]
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      32,
+      -13
+     ],
+     [
+      -2,
+      -4
+     ],
+     [
+      -10,
+      13
+     ],
+     [
+      54,
+      7
+     ]
+    ]
+   }
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.4565092645242024
+  },
+  {
+   "op": "reorder",
+   "pick": 0.019287420665033195,
+   "to": 0.8602768353536744
+  },
+  {
+   "op": "add-preset",
+   "kind": "cylinder",
+   "sizes": [
+    48,
+    34
+   ]
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "slot",
+    "at": [
+     4,
+     -5
+    ],
+    "length": 26,
+    "radius": 15
+   }
+  },
+  {
+   "op": "delete-curve",
+   "pick": 0.5208362543946111
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "add-combine",
+   "target": 0.23331274612341046,
+   "tool": 0.43367499398761533,
+   "operation": "cut",
+   "keep": false
+  },
+  {
+   "op": "marker",
+   "pick": 0.17736466103379345
+  },
+  {
+   "op": "suppress",
+   "pick": 0.09053372999226816
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "add-combine",
+   "target": 0.9016803872952701,
+   "tool": 0.9072902845116585,
+   "operation": "cut",
+   "keep": false
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.8575730701231167,
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     -34,
+     5
+    ],
+    "radius": 17
+   }
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      -53,
+      -35
+     ],
+     [
+      -54,
+      -18
+     ],
+     [
+      -29,
+      -14
+     ]
+    ]
+   }
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.011343484773111423,
+   "to": [
+    13,
+    -31
+   ]
+  },
+  {
+   "op": "set-size",
+   "pick": 0.020725249669357515,
+   "value": 45
+  },
+  {
+   "op": "set-size",
+   "pick": 0.5007207516838788,
+   "value": 31
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      9,
+      42
+     ],
+     [
+      1,
+      35
+     ],
+     [
+      0,
+      -7
+     ]
+    ]
+   }
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.6632855978238847,
+   "to": [
+    59,
+    -5
+   ]
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.31049962805813436,
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     -33,
+     28
+    ],
+    "radius": 12
+   }
+  },
+  {
+   "op": "add-preset",
+   "kind": "box",
+   "sizes": [
+    59,
+    31,
+    46
+   ]
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.515017163355132,
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      -37,
+      30
+     ],
+     [
+      -36,
+      -5
+     ],
+     [
+      -18,
+      -1
+     ],
+     [
+      -28,
+      -20
+     ],
+     [
+      -8,
+      -11
+     ],
+     [
+      3,
+      -5
+     ]
+    ]
+   }
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.7286191657089567
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.9058999586862118,
+   "shape": {
+    "kind": "slot",
+    "at": [
+     -2,
+     -29
+    ],
+    "length": 5,
+    "radius": 17
+   }
+  },
+  {
+   "op": "marker",
+   "pick": 0.07809691382058714
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      -21,
+      -15
+     ],
+     [
+      -32,
+      9
+     ],
+     [
+      -44,
+      20
+     ],
+     [
+      10,
+      20
+     ]
+    ]
+   }
+  },
+  {
+   "op": "set-combine",
+   "pick": 0.9456490074202032,
+   "operation": "join"
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.01696983001173591,
+   "distance": 43
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "slot",
+    "at": [
+     14,
+     -36
+    ],
+    "length": 10,
+    "radius": 6
+   }
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      -20,
+      -2
+     ],
+     [
+      1,
+      37
+     ],
+     [
+      34,
+      31
+     ]
+    ]
+   }
+  },
+  {
+   "op": "set-size",
+   "pick": 0.5799963842861897,
+   "value": 57
+  },
+  {
+   "op": "set-size",
+   "pick": 0.6810826013447341,
+   "value": 35
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.9250322718544608,
+   "to": [
+    -54,
+    -17
+   ]
+  },
+  {
+   "op": "add-combine",
+   "target": 0.5112987110204373,
+   "tool": 0.6165270096907431,
+   "operation": "intersect",
+   "keep": false
+  },
+  {
+   "op": "marker",
+   "pick": 0.16489069048587812
+  },
+  {
+   "op": "suppress",
+   "pick": 0.12710718914409813
+  },
+  {
+   "op": "suppress",
+   "pick": 0.9899419944471533
+  },
+  {
+   "op": "set-move",
+   "pick": 0.9466550655505429,
+   "shift": [
+    0,
+    0,
+    -9
+   ],
+   "turnZ": 270,
+   "pivot": [
+    -13,
+    -27
+   ],
+   "swap": 0.8399651966516286
+  },
+  {
+   "op": "set-size",
+   "pick": 0.7342968298020628,
+   "value": 8
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     -5,
+     -34
+    ],
+    "radius": 20
+   }
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.9775467705308026
+  },
+  {
+   "op": "marker",
+   "pick": 0.8691424379261824
+  },
+  {
+   "op": "suppress",
+   "pick": 0.30949628689814246
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.4822666886755993
+  },
+  {
+   "op": "add-move",
+   "pick": 0.6650274229846497,
+   "other": null,
+   "shift": [
+    0,
+    0,
+    3
+   ],
+   "turnZ": 270,
+   "pivot": [
+    14,
+    -29
+   ]
+  },
+  {
+   "op": "reorder",
+   "pick": 0.06024861552781435,
+   "to": 0.7239494466953216
+  },
+  {
+   "op": "delete-item",
+   "pick": 0.8606634733781546
+  },
+  {
+   "op": "set-combine",
+   "pick": 0.8601123846424359,
+   "operation": "cut"
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.07947097775622314,
+   "to": [
+    -35,
+    -33
+   ]
+  },
+  {
+   "op": "add-duplicate",
+   "pick": 0.20040075023780934
+  },
+  {
+   "op": "reorder",
+   "pick": 0.6695142274479875,
+   "to": 0.019848326946289796
+  },
+  {
+   "op": "reorder",
+   "pick": 0.8119494899114083,
+   "to": 0.6504467759186991
+  },
+  {
+   "op": "delete-item",
+   "pick": 0.031669078184107025
+  },
+  {
+   "op": "set-size",
+   "pick": 0.0527477351530784,
+   "value": 35
+  },
+  {
+   "op": "set-size",
+   "pick": 0.5542565077096517,
+   "value": 44
+  },
+  {
+   "op": "marker",
+   "pick": 0.9048533892167743
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.9973015487925044
+  },
+  {
+   "op": "suppress",
+   "pick": 0.7041154685134337
+  },
+  {
+   "op": "add-combine",
+   "target": 0.28066217946245087,
+   "tool": 0.24573623223862628,
+   "operation": "intersect",
+   "keep": false
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      -2,
+      10
+     ],
+     [
+      15,
+      -2
+     ],
+     [
+      -4,
+      -9
+     ],
+     [
+      -41,
+      -20
+     ],
+     [
+      -53,
+      1
+     ],
+     [
+      -34,
+      12
+     ]
+    ]
+   }
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.47165318914849785,
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     34,
+     -35
+    ],
+    "radius": 8
+   }
+  },
+  {
+   "op": "reorder",
+   "pick": 0.9809590344245148,
+   "to": 0.9583476880188914
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "set-size",
+   "pick": 0.9236542097140481,
+   "value": 16
+  },
+  {
+   "op": "reorder",
+   "pick": 0.8876099858665719,
+   "to": 0.054863194545512584
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.7990459108751622,
+   "distance": 43
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.8001204983608952
+  },
+  {
+   "op": "add-preset",
+   "kind": "box",
+   "sizes": [
+    42,
+    25,
+    44
+   ]
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.7636929904050755
+  },
+  {
+   "op": "add-combine",
+   "target": 0.9491641432008812,
+   "tool": 0.7271536280549964,
+   "operation": "intersect",
+   "keep": true
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     33,
+     -11
+    ],
+    "radius": 3
+   }
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.0590209817744477
+  },
+  {
+   "op": "set-combine",
+   "pick": 0.25558623641625977,
+   "operation": "cut"
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.344272791204019,
+   "to": [
+    -9,
+    45
+   ]
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.8507999000944034,
+   "to": [
+    27,
+    -17
+   ]
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.07891453887037625
+  },
+  {
+   "op": "suppress",
+   "pick": 0.7163852263007743
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.5889331025926016
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.34213490376421185
+  },
+  {
+   "op": "reorder",
+   "pick": 0.32891232274334326,
+   "to": 0.21481126947595264
+  },
+  {
+   "op": "add-preset",
+   "kind": "box",
+   "sizes": [
+    1,
+    1,
+    36
+   ]
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.385889896380851,
+   "distance": 17
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.18929081885696097,
+   "to": [
+    42,
+    25
+   ]
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      13,
+      -25
+     ],
+     [
+      -3,
+      -39
+     ],
+     [
+      -42,
+      -21
+     ],
+     [
+      -50,
+      -16
+     ]
+    ]
+   }
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.7116563876736208
+  },
+  {
+   "op": "add-move",
+   "pick": 0.8621446143114568,
+   "other": 0.45827139988651566,
+   "shift": [
+    0,
+    0,
+    -10
+   ],
+   "turnZ": 90,
+   "pivot": [
+    26,
+    -4
+   ]
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "reorder",
+   "pick": 0.9642136622218677,
+   "to": 0.032076459018210546
+  },
+  {
+   "op": "set-size",
+   "pick": 0.9996005239651357,
+   "value": 26
+  },
+  {
+   "op": "set-move",
+   "pick": 0.11433172898209831,
+   "shift": [
+    -36,
+    40,
+    19
+   ],
+   "turnZ": 346,
+   "pivot": [
+    -8,
+    23
+   ],
+   "swap": null
+  },
+  {
+   "op": "add-duplicate",
+   "pick": 0.3050197995692324
+  },
+  {
+   "op": "add-move",
+   "pick": 0.2249141558677087,
+   "other": null,
+   "shift": [
+    0,
+    -4,
+    9
+   ],
+   "turnZ": 90,
+   "pivot": [
+    28,
+    -2
+   ]
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.2914075914840244,
+   "distance": 31
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.3621240831973579,
+   "to": [
+    -13,
+    -14
+   ]
+  },
+  {
+   "op": "set-size",
+   "pick": 0.7984838874249621,
+   "value": 47
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.7961310516884397
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.07240005434817298,
+   "to": [
+    36,
+    18
+   ]
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      2,
+      19
+     ],
+     [
+      -26,
+      3
+     ],
+     [
+      7,
+      6
+     ]
+    ]
+   }
+  },
+  {
+   "op": "suppress",
+   "pick": 0.701300161236575
+  },
+  {
+   "op": "delete-curve",
+   "pick": 0.43328456996804665
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.39929510379819455,
+   "shape": {
+    "kind": "slot",
+    "at": [
+     -38,
+     20
+    ],
+    "length": 16,
+    "radius": 5
+   }
+  },
+  {
+   "op": "add-combine",
+   "target": 0.16387413298422981,
+   "tool": 0.23552236045834873,
+   "operation": "cut",
+   "keep": false
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.7129038218333925,
+   "distance": 39
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.22822754393958056,
+   "distance": 44
+  },
+  {
+   "op": "add-preset",
+   "kind": "box",
+   "sizes": [
+    35,
+    35,
+    5
+   ]
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "suppress",
+   "pick": 0.6555996046255094
+  },
+  {
+   "op": "set-size",
+   "pick": 0.8144237028866119,
+   "value": 18
+  },
+  {
+   "op": "add-combine",
+   "target": 0.02821132840049967,
+   "tool": 0.4971121562570876,
+   "operation": "join",
+   "keep": false
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.30929320327927645,
+   "distance": 44
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.46069911730492885
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.6420306574500179,
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     28,
+     -17
+    ],
+    "radius": 15
+   }
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.6931285819069423,
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      1,
+      -16
+     ],
+     [
+      -35,
+      -12
+     ],
+     [
+      -28,
+      0
+     ],
+     [
+      -4,
+      9
+     ],
+     [
+      9,
+      7
+     ]
+    ]
+   }
+  },
+  {
+   "op": "marker",
+   "pick": 0.8122273549936004
+  },
+  {
+   "op": "save-open"
+  },
+  {
+   "op": "add-move",
+   "pick": 0.025560743093105298,
+   "other": null,
+   "shift": [
+    29,
+    -10,
+    0
+   ],
+   "turnZ": 0,
+   "pivot": [
+    26,
+    -13
+   ]
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.9298360309128539,
+   "distance": 30
+  },
+  {
+   "op": "add-combine",
+   "target": 0.6868713867914336,
+   "tool": 0.5354228053543003,
+   "operation": "cut",
+   "keep": false
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.45887613040954456
+  },
+  {
+   "op": "add-move",
+   "pick": 0.9849915499584807,
+   "other": null,
+   "shift": [
+    0,
+    -14,
+    -2
+   ],
+   "turnZ": 0,
+   "pivot": [
+    -30,
+    19
+   ]
+  },
+  {
+   "op": "add-preset",
+   "kind": "cylinder",
+   "sizes": [
+    48,
+    51
+   ]
+  },
+  {
+   "op": "add-move",
+   "pick": 0.40277579796031127,
+   "other": null,
+   "shift": [
+    0,
+    0,
+    31
+   ],
+   "turnZ": 0,
+   "pivot": [
+    21,
+    26
+   ]
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.484109769203796
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.6605334837291795,
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     40,
+     19
+    ],
+    "radius": 3
+   }
+  },
+  {
+   "op": "save-open"
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.3905270613093603
+  },
+  {
+   "op": "set-size",
+   "pick": 0.2116328466821774,
+   "value": 38
+  },
+  {
+   "op": "suppress",
+   "pick": 0.2980290776362443
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.6848744516145978,
+   "distance": 19
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     -7,
+     -10
+    ],
+    "radius": 26
+   }
+  },
+  {
+   "op": "delete-item",
+   "pick": 0.31912400367683946
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.9297237351253171,
+   "to": [
+    -10,
+    11
+   ]
+  },
+  {
+   "op": "marker",
+   "pick": 0.20371490720037644
+  },
+  {
+   "op": "add-preset",
+   "kind": "sphere",
+   "sizes": [
+    29
+   ]
+  },
+  {
+   "op": "set-size",
+   "pick": 0.3527868609098521,
+   "value": 53
+  },
+  {
+   "op": "set-move",
+   "pick": 0.023493028163170337,
+   "shift": [
+    0,
+    0,
+    1
+   ],
+   "turnZ": 0,
+   "pivot": [
+    -20,
+    26
+   ],
+   "swap": null
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.5335866844199734,
+   "distance": 50
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.4309531251714366
+  },
+  {
+   "op": "delete-item",
+   "pick": 0.93133151877133
+  },
+  {
+   "op": "reorder",
+   "pick": 0.2029687645091829,
+   "to": 0.8255781395109139
+  },
+  {
+   "op": "set-move",
+   "pick": 0.4402522385044535,
+   "shift": [
+    4,
+    0,
+    0
+   ],
+   "turnZ": 270,
+   "pivot": [
+    -29,
+    17
+   ],
+   "swap": null
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.37663495183044693,
+   "to": [
+    -25,
+    -30
+   ]
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "add-move",
+   "pick": 0.6247602602292369,
+   "other": null,
+   "shift": [
+    0,
+    -31,
+    -27
+   ],
+   "turnZ": 0,
+   "pivot": [
+    -23,
+    2
+   ]
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.27502250843667286,
+   "to": [
+    47,
+    42
+   ]
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.696396377945416,
+   "shape": {
+    "kind": "slot",
+    "at": [
+     7,
+     6
+    ],
+    "length": 12,
+    "radius": 16
+   }
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.033062893168181784
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.6229841469835735,
+   "shape": {
+    "kind": "slot",
+    "at": [
+     9,
+     19
+    ],
+    "length": 5,
+    "radius": 11
+   }
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "reorder",
+   "pick": 0.557982690238653,
+   "to": 0.37840430308735806
+  },
+  {
+   "op": "add-combine",
+   "target": 0.9658232367972859,
+   "tool": 0.5862609582942383,
+   "operation": "join",
+   "keep": false
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.8691072302119516
+  },
+  {
+   "op": "suppress",
+   "pick": 0.8476309458823369
+  },
+  {
+   "op": "suppress",
+   "pick": 0.1522587959468088
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     -21,
+     -15
+    ],
+    "radius": 3
+   }
+  },
+  {
+   "op": "marker",
+   "pick": 0.0413172551526354
+  },
+  {
+   "op": "set-size",
+   "pick": 0.6845460535343035,
+   "value": 18
+  },
+  {
+   "op": "add-combine",
+   "target": 0.053472646076810015,
+   "tool": 0.7653459688608466,
+   "operation": "intersect",
+   "keep": true
+  },
+  {
+   "op": "suppress",
+   "pick": 0.4449688963827192
+  },
+  {
+   "op": "delete-curve",
+   "pick": 0.35306707825987627
+  },
+  {
+   "op": "reorder",
+   "pick": 0.11142252719026235,
+   "to": 0.40220768740215695
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.26001286574391247
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.3480025330007286,
+   "distance": 7
+  },
+  {
+   "op": "reorder",
+   "pick": 0.41665915390981423,
+   "to": 0.2799079594788555
+  },
+  {
+   "op": "delete-item",
+   "pick": 0.9305544986153235
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.348381362332675,
+   "to": [
+    40,
+    22
+   ]
+  },
+  {
+   "op": "set-size",
+   "pick": 0.815319378868155,
+   "value": 20
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.7802136827405723,
+   "distance": 26
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "reorder",
+   "pick": 0.6340242741331136,
+   "to": 0.8185623187934222
+  },
+  {
+   "op": "suppress",
+   "pick": 0.01690206855541676
+  },
+  {
+   "op": "delete-curve",
+   "pick": 0.46145582500322513
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.315848081694618,
+   "to": [
+    -42,
+    -47
+   ]
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.11336884720040186,
+   "distance": 8
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.25696497537349294,
+   "to": [
+    36,
+    -46
+   ]
+  },
+  {
+   "op": "set-combine",
+   "pick": 0.732842302590414,
+   "operation": "join"
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.015833958033981577
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "set-size",
+   "pick": 0.1005248459062068,
+   "value": 30
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.12493169911922808,
+   "distance": 12
+  },
+  {
+   "op": "reorder",
+   "pick": 0.8256132454357206,
+   "to": 0.6845748424685707
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.23806116084590412
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.34998352116500264
+  },
+  {
+   "op": "add-preset",
+   "kind": "box",
+   "sizes": [
+    28,
+    58,
+    54
+   ]
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.8076906424432874,
+   "distance": 33
+  },
+  {
+   "op": "reorder",
+   "pick": 0.9640604953603958,
+   "to": 0.08223433331989927
+  },
+  {
+   "op": "add-preset",
+   "kind": "box",
+   "sizes": [
+    44,
+    13,
+    15
+   ]
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.6701163908448566
+  },
+  {
+   "op": "suppress",
+   "pick": 0.11843300850082428
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.9076845492717517
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      9,
+      -45
+     ],
+     [
+      -7,
+      -45
+     ],
+     [
+      21,
+      5
+     ],
+     [
+      22,
+      -2
+     ],
+     [
+      26,
+      -14
+     ]
+    ]
+   }
+  },
+  {
+   "op": "add-move",
+   "pick": 0.5693033345385179,
+   "other": null,
+   "shift": [
+    0,
+    -15,
+    0
+   ],
+   "turnZ": 0,
+   "pivot": [
+    -12,
+    10
+   ]
+  },
+  {
+   "op": "set-size",
+   "pick": 0.6899166414980322,
+   "value": 35
+  },
+  {
+   "op": "add-combine",
+   "target": 0.2654890686772454,
+   "tool": 0.3058942647035916,
+   "operation": "intersect",
+   "keep": false
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.18985468567255392,
+   "to": [
+    -6,
+    -38
+   ]
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.23497838314748565
+  },
+  {
+   "op": "set-size",
+   "pick": 0.04569237125664205,
+   "value": 20
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      10,
+      -18
+     ],
+     [
+      0,
+      -15
+     ],
+     [
+      30,
+      34
+     ],
+     [
+      44,
+      20
+     ],
+     [
+      47,
+      9
+     ]
+    ]
+   }
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.45228362550533097,
+   "distance": 12
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.07593134375840893,
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      10,
+      15
+     ],
+     [
+      -15,
+      25
+     ],
+     [
+      29,
+      3
+     ]
+    ]
+   }
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.9060261427935031,
+   "distance": 46
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.5280060169019789,
+   "distance": 16
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "circle",
+    "centre": [
+     32,
+     -25
+    ],
+    "radius": 27
+   }
+  },
+  {
+   "op": "set-move",
+   "pick": 0.31276065575816714,
+   "shift": [
+    0,
+    34,
+    4
+   ],
+   "turnZ": 187,
+   "pivot": [
+    -22,
+    17
+   ],
+   "swap": null
+  },
+  {
+   "op": "add-preset",
+   "kind": "box",
+   "sizes": [
+    37,
+    1,
+    50
+   ]
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.6546528725382421,
+   "distance": 42
+  },
+  {
+   "op": "add-combine",
+   "target": 0.12627119651717067,
+   "tool": 0.027028733384618975,
+   "operation": "intersect",
+   "keep": true
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.7802486408077113,
+   "distance": 9
+  },
+  {
+   "op": "add-combine",
+   "target": 0.7450045759758694,
+   "tool": 0.4668964026856339,
+   "operation": "cut",
+   "keep": true
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.23191403360918195,
+   "shape": {
+    "kind": "slot",
+    "at": [
+     10,
+     25
+    ],
+    "length": 9,
+    "radius": 3
+   }
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.3881935513140604,
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      11,
+      -2
+     ],
+     [
+      19,
+      10
+     ],
+     [
+      -23,
+      -1
+     ],
+     [
+      -26,
+      1
+     ],
+     [
+      -15,
+      -48
+     ],
+     [
+      11,
+      -22
+     ]
+    ]
+   }
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.6094688048133208
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.5826283651427497,
+   "distance": 11
+  },
+  {
+   "op": "add-move",
+   "pick": 0.7205672561575218,
+   "other": 0.987541869698193,
+   "shift": [
+    21,
+    -16,
+    23
+   ],
+   "turnZ": 270,
+   "pivot": [
+    -20,
+    19
+   ]
+  },
+  {
+   "op": "reorder",
+   "pick": 0.6381007891500103,
+   "to": 0.8103253782539872
+  },
+  {
+   "op": "set-size",
+   "pick": 0.19411054900391667,
+   "value": 31
+  },
+  {
+   "op": "reorder",
+   "pick": 0.11516662585153525,
+   "to": 0.5515117811114392
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.6806934140989411
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.6206272577345889,
+   "distance": 36
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.3518738533713186
+  },
+  {
+   "op": "set-size",
+   "pick": 0.47287198334335767,
+   "value": 42
+  },
+  {
+   "op": "delete-item",
+   "pick": 0.8334506878595108
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.5166957217673762,
+   "to": [
+    -29,
+    34
+   ]
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.48569731836216523
+  },
+  {
+   "op": "set-move",
+   "pick": 0.43957030606067693,
+   "shift": [
+    16,
+    0,
+    0
+   ],
+   "turnZ": 180,
+   "pivot": [
+    -10,
+    21
+   ],
+   "swap": null
+  },
+  {
+   "op": "delete-curve",
+   "pick": 0.1892551516572003
+  },
+  {
+   "op": "set-move",
+   "pick": 0.49260301935245676,
+   "shift": [
+    -31,
+    -11,
+    -4
+   ],
+   "turnZ": 270,
+   "pivot": [
+    25,
+    -1
+   ],
+   "swap": null
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.34942576040407725
+  },
+  {
+   "op": "delete-curve",
+   "pick": 0.09495777785636172
+  },
+  {
+   "op": "undo"
+  },
+  {
+   "op": "add-move",
+   "pick": 0.5488248431759791,
+   "other": 0.5251775240855815,
+   "shift": [
+    17,
+    -8,
+    38
+   ],
+   "turnZ": 90,
+   "pivot": [
+    -4,
+    11
+   ]
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.342693227968205,
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      29,
+      1
+     ],
+     [
+      17,
+      -6
+     ],
+     [
+      15,
+      -2
+     ],
+     [
+      -6,
+      27
+     ],
+     [
+      28,
+      41
+     ]
+    ]
+   }
+  },
+  {
+   "op": "set-size",
+   "pick": 0.1680241796496178,
+   "value": 47
+  },
+  {
+   "op": "delete-curve",
+   "pick": 0.6629990261473857
+  },
+  {
+   "op": "set-size",
+   "pick": 0.07610787760398108,
+   "value": 5
+  },
+  {
+   "op": "reorder",
+   "pick": 0.22902556783473582,
+   "to": 0.0638063086332159
+  },
+  {
+   "op": "add-combine",
+   "target": 0.06731497525578878,
+   "tool": 0.34888934384131476,
+   "operation": "intersect",
+   "keep": false
+  },
+  {
+   "op": "add-extrude",
+   "pick": 0.3569292274305714,
+   "distance": 33
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      20,
+      -51
+     ],
+     [
+      3,
+      -23
+     ],
+     [
+      -6,
+      -11
+     ],
+     [
+      5,
+      -3
+     ],
+     [
+      4,
+      2
+     ],
+     [
+      43,
+      -4
+     ]
+    ]
+   }
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.45990648070835694,
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      -35,
+      -5
+     ],
+     [
+      -46,
+      27
+     ],
+     [
+      -11,
+      17
+     ]
+    ]
+   }
+  },
+  {
+   "op": "add-move",
+   "pick": 0.8664075305788307,
+   "other": null,
+   "shift": [
+    7,
+    0,
+    30
+   ],
+   "turnZ": 216,
+   "pivot": [
+    -2,
+    -8
+   ]
+  },
+  {
+   "op": "set-size",
+   "pick": 0.7071147338864162,
+   "value": 12
+  },
+  {
+   "op": "set-combine",
+   "pick": 0.2536882178202967,
+   "operation": "join"
+  },
+  {
+   "op": "reorder",
+   "pick": 0.8518244533024465,
+   "to": 0.7580768480982056
+  },
+  {
+   "op": "set-size",
+   "pick": 0.6294609877129456,
+   "value": 2
+  },
+  {
+   "op": "set-size",
+   "pick": 0.810555883846699,
+   "value": 31
+  },
+  {
+   "op": "add-combine",
+   "target": 0.8725730777618284,
+   "tool": 0.1096754182080173,
+   "operation": "cut",
+   "keep": true
+  },
+  {
+   "op": "add-preset",
+   "kind": "cylinder",
+   "sizes": [
+    47,
+    21
+   ]
+  },
+  {
+   "op": "delete-item",
+   "pick": 0.4579355494602432
+  },
+  {
+   "op": "add-combine",
+   "target": 0.28101089705319715,
+   "tool": 0.5210500951424895,
+   "operation": "cut",
+   "keep": false
+  },
+  {
+   "op": "redraw-curve",
+   "pick": 0.22103150055880982
+  },
+  {
+   "op": "redo"
+  },
+  {
+   "op": "reorder",
+   "pick": 0.7334545660978475,
+   "to": 0.04125699578159381
+  },
+  {
+   "op": "add-preset",
+   "kind": "box",
+   "sizes": [
+    11,
+    23,
+    19
+   ]
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.3322640463051777,
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      -1,
+      13
+     ],
+     [
+      -13,
+      9
+     ],
+     [
+      -48,
+      16
+     ],
+     [
+      -26,
+      47
+     ],
+     [
+      15,
+      41
+     ]
+    ]
+   }
+  },
+  {
+   "op": "add-preset",
+   "kind": "cylinder",
+   "sizes": [
+    1,
+    14
+   ]
+  },
+  {
+   "op": "reorder",
+   "pick": 0.7923461289380679,
+   "to": 0.5644148392555577
+  },
+  {
+   "op": "move-corner",
+   "pick": 0.9741986403196209,
+   "to": [
+    34,
+    52
+   ]
+  },
+  {
+   "op": "hold-ref",
+   "pick": 0.598730387422366
+  },
+  {
+   "op": "add-sketch",
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      -4,
+      -35
+     ],
+     [
+      -10,
+      -34
+     ],
+     [
+      -15,
+      -41
+     ],
+     [
+      -17,
+      -26
+     ],
+     [
+      -29,
+      -10
+     ],
+     [
+      -41,
+      13
+     ]
+    ]
+   }
+  },
+  {
+   "op": "add-combine",
+   "target": 0.7704186623866676,
+   "tool": 0.6866763604119465,
+   "operation": "cut",
+   "keep": false
+  },
+  {
+   "op": "set-size",
+   "pick": 0.7332906588870288,
+   "value": 21
+  },
+  {
+   "op": "add-face-sketch",
+   "pick": 0.8145228934544023,
+   "shape": {
+    "kind": "polygon",
+    "corners": [
+     [
+      -30,
+      -8
+     ],
+     [
+      -36,
+      3
+     ],
+     [
+      7,
+      12
+     ]
+    ]
+   }
+  },
+  {
+   "op": "marker",
+   "pick": 0.7412866115710951
+  },
+  {
+   "op": "set-combine",
+   "pick": 0.6773040284281885,
+   "operation": "cut"
+  },
+  {
+   "op": "marker",
+   "pick": 0.1679624870965989
+  }
+ ]
+}
