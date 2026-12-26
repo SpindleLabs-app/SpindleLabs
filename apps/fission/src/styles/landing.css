@@ -24,7 +24,6 @@ html.landing #landing {
   --l-view-bottom: var(--fill-101216);
   --l-mark: var(--line-9aa3ad);
   --l-arm: var(--l-body);
-  --l-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
   display: block;
   position: fixed;
   inset: 0;
@@ -62,12 +61,12 @@ html.landing #landing {
 .landing-links { display: flex; align-items: center; gap: 8px; font-size: 14.5px; }
 .landing-links a { padding: 8px 12px; border-radius: 8px; color: var(--l-body); }
 .landing-links a:hover { color: var(--l-text); }
-.landing-links .landing-open { border: 1px solid var(--l-line-strong); color: var(--l-text); }
+.landing-links .landing-open { white-space: nowrap; border: 1px solid var(--l-line-strong); color: var(--l-text); }
 .landing-links .landing-open:hover { border-color: var(--l-accent); }
 
 /* The hero: words and the three actions on the left, the robot arm on the right. */
 .landing-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); gap: 56px; align-items: center; padding: 52px 0 56px; }
-.landing-eyebrow { font: 500 12.5px/1 var(--l-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--l-muted); margin-bottom: 18px !important; }
+.landing-eyebrow { font-size: 13px; font-weight: 600; line-height: 1.45; letter-spacing: 0.06em; text-transform: uppercase; text-wrap: balance; color: var(--l-muted); margin-bottom: 14px !important; }
 .landing-hero h1 { font-size: clamp(2.15rem, 1.2rem + 3vw, 3.5rem); line-height: 1.04; letter-spacing: -0.03em; font-weight: 680; max-width: 13ch; }
 .landing-lede { font-size: 17.5px; line-height: 1.55; margin-top: 18px !important; max-width: 40ch; }
 
@@ -123,15 +122,15 @@ html.landing #landing {
 .landing-arm-pause .landing-arm-play { display: none; fill: currentColor; }
 .landing-arm-pause[data-paused="true"] .landing-arm-play { display: inline; }
 .landing-arm-pause[data-paused="true"] .landing-arm-pause-bars { display: none; }
-.landing-figure figcaption { position: absolute; z-index: 2; left: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font: 12.5px/1.4 var(--l-mono); color: var(--l-muted); }
+.landing-figure figcaption { position: absolute; z-index: 2; left: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--l-muted); }
 .landing-figure figcaption span + span::before { content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 14px 2px -4px; border-radius: 50%; background: var(--l-line-strong); }
 
-/* The kernel's facts, as a drawing's title block: hairline cells, labels small, values in monospace. */
+/* The kernel's facts, as a drawing's title block: hairline cells, labels small, figures of equal width. */
 .landing-specs { display: grid; grid-template-columns: repeat(4, 1fr); margin-block: 0; padding: 0; border-top: 1px solid var(--l-line); border-bottom: 1px solid var(--l-line); }
 .landing-specs > div { padding: 18px 20px; border-left: 1px solid var(--l-line); }
 .landing-specs > div:first-child { border-left: 0; padding-left: 0; }
 .landing-specs dt { font-size: 13px; color: var(--l-muted); }
-.landing-specs dd { margin: 4px 0 0; font: 500 15px/1.4 var(--l-mono); color: var(--l-text); }
+.landing-specs dd { margin: 4px 0 0; font-size: 16px; font-weight: 600; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--l-text); }
 
 /* Two rows, each a real screenshot beside two sentences. */
 .landing-row { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 56px; align-items: center; padding: 88px 0 0; }
@@ -150,7 +149,7 @@ html.landing #landing {
 .landing-status-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-top: 24px; border-top: 1px solid var(--l-line); }
 .landing-status-cols > div { padding: 22px 24px 4px 0; }
 .landing-status-cols > div + div { border-left: 1px solid var(--l-line); padding-left: 24px; }
-.landing-status h3 { font: 500 12.5px/1 var(--l-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--l-muted); }
+.landing-status h3 { font-size: 13px; font-weight: 600; line-height: 1.45; letter-spacing: 0.06em; text-transform: uppercase; color: var(--l-muted); }
 .landing-status ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
 .landing-status li { position: relative; padding-left: 20px; }
 .landing-status li::before { content: ""; position: absolute; left: 2px; top: 0.72em; width: 8px; height: 1px; background: var(--l-text); }
@@ -199,17 +198,29 @@ html.landing #landing {
   .landing-hero { padding-top: 20px; gap: 24px; }
   /* A shorter stage on a phone, so the picks stay in the first screen with room to spare for wider fonts (CI's wrapped one more line than ours). */
   .landing-figure { height: 168px; margin-bottom: -16px; }
-  .landing-eyebrow { margin-bottom: 14px !important; }
+  .landing-eyebrow { margin-bottom: 10px !important; }
   .landing-lede { font-size: 16.5px; }
   .landing-actions { margin-top: 20px; gap: 8px; }
   .landing-action { padding: 12px 16px; }
   .landing-specs > div { padding: 14px 12px; }
   .landing-specs > div:nth-child(odd) { padding-left: 0; }
-  .landing-specs dd { font-size: 14px; }
+  .landing-specs dd { font-size: 15px; }
   .landing-status-cols { grid-template-columns: 1fr; }
   .landing-status-cols > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--l-line); margin-top: 18px; }
   .landing-end { margin-top: 72px; padding: 36px 0; }
   .landing-end-actions, .landing-button { width: 100%; }
+}
+
+@media (max-width: 350px) {
+  .landing-foot span { flex-basis: 100%; }
+}
+
+/* A finger's targets: 44 px, whatever the words' size. */
+@media (pointer: coarse) {
+  .landing-brand, .landing-links a, .landing-inline, .landing-foot a { min-height: 44px; box-sizing: border-box; }
+  .landing-links a, .landing-foot a { display: inline-flex; align-items: center; }
+  .landing-arm-pause { width: 44px; height: 44px; }
+  .landing-foot { align-items: center; gap: 0 22px; padding-top: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

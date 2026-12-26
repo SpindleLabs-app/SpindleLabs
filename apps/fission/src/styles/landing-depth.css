@@ -7,7 +7,7 @@
 .landing-depth-card + .landing-depth-card { border-left: 1px solid var(--l-line); padding-left: 22px; }
 .landing-depth-card h3 { font-size: 15.5px; line-height: 1.3; }
 .landing-depth-card p { margin: 10px 0 0 !important; font-size: 14.5px; line-height: 1.55; }
-.landing-depth-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px solid var(--l-line-strong); border-radius: 999px; color: var(--l-muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; vertical-align: 2px; white-space: nowrap; }
+.landing-depth-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border: 1px solid var(--l-line-strong); border-radius: 999px; color: var(--l-muted); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; vertical-align: 2px; white-space: nowrap; }
 
 @media (max-width: 900px) {
   .landing-depth { padding-top: 72px; }
