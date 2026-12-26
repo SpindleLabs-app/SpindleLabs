@@ -4,6 +4,7 @@ export { isTrap, KERNEL_RESTARTED, SHELL_INSIDE, KERNEL_SLICE_STOPPED, KERNEL_TE
 export { LONG_CALL_MS, LongCalls, type LongCallTimers } from "./kernel/long-calls.ts";
 export type { BodyHandle, BodySpec, BooleanOp, BooleanResult, ChamferResult, ChamferSize, FilamentType, ShellResult, ConstructGiven, ConstructMade, ConstructMake, EdgeFrom, FaceFrom, BuildPlate, BodyView, DisplayMesh, FaceRole, Frame, KernelErrorKind, KernelFailure, KernelInput, KernelThin, KernelTouch, Loop, MeasureFacts, MeasureGap, Measured, MeasurePick, Motion, Outline, OutlinePiece, P1sPrintFile, PrintLayer, PrintPath, PrintRole, ShapeSpec, SlicedPrint, SupportStyle, SketchArc, SketchCircle, SketchLine, SketchOutline, SketchRegion, SketchRegions, SliceProgress, SliceStage, SolidPlace, SolidProblem, SolidProblemKind, SolidReport, SolidVerdict, StlFile, WorldPoint, PatternSpec, StressLoad, StressStage, StressTest, StressTestResult, HeatTest, HeatHeld, HeatHeated, HeatCooled, HeatStage, HeatTestResult, TestStage } from "./kernel/kernel-types.ts";
 // The ?all and ?community preview switches (preview.ts).
+export { onPlanGate, paidOpen, setPlanGate, showPlans, type PlanGate } from "./plan-gate.ts";
 export { PREVIEW_ALL, PREVIEW_ALL_KEY, PREVIEW_COMMUNITY, PREVIEW_COMMUNITY_KEY, previews, readPreviews, setPreviews, type Previews } from "./preview.ts";
 // DRAFT model interfaces (see each file).
 export type { HeatLimits, Material, MaterialLibrary, Mechanical, Source, Thermal } from "./model/material.ts";
