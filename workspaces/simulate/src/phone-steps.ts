@@ -1,28 +1,27 @@
 // H5g3: on a phone, a study's set-up as numbered steps, one open at a time (TestLab plan H5g). A stress study is
-// 1 Made of, 2 What holds it, 3 What pushes, 4 Mesh, 5 Run; a heat study 1 Made of, 2 Heat in and out, 3 Mesh, 4 Run.
+// 1 Material, 2 Held in place, 3 Pushed, 4 Run; a heat study 1 Material, 2 Heat in and out, 3 Run (UI pass 26 Dec 2026:
+// the mesh is no step but "Detail" under Run's More options).
 // Each closed step says in one line what it holds now, so the whole set-up reads at a glance; Next opens the one after.
 // This file only lays the steps out: page.ts gives each step's boxes (the same boxes a wide screen shows, so every edit,
 // word and undo step is the same) and keeps which step is open.
 
-import type { MeshSize } from "./study.ts";
 import { onFaces } from "./picks.ts";
 
 /** The steps a set-up can have, in the order they are shown. */
-export type StepId = "made" | "held" | "pushed" | "heat" | "mesh" | "run";
+export type StepId = "made" | "held" | "pushed" | "heat" | "run";
 
 /** Each step's name in the list. */
 export const STEP_TITLES: Readonly<Record<StepId, string>> = {
-  made: "Made of",
-  held: "What holds it",
-  pushed: "What pushes",
+  made: "Material",
+  held: "Held in place",
+  pushed: "Pushed",
   heat: "Heat in and out",
-  mesh: "Mesh",
   run: "Run",
 };
 
 /** The steps of each kind of study, in order. */
-export const STRESS_STEPS: readonly StepId[] = ["made", "held", "pushed", "mesh", "run"];
-export const HEAT_STEPS: readonly StepId[] = ["made", "heat", "mesh", "run"];
+export const STRESS_STEPS: readonly StepId[] = ["made", "held", "pushed", "run"];
+export const HEAT_STEPS: readonly StepId[] = ["made", "heat", "run"];
 
 /** The widest screen that shows the steps: the app's own phone width (theme.css, main.ts). */
 export const PHONE_QUERY = "(max-width: 640px)";
@@ -36,8 +35,7 @@ export interface PhoneStep {
 }
 
 /**
- * The step to open when none was chosen: the first not filled in yet, else the last (Run). Mesh always has a choice
- * (Normal unless changed), so it never stops the set-up there.
+ * The step to open when none was chosen: the first not filled in yet, else the last (Run).
  */
 export function firstOpen(steps: readonly Pick<PhoneStep, "id" | "done">[]): StepId {
   if (steps.length === 0) throw new Error("a set-up has steps");
@@ -51,13 +49,13 @@ export function pickingStep(kind: "held" | "load" | "aim" | "heat" | null): Step
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 
-/** "Made of"'s line: the material's name, or that none is chosen yet. */
+/** "Material"'s line: the material's name, or that none is chosen yet. */
 export const madeSummary = (name: string | null): string => name ?? "Not chosen yet";
 
-/** "What holds it"'s line: how many faces are held. */
+/** "Held in place"'s line: how many faces are held. */
 export const heldSummary = (faces: number): string => (faces === 0 ? "No face held yet" : `${plural(faces, "face")} held`);
 
-/** "What pushes"'s line: the loads and the faces they push on (each face counted once a load). */
+/** "Pushed"'s line: the loads and the faces they push on (each face counted once a load). */
 export const pushedSummary = (loads: readonly number[], cases: { shown: string; count: number } | null = null): string => {
   const faces = loads.reduce((a, b) => a + b, 0);
   const these = loads.length === 0 ? "No load yet" : `${plural(loads.length, "load")}${onFaces(faces)}`;
@@ -70,9 +68,6 @@ export const heatSummary = (held: number, heated: number, cooled: number): strin
   const parts = [held > 0 ? `${plural(held, "hold")}` : "", heated > 0 ? `${heated.toLocaleString("en")} heated` : "", cooled > 0 ? `${cooled.toLocaleString("en")} cooled` : ""].filter((x) => x !== "");
   return parts.length === 0 ? "Nothing yet" : parts.join(", ");
 };
-
-/** "Mesh"'s line: the size chosen. */
-export const meshSummary = (mesh: MeshSize): string => (mesh === "coarse" ? "Coarse" : mesh === "fine" ? "Fine" : "Normal");
 
 /** What the steps list needs from the page: the step open, and to open another (null for none). */
 export interface PhoneStepsUi {

@@ -129,7 +129,7 @@ const gainWords = (about: boolean, upTo: boolean, now: number, then: number) => 
 /**
  * The most stronger materials suggested, the strongest first, all made the same way as the part's own (printed or
  * not: a printed part's choices are other filaments, a machined one's other stock). With 23 materials in the
- * library (10 Dec 2026) a list of every stronger one ran to a dozen; three keeps it readable, and Made of lists all.
+ * library (10 Dec 2026) a list of every stronger one ran to a dozen; three keeps it readable, and Material lists all.
  */
 export const MOST_MATERIALS = 3;
 
@@ -153,7 +153,7 @@ export function suggestionsOf(r: Result): Suggestion[] {
     out.push({
       id: "material",
       title: "Use a stronger material",
-      words: `${better.map((x) => `${x.name}: about ${figure(x.then)}`).join("; ")}. The stress in this test depends little on the material, so each is this result's safety factor times that material's strength over ${r.material.name}'s (${mpaWords(strength)}). It can be out by a fifth: choose it in Made of and Run again to be sure.`,
+      words: `${better.map((x) => `${x.name}: about ${figure(x.then)}`).join("; ")}. The stress in this test depends little on the material, so each is this result's safety factor times that material's strength over ${r.material.name}'s (${mpaWords(strength)}). It can be out by a fifth: choose it in Material and Run again to be sure.`,
       gain: gainWords(true, false, sf, better[0].then),
     });
   if (m.printed && m.strength.alongLayers > m.strength.acrossLayers) {

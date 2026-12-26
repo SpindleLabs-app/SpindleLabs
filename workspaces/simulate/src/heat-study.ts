@@ -249,6 +249,11 @@ export function heatGroups(study: HeatStudy): { name: string; faces: HeldFace[];
   ];
 }
 
+/** The three things a heat study can be short of (form-parts.ts tells them from faults by these words). */
+export const NO_HEAT_MATERIAL = "Choose what the part is made of.";
+export const NO_TEMPERATURE = "Hold at least one face at a temperature, or cool one with a fluid: with neither, no temperature settles.";
+export const noFaceYet = (group: string): string => `${group} is on no face yet: pick its faces, or take it off.`;
+
 /**
  * What stops the heat study from being run, in words, first problem first; empty when it is ready, but for the
  * touching check (heat-run.ts), which needs the body's faces. `lost` comes from faces.ts. These are the kernel's own
@@ -261,16 +266,16 @@ export function heatGroups(study: HeatStudy): { name: string; faces: HeldFace[];
 export function heatProblems(study: HeatStudy, lost: readonly string[]): string[] {
   if (study.body === null) return ["Pick a body to test."];
   const out: string[] = [];
-  if (study.material === null) out.push("Choose what the part is made of.");
+  if (study.material === null) out.push(NO_HEAT_MATERIAL);
   else {
     const why = heatMaterialRefusal(study.material);
     if (why !== null) out.push(why);
   }
   out.push(...lost);
-  for (const g of heatGroups(study)) if (g.faces.length === 0 && !g.others) out.push(`${g.name} is on no face yet: pick its faces, or take it off.`);
+  for (const g of heatGroups(study)) if (g.faces.length === 0 && !g.others) out.push(noFaceYet(g.name));
   if (study.cooled.filter((c) => c.others).length > 1) out.push("Only one cooling can be on every other face: take the others off.");
   if (!study.held.some((g) => g.faces.length > 0) && !study.cooled.some((g) => g.faces.length > 0 || g.others))
-    out.push("Hold at least one face at a temperature, or cool one with a fluid: with neither, no temperature settles.");
+    out.push(NO_TEMPERATURE);
   for (const [i, g] of study.held.entries()) {
     const why = temperatureRefusal(g.temperature);
     if (why !== null) out.push(`${groupName("held", i)}: ${why}`);

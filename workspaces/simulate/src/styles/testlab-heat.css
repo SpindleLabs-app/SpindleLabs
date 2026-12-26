@@ -1,9 +1,16 @@
 /* TestLab's heat study (H4c): the Strength / Heat choice at the top of the panel (page.ts kindChooser), the heat
    set-up's group boxes (heat-panel.ts) and the heat result's card (heat-results.ts; its frame is testlab-results.css).
    Colours are tokens only. Each heat part carries the class testlab-heat, so its rules (two classes) beat `.testlab-page button`. */
-.testlab-heat.testlab-heat-kind { display: flex; gap: var(--look-space-1); margin: 0 0 var(--look-space-2); }
-.testlab-heat .testlab-heat-kind .testlab-heat-kind-button { flex: 1; margin: 0; }
-.testlab-heat .testlab-heat-kind .testlab-heat-kind-button[aria-pressed="true"] { outline: 2px solid var(--accent); font-weight: 600; }
+/* One switch with two sides: the side chosen is the raised one. */
+.testlab-heat.testlab-heat-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 0 0 var(--look-space-3); padding: 3px; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--surface); }
+.testlab-heat.testlab-heat-kind .testlab-heat-kind-button:not(#none) { min-height: 34px; margin: 0; border: 1px solid transparent; border-radius: var(--look-radius-s); background: transparent; box-shadow: none; outline-offset: 1px; color: var(--text-dim); }
+.testlab-heat.testlab-heat-kind .testlab-heat-kind-button[aria-pressed="false"]:not(#none) { outline: none; }
+.testlab-heat.testlab-heat-kind .testlab-heat-kind-button[aria-pressed="false"]:not(#none):hover { color: var(--text-body); }
+.testlab-heat.testlab-heat-kind .testlab-heat-kind-button[aria-pressed="true"]:not(#none) { outline: none; border-color: var(--look-accent); background: var(--look-active-fill); color: var(--look-accent-text); font-weight: 600; }
+.testlab-heat.testlab-heat-kind .testlab-heat-kind-button:not(#none):focus-visible { outline: 2px solid var(--accent-bright); }
+@media (max-width: 640px) {
+  .testlab-heat.testlab-heat-kind .testlab-heat-kind-button:not(#none) { min-height: 44px; }
+}
 .testlab-heat .testlab-heat-group { margin: var(--look-space-2) 0; padding: var(--look-space-2); border: 1px solid var(--look-edge); border-left-width: 4px; border-radius: var(--look-radius-s); }
 /* The box's edge in its overlay's colour words: held violet (info), heated danger, cooled warn, as the view legend colours them. */
 .testlab-heat .testlab-heat-group[data-kind="held"] { border-left-color: var(--text-info); }

@@ -1,10 +1,11 @@
 /* TestLab's results (results.ts), in the study's panel. Colours are tokens, except the
    colour scale's bar, which is drawn from the same stops as the part (run.ts SCALE_COLOURS) so the two always agree. */
-.testlab-results { margin: var(--look-space-3) 0 0; padding: var(--look-space-2); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); font-size: 13px; }
-.testlab-results[data-stale="true"] { border-style: dashed; color: var(--text-dim); }
-.testlab-results h3 { margin: 0 0 var(--look-space-2); font-size: 13px; }
+.testlab-results { margin: 0; padding: var(--look-space-3) 0 0; border-top: 1px solid var(--look-edge); font-size: 13px; }
+.testlab-results[data-stale="true"] { color: var(--text-dim); }
+.testlab-results[data-stale="true"] .testlab-results-card { border-style: dashed; }
+.testlab-results h3 { margin: 0 0 var(--look-space-2); font-size: 14px; }
 /* The card: the verdict and the set-up, read at a glance and screenshot as it is. Its edge takes the band's colour. */
-.testlab-results .testlab-results-card { padding: var(--look-space-2); border: 1px solid var(--look-edge); border-left-width: 4px; border-radius: var(--look-radius-s); }
+.testlab-results .testlab-results-card { padding: var(--look-space-3); border: 1px solid var(--look-edge); border-left-width: 4px; border-radius: var(--look-radius-s); }
 .testlab-results .testlab-results-card[data-band="safe"] { border-left-color: var(--ok); }
 .testlab-results .testlab-results-card[data-band="close"] { border-left-color: var(--warn); }
 .testlab-results .testlab-results-card[data-band="fails"] { border-left-color: var(--danger); }
@@ -13,18 +14,19 @@
 .testlab-results .testlab-results-verdict[data-band="safe"] { color: var(--ok); }
 .testlab-results .testlab-results-verdict[data-band="close"] { color: var(--warn); }
 .testlab-results .testlab-results-verdict[data-band="fails"] { color: var(--danger); }
-.testlab-results .testlab-results-setup { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--look-space-2); margin: var(--look-space-2) 0; }
+.testlab-results .testlab-results-setup { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 4px var(--look-space-3); margin: var(--look-space-3) 0; }
 .testlab-results .testlab-results-setup dt { color: var(--text-dim); }
 .testlab-results .testlab-results-setup dd { margin: 0; overflow-wrap: anywhere; }
 .testlab-results .testlab-results-limit { margin: var(--look-space-2) 0 0; font-weight: 600; }
 .testlab-results .testlab-results-bend { margin: 2px 0 0; }
 .testlab-results .testlab-results-sum { margin: 2px 0 0; font-size: 13px; }
 /* TV3: the kind of answer this is, with a link to the guide's TestLab chapter. */
-.testlab-results .testlab-results-scope { margin: var(--look-space-1) 0 0; font-size: 12px; color: var(--text-dim); }
+.testlab-results .testlab-results-scope { margin: var(--look-space-1) 0 0; font-size: 13px; color: var(--text-dim); }
 .testlab-results .testlab-results-scope a { color: inherit; text-decoration: underline; }
-.testlab-results .testlab-results-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--look-space-1) var(--look-space-2); margin: var(--look-space-2) 0 0; font-size: 12px; }
-.testlab-results .testlab-results-foot .testlab-results-estimate { margin: 0; flex: 1; }
-.testlab-results .testlab-results-foot button { min-height: 32px; margin: 0; }
+.testlab-results .testlab-results-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--look-space-2); margin: var(--look-space-2) 0 0; font-size: 13px; }
+.testlab-results .testlab-results-foot .testlab-results-estimate { margin: 0; flex: 1 1 100%; }
+.testlab-results .testlab-results-foot button:not(#none) { flex: 1 1 0; min-height: 36px; margin: 0; padding: 4px 8px; font-size: 13px; white-space: nowrap; }
+.testlab-results .testlab-results-foot .testlab-results-copied { flex: 1 1 100%; }
 .testlab-results .testlab-results-copied { color: var(--text-dim); }
 .testlab-results .testlab-results-copied:empty { display: none; }
 .testlab-results .testlab-results-factor { display: flex; align-items: baseline; gap: var(--look-space-1); margin: 0; padding: 4px 8px; border-radius: var(--look-radius-s); border: 1px solid var(--look-edge); }
@@ -42,11 +44,13 @@
 .testlab-results .testlab-results-facts dt { font-weight: 600; }
 .testlab-results .testlab-results-facts dd { margin: 0; overflow-wrap: anywhere; }
 .testlab-results .testlab-results-broken { color: var(--text); font-weight: 600; }
-.testlab-results .testlab-results-by { display: flex; margin: var(--look-space-2) 0 0; gap: var(--look-space-1); }
-.testlab-results .testlab-results-by button { min-height: 32px; margin: 0; }
-.testlab-results .testlab-results-legend { display: flex; align-items: center; gap: var(--look-space-1); margin: var(--look-space-2) 0 0; font-size: 12px; }
+/* Colour by stress or bend: a switch with two sides, as Strength and Heat. */
+.testlab-results .testlab-results-by { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: var(--look-space-3) 0 0; padding: 3px; border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); background: var(--surface); }
+.testlab-results .testlab-results-by button:not(#none) { min-height: 32px; margin: 0; border-color: transparent; background: transparent; box-shadow: none; color: var(--text-dim); }
+.testlab-results .testlab-results-by button[aria-pressed="true"]:not(#none) { border-color: var(--look-accent); background: var(--look-active-fill); color: var(--look-accent-text); font-weight: 600; }
+.testlab-results .testlab-results-legend { display: flex; align-items: center; gap: var(--look-space-1); margin: var(--look-space-2) 0 0; font-size: 13px; }
 .testlab-results .testlab-results-bar { flex: 1; height: 10px; border-radius: 5px; border: 1px solid var(--look-edge); }
-.testlab-results .testlab-results-how { margin: var(--look-space-2) 0 0; font-size: 12px; color: var(--text-dim); }
+.testlab-results .testlab-results-how { margin: var(--look-space-2) 0 0; font-size: 13px; color: var(--text-dim); }
 .testlab-results .testlab-results-how summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; }
 /* A face named on the card is a button that turns the view to it (Ben, 19 Nov): a chip inside the sentence, big enough
    for a finger (28 px tall), a target mark before the name; one the design no longer has is struck through and dim. */
@@ -55,3 +59,6 @@
 .testlab-results .testlab-results-setup .testlab-results-face:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .testlab-results .testlab-results-setup .testlab-results-face:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 1px; }
 .testlab-results .testlab-results-setup .testlab-results-face[aria-disabled="true"] { border-style: dashed; border-color: var(--look-edge); color: var(--text-dim); text-decoration: line-through; cursor: help; }
+@media (max-width: 640px) {
+  .testlab-results .testlab-results-foot button:not(#none), .testlab-results .testlab-results-by button:not(#none) { min-height: 44px; }
+}

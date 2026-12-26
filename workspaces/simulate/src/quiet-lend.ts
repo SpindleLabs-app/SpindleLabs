@@ -26,6 +26,14 @@ export function quietLends(registry: RepresentationRegistry, quiet: (on: boolean
       end();
     }
   };
+  lends.bodiesDrawn = async (...a: Parameters<RepresentationRegistry["bodiesDrawn"]>) => {
+    start();
+    try {
+      return await registry.bodiesDrawn(...a);
+    } finally {
+      end();
+    }
+  };
   lends.withBody = async <T>(...[workspace, project, body, refs, use]: Parameters<RepresentationRegistry["withBody"]>) => {
     let ended = false;
     const once = () => {

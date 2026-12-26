@@ -156,7 +156,7 @@ export function aimControls(doc: Document, l: Load, ui: AimUi): { select: HTMLSe
     return b;
   };
   const name = `Load ${ui.index + 1}`;
-  const select = el("select");
+  const select = el("select", "dark-select");
   select.name = "direction";
   select.setAttribute("aria-label", `${name} direction`);
   const chosen = directionChoice(l.direction);
