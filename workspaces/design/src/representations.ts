@@ -10,13 +10,13 @@ import type { BodiesDrawn, BodyFaces, BodyReference, BodySpec, FaceFound, FaceRe
 import { colourOf } from "./body-colour.ts";
 import { bodyFeatures, designBodies, failedIds, oldShapes } from "./browser.ts";
 import { bodyHidden, bodyIdOf, bodyItem, bodyNumbers, buildingItems, isSketchExtrude, kernelHeld, profileLabel, readDesignDocument, type DesignDocument } from "./document.ts";
+import { faceNames } from "./face-words.ts";
 import { endSpec, endStls } from "./move-tool.ts";
 import { BodyCache, rebuildTimeline } from "./rebuild.ts";
 import { bodyWords } from "./body-uses.ts";
 import { outline } from "./profiles.ts";
 import { bodyReference, readDesignReference, profileReference, readProfileReference } from "./references.ts";
 import { bodyOf, findInScene, joinBodies, sceneHit, shownBodies, shownReference, type Scene, type ShownBody } from "./scene.ts";
-import { referenceLabel } from "./selection.ts";
 import { sketchOutline, sketchPlane, sketchSide } from "./sketch.ts";
 import { buildSpec } from "./spec.ts";
 
@@ -185,7 +185,7 @@ export async function lendBody<T>(kernel: KernelCalls, project: Project, body: B
       const hit = at.status === "found" ? sceneHit(scene, "face", at.index) : null;
       if (hit !== null && (hit.body !== b || hit.index !== i)) faces[i] = null;
     });
-    const labels = faces.map((f, i) => (f === null ? `Face ${i + 1} (no name of its own)` : referenceLabel(f)));
+    const labels = faceNames(faces, view);
     const found = refs.map((ref): FaceFound => {
       const f = findInScene(ref, scene);
       if (f.status === "shared") return { status: "shared", count: f.count };

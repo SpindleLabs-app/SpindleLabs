@@ -136,7 +136,7 @@ test("a face an edit cut into pieces is said, never moved to the largest; a groo
   assert.deepEqual(after.found[0], { status: "gone", why: "the last edit cut it into pieces" });
 
   // A piece picked after the cut is found as that piece, and said once the cut is gone and its face is whole again.
-  const small = after.faces.findIndex((f, i) => f !== null && after.labels[i] === "Left face" && areaOf(after.mesh, i) === 200);
+  const small = after.faces.findIndex((f, i) => f !== null && after.labels[i] === "Left face 2" && areaOf(after.mesh, i) === 200); // level with the 400 mm² piece, so the smaller is 2
   assert.ok(small >= 0, "the 200 mm² piece has a name of its own");
   const again = await registry.facesOf("design", projectWith(cut), body("body:feature-1"), [after.faces[small]!]);
   assert.deepEqual(again.found[0], { status: "found", face: small });

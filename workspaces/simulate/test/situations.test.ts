@@ -218,7 +218,7 @@ test("Set it up waits for every answer: no face, no material, a pull away from n
   assert.equal(stepProblem(way, { ...pushed, faces: { ...pushed.faces, held: [] } }), "Tap the faces held first: the pull is straight away from them.");
   assert.equal(wayDirection("away", []), null);
   assert.equal(wayDirection("-y", []), "-y");
-  assert.equal(wayWords("away", [face("back")]), "straight away from Back face (square into it)");
+  assert.equal(wayWords("away", [face("back")]), "straight out from Back face");
 });
 
 test("a weight asks which way is down last: nothing is chosen for the person, and nothing is set up until they say", () => {

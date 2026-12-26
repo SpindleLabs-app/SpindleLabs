@@ -22,6 +22,9 @@ export const MYSELF = "Set it up myself";
 /** The form's small way back to the chooser, while nothing is set up yet. */
 export const GUIDE_ME = "Guide me instead";
 
+/** Under the faces held: a hold takes the whole face, which screws in a few places don't. */
+export const WHOLE_FACE = "TestLab holds the whole face still, not just where screws or glue are. Fixed only in places, the real part bends more and can break sooner.";
+
 /** What the chooser does: start a situation, or close and set the study up by hand (the form then has the way back). */
 export interface ChooserUi {
   start: (id: string) => void;
@@ -124,6 +127,7 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
         ul.append(li);
       }
       row.append(ul, el("p", "testlab-page-words", "Tap a face of the part in the view; tap it again to let it go."));
+      if (step.role === "held") row.append(el("p", "testlab-page-words testlab-situations-guide-whole", WHOLE_FACE));
       const list = ui.faceList?.(faces) ?? null;
       if (list !== null) row.append(list);
       break;

@@ -23,7 +23,7 @@ import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, He
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT, onPlanGate, paidOpen, workLanded } from "@fission/core";
 import { choiceName, extrasNote, lockedIn, type Extra } from "./pro.ts";
 import { announcer, currentTemperatureUnit, progressBar, TEMPERATURE_EVENT } from "@fission/ui";
-import { GEOMETRY_OWNER, studyNow, studyOn, type StudyNow } from "./faces.ts";
+import { GEOMETRY_OWNER, namedAsNow, studyNow, studyOn, type StudyNow } from "./faces.ts";
 import { quietLends } from "./quiet-lend.ts";
 import { heatShown } from "./flag.ts";
 import { HEAT_MESHES, stressMeshWords } from "./heat-mesh.ts";
@@ -498,6 +498,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   // The study, in the properties.
   const panel = el("section", "testlab-page");
+  panel.dataset.saveEnters = ""; // Save takes the number still being typed (main.ts `enterTyped`)
   panel.setAttribute("aria-label", "TestLab study");
   ctx.properties.append(panel);
 
@@ -975,7 +976,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   /** The heat study's page (H4c): its set-up's boxes (heat-panel.ts), Run, and its result (heat-results.ts). */
   const drawHeat = () => {
-    const s = heatStudy();
+    const picked = heatStudy();
+    const s = picked && namedAsNow(picked, now);
     panel.replaceChildren();
     if (s === null || s.body === null) return drawNoPart();
     const problems = heatReady(s);
@@ -1226,7 +1228,13 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     showViewHint(); // after the overlays: on a phone it goes under their legend
     liftSheet();
     pickInSight();
+    // The shell's Undo says it cancels the situation while one is answered (`openTool`).
+    if (guideTold !== (guide !== null)) {
+      guideTold = guide !== null;
+      ctx.toolChanged?.();
+    }
   };
+  let guideTold = false;
   const startGuide = (s: TestStudy, id: string) => {
     const sit = situationOf(id);
     stopChoosing();
@@ -1279,12 +1287,17 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const d = directionOf(aim, { mesh: now.faces.mesh, found: now.found }, asks.kind === "down" ? "The weight" : "The pull");
     return "refused" in d ? d.refused.replace(/: choose its direction again\.$/, ": choose another way.") : null;
   };
+  const cancelGuide = () => {
+    guide = null;
+    note = "";
+    void show(false);
+  };
   /** H5f: the guide's own screen: its step in the panel, the answers so far painted on the part. */
   const drawGuide = () => {
     const g = guide!;
     const s = current();
     panel.replaceChildren();
-    panel.append(title(), ...(s?.body ? [el("p", "testlab-page-body", `Testing ${group.bodies.length > 1 ? listWords(group.bodies.map((b) => b.label)) : s.body.label}`)] : []));
+    panel.append(title(), ...(s?.body ? [el("p", "testlab-page-body", `Testing ${group.bodies.length > 1 ? listWords(group.bodies.map((b) => b.label)) : s.body.label}`), ...(isStress(s) ? roundNote(s.body.label) : [])] : []));
     tellNew([g.note, stepProblem(g.sit.steps[g.step], g.answers, temperatureUnit()) ?? ""]);
     panel.append(
       guideSection(doc, {
@@ -1336,11 +1349,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           store(r.data, situationStepName(sit));
           void show(false);
         },
-        cancel: () => {
-          guide = null;
-          note = "";
-          void show(false);
-        },
+        cancel: cancelGuide,
       }),
     );
     drawnPanel();
@@ -1426,7 +1435,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (asking !== null && current()?.body) return drawAsking(asking);
     if (choosingPart()) return drawNoPart();
     if (kind() === "heat") return drawHeat();
-    const s = study();
+    const picked = study();
+    const s = picked && namedAsNow(picked, now);
     panel.replaceChildren();
     if (s === null || s.body === null) return drawNoPart();
     const problems = refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])], caseName());
@@ -1954,7 +1964,10 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
 
   /** What a join check depends on: the design as saved, the bodies tested and the faces picked. */
-  const joinKey = (s: TestStudy) => JSON.stringify([ctx.project.workspaces.design ?? null, group.bodies.map((b) => b.ref.id), ...(isStress(s) ? [s.fixtures, s.loads] : [s.held, s.heated, s.cooled])]);
+  const joinKey = (as: TestStudy) => {
+    const s = namedAsNow(as, now); // the same key for the study as stored and as drawn
+    return JSON.stringify([ctx.project.workspaces.design ?? null, group.bodies.map((b) => b.ref.id), ...(isStress(s) ? [s.fixtures, s.loads] : [s.held, s.heated, s.cooled])]);
+  };
   /** What the last join check found wrong for the study as it is now (bodies apart, a face swallowed by the join), else nothing. */
   const joinProblems = (s: TestStudy): string[] => (group.bodies.length > 1 && joinCheck !== null && joinCheck.done && joinCheck.key === joinKey(s) ? joinCheck.problems : []);
   /**
@@ -2771,6 +2784,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   if (phoneNow()) reveal(); // UI review R2: on a phone TestLab's set-up is its sheet, so it opens with TestLab
   return {
     ready,
+    // A situation being answered has stored nothing yet: Undo closes just it, never the design's last step (bug-reports #65, L7-6).
+    openTool: () => (guide === null ? null : { name: guide.sit.name, cancel: cancelGuide }),
     sleep() {
       flashOff(); // before the next workspace draws its own selection
       awake = false;

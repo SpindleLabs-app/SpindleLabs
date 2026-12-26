@@ -273,9 +273,9 @@ export function wayDirection(way: Way | null, held: readonly HeldFace[], pushed:
 
 /** A way in words: the named ones as the load's choice says them, "away" naming the face it is square to. */
 export function wayWords(way: Way, held: readonly HeldFace[]): string {
-  if (way === "onto") return "square into the first face pushed";
-  if (way !== "away") return way === "into" ? "square into the faces pushed" : DIRECTION_WORDS[way];
-  return held.length === 0 ? "straight away from the face held" : `straight away from ${held[0].label} (square into it)`;
+  if (way === "onto") return "straight onto the first face pushed";
+  if (way !== "away") return way === "into" ? "straight onto the face pushed" : DIRECTION_WORDS[way];
+  return held.length === 0 ? "straight out from the face held" : `straight out from ${held[0].label}`;
 }
 
 /** A way down in words: "onto" naming the face it is square into, up and down as the drawing has them. */
