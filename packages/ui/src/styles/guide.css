@@ -108,6 +108,12 @@
   .guide .guide-labels span { font-size: 13px; padding: 4px 8px; }
   .guide .guide-hint { top: 64px; bottom: auto; font-size: 13px; }
 }
+/* A small phone (375 × 667): the longest cards in a wide font (CI's DejaVu) ran up to 17 px under the foot. */
+@media (max-width: 759px) and (max-height: 700px) {
+  .guide .guide-card { padding: 10px 14px; line-height: 1.33; }
+  .guide .guide-card h2 { font-size: 19px; margin-bottom: 6px; }
+  .guide .guide-card p { margin-bottom: 6px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .guide .guide-chapter:not([data-active]) .guide-card { transform: none; }
 }
