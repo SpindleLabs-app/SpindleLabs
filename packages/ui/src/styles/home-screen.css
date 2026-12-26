@@ -1,6 +1,6 @@
 /* The home screen (home-screen.ts, U6b): a full-window layer over the open project. Colours are tokens only
    (theme.css); ":not(#none)" lifts a rule over the base layout's button rules. */
-.home-screen { position: fixed; inset: 0; z-index: 60; overflow-y: auto; display: grid; align-content: start; justify-items: center; gap: var(--look-space-3); padding: var(--look-space-4) var(--look-space-4); background: var(--surface); color: var(--text-body); }
+.home-screen { position: fixed; inset: 0; z-index: 60; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: center; gap: var(--look-space-3); padding: var(--look-space-4) var(--look-space-4); background: var(--surface); color: var(--text-body); }
 .home-screen[hidden] { display: none; }
 .home-screen > * { width: min(720px, 100%); box-sizing: border-box; }
 .home-screen .home-head { display: flex; align-items: center; justify-content: space-between; gap: var(--look-space-3); min-height: 44px; }
