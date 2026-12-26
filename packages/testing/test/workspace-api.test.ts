@@ -476,7 +476,7 @@ test("Design draws the selection, selects Body 1 from the browser, and stops dra
   assert.deepEqual(ctx.selection.items.map((r) => r.id), ["body:feature-1"]);
   assert.deepEqual(drawn(), { body: true, faces: [], edges: [] });
   // The box's Timeline row selects the same body (24f6), so it is lit with Body 1's row.
-  assert.deepEqual(lit(), ["feature-1", "body-1"]);
+  assert.deepEqual(lit(), ["body-1", "feature-1"]);
   assert.deepEqual(listed(), ["Body 1 · whole body"]);
   assert.equal((ctx.properties.querySelector("#selection-empty") as HTMLElement).hidden, true);
   // Shift on the row adds the rows from the last one clicked (itself): it stays (Ben, 2026-12-10, select-all.ts).
@@ -495,7 +495,7 @@ test("Design draws the selection, selects Body 1 from the browser, and stops dra
   assert.equal(timelineRow.tagName, "BUTTON");
   timelineRow.click();
   assert.deepEqual(ctx.selection.items.map((r) => r.id), ["body:feature-1"]);
-  assert.deepEqual(lit(), ["feature-1", "body-1"]);
+  assert.deepEqual(lit(), ["body-1", "feature-1"]);
   view.unmount();
   assert.deepEqual(drawn(), NO_HIGHLIGHT, "hide stops drawing the selection");
   ctx.selection.set([{ kind: "face", id: "face:feature-1/3" as StableId }]);
@@ -509,7 +509,7 @@ test("Design shows a kernel failure in its panel rather than throwing", async ()
   assert.match(ctx.properties.querySelector("#error")!.textContent!, /no kernel in this test/);
   // Its toolbar (16b), Fusion's way (U0f1): the command search button (Search), Create ▾ (the sketch tool, 21c, and Extrude), Modify ▾ and Construct ▾ (greyed, every tool coming soon), Inspect ▾, Insert ▾ (U0d), then the command groups; Start fresh is File ▾'s New (U0f2a).
   const groups = [...ctx.toolbar.querySelectorAll<HTMLElement>(":scope > [role=group], :scope > * > [role=group]")].filter((g) => g.closest(".menu-button-menu") === null);
-  assert.deepEqual(groups.filter((g) => !g.hidden).map((g) => g.getAttribute("aria-label")), ["Search", "Create", "Modify", "Construct", "Inspect", "Insert", "Export"]);
+  assert.deepEqual(groups.filter((g) => !g.hidden).map((g) => g.getAttribute("aria-label")), ["Search", "Create", "Insert", "Modify", "Construct", "Inspect", "Export"]);
   // The sketch's own toolbar (SF3b) is there too, hidden until a sketch is edited: its Create menu and tools first (Select and Delete end its row), Finish Sketch last.
   assert.deepEqual(groups.map((g) => [g.getAttribute("aria-label"), g.hidden]), [["Create", true], ["Search", false], ["Create", false], ["Modify", false], ["Construct", false], ["Inspect", false], ["Insert", false], ["Export", false], ["Snapping", true], ["Finish", true]]);
   // Its File ▾ entries (U0f2a): New is on (the box is there to clear); Export STL and Slice for printing (H2a) are off, saying why, as the failed kernel built nothing.
@@ -641,7 +641,7 @@ test("Design's eye hides Body 1 and shows it again, one undo step each, and a hi
   const rows = [...ctx.browser.querySelectorAll<HTMLElement>(".tree-row, .tree summary")];
   const firstBesidesEye = (r: HTMLElement) => [...r.children].find((c) => !c.matches(".browser-eye-room"));
   assert.deepEqual(rows.filter((r) => firstBesidesEye(r)?.matches("svg.browser-row-icon") !== true).map((r) => r.textContent), []);
-  assert.deepEqual(rows.filter((r) => r.firstElementChild?.matches(".browser-eye-room")).map((r) => r.textContent), ["Sketches", "Bodies", "Origin"], "only the folders' titles keep room for an eye");
+  assert.deepEqual(rows.filter((r) => r.firstElementChild?.matches(".browser-eye-room")).map((r) => r.textContent), ["Bodies", "Origin"], "only the folders' titles keep room for an eye");
   assert.equal(ctx.browser.querySelectorAll("summary button").length, 0, "no button inside a title, itself a button");
   assert.deepEqual([...ctx.browser.querySelectorAll(".browser-folder")].map((f) => [f.querySelector("summary")!.textContent, [...f.children].filter((c) => c.tagName === "BUTTON").map((b) => b.getAttribute("aria-label") ?? b.textContent)]).filter(([, b]) => b!.length > 0), [["Sketches", ["Hide Sketches"]], ["Bodies", ["Hide Bodies", "Select all bodies (Ctrl+A)"]], ["Origin", ["Hide Origin"]]]);
   assert.equal(bodyRow().textContent, "Body 1");
