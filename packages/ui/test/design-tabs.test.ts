@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { activate, addTab, canAdd, closeQuestion, confirmClose, designTabs, MAX_TABS, NO_TABS, removeTab, restored, shortName, stored, switcherLabel, tabName, TABS_PHONE_QUERY, update, workspaceChip, type DesignTab, type TabsState } from "../src/design-tabs.ts";
+import { projectNameBox } from "../src/project-name.ts";
 
 const { Window } = await import("happy-dom");
 const t = (key: string, workspace = "design", name = key): DesignTab => ({ key, name, workspace });
@@ -23,10 +24,10 @@ test("hand-worked: closing the tab on screen brings up the one to its right, els
   assert.equal(removeTab(three, "zzz").state, three);
 });
 
-test("a tab says what it is for: the workspace chip is the workspace's title in capitals", () => {
-  assert.equal(workspaceChip("design"), "DESIGN");
-  assert.equal(workspaceChip("slice", { slice: "Slice" }), "SLICE");
-  assert.equal(workspaceChip("manufacture", { manufacture: "Manufacture" }), "MANUFACTURE");
+test("a tab says what it is for: the workspace chip is the workspace's title, as the workspace button writes it", () => {
+  assert.equal(workspaceChip("design"), "design");
+  assert.equal(workspaceChip("slice", { slice: "SliceLab" }), "SliceLab");
+  assert.equal(workspaceChip("manufacture", { manufacture: "Manufacture" }), "Manufacture");
 });
 
 test("names: empty reads Untitled, long ones are cut at 24 characters with an ellipsis", () => {
@@ -89,7 +90,7 @@ test("the strip: each tab shows its name and a workspace chip, the one on screen
   assert.equal(s.element.hidden, false);
   const tabs = [...s.element.querySelectorAll<HTMLElement>(".design-tabs-tab")];
   assert.deepEqual(tabs.map((x) => x.dataset.workspace), ["design", "slice"]);
-  assert.deepEqual(tabs.map((x) => x.querySelector(".design-tabs-kind")!.textContent), ["DESIGN", "SLICE"]);
+  assert.deepEqual(tabs.map((x) => x.querySelector(".design-tabs-kind")!.textContent), ["Design", "Slice"]);
   assert.deepEqual(tabs.map((x) => x.querySelector(".design-tabs-name")!.textContent), ["Bracket", "Lid job"]);
   assert.deepEqual(tabs.map((x) => x.querySelector(".design-tabs-main")!.getAttribute("aria-selected")), ["false", "true"]);
   assert.equal(tabs[1].querySelector(".design-tabs-close")!.getAttribute("aria-label"), "Close Lid job");
@@ -112,17 +113,22 @@ test("the strip: clicks report, the tab already on screen is not reported, and +
 
 test("the close question names the design, and the dialog answers both ways", async () => {
   // Closing never throws the changes away (tabs hunt A5), so the question never says it does.
-  assert.equal(closeQuestion("Bracket"), `"Bracket" has changes this browser hasn't finished storing. Closing the tab doesn't lose them: they stay kept here, and File > Projects in this browser opens it again. Close the tab?`);
+  assert.equal(closeQuestion("Bracket"), `"Bracket" has changes this browser hasn't finished storing. Closing the tab doesn't lose them: they stay kept here, and File > Projects in this browser opens it again.`);
   assert.doesNotMatch(closeQuestion("Bracket"), /not saved|anyway/);
   const window = new Window();
   const doc = window.document as unknown as Document;
   const yes = confirmClose(doc, "Bracket");
+  assert.equal(doc.getElementById("design-tabs-ask-title")!.textContent, "Close this tab?");
+  assert.ok(doc.activeElement === doc.getElementById("design-tabs-keep"), "the safe answer has the focus");
   (doc.getElementById("design-tabs-close-anyway") as HTMLElement).click();
   assert.equal(await yes, true);
   const no = confirmClose(doc, "");
   assert.match(doc.querySelector(".design-tabs-ask p")!.textContent ?? "", /"Untitled"/);
   (doc.getElementById("design-tabs-keep") as HTMLElement).click();
   assert.equal(await no, false);
+  const left = confirmClose(doc, "");
+  (doc.getElementById("design-tabs-ask-close") as HTMLElement).click(); // Close, as Escape, keeps the tab
+  assert.equal(await left, false);
   assert.equal(doc.querySelector(".design-tabs-ask"), null);
 });
 
@@ -273,4 +279,93 @@ test("the strip marks the tab on screen while its changes are not stored (mark):
   s.mark(false);
   assert.equal(s.element.dataset.unsaved, "false");
   assert.equal(label("b"), "Job 2, Slice");
+});
+
+/** The strip with the project's name box, its tab on screen b. */
+function naming() {
+  const window = new Window();
+  const doc = window.document as unknown as Document;
+  const calls: string[] = [];
+  let name = "Lid";
+  const box = projectNameBox(doc, { name: () => name, rename: (n) => ((name = n), calls.push(`name ${n}`), draw()), maxLength: 100 });
+  let keyB = "~1";
+  const s = designTabs(doc, { activate: (k) => calls.push(`go ${k}`), close: (k) => calls.push(`close ${k}`), add: () => {}, titles: () => ({}), nameBox: () => box.element });
+  const draw = () => s.render({ tabs: [t("a", "design", "Bracket"), t(keyB, "design", name)], active: keyB });
+  doc.body.append(s.element);
+  draw();
+  box.refresh();
+  const tab = (n: number) => s.element.querySelectorAll<HTMLElement>(".design-tabs-tab")[n];
+  const press = (n: number) => tab(n).querySelector<HTMLElement>(".design-tabs-main")!.click();
+  const type = (v: string) => ((box.element.value = v), box.element.dispatchEvent(new (doc.defaultView as any).Event("input", { bubbles: true })));
+  return { doc, s, calls, box: box.element, tab, press, type, kept: () => ((keyB = "b"), draw()), name: () => name };
+}
+
+test("a second press on the tab on screen renames its project there; a press on another tab only goes to it", () => {
+  const r = naming();
+  r.press(1);
+  assert.equal(r.box.isConnected, false, "one press does nothing");
+  r.press(1);
+  assert.ok(r.box.parentElement === r.tab(1), "the name box is in the tab");
+  assert.ok(r.doc.activeElement === r.box);
+  assert.equal(r.box.value, "Lid");
+  assert.equal(r.tab(1).querySelector<HTMLElement>(".design-tabs-main")!.hidden, true);
+  // Each key renames; the first of a new project gives it its kept id. The box stays where it is being typed in.
+  const being = r.tab(1);
+  r.type("G");
+  r.kept();
+  r.type("Gear");
+  assert.ok(r.tab(1) === being && r.doc.activeElement === r.box, "the tab isn't made afresh under the typing");
+  assert.equal(r.tab(1).dataset.key, "b");
+  r.box.dispatchEvent(new (r.doc.defaultView as any).KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  assert.equal(r.box.isConnected, false);
+  assert.deepEqual(r.calls, ["name G", "name Gear"]);
+  assert.equal(r.tab(1).querySelector(".design-tabs-name")!.textContent, "Gear");
+  assert.match(r.tab(1).querySelector(".design-tabs-main")!.getAttribute("aria-label")!, /^Gear, /);
+  // Its buttons speak for the kept id now.
+  r.tab(1).querySelector<HTMLElement>(".design-tabs-close")!.click();
+  r.press(0);
+  r.press(0);
+  assert.deepEqual(r.calls.slice(2), ["close b", "go a", "go a"], "another tab is only gone to, however often it is pressed");
+});
+
+test("F2 on the tab on screen renames it from the keyboard, and Escape puts the name and the focus back", () => {
+  const r = naming();
+  const main = (n: number) => r.tab(n).querySelector<HTMLElement>(".design-tabs-main")!;
+  const key = (el: Element, k: string) => el.dispatchEvent(new (r.doc.defaultView as any).KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+  main(0).focus();
+  key(main(0), "F2");
+  assert.equal(r.box.isConnected, false, "only the project on screen can be renamed here");
+  main(1).focus();
+  key(main(1), "F2");
+  assert.ok(r.doc.activeElement === r.box);
+  r.type("Oops");
+  key(r.box, "Escape");
+  assert.equal(r.name(), "Lid");
+  assert.equal(main(1).querySelector(".design-tabs-name")!.textContent, "Lid");
+  assert.ok(r.doc.activeElement === main(1));
+});
+
+test("hand-worked: the tab on screen is brought into sight, clear of the fading edge, and the strip says where there are more", () => {
+  const { s, doc } = strip();
+  const list = s.element.querySelector<HTMLElement>(".design-tabs-list")!;
+  // A strip 400 px wide at x = 0 holding 9 tabs of 120 px (1,080 in all): the most it can scroll is 680.
+  const n = 9;
+  let at = 0;
+  Object.defineProperties(list, { scrollLeft: { get: () => at, set: (v: number) => (at = Math.max(0, Math.min(680, v))) }, clientWidth: { value: 400 }, scrollWidth: { value: n * 120 } });
+  list.getBoundingClientRect = () => ({ left: 0, right: 400 }) as DOMRect;
+  const proto = (doc.defaultView as any).HTMLElement.prototype;
+  const real = proto.getBoundingClientRect;
+  proto.getBoundingClientRect = function (this: HTMLElement) {
+    if (!this.classList.contains("design-tabs-tab")) return real.call(this);
+    const i = [...list.children].indexOf(this);
+    return { left: i * 120 - at, right: (i + 1) * 120 - at };
+  };
+  const tabs = Array.from({ length: n }, (_, i) => t(`k${i}`));
+  const show = (i: number) => (s.render({ tabs, active: `k${i}` }), [at, list.dataset.more]);
+  assert.deepEqual(show(0), [0, "right"]);
+  assert.deepEqual(show(2), [0, "right"]); // tab 2 ends at 360, inside 400 - 32 = 368
+  assert.deepEqual(show(5), [352, "left right"]); // it ends at 720: 720 - 368 = 352
+  assert.deepEqual(show(8), [680, "left"]); // the last ends at 1,080: 712 wanted, 680 the end
+  assert.deepEqual(show(3), [328, "left right"]); // it begins at 360, wanted 32 in: 328
+  proto.getBoundingClientRect = real;
 });

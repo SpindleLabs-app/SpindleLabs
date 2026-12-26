@@ -2,7 +2,7 @@
 // for the trip to the sign-in page and back); `?share=<id>` names a link only when it is a real link id.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SHARE_TAB_KEY, shareSwitch } from "../src/share-switch.ts";
+import { brokenLink, SHARE_TAB_KEY, shareSwitch } from "../src/share-switch.ts";
 
 const ID = "10000000-0000-4000-8000-00000000abcd";
 const tab = () => {
@@ -40,4 +40,9 @@ test("?community and ?all (the preview flag passed in) turn sharing on without r
   assert.equal(t.items.has(SHARE_TAB_KEY), false, "the preview switch keeps its own memory");
   assert.deepEqual(shareSwitch("?community", t, false), { on: false, id: null }, "the flag, not the word, decides");
   assert.deepEqual(shareSwitch("?share=" + ID, tab(), true), { on: true, id: ID });
+});
+
+test("an address meant to name a link that can't be one is broken (cut or changed on its way); the bare switch and a real link are not", () => {
+  for (const cut of [ID.slice(0, -4), ID.slice(0, 8), ID.toUpperCase(), `${ID}.`]) assert.equal(brokenLink(`?share=${cut}`), true, cut);
+  for (const fine of ["", "?share", "?share=", "?share=1", `?share=${ID}`, `?other=${ID.slice(1)}`]) assert.equal(brokenLink(fine), false, fine);
 });

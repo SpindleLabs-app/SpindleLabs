@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, preview } from "vite";
 import { chosen, launch } from "./browser.mjs";
+import { checkFrame } from "./dialog-frame.mjs";
 import { chooseFile, startWithBox } from "./start.mjs";
 
 const SERVICE = "https://test-accounts.supabase.co";
@@ -178,7 +179,7 @@ try {
   await check("signed out, Publish to the library… offers Sign in and asks the service nothing", async () => {
     await startWithBox(a.page);
     await chooseFile(a.page, "file-publish");
-    await until(a.page, () => document.getElementById("account")?.open && /Sign in to publish a design to the library/.test(document.querySelector("#account .account-note")?.textContent ?? ""), undefined, "sign-in offered");
+    await until(a.page, () => document.getElementById("account")?.open && document.getElementById("account-title")?.textContent === "Sign in to publish this design", undefined, "sign-in offered");
     assert.deepEqual(svc.calls, []);
     await a.page.click("#account .account-close");
   });
@@ -202,6 +203,7 @@ try {
     await a.page.fill("#publish-tags", "Desk, clip");
     await a.page.selectOption("#publish-licence", "CC0-1.0");
     assert.match(await a.page.textContent("#publish-licence-says"), /without naming you/);
+    await checkFrame(a.page, "publish");
     if (shots) await a.page.screenshot({ path: `${shots}/publish-1280.png` });
     await a.page.click("#publish-go");
     await until(a.page, () => /^Published\./.test(document.getElementById("publish-status")?.textContent ?? ""), undefined, "published");
@@ -218,8 +220,12 @@ try {
     // The box the check started with (40 × 30 × 20) is in it.
     assert.equal(sent.workspaces.design.timeline.features.length, 1, "one feature: the box");
     assert.match(JSON.stringify(sent.workspaces.design.timeline.features[0]), /box/i);
+    await checkFrame(a.page, "publish");
+    assert.equal(await a.page.isVisible("#publish-go"), false, "nothing left to publish");
     if (shots) await a.page.screenshot({ path: `${shots}/published-1280.png` });
-    await a.page.click("#publish-close");
+    await a.page.click("#publish-see");
+    await until(a.page, () => document.getElementById("my-library")?.open && /Cable clip/.test(document.getElementById("my-library-items")?.textContent ?? ""), undefined, "See it shows it in My library");
+    await a.page.click("#my-library-close");
     await until(a.page, () => !document.getElementById("publish")?.open, undefined, "closed");
   });
 

@@ -4,6 +4,7 @@
 // the account code only; nothing in CAD or saving ever needs it.
 
 import { type AuthClient, FAILURE_WORDS, type MyName, NAME_LIMITS, nameDate, namesApi, nameWords } from "@fission/account";
+import { dialogButton } from "@fission/ui";
 import "./styles/display-name.css";
 
 /** The row, empty and hidden until the service answers. `now` is the clock (tests move it). */
@@ -24,10 +25,9 @@ export function displayNameRow(client: Pick<AuthClient, "asPerson">, now: () => 
   input.maxLength = NAME_LIMITS.maxLength;
   input.autocomplete = "off";
   input.spellcheck = false;
-  const save = document.createElement("button");
-  save.className = "account-action display-name-save";
+  const save = dialogButton(document, "Save name");
+  save.classList.add("display-name-save");
   save.type = "submit";
-  save.textContent = "Save name";
   const hint = document.createElement("p");
   hint.className = "account-small display-name-hint";
   hint.setAttribute("role", "status");

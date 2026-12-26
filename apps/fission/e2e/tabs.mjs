@@ -1,9 +1,9 @@
 // Browser check of the design tabs (their own switch, tabs.config.mjs; a build with the home screen has them too), in a
 // real Chromium. On the normal build (tabs off until released) there is no strip; `npm run e2e:tabs` builds one with the
 // switch on (dist-tabs/; E2E_DIST names another, such as the home screen's dist-home/) and checks:
-// - A first visit shows one tab, "Untitled" with a DESIGNLAB chip; "+" opens a second tab with a new empty design while the first
+// - A first visit shows one tab, "Untitled" with a DesignLab chip; "+" opens a second tab with a new empty design while the first
 //   keeps its box (24,000 mm³) and comes back when chosen.
-// - A tab says what it is for: after Slice is chosen in the second tab its chip reads SLICELAB and the first still reads DESIGNLAB;
+// - A tab says what it is for: after Slice is chosen in the second tab its chip reads SliceLab and the first still reads DesignLab;
 //   choosing a tab shows the workspace that tab was in.
 // - × on a tab that is not on screen only takes it off the strip; × on the one on screen brings up its neighbour; × on the
 //   last tab leaves one new empty design.
@@ -13,12 +13,16 @@
 // - T3a: on a phone (TABS_PHONE_QUERY) no row of tabs: a 44 px count button in the top bar opens the list (+ New design
 //   first); at 320, 375, 393 and sideways 667 and 852 px the top bar stays one row with nothing cut off or overlapping,
 //   and the 3D view is exactly as tall as with the tabs taken out of the page.
+// - The tab names the project, so the top bar doesn't: two presses on the tab on screen (or F2) rename it there, kept
+//   through a reload. The chip is only drawn when a tab isn't in DesignLab, × and + are 40 px wide or wider, and with more
+//   tabs than fit the one on screen is in sight, the strip's edge fading where there are more.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 import { chosen, launch, listenErrors } from "./browser.mjs";
-import { chooseFile, insertPreset, startWithBox } from "./start.mjs";
+import { checkFrame } from "./dialog-frame.mjs";
+import { chooseFile, homeMenu, insertPreset, leaveHome, startWithBox } from "./start.mjs";
 
 const DIST = process.env.E2E_DIST ? process.env.E2E_DIST.replace(/\/?$/, "/") : fileURLToPath(new URL("../dist/", import.meta.url));
 if (!existsSync(DIST + "index.html")) throw new Error("build the app first (npm run build, or npm run e2e:tabs)");
@@ -75,9 +79,7 @@ async function newPage(width = 1280, touch = false, scheme = "dark", init = null
 async function pastHome(page) {
   await page.locator("#design-tabs").waitFor({ state: "attached" }); // made in the same run of the shell's code as the home screen
   if ((await page.$("#home")) === null) return;
-  await page.locator("#home-close").waitFor({ state: "visible" });
-  await page.click("#home-close");
-  await page.locator("#home").waitFor({ state: "hidden" });
+  await leaveHome(page);
 }
 
 if (!WITH_TABS) {
@@ -89,57 +91,57 @@ if (!WITH_TABS) {
   });
 } else {
   /** Two tabs: the first holds the box, the second is a new empty design. */
-  async function two(width = 1280, touch = false, scheme = "dark") {
+  async function two(width = 1280, touch = false, scheme = "dark", phone = touch) {
     const { context, page } = await newPage(width, touch, scheme);
     await pastHome(page);
     await startWithBox(page, touch);
     await saved(page);
-    await addTab(page, touch);
-    await tabsAre(page, ["Untitled|DESIGNLAB|", "Untitled|DESIGNLAB|on"], "two tabs, the new one on screen");
+    await addTab(page, phone);
+    await tabsAre(page, ["Untitled|DesignLab|", "Untitled|DesignLab|on"], "two tabs, the new one on screen");
     await page.locator("#start-hint").waitFor();
     return { context, page };
   }
 
-  await check("a first visit has one DESIGNLAB tab; + opens a new design in a second tab and the first keeps its box", async () => {
+  await check("a first visit has one DesignLab tab; + opens a new design in a second tab and the first keeps its box", async () => {
     const { context, page } = await newPage();
     await pastHome(page);
     await page.locator("#start-hint").waitFor();
-    assert.deepEqual(await tabsOf(page), [{ name: "Untitled", kind: "DESIGNLAB", on: true }]);
+    assert.deepEqual(await tabsOf(page), [{ name: "Untitled", kind: "DesignLab", on: true }]);
     await context.close();
     const t = await two();
     await t.page.click(".design-tabs-tab:first-child .design-tabs-main");
-    await tabsAre(t.page, ["Untitled|DESIGNLAB|on", "Untitled|DESIGNLAB|"], "the first tab on screen");
+    await tabsAre(t.page, ["Untitled|DesignLab|on", "Untitled|DesignLab|"], "the first tab on screen");
     await volume(t.page, "24,000 mm³");
     await t.page.click(".design-tabs-tab:last-child .design-tabs-main");
     await t.page.locator("#start-hint").waitFor();
     await t.context.close();
   });
 
-  await check("a tab says what it is for: SLICELAB after Slice is chosen in the tab with the box, and choosing a tab shows the workspace it was in", async () => {
+  await check("a tab says what it is for: SliceLab after Slice is chosen in the tab with the box, and choosing a tab shows the workspace it was in", async () => {
     const { context, page } = await two();
     await page.click(".design-tabs-tab:first-child .design-tabs-main");
     await volume(page, "24,000 mm³");
     // In the public app DESIGN ▾'s Slice opens a dialog over Design; the Slice page itself is reached by its link (#slice).
     await page.evaluate(() => (location.hash = "#slice"));
     await until(page, () => document.body.dataset.activeWorkspace === "slice", null, "Slice shown");
-    await tabsAre(page, ["Untitled|SLICELAB|on", "Untitled|DESIGNLAB|"], "the first tab reads SLICELAB, the second still DESIGNLAB");
+    await tabsAre(page, ["Untitled|SliceLab|on", "Untitled|DesignLab|"], "the first tab reads SliceLab, the second still DesignLab");
     await page.click(".design-tabs-tab:last-child .design-tabs-main");
     await page.locator("#start-hint").waitFor();
     assert.equal(await page.evaluate(() => document.body.dataset.activeWorkspace), "design");
     await page.click(".design-tabs-tab:first-child .design-tabs-main");
     await until(page, () => document.body.dataset.activeWorkspace === "slice", null, "Slice shown again for the first tab");
-    await tabsAre(page, ["Untitled|SLICELAB|on", "Untitled|DESIGNLAB|"], "chips unchanged after switching");
+    await tabsAre(page, ["Untitled|SliceLab|on", "Untitled|DesignLab|"], "chips unchanged after switching");
     await context.close();
   });
 
   await check("× takes a tab off the strip; the last one leaves a new empty design", async () => {
     const { context, page } = await two();
     await page.click(".design-tabs-tab:first-child .design-tabs-close"); // not on screen: just leaves the strip
-    await tabsAre(page, ["Untitled|DESIGNLAB|on"], "one tab left");
+    await tabsAre(page, ["Untitled|DesignLab|on"], "one tab left");
     await page.locator("#start-hint").waitFor();
     await saved(page);
     await page.click(".design-tabs-tab .design-tabs-close"); // the last one
-    await tabsAre(page, ["Untitled|DESIGNLAB|on"], "one new tab");
+    await tabsAre(page, ["Untitled|DesignLab|on"], "one new tab");
     await page.locator("#start-hint").waitFor();
     await context.close();
   });
@@ -148,7 +150,7 @@ if (!WITH_TABS) {
     const { context, page } = await two();
     await saved(page);
     await page.click(".design-tabs-tab:last-child .design-tabs-close");
-    await tabsAre(page, ["Untitled|DESIGNLAB|on"], "the first tab, on screen");
+    await tabsAre(page, ["Untitled|DesignLab|on"], "the first tab, on screen");
     await volume(page, "24,000 mm³");
     await context.close();
   });
@@ -215,7 +217,7 @@ if (!WITH_TABS) {
     await page.reload();
     await pastHome(page);
     await volume(page, "24,000 mm³");
-    await tabsAre(page, ["Untitled|DESIGNLAB|on", "Untitled|DESIGNLAB|"], "both tabs back");
+    await tabsAre(page, ["Untitled|DesignLab|on", "Untitled|DesignLab|"], "both tabs back");
     await context.close();
   });
 
@@ -257,11 +259,11 @@ if (!WITH_TABS) {
     await tapTab(page, 0);
     await volume(page, "24,000 mm³");
     assert.equal(await page.isHidden("#design-tabs-menu"), true);
-    await tabsAre(page, ["Untitled|DESIGNLAB|on", "Untitled|DESIGNLAB|"], "the first tab on screen");
+    await tabsAre(page, ["Untitled|DesignLab|on", "Untitled|DesignLab|"], "the first tab on screen");
     // × in the list closes that tab.
     await page.tap("#design-tabs-switch");
     await page.locator("#design-tabs-menu .design-tabs-tab .design-tabs-close").nth(1).tap();
-    await tabsAre(page, ["Untitled|DESIGNLAB|on"], "one tab left");
+    await tabsAre(page, ["Untitled|DesignLab|on"], "one tab left");
     // Many tabs: the list scrolls inside half the screen.
     for (let i = 0; i < 9; i++) {
       await addTab(page, true);
@@ -330,7 +332,7 @@ if (!WITH_TABS) {
   async function projectsDelete(page, id) {
     if ((await page.$("#home")) !== null) {
       await chooseFile(page, "file-home");
-      await page.locator(`.home-row[data-id="${id}"] .home-delete`).click();
+      await homeMenu(page, id, "delete");
       await page.locator(`.home-row[data-id="${id}"] .home-delete-sure`).click();
       await until(page, (i) => !document.querySelector(`.home-row[data-id="${i}"]`), id, "the row gone");
       await page.click("#home-close");
@@ -368,6 +370,135 @@ if (!WITH_TABS) {
     await saved(page);
     return { context, page, a, b: await keyOf(page), cyl: await vol(page) };
   }
+
+  const renamed = (page, name) => until(page, (n) => document.querySelector('.design-tabs-tab[data-active="true"] .design-tabs-name')?.textContent === n && !document.querySelector("#project-name"), name, `the tab reads ${name}, its name box gone`);
+  const MAIN = '.design-tabs-tab[data-active="true"] .design-tabs-main';
+
+  for (const [width, touch] of [[1280, false], [1024, true]]) {
+    await check(`${width} px${touch ? ", taps" : ""}: two presses on the tab on screen rename its project there, kept through a reload; the top bar has no second name`, async () => {
+      const { context, page } = await two(width, touch, "dark", false);
+      assert.equal(await page.$("#topbar #project-name"), null, "no name in the top bar");
+      const press = () => (touch ? page.tap(MAIN) : page.click(MAIN));
+      await press();
+      await page.waitForTimeout(700); // one press, and another much later, rename nothing
+      await press();
+      assert.equal(await page.$("#project-name"), null, "slow presses rename nothing");
+      await page.waitForTimeout(700);
+      await press();
+      await press();
+      const box = page.locator(`.design-tabs-tab[data-active="true"] #project-name`);
+      await box.waitFor();
+      assert.deepEqual(await page.evaluate(() => [document.activeElement?.id, document.activeElement?.selectionStart, document.activeElement?.selectionEnd]), ["project-name", 0, "Untitled".length], "the old name is chosen, ready to type over");
+      if (shots) await page.screenshot({ path: `${shots}/tabs-rename-${width}.png` });
+      await page.keyboard.type("Lid of the box");
+      await page.keyboard.press("Enter");
+      await renamed(page, "Lid of the box");
+      await tabsAre(page, ["Untitled|DesignLab|", "Lid of the box|DesignLab|on"], "only that tab renamed");
+      await saved(page);
+      // One Undo takes the whole name back, Redo brings it again.
+      await (touch ? page.tap("#undo") : page.click("#undo"));
+      await renamed(page, "Untitled");
+      await (touch ? page.tap("#redo") : page.click("#redo"));
+      await renamed(page, "Lid of the box");
+      await saved(page);
+      await page.waitForTimeout(500);
+      await page.reload();
+      await pastHome(page);
+      await renamed(page, "Lid of the box");
+      await context.close();
+    });
+  }
+
+  await check("F2 on the tab on screen renames it with the keyboard alone; Escape puts the old name back", async () => {
+    const { context, page } = await two();
+    await page.focus(MAIN);
+    await page.keyboard.press("F2");
+    await page.locator("#project-name").waitFor();
+    await page.keyboard.type("Wrong");
+    await page.keyboard.press("Escape");
+    await renamed(page, "Untitled");
+    await page.focus(MAIN);
+    await page.keyboard.press("F2");
+    await page.keyboard.type("Hinge");
+    await page.keyboard.press("Enter");
+    await renamed(page, "Hinge");
+    await until(page, (m) => document.activeElement === document.querySelector(m), MAIN, "the focus is back on the tab");
+    await saved(page);
+    await context.close();
+  });
+
+  for (const [width, touch] of [[1280, false], [1024, true]]) {
+    await check(`${width} px${touch ? ", taps" : ""}: a press on × or another tab while a tab is being renamed does what it says, the name typed kept`, async () => {
+      const { context, page } = await two(width, touch, "dark", false);
+      const press = (sel) => (touch ? page.tap(sel) : page.click(sel));
+      const retype = async (name) => {
+        await press(MAIN);
+        await press(MAIN);
+        await page.locator("#project-name").waitFor();
+        await page.keyboard.type(name);
+        await page.waitForTimeout(800);
+        await saved(page);
+      };
+      await retype("I"); // much narrower than its box
+      await press(".design-tabs-tab:first-child .design-tabs-main");
+      await tabsAre(page, ["Untitled|DesignLab|on", "I|DesignLab|"], "the box's tab on screen, the other renamed");
+      await volume(page, "24,000 mm³");
+      await press(".design-tabs-tab:last-child .design-tabs-main");
+      await page.locator("#start-hint").waitFor();
+      await page.waitForTimeout(700);
+      await retype("Pin");
+      await press('.design-tabs-tab[data-active="true"] .design-tabs-close');
+      await tabsAre(page, ["Untitled|DesignLab|on"], "closed, the box's tab on screen");
+      await volume(page, "24,000 mm³");
+      await context.close();
+    });
+  }
+
+  await check("the chip is drawn only when a tab isn't in DesignLab; × and + are 40 px wide or wider", async () => {
+    const { context, page } = await two();
+    const chips = () => page.$$eval(".design-tabs-kind", (k) => k.filter((x) => x.checkVisibility()).map((x) => x.textContent));
+    assert.deepEqual(await chips(), []);
+    assert.deepEqual(await page.$$eval(".design-tabs-close, #design-tabs-add", (b) => b.filter((x) => x.checkVisibility()).map((x) => x.getBoundingClientRect().width).filter((w) => w < 40)), []);
+    await page.evaluate(() => (location.hash = "#slice"));
+    await until(page, () => document.body.dataset.activeWorkspace === "slice", null, "Slice shown");
+    assert.deepEqual(await chips(), ["SliceLab"]);
+    if (shots) await page.screenshot({ path: `${shots}/tabs-slicelab.png` });
+    await context.close();
+  });
+
+  await check("ten tabs at 1000 px: the tab on screen is always in sight, clear of the fading edge, and a mouse's wheel moves the strip", async () => {
+    const { context, page } = await two(1000);
+    for (let i = 3; i <= 10; i++) {
+      await page.click("#design-tabs-add");
+      await until(page, (n) => document.querySelectorAll(".design-tabs-tab").length === n && document.querySelector(".design-tabs-tab:last-child").dataset.active === "true", i, `tab ${i} on screen`);
+      await page.locator("#start-hint").waitFor();
+    }
+    const at = () =>
+      page.evaluate(() => {
+        const list = document.querySelector(".design-tabs-list");
+        const l = list.getBoundingClientRect();
+        const t = document.querySelector('.design-tabs-tab[data-active="true"]').getBoundingClientRect();
+        const more = (list.dataset.more ?? "").split(" ");
+        return { more: list.dataset.more, clear: t.left >= l.left + (more.includes("left") ? 31 : -1) && t.right <= l.right - (more.includes("right") ? 31 : -1), left: list.scrollLeft, narrow: [...document.querySelectorAll(".design-tabs-tab")].filter((x) => x.getBoundingClientRect().width < 119).length };
+      });
+    let now = await at();
+    assert.ok(now.clear && now.more === "left" && now.narrow === 0, `the last tab, on screen: ${JSON.stringify(now)}`);
+    if (shots) await page.screenshot({ path: `${shots}/tabs-ten-1000.png` });
+    await page.hover(".design-tabs-list");
+    await page.mouse.wheel(0, -2000);
+    await until(page, () => document.querySelector(".design-tabs-list").scrollLeft === 0, null, "the wheel moved the strip to its start");
+    assert.equal((await at()).more, "right");
+    await page.keyboard.press("Escape");
+    await page.click(".design-tabs-tab:nth-child(4) .design-tabs-main");
+    await until(page, () => document.querySelector(".design-tabs-tab:nth-child(4)").dataset.active === "true", null, "the fourth tab on screen");
+    now = await at();
+    assert.ok(now.clear, `the fourth tab: ${JSON.stringify(now)}`);
+    await page.setViewportSize({ width: 700, height: 800 });
+    await page.waitForTimeout(300);
+    now = await at();
+    assert.ok(now.clear, `after the window got narrower: ${JSON.stringify(now)}`);
+    await context.close();
+  });
 
   for (const [width, touch] of [[1280, false], [375, true]]) {
     await check(`app bug hunt 11-18 D-4 (${width} px): a first visit's untouched design gives way to New project and to an opened file; one tab, also after a reload`, async () => {
@@ -582,7 +713,7 @@ if (!WITH_TABS) {
     await page.waitForTimeout(1500);
     assert.equal(await page.evaluate(() => document.body.dataset.activeWorkspace), "design", "Undo keeps Design on screen");
     assert.match(await page.textContent("#file-status"), /is no longer in this browser/);
-    assert.deepEqual(await page.$$eval(".design-tabs-list .design-tabs-kind", (k) => k.map((x) => x.textContent)), ["DESIGNLAB"], "the tab on screen still reads DESIGNLAB");
+    assert.deepEqual(await page.$$eval(".design-tabs-list .design-tabs-kind", (k) => k.map((x) => x.textContent)), ["DesignLab"], "the tab on screen still reads DesignLab");
     await context.close();
   });
 
@@ -935,7 +1066,7 @@ if (!WITH_TABS) {
     await until(page, () => document.querySelector("#design-tabs-switch").textContent.trim() === "3", null, "the count reads 3");
     await page.locator("#start-hint").waitFor();
     assert.equal(await open(), false);
-    await tabsAre(page, ["Untitled|DESIGNLAB|", "Untitled|DESIGNLAB|", "Untitled|DESIGNLAB|on"], "the new design on screen");
+    await tabsAre(page, ["Untitled|DesignLab|", "Untitled|DesignLab|", "Untitled|DesignLab|on"], "the new design on screen");
     // The box's tab from the list brings it back.
     await tapTab(page, 0);
     await volume(page, "24,000 mm³");
@@ -971,7 +1102,7 @@ if (!WITH_TABS) {
     await page.focus(".design-tabs-tab[data-active=true] .design-tabs-main");
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("Delete");
-    await tabsAre(page, ["Untitled|DESIGNLAB|on"], "Delete closed the tab with the box");
+    await tabsAre(page, ["Untitled|DesignLab|on"], "Delete closed the tab with the box");
     await context.close();
   });
 
@@ -981,7 +1112,7 @@ if (!WITH_TABS) {
     await startWithBox(page);
     await saved(page);
     await page.click("#design-tabs-add");
-    await tabsAre(page, ["Untitled|DESIGNLAB|", "Untitled|DESIGNLAB|on"], "two tabs");
+    await tabsAre(page, ["Untitled|DesignLab|", "Untitled|DesignLab|on"], "two tabs");
     await page.locator("#start-hint").waitFor();
     await saved(page);
     await page.evaluate(() => (window.__idbDelay = 600)); // the store's reads slow, so the opened project is still being brought forward
@@ -991,7 +1122,7 @@ if (!WITH_TABS) {
     await page.click(".design-tabs-tab[data-active=true] .design-tabs-close");
     await page.waitForTimeout(150);
     assert.equal(await page.isVisible("#design-tabs-keep"), false, "nothing changed in it: no question");
-    await tabsAre(page, ["Untitled|DESIGNLAB|on"], "closed");
+    await tabsAre(page, ["Untitled|DesignLab|on"], "closed");
     // A change of the person's not stored yet still asks, in words that say closing keeps it.
     await page.locator("#start-hint").waitFor();
     await saved(page);
@@ -1007,9 +1138,12 @@ if (!WITH_TABS) {
     });
     await insertPreset(page, "cylinder");
     await page.locator("#design-tabs-keep").waitFor({ timeout: 10000 });
+    await checkFrame(page, "design-tabs-ask");
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "design-tabs-keep", "the safe answer has the focus");
+    if (shots) await page.screenshot({ path: `${shots}/tabs-close-ask.png` });
     assert.match(await page.textContent(".design-tabs-ask p"), /doesn't lose them/);
     await page.click("#design-tabs-keep");
-    await tabsAre(page, ["Untitled|DESIGNLAB|on"], "kept open");
+    await tabsAre(page, ["Untitled|DesignLab|on"], "kept open");
     await context.close();
   });
 
@@ -1027,7 +1161,7 @@ if (!WITH_TABS) {
     const b = await keyOf(page);
     await chooseFile(page, "file-home");
     await until(page, (k) => !document.getElementById("home").hidden && document.querySelector(`#home-items .home-row[data-id="${k}"]`) !== null, a, "the home screen");
-    await page.locator(`#home-items .home-row[data-id="${a}"] .home-rename`).click();
+    await homeMenu(page, a, "rename");
     await page.fill(".home-rename-box", "Gear");
     await page.click(".home-rename-ok");
     await until(page, () => [...document.querySelectorAll(".home-row-name")].some((n) => n.textContent === "Gear"), null, "Gear on Home");
@@ -1042,7 +1176,7 @@ if (!WITH_TABS) {
     if ((await keyOf(w2)) !== b) await goTo(w2, b); // Home renames only a project not open in its window
     await chooseFile(w2, "file-home");
     await until(w2, (k) => !document.getElementById("home").hidden && document.querySelector(`#home-items .home-row[data-id="${k}"]`) !== null, a, "window 2's home screen");
-    await w2.locator(`#home-items .home-row[data-id="${a}"] .home-rename`).click();
+    await homeMenu(w2, a, "rename");
     await w2.fill(".home-rename-box", "Cog");
     await w2.click(".home-rename-ok");
     await until(w2, () => [...document.querySelectorAll(".home-row-name")].some((n) => n.textContent === "Cog"), null, "Cog on window 2's Home");

@@ -1,12 +1,13 @@
 // The home screen (U6b): what the app can open on, over the project it has open. A "Carry on with …" card for the
 // project last worked on, New and Open file (no Upload STL until STL files can really be opened), a search by name, the projects kept in this browser with a
-// workspace filter, and the guide. It is behind the shell's HOME_SCREEN switch (apps/fission/home.config.mjs), off
+// workspace filter (a press on one opens it; Rename and Delete are in its "…" menu and ask in the row's place), and the guide. It is behind the shell's HOME_SCREEN switch (apps/fission/home.config.mjs), off
 // until released. The shell (apps/fission main.ts) does the opening, renaming, deleting and starting; this file is
 // the screen, its words, and the pure rules for search, filter and the card (tested by hand in test/home-screen.test.ts).
 // Styles: src/styles/home-screen.css.
 import { savedWhen } from "./project-list.ts";
 import { homeBackdrop, motionChoiceOf, type MotionChoice, type Surface } from "./home-backdrop.ts";
 import { iconSvg, type IconName } from "./icons.ts";
+import { menuButton } from "./menu-button.ts";
 
 /** What the screen needs of a kept project (@fission/storage ProjectSummary). */
 export interface HomeProject {
@@ -80,6 +81,11 @@ export const MAX_NAME = 100;
 export interface HomeParts {
   list(): Promise<HomeProject[]>;
   openId(): string | null;
+  /**
+   * The name of the design open behind the screen when there is something in it to go back to, kept or not; null for an
+   * untouched empty one (no "Back to …" then). Left out: the open project's name in the list.
+   */
+  openName?(): string | null;
   open(id: string, modified: Date | null): Promise<void>;
   remove(id: string): Promise<void>;
   rename(id: string, name: string): Promise<void>;
@@ -139,7 +145,7 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-modal", "true");
   const title = el("h1", { id: "home-title", className: "home-title", textContent: "SpindleLabs" });
-  const card = el("div", { id: "home-card", className: "home-card" });
+  const card = el("div", { id: "home-card", className: "home-card", hidden: true }); // until the list is in
   const actions = el("div", { className: "home-actions" });
   const button = (id: string, text: string, run: () => void, extra = "") => {
     const b = el("button", { type: "button", id, className: `home-button ${extra}`.trim(), textContent: text });
@@ -152,7 +158,6 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   filter.setAttribute("aria-label", "Show projects with work in");
   const status = el("p", { id: "home-status", className: "home-status" });
   status.setAttribute("role", "status"); // read out as it changes
-  status.setAttribute("role", "status");
   const items = el("ul", { id: "home-items", className: "home-items" });
   const find = el("div", { className: "home-find" });
   find.append(search, filter);
@@ -188,7 +193,8 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   const foldButton = iconButton("home-fold", "fold", FOLD_WORDS.fold, () => setFolded(!folded));
   motionButton.hidden = foldButton.hidden = tip.hidden = true;
   links.append(guide, motionButton, foldButton, tip);
-  const close = button("home-close", "Back to my project", () => hide(), "home-close");
+  const close = button("home-close", "", () => hide(), "home-close");
+  close.hidden = true;
   const backdropCanvas = el("canvas", { className: "home-backdrop" });
   backdropCanvas.setAttribute("aria-hidden", "true");
   const scrim = el("div", { className: "home-scrim" });
@@ -244,8 +250,9 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
     backdrop.choose("gentle");
     keep();
   }
-  root.append(backdropCanvas, scrim, el("div", { className: "home-head" }), title, card, actions, find, status, items, links);
-  root.querySelector(".home-head")!.append(close);
+  const head = el("div", { className: "home-head" });
+  head.append(title, close);
+  root.append(backdropCanvas, scrim, head, card, actions, find, status, items, links);
   doc.body.append(root);
 
   let rows: HomeRow[] = [];
@@ -278,20 +285,29 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
     status.textContent = words;
     status.classList.toggle("bad", bad);
   };
-  const chips = (r: HomeRow) => {
-    const s = el("span", { className: "home-row-works" });
-    s.append(...r.works.map((w) => el("span", { className: "home-chip", textContent: parts.workspaceTitle(w) })));
+  /** When it was used, and the workspaces with work in it, on one line. */
+  const about = (r: HomeRow, when: string) => {
+    const s = el("span", { className: "home-row-about" });
+    s.append(el("span", { className: "home-row-when", textContent: when }), ...r.works.map((w) => el("span", { className: "home-chip", textContent: parts.workspaceTitle(w) })));
     return s;
   };
 
+  /** Back, by the name of what it goes back to; nothing open, nothing to go back to. */
+  function paintBack() {
+    const name = parts.openName ? parts.openName() : (rows.find((r) => r.open)?.name ?? null);
+    close.hidden = name === null;
+    close.textContent = name === null ? "" : `Back to ${name || "Untitled"}`;
+  }
+
   function paintCard() {
+    paintBack();
     const r = carryOnRow(rows);
     card.replaceChildren();
     card.hidden = r === null;
     if (r === null) return;
     const go = button("home-carry-on", r.open ? "Carry on" : "Open and carry on", () => void act(() => (r.open ? Promise.resolve() : parts.open(r.id, modifiedOf(r.id))), true), "home-primary");
     const words = el("div", { className: "home-card-words" });
-    words.append(el("span", { className: "home-card-label", textContent: "Carry on with" }), el("strong", { className: "home-card-name", textContent: r.name }), el("span", { className: "home-row-when", textContent: r.when }), chips(r));
+    words.append(el("span", { className: "home-card-label", textContent: "Carry on with" }), el("strong", { className: "home-card-name", textContent: r.name }), about(r, r.when));
     card.append(words, go);
   }
   const modifiedOf = (id: string) => kept.find((p) => p.id === id)?.modified ?? null;
@@ -346,49 +362,70 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
     const li = el("li", { className: "home-row" });
     li.dataset.id = r.id;
     if (r.open) li.dataset.open = "true";
-    const words = el("div", { className: "home-row-words" });
-    words.append(el("span", { className: "home-row-name", textContent: r.name }), el("span", { className: "home-row-when", textContent: r.open ? `${r.when} · open now` : r.when }), chips(r));
-    const acts = el("div", { className: "home-row-actions" });
-    const plain = () => {
-      acts.replaceChildren();
-      const open = button("", r.open ? "Carry on" : "Open", () => void act(() => (r.open ? Promise.resolve() : parts.open(r.id, r.problem ? null : modifiedOf(r.id))), true), "home-small home-open");
-      open.removeAttribute("id");
-      acts.append(open);
-      if (r.open || r.problem) return; // the open project is renamed and kept by the app itself; one unreadable can't be renamed
-      const ren = button("", "Rename", renaming, "home-small home-rename");
-      const del = button("", "Delete", asking, "home-small home-delete");
-      for (const b of [ren, del]) b.removeAttribute("id");
-      ren.title = `Rename “${r.name}”`;
-      del.title = `Delete “${r.name}” from this browser (asks first)`;
-      acts.append(ren, del);
+    const small = (text: string, run: () => void, extra: string) => {
+      const b = button("", text, run, `home-small ${extra}`);
+      b.removeAttribute("id");
+      return b;
+    };
+    // The whole row opens it: its name, when and what is in it are the button.
+    const open = small("", () => void act(() => (r.open ? Promise.resolve() : parts.open(r.id, r.problem ? null : modifiedOf(r.id))), true), "home-open");
+    open.title = r.open ? `Carry on with “${r.name}”` : r.problem ? "Open this project" : `Open “${r.name}”`;
+    open.append(el("span", { className: "home-row-name", textContent: r.name }), about(r, r.open ? `${r.when} · open now` : r.when));
+    li.append(open);
+    if (r.open || r.problem) return li; // the open project is renamed and kept by the app itself; one unreadable can't be renamed
+    const more = menuButton(doc, {
+      id: `home-more-${r.id}`,
+      label: "",
+      title: `Rename or delete “${r.name}”`,
+      sections: () => [
+        {
+          items: [
+            { id: `home-rename-${r.id}`, label: "Rename", icon: "sketch", data: { act: "rename" }, run: () => renaming() },
+            { id: `home-delete-${r.id}`, label: "Delete", icon: "delete", data: { act: "delete" }, title: "Delete it from this browser (asks first)", run: () => asking() },
+          ],
+        },
+      ],
+    });
+    more.button.classList.add("home-button", "home-icon", "home-more");
+    more.button.replaceChildren(iconSvg(doc, "more", 20));
+    more.button.setAttribute("aria-label", `Rename or delete “${r.name}”`);
+    more.menu.setAttribute("aria-label", r.name);
+    li.append(more.element);
+    /** The row as it was, the focus on its "…" again. */
+    const plain = () => (li.replaceChildren(open, more.element), more.button.focus());
+    /** `words` (or a name's box) in the row's place, with its two answers under it at the right. */
+    const ask = (what: HTMLElement[], ...answers: HTMLElement[]) => {
+      const box = el("div", { className: "home-row-ask" });
+      const acts = el("div", { className: "home-row-actions" });
+      acts.append(...answers);
+      box.append(...what, acts);
+      box.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation(); // answers the question, not the screen
+        plain();
+      });
+      li.replaceChildren(box);
     };
     const renaming = () => {
+      const label = el("label", { className: "home-rename-label", textContent: "Name" });
       const box = el("input", { className: "home-rename-box", type: "text", value: r.name, maxLength: MAX_NAME });
       box.setAttribute("aria-label", `New name for ${r.name}`);
-      const ok = button("", "Save name", () => void act(() => parts.rename(r.id, box.value), false), "home-small home-rename-ok");
-      const no = button("", "Cancel", () => (plain(), acts.querySelector<HTMLButtonElement>(".home-rename")?.focus()), "home-small home-rename-cancel");
-      ok.removeAttribute("id");
-      no.removeAttribute("id");
+      label.append(box);
+      const ok = small("Save name", () => void act(() => parts.rename(r.id, box.value), false), "home-primary home-rename-ok");
       box.addEventListener("keydown", (e) => {
         if (e.isComposing) return; // Enter that takes a Japanese word, say, is not the name's
         if (e.key === "Enter") ok.click();
-        if (e.key === "Escape") (e.stopPropagation(), no.click());
       });
-      acts.replaceChildren(box, ok, no);
+      ask([label], small("Cancel", plain, "home-rename-cancel"), ok);
       box.focus();
       box.select();
     };
     const asking = () => {
-      const q = el("span", { className: "home-row-question", textContent: `Delete “${r.name}” from this browser? This can't be undone.` });
-      const keep = button("", "Keep it", () => (plain(), acts.querySelector<HTMLButtonElement>(".home-delete")?.focus()), "home-small home-keep");
-      const sure = button("", "Delete", () => void act(() => parts.remove(r.id), false), "home-small home-delete-sure");
-      keep.removeAttribute("id");
-      sure.removeAttribute("id");
-      acts.replaceChildren(q, keep, sure);
+      const keep = small("Keep it", plain, "home-keep");
+      ask([el("p", { className: "home-row-question", textContent: `Delete “${r.name}” from this browser? This can't be undone.` })], keep, small("Delete", () => void act(() => parts.remove(r.id), false), "home-delete-sure"));
       keep.focus();
     };
-    plain();
-    li.append(words, acts);
     return li;
   }
 
@@ -412,7 +449,7 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   }
 
   actions.append(
-    button("home-new", "New project", () => void act(() => parts.newProject(), true), "home-primary"),
+    button("home-new", "New project", () => void act(() => parts.newProject(), true), "home-main"),
     button("home-open-file", "Open file…", () => (hide(), parts.chooseFile())),
   );
   root.addEventListener("scroll", () => backdrop.redraw(), { passive: true });

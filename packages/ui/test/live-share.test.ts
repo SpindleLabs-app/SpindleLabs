@@ -133,6 +133,7 @@ test("Stop asks once in place; Keep backs out; Stop for everyone stops", () => {
   assert.equal(r.$("#live-end").hidden, true);
   assert.equal(r.$(".live-ask-words").textContent, STOP_QUESTION);
   assert.equal(r.$("#live-ask-yes").textContent, "Stop for everyone");
+  assert.equal(r.$("#live-ask-no").textContent, "Keep going");
   assert.equal(r.d.activeElement, r.$("#live-ask-no"), "the safe answer has the focus");
   r.$("#live-ask-no").click();
   assert.equal(r.$("#live-ask").hidden, true);
@@ -150,6 +151,7 @@ test("Remove asks with the name; yes removes that person; the question goes if t
   assert.equal(r.$(".live-ask-words").textContent, removeQuestion("Sam"));
   assert.equal(removeQuestion("Sam"), "Remove Sam? They can't join again with this link.");
   assert.equal(r.$("#live-ask-yes").textContent, "Remove");
+  assert.equal(r.$("#live-ask-no").textContent, "Keep them");
   r.$("#live-ask-yes").click();
   assert.deepEqual(r.said, [`remove ${id(2)}`]);
   (r.d.querySelector("#live-list .live-remove") as HTMLElement).click();

@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
-import { insertPreset, startWithBox } from "./start.mjs";
+import { insertPreset, leaveHome, startWithBox } from "./start.mjs";
 
 const port = 4846;
 const server = await preview({ preview: { port, strictPort: true }, logLevel: "error" });
@@ -133,7 +133,7 @@ for (const [width, height] of [
   const { p, context } = await page(width, height);
   await p.goto(`${url}?all`);
   await p.waitForTimeout(1000);
-  if (await p.isVisible("#home-close")) await p.click("#home-close");
+  if (await p.isVisible("#home")) await leaveHome(p);
   await startWithBox(p, true);
   /** The bottom bar's buttons that something else covers at their middle. */
   const covered = () =>

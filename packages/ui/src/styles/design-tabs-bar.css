@@ -5,6 +5,8 @@
    as design-tabs.css's (a unit test holds them together). The button is 44 px tall over the bar's 43 px row, its last
    pixel over the bar's bottom line (margin -1 px), so the bar stays 44 px. ":not(#none)" lifts a rule over the base
    layout's "#topbar button". */
+/* With the tabs naming the project the top bar's middle is empty, so the workspace button takes the room its name did. */
+.design-tabs-bar #workspaces:not(#none) { flex: 1 1 0; }
 .design-tabs-bar .design-tabs-switch { display: none; }
 @media (max-width: 640px), (max-height: 500px) {
   .design-tabs-bar .design-tabs-switch:not(#none):not([hidden]) { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; height: 44px; margin: 0 0 -1px; padding: 0; background: none; border: none; color: var(--text-body); font: inherit; cursor: pointer; }

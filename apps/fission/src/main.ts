@@ -1526,6 +1526,7 @@ const tabs: ShellTabs | null = !DESIGN_TABS
       report: fileStatus,
       kept: async () => (await inTime(store.list())).map((s) => ({ id: s.id, name: s.problem === undefined ? s.name : null })),
       view: () => $("viewport"),
+      nameBox: () => nameBox.element,
       held: (id) => keptEntry(local, id) !== null,
       storage: local,
       session: (() => {
@@ -1541,6 +1542,7 @@ markTabs = () => tabs?.strip.mark(shownStatus.state !== "saved" && !storingAgain
 const home = !HOME_SCREEN ? null : homeScreen(document, {
   list: () => listWithHeld(store, local), // with a project only the journal holds (storage full, #643 item 3)
   openId: keptId,
+  openName: () => (keptId() !== null || ctx.history.canUndo() ? ctx.project.name || "Untitled" : null),
   open: openStored,
   remove: async (id) => {
     if (id === keptId()) throw new Error("the open project can't be deleted here");
@@ -2071,6 +2073,7 @@ if (__ACCOUNTS__)
             openProject(text, "");
           });
         },
+        startNew: async () => void (await startNewProject()),
       }, {
         // Live design (LV1e, ?live): the open design's name and this page's kernel release; started once the kernel has
         // said its release. LV1d2: the shell's parts the Design hook works on, and where a fingerprint report goes.
@@ -2176,7 +2179,7 @@ const nameBox = projectNameBox(document, {
     ),
   maxLength: MAX_PROJECT_NAME,
 });
-$("workspaces").after(nameBox.element);
+if (!tabs) $("workspaces").after(nameBox.element); // with the tabs on, the tab names the project and is renamed in place
 ctx.history.onChange(nameBox.refresh);
 // History: every step kept, to go back (or forward) to any of them at once. Waits for an OK the kernel still checks
 // like Undo and Redo do, so it goes back from the finished step.

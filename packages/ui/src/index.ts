@@ -25,6 +25,7 @@ export { signKey, turnSign } from "./sign-key.ts";
 export { announcer, SAID_KEPT } from "./announcer.ts";
 export { arrowKeys, startKeyFocus } from "./key-focus.ts";
 export { closeOnBackdrop, type BackdropParts } from "./backdrop.ts";
+export { askInRow, type RowQuestionParts } from "./row-question.ts";
 export { dialogButton, dialogButtonLook, dialogShell, type DialogButtonLook, type DialogShell, type DialogShellParts, type DialogSize } from "./dialog-shell.ts";
 export { REPEAT_MS, repeatGuard, type RepeatGuard } from "./press-guard.ts";
 export { keepTypingVisible, takesTyping, typingHidden } from "./keep-typing-visible.ts";
@@ -36,8 +37,8 @@ export { homeBackdrop, HOME_MOTION_KEY, MOTION_CHOICES, motionChoiceOf, type Bac
 export { NO_PROJECTS, PROJECTS_NOTE, PROJECTS_TITLE, deleteQuestion, projectList, projectRows, savedWhen, type KeptProject, type ProjectList, type ProjectListParts, type ProjectListRow } from "./project-list.ts";
 export { designRows, goneWords, KEEP_GONE, KEEPING_OFF_NOTE, MY_DESIGNS_NOTE, MY_DESIGNS_TITLE, myDesigns, NO_DESIGNS, othersWords, removeQuestion, sizeWords, spaceWords, tagOf, type AccountDesign, type DesignRowWords, type MyDesigns, type MyDesignsParts } from "./my-designs.ts";
 export { amountWords, NO_PRINTS, PRINT_NOT_KEPT, PRINT_LOG_NOTE, PRINT_LOG_TITLE, printLogDialog, removePrintQuestion, RESULT_WORDS, type PrintLogDialog, type PrintLogParts, type PrintLogResult, type PrintLogRow } from "./print-log.ts";
-export { NO_LINKS, REPORT_ANSWERS, REPORT_KIND_WORDS, SHARE_NOTE, SHARE_REFUSALS, SHARE_TERMS_PLACEHOLDER, SHARE_TITLE, shareDialog, sharedView, SIGN_IN_TO_SHARE, turnOffQuestion, type Dialog as ShareDialog, type SharedCopy, type SharedParts, type ShareLinkRow, type ShareParts } from "./share.ts";
-export { type LibraryRow, type LicenceChoice, MY_LIBRARY_TITLE, myLibraryDialog, type MyLibraryParts, NO_ENTRIES, PUBLISH_TERMS_PLACEHOLDER, PUBLISH_TITLE, publishDialog, PUBLISHED_WORDS, type PublishForm, type PublishParts, rowWhen, SIGN_IN_TO_PUBLISH, tagsFrom, takeDownQuestion } from "./publish.ts";
+export { NO_LINKS, REPORT_ANSWERS, REPORT_KIND_WORDS, SHARE_NOTE, SHARE_REFUSALS, SHARE_TERMS_PLACEHOLDER, SHARE_TITLE, shareDialog, sharedView, SHARED_TROUBLE_WORDS, sharedProblem, type SharedTrouble, turnOffQuestion, type Dialog as ShareDialog, type SharedCopy, type SharedParts, type ShareLinkRow, type ShareParts } from "./share.ts";
+export { type LibraryRow, type LicenceChoice, MY_LIBRARY_TITLE, myLibraryDialog, type MyLibraryParts, NO_ENTRIES, PUBLISH_TERMS_PLACEHOLDER, PUBLISH_TITLE, publishDialog, PUBLISHED_WORDS, type PublishForm, type PublishParts, rowWhen, tagsFrom, takeDownQuestion } from "./publish.ts";
 export { colourOf as liveColourOf, DOT_WORDS as LIVE_DOT_WORDS, LIVE_COLOURS, livePeople, PEN_FLIGHT_MS as LIVE_PEN_FLIGHT_MS, PEOPLE_SHOWN as LIVE_PEOPLE_SHOWN, personLabel as livePersonLabel, rowLabel as livePeopleLabel, type LivePeopleParts, type LivePeopleRow, type LivePeopleView, type LivePersonView } from "./live-people.ts";
 export { COPIED_LABEL as LIVE_COPIED_LABEL, COPY_FAILED_WORDS as LIVE_COPY_FAILED_WORDS, LIVE_NOTE, LIVE_TITLE, livePanel, removeQuestion as liveRemoveQuestion, START_LABEL as LIVE_START_LABEL, STOP_QUESTION as LIVE_STOP_QUESTION, type LivePanel, type LivePanelParts, type LivePanelView } from "./live-share.ts";
 export { askedWords as liveAskedWords, BACK_LABEL as LIVE_BACK_LABEL, HIDDEN_FAINT as LIVE_HIDDEN_FAINT, LOOK_CHIP_MS, LOOK_LABEL as LIVE_LOOK_LABEL, lookControls, lookedWords as liveLookedWords, pointerLayer, SHOW_LABEL as LIVE_SHOW_LABEL, SHOWN_LABEL as LIVE_SHOWN_LABEL, SHOWN_MS as LIVE_SHOWN_MS, type DrawnPointer, type LookControls, type LookParts, type PointerLayer } from "./live-look.ts";
