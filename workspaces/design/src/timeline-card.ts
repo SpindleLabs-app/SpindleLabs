@@ -542,7 +542,7 @@ export function showCard(anchor: HTMLElement, doc: DesignDocument, at: CardItem,
   kind.className = "timeline-card-kind";
   kind.textContent = facts.kind;
   card.append(head, kind);
-  // The picture: a sketch's outline, or the bodies with the item's own picked out.
+  // The picture: a sketch's outline, or the bodies with the item's own picked out; none for a step that made nothing.
   const picture = page.createElement("div");
   picture.className = "timeline-card-picture";
   if (at.feature.intent.type === "sketch") {
@@ -559,7 +559,7 @@ export function showCard(anchor: HTMLElement, doc: DesignDocument, at: CardItem,
       picture.append(svg);
       picture.dataset.picture = "outline";
     }
-  } else if (scene && scene.bodies.length > 0 && !at.item.rolledBack && !at.item.suppressed && at.item.greyed === null) {
+  } else if (scene && scene.bodies.length > 0 && !at.item.rolledBack && !at.item.suppressed && at.item.greyed === null && !at.item.failed) {
     const style = page.defaultView?.getComputedStyle(card);
     const read = (name: string, or: string) => style?.getPropertyValue(name).trim() || or;
     // The other bodies dimmed: their colour a third of the way to the picture's ground, in either theme.
@@ -582,8 +582,8 @@ export function showCard(anchor: HTMLElement, doc: DesignDocument, at: CardItem,
     d.textContent = line;
     card.append(d);
   }
-  // Only an item with a body of its own can have it hidden: a cut has none, and one that failed says so below.
-  if (picture.dataset.picture === "others" && makesBody(at.feature) && !at.item.failed) {
+  // Only an item with a body of its own can have it hidden: a cut has none.
+  if (picture.dataset.picture === "others" && makesBody(at.feature)) {
     const d = page.createElement("div");
     d.className = "timeline-card-note";
     d.textContent = "Its body isn't shown now (hidden, or used by a later item)";
@@ -597,7 +597,7 @@ export function showCard(anchor: HTMLElement, doc: DesignDocument, at: CardItem,
     card.append(s);
   }
   // Its build time (Ben, 2026-12-11; build-times.ts), last and quiet: "Built in 12 ms", marked when slow.
-  if (time) {
+  if (time && !at.item.failed) {
     const t = page.createElement("div");
     t.className = "build-time";
     t.dataset.in = "card";

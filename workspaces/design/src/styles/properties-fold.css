@@ -39,6 +39,9 @@
 .properties-fold:is(#workspace[data-split="on"] #properties) > .properties-fold-handle { display: none; }
 @media (max-width: 640px) {
   .properties-fold > .properties-fold-handle { display: none; }
+  /* The phone's Properties button, which opens the sheet: the same mark for the same words. */
+  .properties-fold-toggle:is(#workspace:has(#properties[data-problem]) *) { color: var(--warn); border-color: var(--warn); }
+  .properties-fold-toggle:is(#workspace:has(#properties[data-problem]) *)::after { content: " ⚠"; }
 }
 /* A phone held sideways (500 px tall or less, phone-hunt 11-01): under the
    view cube the open card had 86 to 104 px, so a tool's numbers and its OK

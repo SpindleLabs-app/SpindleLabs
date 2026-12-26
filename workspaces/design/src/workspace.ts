@@ -27,6 +27,7 @@ import { EXPLODE_DEFAULT, explodedMesh, readSpread } from "./explode.ts";
 import { draggedValues, editedBodies, editedMoveMesh, laterBuilds, movePreviewWords, type MovePreviewState, handlesCentre, heldBefore, MOVE_BOX_WORDS, movedMesh, pickedBodies, previewable, readMoveBoxes, refusedMove, startPivot, boxCentre } from "./move-tool.ts";
 import { movePanel } from "./move-panel.ts";
 import { changedCombine, COMBINE_STEP, forgetPieces, insertCombine, OPERATION_WORDS, refusedHere } from "./combine.ts";
+import { failedSteps, failedStepsNote } from "./failed-steps.ts";
 import { hiddenSteps, hiddenStepsNote, type HiddenSteps } from "./hidden-steps.ts";
 import { combineDoneWords, combineHintWords, combinePanel } from "./combine-panel.ts";
 import { askWords, bodyNamer, breaksWords, checkedItem, cutAsk, stoppable, type Checked } from "./cut-ask.ts";
@@ -73,7 +74,7 @@ import { startHint } from "./start-hint.ts";
 import { afterLanding, pageVisit, startPath, type PathTool } from "./start-path.ts";
 import { CHANGED_WHILE_EXPORTING, SOLID_OVERLAY, solidBadge } from "./solid-badge.ts";
 import { bodyLabel, CONSTRUCTION_ROW, bodyRows, combineRowTags, browserTree, eyeId, failedIds, rowItem, rowReferences, type BrowserNode } from "./browser.ts";
-import { barEdit, callOffDrag, editOff, showTimelineBar, timelineBarItems, type BarAction, type MenuEntry } from "./timeline-bar.ts";
+import { barEdit, callOffDrag, editOff, explainItem, showTimelineBar, timelineBarItems, type BarAction, type MenuEntry } from "./timeline-bar.ts";
 import { dropPreviewWords, dropResult, sketchEditResult, TIMELINE_PREVIEW_MS, TIMELINE_PREVIEW_WAIT_MS, type DropPreviewState, type DropResult } from "./timeline-preview.ts";
 import { aiPreviewWords, AI_SLOW_WORDS, AI_WORKING_WORDS, oneAtATime, sameItemsBut, sketchLiveWords, SKETCH_LIVE_MS, SKETCH_LIVE_QUIET_MS, SKETCH_LIVE_WAIT_MS, SKETCH_SLOW_WORDS, NEW_FACE_SLOW_WORDS, SKETCH_WORKING_WORDS, type LiveState } from "./live-bodies.ts";
 import { DEFAULT_SIZES, followUnit, panelSizeRefused, parameterRows, propertiesPanel, revertedNote, SIZE_KEYS, sizeRefusal, type SizeKey } from "./properties.ts";
@@ -2448,6 +2449,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     press.leave(tool);
   }
 
+  /** Ben 2026-11-11 (#507): with Combine switched off, a Combine already in the file builds but can't be edited: Edit is greyed out, saying why. */
+  function switchedOff(id: string, e: MenuEntry): MenuEntry {
+    const item = designDoc().timeline.features.find((f) => f.id === id);
+    if (item === undefined) return e;
+    return e.action === "edit" && isCombineItem(item) && !combineShown() ? { ...e, off: COMBINE_OFF } : e.action === "edit" && isChamferItem(item) && !chamferShown() ? { ...e, off: CHAMFER_OFF } : e.action === "edit" && isPatternItem(item) && !patternShown() ? { ...e, off: PATTERN_OFF } : e.action === "edit" && isShellItem(item) && !shellShown() ? { ...e, off: SHELL_OFF } : e;
+  }
+
   /** Item `id`'s menu (timeline-menu.ts): Go back to this step, Turn off or on, Delete; an entry that is off says why. */
   function openMenu(id: string, at: { x: number; y: number }, row?: string) {
     const doc = designDoc();
@@ -2456,11 +2464,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const editing = editingId();
     // A Body row's menu starts with Show only this body and Show all bodies (its eye is the row's Hide).
     const shows = row === undefined ? [] : showEntries(doc, row, failedNow).map((e) => ({ ...e, run: () => void press.showFrom(e.action as "show-only" | "show-all", row) }));
-    // Ben 2026-11-11 (#507): with Combine switched off, a Combine already in the file builds but can't be edited: Edit is greyed out, saying why.
-    const switchedOff = (e: MenuEntry): MenuEntry => (e.action === "edit" && isCombineItem(item) && !combineShown() ? { ...e, off: COMBINE_OFF } : e.action === "edit" && isChamferItem(item) && !chamferShown() ? { ...e, off: CHAMFER_OFF } : e.action === "edit" && isPatternItem(item) && !patternShown() ? { ...e, off: PATTERN_OFF } : e.action === "edit" && isShellItem(item) && !shellShown() ? { ...e, off: SHELL_OFF } : e);
     // A Body row's Delete with it among two or more bodies selected deletes them all, asked once (many-bodies.ts).
     const many = row === undefined ? null : deleteManyTarget(doc, ctx.selection.items, id, failedNow);
-    const entries = [...shows, ...menuEntries(doc, id, editing).map(switchedOff).map((e) => ({ ...e, run: () => entryPressed(id, e.action, e.off === null ? many : null) }))];
+    const entries = [...shows, ...menuEntries(doc, id, editing).map((e) => switchedOff(id, e)).map((e) => ({ ...e, run: () => entryPressed(id, e.action, e.off === null ? many : null) }))];
     menuAt = at;
     deleting.menu(itemName(item), at, entries);
   }
@@ -6401,6 +6407,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** Steps the timeline hides, said over the view with the button that brings them back (hidden-steps.ts); never while a tool or sketch is open, whose own words come there. */
   const hiddenNote = hiddenStepsNote(viewport.element, (now) => void press.hiddenStep(now));
+  /** A step that didn't work, said in the same place: Fix it opens it as a double-click does, Why? its card on the timeline (failed-steps.ts). */
+  const failedNote = failedStepsNote(viewport.element, { fix: (id) => void press.openItem(id), why: (id) => ctx.timeline && explainItem(ctx.timeline, id) });
   function bringBack(now: HiddenSteps) {
     if (now.does === "end") return void barAction({ kind: "button", button: "end" });
     return menuEntry(now.id, "unsuppress");
@@ -6408,7 +6416,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function showHiddenSteps() {
     // The shell puts Design to sleep after the project has given way to another, which may have no design yet.
     const doc = ctx.project.workspaces.design as DesignDocument | undefined;
-    hiddenNote.show(doc === undefined || toolOpen() !== null ? null : hiddenSteps(doc, justSuppressed?.id ?? null));
+    const said = doc === undefined || !shown || toolOpen() !== null ? undefined : doc; // asleep: another lab has the view
+    hiddenNote.show(said === undefined ? null : hiddenSteps(said, justSuppressed?.id ?? null));
+    const failing = said === undefined ? null : failedSteps(said, failedNow);
+    failedNote.show(failing, failing !== null && menuEntries(said!, failing.id, editingId()).map((e) => switchedOff(failing.id, e)).some((e) => e.action === openAction(said!, failing.id) && e.off === null));
   }
   /** The step the person has just suppressed, named over the view for a few seconds or until the next step. */
   let justSuppressed: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
@@ -8955,6 +8966,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       combineDone.remove();
       forgetJustSuppressed(); // reads no design: the project may already be another, with none yet
       hiddenNote.element.remove();
+      failedNote.element.remove();
       measureBox.dispose();
       constructBox.dispose();
       viewport.clearOverlay(CONSTRUCT_OVERLAY);

@@ -653,6 +653,14 @@ const TEST_BUILD = typeof __TEST_HOOKS__ === "undefined" || __TEST_HOOKS__;
  */
 const cardsOff = (page: Document) => TEST_BUILD && (page.defaultView as unknown as { __noTooltips?: boolean } | null)?.__noTooltips === true;
 
+/** What shows the card of an item of the bar now in each slot, for `explainItem`. */
+const explaining = new WeakMap<HTMLElement, (id: string) => void>();
+
+/** Brings item `id` of the bar in `slot` into sight with its card open and the keyboard on it: what it is, and why it failed. */
+export function explainItem(slot: HTMLElement, id: string): void {
+  explaining.get(slot)?.(id);
+}
+
 /**
  * Fills the timeline slot: an ordered list of the items, with the marker
  * as a separator where it stands. From 24f3 each item opens its menu on a
@@ -664,12 +672,19 @@ export function showTimelineBar(slot: HTMLElement, doc: DesignDocument, wiring: 
   const { items, marker } = timelineBarItems(doc, wiring.failed, wiring.warnings, wiring.describe, wiring.reasons);
   // The card of an item on the old bar goes with it; one picked by a finger shows again below.
   hideCard(document);
-  const card = (li: HTMLElement, i: number) => {
-    if (cardsOff(document) || !li.isConnected) return;
+  const card = (li: HTMLElement, i: number, asked = false) => {
+    if ((cardsOff(document) && !asked) || !li.isConnected) return;
     showCard(li, doc, { feature: doc.timeline.features[i], item: items[i], index: i }, wiring.scene?.() ?? null, wiring.slow, wiring.buildTime?.(items[i].id) ?? null);
   };
   const list = document.createElement("ol");
   list.className = "timeline-bar";
+  explaining.set(slot, (id) => {
+    const li = [...list.querySelectorAll<HTMLElement>("li[data-item]")].find((x) => x.dataset.item === id);
+    if (!li) return;
+    li.scrollIntoView?.({ block: "nearest", inline: "center" });
+    li.querySelector<HTMLElement>(".timeline-bar-press")?.focus({ preventScroll: true });
+    card(li, items.findIndex((it) => it.id === id), true); // after the focus, whose own card a test may have off
+  });
   // The row of the playback buttons and this list, made here so an item's drag can show where it would drop above both (24f6).
   const row = document.createElement("div");
   list.setAttribute("aria-label", "Timeline");
