@@ -485,7 +485,7 @@ try {
       Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
       document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
     });
-    await sent(3, "leaving sends it", 5000);
+    await sent(3, "leaving sends it"); // its own turn is minutes away
     await context.close();
   });
 

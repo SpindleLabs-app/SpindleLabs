@@ -376,7 +376,8 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
   const hidden = () => globalThis.document?.visibilityState === "hidden";
   addEventListener("online", () => void send(false));
   addEventListener("visibilitychange", () => {
-    if (!hidden() || (timer === null && heldTimer === null)) return;
+    // A round under way may be holding a design back for its turn: one more after it sends that.
+    if (!hidden() || (timer === null && heldTimer === null && running === null)) return;
     if (timer) clearTimeout(timer);
     timer = null;
     void sendNow();

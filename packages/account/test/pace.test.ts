@@ -184,6 +184,20 @@ test("leaving the page sends what waits, and a save landing while it is hidden g
     }
   }));
 
+test("leaving the page while a round is still under way sends what that round holds back", () =>
+  app(BIG, async ({ saves, body, edit, d, tick }) => {
+    edit(1);
+    d.saved();
+    mock.timers.tick(SEND_AFTER_MS); // the round starts, and has not looked at the design yet
+    assert.equal(saves(), 1);
+    (globalThis as unknown as { document: { visibilityState: string } }).document.visibilityState = "hidden";
+    heard.get("visibilitychange")!();
+    await tick(0);
+    assert.deepEqual([saves(), body()], [2, "1"]);
+    await tick(HOUR);
+    assert.equal(saves(), 2, "and once");
+  }));
+
 test("signs of the network coming back don't send a big design early", () =>
   app(BIG, async ({ saves, edit, d, tick }) => {
     edit(1);
