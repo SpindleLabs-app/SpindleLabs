@@ -14,13 +14,14 @@
 // must give the same face, edge or point, or both say lost, or both
 // ambiguous. The names the files themselves hold (sketch planes, pins,
 // projections, any face or edge id anywhere in them) are each checked on
-// their own body. Then each planted misreading must make some name
+// their own body (a sketch's on the body as the sketch found it, where a
+// later item cuts or joins that body). Then each planted misreading must make some name
 // disagree. Run with `npm run journeys` after the app build.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { projectFromJson, type Plane, type StableId } from "@fission/core";
+import { projectFromJson, type GeometryReference, type Plane, type StableId } from "@fission/core";
 import {
   addSketch,
   BodyCache,
@@ -31,7 +32,9 @@ import {
   edgeName,
   edgeNow,
   extrudeSketch,
+  findInScene,
   inSketch,
+  joinBodies,
   namesOfBody,
   partDocument,
   pinNow,
@@ -167,6 +170,27 @@ function checkHeld(body: ShownBody, tally: Tally): void {
   });
 }
 
+/**
+ * The faces a file holds that a cut or Join brought from another item (a pocket's floor, "face:feature-10/end" on Body 1),
+ * found both ways: Design over everything shown (`findInScene`), and here by the one face of the bodies with that full name.
+ */
+function checkBrought(shown: readonly ShownBody[], saved: ReadonlyMap<string, SavedName[]>, tally: Tally): void {
+  const scene = joinBodies(shown);
+  const bodies = new Set(shown.map((b) => b.feature));
+  for (const [feature, list] of saved)
+    for (const { name } of bodies.has(feature) ? [] : list.filter((s) => s.kind === "face")) {
+      const id = `face:${feature}/${name}`;
+      const on = shown.flatMap((b, k) => (b.design === undefined ? [] : b.design.of.names.full[b.design.at].flatMap((n, f) => (n === id ? [scene.faceStart[k] + f] : []))));
+      if (on.length === 0) continue; // on no body here: listed as unchecked
+      tally.names++;
+      tally.saved.add(`${feature} face ${name}`);
+      const now = findInScene({ kind: "face", id: id as StableId } as GeometryReference, scene);
+      const design = now.status === "found" ? `#${now.index}` : now.status;
+      const read = on.length === 1 ? `#${on[0]}` : "shared";
+      if (design !== read) tally.disagree.push(`brought ${id}: Design ${design}, read ${read}`);
+    }
+}
+
 /** One body's checks: every name of each kind found both ways. `names` are the body's own (a Combine's result's before its edges are held by rule 5). */
 function checkBody(body: ShownBody, names: ShownBody["names"], tally: Tally, savedNames: { kind: "face" | "edge" | "part" | EdgeKind; name: string }[], faults: OldNameFault[]): void {
   const { view } = body;
@@ -272,9 +296,14 @@ function newPin(nb: NewBody, view: ShownBody["view"], pin: SketchPin, feature: s
   return centre ? shownAt(inSketch(centre, PLANE)) : "lost";
 }
 
-/** The names a document's own file holds, by the feature whose body they are on. */
-function savedNamesOf(doc: DesignDocument, json: unknown): Map<string, { kind: "face" | "edge" | "part" | EdgeKind; name: string }[]> {
-  const out = new Map<string, { kind: "face" | "edge" | "part" | EdgeKind; name: string }[]>();
+type SavedName = { kind: "face" | "edge" | "part" | EdgeKind; name: string };
+
+/**
+ * The names a document's own file holds, by the feature whose body they are on; a sketch's own (its pins and projections)
+ * only for the sketches `of` takes.
+ */
+function savedNamesOf(doc: DesignDocument, json: unknown, of: (sketch: string) => boolean = () => true): Map<string, SavedName[]> {
+  const out = new Map<string, SavedName[]>();
   const add = (feature: string, kind: "face" | "edge" | "part" | EdgeKind, name: string) => out.set(feature, [...(out.get(feature) ?? []), { kind, name }]);
   // Any face or edge id anywhere in the file: a sketch's plane, a link.
   const scan = (x: unknown): void => {
@@ -286,6 +315,7 @@ function savedNamesOf(doc: DesignDocument, json: unknown): Map<string, { kind: "
   };
   scan(json);
   for (const s of doc.sketches) {
+    if (!of(s.id)) continue;
     const item = doc.timeline.features.find((f) => f.id === s.id);
     const plane = item?.intent.parameters.plane;
     const onFace = typeof plane === "string" ? /^face:([^:/]+)\//.exec(plane)?.[1] : undefined;
@@ -293,6 +323,13 @@ function savedNamesOf(doc: DesignDocument, json: unknown): Map<string, { kind: "
     for (const p of s.projected ?? []) add(p.feature, "part", p.edge);
   }
   return out;
+}
+
+/** Whether a sketch's names are of a body a later item cuts, joins or intersects: they are then read on the body as the sketch found it, not on the result. */
+function cutLater(doc: DesignDocument, sketch: string): boolean {
+  const features = doc.timeline.features;
+  const at = features.findIndex((f) => f.id === sketch);
+  return at >= 0 && features.slice(at + 1).some((f) => f.intent.type === "combine" || (f.intent.parameters.operation !== undefined && f.intent.parameters.operation !== "new"));
 }
 
 /** Every document built and every body checked, with `faults` planted in the reader. */
@@ -308,19 +345,31 @@ async function sweep(faults: OldNameFault[] = []): Promise<Tally & { bodies: num
     const { hidden: _hidden, ...doc } = saved0;
     const cache = new BodyCache(kernel);
     try {
-      const build = await rebuildTimeline(doc, cache, kernel);
-      const saved = savedNamesOf(doc, json);
       tally.saved = new Set();
-      for (const body of await shownBodies(doc, build, cache)) {
-        bodies++;
-        const before = tally.disagree.length;
-        // Old names on a Combine's result are checked on its own names, as before 35f1f2b; its held names on their own.
-        checkBody(body, body.combined ? namesOfBody(build.bodies[body.body], body.view) : body.names, tally, saved.get(body.feature) ?? [], faults);
-        checkHeld(body, tally);
-        for (let k = before; k < tally.disagree.length; k++) tally.disagree[k] = `${label}: ${tally.disagree[k]}`;
+      // The whole design; then, for each sketch on a body a later item changes, the design up to that sketch, as it found it.
+      const later = doc.sketches.filter((s) => (s.pins ?? []).length + (s.projected ?? []).length > 0 && cutLater(doc, s.id)).map((s) => s.id);
+      const upTo = (id: string): DesignDocument => {
+        const features = doc.timeline.features.slice(0, doc.timeline.features.findIndex((f) => f.id === id));
+        return { ...doc, sketches: doc.sketches.filter((s) => features.some((f) => f.id === s.id)), timeline: { ...doc.timeline, features } };
+      };
+      for (const [at, saved] of [[doc, savedNamesOf(doc, json, (id) => !later.includes(id))], ...later.map((id) => [upTo(id), savedNamesOf(doc, doc.timeline.features.find((f) => f.id === id), (x) => x === id)])] as [DesignDocument, Map<string, SavedName[]>][]) {
+        const build = await rebuildTimeline(at, cache, kernel);
+        const held = new Set([...saved].flatMap(([feature, list]) => list.filter((s) => s.name.startsWith("design:")).map((s) => ({ feature, ...s }))));
+        const shown = await shownBodies(at, build, cache);
+        checkBrought(shown, saved, tally);
+        for (const body of shown) {
+          bodies++;
+          const before = tally.disagree.length;
+          // Old names on a Combine's result are checked on its own names, as before 35f1f2b; its held names on their own.
+          checkBody(body, body.combined ? namesOfBody(build.bodies[body.body], body.view) : body.names, tally, (saved.get(body.feature) ?? []).filter((s) => !s.name.startsWith("design:")), faults);
+          checkHeld(body, tally);
+          // checkHeld read every edge the body holds by such a name, these among them.
+          if (body.combined) for (const h of held) if (body.names.edges.includes(h.name)) tally.saved.add(`${h.feature} ${h.kind} ${h.name}`);
+          for (let k = before; k < tally.disagree.length; k++) tally.disagree[k] = `${label}: ${tally.disagree[k]}`;
+        }
       }
       // Every name the file holds, once each: checked on its body, or listed.
-      const all = new Set([...saved].flatMap(([feature, list]) => list.map((s) => `${feature} ${s.kind} ${s.name}`)));
+      const all = new Set([...savedNamesOf(doc, json)].flatMap(([feature, list]) => list.map((s) => `${feature} ${s.kind} ${s.name}`)));
       held += all.size;
       for (const n of all) if (!tally.saved.has(n)) unchecked.push(`${label}: ${n}`);
     } finally {

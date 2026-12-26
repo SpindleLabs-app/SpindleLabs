@@ -1,0 +1,260 @@
+{
+  "formatVersion": 2,
+  "links": [],
+  "materials": [],
+  "name": "Drilled block",
+  "units": {
+    "length": "mm"
+  },
+  "workspaces": {
+    "design": {
+      "bodies": [
+        {
+          "id": "body:feature-1",
+          "number": 1
+        },
+        {
+          "id": "body:feature-9",
+          "number": 2
+        }
+      ],
+      "hidden": [
+        "sketch-2"
+      ],
+      "nextBody": 3,
+      "nextId": 11,
+      "profiles": [],
+      "sketches": [
+        {
+          "constraints": [
+            {
+              "a": "point-6",
+              "b": "point-3",
+              "id": "constraint-5",
+              "kind": "vertical"
+            },
+            {
+              "a": "point-8",
+              "b": "point-3",
+              "id": "constraint-7",
+              "kind": "horizontal"
+            }
+          ],
+          "curves": [
+            {
+              "centre": "point-3",
+              "id": "circle-4",
+              "kind": "circle",
+              "radius": 5
+            }
+          ],
+          "face": {
+            "body": {
+              "normal": [
+                0,
+                0,
+                1
+              ],
+              "origin": [
+                0,
+                0,
+                0
+              ],
+              "size": 1,
+              "xAxis": [
+                1,
+                0,
+                0
+              ]
+            },
+            "frame": {
+              "normal": [
+                0,
+                0,
+                1
+              ],
+              "origin": [
+                0,
+                0,
+                20
+              ],
+              "xAxis": [
+                1,
+                0,
+                0
+              ]
+            },
+            "reversed": false,
+            "side": 1
+          },
+          "id": "sketch-2",
+          "pins": [
+            {
+              "kind": "midpoint",
+              "name": "back+top",
+              "point": "point-6"
+            },
+            {
+              "kind": "midpoint",
+              "name": "left+top",
+              "point": "point-8"
+            }
+          ],
+          "points": [
+            {
+              "id": "point-3",
+              "x": 20,
+              "y": 15
+            },
+            {
+              "id": "point-6",
+              "x": 20,
+              "y": 30
+            },
+            {
+              "id": "point-8",
+              "x": 0,
+              "y": 15
+            }
+          ]
+        }
+      ],
+      "timeline": {
+        "features": [
+          {
+            "dependsOn": [],
+            "id": "feature-1",
+            "intent": {
+              "parameters": {
+                "depth": 30,
+                "height": 20,
+                "width": 40
+              },
+              "summary": "Box: 40 × 30 × 20 mm",
+              "type": "box"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "feature-1",
+                "label": "Box 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "feature-1"
+            ],
+            "id": "sketch-2",
+            "intent": {
+              "parameters": {
+                "plane": "face:feature-1/top"
+              },
+              "summary": "Sketch 1 on a face of Box 1",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "feature-1",
+                  "label": "Box 1",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "sketch-2",
+                "label": "Sketch 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-2"
+            ],
+            "id": "feature-9",
+            "intent": {
+              "parameters": {
+                "distance": 20,
+                "flip": true,
+                "region": {
+                  "centroid": [
+                    20,
+                    15
+                  ],
+                  "outer": [
+                    {
+                      "curve": "circle-4",
+                      "reversed": false
+                    }
+                  ]
+                },
+                "sketch": "sketch-2"
+              },
+              "summary": "Extrude Sketch 1 by 20 mm, flipped",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-2",
+                  "label": "Sketch 1",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-9",
+                "label": "Extrude 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "feature-1",
+              "feature-9"
+            ],
+            "id": "feature-10",
+            "intent": {
+              "parameters": {
+                "keepTools": false,
+                "operation": "cut",
+                "target": "body:feature-1",
+                "tools": [
+                  "body:feature-9"
+                ]
+              },
+              "summary": "Cut Extrude 1 from Box 1",
+              "type": "combine"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "feature-1",
+                  "label": "Box 1",
+                  "workspace": "design"
+                },
+                {
+                  "id": "feature-9",
+                  "label": "Extrude 1",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-10",
+                "label": "Combine 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          }
+        ]
+      },
+      "version": 38
+    }
+  }
+}

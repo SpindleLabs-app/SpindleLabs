@@ -12,36 +12,36 @@
       "makes": "sketch-2"
     },
     {
-      "do": "Circle tool: click the centre (20, 15), then (25, 15) for r 5 (point 3, circle 4). The top's middle is no corner, edge middle or centre, so nothing is pinned."
+      "do": "Circle tool: click the centre (20, 15), then (25, 15) for r 5 (point 3, circle 4). The centre is in line with two of the top's edge middles, (20, 30) of its back edge and (0, 15) of its left, so the circle is held to both: a Vertical (constraint 5) to point 6 pinned to the one, a Horizontal (constraint 7) to point 8 pinned to the other."
     },
     {
       "do": "Extrude the sketch 4, flipped (down, z 15 to 11): Body 2, the counterbore's cutter.",
-      "makes": "feature-5"
-    },
-    {
-      "do": "Create Sketch on Body 2's far cap (its end, at z = 11, facing down; the sketch's frame is the XY plane's, moved to z = 11, so its clicks are the world's x and y).",
-      "makes": "sketch-6"
-    },
-    {
-      "do": "Circle tool: click the centre (20, 15), then (23, 15) for r 3 (point 7, circle 8). The centre lands on the centre of Body 2's far circle, which lies on the sketch's plane and is offered first (27c), so point 7 is pinned to it."
-    },
-    {
-      "do": "Extrude the sketch 11, the way the cap faces (down, z 11 to 0): Body 3, the hole's drill, starting on the counterbore's floor.",
       "makes": "feature-9"
     },
     {
+      "do": "Create Sketch on Body 2's far cap (its end, at z = 11, facing down; the sketch's frame is the XY plane's, moved to z = 11, so its clicks are the world's x and y).",
+      "makes": "sketch-10"
+    },
+    {
+      "do": "Circle tool: click the centre (20, 15), then (23, 15) for r 3 (point 11, circle 12). The centre lands on the centre of Body 2's far circle, which lies on the sketch's plane and is offered first (27c), so point 11 is pinned to it."
+    },
+    {
+      "do": "Extrude the sketch 11, the way the cap faces (down, z 11 to 0): Body 3, the hole's drill, starting on the counterbore's floor.",
+      "makes": "feature-13"
+    },
+    {
       "do": "Combine: target Body 1, tool Body 2, Cut, Keep tools off.",
-      "makes": "feature-10"
+      "makes": "feature-14"
     },
     {
       "do": "Combine: target Body 1, tool Body 3, Cut, Keep tools off.",
-      "makes": "feature-11"
+      "makes": "feature-15"
     }
   ],
   "bodies": [
     {
       "body": "Body 1",
-      "item": "feature-11",
+      "item": "feature-1",
       "volume": {
         "is": "40*30*15 - pi*5^2*4 - pi*3^2*11",
         "why": "the block's 18000 less the counterbore π·25·4 = 100π and the hole below it π·9·11 = 99π: 18000 − 199π"
@@ -96,8 +96,8 @@
       }
     },
     {
-      "sketch": "sketch-6",
-      "face": "face:feature-5/end",
+      "sketch": "sketch-10",
+      "face": "face:feature-9/end",
       "plane": {
         "normal": [
           0,
@@ -109,14 +109,50 @@
           0,
           11
         ],
-        "why": "Body 2's far cap (role end) at z = 15 − 4 = 11; it faces down, so its sketch's frame is XY's own normal moved onto it (rule 8: the origin plane most along the face, its side −1), and the extrude goes the way the face looks"
+        "why": "Body 2's far cap (role end) at z = 15 − 4 = 11, which the cut leaves as the counterbore's floor, a face of Body 1 now, facing up"
+      },
+      "placed": {
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "why": "when the sketch was made the cap closed Body 2 from below, facing down: its frame is XY's own normal moved onto it (rule 8: the origin plane most along the face, its side −1), and the extrude goes the way the face looks"
       }
     }
   ],
   "pins": [
     {
-      "sketch": "sketch-6",
-      "point": "point-7",
+      "sketch": "sketch-2",
+      "point": "point-6",
+      "kind": "midpoint",
+      "name": "back+top",
+      "at": {
+        "is": [
+          20,
+          30,
+          15
+        ],
+        "why": "the middle of the top's back edge: x half of 40, y = 30, z = 15"
+      }
+    },
+    {
+      "sketch": "sketch-2",
+      "point": "point-8",
+      "kind": "midpoint",
+      "name": "left+top",
+      "at": {
+        "is": [
+          0,
+          15,
+          15
+        ],
+        "why": "the middle of the top's left edge: x = 0, y half of 30, z = 15"
+      }
+    },
+    {
+      "sketch": "sketch-10",
+      "point": "point-11",
       "kind": "centre",
       "name": "end+side:circle-4",
       "at": {

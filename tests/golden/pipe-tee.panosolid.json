@@ -1,0 +1,472 @@
+{
+  "formatVersion": 2,
+  "links": [],
+  "materials": [],
+  "name": "Pipe tee",
+  "units": {
+    "length": "mm"
+  },
+  "workspaces": {
+    "design": {
+      "bodies": [
+        {
+          "id": "body:feature-5",
+          "number": 2
+        },
+        {
+          "id": "body:feature-9",
+          "number": 3
+        },
+        {
+          "id": "body:feature-13",
+          "number": 4
+        },
+        {
+          "id": "body:feature-17",
+          "number": 5
+        }
+      ],
+      "hidden": [
+        "sketch-2",
+        "sketch-6",
+        "sketch-10",
+        "sketch-14"
+      ],
+      "nextBody": 6,
+      "nextId": 20,
+      "profiles": [],
+      "sketches": [
+        {
+          "constraints": [],
+          "curves": [
+            {
+              "centre": "point-3",
+              "id": "circle-4",
+              "kind": "circle",
+              "radius": 10
+            }
+          ],
+          "id": "sketch-2",
+          "points": [
+            {
+              "id": "point-3",
+              "x": 0,
+              "y": 0
+            }
+          ]
+        },
+        {
+          "constraints": [],
+          "curves": [
+            {
+              "centre": "point-7",
+              "id": "circle-8",
+              "kind": "circle",
+              "radius": 6
+            }
+          ],
+          "id": "sketch-6",
+          "points": [
+            {
+              "id": "point-7",
+              "x": 30,
+              "y": 0
+            }
+          ]
+        },
+        {
+          "constraints": [],
+          "curves": [
+            {
+              "centre": "point-11",
+              "id": "circle-12",
+              "kind": "circle",
+              "radius": 8
+            }
+          ],
+          "id": "sketch-10",
+          "pins": [
+            {
+              "feature": "feature-5",
+              "kind": "centre",
+              "name": "side:circle-4+start",
+              "point": "point-11"
+            }
+          ],
+          "points": [
+            {
+              "id": "point-11",
+              "x": 0,
+              "y": 0
+            }
+          ]
+        },
+        {
+          "constraints": [],
+          "curves": [
+            {
+              "centre": "point-15",
+              "id": "circle-16",
+              "kind": "circle",
+              "radius": 4
+            }
+          ],
+          "id": "sketch-14",
+          "pins": [
+            {
+              "feature": "feature-9",
+              "kind": "centre",
+              "name": "side:circle-8+start",
+              "point": "point-15"
+            }
+          ],
+          "points": [
+            {
+              "id": "point-15",
+              "x": 30,
+              "y": 0
+            }
+          ]
+        }
+      ],
+      "timeline": {
+        "features": [
+          {
+            "dependsOn": [],
+            "id": "sketch-2",
+            "intent": {
+              "parameters": {
+                "plane": "YZ"
+              },
+              "summary": "Sketch 1 on the YZ plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-2",
+                "label": "Sketch 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-2"
+            ],
+            "id": "feature-5",
+            "intent": {
+              "parameters": {
+                "distance": 60,
+                "region": {
+                  "centroid": [
+                    0,
+                    0
+                  ],
+                  "outer": [
+                    {
+                      "curve": "circle-4",
+                      "reversed": false
+                    }
+                  ]
+                },
+                "sketch": "sketch-2"
+              },
+              "summary": "Extrude Sketch 1 by 60 mm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-2",
+                  "label": "Sketch 1",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-5",
+                "label": "Extrude 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [],
+            "id": "sketch-6",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 2 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-6",
+                "label": "Sketch 2",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-6"
+            ],
+            "id": "feature-9",
+            "intent": {
+              "parameters": {
+                "distance": 25,
+                "region": {
+                  "centroid": [
+                    30,
+                    0
+                  ],
+                  "outer": [
+                    {
+                      "curve": "circle-8",
+                      "reversed": false
+                    }
+                  ]
+                },
+                "sketch": "sketch-6"
+              },
+              "summary": "Extrude Sketch 2 by 25 mm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-6",
+                  "label": "Sketch 2",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-9",
+                "label": "Extrude 2",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "feature-5"
+            ],
+            "id": "sketch-10",
+            "intent": {
+              "parameters": {
+                "plane": "YZ"
+              },
+              "summary": "Sketch 3 on the YZ plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-10",
+                "label": "Sketch 3",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-10"
+            ],
+            "id": "feature-13",
+            "intent": {
+              "parameters": {
+                "distance": 60,
+                "region": {
+                  "centroid": [
+                    0,
+                    0
+                  ],
+                  "outer": [
+                    {
+                      "curve": "circle-12",
+                      "reversed": false
+                    }
+                  ]
+                },
+                "sketch": "sketch-10"
+              },
+              "summary": "Extrude Sketch 3 by 60 mm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-10",
+                  "label": "Sketch 3",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-13",
+                "label": "Extrude 3",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "feature-9"
+            ],
+            "id": "sketch-14",
+            "intent": {
+              "parameters": {
+                "plane": "XY"
+              },
+              "summary": "Sketch 4 on the XY plane",
+              "type": "sketch"
+            },
+            "provenance": {
+              "from": [],
+              "self": {
+                "id": "sketch-14",
+                "label": "Sketch 4",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "sketch-14"
+            ],
+            "id": "feature-17",
+            "intent": {
+              "parameters": {
+                "distance": 25,
+                "region": {
+                  "centroid": [
+                    30,
+                    0
+                  ],
+                  "outer": [
+                    {
+                      "curve": "circle-16",
+                      "reversed": false
+                    }
+                  ]
+                },
+                "sketch": "sketch-14"
+              },
+              "summary": "Extrude Sketch 4 by 25 mm",
+              "type": "extrude"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "sketch-14",
+                  "label": "Sketch 4",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-17",
+                "label": "Extrude 4",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "feature-5",
+              "feature-9"
+            ],
+            "id": "feature-18",
+            "intent": {
+              "parameters": {
+                "keepTools": false,
+                "operation": "join",
+                "target": "body:feature-5",
+                "tools": [
+                  "body:feature-9"
+                ]
+              },
+              "summary": "Join Extrude 2 to Extrude 1",
+              "type": "combine"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "feature-5",
+                  "label": "Extrude 1",
+                  "workspace": "design"
+                },
+                {
+                  "id": "feature-9",
+                  "label": "Extrude 2",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-18",
+                "label": "Combine 1",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          },
+          {
+            "dependsOn": [
+              "feature-5",
+              "feature-13",
+              "feature-17"
+            ],
+            "id": "feature-19",
+            "intent": {
+              "parameters": {
+                "keepTools": false,
+                "operation": "cut",
+                "target": "body:feature-5",
+                "tools": [
+                  "body:feature-13",
+                  "body:feature-17"
+                ]
+              },
+              "summary": "Cut Extrude 3 and Extrude 4 from Extrude 1",
+              "type": "combine"
+            },
+            "provenance": {
+              "from": [
+                {
+                  "id": "feature-5",
+                  "label": "Extrude 1",
+                  "workspace": "design"
+                },
+                {
+                  "id": "feature-13",
+                  "label": "Extrude 3",
+                  "workspace": "design"
+                },
+                {
+                  "id": "feature-17",
+                  "label": "Extrude 4",
+                  "workspace": "design"
+                }
+              ],
+              "self": {
+                "id": "feature-19",
+                "label": "Combine 2",
+                "workspace": "design"
+              }
+            },
+            "suppressed": false
+          }
+        ]
+      },
+      "version": 38
+    }
+  }
+}

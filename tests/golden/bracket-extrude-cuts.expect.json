@@ -12,28 +12,28 @@
       "makes": "sketch-2"
     },
     {
-      "do": "Circle tool: click the centre (20, 20), then (26, 20) for r 6 (point 3, circle 4). The top's corners and edge middles (40, 0), (40, 40), (0, 20), (80, 20) are elsewhere, so nothing is pinned."
+      "do": "Circle tool: click the centre (20, 20), then (26, 20) for r 6 (point 3, circle 4). The top's corners and edge middles (40, 0), (40, 40), (0, 20), (80, 20) are elsewhere, but the centre is level with the last two, so it is held level with the nearer, (0, 20): a Horizontal (constraint 5) to point 6, pinned to it."
     },
     {
       "do": "Extrude the sketch 6, flipped (down through the plate), as a Cut on Body 1.",
-      "makes": "feature-5"
+      "makes": "feature-7"
     },
     {
       "do": "Create Sketch on the box's top face, which has the first hole in it now.",
-      "makes": "sketch-6"
+      "makes": "sketch-8"
     },
     {
-      "do": "Circle tool: click the centre (60, 20), then (66, 20) for r 6 (point 7, circle 8). The first hole offers its centre (20, 20) and its circles' vertices, none here."
+      "do": "Circle tool: click the centre (60, 20), then (66, 20) for r 6 (point 9, circle 10). The first hole offers its centre (20, 20) and its circles' vertices, none here. The centre is held level with the nearer edge middle, (80, 20): a Horizontal (constraint 11) to point 12, pinned to it."
     },
     {
       "do": "Extrude the sketch 6, flipped, as a Cut on Body 1.",
-      "makes": "feature-9"
+      "makes": "feature-13"
     }
   ],
   "bodies": [
     {
       "body": "Body 1",
-      "item": "feature-9",
+      "item": "feature-1",
       "volume": {
         "is": "6*(80*40 - 2*pi*6^2)",
         "why": "the 80 × 40 outline less two discs r 6, 6 thick"
@@ -88,7 +88,7 @@
       }
     },
     {
-      "sketch": "sketch-6",
+      "sketch": "sketch-8",
       "face": "face:feature-1/top",
       "plane": {
         "normal": [
@@ -105,5 +105,34 @@
       }
     }
   ],
-  "pins": []
+  "pins": [
+    {
+      "sketch": "sketch-2",
+      "point": "point-6",
+      "kind": "midpoint",
+      "name": "left+top",
+      "at": {
+        "is": [
+          0,
+          20,
+          6
+        ],
+        "why": "the middle of the top's left edge: x = 0, y half of 40, z = 6"
+      }
+    },
+    {
+      "sketch": "sketch-8",
+      "point": "point-12",
+      "kind": "midpoint",
+      "name": "design:face%3Afeature-1%2Fright%2Bface%3Afeature-1%2Ftop",
+      "at": {
+        "is": [
+          80,
+          20,
+          6
+        ],
+        "why": "the middle of the top's right edge: x = 80, y half of 40, z = 6 (once the body is cut, an edge is named by its two faces in full)"
+      }
+    }
+  ]
 }

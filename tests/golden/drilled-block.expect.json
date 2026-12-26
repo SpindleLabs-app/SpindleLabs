@@ -12,21 +12,21 @@
       "makes": "sketch-2"
     },
     {
-      "do": "Circle tool: click the centre (20, 15), then (25, 15) for r 5 (point 3, circle 4). The top's middle is no corner, edge middle or centre, so nothing is pinned."
+      "do": "Circle tool: click the centre (20, 15), then (25, 15) for r 5 (point 3, circle 4). The centre is in line with two of the top's edge middles, (20, 30) of its back edge and (0, 15) of its left, so the circle is held to both: a Vertical (constraint 5) to point 6 pinned to the one, a Horizontal (constraint 7) to point 8 pinned to the other."
     },
     {
       "do": "Extrude the sketch 20, flipped (down, z 20 to 0): Body 2, the drill.",
-      "makes": "feature-5"
+      "makes": "feature-9"
     },
     {
       "do": "Combine: target Body 1, tool Body 2, Cut, Keep tools off.",
-      "makes": "feature-6"
+      "makes": "feature-10"
     }
   ],
   "bodies": [
     {
       "body": "Body 1",
-      "item": "feature-6",
+      "item": "feature-1",
       "volume": {
         "is": "40*30*20 - pi*5^2*20",
         "why": "L·W·H − πr²H, the test plan's drilled hole: 24000 − 500π"
@@ -81,5 +81,34 @@
       }
     }
   ],
-  "pins": []
+  "pins": [
+    {
+      "sketch": "sketch-2",
+      "point": "point-6",
+      "kind": "midpoint",
+      "name": "back+top",
+      "at": {
+        "is": [
+          20,
+          30,
+          20
+        ],
+        "why": "the middle of the top's back edge: x half of 40, y = 30, z = 20"
+      }
+    },
+    {
+      "sketch": "sketch-2",
+      "point": "point-8",
+      "kind": "midpoint",
+      "name": "left+top",
+      "at": {
+        "is": [
+          0,
+          15,
+          20
+        ],
+        "why": "the middle of the top's left edge: x = 0, y half of 30, z = 20"
+      }
+    }
+  ]
 }

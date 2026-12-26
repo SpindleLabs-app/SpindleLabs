@@ -23,7 +23,7 @@
   "bodies": [
     {
       "body": "Body 1",
-      "item": "feature-4",
+      "item": "feature-1",
       "volume": {
         "is": "40*40*20 - pi*4^2*(3*10 - 4)/3",
         "why": "the block's 32000 less the cap of height h = 4 of a ball R 10, πh²(3R − h)/3 = π·16·26/3: 32000 − 416π/3"
