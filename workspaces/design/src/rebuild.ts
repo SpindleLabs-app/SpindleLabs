@@ -1169,11 +1169,18 @@ export async function settleKept(calls: KernelCalls, before: DesignDocument, aft
         }
         const { held, ...face } = content.face;
         let keep = held;
+        let side = face.side;
         // 35f1e: a sketch on a piece of its split face is placed there, so it holds nothing.
         if (r.plane === undefined || r.plane.cause === "plane-split") keep = undefined;
-        else if (held === undefined) keep = (await wasAt(content.id))?.plane;
+        else if (held === undefined) {
+          // The plane and its side from the same rebuild (private bug-reports #21): the side alone was as last shown, so a
+          // sketch lost while a Combine that turned its face round was suppressed held that plane facing the other way.
+          const last = await wasAt(content.id);
+          keep = last?.plane;
+          side = last?.side ?? side;
+        }
         changed ||= keep !== held;
-        const settled = keep === held ? content : { ...content, face: keep ? { ...face, held: keep } : face };
+        const settled = keep === held ? content : { ...content, face: keep ? { ...face, side, held: keep } : face };
         // Step 26f: each pinned point that found its edge goes where the edge is now; one that didn't stays where it was.
         const followed = followedSketch(settled, pinsOf(content.id));
         changed ||= followed !== settled;

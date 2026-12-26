@@ -115,6 +115,8 @@ export interface OnFace {
   motion?: Motion2;
   /** 35e2h: the turn and shift along its face it holds while its face is lost, with `held` (left out: none). */
   heldTurn?: Turn;
+  /** That its face looked down where it holds (left out: up), with `held`. */
+  heldDown?: true;
 }
 
 /** How a body's Moves have turned it about Z (`a`, radians) and shifted it across (`t`, mm): a point (x, y) goes to R(a)(x, y) + t (35e2h). */
@@ -160,6 +162,8 @@ export interface Kept {
   curves: string[];
   lift?: number;
   turn?: Turn;
+  /** That its face looked down there (left out: up). */
+  down?: true;
 }
 
 /** A piece (`pieceKey`) that came off body `of` (an item's id, or such a piece's key) since the item holding it was made (bug-reports #75 M2-6). */
@@ -802,6 +806,7 @@ const extruded = (id: string, s: ModelShape, curves: readonly string[], d: numbe
 /** An extrude whose sketch is lost: its kept shape (where it lay) with a warning, or failed with the cause when it has none. */
 function lost(item: Extract<ModelItem, { kind: "extrude" }>, cause: LostCause, faults: ReadonlySet<ModelFault>): ItemResult {
   if (item.kept === undefined) return { status: "failed", cause, input: item.sketch };
+  if (item.kept.down) throw new UnmodelledCombine(`${item.id} keeps a sketch from a face a Combine turned to look down, which goes down: not modelled`);
   const body = lifted(extruded(item.id, item.kept.shape, item.kept.curves, item.distance, faults), item.kept.lift, item.kept.turn, faults);
   // Planted bug: the kept shape is built, but nothing says so.
   return faults.has("warning-dropped") ? { status: "built", body } : { status: "built", body, warning: { cause, input: item.sketch } };
@@ -1217,13 +1222,15 @@ function placeSketch(item: SketchItem, done: Record<string, ItemResult>, faults:
     // 35e2h: carried along the face by what its body's Moves did since it was drawn. Planted bug ("sketch-not-carried"): only its height follows.
     // SL #430 (Design's rule from SL #707): on a face merged from level faces, by the Moves of the input face its name names.
     const turn = faults.has("sketch-not-carried") ? undefined : turnSince(faceMotion(body, body.faces[found.face], ref), item.on.motion);
-    // 35f1e2 (seed 137 on the next kernel): on a face a Combine turned to look down (a cut's roof carrying a tool's top)
-    // the sketch still faces up, the side it was drawn on (rule 8, naming-model.ts `frameNow`: the normal stays on the
-    // drawn normal's side; every face the sessions draw on looks up). 35f1e had it facing down, against rule 8.
-    return { status: "built", lift: body.faces[found.face].centroid[2], ...(turn && { turn }), ...(found.split && { plane: "plane-split" as const }) };
+    // It looks the way its face looks now (bug-reports #75, Design data version 38; naming-model.ts rule 2): up as it was
+    // drawn, but down on a face a Combine turned to look down (a cut's roof carrying a tool's top, seed 137 on the next
+    // kernel). Its x and y run where they ran, so it is carried along the face just the same. (Before version 38 it kept
+    // the side it was drawn on, up.)
+    const down = body.faces[found.face].down === true;
+    return { status: "built", lift: body.faces[found.face].centroid[2], ...(turn && { turn }), ...(down && { down: true as const }), ...(found.split && { plane: "plane-split" as const }) };
   }
   const held = item.on.held === undefined ? undefined : item.on.heldTurn;
-  return { status: "built", lift: item.on.held ?? item.on.drawn, ...(held && { turn: held }), plane: found === null ? "plane-lost" : "plane-ambiguous" };
+  return { status: "built", lift: item.on.held ?? item.on.drawn, ...(held && { turn: held }), ...(item.on.held !== undefined && item.on.heldDown && { down: true as const }), plane: found === null ? "plane-lost" : "plane-ambiguous" };
 }
 
 /**
@@ -1282,7 +1289,7 @@ function settle(before: ModelDoc, doc: ModelDoc, faults: ReadonlySet<ModelFault>
   const liftBefore = (id: string) => {
     was ??= rebuild(opened(before), faults);
     const r = was.results[id];
-    return r?.status === "built" && r.lift !== undefined ? { lift: r.lift, ...(r.turn && { turn: r.turn }) } : undefined;
+    return r?.status === "built" && r.lift !== undefined ? { lift: r.lift, ...(r.turn && { turn: r.turn }), ...(r.down && { down: r.down }) } : undefined;
   };
   for (const item of doc.items) {
     if (item.kind !== "extrude") continue;
@@ -1307,6 +1314,7 @@ function settle(before: ModelDoc, doc: ModelDoc, faults: ReadonlySet<ModelFault>
     if (r?.status !== "built" || r.plane === undefined || r.plane === "plane-split") {
       delete item.on.held;
       delete item.on.heldTurn;
+      delete item.on.heldDown;
     }
     // Planted bug ("lost-plane-not-held"): nothing is held, so a lost sketch goes back to where it was drawn.
     else if (item.on.held === undefined && !faults.has("lost-plane-not-held")) {
@@ -1314,6 +1322,7 @@ function settle(before: ModelDoc, doc: ModelDoc, faults: ReadonlySet<ModelFault>
       if (lift !== undefined) {
         item.on.held = lift.lift;
         if (lift.turn) item.on.heldTurn = lift.turn;
+        if (lift.down) item.on.heldDown = true;
       }
     }
   }

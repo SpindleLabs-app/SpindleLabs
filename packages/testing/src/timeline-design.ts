@@ -526,14 +526,14 @@ export function designSubject(kernel: KernelCalls, faults: Iterable<DesignFault>
   function liftOf(id: string, at: SketchPlacement | undefined): { lift: number; turn?: Turn; down?: true } {
     if (at === undefined) throw new Error(`${id} is built but lies nowhere`);
     const { origin, xAxis, normal } = at.plane;
-    // 35f1e: on a face a Combine turned to look down (a cut's roof) it faces −Z, its height alone compared (as the model's).
+    // On a face a Combine turned to look down (a cut's roof) it faces −Z by its side alone (bug-reports #75): its frame's
+    // own normal stays up, so its x and y run as on a face looking up, and are compared the same.
     const down = normal[2] * at.side < 0;
     const off = Math.max(Math.abs(xAxis[2]), Math.abs(normal[0]), Math.abs(normal[1]), Math.abs(Math.abs(normal[2]) - 1));
     if (off > 1e-12) throw new Error(`${id} lies in a frame that does not face +Z or −Z: ${JSON.stringify(at)}`);
-    if (down) return { lift: origin[2], down: true };
-    if (at.side !== 1 || normal[2] < 0) throw new Error(`${id} lies in a frame that does not face +Z: ${JSON.stringify(at)}`);
+    if (normal[2] < 0) throw new Error(`${id} lies in a frame whose normal does not face +Z: ${JSON.stringify(at)}`);
     const moved = origin[0] !== 0 || origin[1] !== 0 || xAxis[0] !== 1 || xAxis[1] !== 0;
-    return { lift: origin[2], ...(moved && { turn: { x: [xAxis[0], xAxis[1]], at: [origin[0], origin[1]] } }) };
+    return { lift: origin[2], ...(down && { down: true as const }), ...(moved && { turn: { x: [xAxis[0], xAxis[1]], at: [origin[0], origin[1]] } }) };
   }
 
   /** Design's rebuild on the subject's cache, with the planted bugs that reach it. */

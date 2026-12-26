@@ -177,12 +177,13 @@ test("hand-worked: a sketch on a face from a Combine's tool stays put when the t
   assert.match(String(sketchMovedAlone(before[1], rebuild(planted.doc, planted.faults), sketches)), /^item-6 on item-3\/top: lift 25 turn null before, lift 25 turn \{"x":\[1,0\],"at":\[10,0\]\} now/);
 });
 
-test("hand-worked: a sketch drawn on a top that a Combine before it turned into a cavity's roof still faces up (rule 8; 35f1e2, seed 137)", () => {
+test("hand-worked: a sketch drawn on a top that a Combine before it turned into a cavity's roof looks down with it (bug-reports #75, Design data version 38; seed 137), carried by a Move and held that way when it goes; an extrude of it is not modelled", () => {
   // Design's part is not here: the box 40 × 30 × 20 (item-1); a sketch on its top (item-2, z = 20, circle curve-3). A
   // box 2 × 47 × 29 (item-4: x 0..2, y 0..47, z 0..29) cut by the first box (item-5, the first box used up), the
   // sketch then moved after the Cut: what is left of item-4 has a roof at z = 20 over x 0..2, y 0..30 (where the first box was),
-  // carrying the first box's top (rule 2) and looking down. The sketch moved after the Cut lies on that roof. Rule 8 keeps the sketch's normal on the side it was drawn
-  // (up), so it lies at z = 20 facing up, not down; nothing carried it.
+  // carrying the first box's top (rule 2) and looking down, the material above it. The sketch moved after the Cut lies on
+  // that roof and looks the way it looks, down, at z = 20. (Before Design data version 38 it kept the side it was drawn
+  // on, up.)
   const m = createModel();
   run(
     m,
@@ -197,8 +198,21 @@ test("hand-worked: a sketch drawn on a top that a Combine before it turned into 
   const roof = (r.results["item-4"] as { body?: ModelBody }).body?.faces.find((f) => faceKey(f.name) === "item-1/top");
   // The roof: 2 · 30 = 60 mm², at z = 20, looking down.
   assert.deepEqual([roof?.area, roof?.centroid[2], roof?.down], [60, 20, true]);
-  assert.deepEqual(r.results["item-2"], { status: "built", lift: 20 });
+  assert.deepEqual(r.results["item-2"], { status: "built", lift: 20, down: true });
+  // Extruded, it would go down into what the Cut took out, which the model's upward extrudes don't do.
+  assert.throws(() => run(m, { op: "add-extrude", sketch: "item-2", distance: 3 }), UnmodelledCombine);
+  // A Move of item-4 by (5, 0, 7) put in before the sketch carries it along: x 0 + 5, z 20 + 7, still looking down.
+  run(m, { op: "marker", at: "item-5" }, { op: "add-move", bodies: ["item-4"], shift: [5, 0, 7], turnZ: 0, pivot: [0, 0, 0] }, { op: "marker", at: null });
+  const carried = { status: "built", lift: 27, turn: { x: [1, 0], at: [5, 0] }, down: true };
+  assert.deepEqual(rebuild(m.doc).results["item-2"], carried);
+  // The Cut suppressed, the sketch is on the first box's own top again, looking up at z = 20; the box then deleted, it
+  // holds where it was with everything on: on the roof, looking down.
+  run(m, { op: "suppress", item: "item-5", on: true });
+  assert.deepEqual(rebuild(m.doc).results["item-2"], { status: "built", lift: 20 });
+  run(m, { op: "delete-item", item: "item-1" });
+  assert.deepEqual(rebuild(m.doc).results["item-2"], { ...carried, plane: "plane-lost" });
 });
+
 
 test("hand-worked: a sketch on a face of a Combine result's copy finds that face by its whole name, curve and all (SL #430)", () => {
   // Ben's 40 × 30 × 20 box (item-1) joined with an 8 × 55 × 8 bar (item-2) from the same corner (item-3, the bar used
