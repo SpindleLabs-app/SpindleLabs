@@ -212,7 +212,7 @@ try {
         await until(page, () => document.getElementById("combine-error")?.hidden === false, null, "the refusal", 30000);
         assert.equal(
           await text(page, "combine-error"),
-          "This Join can't be made: where Box 1 (Body 1) and Rod (Body 3) meet, a round face touches a flat face side on, or comes very close to it without crossing it. Move or resize one a little so they cross clearly or stay apart; this case is coming.",
+          "This Join can't be made: where Box 1 (Body 1) and Rod (Body 3) meet, the parts only touch along a line, from [40, 15, 0] to [40, 15, 20], so the result would not be a solid; overlap the parts or move them apart by at least 0.001 mm",
         );
         assert.equal(await text(page, "combine-leave-out"), "Leave out Body 3 and try again");
         if (shots) await page.screenshot({ path: `${shots}/combine-leave-out-${width}.png` });

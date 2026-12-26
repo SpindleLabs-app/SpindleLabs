@@ -60,6 +60,7 @@ import { changedMove, movedBodies, moveMotions, movedSpec, moveValues } from "./
 import { mirrorMotion, mirrorOf } from "./duplicate.ts";
 import { splitParameters, splitsFrom, splitsOf, withSplits, type Split } from "./splits.ts";
 import { bodiesGiven, bodiesUsed } from "./body-uses.ts";
+import { SAME_PLACE } from "./snap.ts";
 import { copyIds, CURVED_JOIN, KERNEL_INPUT_WORDS, patternRequest, patternValuesOf, turnAxisItem, type PatternRequest } from "./pattern-values.ts";
 import { readDesignReference, resolveReference, sharedBy } from "./references.ts";
 import { planeOf, plainOutline, sketchCurves } from "./sketch.ts";
@@ -577,6 +578,13 @@ export class BodyCache {
       this.moves.set(key, { from: handle, to });
       return to;
     });
+  }
+
+  /** Whether the surfaces of two kept bodies meet, within the kernel's LINEAR tolerance (`body_measure`; not kept). */
+  async touching(a: BodyHandle, b: BodyHandle): Promise<boolean> {
+    if (this.closed) throw new Error(CLOSED);
+    const { distance } = await this.kernel.call("body_measure", { body: a }, { body: b });
+    return distance !== undefined && distance.distance <= SAME_PLACE;
   }
 
   /**
@@ -3056,10 +3064,16 @@ async function booleanSteps(doc: DesignDocument, f: Feature, steps: readonly Boo
         // 2026-12-11: 90 tools and "Combine one tool at a time to see which").
         // Only bodies told apart in words are named (an extrude's own prisms are all said as the extrude); only a
         // Combine's are handed on, for its panel to offer leaving a tool out.
-        const named = refusedBodies(e.inputs, pending.map((x) => x.id));
+        // A result that would touch itself names places, not faces: the bodies are those whose surface passes through the
+        // first of them (`touchedBodies`), the place the words give. A Pattern says its touches in its own words
+        // (`patternJoinWords`: "copy 1 only touches the rest").
+        const touching = e.kind === "non-manifold-result" && e.touches.length > 0 && !isPatternItem(f);
+        const named = touching ? await touchedBodies(cache, pending, e.touches[0]) : refusedBodies(e.inputs, pending.map((x) => x.id));
         const words = [...new Set(named.map((b) => bodyWords(doc, f, b)))];
-        const where = who !== null && words.length >= 2 ? `where ${listWords(words)} meet, ` : "";
-        return { status: "failed", cause: "error", message: `${label} can't be made: ${who === null ? e.message : where + roundWords(who, where !== "")}`, ...(isCombineItem(f) && named.length > 0 ? { bodies: named } : {}), ...(e.touches.length > 0 ? { touches: e.touches } : {}), ...(e.thin.length > 0 ? { thin: e.thin } : {}), ...(made.length > 0 ? { holds: made } : {}) };
+        const where = (who !== null || touching) && words.length >= 2 ? `where ${listWords(words)} meet, ` : "";
+        // With the bodies named, the kernel's own "tool 2: " (a count the person never sees) says nothing more.
+        const kernels = where === "" ? e.message : e.message.replace(/^tool \d+: /, "");
+        return { status: "failed", cause: "error", message: `${label} can't be made: ${where}${who === null ? kernels : roundWords(who, where !== "")}`, ...(isCombineItem(f) && named.length > 0 ? { bodies: named } : {}), ...(e.touches.length > 0 ? { touches: e.touches } : {}), ...(e.thin.length > 0 ? { thin: e.thin } : {}), ...(made.length > 0 ? { holds: made } : {}) };
       }
       else throw e;
     }
@@ -3492,6 +3506,49 @@ export function refusedBodies(inputs: readonly KernelInput[], ids: readonly stri
     if (id !== undefined && !out.includes(id)) out.push(id);
   }
   return out;
+}
+
+/**
+ * How far (mm) a body's surface may be from a place the kernel says a result would touch itself, to count as there: the
+ * smallest gap the kernel tells apart from a touch (its MIN_FEATURE, 0.001 mm, which its refusal asks to be moved by). Also
+ * the smallest ball the kernel builds, so it can't be made smaller.
+ */
+const TOUCH_REACH = 1e-3;
+
+/** The ball a refusal's place is measured with (`touchedBodies`): no body of the design. */
+const touchProbe = (at: [number, number, number]): BodySpec => ({ moved: { body: { sphere: { radius: TOUCH_REACH } }, moves: [{ move: at }] } });
+
+/** Whether `spec` is a `touchProbe`, so a count of the design's bodies built leaves it out. */
+export const isTouchProbe = (spec: BodySpec): boolean => "moved" in spec && "sphere" in spec.moved.body && spec.moved.body.sphere.radius === TOUCH_REACH;
+
+/**
+ * The bodies of a refused boolean whose surfaces meet at `touch`, a place its result would touch itself, by body id in
+ * the call's order (the target first). With one tool it is always the target and that tool; with more, the kernel tells
+ * the place but not whose surfaces are there, so each body is measured against a ball of radius TOUCH_REACH at the
+ * touch's ends (exactly, surface to surface, so a body the place lies deep inside is not one; a body whose box doesn't
+ * reach the place is not asked). None when fewer than two are found or the kernel can't measure them: the refusal then
+ * says the place alone.
+ */
+async function touchedBodies(cache: BodyCache, pending: readonly StepInput[], touch: KernelTouch): Promise<string[]> {
+  if (pending.length === 2) return pending.map((x) => x.id);
+  const ends = touch.at === "corner" ? [touch.point] : [touch.from, touch.to];
+  try {
+    let there = pending;
+    for (const p of ends) {
+      const probe = await cache.body(touchProbe(p));
+      const near: StepInput[] = [];
+      for (const x of there) {
+        const [low, high] = (await cache.view(x.handle)).bounds;
+        if (p.some((v, i) => v < low[i] - TOUCH_REACH || v > high[i] + TOUCH_REACH)) continue;
+        if (await cache.touching(probe, x.handle)) near.push(x);
+      }
+      there = near;
+    }
+    return there.length >= 2 ? there.map((x) => x.id) : [];
+  } catch (e) {
+    if (timedOut(e) || stoppedKernel(e) || !(e instanceof KernelError)) throw e;
+    return [];
+  }
 }
 
 /** Body `b` of item `f`'s inputs in words: its item's name and its number as the browser shows it ("Upper arm (Body 66)"). */

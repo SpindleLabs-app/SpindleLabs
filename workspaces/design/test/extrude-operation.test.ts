@@ -176,14 +176,37 @@ test("all or none: an Intersect that would leave nothing fails in words, and eve
   await cache.close();
 });
 
-test("a curved body is refused in the same words a Combine of it gets, and stays as it was", async () => {
-  // A ball Ø10 (centre (0, 0, 5)) and a block x 3..9, y 4..9 standing on z = 0: the block's upright edge at (3, 4) is
-  // 5 from the ball's axis (3-4-5), so it grazes the ball along its equator, which the kernel still refuses.
+test("hand-worked: a Cut whose block only grazes a ball at one point takes nothing off it, as a Combine's", async () => {
+  // A ball Ø10 (centre (0, 0, 5)) and a block x 3..9, y 4..9, z 0..20: every point of the block is √(x² + y²) >= 5 from
+  // the ball's axis (3-4-5), and the ball is 5 from it only on its equator, so they share the one point (3, 4, 5) and
+  // the Cut takes nothing: the ball stays 4/3·π·5³ = 500π/3 and says it wasn't reached.
   const sphere = partDocument("sphere", 10, 10, 10);
   const body = `body:${sphere.timeline.features[0].id}`;
   const { doc, id } = extruded(sphere, [3, 4], [9, 9], 20, { operation: "cut", bodies: [body] });
   const plain = extruded(sphere, [3, 4], [9, 9], 20, null);
   const combined = insertCombine(plain.doc, body, [`body:${plain.id}`], "cut");
+  for (const [d, item, says] of [[doc, id, "Extrude 1 cuts nothing: it doesn't reach Body 1"], [combined.doc, combined.id, "Combine 1: Body 2 removes nothing from Body 1"]] as const) {
+    const { build, cache, volume } = await built(d);
+    const r = build.results[item];
+    assert.equal(r.status, "built", JSON.stringify(r));
+    assert.equal(r.status === "built" && r.misses?.message, says);
+    assert.deepEqual(Object.keys(build.bodies), [body]);
+    near(await volume(body), (500 * Math.PI) / 3);
+    await cache.close();
+  }
+});
+
+for (const [operation, where, why] of [
+  // Joined, the ball and the block would hang together by that one point, (3, 4, 5): never a solid.
+  ["join", true, /the parts only touch at a point, at \[3, 4, 5\], so the result would not be a solid/],
+  // What they share is that one point: the kernel refuses to say, in the app's words for a ball.
+  ["intersect", false, /the body it changes has a sphere face that meets the other body in a way not taken yet/],
+] as const) test(`a curved body is refused in the same words a Combine of it gets, and stays as it was: ${operation}`, async () => {
+  const sphere = partDocument("sphere", 10, 10, 10);
+  const body = `body:${sphere.timeline.features[0].id}`;
+  const { doc, id } = extruded(sphere, [3, 4], [9, 9], 20, { operation, bodies: [body] });
+  const plain = extruded(sphere, [3, 4], [9, 9], 20, null);
+  const combined = insertCombine(plain.doc, body, [`body:${plain.id}`], operation);
   const a = await built(doc);
   const b = await built(combined.doc);
   const ra = a.build.results[id];
@@ -194,7 +217,8 @@ test("a curved body is refused in the same words a Combine of it gets, and stays
   // The same words but for the block's number: the Combine's block is Body 2 of the design, the extrude's own prism has
   // no number until it builds, so it is said by the extrude's name alone (robot arm join, 2026-12-11: bodies named).
   assert.equal(words(ra, "Extrude 1"), words(rb, "Combine 1").replace("Extrude 1 (Body 2)", "Extrude 1"));
-  assert.match(words(rb, "Combine 1"), /^ITEM can't be made: where Extrude 1 \(Body 2\) and Sphere 1 \(Body 1\) meet, /);
+  assert.match(words(rb, "Combine 1"), why);
+  assert.equal(words(rb, "Combine 1").startsWith("ITEM can't be made: where Sphere 1 (Body 1) and Extrude 1 (Body 2) meet, "), where, words(rb, "Combine 1"));
   assert.ok(words(ra, "Extrude 1").length > "ITEM can't be made: ".length);
   assert.deepEqual(Object.keys(a.build.bodies), [body]);
   near(await a.volume(body), (500 * Math.PI) / 3);
