@@ -84,7 +84,7 @@ test("the tools start from the sketch toolbar's kinds, with their hints and undo
   assert.equal(isConstraintTool(startTool("line", "sketch-2")), false);
   assert.equal(constraintHint(startConstraintTool("fix", "s")), "Click a point to fix it where it is");
   assert.equal(constraintHint({ ...startConstraintTool("coincident", "s"), first: "p" }), "Click the point to move onto it");
-  assert.equal(constraintStep("coincident"), "Coincident");
+  assert.equal(constraintStep("coincident"), "Join points");
 });
 
 test("with Select, a constraint's mark is picked and Delete takes the constraint off", () => {

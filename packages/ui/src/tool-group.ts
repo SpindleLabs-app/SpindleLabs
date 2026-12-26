@@ -1,10 +1,10 @@
 // One group of the Fusion-style toolbar (U0f): a row of icon buttons over
-// the group's name, small and in capitals. A group with a menu has its
-// name as the menu's button ("CREATE ▾"), listing every tool of the group
-// with its icon and key, so a tool is one click from its icon and two from
-// its words. A group that is only a menu (Insert ▾) is one tall button,
-// its icon over its name. The row's buttons show only their icons; their
-// words stay as their accessible names, and their tooltips say them.
+// the group's name. A group with a menu has its name as the menu's button
+// ("Create ▾"), listing every tool of the group with its icon and key. A
+// group that is only a menu (Insert ▾) is one tall button, its icon over
+// its name. The row's buttons show their words under their icons where the
+// bar has room; where it has not the words stay as their accessible names,
+// and their tooltips say them.
 // Styles: src/styles/toolbar-group.css.
 
 import { withIcon, type IconName } from "./icons.ts";
@@ -16,7 +16,7 @@ export const TOOL_ICON_SIZE = 24;
 export interface ToolGroupOptions {
   /** The group's name: its label under the row, its menu's words, and its accessible name. */
   name: string;
-  /** A menu under the name ("CREATE ▾"); without one the name is plain words. */
+  /** A menu under the name ("Create ▾"); without one the name is plain words. */
   menu?: Omit<MenuButtonOptions, "label" | "icon" | "iconSize">;
   /** A group that is only its menu: the one tall button's icon (needs `menu`). */
   solo?: IconName;

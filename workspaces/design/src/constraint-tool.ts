@@ -33,13 +33,13 @@ import { curveAt, curveNear, lonePointNear, toSegment } from "./sketch-select.ts
 /** The constraint tools' kinds: the constraints' own, and Dimension for distances and diameters. */
 export type ConstraintKind = Exclude<SketchConstraint["kind"], "distance" | "diameter"> | "dimension";
 
-/** The constraint kinds the toolbar offers, in its order, with their names. */
-export const CONSTRAINT_TOOLS: readonly { kind: ConstraintKind; label: string; key?: string }[] = [
-  { kind: "horizontal", label: "Horizontal" },
-  { kind: "vertical", label: "Vertical" },
-  { kind: "coincident", label: "Coincident" },
-  { kind: "fix", label: "Fix" },
-  { kind: "dimension", label: "Dimension", key: "D" },
+/** The constraint kinds the toolbar offers, in its order, with their names in plain words and what each does (its tooltip). */
+export const CONSTRAINT_TOOLS: readonly { kind: ConstraintKind; label: string; key?: string; does: string }[] = [
+  { kind: "horizontal", label: "Level", does: "keep a line level, or two points level with each other (a horizontal constraint)" },
+  { kind: "vertical", label: "Upright", does: "keep a line upright, or one point straight above another (a vertical constraint)" },
+  { kind: "coincident", label: "Join points", does: "move one point onto another, and keep them together (a coincident constraint)" },
+  { kind: "fix", label: "Lock", does: "keep a point where it is (a fix constraint)" },
+  { kind: "dimension", label: "Dimension", key: "D", does: "type the size of a line, arc or circle, or the distance between two points" },
 ];
 
 /** What a constraint tool's pointer is over: a point, (Horizontal and Vertical) a line, or (Dimension) a line, arc or circle. */
@@ -254,7 +254,7 @@ export function constraintHint(tool: ConstraintTool): string {
   return tool.first === null ? `Click a line, or a point to keep still` : `Click the point to make ${word} the first (not a line)`;
 }
 
-/** The undo step's name for a constraint added: "Horizontal", "Fix"… */
+/** The undo step's name for a constraint added: "Level", "Lock"… */
 export const constraintStep = (kind: ConstraintKind | SketchConstraint["kind"] | "body"): string => (kind === "distance" || kind === "diameter" || kind === "body" ? "Dimension" : CONSTRAINT_TOOLS.find((t) => t.kind === kind)!.label);
 
 type Segment = readonly [SketchXY, SketchXY];

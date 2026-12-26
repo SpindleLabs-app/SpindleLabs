@@ -18,7 +18,7 @@ import { launch } from "./browser.mjs";
 import { decodePng } from "./png.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
-import { closePanels, sheetsClearFor, startWithBox } from "./start.mjs";
+import { closePanels, sheetsClearFor, startWithBox, sketchTool } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4233, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4233/?test-hooks";
@@ -192,7 +192,7 @@ try {
       await until(page, () => document.querySelector("#viewport").dataset.sketching === "true", null, "sketching on the top");
       await settle(page);
       assert.equal(await data(page, "sketchPicks"), "false", "no picks before Project");
-      if (tap) await press(page, "#sketch-tool-project", tap);
+      if (tap) await sketchTool(page, "project", tap);
       else await page.keyboard.press("p");
       await shown(page, "sketchPicks", "true");
       if (!tap) {

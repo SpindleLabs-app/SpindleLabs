@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMenuRows, menuMove, sketchToolbar, FINISH_TITLE, SNAP_TITLE, type MenuEntry } from "../src/sketch-toolbar.ts";
+import { createMenuRows, menuMove, sketchToolbar, DRAW_TITLE, FINISH_TITLE, FIRST_ON_PHONE, SNAP_TITLE, type MenuEntry } from "../src/sketch-toolbar.ts";
 import { sketchPanel } from "../src/sketch-panel.ts";
-import type { ToolKind } from "../src/sketch-tool.ts";
+import { SKETCH_TOOLS, type ToolKind } from "../src/sketch-tool.ts";
+import { CONSTRAINT_TOOLS } from "../src/constraint-tool.ts";
 
-test("the Create menu lists every tool with its key, in the tools' order, the three arcs under one Arc row", () => {
+test("the Draw menu lists every tool with its key, in the tools' order, the three arcs under one Arc row", () => {
   // Written out by hand: Line L, Rectangle R and (52c) the centre and 3-point rectangles beside it, Circle C and the
   // 3-point circle, then Arc opening 3-point arc A, Centre arc and Tangent arc (no keys: T is kept for Trim, Ben 10-29),
   // then (52c) Polygon opening the inscribed and circumscribed polygons, Slot opening its two kinds, Point, then (27d) Project P.
@@ -41,8 +42,8 @@ test("menu keys by hand: Down and Up wrap round five rows, Home and End jump, ot
 const { Window } = await import("happy-dom");
 
 /** A toolbar slot holding a modelling button, then the sketch toolbar, in a real DOM (happy-dom stands in for the browser). */
-function bar() {
-  const window = new Window();
+function bar(width = 1280) {
+  const window = new Window({ width, height: 800 });
   const doc = window.document as unknown as Document;
   const slot = doc.createElement("div");
   slot.id = "toolbar";
@@ -59,30 +60,73 @@ function bar() {
   let parted = 0;
   const t = sketchToolbar(slot, { tool: (k) => chosen.push(k), finish: () => finished++, snap: (on) => snaps.push(on), type: () => {}, remove: () => void removed++, construction: () => void turned++, separate: () => void parted++ });
   const $ = (id: string) => doc.getElementById(id) as HTMLElement;
-  return { doc, slot, t, $, chosen, snaps, finished: () => finished, removed: () => removed, turned: () => turned, parted: () => parted };
+  return { window, doc, slot, t, $, chosen, snaps, finished: () => finished, removed: () => removed, turned: () => turned, parted: () => parted };
 }
 
-test("hidden until shown; shown, the Create group comes first, then the modelling buttons, Snap, and Finish Sketch last", () => {
+/** A group's name for a screen reader, its buttons in order as [id, the word shown], and the name written under them. */
+const groupsOf = (slot: HTMLElement) =>
+  [...slot.children].filter((g) => !(g as HTMLElement).hidden && g.id !== "modelling").map((g) => ({
+    group: g.getAttribute("aria-label"),
+    buttons: [...g.querySelectorAll(".toolbar-group-row > button:not([hidden])")].map((b) => [b.id, b.querySelector(".tool-word")?.textContent]),
+    name: g.querySelector(".toolbar-group-name")?.textContent ?? null,
+  }));
+
+test("hidden until shown; shown, three named groups of tools with their words come first, then the modelling buttons, Snap, and Finish Sketch last", () => {
   const { slot, t, $ } = bar();
-  assert.equal($("sketch-create").closest<HTMLElement>(".tool-group")!.hidden, true);
-  assert.equal($("finish-sketch").closest<HTMLElement>(".tool-group")!.hidden, true);
+  assert.deepEqual(groupsOf(slot), []);
   t.show("line");
-  const groups = [...slot.children].map((g) => (g as HTMLElement).getAttribute("aria-label") ?? g.id);
-  assert.deepEqual(groups, ["Create", "modelling", "Snapping", "Finish"]);
-  // Select, Delete and Construction (47f), then the constraint tools (47d2) and Dimension (47e), end the Create group's row of tools (at phone width one row scrolled sideways, UI audit 2026-11-12).
-  const row = [...$("sketch-tool-line").parentElement!.querySelectorAll("button")].map((b) => b.id);
-  assert.deepEqual(row.slice(-9), ["sketch-tool-select", "sketch-delete", "sketch-construction", "sketch-separate", "sketch-tool-horizontal", "sketch-tool-vertical", "sketch-tool-coincident", "sketch-tool-fix", "sketch-tool-dimension"]);
+  // Written out by hand: what draws, what edits, and what sizes and rules a sketch; nothing in a group it is not named for.
+  assert.deepEqual(groupsOf(slot), [
+    { group: "Draw", name: "Draw ▾", buttons: [["sketch-tool-line", "Line"], ["sketch-tool-rectangle", "Rectangle"], ["sketch-tool-circle", "Circle"], ["sketch-tool-arc", "Arc"]] },
+    { group: "Edit", name: "Edit", buttons: [["sketch-tool-select", "Select"], ["sketch-delete", "Delete"], ["sketch-construction", "Construction"], ["sketch-separate", "Separate"]] },
+    { group: "Sizes and rules", name: "Sizes and rules", buttons: [["sketch-tool-dimension", "Dimension"], ["sketch-tool-horizontal", "Level"], ["sketch-tool-vertical", "Upright"], ["sketch-tool-coincident", "Join points"], ["sketch-tool-fix", "Lock"]] },
+    { group: "Snapping", name: null, buttons: [] },
+    { group: "Finish", name: null, buttons: [] },
+  ]);
+  const order = [...slot.children].filter((g) => !(g as HTMLElement).hidden).map((g) => g.getAttribute("aria-label") ?? g.id);
+  assert.deepEqual(order, ["Draw", "Edit", "Sizes and rules", "modelling", "Snapping", "Finish"]);
+  // Every button is named by its word, and its tooltip starts with it.
+  for (const b of slot.querySelectorAll(".toolbar-group-row > button:not([hidden])")) {
+    const word = b.querySelector(".tool-word")!.textContent!;
+    assert.equal(b.getAttribute("aria-label"), word);
+    assert.ok((b as HTMLElement).title.startsWith(word), `${b.id}: "${(b as HTMLElement).title}"`);
+  }
   // Type starts the row (UI audit 2026-11-12: at phone width the row is one line scrolled sideways, so Type stays in sight).
-  assert.equal(row[0], "sketch-type");
-  assert.equal($("sketch-tool-select").closest<HTMLElement>(".tool-group")!.hidden, false);
-  assert.equal($("sketch-snap").closest<HTMLElement>(".tool-group")!.hidden, false);
-  assert.equal($("sketch-create").closest<HTMLElement>(".tool-group")!.hidden, false);
-  assert.equal($("finish-sketch").closest<HTMLElement>(".tool-group")!.hidden, false);
+  assert.equal($("sketch-tool-line").parentElement!.firstElementChild!.id, "sketch-type");
   assert.equal($("finish-sketch").title, FINISH_TITLE);
   t.hide();
-  assert.equal($("finish-sketch").closest<HTMLElement>(".tool-group")!.hidden, true);
-  assert.equal($("sketch-snap").closest<HTMLElement>(".tool-group")!.hidden, true);
-  assert.equal($("sketch-tool-select").closest<HTMLElement>(".tool-group")!.hidden, true);
+  assert.deepEqual(groupsOf(slot), []);
+});
+
+test("every sketch tool is reached: a button of its own, or a row of the Draw menu", () => {
+  const { t, $ } = bar();
+  t.show("line");
+  for (const { kind } of [...SKETCH_TOOLS, ...CONSTRAINT_TOOLS]) assert.ok($(`sketch-tool-${kind}`) ?? $(`sketch-menu-${kind}`), kind);
+});
+
+test("at phone width Select, Line, Rectangle, Circle, Dimension and Delete come first, moved (not copied) there, and go home when it widens", () => {
+  const { window, slot, t, $, chosen } = bar(375);
+  t.show("line");
+  const ids = () => [...slot.querySelectorAll(".toolbar-group-row > button")].map((b) => b.id);
+  assert.deepEqual(FIRST_ON_PHONE, ["sketch-tool-select", "sketch-tool-line", "sketch-tool-rectangle", "sketch-tool-circle", "sketch-tool-dimension", "sketch-delete"]);
+  const small = ["sketch-type", ...FIRST_ON_PHONE, "sketch-tool-arc", "sketch-construction", "sketch-separate", "sketch-tool-horizontal", "sketch-tool-vertical", "sketch-tool-coincident", "sketch-tool-fix"];
+  assert.deepEqual(ids(), small);
+  $("sketch-tool-dimension").click();
+  assert.deepEqual(chosen, ["dimension"], "a moved button still works");
+  // happy-dom starts every media query as not matching: one resize at this width tells it that this one does.
+  window.dispatchEvent(new window.Event("resize"));
+  // Turned to a wider screen: every button back in its named group, and the first group gone; and back again.
+  $("sketch-tool-circle").focus();
+  window.happyDOM.setViewport({ width: 1280 });
+  const wide = ["sketch-type", "sketch-tool-line", "sketch-tool-rectangle", "sketch-tool-circle", "sketch-tool-arc", "sketch-tool-select", "sketch-delete", "sketch-construction", "sketch-separate", "sketch-tool-dimension", "sketch-tool-horizontal", "sketch-tool-vertical", "sketch-tool-coincident", "sketch-tool-fix"];
+  assert.deepEqual(ids(), wide);
+  assert.equal(groupsOf(slot)[0].group, "Draw");
+  assert.equal(slot.ownerDocument.activeElement?.id, "sketch-tool-circle", "the focus stays on its button");
+  window.happyDOM.setViewport({ width: 375 });
+  assert.deepEqual(ids(), small);
+  assert.equal(groupsOf(slot)[0].group, "Most used");
+  t.hide();
+  assert.deepEqual(groupsOf(slot), []);
 });
 
 test("Select and Delete (missing basics, 2026-11-04): Select chooses the Select tool and is pressed while it is in use; Delete is off until something is picked, then reports a press", () => {
@@ -172,39 +216,44 @@ test("the Snap button: pressed and \"Shape snap on\" at the start; a click asks 
 test("the tool in use: exactly its button pressed and its menu row ticked, keys in the titles", () => {
   const { t, $ } = bar();
   t.show("line");
-  const pressed = () => ["line", "rectangle", "circle", "arc", "centre", "tangent"].filter((k) => $(`sketch-tool-${k}`).getAttribute("aria-pressed") === "true");
+  const pressed = () => ["line", "rectangle", "circle", "arc"].filter((k) => $(`sketch-tool-${k}`).getAttribute("aria-pressed") === "true");
   const ticked = () => ["line", "rectangle", "circle", "arc", "centre", "tangent"].filter((k) => $(`sketch-menu-${k}`).getAttribute("aria-checked") === "true");
-  assert.deepEqual([pressed(), ticked()], [["line"], ["line"]]);
+  const lit = () => $("sketch-create").classList.contains("sketchbar-menu-holds");
+  assert.deepEqual([pressed(), ticked(), lit()], [["line"], ["line"], false]);
   t.showTool("arc");
-  assert.deepEqual([pressed(), ticked()], [["arc"], ["arc"]]);
+  assert.deepEqual([pressed(), ticked(), lit()], [["arc"], ["arc"], false]);
   assert.equal($("sketch-tool-circle").title, "Circle (C)");
-  assert.equal($("sketch-tool-project").getAttribute("aria-keyshortcuts"), "P");
-  // T is kept for Trim (Ben 10-29, step 52): the tangent arc has no key, so names none.
-  assert.equal($("sketch-tool-tangent").hasAttribute("aria-keyshortcuts"), false);
+  assert.equal($("sketch-tool-arc").getAttribute("aria-keyshortcuts"), "A");
   assert.equal($("sketch-menu-rectangle").textContent, "RectangleR", "the row's name, then its key");
-  assert.equal($("sketch-tool-centre").title, "Centre arc", "no key, so none named");
-  assert.equal($("sketch-tool-centre").hasAttribute("aria-keyshortcuts"), false);
+  // P is Project's key; T is kept for Trim (Ben 10-29, step 52), so the tangent arc has no key and its row names none.
+  assert.equal($("sketch-menu-project").querySelector("kbd")!.textContent, "P");
+  assert.equal($("sketch-menu-tangent").querySelector("kbd")!.textContent, "");
   // The Arc row is lit while one of its arcs is in use.
   assert.equal($("sketch-menu-group-arc").classList.contains("sketchbar-menu-holds"), true);
   t.showTool("line");
   assert.equal($("sketch-menu-group-arc").classList.contains("sketchbar-menu-holds"), false);
+  // A shape only the menu has: no button is pressed, so Draw ▾ is lit and says which.
   t.showTool("centre");
-  assert.deepEqual([pressed(), ticked()], [["centre"], ["centre"]]);
+  assert.deepEqual([pressed(), ticked(), lit()], [[], ["centre"], true]);
+  assert.equal($("sketch-create").title, `${DRAW_TITLE}. Drawing now: Centre arc`);
   assert.equal($("sketch-menu-group-arc").classList.contains("sketchbar-menu-holds"), true);
+  t.showTool("select");
+  assert.deepEqual([pressed(), ticked(), lit()], [[], [], false], "Select is not something drawn");
+  assert.equal($("sketch-create").title, DRAW_TITLE);
 });
 
 test("a tool button reports its tool; Finish Sketch reports finish", () => {
   const { t, $, chosen, finished } = bar();
   t.show("line");
   $("sketch-tool-circle").click();
-  $("sketch-tool-tangent").click();
-  assert.deepEqual(chosen, ["circle", "tangent"]);
+  $("sketch-tool-coincident").click();
+  assert.deepEqual(chosen, ["circle", "coincident"]);
   assert.equal(finished(), 0);
   $("finish-sketch").click();
   assert.equal(finished(), 1);
 });
 
-test("the Create menu: opens on its button with the tool in use focused, a row chooses and closes, the button toggles", () => {
+test("the Draw menu: opens on its button with the tool in use focused, a row chooses and closes, the button toggles", () => {
   const { doc, t, $, chosen } = bar();
   t.show("circle");
   assert.equal(t.menuOpen, false);

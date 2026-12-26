@@ -199,6 +199,28 @@ export function sheetsClearFor(page, covered = ["#timeline", "#undo", "#redo", "
   return page;
 }
 
+/**
+ * Chooses sketch tool `kind` as a person would: by its button on the sketch toolbar, or, for a shape with none of its own
+ * (Tangent arc, Project, a slot…), by its row in Draw ▾, opening the row that holds it first.
+ */
+export async function sketchTool(page, kind, tap) {
+  tap ??= await page.evaluate(() => navigator.maxTouchPoints > 0);
+  const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
+  if ((await page.locator(`#sketch-tool-${kind}`).count()) > 0) return press(`#sketch-tool-${kind}`);
+  await press("#sketch-create");
+  const group = await page.$eval(`#sketch-menu-${kind}`, (r) => r.closest(".sketchbar-submenu")?.previousElementSibling.id ?? null);
+  // With a mouse, coming to the row already opens its menu (a press would shut it again).
+  if (group !== null) await (tap ? page.tap(`#${group}`) : page.hover(`#${group}`));
+  await press(`#sketch-menu-${kind}`);
+}
+/** Whether `kind` is the sketch tool in use: its button pressed, or, with none of its own, its row in Draw ▾ ticked and Draw ▾ lit. */
+export const sketchToolOn = (page, kind) =>
+  page.evaluate((k) => {
+    const button = document.getElementById(`sketch-tool-${k}`);
+    if (button) return button.getAttribute("aria-pressed") === "true";
+    return document.getElementById(`sketch-menu-${k}`).getAttribute("aria-checked") === "true" && document.getElementById("sketch-create").classList.contains("sketchbar-menu-holds");
+  }, kind);
+
 /** Turns sketch grid snap on. On a phone its box is in the Properties sheet: opened for the tap and closed again, leaving the view clear to draw in (a no-op beyond that where there are no toggles). */
 export async function gridSnapOn(page) {
   await openPanel(page, "properties");

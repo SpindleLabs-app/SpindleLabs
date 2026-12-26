@@ -410,24 +410,23 @@ function toolbar(slot: HTMLElement, onClick: (b: ToolButton) => void, onSketch: 
   const constructSections = (): MenuSection[] => KIND_GROUPS.map((g) => ({ heading: g.heading, items: g.kinds.map((k) => ({ id: `construct-menu-${k.replaceAll("_", "-")}`, label: CONSTRUCT_WORDS[k], icon: g.shape as IconName, title: kindTitle(k), run: () => onConstruct(k) })) }));
   const constructing = constructOn
     ? (() => {
-        const g = toolGroup(document, { name: "Construct", solo: "plane", menu: { id: "construct-menu", title: "Planes, axes and points to build on, by name", sections: constructSections } });
+        const g = toolGroup(document, { name: "Construct", solo: "plane", menu: { id: "construct-menu", title: "Construct: planes, axes and points to build on", sections: constructSections } });
         g.element.dataset.modelling = "";
         return g;
       })()
     : coming("Construct", "construct-menu", "plane", "Construct: planes, axes and points to build on. Expected late 2027: open to see what is on the way.");
   // Fusion's order: Create, Modify, Construct, Inspect, Insert, then the exports.
   // The command search button (the S key's box for a touch screen, which has no S): first in the row so a phone's scroll never hides it.
-  const search = button("command-search-button", "Search commands", "Search commands: find a command by name (key S), type a few letters, then pick the one you want.", () => {});
+  const search = button("command-search-button", "Search", "Search: find any tool by typing what you want to do (key S).", () => {});
   search.dataset.modelling = ""; // like the S key, not while a sketch is edited
   const searching = toolGroup(document, { name: "Search" });
-  searching.element.classList.add("command-search-button");
+  searching.element.classList.add("command-search-button", "toolbar-group-single");
   searching.element.dataset.modelling = "";
   searching.add([search, "search"]);
   slot.append(searching.element, creating.element, modifying.element, constructing.element, inspecting.element, inserting.element);
-  /** The toolbar's own buttons as the command search names them: the group's name, then the button's ("Export STL"). */
-  const named: [string, HTMLButtonElement][] = [];
   for (const group of toolbarGroups()) {
     const g = toolGroup(document, { name: group.name });
+    if (group.buttons.length === 1) g.element.classList.add("toolbar-group-single");
     g.element.dataset.modelling = "";
     for (const b of group.buttons) {
       const el = button(`tool-${b.command.op}`, b.label, `${b.label}: ${b.title}`, () => onClick(b));
@@ -435,7 +434,6 @@ function toolbar(slot: HTMLElement, onClick: (b: ToolButton) => void, onSketch: 
       if (typeof b.command.shape === "string") el.dataset.shape = b.command.shape;
       g.add([el, b.icon]);
       made.push([b, el]);
-      named.push([`${group.name} ${b.label}`, el]);
     }
     slot.append(g.element);
   }
@@ -3667,7 +3665,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
 
   /**
    * A constraint the picks made (47d2): added on the kernel's solver as one
-   * undo step ("Horizontal", "Fix"…), in turn behind the clicks before it,
+   * undo step ("Level", "Lock"…), in turn behind the clicks before it,
    * or refused with the reason in the sketch panel and the constraints and
    * arcs that fight drawn red. A tool change, undo or Escape while the
    * solver works drops the answer: it was for a sketch no longer there.
