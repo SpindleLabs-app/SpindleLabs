@@ -215,18 +215,31 @@ test("four holes picked together are one Cut chosen by itself", async () => {
   await a.close();
 });
 
-test("a Cut the kernel refuses stays a Cut and says why; it never becomes a plug", async () => {
-  // Radius 4 at x = 36 in a radius 10 hole at x = 30: tangent to its wall inside (30 + 10 = 36 + 4), refused as a Cut.
+test("a rod down a round opening, touching its wall along a line, stays a piece: it shares no room with the box", async () => {
+  // Radius 4 at x = 36 in a radius 10 pocket at x = 30: tangent to its wall inside (30 + 10 = 36 + 4), all of it in the opening.
   const s = drilled([[30, 20, 10]]);
   const pocket = extrudeSketch(s, s.sketches[0].id, 28, true, undefined, { operation: "cut", bodies: ["body:feature-1"] }).doc;
   const a = await app(drilled([[36, 20, 4]], pocket));
+  await press(a, "#extrude");
+  await type(a, "-3");
+  assert.equal(op(a), "new");
+  await press(a, "#extrude-ok");
+  // The rod π·4²·3 beside the box less its pocket, π·10²·28.
+  await are(a, [Math.PI * 16 * 3, BOX - Math.PI * 100 * 28]);
+  await a.close();
+});
+
+test("a Cut the kernel refuses stays a Cut and says why; it never becomes a plug", async () => {
+  // Radius 4 at x = 56: tangent to the box's side x = 60 from inside (56 + 4), so the hole's wall would have no thickness
+  // along a line there, z 27..30, which is no solid.
+  const a = await app(drilled([[56, 20, 4]]));
   await press(a, "#extrude");
   await type(a, "-3");
   assert.equal(op(a), "cut");
   const before = a.doc();
   await press(a, "#extrude-ok");
   assert.equal(a.doc(), before, "nothing recorded");
-  assert.match(a.$("#extrude-error")!.textContent!, /^Extrude \d+ can't be made: /);
+  assert.match(a.$("#extrude-error")!.textContent!, /^Extrude \d+ can't be made: .*only touch along a line, from \[60, 20, (27|30)\] to \[60, 20, (27|30)\]/);
   assert.equal(op(a), "cut");
   await a.close();
 });
