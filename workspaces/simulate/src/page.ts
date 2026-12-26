@@ -1150,7 +1150,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const s = current();
     panel.replaceChildren(...(heatShown() ? [kindChooser()] : []), title());
     const box = el("div", "testlab-part testlab-part-pick");
-    const words = listed.length === 0 ? ["Nothing to test yet: make a part in DesignLab first."] : gettingParts ? [GETTING_PARTS] : partsShown ? [pickPartWords(touchNow()), "Or pick it from the list."] : [PICK_FROM_LIST];
+    const words = listed.length === 0 ? ["Nothing to test yet: make a part in DesignLab first."] : gettingParts ? [GETTING_PARTS] : partsShown ? [pickPartWords(touchNow()), phoneNow() ? "Or pick it from the list under Browser." : "Or pick it from the list."] : [PICK_FROM_LIST];
     tellNew([note, ...words]);
     if (note !== "") box.append(el("p", "testlab-page-status", note));
     words.forEach((w, i) => box.append(el("p", i === 0 ? "testlab-part-ask" : "testlab-page-note", w)));

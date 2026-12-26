@@ -1,6 +1,8 @@
 /* TestLab's suggestions after a Run (suggest.ts), under the results card. Colours are tokens. */
 .testlab-suggest { margin: var(--look-space-2) 0 0; padding: var(--look-space-2); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
 .testlab-suggest summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.testlab-suggest summary::before { content: "›"; width: 10px; margin-right: 6px; flex: none; font-size: 16px; line-height: 1; } /* the fold's mark: flex takes the browser's own */
+.testlab-suggest[open] summary::before { transform: rotate(90deg); }
 .testlab-suggest .testlab-suggest-intro { margin: var(--look-space-1) 0; color: var(--text-dim); font-size: 13px; }
 .testlab-suggest .testlab-suggest-list { margin: 0; padding-left: 1.4em; display: grid; gap: var(--look-space-2); }
 .testlab-suggest .testlab-suggest-list p { margin: 2px 0 0; overflow-wrap: anywhere; }

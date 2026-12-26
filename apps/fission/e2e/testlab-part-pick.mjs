@@ -3,7 +3,7 @@
 // The file, worked by hand (the home view looks along (-1, 1, -1)):
 //   Body 1, 20 mm cube, corner at (0, 0, 0). Body 2, 10 mm cube centred (-20, 40, -20): 30 steps further along the
 //   view's own way from Body 1's centre (10, 10, 10), so wholly behind it. Body 3, 20 mm cube, corner (0, -70, 0), red.
-//   Body 4, 20 mm cube, corner (60, 0, 0), hidden in Design.
+//   Body 4, 20 mm cube, corner (30, 0, 0), hidden in Design.
 // - Every body Design shows is there to click, arriving from Design, after a reload straight into TestLab and after
 //   Change part (each one's own pixel is lit body, not background; the hidden one's place is background).
 // - The panel asks "Click the part you want to test" ("Tap" with a finger); no Run, no "Not run yet", no simulation note.
@@ -46,21 +46,21 @@ const item = (n, label, type, parameters, of) => ({
   suppressed: false,
 });
 const cube = (n, side) => item(n, `Box ${n}`, "box", { width: side, depth: side, height: side });
-const move = (n, of, x, y, z) => item(n, `Move ${n}`, "move", { pivotX: 0, pivotY: 0, pivotZ: 0, turnX: 0, turnY: 0, turnZ: 0, x, y, z }, of);
-const features = [cube(1, 20), cube(2, 10), move(5, 2, -25, 35, -25), cube(3, 20), move(6, 3, 0, -70, 0), cube(4, 20), move(7, 4, 60, 0, 0)];
+const move = (n, of, x, y, z) => item(n, `Move ${n}`, "move", { pivotX: 0, pivotY: 0, pivotZ: 0, turnX: 0, turnY: 0, turnZ: 0, bodies: [`body:feature-${of}`], x, y, z }, of);
+const features = [cube(1, 20), cube(2, 10), move(5, 2, -25, 35, -25), cube(3, 20), move(6, 3, 0, -70, 0), cube(4, 20), move(7, 4, 30, 0, 0)];
 const project = {
   formatVersion: 2,
   links: [],
   materials: [],
   name: "Pick a part",
   units: { length: "mm" },
-  workspaces: { design: { nextId: 8, profiles: [], sketches: [], version: 6, timeline: { features }, hidden: ["body:feature-4"], colours: { "body:feature-3": "#d03030" } } },
+  workspaces: { design: { nextId: 8, profiles: [], sketches: [], version: 38, bodies: [1, 2, 3, 4].map((n) => ({ id: `body:feature-${n}`, number: n })), nextBody: 5, timeline: { features }, hidden: ["body:feature-4"], colours: { "body:feature-3": "#d03030" } } },
 };
 const FRONT_OF_1 = [10, 0, 10]; // its front face's middle
 const CENTRE_OF_1 = [10, 10, 10]; // on screen the same place as Body 2's centre, behind it
 const FRONT_OF_3 = [10, -70, 10];
-const HIDDEN_4 = [70, 10, 10];
-const EMPTY = [10, -110, 30];
+const HIDDEN_4 = [40, 10, 10];
+const EMPTY = [10, -10, 60]; // above Body 1
 
 const panelWords = (page) => page.evaluate(() => document.querySelector("section[aria-label='TestLab study']")?.textContent ?? "");
 const until = (page, fn, arg, what, timeout = 20000) => page.waitForFunction(fn, arg, { timeout }).catch(async () => assert.fail(`${what}: timed out (panel: "${(await panelWords(page)).slice(0, 300)}")`));
@@ -160,8 +160,10 @@ async function pickParts(width) {
   await at(page, FRONT_OF_3, tap);
   await asksWhatFor(page, "Strength test", "Testing Body 3");
   assert.equal(await picked(page), "Body 3");
-  const red = await pixel(page, FRONT_OF_1);
-  assert.ok(far(red, await pixel(page, EMPTY)) < 40, "then the part alone in the view");
+  // Then the part alone, framed: the camera looks at Body 3's middle, (10, -60, 10).
+  await screenOf(page, FRONT_OF_3); // the glide over
+  const { target } = await page.evaluate(() => window.fissionTest.camera());
+  assert.ok(far(target, [10, -60, 10]) < 5, `the part alone, framed: looking at ${target}`);
 
   // A reload lands straight in TestLab with the part kept; Change part shows them all again.
   await page.waitForTimeout(1500); // saved
@@ -212,6 +214,7 @@ async function pickParts(width) {
   assert.match(await panelWords(page), /This takes 1 held face and 1 load off Body 1\. Undo brings them back\./);
   if (shots) await page.screenshot({ path: `${shots}/testlab-part-asks-${width}.png` });
   await press("[data-testlab=keep-part]");
+  await until(page, () => document.querySelector(".testlab-page-body")?.textContent === "Testing Body 1", null, "Body 1 still");
   await openStep(page, "held");
   assert.match(await page.locator(".testlab-page-held li").first().textContent(), /^Front face/, "kept");
   await openStep(page, "pushed");

@@ -52,6 +52,8 @@
 .testlab-results .testlab-results-bar { flex: 1; height: 10px; border-radius: 5px; border: 1px solid var(--look-edge); }
 .testlab-results .testlab-results-how { margin: var(--look-space-2) 0 0; font-size: 13px; color: var(--text-dim); }
 .testlab-results .testlab-results-how summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; }
+.testlab-results .testlab-results-how summary::before { content: "›"; width: 10px; margin-right: 6px; flex: none; font-size: 16px; line-height: 1; } /* the fold's mark: flex takes the browser's own */
+.testlab-results .testlab-results-how[open] summary::before { transform: rotate(90deg); }
 /* A face named on the card is a button that turns the view to it (Ben, 19 Nov): a chip inside the sentence, big enough
    for a finger (28 px tall), a target mark before the name; one the design no longer has is struck through and dim. */
 .testlab-results .testlab-results-setup .testlab-results-face { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; margin: 1px 0; padding: 0 8px; border: 1px solid var(--accent); border-radius: 14px; background: transparent; color: var(--accent-text); font: inherit; line-height: 1.2; text-align: left; cursor: pointer; }

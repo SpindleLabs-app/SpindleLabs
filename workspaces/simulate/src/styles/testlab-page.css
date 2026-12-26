@@ -33,6 +33,8 @@
 .testlab-page .testlab-page-material select { width: 100%; max-width: 100%; min-height: 40px; } /* width 100%: a long material name (23 since 10 Dec 2026) never widens the panel */
 .testlab-page .testlab-page-sources { margin: var(--look-space-2) 0; font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; }
 .testlab-page .testlab-page-sources summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; }
+.testlab-page .testlab-page-sources summary::before { content: "›"; width: 10px; margin-right: 6px; flex: none; font-size: 16px; line-height: 1; } /* the fold's mark: flex takes the browser's own */
+.testlab-page .testlab-page-sources[open] summary::before { transform: rotate(90deg); }
 .testlab-page .testlab-page-sources p { margin: var(--look-space-1) 0; }
 
 /* The testlab-page panel in the properties as a rounded floating card like Design's, on wide screens (UI review 2026-11-18, finding 2): it was a flat grey column docked down the right edge. theme.css makes the room round it. Tokens only. */
