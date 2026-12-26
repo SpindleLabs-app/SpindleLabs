@@ -133,7 +133,7 @@ export function measureView(d: MeasureDeps): MeasureView {
       return at ? [{ severity: "info" as const, point: at }] : [];
     });
     if (o || faces.length > 0 || corners.length > 0) {
-      const base = o ?? { id: MEASURE_OVERLAY, label: "Measure", places: [] };
+      const base = o ?? { id: MEASURE_OVERLAY, label: "", places: [] };
       d.showOverlay({ ...base, marks: faces, places: [...(base.places ?? []), ...corners] });
     }
     else d.clearOverlay(MEASURE_OVERLAY);

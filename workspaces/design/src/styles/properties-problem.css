@@ -1,0 +1,6 @@
+/* The phone's Properties button, which opens the sheet, wears the same mark
+   as the folded Properties card while a step didn't work. */
+@media (max-width: 640px) {
+  .properties-problem:is(#workspace:has(#properties[data-problem]) *) { color: var(--warn); border-color: var(--warn); }
+  .properties-problem:is(#workspace:has(#properties[data-problem]) *)::after { content: " ⚠"; }
+}

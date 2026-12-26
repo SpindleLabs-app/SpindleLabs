@@ -620,8 +620,8 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
           summary.prepend(room);
           li.append(shut);
         }
-        // The Bodies folder's All (Ben, 2026-12-10): selects every body its rows can select; a button, so a phone has it too.
-        if (n.id === "bodies") li.append(selectAllButton(document, onSelectAll));
+        // The Bodies folder's All (Ben, 2026-12-10), with two or more to select: every body its rows can select; a button, so a phone has it too.
+        if (n.id === "bodies" && n.children.length > 1) li.append(selectAllButton(document, onSelectAll));
         details.append(summary, list(n.children));
         li.append(details);
       } else {
@@ -791,6 +791,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   if (putAwayByRestore !== null && !restored) stopEditingSketch(); // that sketch was the old project's
   let keepCamera = ctx.history.restoring() || restored;
   putAwayByRestore = null;
+  // A file just opened starts with its folders as they start, not as the last design's were left.
+  if (loaded !== undefined && !keepCamera) folding.delete("sketches");
   const left = restored ? leftByRestore : null;
   leftByRestore = null;
   /** Whether Body facts' press is what shows the numbers now, on a wide screen (the fold's reveal) or a phone (the sheet). */
@@ -1218,7 +1220,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (run !== printCheckRuns || !printCheckOn || !shown || lastScene !== scene || explodeSpread !== null) return;
       const { found, overlays } = checkShown(scene.bodies.map((b) => b.view.mesh), printRulesIn(storage), currentUnit(ctx.properties.ownerDocument));
       for (const id of ALL_PRINT_CHECK_IDS) if (!overlays.some((o) => o.id === id)) viewport.clearOverlay(id);
-      for (const o of overlays) viewport.setOverlay(o);
+      // The last line ends with a ✕ that turns the check off.
+      overlays.forEach((o, i) => viewport.setOverlay(i === overlays.length - 1 ? { ...o, close: { label: "Turn off the print check", run: togglePrintCheck } } : o));
       viewport.element.dataset.printCheck = printCheckSummary(found); // read by the e2e test
       const words = overlays.map((o) => o.label).join(". ");
       if (words !== printCheckSaid) say(words);
@@ -5582,12 +5585,21 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** Exploded view on at `spread`, or off (null): the view only, nothing recorded. */
   function setExploded(spread: number | null) {
+    const opens = spread !== null && explodeSpread === null;
     explodeSpread = spread;
     explodeButton.setAttribute("aria-pressed", String(spread !== null));
     greyExplode();
     explodeBar.hidden = spread === null || !shown; // DesignLab's own bar: never over another workspace's view (A6-9)
     if (spread !== null && spreadInput.ownerDocument.activeElement !== spreadInput) spreadInput.value = String(Math.round(spread * 100));
     viewport.element.dataset.exploded = spread === null ? "" : String(spread); // read by the e2e test
+    // Framed once as it opens, from the angle looked from, with room for the whole slider: no body leaves the view at 100, and
+    // the slider and Done leave the camera where it is.
+    if (opens && lastScene && shown) {
+      explodeSpread = 1;
+      showBodies(lastScene);
+      viewport.element.dataset.explodeFramed = String(viewport.fitKeepAngle?.()?.radius); // read by the e2e test
+      explodeSpread = spread;
+    }
     if (lastScene && shown) showBodies(lastScene); // asleep, the shared view is another workspace's
     showPrintCheck();
   }

@@ -217,7 +217,8 @@ test("a sketch on a construction plane: greyed with it; with it deleted it stays
   assert.deepEqual(status(offBuild, ex.id), { status: "greyed", by: plane });
   assert.equal(greyedBy(off, off.timeline.features.find((f) => f.id === ex.id)!), plane);
   const words = deleteWords(ex.doc, deleteItem(ex.doc, plane), plane);
-  assert.ok(words !== null && /Sketch 1 is drawn on Plane 1/.test(words.words) && /stays where it is and shows its plane is lost/.test(words.words), JSON.stringify(words));
+  assert.equal(words?.words, "Sketch 1 and Extrude 1 are built on Plane 1.");
+  assert.deepEqual(words.each, ["Sketch 1 stays where it is, but loses its plane", "Extrude 1 stays where it is, with a warning"]);
   const gone = deleteItem(ex.doc, plane);
   const { build, box } = await boxes(gone);
   const r = status(build, s.id) as Extract<FeatureResult, { status: "built" }>;

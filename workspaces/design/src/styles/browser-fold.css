@@ -28,12 +28,12 @@
   /* A sketch's row takes the line, its ⋯ at the end. */
   .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .delete-ask-row { justify-content: flex-start; }
   .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .delete-ask-row > .tree-row:not(#none) { flex: 1 1 auto; min-width: 0; }
-  /* Slim rows like Fusion's (U0a): one line each, 22 px tall with 2 px
-     between, smaller words; a label too long for the panel ends in "…" and
+  /* Slim rows (U0a): one line each, 28 px tall, easy to hit with a mouse; a label too long for the panel ends in "…" and
      its tooltip (the row's title) has it whole. */
-  .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) :is(.tree summary, .tree-row:not(#none), .delete-ask-more:not(#none)) { margin: 1px 0; font-size: 13px; line-height: 18px; }
-  .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .tree-row:not(#none) { padding: 1px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
-  .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .delete-ask-more:not(#none) { width: auto; flex: none; min-width: 24px; padding: 1px 4px; }
+  .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) :is(.tree summary, .tree-row:not(#none), .delete-ask-more:not(#none)) { margin: 0; font-size: 13px; line-height: 18px; }
+  .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .tree summary { padding-block: 5px; }
+  .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .tree-row:not(#none) { padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .delete-ask-more:not(#none) { width: auto; flex: none; min-width: 24px; padding: 4px; }
   .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .delete-ask-row { gap: 2px; }
   .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .tree .tree { padding-left: 12px; }
 }
@@ -45,7 +45,7 @@
    so a red row's icon is red too. */
 .browser-fold .browser-row-icon { flex: none; margin-right: 5px; vertical-align: -3px; opacity: 0.85; }
 .browser-fold .tree summary .browser-row-icon { margin-left: 2px; }
-.browser-fold .browser-row-eye:not(#none) { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; padding: 1px 3px; background: none; border: 1px solid transparent; border-radius: 3px; color: var(--text-b5bbc4); cursor: pointer; }
+.browser-fold .browser-row-eye:not(#none) { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; padding: 1px 3px; background: none; border: 1px solid transparent; border-radius: 3px; color: var(--text-b5bbc4); cursor: pointer; }
 .browser-fold .browser-row-eye:not(#none):hover, .browser-fold .browser-row-eye:not(#none):focus-visible { border-color: var(--line-strong); color: var(--text); }
 .browser-fold .browser-row-eye[data-shut="true"]:not(#none) { color: var(--text-6f7680); }
 .browser-fold .browser-row-hidden > .tree-row { opacity: 0.55; }
@@ -70,18 +70,21 @@
    title before its folder icon, but sits beside the title in the page, not
    in it: a button inside a button is lost to a screen reader (bug-reports
    #52). The title keeps the room for it (.browser-eye-room: as wide and as
-   high as the eye, so the folder's line stays as slim as a row's,
-   layout.mjs: 22 px at most), and the eye is laid over that room: past the
+   high as a line of words, so the folder's line stays as slim as a
+   row's, layout.mjs), and the eye is laid over that room: past the
    title's padding and its fold arrow. The Bodies folder's All
    (select-all-bodies.css) is laid over the line's end the same way. */
 .browser-fold .browser-folder { position: relative; --browser-title-pad: 2px; --browser-arrow: 12.7px; }
 .browser-fold .browser-eye-room { display: inline-block; width: 24px; height: 18px; margin: -3px 2px -3px 0; vertical-align: -3px; }
-.browser-fold:is(#workspace #browser > *) .browser-folder > .browser-row-eye:not(#none) { position: absolute; z-index: 1; left: calc(var(--browser-title-pad) + var(--browser-arrow)); top: 2px; height: 18px; margin: 0; padding-block: 0; }
+.browser-fold:is(#workspace #browser > *) .browser-folder > .browser-row-eye:not(#none) { position: absolute; z-index: 1; left: calc(var(--browser-title-pad) + var(--browser-arrow)); top: 2px; height: 24px; margin: 0; padding-block: 0; }
 .browser-fold .browser-folder:has(> :is(.browser-row-eye, .select-all-bodies):hover) > details > summary { background: var(--fill-120-165-230-01); }
 @media (min-width: 641px) {
   .browser-fold:is(#workspace:not([data-split="on"]) #browser > *) .browser-folder { --browser-title-pad: 6px; --browser-arrow: 13.8px; }
 }
 @media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) {
-  .browser-fold .browser-eye-room { width: 44px; height: 44px; vertical-align: -14px; }
-  .browser-fold:is(#workspace #browser > *) .browser-folder > .browser-row-eye:not(#none) { top: 1px; height: 44px; }
+  /* A folder's line is as tall as a row, in the same plain words as on a wide screen. */
+  .browser-fold .tree summary:not(#none) { box-sizing: border-box; min-height: 44px; padding-block: 12px; line-height: 20px; font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--text-c4cbd5); }
+  .browser-fold .browser-folder:not(#none) { --browser-arrow: 14.8px; }
+  .browser-fold .browser-eye-room { width: 44px; }
+  .browser-fold:is(#workspace #browser > *) .browser-folder > .browser-row-eye:not(#none) { top: 0; height: 44px; }
 }
