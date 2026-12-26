@@ -23,7 +23,7 @@ export { openElsewhere, openElsewhereWords, type OpenElsewhere } from "./open-el
 export { commandSearch, matchCommands, shellCommands, type Command, type CommandSearch } from "./command-search.ts";
 export { signKey, turnSign } from "./sign-key.ts";
 export { announcer, SAID_KEPT } from "./announcer.ts";
-export { arrowKeys, startKeyFocus } from "./key-focus.ts";
+export { arrowKeys, focusQuietly, startKeyFocus } from "./key-focus.ts";
 export { closeOnBackdrop, type BackdropParts } from "./backdrop.ts";
 export { askInRow, type RowQuestionParts } from "./row-question.ts";
 export { dialogButton, dialogButtonLook, dialogShell, type DialogButtonLook, type DialogShell, type DialogShellParts, type DialogSize } from "./dialog-shell.ts";

@@ -20,7 +20,7 @@ export const NOT_KEPT = "This project isn't kept in this browser yet, so it has 
 
 /** The time of day, and the day too when it isn't `now`'s, in the reader's own way ("14:05", "3 Nov, 14:05"). */
 export function versionTime(at: Date, now: Date): string {
-  const time = at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   return at.toDateString() === now.toDateString() ? time : `${at.toLocaleDateString(undefined, { day: "numeric", month: "short" })}, ${time}`;
 }
 

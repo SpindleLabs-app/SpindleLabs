@@ -16,6 +16,9 @@
 .dialog-shell .dialog-shell-main:not(#none) { font-weight: 600; color: var(--look-on-accent); background: var(--look-primary-fill); border-color: transparent; box-shadow: var(--look-primary-glow); }
 .dialog-shell .dialog-shell-danger:not(#none) { color: var(--danger); border-color: var(--danger); }
 .dialog-shell .dialog-shell-button:disabled:not(#none) { opacity: 0.5; box-shadow: none; cursor: default; }
+/* The keys' ring, off until a key is pressed when a mouse or a finger opened it (key-focus.ts, focusQuietly). */
+.dialog-shell .dialog-shell-button:not(#none):focus-visible { outline: 2px solid var(--look-accent); outline-offset: 2px; }
+.dialog-shell[data-quiet] button:not(#none):focus-visible { outline: none; }
 @media (hover: hover) {
   .dialog-shell .dialog-shell-button:not(#none, .dialog-shell-main, .dialog-shell-danger, :disabled):hover { border-color: var(--look-accent); color: var(--look-accent-text); }
   .dialog-shell .dialog-shell-main:not(#none, :disabled):hover { filter: brightness(1.08); }

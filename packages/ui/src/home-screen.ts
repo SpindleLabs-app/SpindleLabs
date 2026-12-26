@@ -7,6 +7,7 @@
 import { savedWhen } from "./project-list.ts";
 import { homeBackdrop, motionChoiceOf, type MotionChoice, type Surface } from "./home-backdrop.ts";
 import { iconSvg, type IconName } from "./icons.ts";
+import { focusQuietly } from "./key-focus.ts";
 import { menuButton } from "./menu-button.ts";
 
 /** What the screen needs of a kept project (@fission/storage ProjectSummary). */
@@ -508,6 +509,7 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
   return {
     async show() {
       say("");
+      const from = doc.activeElement;
       release(); // shown again while up: take only what is there now
       // Dialogs are left alone: a modal one keeps the page out of reach by itself, and one made inert here takes no focus
       // and no typing when it opens over the screen (Ben, 2026-12-09: the preview password's boxes took no keys).
@@ -524,9 +526,10 @@ export function homeScreen(doc: Document, parts: HomeParts): HomeScreen {
       backdrop.choose(motionChoiceOf(stored)); // chosen in Settings, or by a press here last time
       beforePause = "system";
       backdrop.start();
-      (root.querySelector<HTMLButtonElement>("#home-carry-on") ?? root.querySelector<HTMLButtonElement>("#home-new"))?.focus();
+      const first = () => root.querySelector<HTMLButtonElement>("#home-carry-on") ?? root.querySelector<HTMLButtonElement>("#home-new")!;
+      focusQuietly(root, first(), from);
       await fill();
-      (root.querySelector<HTMLButtonElement>("#home-carry-on") ?? root.querySelector<HTMLButtonElement>("#home-new"))?.focus();
+      first().focus();
     },
     hide,
     probeBackdrop(extraMs) {

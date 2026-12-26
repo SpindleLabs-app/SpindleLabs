@@ -6,7 +6,7 @@
 // in it, so no tool runs behind it. What goes in it, and its styles, are its feature's own.
 // Styles: src/styles/dialog-shell.css.
 import { closeOnBackdrop } from "./backdrop.ts";
-import { arrowKeys } from "./key-focus.ts";
+import { arrowKeys, focusQuietly } from "./key-focus.ts";
 
 /** How big a pop-up is, and where a phone puts it. */
 export type DialogSize = "question" | "typed-question" | "page";
@@ -110,12 +110,15 @@ export function dialogShell(doc: Document, parts: DialogShellParts): DialogShell
     body,
     foot,
     show(focus) {
-      if (!dialog.open) {
+      const from = doc.activeElement; // before the browser moves it
+      if (dialog.open) {
+        (focus ?? close).focus();
+      } else {
         if (typeof dialog.showModal === "function") dialog.showModal();
         else dialog.setAttribute("open", "");
         body.scrollTop = 0;
+        focusQuietly(dialog, focus ?? close, from);
       }
-      (focus ?? close).focus();
     },
     finish,
     get open() {

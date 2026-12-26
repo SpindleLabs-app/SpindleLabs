@@ -12,6 +12,8 @@
 .home-screen .home-card-words { display: grid; gap: 2px; min-width: 0; }
 .home-screen .home-card-label { font-size: 13px; color: var(--text-dim); }
 .home-screen .home-card-name { font-size: 20px; overflow-wrap: anywhere; }
+/* No ring on the first button until a key is pressed (key-focus.ts, focusQuietly). */
+.home-screen[data-quiet] button:not(#none):focus-visible { outline: none; }
 .home-screen .home-actions { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }
 .home-screen .home-find { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }
 .home-screen .home-find[hidden] { display: none; }

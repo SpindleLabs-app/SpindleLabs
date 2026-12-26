@@ -9,7 +9,7 @@
 .guide-panels .guide-more-open span { display: inline-block; margin-right: 6px; padding: 4px 10px; font-size: 13px; font-weight: 600; line-height: 1.1; text-decoration: none; border-radius: 999px; background: var(--line-white-018); }
 .guide-panels .guide-more-open[aria-expanded="true"] span { background: var(--look-accent); }
 
-.guide-panels .guide-more, .guide-panels .guide-contents { position: absolute; top: 58px; right: 16px; bottom: 76px; width: min(420px, 40vw); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 14px 20px 20px; font-size: 14.5px; line-height: 1.5; border-radius: var(--look-radius-l); background: var(--look-float); border: 1px solid var(--look-edge); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: var(--look-top-light), var(--look-shadow-2); outline: none; }
+.guide-panels .guide-more, .guide-panels .guide-contents { position: absolute; top: 58px; right: 16px; max-height: calc(100% - 134px); width: min(420px, 40vw); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 14px 20px 20px; font-size: 14.5px; line-height: 1.5; border-radius: var(--look-radius-l); background: var(--look-float); border: 1px solid var(--look-edge); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: var(--look-top-light), var(--look-shadow-2); outline: none; }
 .guide-panels .guide-more[hidden], .guide-panels .guide-contents[hidden] { display: none; }
 .guide-panels .guide-more h2, .guide-panels .guide-contents h2 { margin: 0 0 10px; font-size: 22px; line-height: 1.2; }
 .guide-panels .guide-more h3, .guide-panels .guide-contents h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--text-dim); }
