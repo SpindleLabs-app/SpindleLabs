@@ -126,7 +126,7 @@ test("each refusal fails the Combine in words and changes no body", async () => 
   };
   cache = new BodyCache(refusing);
   build = await rebuildTimeline(join.doc, cache, refusing);
-  assert.deepEqual(build.results[join.id], { status: "failed", cause: "error", message: "Combine 1 can't be made: the result would touch itself along an edge", touches: [touch] });
+  assert.deepEqual(build.results[join.id], { status: "failed", cause: "error", message: "Combine 1 can't be made: where Box 1 (Body 1) and Box 2 (Body 2) meet, the result would touch itself along an edge", bodies: edge.bodies, touches: [touch] });
   assert.deepEqual(Object.keys(build.bodies).sort(), edge.bodies.slice().sort());
   await cache.close();
   // 36d: a result the kernel says would be too thin (its "thin-result", 36a's refusal of walls and edges under 0.001
