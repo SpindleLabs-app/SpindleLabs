@@ -11,6 +11,11 @@
 @media (min-width: 1260px) and (min-height: 501px) {
   .sketchbar:not(#workspace[data-split="on"] *) #sketch-snap:not(#none) { flex-direction: column; gap: 2px; padding: 4px 8px; font-size: 13px; line-height: 16px; }
 }
+/* The narrowest bar with words: tighter, so a wide sans-serif (DejaVu, as CI has) keeps Finish Sketch in the one row. */
+@media (min-width: 1260px) and (max-width: 1365px) and (min-height: 501px) {
+  .sketchbar.toolbar-group:not(#workspace[data-split="on"] *) .toolbar-group-tool:not(#none) { padding: 0 3px; }
+  .sketchbar #finish-sketch#finish-sketch:not(#none) { padding: 7px 14px; }
+}
 /* UX2c: Finish Sketch is the sketch's one main action, so it takes the bright blue fill (it was green). */
 .sketchbar #finish-sketch:not(#none) { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); box-shadow: var(--look-primary-glow); border-radius: var(--look-radius-pill); font-weight: 600; padding: 7px 18px; }
 .sketchbar #finish-sketch:not(#none):hover { filter: brightness(1.08); }

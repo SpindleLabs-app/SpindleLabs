@@ -14,8 +14,9 @@
   .phone-float .phone-float-finish:disabled:not(#none) { background: var(--look-field); border-color: var(--line-strong); color: var(--text-dim); box-shadow: none; opacity: 1; }
   .phone-float .phone-float-plane:not(#none) { min-width: 44px; padding: 0 8px; }
   .phone-float .phone-float-words { flex-basis: 100%; padding: 0 4px; color: var(--text-d7dde5); font-size: 14px; }
-  /* The three planes and Cancel in one row at 375 px. */
-  .phone-float[data-kind="pick"] button:not(#none) { padding: 0 8px; }
+  /* The three planes and Cancel in one row at 375 px, with a wide sans-serif too (CI's DejaVu: 236 px of buttons at 8 px padding, and 249 px of room). */
+  .phone-float[data-kind="pick"]:not([hidden]) { column-gap: 4px; }
+  .phone-float[data-kind="pick"] button:not(#none) { padding: 0 6px; }
   /* Finish Combine and Cancel in one row at 375 px with a wide sans-serif too (CI's DejaVu made the bar 266 px against its 263 px, so Cancel wrapped under it: #504). */
   .phone-float[data-kind="combine"] button:not(#none) { padding: 0 8px; }
   /* What is wrong (phone-float.ts floatWhy): at most three lines, so the bar never grows over the view. */

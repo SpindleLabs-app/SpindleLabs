@@ -153,7 +153,12 @@ export function copyPanel(slot: HTMLElement, on: CopyEvents): CopyPanel {
     get previewed() {
       return pointed ?? plane;
     },
-    showPreview: (words) => say(shownWords, words),
+    // Said once a plane is chosen, never while one is only pointed at: words that come and go with the pointer move the
+    // buttons under it (a phone's sheet grows upward), so the pointer left the button, the words went, and it began again.
+    showPreview(words) {
+      if (plane === null) say(shownWords, "");
+      else if (pointed === null || pointed === plane) say(shownWords, words);
+    },
     showError: (words) => say(error, words),
     get ready() {
       return !box.hidden && kind === "mirror" && !ok.disabled;

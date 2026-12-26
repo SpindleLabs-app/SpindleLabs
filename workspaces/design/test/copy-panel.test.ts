@@ -59,6 +59,27 @@ test("a plane pointed at with a mouse is previewed and not chosen; a finger only
   assert.equal(panel.previewed, "XZ");
 });
 
+// Words that came and went with the pointer moved the button out from under it on a phone's sheet, which then jumped at every frame.
+test("the preview's words come with a plane chosen, never with one pointed at", () => {
+  const { panel, $, point, said } = setup();
+  panel.show("mirror", []);
+  panel.setBodies(["Body 1"]);
+  point("mirror-plane-xy", "pointerenter");
+  panel.showPreview("The words");
+  assert.equal(said("copy-preview"), "", "only pointed at");
+  $("mirror-plane-xy").click();
+  panel.showPreview("The words");
+  assert.equal(said("copy-preview"), "The words", "chosen");
+  // Another pointed at and left: the words stay as they were throughout.
+  point("mirror-plane-xy", "pointerleave");
+  point("mirror-plane-xz", "pointerenter");
+  panel.showPreview("");
+  assert.equal(said("copy-preview"), "The words", "pointing elsewhere changes nothing");
+  point("mirror-plane-xz", "pointerleave");
+  panel.showPreview("");
+  assert.equal(said("copy-preview"), "", "put away with nothing pointed at");
+});
+
 test("Duplicate asks only for the body: no planes and no OK", () => {
   const { panel, $, said } = setup();
   panel.show("duplicate", []);

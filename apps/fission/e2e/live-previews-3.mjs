@@ -311,12 +311,16 @@ async function mirrorJourney(width, height, tap) {
     await press(page, "#modify-menu-mirror", tap);
     await page.waitForSelector("#mirror-plane-xy", { state: "visible" });
     assert.equal(await viewData(page, "mirrorPreview"), "", "nothing drawn before there is a plane");
-    // Pointed at with a mouse, or tapped: the mirror image drawn, x 0..40, y 0..30, z −20..0, and said in the panel.
+    // Pointed at with a mouse, or tapped: the mirror image drawn, x 0..40, y 0..30, z −20..0. Tapped, so chosen, it is said in the
+    // panel too; only pointed at, the panel keeps its size, so no button moves from under the pointer (it once jumped at every frame).
+    const panelBox = () => page.$eval("#copy-panel", (p) => [p.getBoundingClientRect().top, p.getBoundingClientRect().height]);
+    const before = await panelBox();
     if (tap) await page.tap("#mirror-plane-xy");
     else await page.hover("#mirror-plane-xy");
     await until(page, () => document.getElementById("viewport").dataset.mirrorPreview === "XY", null, "the XY mirror previewed");
     nearBox(box6(await viewData(page, "mirrorPreviewBox")), [0, 0, -20, 40, 30, 0], "the preview's box");
-    assert.equal(await page.$eval("#copy-preview", (h) => (h.checkVisibility() ? h.textContent : "")), "The see-through body is the mirror image OK makes.");
+    assert.equal(await page.$eval("#copy-preview", (h) => (h.checkVisibility() ? h.textContent : "")), tap ? "The see-through body is the mirror image OK makes." : "");
+    if (!tap) assert.deepEqual(await panelBox(), before, "pointing at a plane moves nothing");
     if (shots) await page.screenshot({ path: `${shots}/live3-mirror-${tag}.png` });
     // The pointer gone with nothing chosen, or the tool cancelled: put away, nothing recorded.
     if (tap) await page.tap("#float-cancel");
