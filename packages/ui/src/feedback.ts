@@ -411,16 +411,6 @@ export function feedbackDialog(doc: Document, hooks: FeedbackHooks): { show(kind
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".feedback-kind");
     if (b) choose(b.dataset.kind as FeedbackKind);
   });
-  kinds.addEventListener("keydown", (e) => {
-    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const at = FEEDBACK_KINDS.findIndex((k) => k.id === kind);
-    const next = FEEDBACK_KINDS[(at + step + FEEDBACK_KINDS.length) % FEEDBACK_KINDS.length].id;
-    choose(next);
-    kindButtons.find((b) => b.dataset.kind === next)?.focus();
-  });
-
   setKind("idea");
   setMode("send");
   cancel.addEventListener("click", () => shell.finish());
