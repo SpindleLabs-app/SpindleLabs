@@ -24,10 +24,10 @@ const shots = process.env.E2E_SHOTS;
 
 const until = (page, fn, arg, what) =>
   page.waitForFunction(fn, arg, { timeout: 10000 }).catch(async () => {
-    const shown = await page.evaluate(() => `status "${document.querySelector("#sketch-status")?.textContent}", points "${document.querySelector("#viewport").dataset.sketchPoints}", constraints "${document.querySelector("#viewport").dataset.sketchConstraints}", volume "${document.querySelector("#volume")?.textContent}"`);
+    const shown = await page.evaluate(() => `status "${document.querySelector("#sketch-status")?.textContent}", points "${document.querySelector("#viewport").dataset.sketchPoints}", constraints "${document.querySelector("#viewport").dataset.sketchConstraints}", volume "${document.querySelector("#volume-full")?.textContent}"`);
     assert.fail(`${what}: timed out; the page shows ${shown}`);
   });
-const volume = (page, want, what) => until(page, (w) => Math.abs(parseFloat((document.querySelector("#volume")?.textContent ?? "").replace(/,/g, "")) - w) < 1e-3, want, what);
+const volume = (page, want, what) => until(page, (w) => Math.abs(parseFloat((document.querySelector("#volume-full")?.textContent ?? "").replace(/,/g, "")) - w) < 1e-3, want, what);
 const row = (page, body) => page.locator(`#browser .tree-row[data-node="body-${body}"], #browser .tree-row[data-node="bodies/body-${body}"]`).first();
 
 let failed = false;

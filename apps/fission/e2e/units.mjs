@@ -75,8 +75,12 @@ try {
     assert.deepEqual(await sizes(page), ["1.575", "1.181", "0.787"]);
     assert.equal(await page.locator("#height-row .unit-name").textContent(), "in");
     // 24,000 mm³ / 25.4³ (16,387.064) = 1.464569858 in³ (ten figures, as in mm); the surface 2 (40·30 + 40·20 + 30·20) = 5200 mm² / 645.16 = 8.060016120 in².
-    assert.equal(await page.textContent("#volume"), "1.464569858 in³");
-    assert.equal(await page.textContent("#area"), "8.06001612 in²");
+    // Four figures to read, all ten in Details and the tooltip.
+    assert.equal(await page.textContent("#volume"), "1.465 in³");
+    assert.equal(await page.textContent("#area"), "8.06 in²");
+    assert.equal(await page.textContent("#volume-full"), "1.464569858 in³");
+    assert.equal(await page.textContent("#area-full"), "8.06001612 in²");
+    assert.equal(await page.getAttribute("#volume", "title"), "1.464569858 in³");
     if (shots) await page.screenshot({ path: `${shots}/units-inch-1280.png` });
     await chooseUnit(page, "mm");
     assert.deepEqual(await sizes(page), ["40", "30", "20"]);
@@ -91,7 +95,7 @@ try {
     await chooseUnit(page, "in");
     await page.fill("#width", "2");
     // 30,480 mm³ / 16,387.064 = 1.860003720 in³.
-    await page.waitForFunction(() => document.getElementById("volume").textContent === "1.86000372 in³");
+    await page.waitForFunction(() => document.getElementById("volume-full").textContent === "1.86000372 in³");
     await chooseUnit(page, "mm");
     assert.deepEqual(await sizes(page), ["50.8", "30", "20"]);
     assert.equal(await page.textContent("#volume"), "30,480 mm³");

@@ -16,3 +16,13 @@ export function formatQuantity(n: number): string {
   const e = String(+exp).replace("-", "⁻").replace(/\d/g, (d) => SUPERSCRIPT[+d]);
   return `${m} × 10${e}`;
 }
+
+/**
+ * `formatQuantity` short enough to read at a glance: two decimals from 100
+ * up, else four significant figures ("5,587.44", "1.465"), so a tiny one is
+ * never 0.
+ */
+export function shortQuantity(n: number): string {
+  if (!Number.isFinite(n) || n === 0) return formatQuantity(n);
+  return formatQuantity(Math.abs(n) >= 100 ? Number(n.toFixed(2)) : Number(n.toPrecision(4)));
+}

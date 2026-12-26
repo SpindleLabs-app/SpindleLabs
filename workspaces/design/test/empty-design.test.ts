@@ -20,7 +20,7 @@ import { DOWNLOAD_STL, NO_BODY_STL, partBody, registerDesignActions, representat
 import { ActionRegistry } from "@fission/core";
 import { designObjects } from "../src/representations.ts";
 import { PART_VIEW, syncGraph } from "../src/graph.ts";
-import { NO_BODY_FEATURE, NO_PART, propertiesPanel } from "../src/properties.ts";
+import { NO_BODY_FEATURE, NO_BODY_TITLE, NO_PART, NO_PART_LEFT_OUT, propertiesPanel } from "../src/properties.ts";
 
 /** The box (feature-1), Sketch 1 (sketch-2: a 40 × 30 rectangle, points and lines 3 to 10) and Extrude 1 of it by 10 (feature-11); the counter at 12. */
 function part(): DesignDocument {
@@ -137,7 +137,7 @@ test("hand-worked: the part's view reads nothing once no body builds, and a resu
   assert.deepEqual(notes.current(g).map((n) => [n.node, n.state, n.text]), [["stress", "needs-rerun", "Stress out of date: you moved the timeline marker in DesignLab. Rerun it in TestLab."]]);
 });
 
-test("the panel with no body: the feature says so, the numbers are blank, and the Parameters say how to add one", async () => {
+test("the panel with no body: the feature says so, the numbers are blank, and one line says how to make one", async () => {
   const { Window } = await import("happy-dom");
   const doc = new Window().document as unknown as Document;
   const slot = doc.createElement("aside");
@@ -154,6 +154,12 @@ test("the panel with no body: the feature says so, the numbers are blank, and th
   assert.equal($("provenance").textContent, "—");
   assert.equal($("no-part").hidden, false);
   assert.equal($("no-part").textContent, NO_PART);
+  assert.equal($("panel-title").textContent, NO_BODY_TITLE);
+  // No boxes, numbers, Details or "click a face" for a body that isn't there.
+  assert.deepEqual(["panel-sizes", "panel-body", "panel-details", "selection-empty"].map((id) => $(id).hidden), [true, true, true, true]);
+  // Shapes the timeline leaves out are said to be there.
+  p.showFeature(null, null, true, true);
+  assert.equal($("no-part").textContent, NO_PART_LEFT_OUT);
   assert.equal($("body-heading").textContent, "Body");
   assert.deepEqual(["volume", "area", "topology", "status"].map((id) => $(id).textContent), ["—", "—", "—", "—"]);
   assert.equal($("status").className, "");

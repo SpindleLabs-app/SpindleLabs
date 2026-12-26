@@ -98,7 +98,7 @@ try {
     await page.click("#extrude-ok");
     // The rectangle is whole mm on the grid, w × h unknown here; the extruded height decides the volume per mm² of the face:
     // the body's volume in mm³ is face area × 25.4, so it must be a multiple of 25.4 and the height row says 1 in.
-    await until(page, () => /in³$/.test(document.querySelector("#volume")?.textContent ?? ""), null, "a volume in in³");
+    await until(page, () => /in³$/.test(document.querySelector("#volume-full")?.textContent ?? ""), null, "a volume in in³");
     await page.context().close();
   });
 
@@ -108,8 +108,8 @@ try {
     await sketchRectangle(page);
     await page.fill("#extrude-distance", "1");
     await page.click("#extrude-ok");
-    await until(page, () => /in³$/.test(document.querySelector("#volume")?.textContent ?? ""), null, "built");
-    const before = await page.textContent("#volume");
+    await until(page, () => /in³$/.test(document.querySelector("#volume-full")?.textContent ?? ""), null, "built");
+    const before = await page.textContent("#volume-full");
     const inCubed = Number(before.replace(/[^0-9.]/g, ""));
     await closePanels(page, false);
     await page.locator("#timeline [data-item^=feature-]").last().click({ button: "right" });
@@ -120,7 +120,7 @@ try {
     assert.equal(await page.locator("#feature-edit .unit-name").first().textContent(), "in");
     await page.fill("#feature-edit input[inputmode=decimal]", "2");
     await page.click("#feature-edit-ok");
-    await until(page, (v) => Math.abs(Number(document.querySelector("#volume").textContent.replace(/[^0-9.]/g, "")) - v) < 1e-6, inCubed * 2, "volume doubled");
+    await until(page, (v) => Math.abs(Number(document.querySelector("#volume-full").textContent.replace(/[^0-9.]/g, "")) - v) < 1e-6, inCubed * 2, "volume doubled");
     await page.context().close();
   });
 

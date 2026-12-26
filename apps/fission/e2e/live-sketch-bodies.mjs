@@ -52,7 +52,7 @@ async function fresh(width, tap, query = "") {
   await page.setInputFiles("#open-file", { name: "live-sketch.spindle", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(PROJECT)) });
   await until(page, () => [...document.querySelectorAll("#timeline li[data-item]")].length === 3, null, "the file open", 15000);
   await rebuilt(page);
-  await until(page, () => /^22,429\.20\d* mm³$/.test(document.querySelector("#volume")?.textContent ?? ""), null, "22,429.20 mm³ as opened");
+  await until(page, () => /^22,429\.20\d* mm³$/.test(document.querySelector("#volume-full")?.textContent ?? ""), null, "22,429.20 mm³ as opened");
   return page;
 }
 
@@ -144,7 +144,7 @@ try {
     await until(page, () => document.querySelector("#viewport").dataset.dimensionLive === "16", null, "the circle solved live at 16");
     await liveAt(page, HOLE_8, "16 typed");
     assert.equal(await lineOf(page), null, "nothing fails: the bodies are the preview, no line");
-    assert.match(await page.textContent("#volume"), /^22,429\.20\d* mm³$/, "nothing recorded yet");
+    assert.match(await page.textContent("#volume-full"), /^22,429\.20\d* mm³$/, "nothing recorded yet");
     assert.equal(await data(page, "drawnBox"), "0.000 0.000 0.000 40.000 30.000 20.000", "the box, where it is");
     assert.ok(Math.abs(Number(await data(page, "drawnVolume")) - HOLE_8) < 0.01, "drawn with the 16 mm hole");
     await shot(page, "live-sketch-16-1280");
@@ -172,7 +172,7 @@ try {
     await page.click("#finish-sketch");
     await until(page, () => document.querySelector("#viewport").dataset.sketching !== "true", null, "the sketch finished");
     await rebuilt(page);
-    await until(page, () => /^19,978\.76\d* mm³$/.test(document.querySelector("#volume")?.textContent ?? ""), null, "the rebuild's 19,978.76 mm³");
+    await until(page, () => /^19,978\.76\d* mm³$/.test(document.querySelector("#volume-full")?.textContent ?? ""), null, "the rebuild's 19,978.76 mm³");
     const seen = await page.evaluate(() => window.drawnVolumes);
     const flashed = seen.filter((v) => Math.abs(v - 19978.7627) > 0.01);
     assert.ok(seen.length > 3, `only ${seen.length} frames seen`);

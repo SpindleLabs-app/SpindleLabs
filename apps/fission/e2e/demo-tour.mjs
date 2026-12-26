@@ -40,7 +40,7 @@ const onStep = (page, i, timeout = 60000) => until(page, (k) => document.getElem
 /** The marker's place on the timeline bar (items before it). */
 const markerPlace = (page) => page.$$eval("#timeline .timeline-bar > li", (lis) => lis.filter((li) => !li.classList.contains("timeline-bar-more-slot")).findIndex((li) => li.classList.contains("timeline-bar-marker")));
 const itemTitle = (page, name) => page.$$eval("#timeline li[data-item]", (lis, n) => lis.find((li) => li.title.split("\n")[0].replace(/^\d+\. /, "") === n)?.title ?? "", name);
-const volume = (page) => page.textContent("#volume");
+const volume = (page) => page.textContent("#volume-full"); // all its figures (the row above rounds)
 
 /** The card clear of the view's bars and the timeline, and inside the window. */
 async function clearOfBars(page, what) {

@@ -100,7 +100,8 @@ import { sketchPlaceScene } from "./sketch-place.ts";
 import { BuildTimes, ItemTiming } from "./build-times.ts";
 import { showBuildTimes, buildTimeTip } from "./build-time-rows.ts";
 import { BodyCache, keptUnsettled, missesMessage, placedOnBodies, rebuildTimeline, settleKept, takenInDoc, SlowItems, tookTooLong, unitedViews, type BuiltBody, type CurveIds, type TimelineBuild } from "./rebuild.ts";
-import { droppedNote, followedNote, highlightOf, panelFocus, panelPart, selectionRows, survivors } from "./selection.ts";
+import { droppedNote, followedNote, highlightOf, panelFocus, panelPart, pickedFeature, survivors } from "./selection.ts";
+import { pickedRows, pickedTitle } from "./picked-words.ts";
 import { measureView } from "./measure-view.ts";
 import { bodyOf, findInScene, joinBodies, sceneHit, shownBodies, shownReference, type Scene, type ShownBody } from "./scene.ts";
 import { colourOf, colourStep, faceColours, type DrawnBody } from "./body-colour.ts";
@@ -1360,10 +1361,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     lightRows(ctx.browser, doc, failedNow, items);
     fold?.update({ selected: items.length > 0 });
     panel.clearPassingNote();
-    panel.showSelection(selectionRows(items, lastScene, doc));
-    // The Feature and Body sections describe the selected feature (else the part), with the browser's number for its body.
+    const rows = pickedRows(items, lastScene, doc);
+    panel.showSelection(rows, pickedTitle(items, rows));
+    // The panel is about the selected feature (else the part), with the browser's number for its body.
     const focus = panelFocus(items, lastScene, doc);
-    panel.showFeature(focus?.feature ?? null);
+    // The boxes change `boxes`: shown only when that is what is picked, so no size is typed into another body by mistake.
+    const pickedOne = pickedFeature(items, lastScene, doc);
+    const boxes = panelPart(items, lastScene, doc);
+    const about = items.length === 0 || pickedOne !== null;
+    panel.showFeature(focus?.feature ?? null, items.length === 0 || boxes?.id === pickedOne?.id ? boxes : null, about, doc.timeline.features.some(ownShape));
     showFailureNote((lastSelectedFeature = focus?.feature.id ?? null));
     if (focus?.body) panel.showBody(focus.body.view, `Body ${focus.body.place}`);
     // The part failed: the numbers it last built, marked out of date (markStale, "Out of date: these numbers are for the last part that built").
@@ -1920,6 +1926,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (changed && label !== undefined && current) unsettled ??= current;
     ctx.project.workspaces.design = doc;
     if (changed) ctx.projectChanged(label, mergeKey); // the shell autosaves (19c) and records the undo step (20b)
+    // Mounted anew (an Undo, an opened design): the panel says what it is about before the first build lands, so it never
+    // blinks empty and the size box typed in is there to take its focus back (keep-typing.ts).
+    if (lastScene === null) showSelection();
     return show(doc, kind);
   }
 
@@ -2260,10 +2269,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** The sketch being edited, whose own Suppress and Delete are off. */
   const editingId = () => (mode.kind === "edit" && editingSketch ? editingSketch.id : null);
 
-  /** #505: the Feature section says why a failed item failed: the item picked on the bar (a failed Combine has no body to select), else the selected feature. */
+  /**
+   * #505: the panel says why a failed item failed: the item picked on the bar (a failed Combine has no body to select),
+   * else the selected feature, else, with nothing selected, the first that failed (the folded panel's ⚠ opened onto no words).
+   */
   function showFailureNote(selected: string | null = null) {
-    const id = picked !== null && failedNow.has(picked) ? picked : selected;
-    panel.showFeatureFailure(id !== null && failedNow.has(id) ? (reasonsNow.get(id) ?? "") : "");
+    const first = ctx.selection.items.length === 0 ? (designDoc().timeline.features.find((f) => failedNow.has(f.id))?.id ?? null) : null;
+    const id = [picked, selected, first].find((i) => i !== null && failedNow.has(i)) ?? null;
+    const item = id === null ? undefined : designDoc().timeline.features.find((f) => f.id === id);
+    panel.showFeatureFailure(id === null ? "" : (reasonsNow.get(id) ?? ""), item && itemName(item));
   }
   let lastSelectedFeature: string | null = null;
   /** The timeline bar for `doc`, wired to the item menu. */

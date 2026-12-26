@@ -469,7 +469,7 @@ test("Design draws the selection, selects Body 1 from the browser, and stops dra
   ctx.viewport.onPick!({ face: null, edge: 4, shift: true });
   assert.deepEqual(drawn(), { body: false, faces: [1], edges: [4] });
   // The box's top (face 1) and its top front edge (edge 4), by name, with their types.
-  assert.deepEqual(listed(), ["Top face · plane face:feature-1/top", "Edge of Front and Top · line edge:feature-1/front+top"]);
+  assert.deepEqual(listed(), ["Top face of Body 1 · flat", "Edge of Body 1 · straight, between the front and top faces"]);
   assert.deepEqual(lit(), []);
   const row = ctx.browser.querySelector("[data-node=body-1]") as HTMLElement;
   row.click();
@@ -477,7 +477,7 @@ test("Design draws the selection, selects Body 1 from the browser, and stops dra
   assert.deepEqual(drawn(), { body: true, faces: [], edges: [] });
   // The box's Timeline row selects the same body (24f6), so it is lit with Body 1's row.
   assert.deepEqual(lit(), ["feature-1", "body-1"]);
-  assert.deepEqual(listed(), ["Body 1 · solid body:feature-1"]);
+  assert.deepEqual(listed(), ["Body 1 · whole body"]);
   assert.equal((ctx.properties.querySelector("#selection-empty") as HTMLElement).hidden, true);
   // Shift on the row adds the rows from the last one clicked (itself): it stays (Ben, 2026-12-10, select-all.ts).
   const Click = (ctx.browser.ownerDocument.defaultView as unknown as typeof globalThis).MouseEvent;

@@ -82,10 +82,14 @@ test("the body's volume and area follow the unit", () => {
   const { p, $, choose } = setup();
   const view = { volume: 16387.064, area: 645.16, vertices: 8, edges: 12, faces: 6, errors: [] } as unknown as BodyView;
   p.showBody(view, "Body 1");
-  assert.equal($("volume").textContent, "16,387.064 mm³");
+  // Two decimals to read, the whole number in the tooltip and in Details.
+  assert.equal($("volume").textContent, "16,387.06 mm³");
+  assert.equal($("volume").title, "16,387.064 mm³");
+  assert.equal($("volume-full").textContent, "16,387.064 mm³");
   choose("in");
   // 16387.064 mm³ is exactly one cubic inch (25.4³), 645.16 mm² one square inch.
   assert.equal($("volume").textContent, "1 in³");
+  assert.equal($("volume-full").textContent, "1 in³");
   assert.equal($("area").textContent, "1 in²");
   choose("mm");
   assert.match($("area").textContent!, /645\.16 mm²$/);

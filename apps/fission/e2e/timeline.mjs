@@ -25,7 +25,7 @@ import { browserName, launch } from "./browser.mjs";
 import { clickPlane, TOP } from "./sketch-screen.mjs";
 import { preview } from "vite";
 import { withPropertiesFolded, pinProperties } from "./properties.mjs";
-import { closePanels, gridSnapOn, openPanel, sheetsClearFor, startWithBox, pickPlane } from "./start.mjs";
+import { closePanels, gridSnapOn, insertPreset, openPanel, sheetsClearFor, startWithBox, pickPlane } from "./start.mjs";
 import { projectText } from "./saved-project.mjs";
 
 const server = await preview({ preview: { port: 4211, strictPort: true }, logLevel: "error" });
@@ -399,7 +399,9 @@ try {
       await openPanel(page, "properties", tap); // phone: the panel is a sheet, closed until its toggle (U5)
       assert.equal(await page.isVisible("#no-part"), true);
       assert.equal(await page.textContent("#error"), "");
-      assert.equal(await page.inputValue("#shape"), "", "the Shape choice says —");
+      // No boxes, numbers or "nothing selected": a title and the one line.
+      assert.equal(await page.textContent("#panel-title"), "No body yet");
+      for (const id of ["selection-empty", "shape", "width", "volume", "panel-details"]) assert.equal(await page.isVisible(`#${id}`), false, `no ${id} without a body`);
       if (shots) await page.screenshot({ path: `${shots}/no-body-${width}.png` });
       // The toolbar's STL has nothing to save, and says why.
       if (await page.isVisible('#toolbar [data-op="export_stl"]')) {
@@ -416,12 +418,13 @@ try {
       await undoIs(page, "Suppress Extrude 1");
       await until(page, () => document.querySelector("#viewport").dataset.shape === "none", null, "nothing on screen again");
       assert.deepEqual(await state(), noBody);
-      // A width typed adds a new box at the marker (the end): feature-16, 45 × 30 × 20 = 27,000 mm³, drawn where the box was.
+      // Insert ▾ (the panel shows no size boxes without a body) adds a new box at the marker (the end): feature-16,
+      // 40 × 30 × 20 = 24,000 mm³, drawn where the box was.
       await page.evaluate(() => (document.getElementById("workspace").scrollTop = 0));
-      await page.fill("#width", "45");
-      await until(page, () => document.querySelector("#volume")?.textContent === "27,000 mm³", null, "the new box");
-      await undoIs(page, "Change width");
-      assert.deepEqual(await state(), { bar: ["feature-1 suppressed", "sketch-2", "feature-15 suppressed", "feature-16", "|"], drawn: { box: true, square: false }, volume: "27,000 mm³", red: [] });
+      await insertPreset(page, "box", tap);
+      await until(page, () => document.querySelector("#volume")?.textContent === "24,000 mm³", null, "the new box");
+      await undoIs(page, "Insert Box");
+      assert.deepEqual(await state(), { bar: ["feature-1 suppressed", "sketch-2", "feature-15 suppressed", "feature-16", "|"], drawn: { box: true, square: false }, volume: "24,000 mm³", red: [] });
       // The new box is framed (a new shape), so the camera stays there once it is undone: the box's top may now
       // sit over a grid line, not the plain background, so its pixel is checked to have left the box's colour.
       const [, boxColour] = await colours(page, [BOX_TOP]);
@@ -1410,7 +1413,7 @@ try {
 
       // 1. The box's top (40 × 30 × 20) picked by a click at its middle: one row, its name.
       await pickTop(20);
-      assert.deepEqual(await rows(), ["Top face · plane face:feature-1/top"]);
+      assert.deepEqual(await rows(), ["Top face of Body 1 · flat"]);
       await checkLit(20, "picked");
 
       // 2. Edit feature on the box from the bar: 35 high. The selection is the same name, no note, and the lit face is the top at z = 35.
@@ -1431,7 +1434,7 @@ try {
       await until(page, () => document.querySelector("#viewport").dataset.rebuilding !== "true", null, "rebuilt");
       await page.evaluate(() => (window.scrollTo(0, 0), (document.getElementById("workspace").scrollTop = 0)));
       assert.equal(await selection(page), "face:feature-1/top");
-      assert.deepEqual(await rows(), ["Top face · plane face:feature-1/top"]);
+      assert.deepEqual(await rows(), ["Top face of Body 1 · flat"]);
       assert.equal(await note(), "");
       if (shots) await page.screenshot({ path: `${shots}/refind-edited-${width}.png` });
       await checkLit(35, "after Edit feature");

@@ -93,7 +93,7 @@ try {
     for (const [row, v] of [["Body 1", 4000 - 90 * Math.PI], ["Body 3", 5600 - 175 * Math.PI]]) {
       await page.keyboard.press("Escape");
       await clickRow(page, row);
-      await until(page, (w) => document.getElementById("volume")?.textContent === w, volumeWords(v), `${row}: Body facts shows ${volumeWords(v)}, not ${await page.$eval("#volume", (e) => e.textContent).catch(() => "nothing")}`, 10000);
+      await until(page, (w) => document.getElementById("volume-full")?.textContent === w, volumeWords(v), `${row}: Body facts shows ${volumeWords(v)}, not ${await page.$eval("#volume-full", (e) => e.textContent).catch(() => "nothing")}`, 10000);
     }
     assert.equal(await page.$$eval("#timeline li[data-failed=true]", (l) => l.length), 0, "nothing red");
     await barWhole(page, "1280 after both cuts");

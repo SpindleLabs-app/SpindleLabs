@@ -326,7 +326,7 @@ try {
       const open = (p) => page.setInputFiles("#open-file", { name: "half-disc.fission.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(p)) });
       await open(project);
       // The part is the half disc, its volume worked from the exact body: ½ π 10² · 10 = 500π = 1,570.796327 mm³.
-      await volumeLike(page, /^1,570\.796327 mm³$/, "the half disc");
+      await volumeLike(page, /^1,570\.8 mm³$/, "the half disc");
       await press(page, '[data-view="top"]', tap);
       await settle(page);
       await press(page, "#create-sketch", tap);
@@ -365,7 +365,7 @@ try {
       assert.notEqual(pins[0].name, pins[1].name, "each to a corner of its own");
       for (const pt of design.sketches.find((x) => x.id === "sketch-2").points) if (pt.y === 0 && pt.x !== 60) pt.x = pt.x < 60 ? 46 : 74;
       await open(file);
-      await volumeLike(page, /^3,078\.760801 mm³$/, "the half disc of radius 14: ½ π 14² · 10 = 980π = 3,078.760801 mm³");
+      await volumeLike(page, /^3,078\.76 mm³$/, "the half disc of radius 14: ½ π 14² · 10 = 980π = 3,078.760801 mm³");
       await reopen(page, tap, "sketch-9");
       assert.equal(await data(page, "sketchPoints"), "74,0 46,0", "each centre followed its own corner");
       await shot(page, `half-disc-followed-${width}`);
@@ -432,7 +432,7 @@ try {
       project.workspaces.design = structuredClone(HALF_DISC);
       const open = (p) => page.setInputFiles("#open-file", { name: "half-disc.fission.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(p)) });
       await open(project);
-      await volumeLike(page, /^1,570\.796327 mm³$/, "the half disc");
+      await volumeLike(page, /^1,570\.8 mm³$/, "the half disc");
       await press(page, '[data-view="top"]', tap);
       await settle(page);
       await press(page, "#create-sketch", tap);
@@ -459,7 +459,7 @@ try {
       design.timeline.features.find((f) => f.id === "feature-1").intent.parameters.width = 60;
       await open(file);
       await until(page, () => document.querySelector("#viewport").dataset.rebuilding !== "true", null, "rebuilt");
-      await volumeLike(page, /^1,570\.796327 mm³$/, "the half disc, unchanged");
+      await volumeLike(page, /^1,570\.8 mm³$/, "the half disc, unchanged");
       await reopen(page, tap, "sketch-9");
       assert.equal(await data(page, "sketchPoints"), "60,30", "the centre followed the other body's corner");
       await shot(page, `body-pins-other-body-followed-${width}`);

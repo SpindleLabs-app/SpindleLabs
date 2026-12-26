@@ -392,8 +392,8 @@ async function session(seed) {
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
     const volume = `${(area * 10).toLocaleString("en-GB", { maximumSignificantDigits: 10 })} mm³`;
-    await page.waitForFunction((v) => document.querySelector("#volume")?.textContent === v, volume, { timeout: 5000 }).catch(async () =>
-      assert.fail(`${where()}: volume ${await page.textContent("#volume")}, the model's ${area} mm² × 10 mm is ${volume}`),
+    await page.waitForFunction((v) => document.querySelector("#volume-full")?.textContent === v, volume, { timeout: 5000 }).catch(async () =>
+      assert.fail(`${where()}: volume ${await page.textContent("#volume-full")}, the model's ${area} mm² × 10 mm is ${volume}`),
     );
     console.log(`ok - seed ${seed}: ${steps.length} steps, ${one.lines.length} lines and ${one.circles.length} circles kept in Sketch 1, saved, reloaded, reopened, Sketch 2, ${volume} extruded`);
   } catch (e) {
