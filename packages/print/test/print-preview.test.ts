@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { momentAt, playback, type Playback } from "@fission/core";
-import { chipKinds, defaultSpeed, kindsIn, layerWords, MAX_FRAME_MS, NO_SUPPORTS, openPrintPreview, presetKinds, type PreviewView } from "../src/print-preview.ts";
+import { defaultSpeed, kindsIn, layerWords, MAX_FRAME_MS, openPrintPreview, presetKinds, type PreviewView } from "../src/print-preview.ts";
 
 const A = Math.PI * 0.875 * 0.875;
 const line = 0.8 / A;
@@ -34,14 +34,13 @@ test("hand-worked: the Show card's choices, of the kinds a print has", () => {
   assert.deepEqual([...presetKinds("all", withSupports)], ["outer-wall", "sparse-infill", "support", "prime"]);
   assert.deepEqual([...presetKinds("no-supports", withSupports)], ["outer-wall", "sparse-infill", "prime"]);
   assert.deepEqual([...presetKinds("only-supports", withSupports)], ["support"]);
-  // A print without supports: Only supports shows nothing (so its button is off), and Support still gets a chip.
+  // A print without supports: Only supports would show nothing (so the choices are left out).
   assert.deepEqual([...presetKinds("only-supports", ["outer-wall"])], []);
-  assert.deepEqual(chipKinds(playback(TWO_LAYERS)), ["outer-wall", "sparse-infill", "support"]);
 });
 
 const { Window } = await import("happy-dom");
 
-function panel(gcode: string, broken = false, warning?: string) {
+function panel(gcode: string, broken = false, warning?: string, short?: string) {
   const window = new Window();
   const doc = window.document as unknown as Document;
   const slot = doc.createElement("div");
@@ -54,7 +53,7 @@ function panel(gcode: string, broken = false, warning?: string) {
     if (broken) throw new Error("no WebGL");
     return { setTime: (t) => times.push(t), setShown: (k, travel) => shown.push({ kinds: [...k].sort(), travel }), frame() {}, resize() {}, dispose: () => void disposed++ };
   };
-  const preview = openPrintPreview(slot, p, "2 layers, 0.0 g of PLA (0.00 m of filament).", make, warning);
+  const preview = openPrintPreview(slot, p, "2 layers, 0.0 g of PLA (0.00 m of filament).", make, warning, undefined, short);
   const $ = <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
   return { preview, times, shown, disposed: () => disposed, $, window, p };
 }
@@ -83,7 +82,7 @@ test("the preview opens on the finished print; the layer slider shows the print 
   assert.equal(t.$<HTMLInputElement>("print-preview-scrub").value, "1000");
   assert.equal(t.$("print-preview-layer-words").textContent, "Layer 2 of 2 · 0.40 mm");
   assert.equal(t.$<HTMLInputElement>("print-preview-layers").max, "2");
-  assert.deepEqual([...t.$("print-preview-legend").children].map((c) => c.textContent), ["Outer wall", "Sparse infill", "Support (none)", "Travel"]);
+  assert.deepEqual([...t.$("print-preview-legend").children].map((c) => c.textContent), ["Outer wall", "Infill", "Moves without plastic"]);
   // The slider at layer 1: the clock at the end of layer 1, 1.52 s.
   const slider = t.$<HTMLInputElement>("print-preview-layers");
   slider.value = "1";
@@ -190,20 +189,44 @@ test("each kind's switch, Travel and the one-tap choices tell the view what to d
   await t.window.happyDOM.close();
 });
 
-test("a slice without supports says so: their switch and both supports choices are off", async () => {
+test("a print without supports says so in one line: no switch for them and none of the three choices about them", async () => {
   const t = panel(TWO_LAYERS);
-  const support = t.$<HTMLButtonElement>("print-preview-show-support");
-  assert.equal(support.disabled, true);
-  assert.equal(support.textContent, "Support (none)");
-  assert.equal(t.$<HTMLButtonElement>("print-preview-preset-only-supports").disabled, true);
-  assert.equal(t.$<HTMLButtonElement>("print-preview-preset-no-supports").disabled, true);
-  assert.equal(t.$("print-preview-no-supports").textContent, NO_SUPPORTS);
-  // A click on the disabled switch does nothing.
-  const before = t.shown.length;
-  support.click();
-  assert.equal(t.shown.length, before);
+  assert.equal(t.$("print-preview-no-supports").textContent, "No supports in this print.");
+  for (const id of ["print-preview-show-support", "print-preview-presets", "print-preview-preset-all", "print-preview-preset-no-supports", "print-preview-preset-only-supports"]) assert.equal(t.$(id), null, id);
+  // Every other switch still works: the infill off and on again.
+  t.$("print-preview-show-sparse-infill").click();
+  assert.deepEqual(t.shown.at(-1), { kinds: ["outer-wall"], travel: false });
+  t.$("print-preview-show-sparse-infill").click();
+  assert.deepEqual(t.shown.at(-1), { kinds: ["outer-wall", "sparse-infill"], travel: false });
   t.preview.close();
   await t.window.happyDOM.close();
+});
+
+test("the two sliders are named, Time and Layer, by labels in sight", async () => {
+  const t = panel(TWO_LAYERS);
+  const doc = t.$("print-preview").ownerDocument;
+  const named = (id: string) => [...doc.querySelectorAll("label")].filter((l) => l.getAttribute("for") === id).map((l) => l.textContent);
+  assert.deepEqual([named("print-preview-scrub"), named("print-preview-layers")], [["Time"], ["Layer"]]);
+  t.preview.close();
+  await t.window.happyDOM.close();
+});
+
+test("a phone's heading: the time and plastic alone, and a press on them tells the whole sentence and takes it back; without them the heading is the sentence", async () => {
+  const t = panel(TWO_LAYERS, false, undefined, "14 min, 8.3 g");
+  const short = t.$("print-preview-short");
+  assert.equal(short.textContent, "14 min, 8.3 g");
+  assert.equal(short.getAttribute("aria-controls"), "print-preview-words");
+  const told = () => [short.getAttribute("aria-expanded"), short.parentElement!.classList.contains("print-preview-told")];
+  assert.deepEqual(told(), ["false", false]);
+  short.click();
+  assert.deepEqual(told(), ["true", true]);
+  short.click();
+  assert.deepEqual(told(), ["false", false]);
+  assert.equal(t.$("print-preview-words").textContent, "2 layers, 0.0 g of PLA (0.00 m of filament).", "the sentence itself is unchanged");
+  const plain = panel(TWO_LAYERS);
+  assert.equal(plain.$("print-preview-short"), null);
+  assert.equal(plain.$("print-preview-words").parentElement!.classList.contains("print-preview-brief"), false);
+  for (const x of [t, plain]) await x.window.happyDOM.close();
 });
 
 test("without WebGL the preview says so instead of a blank view", async () => {
