@@ -54,7 +54,7 @@
   .laser-flat .laser-flat-picked:not([hidden]) { position: absolute; left: 8px; bottom: 70px; max-width: calc(100% - 80px); box-sizing: border-box; display: flex; align-items: center; gap: var(--look-space-3); padding: var(--look-space-1) var(--look-space-1) var(--look-space-1) 16px; color: var(--text-body); background: var(--look-float); border: 1px solid var(--look-edge); border-radius: 27px; box-shadow: var(--look-top-light), var(--look-shadow-1); }
   .laser-flat .laser-flat-picked > div { min-width: 0; }
   .laser-flat .laser-flat-picked p { margin: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
-  .laser-flat .laser-flat-picked span { margin-left: var(--look-space-2); color: var(--text-dim); white-space: nowrap; }
+  .laser-flat .laser-flat-picked span { margin-left: var(--look-space-1); color: var(--text-dim); white-space: nowrap; }
   .laser-flat .laser-flat-picked .laser-flat-picked-warn { font-size: 13px; color: var(--warn); }
   .laser-flat .laser-flat-picked button:not(#none) { flex: none; min-height: var(--look-target-touch); padding: 0 20px; font-size: 14px; font-weight: 600; border-radius: var(--look-radius-pill); }
   .laser-flat .laser-flat-picked:is(#workspace:is([data-properties="open"], [data-browser="open"]) .laser-flat-picked) { display: none; }

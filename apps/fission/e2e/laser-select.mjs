@@ -97,7 +97,7 @@ try {
     assert.equal(await selection(page), `outline:${ids["Sketch 1"]}`);
     await show(page, "laser");
     await until(page, (id) => document.querySelector(".laser-flat")?.dataset.picked === id, ids["Sketch 1"], "Sketch 1 picked on the bed");
-    assert.equal(await page.textContent(".laser-page-part legend"), "Sketch 1");
+    assert.equal(await page.textContent("#properties .laser-page h2"), "Sketch 1", "the panel is about it");
 
     // Escape lets it go here and in DesignLab.
     await page.locator(".laser-flat svg.laser-flat-sheet").focus();

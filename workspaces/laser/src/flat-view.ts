@@ -218,6 +218,7 @@ export function createFlatView(doc: Document, options: FlatViewOptions = {}): Fl
   const cardText = card.appendChild(doc.createElement("div"));
   const cardWords = cardText.appendChild(doc.createElement("p"));
   const cardName = cardWords.appendChild(doc.createElement("strong"));
+  cardWords.append(" "); // or a screen reader runs the name into the size
   const cardSize = cardWords.appendChild(doc.createElement("span"));
   const cardWarn = cardText.appendChild(doc.createElement("p"));
   cardWarn.className = "laser-flat-picked-warn";
