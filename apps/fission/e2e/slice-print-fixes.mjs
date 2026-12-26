@@ -136,7 +136,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       assert.equal(await words.isVisible(), true);
       if (tap) await page.tap("#print-preview-short");
       assert.equal(await page.textContent("#print-preview-no-supports"), "No supports in this print.");
-      assert.doesNotMatch(await page.textContent("#print-preview-show"), /Support\b|Everything/, "nothing to switch for supports there are none of");
+      assert.doesNotMatch(await page.textContent("#print-preview-show"), /Support\b|All/, "nothing to switch for supports there are none of");
       if (shots) await page.screenshot({ path: `${shots}/slice-page-fixes-${width}-preview.png` });
       // 20 previews: before the fix Chrome dropped the oldest WebGL context at the 17th, the Design view's.
       for (let i = 0; i < 20; i++) {

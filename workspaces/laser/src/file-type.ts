@@ -25,6 +25,6 @@ export function keepFileType(storage: Pick<Storage, "setItem"> | null, type: Fil
 
 /** Said under the choice: who the file is for (`who`, left out on a phone, where the sheet is short and the help says it), and what it holds that the laser program has to be told. */
 export const FILE_SAYS: Readonly<Record<FileType, { who: string; holds: string }>> = {
-  svg: { who: "For most laser programs.", holds: "In the file cut is red, score blue, engrave black." },
-  dxf: { who: "For CAD-style programs.", holds: "In the file cut is red, score blue, engrave black. A DXF can't hold a filled shape, so an engraving is its outline on the ENGRAVE layer: set that layer to fill in your laser program." },
+  svg: { who: "For most laser programs.", holds: "In the file, cut is red, score blue, engrave black." },
+  dxf: { who: "For CAD-style programs.", holds: "In the file, cut is red, score blue, engrave black. A DXF can't hold a filled shape, so an engraving is its outline on the ENGRAVE layer: set that layer to fill in your laser program." },
 };

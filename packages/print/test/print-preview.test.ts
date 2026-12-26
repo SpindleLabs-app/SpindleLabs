@@ -30,7 +30,7 @@ test("the layer words and the legend's kinds", () => {
 
 test("hand-worked: the Show card's choices, of the kinds a print has", () => {
   const withSupports = ["outer-wall", "sparse-infill", "support", "prime"] as const;
-  // Everything is every kind the print has; No supports takes support away; Only supports keeps it alone.
+  // All is every kind the print has; No supports takes support away; Only supports keeps it alone.
   assert.deepEqual([...presetKinds("all", withSupports)], ["outer-wall", "sparse-infill", "support", "prime"]);
   assert.deepEqual([...presetKinds("no-supports", withSupports)], ["outer-wall", "sparse-infill", "prime"]);
   assert.deepEqual([...presetKinds("only-supports", withSupports)], ["support"]);
@@ -180,7 +180,7 @@ test("each kind's switch, Travel and the one-tap choices tell the view what to d
   t.$("print-preview-show-travel").click();
   assert.deepEqual(t.shown.at(-1), { kinds: [], travel: true });
   assert.equal(pressed("print-preview-show-travel"), "true");
-  // Back to Everything; travel stays as it was set. The clock never moved.
+  // Back to All; travel stays as it was set. The clock never moved.
   t.$("print-preview-preset-all").click();
   assert.deepEqual(t.shown.at(-1), { kinds: ["outer-wall", "support"], travel: true });
   assert.equal(t.preview.time, 2.04);

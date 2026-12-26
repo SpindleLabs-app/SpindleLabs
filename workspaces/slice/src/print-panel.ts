@@ -584,6 +584,7 @@ export function printPanel(doc: Document, parts: PrintPanelParts): PrintPanel {
     const result = !checking && kept?.key === key ? { facts: kept.done, filament: kept.filament } : null;
     const working = result === null && (owed() || checking || running);
     const refused = !working && result === null && refusal?.key === key ? refusal.words : null;
+    download.classList.toggle("lab-panel-main", refused === null); // never lit up under "Can't be printed like this"
     card.show({ working, result, refused, note: note.words, bad: note.bad, saved, offer: result || working || refused !== null ? "no" : big ? "big" : "yes", supportsOn: choices.supports !== "off" });
   };
   const tell = (words: string, bad = false) => {

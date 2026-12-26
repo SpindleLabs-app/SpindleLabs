@@ -215,6 +215,7 @@ test("a refusal is on the card in the engine's words; one that supports would me
   const said = t.card().said;
   assert.deepEqual([t.card().state, t.card().main], ["refused", REFUSED_WORDS]);
   assert.doesNotMatch(said, /below/, "the reason itself, not where to look for it");
+  assert.equal(t.$("#slice-page-download").classList.contains("lab-panel-main"), false, "Save isn't lit up for a part that can't be printed");
   assert.match(said, /^Part of the model hangs in the air 12 mm above the plate, .*Turn Supports on/);
   const flip = t.$("#slice-page-supports-flip");
   assert.deepEqual([flip.textContent, flip.hidden], ["Turn supports on", false]);
@@ -223,6 +224,7 @@ test("a refusal is on the card in the engine's words; one that supports would me
   await t.landed();
   assert.equal(t.engine.calls.at(-1)![5], "normal");
   assert.equal(t.card().state, "result");
+  assert.equal(t.$("#slice-page-download").classList.contains("lab-panel-main"), true, "and is again once it can");
   // A refusal that supports would not mend has no such button.
   t.engine.refuse = "the part is too tall";
   t.pick("supports", 0);

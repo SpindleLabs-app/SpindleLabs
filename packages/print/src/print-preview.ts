@@ -3,7 +3,7 @@
 // move with the nozzle, at 1× to 1,000× the clock, and the Time slider scrubs. All three share one clock, the G-code
 // played through the replayer (core's print/playback.ts), so what plays is what the printer gets. The Show card turns each
 // kind of line on and off (walls, infill, supports, the prime line, and the moves without plastic between them); a print
-// with supports also has "Everything", "No supports" and "Only supports" one tap away. Hiding a kind never changes the
+// with supports also has "All", "No supports" and "Only supports" one tap away. Hiding a kind never changes the
 // clock. Nothing is saved into the project. Styles: src/styles/print-preview.css.
 
 import { layerDone, momentAt, PRINT_KINDS, type Playback, type PrintKind } from "@fission/core";
@@ -58,7 +58,7 @@ export function kindsIn(p: Playback): PrintKind[] {
 /** The Show card's one-tap choices. */
 export type ShowPreset = "all" | "no-supports" | "only-supports";
 
-export const PRESET_NAMES: Record<ShowPreset, string> = { all: "Everything", "no-supports": "No supports", "only-supports": "Only supports" };
+export const PRESET_NAMES: Record<ShowPreset, string> = { all: "All", "no-supports": "No supports", "only-supports": "Only supports" };
 
 /** The kinds a choice shows, of those the print has (`present`). */
 export function presetKinds(preset: ShowPreset, present: readonly PrintKind[]): Set<PrintKind> {
