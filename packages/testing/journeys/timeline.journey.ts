@@ -51,7 +51,7 @@ import {
   type DesignDocument,
 } from "@fission/design";
 import { applyOp, createModel, edgeKey, faceKey, rebuild, shoelace, type ConcreteOp, type ModelBody, type ModelShape, type PresetKind } from "../src/timeline-model.ts";
-import { close, randomSession, randomShape, runSession, failureOf, TimelineFailure, type SessionCounts } from "../src/timeline-session.ts";
+import { close, randomSession, randomShape, runSession, sketchMovedAlone, failureOf, TimelineFailure, type SessionCounts } from "../src/timeline-session.ts";
 import { DESIGN_FAULTS, designSubject, EDGE_SLACK, edgeGeometry, edgeMatches as meshEdgeMatches, type DesignFault } from "../src/timeline-design.ts";
 
 /** Whether a mesh-measured edge (`size` its length) matches the model's within EDGE_SLACK. */
@@ -740,6 +740,51 @@ test("on the real kernel, hand-worked: a sketch whose face a Cut put in before i
     assert.deepEqual(await lies(), { status: "built", lift: 20 });
     await apply({ op: "delete-item", item: box });
     assert.deepEqual(await lies(), { ...carried, plane: "plane-lost" });
+  } finally {
+    await s.dispose();
+  }
+});
+
+test("on the real kernel, hand-worked: a sketch held off a cavity's roof keeps the side it is held on while the Cuts are suppressed, and one whose Cut becomes an Intersect looks up again, checked by the model and by its face alone (bug-reports #21)", async () => {
+  const s = designSubject(nodeKernel());
+  try {
+    const apply = async (op: ConcreteOp): Promise<string> => {
+      const r = await s.apply(op);
+      assert.equal(r.kind, "done", JSON.stringify(op));
+      return (r as { ids: string[] }).ids[0];
+    };
+    // As above: a sketch on the 40 × 30 × 20 box's top, the 2 × 47 × 29 bar cut by the box before it: on the roof at z = 20, looking down.
+    const box = await apply({ op: "add-preset", kind: "box", sizes: [40, 30, 20] });
+    const bar = await apply({ op: "add-preset", kind: "box", sizes: [2, 47, 29] });
+    const taller = await apply({ op: "add-preset", kind: "box", sizes: [40, 40, 25] });
+    const face = { feature: box, role: "top" } as const;
+    const sketch = await apply({ op: "add-face-sketch", shape: { kind: "circle", centre: [1, 10], radius: 1 }, face });
+    const lies = async () => (await s.rebuild()).results[sketch];
+    await apply({ op: "marker", at: taller });
+    const cut = await apply({ op: "add-combine", target: bar, tool: box, operation: "cut", keep: false });
+    await apply({ op: "marker", at: null });
+    const down = { status: "built", lift: 20, down: true };
+    assert.deepEqual(await lies(), down);
+    // The same two as an Intersect: the 2 × 30 × 20 both hold, its top the box's, the same 60 mm² at z = 20 with the same
+    // edges, and the material under it: the sketch looks up, and the check of a sketch by its face alone lets it turn.
+    const before = await s.rebuild();
+    await apply({ op: "set-combine", item: cut, operation: "intersect" });
+    const after = await s.rebuild();
+    assert.deepEqual(after.results[sketch], { status: "built", lift: 20 });
+    assert.equal(sketchMovedAlone(before, after, [{ id: sketch, face }], meshEdgeMatches), 0);
+    await apply({ op: "undo" });
+    // The roof cut away too, up to z = 25: the sketch holds where it was, looking down.
+    await apply({ op: "marker", at: cut });
+    const second = await apply({ op: "add-combine", target: bar, tool: taller, operation: "cut", keep: false });
+    await apply({ op: "marker", at: null });
+    assert.deepEqual(await lies(), { ...down, plane: "plane-lost" });
+    // Both Cuts suppressed it is on the box's own top, looking up; both back, held as it was.
+    await apply({ op: "suppress", item: second, on: true });
+    await apply({ op: "suppress", item: cut, on: true });
+    assert.deepEqual(await lies(), { status: "built", lift: 20 });
+    await apply({ op: "suppress", item: second, on: false });
+    await apply({ op: "suppress", item: cut, on: false });
+    assert.deepEqual(await lies(), { ...down, plane: "plane-lost" });
   } finally {
     await s.dispose();
   }

@@ -666,6 +666,9 @@ function parseDesignFace(full: string): FaceName {
   return faceName(decodeURIComponent(m[1]), m[2], -1);
 }
 
+/** Whether a top or an end looks down now, by the kernel's own outward normal: a Combine can turn one round (a cut's roof carries the tool's top). */
+const looks = (view: BodyView, name: FaceName, f: number): { down?: true } => ((name.role === "top" || name.role === "end") && (view.face_normals[f]?.[2] ?? 1) < 0 ? { down: true } : {});
+
 /**
  * A Combine's result (35f1d2) in the model's terms: each face by the names
  * its Combine gave it (the shown one first, rule 4), each edge by its two
@@ -676,7 +679,8 @@ function measureCombined(view: BodyView, names: readonly { names: readonly strin
   const geometry = edgeGeometry(view);
   const faces = view.face_areas.map((area, f) => {
     const [shown, ...rest] = (names[f]?.names ?? []).map(parseDesignFace);
-    return { name: shown ?? faceName("", null, f), ...(rest.length > 0 && { also: rest }), area, centroid: view.face_centroids[f] as unknown as Vec3 };
+    const name = shown ?? faceName("", null, f);
+    return { name, ...(rest.length > 0 && { also: rest }), area, centroid: view.face_centroids[f] as unknown as Vec3, ...looks(view, name, f) };
   });
   return {
     volume: view.volume,
@@ -692,7 +696,7 @@ function measure(feature: string, view: BodyView, curveOf: CurveOf): ModelBody {
   const edges = edgeGeometry(view);
   return {
     volume: view.volume,
-    faces: names.faces.map((part, f) => ({ name: faceName(feature, part, f), area: view.face_areas[f], centroid: view.face_centroids[f] })),
+    faces: names.faces.map((part, f) => ({ name: faceName(feature, part, f), area: view.face_areas[f], centroid: view.face_centroids[f], ...looks(view, faceName(feature, part, f), f) })),
     edges: names.edges.map((part, e) => {
       const m = part === null ? null : /^(.*?)([>+])(.*)$/.exec(part);
       const name = m

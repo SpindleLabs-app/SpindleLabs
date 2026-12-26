@@ -115,8 +115,11 @@ export interface OnFace {
   motion?: Motion2;
   /** 35e2h: the turn and shift along its face it holds while its face is lost, with `held` (left out: none). */
   heldTurn?: Turn;
-  /** That its face looked down where it holds (left out: up), with `held`. */
-  heldDown?: true;
+  /**
+   * The way its face last looked, down (left out: up, as every face the sessions draw on), which it keeps while its face
+   * is lost (`lookNow`); while it holds a place (`held`), the way it looked there.
+   */
+  looks?: "down";
 }
 
 /** How a body's Moves have turned it about Z (`a`, radians) and shifted it across (`t`, mm): a point (x, y) goes to R(a)(x, y) + t (35e2h). */
@@ -1230,7 +1233,7 @@ function placeSketch(item: SketchItem, done: Record<string, ItemResult>, faults:
     return { status: "built", lift: body.faces[found.face].centroid[2], ...(turn && { turn }), ...(down && { down: true as const }), ...(found.split && { plane: "plane-split" as const }) };
   }
   const held = item.on.held === undefined ? undefined : item.on.heldTurn;
-  return { status: "built", lift: item.on.held ?? item.on.drawn, ...(held && { turn: held }), ...(item.on.held !== undefined && item.on.heldDown && { down: true as const }), plane: found === null ? "plane-lost" : "plane-ambiguous" };
+  return { status: "built", lift: item.on.held ?? item.on.drawn, ...(held && { turn: held }), ...(item.on.looks && { down: true as const }), plane: found === null ? "plane-lost" : "plane-ambiguous" };
 }
 
 /**
@@ -1314,7 +1317,6 @@ function settle(before: ModelDoc, doc: ModelDoc, faults: ReadonlySet<ModelFault>
     if (r?.status !== "built" || r.plane === undefined || r.plane === "plane-split") {
       delete item.on.held;
       delete item.on.heldTurn;
-      delete item.on.heldDown;
     }
     // Planted bug ("lost-plane-not-held"): nothing is held, so a lost sketch goes back to where it was drawn.
     else if (item.on.held === undefined && !faults.has("lost-plane-not-held")) {
@@ -1322,9 +1324,26 @@ function settle(before: ModelDoc, doc: ModelDoc, faults: ReadonlySet<ModelFault>
       if (lift !== undefined) {
         item.on.held = lift.lift;
         if (lift.turn) item.on.heldTurn = lift.turn;
-        if (lift.down) item.on.heldDown = true;
+        lookNow(item.on, lift.down);
       }
     }
+  }
+}
+
+/** `on` remembers the way its face looks: down, or up. */
+function lookNow(on: OnFace, down: true | undefined): void {
+  if (down) on.looks = "down";
+  else delete on.looks;
+}
+
+/**
+ * Each face sketch of `doc` that holds no place remembers the way its face looks where rebuild `r` finds it (Design data
+ * version 38: the sketch turns round with its face); one whose face `r` does not find keeps what it remembers.
+ */
+function lookOn(doc: ModelDoc, r: Rebuild): void {
+  for (const item of doc.items) {
+    const now = r.results[item.id];
+    if (item.kind === "sketch" && item.on !== undefined && item.on.held === undefined && now?.status === "built" && (now.plane === undefined || now.plane === "plane-split")) lookNow(item.on, now.down);
   }
 }
 
@@ -1746,8 +1765,10 @@ export function resolveFace(r: Rebuild, name: FaceName, faults: ReadonlySet<Mode
  * new pieces of a body it holds (SL #624 item 2). The same document when
  * nothing changes.
  */
-export function takeIn(doc: ModelDoc): ModelDoc {
-  const r = rebuild(doc);
+export function takeIn(was: ModelDoc): ModelDoc {
+  const r = rebuild(was);
+  const doc = clone(was);
+  lookOn(doc, r);
   const seen = new Set(doc.seen ?? []);
   for (const { piece } of piecesNow(r.results)) seen.add(piece);
   const takes = new Map(Object.entries(r.results).flatMap(([id, res]) => (res.status === "built" && res.takes ? [[id, res.takes] as const] : [])));

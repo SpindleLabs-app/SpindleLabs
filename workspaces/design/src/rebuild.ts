@@ -1555,7 +1555,8 @@ export function followedSketch(content: Sketch, r: FeatureResult | undefined): S
     const { sided: _, ...face } = content.face;
     content = { ...content, face };
   }
-  if (r.side !== undefined && content.face !== undefined && content.face.side !== r.side) content = { ...content, face: { ...content.face, side: r.side } };
+  // One holding a place keeps the side it holds it on, though its face is found while what took it is suppressed (private bug-reports #21).
+  if (r.side !== undefined && content.face !== undefined && content.face.held === undefined && content.face.side !== r.side) content = { ...content, face: { ...content.face, side: r.side } };
   if (r.drawnOn && content.drawn !== undefined && content.drawnOn === undefined) content = { ...content, ...r.drawnOn };
   if (r.rebased && (content.face?.unbased === true || content.face?.unchamfered === true)) {
     const { unbased: _, unchamfered: __, ...face } = content.face;

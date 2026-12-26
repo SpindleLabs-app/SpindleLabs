@@ -662,6 +662,8 @@ function bodyDiff(a: ModelBody, b: ModelBody, edgeClose: EdgeClose): string | nu
   for (const key of new Set(keysA)) {
     for (const [f, g] of twins(a.faces.filter((x) => faceKey(x.name) === key), b.faces.filter((x) => faceKey(x.name) === key), (x) => x.area)) {
       if (also(f) !== also(g)) return `${key} also named [${also(f)}] vs [${also(g)}]`;
+      // A top or an end a Combine turned round (its other faces' ways follow from the body's volume and faces).
+      if ((f.name.role === "top" || f.name.role === "end") && f.down !== g.down) return `${key} looks ${f.down ? "down" : "up"} vs ${g.down ? "down" : "up"}`;
       if (!close(f.area, g.area)) return `${key} area ${f.area} vs ${g.area}`;
       if (!f.centroid.every((x, i) => close(x, g.centroid[i]))) return `${key} centroid (${f.centroid.join(", ")}) vs (${g.centroid.join(", ")})`;
     }
@@ -843,14 +845,15 @@ function faceAsShown(r: Rebuild, name: FaceName) {
   const hits = bodiesNow(r.results).flatMap((b) => b.faces.filter((f) => faceKey(f.name) === key).map((f) => ({ b, f })));
   if (hits.length !== 1) return null;
   const { b, f } = hits[0];
-  return { area: f.area, centroid: f.centroid, edges: b.edges.filter((e) => e.name.faces.some((n) => plain(n) === plain(f.name))) };
+  return { area: f.area, centroid: f.centroid, down: f.down === true, edges: b.edges.filter((e) => e.name.faces.some((n) => plain(n) === plain(f.name))) };
 }
 
 /**
  * The independent check of 35f1e2, on the subject's two rebuilds alone (no
  * rule of the model's or Design's): each placed sketch (`sketches`, by its
  * id and the full name of its face) whose face is just as it was (the same
- * area and centroid, and each edge naming it the same length and centroid)
+ * area and centroid, looking the same way, and each edge naming it the same
+ * length and centroid)
  * lies just where it lay. A turn of the face onto itself would move its
  * edges, so a face whose edges all stayed did not move. The words for the
  * first that moved alone; else how many were compared.
@@ -862,7 +865,7 @@ export function sketchMovedAlone(prev: Rebuild, now: Rebuild, sketches: readonly
     const [p, n] = [prev.results[id], now.results[id]];
     if (p?.status !== "built" || n?.status !== "built" || p.lift === undefined || n.lift === undefined || p.plane || n.plane) continue;
     const [was, is] = [faceAsShown(prev, face), faceAsShown(now, face)];
-    if (was === null || is === null || !close(was.area, is.area) || !near(was.centroid, is.centroid) || was.edges.length !== is.edges.length) continue;
+    if (was === null || is === null || !close(was.area, is.area) || !near(was.centroid, is.centroid) || was.down !== is.down || was.edges.length !== is.edges.length) continue;
     const left = [...is.edges];
     const same = was.edges.every((e) => {
       const k = left.findIndex((g) => edgeKey(g.name) === edgeKey(e.name) && edgeClose(g, e));
