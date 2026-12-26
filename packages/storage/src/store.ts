@@ -178,7 +178,7 @@ export function projectStore(kv: KeyValue, readers: readonly DataReader[], now: 
       try {
         return projectFromJson(text, readers);
       } catch (e) {
-        throw new Error(`can't open the stored project "${id}": ${message(e)}`);
+        throw new Error(`can't open the stored project "${id}": ${message(e)}`, { cause: e });
       }
     },
     async save(id, project, read, unchangedSince, behind = false, writer) {

@@ -90,6 +90,7 @@ test("hand-worked: the words, the buttons and the ring for every step and tool",
   for (const tool of ["none", "plane", "sketch", "extrude", "other"] as const) {
     assert.equal(ids(tool, null), "close");
     assert.equal(ring(tool, null), null);
+    assert.equal(pathWords(at(null), tool, true).brief, "You made a part", "a phone's one line says so too");
   }
 });
 

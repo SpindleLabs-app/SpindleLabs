@@ -2,7 +2,9 @@
 // person using SpindleLabs, from WHATS_NEW.md at the repository root (the
 // app's build passes its text in, with every public line not folded in yet
 // numbered by .github/scripts/changelog.py public). Pure: parse the text,
-// then build the list's HTML; the shell owns the dialog.
+// then build the list's HTML; `whatsNewDialog` is the pop-up that shows it.
+// Styles: src/styles/whats-new.css.
+import { dialogShell } from "./dialog-shell.ts";
 
 export interface WhatsNewVersion {
   /** "0.35.41". */
@@ -63,20 +65,56 @@ function readersDay(v: WhatsNewVersion): string {
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-/** HTML for the list: one section per version, its number and date, then its changes. Every word is escaped. */
+/**
+ * HTML for the list: one section per version, headed by its day with its number small beside it, then its changes. A
+ * version of the same day as the one above it is marked `data-same-day`, so the day is seen once. Every word is escaped.
+ */
 export function whatsNewList(versions: readonly WhatsNewVersion[]): string {
   if (!versions.length) return `<p class="whats-new-empty">Nothing to show yet.</p>`;
+  let above = "";
   return versions
-    .map(
-      (v) =>
-        `<section data-version="${escape(v.version)}"><h3>${escape(v.version)} <time datetime="${escape(v.time ?? v.date)}">${escape(whatsNewDate(readersDay(v)))}</time></h3><ul>` +
+    .map((v) => {
+      const day = whatsNewDate(readersDay(v));
+      const same = day === above;
+      above = day;
+      return (
+        `<section data-version="${escape(v.version)}"${same ? ' data-same-day=""' : ""}><h3><time datetime="${escape(v.time ?? v.date)}">${escape(day)}</time> <span class="whats-new-version">${escape(v.version)}</span></h3><ul>` +
         v.entries.map((e) => `<li>${escape(e)}</li>`).join("") +
-        `</ul></section>`,
-    )
+        `</ul></section>`
+      );
+    })
     .join("");
 }
 
-/** The note under the title: which version this is, when the build knew it (a copy built without main's history doesn't). */
-export function whatsNewNote(version: string | null): string {
-  return version ? `You have SpindleLabs ${version}. Newest first; a version with nothing you would notice is left out.` : "Newest first; a version with nothing you would notice is left out.";
+/** The line over the list: "" but when the build's own version isn't in it (a version with nothing to notice is left out), so the top bar's number is never unexplained. */
+export function whatsNewNote(version: string | null, versions: readonly WhatsNewVersion[]): string {
+  return version === null || versions.some((v) => v.version === version) ? "" : `You have ${version}, which changed nothing you would notice.`;
+}
+
+export interface WhatsNewDialog {
+  /** Opens it at the newest; `back`, when given, runs once it closes (opened from Settings, it goes back there). */
+  show(back?: () => void): void;
+}
+
+/** The pop-up, appended to `doc`'s body (id `whats-new`), filled the first time it opens. */
+export function whatsNewDialog(doc: Document, version: string | null, read: () => WhatsNewVersion[]): WhatsNewDialog {
+  const shell = dialogShell(doc, { id: "whats-new", title: "What's new", className: "whats-new" });
+  shell.close.classList.add("close");
+  shell.body.classList.add("whats-new-body");
+  let filled = false;
+  return {
+    show(back) {
+      if (!filled) {
+        const versions = read();
+        const note = doc.createElement("p");
+        note.className = "whats-new-note dialog-shell-note";
+        note.textContent = whatsNewNote(version, versions);
+        shell.body.innerHTML = whatsNewList(versions);
+        if (note.textContent) shell.body.prepend(note);
+        filled = true;
+      }
+      if (back) shell.dialog.addEventListener("close", back, { once: true });
+      shell.show();
+    },
+  };
 }

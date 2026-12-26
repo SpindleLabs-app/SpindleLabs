@@ -18,6 +18,27 @@ const usable = (el: HTMLElement): boolean => {
   if (!el.isConnected || (el as HTMLButtonElement).disabled === true || el.closest("[hidden], [inert], dialog:not([open])") !== null) return false;
   return typeof el.checkVisibility !== "function" || el.checkVisibility();
 };
+/**
+ * Puts the keys on `el` as `box` (a pop-up, a page) opens. A button given the focus this way wears the browser's focus ring
+ * even for someone who came by mouse or finger, where it looks picked. So `box` says `data-quiet` (its styles leave the
+ * ring off its buttons) until a key is pressed in it; opened from the keyboard, it never does. `from` is what had the
+ * keys before `box` opened.
+ */
+export function focusQuietly(box: HTMLElement, el: HTMLElement, from: Element | null): void {
+  let keys = false;
+  try {
+    keys = from !== null && from !== box.ownerDocument.body && from.matches(":focus-visible");
+  } catch {
+    // An engine without :focus-visible: the ring stays off until a key is pressed.
+  }
+  delete box.dataset.quiet;
+  if (!keys) {
+    box.dataset.quiet = "";
+    box.addEventListener("keydown", () => void delete box.dataset.quiet, { capture: true, once: true });
+  }
+  el.focus();
+}
+
 export function startKeyFocus(doc: Document): void {
   /** What had the focus, the newest last. */
   let recent: { was: WeakRef<HTMLElement>; id: string }[] = [];

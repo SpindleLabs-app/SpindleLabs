@@ -48,7 +48,9 @@ export interface FileMenuParts {
   saveAs?: FileMenuEntry;
   /** Save as plain JSON…, under More when given (.spindle plan PR 4): the design's history as one plain file, for debugging. */
   savePlain?: FileMenuEntry;
-  /** The name of what is on screen ("SliceLab", "Community"), for the words of an entry that is off there. */
+  /** The open project's name, at the menu's head where the top bar doesn't show it. */
+  project?(): string;
+  /** The name of what is on screen ("SliceLab"), for the words of an entry that is off there. */
   where(): string;
   /** The entries of the workspace on screen, or null when it has none. */
   entries(): { new?: FileMenuEntry; exports?: FileMenuEntry[] } | null;
@@ -113,5 +115,5 @@ export function fileSections(parts: FileMenuParts, phone = false): MenuSection[]
 
 /** File ▾ in `doc`: a menu button with the id `file-menu`. */
 export function fileMenu(doc: Document, parts: FileMenuParts): MenuButton {
-  return menuButton(doc, { id: "file-menu", label: "File", title: "File: New, Open, Save and Export", sections: () => fileSections(parts, doc.defaultView?.matchMedia?.(PHONE_SHEET_QUERY).matches ?? false) });
+  return menuButton(doc, { id: "file-menu", label: "File", title: "File: New, Open, Save and Export", about: () => parts.project?.() ?? "", sections: () => fileSections(parts, doc.defaultView?.matchMedia?.(PHONE_SHEET_QUERY).matches ?? false) });
 }

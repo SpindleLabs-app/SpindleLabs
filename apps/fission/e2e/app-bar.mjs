@@ -7,7 +7,7 @@
 // export, a sketch being edited); New asks and clears as one undo step;
 // Open… opens the file picker; Save and Export STL download the same files
 // as the Save icon and the toolbar's STL; Save, Undo and Redo are icons,
-// drawn on the 24 grid, their words their names; AI, Guide and Community
+// drawn on the 24 grid, their words their names; AI, Guide and Settings
 // small at the right. At 1280 px with the mouse and the keyboard, one 44 px
 // row; at 375 px with taps, File ▾ on the bar with 44 px items, Save in
 // File ▾, Undo and Redo docked, the right end behind Menu, nothing wider
@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { projectText } from "./saved-project.mjs";
 import { launch } from "./browser.mjs";
+import { checkFrame } from "./dialog-frame.mjs";
 import { preview } from "vite";
 import { chooseFile, closePanels, fileItem, insertPreset, openPanel, switchTo, pickPlane } from "./start.mjs";
 
@@ -65,7 +66,7 @@ const barProblems = async (page) => {
   return page.evaluate(async () => {
     await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
     const out = [];
-    const sels = ["#save", "#undo", "#redo", "#file-menu-menu [role=menuitem]", "#assistant-toggle", "#guide-open", "#community"];
+    const sels = ["#save", "#undo", "#redo", "#file-menu-menu [role=menuitem]", "#assistant-toggle", "#guide-open", "#settings-open"];
     for (const b of document.querySelectorAll(sels.join(","))) {
       if (!b.checkVisibility()) continue;
       const who = b.id;
@@ -96,7 +97,7 @@ const barProblems = async (page) => {
 /** The bar's things left to right, as ids, those on screen only. */
 const barOrder = (page) =>
   page.evaluate(() =>
-    ["#topbar h1", "#file-menu", "#save", "#undo", "#redo", "#workspace-menu", "#save-status", "#assistant-toggle", "#guide-open", "#community"]
+    ["#topbar h1", "#file-menu", "#save", "#undo", "#redo", "#workspace-menu", "#save-status", "#assistant-toggle", "#guide-open", "#settings-open"]
       .map((s) => [s, document.querySelector(s)])
       .filter(([, el]) => el.closest("#topbar") && el.checkVisibility() && el.getBoundingClientRect().width > 0)
       .sort((a, b) => a[1].getBoundingClientRect().left - b[1].getBoundingClientRect().left)
@@ -118,10 +119,10 @@ async function check(name, fn) {
 }
 
 try {
-  await check("1280 px: one 44 px row: the name, File ▾, Save, Undo, Redo, the tabs, then the status, AI, Guide and Community small at the right; icons on the grid", async () => {
+  await check("1280 px: one 44 px row: the name, File ▾, Save, Undo, Redo, the tabs, then the status, AI, Guide and Settings small at the right; icons on the grid", async () => {
     const page = await fresh(1280, false);
     try {
-      assert.deepEqual(await barOrder(page), ["#topbar h1", "#file-menu", "#save", "#undo", "#redo", "#workspace-menu", "#save-status", "#assistant-toggle", "#guide-open", "#community"]);
+      assert.deepEqual(await barOrder(page), ["#topbar h1", "#file-menu", "#save", "#undo", "#redo", "#workspace-menu", "#save-status", "#assistant-toggle", "#guide-open", "#settings-open"]);
       assert.equal((await rect(page, "#topbar")).height, 44, "one row");
       assert.equal((await rect(page, "#menu-toggle")).width, 0, "no Menu");
       assert.deepEqual(await barProblems(page), []);
@@ -140,12 +141,13 @@ try {
       assert.deepEqual(await bbox("#redo"), [4, 5, 16, 16]);
       // Save, Undo and Redo at 20 px; the right end's icons 16 px before 13 px words.
       for (const id of ["save", "undo", "redo"]) assert.deepEqual(await page.$eval(`#${id} svg.icon`, (s) => [s.getBoundingClientRect().width, s.getBoundingClientRect().height]), [20, 20], id);
-      for (const id of ["assistant-toggle", "guide-open", "community"]) {
+      for (const id of ["assistant-toggle", "guide-open"]) {
         const m = await page.$eval(`#${id}`, (b) => [b.querySelector("svg.icon").getBoundingClientRect().width, getComputedStyle(b).fontSize, b.querySelector(".tool-word").getBoundingClientRect().width > 10]);
         assert.deepEqual(m, [16, "13px", true], id);
       }
-      assert.equal(await page.textContent("#ai-status"), "off", "the AI's state still shows, inside its button");
-      assert.equal(await page.getAttribute("#save", "title"), "Save the whole project as a .spindle file");
+      assert.equal((await page.textContent("#assistant-toggle")).trim(), "Assistant", "said by name, with nothing after it while it is off");
+      assert.equal(await page.textContent("#ai-status"), "");
+      assert.equal(await page.getAttribute("#save", "title"), "Save the whole project as a .spindle file (Ctrl+S)");
       // Again in DejaVu Sans, the wide font CI's Linux uses for system-ui.
       await page.addStyleTag({ content: "html, body { font-family: 'DejaVu Sans' !important; }" });
       assert.equal((await rect(page, "#topbar")).height, 44, "one row in DejaVu Sans");
@@ -264,11 +266,12 @@ try {
         await chooseFile(page, "start-fresh", tap);
         await until(page, () => document.getElementById("start-fresh-dialog").open, null, "the dialog");
         assert.match(await page.textContent("#start-fresh-words"), /\(1 feature\)/);
-        // Its own styles (start-fresh.css), not the browser's white box: the near-black blue panel #161d2a =
-        // rgb(22, 29, 42) (UX2) and the warning-red confirm #6b2328 = rgb(107, 35, 40), hex to decimal by hand
-        // (Ben's screenshot, 0.32.x: unstyled).
-        const look = await page.evaluate(() => [getComputedStyle(document.getElementById("start-fresh-dialog")).backgroundColor, getComputedStyle(document.getElementById("start-fresh-confirm")).backgroundColor]);
-        assert.deepEqual(look, ["rgb(22, 29, 42)", "rgb(107, 35, 40)"]);
+        // The shared frame, not the browser's white box (Ben's screenshot, 0.32.x: unstyled): the near-black blue panel
+        // #161d2a = rgb(22, 29, 42) (UX2) and the confirm edged in the warning red #ff6b6b = rgb(255, 107, 107), hex to
+        // decimal by hand.
+        await checkFrame(page, "start-fresh-dialog");
+        const look = await page.evaluate(() => [getComputedStyle(document.getElementById("start-fresh-dialog")).backgroundColor, getComputedStyle(document.getElementById("start-fresh-confirm")).borderTopColor]);
+        assert.deepEqual(look, ["rgb(22, 29, 42)", "rgb(255, 107, 107)"]);
         if (shots) await page.screenshot({ path: `${shots}/file-menu-${width}-new-ask.png` });
         await press(page, "#start-fresh-confirm", tap);
         await until(page, () => document.getElementById("start-hint")?.hidden === false, null, "the empty design's hint");
@@ -287,7 +290,7 @@ try {
       }
     });
 
-    await check(`${at}: while a sketch is edited New is off saying why; in Slice and Community New and Export STL are off naming where`, async () => {
+    await check(`${at}: while a sketch is edited New is off saying why; in Slice New and Export STL are off naming where`, async () => {
       const page = await fresh(width, tap);
       try {
         await insertPreset(page, "box", tap);
@@ -305,10 +308,6 @@ try {
         assert.deepEqual(await fileItem(page, "start-fresh"), [true, "New: SliceLab has nothing to clear yet. New clears the design in DesignLab."]);
         assert.deepEqual(await fileItem(page, "file-export-stl"), [true, "Export STL: SliceLab has nothing to export yet. DesignLab exports its bodies as STL."]);
         assert.equal((await fileItem(page, "file-save"))[0], false, "Save works everywhere");
-        if (!tap) {
-          await page.click("#community");
-          assert.deepEqual(await fileItem(page, "start-fresh"), [true, "New: Community has nothing to clear yet. New clears the design in DesignLab."]);
-        }
       } finally {
         await page.context().close();
       }
@@ -316,20 +315,28 @@ try {
   }
 
   for (const [width, tap] of [[1280, false], [375, true]]) {
-    // With every workspace listed (?all-workspaces, src/listed-workspaces.ts): eleven items, as the menu must still hold; the public app's two are in e2e/workspace-list.mjs.
+    // With every workspace listed (?all-workspaces, src/listed-workspaces.ts): the ones that work first, in one column, the rest behind Coming later: eleven in all, as the menu must still hold; the public app's two are in e2e/workspace-list.mjs.
     await check(`${width} px${tap ? ", taps" : ""}: DESIGN ▾ names the page on screen; choosing an item shows that workspace, marks it and renames the button; Escape and a press outside close it`, async () => {
       const page = await fresh(width, tap, "?all-workspaces");
       try {
         const label = () => page.textContent("#workspace-menu");
         assert.equal(await label(), "DesignLab ▾");
         await press(page, "#workspace-menu", tap);
+        // The ones that work, then the closed row; every one says what it is for.
+        const listed = await page.$$eval("#workspace-menu-menu [role=menuitem]", (bs) => bs.filter((b) => b.checkVisibility()).map((b) => ["soon" in b.dataset, b.id === "workspace-later", b.querySelector(".menu-button-detail") !== null]));
+        assert.ok(listed.length >= 3 && listed.length < 11, JSON.stringify(listed));
+        assert.deepEqual(listed.at(-1), [false, true, false], "Coming later is last");
+        for (const row of listed.slice(0, -1)) assert.deepEqual(row, [false, false, true]);
+        await press(page, "#workspace-later", tap);
         // At phone width the list is a bottom sheet that scrolls inside itself (U5): a person scrolls an item into view before reading or tapping it.
-        const items = await page.$$eval("#workspace-menu-menu [role=menuitem]", (bs) => bs.map((b) => { b.scrollIntoView({ block: "center" }); return b.getBoundingClientRect().toJSON(); }));
+        const items = await page.$$eval("#workspace-menu-menu [data-workspace]", (bs) => bs.map((b) => { b.scrollIntoView({ block: "center" }); return b.getBoundingClientRect().toJSON(); }));
         assert.equal(items.length, 11);
         for (const r of items) {
           assert.ok(r.left >= 0 && r.right <= width && r.bottom <= (width > 640 ? 800 : 667), `on screen: ${JSON.stringify(r)}`);
-          if (tap) assert.ok(r.height >= 44, `44 px to tap: ${r.height}`);
+          assert.ok(r.height >= (tap ? 48 : 40), `tall enough to press: ${r.height}`);
+          assert.equal(r.left, items[0].left, "one column");
         }
+        assert.equal(await page.$eval("#workspace-menu-menu", (m) => m.scrollWidth > m.clientWidth), false, "no sideways scroll");
         if (shots) await page.screenshot({ path: `${shots}/workspace-menu-${width}.png` });
         await press(page, '#workspace-menu-menu [data-workspace="image"]', tap);
         await until(page, () => document.body.dataset.activeWorkspace === "image", null, "Image");
@@ -347,15 +354,18 @@ try {
         await until(page, () => document.body.dataset.activeWorkspace === "design", null, "Design again");
         assert.equal(await label(), "DesignLab ▾");
         if (!tap) {
-          await page.click("#community");
-          assert.equal(await label(), "Community ▾", "Community, not a workspace, named on the button too");
           // The keyboard: ArrowDown opens it on the first item, arrows move, Enter chooses, Escape gives the focus back.
           await page.focus("#workspace-menu");
           await page.keyboard.press("ArrowDown");
           assert.equal(await page.evaluate(() => document.activeElement?.dataset.workspace), "design");
           await page.keyboard.press("End");
+          assert.equal(await page.evaluate(() => document.activeElement?.id), "workspace-later");
+          await page.keyboard.press("ArrowRight");
+          assert.equal(await page.evaluate(() => "soon" in document.activeElement.dataset), true, "opened, on its first");
+          await page.keyboard.press("End");
           assert.equal(await page.evaluate(() => document.activeElement?.dataset.workspace), "video");
-          await page.keyboard.press("ArrowUp");
+          await page.keyboard.press("ArrowLeft");
+          assert.equal(await page.evaluate(() => document.activeElement?.id), "workspace-later", "closed again, on its row");
           await page.keyboard.press("ArrowUp");
           await page.keyboard.press("Enter");
           await until(page, () => document.body.dataset.activeWorkspace === "image", null, "Image by keys");
@@ -411,7 +421,7 @@ try {
     }
   });
 
-  await check("375 px, taps: File ▾ on the bar and nothing wider than the screen; Undo and Redo docked as round 48 px icons; AI, Guide and Community behind Menu", async () => {
+  await check("375 px, taps: File ▾ on the bar and nothing wider than the screen; Undo and Redo docked as round 48 px icons; AI, Guide and Settings behind Menu", async () => {
     const page = await fresh(375, true);
     try {
       assert.deepEqual(await barOrder(page), ["#topbar h1", "#file-menu", "#workspace-menu"]);
@@ -422,25 +432,40 @@ try {
         assert.deepEqual([b.width, b.height], [48, 48], id); // round 48 px floating buttons (UX2b)
         assert.equal(await page.$eval(`#${id} svg.icon`, (s) => s.dataset.icon), id);
       }
+      // The name is the app's mark here, the save tick beside it (e2e/smoke.mjs measures it).
+      assert.equal((await rect(page, "#topbar h1")).width, 22);
+      assert.match(await page.textContent("#topbar h1"), /^SpindleLabs/, "the name, for a screen reader");
       await page.tap("#menu-toggle");
-      for (const id of ["assistant-toggle", "guide-open", "community"]) {
+      /** The open sheet `sel`: along the foot of the window, edge to edge, no taller than a menu's sheet may be. */
+      const sheet = async (sel) => {
+        const s = await rect(page, sel);
+        assert.deepEqual([s.left, s.right, s.bottom], [0, 375, 667], `${sel} ${JSON.stringify(s)}`);
+        assert.ok(s.height <= 667 * 0.34 - 8 + 0.5, `${sel} is ${s.height} px tall`);
+        return page.$eval(sel, (e) => { const c = getComputedStyle(e); return [c.borderTopLeftRadius, c.backgroundColor, c.boxShadow, c.zIndex]; });
+      };
+      const menuLook = await sheet("#topbar-actions");
+      for (const id of ["assistant-toggle", "guide-open", "feedback-open", "settings-open"]) {
         const b = await rect(page, `#${id}`);
-        assert.ok(b.width > 0 && b.left >= 0 && b.right <= 375 && b.height >= 32, `${id} ${JSON.stringify(b)}`);
+        assert.ok(b.width > 100 && b.left >= 0 && b.right <= 375 && b.height >= 48, `${id} ${JSON.stringify(b)}`);
       }
       assert.deepEqual(await barProblems(page), []);
       if (shots) await page.screenshot({ path: `${shots}/app-bar-375-menu.png` });
       await page.tap("#menu-toggle");
+      assert.equal((await rect(page, "#topbar-actions")).height, 0, "Menu pressed again closes it");
       await page.tap("#file-menu");
+      assert.deepEqual(await sheet("#file-menu-menu"), menuLook, "Menu's sheet is the same one as File ▾'s");
+      assert.equal(await page.textContent("#file-menu-menu .menu-button-title"), "Untitled", "the project's name, which the bar has no room for");
+      assert.equal(await page.isVisible("#file-menu-menu .menu-button-title"), true);
       if (shots) await page.screenshot({ path: `${shots}/file-menu-375.png` });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375, "no sideways scroll with File ▾ open");
     } finally {
       await page.context().close();
     }
   });
-  // Pressing AI, Guide or Community again closes it (Ben's quick win 1): the AI panel hides, the guide closes,
-  // Community goes back to the workspace it was opened from. At 375 px they are behind Menu.
+  // Pressing AI or Guide again closes it (Ben's quick win 1): the AI panel hides, the guide closes.
+  // At 375 px they are behind Menu.
   for (const [width, tap] of [[1280, false], [375, true]]) {
-    await check(`${width} px${tap ? ", taps" : ""}: AI, Guide and Community close when pressed again`, async () => {
+    await check(`${width} px${tap ? ", taps" : ""}: AI and Guide close when pressed again`, async () => {
       const page = await fresh(width, tap);
       try {
         const bar = async (id) => {
@@ -452,20 +477,11 @@ try {
         await bar("assistant-toggle");
         assert.equal(await page.isVisible("#assistant"), false, "AI pressed again closes");
         assert.equal(await page.getAttribute("#assistant-toggle", "aria-pressed"), "false");
-        await switchTo(page, "image", tap);
-        await until(page, () => document.body.dataset.activeWorkspace === "image", null, "Image");
-        await bar("community");
-        await until(page, () => document.body.dataset.activeWorkspace === "community", null, "Community");
-        assert.equal(await page.getAttribute("#community", "aria-pressed"), "true");
-        await bar("community");
-        await until(page, () => document.body.dataset.activeWorkspace === "image", null, "Community pressed again goes back to Image");
-        assert.equal(await page.getAttribute("#community", "aria-pressed"), "false");
-        // Through the workspace menu and back: Community still returns to the last workspace shown.
-        await switchTo(page, "design", tap);
-        await bar("community");
-        await until(page, () => document.body.dataset.activeWorkspace === "community", null, "Community again");
-        await bar("community");
-        await until(page, () => document.body.dataset.activeWorkspace === "design", null, "back to Design");
+        // Escape puts it away too (SL #522 item 5: on a phone the sheet stayed).
+        await bar("assistant-toggle");
+        assert.equal(await page.isVisible("#assistant"), true, "AI opens again");
+        await page.keyboard.press("Escape");
+        await until(page, () => document.getElementById("assistant").hidden, null, "Escape put the AI panel away");
         await bar("guide-open");
         await page.waitForSelector("dialog.guide[open]");
         assert.equal(await page.getAttribute("#guide-open", "aria-pressed"), "true");

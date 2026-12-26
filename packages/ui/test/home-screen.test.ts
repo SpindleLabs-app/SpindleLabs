@@ -68,7 +68,13 @@ function setup(over: Partial<HomeParts> = {}) {
   const home = homeScreen(doc, parts);
   const q = <T extends Element>(s: string) => doc.querySelector(s) as unknown as T;
   const click = (s: string) => (q<HTMLElement>(s).click(), new Promise((r) => setTimeout(r, 0)));
-  return { home, doc, calls, q, click, parts, setList: (l: HomeProject[]) => (list = l) };
+  /** Presses Rename or Delete in project `id`'s "…" menu. */
+  const menu = async (id: string, act: "rename" | "delete") => {
+    await click(`[data-id="${id}"] .home-more`);
+    assert.deepEqual([...doc.querySelectorAll(`[data-id="${id}"] [role=menuitem]`)].map((b) => b.textContent), ["Rename", "Delete"]);
+    await click(`[data-id="${id}"] [data-act="${act}"]`);
+  };
+  return { home, doc, calls, q, click, menu, parts, setList: (l: HomeProject[]) => (list = l) };
 }
 const names = (doc: Document) => [...doc.querySelectorAll(".home-row-name")].map((n) => n.textContent);
 
@@ -113,6 +119,31 @@ test("the card on the open project just goes back; New, Open file and the guide 
   assert.deepEqual(s.calls, ["new", "choose", "guide"]);
 });
 
+test("Back is there only with something to go back to, by its name; New project is the one main button", async () => {
+  // Nothing open, or an untouched empty design: no Back.
+  const none = setup({ openId: () => null });
+  await none.home.show();
+  assert.equal(none.q<HTMLElement>("#home-close").hidden, true);
+  const blank = setup({ openId: () => null, openName: () => null, list: async () => [] });
+  await blank.home.show();
+  assert.equal(blank.q<HTMLElement>("#home-close").hidden, true);
+  assert.deepEqual([...blank.doc.querySelectorAll("#home .home-main")].map((b) => b.id), ["home-new"]);
+  // The open project's name from the list, or from the shell for one not kept yet.
+  const open = setup();
+  await open.home.show();
+  assert.equal(open.q("#home-close").textContent, "Back to Gear Box");
+  let name = "New bracket";
+  const fresh = setup({ openId: () => null, openName: () => name });
+  await fresh.home.show();
+  assert.equal(fresh.q("#home-close").textContent, "Back to New bracket");
+  assert.equal(fresh.q<HTMLElement>("#home-close").hidden, false);
+  await fresh.click("#home-close");
+  assert.deepEqual([fresh.calls, fresh.home.shown], [[], false]);
+  name = "";
+  await fresh.home.show();
+  assert.equal(fresh.q("#home-close").textContent, "Back to Untitled");
+});
+
 test("the open project is listed once: on the card, not again in the list; a project only on the card that isn't open keeps its row (Rename, Delete)", async () => {
   // Only the open project, on the card: an empty list says nothing (not "No project matches") and the card still offers it.
   const only = setup({ list: async () => kept.filter((p) => p.id === "g") });
@@ -125,7 +156,7 @@ test("the open project is listed once: on the card, not again in the list; a pro
   await none.home.show();
   assert.match(none.q("#home-carry-on").textContent!, /Open and carry on/);
   assert.deepEqual(names(none.doc), ["Gear Box", "Bracket", "Lid", "A project whose name can't be read"]);
-  assert.equal(none.doc.querySelector('[data-id="g"] .home-rename') !== null, true, "Gear Box's row keeps Rename");
+  assert.equal(none.doc.querySelector('[data-id="g"] .home-more') !== null, true, "Gear Box's row keeps its menu (Rename, Delete)");
   // Bracket open but Gear Box used last: the card is Gear Box's, so Bracket's row stays (open now) and nothing is hidden.
   const other = setup({ openId: () => "b" });
   await other.home.show();
@@ -165,16 +196,23 @@ test("Delete asks first and Keep it deletes nothing; the open project and an unr
   search.value = "gear";
   search.dispatchEvent(new (s.doc.defaultView as any).Event("input"));
   assert.equal(s.doc.querySelector('[data-id="g"] .home-open') !== null, true, "Gear Box found");
-  assert.equal(s.doc.querySelector('[data-id="g"] .home-delete'), null);
-  assert.equal(s.doc.querySelector('[data-id="g"] .home-rename'), null);
+  assert.equal(s.doc.querySelector('[data-id="g"] .home-more'), null);
   search.value = "";
   search.dispatchEvent(new (s.doc.defaultView as any).Event("input"));
-  assert.equal(s.doc.querySelector('[data-id="x"] .home-delete'), null);
-  await s.click('[data-id="b"] .home-delete');
+  assert.equal(s.doc.querySelector('[data-id="x"] .home-more'), null);
+  assert.notEqual(s.doc.querySelector('[data-id="x"] .home-open'), null, "it may still open");
+  await s.menu("b", "delete");
   assert.match(s.q('[data-id="b"] .home-row-question').textContent!, /Delete “Bracket” from this browser\? This can't be undone\./);
+  assert.equal(s.doc.querySelector('[data-id="b"] .home-open'), null, "the question takes the row's place");
+  assert.ok(s.doc.activeElement?.classList.contains("home-keep"), "the safe answer has the focus");
   await s.click('[data-id="b"] .home-keep');
   assert.deepEqual(s.calls, []);
-  await s.click('[data-id="b"] .home-delete');
+  assert.ok(s.doc.activeElement?.classList.contains("home-more"), "the row is back, the focus on its menu");
+  await s.menu("b", "delete");
+  s.doc.activeElement!.dispatchEvent(new (s.doc.defaultView as any).KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  assert.equal(s.home.shown, true, "Escape answers the question, not the screen");
+  assert.notEqual(s.doc.querySelector('[data-id="b"] .home-open'), null);
+  await s.menu("b", "delete");
   await s.click('[data-id="b"] .home-delete-sure');
   assert.deepEqual(s.calls, ["remove b"]);
   assert.deepEqual(names(s.doc), ["Lid", "A project whose name can't be read"]); // Gear Box is on the card
@@ -184,7 +222,7 @@ test("Rename saves the typed name; a refusal says why and the old name stays", a
   let refuse = true;
   const s = setup({ rename: async (id, name) => (refuse ? Promise.reject(new Error("a project needs a name")) : void s.calls.push(`rename ${id} ${name}`)) });
   await s.home.show();
-  await s.click('[data-id="l"] .home-rename');
+  await s.menu("l", "rename");
   const box = s.q<HTMLInputElement>('[data-id="l"] .home-rename-box');
   assert.equal(box.value, "Lid");
   assert.equal(box.maxLength, 100);
@@ -193,7 +231,7 @@ test("Rename saves the typed name; a refusal says why and the old name stays", a
   assert.match(s.q("#home-status").textContent!, /needs a name/);
   assert.equal(s.q("#home-status").classList.contains("bad"), true);
   refuse = false;
-  await s.click('[data-id="l"] .home-rename');
+  await s.menu("l", "rename");
   const again = s.q<HTMLInputElement>('[data-id="l"] .home-rename-box');
   again.value = "Lid 2";
   // The Enter that takes a Japanese word is not the name's (private bug-reports #50).

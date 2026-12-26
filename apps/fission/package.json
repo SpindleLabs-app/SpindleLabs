@@ -19,7 +19,6 @@
     "@fission/core": "*",
     "@fission/ui": "*",
     "@fission/viewport": "*",
-    "@fission/community": "*",
     "@fission/storage": "*",
     "@fission/account": "*",
     "@fission/live": "*",

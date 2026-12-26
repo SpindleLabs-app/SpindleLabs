@@ -156,7 +156,6 @@ export const SECONDS = {
   "parts-follow.mjs": 20,
   "pattern-axis.mjs": 8,
   "pattern.mjs": 26,
-  "phone-community.mjs": 4,
   "phone-file-exports.mjs": 7,
   "phone-float-extrude.mjs": 19,
   "phone-leftovers.mjs": 17,

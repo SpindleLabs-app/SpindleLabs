@@ -1,31 +1,38 @@
 /* The design tabs (design-tabs.ts): a strip under the top bar, as Fusion's document tabs. Colours are tokens only
    (theme.css); ":not(#none)" lifts a rule over the base layout's button rules. Each tab: name, then a chip saying which
-   workspace it is for, then ×. */
+   workspace it is for when that isn't DesignLab, then ×. */
 .design-tabs { display: flex; align-items: stretch; flex-shrink: 0; min-height: 34px; background: var(--surface); border-bottom: 1px solid var(--look-edge); }
 .design-tabs[hidden] { display: none; }
 .design-tabs .design-tabs-list { display: flex; align-items: stretch; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .design-tabs .design-tabs-list::-webkit-scrollbar { display: none; }
-.design-tabs .design-tabs-tab { display: flex; align-items: stretch; flex: 0 0 auto; max-width: 280px; border-right: 1px solid var(--look-edge); border-bottom: 2px solid transparent; color: var(--text-dim); }
+/* Its edge fades out where there are more tabs that way (design-tabs.ts data-more). */
+.design-tabs .design-tabs-list { --design-tabs-left: 0px; --design-tabs-right: 0px; }
+.design-tabs .design-tabs-list[data-more~="left"] { --design-tabs-left: 32px; }
+.design-tabs .design-tabs-list[data-more~="right"] { --design-tabs-right: 32px; }
+.design-tabs .design-tabs-list:is([data-more~="left"], [data-more~="right"]) { mask-image: linear-gradient(90deg, transparent, var(--text) var(--design-tabs-left), var(--text) calc(100% - var(--design-tabs-right)), transparent); }
+/* The tabs give way down to 120 px each before the strip scrolls. */
+.design-tabs .design-tabs-tab { display: flex; align-items: stretch; flex: 0 1 auto; min-width: 120px; max-width: 280px; border-right: 1px solid var(--look-edge); border-bottom: 2px solid transparent; color: var(--text-dim); }
 .design-tabs .design-tabs-tab[data-active="true"] { background: var(--surface-raised); color: var(--text-body); border-bottom-color: var(--accent); }
 .design-tabs .design-tabs-tab button:not(#none) { background: none; border: none; color: inherit; font: inherit; cursor: pointer; }
-.design-tabs .design-tabs-tab .design-tabs-main:not(#none) { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 4px 0 12px; font-size: 13px; }
+.design-tabs .design-tabs-tab .design-tabs-main:not(#none) { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; padding: 0 4px 0 12px; font-size: 13px; }
+.design-tabs .design-tabs-tab .design-tabs-main[hidden]:not(#none) { display: none; }
 .design-tabs .design-tabs-tab .design-tabs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .design-tabs .design-tabs-tab .design-tabs-dot { display: none; flex-shrink: 0; width: 7px; height: 7px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
 .design-tabs[data-unsaved="true"] .design-tabs-tab[data-active="true"] .design-tabs-dot { display: block; }
-.design-tabs .design-tabs-tab .design-tabs-kind { flex-shrink: 0; font-size: 10px; letter-spacing: 0.05em; padding: 1px 6px; color: var(--text-dim); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+.design-tabs .design-tabs-tab .design-tabs-kind { flex-shrink: 0; font-size: 13px; line-height: 1.4; padding: 0 6px; color: var(--text-dim); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
 .design-tabs .design-tabs-tab[data-active="true"] .design-tabs-kind { color: var(--text-body); border-color: var(--accent); }
-.design-tabs .design-tabs-tab .design-tabs-close:not(#none) { min-width: 28px; font-size: 16px; line-height: 1; }
+.design-tabs .design-tabs-tab .design-tabs-close:not(#none) { flex: none; min-width: 40px; font-size: 16px; line-height: 1; }
 .design-tabs .design-tabs-tab .design-tabs-close:hover, .design-tabs .design-tabs-add:hover { color: var(--text-body); background: var(--look-field); }
-.design-tabs .design-tabs-add:not(#none) { flex-shrink: 0; min-width: 34px; background: none; border: none; color: var(--text-dim); font-size: 18px; cursor: pointer; }
+.design-tabs .design-tabs-add:not(#none) { flex-shrink: 0; min-width: 40px; background: none; border: none; color: var(--text-dim); font-size: 18px; cursor: pointer; }
 .design-tabs .design-tabs-add:disabled { opacity: 0.4; cursor: default; }
-.design-tabs .design-tabs-ask { max-width: min(360px, 90vw); padding: var(--look-space-4); color: var(--text-body); background: var(--surface-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); }
-.design-tabs .design-tabs-ask::backdrop { background: var(--fill-5-8-14-06); }
-.design-tabs .design-tabs-ask p { margin: 0 0 var(--look-space-3); overflow-wrap: anywhere; }
-.design-tabs .design-tabs-ask-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--look-space-2); }
-.design-tabs .design-tabs-ask button { min-height: var(--look-target); padding: 0 var(--look-space-3); font: inherit; color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); cursor: pointer; }
+.design-tabs .design-tabs-tab[data-workspace="design"] .design-tabs-kind { display: none; }
+/* The project's name box in the tab on screen while it is renamed there (project-name.ts); the tab keeps room to type in. */
+.design-tabs .design-tabs-tab[data-renaming] { flex: 0 0 auto; }
+.design-tabs .design-tabs-tab .project-name:not(#none) { display: block; flex: none; width: 200px; max-width: none; height: auto; margin: 2px 0 2px 4px; padding: 0 8px; font-size: 13px; font-weight: 400; text-align: left; }
 /* Touch screens wide enough for the strip: still one row, its tabs, × and + 44 px tall (the tap size). */
 @media (pointer: coarse) and (max-width: 1199px) {
   .design-tabs:not(#none) { min-height: 44px; }
+  .design-tabs .design-tabs-tab .project-name:not(#none) { font-size: 16px; }
   .design-tabs .design-tabs-tab .design-tabs-close:not(#none) { min-width: 44px; }
   .design-tabs .design-tabs-add:not(#none) { min-width: 44px; }
 }

@@ -1,10 +1,11 @@
 // Sharing links (share.ts): the words, and both dialogs in a real DOM (happy-dom). The shared view: Open my own copy
 // opens and closes, a refusal says why and stays, Report sends the chosen reason and says each answer, and the view
-// tells the shell when it closes. The Share dialog: Make a link shows the address, a refusal is said, Turn off asks
-// first. The real app in Chromium: apps/fission/e2e/share.mjs.
+// tells the shell when it closes. The Share dialog: Make a link copies the new link and puts it at the top, the address is
+// written out only when it couldn't be copied, a refusal is said, Turn off asks first in the row's place. A link that
+// can't be opened says why and offers what helps. The real app in Chromium: apps/fission/e2e/share.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NO_LINKS, REPORT_ANSWERS, REPORT_KIND_WORDS, SHARE_REFUSALS, SHARE_TERMS_PLACEHOLDER, shareDialog, sharedView, turnOffQuestion, type ShareLinkRow } from "../src/share.ts";
+import { COPY_REFUSED, LINK_COPIED, NO_LINKS, REPORT_ANSWERS, REPORT_KIND_WORDS, SHARE_REFUSALS, SHARE_TERMS_PLACEHOLDER, SHARED_TROUBLE_WORDS, shareDialog, sharedProblem, type SharedTrouble, sharedView, turnOffQuestion, type ShareLinkRow } from "../src/share.ts";
 
 const { Window } = await import("happy-dom");
 const NOW = new Date(Date.UTC(2026, 11, 1, 12, 0, 0));
@@ -102,18 +103,50 @@ function shareParts(rows: ShareLinkRow[], over: Partial<Parameters<typeof shareD
   return { parts, log };
 }
 
-test("the Share dialog: says there are no links, Make a link shows the address and lists it, Copy copies it", async () => {
+test("the Share dialog: says there are no links; Make a link copies it at once and lists it first, marked; Copy link copies a row's", async () => {
   const d = doc();
-  const { parts, log } = shareParts([]);
+  const old: ShareLinkRow = { id: "i0", name: "Gear", picture: null, createdAt: new Date(NOW.getTime() - 5 * 60_000), removedAt: null };
+  const rows: ShareLinkRow[] = [];
+  const { parts, log } = shareParts(rows);
   const s = shareDialog(d, parts);
   await s.show();
   await tick();
   assert.equal(d.getElementById("share-status")?.textContent, NO_LINKS);
+  assert.equal(d.querySelectorAll("#share .dialog-shell-main").length, 1, "one main button");
+  rows.push(old);
+  await click(d, "#share-make");
+  assert.deepEqual(log, ["copy https://x.test/?share=i1"], "copied without another press");
+  assert.equal(d.getElementById("share-status")?.textContent, LINK_COPIED);
+  assert.equal(d.getElementById("share-address"), null, "a copied link needs no box");
+  const items = [...d.querySelectorAll<HTMLElement>("#share-items .share-item")];
+  assert.deepEqual(items.map((i) => [i.dataset.id, i.dataset.fresh]), [["i1", "true"], ["i0", undefined]]);
+  assert.deepEqual(items.map((i) => i.querySelector(".share-item-when")?.textContent), ["Made just now", "Made 5 minutes ago"]);
+  await click(d, '[data-id="i0"] .share-item-copy');
+  assert.deepEqual(log, ["copy https://x.test/?share=i1", "copy https://x.test/?share=i0"]);
+});
+
+test("a link the browser won't copy is written out in full to copy by hand, and goes once a copy works", async () => {
+  const d = doc();
+  let works = false;
+  const { parts } = shareParts([], { copy: async () => works });
+  await shareDialog(d, parts).show();
   await click(d, "#share-make");
   assert.equal((d.getElementById("share-address") as HTMLInputElement).value, "https://x.test/?share=i1");
-  assert.equal(d.querySelectorAll("#share-items .share-item").length, 1);
-  await click(d, "#share-copy");
-  assert.deepEqual(log, ["copy https://x.test/?share=i1"]);
+  assert.equal(d.getElementById("share-status")?.textContent, COPY_REFUSED);
+  assert.ok(d.getElementById("share-status")?.classList.contains("bad"));
+  works = true;
+  await click(d, ".share-item-copy");
+  assert.equal(d.getElementById("share-address"), null);
+  assert.equal(d.getElementById("share-status")?.textContent, LINK_COPIED);
+});
+
+test("a link made while the list can't be read is still given: written out, with why the list is missing", async () => {
+  const d = doc();
+  const { parts } = shareParts([], { list: async () => { throw new Error("offline"); } });
+  await shareDialog(d, parts).show();
+  await click(d, "#share-make");
+  assert.equal((d.getElementById("share-address") as HTMLInputElement).value, "https://x.test/?share=i1");
+  assert.match(d.getElementById("share-status")?.textContent ?? "", /can't be listed right now/);
 });
 
 test("a refused link says why and makes nothing", async () => {
@@ -139,8 +172,12 @@ test("Turn off asks first: Keep it on does nothing, Turn off does it and the row
   assert.equal(d.querySelector('[data-id="b"] .share-item-copy'), null);
   await click(d, '[data-id="a"] .share-item-off');
   assert.equal(d.querySelector(".share-item-question")?.textContent, turnOffQuestion("One"));
+  assert.equal(d.querySelector('[data-id="a"] .share-item-name'), null, "the question takes the row's place");
+  assert.ok(d.activeElement?.classList.contains("share-item-keep"), "the safe answer has the focus");
   await click(d, ".share-item-keep");
   assert.deepEqual(log, []);
+  assert.equal(d.querySelector('[data-id="a"] .share-item-name')?.textContent, "One", "the row is back");
+  assert.ok(d.activeElement?.classList.contains("share-item-off"), "with the focus where it was");
   await click(d, '[data-id="a"] .share-item-off');
   await click(d, ".share-item-off-sure");
   assert.deepEqual(log, ["off a"]);
@@ -189,4 +226,37 @@ test("regression: the shared view says when the link was made in plain words, ne
   // Two days before: a date, said with "on".
   assert.match(await words(new Date(NOW.getTime() - 2 * 86_400_000)), /^A frozen copy, shared on \S/);
   assert.doesNotMatch(await words(NOW), /Saved/);
+});
+
+test("a link that can't be opened: gone offers a new design, trouble offers Try again, and neither asks anyone to sign in", async () => {
+  const rig = (why: SharedTrouble, answers: (true | SharedTrouble)[] = []) => {
+    const d = doc();
+    const log: string[] = [];
+    const box = sharedProblem(d, why, { again: async () => (log.push("again"), answers.shift()!), startNew: async () => void log.push("new"), closed: () => void log.push("closed") });
+    return { d, log, box, title: () => d.getElementById("shared-problem-title")?.textContent, go: () => d.getElementById("shared-problem-go")! };
+  };
+  const gone = rig("gone");
+  await gone.box.show();
+  assert.equal(gone.title(), SHARED_TROUBLE_WORDS.gone.title);
+  assert.equal(gone.go().textContent, "Start a new design");
+  assert.doesNotMatch(gone.box.element.textContent ?? "", /sign in/i);
+  await click(gone.d, "#shared-problem-go");
+  assert.deepEqual([gone.log, gone.box.open], [["closed", "new"], false]);
+
+  // Offline, then the link turns out to be gone: the same box says so and offers what helps now.
+  const off = rig("offline", ["trouble", "gone"]);
+  await off.box.show();
+  assert.equal(off.go().textContent, "Try again");
+  await click(off.d, "#shared-problem-go");
+  assert.equal(off.d.getElementById("shared-problem-status")?.textContent, SHARED_TROUBLE_WORDS.trouble.words);
+  assert.equal(off.go().textContent, "Try again");
+  await click(off.d, "#shared-problem-go");
+  assert.equal(off.title(), SHARED_TROUBLE_WORDS.gone.title);
+  assert.equal(off.go().textContent, "Start a new design");
+  assert.deepEqual([off.log, off.box.open], [["again", "again"], true]);
+
+  const back = rig("offline", [true]);
+  await back.box.show();
+  await click(back.d, "#shared-problem-go");
+  assert.equal(back.box.open, false, "opened: the box is done");
 });

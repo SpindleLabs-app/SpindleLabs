@@ -180,11 +180,13 @@ test("without a picker the name box asks: the name typed is downloaded; Cancel, 
     else if (how === "escape") root.dispatchEvent(new W.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     else {
       clock += 1000; // past the tail of the press that opened it (backdrop.ts)
-      root.dispatchEvent(new W.Event("pointerdown", { bubbles: true }));
+      const outside = { bubbles: true, clientX: -5, clientY: -5 }; // the box is drawn at 0, 0 here
+      root.dispatchEvent(new W.MouseEvent("pointerdown", outside));
       assert.equal(root.isConnected, true, "still there while the finger is down (C5-2)");
-      root.dispatchEvent(new W.MouseEvent("click", { bubbles: true }));
+      root.dispatchEvent(new W.MouseEvent("click", outside));
     }
     assert.deepEqual(await p, { status: "cancelled" }, how);
+    assert.equal(doc.querySelector(".save-name"), null, `${how}: gone from the page`);
   }
   assert.deepEqual(downloads, ["Bracket v2.spindle"]); // the cancelled ones saved nothing
 });
@@ -200,21 +202,29 @@ test("a name typed with bad characters or left empty is made safe, not refused",
   assert.deepEqual(downloads, []);
 });
 
-test("the name box opens inside a modal dialog that is open, or it would sit behind it unreachable; with none open it is on the page", () => {
+test("the name box is a modal pop-up of its own, so it opens over a dialog already open, never behind it; it goes from the page once answered", async () => {
   // Slicer hunt 2026-10-31: the Slice dialog (top layer, the rest of the page inert) hid the box for a slice over 5 s.
   const { doc } = page();
-  const dialog = doc.createElement("dialog");
-  dialog.setAttribute("open", "");
-  doc.body.append(dialog);
-  void askName(doc, "Box", STL_KIND);
-  const box = doc.querySelector(".save-name")!;
-  assert.equal(box.parentElement, dialog, "inside the open dialog");
-  doc.querySelector<HTMLButtonElement>(".save-name .cancel")!.click();
-  assert.equal(doc.querySelector(".save-name"), null);
-  dialog.removeAttribute("open");
-  void askName(doc, "Box", STL_KIND);
-  assert.equal(doc.querySelector(".save-name")!.parentElement, doc.body, "no dialog open: on the page, as before");
-  doc.querySelector<HTMLButtonElement>(".save-name .cancel")!.click();
+  const under = doc.createElement("dialog");
+  doc.body.append(under);
+  const modal: string[] = [];
+  const proto = (doc.defaultView as any).HTMLDialogElement.prototype;
+  const real = proto.showModal;
+  proto.showModal = function (this: HTMLDialogElement) {
+    modal.push(this.id || "under");
+    real.call(this);
+  };
+  under.showModal();
+  const answer = askName(doc, "Box", STL_KIND);
+  assert.deepEqual(modal, ["under", "save-name"], "shown modal, last: on top of the one open");
+  const box = doc.getElementById("save-name") as HTMLDialogElement;
+  assert.equal(box.open, true);
+  assert.equal(box.dataset.size, "typed-question", "near the top, clear of a phone's keyboard");
+  assert.deepEqual([...box.querySelectorAll(".dialog-shell-foot button")].map((b) => b.textContent), ["Cancel", "Save"]);
+  box.querySelector<HTMLButtonElement>(".cancel")!.click();
+  assert.equal(await answer, null);
+  assert.equal(doc.getElementById("save-name"), null);
+  assert.equal(under.open, true, "the one under it stays open");
 });
 
 // ---- A write that fails part way (export hunt 2026-11-12, SL #644 item 6) ----

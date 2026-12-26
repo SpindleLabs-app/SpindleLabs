@@ -1,12 +1,19 @@
-/* The "new version is ready" notice (offline mode, src/offline.ts). */
-.app-update { position: fixed; z-index: 50; left: 50%; bottom: 56px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 8px 8px 8px 14px; background: var(--surface-raised); color: var(--text-body); border: 1px solid var(--line-3d434d); border-radius: var(--look-radius-s); box-shadow: 0 2px 10px var(--shade-black-05); }
-.app-update span { flex: 1 1 auto; }
-.app-update button { flex: none; min-height: 32px; padding: 0 14px; border: 1px solid var(--line-4b84d6); border-radius: var(--look-radius-s); background: var(--fill-2f63ad); color: var(--white); font: inherit; cursor: pointer; }
-.app-update button.quiet { background: transparent; color: var(--text-body); border-color: var(--line-3d434d); }
+/* The notices above the bottom bars (src/app-notice.ts): "a new version is ready", a question, or what went wrong with a
+   file or a save (#file-notice). One card for all of them; nothing else on the page moves for it. */
+.app-update { position: fixed; z-index: 28; /* under any open menu */ left: 0; right: 0; bottom: 56px; margin: 0 auto; width: fit-content; max-width: min(600px, calc(100vw - 32px)); max-height: 45vh; overflow: auto; display: flex; align-items: center; gap: var(--look-space-2); box-sizing: border-box; padding: var(--look-space-2) var(--look-space-2) var(--look-space-2) var(--look-space-4); background: var(--surface-raised); color: var(--text-body); border: 1px solid var(--look-edge); border-radius: var(--look-radius-l); box-shadow: var(--look-shadow-2); font-size: 14px; line-height: 1.45; }
+.app-update span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; margin-right: var(--look-space-2); }
+.app-update button { flex: none; min-height: 40px; padding: 0 var(--look-space-4); border: 1px solid transparent; border-radius: var(--look-radius-s); background: var(--look-primary-fill); color: var(--look-on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+.app-update button.quiet { background: transparent; color: var(--text-body); border-color: var(--look-edge); font-weight: 500; }
+.app-update button:not(:disabled):hover { border-color: var(--look-accent); }
 .app-update button:disabled { opacity: 0.6; cursor: default; }
-/* A question with two buttons (offline.ts' Keep / Not now): on a phone the words get the whole width and the buttons go under them, right-aligned. */
+.app-update button[hidden] { display: none; }
+/* Something went wrong: the same card with a warning's edge. Gone while it has no words. */
+.app-update-file { border-left: 3px solid var(--warn); }
+.app-update-file:has(#file-status:empty) { display: none; }
+/* On a phone the words get the whole width and two buttons go under them, right-aligned. */
 @media (max-width: 480px) {
-  .app-update:has(button.quiet) { width: calc(100vw - 32px); flex-wrap: wrap; justify-content: flex-end; }
+  .app-update { max-width: calc(100vw - 24px); }
+  .app-update:has(button.quiet) { flex-wrap: wrap; justify-content: flex-end; padding-top: var(--look-space-3); }
   .app-update:has(button.quiet) span { flex-basis: 100%; }
 }
 /* A finger's buttons: 44 px tall on a touch screen (live design's "Leave and open" / "Stay", LV1d2). */

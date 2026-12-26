@@ -17,6 +17,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch, listenErrors } from "./browser.mjs";
+import { checkFrame } from "./dialog-frame.mjs";
 import { chooseFile, closePanels, fileItem, startWithBox } from "./start.mjs";
 import { preview } from "vite";
 
@@ -92,6 +93,7 @@ for (const [width, tap] of [[1280, false], [375, true]]) {
       page.on("download", () => downloads++);
       await chooseFile(page, "file-export-mesh", tap);
       await page.locator("#export-choice-dialog").waitFor();
+      await checkFrame(page, "export-choice-dialog");
       if (shots) await page.screenshot({ path: join(shots, `export-3mf-choice-${width}.png`) });
       await (tap ? page.tap("#export-choice-cancel") : page.click("#export-choice-cancel"));
       await chooseFile(page, "file-export-mesh", tap);

@@ -1,11 +1,11 @@
 // The live panel (LV1e): File > "Design live with others…" and a press on the people row open it. Before a session it
 // says in two sentences what live design is and has one button, Start live session; during one it shows the join link
 // with Copy link (the starter only: only they are given the link), who is here (the starter may remove someone), and
-// Stop session (starter) or Leave (anyone else). Stop and Remove ask once, in place, never in a pop-up. Every refusal is
-// said in plain words on the panel's status line. The requests are apps/fission live-session.ts's; this draws its view.
-// Styles: apps/fission styles/live.css.
+// Stop session (starter) or Leave (anyone else). Stop and Remove ask once, in place (Remove in the person's own row),
+// never in a pop-up. Every refusal is said in plain words on the panel's status line. The requests are apps/fission
+// live-session.ts's; this draws its view, on the shared frame (dialog-shell.ts). Styles: apps/fission styles/live.css.
 
-import { closeOnBackdrop } from "./backdrop.ts";
+import { dialogButton, dialogShell } from "./dialog-shell.ts";
 import { colourOf, personLabel, type LivePersonView } from "./live-people.ts";
 
 export const LIVE_TITLE = "Design live with others";
@@ -49,45 +49,48 @@ export interface LivePanelParts {
 export function livePanel(doc: Document, parts: LivePanelParts) {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}): HTMLElementTagNameMap[K] => Object.assign(doc.createElement(tag), props);
   const later = parts.later ?? ((ms, run) => void setTimeout(run, ms));
-  const dialog = el("dialog", { id: "live", className: "live-panel" });
-  dialog.setAttribute("aria-labelledby", "live-title");
-  const head = el("div", { className: "live-head" });
-  const title = el("h2", { id: "live-title", textContent: LIVE_TITLE });
-  const close = el("button", { type: "button", id: "live-close", className: "live-button", textContent: "Close" });
-  head.append(title, close);
+  const shell = dialogShell(doc, {
+    id: "live",
+    title: LIVE_TITLE,
+    className: "live-panel",
+    size: "question",
+    leave: () => (asking ? answerNo() : finish()), // Escape backs out of a question first
+  });
+  const { dialog, title, body, foot } = shell;
 
   // Before a session.
   const intro = el("div", { className: "live-intro" });
-  intro.append(el("p", { className: "live-note", textContent: LIVE_NOTE }), el("p", { className: "live-note", textContent: LIVE_PEN_NOTE }));
-  const startButton = el("button", { type: "button", id: "live-start", className: "live-button live-primary", textContent: START_LABEL });
-  intro.append(startButton);
+  intro.append(el("p", { className: "live-lead", textContent: LIVE_NOTE }), el("p", { className: "live-note", textContent: LIVE_PEN_NOTE }));
+  const startButton = dialogButton(doc, START_LABEL, "main", "live-start");
 
   // During one.
   const during = el("div", { className: "live-during" });
   const linkRow = el("div", { className: "live-link-row" });
   const linkField = el("input", { id: "live-link", className: "live-link", readOnly: true, type: "text" });
   linkField.setAttribute("aria-label", "Join link");
-  const copyButton = el("button", { type: "button", id: "live-copy", className: "live-button live-primary", textContent: COPY_LABEL });
+  const copyButton = dialogButton(doc, COPY_LABEL, "main", "live-copy");
   linkRow.append(linkField, copyButton);
   const linkNote = el("p", { className: "live-note", textContent: "Anyone with this link can join and watch. Send it only to people you design with." });
   const hereHeading = el("h3", { id: "live-here", className: "live-heading" });
   const list = el("ul", { id: "live-list", className: "live-list" });
   list.setAttribute("aria-labelledby", "live-here");
   const alone = el("p", { id: "live-alone", className: "live-note live-alone" });
-  const foot = el("div", { className: "live-foot" });
-  const endButton = el("button", { type: "button", id: "live-end", className: "live-button live-danger" });
+  const endButton = dialogButton(doc, "", "plain", "live-end");
   const ask = el("div", { id: "live-ask", className: "live-ask", hidden: true });
-  const askWords = el("p", { className: "live-ask-words" });
-  const askYes = el("button", { type: "button", id: "live-ask-yes", className: "live-button live-danger" });
-  const askNo = el("button", { type: "button", id: "live-ask-no", className: "live-button", textContent: "Keep" });
-  ask.append(askWords, askYes, askNo);
-  foot.append(endButton);
-  during.append(linkRow, linkNote, hereHeading, list, alone, ask, foot);
+  ask.setAttribute("role", "group");
+  const askWords = el("p", { id: "live-ask-words", className: "live-ask-words" });
+  ask.setAttribute("aria-labelledby", askWords.id);
+  const askYes = dialogButton(doc, "", "danger", "live-ask-yes");
+  const askNo = dialogButton(doc, "Keep going", "plain", "live-ask-no");
+  const answers = el("div", { className: "live-ask-answers" });
+  answers.append(askNo, askYes);
+  ask.append(askWords, answers);
+  during.append(linkRow, linkNote, hereHeading, list, alone);
 
   const status = el("p", { id: "live-status", className: "live-status" });
   status.setAttribute("role", "status");
-  dialog.append(head, intro, during, status);
-  doc.body.append(dialog);
+  body.append(intro, during, ask, status);
+  foot.append(endButton, startButton);
 
   let view: LivePanelView = { phase: "off", role: null, designName: "", link: null, people: [], words: null, busy: false };
   /** The question asked in place: stop, or remove someone (by id). */
@@ -95,24 +98,16 @@ export function livePanel(doc: Document, parts: LivePanelParts) {
   let copyNote: string | null = null;
   let copied = 0;
 
-  const finish = () => {
-    if (dialog.open) dialog.close();
-  };
-  close.addEventListener("click", finish);
+  function finish() {
+    shell.finish();
+  }
+  // Close closes, whatever is being asked (`leave` above would only answer it).
+  shell.head.addEventListener("click", (e) => e.target === shell.close && (asking = null), true);
   dialog.addEventListener("close", () => {
     asking = null;
     copyNote = null;
     parts.closed();
   });
-  dialog.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    if (asking) return void ((asking = null), render(view));
-    finish();
-  });
-  closeOnBackdrop(dialog, () => finish());
-  // Keys typed here are the panel's, never the design's shortcuts.
-  dialog.addEventListener("keydown", (e) => e.stopPropagation());
-
   startButton.addEventListener("click", () => parts.start());
   copyButton.addEventListener("click", async () => {
     if (!view.link) return;
@@ -150,16 +145,24 @@ export function livePanel(doc: Document, parts: LivePanelParts) {
     else if (a?.kind === "remove") parts.remove(a.id);
     render(view);
   });
-  askNo.addEventListener("click", () => {
+  askNo.addEventListener("click", answerNo);
+  /** Keep going, or Keep them: the question goes, and what asked it has the focus again. */
+  function answerNo() {
+    const was = asking;
     asking = null;
     render(view);
-    endButton.focus();
-  });
+    const from = was?.kind === "remove" ? [...list.children].find((li) => (li as HTMLElement).dataset.person === was.id)?.querySelector<HTMLElement>(".live-remove") : endButton;
+    (from ?? endButton).focus();
+  }
 
   /** One row per person; the starter sees Remove beside everyone else. */
   function row(p: LivePersonView): HTMLLIElement {
     const li = el("li", { className: "live-person" });
     li.dataset.person = p.id;
+    if (asking?.kind === "remove" && asking.id === p.id) {
+      li.append(ask); // in place of the row's contents
+      return li;
+    }
     const face = el("span", { className: "live-avatar" });
     face.style.setProperty("--live-colour", colourOf(p.colour));
     face.setAttribute("aria-hidden", "true");
@@ -168,7 +171,8 @@ export function livePanel(doc: Document, parts: LivePanelParts) {
     const who = el("span", { className: "live-who", textContent: personLabel(p) });
     li.append(face, who);
     if (view.role === "owner" && !p.me) {
-      const remove = el("button", { type: "button", className: "live-button live-remove", textContent: "Remove" });
+      const remove = dialogButton(doc, "Remove");
+      remove.classList.add("live-remove");
       remove.setAttribute("aria-label", `Remove ${p.name}`);
       remove.disabled = view.busy;
       remove.addEventListener("click", () => {
@@ -189,6 +193,7 @@ export function livePanel(doc: Document, parts: LivePanelParts) {
     title.textContent = on ? `Live: ${v.designName}` : LIVE_TITLE;
     intro.hidden = on;
     during.hidden = !on;
+    startButton.hidden = on;
     startButton.disabled = v.phase !== "off";
     startButton.textContent = v.phase === "starting" ? "Starting…" : v.phase === "joining" ? "Joining…" : START_LABEL;
     startButton.setAttribute("aria-busy", String(v.phase === "starting"));
@@ -197,19 +202,23 @@ export function livePanel(doc: Document, parts: LivePanelParts) {
     // The same text again leaves a selection made for copying by hand alone (the HTML rule for setting a value).
     linkField.value = v.link ?? "";
     hereHeading.textContent = `Here now (${v.people.length})`;
+    const answering = ask.contains(doc.activeElement) ? (doc.activeElement as HTMLElement) : null;
+    if (asking?.kind !== "remove") status.before(ask);
     list.replaceChildren(...v.people.map(row));
     alone.hidden = !(on && v.people.length === 1 && v.people[0].me);
     // "Copy the link" only beside a link to copy (the starter's).
     alone.textContent = v.link ? ALONE_OWNER : ALONE_MEMBER;
     endButton.textContent = v.role === "owner" ? "Stop session" : "Leave session";
     endButton.disabled = v.busy;
-    endButton.hidden = asking !== null;
+    endButton.hidden = !on || asking !== null;
     ask.hidden = asking === null;
     if (asking) {
       askWords.textContent = asking.kind === "stop" ? STOP_QUESTION : removeQuestion(asking.name);
       askYes.textContent = asking.kind === "stop" ? "Stop for everyone" : "Remove";
+      askNo.textContent = asking.kind === "stop" ? "Keep going" : "Keep them";
     }
     askYes.disabled = v.busy;
+    if (asking) answering?.focus(); // the row it is in was drawn again under it
     const words = copyNote ?? v.words;
     status.textContent = words ?? "";
     status.hidden = !words;
@@ -223,8 +232,7 @@ export function livePanel(doc: Document, parts: LivePanelParts) {
       asking = null;
       copyNote = null;
       render(view);
-      if (!dialog.open) dialog.showModal();
-      (view.phase === "off" ? startButton : view.link ? copyButton : close).focus();
+      shell.show(view.phase === "off" ? startButton : view.link ? copyButton : null);
     },
     close: finish,
     get open() {

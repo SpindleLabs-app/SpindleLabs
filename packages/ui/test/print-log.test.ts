@@ -75,7 +75,7 @@ test("Failed shows what went wrong; a pick and a note are kept when left", () =>
   assert.deepEqual(pressed("p2"), ["Failed"]);
   assert.equal(row("p2").dataset.result, "failed");
   const problem = row("p2").querySelector<HTMLSelectElement>(".print-log-problem")!;
-  assert.deepEqual([...problem.options].map((o) => o.textContent), ["What went wrong?", "Corners lifted or warped", "Something else"]);
+  assert.deepEqual([...problem.options].map((o) => o.textContent), ["Choose what happened", "Corners lifted or warped", "Something else"]);
   problem.value = "warped";
   problem.dispatchEvent(new (problem.ownerDocument.defaultView as unknown as typeof globalThis).Event("change"));
   const note = row("p2").querySelector<HTMLTextAreaElement>(".print-log-note-box")!;
@@ -110,7 +110,12 @@ test("Delete asks in the row; Keep it keeps it", () => {
   row("p1").querySelector<HTMLButtonElement>(".print-log-delete")!.click();
   assert.match(row("p1").querySelector(".print-log-question")!.textContent!, /Delete this print of “Box”/);
   assert.equal(doc.activeElement?.textContent, "Keep it", "the safe choice has the focus");
+  assert.equal(row("p1").querySelector(".print-log-words, .print-log-results, .print-log-note-box"), null, "the question takes the row's place");
   row("p1").querySelector<HTMLButtonElement>(".print-log-keep")!.click();
+  assert.equal(row("p1").querySelector(".print-log-name")!.textContent, "Box", "the row is back");
+  assert.equal(row("p1").querySelector<HTMLTextAreaElement>(".print-log-note-box")!.value, "Fine");
+  assert.ok(doc.activeElement!.classList.contains("print-log-delete"), "with the focus where it was");
+  assert.equal(doc.activeElement!.getAttribute("aria-label"), "Delete “Box”", "the bin says its word to a screen reader");
   assert.deepEqual(calls, []);
   row("p1").querySelector<HTMLButtonElement>(".print-log-delete")!.click();
   row("p1").querySelector<HTMLButtonElement>(".print-log-delete-sure")!.click();
@@ -124,8 +129,10 @@ test("a change that can't be kept is said; an empty log says how prints get ther
   row("p2").querySelector<HTMLButtonElement>(".print-log-well")!.click();
   assert.equal(doc.getElementById("print-log-status")!.textContent, PRINT_NOT_KEPT);
   assert.ok(doc.getElementById("print-log-status")!.classList.contains("bad"));
+  assert.equal(doc.querySelector<HTMLElement>("#print-log .print-log-note")!.hidden, false);
   set([]);
   dialog.show();
+  assert.equal(doc.querySelector<HTMLElement>("#print-log .print-log-note")!.hidden, true, "said once");
   assert.equal(doc.getElementById("print-log-summary")!.textContent, NO_PRINTS);
   assert.equal(doc.getElementById("print-log-status")!.textContent, "", "opening again clears the old words");
 });

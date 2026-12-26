@@ -245,11 +245,12 @@ try {
       }, JSON.stringify({ ...saved, formatVersion: 3, name: "My bracket" }));
       const kept = await keptProjects(page);
       assert.ok(kept.includes("project/newer"), JSON.stringify(kept));
-      const refused = /^Couldn't open the last project \(.+\), so a new one was started\. The old one is still kept in this browser\.$/;
+      const newer = "The last project was saved by a newer SpindleLabs. It is still kept in this browser: reload this page to update and open it. A new one was started meanwhile.";
       for (const visit of ["first visit", "a plain reload"]) {
         await page.reload();
         await page.waitForFunction(() => document.querySelector("#file-status").textContent !== "");
-        assert.match(await status(page), refused, visit);
+        assert.equal(await status(page), newer, visit);
+        assert.equal(await page.isVisible("#file-reload"), true, `${visit}: Reload is offered`);
         await page.waitForSelector("#start-hint", { state: "visible" });
         await page.waitForTimeout(1500); // past autosave's quiet moment
         assert.deepEqual(await keptProjects(page), kept, `${visit}: the new, unchanged project is not stored`);

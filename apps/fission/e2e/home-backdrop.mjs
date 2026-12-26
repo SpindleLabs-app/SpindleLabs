@@ -34,7 +34,7 @@ import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 import { chosen, launch } from "./browser.mjs";
 import { decodePng } from "./png.mjs";
-import { chooseFile, startWithBox } from "./start.mjs";
+import { chooseFile, leaveHome, startWithBox } from "./start.mjs";
 
 const DIST = process.env.E2E_DIST ? process.env.E2E_DIST.replace(/\/?$/, "/") : fileURLToPath(new URL("../dist/", import.meta.url));
 if (!existsSync(DIST + "index.html")) throw new Error("build the app first (npm run build)");
@@ -225,7 +225,7 @@ async function readable(page, id) {
 /** Keeps a project (the box) and reloads, so the screen opens over it; on a page with Playwright's clock, paused from the reload on. */
 async function withProject(page, tap = false, { clock = true } = {}) {
   await homeShown(page);
-  await page.click("#home-close");
+  await leaveHome(page, tap);
   await startWithBox(page, tap);
   await until(page, () => document.querySelector("#save-status").dataset.state === "saved", null, "Saved");
   await page.waitForTimeout(400);
@@ -590,7 +590,7 @@ for (const [width, scheme] of [[1280, "dark"], [375, "light"]]) {
   await check(`${width} px ${scheme}: a big build (the robot arm) is painted solid, its edges whole, on a turntable that fits its base`, async () => {
     const { context, page } = await newPage({ width, scheme });
     await homeShown(page);
-    await page.click("#home-close");
+    await leaveHome(page);
     await page.locator("#start-hint").waitFor();
     await page.click("#insert");
     await page.click("#insert-example-robot-arm");

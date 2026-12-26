@@ -4,7 +4,7 @@
 // The real app in Chromium: apps/fission/e2e/projects.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deleteQuestion, NO_PROJECTS, projectList, projectRows, savedWhen, type KeptProject, type ProjectListParts } from "../src/project-list.ts";
+import { deleteQuestion, NO_PROJECTS, OPEN_NOW, projectList, projectRows, savedWhen, type KeptProject, type ProjectListParts } from "../src/project-list.ts";
 import { fileSections, type FileMenuEntry } from "../src/file-menu.ts";
 
 const { Window } = await import("happy-dom");
@@ -43,7 +43,7 @@ test("hand-listed rows: in the order given, the open one marked, no name is Unti
     projectRows(kept, "u", NOW, day).map((r) => [r.id, r.name, r.when, r.open, r.problem]),
     [
       ["b", "Bracket", "Saved 5 minutes ago", false, false],
-      ["u", "Untitled", "Saved 2 hours ago · open now", true, false],
+      ["u", "Untitled", "Saved 2 hours ago", true, false],
       ["x", "A project whose name can't be read", "Its details can't be read; it may still open", false, true],
     ],
   );
@@ -93,7 +93,11 @@ test("the dialog lists every kept project; the open one offers neither Open nor 
   assert.deepEqual(rows().map((r) => r.dataset.id), ["b", "u", "x"]);
   assert.equal(row("u").dataset.open, "true");
   assert.deepEqual(buttons("u"), [], "the open project: nothing to open, and it can't be deleted");
+  assert.equal(row("u").querySelector(".project-row-actions")!.textContent, OPEN_NOW, "it says so where the others have their buttons");
+  assert.equal(OPEN_NOW, "Open now");
   assert.deepEqual(buttons("b"), ["Open", "Delete"]);
+  assert.equal(row("b").textContent!.includes(OPEN_NOW), false, "only the open one");
+  assert.equal(doc.querySelectorAll("#projects .dialog-shell-main").length, 0, "a list has no main button");
   assert.equal(row("b").querySelector(".project-row-when")!.textContent, "Saved 5 minutes ago");
 });
 
@@ -132,9 +136,12 @@ test("Delete asks first in the row; Keep it changes nothing; Delete then removes
   assert.equal(row("b").querySelector(".project-row-question")!.textContent, deleteQuestion("Bracket"));
   assert.equal(deleteQuestion("Bracket"), "Delete “Bracket” from this browser? This can't be undone.");
   assert.deepEqual(buttons("b"), ["Keep it", "Delete"]);
+  assert.equal(row("b").querySelector(".project-row-words"), null, "the question takes the row's place");
   assert.equal((doc.activeElement as HTMLElement).textContent, "Keep it", "the safe answer has the focus");
   click("b", "project-keep");
   assert.deepEqual(buttons("b"), ["Open", "Delete"]);
+  assert.equal(row("b").querySelector(".project-row-name")!.textContent, "Bracket", "the row is back");
+  assert.ok((doc.activeElement as HTMLElement).classList.contains("project-delete"), "with the focus where it was");
   assert.deepEqual(calls, [], "asking deleted nothing");
   click("b", "project-delete");
   click("b", "project-delete-sure");
@@ -164,6 +171,10 @@ test("a list that can't be read says so and points to Save; an empty one says ho
   const empty = page({ list: async () => [] });
   await empty.list.show();
   assert.equal(empty.status(), NO_PROJECTS);
+  assert.equal(empty.doc.querySelector<HTMLElement>("#projects .project-list-note")!.hidden, true, "said once");
+  const some = page();
+  await some.list.show();
+  assert.equal(some.doc.querySelector<HTMLElement>("#projects .project-list-note")!.hidden, false);
 });
 
 test("Escape and Close shut it; keys pressed in it never reach the document", async () => {

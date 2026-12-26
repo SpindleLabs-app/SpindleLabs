@@ -1,9 +1,8 @@
 /* Deleting a sketch from the browser (delete-ask.ts, step 24e4): the
    sketch rows' "⋯" button, the small row menu at the pointer (from 24f3
    the timeline's item menu, an entry that is off greyed with why under
-   it), and the box that asks before a used sketch is deleted. Delete in the box is the
-   warning red of something that removes work; Cancel keeps the plain look
-   and has the focus. The menu is never taller than the window (it scrolls
+   it), and the list in the box that asks before a used sketch is deleted
+   (the box itself is the shared frame, dialog-shell.css). The menu is never taller than the window (it scrolls
    inside), and delete-ask.ts places it again when the window changes size
    (a phone turned). ":not(#none)" lifts a rule over the base layout's
    "#workspace button" while every selector still starts with .delete-ask. */
@@ -20,17 +19,9 @@
 .delete-ask .delete-ask-menu button:not(#none):hover:enabled, .delete-ask .delete-ask-menu button:not(#none):focus-visible { background: var(--line); }
 .delete-ask .delete-ask-menu button:not(#none):disabled { color: var(--text-dim); cursor: default; opacity: 1; }
 .delete-ask .delete-ask-menu .delete-ask-off { display: block; max-width: 240px; font-size: 13px; line-height: 1.3; color: var(--text-dim); white-space: normal; }
-.delete-ask .delete-ask-box { max-width: min(420px, calc(100vw - 32px)); padding: 16px 18px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 10px 30px var(--shade-black-055); }
-.delete-ask .delete-ask-box::backdrop { background: var(--shade-black-05); }
-.delete-ask .delete-ask-box h2 { margin: 0 0 8px; font-size: 1.1em; }
-.delete-ask .delete-ask-box p { margin: 0 0 14px; line-height: 1.45; color: var(--text-c4cbd5); }
-.delete-ask .delete-ask-box ul { margin: 0 0 14px; padding: 8px 12px 8px 28px; max-height: 40vh; overflow-y: auto; line-height: 1.5; background: var(--look-field); border: 1px solid var(--line); border-radius: var(--look-radius-m); }
+.delete-ask .delete-ask-box ul { margin: 0; padding: var(--look-space-2) var(--look-space-3) var(--look-space-2) 28px; max-height: 40vh; overflow-y: auto; line-height: 1.5; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); }
 .delete-ask .delete-ask-box ul[hidden] { display: none; }
-.delete-ask .delete-ask-box #delete-ask-words { margin-bottom: 8px; }
-.delete-ask .delete-ask-box .delete-ask-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.delete-ask .delete-ask-box #delete-ask-confirm:not(#none) { background: var(--fill-6b2328); color: var(--white); border-color: var(--line-e0656d); font-weight: 600; }
-.delete-ask .delete-ask-box #delete-ask-confirm:not(#none):hover { background: var(--fill-82292f); color: var(--white); }
 /* A finger's 44 × 44 px on a phone and on any touch screen (issue #522: sideways phones and tablets had mouse-sized ones). */
 @media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) {
-  .delete-ask.delete-ask-row > .delete-ask-more:not(#none), .delete-ask .delete-ask-menu button:not(#none), .delete-ask .delete-ask-box button:not(#none) { min-height: 44px; min-width: 44px; }
+  .delete-ask.delete-ask-row > .delete-ask-more:not(#none), .delete-ask .delete-ask-menu button:not(#none) { min-height: 44px; min-width: 44px; }
 }
