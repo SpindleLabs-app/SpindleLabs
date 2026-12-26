@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, preview } from "vite";
 import { chosen, launch } from "./browser.mjs";
+import { leaveHome } from "./start.mjs";
 
 const SERVICE = "https://test-accounts.supabase.co";
 const KEY = "test-anon-key";
@@ -158,8 +159,7 @@ async function device(svc, address, width = 1280, phone = false) {
 async function homeAway(page, tap = false) {
   await until(page, () => !!document.getElementById("start-hint") || document.getElementById("home")?.hidden === false, undefined, "the app started");
   if (await page.evaluate(() => document.getElementById("home")?.hidden === false && !document.getElementById("preview-gate")?.open)) {
-    await page.locator("#home-close").waitFor({ state: "visible" });
-    await (tap ? page.tap("#home-close") : page.click("#home-close"));
+    await leaveHome(page, tap);
   }
 }
 const until = (page, fn, arg, what, timeout = 20000) => page.waitForFunction(fn, arg, { timeout }).catch(() => assert.fail(`${what}: timed out`));

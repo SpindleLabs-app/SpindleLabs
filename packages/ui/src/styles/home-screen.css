@@ -3,47 +3,62 @@
 .home-screen { position: fixed; inset: 0; z-index: 60; overflow-y: auto; display: grid; align-content: start; justify-items: center; gap: var(--look-space-3); padding: var(--look-space-4) var(--look-space-4); background: var(--surface); color: var(--text-body); }
 .home-screen[hidden] { display: none; }
 .home-screen > * { width: min(720px, 100%); box-sizing: border-box; }
-.home-screen .home-head { display: flex; justify-content: flex-end; }
-.home-screen .home-title { margin: 0; font-size: 28px; }
+.home-screen .home-head { display: flex; align-items: center; justify-content: space-between; gap: var(--look-space-3); min-height: 44px; }
+/* The words straight on the picture have a plate of their own (the browser check reads the worst pixel behind them). */
+.home-screen .home-title { margin: 0 0 0 -8px; padding: 0 8px; font-size: 28px; line-height: 1.3; background: color-mix(in srgb, var(--surface) 94%, transparent); border-radius: var(--look-radius-s); }
+.home-screen .home-close:not(#none) { flex: 0 1 auto; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-screen .home-card { display: flex; align-items: center; justify-content: space-between; gap: var(--look-space-3); padding: var(--look-space-4); background: var(--surface-raised); border: 1px solid var(--look-accent); border-radius: var(--look-radius-l); }
 .home-screen .home-card[hidden] { display: none; }
 .home-screen .home-card-words { display: grid; gap: 2px; min-width: 0; }
-.home-screen .home-card-label { font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.home-screen .home-card-label { font-size: 13px; color: var(--text-dim); }
 .home-screen .home-card-name { font-size: 20px; overflow-wrap: anywhere; }
 .home-screen .home-actions { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }
 .home-screen .home-find { display: flex; flex-wrap: wrap; gap: var(--look-space-2); }
 .home-screen .home-find[hidden] { display: none; }
-.home-screen .home-search { flex: 1 1 200px; min-height: var(--look-target); }
-.home-screen .home-filter { min-height: var(--look-target); }
+.home-screen .home-search { flex: 1 1 140px; min-width: 0; min-height: 40px; }
+.home-screen .home-filter { min-height: 40px; }
 .home-screen .home-filter[hidden] { display: none; }
 .home-screen .home-search, .home-screen .home-filter, .home-screen .home-rename-box { font: inherit; padding: 0 var(--look-space-3); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
 .home-screen .home-status { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
 .home-screen .home-status:empty { display: none; }
 .home-screen .home-status.bad { color: var(--danger); }
 .home-screen .home-items { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--look-space-2); }
-.home-screen .home-row { display: flex; align-items: center; justify-content: space-between; gap: var(--look-space-3); padding: var(--look-space-2) var(--look-space-3); background: var(--surface-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); }
+.home-screen .home-row { display: flex; align-items: center; background: var(--surface-raised); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); }
 .home-screen .home-row[data-open="true"] { border-color: var(--look-accent); }
-.home-screen .home-row-words { display: grid; gap: 2px; min-width: 0; }
+/* The row is one button (it opens the project), with "…" at its right. */
+.home-screen .home-row .home-open:not(#none) { flex: 1; min-width: 0; min-height: 60px; display: grid; align-content: center; gap: var(--look-space-1); padding: var(--look-space-2) var(--look-space-4); text-align: left; background: none; border: 0; border-radius: var(--look-radius-m); box-shadow: none; }
 .home-screen .home-row-name { font-weight: 600; overflow-wrap: anywhere; }
-.home-screen .home-row-when { font-size: 12px; color: var(--text-dim); }
-.home-screen .home-row-works { display: flex; flex-wrap: wrap; gap: 4px; }
-.home-screen .home-chip { font-size: 11px; padding: 1px 8px; color: var(--text-dim); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
-.home-screen .home-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--look-space-2); }
-.home-screen .home-row-question { flex-basis: 100%; font-size: 13px; line-height: 1.4; text-align: right; overflow-wrap: anywhere; }
+.home-screen .home-row-about { display: flex; flex-wrap: wrap; align-items: center; gap: var(--look-space-1) var(--look-space-2); }
+.home-screen .home-row-when { font-size: 13px; color: var(--text-dim); }
+.home-screen .home-chip { font-size: 13px; line-height: 1.4; padding: 0 8px; color: var(--text-dim); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); }
+.home-screen .home-row .home-more:not(#none) { margin-right: var(--look-space-2); background: none; border-color: transparent; }
+.home-screen .home-row .menu-button-menu { min-width: 160px; }
+.home-screen .home-row .menu-button-item:not(#none) { min-height: 40px; }
+/* Rename and Delete ask in the row's place: the question (or the name) on its own line, the answers under it. */
+.home-screen .home-row-ask { flex: 1; min-width: 0; display: grid; gap: var(--look-space-3); padding: var(--look-space-3) var(--look-space-4); }
+.home-screen .home-row-question { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.home-screen .home-rename-label { display: grid; gap: var(--look-space-1); font-size: 13px; font-weight: 600; }
+.home-screen .home-rename-box { width: 100%; font-weight: 400; font-size: 14px; min-width: 0; min-height: 40px; }
+.home-screen .home-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--look-space-2); }
 .home-screen .home-links { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--look-space-2); }
-.home-screen .home-button:not(#none) { font: inherit; min-height: var(--look-target); padding: 0 var(--look-space-4); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); cursor: pointer; }
+.home-screen .home-button:not(#none) { font: inherit; min-height: 40px; padding: 0 var(--look-space-4); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); cursor: pointer; }
 .home-screen .home-button:not(#none):hover { border-color: var(--look-accent); color: var(--look-accent-text); }
+.home-screen .home-row .home-open:not(#none):hover { color: inherit; background: var(--look-active-fill); }
+.home-screen .home-row .home-open:not(#none):focus-visible { outline: 2px solid var(--look-accent); outline-offset: -2px; }
 .home-screen .home-primary:not(#none) { border-color: var(--look-accent); }
+/* The one main button: New project. */
+.home-screen .home-main:not(#none), .home-screen .home-main:not(#none):hover { font-weight: 600; color: var(--look-on-accent); background: var(--look-primary-fill); border-color: transparent; box-shadow: var(--look-primary-glow); }
+.home-screen .home-main:not(#none):hover { filter: brightness(1.08); }
+.home-screen .home-button[hidden]:not(#none) { display: none; }
 .home-screen .home-link:not(#none) { background: none; border-color: transparent; padding: 0; text-decoration: underline; }
 .home-screen .home-delete-sure:not(#none) { border-color: var(--danger); color: var(--danger); }
-.home-screen[aria-busy="true"] .home-row-actions { opacity: 0.6; pointer-events: none; }
+.home-screen[aria-busy="true"] .home-row { opacity: 0.6; pointer-events: none; }
 @media (max-width: 640px) {
   .home-screen { padding: var(--look-space-3); }
   .home-screen .home-card { flex-direction: column; align-items: stretch; }
-  .home-screen .home-row { flex-direction: column; align-items: stretch; }
-  .home-screen .home-row-actions { justify-content: flex-start; }
-  .home-screen .home-row-question { text-align: left; }
-  .home-screen .home-button:not(#none) { min-height: var(--look-target-touch); }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .home-screen .home-button:not(#none), .home-screen .home-search, .home-screen .home-filter, .home-screen .home-rename-box, .home-screen .home-row .menu-button-item:not(#none) { min-height: var(--look-target-touch); }
 }
 
 /* The living background (home-backdrop.ts): a canvas and a scrim behind the screen's words, both fixed to the
@@ -64,21 +79,16 @@
   .home-screen > .home-backdrop { transition: none; }
   .home-screen > .home-backdrop[data-ready] { opacity: 0.8; }
 }
-/* Words that sit straight on the picture get a plate of their own, so a line passing behind never takes their contrast
-   (the browser check reads the worst pixel behind them). */
-.home-screen .home-status:not(:empty) { justify-self: start; width: fit-content; max-width: 100%; padding: 2px 8px; margin-left: -8px; background: color-mix(in srgb, var(--surface) 94%, transparent); border-radius: var(--look-radius-s); }
-/* The message sits straight in the screen's grid, whose column is the whole window: kept to the 720 px column's left edge. */
-.home-screen .home-status:not(:empty) { max-width: min(736px, 100%); margin-left: calc(max(0px, (100% - 720px) / 2) - 8px); }
-/* The title too: a plate just round its words at the column's left edge (on a phone the scrim is narrow, and a point of
-   light on a line behind the title's right end took its contrast). */
-.home-screen .home-title { justify-self: start; width: fit-content; max-width: min(736px, 100%); padding: 0 8px; margin-left: calc(max(0px, (100% - 720px) / 2) - 8px); background: color-mix(in srgb, var(--surface) 94%, transparent); border-radius: var(--look-radius-s); }
+/* The status sits straight on the picture: a plate of its own, so a line passing behind never takes its contrast. It is
+   kept to the 720 px column's left edge (the screen's grid is the whole window wide). */
+.home-screen .home-status:not(:empty) { justify-self: start; width: fit-content; max-width: min(720px, 100%); margin-left: max(0px, (100% - 720px) / 2); padding: var(--look-space-2) var(--look-space-3); font-size: 14px; background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--look-edge); border-radius: var(--look-radius-m); }
 /* Under the list (home-screen.ts): the guide's book and the picture's Pause or Play, small square icon buttons, and the
    gentle motion suggestion where the picture was slowing the computer down, on a plate of its own. */
-.home-screen .home-icon:not(#none) { display: inline-flex; align-items: center; justify-content: center; width: var(--look-target); min-height: var(--look-target); padding: 0; }
+.home-screen .home-icon:not(#none) { display: inline-flex; align-items: center; justify-content: center; width: 40px; min-height: 40px; padding: 0; }
 .home-screen .home-motion-tip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px var(--look-space-3); padding: 2px 8px; font-size: 13px; background: color-mix(in srgb, var(--surface) 94%, transparent); border-radius: var(--look-radius-s); }
 .home-screen .home-motion-tip .home-link:not(#none) { font-size: inherit; }
 .home-screen .home-links [hidden]:not(#none) { display: none; }
-@media (max-width: 640px) {
+@media (pointer: coarse), (max-width: 640px) {
   .home-screen .home-icon:not(#none) { width: var(--look-target-touch); min-height: var(--look-target-touch); }
 }
 /* Folded (home-screen.ts, Ben 2026-11-16): everything but the picture and the Pause and fold icons fades away, the icons

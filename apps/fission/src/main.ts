@@ -1549,6 +1549,7 @@ markTabs = () => tabs?.strip.mark(shownStatus.state !== "saved" && !storingAgain
 const home = !HOME_SCREEN ? null : homeScreen(document, {
   list: () => listWithHeld(store, local), // with a project only the journal holds (storage full, #643 item 3)
   openId: keptId,
+  openName: () => (keptId() !== null || ctx.history.canUndo() ? ctx.project.name || "Untitled" : null),
   open: openStored,
   remove: async (id) => {
     if (id === keptId()) throw new Error("the open project can't be deleted here");

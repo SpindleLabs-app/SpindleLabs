@@ -16,7 +16,7 @@ import { mkdirSync } from "node:fs";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
-import { fileItem, startWithBox } from "./start.mjs";
+import { fileItem, leaveHome, startWithBox } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4273, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4273/";
@@ -187,9 +187,8 @@ try {
   ]) {
     await check(`${width} px: ?all lists TestLab and LaserLab as working (no date), the placeholders still greyed`, async () => {
       const page = await fresh(width, touch, "?all#design");
-      // ?all opens on the home screen too: close it first (its Close), then the empty design's hint.
-      await page.locator("#home-close").waitFor({ state: "visible" });
-      await (touch ? page.tap("#home-close") : page.click("#home-close"));
+      // ?all opens on the home screen too: past it first, then the empty design's hint.
+      await leaveHome(page, touch);
       await page.locator("#start-hint").waitFor();
       const late = "Late 2027", later = "2028";
       assert.deepEqual(await rows(page, touch), [
