@@ -501,8 +501,7 @@ class DeliberateBreaks(unittest.TestCase):
         ("kept picture forgotten", "case when p_picture is null then coalesce", "case when false then coalesce", NearlyFull, "test_a_design_over_the_room_can_be_saved_smaller_or_the_same_never_larger"),
         ("any save over the room refused", "new_bytes > old_bytes and ", "", NearlyFull, "test_a_design_over_the_room_can_be_saved_smaller_or_the_same_never_larger"),
         ("prints not counted", "answer->>'status' = 'done'", "false", SettingsAndPrints, "test_both_share_an_hour_and_a_day_apart_from_designs"),
-        ("team ended too", "where user_id = p_user and plan in ('pro', 'supporter')", "where user_id = p_user", Payments, "test_forgetting_payments_ends_the_plan_they_paid_for"),
-        ("linked plans ended", "      and not exists (select from public.billing b where b.user_id = p.user_id)", "", Payments, "test_plans_long_past_their_renewal"),
+        # Those of forget_billing and lapsed_customers are planted in test_founding.py: a later migration replaced both.
         ("deleting the account out of order", PROFILE + "  delete from auth.users", "  delete from auth.users", ProfileFirst, "test_deleting_the_account"),
         ("the print log out of order", PROFILE + "  delete from public.print_log", "  delete from public.print_log", ProfileFirst, "test_deleting_the_print_log"),
         ("friends off out of order", MINE + "  if p_on", "  if p_on", ProfileFirst, "test_turning_friends_off"),

@@ -103,6 +103,7 @@ function fakeService() {
         return route.fulfill({ status: 204, headers: cors });
       }
       if (req.method() === "GET" && what === "plans") return json(route, 200, [svc.plan]);
+      if (req.method() === "POST" && what === "rpc/founding_offer_now") return svc.founding ? json(route, 200, svc.founding) : json(route, 404, {});
       // Download my data, once a minute at most (security hunt 2026-11-13 A1): the second call in a check waits.
       if (req.method() === "POST" && what === "rpc/download_my_data") {
         if (svc.downloads++ > 0) return json(route, 200, { status: "wait", retry_at: "2026-11-13T10:01:00+00:00" });
@@ -122,6 +123,10 @@ function fakeService() {
       if (!svc.profile || !svc.tokens.has((req.headers().authorization ?? "").replace("Bearer ", ""))) return json(route, 401, { error: "signed-out" });
       const what = url.pathname.slice("/functions/v1/billing/".length);
       if (what === "checkout") {
+        if (body.plan === "founding" && svc.soldOut) {
+          svc.founding = { ...svc.founding, left: 0 };
+          return json(route, 409, { error: "sold-out" });
+        }
         svc.checkouts.push(body);
         return json(route, 200, { url: `https://checkout.stripe.com/c/pay/cs_test_${svc.checkouts.length}` });
       }
@@ -169,7 +174,15 @@ async function fresh(base, width = 1280, phone = false) {
   // Stripe's checkout page, faked: paying sends the person back with ?checkout=done, and Stripe's webhook makes them Pro a moment later.
   await context.route("https://checkout.stripe.com/**", (route) => {
     const back = new URL(svc.checkouts.at(-1).returnTo);
-    back.searchParams.set("checkout", svc.payment === "cancel" ? "cancelled" : "done");
+    const founding = svc.checkouts.at(-1).plan === "founding";
+    back.searchParams.set("checkout", svc.payment === "cancel" ? "cancelled" : founding ? "founding" : "done");
+    if (founding && svc.payment !== "cancel") {
+      setTimeout(() => {
+        svc.founding = { ...svc.founding, left: svc.founding.left - 1, yours: true };
+        svc.plan = svc.plan.plan === "pro" ? { ...svc.plan, cancels_at_period_end: true } : { plan: "founding", renews_at: null, cancels_at_period_end: false };
+      }, 1500);
+      return route.fulfill({ status: 302, headers: { location: back.href } });
+    }
     const bought = svc.checkouts.at(-1).plan === "supporter" ? "supporter" : "pro";
     if (svc.payment !== "cancel") setTimeout(() => (svc.plan = { plan: bought, renews_at: "2026-12-05T00:00:00Z", cancels_at_period_end: false }), 1500);
     return route.fulfill({ status: 302, headers: { location: back.href } });
@@ -539,6 +552,79 @@ try {
     assert.ok(go.height >= 44 && go.x >= 0 && go.x + go.width <= 375, JSON.stringify(go));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
     if (shots) await page.screenshot({ path: `${shots}/account-support-375.png` });
+    await context.close();
+  });
+
+  const OFFER = { open: true, left: 7, price: "US$1 once", yours: false };
+  const signedInOn = async (width, plan, founding, url = PAY_URL) => {
+    const phone = width < 700;
+    const made = await fresh(url, width, phone);
+    const { page, svc } = made;
+    if (plan) svc.plan = plan;
+    svc.founding = founding;
+    await page.locator("#account-open").waitFor({ state: "attached" });
+    await page.evaluate(() => document.getElementById("account-open").click());
+    await page.click("#account .account-google");
+    await page.waitForFunction(() => document.getElementById("account-open")?.textContent === "Ada");
+    await page.evaluate(() => document.getElementById("account-open").click());
+    return made;
+  };
+
+  await check("switch on: the founding licence: the offer, Stripe's page, back with the badge, and deleting says it goes too (1280 and 375 px)", async () => {
+    for (const width of [1280, 375]) {
+      const { page, svc, context } = await signedInOn(width, null, OFFER);
+      const go = page.locator("#account .account-founding-go");
+      await go.waitFor();
+      assert.equal(await go.textContent(), "Buy the founding licence: US$1 once");
+      assert.match(await page.locator("#account .account-founding").textContent(), /^Founding licenceTest modeUS\$1 once, paid once, and it never runs out\. Everything in Pro except the hosted AI\.7 left\..*no real money is taken/);
+      await go.scrollIntoViewIfNeeded();
+      const box = await go.boundingBox();
+      assert.ok(box.height >= 44 && box.x >= 0 && box.x + box.width <= width, JSON.stringify(box));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
+      if (shots) await page.screenshot({ path: `${shots}/founding-offer-${width}.png` });
+      await go.click();
+      await page.waitForSelector("#account[open] .account-note");
+      assert.equal(new URL(page.url()).search, "", "the checkout marker is gone from the address");
+      assert.deepEqual(svc.checkouts, [{ plan: "founding", returnTo: ON_URL }]);
+      assert.match(await page.locator("#account .account-note").textContent(), /^Thanks! Stripe took the test payment\./);
+      await page.locator("#account .account-pro-badge", { hasText: /^Founding licence$/ }).waitFor({ timeout: 10000 });
+      assert.match(await page.locator("#account .account-plan").textContent(), /Paid once, yours to keep\. There is nothing to renew\./);
+      assert.equal(await page.locator("#account .account-plan-action").count(), 0, "nothing more to buy or manage");
+      if (shots) await page.screenshot({ path: `${shots}/founding-yours-${width}.png` });
+      await page.click("#account .account-danger");
+      assert.match(await page.locator("#account .account-body").textContent(), /Your founding licence belongs to this account and goes with it\./);
+      await context.close();
+    }
+  });
+
+  await check("switch on: someone paying for Pro is told it stops, buys the licence, and sees both", async () => {
+    const { page, svc, context } = await signedInOn(1280, { plan: "pro", renews_at: "2027-01-05T00:00:00Z", cancels_at_period_end: false }, OFFER);
+    await page.locator("#account .account-founding-go").waitFor();
+    assert.match(await page.locator("#account .account-founding").textContent(), /Your Pro payments stop: you keep it until the end of the time you've paid for/);
+    await page.click("#account .account-founding-go");
+    await page.locator("#account .account-founding", { hasText: "It takes over when your paid Pro time ends." }).waitFor({ timeout: 15000 });
+    assert.match(await page.locator("#account .account-plan").textContent(), /Pro ends on .*2027\. It won't renew\./);
+    assert.equal(await page.locator("#account .account-founding-go").count(), 0);
+    if (shots) await page.screenshot({ path: `${shots}/founding-with-pro-1280.png` });
+    assert.equal(svc.checkouts.length, 1);
+    await context.close();
+  });
+
+  await check("switch on: the last place gone while deciding says so, then the offer says every place is taken", async () => {
+    const { page, svc, context } = await signedInOn(1280, null, { ...OFFER, left: 1 });
+    svc.soldOut = true;
+    await page.click("#account .account-founding-go");
+    await page.waitForFunction(() => document.querySelector("#account .account-note")?.textContent === "Someone else just took the last place. Nothing was charged.");
+    await page.locator("#account .account-founding", { hasText: "Every place is taken" }).waitFor();
+    assert.equal(await page.locator("#account .account-founding-go").count(), 0);
+    await context.close();
+  });
+
+  await check("switch on: without the testers' switch the founding licence is never offered, and never asked about for someone free", async () => {
+    const { page, svc, context } = await signedInOn(1280, null, OFFER, ON_URL);
+    await page.locator("#account .account-plan", { hasText: "You're on the free plan." }).waitFor();
+    assert.doesNotMatch(await page.locator("#account").textContent(), /ounding|US\$/);
+    assert.equal(svc.calls.filter((c) => c.includes("founding_offer_now")).length, 0);
     await context.close();
   });
 

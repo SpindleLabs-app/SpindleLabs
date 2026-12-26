@@ -119,7 +119,7 @@ export function adminCards(s: AdminStats): HTMLElement[] {
       columns("Sign-ups a week (last 8 weeks, from Monday)", u.weeks.map((w) => ({ label: dayWords(w.week), count: w.count }))),
     ),
     card("Subscribers", "admin-subs",
-      tiles(tile("Pro", n(p.pro)), tile("Supporter", n(p.supporter)), tile("Team", n(p.team)), tile("AI allowance", n(p.ai), "part of Pro and Team")),
+      tiles(tile("Pro", n(p.pro)), tile("Supporter", n(p.supporter)), tile("Team", n(p.team)), tile("Founding licence", n(p.founding), "paid once"), tile("AI allowance", n(p.ai), "part of Pro and Team")),
       tiles(
         tile("new this month", n(p.newMonth), since),
         tile("cancelled this month", n(p.cancelledMonth), "back to free, or account deleted"),
