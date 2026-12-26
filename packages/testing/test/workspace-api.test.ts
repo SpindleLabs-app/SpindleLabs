@@ -510,8 +510,8 @@ test("Design shows a kernel failure in its panel rather than throwing", async ()
   // Its toolbar (16b), Fusion's way (U0f1): the command search button (Search), Create ▾ (the sketch tool, 21c, and Extrude), Modify ▾ and Construct ▾ (greyed, every tool coming soon), Inspect ▾, Insert ▾ (U0d), then the command groups; Start fresh is File ▾'s New (U0f2a).
   const groups = [...ctx.toolbar.querySelectorAll<HTMLElement>(":scope > [role=group], :scope > * > [role=group]")].filter((g) => g.closest(".menu-button-menu") === null);
   assert.deepEqual(groups.filter((g) => !g.hidden).map((g) => g.getAttribute("aria-label")), ["Search", "Create", "Insert", "Modify", "Construct", "Inspect", "Export"]);
-  // The sketch's own toolbar (SF3b) is there too, hidden until a sketch is edited: its Create menu and tools first (Select and Delete end its row), Finish Sketch last.
-  assert.deepEqual(groups.map((g) => [g.getAttribute("aria-label"), g.hidden]), [["Create", true], ["Search", false], ["Create", false], ["Modify", false], ["Construct", false], ["Inspect", false], ["Insert", false], ["Export", false], ["Snapping", true], ["Finish", true]]);
+  // The sketch's own toolbar (SF3b) is there too, hidden until a sketch is edited: its named groups first (Most used is the phone's row), Finish Sketch last.
+  assert.deepEqual(groups.map((g) => [g.getAttribute("aria-label"), g.hidden]), [["Most used", true], ["Draw", true], ["Edit", true], ["Sizes and rules", true], ["Search", false], ["Create", false], ["Insert", false], ["Modify", false], ["Construct", false], ["Inspect", false], ["Export", false], ["Snapping", true], ["Finish", true]]);
   // Its File ▾ entries (U0f2a): New is on (the box is there to clear); Export STL and Slice for printing (H2a) are off, saying why, as the failed kernel built nothing.
   const file = view.fileEntries!();
   assert.deepEqual([file.new?.id, file.new?.label, file.new?.off], ["start-fresh", "New", undefined]);
@@ -643,7 +643,7 @@ test("Design's eye hides Body 1 and shows it again, one undo step each, and a hi
   assert.deepEqual(rows.filter((r) => firstBesidesEye(r)?.matches("svg.browser-row-icon") !== true).map((r) => r.textContent), []);
   assert.deepEqual(rows.filter((r) => r.firstElementChild?.matches(".browser-eye-room")).map((r) => r.textContent), ["Bodies", "Origin"], "only the folders' titles keep room for an eye");
   assert.equal(ctx.browser.querySelectorAll("summary button").length, 0, "no button inside a title, itself a button");
-  assert.deepEqual([...ctx.browser.querySelectorAll(".browser-folder")].map((f) => [f.querySelector("summary")!.textContent, [...f.children].filter((c) => c.tagName === "BUTTON").map((b) => b.getAttribute("aria-label") ?? b.textContent)]).filter(([, b]) => b!.length > 0), [["Sketches", ["Hide Sketches"]], ["Bodies", ["Hide Bodies", "Select all bodies (Ctrl+A)"]], ["Origin", ["Hide Origin"]]]);
+  assert.deepEqual([...ctx.browser.querySelectorAll(".browser-folder")].map((f) => [f.querySelector("summary")!.textContent, [...f.children].filter((c) => c.tagName === "BUTTON").map((b) => b.getAttribute("aria-label") ?? b.textContent)]).filter(([, b]) => b!.length > 0), [["Bodies", ["Hide Bodies"]], ["Origin", ["Hide Origin"]]], "no folder for sketches where there are none, and no Select all with one body");
   assert.equal(bodyRow().textContent, "Body 1");
   // Body 1 selected, then hidden: the selection goes, the row is dimmed and selects nothing, nothing is drawn.
   bodyRow().click();
