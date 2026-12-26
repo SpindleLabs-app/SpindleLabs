@@ -293,6 +293,8 @@ test("hand-worked: what the safety factor means, said once and honestly at every
     return [meansWords(r), cardLimitWords(r)];
   };
   const two = [load({}), load({ id: "load-2", amount: 3, direction: "+x" as const })];
+  // The times said are the badge's own figure (51.87 reads 51.9), the load rounded down: 5 × 51.87 = 259.35, 259 kg.
+  assert.equal(says(51.87)[1], "It could take about 259 kg before it starts to break: about 51.9 times this load.");
   // Under 1: 5 × 0.36 = 1.8 kg, a third of it.
   assert.deepEqual(says(0.36), [null, "It would start to break at about 1.8 kg, about a third of this load."]);
   assert.deepEqual(says(0.97, steel), [null, "It would start to bend for good at about 4.85 kg, just under this load."]);

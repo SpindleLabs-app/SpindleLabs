@@ -282,7 +282,7 @@ export function cardLimitWords(r: Result): string | null {
   if (factor < 1) return one ? `${words.slice(0, -1)}, ${shareWords(factor)} this load.` : `It would start to ${verb} at ${shareWords(factor)} these loads.`;
   const times = atMost(factor);
   if (!one) return times === "1" ? `It could take about these loads, and no more, before it starts to ${verb}.` : words;
-  return `${words.slice(0, -1)}: ${times === "1" ? "about this load and no more" : `about ${times} times this load`}.`;
+  return `${words.slice(0, -1)}: ${times === "1" ? "about this load and no more" : `about ${factorFigure(factor)} times this load`}.`;
 }
 
 /**

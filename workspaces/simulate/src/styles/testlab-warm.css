@@ -5,6 +5,7 @@
 .testlab-warm > summary { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; min-height: 40px; padding: var(--look-space-1) 0; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--text-body); cursor: pointer; }
 .testlab-warm > summary::before { content: ""; justify-self: start; width: 6px; height: 6px; margin-left: 2px; border-right: 2px solid var(--text-dim); border-bottom: 2px solid var(--text-dim); transform: rotate(-45deg); }
 .testlab-warm[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+.testlab-warm:is(details) > summary { font-size: 13px; font-weight: 400; } /* a whole sentence, not a heading */
 .testlab-warm p { margin: 4px 0; }
 @media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) {
   .testlab-warm > summary { min-height: var(--look-target-touch); }
