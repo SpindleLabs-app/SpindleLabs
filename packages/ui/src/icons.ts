@@ -96,6 +96,32 @@ export const ICONS = {
   open: [tone("M3 9H21L19 19H5Z"), line("M3 19V5H9L11 7H19V9M3 19 5 9H21L19 19Z")],
   save: [tone("M4 15H20V20H4Z"), line("M4 15V20H20V15M12 3V14M7.5 9.5 12 14 16.5 9.5")],
   export: [tone("M4 15H20V20H4Z"), line("M4 15V20H20V15M12 14V3M7.5 7.5 12 3 16.5 7.5")],
+  // The rest of File ▾, each its own drawing. Save As: Save's tray with a pencil over it.
+  "save-as": [tone("M4 16H20V20H4Z"), line("M4 16V20H20V16M9 13V10L15.5 3.5 18.5 6.5 12 13Z")],
+  // A cloud: the designs kept in the account.
+  cloud: [tone("M7 19A4.5 4.5 0 0 1 6.5 10A5.5 5.5 0 0 1 17 9A5 5 0 0 1 17 19Z"), line("M7 19A4.5 4.5 0 0 1 6.5 10A5.5 5.5 0 0 1 17 9A5 5 0 0 1 17 19Z")],
+  // A page with older ones behind it: Earlier versions.
+  versions: [tone("M10 9H20V21H10Z"), line("M10 9H20V21H10ZM7 17V6H16M4 13V3H12")],
+  // A solid in triangles, as an STL file holds it.
+  mesh: [tone("M12 3.5 12 20.5 4 15Z"), line("M12 3.5 20 15 12 20.5 4 15ZM12 3.5V20.5")],
+  // A taped parcel: the 3MF or OBJ file.
+  package: [tone("M4 9H20V20H4Z"), line("M4 9 6.5 4H17.5L20 9V20H4ZM4 9H20M12 4V13")],
+  // A framed picture, a hill and the sun.
+  picture: [tone("M4 17 9 11 13 15.5 15.5 13 20 17V19H4Z"), line("M4 5H20V19H4ZM4 17 9 11 13 15.5 15.5 13 20 17M14.5 9A1 1 0 1 0 16.5 9A1 1 0 1 0 14.5 9Z")],
+  // Three layers one over another: the slicer.
+  layers: [tone("M12 3.5 20 7.5 12 11.5 4 7.5Z"), line("M12 3.5 20 7.5 12 11.5 4 7.5ZM4 12 12 16 20 12M4 16.5 12 20.5 20 16.5")],
+  // Two links of a chain.
+  link: [tone("M3 12A4 4 0 0 1 7 8H10V16H7A4 4 0 0 1 3 12Z"), line("M10 8H7A4 4 0 0 0 7 16H10M14 8H17A4 4 0 0 1 17 16H14M8.5 12H15.5")],
+  // Books on a shelf, one leaning: the public library.
+  publish: [tone("M4 5H8.5V19H4Z"), line("M4 5H8.5V19H4ZM8.5 8H13V19H8.5M15 8.5 18.5 7.5 21 18 17.5 19ZM3 21.5H21")],
+  // A pointer with waves from it: designing live together.
+  live: [tone("M4 4 9.5 19 12 12.5 18.5 10Z"), line("M4 4 9.5 19 12 12.5 18.5 10ZM15 20A7 7 0 0 0 20.5 14.5")],
+  // A clipboard of lines: the print log.
+  log: [tone("M5 5H19V21H5Z"), line("M5 5H19V21H5ZM9 3H15V7H9ZM8.5 12H15.5M8.5 16H13")],
+  // A page of code, two brackets on it: plain JSON.
+  code: [tone("M4 4H20V20H4Z"), line("M4 4H20V20H4ZM10 9 7 12 10 15M14 9 17 12 14 15")],
+  // Three dots: more.
+  more: [line("M4.5 12A1 1 0 1 0 6.5 12A1 1 0 1 0 4.5 12ZM11 12A1 1 0 1 0 13 12A1 1 0 1 0 11 12ZM17.5 12A1 1 0 1 0 19.5 12A1 1 0 1 0 17.5 12Z")],
   undo: [line("M9 5 4 10 9 15M4 10H14.5A5.5 5.5 0 0 1 14.5 21H11")],
   redo: [line("M15 5 20 10 15 15M20 10H9.5A5.5 5.5 0 0 0 9.5 21H13")],
   settings: [tone("M9 12A3 3 0 1 0 15 12A3 3 0 1 0 9 12Z"), line("M12 3V5.5M12 18.5V21M3 12H5.5M18.5 12H21M5.6 5.6 7.4 7.4M16.6 16.6 18.4 18.4M5.6 18.4 7.4 16.6M16.6 7.4 18.4 5.6M6.5 12A5.5 5.5 0 1 0 17.5 12A5.5 5.5 0 1 0 6.5 12Z")],

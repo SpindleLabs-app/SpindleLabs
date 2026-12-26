@@ -90,7 +90,7 @@ export interface AccountHooks {
   versionsOf(localId: string): Promise<AccountVersions | null>;
   /** The file text of the account's version of `localId` saved `at`; throws the words to say when it can't. */
   versionText(localId: string, at: Date): Promise<string>;
-  /** File > Share… (only with the ?share switch on): the sharing dialog, or Sign in when signed out. */
+  /** File > Share a link… (only with the ?share switch on): the sharing dialog, or Sign in when signed out. */
   share(): void;
   /** File > Publish to the library… (only with the ?share switch on): the Publish dialog, or Sign in when signed out. */
   publish(): void;

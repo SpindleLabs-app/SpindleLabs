@@ -13,6 +13,7 @@ import { partDocument, registerDesign, syncGraph } from "@fission/design";
 import { mountTestLabPage, readTestLab, setLoad } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
+import { byHand } from "../../../workspaces/simulate/test/by-hand.ts";
 
 const { Window } = await import("happy-dom");
 const real = nodeKernel();
@@ -76,6 +77,7 @@ test("Run all cases on the real kernel: each case alone, Both = Pulled + Pressed
   const held = faceAt(m, 0, 0);
   const far = faceAt(m, 0, 40);
   const top = faceAt(m, 2, 20);
+  byHand(ctx.properties);
   const material = last("select[name=material]") as HTMLSelectElement;
   material.value = "steel-a36";
   material.dispatchEvent(new (doc.defaultView as unknown as typeof globalThis).Event("change"));
@@ -138,7 +140,7 @@ test("Run all cases on the real kernel: each case alone, Both = Pulled + Pressed
   for (let i = 1; i < ids.length; i++) assert.ok(factors.get(ids[i - 1])! <= factors.get(ids[i])!, `${ids[i - 1]} before ${ids[i]}`);
   assert.equal(listed[0].getAttribute("aria-pressed"), "true");
   const worstName = s.cases!.find((c) => c.id === ids[0])!.name;
-  assert.equal(last("h2")!.textContent, `Study 1, ${worstName}: static stress`);
+  assert.equal(last("h2")!.textContent, `Strength test: ${worstName}`);
   const shownFactor = () => last(".testlab-results-factor-value")!.textContent;
   assert.equal(listed[0].querySelector(".testlab-case-verdict-factor")!.textContent, `Safety factor ${shownFactor()}`);
   // A tap shows another case's own answer, with no new test.

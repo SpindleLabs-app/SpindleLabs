@@ -1,9 +1,9 @@
 // TestLab H5g3: on a phone the set-up is numbered steps, one open at a time (workspaces/simulate/src/phone-steps.ts).
 // openStep opens a step by tapping its heading, as a person would, when the page shows steps (a phone's width) and that
 // step isn't open, and is back once TestLab has no look-up under way (settled), so the step's boxes it finds stay on
-// the page; a no-op on a wide screen, where the set-up is one page. Steps: made, held, pushed, heat, mesh, run.
+// the page; a no-op on a wide screen, where the set-up is one page. Steps: made, held, pushed, heat, run.
 // stepsFollow makes page.tap, click, fill, press, selectOption, check, uncheck and inputValue open the step a set-up control
-// lives in first (as start.mjs's sheetsClearFor opens the sheet), so a long phone check need not name the step before
+// lives in first, and "More options" for the mesh's box, at every width (as start.mjs's sheetsClearFor opens the sheet), so a long phone check need not name the step before
 // each press. Only the set-up's own controls are steps'; the status and the result are under the steps, always shown,
 // and "Choose from a list" is only there while picking, in the step picked for (open then).
 import { openPanel } from "./start.mjs";
@@ -31,6 +31,40 @@ export async function settled(page, timeout = 60000) {
   await page.waitForFunction(() => document.querySelector("section[aria-label='TestLab study']")?.dataset.lookingUp !== "true", null, { timeout });
 }
 
+/** The mesh's box ("Detail"), under the More options fold in the Run part. */
+const MESH = /name=["']?(heat-)?mesh\b|testlab-page-mesh|testlab-heat-mesh/;
+
+/** Opens the Run part's More options, if it is shut, as a press on its name does. */
+export async function openMore(page) {
+  await openStep(page, "run");
+  const fold = '[data-testlab="more-options"]';
+  if (await page.evaluate((sel) => document.querySelector(sel).open, fold)) return;
+  await page.click(`${fold} > summary`);
+  await page.waitForFunction((sel) => document.querySelector(sel)?.open === true, fold, { timeout: 5000 });
+}
+
+/** Waits until TestLab tests `body` and asks "What is it for?" over its empty study. */
+export async function asksWhatFor(page, title = "Strength test", body = "Testing Body 1") {
+  await page.waitForFunction(
+    ([h, b]) => {
+      const panel = document.querySelector("section[aria-label='TestLab study']");
+      return panel?.querySelector("h2")?.textContent === h && panel.querySelector(".testlab-page-body")?.textContent.startsWith(b) && panel.querySelector("[data-testlab=situation-skip]") !== null;
+    },
+    [title, body],
+    { timeout: 60000 },
+  );
+}
+
+/** Set it up myself, pressed as a person does over an empty study (asksWhatFor first): the form takes the question's place. */
+export async function setUpMyself(page, tap = false, title = "Strength test", body = "Testing Body 1") {
+  await asksWhatFor(page, title, body);
+  await openPanel(page, "properties", tap !== false);
+  if (tap) await page.tap("[data-testlab=situation-skip]");
+  else await page.click("[data-testlab=situation-skip]");
+  await page.waitForFunction(() => document.querySelector(".testlab-situations") === null && document.querySelector(".testlab-steps, [data-testlab=run]") !== null, null, { timeout: 15000 });
+  await settled(page);
+}
+
 /**
  * The step each set-up control is in, by a piece of its selector; the first step of the list the page has (the amount,
  * unit and temperature boxes are a load's in a stress study and a heat group's in a heat study).
@@ -41,13 +75,14 @@ const STEP_OF = [
   [/add-load|pick-load|remove-load|testlab-page-load|add-case|show-case|case-name|remove-case|testlab-case(?!-verdict)|name=["']?direction\b|aim-|name=["']?(around|up)\b/, ["pushed"]],
   [/add-held|add-heater|add-cooler|add-others|pick-heat|remove-heat|testlab-heat-group|testlab-heat-add|data-kind=|data-others=|name=["']?(fluid|room|coefficient|temperature)\b|testlab-warm/, ["heat"]],
   [/name=["']?(amount|unit)\b/, ["pushed", "heat"]],
-  [/name=["']?(heat-)?mesh\b|testlab-page-mesh|testlab-heat-mesh/, ["mesh"]],
+  [MESH, ["run"]],
   [/data-testlab=["']?(run|run-all|cancel)["'\]]|testlab-page-state|testlab-page-progress/, ["run"]],
 ];
 
 /** Opens the step `selector`'s control is in, when the page shows steps; nothing for anything else. */
 export async function openStepOf(page, selector) {
   if (typeof selector !== "string") return;
+  if (MESH.test(selector) && (await page.locator('[data-testlab="more-options"]').count()) + (await page.locator('[data-testlab="step-run"]').count()) > 0) return openMore(page);
   const found = STEP_OF.find(([re]) => re.test(selector));
   if (!found) return;
   const has = await page.evaluate((ids) => {

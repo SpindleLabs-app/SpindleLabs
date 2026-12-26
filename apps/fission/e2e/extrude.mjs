@@ -24,7 +24,7 @@ import { projectText } from "./saved-project.mjs";
 import { extent, launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
-import { chooseShape, closePanels, gridSnapOn, openPanel, startWithBox, pickPlane } from "./start.mjs";
+import { closePanels, gridSnapOn, insertPreset, openPanel, startWithBox, pickPlane } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4184, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4184/";
@@ -169,7 +169,7 @@ try {
     await extrudeEnter(page);
     await volume(page, "12,000 mm³");
     assert.equal(await page.textContent("#area"), "3,800 mm²");
-    assert.equal(await page.textContent("#topology"), "8 V · 12 E · 6 F");
+    assert.equal(await page.textContent("#topology"), "6 faces, 12 edges, 8 corners");
     assert.equal(await page.isVisible("#extrude-panel"), false);
     assert.equal(await undoTitle(page), "Undo Extrude Sketch 1 (Ctrl+Z)");
     // The extrude is a new body (24d1): the box stays in the timeline before it.
@@ -207,13 +207,13 @@ try {
     // The extrude back, its sketch hidden with it (Ben, 2026-10-29, as Fusion hides a sketch a solid is made from).
     assert.equal(await data(page, "sketchLines"), "0", "the extruded sketch is hidden");
     assert.equal(await page.textContent("#height-label"), "Extrude by");
-    // A preset after it is a new feature after it (24d1: nothing is replaced), keeping the sizes in the boxes
-    // (the height box held the distance): a 40 × 30 × 10 box, the same 12,000 mm³ but a box, shown as the part
-    // until every body is drawn (24d3). Undo takes it out again.
-    await chooseShape(page, "box"); // the Shape choice says "Extruded sketch"; a box is a new body after it
-    await until(page, () => document.querySelector("#intent")?.textContent === "Box: 40 × 30 × 10 mm", null, "the box");
-    assert.equal(await undoTitle(page), "Undo Change shape to Box (Ctrl+Z)");
-    assert.deepEqual(await timelineRows(page), [["Box 1", "Box 1\nBox: 40 × 30 × 20 mm"], ["Sketch 1", "Sketch 1\nSketch 1 on the XY plane"], ["Extrude 1", "Extrude 1\nExtrude Sketch 1 by 10 mm"], ["Box 2", "Box 2\nBox: 40 × 30 × 10 mm"]]);
+    // An extruded sketch has no Shape choice (it silently added a body): a preset after it is Insert's, a new feature
+    // after it (24d1: nothing is replaced), 40 × 30 × 20. Undo takes it out again.
+    assert.equal(await page.isVisible("#shape"), false, "no Shape choice on an extruded sketch");
+    await insertPreset(page, "box");
+    await until(page, () => document.querySelector("#intent")?.textContent === "Box: 40 × 30 × 20 mm", null, "the box");
+    assert.equal(await undoTitle(page), "Undo Insert Box (Ctrl+Z)");
+    assert.deepEqual(await timelineRows(page), [["Box 1", "Box 1\nBox: 40 × 30 × 20 mm"], ["Sketch 1", "Sketch 1\nSketch 1 on the XY plane"], ["Extrude 1", "Extrude 1\nExtrude Sketch 1 by 10 mm"], ["Box 2", "Box 2\nBox: 40 × 30 × 20 mm"]]);
     assert.equal(await page.isVisible("#width"), true);
     await page.keyboard.press("Control+z");
     await until(page, () => document.querySelector("#intent")?.textContent === "Extrude Sketch 1 by 10 mm", null, "the extrude again");

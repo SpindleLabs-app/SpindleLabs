@@ -110,7 +110,7 @@ async function fromList(width) {
   assert.deepEqual(await page.locator(".testlab-page-held li").allTextContents(), held, "Show stores nothing");
   // Chosen again: let go, as a second tap does.
   await press(page, ".testlab-face-list-pick:text-is('✓ Back face'), .testlab-face-list-pick[aria-pressed=true]", tap);
-  await until(page, () => document.querySelector(".testlab-page-held li")?.textContent === "No face yet.", null, "Back face let go");
+  await until(page, () => document.querySelector(".testlab-page-held .testlab-page-faces li") === null && document.querySelector(".testlab-page-held .testlab-form-need") !== null, null, "Back face let go");
   await context.close();
 }
 

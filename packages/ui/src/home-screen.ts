@@ -102,7 +102,7 @@ export interface HomeParts {
    */
   shown?(): Promise<void>;
   /**
-   * Where the picture's motion choice is kept (the browser's settings, shared with Settings > General): read each time the
+   * Where the picture's motion choice is kept (the browser's settings, shared with Settings > Appearance): read each time the
    * screen shows, written on Pause, Play and the suggested gentle motion. Left out: it follows the computer each time.
    */
   motion?: { read(): unknown; keep(choice: MotionChoice): void };

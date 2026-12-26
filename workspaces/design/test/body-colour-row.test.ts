@@ -4,7 +4,7 @@
 // hands back, and that a hidden row hands back nothing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { colourRow, CUSTOM_TITLE, EXPORT_NOTE } from "../src/body-colour-row.ts";
+import { colourRow, CUSTOM_TITLE, EXPORT_NOTE, EXPORT_TITLE } from "../src/body-colour-row.ts";
 import { PALETTE } from "../src/body-colour.ts";
 
 const { Window } = await import("happy-dom");
@@ -35,7 +35,11 @@ test("the row shows a body's colour: one swatch pressed, its name beside it, and
   assert.deepEqual(s.pressed(), ["Grey (no colour)"]);
   assert.equal(s.words(), "Grey");
   assert.equal(s.cell.dataset.colour, "");
-  assert.ok(s.cell.textContent?.includes(EXPORT_NOTE));
+  assert.equal(s.cell.querySelector(".colour-note")?.textContent, EXPORT_NOTE);
+  assert.equal(s.cell.querySelector<HTMLElement>(".colour-note")?.title, EXPORT_TITLE);
+  // Two bodies picked: the note says a colour goes on both, though the numbers under it are one body's.
+  s.row.show({ body: "body:feature-1", bodies: ["body:feature-1", "body:feature-2"], name: "2 bodies", colour: null });
+  assert.equal(s.cell.querySelector(".colour-note")?.textContent, `Colours all 2 bodies. ${EXPORT_NOTE}`);
   assert.equal(s.picker.getAttribute("aria-label"), CUSTOM_TITLE);
   s.row.show({ body: "body:feature-1", name: "Body 1", colour: "#f28c28" });
   assert.deepEqual(s.pressed(), ["Orange"]);

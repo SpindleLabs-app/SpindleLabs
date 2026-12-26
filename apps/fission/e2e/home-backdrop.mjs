@@ -408,7 +408,7 @@ await check("without ?all there is no home screen, so no background", async () =
     await homeShown(page);
     await ready(page);
     assert.equal(await mode(page), "still", "paused remembered");
-    // Settings > General > Home screen background > Full: the whole story, even with less motion asked for (Ben, 2026-11-16).
+    // Settings > Appearance > Home screen background > Full: the whole story, even with less motion asked for (Ben, 2026-11-16).
     const pick = async (choice) => {
       await page.click("#home-close");
       await page.click("#settings-open");

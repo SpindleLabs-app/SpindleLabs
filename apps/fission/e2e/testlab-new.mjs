@@ -50,13 +50,14 @@ const FILE = {
   },
 };
 const go = (page, id) => page.evaluate((h) => (location.hash = h), `#${id}`);
-/** TestLab as shown: the material chosen, the faces held and pushed, and the loads' amounts. */
+/** TestLab as shown: whether it asks "What is it for?" (only a study with nothing set up does, in place of the form), the material chosen, the faces held and pushed, and the loads' amounts. */
 async function testShown(page) {
   await go(page, "simulate");
-  await until(page, () => document.querySelector("#properties select[name=material]") !== null, null, "TestLab's page");
+  await until(page, () => document.querySelector("#properties select[name=material], #properties .testlab-situations") !== null, null, "TestLab's page");
   await page.waitForTimeout(500);
   return page.evaluate(() => ({
-    material: document.querySelector("#properties select[name=material]").value,
+    asks: document.querySelector("#properties .testlab-situations") !== null,
+    material: document.querySelector("#properties select[name=material]")?.value ?? "",
     faces: [...document.querySelectorAll("#properties .testlab-page-faces li:not(.testlab-page-none) span:first-child")].map((s) => s.textContent),
     amounts: [...document.querySelectorAll("#properties input[name=amount]")].map((i) => i.value),
   }));
@@ -91,7 +92,7 @@ try {
   await check("New lets go of the old design's test and laser layout, keeps the bed, and Undo brings them all back", async () => {
     const { context, page } = await openOld();
     const old = await testShown(page);
-    assert.deepEqual(old, { material: "pla", faces: ["Front face", "Top face"], amounts: ["20"] });
+    assert.deepEqual(old, { asks: false, material: "pla", faces: ["Front face", "Top face"], amounts: ["20"] });
     assert.equal(await bedShown(page), "1400");
     await go(page, "design");
     await pressNew(page);
@@ -100,7 +101,7 @@ try {
     await until(page, () => document.querySelector("#viewport").dataset.shape !== "none", null, "the new box");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(500);
-    assert.deepEqual(await testShown(page), { material: "", faces: [], amounts: [] });
+    assert.deepEqual(await testShown(page), { asks: true, material: "", faces: [], amounts: [] });
     assert.equal(await bedShown(page), "1400", "the bed is the person's machine, not the design's");
     await go(page, "design");
     for (let i = 0; i < 6 && !/^8,000/.test((await page.locator("#volume").textContent()) ?? ""); i++) {

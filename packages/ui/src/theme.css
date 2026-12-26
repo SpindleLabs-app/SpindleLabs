@@ -399,14 +399,34 @@ label { display: flex; align-items: center; gap: 8px; }
 label input, label select { flex: 1; min-width: 0; padding: 6px 8px; background: var(--page); border: 1px solid var(--line); color: inherit; border-radius: var(--look-radius-s); font-family: inherit; font-variant-numeric: tabular-nums; } /* the app's own font, figures of equal width so numbers line up (UI review 2026-12-10: monospace boxes looked like code) */
 label input:not([type="checkbox"], [type="radio"]), label select { width: 0; } /* sized by flex alone: in the body font a box's own 20-letter width no longer pushes a narrow card wider (Image's at 1280 px) */
 label input:is([type="checkbox"], [type="radio"]) { flex: none; } /* a tick box keeps its own size: with flex: 1 and min-width: 0 it shrank to 0 px beside words that wrap (LaserLab parts list, website bug hunt 2026-12-11) and grew to the middle of a short row (Settings snap) */
-#stats, #feature-info { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 8px 0 0; }
-#stats dt, #feature-info dt { color: var(--text-dim); }
-#stats dd { margin: 0; font-family: ui-monospace, monospace; }
-#feature-info dd { margin: 0; }
-#stats.stale dd { opacity: 0.45; }
-#stale-note { color: var(--warn); }
-#status.ok { color: var(--ok); }
-#status.bad { color: var(--danger); }
+/* Every drop-down list, tick box and radio button in every lab looks the same, from here: left to themselves they are the
+   browser's raw grey boxes (TestLab's Material and Mesh). A feature sets only their width. ":not(#none)" lifts the look over
+   the features' own box rules, and twice over the ones that use it too; the length on a fitting's drawing and the print
+   preview's speed keep their own small boxes. */
+select:not(#none) { min-height: var(--look-target); padding-top: 4px; padding-bottom: 4px; padding-left: 10px; font-family: inherit; font-size: 14px; color: var(--text-body); background-color: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); cursor: pointer; text-overflow: ellipsis; }
+select:not(#none):not(.fit-tag, #print-preview-speed) { padding: 4px 28px 4px 10px; background-color: var(--look-field); border-color: var(--look-edge); }
+select:not(#none):not(#none) { appearance: none; padding-right: 28px; background-image: linear-gradient(45deg, transparent calc(50% - 0.5px), var(--text-dim) calc(50% + 0.5px)), linear-gradient(135deg, var(--text-dim) calc(50% - 0.5px), transparent calc(50% + 0.5px)); background-position: right 15px center, right 10px center; background-size: 5px 5px; background-repeat: no-repeat; }
+@media (hover: hover) { select:not(#none):not(#none):not(:disabled):hover { border-color: var(--look-accent); } }
+select:not(#none):focus-visible { outline: 2px solid var(--look-accent); outline-offset: 1px; }
+select:not(#none):not(#none):disabled { color: var(--text-dim); border-style: dashed; cursor: not-allowed; }
+select option, select optgroup { background-color: var(--surface); color: var(--text); }
+input:where([type="checkbox"], [type="radio"]) { flex: none; width: 18px; height: 18px; margin: 0; }
+input:is([type="checkbox"], [type="radio"]):not(#none) { appearance: none; display: inline-grid; place-content: center; padding: 0; background: var(--look-field); border: 1px solid var(--text-dim); border-radius: 5px; cursor: pointer; }
+input[type="radio"]:not(#none) { border-radius: 50%; }
+input:is([type="checkbox"], [type="radio"]):not(#none)::before { content: ""; width: 10px; height: 10px; background: var(--on-accent); transform: scale(0); clip-path: polygon(14% 46%, 0 61%, 38% 96%, 100% 20%, 85% 7%, 36% 66%); }
+input[type="radio"]:not(#none)::before { width: 8px; height: 8px; border-radius: 50%; clip-path: none; }
+input:is([type="checkbox"], [type="radio"]):not(#none):checked { background: var(--accent-deep); border-color: var(--accent-deep); }
+input:is([type="checkbox"], [type="radio"]):not(#none):checked::before { transform: none; }
+@media (hover: hover) { input:is([type="checkbox"], [type="radio"]):not(#none):not(:disabled):hover { border-color: var(--look-accent); } }
+input:is([type="checkbox"], [type="radio"]):not(#none):focus-visible { outline: 2px solid var(--look-accent); outline-offset: 2px; }
+input:is([type="checkbox"], [type="radio"]):not(#none):disabled { opacity: 0.55; cursor: not-allowed; }
+/* A phone or touch tablet: a finger's height, and 16 px, as smaller text makes iOS Safari zoom the page in. */
+@media (max-width: 700px), ((pointer: coarse) and (max-width: 1199px)) {
+  select:not(#none) { min-height: var(--look-target-touch); font-size: 16px; }
+  input:where([type="checkbox"], [type="radio"]) { width: 20px; height: 20px; }
+}
+/* Forced colours: the browser draws its own, which it knows how to show. */
+@media (forced-colors: active) { select:not(#none):not(#none), input:is([type="checkbox"], [type="radio"]):not(#none) { appearance: auto; } }
 #error { color: var(--danger); min-height: 1em; margin: 0; white-space: pre-wrap; scroll-margin: 8px; }
 #viewport, #split-viewport { min-width: 0; position: relative; }
 #workspace #split-bar button { padding: 5px 8px; background: var(--fill-29-37-51-09); font-size: 13px; }
@@ -427,7 +447,6 @@ label input:is([type="checkbox"], [type="radio"]) { flex: none; } /* a tick box 
 #action-note { margin: 0; font-size: 13px; min-height: 1em; overflow-wrap: anywhere; flex-shrink: 0; }
 #workspace .verbs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 #workspace .selection-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-#workspace .selection-list code { color: var(--text-dim); font-size: 12px; overflow-wrap: anywhere; }
 #action-note.bad { color: var(--danger); }
 
 /* Split view (X3): a second workspace beside the first, each with its own

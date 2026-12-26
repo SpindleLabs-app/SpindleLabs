@@ -11,6 +11,7 @@ import { changePreset, partDocument, registerDesign, syncGraph, type DesignDocum
 import { mountTestLabPage, readTestLab, RESULT_OVERLAY, setLoad } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
+import { byHand } from "../../../workspaces/simulate/test/by-hand.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -77,6 +78,7 @@ test("hand-worked: a steel bar pulled and bent, the kernel's answers against bea
   const m = t.mesh();
   const left = faceAt(m, 0, 0);
   const right = faceAt(m, 0, 100);
+  byHand(t.ctx.properties);
   t.choose("material", "steel-a36");
   t.click("[data-testlab=pick-held]");
   await t.tap(left);
@@ -157,6 +159,7 @@ test("hand-worked: a 1 mm steel strip, thinner than the old default mesh size, b
   const page = mountTestLabPage(t.ctx);
   await page.ready;
   const m = t.mesh();
+  byHand(t.ctx.properties);
   t.choose("material", "steel-a36");
   t.click("[data-testlab=pick-held]");
   await t.tap(faceAt(m, 0, 0));
@@ -198,6 +201,7 @@ test("a cylinder is refused in the kernel's words, nothing shown", async () => {
   const t = setUp(changePreset(partDocument("box", 10, 10, 10), "feature-1", "cylinder", 10, 10, 20));
   const page = mountTestLabPage(t.ctx);
   await page.ready;
+  byHand(t.ctx.properties);
   t.choose("material", "pla");
   t.click("[data-testlab=pick-held]");
   await t.tap(faceAt(t.mesh(), 2, 0));

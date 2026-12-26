@@ -14,6 +14,7 @@ import { mountTestLabPage, readTestFile, setHeatShown, type HeatTestFile } from 
 import { nodeKernel } from "../src/node-kernel.ts";
 import { rerunTestFile, type RerunReport } from "../src/testlab-rerun.ts";
 import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
+import { byHand } from "../../../workspaces/simulate/test/by-hand.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -84,6 +85,7 @@ async function exportedHeatRun(design: DesignDocument, join: boolean, groups: (g
     last(ctx.browser, "[data-testlab=join-ok]")!.click();
     await settle(() => false);
   }
+  byHand(ctx.properties);
   await choose("select[name=heat-material]", "aluminium-6061");
   await groups({
     add: async (kind, faces) => {

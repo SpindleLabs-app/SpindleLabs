@@ -1261,6 +1261,7 @@ export class ViewportView {
    */
   private bodyTarget(clientX: number, clientY: number, touch: boolean, cornerTouch = touch): { face: number | null; edge: number | null; corner: number | null } {
     const wants = this.host.pickWants();
+    if (wants === "bodies") return { face: this.faceAt(clientX, clientY) ?? (touch ? this.faceTapped(clientX, clientY) : null), edge: null, corner: null };
     if (wants === "faces") return { face: touch ? this.faceTapped(clientX, clientY) : this.faceAt(clientX, clientY), edge: null, corner: null };
     const under = this.faceAt(clientX, clientY);
     const corner = this.cornerAt(clientX, clientY, cornerTouch, under);
@@ -1909,6 +1910,8 @@ export class Viewer implements SharedViewport {
   private faceBase: readonly (Rgb | null)[] | null = null;
   private picker: ((pick: ViewportPick) => void) | null = null;
   private wanted: (() => PickWants) | null = null;
+  /** Who hears which face the pointer is over (SharedViewport.onHover). */
+  onHover: ((face: number | null) => void) | null = null;
   private menuHandler: ((pick: ViewportPick, at: { x: number; y: number }) => boolean) | null = null;
   private highlight: ViewportHighlight = NO_HIGHLIGHT;
   /** The offered corner, edge or face under the pointer while picking is on (at most one is set). */
@@ -2737,9 +2740,11 @@ export class Viewer implements SharedViewport {
 
   private setHover(face: number | null, edge: number | null, corner: number | null = null) {
     if (face === this.hover.face && edge === this.hover.edge && corner === this.hover.corner) return;
+    const was = this.hover.face;
     this.hover = { face, edge, corner };
     this.drawCornerDot();
     this.paint();
+    if (face !== was) this.onHover?.(face);
   }
 
   showCorners(corners: readonly (readonly [number, number, number])[] | null) {

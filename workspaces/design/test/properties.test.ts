@@ -88,14 +88,14 @@ test("the panel shows the body's numbers, its intent and provenance", () => {
   p.showFeature(feature);
   assert.equal($("intent").textContent, "Box: 40 × 30 × 20 mm");
   assert.notEqual($("provenance").textContent, "…");
-  // A 40 × 30 × 20 box: volume 40·30·20 = 24,000 mm³; area 2(40·30 + 40·20 + 30·20) = 5,200 mm²; 8 V, 12 E, 6 F.
+  // A 40 × 30 × 20 box: volume 40·30·20 = 24,000 mm³; area 2(40·30 + 40·20 + 30·20) = 5,200 mm²; 6 faces, 12 edges, 8 corners.
   p.showError("old message");
   p.showBody(view(), "Body 2");
   assert.equal($("body-heading").textContent, "Body 2");
   assert.equal($("volume").textContent, "24,000 mm³");
   assert.equal($("area").textContent, "5,200 mm²");
-  assert.equal($("topology").textContent, "8 V · 12 E · 6 F");
-  assert.equal($("status").textContent, "valid");
+  assert.equal($("topology").textContent, "6 faces, 12 edges, 8 corners");
+  assert.equal($("status").textContent, "Solid checked, no problems");
   assert.equal($("status").className, "ok");
   // Showing another body's numbers (a selection change) leaves the rebuild's error line to the rebuild.
   assert.equal($("error").textContent, "old message");
@@ -104,7 +104,7 @@ test("the panel shows the body's numbers, its intent and provenance", () => {
   assert.equal($("body-problems").textContent, "");
   p.showBody(view(["edge 3 is off face 2"]), "Body 1");
   assert.equal($("body-heading").textContent, "Body 1");
-  assert.equal($("status").textContent, "1 problem(s)");
+  assert.equal($("status").textContent, "1 problem found in this solid");
   assert.equal($("status").className, "bad");
   assert.equal($("body-problems").textContent, "edge 3 is off face 2");
   p.showBody(view(), "Body 2");
@@ -212,13 +212,18 @@ test("the Downstream section: hidden with no chips, one button per chip, a click
   assert.deepEqual(shown(), []);
 });
 
-// #505: the Feature section says why the selected item failed, in visible text (a phone has no tooltips).
-test("the Feature section shows why the selected item failed, and clears it", () => {
+// #505: the panel says why the selected item failed, in visible text (a phone has no tooltips).
+test("the panel shows why the selected item failed, and clears it", () => {
   const { p, $ } = panel();
   assert.equal($("feature-failure").hidden, true);
   p.showFeatureFailure("Box 2 doesn't reach Body 1.");
   assert.equal($("feature-failure").hidden, false);
   assert.equal($("feature-failure").textContent, "Couldn't be made: Box 2 doesn't reach Body 1.");
+  // With the step's name, as the title can be another shape's; never twice.
+  p.showFeatureFailure("it is too thin.", "Box 2");
+  assert.equal($("feature-failure").textContent, "Box 2 couldn't be made: it is too thin.");
+  p.showFeatureFailure("Box 2 can't be made: it is too thin.", "Box 2");
+  assert.equal($("feature-failure").textContent, "Box 2 can't be made: it is too thin.");
   p.showFeatureFailure("");
   assert.equal($("feature-failure").hidden, true);
   assert.equal($("feature-failure").textContent, "");

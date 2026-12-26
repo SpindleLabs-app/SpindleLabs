@@ -67,8 +67,8 @@ try {
       assert.equal(b.title, "Checked solid");
       // 40 · 30 · 20 = 24,000 mm³ = 24 cm³.
       assert.match(b.detail, /12 triangles, 24 cm³\.$/);
-      // The panel's note is never squeezed under the heading after it (a long note drew over "Parameters").
-      if (!tap) assert.ok(await page.evaluate(() => document.getElementById("action-note").getBoundingClientRect().bottom <= [...document.querySelectorAll("#properties h2")].find((h) => h.textContent === "Parameters").getBoundingClientRect().top));
+      // The panel's note is never squeezed under the heading after it (a long note drew over the sizes).
+      if (!tap) assert.ok(await page.evaluate(() => document.getElementById("action-note").getBoundingClientRect().bottom <= document.getElementById("panel-sizes").getBoundingClientRect().top));
       assert.equal(await places(page), "");
       if (shots) await page.screenshot({ path: `${shots}/solid-${width}.png` });
     });

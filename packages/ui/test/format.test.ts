@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatQuantity } from "../src/format.ts";
+import { formatQuantity, shortQuantity } from "../src/format.ts";
 
 test("everyday sizes use grouped digits", () => {
   // 26 × 30 × 20 = 15,600; 40 × 30 × 20 = 24,000.
@@ -32,4 +32,20 @@ test("the switch to powers of ten is at 0.001 and 1e12", () => {
   // Just below 1e12 with ≤ 10 significant figures, so no rounding.
   assert.equal(formatQuantity(999_900_000_000), "999,900,000,000");
   assert.equal(formatQuantity(1e12), "1 × 10¹²");
+});
+
+test("the short form: two decimals, or four figures where that is finer, and a tiny size is never 0", () => {
+  assert.equal(shortQuantity(24000), "24,000");
+  assert.equal(shortQuantity(5587.438015), "5,587.44");
+  assert.equal(shortQuantity(999.999), "1,000");
+  assert.equal(shortQuantity(100.004), "100");
+  assert.equal(shortQuantity(62.34567), "62.35");
+  assert.equal(shortQuantity(1.464569858), "1.465");
+  assert.equal(shortQuantity(0.0123456), "0.01235");
+  // A 1 µm cube: 1e-9 mm³ and 6e-6 mm² (two decimals would say 0).
+  assert.equal(shortQuantity(1e-9), "1 × 10⁻⁹");
+  assert.equal(shortQuantity(6e-6), "6 × 10⁻⁶");
+  assert.equal(shortQuantity(-1.23456), "-1.235");
+  assert.equal(shortQuantity(0), "0");
+  assert.equal(shortQuantity(Infinity), "Infinity");
 });

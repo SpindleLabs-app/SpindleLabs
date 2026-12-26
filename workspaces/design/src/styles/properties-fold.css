@@ -27,6 +27,10 @@
   /* Open, the button stays at the panel's top right however far its words are scrolled (Ben 2026-11-05: it scrolled
      away with them): stuck 6 px under the panel's top edge (top counts from inside its 12 px of padding), over the words that pass under it. */
   .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) > .properties-fold-handle:not(#none) { position: sticky; top: -6px; z-index: 1; flex-shrink: 0; }
+  /* On the same row as the title under it, a tool's or the panel's own, which leaves it room. */
+  .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) > .properties-fold-handle:not(#none) { margin-bottom: -38px; line-height: 20px; }
+  .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) > section:not(#downstream) > h2:first-of-type { margin-top: -4px; padding-right: 80px; line-height: 28px; }
+  .properties-fold:is(#workspace:not([data-split="on"]) #properties):not([data-folded]) #panel-title { padding-right: 80px; }
   .properties-fold:is(#workspace:not([data-split="on"]) #properties) > .properties-fold-handle:not(#none):hover { color: var(--text); border-color: var(--look-accent); }
   /* Words the folded panel holds that matter: a failed rebuild or a kept shape's warning (properties.ts sets data-problem). */
   .properties-fold:is(#workspace:not([data-split="on"]) #properties)[data-folded][data-problem] > .properties-fold-handle:not(#none) { color: var(--warn); border-color: var(--warn); }

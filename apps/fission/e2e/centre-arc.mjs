@@ -149,7 +149,7 @@ await check("a centre arc swept counter-clockwise past half a turn: three quarte
     await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
-    await until(page, () => Math.abs(parseFloat(document.querySelector("#volume").textContent.replace(/,/g, "")) - 750 * Math.PI) < 1e-4, null, "750π mm³");
+    await until(page, () => Math.abs(parseFloat(document.querySelector("#volume-full").textContent.replace(/,/g, "")) - 750 * Math.PI) < 1e-4, null, "750π mm³");
     if (shots) await page.screenshot({ path: `${shots}/centre-arc-extruded-1280.png` });
   } finally {
     await page.context().close();

@@ -1,7 +1,7 @@
 // Browser check of load cases (TestLab H5j1, behind ?testlab), in a real Chromium on the real kernel, at 1280 px with a
 // mouse and 375 px with taps.
 // - The 40 × 30 × 20 box from Design, PLA, held on its front face. Case 1: 10 N down on the top (chosen: a new load starts square into its face).
-// - Add a load case: two buttons, Case 2 shown (pressed) and empty; the heading says "Study 1, Case 2"; Run's status says
+// - Add a load case: two buttons, Case 2 shown (pressed) and empty; the heading says "Strength test: Case 2"; Run's status says
 //   "Case 2 pushes on nothing yet". Case 2: 10 N along +X on the top. Add another load case: Case 3 ("Both at once"),
 //   both loads typed again (a combined case is a case of its own, never added up silently).
 // - 1280: each case Run on the real kernel and its test file exported: the file's project holds the study as run (that
@@ -137,7 +137,7 @@ async function loadCases(width) {
   await page.evaluate(() => (location.hash = "#simulate"));
   await until(page, () => document.querySelector("[data-testlab=situation-skip]") !== null, null, "What is it for? offered");
   await press(page, "[data-testlab=situation-skip]", tap);
-  await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1: static stress", null, "Study 1");
+  await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Strength test", null, "Study 1");
   await openPanel(page, "properties", tap);
   await page.selectOption(".testlab-page select[name=material]", "pla");
   await press(page, "[data-testlab=pick-held]", tap);
@@ -154,7 +154,7 @@ async function loadCases(width) {
   await press(page, "[data-testlab=add-case]", tap);
   await until(page, () => document.querySelectorAll(".testlab-case").length === 2, null, "two cases");
   assert.deepEqual(await cases(page), ["Case 1", "Case 2*"]);
-  assert.equal(await heading(page), "Study 1, Case 2: static stress");
+  assert.equal(await heading(page), "Strength test: Case 2");
   assert.deepEqual(await loadWords(page), []);
   assert.match(await status(page), /Case 2 pushes on nothing yet: add a load to it, or remove the case\./);
   await topLoad(page, tap, "+x");
@@ -179,7 +179,7 @@ async function loadCases(width) {
   assert.equal(await first.evaluate((b) => b.isConnected), false, "the panel was drawn afresh, the name box a new one");
   await page.keyboard.insertText("Both at once");
   await page.press("[data-testlab=case-name]", "Enter");
-  await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1, Both at once: static stress", null, "Case 3 renamed");
+  await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Strength test: Both at once", null, "Case 3 renamed");
   await topLoad(page, tap, "down");
   await topLoad(page, tap, "+x");
   assert.deepEqual(await cases(page), ["Case 1", "Case 2", "Both at once*"]);
@@ -189,7 +189,7 @@ async function loadCases(width) {
     const files = [];
     for (const [i, name] of ["Case 1", "Case 2", "Both at once"].entries()) {
       await press(page, `.testlab-case >> nth=${i}`, tap);
-      await until(page, (n) => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === `Study 1, ${n}: static stress`, name, `${name} shown`);
+      await until(page, (n) => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === `Strength test: ${n}`, name, `${name} shown`);
       assert.equal(await state(page), "Not run yet.", `${name}: a result is the case's it was run for`);
       const file = await runAndExport(page, tap);
       const study = file.project.workspaces.simulate.studies.find((s) => s.id === file.studyId);
@@ -242,13 +242,13 @@ async function loadCases(width) {
   const numberOf = (f) => (f === "Safety factor none" ? Infinity : f === "Safety factor over 1,000" ? 1000.5 : Number(f.replace("Safety factor ", "").replace(/,/g, "")));
   for (let i = 1; i < order.length; i++) assert.ok(numberOf(order[i - 1].factor) <= numberOf(order[i].factor), `worst first: ${JSON.stringify(order)}`);
   assert.equal(order[0].pressed, "true");
-  assert.equal(await heading(page), `Study 1, ${order[0].name}: static stress`);
+  assert.equal(await heading(page), `Strength test: ${order[0].name}`);
   assert.equal(await state(page), "Up to date with the design.");
   await shot(page, "all", width);
   await fits(page, "every case run");
   // A tap on the last shows its own result, no run.
   await press(page, ".testlab-case-verdict >> nth=2", tap);
-  await until(page, (n) => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === `Study 1, ${n}: static stress`, order[2].name, "the last case shown");
+  await until(page, (n) => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === `Strength test: ${n}`, order[2].name, "the last case shown");
   assert.equal(`Safety factor ${await page.locator(".testlab-results-factor-value").textContent()}`, order[2].factor);
 
   // Remove this case on Both at once: Case 1 is shown next; removed too, Case 2 is the one case left, its load the
@@ -259,7 +259,7 @@ async function loadCases(width) {
   assert.deepEqual(await cases(page), ["Case 1*", "Case 2"]);
   await press(page, "[data-testlab=remove-case]", tap);
   await until(page, () => document.querySelector(".testlab-cases") === null, null, "one case: no case buttons");
-  assert.equal(await heading(page), "Study 1: static stress");
+  assert.equal(await heading(page), "Strength test");
   assert.deepEqual(await loadWords(page), ["10 N along +X on 1 face"]);
   await fits(page, "one case again");
   await context.close();
@@ -267,7 +267,7 @@ async function loadCases(width) {
 
 try {
   await check("1280 mouse: three load cases, each run on the real kernel; Both at once is Case 1 plus Case 2 at every point", () => loadCases(1280));
-  await check("375 taps: the same set-up in the What pushes step, buttons for a finger, the bottom bar clear", () => loadCases(375));
+  await check("375 taps: the same set-up in the Pushed step, buttons for a finger, the bottom bar clear", () => loadCases(375));
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

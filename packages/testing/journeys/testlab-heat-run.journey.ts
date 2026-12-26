@@ -12,6 +12,7 @@ import { partDocument, registerDesign, syncGraph, type DesignDocument } from "@f
 import { COLDEST_OVERLAY, HOTTEST_OVERLAY, mountTestLabPage, readTestLab, setHeatShown, temperatureWords } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
+import { byHand } from "../../../workspaces/simulate/test/by-hand.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -100,6 +101,7 @@ test("hand-worked: an aluminium bar held at 100 °C and 20 °C, then heated by 1
   const m = t.mesh();
   const left = faceAt(m, 0, 0);
   const right = faceAt(m, 0, 100);
+  byHand(t.ctx.properties);
   await t.choose("select[name=heat-material]", "aluminium-6061");
   await t.click("[data-testlab=add-held]");
   await t.tap(left);
@@ -153,6 +155,7 @@ test("a PLA plate held hot beside a strongly water-cooled face: the stray is war
   await page.ready;
   await t.click("[data-testlab=kind-heat]");
   const m = t.mesh();
+  byHand(t.ctx.properties);
   await t.choose("select[name=heat-material]", "pla");
   await t.click("[data-testlab=add-held]");
   await t.tap(faceAt(m, 2, 0));

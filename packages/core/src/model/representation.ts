@@ -87,6 +87,8 @@ export interface ListedObject extends Producible {
   label: string;
   /** The stable reference a link to it keeps (a body's), when its owner names it so: what `facesOf` takes. */
   ref?: BodyReference;
+  /** Its own colour as its owner draws it ("#rrggbb"), when it has one: the swatch beside its name. */
+  colour?: string;
   /** What the one selection holds when it is picked, when its owner lets it be picked from another workspace (Laser's parts, L1b3). */
   selectAs?: GeometryReference;
 }
@@ -127,6 +129,18 @@ export interface LentBody {
   handle: BodyHandle;
   faces: BodyFaces;
 }
+
+/**
+ * Every body a workspace shows now, side by side in one mesh (TestLab's "click the part you want to test"): each body's
+ * faces follow the ones before it, so face f of `mesh` is on the body whose run of `faces` it falls in.
+ */
+export interface BodiesDrawn {
+  mesh: DisplayMesh;
+  bodies: readonly { ref: BodyReference; faces: number }[];
+}
+
+/** Draws every body a workspace shows in `project` now. */
+export type BodiesDrawer = (project: Project) => Promise<BodiesDrawn>;
 
 /** Builds body `body` now, finds `refs` on it and hands both to `use`, letting the body go after; throws, in words, as a FaceFinder does. */
 export type BodyLender = <T>(project: Project, body: BodyReference, refs: readonly FaceReference[], use: (lent: LentBody) => Promise<T>) => Promise<T>;
@@ -185,6 +199,7 @@ export class RepresentationRegistry {
   private finders = new Map<string, FaceFinder>();
   private lenders = new Map<string, BodyLender>();
   private settlers = new Map<string, Settler>();
+  private drawers = new Map<string, BodiesDrawer>();
 
   /** Says that objects of `type` can describe themselves as `kind`. */
   registerProducer(type: string, kind: RepresentationKind, producer: Producer): void {
@@ -264,6 +279,22 @@ export class RepresentationRegistry {
     const lender = this.lenders.get(workspace);
     if (!lender) throw new Error(`${workspace} doesn't lend its bodies`);
     return lender(project, body, refs, (lent) => use({ handle: lent.handle, faces: checkedFaces(workspace, body, refs, lent.faces) }));
+  }
+
+  /** Says how workspace `workspace` draws every body it shows at once (`bodiesDrawn`); one per workspace. */
+  registerBodiesDrawer(workspace: string, drawer: BodiesDrawer): void {
+    if (this.drawers.has(workspace)) throw new Error(`${workspace} already draws its bodies`);
+    this.drawers.set(workspace, drawer);
+  }
+
+  /** Every body workspace `workspace` shows in `project` now, side by side; null when it doesn't draw them. Checked: a face on no body would be a click on the wrong one. */
+  async bodiesDrawn(workspace: string, project: Project): Promise<BodiesDrawn | null> {
+    const drawer = this.drawers.get(workspace);
+    if (!drawer) return null;
+    const drawn = await drawer(project);
+    const faces = drawn.bodies.reduce((n, b) => n + b.faces, 0);
+    if (drawn.mesh.indices.length !== 3 * drawn.mesh.triangle_faces.length || drawn.mesh.triangle_faces.some((f) => !(Number.isInteger(f) && f >= 0 && f < faces))) throw new Error(`${workspace} drew a face on no body`);
+    return drawn;
   }
 
   registerConverter(converter: Converter): void {

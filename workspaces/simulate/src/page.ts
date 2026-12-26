@@ -17,7 +17,7 @@
 // with the numbers in the panel (results.ts), and a curved part or any other
 // refusal is said in the kernel's words. Results stay in memory: a set-up
 // change takes them away, a design edit marks them out of date.
-// Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases), src/styles/testlab-case-verdicts.css (H5j2 every case worst first), src/styles/testlab-view-done.css (UI review R3a Done over the view), src/styles/testlab-bodies.css (R3d Body to test).
+// Styles: src/styles/testlab-page.css, src/styles/testlab-results.css, src/styles/testlab-view-hint.css, src/styles/testlab-join.css, src/styles/testlab-cases.css (H5j load cases), src/styles/testlab-case-verdicts.css (H5j2 every case worst first), src/styles/testlab-view-done.css (UI review R3a Done over the view), src/styles/testlab-bodies.css (the list of parts), src/styles/testlab-part.css (the part to test and its words), src/styles/testlab-form.css (the form's parts).
 
 import type { AimArrow, AimPointer, AnalysisOverlay, FaceReference, HeatTest, HeatTestResult, LentBody, ListedObject, MountedWorkspace, OverlaySeverity, StressTest, StressTestResult, ViewportPick, WorkspaceContext } from "@fission/core";
 import { KernelError, KERNEL_TEST_STOPPED, materialLibrary, NO_HIGHLIGHT, workLanded } from "@fission/core";
@@ -40,10 +40,12 @@ import { carryTyped, typedIn, watchTyping, type Typed } from "./typed-carry.ts";
 import { aimWords, isAim, snapAim, type AngleAim } from "./aim.ts";
 import { aimArrows, downArrow, loadArrows } from "./load-arrows.ts";
 import { hasRoundFaces, roundFacesWords } from "./round-faces.ts";
-import { guideSection, situationChooser } from "./situation-panel.ts";
+import { GUIDE_ME, guideSection, situationChooser } from "./situation-panel.ts";
 import { faceChoices, faceListSection } from "./face-choice.ts";
 import { NEXT_FACE_HINT, nextFaceHere, nextFaceWords } from "./next-face.ts";
-import { firstOpen, HEAT_STEPS, heatSummary, heldSummary, madeSummary, meshSummary, PHONE_QUERY, phoneStepsSection, pickingStep, pushedSummary, sheetBottom, STRESS_STEPS, type PhoneStep, type StepId } from "./phone-steps.ts";
+import { formPart, heatNeeds, moreOptions, needLine, runOffWords, stressNeeds, type Need } from "./form-parts.ts";
+import { GETTING_PARTS, lostByChange, partRows, PartPicker, PICK_FROM_LIST, pickPartWords, rowInSight } from "./part-pick.ts";
+import { firstOpen, HEAT_STEPS, heatSummary, heldSummary, madeSummary, PHONE_QUERY, phoneStepsSection, pickingStep, pushedSummary, sheetBottom, STRESS_STEPS, type PhoneStep, type StepId } from "./phone-steps.ts";
 import { isEmptyStudy, ROLE_WORDS, situationData, situationDoneWords, situationDraft, situationOf, situationStepName, startAnswers, stepProblem, tapFace, wayDirection, type Answers, type Situation } from "./situations.ts";
 import { awayOverlay, awaySpotAt, meshCheckOf, type MeshCheck, type MeshCheckUi } from "./mesh-check.ts";
 import { couldRest, drawnAt, fineResultOf, REST_WORDS, resultColours, resultOf, resultOverlays, resultSection, resultWords, setUpOf, type ColourBy, type FaceButtons, type Result } from "./results.ts";
@@ -147,6 +149,12 @@ const shownKinds = new WeakMap<object, ShownKind>();
  */
 const openSteps = new WeakMap<object, Map<string, StepId | null>>();
 
+/**
+ * How each empty study's set-up is shown when the person chose it: "form" by Set it up myself, "guide" by going back to
+ * "What is it for?"; by the project's graph as `openSteps`, so an Undo's remount keeps it.
+ */
+const setUpBy = new WeakMap<object, Map<string, "guide" | "form">>();
+
 /** The guide's big arrow for "Which way is down when it's in use?". */
 export const DOWN_OVERLAY = "testlab.down";
 
@@ -219,8 +227,17 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * them as a hand set-up's), and nothing is stored until Set it up, one undo step; Cancel stores nothing.
    */
   let guide: { sit: Situation; studyId: string; step: number; answers: Answers; note: string } | null = null;
-  /** H5f: the studies whose "What is it for?" was closed by Set it up myself (in memory: it opens again on a remount). */
-  const myself = new Set<string>();
+  /** Change part pressed: every body is shown to click again, until one is picked or the part is kept. In memory only. */
+  let changing = false;
+  /** Another body picked for a study already set up: asked about first, since its faces and loads would go. */
+  let asking: JoinedBody | null = null;
+  /** Whether the bodies to click are being built, and whether the view shows them. */
+  let gettingParts = false;
+  let partsShown = false;
+  /** A Run was refused for this set-up: every problem is spelt out until none is left. */
+  let attempted = false;
+  /** "More options" stays open across redraws. */
+  let moreOpen = false;
   /** A load's arrow while it is dragged (H5c3): the load and the aim it would get if let go now, drawn but not stored. */
   let aimDrag: { load: string; aim: AngleAim } | null = null;
   /** H5g1: whether "Choose from a list" is open, kept across redraws (each row's tap redraws the panel) while mounted. */
@@ -249,6 +266,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
   let shownOverlays: string[] = [];
   let framedBody: string | null = null;
+  /** `framedBody` while every body is shown to pick one. */
+  const ALL_PARTS = "every part";
   /** Whether Run checked the study, as it is now, against the design on screen since this mount (a remount starts not run: nothing is saved). */
   let ran = false;
   /**
@@ -306,7 +325,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   let probeCount = 0;
   /** The answer the view shows coloured now, with what a probe reads off it; null while it shows the part as it is. */
   const probedNow = (): { answer: Result["answer"] | HeatResult["answer"]; scale: number; reads: ProbeReads } | null => {
-    if (!awake || picking !== null || staleNow() || current() === null) return null;
+    if (!awake || picking !== null || choosingPart() || staleNow() || current() === null) return null;
     if (kind() === "heat") {
       const h = shownHeat();
       return h === null ? null : { answer: h.answer, scale: 0, reads: "heat" };
@@ -409,6 +428,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const kind = (): ShownKind => (heatShown() ? (shownKinds.get(ctx.graph) ?? data().studies[0]?.kind ?? "static") : "static");
   /** The study shown now, of the kind shown. */
   const current = (): TestStudy | null => (kind() === "heat" ? heatStudy() : study());
+  /** The part is being picked: none chosen yet, or Change part pressed. Never while a situation is answered. */
+  const choosingPart = (): boolean => guide === null && listed.length > 0 && (changing || (current()?.body ?? null) === null);
 
   // The picking hint over the view (T5c5), as Design's Measure has.
   const viewHint = doc.createElement("p");
@@ -435,13 +456,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     reveal();
   });
   ctx.viewport.element.append(viewDone);
+  const touchNow = () => doc.defaultView?.matchMedia?.("(pointer: coarse)").matches ?? false;
   const showViewHint = () => {
     const step = guide?.sit.steps[guide.step];
-    const plain = !awake ? null : step?.kind === "pick" ? `${step.ask} Tap a face again to let it go.` : guide !== null ? null : pickHint(picking, current());
+    const plain = !awake ? null : choosingPart() ? (sheetShut && phoneNow() && partsShown ? `${pickPartWords(touchNow())}.` : null) : step?.kind === "pick" ? `${step.ask} Tap a face again to let it go.` : guide !== null ? null : pickHint(picking, current());
     // H5g2: where the last "Next face here" left it, while still picking for the same group; on a touch screen the
     // hint says how to reach a face behind.
     const stepped = plain !== null && lastTap !== null && lastTap.words !== null && lastTap.key === tapKey() ? lastTap.words : null;
-    const finger = doc.defaultView?.matchMedia?.("(pointer: coarse)").matches ?? false;
+    const finger = touchNow();
     const words = stepped ?? (plain !== null && finger && picking?.kind !== "aim" ? `${plain} ${NEXT_FACE_HINT}` : plain);
     viewHint.hidden = words === null;
     viewHint.textContent = words ?? "";
@@ -464,9 +486,11 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   // The bodies, in the browser.
   const list = el("section", "testlab-page testlab-bodies");
-  list.setAttribute("aria-label", "Body to test");
-  const bodiesHeading = el("h2", undefined, "Body to test");
+  list.setAttribute("aria-label", "Part to test");
+  const bodiesHeading = el("h2", undefined, "Part to test");
   const bodies = el("ul", "testlab-page-bodies");
+  bodies.setAttribute("role", "radiogroup");
+  bodies.setAttribute("aria-label", "Part to test");
   list.append(bodiesHeading, bodies);
   ctx.browser.append(list);
 
@@ -483,6 +507,13 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     return b;
   };
 
+  /** A button for a thing seldom wanted: words alone until it is pointed at. */
+  const quiet = (text: string, data: string, run: () => void) => {
+    const b = button(text, data, run);
+    b.classList.add("testlab-page-quiet");
+    return b;
+  };
+
   const option = (text: string, value: string, chosen: boolean) => {
     const o = el("option", undefined, text);
     o.value = value;
@@ -492,7 +523,6 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
 
   const faceList = (faces: readonly HeldFace[], remove: (f: HeldFace) => void) => {
     const ul = el("ul", "testlab-page-faces");
-    if (faces.length === 0) ul.append(el("li", "testlab-page-none", "No face yet."));
     for (const f of faces) {
       const where = now?.found.get(f.ref.id);
       const li = el("li", where?.status === "found" ? undefined : "testlab-page-lost");
@@ -632,7 +662,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     row.append(el("legend", undefined, `Load ${i + 1}`));
     // A text box read as a plain number (A4-3): "1,5" is 1.5, "5 kg" is refused in words, never read as 5.
     const amount = numberBox(doc, { name: "amount", value: l.amount, label: `Load ${i + 1} amount`, change: (x) => change({ amount: x }), refuse: (words) => say(words) });
-    const unit = el("select");
+    const unit = el("select", "dark-select");
     unit.name = "unit";
     unit.setAttribute("aria-label", `Load ${i + 1} unit`);
     for (const u of UNITS) unit.append(option(UNIT_WORDS[u], u, u === l.unit));
@@ -674,13 +704,15 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       values,
       ...below,
       el("p", "testlab-page-words", loadWords(l, s.fixtures.flatMap((f) => f.faces))),
-      faceList(l.faces, (f) => {
-        store(togglePushed(data(), s.id, l.id, f), `Take ${f.label} off Load ${i + 1}`);
-        void show(false);
-      }),
+      l.faces.length === 0
+        ? needLine(doc, `Load ${i + 1} is on no face yet: pick the faces it pushes.`)
+        : faceList(l.faces, (f) => {
+            store(togglePushed(data(), s.id, l.id, f), `Take ${f.label} off Load ${i + 1}`);
+            void show(false);
+          }),
       pickButton(on, "Pick faces to push", "pick-load", () => (picking = { kind: "load", load: l.id })),
       ...(on ? [faceListFor(l.faces)].filter((x) => x !== null) : []),
-      button("Remove load", "remove-load", () => {
+      quiet("Remove load", "remove-load", () => {
         if (picking?.kind === "load" && picking.load === l.id) picking = null;
         store(removeLoad(data(), s.id, l.id), `Remove Load ${i + 1}`);
         void show(false);
@@ -692,8 +724,8 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   /** What the part is made of: one choice from the materials library, with the numbers TestLab will use and where each came from. */
   const materialSection = (s: Study) => {
     const box = el("section", "testlab-page-material");
-    box.append(el("h3", undefined, "Made of"));
-    const choice = el("select");
+    box.append(el("h3", undefined, "Material"));
+    const choice = el("select", "dark-select");
     choice.name = "material";
     choice.setAttribute("aria-label", "Material");
     if (s.material === null) choice.append(option("Choose a material", "", true));
@@ -725,22 +757,23 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     return box;
   };
 
-  /** Mesh (H4g): Coarse, Normal (the kernel's own size) or Fine, as the heat study's; heat-mesh.ts sizes it from the part at Run. */
+  /** The mesh, under More options as "Detail" (H4g): Coarse, Normal (the kernel's own size) or Fine, as the heat study's; heat-mesh.ts sizes it from the part at Run. */
   const meshSection = (s: Study) => {
     const box = el("section", "testlab-mesh testlab-page-mesh");
-    box.append(el("h3", undefined, "Mesh"));
-    const choice = el("select");
+    const choice = el("select", "dark-select");
     choice.name = "mesh";
-    choice.setAttribute("aria-label", "Mesh size");
+    choice.id = "testlab-detail";
+    const label = el("label", undefined, "Detail");
+    label.htmlFor = choice.id;
     for (const m of HEAT_MESHES) choice.append(option(m === "coarse" ? "Coarse" : m === "fine" ? "Fine" : "Normal", m, m === s.mesh));
     choice.value = s.mesh;
     choice.addEventListener("change", () => {
       const to = HEAT_MESHES.find((m) => m === choice.value);
       if (!to) return;
-      store(setMesh(data(), s.id, to), `Mesh: ${to}`);
+      store(setMesh(data(), s.id, to), `Detail: ${to}`);
       draw();
     });
-    box.append(choice, el("p", "testlab-page-words", stressMeshWords(s.mesh)));
+    box.append(label, choice, el("p", "testlab-page-words", stressMeshWords(s.mesh)));
     return box;
   };
 
@@ -765,6 +798,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     shownKinds.set(ctx.graph, k);
     picking = null;
     guide = null;
+    stopChoosing();
     choosing = null;
     note = "";
     if (k === "heat" && heatStudy() === null) {
@@ -779,30 +813,61 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
    * The status (what happened, then each thing to fix: `words`), and the state line with Run or the progress with Cancel
    * (`run`; drawState first). On a phone (H5g3) `run` is the Run step's and the words stay in sight under the steps.
    */
-  const statusAndRun = (s: TestStudy | null, problems: readonly string[], notes: readonly string[]): { words: HTMLElement; run: HTMLElement[] } => {
+  const statusAndRun = (s: TestStudy | null, problems: readonly string[], notes: readonly string[], needs: readonly Need[]): { words: HTMLElement; run: HTMLElement[] } => {
     const words = el("div", "testlab-page-status");
     // What happened on its own line, then each thing to fix on a line of its own below it (SL #820 D-6); the spaces
     // between keep the words apart for a screen reader and for anything reading the whole status.
-    const lines = [note, picking ? "Tap faces of the body to pick them; tap a picked face to let it go." : "", ...notes].filter((x) => x !== "");
+    const how = picking ? "Tap faces of the body to pick them; tap a picked face to let it go." : ""; // the hint over the view shows it, so here it is a screen reader's
+    const seen = [note, ...notes].filter((x) => x !== "").join(" ");
+    const lines = [note, how, ...notes].filter((x) => x !== "");
     tellNew([...lines, ...problems]);
     const first = lines.join(" ");
-    if (first !== "") words.append(el("p", undefined, first));
+    if (first !== "") {
+      const p = el("p", seen === "" ? "said" : undefined, note);
+      if (how !== "") p.append(note === "" ? "" : " ", el("span", "said", how));
+      const rest = notes.filter((x) => x !== "").join(" ");
+      if (rest !== "") p.append(p.textContent === "" ? "" : " ", rest);
+      words.append(p);
+    }
+    // What isn't set up yet is said by its own part, so here it is only for a screen reader until a Run was refused for
+    // it; anything wrong (a face an edit took away) is said at once.
+    if (problems.length === 0) attempted = false;
+    const later = new Set(attempted ? [] : needs.map((n) => n.problem));
+    const calm = problems.every((p) => later.has(p));
+    words.dataset.calm = String(seen === "" && calm);
     if (problems.length > 0) {
       if (first !== "") words.append(" ");
-      const list = el("ul", "testlab-page-problems");
-      problems.forEach((p, i) => list.append(...(i > 0 ? [" "] : []), el("li", undefined, p)));
+      const list = el("ul", calm ? "testlab-page-problems said" : "testlab-page-problems");
+      list.id = "testlab-run-problems";
+      problems.forEach((p, i) => list.append(...(i > 0 ? [" "] : []), el("li", later.has(p) ? "said" : undefined, p)));
       words.append(list);
     }
     const run = button("Run", "run", () => void keepFocus("run", runStudy));
+    run.classList.add("testlab-page-run");
     run.disabled = s === null || s.body === null || running !== null;
+    // Off, but pressed it still answers, with every problem spelt out; a screen reader hears them on the button itself.
+    const off = runOffWords(needs, problems.length);
+    const offLine = off === null ? [] : [el("p", "testlab-page-run-off", off)];
+    if (off !== null) {
+      run.setAttribute("aria-disabled", "true");
+      run.setAttribute("aria-describedby", "testlab-run-problems");
+    }
+    runOff = off !== null;
+    drawState();
     // H5j2: a stress study with load cases runs them all too, one after another.
     const all = kind() !== "heat" && stressStudy()?.cases !== undefined ? [button("Run all cases", "run-all", () => void keepFocus("run-all", runAllCases))] : [];
-    for (const b of all) b.disabled = run.disabled;
-    if (!running) return { words, run: [stateLine, run, ...all] };
+    for (const b of all) {
+      b.disabled = run.disabled;
+      if (off !== null) b.setAttribute("aria-disabled", "true");
+    }
+    if (!running) return { words, run: [stateLine, run, ...all, ...offLine] };
     bar.resume(); // back in the page: its clock goes on
     // While it works the bar stands alone: "Not run yet" or "Up to date" over it said nothing true of the run.
     return { words, run: [bar.element] };
   };
+
+  /** Whether Run is off now (something is missing or wrong). */
+  let runOff = false;
 
   /** H5g3: whether the screen is a phone's now, where the set-up is shown as numbered steps. */
   const phoneQuery = doc.defaultView?.matchMedia?.(PHONE_QUERY) ?? null;
@@ -871,13 +936,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const drawHeat = () => {
     const s = heatStudy();
     panel.replaceChildren();
-    drawState();
-    panel.append(kindChooser(), el("h2", undefined, s === null ? "TestLab" : `${s.name}: heat`));
-    const problems = s === null ? [] : heatReady(s);
-    const joinNotes = s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : [];
-    const shared = s === null || now === null || group.bodies.length > 1 ? null : sharedHoldWords(s, now);
-    const status = statusAndRun(s, problems, shared === null ? joinNotes : [...joinNotes, shared]);
-    if (s === null || s.body === null) panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), status.words, ...status.run, ...heatResultParts(s));
+    if (s === null || s.body === null) return drawNoPart();
+    const problems = heatReady(s);
+    const needs = refused !== null ? [] : heatNeeds(s);
+    const joinNotes = joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : [];
+    const shared = now === null || group.bodies.length > 1 ? null : sharedHoldWords(s, now);
+    panel.append(...topOf(s));
+    const status = statusAndRun(s, problems, shared === null ? joinNotes : [...joinNotes, shared], needs);
+    if (guided(s)) panel.append(chooser(s), status.words);
     else {
       const setUp = (): HTMLElement[] =>
         heatSetUpSection(doc, s, {
@@ -928,21 +994,19 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           othersCount: now === null || group.bodies.length > 1 ? null : othersIndices(s, now).length,
           temperature: temperatureUnit(),
         });
-      panel.append(
-        el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`),
-        ...(group.bodies.length > 1 ? [el("p", "testlab-page-words testlab-heat-joined", JOINED_HEAT)] : []),
-        ...chooser(s),
-      );
-      if (!phoneNow()) panel.append(...setUp(), status.words, ...status.run, ...heatResultParts(s));
-      else {
-        // H5g3: one box of the set-up a step (heatSetUpSection's three, in its order), Run the last.
+      const upToDate = heatResult !== null && stateLine.dataset.stale !== "true";
+      panel.append(...backToGuide(s));
+      if (!phoneNow()) {
+        const [made, groups, detail] = setUp();
+        panel.append(...form([["made", made], ["heat", groups], ["run", runPart(s.mesh, detail, [status.words, ...status.run])]], needs, upToDate), ...heatResultParts(s));
+      } else {
+        // H5g3: one box of the set-up a step (heatSetUpSection's three, in its order; the mesh under Run's More options), Run the last.
         const box = (i: number) => () => [setUp()[i]];
         const groups = s.held.length + s.heated.length + s.cooled.length;
         const steps: PhoneStep[] = [
           { id: "made", summary: madeSummary(heatMaterials().find((m) => m.id === s.material)?.name ?? null), done: s.material !== null, body: box(0) },
           { id: "heat", summary: heatSummary(s.held.length, s.heated.length, s.cooled.length), done: groups > 0, body: box(1) },
-          { id: "mesh", summary: meshSummary(s.mesh), done: true, body: box(2) },
-          { id: "run", summary: runSummary(problems, heatResult !== null), done: heatResult !== null && stateLine.dataset.stale !== "true", body: () => status.run },
+          { id: "run", summary: runSummary(problems, heatResult !== null), done: upToDate, body: () => [runPart(s.mesh, setUp()[2], status.run)] },
         ];
         if (steps.map((x) => x.id).join() !== HEAT_STEPS.join()) throw new Error("the heat steps are out of order"); // a page bug
         // The status under the steps, so what a tap did is said whichever step is open; the result under it, in sight
@@ -950,11 +1014,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         panel.append(phoneSteps(s, steps), status.words, ...heatResultParts(s));
       }
     }
-    drawBodies();
-    paint();
-    showViewHint();
-    liftSheet();
-    pickInSight();
+    drawnPanel();
   };
 
   /** The heat result's section and its readings, or the note under the set-up when none is shown (after the status). */
@@ -979,21 +1039,155 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   /** Said at the start, before any question: Run can't test a part with round faces yet (it said so only after the whole set-up). */
   const roundNote = (label: string): HTMLElement[] => (now !== null && hasRoundFaces(now.faces.mesh) ? [el("p", "testlab-page-note testlab-page-round", roundFacesWords(group.bodies.length > 1 ? "This part" : label))] : []);
 
-  /** H5f: "What is it for?" over a study with nothing set up yet (its material aside); closed by Set it up myself. */
-  const chooser = (s: TestStudy): HTMLElement[] =>
-    !isEmptyStudy(anyStudyOf(data(), s.id)) // the whole study: a study with load cases is set up, even with none of its loads shown
-      ? []
-      : [
-          situationChooser(doc, s.kind, {
-            open: !myself.has(s.id),
-            start: (id) => startGuide(s, id),
-            // H5g3: the chooser's height comes or goes over the steps, so the open step is brought into sight again.
-            skip: () => (myself.add(s.id), (scrolledTo = null), draw()),
-            reopen: () => (myself.delete(s.id), (scrolledTo = null), draw()),
-          }),
-        ];
+  /** The study's name for people: what it tests, and the load case shown when there are several. */
+  const title = (): HTMLElement => el("h2", undefined, kind() === "heat" ? "Heat test" : caseName() === null ? "Strength test" : `Strength test: ${caseName()}`);
+  /** The top of the panel over a study of a part: Strength or Heat, the title, the part with Change part, and what a join or a round face means. */
+  const topOf = (s: TestStudy): HTMLElement[] => {
+    const joined = group.bodies.length > 1;
+    const line = el("div", "testlab-part");
+    line.append(el("p", "testlab-page-body", joined ? joinWords(group, s.joined === "all") : `Testing ${s.body!.label}`));
+    if (testable().some((b) => b.ref.id !== s.body!.ref.id)) {
+      const change = quiet("Change part", "change-part", () => {
+        stopChoosing();
+        changing = true;
+        picking = null;
+        choosing = null;
+        note = "";
+        void show(true);
+      });
+      change.disabled = running !== null;
+      line.append(change);
+    }
+    return [
+      ...(heatShown() ? [kindChooser()] : []),
+      title(),
+      line,
+      ...(joined ? [isStress(s) ? el("p", "testlab-page-words testlab-stress-joined", JOINED_STRESS) : el("p", "testlab-page-words testlab-heat-joined", JOINED_HEAT)] : []),
+      ...(isStress(s) ? roundNote(s.body!.label) : []),
+    ];
+  };
+  /** The form's parts, numbered, the first not done marked as the next (form-parts.ts). */
+  const form = (parts: readonly (readonly [StepId, HTMLElement])[], needs: readonly Need[], ran: boolean): HTMLElement[] => {
+    const next = needs[0]?.part ?? "run";
+    return parts.map(([id, box], i) => formPart(doc, box, { id, number: i + 1, done: id === "run" ? ran : !needs.some((n) => n.part === id), next: id === next && !ran }));
+  };
+  /** The Run part: More options with the mesh, then `rest` (what stands in its way, the state and Run). */
+  const runPart = (mesh: MeshSize, detail: HTMLElement, rest: readonly HTMLElement[]): HTMLElement => {
+    const box = el("section", "testlab-page-running");
+    box.append(moreOptions(doc, mesh, moreOpen, (open) => void (moreOpen = open), [detail]), ...rest);
+    return box;
+  };
+
+  const setUpChoices = (): Map<string, "guide" | "form"> => {
+    let m = setUpBy.get(ctx.graph);
+    if (m === undefined) setUpBy.set(ctx.graph, (m = new Map()));
+    return m;
+  };
+  /** Whether an empty study shows "What is it for?" (H5f) in place of the form: until Set it up myself, or a material chosen by hand. The whole study: one with load cases is set up, even with none of its loads shown. */
+  const guided = (s: TestStudy): boolean => isEmptyStudy(anyStudyOf(data(), s.id)) && (setUpChoices().get(s.id) ?? (s.material === null ? "guide" : "form")) === "guide";
+  const chooseSetUp = (s: TestStudy, by: "guide" | "form") => {
+    setUpChoices().set(s.id, by);
+    // H5g3: the steps come in the chooser's place, so the open step is brought into sight again.
+    scrolledTo = null;
+    picking = null;
+    note = "";
+    draw();
+  };
+  const chooser = (s: TestStudy): HTMLElement => situationChooser(doc, s.kind, { start: (id) => startGuide(s, id), skip: () => chooseSetUp(s, "form") });
+  /** The small way back to "What is it for?" from the form, while nothing is set up yet. */
+  const backToGuide = (s: TestStudy): HTMLElement[] => (isEmptyStudy(anyStudyOf(data(), s.id)) ? [quiet(GUIDE_ME, "situation-open", () => chooseSetUp(s, "guide"))] : []);
+
+  /** Ends the picking of a part (chosen, kept, or the page doing something else). */
+  const stopChoosing = () => {
+    changing = false;
+    asking = null;
+    attempted = false;
+    parts.dark();
+  };
+  /** The view and list of bodies to pick the part from (part-pick.ts). */
+  const parts = new PartPicker(ctx.viewport, { choose: (b) => choosePart(b), lit: (id) => litRow(id) });
+  /** A body clicked in the view, or its row pressed: the part to test, asked about first when a set-up would go with it. */
+  const choosePart = (body: JoinedBody) => {
+    if (guide !== null || running !== null) return draw();
+    const s = current();
+    const joined = s?.joined !== undefined && group.bodies.length > 1;
+    if (s !== null && s.body !== null) {
+      if (!joined && s.body.ref.id === body.ref.id) return keepPart();
+      // A body already in the join is kept with its picks (those on the others are taken off, said in words).
+      if (joined && group.bodies.some((b) => b.ref.id === body.ref.id)) {
+        stopChoosing();
+        return finishUnjoin(body);
+      }
+      if (lostByChange(anyStudyOf(data(), s.id)) !== null) {
+        asking = body;
+        parts.dark();
+        draw();
+        return reveal(); // on a phone the list is a sheet of its own: the question is in the other
+      }
+    }
+    testPart(body);
+  };
+  const testPart = (body: JoinedBody) => {
+    stopChoosing();
+    const d = data();
+    picking = null;
+    choosing = null;
+    note = "";
+    const first = kind() === "heat" ? heatStudy() : d.studies.find(isStress);
+    store(first ? chooseBody(d, first.id, body) : kind() === "heat" ? addHeatStudy(d, body).data : addStudy(d, body).data, `Test ${body.label}`);
+    void show(true);
+  };
+  /** The part as it was: Keep Body 2, or the same body clicked again. */
+  const keepPart = () => {
+    const back = changing;
+    stopChoosing();
+    if (back) void show(true);
+    else draw();
+  };
+
+  /** The panel with no part chosen, or while it is being changed: what to click, and nothing else to do yet. */
+  const drawNoPart = () => {
+    const s = current();
+    panel.replaceChildren(...(heatShown() ? [kindChooser()] : []), title());
+    const box = el("div", "testlab-part testlab-part-pick");
+    const words = listed.length === 0 ? ["Nothing to test yet: make a part in DesignLab first."] : gettingParts ? [GETTING_PARTS] : partsShown ? [pickPartWords(touchNow()), phoneNow() ? "Or pick it from the list under Browser." : "Or pick it from the list."] : [PICK_FROM_LIST];
+    tellNew([note, ...words]);
+    if (note !== "") box.append(el("p", "testlab-page-status", note));
+    words.forEach((w, i) => box.append(el("p", i === 0 ? "testlab-part-ask" : "testlab-page-note", w)));
+    if (changing && s?.body) box.append(button(`Keep ${s.body.label}`, "keep-part", keepPart));
+    panel.append(box);
+    drawnPanel();
+  };
+  /** Another body picked for a part already set up: what would go, and both ways on. */
+  const drawAsking = (to: JoinedBody) => {
+    const s = current()!;
+    panel.replaceChildren(...(heatShown() ? [kindChooser()] : []), title());
+    const box = el("div", "testlab-part testlab-part-pick");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", `Test ${to.label} instead?`);
+    const from = group.bodies.length > 1 ? "the joined part" : s.body!.label;
+    const words = [`Test ${to.label} instead?`, `${sentence(`This takes ${lostByChange(anyStudyOf(data(), s.id))} off ${from}`)} Undo brings them back.`];
+    tellNew(words);
+    box.append(
+      el("p", "testlab-part-ask", words[0]),
+      el("p", "testlab-page-words", words[1]),
+      button(`Test ${to.label}`, "change-yes", () => testPart(to)),
+      button(`Keep ${from}`, "keep-part", keepPart),
+    );
+    panel.append(box);
+    drawnPanel();
+  };
+  /** After the panel, whatever it shows: the list, the view and the phone's sheet. */
+  const drawnPanel = () => {
+    drawBodies();
+    paint();
+    showViewHint(); // after the overlays: on a phone it goes under their legend
+    liftSheet();
+    pickInSight();
+  };
   const startGuide = (s: TestStudy, id: string) => {
     const sit = situationOf(id);
+    stopChoosing();
     picking = null;
     choosing = null;
     note = "";
@@ -1048,7 +1242,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const g = guide!;
     const s = current();
     panel.replaceChildren();
-    panel.append(el("h2", undefined, s === null ? "TestLab" : `${s.name}: ${s.kind === "heat" ? "heat" : "static stress"}`));
+    panel.append(title(), ...(s?.body ? [el("p", "testlab-page-body", `Testing ${group.bodies.length > 1 ? listWords(group.bodies.map((b) => b.label)) : s.body.label}`)] : []));
     tellNew([g.note, stepProblem(g.sit.steps[g.step], g.answers, temperatureUnit()) ?? ""]);
     panel.append(
       guideSection(doc, {
@@ -1107,11 +1301,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         },
       }),
     );
-    drawBodies();
-    paint();
-    showViewHint();
-    liftSheet();
-    pickInSight();
+    drawnPanel();
   };
 
   /**
@@ -1191,20 +1381,22 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
   const drawNow = () => {
     if (guide !== null) return drawGuide();
+    if (asking !== null && current()?.body) return drawAsking(asking);
+    if (choosingPart()) return drawNoPart();
     if (kind() === "heat") return drawHeat();
     const s = study();
     panel.replaceChildren();
-    drawState();
-    if (heatShown()) panel.append(kindChooser());
-    panel.append(el("h2", undefined, s === null ? "TestLab" : `${s.name}${caseName() === null ? "" : `, ${caseName()}`}: static stress`));
-    const problems = s === null ? [] : refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])], caseName());
-    const joinNotes = s !== null && joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : [];
-    const status = statusAndRun(s, problems, joinNotes);
-    if (s === null || s.body === null) {
-      panel.append(el("p", "testlab-page-words", "Pick a body to test from the list."), status.words, ...status.run, ...stressResultParts(s));
-    } else {
-      panel.append(el("p", "testlab-page-body", group.bodies.length > 1 ? joinWords(group, s.joined === "all") : `Testing ${s.body.label} from Design.`), ...(group.bodies.length > 1 ? [el("p", "testlab-page-words testlab-stress-joined", JOINED_STRESS)] : []), ...roundNote(s.body.label), ...chooser(s));
-      if (!phoneNow()) panel.append(materialSection(s), heldSection(s), loadsSection(s), meshSection(s), status.words, ...status.run, ...stressResultParts(s));
+    if (s === null || s.body === null) return drawNoPart();
+    const problems = refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])], caseName());
+    const needs = refused !== null ? [] : stressNeeds(s, caseName());
+    const joinNotes = joinCheck !== null && joinCheck.key === joinKey(s) ? joinCheck.notes : [];
+    panel.append(...topOf(s));
+    const status = statusAndRun(s, problems, joinNotes, needs);
+    if (guided(s)) panel.append(chooser(s), status.words);
+    else {
+      const upToDate = ran && stateLine.dataset.stale !== "true";
+      panel.append(...backToGuide(s));
+      if (!phoneNow()) panel.append(...form([["made", materialSection(s)], ["held", heldSection(s)], ["pushed", loadsSection(s)], ["run", runPart(s.mesh, meshSection(s), [status.words, ...status.run])]], needs, upToDate), ...stressResultParts(s));
       else {
         // H5g3: one box of the set-up a step, Run the last; the same boxes as a wide screen's.
         const heldFaces = s.fixtures[0]?.faces.length ?? 0;
@@ -1212,32 +1404,29 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
           { id: "made", summary: madeSummary(testMaterials().find((m) => m.id === s.material)?.name ?? null), done: s.material !== null, body: () => [materialSection(s)] },
           { id: "held", summary: heldSummary(heldFaces), done: heldFaces > 0, body: () => [heldSection(s)] },
           { id: "pushed", summary: pushedSummary(s.loads.map((l) => l.faces.length), caseName() === null ? null : { shown: caseName()!, count: stressStudy()?.cases?.length ?? 0 }), done: s.loads.length > 0 && s.loads.every((l) => l.faces.length > 0), body: () => [loadsSection(s)] },
-          { id: "mesh", summary: meshSummary(s.mesh), done: true, body: () => [meshSection(s)] },
-          { id: "run", summary: runSummary(problems, ran), done: ran && stateLine.dataset.stale !== "true", body: () => status.run },
+          { id: "run", summary: runSummary(problems, ran), done: upToDate, body: () => [runPart(s.mesh, meshSection(s), status.run)] },
         ];
         if (steps.map((x) => x.id).join() !== STRESS_STEPS.join()) throw new Error("the stress steps are out of order"); // a page bug
         // The status and the result under the steps, in sight whichever step is open (as for heat).
         panel.append(phoneSteps(s, steps), status.words, ...stressResultParts(s));
       }
     }
-    drawBodies();
-    paint();
-    showViewHint(); // after the overlays: on a phone it goes under their legend
-    liftSheet();
-    pickInSight();
+    drawnPanel();
   };
 
-  /** Held here: the hold's faces, Pick faces to hold, and the list while picking. */
+  /** Held in place: the hold's faces, Pick faces to hold, and the list while picking. */
   const heldSection = (s: Study): HTMLElement => {
     const fixture = s.fixtures[0];
     const held = el("section", "testlab-page-held");
-    held.append(el("h3", undefined, "Held here"));
+    held.append(el("h3", undefined, "Held in place"));
     if (fixture)
       held.append(
-        faceList(fixture.faces, (f) => {
-          store(toggleHeld(data(), s.id, fixture.id, f), `Let go of ${f.label}`);
-          void show(false);
-        }),
+        fixture.faces.length === 0
+          ? needLine(doc, "Pick at least one face to hold in place: with nothing held the part would just fly away.")
+          : faceList(fixture.faces, (f) => {
+              store(toggleHeld(data(), s.id, fixture.id, f), `Let go of ${f.label}`);
+              void show(false);
+            }),
         pickButton(picking?.kind === "held", "Pick faces to hold", "pick-held", () => (picking = { kind: "held", fixture: fixture.id })),
         ...(picking?.kind === "held" ? [faceListFor(fixture.faces)].filter((x) => x !== null) : []),
       );
@@ -1245,10 +1434,10 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     return held;
   };
 
-  /** Pushed here: each load's row and Add load. */
+  /** Pushed: each load's row and Add load. */
   const loadsSection = (s: Study): HTMLElement => {
     const loads = el("section", "testlab-page-loads");
-    loads.append(el("h3", undefined, "Pushed here"), ...casesRow(), ...s.loads.map((l, i) => loadRow(s, l, i)));
+    loads.append(el("h3", undefined, "Pushed"), ...casesRow(), ...(s.loads.length === 0 ? [needLine(doc, stressNeeds(s, caseName()).at(-1)!.problem)] : []), ...s.loads.map((l, i) => loadRow(s, l, i)));
     loads.append(
       button("Add load", "add-load", () => {
         const r = addLoad(data(), s.id, shownCaseOf(stressStudy()!, shownCase)?.id);
@@ -1257,8 +1446,9 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
         draw();
       }),
     );
-    loads.append(
-      button(stressStudy()?.cases === undefined ? "Add a load case" : "Add another load case", "add-case", () => {
+    // A second case is for a part already pushed once: until then it is only in the way.
+    if (s.loads.length > 0 || stressStudy()?.cases !== undefined) loads.append(
+      quiet(stressStudy()?.cases === undefined ? "Add a load case" : "Add another load case", "add-case", () => {
         const r = addCase(data(), s.id);
         showCase(r.caseId);
         store(r.data, "Add a load case");
@@ -1454,6 +1644,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const shown = panel.querySelector<HTMLElement>(".testlab-results");
     if (shown && shown.dataset.stale !== String(stale)) void show(false); // looked up again and drawn: the result's heading says it is out of date, and the view shows the body now
     stateLine.dataset.stale = String(stale);
+    stateLine.hidden = runOff && !stale && !done; // an off Run says what is missing: "Not run yet" adds nothing
   };
 
   let listed: ListedObject[] = [];
@@ -1513,7 +1704,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const drawJoin = (s: TestStudy | null) => {
     joinBox.replaceChildren();
     const can = testable();
-    joinBox.hidden = s === null || s.body === null || (can.length < 2 && !s.joined) || guide !== null;
+    joinBox.hidden = s === null || s.body === null || choosingPart() || asking !== null || (can.length < 2 && !s.joined) || guide !== null;
     if (joinBox.hidden || s === null) return;
     if (choosing === null) {
       if (s.joined) {
@@ -1570,45 +1761,34 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     joinBox.append(box);
   };
 
+  /** The picked row last brought into the list's sight. */
+  let rowSeen: string | null = null;
+  /** The body lit in the view has its row lit too, brought into sight. */
+  const litRow = (id: string | null) => {
+    for (const li of bodies.querySelectorAll<HTMLElement>("li")) {
+      const on = id !== null && li.dataset.body === id;
+      if (on) li.dataset.lit = "true";
+      else delete li.dataset.lit;
+      if (on) rowInSight(bodies, li);
+    }
+  };
   const drawBodies = () => {
     const s = current();
-    bodies.replaceChildren();
-    if (listed.length === 0) bodies.append(el("li", "testlab-page-none", "Nothing to test yet: make a body in Design and it appears here."));
+    const [scroll, focused] = [bodies.scrollTop, bodies.contains(doc.activeElement)];
     const joined = new Set(group.bodies.length > 1 ? group.bodies.map((b) => b.ref.id) : []);
-    for (const o of listed) {
-      const li = el("li");
-      const label = el("label");
-      const radio = el("input");
-      radio.type = "radio";
-      radio.name = "testlab-body";
-      radio.disabled = o.ref === undefined || guide !== null; // a situation is finished or cancelled before another body
-      radio.checked = joined.size === 0 && s?.body?.ref.id === o.ref?.id;
-      radio.addEventListener("change", () => {
-        if (!o.ref) return;
-        const body = { ref: o.ref, label: o.label };
-        // A body already in the join is kept with its picks; any other starts a fresh set-up, as before.
-        if (joined.has(o.ref.id)) return finishUnjoin(body);
-        const d = data();
-        picking = null;
-        choosing = null;
-        if (kind() === "heat") {
-          const first = heatStudy();
-          store(first ? chooseBody(d, first.id, body) : addHeatStudy(d, body).data, `Test ${o.label}`);
-          return void show(true);
-        }
-        const first = d.studies.find(isStress);
-        store(first ? chooseBody(d, first.id, body) : addStudy(d, body).data, `Test ${o.label}`);
-        void show(true);
-      });
-      label.append(radio, ` ${o.label}`);
-      li.append(label);
-      if (o.ref !== undefined && joined.has(o.ref.id)) {
-        li.dataset.joined = "true";
-        li.append(el("span", "testlab-join-tag", " joined"));
-      }
-      bodies.append(li);
-    }
-    // UI review R3d: one body, already the one tested, leaves nothing to choose ("Testing Body 1 from Design." says which):
+    const rows = listed.map((o) => ({ object: o, picked: joined.size === 0 && s?.body?.ref.id !== undefined && s.body.ref.id === o.ref?.id, joined: o.ref !== undefined && joined.has(o.ref.id) }));
+    bodies.replaceChildren(
+      ...(listed.length === 0 ? [el("li", "testlab-page-none", "Nothing to test yet: make a part in DesignLab and it appears here.")] : []),
+      // A situation is finished or cancelled before another body.
+      ...partRows(doc, rows, { disabled: guide !== null || running !== null, choose: (o) => o.ref && choosePart({ ref: o.ref, label: o.label }), point: (id) => choosingPart() && partsShown && parts.light(id) }),
+    );
+    bodies.scrollTop = scroll;
+    const at = rows.find((x) => x.picked)?.object.ref?.id ?? null;
+    if (at !== rowSeen) queueMicrotask(() => rowInSight(bodies, bodies.querySelector<HTMLElement>("li[data-picked=true]")));
+    rowSeen = at;
+    // The rows are made afresh: the keyboard stays in the list, on the part picked.
+    if (focused) (bodies.querySelector<HTMLElement>("input:checked") ?? bodies.querySelector<HTMLElement>("input"))?.focus({ preventScroll: true });
+    // UI review R3d: one body, already the one tested, leaves nothing to choose ("Testing Body 1" says which):
     // the list leaves the browser card, which is then empty, so theme.css hides the card and a phone's Browser pill.
     const only = listed.length === 1 ? listed[0] : null;
     if (only !== null && only.ref !== undefined && joined.size === 0 && s?.body?.ref.id === only.ref.id) list.remove();
@@ -1617,7 +1797,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
 
   /** What the view shows: the result, bent and coloured; else the body as it is (`now`). */
-  let viewShows: Result | HeatResult | StudyNow | null = null;
+  let viewShows: Result | HeatResult | StudyNow | PartPicker | null = null;
   const paint = () => {
     if (!awake) return;
     paintView();
@@ -1626,6 +1806,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   const paintView = () => {
     for (const id of shownOverlays) ctx.viewport.clearOverlay(id);
     shownOverlays = [];
+    if (choosingPart()) return void ctx.viewport.showAimArrows?.([], null); // every body as it is, nothing painted on it
     // H5c3: each load aimed at an angle gets an arrow to drag, over the stress set-up only, while nothing is picked.
     const aims = kind() === "heat" ? (paintHeat(), []) : paintStress();
     ctx.viewport.showAimArrows?.(aims, aims.length > 0 ? onAim : null);
@@ -1776,7 +1957,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
   };
 
   // Holds and loads go on faces (no edge or corner takes a click on a thin one); a direction along an edge (H5c) takes edges.
-  const pickWants = () => (picking?.kind === "aim" && picking.by === "edge" ? ("any" as const) : ("faces" as const));
+  const pickWants = () => (choosingPart() ? ("bodies" as const) : picking?.kind === "aim" && picking.by === "edge" ? ("any" as const) : ("faces" as const));
   /** H5g2: what the taps now pick for: the picking itself (a fresh one each time Pick faces is pressed), or a guide's pick step; null for neither. */
   function tapKey(): unknown {
     const step = guide?.sit.steps[guide.step];
@@ -1804,8 +1985,13 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const more = face !== null && nextFaceHere(face, pick.under, usable) !== null;
     return { prev, next, face, words: nextFaceWords(next?.label ?? null, face === null ? 0 : pick.under.indexOf(face) + 1, pick.under.length, more) };
   };
+  /** The mouse over a body while the part is being picked: the whole body lit, and its row. */
+  const onHover = (face: number | null) => {
+    if (choosingPart() && partsShown) parts.light(parts.bodyAt(face)?.ref.id ?? null);
+  };
   const onPick = (pick: ViewportPick) => {
     if (guide !== null) return guideTap(pick);
+    if (choosingPart()) return partsShown ? parts.click(pick.face) : undefined;
     const s = current();
     if (!picking) return tapProbe(pick);
     if (s === null || now === null) return;
@@ -1910,6 +2096,33 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       markLookingUp();
     }
   };
+  /** The view with every body in it, to click one; Design's own last build when it is of this design, else one more. */
+  const showParts = async (mine: number, frame: boolean) => {
+    gettingParts = !parts.has(ctx.project.workspaces[BODIES_LISTER]);
+    if (gettingParts) {
+      partsShown = false;
+      draw();
+    }
+    const before = viewShows === parts && !gettingParts;
+    const got = await parts.load(lends, BODIES_LISTER, ctx.project, listed);
+    if (!live || mine !== reading) return;
+    gettingParts = false;
+    partsShown = got && awake;
+    if (awake) {
+      if (got && !before) {
+        const empty = (ctx.viewport.bodyFraming?.().radius ?? 0) === 0;
+        parts.draw(listed);
+        viewShows = parts;
+        // Every body in sight, seen from where the person already looks (nothing was on show after a reload: from the front).
+        if (frame || framedBody !== ALL_PARTS) void (empty || !ctx.viewport.fitKeepAngle ? ctx.viewport.fit() : ctx.viewport.fitKeepAngle());
+        framedBody = ALL_PARTS;
+      }
+      ctx.viewport.onPick = onPick;
+      ctx.viewport.pickWants = pickWants;
+      ctx.viewport.onHover = onHover;
+    }
+    draw();
+  };
   const lookUp = async (mine: number, frame: boolean) => {
     // An OK pressed in Design and still being checked is part of the design to test: it lands first (bug-reports #46).
     for (let landing = workLanded(ctx.history); landing !== null; landing = workLanded(ctx.history)) {
@@ -1926,12 +2139,15 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       store(kind() === "heat" ? addHeatStudy(data(), body).data : addStudy(data(), body).data, `Test ${listed[0].label}`);
       s = current();
     }
-    if (s === null) {
+    if (changing && !(s?.body && testable().some((b) => b.ref.id !== s!.body!.ref.id))) stopChoosing();
+    if (asking !== null && !testable().some((b) => b.ref.id === asking!.ref.id)) asking = null;
+    if (s === null || s.body === null) {
       now = null;
       refused = null;
-      draw();
-      return;
+      group = { bodies: [], missing: [] };
     }
+    if (choosingPart()) return showParts(mine, frame);
+    if (s === null || s.body === null) return draw();
     // Either kind of study may join bodies (heat since H4d): side by side for picking, the union checked for Run.
     const g: JoinGroup = joinGroup(s, listed);
     const got = g.bodies.length > 1 ? await joinedNow(lends, ctx.project, s, g.bodies) : await studyNow(lends, ctx.project, s);
@@ -1957,6 +2173,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     }
     if (awake) {
       ctx.viewport.onPick = onPick;
+      ctx.viewport.onHover = onHover;
       ctx.viewport.pickWants = pickWants; // holds and loads go on faces: no edge or corner takes a click on a thin one
     }
     draw();
@@ -2027,6 +2244,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (!live || s === null || s.body === null || kind() !== "heat") return;
     const problems = heatReady(s);
     if (problems.length > 0) {
+      attempted = true;
       note = "Not run: fix what is said below first.";
       told = new Set(); // a second Run that is refused says so again
       draw();
@@ -2108,6 +2326,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (running || r === null || !live || s === null || s.body === null || staleNow()) return;
     const problems = heatReady(s);
     if (problems.length > 0) {
+      attempted = true;
       note = "Not checked: fix what is said below first.";
       draw();
       return;
@@ -2186,6 +2405,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (!live || s === null || s.body === null) return;
     const problems = refused !== null ? [refused] : readyProblems(s, [...group.missing, ...(now?.lost ?? [])], caseName());
     if (problems.length > 0) {
+      attempted = true;
       note = "Not run: fix what is said below first.";
       told = new Set(); // a second Run that is refused says so again
       draw();
@@ -2272,6 +2492,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     const shownNow = study();
     const problems = refused !== null ? [refused] : allCasesProblems(full, [...group.missing, ...(shownNow === null ? [] : joinProblems(shownNow)), ...(now?.lost ?? [])]);
     if (problems.length > 0) {
+      attempted = true;
       note = "Not run: fix what is said below first.";
       told = new Set(); // a second Run that is refused says so again
       draw();
@@ -2398,6 +2619,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     if (running || r === null || !live || s === null || s.body === null || staleNow()) return;
     const problems = refused !== null ? [refused] : readyProblems(s, [...group.missing, ...joinProblems(s), ...(now?.lost ?? [])], caseName());
     if (problems.length > 0) {
+      attempted = true;
       note = "Not checked: fix what is said below first.";
       draw();
       return;
@@ -2506,10 +2728,14 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
     sleep() {
       flashOff(); // before the next workspace draws its own selection
       awake = false;
+      stopChoosing();
+      partsShown = false;
+      framedBody = framedBody === ALL_PARTS ? null : framedBody; // framed afresh on the way back
       picking = null; // picking ends when TestLab is left; it never waits for a tap on another workspace's view
       showViewHint();
       ctx.viewport.onPick = null;
       ctx.viewport.pickWants = null;
+      ctx.viewport.onHover = null;
       for (const id of shownOverlays) ctx.viewport.clearOverlay(id);
       shownOverlays = [];
       ctx.viewport.showColourMap?.(null);
@@ -2535,6 +2761,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       doc.defaultView?.removeEventListener("resize", liftSheet);
       ctx.properties.removeEventListener("properties-sheet", liftSheet);
       ctx.properties.removeEventListener("properties-sheet", onSheet);
+      if (awake) parts.dark();
       if (awake) flashOff();
       else if (flash !== null) clearTimeout(flash);
       live = false;
@@ -2543,6 +2770,7 @@ export function mountTestLabPage(ctx: WorkspaceContext): MountedWorkspace {
       if (awake) {
         ctx.viewport.onPick = null;
         ctx.viewport.pickWants = null;
+        ctx.viewport.onHover = null;
         for (const id of shownOverlays) ctx.viewport.clearOverlay(id);
         ctx.viewport.showColourMap?.(null);
         ctx.viewport.showAimArrows?.([], null);

@@ -220,18 +220,25 @@ for (const sit of SITUATIONS) {
   });
 }
 
-test("What is it for? shows over an empty study only; Set it up myself closes it to one button that opens it again", async () => {
+test("What is it for? shows over an empty study only; Set it up myself puts the form in its place, with one button back", async () => {
   const { c, page } = await mounted("static");
   assert.match(c.q(".testlab-situations")!.textContent!, /What is it for\?/);
   assert.equal(c.ctx.properties.querySelectorAll("[data-testlab^=situation-]").length, 5 + 1, "five situations and Set it up myself");
+  // One at a time: the form isn't there under the situations, nor the situations over the form.
+  const formShows = () => ["select[name=material]", "[data-testlab=pick-held]", "[data-testlab=add-load]", "[data-testlab=run]"].map((sel) => c.q(sel) !== null);
+  assert.deepEqual(formShows(), [false, false, false, false]);
   await c.click("[data-testlab=situation-skip]");
   assert.equal(c.q("[data-testlab=situation-stand]"), null);
+  assert.deepEqual(formShows(), [true, true, true, true]);
   await c.click("[data-testlab=situation-open]");
   assert.ok(c.q("[data-testlab=situation-stand]"));
+  assert.deepEqual(formShows(), [false, false, false, false]);
+  await c.click("[data-testlab=situation-skip]");
   // A face held by hand: the study isn't empty, so no situation is offered.
   await c.click("[data-testlab=pick-held]");
   await c.tap("back");
   assert.equal(c.q(".testlab-situations"), null);
+  assert.equal(c.q("[data-testlab=situation-open]"), null, "nor the way back to them");
   page.unmount();
 });
 

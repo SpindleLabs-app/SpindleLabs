@@ -173,7 +173,7 @@ try {
       // V = π·10²·10 = 1000π = 3141.59… mm³; A = 2·π·10² + 2π·10·10 = 400π = 1256.64… mm².
       await page.waitForFunction(() => /^[1-9][0-9,.]* mm³$/.test(document.querySelector("#volume")?.textContent ?? "") && document.querySelector("#volume").textContent !== "24,000 mm³");
       const shown = async (id) => Number((await page.textContent(id)).replace(/[^0-9.]/g, ""));
-      const [volume, area] = [await shown("#volume"), await shown("#area")];
+      const [volume, area] = [await shown("#volume-full"), await shown("#area-full")];
       assert.ok(Math.abs(volume - 1000 * Math.PI) <= 1e-6, `volume ${volume}`); // shown to six decimals
       assert.ok(Math.abs(area - 400 * Math.PI) <= 1e-6, `area ${area}`);
       assert.deepEqual(await rows(page, "sketches"), ["Sketch 1"]);
@@ -231,7 +231,7 @@ try {
         await open(page, "Pie extruded.fission.json", JSON.stringify(extruded));
         await page.waitForFunction(() => /^[1-9][0-9,.]* mm³$/.test(document.querySelector("#volume")?.textContent ?? "") && document.querySelector("#volume").textContent !== "24,000 mm³");
         const shown = async (id) => Number((await page.textContent(id)).replace(/[^0-9.]/g, ""));
-        const [volume, area] = [await shown("#volume"), await shown("#area")];
+        const [volume, area] = [await shown("#volume-full"), await shown("#area-full")];
         assert.ok(Math.abs(volume - 2250 * Math.PI) <= 1e-6, `volume ${volume}`); // shown to six decimals
         assert.ok(Math.abs(area - (600 * Math.PI + 600)) <= 1e-6, `area ${area}`);
         if (shots) await page.screenshot({ path: `${shots}/sketch-arc-extruded-${width}.png` });

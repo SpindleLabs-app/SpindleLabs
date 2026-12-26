@@ -61,7 +61,7 @@ import { constructSnapPoints } from "./construct-snap.ts";
 import { CONSTRUCT_REF, type ConstructAnswer, type ConstructKind } from "./construct-data.ts";
 import { snapEnds, snappedValues, snapPart, type SnapPart } from "./move-snap.ts";
 import { PART_VIEW, syncGraph } from "./graph.ts";
-import { noteRebuild, registerDesign } from "./representations.ts";
+import { noteRebuild, noteShown, registerDesign } from "./representations.ts";
 import { builtFrom, DESIGN_COMMANDS, documentFor, DRAW_OPS, DRAW_STEPS, drawingFor, drawRefused, EXTRUDE_OP, commandDistance, extrudeTarget, RENAME_OP, renameTarget } from "./commands.ts";
 import { buildSpec } from "./spec.ts";
 import { SHAPE_LABELS, toolbarGroups, type ToolButton } from "./toolbar.ts";
@@ -100,7 +100,8 @@ import { sketchPlaceScene } from "./sketch-place.ts";
 import { BuildTimes, ItemTiming } from "./build-times.ts";
 import { showBuildTimes, buildTimeTip } from "./build-time-rows.ts";
 import { BodyCache, keptUnsettled, missesMessage, placedOnBodies, rebuildTimeline, settleKept, takenInDoc, SlowItems, tookTooLong, unitedViews, type BuiltBody, type CurveIds, type TimelineBuild } from "./rebuild.ts";
-import { droppedNote, followedNote, highlightOf, panelFocus, panelPart, selectionRows, survivors } from "./selection.ts";
+import { droppedNote, followedNote, highlightOf, panelFocus, panelPart, pickedFeature, survivors } from "./selection.ts";
+import { pickedRows, pickedTitle } from "./picked-words.ts";
 import { measureView } from "./measure-view.ts";
 import { bodyOf, findInScene, joinBodies, sceneHit, shownBodies, shownReference, type Scene, type ShownBody } from "./scene.ts";
 import { colourOf, colourStep, faceColours, type DrawnBody } from "./body-colour.ts";
@@ -1360,10 +1361,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     lightRows(ctx.browser, doc, failedNow, items);
     fold?.update({ selected: items.length > 0 });
     panel.clearPassingNote();
-    panel.showSelection(selectionRows(items, lastScene, doc));
-    // The Feature and Body sections describe the selected feature (else the part), with the browser's number for its body.
+    const rows = pickedRows(items, lastScene, doc);
+    panel.showSelection(rows, pickedTitle(items, rows));
+    // The panel is about the selected feature (else the part), with the browser's number for its body.
     const focus = panelFocus(items, lastScene, doc);
-    panel.showFeature(focus?.feature ?? null);
+    // The boxes change `boxes`: shown only when that is what is picked, so no size is typed into another body by mistake.
+    const pickedOne = pickedFeature(items, lastScene, doc);
+    const boxes = panelPart(items, lastScene, doc);
+    const about = items.length === 0 || pickedOne !== null;
+    panel.showFeature(focus?.feature ?? null, items.length === 0 || boxes?.id === pickedOne?.id ? boxes : null, about, doc.timeline.features.some(ownShape));
     showFailureNote((lastSelectedFeature = focus?.feature.id ?? null));
     if (focus?.body) panel.showBody(focus.body.view, `Body ${focus.body.place}`);
     // The part failed: the numbers it last built, marked out of date (markStale, "Out of date: these numbers are for the last part that built").
@@ -1657,6 +1663,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // 35f1: a Combine's numbered piece this rebuild didn't make counts as failed, so no row or STL offers it.
     failedNow = failedIds(doc, build.results, new Set(Object.keys(build.bodies)));
     noteRebuild(doc, failedNow); // what other workspaces are handed (SL #761)
+    noteShown(doc, drawn);
+    shownNow = drawn;
     buildTimes.record(build, timing.times());
     rebuiltMs = performance.now() - started;
     builtFor = doc;
@@ -1920,6 +1928,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (changed && label !== undefined && current) unsettled ??= current;
     ctx.project.workspaces.design = doc;
     if (changed) ctx.projectChanged(label, mergeKey); // the shell autosaves (19c) and records the undo step (20b)
+    // Mounted anew (an Undo, an opened design): the panel says what it is about before the first build lands, so it never
+    // blinks empty and the size box typed in is there to take its focus back (keep-typing.ts).
+    if (lastScene === null) showSelection();
     return show(doc, kind);
   }
 
@@ -2176,6 +2187,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   const lostSketches = () => new Set(warningsNow.flatMap((w) => (w.lost ? [w.item] : [])));
   /** The items the last rebuild failed (24f3: red in the bar and the browser's Timeline rows); the data's own failures are added by `timelineBarItems`. */
   let failedNow: ReadonlySet<string> = new Set();
+  /** The bodies the last rebuild showed (noteShown). */
+  let shownNow: readonly ShownBody[] = [];
   /** The design `failedNow` was last worked out for (the same design with its points followed counts, `takeIn`): an export reads nothing until it is the design as it is now (`builtNow`). */
   let builtFor: DesignDocument | null = null;
   /** The bodies the rebuild of `builtFor` shows, drawn or not (`lastScene` stays behind while Design is off screen): what an export takes. */
@@ -2260,10 +2273,15 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** The sketch being edited, whose own Suppress and Delete are off. */
   const editingId = () => (mode.kind === "edit" && editingSketch ? editingSketch.id : null);
 
-  /** #505: the Feature section says why a failed item failed: the item picked on the bar (a failed Combine has no body to select), else the selected feature. */
+  /**
+   * #505: the panel says why a failed item failed: the item picked on the bar (a failed Combine has no body to select),
+   * else the selected feature, else, with nothing selected, the first that failed (the folded panel's ⚠ opened onto no words).
+   */
   function showFailureNote(selected: string | null = null) {
-    const id = picked !== null && failedNow.has(picked) ? picked : selected;
-    panel.showFeatureFailure(id !== null && failedNow.has(id) ? (reasonsNow.get(id) ?? "") : "");
+    const first = ctx.selection.items.length === 0 ? (designDoc().timeline.features.find((f) => failedNow.has(f.id))?.id ?? null) : null;
+    const id = [picked, selected, first].find((i) => i !== null && failedNow.has(i)) ?? null;
+    const item = id === null ? undefined : designDoc().timeline.features.find((f) => f.id === id);
+    panel.showFeatureFailure(id === null ? "" : (reasonsNow.get(id) ?? ""), item && itemName(item));
   }
   let lastSelectedFeature: string | null = null;
   /** The timeline bar for `doc`, wired to the item menu. */
@@ -2742,6 +2760,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (builtFor === doc) {
       builtFor = next;
       noteRebuild(next, failedNow);
+      noteShown(next, shownNow);
     }
     if (lastSceneFor === doc) lastSceneFor = next;
     ctx.history.amend(true);

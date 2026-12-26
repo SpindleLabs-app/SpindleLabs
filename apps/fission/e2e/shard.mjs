@@ -255,6 +255,7 @@ export const SECONDS = {
   "testlab-new.mjs": 12,
   "testlab-next-face.mjs": 9,
   "testlab-page.mjs": 114,
+  "testlab-part-pick.mjs": 25,
   "testlab-phone-frame.mjs": 9,
   "testlab-phone-sheet.mjs": 14,
   "testlab-progress.mjs": 29,

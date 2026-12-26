@@ -1,4 +1,4 @@
-// Browser check of the Design defaults (U2b): Settings > Design chooses the grid size and Snap to grid a new sketch starts
+// Browser check of the Design defaults (U2b): Settings > DesignLab chooses the grid size and Snap to grid a new sketch starts
 // with; a size the kernel won't take (0, empty, text, under 1 µm, over 1 km) is refused in words and the last good one
 // stays; the choice is kept through a reload; the AI row takes you to the assistant's provider settings.
 // Run with `npm run e2e` (after `npm run build`).

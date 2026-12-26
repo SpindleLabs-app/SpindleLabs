@@ -35,8 +35,9 @@ export interface ColourRow {
   show(shown: ColourShown | null): void;
 }
 
-/** Where a colour goes, said under the swatches: STL, the format most prints use, has no colour at all. */
-export const EXPORT_NOTE = "Saved with the design and in 3MF and OBJ files. STL files have no colour.";
+/** Said under the swatches: STL, the format most prints use, has no colour at all. Its tooltip says where a colour goes. */
+export const EXPORT_NOTE = "STL files have no colour.";
+export const EXPORT_TITLE = "Saved with the design and in 3MF and OBJ files. STL files have no colour.";
 
 /** The custom picker's words: what it is for, said in its tooltip and to a screen reader. */
 export const CUSTOM_TITLE = "Custom colour: any colour, picked or typed";
@@ -93,9 +94,9 @@ export function colourRow(term: HTMLElement, cell: HTMLElement, onPick: ColourPi
   words.id = "body-colour-words"; // read by the e2e test
   const note = doc.createElement("span");
   note.className = "colour-note";
-  note.textContent = EXPORT_NOTE;
+  note.title = EXPORT_TITLE;
   group.append(...swatches, custom);
-  cell.append(group, words, note);
+  cell.append(words, group, note); // the name beside "Colour", the swatches under both (body-colour.css)
   const row = [term, cell];
   return {
     show(next) {
@@ -108,6 +109,8 @@ export function colourRow(term: HTMLElement, cell: HTMLElement, onPick: ColourPi
       custom.toggleAttribute("data-picked", own);
       picker.value = next.colour ?? BODY_GREY;
       words.textContent = mixed ? MIXED_WORDS : colourWords(next.colour);
+      const count = targets(next).length;
+      note.textContent = count > 1 ? `Colours all ${count} bodies. ${EXPORT_NOTE}` : EXPORT_NOTE;
       cell.dataset.colour = mixed ? "mixed" : (next.colour ?? ""); // read by the e2e test
     },
   };

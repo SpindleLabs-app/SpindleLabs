@@ -1,11 +1,12 @@
-// The properties panel: the part's parameters (size inputs labelled for its
-// shape), the feature's intent and provenance, and the built body's numbers
-// with their validation, staleness and STL notes. The workspace drives it;
-// the panel only shows what it is given.
+// The properties panel: one title naming what it is about (what is picked,
+// else the last shape made), its actions, its sizes, its body's colour and
+// numbers, and the rest in one closed Details. Errors, warnings and stale
+// notes are never in Details. The workspace drives it; the panel only shows
+// what it is given. Styles: src/styles/properties-panel.css.
 
 import { GAP_TITLE } from "./sketch-gap.ts";
 import { areaIn, boxShown, commaWords, describeProvenance, readSizeText, summaryInUnit, volumeIn, type BodyView, type Feature, type Unit } from "@fission/core";
-import { currentUnit, downstreamChip, formatQuantity as fmt, UNIT_EVENT, type ChipInfo } from "@fission/ui";
+import { currentUnit, downstreamChip, formatQuantity as fmt, shortQuantity, UNIT_EVENT, type ChipInfo } from "@fission/ui";
 import { densityWords, massMaterials, massShown, readMassMaterial, SOLID_NOTE, writeMassMaterial } from "./body-mass.ts";
 import { SHAPES } from "./commands.ts";
 import { isSketchExtrude, type PartKind } from "./document.ts";
@@ -114,12 +115,21 @@ export function presetTooSmall(kind: PartKind, w: number, d: number): string | n
 
 // The ids are read by the e2e test (#width, #stats[data-stale], #action-note…).
 export const DEFAULT_SIZES: Record<SizeKey, string> = { width: "40", depth: "30", height: "20" };
-/** The panel's words for a design with no body (24f4). */
+/** Details' words for a design with no body (24f4). */
 export const NO_BODY_FEATURE = "No body: nothing in the timeline builds";
-export const NO_PART = "No body to change: choosing a shape or typing a size adds a new body at the marker.";
-/** The Shape choice's words for a part that is no preset (U0d: the toolbar's shape buttons moved here; Insert ▾ adds a new body). */
+/** The title and the one line for a design with no body: how to make one, or, with shapes the timeline leaves out, why none shows. */
+export const NO_BODY_TITLE = "No body yet";
+export const NO_PART = "Draw a sketch and extrude it, or press Insert for a ready-made shape.";
+export const NO_PART_LEFT_OUT = "The shapes in this design are switched off or come after the timeline's marker. Bring one back in the timeline, or press Insert for a new one.";
+/** In place of an extrude's distance when its length is worked out (Through all, up to a face). */
+export const FOUND_NOTE = "Its length is worked out from the other shapes. To change that, choose Edit feature in the timeline.";
+/** The muted line under the title with nothing picked. */
+export const LAST_MADE = "The last shape you made. Pick a face, edge or body to see it here.";
+/** The Shape choice's words for a part that is no preset: never offered, as another shape would add a body (Insert's job). */
 export const EXTRUDED_SKETCH = "Extruded sketch";
-export const SHAPE_TITLE = "The part's shape: choosing another changes the part in place when it is a preset, else adds a new body at the marker. Insert ▾ adds a new body.";
+export const SHAPE_TITLE = "Changes this part to another shape, in the same place.";
+/** Said beside the tick when the kernel found nothing wrong with the solid. */
+export const SOLID_OK = "Solid checked, no problems";
 const NONE = "—";
 
 /**
@@ -136,43 +146,60 @@ export function revertedNote(why: string, typed: string, kept: string, extrude: 
 /** Under a star's sizes: they are its circle's, which its five points don't fill (profiles.ts: 5 points on radius r span r + r·cos 36° by 2r·sin 72°, 45.23 × 47.55 at 50). */
 export const STAR_NOTE = "A star's points sit on a circle as wide as the smaller of these two, so it measures a little less: at 50, 45.23 × 47.55.";
 
-const HTML = `
-  <h2 class="selection-quiet">Selection</h2>
-  <p id="selection-empty" class="selection-quiet">Nothing selected: click a face or an edge (double-click or double-tap for its whole body), or a body in the browser.<span id="selection-about"></span></p>
-  <ul id="selection-list" class="selection-list"></ul>
-  <p id="selection-note" class="bad" role="alert" hidden></p>
-  <div id="selection-actions" class="verbs" role="group" aria-label="Actions for the selection" hidden></div>
-  <p id="action-note" role="status"></p>
-  <h2>Parameters</h2>
-  <p id="no-part" hidden>${NO_PART}</p>
-  <label id="shape-row" title="${SHAPE_TITLE}">Shape <select id="shape" class="dark-select"><option value="" disabled hidden>—</option><option value="sketch-extrude" disabled hidden>${EXTRUDED_SKETCH}</option>${SHAPES.map((k) => `<option value="${k}">${SHAPE_LABELS[k]}</option>`).join("")}</select></label>
-  ${SIZE_KEYS.map((k) => `<label id="${k}-row"><span id="${k}-label"></span> <input id="${k}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-undo="app" value="${DEFAULT_SIZES[k]}" /> <span class="unit-name">mm</span></label>`).join("\n  ")}
-  <p id="star-note" hidden>${STAR_NOTE}</p>
-  <h2>Feature</h2>
-  <dl id="feature-info">
-    <dt>Feature</dt><dd id="intent">…</dd>
-    <dt>Made from</dt><dd id="provenance">…</dd>
-  </dl>
+const HTML = `<div class="properties-panel">
+  <h2 id="panel-title" class="selection-quiet"></h2>
+  <p id="selection-empty" class="selection-quiet panel-dim">${LAST_MADE}</p>
+  <p id="no-part" class="selection-quiet panel-dim" hidden>${NO_PART}</p>
+  <ul id="selection-list" class="selection-list panel-dim"></ul>
   <p id="feature-failure" class="bad" role="status" hidden></p>
-  <h2 id="body-heading">Body</h2>
-  <dl id="stats">
-    <dt>Volume</dt><dd id="volume">…</dd>
-    <dt>Area</dt><dd id="area">…</dd>
-    <dt id="body-colour-term" hidden>Colour</dt><dd id="body-colour" hidden></dd>
-    <dt><label for="mass-material">Material</label></dt><dd><select id="mass-material" class="dark-select body-mass"></select></dd>
-    <dt title="${SOLID_NOTE}">Mass</dt><dd id="mass" title="${SOLID_NOTE}">…</dd>
-    <dt>Topology</dt><dd id="topology">…</dd>
-    <dt>Validation</dt><dd id="status">…</dd>
-  </dl>
+  <p id="selection-note" class="bad" role="alert" hidden></p>
+  <div id="selection-actions" class="verbs" role="group" aria-label="Actions for what is picked" hidden></div>
+  <p id="action-note" role="status"></p>
+  <div id="panel-sizes" class="panel-group" hidden>
+    <h3 id="sizes-heading" hidden></h3>
+    <label id="shape-row" title="${SHAPE_TITLE}"><span>Shape</span> <select id="shape" class="dark-select"><option value="" disabled hidden>—</option><option value="sketch-extrude" disabled hidden>${EXTRUDED_SKETCH}</option>${SHAPES.map((k) => `<option value="${k}">${SHAPE_LABELS[k]}</option>`).join("")}</select></label>
+    ${SIZE_KEYS.map((k) => `<label id="${k}-row"><span id="${k}-label"></span> <input id="${k}" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-undo="app" value="${DEFAULT_SIZES[k]}" /> <span class="unit-name">mm</span></label>`).join("\n    ")}
+    <p id="found-note" class="panel-dim" hidden></p>
+    <p id="star-note" class="panel-dim" hidden>${STAR_NOTE}</p>
+  </div>
+  <div id="panel-body" class="panel-group" hidden>
+    <h3 id="body-heading">Body</h3>
+    <dl id="stats">
+      <dt id="body-colour-term" hidden>Colour</dt><dd id="body-colour" hidden></dd>
+      <dt><label for="mass-material">Material</label></dt><dd><select id="mass-material" class="dark-select body-mass"></select></dd>
+      <dt title="${SOLID_NOTE}">Mass</dt><dd id="mass" title="${SOLID_NOTE}">…</dd>
+      <dt>Volume</dt><dd id="volume">…</dd>
+      <dt>Area</dt><dd id="area">…</dd>
+    </dl>
+    <p id="status">…</p>
+  </div>
   <p id="body-problems" class="bad" role="alert" hidden></p>
   <p id="stale-note" role="status" hidden>Out of date: these numbers are for the last part that built.</p>
   <p id="error" role="alert"></p>
   <p id="kept-warning" class="kept kept-warning" role="status" hidden></p>
   <button id="kept-gap" class="sketch-look-at" type="button" title="${GAP_TITLE}" hidden></button>
+  <details id="panel-details" hidden>
+    <summary>Details</summary>
+    <dl id="feature-info">
+      <dt>Made from</dt><dd id="intent">…</dd>
+      <dt id="provenance-term">Comes from</dt><dd id="provenance">…</dd>
+      <dt>Made of</dt><dd id="topology">…</dd>
+      <dt>Full volume</dt><dd id="volume-full">…</dd>
+      <dt>Full area</dt><dd id="area-full">…</dd>
+      <dt id="picked-ids-term" title="${NAME_NOTE}" hidden>Saved name</dt><dd id="picked-ids" title="${NAME_NOTE}" hidden></dd>
+    </dl>
+  </details>
+  </div>
   <section id="downstream" hidden>
     <h2>Downstream</h2>
     <div id="downstream-chips" role="group" aria-label="What other workspaces make from this design"></div>
   </section>`;
+
+/** "6 faces, 12 edges, 8 corners". */
+export function madeOfWords(faces: number, edges: number, corners: number): string {
+  const n = (count: number, one: string) => `${count.toLocaleString("en-GB")} ${one}${count === 1 ? "" : "s"}`;
+  return `${n(faces, "face")}, ${n(edges, "edge")}, ${n(corners, "corner")}`;
+}
 
 /** The event the properties slot gets when new words the user must see are put in it (properties-fold.ts opens a folded panel for it). */
 export const WORDS_EVENT = "properties-words";
@@ -282,17 +309,21 @@ export interface PropertiesPanel {
   shapeChoice: HTMLSelectElement;
   /** Labels and shows the size inputs for this shape; the Shape choice shows the part's shape (`pressed`), or "—" for a design with no body. */
   setShape(shape: PartKind, pressed: PartKind | null): void;
-  /** The part's feature, or null for a design with no body (24f4). */
-  showFeature(feature: Feature | null): void;
-  /** Why the feature shown failed, in the rebuild's words (#505; "" hides it). Visible text, as a phone has no tooltips. */
-  showFeatureFailure(why: string): void;
-  /** What is selected: one row per item, or the empty note. */
-  showSelection(rows: readonly SelectionRow[]): void;
+  /**
+   * The feature the panel is about, or null for a design with no body (24f4). `sizesOf` is the one the size boxes change,
+   * null when that is not what is picked (its sizes are then left out, never shown as the pick's); `about` false when
+   * the pick is no feature's (a sketch), so no body's numbers are shown; `leftOut` when the design has shapes and builds none.
+   */
+  showFeature(feature: Feature | null, sizesOf?: Feature | null, about?: boolean, leftOut?: boolean): void;
+  /** Why a step failed, in the rebuild's words (#505; "" hides it), with the step's `name`, as the title can be another's. Visible text, as a phone has no tooltips. */
+  showFeatureFailure(why: string, name?: string): void;
+  /** What is selected: one row per item and the panel's title for them, or the empty note. */
+  showSelection(rows: readonly SelectionRow[], title?: string): void;
   /** Says what the last rebuild took out of the selection ("" hides the note). */
   showSelectionNote(text: string): void;
   /** A built body's name ("Body 3", the heading), numbers and validation, with its problems listed under them. */
   showBody(view: BodyView, name: string): void;
-  /** No body to describe (24f4): the numbers blank and the Parameters' note on how to add one. */
+  /** No body to describe (24f4): its colour and numbers are left out. */
   showNoBody(): void;
   /** Why the last rebuild failed, or "" once one builds; `box`: a size refused, said just under that size's box and not at the panel's foot, out of sight (beginner runs, 22 Dec 2026). */
   showError(message: string, box?: SizeKey): void;
@@ -351,14 +382,40 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
   let shownBody: BodyView | null = null;
   /** The part's feature last shown, its summary said again when the unit changes. */
   let shownFeature: Feature | null = null;
+  let sizesFeature: Feature | null = null;
+  /** Whether the pick is a feature's, and its title ("" with nothing picked). */
+  let aboutFeature = true;
+  let picked = "";
+  /** The title and which groups show, from what was last given. */
+  const drawAbout = () => {
+    const nothing = picked === "";
+    const none = shownFeature === null;
+    const title = $("panel-title");
+    title.textContent = nothing ? (none ? NO_BODY_TITLE : (sizesFeature ?? shownFeature!).provenance.self.label) : picked;
+    // With a tool open these words would be noise under it (selection-quiet.css): a title over sizes stays.
+    title.classList.toggle("selection-quiet", nothing && none);
+    slot.querySelector(".properties-panel")!.toggleAttribute("data-bare", nothing && none);
+    $("selection-empty").hidden = !nothing || none;
+    $("no-part").hidden = !nothing || !none;
+    $("sizes-heading").textContent = nothing || sizesFeature === null ? "" : `Sizes of ${sizesFeature.provenance.self.label}`;
+    $("sizes-heading").hidden = nothing;
+    const line = $("error");
+    if (sizesFeature === null && $("panel-sizes").contains(line)) $("stale-note").after(line); // never hidden with the boxes
+    $("panel-sizes").hidden = sizesFeature === null;
+    $("panel-body").hidden = shownBody === null || !aboutFeature;
+    $("panel-details").hidden = none || !aboutFeature;
+  };
   const drawIntent = () => {
     $("intent").textContent = shownFeature === null ? NO_BODY_FEATURE : summaryInUnit(shownFeature.intent.summary, currentUnit(doc));
   };
   const drawBody = () => {
     if (shownBody === null) return;
     const unit = currentUnit(doc);
-    $("volume").textContent = `${fmt(volumeIn(shownBody.volume, unit))} ${unit}³`;
-    $("area").textContent = `${fmt(areaIn(shownBody.area, unit))} ${unit}²`;
+    // Short enough to read, the full number in its tooltip and in Details.
+    for (const [id, n, of] of [["volume", volumeIn(shownBody.volume, unit), `${unit}³`], ["area", areaIn(shownBody.area, unit), `${unit}²`]] as const) {
+      $(id).textContent = `${shortQuantity(n)} ${of}`;
+      $(id).title = $(`${id}-full`).textContent = `${fmt(n)} ${of}`;
+    }
     $("mass").textContent = massShown(shownBody.volume, material, unit);
   };
   // The mass's material (step 66a): a view setting kept in this browser, never the design's, so no undo step.
@@ -409,44 +466,63 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
       choice.value = pressed ?? "";
       // The two words that are no choice show only while they are the part's.
       for (const o of choice.options) if (o.disabled) o.hidden = o.value !== choice.value;
+      // Only where another shape changes this part in place: an extruded sketch would get a new body beside it.
+      $("shape-row").hidden = pressed === null || shape === "sketch-extrude";
       for (const row of parameterRows(shape)) {
         $(`${row.key}-label`).textContent = row.label;
         $(`${row.key}-row`).hidden = !row.shown;
       }
       $("star-note").hidden = shape !== "star";
     },
-    showFeature(feature) {
+    showFeature(feature, sizesOf = feature, about = true, leftOut = false) {
       shownFeature = feature;
+      sizesFeature = sizesOf;
+      aboutFeature = about;
       drawIntent();
       $("provenance").textContent = feature === null ? NONE : describeProvenance(feature.provenance);
+      // Said only when it tells more than the line above: something from another lab.
+      const far = feature !== null && feature.provenance.from.some((f) => f.workspace !== feature.provenance.self.workspace);
+      for (const id of ["provenance-term", "provenance"]) $(id).hidden = !far;
       // An extrude whose length is found (Through all, up to a face) has no distance to type here: Edit feature lets it go first.
-      if (feature !== null && isSketchExtrude(feature)) $("height-row").hidden = endIsFound(feature.intent.parameters);
-      $("no-part").hidden = feature !== null;
-      // With nothing selected the rest of the panel is about the last body made: said, or its sizes read as nobody's (Ben 2026-12-22).
-      $("selection-about").textContent = feature === null ? "" : ` The sizes and numbers below are for ${feature.provenance.self.label}.`;
+      const found = sizesOf !== null && isSketchExtrude(sizesOf) && endIsFound(sizesOf.intent.parameters);
+      if (sizesOf !== null && isSketchExtrude(sizesOf)) $("height-row").hidden = found;
+      $("found-note").hidden = !found;
+      $("found-note").textContent = found ? FOUND_NOTE : "";
+      $("no-part").textContent = leftOut ? NO_PART_LEFT_OUT : NO_PART;
+      drawAbout();
     },
-    showFeatureFailure(why) {
-      $("feature-failure").textContent = why === "" ? "" : `Couldn't be made: ${why}`;
+    showFeatureFailure(why, name) {
+      // The rebuild's words often name the step themselves ("Extrude 1 can't be made: …"): not said twice.
+      $("feature-failure").textContent = why === "" || (name !== undefined && why.startsWith(`${name} `)) ? why : `${name === undefined ? "Couldn't" : `${name} couldn't`} be made: ${why}`;
       $("feature-failure").hidden = why === "";
     },
     showFailedItems(any) {
       anyFailed = any;
       markProblem();
     },
-    showSelection(rows) {
+    showSelection(rows, title = rows[0]?.name ?? "") {
       const document = slot.ownerDocument;
-      $("selection-empty").hidden = rows.length > 0;
-      $("selection-list").replaceChildren(
+      picked = rows.length === 0 ? "" : title;
+      const list = $("selection-list");
+      list.toggleAttribute("data-one", rows.length === 1); // its name is the title, so only its type shows
+      list.replaceChildren(
         ...rows.map((r) => {
           const li = document.createElement("li");
           li.dataset.id = r.id; // read by the e2e test
-          const id = document.createElement("code");
-          id.textContent = r.id;
-          id.title = NAME_NOTE;
-          li.append(`${r.name} · ${r.type} `, id);
+          li.title = `${NAME_NOTE}: ${r.id}`;
+          const name = document.createElement("span");
+          name.className = "selection-name";
+          name.textContent = `${r.name} · `;
+          const type = document.createElement("span");
+          type.className = "selection-type";
+          type.textContent = r.type;
+          li.append(name, type);
           return li;
         }),
       );
+      $("picked-ids").textContent = rows.map((r) => r.id).join(", ");
+      for (const id of ["picked-ids-term", "picked-ids"]) $(id).hidden = rows.length === 0;
+      drawAbout();
     },
     showSelectionNote(text) {
       const note = $("selection-note");
@@ -457,20 +533,23 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
       $("body-heading").textContent = name;
       shownBody = view;
       drawBody();
-      $("topology").textContent = `${view.vertices} V · ${view.edges} E · ${view.faces} F`;
+      $("topology").textContent = madeOfWords(view.faces, view.edges, view.vertices);
       const status = $("status");
-      status.textContent = view.errors.length === 0 ? "valid" : `${view.errors.length} problem(s)`;
+      status.textContent = view.errors.length === 0 ? SOLID_OK : `${view.errors.length} ${view.errors.length === 1 ? "problem" : "problems"} found in this solid`;
       status.className = view.errors.length === 0 ? "ok" : "bad";
       $("body-problems").textContent = view.errors.join("\n");
       $("body-problems").hidden = view.errors.length === 0;
+      drawAbout();
     },
     showNoBody() {
       shownBody = null;
       $("body-heading").textContent = "Body";
-      for (const id of ["volume", "area", "mass", "topology", "status"]) $(id).textContent = NONE;
+      for (const id of ["volume", "area", "mass", "topology", "status", "volume-full", "area-full"]) $(id).textContent = NONE;
+      for (const id of ["volume", "area"]) $(id).title = "";
       $("status").className = "";
       $("body-problems").textContent = "";
       $("body-problems").hidden = true;
+      drawAbout();
     },
     showError(message, box) {
       const line = $("error");
@@ -500,7 +579,9 @@ export function propertiesPanel(slot: HTMLElement): PropertiesPanel {
       markProblem();
     },
     markStale(stale, failed) {
-      $("stats").classList.toggle("stale", stale);
+      for (const id of ["stats", "feature-info"]) $(id).classList.toggle("stale", stale);
+      // The tick is for the last solid that built: no "no problems" beside a failure's words.
+      $("status").hidden = stale && failed;
       $("stats").dataset.stale = String(stale);
       $("stale-note").hidden = !(stale && failed);
     },

@@ -255,7 +255,7 @@ export function wallsTooThin(a: { points: readonly number[]; triangles: readonly
 export function heatMeshWords(choice: HeatMesh): string {
   if (choice === "fine") return "Fine: half the usual size, about eight times the points. Slower, and the way to check an answer, most of all near where a held face meets a cooled one. A big or thin part may be too much for it.";
   if (choice === "coarse") return "Coarse: about twice the usual size. Quicker, for a first look; the numbers are rougher.";
-  return "Normal: the size the kernel picks for this part.";
+  return "Normal: the size TestLab picks to suit this part.";
 }
 
 /**

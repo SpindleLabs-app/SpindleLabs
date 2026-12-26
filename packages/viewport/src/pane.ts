@@ -48,10 +48,12 @@ export function paneViewports(scene: SharedViewport): (view: PaneCamera) => Shar
   const movers = new Map<object, MoveHandler>(); // and for Move's handles (35e2c)
   const menus = new Map<object, MenuHandler>(); // and for the view's menu on a body
   const wants = new Map<object, () => PickWants>(); // what each pane's clicks can pick: the one whose pick handler is used says
+  const hovers = new Map<object, (face: number | null) => void>(); // and who hears what its pointer is over: the same rule
   const sync = () => {
     scene.onPick = [...pickers.values()].at(-1) ?? null;
     const picking = [...pickers.keys()].at(-1);
     scene.pickWants = picking === undefined ? null : (wants.get(picking) ?? null);
+    scene.onHover = picking === undefined ? null : (hovers.get(picking) ?? null);
     scene.onSketchPointer = [...sketchers.values()].at(-1) ?? null;
     scene.onExtrudePointer = [...extruders.values()].at(-1) ?? null;
     scene.onMovePointer = [...movers.values()].at(-1) ?? null;
@@ -138,6 +140,14 @@ export function paneViewports(scene: SharedViewport): (view: PaneCamera) => Shar
       set pickWants(said: (() => PickWants) | null | undefined) {
         wants.delete(key);
         if (said) wants.set(key, said);
+        sync();
+      },
+      get onHover() {
+        return hovers.get(key) ?? null;
+      },
+      set onHover(handler: ((face: number | null) => void) | null | undefined) {
+        hovers.delete(key);
+        if (handler) hovers.set(key, handler);
         sync();
       },
       set onPick(handler: PickHandler | null) {

@@ -10,4 +10,6 @@
 .shortcut-list dt { flex: 0 0 96px; }
 .shortcut-list dd { margin: 0; }
 .shortcut-list kbd { font: 12px ui-monospace, monospace; padding: 1px 6px; border: 1px solid var(--line-3a3f47); border-radius: var(--look-radius-s); background: var(--page); }
-.shortcut-list .close { font: inherit; background: none; border: 1px solid var(--line-3a3f47); border-radius: var(--look-radius-s); color: inherit; padding: 4px 10px; cursor: pointer; }
+.shortcut-list .close { font: inherit; min-height: var(--look-target); padding: 0 var(--look-space-4); color: inherit; background: var(--look-field); border: 1px solid var(--look-edge); border-radius: var(--look-radius-s); cursor: pointer; }
+.shortcut-list .close:hover { border-color: var(--look-accent); color: var(--look-accent-text); }
+@media (max-width: 640px) { .shortcut-list .close { min-height: var(--look-target-touch); } }

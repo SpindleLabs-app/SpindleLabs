@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel, pressUntil, startWithBox } from "./start.mjs";
-import { openStep, stepsFollow } from "./testlab-step.mjs";
+import { openStep, setUpMyself, stepsFollow } from "./testlab-step.mjs";
 import { screenOf } from "./view-point.mjs";
 
 const PORT = 4653;
@@ -130,8 +130,16 @@ async function shelfBracket(width) {
   await openPanel(page, "properties", tap);
   await press(page, "[data-testlab=guide-cancel]", tap);
   await until(page, () => document.querySelector(".testlab-situations h3")?.textContent === "What is it for?", null, "offered again after Cancel");
+  // One thing at a time: the form isn't there under the situations. Set it up myself puts it in their place (nothing
+  // held), and Guide me instead brings them back.
+  assert.equal(await page.locator(".testlab-steps, [data-testlab=run], .testlab-page-held").count(), 0, "the form waits for Set it up myself");
+  await setUpMyself(page, tap);
+  assert.equal(await page.locator(".testlab-situations").count(), 0, "never both");
   await openStep(page, "held"); // on a phone, the set-up's steps (H5g3)
-  assert.equal(await page.locator(".testlab-page-held li").first().textContent(), "No face yet.");
+  assert.equal(await page.locator(".testlab-page-held .testlab-page-faces li").count(), 0, "nothing held");
+  assert.match(await page.locator(".testlab-page-held .testlab-form-need").textContent(), /^Pick at least one face/);
+  await press(page, "[data-testlab=situation-open]", tap);
+  await until(page, () => document.querySelector(".testlab-situations h3")?.textContent === "What is it for?" && document.querySelector("[data-testlab=run], .testlab-steps") === null, null, "Guide me instead");
   // Now through to the end.
   await press(page, "[data-testlab=situation-shelf-bracket]", tap);
   await shot(page, "guide-made", width);

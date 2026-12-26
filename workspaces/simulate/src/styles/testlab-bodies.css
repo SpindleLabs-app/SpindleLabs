@@ -4,5 +4,21 @@
  * own size, by its name. (With one body, already the one tested, page.ts drawBodies takes the list out of the browser
  * card, which is then empty: theme.css hides an empty card and, on a phone, its Browser pill.)
  */
+/* UI pass 26 Dec 2026: compact rows, each with its body's colour; the list scrolls by itself, so its title and Join bodies
+   stay in sight. A row is lit while the mouse is on its body in the view, and the picked one is marked down its side. */
+.testlab-bodies.testlab-page h2:not(#none) { margin: 0 0 var(--look-space-2); font-size: 14px; }
+.testlab-bodies.testlab-page .testlab-page-bodies { gap: 1px; max-height: max(160px, calc(100vh - 280px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-4a515c) transparent; }
+.testlab-bodies.testlab-page .testlab-page-bodies li { flex: none; min-height: 34px; padding: 0 8px 0 6px; border: 0; border-left: 3px solid transparent; border-radius: var(--look-radius-s); background: transparent; }
+.testlab-bodies.testlab-page .testlab-page-bodies li:is(:hover, [data-lit="true"]) { background: var(--surface-raised); }
+.testlab-bodies.testlab-page .testlab-page-bodies li[data-lit="true"] { box-shadow: inset 0 0 0 1px var(--look-accent); }
+.testlab-bodies.testlab-page .testlab-page-bodies li[data-picked="true"] { border-left-color: var(--look-accent); background: var(--look-active-fill); font-weight: 600; }
+.testlab-bodies.testlab-page .testlab-page-bodies li label { gap: 8px; min-height: 34px; cursor: pointer; }
+.testlab-bodies.testlab-page .testlab-page-bodies .testlab-page-none { padding: 6px 8px; border-left: 0; }
 .testlab-bodies label:has(> input[type="radio"]) { justify-content: flex-start; }
 .testlab-bodies label > input[type="radio"] { flex: none; margin: 0; padding: 0; }
+/* The view's own grey (viewport highlight.ts BASE_COLOUR) until the body has a colour of its own. */
+.testlab-bodies .testlab-bodies-swatch { flex: none; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line-strong); background: var(--text-dim); }
+@media (max-width: 640px) {
+  .testlab-bodies.testlab-page .testlab-page-bodies { max-height: 45vh; }
+  .testlab-bodies.testlab-page .testlab-page-bodies li, .testlab-bodies.testlab-page .testlab-page-bodies li label { min-height: 44px; }
+}

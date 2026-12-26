@@ -20,7 +20,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { preview } from "vite";
 import { launch, listenErrors } from "./browser.mjs";
 import { openPanel } from "./start.mjs";
-import { setStored, stepsFollow } from "./testlab-step.mjs";
+import { setStored, setUpMyself, stepsFollow } from "./testlab-step.mjs";
 import { screenOf } from "./view-point.mjs";
 
 const PORT = 4642;
@@ -100,7 +100,7 @@ async function heatJoined(width) {
   const { context, page, tap } = await opened(width);
   await inProperties(page, tap);
   await press(page, "[data-testlab=kind-heat]", tap);
-  await until(page, () => /^Heat study \d+: heat$/.test(document.querySelector("section[aria-label='TestLab study'] h2")?.textContent ?? ""), null, "the heat study");
+  await until(page, () => (document.querySelector("section[aria-label='TestLab study'] h2")?.textContent ?? "") === "Heat test", null, "the heat study");
   await inBrowser(page, tap);
   await until(page, () => [...document.querySelectorAll("input[name=testlab-body]")].map((r) => r.closest("li").textContent.trim()).join() === "Body 1,Body 2", null, "both bodies listed");
   await press(page, "input[name=testlab-body] >> nth=0", tap);
@@ -115,7 +115,7 @@ async function heatJoined(width) {
   await until(page, () => document.querySelector(".testlab-page-body")?.textContent === "Joined for this test: Body 1 and Body 2. The design isn't changed.", null, "the joined words");
   assert.match(await page.locator(".testlab-heat-joined").textContent(), /^Heat crosses where the bodies meet as if they were one piece of one material\./);
   assert.equal(await page.locator(".testlab-page-bodies li[data-joined=true]").count(), 2);
-  await inProperties(page, tap);
+  await setUpMyself(page, tap, "Heat test", "Joined for this test");
   await page.selectOption(".testlab-page select[name=heat-material]", "pla");
   await press(page, "[data-testlab=add-held]", tap);
   if (tap) await page.waitForTimeout(300); // the sheet sliding away

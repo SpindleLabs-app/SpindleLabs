@@ -27,10 +27,10 @@ test("the time says the day only when it isn't today's", () => {
   assert.ok(before.endsWith(today), "the same time of day after the day");
 });
 
-test("File ▾ lists Earlier versions… after Projects in this browser…, with the undo icon", () => {
+test("File ▾ lists Earlier versions… after Projects in this browser…, with its own icon, never Undo's", () => {
   const entry = (id: string): FileMenuEntry => ({ id, label: id, title: id, run() {} });
   const items = fileSections({ open: entry("open"), projects: entry("file-projects"), versions: entry("file-versions"), save: entry("file-save"), where: () => "Design", entries: () => null })[0].items;
-  assert.deepEqual(items.map((i) => [i.id, i.icon]), [["start-fresh", "new"], ["open", "open"], ["file-projects", "folder"], ["file-versions", "undo"], ["file-save", "save"]]);
+  assert.deepEqual(items.map((i) => [i.id, i.icon]), [["start-fresh", "new"], ["open", "open"], ["file-projects", "folder"], ["file-versions", "versions"]]);
 });
 
 function page(over: Partial<VersionListParts> = {}) {

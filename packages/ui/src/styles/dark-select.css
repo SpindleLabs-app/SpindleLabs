@@ -1,9 +1,5 @@
-/* Every drop-down list in the app (class="dark-select" on each select).
-   The open list is drawn by the browser, not the page, and the page never
-   said it was dark, so Windows Chrome painted the list white under the
-   select's light words (the print preview's speeds could not be read).
-   color-scheme asks the browser for its dark list; the options' own solid
-   background and words make it dark where a browser ignores that.
-   Checked by apps/fission/e2e/select-lists.mjs. */
+/* The open list of a drop-down, drawn by the browser: dark in the dark theme and readable even where Windows Chrome paints it
+   white under light words. The closed box, and the options of a list without this class, are the base look's (theme.css
+   "Every drop-down list"). Checked by apps/fission/e2e/select-lists.mjs. */
 .dark-select { color-scheme: inherit; }
 .dark-select option, .dark-select optgroup { background-color: var(--surface); color: var(--text); }
