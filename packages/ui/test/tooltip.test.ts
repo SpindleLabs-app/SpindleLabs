@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Window } from "happy-dom";
-import { TIP_SHORT_MAX, quickInfoFor, startTooltips, tipWords } from "../src/tooltip.ts";
+import { TIP_REST_MAX, TIP_SHORT_MAX, hoverWords, quickInfoFor, startTooltips, tipWords } from "../src/tooltip.ts";
 import { greyOut } from "../src/greyed.ts";
 
 const page = () => {
@@ -36,6 +36,38 @@ test("tipWords: the hover box is at most 80 characters, cut at a word with an el
   assert.ok(cut.endsWith("…"));
   // the first 79 characters are 15 "word " (75) and "word" (4); the last space is at index 74, so the cut keeps the 74 characters before it: 15 words
   assert.equal(cut, `${"word ".repeat(15).trim()}…`);
+});
+
+test("hoverWords: under a word the button shows, what comes after it; nothing when the title says no more", () => {
+  const extrude = "Extrude: make a solid from a sketch. A new body in the timeline.";
+  assert.deepEqual(hoverWords(extrude), { words: "Extrude", more: true }, "an icon alone: its name");
+  assert.deepEqual(hoverWords(extrude, "Extrude"), { words: "Make a solid from a sketch.", more: true });
+  assert.deepEqual(hoverWords("File: New, Open, Save and Export", "File ▾"), { words: "New, Open, Save and Export", more: false });
+  assert.equal(hoverWords("Saved", "Saved"), null);
+  assert.equal(hoverWords("Settings", " settings "), null);
+  assert.deepEqual(hoverWords("Line (L)", "Line"), { words: "Line (L)", more: false }, "the key is something more");
+  assert.deepEqual(hoverWords("Go to another workspace", "DesignLab ▾"), { words: "Go to another workspace", more: false });
+  // Cut at a whole word: 24 "word " are 120 characters, so 119 keep 23 of them and "word" (the last space at 114).
+  assert.equal(TIP_REST_MAX, 120);
+  assert.deepEqual(hoverWords(`Name: ${"word ".repeat(40).trim()}`, "Name"), { words: `W${"word ".repeat(23).trim().slice(1)}…`, more: true });
+});
+
+test("hoverWords: a greyed button's own line saying why comes first", () => {
+  const title = "Exploded view: draw the bodies apart.\nIt needs two bodies on screen.";
+  assert.deepEqual(hoverWords(title, "Exploded view", true), { words: "It needs two bodies on screen.", more: true });
+  assert.deepEqual(hoverWords(title, "Exploded view"), { words: "Draw the bodies apart.", more: true });
+  assert.deepEqual(hoverWords("Delete: pick a curve first", "Delete", true), { words: "Pick a curve first", more: false });
+});
+
+test("hover: something that is no button says all of its title, with no right-click offered", () => {
+  const { window, doc } = page();
+  doc.body.innerHTML = `<span id="s" title="Kept in this browser. Nothing is sent.">Kept</span>`;
+  const t = startTooltips(doc);
+  fire(window, doc.getElementById("s")!, "pointerover");
+  const box = doc.getElementById("tooltip")!;
+  assert.equal(box.querySelector(".words")!.textContent, "Kept in this browser. Nothing is sent.");
+  assert.equal((box.querySelector(".hint") as HTMLElement).hidden, true);
+  t.stop();
 });
 
 test("quickInfoFor: a button with words yes; a field, a canvas, plain text or a button without words no", () => {

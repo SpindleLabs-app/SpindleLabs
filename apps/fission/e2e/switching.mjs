@@ -34,7 +34,7 @@ async function fresh(width = 1280, plant = null) {
 }
 
 /**
- * Clicks workspace `id`'s item in DESIGN ▾ (or Community) and returns the
+ * Clicks workspace `id`'s item in DESIGN ▾ and returns the
  * milliseconds from that click until the frame after it was painted: the
  * second animation frame runs once the first one's frame is on screen.
  * Opening the menu comes before the clock starts (U0f2b: the switch is
@@ -42,10 +42,8 @@ async function fresh(width = 1280, plant = null) {
  */
 const switchTo = (page, id) =>
   page.evaluate(async (id) => {
-    // Community pressed while on screen closes it (back to the last workspace), so going "to" it when already there is no switch at all.
-    if (id === "community" && document.body.dataset.activeWorkspace === "community") return 0;
-    if (id !== "community") document.getElementById("workspace-menu").click();
-    const target = id === "community" ? document.getElementById("community") : document.querySelector(`#workspace-menu-menu [data-workspace="${id}"]`);
+    document.getElementById("workspace-menu").click();
+    const target = document.querySelector(`#workspace-menu-menu [data-workspace="${id}"]`);
     const t0 = performance.now();
     target.click();
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -69,7 +67,7 @@ const stats = (xs) => {
 const fmt = (ms) => `${ms.toFixed(1)} ms`;
 
 // Laser, not Slice: DESIGN ▾'s Slice opens Slice for printing in Design, not a workspace (src/listed-workspaces.ts).
-const ORDER = ["image", "render", "laser", "vector", "community", "design"];
+const ORDER = ["image", "render", "laser", "vector", "layout", "design"];
 
 /**
  * Times every switch of ORDER on `page`: the first visits, then five rounds

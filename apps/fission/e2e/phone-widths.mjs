@@ -85,7 +85,7 @@ for (const [width, height] of [[320, 568], [375, 667], [414, 896]]) {
 }
 
 // Sweep bug 10 (2026-10-28): with the AI panel open beside the view (sideways phone, narrow window) the Properties panel must not cover
-// the browser's rows, and the view's bar must stay inside the 3D view, clear of the AI panel's Ask button.
+// the browser's rows, and the view's bar must stay inside the 3D view, clear of the AI panel's main button.
 for (const [width, height, touch] of [[667, 375, true], [700, 800, false]]) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch });
   const page = await context.newPage();
@@ -106,7 +106,7 @@ for (const [width, height, touch] of [[667, 375, true], [700, 800, false]]) {
     }).map((e) => e.textContent.trim().slice(0, 14) || e.getAttribute("aria-label"));
     const outside = [...document.querySelectorAll("#view-controls button")].filter((b) => { const q = b.getBoundingClientRect(); return q.width && (q.right > v.right + 1 || q.left < v.left - 1); }).map((b) => b.getAttribute("aria-label") || b.textContent.trim());
     const barCovered = [...document.querySelectorAll("#view-controls button")].filter((e) => { const q = e.getBoundingClientRect(); const h = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return q.width && !(h === e || e.contains(h)); }).map((e) => e.getAttribute("aria-label") || e.textContent.trim());
-    const ask = document.getElementById("ai-ask-button");
+    const ask = [...document.querySelectorAll("#assistant .ai-main")].find((b) => b.checkVisibility());
     ask.scrollIntoView({ block: "nearest" });
     const ab = ask.getBoundingClientRect();
     const hit = document.elementFromPoint(ab.left + ab.width / 2, ab.top + ab.height / 2);

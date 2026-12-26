@@ -77,13 +77,6 @@
                 <svg class="landing-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
               </a>
             </li>
-            <li>
-              <span class="landing-action landing-action-soon" aria-disabled="true">
-                <span class="landing-action-name">Community models</span>
-                <span class="landing-action-note">Coming soon: designs people share, ready to open and change.</span>
-                <span class="landing-soon">Soon</span>
-              </span>
-            </li>
           </ol>
           <p class="landing-works">Runs on school laptops, Chromebooks and phones.</p>
         </div>
@@ -222,21 +215,22 @@
       </div>
       <nav id="workspaces" class="workspace-tabs" aria-label="Workspaces"></nav>
       <span id="save-status"></span><!-- no live region: src/save-said.ts says what matters -->
-      <button id="menu-toggle" type="button" aria-expanded="false" aria-controls="topbar-actions" title="The AI assistant, the guide, Community and Settings">Menu</button>
+      <button id="menu-toggle" type="button" aria-expanded="false" aria-controls="topbar-actions" title="The AI assistant, the guide, feedback and Settings">Menu</button>
       <div id="topbar-actions" class="app-bar app-bar-end">
-        <button id="assistant-toggle" type="button" aria-pressed="false" title="The optional AI assistant. No AI provider is active: nothing is sent anywhere.">AI <span id="ai-status">off</span></button>
-        <button id="guide-open" type="button" title="How SpindleLabs works: a scrolling 3D guide to DesignLab and the kernel">Guide</button>
-        <button id="feedback-open" class="feedback-open" type="button" aria-haspopup="dialog" title="Send feedback: an idea, a problem or something you like, privately to the SpindleLabs team">Feedback</button>
-        <button id="community" type="button" title="Shared models, free to download, expected late 2027">Community</button>
+        <button id="assistant-toggle" type="button" aria-pressed="false" title="Ask an AI to make or change your part. It is off, and sends nothing, until you turn it on">Assistant <span id="ai-status"></span></button>
+        <button id="guide-open" type="button" title="How SpindleLabs works: a 3D guide you scroll through, from your first sketch to the maths underneath">Guide</button>
+        <button id="feedback-open" class="feedback-open" type="button" aria-haspopup="dialog" title="Feedback: tell the SpindleLabs team an idea, a problem or something you like. Nobody else sees it.">Feedback</button>
         <button id="settings-open" class="settings-button" type="button" aria-haspopup="dialog" title="Settings">Settings</button>
       </div>
       <input id="open-file" type="file" hidden /><!-- accept: set from the registered importers (src/main.ts) -->
-      <div id="file-notice">
-        <span id="file-status" role="alert"></span>
-        <button id="opening-fresh" class="opening-fresh" type="button" hidden title="Leave the project being opened and start a new one">Start fresh instead</button>
-        <button id="file-dismiss" type="button" title="Hide this message">Dismiss</button>
-      </div>
     </header>
+    <!-- What went wrong with a file or a save, as a card above the bottom bars (src/file-notice.ts, src/app-notice.ts). -->
+    <div id="file-notice" class="app-update app-update-file">
+      <span id="file-status" role="alert"></span>
+      <button id="file-reload" type="button" hidden>Reload</button>
+      <button id="opening-fresh" class="quiet" type="button" hidden title="Leave the project being opened and start a new one">Start fresh instead</button>
+      <button id="file-dismiss" class="quiet" type="button">Dismiss</button>
+    </div>
     <main id="workspace" aria-busy="true">
       <div id="toolbar" role="toolbar" aria-label="Tools"></div>
       <div id="panel-toggles" aria-label="Panels">

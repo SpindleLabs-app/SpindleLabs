@@ -3,7 +3,8 @@
 // replaces it for every element with a `title`, without any caller changing:
 // on hover the title is kept from the browser (which stays quiet; the element still answers for it),
 // a small box in the app's look shows at once, and the title goes back when
-// the pointer leaves. A right-click (a long press on a phone) on a button
+// the pointer leaves. The box only says what the button doesn't already show
+// (`hoverWords`): under the word "Extrude" it says what Extrude does. A right-click (a long press on a phone) on a button
 // opens the quick info: the whole title, as long as it is, plus the key if
 // the button names one (`data-key`). Right-clicks something else handles
 // itself (the view's menu, the browser rows, the timeline) are left alone.
@@ -19,6 +20,15 @@ export interface TipWords {
 
 /** The longest hover box in characters; a longer one is cut at a word with an ellipsis. */
 export const TIP_SHORT_MAX = 80;
+/** The same for what comes after a name the button already shows: a whole sentence, on two or three lines. */
+export const TIP_REST_MAX = 120;
+
+/** `words`, or as many whole ones as fit in `max` characters with an ellipsis. */
+function cut(words: string, max: number): string {
+  if (words.length <= max) return words;
+  const some = words.slice(0, max - 1);
+  return `${some.slice(0, Math.max(some.lastIndexOf(" "), 1)).replace(/[,;:]$/, "")}…`;
+}
 
 /** Splits a title into the hover words and the quick-info words. */
 export function tipWords(title: string): TipWords {
@@ -28,11 +38,44 @@ export function tipWords(title: string): TipWords {
   const stop = full.search(/[.!?](\s|$)/);
   if (colon > 0 && colon <= TIP_SHORT_MAX) short = full.slice(0, colon);
   else if (stop > 0 && stop < full.length - 1) short = full.slice(0, stop + 1);
-  if (short.length > TIP_SHORT_MAX) {
-    const cut = short.slice(0, TIP_SHORT_MAX - 1);
-    short = `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 1))}…`;
+  return { short: cut(short, TIP_SHORT_MAX), full };
+}
+
+/** What the hover box says over something that already shows the words `seen`. */
+export interface HoverWords {
+  words: string;
+  /** The title says more than this. */
+  more: boolean;
+}
+
+const plain = (s: string) => s.replace(/[▾…]|\.\.\.$/g, "").trim().toLowerCase();
+
+/**
+ * The hover box's words: the title's name, or, when the button already shows that name, what comes after it; null when
+ * that is nothing. `off` is for a greyed button: a title's own line saying why comes first.
+ */
+export function hoverWords(title: string, seen = "", off = false): HoverWords | null {
+  const { short, full } = tipWords(title);
+  const lines = full.split("\n");
+  if (off && lines.length > 1) return { words: lines[lines.length - 1].trim(), more: true };
+  if (plain(seen) === "" || plain(short) !== plain(seen)) return { words: short, more: short !== full };
+  const rest = full.slice(short.length).replace(/^[:.\s]+/, "");
+  if (rest === "") return null;
+  const stop = rest.search(/[.!?](\s|$)/);
+  const words = cut(stop > 0 ? rest.slice(0, stop + 1) : rest, TIP_REST_MAX);
+  return { words: words[0].toUpperCase() + words.slice(1), more: words !== rest };
+}
+
+/** The words an element shows, leaving out any hidden from sight (an icon button's). */
+function seenWords(el: HTMLElement): string {
+  const walk = el.ownerDocument.createTreeWalker(el, 4 /* text */);
+  let out = "";
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const range = el.ownerDocument.createRange();
+    range.selectNodeContents(n);
+    if ((n.parentElement?.offsetWidth ?? 0) > 4 && (range.getBoundingClientRect?.().width ?? 0) > 4) out += n.textContent;
   }
-  return { short, full };
+  return out;
 }
 
 /** Whether a right-click on `target` should open quick info: a button that has words, outside a field, a canvas or an element that took the click already. */
@@ -152,13 +195,17 @@ export function startTooltips(doc: Document): Tooltips {
   };
 
   const show = (el: HTMLElement, text: string, full: boolean) => {
-    const w = tipWords(text);
-    words.textContent = full ? w.full : w.short;
+    // Only a button opens the rest with a right-click: anything else says all of it at once.
+    const button = quickInfoFor(el) === el;
+    const off = el.matches(":disabled, [aria-disabled='true']");
+    const w = full || !button ? { words: tipWords(text).full, more: false } : hoverWords(text, seenWords(el), off);
+    if (w === null || (!full && plain(w.words) === plain(seenWords(el)))) return; // it shows as much itself
+    words.textContent = w.words;
     const k = el.dataset.key ?? el.getAttribute("aria-keyshortcuts");
     key.hidden = !(full && k);
     key.textContent = k ?? "";
-    hint.hidden = full || w.short === w.full;
-    hint.textContent = hint.hidden ? "" : "Right-click for how to use it";
+    hint.hidden = !w.more;
+    hint.textContent = hint.hidden ? "" : "Right-click for more";
     box.classList.toggle("pinned", full);
     shownFull = full;
     box.hidden = false;

@@ -2,7 +2,7 @@
    takes all the height the toolbar, the panel toggles and the timeline
    leave, and everything else opens as a sheet over it from the bottom edge,
    scrolling inside itself: the Browser, Properties and the assistant (one of
-   them at a time, main.ts) and every menu's list (File ▾, DESIGN ▾, Create ▾…).
+   them at a time, main.ts) and every menu's list (Menu, File ▾, DesignLab ▾, Create ▾…).
    The class sits on <body> and every rule is inside the media query;
    ":not(#none)" and !important lift a rule over the base layout and the
    inline position menu-button.ts sets for a dropdown. */
@@ -23,7 +23,15 @@
   .phone-sheet :is(#browser, #properties):not(#none) { max-height: 45%; }
   /* Extrude and Combine open their sheet by themselves on one tap: lower, Extrude with its distance at the top and the arrow still in sight. */
   .phone-sheet #properties:has(> :is(#extrude-panel, #combine-panel):not([hidden])):not(#none) { max-height: 36%; }
-  .phone-sheet .menu-button > .menu-button-menu:not(#none) { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: auto; min-width: 0; max-width: none; /* One tap never covers most of the view (Ben's rule; he OK'd the cap 2026-11-11): 34% of the window less 8 px is at most about 40% of the 3D view at every phone size (phone-menus.mjs). */ max-height: calc(34dvh - 8px); overscroll-behavior-y: contain; /* never in x: theme.css, html */ border-radius: 20px 20px 0 0; border-bottom: none; padding: 22px 8px calc(8px + env(safe-area-inset-bottom)); box-shadow: var(--look-top-light), 0 -8px 28px var(--shade-black-055); z-index: 40; }
+  .phone-sheet :is(.menu-button > .menu-button-menu, #topbar-actions):not(#none) { position: fixed; left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: auto; min-width: 0; max-width: none; /* One tap never covers most of the view (Ben's rule; he OK'd the cap 2026-11-11): 34% of the window less 8 px is at most about 40% of the 3D view at every phone size (phone-menus.mjs). */ max-height: calc(34dvh - 8px); overscroll-behavior-y: contain; /* never in x: theme.css, html */ border-radius: 20px 20px 0 0; border-bottom: none; padding: 22px 8px calc(8px + env(safe-area-inset-bottom)); box-shadow: var(--look-top-light), 0 -8px 28px var(--shade-black-055); z-index: 40; }
+  /* Menu's (the assistant, the guide, feedback, the account and Settings): the same sheet and two columns. */
+  .phone-sheet #topbar-actions:not(#none) { box-sizing: border-box; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 4px; overflow-y: auto; background: var(--surface); border: 1px solid var(--look-edge); border-bottom: none; }
+  .phone-sheet #menu-toggle[aria-expanded="true"]:not(#none):not(#no-such-id) { background: var(--look-active-fill); border-color: var(--look-accent); color: var(--text); box-shadow: var(--look-glow); }
+  .phone-sheet #topbar-actions button:not(#none):not(#no-such-id) { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 48px; padding: 4px 8px; font-size: 14px; text-align: left; color: var(--text); background: none; border: 1px solid transparent; border-radius: var(--look-radius-s); }
+  .phone-sheet #topbar-actions button[hidden]:not(#none):not(#no-such-id) { display: none; }
+  .phone-sheet #topbar-actions button[aria-pressed="true"]:not(#none):not(#no-such-id) { background: var(--look-active-fill); }
+  /* File ▾'s head: the open project's name, which the bar has no room for. */
+  .phone-sheet .menu-button .menu-button-title:not(#none) { padding: 0 8px 6px; font-size: 14px; }
   /* The menu sheet's items in two columns, the rest scrolling (a cut-off last row shows there is more); no key letters, as a
      phone has no keyboard; each item keeps a finger's height. */
   .phone-sheet .menu-button .menu-button-section:not(#none) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4px; }
@@ -32,12 +40,12 @@
   .phone-sheet .menu-button .menu-button-heading:not(#none) { grid-column: 1 / -1; }
   .phone-sheet .menu-button .menu-button-item:not(#none):not(#no-such-id) { min-height: 44px; padding: 4px 8px; gap: 2px 8px; flex-wrap: wrap; justify-content: flex-start; white-space: normal; }
   .phone-sheet .menu-button .menu-button-key:not(#none) { display: none; }
-  .phone-sheet .menu-button .menu-button-note:not(#none) { flex-basis: 100%; padding-left: 24px; font-size: 12px; color: var(--text-dim); }
+  .phone-sheet .menu-button .menu-button-note:not(#none) { flex-basis: 100%; padding-left: 24px; font-size: 13px; color: var(--text-dim); }
   /* The clean look (UX2b, after Life360): every sheet has a grab handle at
      the top middle, and Browser and Properties are pill buttons floating
      over the view's top left (their row goes back to the view; the toggles'
      box takes no clicks, its buttons do). */
-  .phone-sheet :is(#browser, #properties, #assistant, .menu-button > .menu-button-menu):not(#none)::before { content: ""; position: absolute; top: 8px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--fill-4a5568); }
+  .phone-sheet :is(#browser, #properties, #assistant, .menu-button > .menu-button-menu, #topbar-actions):not(#none)::before { content: ""; position: absolute; top: 8px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--fill-4a5568); }
   .phone-sheet #panel-toggles:not(#none) { position: relative; z-index: 5; margin-bottom: -56px; padding: 6px 12px; background: none; border: none; pointer-events: none; }
   .phone-sheet #panel-toggles:not(#none) button { pointer-events: auto; min-height: var(--look-target-touch); padding: 0 16px; background: var(--look-float); border: 1px solid var(--look-edge); border-radius: var(--look-radius-pill); box-shadow: var(--look-top-light), var(--look-shadow-1); }
   .phone-sheet #panel-toggles:not(#none) button[aria-expanded="true"] { background: var(--look-active-fill); border-color: var(--look-accent); box-shadow: var(--look-glow); }

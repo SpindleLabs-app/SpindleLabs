@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { buttonToward, countWords, DEMO_STEPS, helperFits, patternCountOf, placeOf, TEST_DONE, TEST_OPENING, testWaitWords, timelineOf } from "../src/demo-steps.ts";
+import { buttonToward, countWords, DEMO_STEPS, helperFits, patternCountOf, placeOf, testDone, TEST_OPENING, testWaitWords, timelineOf } from "../src/demo-steps.ts";
 
 const shipped = JSON.parse(readFileSync(new URL("../src/demo/drone.spindle", import.meta.url), "utf8"));
 
@@ -49,8 +49,9 @@ test("the count line: the welcome and the end by name, 12 numbered steps between
   assert.equal(countWords(1), "Step 1 of 12");
   assert.equal(countWords(12), "Step 12 of 12");
   assert.equal(countWords(13), "The end");
-  // Every numbered title starts with its own number, so the card and the count agree.
-  for (let i = 1; i <= 12; i++) assert.ok(DEMO_STEPS[i].title.startsWith(`${i}. `), DEMO_STEPS[i].title);
+  // The count says the number, so no title says it again.
+  for (const s of DEMO_STEPS) assert.doesNotMatch(s.title, /^\s*(step )?\d/i, s.title);
+  assert.equal(new Set(DEMO_STEPS.map((s) => s.title)).size, DEMO_STEPS.length, "each its own title");
 });
 
 test("the captions are plain words: no other company's product names and nothing promising more than the tour does", () => {
@@ -79,11 +80,15 @@ test("hand-worked: step 12's words while the stress test runs and once it is don
   assert.equal(testWaitWords("Making the mesh…", 0.4), "Running the stress test: Making the mesh… 0 s so far.");
   assert.equal(testWaitWords("", 3), "Running the stress test: Starting… 3 s so far.", "before TestLab names a stage");
   assert.equal(testWaitWords("Solving…", -1), "Running the stress test: Solving… 0 s so far.", "never a negative time");
-  assert.match(TEST_DONE, /^Done\. Red is where the stress is highest/);
-  assert.match(TEST_DONE, /Press Next to finish\.$/);
+  // Once it is in, the words are TestLab's verdict and what to look at, two short sentences; never what to change.
+  assert.equal(testDone("Holds"), "The result: Holds. Red is where the stress is highest, and the bend is drawn bigger than it really is.");
+  assert.match(testDone(""), /^Done\. Red is where/, "no verdict on the page: none made up");
+  assert.doesNotMatch(testDone("Breaks"), /thicker|change|hold it|make it/i);
   // The step's caption stays honest: the real solver, and that it takes a while.
   const twelve = DEMO_STEPS.find((s) => s.action === "testlab");
   assert.match(twelve.caption, /real solver, not an animation, so it takes a little while/);
+  assert.equal(twelve.caption.split(". ").length, 2, "two sentences: the phone's card never scrolls them");
+  assert.ok(twelve.caption.length <= 230, `${twelve.caption.length} characters`);
 });
 
 test("a helper kernel for step 12's test only where there are two cores or more and, where the browser says, 2 GB of memory or more", () => {

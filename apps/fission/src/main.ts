@@ -15,11 +15,11 @@ import { pressFailed, shellPresses } from "./shell-presses.ts";
 import { checkMeshCache, type CacheCheck } from "./mesh-cache-check.ts";
 import { showSavedShapes, type SavedShapesShown } from "./saved-shapes.ts";
 import type { ReadMeshCache } from "@fission/open-format";
-import { fileNotice } from "./file-notice.ts";
+import { fileNotice, isNewer, newerWords } from "./file-notice.ts";
 import { pageShareSwitch } from "./share-switch.ts";
 import { pageLiveSwitch } from "./live-switch.ts";
 import "./frame-guard.ts";
-import { hideNotice, placings, showNotice } from "./app-notice.ts";
+import { followFileNotice, hideNotice, placings, showNotice } from "./app-notice.ts";
 import { finishLandingPicks, loadRobotArm } from "./landing.ts";
 /** The robot arm's file name when the landing page opens it (its project keeps the name inside it). */
 const ROBOT_ARM_FILE = "Six-axis robot arm.spindle";
@@ -31,9 +31,8 @@ import { type FileFormat, ActionRegistry, CLIPBOARD_CHORDS, chordLabel, chordOf,
 import { ProjectGone, shellTabs, Stayed, type ShellTabs } from "./design-tabs.ts";
 import type { LiveShell } from "@fission/live";
 import { keepTyping } from "./keep-typing.ts";
-import { showAppVersion, startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, showPlaceholder, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
+import { showAppVersion, startKeyFocus, closeOnBackdrop, sendBugReport, historyPanel, baseNameOf, startDesignDefaults, readGridSize, readGridSnap, readBuildTimes, bugReportDialog, bugReportEndpoint, feedbackDialog, shrinkPicture, startCounts, startPresence, countUsage, firstBodyMade, COUNTS_KEY, changeNote, fileMenu, fileSections, shellCommands, NEW_ID, type FileMenuParts, holdSkeleton, type HeldSkeleton, keepTypingVisible, PLAIN_PROJECT_KIND, PROJECT_KIND, repeatGuard, saveFile, type FileHandle, iconSvg, openElsewhere, shortcutList, parseWhatsNew, whatsNewList, whatsNewNote, defaultSplit, workspaceEta, SPLIT_MIN_WIDTH_PX, splitChoices, WarmPool, fillSettings, SETTINGS_KEY, SettingsStore, startTheme, startUnits, readUnitChoice, startTemperatures, readTemperatureChoice, startMouse, readMouseChoice, startTooltips, readThemeChoice, applyCustom, readCustom, withIcon, workspaceSwitcher, homeScreen, projectNameBox, HOME_MOTION_KEY, motionChoiceOf, type MotionChoice } from "@fission/ui";
 import { paneViewports, Viewer, type ViewportView } from "@fission/viewport";
-import { communityPage } from "@fission/community";
 import { bringForward, forget, listWithHeld, openAsStored, MAX_PROJECT_NAME, ProjectChangedError, rename as renameKept, keepStorage, keptEntry, localStore, OPENING_KEY, recoverUnsaved, reopenGuard, startAutosave, STORAGE_ANSWER_MS, storedCopyOf, type Autosave, type ProjectSummary, type AutosaveStatus, type OpeningChannel } from "@fission/storage";
 import { listedProjects } from "./projects.ts";
 import { startPrintLog } from "./print-log.ts";
@@ -41,6 +40,7 @@ import { versionList, versionTime, type VersionPlace } from "@fission/ui";
 import { announcer, greyOut, isGreyed, watchScrollMore } from "@fission/ui";
 import { createAssistant } from "./assistant.ts";
 import { startOffline } from "./offline.ts";
+import { reloadToLatest } from "./app-reload.ts";
 import { openLatest, watchKernel } from "./kernel-lost.ts";
 import { watchChunks } from "./chunk-lost.ts";
 import { helperFits } from "./demo-steps.ts";
@@ -449,10 +449,7 @@ if (__TEST_HOOKS__ && new URLSearchParams(location.search).has("test-hooks"))
     },
   });
 
-type Page = WorkspaceId | "community";
-let current: Page = "design";
-/** The workspace shown last, where Community goes back to when pressed again. */
-let lastWorkspace: WorkspaceId = "design";
+let current: WorkspaceId = "design";
 
 // Warm workspaces (X7). Each pane has four slots, found by id
 // (#toolbar or #split-toolbar…; the timeline row along the bottom from
@@ -519,7 +516,7 @@ const markTab = workspaceSwitcher(
   $("workspaces"),
   listed.map((w) => (w.id === "slice" ? { id: w.id, title: w.title, summary: SLICE_SUMMARY, placeholder: false } : { id: w.id, title: w.title, summary: w.summary, placeholder: greyedInMenu(w, pageOn) })),
   (id) => show(id as WorkspaceId),
-  { community: "Community", ...Object.fromEntries(workspaces.map((w) => [w.id, w.title])) },
+  Object.fromEntries(workspaces.map((w) => [w.id, w.title])),
 );
 // The assistant (AI2): changes Design's part through Design's own run, as one undo step.
 const assistant = createAssistant(
@@ -535,48 +532,31 @@ const assistant = createAssistant(
   $("ai-status"),
 );
 
-function show(page: Page) {
+function show(page: WorkspaceId) {
   mountingDone(() => showPage(page));
 }
-function showPage(page: Page) {
+function showPage(page: WorkspaceId) {
   // Choosing the workspace that is in the second pane swaps the two panes.
   const swap = split?.id === page ? current : null;
-  const workspace = workspaces.find((w) => w.id === page);
-  if (workspace) pool.show("main", workspace.id);
-  else {
-    pool.hide("main"); // empty slots in its place
-    showPlaceholder($("properties"), communityPage);
-  }
+  pool.show("main", page);
   markTab(page);
-  // A page that is only its words (Community, and every workspace not built yet) is one centred page on wide screens
+  // A page that is only its words (every workspace not built yet) is one centred page on wide screens
   // (styles/placeholder-centred.css), and at phone width its words fill the view instead of waiting in the shut
   // Properties sheet over Design's box (SL #522 item 4, styles/placeholder-page.css; the workspaces not built yet since
   // the UI review of 2026-12-10, item 4). A workspace whose page its switch turns on (Laser, TestLab… in ?all) mounts a
   // real page, not `.placeholder`, so it keeps its sheet.
   const wordsOnly = !!$("properties").querySelector(":scope > .placeholder");
-  document.body.classList.toggle("placeholder-page", !workspace || wordsOnly);
+  document.body.classList.toggle("placeholder-page", wordsOnly);
   document.body.classList.toggle("placeholder-centred", wordsOnly);
-  $("community").setAttribute("aria-pressed", String(page === "community"));
   document.body.dataset.activeWorkspace = page; // read by the e2e test
   current = page;
   tabs?.sync();
-  if (workspace) lastWorkspace = workspace.id;
-  if (swap) {
-    if (swap === "community") closeSplit();
-    else mountSplit(swap);
-  }
+  if (swap) mountSplit(swap);
   if (split) fillSplitChoice();
   showNotes();
-  assistant.show(page, workspace?.title ?? "Community");
+  assistant.show(page);
   if (location.hash !== `#${page}`) history.replaceState(null, "", `#${page}`);
 }
-
-// Community pressed again closes it, back to the workspace it was opened from (like AI and Guide).
-$("community").addEventListener("click", () => {
-  // At phone width the AI sheet would stay over the Community page (SL #522 item 5): Community has nothing for it to do.
-  if (current !== "community" && window.matchMedia("(max-width: 640px)").matches) setAssistant(false);
-  show(current === "community" ? lastWorkspace : "community");
-});
 
 // Split view (X3): Split (over the viewport, wide screens only) puts a
 // second workspace beside the first; the choice in its pane changes which;
@@ -585,7 +565,6 @@ $("community").addEventListener("click", () => {
 // the project, selection, history and registries are the first one's.
 let split: { id: WorkspaceId; view: ViewportView; viewport: SharedViewport; settled: boolean; framed: boolean } | null = null;
 const splitEntries = listed.map((w) => ({ id: w.id, title: w.title, placeholder: w.status === "placeholder" }));
-const shownWorkspace = () => (current === "community" ? null : current);
 /** What a workspace in `pane` sees: its own slots and that pane's viewport; the project, selection, history and registries are the one set. */
 function paneCtx(pane: PaneId, slots: Slots): WorkspaceContext {
   return {
@@ -639,7 +618,7 @@ function openFrom(asker: PaneId, id: WorkspaceId) {
 }
 function fillSplitChoice() {
   const select = $<HTMLSelectElement>("split-choice");
-  select.replaceChildren(...splitChoices(splitEntries, shownWorkspace()).map((e) => new Option(e.title, e.id, false, e.id === split?.id)));
+  select.replaceChildren(...splitChoices(splitEntries, current).map((e) => new Option(e.title, e.id, false, e.id === split?.id)));
 }
 /** Shows workspace `id` in the second pane, opening the split if it is closed (the camera of an open one stays). */
 function mountSplit(id: WorkspaceId) {
@@ -730,7 +709,7 @@ if (everyWorkspace) {
   toggle.addEventListener("click", () => {
     if (split) return closeSplit();
     // Split opens beside Design with Image, as before the Slice page was a working workspace; Slice is one pick away in the choice.
-    const id = (defaultSplit(splitEntries.filter((e) => e.id !== "slice"), shownWorkspace()) ?? defaultSplit(splitEntries, shownWorkspace()))?.id;
+    const id = (defaultSplit(splitEntries.filter((e) => e.id !== "slice"), current) ?? defaultSplit(splitEntries, current))?.id;
     if (id) mountSplit(id);
   });
   $("viewport").append(toggle);
@@ -758,7 +737,7 @@ if (everyWorkspace) {
   });
 }
 
-// At phone width AI, Guide and Community fold behind Menu (theme.css),
+// At phone width AI, Guide, Feedback and Settings fold behind Menu (theme.css),
 // leaving the top bar's row to File ▾ and the workspace button. Choosing one,
 // Escape or a tap anywhere else closes it; Escape puts focus back on Menu.
 {
@@ -785,16 +764,21 @@ if (everyWorkspace) {
 }
 // At phone width the AI panel is a sheet over the view, and Escape puts it away as it does every other sheet and menu
 // (SL #522 item 5, a phone with a keyboard), its own key: the shortcut table below never also hears it. Wider, the panel
-// sits beside the view and Escape stays the workspace's.
+// sits beside the view: Escape closes it with the focus in it, and stays the workspace's anywhere else.
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || $("assistant").hidden || !window.matchMedia("(max-width: 640px)").matches) return;
+  if (e.key !== "Escape" || $("assistant").hidden || !(window.matchMedia("(max-width: 640px)").matches || $("assistant").contains(document.activeElement) || document.activeElement === $("assistant-toggle"))) return;
   if (document.querySelector("dialog[open]")) return; // an open dialog (the first-send question) takes its own Escape
   e.preventDefault();
   e.stopImmediatePropagation();
+  shutAssistant();
+});
+/** Closes the AI panel from inside it: the focus goes back to its button. */
+function shutAssistant() {
   setAssistant(false);
   const opener = $("assistant-toggle");
   (opener.offsetParent !== null ? opener : $("menu-toggle")).focus(); // behind Menu at phone width
-});
+}
+$("assistant-close").addEventListener("click", shutAssistant);
 
 // Autosave (19c): the project is kept in this browser and saved a moment
 // after each change; the top bar says "Saving…", "Saved" or what went wrong.
@@ -983,11 +967,16 @@ function keepOnFirstChange() {
 // .spindle file (docs/project-format.md). Opening replaces the project
 // only once all of it has read cleanly; a refused file leaves the open
 // project as it was and says why.
-const notice = fileNotice({ show: (t) => void ($("file-status").textContent = t), read: () => $("file-status").textContent ?? "" }, { set: (f, ms) => setTimeout(f, ms), clear: (id) => clearTimeout(id as number) });
+const notice = fileNotice({ show: (t, reload = false) => { $("file-reload").hidden = !reload; $("file-status").textContent = t; }, read: () => $("file-status").textContent ?? "" }, { set: (f, ms) => setTimeout(f, ms), clear: (id) => clearTimeout(id as number) });
 const fileStatus = notice.sticky;
 /** A notice about something that just went wrong (a refused file, a failed undo): it goes by itself at the next change or new project, or after a while (src/file-notice.ts). */
 const passingStatus = notice.passing;
 $("file-dismiss").addEventListener("click", () => fileStatus(""));
+$("file-reload").addEventListener("click", () => {
+  $<HTMLButtonElement>("file-reload").disabled = true;
+  void reloadToLatest();
+});
+followFileNotice();
 /** The file the project was last saved to (the save picker's), so Save writes it again without asking; Save As and a new or opened project let it go. */
 let savedTo: FileHandle | null = null;
 /**
@@ -1166,6 +1155,7 @@ const OPEN_TITLE = `Open ${FILE_FORMATS.filter((f) => listedImporter(f.format)).
 // Save the shell's. Save also stays one click, as the icon beside it.
 /** A shell key as the user reads it here (Ctrl+S, or ⌘S on a Mac), for the File menu. */
 const fileKey = (keys: string) => chordLabel(parseChord(keys), /Mac|iPhone|iPad/.test(navigator.platform));
+$("save").title += ` (${fileKey("Mod+S")})`;
 // File ▾ > Print log… (account features 5): kept in this browser; the account code may keep it in the account too.
 const printLog = startPrintLog(document);
 const fileParts: FileMenuParts = {
@@ -1181,9 +1171,10 @@ const fileParts: FileMenuParts = {
   save: { id: "file-save", label: "Save", title: SAVE_TITLE, key: fileKey("Mod+S"), run: () => void save() },
   saveAs: { id: "file-save-as", label: "Save As…", title: SAVE_AS_TITLE, key: fileKey("Mod+Shift+S"), run: () => void save(true) },
   savePlain: { id: "file-save-plain", label: "Save as plain JSON…", title: "Save as plain JSON: the design's history alone as one readable JSON file, for checking or debugging. It opens as a project too, but leaves out what a .spindle file keeps beside the design", run: () => void savePlain() },
+  project: () => ctx.project.name || "Untitled",
   where: () => {
     const id = panesInUse().map((p) => pool.showing(p))[0];
-    return id ? workspaceTitle(id) : "Community";
+    return workspaceTitle(id ?? current);
   },
   entries: () => {
     for (const p of panesInUse()) {
@@ -1517,7 +1508,8 @@ const tabs: ShellTabs | null = !DESIGN_TABS
       },
       idle: () => ctx.history.whenIdle(),
       preselect: (id) => {
-        if (split?.id !== id && pages.includes(id)) current = id as Page; // the next project shows in the workspace its tab was in
+        const known = workspaces.find((w) => w.id === id);
+        if (known && split?.id !== id) current = known.id; // the next project shows in the workspace its tab was in
       },
       capture: () => ({ history: ctx.history.save(), selection: [...ctx.selection.items], camera: viewer.main.cameraPose() }),
       apply: (view) => {
@@ -1681,6 +1673,7 @@ async function receive(files: File[], folders: readonly boolean[] = []) {
     await route.importer.open(file.name, new Uint8Array(await readBytes(file, file)));
   } catch (e) {
     if (e instanceof Unreadable) return passingStatus(e.message);
+    if (isNewer(e)) return passingStatus(newerWords(`“${file.name}”`), true);
     return passingStatus(`Couldn't open “${file.name}”: ${e instanceof Error ? e.message : String(e)}`);
   }
   const into = route.importer.workspace;
@@ -1901,7 +1894,7 @@ function showAiSettings() {
   if (toggle.getAttribute("aria-pressed") !== "true") toggle.click();
   const target = document.querySelector<HTMLElement>(".ai-settings");
   target?.scrollIntoView({ block: "start" });
-  target?.querySelector<HTMLElement>("select, input, button")?.focus();
+  [...(target?.querySelectorAll<HTMLElement>("select, input, button") ?? [])].find((e) => e.checkVisibility())?.focus();
 }
 /** What's new opened from Settings closes back to it, with focus on its Show. */
 function backFromWhatsNew() {
@@ -2218,11 +2211,10 @@ const historyUi = historyPanel(document, { steps: () => ctx.history.steps(), jum
 $("redo").after(historyUi.button);
 document.body.append(historyUi.panel);
 ctx.history.onChange(historyUi.refresh);
-// AI, Guide and Community, small at the bar's right (styles/app-bar.css).
+// AI, Guide, Feedback and Settings, small at the bar's right (styles/app-bar.css).
 withIcon($("assistant-toggle"), "ai", 16);
 withIcon($("guide-open"), "guide", 16);
 withIcon($("feedback-open"), "feedback", 16);
-withIcon($("community"), "community", 16);
 withIcon($("settings-open"), "settings", 16);
 /** The panel opened last of Files, Properties and the AI panel: the one sheet kept when the window narrows to a phone's. */
 let lastSheet: "browser" | "properties" | "assistant" | null = null;
@@ -2368,11 +2360,7 @@ sheetDrag(document, window.matchMedia("(max-width: 640px)"), (sheet) => {
   if (sheet.id === "assistant") setAssistant(false);
   else $(`${sheet.id}-toggle`).dispatchEvent(new CustomEvent("sheet-close"));
 });
-const pages: string[] = [...workspaces.map((w) => w.id), "community"];
-const fromHash = (): Page => {
-  const id = location.hash.slice(1);
-  return pages.includes(id) ? (id as Page) : "design";
-};
+const fromHash = (): WorkspaceId => workspaces.find((w) => w.id === location.hash.slice(1))?.id ?? "design";
 // Links (and back/forward) can name a workspace: #design, #slice, …
 window.addEventListener("hashchange", () => show(fromHash()));
 // Start on the project saved most recently in this browser, or a new one.
@@ -2442,7 +2430,8 @@ async function start() {
   } catch (e) {
     guard.finished(); // refused with a message, which is not a freeze
     keepOnFirstChange(); // stored only once changed, so a reload tries the old one again (real-use hunt A1)
-    fileStatus(`Couldn't open the last project (${why(e)}), so a new one was started. The old one is still kept in this browser.`);
+    if (isNewer(e)) fileStatus("The last project was saved by a newer SpindleLabs. It is still kept in this browser: reload this page to update and open it. A new one was started meanwhile.", true);
+    else fileStatus(`Couldn't open the last project (${why(e)}), so a new one was started. The old one is still kept in this browser.`);
   }
   show(fromHash());
   // Counted as reopened once it has shown: a tab that freezes building it leaves the mark.
@@ -2465,6 +2454,7 @@ if (previews().demo)
     const tour = demoTour({
       project: () => ctx.project,
       viewport: ctx.viewport,
+      cover: (top) => viewer.setCover(top),
       openDemo: () => {
         openProject(text, DEMO_FILE);
         location.hash = "#design";

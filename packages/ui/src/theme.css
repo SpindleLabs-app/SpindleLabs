@@ -336,25 +336,19 @@ body { display: flex; flex-direction: column; }
 /* Hint words in an empty box: the dim token, not the browser's own grey (4.0 : 1 dark, 3.8 : 1 light on the page). */
 ::placeholder { color: var(--text-dim); opacity: 1; }
 
-/* Top bar: name, workspace tabs, community. */
+/* Top bar: name, workspace button, the app's own buttons. */
 #topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding: 0 12px; min-height: 44px; background: linear-gradient(180deg, var(--fill-1b2332), var(--surface)); border-bottom: 1px solid var(--look-edge); box-shadow: var(--look-top-light); flex-shrink: 0; }
 #topbar h1 { font-size: 16px; margin: 0; white-space: nowrap; }
 /* Basis 0, so the workspace button's row takes the room that is left and never pushes the rest onto a second row. */
 #workspaces { display: flex; gap: 2px; flex: 1 1 0; min-width: 0; }
 /* From 1200 px the project's name (styles/project-name.css) takes the room that is left instead, so the workspace button keeps its own width and the name gives way first. Narrower, the name is left out and the row is as it was (Sign in and wide system fonts need all of it). */
 @media (min-width: 1200px) { #workspaces { flex: 0 0 auto; } }
-/* AI, Guide and Community sit in the top bar on wide screens and behind Menu on phones. */
+/* AI, Guide, Feedback and Settings sit in the top bar on wide screens and behind Menu on phones. */
 #topbar-actions { display: contents; }
 #menu-toggle { display: none; }
 #topbar button { background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-b5bbc4); padding: 12px 10px 10px; font: inherit; cursor: pointer; white-space: nowrap; }
 #topbar button:hover { color: var(--text-body); }
 #topbar button[aria-selected="true"], #topbar button[aria-pressed="true"] { color: var(--text-body); border-bottom-color: var(--accent); }
-/* A problem gets a row of its own under the top bar, in full: a refused file,
-   a last project that wouldn't open, a failed autosave (storage full). */
-#file-notice { order: 99; flex-basis: 100%; display: flex; align-items: baseline; gap: 8px; padding: 0 0 8px; color: var(--warn); font-size: 12px; }
-#file-notice:has(#file-status:empty) { display: none; }
-#file-status { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-#topbar #file-dismiss { padding: 2px 8px; font-size: 12px; border: 1px solid var(--line); border-radius: var(--look-radius-s); }
 #save-status { color: var(--text-b5bbc4); font-size: 12px; white-space: nowrap; }
 #save-status:empty { display: none; }
 #save-status[data-state="error"] { order: 98; flex-basis: 100%; color: var(--warn); white-space: normal; overflow-wrap: anywhere; padding-bottom: 8px; }
@@ -508,17 +502,13 @@ input:is([type="checkbox"], [type="radio"]):not(#none):disabled { opacity: 0.55;
   #workspace[data-browser="closed"] #browser, #workspace[data-properties="closed"] #properties { display: none; }
   #workspace #assistant { width: auto; order: 5; flex-shrink: 0; border-left: none; border-top: 1px solid var(--line); }
   #topbar { gap: 8px; padding: 0 8px; }
-  /* A little smaller, so File ▾ and the workspace button fit beside the name in the wider system fonts. */
-  #topbar h1 { font-size: 14px; }
-  /* AI, Guide and Community fold behind Menu, so File ▾ and the workspace
-     button keep the row. The open menu drops down at the right; Escape, a
-     choice or a tap elsewhere closes it. */
+  /* AI, Guide, Feedback and Settings fold behind Menu, so File ▾ and the workspace
+     button keep the row. The open menu is a bottom sheet, as File ▾'s is
+     (styles/phone-sheet.css); Escape, a choice or a tap elsewhere closes it. */
   #menu-toggle { display: block; }
   #topbar { position: relative; }
-  #topbar-actions { display: none; position: absolute; top: 44px; right: 0; z-index: 20; min-width: 180px; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-top: none; }
-  #topbar[data-menu="open"] #topbar-actions { display: flex; }
-  #topbar #topbar-actions button { text-align: left; padding: 12px 16px; border-bottom: none; border-left: 2px solid transparent; }
-  #topbar #topbar-actions button[aria-pressed="true"] { border-left-color: var(--accent); }
+  #topbar-actions { display: none; }
+  #topbar[data-menu="open"] #topbar-actions { display: grid; }
   /* The save status takes no room from the row: its words stay for screen
      readers and the tooltip, and the name shows it as one small mark
      (styles/save-mark.css); a failed save shows its words in full on a row
@@ -528,6 +518,4 @@ input:is([type="checkbox"], [type="radio"]):not(#none):disabled { opacity: 0.55;
 [hidden] { display: none !important; }
 #assistant { width: 320px; padding: 16px; background: var(--surface); border-left: 1px solid var(--line); overflow-y: auto; }
 #assistant[hidden] { display: none; }
-#assistant h4 { margin: 12px 0 4px; }
-#assistant .where { font-weight: normal; font-size: 12px; color: var(--text-dim); }
 #ai-status { font-size: 12px; color: var(--text-dim); }

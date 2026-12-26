@@ -56,12 +56,12 @@ export async function reloadEmpty(page) {
 export async function chooseFile(page, id, tap = false) {
   const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
   await press("#file-menu");
-  await openFold(page, id, press);
+  await openFold(page, `#${id}`, press);
   await press(`#${id}`);
 }
-/** Opens the menu's More row when item `id` is behind it (Print log…, Save as plain JSON…), as a person would. */
-async function openFold(page, id, press) {
-  const fold = await page.$eval(`#${id}`, (b) => b.closest(".menu-button-folded[hidden]")?.previousElementSibling.id ?? null);
+/** Opens the row item `sel` of an open menu is behind, if it is behind one (File's More, the workspaces' Coming later), as a person would. */
+export async function openFold(page, sel, press) {
+  const fold = await page.$eval(sel, (b) => b.closest(".menu-button-folded[hidden]")?.previousElementSibling.id ?? null);
   if (fold !== null) await press(`#${fold}`);
 }
 
@@ -85,7 +85,10 @@ export async function switchTo(page, id, tap = false) {
   const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
   const item = `#workspace-menu-menu [data-workspace="${id}"]`;
   await press("#workspace-menu");
-  if ((await page.locator(item).count()) > 0) return press(item);
+  if ((await page.locator(item).count()) > 0) {
+    await openFold(page, item, press);
+    return press(item);
+  }
   await page.keyboard.press("Escape");
   await page.evaluate((hash) => (location.hash = hash), `#${id}`);
   await page.waitForFunction((want) => document.body.dataset.activeWorkspace === want, id);

@@ -1,6 +1,6 @@
 /* The app bar's ends (U0f2a), as in Fusion: at the left File ▾, Save as an
    icon and Undo and Redo as icons (the pair's own look is undo-redo.css);
-   at the right AI, Guide and Community, small, each an icon before its
+   at the right AI, Guide, Feedback and Settings, small, each an icon before its
    word. Save's word stays its name, out of sight, as a toolbar icon's
    does. At phone width Save is File ▾'s (the bar keeps its room for the
    tabs) and the right end folds behind Menu (theme.css). ":not(#none)"

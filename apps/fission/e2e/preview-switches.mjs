@@ -65,7 +65,7 @@ async function menuIds(page, button, menu, tap, rows = "[id]") {
 async function seen(page, tap) {
   const file = await menuIds(page, "#file-menu", "file-menu-menu", tap);
   const modify = await menuIds(page, "#modify-menu", "modify-menu-menu", tap);
-  const workspaces = (await menuIds(page, "#workspace-menu", "workspace-menu-menu", tap, "[role=menuitem]")).length;
+  const workspaces = (await menuIds(page, "#workspace-menu", "workspace-menu-menu", tap, "[data-workspace]")).length;
   return {
     combine: modify.includes("modify-menu-combine"),
     share: file.includes("file-share"),

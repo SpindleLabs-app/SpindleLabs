@@ -2,7 +2,7 @@
 // width (U5a, styles/phone-short.css). At 667 × 375 and 844 × 390 the
 // toolbar is one row (45 px, not three) so the view keeps over 250 px of the
 // 375, the top bar is one row with nothing overlapping another (before, "Saved"
-// ran into DESIGN ▾ at 667 px and Community wrapped onto a second row at 641), and nothing is wider than the screen.
+// ran into DESIGN ▾ at 667 px and the last button wrapped onto a second row at 641), and nothing is wider than the screen.
 // Each check is also run with the new rules switched off (the body's class
 // removed) and must fail there: the phone's own toolbar is taller than 48 px
 // and the top bar wraps to two rows. At 1280 × 720 the toolbar is untouched.
@@ -65,7 +65,7 @@ for (const [width, height] of [[667, 375], [844, 390]]) {
   await context.close();
 }
 
-// Just over phone width: 641, 700 and 760 px, no overlap, and AI, Guide and Community keep their names for screen readers.
+// Just over phone width: 641, 700 and 760 px, no overlap, and AI and Guide keep their names for screen readers.
 for (const width of [641, 700, 760]) {
   const { page, context } = await open(width, 700);
   assert.equal(await topBarOverlap(page), null, `${width}: top bar overlap`);
@@ -83,7 +83,7 @@ for (const width of [641, 700, 760]) {
 {
   const { page, context } = await open(641, 375, false);
   assert.ok((await toolbarHeight(page)) > 48, "off: the old toolbar is taller than 48 px");
-  // Before, Community wrapped onto a second row here (and at 667 "Saved" and "AI off" ran into DESIGN ▾).
+  // Before, the last button wrapped onto a second row here (and at 667 "Saved" and "AI off" ran into DESIGN ▾).
   assert.ok((await topBarHeight(page)) > 48, "off: the old top bar wraps to two rows at 641");
   await context.close();
 }
@@ -129,7 +129,7 @@ for (const [width, height] of [[641, 375], [667, 375], [740, 360], [760, 400]]) 
 {
   const { page, context } = await open(1280, 720);
   assert.ok((await toolbarHeight(page)) > 60, `1280: toolbar ${await toolbarHeight(page)} px`);
-  assert.equal(await page.$eval("#community", (e) => e.getBoundingClientRect().width > 80), true);
+  assert.equal(await page.$eval("#guide-open", (e) => e.getBoundingClientRect().width > 50), true);
   if (shots) await page.screenshot({ path: `${shots}/phone-short-1280.png` });
   await context.close();
 }

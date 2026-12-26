@@ -57,6 +57,7 @@ async function askAi(p, answer) {
   await p.goto(`${url}?test-hooks`);
   await startWithBox(p);
   await p.click("#assistant-toggle");
+  await p.click("#ai-turn-on");
   await askAi(p, box90);
   assert.equal((await view(p)).drawnVolume, "54000", "the preview is drawn: 90 × 30 × 20");
   // A6-2: a click and a double-click in the middle of the view, on the preview's box, pick nothing.

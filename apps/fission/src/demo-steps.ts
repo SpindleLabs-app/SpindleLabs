@@ -27,92 +27,92 @@ export const DEMO_STEPS: readonly DemoStep[] = [
     action: "none",
   },
   {
-    title: "1. Sketch, then extrude",
+    title: "Sketch, then extrude",
     caption: "Every solid starts as a flat drawing. An octagon is sketched on the ground, then extruded: pulled up 5 mm into a solid plate. Each size is exact, down to a thousandth of a millimetre.",
     upto: "Centre plate",
     view: "top-front-right",
     action: "none",
   },
   {
-    title: "2. One arm",
+    title: "One arm",
     caption: "A long rectangle sketched along the diagonal becomes the first arm. Only one arm is drawn by hand. The other three come later, for free.",
     upto: "Arm",
     view: "top-front-right",
     action: "none",
   },
   {
-    title: "3. A motor pad, joined on",
+    title: "A motor pad, joined on",
     caption: "A 12-sided pad is extruded 8 mm tall at the end of the arm, and joined to it, so the arm and pad are one solid piece.",
     upto: "Motor pad",
     view: "top-front-right",
     action: "none",
   },
   {
-    title: "4. Cutting holes",
+    title: "Cutting holes",
     caption: "Extrude can cut as well as add. A hexagon cut through the pad makes the hole the motor's shaft goes through.",
     upto: "Shaft hole",
     view: "top-front-right",
     action: "none",
   },
   {
-    title: "5. Saving weight",
+    title: "Saving weight",
     caption: "A diamond-shaped pocket is cut down the arm. Racing drones are all about weight: this takes material out where the arm doesn't need it.",
     upto: "Lightening pocket",
     view: "top",
     action: "none",
   },
   {
-    title: "6. A pattern makes four",
+    title: "A pattern makes four",
     caption: "Here is the trick. A circular pattern copies the finished arm, pad, hole and pocket four times round the middle. Change the one arm and every copy follows.",
     upto: "Four arms",
     view: "top",
     action: "none",
   },
   {
-    title: "7. One part",
+    title: "One part",
     caption: "Combine joins the four arms and the plate into a single solid, so it prints and tests as one piece.",
     upto: "Join arms to plate",
     view: "top-front-right",
     action: "none",
   },
   {
-    title: "8. Battery strap slots",
+    title: "Battery strap slots",
     caption: "Two slots are cut through the plate for the strap that holds the battery down.",
     upto: "Back strap slot",
     view: "top",
     action: "none",
   },
   {
-    title: "9. A canopy with chamfers",
+    title: "A canopy with chamfers",
     caption: "A box becomes the canopy that covers the electronics. Chamfer cuts its two long top edges at an angle, for a sleeker shape.",
     upto: "Canopy chamfer",
     view: "top-front-right",
     action: "none",
   },
   {
-    title: "10. Hollow it out, put it on",
+    title: "Hollow it out, put it on",
     caption: "Shell hollows the canopy into a 1.6 mm thin cover, open underneath. A Move lifts it onto the plate. The frame is done.",
     upto: "end",
     view: "top-front-right",
     action: "none",
   },
   {
-    title: "11. Change one number",
-    caption: "This is what makes it parametric. The pattern's count goes from 4 to 6, and the whole frame rebuilds itself as a six-armed drone: every hole, pocket and pad, in a moment. Next puts it back with Undo.",
+    title: "Change one number",
+    caption: "This is what makes it parametric. The pattern's count goes from 4 to 6, and the whole frame rebuilds as a six-armed drone: every hole, pocket and pad. Next puts it back.",
     upto: "end",
     view: "top",
     action: "six-arms",
   },
   {
-    title: "12. Will it hold?",
-    caption: "TestLab holds the frame by its battery straps and pulls up 4 N on one motor pad, a small racing motor at full power, in PETG plastic. The colours show the stress, red highest, and the bend is drawn exaggerated so you can see it. Worked out by the real solver, not an animation, so it takes a little while.",
+    title: "Will it hold?",
+    caption: "TestLab holds the frame by its battery straps and pulls up on one motor pad, like a small racing motor at full power. It is worked out by the real solver, not an animation, so it takes a little while.",
     upto: "end",
     view: "top-front-right",
     action: "testlab",
   },
   {
     title: "Your turn",
-    caption: "That's SpindleLabs: exact solids, a timeline you can change, and testing built in. Export this frame as an STL for a 3D printer, or start your own design.",
+    caption: "Exact solids, a timeline you can change, and testing built in.",
     upto: "end",
     view: "top-front-right",
     action: "finish",
@@ -169,8 +169,8 @@ export function countWords(at: number): string {
 
 /** Step 12's words while TestLab opens. */
 export const TEST_OPENING = "Opening TestLab…";
-/** Step 12's words once the result is in: what to look at, and what next. */
-export const TEST_DONE = "Done. Red is where the stress is highest, near the held straps, and the bend is drawn bigger than it really is so you can see it. The result card says whether it holds. Press Next to finish.";
+/** Step 12's caption once the result is in, in place of what it was about to do: TestLab's own verdict ("Holds"), and what to look at. */
+export const testDone = (verdict: string): string => `${verdict === "" ? "Done" : `The result: ${verdict}`}. Red is where the stress is highest, and the bend is drawn bigger than it really is.`;
 
 /** Step 12's words while the test runs: TestLab's own stage ("Solving…") and the whole seconds so far. */
 export function testWaitWords(stage: string, seconds: number): string {

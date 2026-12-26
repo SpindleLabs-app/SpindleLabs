@@ -737,9 +737,12 @@ if (!WITH_TABS) {
     await volume(page, "24,000 mm³");
     await settled(page);
     await page.click("#assistant-toggle");
-    await until(page, () => !/Looking/.test(document.querySelector("#ai-found").textContent) && document.querySelector("#ai-found").textContent !== "", null, "the AI looked around");
+    await until(page, () => document.querySelector("#assistant").dataset.looked === "true", null, "the AI looked around");
+    await page.click("#ai-more > summary");
     await page.click("#ai-detect");
-    await until(page, () => document.querySelector("#assistant-toggle").textContent === "AI Ollama", null, "Ollama chosen");
+    await until(page, () => document.querySelector("#ai-model-pick").value !== "" && document.querySelector("#ai-provider").value === "ollama", null, "Ollama found");
+    await page.click("#ai-turn-on");
+    await until(page, () => document.querySelector("#assistant").dataset.on === "true", null, "Ollama turned on");
     const answer = JSON.stringify({ commands: [{ op: "set_part", shape: "box", width: 50, depth: 30, height: 20 }], explanation: "Box 50 wide." });
     await page.evaluate((a) => (globalThis.heldLines = [JSON.stringify({ message: { role: "assistant", content: a }, done: false }) + "\n", '{"message":{"role":"assistant","content":""},"done":true}\n']), answer);
     return { context, page };
@@ -839,7 +842,7 @@ if (!WITH_TABS) {
   const barTrouble = (page) =>
     page.evaluate(() => {
       const bar = document.querySelector("#topbar");
-      const items = ["#topbar h1", "#file-menu", "#save", "#undo-redo", "#workspace-menu", "#design-tabs-switch", "#menu-toggle", "#assistant-toggle", "#guide-open", "#community", "#settings-open"]
+      const items = ["#topbar h1", "#file-menu", "#save", "#undo-redo", "#workspace-menu", "#design-tabs-switch", "#menu-toggle", "#assistant-toggle", "#guide-open", "#settings-open"]
         .map((s) => [s, document.querySelector(s)])
         .filter(([, e]) => e && bar.contains(e) && e.checkVisibility() && e.getBoundingClientRect().width > 0)
         .map(([s, e]) => [s, e, e.getBoundingClientRect()])
@@ -863,13 +866,13 @@ if (!WITH_TABS) {
       assert.deepEqual(bar.trouble, [], `the bar's items ${bar.order.join(", ")}`);
       assert.equal(bar.wide, false, "the page never scrolls sideways");
       assert.ok(bar.order.includes("#design-tabs-switch"), "the count button is in the top bar");
-      // UI review 2026-12-10: up to 420 px the name is the hexagon mark and the save tick beside it is 12 px (was 8 px, the
-      // only sign of saving there), its right edge (4 px past the mark's box, save-mark.css) clear of File ▾.
-      if (w <= 420) {
+      // UI review 2026-12-10: on a phone the name is the hexagon mark and the save tick beside it is 12 px (was 8 px, the
+      // only sign of saving there), its right edge (a 12 px bold ✓ is under 11 px wide) clear of File ▾.
+      if (w <= 640) {
         await page.waitForFunction(() => document.querySelector("#save-status").dataset.state === "saved", null, { timeout: 15000 });
         const tick = await page.evaluate(() => {
           const h = document.querySelector("#topbar h1"), a = getComputedStyle(h, "::after");
-          return { state: document.querySelector("#save-status").dataset.state, content: a.content, size: a.fontSize, clear: h.getBoundingClientRect().right + 4 <= document.querySelector("#file-menu").getBoundingClientRect().left + 0.5 };
+          return { state: document.querySelector("#save-status").dataset.state, content: a.content, size: a.fontSize, clear: h.getBoundingClientRect().left + parseFloat(a.left) + 11 <= document.querySelector("#file-menu").getBoundingClientRect().left + 0.5 };
         });
         assert.deepEqual(tick, { state: "saved", content: '"✓"', size: "12px", clear: true }, "the save tick beside the mark");
       }

@@ -234,11 +234,13 @@ test("the robot arm's mesh: arm.bin as scripts/landing-arm.mjs writes it, small 
   }
 });
 
-test("Community models is shown greyed, not a link, until sharing opens", () => {
-  const soon = HTML.match(/<span class="landing-action landing-action-soon" aria-disabled="true">[\s\S]*?<\/span>\s*<\/span>/);
-  assert.ok(soon, "the greyed card");
-  assert.ok(!/href=/.test(soon[0]), "no link in it");
-  assert.match(soon[0], /Coming soon/);
+test("every place to start is a link that works now: no greyed card, no \"Soon\"", () => {
+  const list = HTML.match(/<ol class="landing-actions"[\s\S]*?<\/ol>/);
+  assert.ok(list, "the places to start");
+  const cards = list[0].match(/<li>[\s\S]*?<\/li>/g);
+  assert.equal(cards.length, 3);
+  for (const card of cards) assert.match(card, /<a class="landing-action[^>]* href="[^"]+" data-landing="(start|tour|example)"/);
+  assert.doesNotMatch(list[0], /aria-disabled|soon|community/i);
 });
 
 test("Open the robot arm (Ben, 2026-12-11): the page stays up saying so at once, until the app has drawn the arm", () => {

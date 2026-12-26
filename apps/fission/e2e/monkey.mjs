@@ -115,7 +115,7 @@ async function open(browser) {
 function offered() {
   // The modelling flow (sketch, draw, extrude, delete, start fresh: File ▾'s New, U0f2a) is picked more often than the other workspaces (DESIGN ▾'s items, U0f2b).
   const HOT = '#create-sketch, [id^="sketch-"], [id^="extrude"], #file-menu, [id^="start-fresh"], [id^="delete-ask"], [id^="row-menu"], #finish-sketch, [data-workspace="design"], #extrude-panel button, #sketch-panel button, #feature-edit button, #modify-menu, #modify-menu-combine, #combine-panel button';
-  const COLD = '#workspace-menu, [data-workspace]:not([data-workspace="design"]), #community, #split-toggle';
+  const COLD = '#workspace-menu, [data-workspace]:not([data-workspace="design"]), #split-toggle';
   // The controls of the mode the app is in (a sketch, the Extrude panel, the Edit feature panel (25a5), a dialog, a menu): a user mostly works there.
   const LOCAL = "#sketch-panel, .sketchbar, #typed-entry, #extrude-panel, dialog[open], #row-menu, #feature-edit, #combine-panel";
   const KEYS = ["workspace", "op", "shape", "node", "nav", "view", "item", "field", "kind"];
