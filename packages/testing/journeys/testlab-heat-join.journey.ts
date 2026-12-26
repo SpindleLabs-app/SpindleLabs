@@ -13,6 +13,7 @@ import { insertMove, insertPreset, partDocument, registerDesign, syncGraph, type
 import { JOINED_HEAT, mountTestLabPage, readTestLab, setHeatShown, temperatureWords } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
+import { byHand } from "../../../workspaces/simulate/test/by-hand.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -114,6 +115,7 @@ function setUp(start: DesignDocument) {
     await click("[data-testlab=kind-heat]");
     await testBody(0);
     await join(all);
+    byHand(ctx.properties);
     await choose("select[name=heat-material]", "aluminium-6061");
   };
   /** A group added (`held`, `heater` or `cooler`) on `faces`, picking ended. */
@@ -178,6 +180,7 @@ test("hand-worked: two 20 mm aluminium bars end to end, joined only for the heat
   const p2 = mountTestLabPage(one.ctx);
   await p2.ready;
   await one.click("[data-testlab=kind-heat]");
+  byHand(one.ctx.properties);
   await one.choose("select[name=heat-material]", "aluminium-6061");
   await one.group("held", facesAt(one.mesh(), 0, 0));
   await one.choose("fieldset[data-kind=held] input[name=temperature]", "100");

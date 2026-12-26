@@ -14,6 +14,7 @@ import { mountTestLabPage, readTestFile, readTestLab, setLoad, TEST_FILE_FORMAT,
 import { nodeKernel } from "../src/node-kernel.ts";
 import { rerunTestFile, type RerunReport } from "../src/testlab-rerun.ts";
 import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
+import { byHand } from "../../../workspaces/simulate/test/by-hand.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -66,6 +67,7 @@ async function exportedRun(fine = false): Promise<{ text: string; name: string; 
   await page.ready;
   const left = faceAt(mesh!, 0, 0);
   const right = faceAt(mesh!, 0, 100);
+  byHand(ctx.properties);
   const material = last("select[name=material]") as HTMLSelectElement;
   material.value = "steel-a36";
   material.dispatchEvent(new window.Event("change") as unknown as Event);

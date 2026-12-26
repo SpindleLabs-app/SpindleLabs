@@ -1,0 +1,24 @@
+/* TestLab's set-up form on a wide screen (form-parts.ts): its parts numbered down the panel, ticked once done, the next one
+   marked; and the More options fold, on a phone too. Tokens only; ":not(#none)" lifts a rule over the base layout's
+   "#workspace button". */
+.testlab-form.testlab-form-part { margin: 0; padding: var(--look-space-3) 0; border-top: 1px solid var(--look-edge); }
+.testlab-form.testlab-form-part .testlab-form-head { display: flex; align-items: center; gap: var(--look-space-2); margin: 0 0 var(--look-space-2); font-size: 14px; }
+.testlab-form.testlab-form-part .testlab-form-number { flex: none; box-sizing: border-box; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line-strong); border-radius: 50%; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+.testlab-form.testlab-form-part[data-next="true"] > .testlab-form-head .testlab-form-number { border-color: var(--look-accent); background: var(--look-active-fill); color: var(--look-accent-text); }
+.testlab-form.testlab-form-part[data-done="true"] > .testlab-form-head .testlab-form-number { border-color: var(--ok); font-size: 0; color: var(--ok); }
+.testlab-form.testlab-form-part[data-done="true"] > .testlab-form-head .testlab-form-number::after { content: "✓"; font-size: 14px; }
+.testlab-form.testlab-form-part .testlab-page-sources { margin: 0; }
+.testlab-form.testlab-form-part > :last-child { margin-bottom: 0; }
+.testlab-form.testlab-form-need { margin: 0 0 var(--look-space-2); font-size: 13px; color: var(--text-dim); }
+/* The one thing to do next stands out from the other buttons, and still less than Run. */
+.testlab-form.testlab-form-part[data-next="true"] button:is([data-testlab="pick-held"], [data-testlab="add-load"], [data-testlab="pick-load"], [data-testlab="pick-heat"]):not(#none) { border-color: var(--look-accent); color: var(--look-accent-text); font-weight: 600; }
+.testlab-form.testlab-form-more { margin: 0 0 var(--look-space-2); font-size: 13px; }
+.testlab-form.testlab-form-more > summary { min-height: 32px; display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text-dim); }
+.testlab-form.testlab-form-more > summary::before { content: "›"; display: inline-block; width: 10px; font-size: 16px; line-height: 1; }
+.testlab-form.testlab-form-more[open] > summary::before { transform: rotate(90deg); }
+.testlab-form.testlab-form-more section { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--look-space-1) var(--look-space-3); }
+.testlab-form.testlab-form-more section p { grid-column: 1 / -1; margin: 0; color: var(--text-dim); }
+.testlab-form.testlab-form-more section select { justify-self: end; min-width: 120px; }
+@media (max-width: 640px) {
+  .testlab-form.testlab-form-more > summary { min-height: 44px; }
+}

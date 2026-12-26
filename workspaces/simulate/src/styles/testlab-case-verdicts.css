@@ -3,7 +3,7 @@
    pressed. Tokens only; ":not(#none)" lifts a rule over the base layout's "#workspace button". */
 .testlab-case-verdicts { flex: 1 1 100%; margin: var(--look-space-1, 6px) 0; }
 .testlab-case-verdicts h3 { margin: 0 0 4px; font-size: 13px; }
-.testlab-case-verdicts .testlab-case-verdicts-words { margin: 0 0 4px; font-size: 12px; color: var(--text-dim); }
+.testlab-case-verdicts .testlab-case-verdicts-words { margin: 0 0 4px; font-size: 13px; color: var(--text-dim); }
 .testlab-case-verdicts[data-stale="true"] .testlab-case-verdicts-words { color: var(--warn); }
 .testlab-case-verdicts .testlab-case-verdicts-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .testlab-case-verdicts .testlab-case-verdict:not(#none) {
@@ -15,7 +15,7 @@
 .testlab-case-verdicts .testlab-case-verdict[data-band="close"]:not(#none) { border-left-color: var(--warn); }
 .testlab-case-verdicts .testlab-case-verdict[data-band="fails"]:not(#none) { border-left-color: var(--danger); }
 .testlab-case-verdicts .testlab-case-verdict-name { flex: 1 1 auto; min-width: 0; }
-.testlab-case-verdicts .testlab-case-verdict-factor { font-size: 12px; color: var(--text-dim); }
+.testlab-case-verdicts .testlab-case-verdict-factor { font-size: 13px; color: var(--text-dim); }
 .testlab-case-verdicts .testlab-case-verdict[data-band="none"] .testlab-case-verdict-word { color: var(--text-dim); }
 /* Phone width: buttons big enough for a finger. */
 @media (max-width: 640px) {

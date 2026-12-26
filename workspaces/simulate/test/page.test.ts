@@ -27,6 +27,7 @@ import { FACE_FLASH_MS, pickHint, PRESS_HOLD_MS } from "../src/page.ts";
 import { AWAY_OVERLAY, MESH_CHECK_ABOUT } from "../src/mesh-check.ts";
 import { HELD_OVERLAY, loadOverlay, mountTestLabPage, pickedFace, RESULT_OVERLAY, STOPPED, readTestLab, studyNode, studyOverlays, studyLost, type StudyNow } from "../src/index.ts";
 import { quietHistory } from "./quiet-history.ts";
+import { byHand } from "./by-hand.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -197,10 +198,12 @@ test("a design with one body tests it without being asked, framed in the view", 
   const c = context(1);
   const page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   assert.equal(c.data().studies[0].body?.label, "Body 1");
   assert.deepEqual(c.steps, ["Test Body 1"]);
   assert.equal(c.shown.length, 1);
-  assert.match(c.ctx.properties.textContent!, /Study 1: static stress/);
+  assert.equal(c.ctx.properties.querySelector("h2")!.textContent, "Strength test");
+  assert.equal(c.ctx.properties.querySelector(".testlab-page-body")!.textContent, "Testing Body 1");
   assert.match(c.status(), /Pick at least one face to hold in place/);
   page.unmount();
 });
@@ -211,6 +214,7 @@ test("nothing held or pushed: no Held here or Load tag in the view; Run's refusa
   const c = context(1);
   const page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   c.click("[data-testlab=add-load]");
   await c.settle();
   const s = c.data().studies[0];
@@ -285,6 +289,7 @@ test("hold a face and push another by tapping them: each tap one named undo step
   const c = context(1);
   const page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   chooseMaterial(c, "pla");
   c.click("[data-testlab=pick-held]");
   await c.tap(1);
@@ -312,6 +317,7 @@ test("picking never asks for the Properties sheet to be put away: Pick faces, Do
   const c = context(1);
   const page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   let conceals = 0;
   c.ctx.properties.addEventListener("properties-conceal", () => conceals++);
   c.click("[data-testlab=pick-held]");
@@ -327,6 +333,7 @@ test("T5c5: the picking hint over the view says what a tap does while picking, a
   const c = context(1);
   const page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   const hints = () => [...c.viewport.element.querySelectorAll<HTMLElement>("#testlab-view-hint")];
   const hint = () => hints()[0]!;
   assert.equal(hints().length, 1, "one hint, in the view");
@@ -365,6 +372,7 @@ test("a design edit: the faces found again by name, one taken away said in words
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
   const page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   chooseMaterial(c, "abs");
   c.click("[data-testlab=pick-held]");
   await c.tap(1);
@@ -433,6 +441,7 @@ test("Made of: asked once, each choice one named undo step, the numbers used and
   const c = context(1);
   let page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   // querySelectorAll, never querySelector: happy-dom can answer querySelector with an element a redraw already replaced.
   const select = () => [...c.ctx.properties.querySelectorAll<HTMLSelectElement>("select[name=material]")].at(-1)!;
   // Grouped so 23 read at a glance: filaments, metals, then plastic sheet, each group in the library's order.
@@ -483,6 +492,7 @@ test("an unmount and mount again (an Undo) keeps the out-of-date mark; sleeping 
   const c = context(1);
   const page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   c.graph.changed("feature-1");
   page.unmount();
   const again = mountTestLabPage(c.ctx);
@@ -499,6 +509,7 @@ test("a body the design no longer builds is said in words, never drawn from the 
   const c = context(1);
   const page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   const names = design.names["body:feature-1"];
   delete design.names["body:feature-1"];
   page.sleep!();
@@ -533,6 +544,7 @@ test("the pure parts: a tap's face, the overlays, the lost words in study order"
 async function setUp(c: ReturnType<typeof context>, material = "pla") {
   const page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   chooseMaterial(c, material);
   c.click("[data-testlab=pick-held]");
   await c.tap(1);
@@ -728,14 +740,14 @@ test("Mesh (H4g): Normal sends no size; Fine and Coarse send the part's own size
   const select = () => c.ctx.properties.querySelector<HTMLSelectElement>("select[name=mesh]")!;
   const words = () => c.ctx.properties.querySelector(".testlab-page-mesh .testlab-page-words")!.textContent!;
   assert.equal(select().value, "normal");
-  assert.match(words(), /^Normal: the size the kernel picks/);
+  assert.match(words(), /^Normal: the size TestLab picks/);
   c.click("[data-testlab=run]");
   for (let i = 0; i < 4; i++) await c.settle();
   assert.equal("size" in c.kernel.tests[0].test, false, "Normal leaves it to the kernel, as every run before H4g");
   assert.match(last(c, ".testlab-results-how")!.textContent!, /A mesh of 1 tetrahedra/);
   select().value = "fine";
   select().dispatchEvent(new c.ctx.properties.ownerDocument.defaultView!.Event("change"));
-  assert.equal(c.steps.at(-1), "Mesh: fine");
+  assert.equal(c.steps.at(-1), "Detail: fine");
   assert.equal(c.data().studies[0].mesh, "fine");
   assert.equal(last(c, ".testlab-results"), null, "the result was for another mesh");
   assert.match(words(), /^Fine: half the usual size, about eight times the points\. Slower; the stress at sharp inside corners and held edges reads higher the finer the mesh/);
@@ -1174,6 +1186,7 @@ test("H5c: a load in lbf aimed along an edge tapped, flipped, then at an angle t
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
   const page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   chooseMaterial(c, "pla");
   c.click("[data-testlab=pick-held]");
   await c.tap(2);
@@ -1267,6 +1280,7 @@ test("H5c: square to a face tapped; the face lost in an edit is said in words an
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
   const page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   try {
     chooseMaterial(c, "pla");
     c.click("[data-testlab=pick-held]");
@@ -1336,6 +1350,7 @@ test("H5c3: an angle-aimed load's arrow dragged: each move snaps to 15° and is 
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
   const page = mountTestLabPage(c.ctx);
   await page.ready;
+  byHand(c.ctx.properties);
   chooseMaterial(c, "pla");
   c.click("[data-testlab=pick-held]");
   await c.tap(2);
@@ -1644,6 +1659,7 @@ test("bug-reports #52: the status says a line when it is new, not on every redra
   design.names["body:feature-1"] = ["top", "bottom", "front", null];
   const page = mountTestLabPage(c.ctx);
   for (let i = 0; i < 4; i++) await c.settle();
+  byHand(c.ctx.properties);
   const doc = c.ctx.properties.ownerDocument;
   const all: string[] = [];
   const region = doc.querySelector("#said")!;

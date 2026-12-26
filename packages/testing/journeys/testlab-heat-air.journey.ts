@@ -15,6 +15,7 @@ import { changePreset, partDocument, registerDesign, syncGraph, type DesignDocum
 import { mountTestLabPage, readTestLab, setHeatShown } from "@fission/simulate";
 import { nodeKernel } from "../src/node-kernel.ts";
 import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
+import { byHand } from "../../../workspaces/simulate/test/by-hand.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -96,6 +97,7 @@ const wattsIn = (words: string): number => Number(/(\d[\d,.]*) W/.exec(words.spl
 async function airAllRound(t: ReturnType<typeof setUp>, material: string) {
   await t.click("[data-testlab=kind-heat]");
   const m = t.mesh();
+  byHand(t.ctx.properties);
   await t.choose("select[name=heat-material]", material);
   await t.click("[data-testlab=add-held]");
   await t.tap(faceAt(m, 2, 0));

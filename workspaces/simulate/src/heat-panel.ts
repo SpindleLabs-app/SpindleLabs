@@ -9,6 +9,7 @@ import type { AnalysisOverlay, OverlaySeverity } from "@fission/core";
 import { materialLibrary, temperatureSign, toCelsius, type HeatLimits, type TemperatureUnit } from "@fission/core";
 import { warmthSources, warmthWords } from "./how-warm.ts";
 import type { StudyNow } from "./faces.ts";
+import { needLine } from "./form-parts.ts";
 import { HEAT_MESHES, heatMeshWords } from "./heat-mesh.ts";
 import { othersIndices } from "./heat-run.ts";
 import { coolerWords, FLUID_CHOICES, FLUIDS, fluidWords, groupName, hasOthers, HEAT_UNITS, heaterWords, heldWords, heatMaterialRefusal, mayWarm, OTHERS_WORDS, ROOMS, roomOf, setCooler, setHeater, setHeatMesh, setHeldTemperature, toggleHeatFace, type Cooler, type Fluid, type HeatMesh, type HeatStudy, type HeatUnit, type Heater, type HeldAt } from "./heat-study.ts";
@@ -89,7 +90,7 @@ export interface HeatPanelUi {
   temperature: TemperatureUnit;
 }
 
-/** The heat study's set-up: Made of, then each group's box, then the Add buttons, then Mesh (H4f). */
+/** The heat study's set-up: Material, then each group's box and the Add buttons, then the mesh (H4f) for More options. */
 export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): HTMLElement[] {
   const unit = ui.temperature;
   const sign = temperatureSign(unit);
@@ -116,10 +117,10 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
   const number = (name: string, value: number | string, label: string, change: (x: number) => void) =>
     numberBox(doc, { name, value, label, change, refuse: (words) => ui.edit(label, () => ({ refused: words })) });
 
-  // Made of: only materials with a conductivity; the number used and where it came from.
+  // Material: only materials with a conductivity; the number used and where it came from.
   const made = el("section", "testlab-page-material");
-  made.append(el("h3", undefined, "Made of"));
-  const choice = el("select");
+  made.append(el("h3", undefined, "Material"));
+  const choice = el("select", "dark-select");
   choice.name = "heat-material";
   choice.setAttribute("aria-label", "Material");
   const materials = heatMaterials();
@@ -142,7 +143,6 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
 
   const faces = (groupId: string, name: string, list: readonly HeldFace[]) => {
     const ul = el("ul", "testlab-page-faces");
-    if (list.length === 0) ul.append(el("li", "testlab-page-none", "No face yet."));
     for (const f of list) {
       const status = ui.faceStatus(f);
       const li = el("li", status === "found" ? undefined : "testlab-page-lost");
@@ -171,18 +171,20 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
       const on = ui.picking === g.id;
       const pick = button(on ? "Done picking" : "Pick faces", "pick-heat", () => ui.pick(on ? null : g.id));
       pick.setAttribute("aria-pressed", String(on));
-      row.append(faces(g.id, name, g.faces), pick);
+      row.append(g.faces.length === 0 ? needLine(doc, `Pick the faces ${name} is on.`) : faces(g.id, name, g.faces), pick);
       const list = on ? (ui.faceList?.(g.faces) ?? null) : null;
       if (list !== null) row.append(list);
     }
-    row.append(button("Remove", "remove-heat", () => ui.remove(g.id, `Remove ${name}`)));
+    const off = button("Remove", "remove-heat", () => ui.remove(g.id, `Remove ${name}`));
+    off.classList.add("testlab-page-quiet");
+    row.append(off);
     return row;
   };
 
   const groups = el("section", "testlab-heat testlab-heat-groups");
   groups.append(el("h3", undefined, "Heat in and out"));
   if (s.held.length + s.heated.length + s.cooled.length === 0)
-    groups.append(el("p", "testlab-page-words", "Add what sets its temperature: a face held at a temperature, heat put in, or a face cooled by air or water. Faces with none of these let no heat through."));
+    groups.append(el("p", "testlab-form testlab-form-need", "Add what sets its temperature: a face held at a temperature, heat put in, or a face cooled by air or water. Faces with none of these let no heat through."));
   s.held.forEach((g, i) => {
     const name = groupName("held", i);
     // H5c2: shown and typed in the Settings unit, kept in °C (a typed 98.6 °F is 37 °C and shows as 98.6 again).
@@ -202,7 +204,7 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     const name = groupName("heated", i);
     const amount = number("amount", g.amount, `${name} amount`, (x) => ui.edit(`Change ${name}`, (st) => setHeater(st, g.id, { amount: x })));
     amount.min = "0";
-    const unit = el("select");
+    const unit = el("select", "dark-select");
     unit.name = "unit";
     unit.setAttribute("aria-label", `${name} unit`);
     for (const u of HEAT_UNITS) unit.append(option(u === "W" ? "W in all" : "W/m² (per area)", u, u === g.unit));
@@ -211,7 +213,7 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
   });
   s.cooled.forEach((g, i) => {
     const name = groupName("cooled", i);
-    const fluid = el("select");
+    const fluid = el("select", "dark-select");
     fluid.name = "fluid";
     fluid.setAttribute("aria-label", `${name} fluid`);
     for (const f of FLUID_CHOICES) fluid.append(option(f === "own" ? "Your own number" : FLUIDS[f].name, f, f === g.fluid));
@@ -220,7 +222,7 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
     if (g.fluid === "own") values.push(number("coefficient", g.coefficient, `${name} film coefficient, W/(m²·K)`, (x) => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { coefficient: x }))), el("span", "testlab-heat-unit", "W/(m²·K)"));
     values.push(el("span", "testlab-heat-unit", "at"), number("temperature", temperatureBoxValue(g.temperature, unit), `${name} fluid temperature, ${sign}`, (x) => ui.edit(`Change ${name}`, (st) => setCooler(st, g.id, { temperature: toCelsius(x, unit) }, unit))), el("span", "testlab-heat-unit", sign));
     // The room (H5b): a shortcut that types its temperature; the study keeps only the number.
-    const room = el("select");
+    const room = el("select", "dark-select");
     room.name = "room";
     room.setAttribute("aria-label", `${name} surroundings`);
     const at = roomOf(g.temperature);
@@ -250,19 +252,20 @@ export function heatSetUpSection(doc: Document, s: HeatStudy, ui: HeatPanelUi): 
   if (!hasOthers(s)) add.append(button("Cool every other face", "add-others", () => ui.add("others")));
   groups.append(add);
 
-  // Mesh (H4f): Coarse, Normal (the kernel's own size) or Fine; heat-mesh.ts sizes it from the part at Run.
+  // The mesh, as "Detail" under More options (H4f): Coarse, Normal (the kernel's own size) or Fine; heat-mesh.ts sizes it from the part at Run.
   const meshBox = el("section", "testlab-heat testlab-heat-look testlab-heat-mesh");
-  meshBox.append(el("h3", undefined, "Mesh"));
-  const mesh = el("select");
+  const mesh = el("select", "dark-select");
   mesh.name = "heat-mesh";
-  mesh.setAttribute("aria-label", "Mesh size");
+  mesh.id = "testlab-detail";
+  const label = el("label", undefined, "Detail");
+  label.htmlFor = mesh.id;
   for (const m of HEAT_MESHES) mesh.append(option(m === "coarse" ? "Coarse" : m === "fine" ? "Fine" : "Normal", m, m === s.mesh));
   mesh.value = s.mesh;
   mesh.addEventListener("change", () => {
     const to = mesh.value as HeatMesh;
-    ui.edit(`Mesh: ${to}`, (st) => setHeatMesh(st, to));
+    ui.edit(`Detail: ${to}`, (st) => setHeatMesh(st, to));
   });
-  meshBox.append(mesh, el("p", "testlab-page-words", heatMeshWords(s.mesh)));
+  meshBox.append(label, mesh, el("p", "testlab-page-words", heatMeshWords(s.mesh)));
   return [made, groups, meshBox];
 }
 

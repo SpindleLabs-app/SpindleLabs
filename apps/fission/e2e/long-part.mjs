@@ -15,6 +15,7 @@
 // 1280 px with a mouse, and 375 px with taps (Top after a tab's camera, Home, the clipping range).
 import assert from "node:assert/strict";
 import { launch } from "./browser.mjs";
+import { setUpMyself } from "./testlab-step.mjs";
 import { preview } from "vite";
 import { openPanel, sheetsClearFor } from "./start.mjs";
 
@@ -218,7 +219,7 @@ try {
     const page = await fresh(1280, 800, false, "?testlab&test-hooks");
     try {
       await page.evaluate(() => (location.hash = "#simulate"));
-      await until(page, () => document.querySelector("section[aria-label='TestLab study'] h2")?.textContent === "Study 1: static stress", null, "Study 1 set up");
+      await setUpMyself(page, false);
       await press(page, '#viewport [data-view="home"]', false);
       const home = await still(page);
       const homeDistance = Math.hypot(...sub(home.position, home.target));

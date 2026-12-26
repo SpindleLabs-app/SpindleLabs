@@ -11,7 +11,7 @@
 .testlab-steps .testlab-step[data-done="true"] .testlab-step-number { background: var(--accent); border-color: var(--accent); color: var(--surface); font-size: 0; }
 .testlab-steps .testlab-step[data-done="true"] .testlab-step-number::after { content: "✓"; font-size: 14px; }
 .testlab-steps .testlab-step-title { font-weight: 600; font-size: 14px; }
-.testlab-steps .testlab-step-summary { grid-column: 2; font-size: 12px; font-weight: 400; color: var(--text-dim); }
+.testlab-steps .testlab-step-summary { grid-column: 2; font-size: 13px; font-weight: 400; color: var(--text-dim); }
 .testlab-steps .testlab-step-body { padding: 0 10px 10px; }
 .testlab-steps .testlab-step-body > section > h3 { display: none; }
 .testlab-steps .testlab-step-body > section:first-child { margin-top: 0; }

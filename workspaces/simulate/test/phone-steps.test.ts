@@ -1,7 +1,7 @@
 // TestLab H5g3: on a phone the set-up is numbered steps, one open at a time (src/phone-steps.ts, page.ts `phoneSteps`).
 // By hand: the first step to open, each closed step's line, the list's order, numbers and Next. Seeded: 400 runs of
 // random heading and Next taps on the list against a one-line model of the step open. Over the page (happy-dom at
-// 375 px wide, a stand-in Design): the stress study's five steps and the heat study's four in order, one open, the open
+// 375 px wide, a stand-in Design): the stress study's four steps and the heat study's three in order, one open, the open
 // step kept through edits, picking and a remount, the same boxes and undo steps as a wide screen, and at 1024 px no steps.
 // Browser: apps/fission/e2e/testlab-steps.mjs (375 × 667 and 393 × 852 with taps, the bottom bar in every shot).
 
@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ChangeNotes, DependencyGraph, emptyProject, RepresentationRegistry, type BodyReference, type DisplayMesh, type FaceFound, type FaceReference, type StableId, type ViewportPick, type WorkspaceContext } from "@fission/core";
 import { mountTestLabPage, readTestLab, setHeatShown, situationOf } from "../src/index.ts";
-import { BAR_GAP, firstOpen, HEAT_STEPS, sheetBottom, heatSummary, heldSummary, madeSummary, meshSummary, phoneStepsSection, pickingStep, pushedSummary, STEP_TITLES, STRESS_STEPS, type PhoneStep, type StepId } from "../src/phone-steps.ts";
+import { BAR_GAP, firstOpen, HEAT_STEPS, sheetBottom, heatSummary, heldSummary, madeSummary, phoneStepsSection, pickingStep, pushedSummary, STEP_TITLES, STRESS_STEPS, type PhoneStep, type StepId } from "../src/phone-steps.ts";
 import type { TestStudy } from "../src/study.ts";
 import { quietHistory } from "./quiet-history.ts";
 
@@ -17,12 +17,12 @@ const { Window } = await import("happy-dom");
 
 test("the step opened first: the first not filled in, else Run", () => {
   const s = (done: boolean[]) => STRESS_STEPS.map((id, i) => ({ id, done: done[i] }));
-  assert.equal(firstOpen(s([false, false, false, true, false])), "made");
-  assert.equal(firstOpen(s([true, false, false, true, false])), "held");
-  assert.equal(firstOpen(s([true, true, false, true, false])), "pushed");
-  assert.equal(firstOpen(s([true, false, true, true, false])), "held"); // a load before a hold: the hold is still missing
-  assert.equal(firstOpen(s([true, true, true, true, false])), "run"); // all set up: Run (not run yet)
-  assert.equal(firstOpen(s([true, true, true, true, true])), "run"); // all done: the last
+  assert.equal(firstOpen(s([false, false, false, false])), "made");
+  assert.equal(firstOpen(s([true, false, false, false])), "held");
+  assert.equal(firstOpen(s([true, true, false, false])), "pushed");
+  assert.equal(firstOpen(s([true, false, true, false])), "held"); // a load before a hold: the hold is still missing
+  assert.equal(firstOpen(s([true, true, true, false])), "run"); // all set up: Run (not run yet)
+  assert.equal(firstOpen(s([true, true, true, true])), "run"); // all done: the last
   assert.equal(firstOpen(HEAT_STEPS.map((id) => ({ id, done: id !== "heat" }))), "heat");
   assert.throws(() => firstOpen([]), /a set-up has steps/);
 });
@@ -42,16 +42,13 @@ test("each closed step's line, by hand", () => {
   assert.equal(heatSummary(1, 0, 0), "1 hold");
   assert.equal(heatSummary(2, 1, 3), "2 holds, 1 heated, 3 cooled");
   assert.equal(heatSummary(0, 0, 1), "1 cooled");
-  assert.equal(meshSummary("coarse"), "Coarse");
-  assert.equal(meshSummary("normal"), "Normal");
-  assert.equal(meshSummary("fine"), "Fine");
   assert.equal(pickingStep(null), null);
   assert.equal(pickingStep("held"), "held");
   assert.equal(pickingStep("load"), "pushed");
   assert.equal(pickingStep("aim"), "pushed"); // a load's direction is picked in its own step
   assert.equal(pickingStep("heat"), "heat");
-  assert.deepEqual(STRESS_STEPS.map((id) => STEP_TITLES[id]), ["Made of", "What holds it", "What pushes", "Mesh", "Run"]);
-  assert.deepEqual(HEAT_STEPS.map((id) => STEP_TITLES[id]), ["Made of", "Heat in and out", "Mesh", "Run"]);
+  assert.deepEqual(STRESS_STEPS.map((id) => STEP_TITLES[id]), ["Material", "Held in place", "Pushed", "Run"]);
+  assert.deepEqual(HEAT_STEPS.map((id) => STEP_TITLES[id]), ["Material", "Heat in and out", "Run"]);
 });
 
 test("the sheet's bottom: just above the view's bottom bar, by hand", () => {
@@ -85,32 +82,32 @@ test("the list by hand: numbered in order, one open with its boxes and Next, the
   const chosen: (StepId | null)[] = [];
   const { list } = drawn(STRESS_STEPS, "held", (id) => chosen.push(id));
   const items = [...list.querySelectorAll(":scope > li")] as HTMLElement[];
-  assert.deepEqual(items.map((li) => li.dataset.step), ["made", "held", "pushed", "mesh", "run"]);
-  assert.deepEqual(items.map((li) => li.querySelector(".testlab-step-number")!.textContent), ["1", "2", "3", "4", "5"]);
-  assert.deepEqual(items.map((li) => li.querySelector(".testlab-step-title")!.textContent), ["Made of", "What holds it", "What pushes", "Mesh", "Run"]);
-  assert.deepEqual(items.map((li) => li.dataset.open), ["false", "true", "false", "false", "false"]);
-  assert.deepEqual(items.map((li) => li.querySelector(".testlab-step-head")!.getAttribute("aria-expanded")), ["false", "true", "false", "false", "false"]);
+  assert.deepEqual(items.map((li) => li.dataset.step), ["made", "held", "pushed", "run"]);
+  assert.deepEqual(items.map((li) => li.querySelector(".testlab-step-number")!.textContent), ["1", "2", "3", "4"]);
+  assert.deepEqual(items.map((li) => li.querySelector(".testlab-step-title")!.textContent), ["Material", "Held in place", "Pushed", "Run"]);
+  assert.deepEqual(items.map((li) => li.dataset.open), ["false", "true", "false", "false"]);
+  assert.deepEqual(items.map((li) => li.querySelector(".testlab-step-head")!.getAttribute("aria-expanded")), ["false", "true", "false", "false"]);
   // Closed: the line, no body. Open: no line, its body, then Next naming the step after.
-  assert.deepEqual(items.map((li) => li.querySelector(".testlab-step-summary")?.textContent ?? null), ["line 0", null, "line 2", "line 3", "line 4"]);
-  assert.deepEqual(items.map((li) => li.querySelector(".testlab-step-body p")?.textContent ?? null), [null, "body of held", null, null, null]);
+  assert.deepEqual(items.map((li) => li.querySelector(".testlab-step-summary")?.textContent ?? null), ["line 0", null, "line 2", "line 3"]);
+  assert.deepEqual(items.map((li) => li.querySelector(".testlab-step-body p")?.textContent ?? null), [null, "body of held", null, null]);
   assert.equal(items[1].querySelector(".testlab-step-head")!.getAttribute("aria-controls"), items[1].querySelector(".testlab-step-body")!.id);
   assert.equal(list.querySelectorAll("[data-testlab=step-next]").length, 1);
-  assert.equal(list.querySelector("[data-testlab=step-next]")!.textContent, "Next: What pushes");
+  assert.equal(list.querySelector("[data-testlab=step-next]")!.textContent, "Next: Pushed");
   // Done steps say so to a screen reader in the number's label (the tick is the stylesheet's).
-  assert.deepEqual(items.map((li) => li.querySelector(".testlab-step-number")!.getAttribute("aria-label")), ["Step 1, done:", "Step 2:", "Step 3, done:", "Step 4:", "Step 5, done:"]);
+  assert.deepEqual(items.map((li) => li.querySelector(".testlab-step-number")!.getAttribute("aria-label")), ["Step 1, done:", "Step 2:", "Step 3, done:", "Step 4:"]);
   // Taps: another heading opens it; the open one's heading closes it; Next opens the step after.
   (items[3].querySelector(".testlab-step-head") as HTMLButtonElement).click();
   (items[1].querySelector(".testlab-step-head") as HTMLButtonElement).click();
   (list.querySelector("[data-testlab=step-next]") as HTMLButtonElement).click();
-  assert.deepEqual(chosen, ["mesh", null, "pushed"]);
+  assert.deepEqual(chosen, ["run", null, "pushed"]);
   // The last step has no Next; none open has no body at all.
   assert.equal(drawn(STRESS_STEPS, "run", () => {}).list.querySelectorAll("[data-testlab=step-next]").length, 0);
   assert.equal(drawn(STRESS_STEPS, null, () => {}).list.querySelectorAll(".testlab-step-body").length, 0);
   // A body is built only when its step is open.
   const built: StepId[] = [];
   const doc = new Window().document as unknown as Document;
-  phoneStepsSection(doc, HEAT_STEPS.map((id) => ({ id, summary: "", done: false, body: () => (built.push(id), []) })), { open: "mesh", choose: () => {} });
-  assert.deepEqual(built, ["mesh"]);
+  phoneStepsSection(doc, HEAT_STEPS.map((id) => ({ id, summary: "", done: false, body: () => (built.push(id), []) })), { open: "heat", choose: () => {} });
+  assert.deepEqual(built, ["heat"]);
 });
 
 test("400 seeded runs of heading and Next taps against a model of the step open", () => {
@@ -245,24 +242,24 @@ async function mounted(width: number, shared?: Parameters<typeof context>[1]) {
   return { c, page };
 }
 
-test("a phone: the stress set-up as five numbered steps, one open, each closed one saying what it holds", async () => {
+test("a phone: the stress set-up as four numbered steps, one open, each closed one saying what it holds", async () => {
   const { c, page } = await mounted(375);
-  // "What is it for?" stays over the steps; Set it up myself closes it.
+  // "What is it for?" first, alone: no step of the form shows until Set it up myself.
   assert.ok(c.q(".testlab-situations") !== null);
-  const order = [...c.ctx.properties.querySelectorAll(".testlab-situations, .testlab-steps")].map((e) => (e as unknown as HTMLElement).className);
-  assert.deepEqual(order, ["testlab-situations", "testlab-steps"]);
+  assert.equal(c.q(".testlab-steps"), null);
   await c.click("[data-testlab=situation-skip]");
-  assert.deepEqual(c.stepsShown(), ["1 Made of: OPEN", "2 What holds it: No face held yet", "3 What pushes: No load yet", "4 Mesh ✓: Normal", "5 Run: 3 things to set up first"]);
-  // Nothing of a closed step is drawn: the material's box is, the hold's isn't, and Run lives in step 5.
+  assert.equal(c.q(".testlab-situations"), null, "the guide goes as the form comes");
+  assert.deepEqual(c.stepsShown(), ["1 Material: OPEN", "2 Held in place: No face held yet", "3 Pushed: No load yet", "4 Run: 3 things to set up first"]);
+  // Nothing of a closed step is drawn: the material's box is, the hold's isn't, and Run lives in step 4.
   assert.ok(c.q("select[name=material]") !== null);
   assert.equal(c.q("[data-testlab=pick-held]"), null);
   assert.equal(c.q("[data-testlab=run]"), null);
-  assert.equal(c.q(".testlab-steps .testlab-step-body > section > h3")?.textContent, "Made of"); // kept in the page, hidden by the stylesheet
+  assert.equal(c.q(".testlab-steps .testlab-step-body > section > h3")?.textContent, "Material"); // kept in the page, hidden by the stylesheet
   // A material chosen: same undo step as on a wide screen, and step 1 stays open (nothing jumps under the finger).
   await c.choose("select[name=material]", "pla");
   assert.equal(c.steps.at(-1), "Make it of PLA");
   assert.equal(c.open(), "made");
-  assert.match(c.stepsShown()[0], /^1 Made of ✓: OPEN$/);
+  assert.match(c.stepsShown()[0], /^1 Material ✓: OPEN$/);
   // Next: step 2. Its pick button picks as ever; a tap holds a face, one undo step, and step 2 stays open while picking.
   await c.click("[data-testlab=step-next]");
   assert.equal(c.open(), "held");
@@ -281,7 +278,7 @@ test("a phone: the stress set-up as five numbered steps, one open, each closed o
   await c.click("[data-testlab=step-pushed]");
   assert.equal(c.open(), "pushed");
   assert.equal(c.picking(), false);
-  assert.deepEqual(c.stepsShown().slice(0, 2), ["1 Made of ✓: PLA", "2 What holds it ✓: 2 faces held"]);
+  assert.deepEqual(c.stepsShown().slice(0, 2), ["1 Material ✓: PLA", "2 Held in place ✓: 2 faces held"]);
   // Add load starts picking its faces in step 3; a tap pushes the bottom.
   await c.click("[data-testlab=add-load]");
   assert.equal(c.q("[data-testlab=pick-load]")?.textContent, "Done picking");
@@ -291,7 +288,7 @@ test("a phone: the stress set-up as five numbered steps, one open, each closed o
   await c.click("[data-testlab=pick-load]");
   assert.equal(c.open(), "pushed");
   // The Run step: Run, ready; its line says so while closed.
-  assert.equal(c.stepsShown()[4], "5 Run: Ready to run");
+  assert.equal(c.stepsShown()[3], "4 Run: Ready to run");
   await c.click("[data-testlab=step-run]");
   assert.ok(c.q("[data-testlab=run]") !== null);
   assert.equal(c.q<HTMLButtonElement>("[data-testlab=run]")!.disabled, false);
@@ -301,13 +298,16 @@ test("a phone: the stress set-up as five numbered steps, one open, each closed o
   // The open heading again: all closed, the whole list one line a step.
   await c.click("[data-testlab=step-run]");
   assert.equal(c.open(), null);
-  assert.deepEqual(c.stepsShown(), ["1 Made of ✓: PLA", "2 What holds it ✓: 2 faces held", "3 What pushes ✓: 1 load on 2 faces", "4 Mesh ✓: Normal", "5 Run: Ready to run"]);
-  // Mesh: the same choice, the same undo step; the line follows it.
-  await c.click("[data-testlab=step-mesh]");
+  assert.deepEqual(c.stepsShown(), ["1 Material ✓: PLA", "2 Held in place ✓: 2 faces held", "3 Pushed ✓: 1 load on 2 faces", "4 Run: Ready to run"]);
+  // The mesh: under Run's More options, shut; the same choice, one undo step; the fold's own line says it when it isn't Normal.
+  await c.click("[data-testlab=step-run]");
+  const more = () => c.q<HTMLDetailsElement>("[data-testlab=more-options]")!;
+  assert.equal(more().open, false);
+  assert.equal(more().querySelector("summary")!.textContent, "More options");
+  assert.ok(more().querySelector("select[name=mesh]") !== null);
   await c.choose("select[name=mesh]", "fine");
-  assert.equal(c.steps.at(-1), "Mesh: fine");
-  await c.click("[data-testlab=step-mesh]");
-  assert.equal(c.stepsShown()[3], "4 Mesh ✓: Fine");
+  assert.equal(c.steps.at(-1), "Detail: fine");
+  assert.equal(more().querySelector("summary")!.textContent, "More options (Detail: Fine)");
   page.unmount();
 });
 
@@ -315,10 +315,10 @@ test("a phone: the step open is kept through a remount (an Undo), and a fresh pa
   const first = await mounted(375);
   await first.c.click("[data-testlab=situation-skip]");
   await first.c.choose("select[name=material]", "pla");
-  await first.c.click("[data-testlab=step-mesh]");
+  await first.c.click("[data-testlab=step-pushed]");
   first.page.unmount();
   const again = await mounted(375, first.c.shared); // Undo remounts TestLab on the same project and graph
-  assert.equal(again.c.open(), "mesh");
+  assert.equal(again.c.open(), "pushed");
   again.page.unmount();
   // Another project (another graph): nothing chosen, so the first step not filled in, the hold.
   const other = await mounted(375, { project: first.c.shared.project, graph: new DependencyGraph(), steps: [] });
@@ -341,20 +341,20 @@ test("a phone: a situation set up opens Run, the steps say what it wrote", async
   assert.equal(c.q(".testlab-situations-guide"), null);
   assert.equal(c.open(), "run");
   assert.ok(c.q("[data-testlab=run]") !== null);
-  assert.deepEqual(c.stepsShown(), ["1 Made of ✓: PLA", "2 What holds it ✓: 1 face held", "3 What pushes ✓: 1 load on 1 face", "4 Mesh ✓: Normal", "5 Run: OPEN"]);
+  assert.deepEqual(c.stepsShown(), ["1 Material ✓: PLA", "2 Held in place ✓: 1 face held", "3 Pushed ✓: 1 load on 1 face", "4 Run: OPEN"]);
   const s = c.study();
   assert.ok(s.kind === "static");
   assert.deepEqual([s.fixtures[0].faces.map((f) => f.label), s.loads[0].faces.map((f) => f.label)], [["Bottom face"], ["Top face"]]);
   page.unmount();
 });
 
-test("a phone: the heat set-up as four numbered steps", async () => {
+test("a phone: the heat set-up as three numbered steps", async () => {
   setHeatShown(true);
   try {
     const { c, page } = await mounted(375);
     await c.click("[data-testlab=kind-heat]");
     if (c.q("[data-testlab=situation-skip]")) await c.click("[data-testlab=situation-skip]");
-    assert.deepEqual(c.stepsShown(), ["1 Made of: OPEN", "2 Heat in and out: Nothing yet", "3 Mesh ✓: Normal", "4 Run: 2 things to set up first"]);
+    assert.deepEqual(c.stepsShown(), ["1 Material: OPEN", "2 Heat in and out: Nothing yet", "3 Run: 2 things to set up first"]);
     await c.click("[data-testlab=step-next]");
     assert.equal(c.open(), "heat");
     await c.click("[data-testlab=add-held]"); // starts picking its faces, as on a wide screen
@@ -363,7 +363,7 @@ test("a phone: the heat set-up as four numbered steps", async () => {
     assert.equal(c.open(), "heat");
     await c.click("[data-testlab=add-cooler]");
     await c.tap(4);
-    await c.click("[data-testlab=step-mesh]"); // picking ends in another step
+    await c.click("[data-testlab=step-run]"); // picking ends in another step
     assert.equal(c.picking(), false);
     assert.equal(c.stepsShown()[1], "2 Heat in and out ✓: 1 hold, 1 cooled");
     assert.equal(c.q("select[name=heat-mesh]") !== null, true);
@@ -472,11 +472,12 @@ test("R2c: on a phone every way picking starts leaves the sheet open; the view's
 
 test("a wide screen: no steps, the set-up as one page as before; turned to a phone's width, steps", async () => {
   const { c, page } = await mounted(1024);
+  assert.equal(c.q("[data-testlab=run]"), null, "What is it for? alone first");
   await c.click("[data-testlab=situation-skip]");
   assert.equal(c.q(".testlab-steps"), null);
   for (const sel of ["select[name=material]", "[data-testlab=pick-held]", "[data-testlab=add-load]", "select[name=mesh]", "[data-testlab=run]"]) assert.ok(c.q(sel) !== null, sel);
   const headings = [...c.ctx.properties.querySelectorAll("h3")].map((h) => h.textContent);
-  assert.deepEqual(headings, ["Made of", "Held here", "Pushed here", "Mesh"]);
+  assert.deepEqual(headings, ["1 Material", "2 Held in place", "3 Pushed", "4 Run"]);
   c.win.happyDOM.setViewport({ width: 375, height: 667 });
   await c.settle();
   assert.ok(c.q(".testlab-steps") !== null, "redrawn as steps when the window narrows");
@@ -496,13 +497,13 @@ test("a phone: the panel says when a look-up is under way, whose end draws it ag
   // Hold the stand-in Design's answers: a step's heading draws the step at once, then looks the study up again.
   const held: (() => void)[] = (heldLookUps = []);
   try {
-    await c.click("[data-testlab=step-mesh]");
-    assert.equal(c.open(), "mesh", "the step is open before the look-up ends");
+    await c.click("[data-testlab=step-run]");
+    assert.equal(c.open(), "run", "the step is open before the look-up ends");
     assert.equal(held.length, 1);
     assert.equal(panel.dataset.lookingUp, "true", "and the panel says a look-up is under way");
     // More look-ups while the first is under way (another heading, then back): the earlier ones ending leave the mark.
+    await c.click("[data-testlab=step-held]");
     await c.click("[data-testlab=step-run]");
-    await c.click("[data-testlab=step-mesh]");
     assert.equal(held.length, 3);
     const before = c.q("select[name=mesh]")!;
     assert.ok(before !== null);

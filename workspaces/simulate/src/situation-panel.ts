@@ -13,17 +13,18 @@ import { DOWN_WAYS, GUIDE_UNITS, WAYS, aroundFluidWords, downWords, firstProblem
 import { numberBox } from "./number-box.ts";
 
 /** The line under "What is it for?": what a situation does, and what it never does. */
-export const CHOOSER_WORDS = "Pick the closest and it asks for each part of the set-up, step by step. You tap every face yourself, and everything it sets stays in the usual boxes to check.";
+export const CHOOSER_WORDS = "Pick the closest. It asks one thing at a time, and you can check it all after.";
 
 /** The chooser's own button: skip it and set the study up by hand. */
 export const MYSELF = "Set it up myself";
 
-/** What the chooser does: start a situation, close (set it up by hand) or open again. */
+/** The form's small way back to the chooser, while nothing is set up yet. */
+export const GUIDE_ME = "Guide me instead";
+
+/** What the chooser does: start a situation, or close and set the study up by hand (the form then has the way back). */
 export interface ChooserUi {
-  open: boolean;
   start: (id: string) => void;
   skip: () => void;
-  reopen: () => void;
 }
 
 const make = (doc: Document) => <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
@@ -41,15 +42,11 @@ const buttonOf = (doc: Document, text: string, data: string, run: () => void): H
   return b;
 };
 
-/** "What is it for?" over an empty study of `kind`: a button a situation, then Set it up myself; closed, one button to open it again. */
+/** "What is it for?" over an empty study of `kind`: a card a situation, then Set it up myself. */
 export function situationChooser(doc: Document, kind: TestStudy["kind"], ui: ChooserUi): HTMLElement {
   const el = make(doc);
   const box = el("section", "testlab-situations");
   box.setAttribute("aria-label", "Start from a situation");
-  if (!ui.open) {
-    box.append(buttonOf(doc, "Start from a situation…", "situation-open", ui.reopen));
-    return box;
-  }
   box.append(el("h3", undefined, "What is it for?"), el("p", "testlab-page-words", CHOOSER_WORDS));
   const list = el("ul", "testlab-situations-list");
   for (const s of situationsFor(kind)) {
@@ -60,7 +57,9 @@ export function situationChooser(doc: Document, kind: TestStudy["kind"], ui: Cho
     li.append(b);
     list.append(li);
   }
-  box.append(list, buttonOf(doc, MYSELF, "situation-skip", ui.skip));
+  const skip = buttonOf(doc, MYSELF, "situation-skip", ui.skip);
+  skip.className = "testlab-situations-skip";
+  box.append(list, skip);
   return box;
 }
 
@@ -99,7 +98,7 @@ export function guideSection(doc: Document, ui: GuideUi): HTMLElement {
   const number = (name: string, value: number, set: (v: number) => void, label: string) =>
     numberBox(doc, { name, value: Number.isFinite(value) ? value : "", label, change: set, refuse: () => set(Number.NaN) });
   const select = (name: string, label: string, options: readonly { value: string; words: string }[], chosen: string, set: (v: string) => void, grouped?: readonly { id: string; name: string }[]) => {
-    const s = el("select");
+    const s = el("select", "dark-select");
     s.name = name;
     s.setAttribute("aria-label", label);
     for (const o of options) s.append(Object.assign(el("option", undefined, o.words), { value: o.value }));

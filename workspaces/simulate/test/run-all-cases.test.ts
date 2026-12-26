@@ -290,14 +290,14 @@ test("the page: Run all tests each case alone on one lent body, lists them worst
   assert.equal(p.lending.out, 0);
   // Worst first: Case 2 (0.8, would break), Case 3 (1.6), Case 1 (3.2); the worst shown in the panel and heading.
   assert.deepEqual(p.verdicts(), ["Case 2|Would break|Safety factor 0.875*", "Case 3|Holds, just|Safety factor 1.75", "Case 1|Holds|Safety factor 3.5"]);
-  assert.equal(p.heading(), "Study 1, Case 2: static stress");
+  assert.equal(p.heading(), "Strength test: Case 2");
   assert.equal(p.factor(), "0.875");
   assert.equal(p.q(".testlab-page-state")?.textContent, "Up to date with the design.");
   assert.equal(p.status(), "");
   assert.equal(p.steps.length, 0, "running stores nothing: no undo step");
   // Tap Case 1 in the list: its own result, no new test.
   await p.click(`.testlab-case-verdict[data-case=${cases[0].id}]`);
-  assert.equal(p.heading(), "Study 1, Case 1: static stress");
+  assert.equal(p.heading(), "Strength test: Case 1");
   assert.equal(p.factor(), "3.5");
   assert.equal(p.kernel.tests.length, 3);
   assert.deepEqual(p.verdicts().map((x) => x.endsWith("*")), [false, false, true]);
@@ -328,7 +328,7 @@ test("the page: one case run shows the others as not run; any edit drops every c
   const p = await page(withCases([10, 40]).data);
   const cases = p.study().cases!;
   // Case 2 is shown first after Add a load case? Here the page opens on the first case.
-  assert.equal(p.heading(), "Study 1, Case 1: static stress");
+  assert.equal(p.heading(), "Strength test: Case 1");
   await p.click("[data-testlab=run]");
   assert.deepEqual(p.verdicts(), ["Case 1|Holds|Safety factor 3.5*", "Case 2|Not run yet"]);
   assert.match(p.q(".testlab-case-verdicts-words")!.textContent!, /^1 not run yet, so the worst may be it: press Run all cases\.$/);
@@ -411,7 +411,7 @@ test("the page: after the design changes, a Run of one case drops the other case
   assert.equal(p.q(".testlab-case-verdicts")?.getAttribute("data-stale"), "true");
   assert.equal(p.q(".testlab-case-verdicts-words")?.textContent, "Out of date: the design changed since these were run.");
   // Run the shown case (Case 2, the worst) alone: Case 1's old answer is not kept as if up to date.
-  assert.equal(p.heading(), "Study 1, Case 2: static stress");
+  assert.equal(p.heading(), "Strength test: Case 2");
   await p.click("[data-testlab=run]");
   assert.deepEqual(p.verdicts(), ["Case 2|Would break|Safety factor 0.875*", "Case 1|Not run yet"]);
   assert.equal(p.q(".testlab-case-verdicts")?.getAttribute("data-stale"), "false");

@@ -1,0 +1,13 @@
+/* TestLab: the part being tested, with Change part beside it (page.ts `topOf`), and what the panel says while the part is
+   picked in the view or another one is asked about (`drawNoPart`, `drawAsking`). Tokens only; ":not(#none)" lifts a rule over
+   the base layout's "#workspace button". */
+.testlab-part { display: flex; align-items: center; justify-content: space-between; gap: var(--look-space-2); margin: 0 0 var(--look-space-2); }
+.testlab-part .testlab-page-body { flex: 1 1 auto; margin: 0; font-size: 14px; }
+.testlab-part button:not(#none) { flex: none; margin: 0; }
+.testlab-part.testlab-part-pick { flex-wrap: wrap; justify-content: flex-start; margin: 0; }
+.testlab-part.testlab-part-pick p { flex: 1 1 100%; margin: 0; }
+.testlab-part.testlab-part-pick .testlab-part-ask { font-size: 16px; font-weight: 600; line-height: 1.35; }
+.testlab-part.testlab-part-pick button:not(#none) { min-height: 36px; margin-top: var(--look-space-1); }
+@media (max-width: 640px) {
+  .testlab-part button:not(#none), .testlab-part.testlab-part-pick button:not(#none) { min-height: 44px; }
+}

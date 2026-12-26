@@ -35,7 +35,7 @@ export type { AimArrow, AimPointer, BuildAreaShown, CornerView, ExtrudeArrow, Ex
 export { NO_HIGHLIGHT, ORIGIN_AT_FIRST } from "./model/viewport.ts";
 export type { AnalysisOverlay, OverlayMark, OverlayPlace, OverlaySeverity, OverlayTarget } from "./model/overlay.ts";
 export { overlayPlaces, SEVERITY_COLOURS, triangleColours, worstSeverity, legendSwatch } from "./model/overlay.ts";
-export type { BodyFaces, BodyLender, Converter, DataRep, Delivery, FaceFinder, FaceFound, ImageRep, LeftOut, LeftOutOf, LentBody, ListedObject, Lister, MeshRep, OutlineRep, Plane, Producer, Producible, Representation, RepresentationKind, RepresentationOf, SolidRep } from "./model/representation.ts";
+export type { BodiesDrawer, BodiesDrawn, BodyFaces, BodyLender, Converter, DataRep, Delivery, FaceFinder, FaceFound, ImageRep, LeftOut, LeftOutOf, LentBody, ListedObject, Lister, MeshRep, OutlineRep, Plane, Producer, Producible, Representation, RepresentationKind, RepresentationOf, SolidRep } from "./model/representation.ts";
 export type { Cost, GraphNode, Staleness } from "./model/graph.ts";
 export { DependencyGraph } from "./model/graph.ts";
 export type { DownstreamSource, DownstreamState, DownstreamSummary } from "./model/downstream.ts";

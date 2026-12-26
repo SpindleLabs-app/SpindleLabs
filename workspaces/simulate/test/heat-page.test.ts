@@ -8,6 +8,7 @@ import { meshSizeOf } from "../src/heat-mesh.ts";
 import { heatPlace, outsideWords } from "../src/heat-results.ts";
 import { COLDEST_OVERLAY, heatGroupOverlay, HEAT_ABOUT, HOTTEST_OVERLAY, mountTestLabPage, readTestFile, readTestLab, setHeatShown, studyNode, TEST_FILE_VERSION, type HeatStudy } from "../src/index.ts";
 import { quietHistory } from "./quiet-history.ts";
+import { byHand } from "./by-hand.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -163,7 +164,7 @@ test("without ?heat the page is the stress page it was: no Strength or Heat choi
   const page = mountTestLabPage(c.ctx);
   await page.ready;
   assert.equal(c.q("[data-testlab=kind-heat]"), null);
-  assert.match(c.ctx.properties.textContent!, /Study 1: static stress/);
+  assert.match(c.ctx.properties.textContent!, /^Strength test/);
   page.unmount();
   setHeatShown(null);
 });
@@ -175,19 +176,20 @@ test("Heat: one undo step makes the heat study on the body the stress study test
   await page.ready;
   assert.equal(c.q("[data-testlab=kind-static]")!.getAttribute("aria-pressed"), "true");
   await c.click("[data-testlab=kind-heat]");
+  byHand(c.ctx.properties);
   assert.deepEqual(c.steps, ["Test Body 1", "Add heat study"]);
   assert.equal(c.heat()!.body!.label, "Body 1");
-  assert.match(c.ctx.properties.textContent!, /Heat study 2: heat/);
+  assert.match(c.ctx.properties.textContent!, /^StrengthHeatHeat test/);
   assert.equal(c.q("[data-testlab=kind-heat]")!.getAttribute("aria-pressed"), "true");
   assert.match(c.status(), /Choose what the part is made of/);
   page.unmount();
   const again = mountTestLabPage(c.ctx);
   await again.ready;
-  assert.match(c.ctx.properties.textContent!, /Heat study 2: heat/, "the same graph: still on Heat");
+  assert.match(c.ctx.properties.textContent!, /^StrengthHeatHeat test/, "the same graph: still on Heat");
   // Back to Strength: no new study, the stress one as it was.
   await c.click("[data-testlab=kind-static]");
   assert.deepEqual(c.steps, ["Test Body 1", "Add heat study"]);
-  assert.match(c.ctx.properties.textContent!, /Study 1: static stress/);
+  assert.match(c.ctx.properties.textContent!, /^StrengthHeatStrength test/);
   again.unmount();
   setHeatShown(null);
 });
@@ -198,6 +200,7 @@ test("groups: added, their faces tapped (each one named undo step), painted, and
   const page = mountTestLabPage(c.ctx);
   await page.ready;
   await c.click("[data-testlab=kind-heat]");
+  byHand(c.ctx.properties);
   await c.click("[data-testlab=add-held]");
   assert.match(c.viewport.element.querySelector("#testlab-view-hint")!.textContent!, /^Tap the faces Hold 1 holds at its temperature\./);
   await c.tap(0);
@@ -240,6 +243,7 @@ test("H5b: Cool every other face adds the rule with nothing to tap, paints the r
   const page = mountTestLabPage(c.ctx);
   await page.ready;
   await c.click("[data-testlab=kind-heat]");
+  byHand(c.ctx.properties);
   await c.type("select[name=heat-material]", "pla");
   await c.click("[data-testlab=add-held]");
   await c.tap(0);
@@ -281,6 +285,7 @@ test("H5b: Cool every other face adds the rule with nothing to tap, paints the r
 /** A heat study ready to run: PLA, Top face held at 80 °C, Front face in still air at 20 °C (faces apart: 0 and 2). */
 async function readyStudy(c: ReturnType<typeof context>) {
   await c.click("[data-testlab=kind-heat]");
+  byHand(c.ctx.properties);
   await c.type("select[name=heat-material]", "pla");
   await c.click("[data-testlab=add-held]");
   await c.tap(0);
@@ -420,13 +425,15 @@ test("Run refuses in words before calling the kernel: no body, no material, touc
   // Two bodies: nothing is tested until one is picked. Heat first, then Body 1 picked from the list.
   await c.click("[data-testlab=kind-heat]");
   assert.equal(c.heat()!.body, null);
-  assert.match(c.ctx.properties.textContent!, /Pick a body to test from the list\./);
+  assert.match(c.ctx.properties.textContent!, /Pick the part you want to test from the list/);
+  assert.equal(c.q("[data-testlab=run]"), null, "no Run before there is a part");
   const radio = c.ctx.browser.querySelector("input[type=radio]") as HTMLInputElement;
   radio.checked = true;
   radio.dispatchEvent(new (c.ctx.browser.ownerDocument.defaultView as unknown as typeof globalThis).Event("change"));
   await c.settle();
   assert.equal(c.heat()!.body!.label, "Body 1");
   assert.equal(c.steps.at(-1), "Test Body 1");
+  byHand(c.ctx.properties);
   await c.click("[data-testlab=add-held]");
   await c.tap(0);
   await c.click("[data-testlab=add-held]");
@@ -491,11 +498,11 @@ test("Mesh (H4f): Normal sends no size; Fine sends the part's own size halved, o
   await page.ready;
   await readyStudy(c);
   assert.equal(c.q<HTMLSelectElement>("select[name=heat-mesh]")!.value, "normal");
-  assert.match(c.q(".testlab-heat-mesh .testlab-page-words")!.textContent!, /^Normal: the size the kernel picks/);
+  assert.match(c.q(".testlab-heat-mesh .testlab-page-words")!.textContent!, /^Normal: the size TestLab picks/);
   await c.click("[data-testlab=run]");
   assert.equal("size" in c.kernel.tests[0].test, false);
   await c.type("select[name=heat-mesh]", "fine");
-  assert.equal(c.steps.at(-1), "Mesh: fine");
+  assert.equal(c.steps.at(-1), "Detail: fine");
   assert.equal(c.heat()!.mesh, "fine");
   assert.match(c.q(".testlab-heat-mesh .testlab-page-words")!.textContent!, /^Fine: half the usual size/);
   await c.click("[data-testlab=run]");
@@ -786,6 +793,7 @@ test("°F (H5c2): typed and shown in °F, kept and sent in °C; every word on th
   const page = mountTestLabPage(c.ctx);
   await page.ready;
   await c.click("[data-testlab=kind-heat]");
+  byHand(c.ctx.properties);
   await c.type("select[name=heat-material]", "pla");
   await c.click("[data-testlab=add-held]");
   await c.tap(0);

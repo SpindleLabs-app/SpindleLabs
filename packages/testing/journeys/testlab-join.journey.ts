@@ -13,6 +13,7 @@ import { mountTestLabPage, readTestFile, readTestLab, setLoad } from "@fission/s
 import { rerunTestFile, type RerunReport } from "../src/testlab-rerun.ts";
 import { nodeKernel } from "../src/node-kernel.ts";
 import { quietHistory } from "../../../workspaces/simulate/test/quiet-history.ts";
+import { byHand } from "../../../workspaces/simulate/test/by-hand.ts";
 
 const { Window } = await import("happy-dom");
 const kernel = nodeKernel();
@@ -127,6 +128,7 @@ async function joinAll(t: ReturnType<typeof setUp>, ids: string[], all = false) 
 
 /** Steel, held at x = 0 (Box 1's end) and 100 N down on x = `end` (Box 2's end). */
 async function cantilever(t: ReturnType<typeof setUp>, end: number) {
+  byHand(t.ctx.properties);
   t.choose("material", "steel-a36");
   t.last("[data-testlab=pick-held]")!.click();
   const [root] = facesAt(t.mesh(), 0, 0);
@@ -223,6 +225,7 @@ test("bodies apart are refused in words before Run, and Run says the same", asyn
   const apart = "Body 1 and Body 2 don't all touch, so they can't be joined into one part (joining them gives 2 separate pieces). Move them in Design so they touch or overlap, or test them one at a time.";
   assert.ok(t.status().includes(apart), t.status());
   // Set up fully (held at x = 0, pushed at x = 50): Run still refuses in the same words, and shows nothing.
+  byHand(t.ctx.properties);
   t.choose("material", "pla");
   t.last("[data-testlab=pick-held]")!.click();
   await t.tap(facesAt(t.mesh(), 0, 0)[0]);
@@ -245,6 +248,7 @@ test("a face inside the join is lost in words; faces made one with an unpicked f
   await page.ready;
   await t.testBody(0);
   await joinAll(t, [`body:${design.timeline.features[0].id}`, `body:${design.timeline.features[1].id}`]);
+  byHand(t.ctx.properties);
   t.choose("material", "pla");
   // Hold Box 1's x = 20 end: it lies wholly against Box 2, so the join leaves none of it outside.
   t.last("[data-testlab=pick-held]")!.click();

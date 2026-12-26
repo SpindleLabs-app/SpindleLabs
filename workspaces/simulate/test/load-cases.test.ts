@@ -28,6 +28,7 @@ import {
   type Study,
   type TestLabData,
 } from "../src/study.ts";
+import { byHand } from "./by-hand.ts";
 
 const body = { ref: { kind: "body" as const, id: "body:feature-1" as StableId }, label: "Body 1" };
 const face = (name: string): HeldFace => ({ ref: { kind: "face", id: `body:feature-1/${name}` as StableId }, label: name });
@@ -316,15 +317,16 @@ async function page() {
   const study = () => readTestLab(project.workspaces.simulate).studies.find((s) => s.kind === "static") as Study;
   const mounted = mountTestLabPage(ctx);
   await mounted.ready;
+  byHand(ctx.properties);
   await settle();
   return { win, ctx, q, all, click, tap, settle, steps, study, viewport };
 }
 
 test("the page: Add a load case, each case its own loads and heading, a load added to the case shown, rename and remove", async () => {
   const p = await page();
-  await p.click("[data-testlab=situation-skip]");
-  // One case: no case buttons, only Add a load case under Add load.
+  // One case: no case buttons, and Add a load case only once there is a load.
   assert.equal(p.q(".testlab-cases"), null);
+  assert.equal(p.q("[data-testlab=add-case]"), null);
   await p.click("[data-testlab=add-load]");
   await p.tap(0);
   assert.equal(p.study().loads.length, 1);
@@ -334,7 +336,7 @@ test("the page: Add a load case, each case its own loads and heading, a load add
   // Two cases, Case 2 shown (empty), and the heading says which.
   const pressed = () => p.all(".testlab-case").map((b) => `${b.textContent}${b.getAttribute("aria-pressed") === "true" ? "*" : ""}`);
   assert.deepEqual(pressed(), ["Case 1", "Case 2*"]);
-  assert.equal(p.q("h2")?.textContent, "Study 1, Case 2: static stress");
+  assert.equal(p.q("h2")?.textContent, "Strength test: Case 2");
   assert.equal(p.all(".testlab-page-load").length + p.all("[data-testlab=remove-load]").length, 0);
   assert.equal(p.q("[data-testlab=add-case]")?.textContent, "Add another load case");
   // Its Run problems name the case.
@@ -348,7 +350,7 @@ test("the page: Add a load case, each case its own loads and heading, a load add
   const n = p.steps.length;
   await p.click(`[data-case=${s.cases![0].id}]`);
   assert.deepEqual(pressed(), ["Case 1*", "Case 2"]);
-  assert.equal(p.q("h2")?.textContent, "Study 1, Case 1: static stress");
+  assert.equal(p.q("h2")?.textContent, "Strength test: Case 1");
   assert.equal(p.steps.length, n);
   assert.doesNotMatch(p.ctx.properties.textContent ?? "", /pushes on nothing/);
   // Rename: one undo step; a clash is refused in words and stores nothing.
@@ -371,5 +373,5 @@ test("the page: Add a load case, each case its own loads and heading, a load add
   assert.equal(p.study().cases, undefined);
   assert.deepEqual(p.study().loads.map((l) => l.faces.map((f) => f.ref.id)), [["body:feature-1/top"]]);
   assert.equal(p.q(".testlab-cases"), null);
-  assert.equal(p.q("h2")?.textContent, "Study 1: static stress");
+  assert.equal(p.q("h2")?.textContent, "Strength test");
 });

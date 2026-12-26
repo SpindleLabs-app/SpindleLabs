@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RepresentationRegistry, type MeshRep, type OutlineRep, type SolidRep, XY_PLANE } from "../src/model/representation.ts";
+import { emptyProject, type StableId } from "../src/index.ts";
 
 const box: SolidRep = { kind: "solid", spec: { box: { width: 1, depth: 2, height: 3 } } };
 const tri: MeshRep = { kind: "mesh", positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] };
@@ -57,4 +58,21 @@ test("a producer returning the wrong kind is caught", async () => {
   const r = new RepresentationRegistry();
   r.registerProducer("odd", "solid", () => tri);
   await assert.rejects(r.deliver({ type: "odd", id: "o" }, ["solid"]), /solid producer for odd returned mesh/);
+});
+
+test("bodiesDrawn: null with no drawer; the drawer's answer as it is; one drawer a workspace; a face on no body refused", async () => {
+  const r = new RepresentationRegistry();
+  const project = emptyProject();
+  assert.equal(await r.bodiesDrawn("design", project), null);
+  // Two bodies of 1 and 2 faces, one triangle a face: faces 0, 1 and 2.
+  const drawn = (faces: number[]) => ({
+    mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], normals: Array(9).fill(0) as number[], indices: faces.flatMap(() => [0, 1, 2]), triangle_faces: faces, edge_lines: [], edge_line_edges: [] },
+    bodies: [1, 2].map((n) => ({ ref: { kind: "body" as const, id: `body:feature-${n}` as StableId }, faces: n })),
+  });
+  let faces = [0, 1, 2];
+  r.registerBodiesDrawer("design", async () => drawn(faces));
+  assert.deepEqual(await r.bodiesDrawn("design", project), drawn([0, 1, 2]));
+  assert.throws(() => r.registerBodiesDrawer("design", async () => drawn([])), /design already draws its bodies/);
+  faces = [0, 1, 3]; // the last body's faces end at 2: a click there would be on nothing
+  await assert.rejects(r.bodiesDrawn("design", project), /drew a face on no body/);
 });
