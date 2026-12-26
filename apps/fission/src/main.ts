@@ -2453,6 +2453,7 @@ if (previews().demo)
     const tour = demoTour({
       project: () => ctx.project,
       viewport: ctx.viewport,
+      cover: (top) => viewer.setCover(top),
       openDemo: () => {
         openProject(text, DEMO_FILE);
         location.hash = "#design";
