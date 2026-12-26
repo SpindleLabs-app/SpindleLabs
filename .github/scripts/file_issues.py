@@ -174,6 +174,7 @@ FUZZ_TARGETS = {
     "Kernel boolean fuzzing": "kernel's booleans",
     "Kernel solve fuzzing": "kernel's sketch solver",
     "Kernel regions fuzzing": "kernel's sketch regions",
+    "Kernel brep_cache fuzzing": "kernel's saved-shapes reader",
     # .github/scripts/fuzz_matrix.py (every target in the nightly matrix)
     "Kernel fuzz matrix check": "kernel's list of fuzz targets",
 }
