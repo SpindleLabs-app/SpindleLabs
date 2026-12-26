@@ -73,12 +73,12 @@ test("hand-worked: the marker moved past Extrude 1 puts its plate out of date, n
 test("hand-worked: suppressing names the item suppressed, for its own results and for what is built from it", () => {
   const { edit, now } = linked();
   // Extrude 1 suppressed: its plate. The part is still the cylinder: no Stress.
-  assert.deepEqual(edit(suppressItem(now(), "feature-11", true)), { plate: "you suppressed Extrude 1" });
-  assert.deepEqual(edit(suppressItem(now(), "feature-11", false)), { plate: "you unsuppressed Extrude 1" });
+  assert.deepEqual(edit(suppressItem(now(), "feature-11", true)), { plate: "you turned off Extrude 1" });
+  assert.deepEqual(edit(suppressItem(now(), "feature-11", false)), { plate: "you turned on Extrude 1" });
   // Sketch 1 suppressed: its cut, and Extrude 1's plate (Extrude 1 builds no body without it), both naming the sketch.
-  assert.deepEqual(edit(suppressItem(now(), "sketch-2", true)), { plate: "you suppressed Sketch 1", cut: "you suppressed Sketch 1" });
+  assert.deepEqual(edit(suppressItem(now(), "sketch-2", true)), { plate: "you turned off Sketch 1", cut: "you turned off Sketch 1" });
   // The cylinder suppressed: the part is the box now (Extrude 1 still has its sketch suppressed), so Stress hears.
-  assert.deepEqual(edit(suppressItem(now(), "feature-12", true)), { stress: "you suppressed the cylinder" });
+  assert.deepEqual(edit(suppressItem(now(), "feature-12", true)), { stress: "you turned off the cylinder" });
 });
 
 test("hand-worked: editing an early item names it; a reorder that changes no build changes nothing outside the part", () => {
@@ -195,7 +195,7 @@ test("seeded: random timeline edits put out of date exactly what the model says,
       } else if (r < 0.4) {
         const f = pick(items);
         after = suppressItem(doc, f.id, !f.suppressed);
-        [words, kind] = [`you ${f.suppressed ? "unsuppressed" : "suppressed"} ${called(f)}`, "suppress"];
+        [words, kind] = [`you turned ${f.suppressed ? "on" : "off"} ${called(f)}`, "suppress"];
       } else if (r < 0.55 && sketches.length > 0) {
         const s = pick(sketches);
         const p = pick(s.points);

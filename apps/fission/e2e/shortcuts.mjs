@@ -158,10 +158,20 @@ try {
       await page.waitForSelector("#command-search-input", { state: "detached" });
       await page.keyboard.press("s");
       await page.waitForSelector("#command-search-input", { state: "visible" });
-      // "mirror" finds the three Mirror body rows; the shell's Undo, Redo, Save, Open, New and Settings are listed;
+      // "mirror" finds Mirror, one row that asks for the rest; the shell's Undo, Redo, Save, Open, New and Settings are listed;
       // Duplicate shows its key.
       await page.fill("#command-search-input", "mirror");
-      assert.deepEqual(await names(), ["Mirror body: Across XY", "Mirror body: Across XZ", "Mirror body: Across YZ"]);
+      assert.deepEqual(await names(), ["Mirror"]);
+      // The plain words for a job find its tool, saying what to do; what there is no tool for says so.
+      const words = () => page.$$eval("#command-search-list li", (ls) => ls.map((l) => l.textContent));
+      await page.fill("#command-search-input", "bigger");
+      assert.deepEqual(await names(), ["Scale"]);
+      await page.fill("#command-search-input", "hole");
+      assert.ok((await words()).some((w) => w.startsWith("Create sketchFor a hole: draw a circle")), String(await words()));
+      await page.fill("#command-search-input", "text");
+      assert.deepEqual(await words(), ["TextDesignLab has no text tool yet, so letters can't be put on a part."]);
+      await page.fill("#command-search-input", "zebra");
+      assert.equal(await page.textContent(".command-search-none"), "Nothing found for “zebra”. Try a simpler word, like move, copy or box.");
       await page.fill("#command-search-input", "");
       const every = await names();
       for (const n of ["Undo", "Redo", "Save", "Open…", "New", "Settings", "Export STL"]) assert.ok(every.includes(n), `${n} in ${every}`);

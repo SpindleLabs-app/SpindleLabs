@@ -82,7 +82,7 @@ await check("1280: the snapping help folds under How points snap; Snap to grid's
   const before = await page.evaluate(() => ({ open: document.querySelector(".sketch-snap-more").open, shown: document.querySelector("#sketch-snap-help").checkVisibility(), words: /where you click/.test(document.querySelector("#sketch-snap-help").textContent) }));
   assert.deepEqual(before, { open: false, shown: false, words: true }, "folded, its words still in the page");
   const box = await page.evaluate(() => {
-    const l = document.querySelector(".sketch-grid-snap"), i = l.querySelector("input");
+    const l = document.querySelector("label:has(#sketch-grid-snap)"), i = l.querySelector("input");
     const lr = l.getBoundingClientRect(), ir = i.getBoundingClientRect();
     return { atStart: ir.left - lr.left <= 5 /* the box's own 3-4 px margin; stretched it sat ~80 px in */, narrow: ir.width <= 30 };
   });

@@ -6,7 +6,7 @@
 // set. Run with `npm run e2e` (after `npm run build`). Helpers as extrude-drag.mjs's.
 import assert from "node:assert/strict";
 import { bounds, launch, untilBodies } from "./browser.mjs";
-import { closePanels, openPanel, sheetsClearFor } from "./start.mjs";
+import { closePanels, openPanel, sheetsClearFor, pickEnd } from "./start.mjs";
 import { readFileSync } from "node:fs";
 import { preview } from "vite";
 
@@ -214,7 +214,7 @@ const nearAll = (got, want, what) => got.flat().forEach((x, i) => assert.ok(Math
 try {
   for (const { width, touch, d } of [{ width: 1280, touch: false, d: 10 }, { width: 375, touch: true, d: 8 }]) {
     const how = `${width} px${touch ? ", taps and a finger" : ""}`;
-    await check(`Symmetric: Flip greyed, the preview at 1200 × d, a dragged arrow, OK makes it half each way from the plane (${how})`, async () => {
+    await check(`Half each way: no Flip, the preview at 1200 × d, a dragged arrow, OK makes it half each way from the plane (${how})`, async () => {
       const page = await fresh(width, touch);
       const press = (sel) => (touch ? page.tap(sel) : page.click(sel));
       await press("#extrude");
@@ -222,9 +222,8 @@ try {
       assert.equal(await page.textContent("#extrude-profile"), "Sketch 1");
       if (touch) await openPanel(page, "properties", true);
       await page.fill("#extrude-distance", "-6");
-      await press("#extrude-symmetric");
-      assert.equal(await page.getAttribute("#extrude-symmetric", "aria-pressed"), "true");
-      assert.equal(await page.isDisabled("#extrude-flip"), true, "no Flip while symmetric");
+      await pickEnd(page, "extrude-ends", "symmetric");
+      assert.equal(await page.isVisible("#extrude-flip"), false, "no Flip while half goes each way");
       assert.equal(await page.inputValue("#extrude-distance"), "6", "a negative distance made positive");
       await until(page, () => document.querySelector("#extrude-panel").dataset.previewVolume === "7200", null, "the preview at 6 mm", panelState);
       if (shots) await page.screenshot({ path: `${shots}/symmetric-preview-${width}.png` });

@@ -8,14 +8,14 @@
 // selected, so "2" and Enter make the chamfer (Extrude's
 // `typesStraightAway`); never on a touch screen, whose keyboard would cover
 // the view. Enter anywhere in the panel but on a button is OK; Escape is
-// Cancel. The workspace drives it. Styles: src/styles/chamfer-panel.css.
+// Cancel. The workspace drives it. Styles: src/styles/tool-panel.css.
 
 import { wordsInUnit } from "@fission/core";
 import { currentUnit } from "@fission/ui";
 import { CHAMFER_KINDS, DEFAULT_ANGLE, DEFAULT_CHAMFER, edgesWords, KIND_WORDS, type ChamferKind } from "./chamfer-tool.ts";
 import { EDIT_EDGES_NOTE, type EditableChamfer } from "./chamfer.ts";
 import { typesStraightAway } from "./extrude-panel.ts";
-import { sizeBox } from "./properties.ts";
+import { lengthBox, numberInput, tickRow, toolFoot, toolRow } from "./tool-panel.ts";
 
 export interface ChamferEvents {
   /** A box, the type or Flip changed: the error put away. */
@@ -57,6 +57,9 @@ export interface ChamferPanel {
 /** Flip's tooltip. */
 export const FLIP_TITLE = "Flip: measure the first size along the other face";
 
+/** The modeller's refusal of a size that leaves no room beside the edge, in plain words; any other as it is. */
+export const plainRefusal = (words: string): string => (/chamfer is too big here/.test(words) ? "Too big for this edge. Try a smaller size." : words);
+
 export function chamferPanel(slot: HTMLElement, on: ChamferEvents): ChamferPanel {
   const document = slot.ownerDocument;
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, id = "", className = "", text = ""): HTMLElementTagNameMap[K] => {
@@ -66,12 +69,12 @@ export function chamferPanel(slot: HTMLElement, on: ChamferEvents): ChamferPanel
     if (text) e.textContent = text;
     return e;
   };
-  const box = el("section", "chamfer-panel", "chamfer-panel"); // the ids are read by the e2e test
+  const box = el("section", "chamfer-panel", "tool-panel chamfer-panel"); // the ids are read by the e2e test
   box.setAttribute("aria-label", "Chamfer");
   box.hidden = true;
   slot.prepend(box);
   const title = el("h2", "chamfer-title", "", "Chamfer");
-  const edges = el("p", "chamfer-edges", "chamfer-panel-edges");
+  const edges = el("p", "chamfer-edges", "tool-picked");
   const kind = el("select", "chamfer-kind", "dark-select"); // styles/dark-select.css (packages/ui)
   kind.setAttribute("aria-label", "Type");
   for (const k of CHAMFER_KINDS) {
@@ -79,47 +82,26 @@ export function chamferPanel(slot: HTMLElement, on: ChamferEvents): ChamferPanel
     o.value = k;
     kind.append(o);
   }
-  const kindRow = el("label", "", "chamfer-panel-row");
-  kindRow.append(el("span", "", "chamfer-panel-legend", "Type"), kind);
-  const textBox = (id: string) => {
-    const input = el("input", id);
-    Object.assign(input, { type: "text", inputMode: "decimal", autocomplete: "off", spellcheck: false });
-    return input;
-  };
-  const firstInput = textBox("chamfer-distance");
-  const first = sizeBox(firstInput, () => currentUnit(document));
-  const firstLabel = el("span", "chamfer-distance-label", "chamfer-panel-legend", "Distance");
-  const firstRow = el("label", "", "chamfer-panel-row");
-  firstRow.append(firstLabel, firstInput);
-  const secondInput = textBox("chamfer-second");
-  const second = sizeBox(secondInput, () => currentUnit(document));
-  const secondRow = el("label", "chamfer-second-row", "chamfer-panel-row");
-  secondRow.append(el("span", "", "chamfer-panel-legend", "Distance 2"), secondInput);
-  const angle = textBox("chamfer-angle");
-  const angleRow = el("label", "chamfer-angle-row", "chamfer-panel-row");
-  angleRow.append(el("span", "", "chamfer-panel-legend", "Angle (°)"), angle);
+  const kindRow = toolRow(document, "", "Type", [kind]);
+  const first = lengthBox(document, "chamfer-distance");
+  const firstInput = first.input;
+  const firstRow = toolRow(document, "", "Distance", [firstInput, first.unit]);
+  const firstLabel = firstRow.querySelector<HTMLElement>(".tool-name")!;
+  firstLabel.id = "chamfer-distance-label";
+  const second = lengthBox(document, "chamfer-second");
+  const secondRow = toolRow(document, "chamfer-second-row", "Distance 2", [second.input, second.unit]);
+  const angle = numberInput(document, "chamfer-angle");
+  const angleRow = toolRow(document, "chamfer-angle-row", "Angle", [angle], "°");
   const flip = el("input", "chamfer-flip");
-  flip.type = "checkbox";
-  const flipRow = el("label", "chamfer-flip-row", "chamfer-panel-flip");
+  const flipRow = tickRow(document, "chamfer-flip-row", flip, "Flip");
   flipRow.title = FLIP_TITLE;
-  flipRow.append(flip, document.createTextNode(" Flip"));
-  const note = el("p", "chamfer-edit-note", "chamfer-panel-note", EDIT_EDGES_NOTE);
+  const note = el("p", "chamfer-edit-note", "tool-note", EDIT_EDGES_NOTE);
   note.hidden = true;
-  const previewWhy = el("p", "chamfer-preview-why", "chamfer-panel-note");
+  const previewWhy = el("p", "chamfer-preview-why", "tool-note");
   previewWhy.hidden = true;
-  const error = el("p", "chamfer-error", "bad");
-  error.hidden = true;
-  error.setAttribute("role", "alert");
-  const ok = el("button", "chamfer-ok", "", "OK");
-  ok.type = "button";
-  ok.title = "Make the chamfer (Enter)";
-  ok.addEventListener("click", () => on.ok());
-  const cancel = el("button", "chamfer-cancel", "", "Cancel");
-  cancel.type = "button";
-  cancel.addEventListener("click", () => on.cancel());
-  const buttons = el("div", "", "chamfer-panel-buttons");
-  buttons.append(ok, cancel);
-  box.append(title, edges, note, kindRow, firstRow, secondRow, angleRow, flipRow, previewWhy, error, buttons);
+  const foot = toolFoot(document, "chamfer", "Make the chamfer (Enter)", on, [previewWhy]);
+  const { ok, error } = foot;
+  box.append(title, edges, note, kindRow, firstRow, secondRow, angleRow, flipRow, ...foot.parts);
 
   let open = false;
   let editing: string | null = null;
@@ -131,10 +113,19 @@ export function chamferPanel(slot: HTMLElement, on: ChamferEvents): ChamferPanel
     flipRow.hidden = k === "equal";
     firstLabel.textContent = k === "two" ? "Distance 1" : "Distance";
   };
-  const okState = () => (ok.disabled = ok.dataset.busy === "1" || count === 0);
-  const changed = () => on.changed();
+  /** The kernel refused the size and edges as they are now (the preview's red words): OK would only say it again. */
+  let refusedNow = false;
+  const okState = () => {
+    ok.disabled = ok.dataset.busy === "1" || count === 0 || refusedNow;
+    foot.wait(count === 0 ? "Pick an edge first." : "");
+  };
+  const changed = () => {
+    refusedNow = false; // not known of the new size yet, so "2" and a quick Enter still make it
+    okState();
+    on.changed();
+  };
   kind.addEventListener("change", () => (showKind(), changed()));
-  for (const input of [firstInput, secondInput, angle]) input.addEventListener("input", changed);
+  for (const input of [firstInput, second.input, angle]) input.addEventListener("input", changed);
   flip.addEventListener("change", changed);
   box.addEventListener("keydown", (e) => {
     const target = e.target as Element | null;
@@ -151,8 +142,8 @@ export function chamferPanel(slot: HTMLElement, on: ChamferEvents): ChamferPanel
       editing = edit?.id ?? null;
       const size = edit?.size;
       kind.value = size === undefined || "equal" in size ? "equal" : "two" in size ? "two" : "angle";
-      first.value = String(size === undefined ? DEFAULT_CHAMFER : "equal" in size ? size.equal : "two" in size ? size.two[0] : size.angle[0]);
-      second.value = String(size !== undefined && "two" in size ? size.two[1] : DEFAULT_CHAMFER);
+      first.field.value = String(size === undefined ? DEFAULT_CHAMFER : "equal" in size ? size.equal : "two" in size ? size.two[0] : size.angle[0]);
+      second.field.value = String(size !== undefined && "two" in size ? size.two[1] : DEFAULT_CHAMFER);
       angle.value = String(size !== undefined && "angle" in size ? size.angle[1] : DEFAULT_ANGLE);
       flip.checked = edit?.flip === true && kind.value !== "equal";
       title.textContent = edit === undefined ? "Chamfer" : `Edit ${edit.name}`;
@@ -172,18 +163,19 @@ export function chamferPanel(slot: HTMLElement, on: ChamferEvents): ChamferPanel
       }
     },
     setEdges(n) {
+      if (count !== n) refusedNow = false;
       count = n;
       const touch = document.defaultView?.matchMedia?.("(pointer: coarse)").matches === true;
       edges.textContent = edgesWords(n, touch);
-      edges.classList.toggle("chamfer-panel-empty", n === 0);
+      edges.classList.toggle("tool-empty", n === 0);
       okState();
     },
     get typed() {
       const k = kind.value as ChamferKind;
-      return { kind: k, first: first.value, second: k === "angle" ? angle.value : second.value, flip: k !== "equal" && flip.checked };
+      return { kind: k, first: first.field.value, second: k === "angle" ? angle.value : second.field.value, flip: k !== "equal" && flip.checked };
     },
     showError(message) {
-      error.textContent = wordsInUnit(message, currentUnit(document));
+      error.textContent = wordsInUnit(plainRefusal(message), currentUnit(document));
       error.hidden = message === "";
     },
     busy(b) {
@@ -200,15 +192,17 @@ export function chamferPanel(slot: HTMLElement, on: ChamferEvents): ChamferPanel
     showPreview(volume, why = "", refused = false) {
       box.dataset.previewVolume = volume === null ? "" : volume.toFixed(3);
       box.dataset.previewRefused = String(refused);
-      previewWhy.textContent = refused ? wordsInUnit(why, currentUnit(document)) : why;
+      previewWhy.textContent = refused ? wordsInUnit(plainRefusal(why), currentUnit(document)) : why;
       previewWhy.classList.toggle("bad", refused);
       previewWhy.hidden = why === "";
+      refusedNow = refused;
+      okState();
     },
     setFirst(mm) {
-      first.value = String(mm);
+      first.field.value = String(mm);
     },
     dragging(on) {
-      firstInput.classList.toggle("chamfer-panel-dragged", on);
+      firstInput.classList.toggle("tool-dragged", on);
     },
     hide() {
       open = false;

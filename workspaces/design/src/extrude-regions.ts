@@ -55,13 +55,10 @@ export function offerOf(offers: readonly RegionOffer[], sketch: string, ref: Reg
 }
 
 /** What the panel says while a sketch with several regions is chosen and none of them is yet. */
-export const pickRegionWords = (name: string, n: number) => `${name} has ${n} regions: click or tap the one to extrude.`;
-
-/** What it says for a region chosen. */
-export const regionChosenWords = (name: string) => `${name}: region chosen.`;
+export const pickRegionWords = (name: string) => `Click or tap the part of ${name} to use.`;
 
 /** What it says when a click or tap lands on a region that can't be extruded. */
-export const regionRefusedWords = (name: string, why: string) => `This region of ${name} can't be extruded: ${refusalReason(why)}`;
+export const regionRefusedWords = (name: string, why: string) => `This part of ${name} can't be extruded: ${refusalReason(why)}`;
 
 /**
  * What Edit feature says of an extrude's region (48d4): with one region
@@ -70,7 +67,7 @@ export const regionRefusedWords = (name: string, why: string) => `This region of
  * gone), how to pick one; once another is picked, that OK extrudes it.
  */
 export function editRegionWords(name: string, n: number, chosen: boolean, picked: boolean): string | null {
-  if (picked) return `Another region of ${name} chosen: OK extrudes it.`;
-  if (n === 1) return chosen ? null : `${name}'s region is shaded: click or tap it to extrude it.`;
-  return chosen ? `${name} has ${n} regions: the one extruded is chosen; click or tap another to extrude it instead.` : `${name} has ${n} regions: click or tap the one to extrude.`;
+  if (picked) return `Another part of ${name} picked: OK uses it.`;
+  if (n === 1) return chosen ? null : `Click or tap the shaded part of ${name} to use it.`;
+  return chosen ? `Click or tap another part of ${name} to use it instead.` : pickRegionWords(name);
 }

@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { bounds, launch } from "./browser.mjs";
 import { preview } from "vite";
-import { closePanels, openPanel } from "./start.mjs";
+import { closePanels, openPanel, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4297, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4297/";
@@ -115,7 +115,7 @@ async function extrude(page, tap) {
   await closePanels(page, tap);
   await press(page, "#extrude", tap);
   await until(page, () => document.getElementById("extrude-panel")?.hidden === false, null, "the Extrude panel");
-  await until(page, () => /Sketch 1 makes a closed outline/.test(document.getElementById("extrude-status")?.textContent ?? ""), null, "Sketch 1 closed");
+  await until(page, PROFILE_READY, null, "Sketch 1 closed");
   // At phone width the panel waits in the shut sheet: opened, as a person would.
   if (tap) await openPanel(page, "properties", true);
   await page.fill("#extrude-distance", "20");
@@ -142,7 +142,7 @@ try {
     try {
       await extrude(page, false);
       assert.equal(await page.$("#extrude-operation"), null, "no Operation row");
-      assert.equal(await page.textContent("#extrude-what"), "The extrude is a new body, put in the timeline at the marker.");
+      assert.equal(await page.isVisible("#extrude-what"), false, "a plain new body needs no words");
       await press(page, "#extrude-ok", false);
       await until(page, () => document.getElementById("extrude-panel")?.hidden === true, null, "the panel closes");
       await rebuilt(page);
@@ -244,7 +244,7 @@ try {
     try {
       await closePanels(page, false);
       await press(page, "#extrude", false);
-      await until(page, () => /Sketch 1 makes a closed outline/.test(document.getElementById("extrude-status")?.textContent ?? ""), null, "Sketch 1 closed");
+      await until(page, PROFILE_READY, null, "Sketch 1 closed");
       await page.click('#extrude-operation input[value="cut"]');
       await until(page, () => /^Type a distance or drag the arrow/.test(document.getElementById("extrude-what")?.textContent ?? ""), null, "waits for a distance");
       assert.equal(await page.isDisabled("#extrude-ok"), true);

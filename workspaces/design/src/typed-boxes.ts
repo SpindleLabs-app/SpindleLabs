@@ -15,7 +15,7 @@ import { followUnit } from "./properties.ts";
 import { readDiameterIn, readLengthIn } from "./typed-length.ts";
 import { readAngle, readSides, readSweep, shownValue, type Locks, type Reading, type TypedField } from "./typed-entry.ts";
 import { typesStraightAway } from "./extrude-panel.ts";
-import { keepInside, panelWall } from "./pointer-hint.ts";
+import { clearOfTree, keepInside, panelWall } from "./pointer-hint.ts";
 
 export interface TypedBoxEvents {
   /** The locks changed (a box's text now reads as a size, or no longer does). */
@@ -296,6 +296,7 @@ export function typedBoxes(host: HTMLElement, on: TypedBoxEvents): TypedBoxes {
         const above = Math.round(py) - 2 * gap - drawn.height;
         if (drawn.bottom > floor && above + gap >= 0) root.style.top = `${Math.floor(above)}px`; // the same gap over the point
         keepInside(root, host, floor, panelWall(host));
+        clearOfTree(root, host);
       };
       place(x, y);
       // The point just placed is at the pointer, which the boxes sit beside by design; the others are what a later tap may need.

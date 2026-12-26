@@ -30,13 +30,15 @@ export interface ToolsOpen {
   shell?: { editing: string | null } | null;
   /** Pattern's panel (step 61c, which previews the copies): the item it edits (null for a new one). Left out: none open. */
   pattern?: { editing: string | null } | null;
+  /** Mirror's panel (copy-panel.ts), which previews the mirror images. Left out: not open. */
+  mirror?: boolean;
   /** A sketch: picking its plane, or being drawn (the sketch's id when known). */
   sketch: { kind: "pick" } | { kind: "edit"; id: string | null } | null;
 }
 
 /** The open tool (which panel, to say the words in), its name as its panel shows it, and what finishes it. */
 export interface OpenTool {
-  tool: "move" | "extrude" | "edit" | "combine" | "chamfer" | "pattern" | "shell" | "pick" | "sketch";
+  tool: "move" | "extrude" | "edit" | "combine" | "chamfer" | "pattern" | "shell" | "mirror" | "pick" | "sketch";
   name: string;
   finish: string;
 }
@@ -52,6 +54,7 @@ export function openTool(open: ToolsOpen, name: (id: string) => string): OpenToo
   if (open.chamfer) return { tool: "chamfer", name: open.chamfer.editing === null ? "Chamfer" : `Edit ${name(open.chamfer.editing)}`, finish: OK_OR_CANCEL };
   if (open.shell) return { tool: "shell", name: open.shell.editing === null ? "Shell" : `Edit ${name(open.shell.editing)}`, finish: OK_OR_CANCEL };
   if (open.pattern) return { tool: "pattern", name: open.pattern.editing === null ? "Pattern" : `Edit ${name(open.pattern.editing)}`, finish: OK_OR_CANCEL };
+  if (open.mirror) return { tool: "mirror", name: "Mirror", finish: OK_OR_CANCEL };
   if (open.sketch?.kind === "pick") return { tool: "pick", name: "Sketch", finish: "pick its plane or press Cancel" };
   if (open.sketch?.kind === "edit") return { tool: "sketch", name: open.sketch.id === null ? "The sketch" : name(open.sketch.id), finish: "press Finish Sketch" };
   return null;

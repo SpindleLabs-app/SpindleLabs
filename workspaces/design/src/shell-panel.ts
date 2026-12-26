@@ -6,14 +6,14 @@
 // never on a touch screen, whose keyboard would cover the view. Enter
 // anywhere in the panel but on a button is OK; Escape is Cancel. An edited
 // Shell keeps its open faces (its thickness changes). The workspace drives
-// it. Styles: src/styles/shell-panel.css.
+// it. Styles: src/styles/tool-panel.css.
 
 import { wordsInUnit } from "@fission/core";
 import { currentUnit } from "@fission/ui";
 import { DEFAULT_THICKNESS, facesWords, type ShellPicks } from "./shell-tool.ts";
 import { EDIT_FACES_NOTE, type EditableShell } from "./shell.ts";
 import { typesStraightAway } from "./extrude-panel.ts";
-import { sizeBox } from "./properties.ts";
+import { lengthBox, toolFoot, toolRow } from "./tool-panel.ts";
 
 export interface ShellEvents {
   /** The thickness changed: the error put away. */
@@ -51,40 +51,37 @@ export function shellPanel(slot: HTMLElement, on: ShellEvents): ShellPanel {
     if (text) e.textContent = text;
     return e;
   };
-  const box = el("section", "shell-panel", "shell-panel"); // the ids are read by the e2e test
+  const box = el("section", "shell-panel", "tool-panel shell-panel"); // the ids are read by the e2e test
   box.setAttribute("aria-label", "Shell");
   box.hidden = true;
   slot.prepend(box);
   const title = el("h2", "shell-title", "", "Shell");
-  const faces = el("p", "shell-faces", "shell-panel-faces");
-  const input = el("input", "shell-thickness");
-  Object.assign(input, { type: "text", inputMode: "decimal", autocomplete: "off", spellcheck: false });
-  const thickness = sizeBox(input, () => currentUnit(document));
-  const row = el("label", "", "shell-panel-row");
-  row.append(el("span", "", "shell-panel-legend", "Thickness"), input);
-  const note = el("p", "shell-edit-note", "shell-panel-note", EDIT_FACES_NOTE);
+  const faces = el("p", "shell-faces", "tool-picked");
+  const thickness = lengthBox(document, "shell-thickness");
+  const { input } = thickness;
+  const row = toolRow(document, "", "Thickness", [input, thickness.unit]);
+  const note = el("p", "shell-edit-note", "tool-note", EDIT_FACES_NOTE);
   note.hidden = true;
-  const previewWhy = el("p", "shell-preview-why", "shell-panel-note");
+  const previewWhy = el("p", "shell-preview-why", "tool-note");
   previewWhy.hidden = true;
-  const error = el("p", "shell-error", "bad");
-  error.hidden = true;
-  error.setAttribute("role", "alert");
-  const ok = el("button", "shell-ok", "", "OK");
-  ok.type = "button";
-  ok.title = "Make the shell (Enter)";
-  ok.addEventListener("click", () => on.ok());
-  const cancel = el("button", "shell-cancel", "", "Cancel");
-  cancel.type = "button";
-  cancel.addEventListener("click", () => on.cancel());
-  const buttons = el("div", "", "shell-panel-buttons");
-  buttons.append(ok, cancel);
-  box.append(title, faces, note, row, previewWhy, error, buttons);
+  const foot = toolFoot(document, "shell", "Make the shell (Enter)", on, [previewWhy]);
+  const { ok, error } = foot;
+  box.append(title, faces, note, row, ...foot.parts);
 
   let open = false;
   let editing: string | null = null;
   let picked = false;
-  const okState = () => (ok.disabled = ok.dataset.busy === "1" || !picked);
-  input.addEventListener("input", () => on.changed());
+  /** The kernel refused the thickness and faces as they are now (the preview's red words): OK would only say it again. */
+  let refusedNow = false;
+  const okState = () => {
+    ok.disabled = ok.dataset.busy === "1" || !picked || refusedNow;
+    foot.wait(picked ? "" : "Pick a face first.");
+  };
+  input.addEventListener("input", () => {
+    refusedNow = false; // not known of the new thickness yet, so "2" and a quick Enter still make it
+    okState();
+    on.changed();
+  });
   box.addEventListener("keydown", (e) => {
     const target = e.target as Element | null;
     // A button's own Enter clicks it; anywhere else in the panel Enter is OK.
@@ -98,7 +95,7 @@ export function shellPanel(slot: HTMLElement, on: ShellEvents): ShellPanel {
     show(picks, edit) {
       open = true;
       editing = edit?.id ?? null;
-      thickness.value = String(edit?.thickness ?? DEFAULT_THICKNESS);
+      thickness.field.value = String(edit?.thickness ?? DEFAULT_THICKNESS);
       title.textContent = edit === undefined ? "Shell" : `Edit ${edit.name}`;
       note.hidden = edit === undefined;
       box.dataset.editing = editing ?? "";
@@ -109,7 +106,7 @@ export function shellPanel(slot: HTMLElement, on: ShellEvents): ShellPanel {
       else {
         picked = true;
         faces.textContent = edit.open === 0 ? "No face open: sealed, hollow inside" : edit.open === 1 ? "1 face open" : `${edit.open} faces open`;
-        faces.classList.remove("shell-panel-empty");
+        faces.classList.remove("tool-empty");
         okState();
       }
       box.dataset.shows = String(Number(box.dataset.shows ?? 0) + 1); // the phone's sheet opens again for a Shell started over an open one
@@ -120,15 +117,16 @@ export function shellPanel(slot: HTMLElement, on: ShellEvents): ShellPanel {
       }
     },
     setPicks(picks) {
+      refusedNow = false;
       picked = picks.body !== null;
       const touch = document.defaultView?.matchMedia?.("(pointer: coarse)").matches === true;
       faces.textContent = facesWords(picks, touch);
-      faces.classList.toggle("shell-panel-empty", !picked);
+      faces.classList.toggle("tool-empty", !picked);
       box.dataset.open = picks.faces.length.toString();
       okState();
     },
     get typed() {
-      return thickness.value;
+      return thickness.field.value;
     },
     showError(message) {
       error.textContent = wordsInUnit(message, currentUnit(document));
@@ -151,6 +149,8 @@ export function shellPanel(slot: HTMLElement, on: ShellEvents): ShellPanel {
       previewWhy.textContent = refused ? wordsInUnit(why, currentUnit(document)) : why;
       previewWhy.classList.toggle("bad", refused);
       previewWhy.hidden = why === "";
+      refusedNow = refused;
+      okState();
     },
     hide() {
       open = false;

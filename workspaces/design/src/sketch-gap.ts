@@ -9,6 +9,9 @@ import { SAME_PLACE } from "./snap.ts";
 /** `text` with every number of more than three decimals rounded to three: millimetres nobody has to read past a micrometre. */
 export const plainNumbers = (text: string): string => text.replace(/-?\d+\.\d{4,}(?:e[-+]?\d+)?/gi, (n) => String(Math.round(Number(n) * 1000) / 1000 + 0));
 
+/** Why an outline isn't closed, in plain words: an end left loose is a gap, wherever it lies. */
+export const openWords = (why: string): string => (/is not joined to another/.test(why) ? "the outline has a gap" : why);
+
 /** Two ends nearly meeting: where they are and how far apart. */
 export interface OutlineGap {
   a: SketchXY;

@@ -23,7 +23,7 @@ export function hiddenSteps(doc: DesignDocument, suppressed: string | null): Hid
   if (later > 0) return { words: later === 1 ? "1 later step is not shown." : `${later} later steps are not shown.`, go: BUTTON_LABELS.end, does: "end" };
   const off = doc.timeline.features.filter((f) => f.suppressed);
   const f = off.find((x) => x.id === suppressed) ?? (designBodies(doc).length === 0 ? off.at(-1) : undefined);
-  return f === undefined ? null : { words: `${f.provenance.self.label} is suppressed, not deleted.`, go: "Unsuppress", does: "unsuppress", id: f.id };
+  return f === undefined ? null : { words: `${f.provenance.self.label} is turned off, not deleted.`, go: "Turn on", does: "unsuppress", id: f.id };
 }
 
 export interface HiddenStepsNote {

@@ -108,7 +108,7 @@ try {
     await page.locator("#row-menu-edit").click();
     await until(page, () => document.getElementById("combine-panel")?.hidden === false, null, `${width}: Edit Combine open`);
     assert.equal(await page.$eval("#combine-why", (e) => (e.hidden ? null : e.textContent)), `Couldn't be made: ${why}`, `${width}: the Edit panel says why`);
-    await page.locator("#combine-cancel").click();
+    await page.locator(tap ? "#float-cancel" : "#combine-cancel").click(); // a phone's one Cancel is the bar's
     await nextFrame(page);
     // The edge's middle (10, 5, 10) and a quarter along it are red; a point on Box 1's top well away from it is not.
     for (const p of [[10, 5, 10], [10, 2.5, 10]]) {

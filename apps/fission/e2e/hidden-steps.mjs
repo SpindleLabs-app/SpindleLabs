@@ -87,7 +87,7 @@ try {
     } else await last.click({ button: "right" });
     await until(page, () => document.getElementById("row-menu").open, null, `${label}'s menu`);
     await press("#row-menu-suppress");
-    await until(page, () => /^.+ is suppressed, not deleted\.$/.test(document.querySelector("#hidden-steps span").textContent) && !document.getElementById("hidden-steps").hidden, null, "the suppressed step is named");
+    await until(page, () => /^.+ is turned off, not deleted\.$/.test(document.querySelector("#hidden-steps span").textContent) && !document.getElementById("hidden-steps").hidden, null, "the suppressed step is named");
     await untilBodies(page, 1);
     await placed(page, width);
     await shot("suppressed");

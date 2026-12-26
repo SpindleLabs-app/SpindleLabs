@@ -79,6 +79,14 @@ export function panelWall(host: HTMLElement): number {
   return panel !== undefined && panel.width > 0 && panel.left > host.getBoundingClientRect().left ? panel.left - 8 : Infinity;
 }
 
+/** Moves `el` right, clear of the open Browser list that floats over the view's left side, where it lies over it. */
+export function clearOfTree(el: HTMLElement, host: HTMLElement): void {
+  const tree = host.ownerDocument.querySelector("#browser")?.getBoundingClientRect();
+  const b = el.getBoundingClientRect();
+  if (tree === undefined || tree.width === 0 || b.left >= tree.right || b.right <= tree.left || b.top >= tree.bottom || b.bottom <= tree.top) return;
+  el.style.left = `${parseFloat(el.style.left) + Math.ceil(tree.right + 8 - b.left)}px`;
+}
+
 /** Moves `el` straight up clear of `others` where it lies over one (down under it when there is no room above), so the box typed in is always seen. */
 export function keepClear(el: HTMLElement, host: HTMLElement, others: Iterable<Element>): void {
   const GAP = 6;

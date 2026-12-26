@@ -319,7 +319,7 @@ try {
     assert.equal(await viewport("highlight"), "body faces  edges ");
     assert.ok(blue(await colourAt(front)) > blue(plainFront) + 40, "the body's front face is tinted too");
     // The box's Timeline row selects the same body (24f6), so it is lit with Body 1's row.
-    assert.deepEqual(await lit(), ["feature-1", "body-1"]);
+    assert.deepEqual(await lit(), ["body-1", "feature-1"]);
     assert.deepEqual(await listed(), ["Body 1 · whole body"]);
     // Shift-click a face adds it beside the body; a plain click replaces it and unlights the row.
     await page.keyboard.down("Shift");
@@ -745,7 +745,7 @@ try {
     assert.deepEqual(await current(), []);
     await page.click("#browser [data-node=body-1]");
     // The part's Timeline row selects the same body (24f6): lit with Body 1's.
-    const both = ["feature-1", "body-1"];
+    const both = ["body-1", "feature-1"];
     assert.deepEqual(await current(), both);
     // Origin rows select nothing until sketches need them (step 21). The Origin starts folded (U0a), so it is opened first.
     assert.equal(await page.$eval("#browser [data-node=origin]", (el) => el.open), false, "the Origin starts folded");

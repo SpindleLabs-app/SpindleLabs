@@ -65,7 +65,7 @@
 .testlab-results .testlab-results-setup .testlab-results-face::before { content: ""; flex: none; width: 8px; height: 8px; border: 2px solid currentColor; border-radius: 50%; box-sizing: border-box; }
 .testlab-results .testlab-results-setup .testlab-results-face:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .testlab-results .testlab-results-setup .testlab-results-face:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 1px; }
-.testlab-results .testlab-results-setup .testlab-results-face[aria-disabled="true"] { border-style: dashed; border-color: var(--look-edge); color: var(--text-dim); text-decoration: line-through; cursor: help; }
+.testlab-results .testlab-results-setup .testlab-results-face[aria-disabled="true"]:not(#none) { opacity: 1; border-style: dashed; border-color: var(--look-edge); color: var(--text-dim); text-decoration: line-through; cursor: help; }
 @media (max-width: 640px), ((pointer: coarse) and (max-width: 1199px)) {
   .testlab-results .testlab-results-foot button:not(#none), .testlab-results .testlab-results-by button:not(#none) { min-height: var(--look-target-touch); }
 }

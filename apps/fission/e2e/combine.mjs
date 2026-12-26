@@ -187,7 +187,7 @@ try {
       await press(page, "#modify-menu", true);
       await press(page, "#modify-menu-combine", true);
       await opened(page);
-      await fields(page, "Tap the body to change | Tap the bodies to use as tools", "touch words");
+      await fields(page, "Tap the body to change | Tap the bodies to use on it", "touch words");
     } finally {
       await page.context().close();
     }
@@ -209,7 +209,7 @@ try {
         // Nothing picked: the target field picks, the hint over the view says what to do, OK is off.
         // On a touch screen the words say Tap, as the app's other touch words do (#583 item 4).
         const verb = tap ? "Tap" : "Click";
-        await fields(page, `${verb} the body to change | ${verb} the bodies to use as tools`, "both fields empty");
+        await fields(page, `${verb} the body to change | ${verb} the bodies to use on it`, "both fields empty");
         assert.equal(await page.$eval("#combine-target", (b) => b.getAttribute("aria-pressed")), "true");
         assert.equal(await page.$eval("#combine-ok", (b) => b.disabled), true);
         assert.equal(await page.$eval("#combine-hint", (h) => [h.hidden, h.textContent].join()), "false,Combine: click or tap the body to change");
@@ -217,7 +217,7 @@ try {
         assert.equal(await page.$eval("#combine-hint", (h) => h.getAttribute("role")), "status", "the hint is a live region");
         if (shots) await page.screenshot({ path: `${shots}/combine-${width}-empty.png` });
         await at(page, TOP1, tap);
-        await fields(page, `Body 1 | ${verb} the bodies to use as tools`, "Box 1 the target");
+        await fields(page, `Body 1 | ${verb} the bodies to use on it`, "Box 1 the target");
         const sheetOpen = () => page.evaluate(() => [document.getElementById("properties-toggle")?.getAttribute("aria-expanded") === "true", (document.getElementById("combine-operation")?.getBoundingClientRect().height ?? 0) > 0]);
         // At phone width the view stays clear while the bodies are picked: the sheet is still shut with only the target.
         if (tap) assert.deepEqual(await sheetOpen(), [false, false], "the sheet waits for a tool");
@@ -245,13 +245,15 @@ try {
           await page.waitForTimeout(300);
           const c = await covered();
           assert.ok(c <= 0.4, `the sheet covers ${(c * 100).toFixed(0)}% of the view`);
-          for (const id of ["combine-target", "combine-tools", "combine-operation", "combine-ok", "combine-cancel"]) assert.ok(await page.isVisible(`#${id}`), `${id} in the sheet`);
+          for (const id of ["combine-target", "combine-tools", "combine-operation", "float-finish", "float-cancel"]) assert.ok(await page.isVisible(`#${id}`), `${id} in reach`);
           // The check can fail: with the panel's phone rule off (the rest of the properties under it), the sheet grows past 40%.
           await page.evaluate(() => document.getElementById("combine-panel").classList.remove("combine-panel"));
+          await page.evaluate(() => document.getElementById("properties").style.setProperty("max-height", "60%", "important"));
           await page.waitForTimeout(300);
           const grown = await covered();
           assert.ok(grown > 0.4, `without the rule the sheet covers ${(grown * 100).toFixed(0)}%: the check can fail`);
           await page.evaluate(() => document.getElementById("combine-panel").classList.add("combine-panel"));
+          await page.evaluate(() => document.getElementById("properties").style.removeProperty("max-height"));
         }
         await press(page, "#combine-ok", tap);
         await closed(page);
@@ -332,7 +334,7 @@ try {
       await start();
       await page.waitForTimeout(600);
       assert.equal(await page.getAttribute("#properties-toggle", "aria-expanded"), "true", "the sheet with the operation and OK is open");
-      assert.equal(await page.locator("#combine-ok").isVisible(), true, "OK can be reached");
+      assert.deepEqual([await page.locator("#float-finish").isVisible(), await page.locator("#combine-ok").isVisible()], [true, false], "one Finish can be reached, the bar's");
     } finally {
       await page.context().close();
     }
@@ -379,7 +381,7 @@ try {
   // SL #677 item 5: at 320 px Keep tools wrapped down beside Target body, and Tool bodies beside OK. The sheet keeps its
   // rows at 320, 375 and 393 px: the title, operation and Keep tools first; the two fields side by side; then OK and Cancel.
   for (const width of [320, 375, 393]) {
-    await check(`${width} px, taps: the Combine sheet's rows stay in order (title and choices, the two fields, OK and Cancel)`, async () => {
+    await check(`${width} px, taps: the Combine sheet's rows stay in order (title, the two fields, the choices), Finish and Cancel on the bar`, async () => {
       const page = await fresh(width, 667, true, "&combine");
       try {
         await press(page, '[data-view="top"]', true);
@@ -395,19 +397,17 @@ try {
         const [keep, target, tools, ok, cancel] = [await box(".combine-panel-keep"), await box("#combine-target"), await box("#combine-tools"), await box("#combine-ok"), await box("#combine-cancel")];
         if (shots) await page.screenshot({ path: `${shots}/combine-${width}-sheet-rows.png` });
         const all = JSON.stringify({ keep, target, tools, ok, cancel });
-        assert.ok(keep.bottom <= target.top, `Keep tools above the fields: ${all}`);
+        assert.ok(keep.top >= Math.max(target.bottom, tools.bottom), `Keep the bodies used under the fields: ${all}`);
         assert.equal(target.top, tools.top, `the two fields side by side: ${all}`);
-        assert.ok(target.left < tools.left, `Target body left of Tool bodies: ${all}`);
-        if (width < 360) {
-          // SL #764 item 8: under 360 px the sheet's own OK and Cancel make way (they made it cover 51% of the view);
-          // the bar over the view's Finish and Cancel press them, in sight over the open sheet.
-          assert.ok(ok.bottom === ok.top && cancel.bottom === cancel.top, `the sheet's OK and Cancel not drawn: ${all}`);
-          for (const id of ["float-finish", "float-cancel"]) {
-            const b = await box(`#${id}`);
-            const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.id, [(b.left + b.right) / 2, (b.top + b.bottom) / 2]);
-            assert.equal(hit, id, `${id} on top over the open sheet: ${all}`);
-          }
-        } else assert.ok(Math.max(target.bottom, tools.bottom) <= ok.top && ok.top === cancel.top, `OK and Cancel on their own row under the fields: ${all}`);
+        assert.ok(target.left < tools.left, `Body to change left of Bodies to use: ${all}`);
+        // SL #764 item 8, at every phone width now: the sheet has no OK and Cancel of its own; the bar over the view's
+        // Finish and Cancel press them, in sight over the open sheet.
+        assert.ok(ok.bottom === ok.top && cancel.bottom === cancel.top, `the sheet's OK and Cancel not drawn: ${all}`);
+        for (const id of ["float-finish", "float-cancel"]) {
+          const b = await box(`#${id}`);
+          const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.id, [(b.left + b.right) / 2, (b.top + b.bottom) / 2]);
+          assert.equal(hit, id, `${id} on top over the open sheet: ${all}`);
+        }
         assert.ok(Math.max(cancel.right, tools.right) <= width, `nothing past the right edge: ${all}`);
       } finally {
         await page.context().close();
@@ -515,7 +515,7 @@ try {
       await page.click("#modify-menu");
       await page.click("#modify-menu-combine");
       await opened(page);
-      await fields(page, "Body 1 | Click the bodies to use as tools", "the selection the target");
+      await fields(page, "Body 1 | Click the bodies to use on it", "the selection the target");
       await at(page, TOP2);
       await page.selectOption("#combine-operation", "cut");
       await page.click("#combine-ok");

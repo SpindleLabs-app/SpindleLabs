@@ -158,11 +158,8 @@ export function constructHint(kind: ConstructKind, next: string | null, bodies: 
   return `${KIND_WORDS[kind]}: ${tap} ${role === "round" ? "a circle or round face" : `a ${ROLE_WORDS[role]}`} in the view, or choose from the list`;
 }
 
-/** The answer in a few words, for the panel's preview line ("a plane, 12.5 mm from the origin"). */
+/** What the panel says of the answer: where a point lies; a plane or an axis is seen in the view, and says nothing. */
 export function answerWords(a: ConstructAnswer): string {
-  const short = (x: number) => String(Number(x.toFixed(3)));
-  const at = (p: readonly number[]) => `(${p.map(short).join(", ")})`;
-  if (a.kind === "plane") return `A plane through ${at(a.near)}, facing ${at(a.normal)}`;
-  if (a.kind === "axis") return `An axis through ${at(a.near)}, along ${at(a.direction)}`;
-  return `A point at ${at(a.point)}`;
+  if (a.kind !== "point") return "";
+  return `A point at (${a.point.map((x) => String(Number(x.toFixed(3)))).join(", ")})`;
 }

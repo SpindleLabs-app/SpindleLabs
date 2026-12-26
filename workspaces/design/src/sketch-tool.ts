@@ -255,14 +255,14 @@ export const DEFAULT_GRID_SNAP = false;
 
 /** The origin planes the Create sketch prompt draws, every one offered (step 26d), with the flat faces of the bodies on screen (face-pick.ts). */
 export const ORIGIN_PLANES: readonly { id: SketchPlane; label: string }[] = [
-  { id: "XY", label: "Ground plane (XY)" },
-  { id: "XZ", label: "Front plane (XZ)" },
-  { id: "YZ", label: "Side plane (YZ)" },
+  { id: "XY", label: "Ground" },
+  { id: "XZ", label: "Front" },
+  { id: "YZ", label: "Side" },
 ];
 
 /** The origin planes as the viewport draws them for picking. */
 export function originPlanes(): OriginPlane[] {
-  return ORIGIN_PLANES.map((p) => ({ id: p.id, plane: planeOf(p.id), offered: true }));
+  return ORIGIN_PLANES.map((p) => ({ id: p.id, name: p.label, plane: planeOf(p.id), offered: true }));
 }
 
 /** The standard view that looks straight down on a plane: the camera on the side its normal points to. */

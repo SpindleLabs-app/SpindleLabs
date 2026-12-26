@@ -18,7 +18,7 @@ for (const which of ["first", "second"] as const)
     const a = await app(d, designWorkspace);
     await extrudeSeveral(a, [{ c: [5, 5], sketch: s.id }, { c: [30, 5], sketch: t.id }], "5");
     await a.menu(which === "first" ? s.id : t.id, "delete");
-    const words = a.$("#delete-ask-words")!.textContent!;
+    const words = a.$("#delete-ask-each")!.textContent!;
     (a.$("#delete-ask-confirm") as HTMLButtonElement).click();
     await a.settle();
     const after = { volume: seen(a).volume, failed: seen(a).failed, warning: seen(a).warning };
@@ -26,5 +26,5 @@ for (const which of ["first", "second"] as const)
     await a.close();
     assert.deepEqual({ volume: after.volume, failed: after.failed }, { volume: 1500, failed: [] }); // it does keep its last shape
     assert.match(words, /keeps its last shape/);
-    assert.doesNotMatch(words, /has no shape to keep and fails/);
+    assert.doesNotMatch(words, /stops working/);
   });

@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bodyChoices, boxesMeet, operationNote, REACH, tickedBodies, touchingOnly, type Bounds } from "../src/extrude-operation.ts";
-import { extrudePanel, FACE_NEW_BODY_NOTE, NEW_BODY_NOTE } from "../src/extrude-panel.ts";
+import { extrudePanel, FACE_NEW_BODY_NOTE, FACE_ONLY_NEW_BODY_NOTE } from "../src/extrude-panel.ts";
 
 const { Window } = await import("happy-dom");
 
@@ -87,11 +87,11 @@ function setup() {
   return { window, doc, panel, heard, $, choose, shown };
 }
 
-test("without operations (Combine hidden) the panel has no Operation row and says the extrude is a new body", () => {
+test("without operations (Combine hidden) the panel has no Operation row, and a plain new body says nothing", () => {
   const { panel, $ } = setup();
-  panel.show("Sketch 1", "0");
+  panel.show("Sketch 1", "20");
   assert.equal($("extrude-operation"), null);
-  assert.equal($("extrude-what").textContent, NEW_BODY_NOTE);
+  assert.deepEqual([$("extrude-what").textContent, $("extrude-what").hidden], ["", true]);
   assert.equal(panel.operation, "new");
   panel.showStatus("Sketch 1 makes a closed outline.", true);
   assert.equal(panel.ready, true);
@@ -134,7 +134,7 @@ test("hand-worked: the Operation row starts at New body; Cut shows the list, and
   assert.equal(panel.ready, false);
   choose("new");
   assert.equal($("extrude-bodies").hidden, true);
-  assert.equal($("extrude-what").textContent, NEW_BODY_NOTE);
+  assert.deepEqual([$("extrude-what").textContent, $("extrude-what").hidden], ["", true]);
   assert.equal(panel.ready, true);
 });
 
@@ -142,7 +142,7 @@ test("the list's words never show under New body, and opening the panel again st
   const { panel, $, choose, shown } = setup();
   panel.show("Sketch 1", "20", true);
   panel.showBodies([{ body: "body:feature-1", label: "Body 1", ticked: true }], "The extrude is cut from Body 1.", true);
-  assert.equal($("extrude-what").textContent, NEW_BODY_NOTE);
+  assert.deepEqual([$("extrude-what").textContent, $("extrude-what").hidden], ["", true]);
   choose("join");
   panel.hide();
   panel.show("Sketch 2", "5", true);
@@ -178,7 +178,7 @@ test("hand-worked: a Cut whose extrude only touches the bodies ticked says it po
 test("a new body from a profile on a body's face says it cuts no hole, whatever was chosen in between", () => {
   const { panel, $, choose } = setup();
   panel.show("Sketch 1", "20", true, true);
-  assert.equal($("extrude-what").textContent, "This adds a separate piece. It does not cut a hole.");
+  assert.equal($("extrude-what").textContent, "This adds a separate piece. Pick Cut away to make a hole.");
   // Cut has its own words; back to New body, the face's come back.
   choose("cut");
   panel.showBodies([{ body: "body:feature-1", label: "Body 1", ticked: true }], "The extrude is cut from Body 1.", true);
@@ -190,13 +190,17 @@ test("a new body from a profile on a body's face says it cuts no hole, whatever 
   assert.equal($("extrude-what").textContent, FACE_NEW_BODY_NOTE);
   // A sketch on a plane picked instead: the ordinary note, and again the face's.
   panel.showProfile("Sketch 2", false);
-  assert.equal($("extrude-what").textContent, NEW_BODY_NOTE);
+  assert.deepEqual([$("extrude-what").textContent, $("extrude-what").hidden], ["", true]);
   panel.showProfile("Sketch 1", true);
   assert.equal($("extrude-what").textContent, FACE_NEW_BODY_NOTE);
-  // Opened again on a plane's sketch, with no Operation row (Combine hidden): the ordinary note.
+  // Opened again with no Operation row (Combine hidden): there is no Cut away to name on a face, and nothing to say on a plane.
+  panel.hide();
+  panel.show("Face of Box 1", "20", false, true);
+  assert.equal($("extrude-what").textContent, FACE_ONLY_NEW_BODY_NOTE);
+  assert.doesNotMatch(FACE_ONLY_NEW_BODY_NOTE, /Cut away/);
   panel.hide();
   panel.show("Sketch 2", "20");
-  assert.equal($("extrude-what").textContent, NEW_BODY_NOTE);
+  assert.deepEqual([$("extrude-what").textContent, $("extrude-what").hidden], ["", true]);
 });
 
 test("hand-worked: of an extrude's several boxes, one is enough to reach a body, and all that meet it must only touch for it to be only touched", () => {
@@ -235,4 +239,60 @@ test("the three letters pick their pictures from the Distance box and typed size
   assert.deepEqual([panel.pickKey("a"), shown(), panel.pickKey("z")], [true, "join", false]);
   panel.show("Sketch 1", "20");
   assert.equal(panel.pickKey("x"), false);
+});
+
+test("OK is off at 0 mm or an empty box and says why beside it, with a mouse and with Flip; a distance turns it on (regression: OK at 0 closed nothing and said so only when pressed)", () => {
+  const { window, panel, heard, $ } = setup();
+  const type = (text: string) => {
+    const input = $<HTMLInputElement>("extrude-distance");
+    input.value = text;
+    input.dispatchEvent(new window.Event("input", { bubbles: true }) as unknown as Event);
+  };
+  const enter = () => $("extrude-distance").dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }) as unknown as Event);
+  const state = () => [panel.ready, $("extrude-wait").hidden ? "" : $("extrude-wait").textContent];
+  panel.show("Sketch 1", "0", true);
+  // Nothing usable picked yet: the status says that, not the distance.
+  assert.deepEqual(state(), [false, ""]);
+  panel.showStatus("", true);
+  for (const nothing of ["0", "", " ", "0.0", "-0"]) {
+    type(nothing);
+    assert.deepEqual(state(), [false, "Drag the arrow or type a distance."], JSON.stringify(nothing));
+    enter();
+  }
+  assert.ok(!heard.includes("ok"), "Enter does what the button does: nothing while it is off");
+  for (const some of ["5", "-5", "0.001"]) {
+    type(some);
+    assert.deepEqual(state(), [true, ""], some);
+  }
+  // The arrow dragged back to 0 and out again, which types nothing.
+  panel.showDistance("0");
+  assert.deepEqual(state(), [false, "Drag the arrow or type a distance."]);
+  panel.showDistance("12");
+  assert.deepEqual(state(), [true, ""]);
+  enter();
+  assert.equal(heard.at(-1), "ok");
+});
+
+test("the panel's order: what it is made from, what it does, how far, how it ends, then the message and OK, the same for Edit feature", async () => {
+  const { doc, panel, $ } = setup();
+  panel.show("Sketch 1", "5", true);
+  const place = (ids: string[], within: string) => {
+    const all = [...$(within).querySelectorAll("*")];
+    const at = ids.map((id) => all.indexOf($(id)));
+    assert.ok(at.every((i) => i >= 0), `${ids} ${at}`);
+    assert.deepEqual(at, [...at].sort((a, b) => a - b), ids.join(" "));
+  };
+  place(["extrude-profile", "extrude-operation", "extrude-bodies", "extrude-distance", "extrude-flip", "extrude-ends", "extrude-error", "extrude-wait", "extrude-ok", "extrude-cancel"], "extrude-panel");
+  const { featureEditPanel } = await import("../src/feature-edit-panel.ts");
+  const slot = doc.createElement("div");
+  doc.body.append(slot);
+  const edit = featureEditPanel(slot, { ok: () => {}, cancel: () => {} });
+  edit.show({ id: "feature-3", name: "Extrude 1", shape: "sketch-extrude", sizes: { height: 5 }, keys: ["height"], flip: false, symmetric: false });
+  edit.showOperation("cut");
+  place(["edit-operation", "edit-bodies", "edit-height", "edit-flip", "edit-ends", "feature-edit-error", "feature-edit-ok", "feature-edit-cancel"], "feature-edit");
+  // The same ends, by the same words, in both.
+  panel.pickKey("x");
+  const words = (id: string) => [...$<HTMLSelectElement>(id).options].map((o) => o.textContent);
+  assert.deepEqual(words("extrude-ends"), ["At a distance", "Half each way", "At a face", "Through everything", "Through this wall"]);
+  assert.deepEqual(words("edit-ends"), words("extrude-ends"));
 });

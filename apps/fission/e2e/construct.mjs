@@ -100,6 +100,12 @@ const closed = (page) => until(page, () => document.getElementById("construct-pa
 const items = (page, n) => until(page, (k) => document.querySelectorAll("#timeline li[data-item]").length === k, n, `${n} timeline items`);
 const valueSays = (page, slot, want) => until(page, ([s, w]) => document.getElementById(`construct-value-${s}`)?.textContent === w, [slot, want], `${slot} says ${want}`);
 const previewSays = (page, re) => until(page, (r) => new RegExp(r).test(document.getElementById("construct-preview")?.textContent ?? "") && document.getElementById("construct-panel").dataset.previewRefused === "false", re, `the preview says ${re}`);
+/** What the kernel answered and the view draws: `parts` of its numbers, by name (null: any number). */
+const answers = (page, kind, parts) =>
+  until(page, ([k, want]) => {
+    const a = JSON.parse(document.getElementById("construct-panel").dataset.answer || "null");
+    return a?.kind === k && Object.entries(want).every(([name, v]) => v.every((x, i) => x === null || x === a[name][i]));
+  }, [kind, parts], `a ${kind} with ${JSON.stringify(parts)}`);
 const origin = (page) => page.evaluate(() => [...document.querySelectorAll("[data-origin]")].map((e) => e.dataset.origin).join(" "));
 async function menuItems(page, tap) {
   await closePanels(page, tap);
@@ -150,10 +156,10 @@ try {
       if (shots) await page.screenshot({ path: `${shots}/construct-1280-empty.png` });
       await at(page, TOP_CENTRE);
       await valueSays(page, "plane", "Face of Body 1");
-      await previewSays(page, "^A plane through .*facing \\(0, 0, 1\\)");
+      await answers(page, "plane", { near: [null, null, 30], normal: [0, 0, 1] }); // 10 mm over the top at 20
       assert.match(await origin(page), /construct-preview/, "the preview drawn");
       await page.locator("#construct-number").fill("5");
-      await previewSays(page, "^A plane through \\(.*, .*, 25\\)");
+      await answers(page, "plane", { near: [null, null, 25] });
       if (shots) await page.screenshot({ path: `${shots}/construct-1280-picked.png` });
       await page.keyboard.press("Enter");
       await closed(page);
@@ -187,7 +193,8 @@ try {
       await start(page, "axis-along", false);
       await at(page, TOP_FRONT);
       await valueSays(page, "line", "Edge of Body 1");
-      await previewSays(page, "^An axis through .*along \\(-?1, 0, 0\\)");
+      await answers(page, "axis", { near: [null, 0, 20] }); // the top's front edge, along X
+      assert.deepEqual(await page.evaluate(() => JSON.parse(document.getElementById("construct-panel").dataset.answer).direction.map(Math.abs)), [1, 0, 0]);
       if (shots) await page.screenshot({ path: `${shots}/construct-1280-axis.png` });
       await page.keyboard.press("Enter");
       await closed(page);
@@ -217,7 +224,7 @@ try {
       await page.selectOption("#construct-choose-plane", "XY");
       await valueSays(page, "plane", "XY plane");
       await page.locator("#construct-number").fill("7");
-      await previewSays(page, "^A plane through \\(.*, .*, 7\\)");
+      await answers(page, "plane", { near: [null, null, 7], normal: [0, 0, 1] });
       if (shots) await page.screenshot({ path: `${shots}/construct-375-picked.png` });
       assert.equal((await bar()).off, false, "Finish on");
       await page.tap("#float-finish");

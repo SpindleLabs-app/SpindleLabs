@@ -547,7 +547,7 @@ try {
       const bar = () => page.$$eval("#timeline .timeline-bar-item", (ls) => ls.map((li) => li.title.split("\n")[0] + (li.dataset.suppressed ? " (suppressed)" : "")));
       await page.locator("#timeline .timeline-bar-item").nth(0).click({ button: "right" });
       await page.click("#row-menu-suppress"); // the step before
-      await page.waitForFunction(() => document.getElementById("undo").title.startsWith("Undo Suppress Box 1"));
+      await page.waitForFunction(() => document.getElementById("undo").title.startsWith("Undo Turn off Box 1"));
       await page.waitForTimeout(1000);
       await page.locator("#timeline .timeline-bar-press").nth(1).focus();
       await slowKernel(page, 100);
@@ -555,7 +555,7 @@ try {
       await page.keyboard.press("Control+z");
       await page.waitForTimeout(2500);
       assert.deepEqual(await bar(), ["1. Box 1 (suppressed)", "2. Sketch 1", "3. Extrude 1"], "nothing was deleted and the Suppress stays");
-      assert.match(await page.getAttribute("#undo", "title"), /^Undo Suppress Box 1/);
+      assert.match(await page.getAttribute("#undo", "title"), /^Undo Turn off Box 1/);
       assert.equal(await page.$eval("#delete-ask", (d) => d.open), true, "the question is still there to answer");
     } finally {
       await page.close();

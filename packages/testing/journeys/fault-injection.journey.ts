@@ -36,7 +36,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyProject, KernelError, projectFromJson, projectToJson, type KernelCalls, type SketchDrawing } from "@fission/core";
 import { addFaceSketch, deleteItem, designWorkspace, drawCircle, drawnFrame, drawRectangle, extrudeSketch, insertCombine, partDocument, readDesignDocument, setCombineShown, settleKept, type DesignDocument } from "@fission/design";
-import { app, chooseShape, close, kernel } from "./design-app.ts";
+import { app, chooseShape, close, kernel, typeDistance } from "./design-app.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
 
@@ -200,7 +200,7 @@ async function extrudeChosen(a: App) {
   await a.key("clear-selection");
   a.$("#sketch-extrude")!.click();
   await a.settle();
-  (a.$("#extrude-distance") as HTMLInputElement).value = "5";
+  typeDistance(a, "5");
 }
 
 async function extrudeOk(a: App) {

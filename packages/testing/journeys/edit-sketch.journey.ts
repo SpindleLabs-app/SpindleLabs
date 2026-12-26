@@ -180,12 +180,12 @@ test("hand-worked: Edit Sketch is refused with the menu's words for the sketch a
   await a.finish();
   // Suppressed: the menu's Suppress on Sketch 2, then Edit Sketch is off.
   await a.menu(ids[1].sketch, "suppress");
-  assert.equal(await a.menu(ids[1].sketch, "edit-sketch"), "Sketch 2 is suppressed: unsuppress it first");
+  assert.equal(await a.menu(ids[1].sketch, "edit-sketch"), "Sketch 2 is turned off: turn it on first");
   assert.equal(a.sketching(), false);
   // A double-click is refused with the same words, shown as the error line.
   await a.doubleClick(ids[1].sketch);
   assert.equal(a.sketching(), false);
-  assert.equal(a.error(), "Sketch 2 is suppressed: unsuppress it first");
+  assert.equal(a.error(), "Sketch 2 is turned off: turn it on first");
   await a.menu(ids[1].sketch, "unsuppress");
   // After the marker: the marker moved just after the box rolls both sketches back.
   await a.menu("feature-1", "marker");

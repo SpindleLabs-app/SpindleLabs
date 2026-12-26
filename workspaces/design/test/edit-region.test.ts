@@ -62,14 +62,14 @@ test("hand-worked: Edit feature on the plate's extrude shades both regions with 
   assert.equal(offered(a).length, 2, "both regions shaded");
   assert.equal(offered(a).find((o) => o.id === shown.chosen)!.outline.holes.length, 1, "the plate chosen");
   assert.equal(edit(a).dataset.regionChosen, shown.chosen);
-  assert.equal(a.$("#edit-region")!.textContent, "Sketch 1 has 2 regions: the one extruded is chosen; click or tap another to extrude it instead.");
+  assert.equal(a.$("#edit-region")!.textContent, "Click or tap another part of Sketch 1 to use it instead.");
   // Another workspace shown and Design again: the panel and its shading are still there, the plate still chosen.
   await a.away();
   assert.equal(a.extrudeShown()?.chosen, shown.chosen, "shaded again on waking");
   const disc = offered(a).find((o) => o.outline.holes.length === 0)!;
   await a.extrudePointer({ kind: "pick", profile: disc.id });
   assert.equal(a.extrudeShown()!.chosen, disc.id);
-  assert.equal(a.$("#edit-region")!.textContent, "Another region of Sketch 1 chosen: OK extrudes it.");
+  assert.equal(a.$("#edit-region")!.textContent, "Another part of Sketch 1 picked: OK uses it.");
   assert.equal(region(a), plate, "nothing saved before OK");
   (a.$("#feature-edit-ok") as HTMLButtonElement).click();
   await a.settle();
@@ -118,7 +118,7 @@ test("a region that can't be extruded says why when picked and stays unpicked; O
   await a.settle();
   const refused = offered(a).find((o) => o.refused !== undefined)!;
   await a.extrudePointer({ kind: "pick", profile: refused.id });
-  assert.match(a.$("#feature-edit-error")!.textContent!, /^This region of Sketch 1 can't be extruded: line 1 and circle 1 come closer than 0\.001 mm without meeting; move them apart or join them$/);
+  assert.match(a.$("#feature-edit-error")!.textContent!, /^This part of Sketch 1 can't be extruded: line 1 and circle 1 come closer than 0\.001 mm without meeting; move them apart or join them$/);
   assert.notEqual(a.extrudeShown()!.chosen, refused.id);
   (a.$("#feature-edit-ok") as HTMLButtonElement).click();
   await a.settle();
@@ -138,7 +138,7 @@ test("an old extrude with no region, its sketch now making two: none chosen, and
   await a.settle();
   assert.equal(offered(a).length, 2);
   assert.equal(a.extrudeShown()!.chosen, null, "none chosen");
-  assert.equal(a.$("#edit-region")!.textContent, "Sketch 1 has 2 regions: click or tap the one to extrude.");
+  assert.equal(a.$("#edit-region")!.textContent, "Click or tap the part of Sketch 1 to use.");
   await a.extrudePointer({ kind: "pick", profile: offered(a).find((o) => o.outline.holes.length === 1)!.id });
   (a.$("#feature-edit-ok") as HTMLButtonElement).click();
   await a.settle();
@@ -230,8 +230,8 @@ test("setExtrudeRegion by hand: the region set, everything else kept; the same r
 
 test("editRegionWords: each case's words", () => {
   assert.equal(editRegionWords("Sketch 1", 1, true, false), null);
-  assert.equal(editRegionWords("Sketch 1", 1, false, false), "Sketch 1's region is shaded: click or tap it to extrude it.");
-  assert.equal(editRegionWords("Sketch 2", 3, true, false), "Sketch 2 has 3 regions: the one extruded is chosen; click or tap another to extrude it instead.");
-  assert.equal(editRegionWords("Sketch 2", 3, false, false), "Sketch 2 has 3 regions: click or tap the one to extrude.");
-  assert.equal(editRegionWords("Sketch 2", 3, true, true), "Another region of Sketch 2 chosen: OK extrudes it.");
+  assert.equal(editRegionWords("Sketch 1", 1, false, false), "Click or tap the shaded part of Sketch 1 to use it.");
+  assert.equal(editRegionWords("Sketch 2", 3, true, false), "Click or tap another part of Sketch 2 to use it instead.");
+  assert.equal(editRegionWords("Sketch 2", 3, false, false), "Click or tap the part of Sketch 2 to use.");
+  assert.equal(editRegionWords("Sketch 2", 3, true, true), "Another part of Sketch 2 picked: OK uses it.");
 });

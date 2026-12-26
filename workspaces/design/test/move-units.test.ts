@@ -54,9 +54,9 @@ test("inches: a typed 1 is 25.4 mm outside the box; setValue, the pivot and the 
   assert.equal(panel.typed.pivotZ, "12.7");
   typeIn("turnX", "90");
   assert.equal(panel.typed.turnX, "90", "an angle is degrees, not converted");
-  assert.equal(slot.querySelector("#move-pivot-summary")!.textContent, "Pivot: centre of the bodies");
+  assert.equal(slot.querySelector("#move-pivot-summary")!.textContent, "Turn around: middle of the body");
   typeIn("pivotX", "2");
-  assert.equal(slot.querySelector("#move-pivot-summary")!.textContent, "Pivot (2, 0, 0.5) in");
+  assert.equal(slot.querySelector("#move-pivot-summary")!.textContent, "Turn around: (2, 0, 0.5) in");
 });
 
 test("a snap sets the lengths in millimetres and the boxes show them in inches", () => {
@@ -94,8 +94,8 @@ test("the panel's words say lengths in the unit", () => {
   const { slot, panel } = setup("in");
   panel.showError("Type the X distance in mm.");
   assert.equal(slot.querySelector("#move-error")!.textContent, "Type the X distance in inches.");
-  assert.equal(pivotWords(true, ["1", "2", "3"], "in"), "Pivot (1, 2, 3) in");
-  assert.equal(pivotWords(true, ["1", "2", "3"]), "Pivot (1, 2, 3) mm");
+  assert.equal(pivotWords(true, ["1", "2", "3"], "in"), "Turn around: (1, 2, 3) in");
+  assert.equal(pivotWords(true, ["1", "2", "3"]), "Turn around: (1, 2, 3) mm");
 });
 
 // Issue #518: the Move, Rotate and Scale boxes were number boxes too, so a browser dropped a typed unit or decimal comma.

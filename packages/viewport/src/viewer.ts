@@ -121,6 +121,7 @@ export class ViewportView {
   private raycaster = new THREE.Raycaster();
   private cube: ViewCube;
   private legend = document.createElement("ul");
+  private legendLines: AnalysisOverlay[] = [];
   private resizer: ResizeObserver;
   /** Where a phone sheet that stays open over this view starts (client y of its top edge), or null (setCover, cover.ts). */
   private coverTop: number | null = null;
@@ -494,17 +495,30 @@ export class ViewportView {
     const { body, faces, edges } = highlight;
     this.element.dataset.highlight = `${body ? "body " : ""}faces ${faces.join(",")} edges ${edges.join(",")}`;
     this.element.dataset.hover = hover.corner !== null ? `corner ${hover.corner}` : hover.edge !== null ? `edge ${hover.edge}` : hover.face !== null ? `face ${hover.face}` : "";
-    const listed = overlays.filter((o) => o.ownKey !== true);
-    this.legend.hidden = listed.length === 0;
+    const lines = overlays.filter((o) => o.label !== "" && o.ownKey !== true);
+    // Written again only when they change, so a ✕ under a press or with the keyboard on it is not swapped away by a hover.
+    if (lines.length === this.legendLines.length && lines.every((o, i) => o === this.legendLines[i])) return;
+    this.legendLines = lines;
+    this.legend.hidden = lines.length === 0;
     this.legend.replaceChildren(
-      ...listed.map((o) => {
+      ...lines.map((o) => {
         const li = document.createElement("li");
         li.textContent = o.label;
         if (o.detail) li.title = o.detail;
         // In the colour of its worst mark or place, as they are drawn (an error red, not the warnings' amber: 36d).
-        li.dataset.severity = worstSeverity(o);
+        li.dataset.severity = o.good ? "good" : worstSeverity(o);
         // Its swatch round for an overlay of dots only, so "Red dot" reads as one mark, not a square and a dot (R3c).
         li.dataset.swatch = legendSwatch(o);
+        const { close } = o;
+        if (close) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "overlay-legend-close"; // its ✕ is the css's, so the line's text is its words alone
+          button.title = close.label;
+          button.setAttribute("aria-label", close.label);
+          button.addEventListener("click", () => close.run());
+          li.append(button);
+        }
         return li;
       }),
     );
@@ -1948,6 +1962,8 @@ export class Viewer implements SharedViewport {
   private sketchLabels: SketchLabels;
   /** Elements a workspace keeps over points of the world (showPins, TestLab's probe labels H5a), placed each frame of the main view. */
   private pins: ViewPins;
+  /** The names of the planes offered (showPlanes), kept over them the same way. */
+  private planeNames: ViewPins;
   /** Every finished sketch's line ends in world space (lost ones too), framed with the body by Fit (fitFraming). */
   private finishedWorld: number[][] = [];
   /** The sketches drawn (showSketches) and the plane of the one being edited. */
@@ -2065,6 +2081,7 @@ export class Viewer implements SharedViewport {
     this.views.push(new ViewportView(this.host, container));
     this.sketchLabels = new SketchLabels(container);
     this.pins = new ViewPins(container);
+    this.planeNames = new ViewPins(container);
     this.paint();
   }
 
@@ -2214,6 +2231,16 @@ export class Viewer implements SharedViewport {
     }
     before?.();
     if (shapes !== null && this.savedGone === null) gone?.(); // nothing to show: gone at once
+  }
+
+  /** The mesh on show, as it was given to showBody; null with none. */
+  bodyShown(): DisplayMesh | null {
+    return this.mesh;
+  }
+
+  /** How many sketches are drawn (read by the e2e tests). */
+  get sketchesShown(): number {
+    return this.lastSketches?.length ?? 0;
   }
 
   showBody(mesh: DisplayMesh) {
@@ -2472,6 +2499,7 @@ export class Viewer implements SharedViewport {
     const state = view.cameraState();
     this.sketchLabels.place(state, (points) => view.screenPoints(points));
     this.pins.place(state, view.canvasSize(), (points) => view.screenPoints(points));
+    this.planeNames.place(state, view.canvasSize(), (points) => view.screenPoints(points));
     this.sayPins();
     if (!this.gridFor) return;
     if (state === this.gridCamera) return;
@@ -2651,6 +2679,14 @@ export class Viewer implements SharedViewport {
       this.planes.add(fill, rim);
       if (p.offered) this.planeHits.push(fill);
     }
+    // Each name lies on its plane's outer half, where the other planes and a part at the origin are not.
+    this.planeNames.show(
+      planes.filter((p) => p.name !== undefined).map((p) => {
+        const element = Object.assign(this.element.ownerDocument.createElement("span"), { className: "view-plane-name", textContent: p.name });
+        const at = p.centred ? 0.6 * half : 1.5 * half;
+        return { id: `plane-${p.id}`, world: toWorld(p.plane, [at, at]), element };
+      }),
+    );
     this.element.dataset.planes = planes.map((p) => `${p.id}${p.offered ? "" : " (not offered)"}`).join(", "); // read by the e2e test
     this.element.dataset.pickFaces = faces.join(" "); // read by the e2e test
     delete this.element.dataset.hoverPlane;

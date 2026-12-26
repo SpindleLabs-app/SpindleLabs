@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { bounds, launch } from "./browser.mjs";
 import { preview } from "vite";
-import { closePanels, openPanel } from "./start.mjs";
+import { closePanels, openPanel, PROFILE_READY, pickEnd } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4331, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4331/";
@@ -109,7 +109,7 @@ async function extrude(page, tap) {
   await closePanels(page, tap);
   await press(page, "#extrude", tap);
   await until(page, () => document.getElementById("extrude-panel")?.hidden === false, null, "the Extrude panel");
-  await until(page, () => /Sketch 1 makes a closed outline/.test(document.getElementById("extrude-status")?.textContent ?? ""), null, "Sketch 1 closed");
+  await until(page, PROFILE_READY, null, "Sketch 1 closed");
   // At phone width the panel waits in the shut sheet: opened, as a person would.
   if (tap) await openPanel(page, "properties", true);
   await page.fill("#extrude-distance", "20");
@@ -123,18 +123,18 @@ async function throughCut(page, tap) {
   await closePanels(page, tap);
   await press(page, "#extrude", tap);
   await until(page, () => document.getElementById("extrude-panel")?.hidden === false, null, "the Extrude panel");
-  await until(page, () => /Sketch 1 makes a closed outline/.test(document.getElementById("extrude-status")?.textContent ?? ""), null, "Sketch 1 closed");
+  await until(page, PROFILE_READY, null, "Sketch 1 closed");
   if (tap) await openPanel(page, "properties", true);
   await page.fill("#extrude-distance", "20");
   await until(page, () => !document.getElementById("extrude-ok").disabled, null, "OK on at 20 mm");
-  assert.equal(await page.isDisabled("#extrude-through"), true, "Through all off for a new body");
+  const offered = () => page.$$eval("#extrude-ends option", (all) => all.map((o) => o.value).join());
+  assert.equal(await offered(), "distance,symmetric,to", "a separate piece has nothing to go through");
   await page.click('#extrude-operation input[value="cut"]');
   await until(page, () => document.querySelectorAll("#extrude-bodies input[type=checkbox]").length === 1, null, "Box 1 listed");
-  await press(page, "#extrude-through", tap);
-  assert.equal(await page.getAttribute("#extrude-through", "aria-pressed"), "true");
+  assert.equal(await offered(), "distance,symmetric,to,through,wall");
+  await pickEnd(page, "extrude-ends", "through");
   assert.equal(await page.isVisible("#extrude-distance"), false, "the box steps aside");
-  assert.equal(await page.isVisible("#extrude-through-words"), true);
-  assert.equal(await page.isDisabled("#extrude-symmetric"), true, "no Symmetric with Through all");
+  assert.equal(await page.isVisible("#extrude-flip"), true, "Flip stays, as the cut still has a way to go");
   // The preview: z 0..6, 16 × 6 = 96 mm³.
   await until(page, () => Math.abs(Number(document.getElementById("extrude-panel").dataset.previewVolume) - 96) < 1e-6, null, "the preview through the box");
   near({ volume: await previewVolume(page), bounds: [] }, 96, [], "preview");
@@ -183,23 +183,22 @@ try {
       if (shots) await page.screenshot({ path: `${shots}/extrude-through-1280-thicker.png` });
       // Edit the Cut: Through all ticked, the distance greyed; let go, it is the 20 mm typed again.
       await editItem(page, cut);
-      await until(page, () => document.getElementById("edit-through")?.checked === true && !document.getElementById("edit-through").disabled, null, "Through all ticked in Edit feature");
-      assert.equal(await page.isDisabled("#edit-height"), true, "the distance greyed");
-      // The tick boxes drawn as tick boxes, in line with each other (bug hunt 2026-11-18 D-9: the size boxes' 6em width made
-      // Symmetric and Through all 80 px wide, their words far from the box).
-      const ticks = await page.$$eval("#feature-edit input[type=checkbox]", (all) => all.filter((t) => t.checkVisibility()).map((t) => `${t.id} ${Math.round(t.getBoundingClientRect().width)}`));
-      assert.ok(ticks.length >= 2 && ticks.every((t) => Number(t.split(" ")[1]) <= 30), `tick boxes at most 30 px wide: ${ticks.join(", ")}`);
+      await until(page, () => document.getElementById("edit-ends")?.value === "through" && document.querySelectorAll("#edit-ends option").length === 5, null, "Through everything chosen in Edit feature");
+      assert.equal(await page.isVisible("#edit-height"), false, "no distance to type");
+      // The body's tick box drawn as a tick box (bug hunt 2026-11-18 D-9: the size boxes' 6em width made the panel's ticks 80 px wide).
+      const ticks = await page.$$eval("#feature-edit .tool-tick input[type=checkbox]", (all) => all.filter((t) => t.checkVisibility()).map((t) => `${t.id} ${Math.round(t.getBoundingClientRect().width)}`));
+      assert.ok(ticks.length >= 1 && ticks.every((t) => Number(t.split(" ")[1]) <= 30), `tick boxes at most 30 px wide: ${ticks.join(", ")}`);
       if (shots) await page.screenshot({ path: `${shots}/extrude-through-1280-edit.png` });
       // Live preview (batch 3): let go, the Cut drawn red at the 20 mm typed, 16 × 20 = 320 mm³; ticked again, as long as
       // the rebuild makes it from the box as built before it (z −5..25): from z = 0 to 1 mm past the top, 16 × 26 = 416 mm³.
       const previewIs = (v, what) => until(page, (w) => Math.abs(Number(document.getElementById("feature-edit")?.dataset.previewVolume) - w) < 1e-6, v, what);
-      await page.uncheck("#edit-through");
+      await pickEnd(page, "edit-ends", "distance");
       await previewIs(320, "let go: the preview at the 20 mm typed");
-      await page.check("#edit-through");
+      await pickEnd(page, "edit-ends", "through");
       await previewIs(416, "ticked again: the preview through the 30 high box");
       assert.equal(await page.$eval("#feature-edit", (b) => b.dataset.previewTint), "red");
       if (shots) await page.screenshot({ path: `${shots}/extrude-through-1280-edit-preview.png` });
-      await page.uncheck("#edit-through");
+      await pickEnd(page, "edit-ends", "distance");
       await previewIs(320, "let go again");
       await editOk(page);
       near(await stl(page, false), 2680, [[0, 10], [0, 10], [-5, 25]], "let go: 20 mm");

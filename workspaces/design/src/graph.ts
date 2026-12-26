@@ -93,7 +93,7 @@ export function syncGraph(graph: DependencyGraph, doc: DesignDocument, before: D
     const was = oldItems.get(f.id);
     if (!was) direct.push({ id: f.id, label: f.intent.summary, words: `you added ${itemCalled(f)}` });
     else if (ownDiffers(f) && !followsSketch(f, was))
-      direct.push({ id: f.id, label: f.intent.summary, words: was.suppressed !== f.suppressed ? `you ${f.suppressed ? "suppressed" : "unsuppressed"} ${itemCalled(f)}` : `you changed ${itemCalled(f)}` });
+      direct.push({ id: f.id, label: f.intent.summary, words: was.suppressed !== f.suppressed ? `you turned ${f.suppressed ? "off" : "on"} ${itemCalled(f)}` : `you changed ${itemCalled(f)}` });
     else if (ownDiffers(f) || JSON.stringify(built(before!, beforeBuilding, was)) !== JSON.stringify(built(doc, nowBuilding, f))) derived.push({ id: f.id, label: f.intent.summary });
   }
   // A design with no body (24f4): the numbers read nothing.

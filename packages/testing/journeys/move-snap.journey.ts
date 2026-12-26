@@ -103,7 +103,7 @@ test("by hand in the app: Snap lays the cube's bottom on the box's top, centred;
   assert.equal(snap.getAttribute("aria-pressed"), "false", "the snap is done");
   assert.equal(a.$("#move-hint")!.hidden, true);
   assert.equal(a.$("#move-snap-note")!.hidden, true);
-  assert.equal(a.$("#move-bodies")!.textContent, "Body: Box 2", "the names back");
+  assert.equal(a.$("#move-bodies")!.textContent, "Body 2", "the names back");
   assert.equal(a.$("#move-error")!.hidden, true);
   // The box's top is centred (20, 15, 20): the cube, 10 mm wide, sits from (15, 10, 20) to (25, 20, 30).
   const before = scene.bodies[small].view.bounds;

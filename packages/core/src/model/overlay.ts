@@ -22,12 +22,16 @@ export interface OverlayMark {
 export interface AnalysisOverlay {
   /** One overlay per id; setting it again replaces it. */
   id: string;
-  /** Shown in the viewport's legend, e.g. "Too big for an accurate STL". */
+  /** Shown in the viewport's legend, e.g. "Too big for an accurate STL"; "" for marks that need no words there. */
   label: string;
   /** Longer text for the legend's tooltip. */
   detail?: string;
   /** The page explains this one in a key of its own by the part, so the viewport's legend leaves it out. */
   ownKey?: true;
+  /** Good news (nothing to fix): its legend line reads in the app's green, whatever its marks. */
+  good?: boolean;
+  /** The ✕ at the end of its legend line: its name, and what it turns off. */
+  close?: { label: string; run: () => void };
   marks: OverlayMark[];
   /**
    * Places in the world to point at (36d), drawn over everything in the

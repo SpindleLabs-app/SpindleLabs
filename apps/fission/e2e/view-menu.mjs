@@ -1,7 +1,7 @@
 // Browser check of the menu on a body in the 3D view (missing basics, Ben
 // 2026-11-04), on the 40 × 30 × 20 box a fresh design starts with. 1280 px
 // with a mouse: a right-click on the box (the view's centre, where Insert
-// framed it) selects its face and opens Box 1's menu, Hide first, kept on
+// framed it) selects its face and opens the menu of what can be done there, kept on
 // screen; Hide hides Body 1 as one step ("Undo Hide Body 1"), Ctrl+Z shows
 // it again; a right-click on empty space opens none. 375 px with a finger:
 // a quick tap only selects, one moved first only turns the view; a finger
@@ -63,6 +63,27 @@ async function menuOnScreen(page, width) {
   assert.ok(r && r.x >= 0 && r.y >= 0 && r.x + r.width <= width && r.y + r.height <= 800, `the menu is off screen at ${JSON.stringify(r)}`);
 }
 
+/** A right-click at the view's centre, where the box is after a sketch turned the view or not. */
+async function rightClickBox(page) {
+  await page.click('[data-view="home"]');
+  await page.waitForTimeout(500);
+  const at = await spot(page, 0.44, 0.5); // the front face, clear of its edges
+  await page.mouse.click(at.x, at.y, { button: "right" });
+  await until(page, () => document.getElementById("row-menu").open, null, "the menu");
+}
+
+/** Colour in the open menu: Properties opens at the swatches, whole on the screen, the keyboard on Grey, which the box wears. */
+async function colourShown(page, tap = false) {
+  await (tap ? page.tap("#row-menu-colour") : page.click("#row-menu-colour"));
+  await until(page, () => {
+    const on = document.activeElement;
+    const r = on?.closest(".colour-swatches")?.getBoundingClientRect();
+    return on?.title === "Grey (no colour)" && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth && document.elementFromPoint(r.left + r.width / 2, r.top + 6)?.closest("#properties") !== null;
+  }, null, "the colours on screen");
+  await page.waitForTimeout(300);
+  await shot(page, `view-menu-colour-${tap ? 375 : 1280}`);
+}
+
 let failed = 0;
 async function check(name, fn) {
   try {
@@ -75,17 +96,36 @@ async function check(name, fn) {
 }
 
 try {
-  await check("1280 px: a right-click on the box selects its face and opens Box 1's menu, Hide first; Hide is one step, Ctrl+Z shows it again; none on empty space", async () => {
+  await check("1280 px: a right-click on the box selects its face and opens its menu of body jobs; Hide is one step, Ctrl+Z shows it again; none on empty space", async () => {
     const page = await fresh();
-    const centre = await spot(page, 0.5, 0.5);
+    const centre = await spot(page, 0.44, 0.5); // the front face, clear of its edges
     await page.mouse.click(centre.x, centre.y, { button: "right" });
     await until(page, () => document.getElementById("row-menu").open, null, "the menu");
     assert.equal(await page.getAttribute("#row-menu", "aria-label"), "Box 1");
     const entries = await page.$$eval("#row-menu button", (bs) => bs.map((b) => b.id));
-    assert.deepEqual(entries, ["row-menu-hide", "row-menu-show-only", "row-menu-show-all", "row-menu-edit", "row-menu-marker", "row-menu-suppress", "row-menu-rename", "row-menu-delete"]);
-    assert.match(await highlight(page), /^faces \d+ edges $|^faces  edges \d+$/, "one face or edge of the box selected");
+    // The only body, so nothing to show only; what belongs to the timeline is not here.
+    assert.deepEqual(entries, ["sketch-face", "extrude-face", "move", "duplicate", "colour", "hide", "edit", "rename", "delete"].map((a) => `row-menu-${a}`));
+    assert.deepEqual(await page.$$eval("#row-menu button", (bs) => bs.filter((b) => b.disabled).map((b) => b.id)), [], "nothing greyed");
+    assert.match(await highlight(page), /^faces \d+ edges $/, "one face of the box selected");
     await menuOnScreen(page, 1280);
     await shot(page, "view-menu-1280");
+    // Sketch on this face: the sketch is open, one step, and Undo takes it away.
+    await page.click("#row-menu-sketch-face");
+    await until(page, () => document.querySelector("#viewport").dataset.sketching === "true", null, "the sketch on the face");
+    assert.equal(await page.$$eval("#timeline li[data-item]", (l) => l.length), 2, "the box and the sketch");
+    await page.click("#finish-sketch");
+    await until(page, () => document.querySelector("#viewport").dataset.sketching !== "true", null, "the sketch closed");
+    await page.keyboard.press("Control+z");
+    await until(page, () => document.querySelectorAll("#timeline li[data-item]").length === 1, null, "the sketch undone");
+    // Extrude this face: the tool is open on it.
+    await page.locator("#viewport canvas").waitFor();
+    await rightClickBox(page);
+    await page.click("#row-menu-extrude-face");
+    await until(page, () => /^Face of Box 1/.test(document.querySelector("#extrude-profile")?.textContent ?? ""), null, "Extrude on the face");
+    await page.click("#extrude-cancel");
+    await rightClickBox(page);
+    await colourShown(page);
+    await rightClickBox(page);
     await page.click("#row-menu-hide");
     await until(page, () => document.getElementById("undo").title === "Undo Hide Body 1 (Ctrl+Z)", null, "Hide recorded");
     assert.equal(await menuOpen(page), false);
@@ -131,6 +171,10 @@ try {
     assert.equal(await page.getAttribute("#row-menu", "aria-label"), "Box 1");
     await menuOnScreen(page, 375);
     await shot(page, "view-menu-375");
+    await colourShown(page, true);
+    await closePanels(page, true);
+    await touch(700);
+    await until(page, () => document.getElementById("row-menu").open, null, "the menu again");
     await page.tap("#row-menu-delete");
     await until(page, () => document.getElementById("undo").title === "Undo Delete Box 1 (Ctrl+Z)", null, "Delete recorded");
     // The selection leaves once the rebuild after the delete has run, which can be after Undo's title changes (merge queue, #306).

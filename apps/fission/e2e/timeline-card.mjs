@@ -79,11 +79,12 @@ const cardNow = (page) =>
       mx = blue ? mx / blue / cv.width : 0;
     }
     const bar = document.querySelector("#timeline").getBoundingClientRect();
+    const view = document.querySelector("#viewport .view-controls").getBoundingClientRect();
     const tip = document.getElementById("tooltip");
     return {
       item: c.dataset.item,
       name: c.querySelector(".timeline-card-name")?.textContent,
-      number: c.querySelector(".timeline-card-number")?.textContent,
+      number: c.dataset.number,
       kind: c.querySelector(".timeline-card-kind")?.textContent,
       detail: c.querySelector(".timeline-card-detail")?.textContent,
       status: c.querySelector(".timeline-card-status")?.textContent ?? null,
@@ -93,6 +94,7 @@ const cardNow = (page) =>
       mx,
       box: c.getBoundingClientRect().toJSON(),
       barTop: bar.top,
+      view: view.toJSON(),
       background: getComputedStyle(c).backgroundColor,
       tipShown: tip ? !tip.hidden : false,
     };
@@ -119,12 +121,14 @@ for (const [width, touch] of [[1280, false], [375, true]]) {
           // A finger's pick shows its card once a second tap could no longer come (500 ms).
           await page.waitForFunction((want) => document.getElementById("timeline-card")?.dataset.item === want && !document.getElementById("timeline-card").hidden, id, { timeout: 3000 });
           const c = await cardNow(page);
-          assert.deepEqual([c.name, c.number, c.kind, c.detail, c.picture, c.status], [name, `#${ITEMS.findIndex((i) => i[0] === id) + 1}`, kind, detail, picture, null], `${id}'s card`);
+          assert.deepEqual([c.name, c.number, c.kind, c.detail, c.picture, c.status], [name, `${ITEMS.findIndex((i) => i[0] === id) + 1}`, kind, detail, picture, null], `${id}'s card`);
           assert.equal(c.tipShown, false, "the app's own hover box stays away");
           if (!touch) assert.equal(await page.$eval(item, (li) => li.matches("[title]")), false, "the title is held back from the browser's own box");
           // Inside the window, above the bar, and small: a phone's view is never mostly covered.
           assert.ok(c.box.left >= 0 && c.box.right <= width && c.box.top >= 0, `inside the window: ${JSON.stringify(c.box)}`);
           assert.ok(c.box.bottom <= c.barTop, `above the bar: ${c.box.bottom} vs ${c.barTop}`);
+          const over = c.box.left < c.view.right && c.box.right > c.view.left && c.box.top < c.view.bottom && c.box.bottom > c.view.top;
+          assert.equal(over, false, `clear of the view's own bar: ${JSON.stringify([c.box, c.view])}`);
           assert.ok((c.box.width * c.box.height) / (width * height) < (touch ? 0.25 : 0.06), `small: ${Math.round(c.box.width)} × ${Math.round(c.box.height)}`);
           // The theme's own surface: dark in the dark theme, light in the light one.
           const lum = luminance(c.background);
@@ -169,7 +173,7 @@ await check("1280 px: the keyboard's focus shows the card; an item after the rol
     await page.hover('#timeline li[data-item="feature-13"]');
     await page.waitForFunction(() => document.getElementById("timeline-card")?.dataset.item === "feature-13" && !document.getElementById("timeline-card").hidden);
     const c = await cardNow(page);
-    assert.equal(c.status, "After the rollback marker: not built yet");
+    assert.equal(c.status, "A later step: not built yet");
     assert.equal(c.picture, null);
     if (shots) await page.screenshot({ path: `${shots}/timeline-card-1280-rolled-back.png` });
   } finally {

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
-import { chooseFile } from "./start.mjs";
+import { chooseFile, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4890, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4890/";
@@ -50,7 +50,7 @@ const LINES = {
   },
   "Extrude a sketch into an exact solid": async (page) => {
     await page.click("#extrude");
-    await until(page, () => /Sketch 1 makes a closed outline/.test(document.getElementById("extrude-status")?.textContent ?? ""), null, "Sketch 1 chosen");
+    await until(page, PROFILE_READY, null, "Sketch 1 chosen");
     assert.equal(await page.isVisible("#extrude-operation"), false, "no Join or Cut here yet: once there is, this line can say so");
     await page.fill("#extrude-distance", "5");
     await until(page, () => !document.getElementById("extrude-ok").disabled, null, "OK on");
@@ -61,7 +61,7 @@ const LINES = {
     await inMenu(page, "#modify-menu", ["#modify-menu-move", "#modify-menu-rotate", "#modify-menu-scale"]);
     await page.evaluate(() => document.querySelector('#browser details[data-node="bodies"]')?.setAttribute("open", ""));
     await page.locator('#browser [data-node="bodies"] .tree-row', { hasText: /^\s*Body 1\s*$/ }).first().click(); // a mirror image is of a body picked
-    await inMenu(page, "#modify-menu", ["#modify-menu-mirror-xy", "#modify-menu-mirror-yz"]);
+    await inMenu(page, "#modify-menu", ["#modify-menu-mirror"]);
   },
   "A timeline you can go back and change": async (page) => {
     await page.click("#timeline li[data-item]", { button: "right" });

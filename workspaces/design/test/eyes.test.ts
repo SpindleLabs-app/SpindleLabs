@@ -129,11 +129,11 @@ test("each row's eye is the id its eye shuts; rows without one have none; a Move
   const d = part();
   const ids = Object.keys(eyes(d)).map((n) => [n, eyeId(d, n)]);
   assert.deepEqual(ids, [
-    ["sketches", "folder-sketches"],
-    ["sketches/sketch-2", "sketch-2"],
     ["bodies", "folder-bodies"],
     ["body-1", "body:feature-1"],
     ["body-2", "body:feature-11"],
+    ["sketches", "folder-sketches"],
+    ["sketches/sketch-2", "sketch-2"],
     ["origin", "folder-origin"],
     ["origin-xy", "origin-xy"],
     ["origin-xz", "origin-xz"],

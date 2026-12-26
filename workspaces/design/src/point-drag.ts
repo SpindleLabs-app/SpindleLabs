@@ -80,7 +80,7 @@ export const PINNED_POINT = "This point is pinned to a body's edge and follows i
 export const ON_FOLLOWED = "This corner meets a point that follows a body's edge, so it stays with it. Press Separate, then drag, to pull it off.";
 
 /** Why a fixed point can't be dragged. */
-export const FIXED_POINT = "This point is fixed: take its Fix constraint off to drag it.";
+export const FIXED_POINT = "This point is fixed: delete its Lock to drag it.";
 
 /** Why a step was refused because an arc would turn over. */
 export const ARC_TURNED = "An arc would turn inside out there, so the point stays where it last was.";

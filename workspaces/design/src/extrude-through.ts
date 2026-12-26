@@ -25,12 +25,6 @@ import { XY_FRAME } from "./extrude-symmetric.ts";
 /** How far past the farthest body a Through all extrude ends (mm): far beyond the kernel's 10 nm, and the 100 nm boolean cap. */
 export const THROUGH_PAST = 1;
 
-/** What the panels and the timeline call it. */
-export const THROUGH_WORDS = "Through all";
-
-/** Through all's tooltip: what it does and why it is the one to use for a hole. */
-export const THROUGH_TITLE = "Cut through every body picked, however thick it is: if the part is made thicker later, the cut still goes right through";
-
 /** Why Through all is off for a new body or a Join: there is nothing to go through, or it would stick out past the bodies. */
 export const THROUGH_ONLY_CUT = "Through all is for Cut and Intersect: a new body or a Join has nothing to go through.";
 

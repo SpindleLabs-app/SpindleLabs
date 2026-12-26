@@ -10,14 +10,15 @@
 // soon as the focus leaves it (the typed-box rule), so the preview stays up
 // while a box is cleared to type in it; the angle shows empty (a full turn).
 // Enter anywhere in the panel but on a button is OK; Escape is Cancel. The
-// workspace drives it. Styles: src/styles/pattern-panel.css.
+// workspace drives it. Styles: src/styles/tool-panel.css and pattern-panel.css.
 
 import { wordsInUnit } from "@fission/core";
 import { currentUnit, signKey } from "@fission/ui";
 import { EDIT_BODIES_NOTE, type EditablePattern } from "./pattern.ts";
 import { MAX_INSTANCES, PATTERN_AXES, turnAxisItem, type PatternAxis, type TurnAxis } from "./pattern-values.ts";
 import { bodiesWords, KIND_WORDS, PATTERN_KINDS, START_SPACING, typedOf, type PatternKind, type PatternTyped } from "./pattern-tool.ts";
-import { sizeBox, type SizeBox } from "./properties.ts";
+import type { SizeBox } from "./properties.ts";
+import { lengthBox, numberInput, tickRow, toolFoot, toolRow, type LengthBox } from "./tool-panel.ts";
 
 export interface PatternEvents {
   /** A box, the kind, an axis or Join changed: the error put away, the preview asked again. */
@@ -92,13 +93,13 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
     return e;
   };
   const touch = () => document.defaultView?.matchMedia?.("(pointer: coarse)").matches === true;
-  const box = el("section", "pattern-panel", "pattern-panel"); // the ids are read by the e2e test
+  const box = el("section", "pattern-panel", "tool-panel pattern-panel"); // the ids are read by the e2e test
   box.setAttribute("aria-label", "Pattern");
   box.hidden = true;
   slot.prepend(box);
   const title = el("h2", "pattern-title", "", "Pattern");
-  const bodies = el("p", "pattern-bodies", "pattern-panel-bodies");
-  const note = el("p", "pattern-edit-note", "pattern-panel-note", EDIT_BODIES_NOTE);
+  const bodies = el("p", "pattern-bodies", "tool-picked");
+  const note = el("p", "pattern-edit-note", "tool-note", EDIT_BODIES_NOTE);
   note.hidden = true;
   const select = (id: string, label: string, options: readonly (readonly [string, string])[]) => {
     const s = el("select", id, "dark-select"); // styles/dark-select.css (packages/ui)
@@ -109,13 +110,6 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
       s.append(o);
     }
     return s;
-  };
-  const row = (id: string, legend: string, ...fields: HTMLElement[]) => {
-    const r = el("label", id, "pattern-panel-row");
-    const inner = el("span", "", "pattern-panel-fields");
-    inner.append(...fields);
-    r.append(el("span", "", "pattern-panel-legend", legend), inner);
-    return r;
   };
   const axes = PATTERN_AXES.map((a) => [a, a] as const);
   const kind = select("pattern-kind", "Type", PATTERN_KINDS.map((k) => [k, KIND_WORDS[k]] as const));
@@ -137,8 +131,8 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
     axis.value = options.some(([v]) => v === keep) ? keep : "X";
   };
   const textBox = (id: string, label: string, decimal = true) => {
-    const input = el("input", id);
-    Object.assign(input, { type: "text", inputMode: decimal ? "decimal" : "numeric", autocomplete: "off", spellcheck: false });
+    const input = numberInput(document, id);
+    if (!decimal) input.inputMode = "numeric";
     input.setAttribute("aria-label", label);
     return input;
   };
@@ -146,10 +140,18 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
   /** Each length box (mm read and written through `sizeBox`, shown in Settings' unit), and each plain box (counts, the angle). */
   const lengths = new Map<string, SizeBox>();
   const plain = new Map<string, HTMLInputElement>();
+  /** Each length's box as built, held so it follows the unit chosen in Settings. */
+  const boxes: LengthBox[] = [];
   const length = (id: string, label: string) => {
-    const input = textBox(id, label);
-    lengths.set(id, sizeBox(input, unitNow));
-    return input;
+    const b = lengthBox(document, id);
+    b.input.setAttribute("aria-label", label);
+    boxes.push(b);
+    lengths.set(id, b.field);
+    return b;
+  };
+  const lengthRow = (id: string, name: string, box: string, label: string) => {
+    const b = length(box, label);
+    return toolRow(document, id, name, [b.input, b.unit]);
   };
   const counted = (id: string, label: string) => {
     const input = textBox(id, label, false);
@@ -161,43 +163,35 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
   angleInput.placeholder = "360";
   angleInput.title = "The angle the copies spread over, in degrees (negative turns the other way). Empty: a full turn, spaced evenly all the way round.";
   plain.set("pattern-angle", angleInput);
-  const kindRow = row("pattern-kind-row", "Type", kind);
+  const kindRow = toolRow(document, "pattern-kind-row", "Type", [kind]);
   const rowRows = [
-    row("pattern-direction-row", "Direction", direction),
-    row("pattern-spacing-row", "Spacing", length("pattern-spacing", "Spacing")),
-    row("pattern-count-row", "Count", counted("pattern-count", "Count")),
+    toolRow(document, "pattern-direction-row", "Direction", [direction]),
+    lengthRow("pattern-spacing-row", "Spacing", "pattern-spacing", "Spacing"),
+    toolRow(document, "pattern-count-row", "Count", [counted("pattern-count", "Count")]),
   ];
   const gridRows = [
-    row("pattern-direction2-row", "Direction 2", direction2),
-    row("pattern-spacing2-row", "Spacing 2", length("pattern-spacing2", "Second spacing")),
-    row("pattern-count2-row", "Count 2", counted("pattern-count2", "Second count")),
+    toolRow(document, "pattern-direction2-row", "Direction 2", [direction2]),
+    lengthRow("pattern-spacing2-row", "Spacing 2", "pattern-spacing2", "Second spacing"),
+    toolRow(document, "pattern-count2-row", "Count 2", [counted("pattern-count2", "Second count")]),
   ];
-  const centreRow = row("pattern-centre-row", "Centre", ...(["x", "y", "z"] as const).map((k) => length(`pattern-centre-${k}`, `Centre ${k.toUpperCase()}`)));
+  const centreBoxes = el("span", "", "tool-boxes");
+  const centres = (["x", "y", "z"] as const).map((k) => length(`pattern-centre-${k}`, `Centre ${k.toUpperCase()}`));
+  centreBoxes.append(...centres.map((b) => b.input));
+  const centreRow = toolRow(document, "pattern-centre-row", "Centre", [centreBoxes, centres[0].unit]);
   centreRow.title = "The point the axis passes through";
-  const turnRows = [row("pattern-axis-row", "Axis", axis), centreRow, row("pattern-count3-row", "Count", counted("pattern-count3", "Count round the axis")), row("pattern-angle-row", "Angle (°)", angleInput)];
+  const turnRows = [toolRow(document, "pattern-axis-row", "Axis", [axis]), centreRow, toolRow(document, "pattern-count3-row", "Count", [counted("pattern-count3", "Count round the axis")]), toolRow(document, "pattern-angle-row", "Angle", [angleInput], "°")];
   const join = el("input", "pattern-join");
-  join.type = "checkbox";
-  const joinRow = el("label", "pattern-join-row", "pattern-panel-join");
+  const joinRow = tickRow(document, "pattern-join-row", join, "Join the copies into one body");
   joinRow.title = JOIN_TITLE;
-  joinRow.append(join, document.createTextNode(" Join"));
-  const previewWhy = el("p", "pattern-preview-why", "pattern-panel-note");
+  const previewWhy = el("p", "pattern-preview-why", "tool-note");
   previewWhy.hidden = true;
   const overlap = el("p", "pattern-overlap", "pattern-overlap"); // styles/pattern-overlap.css
   overlap.hidden = true;
   overlap.setAttribute("role", "status");
-  const error = el("p", "pattern-error", "bad");
-  error.hidden = true;
-  error.setAttribute("role", "alert");
-  const ok = el("button", "pattern-ok", "", "OK");
-  ok.type = "button";
-  ok.title = "Make the pattern (Enter)";
-  ok.addEventListener("click", () => on.ok());
-  const cancel = el("button", "pattern-cancel", "", "Cancel");
-  cancel.type = "button";
-  cancel.addEventListener("click", () => on.cancel());
-  const buttons = el("div", "", "pattern-panel-buttons");
-  buttons.append(ok, cancel, signKey([...["pattern-spacing", "pattern-spacing2", "pattern-centre-x", "pattern-centre-y", "pattern-centre-z"].map((id) => lengths.get(id)!.el), angleInput]));
-  box.append(title, bodies, note, kindRow, ...rowRows, ...gridRows, ...turnRows, joinRow, previewWhy, overlap, error, buttons);
+  const foot = toolFoot(document, "pattern", "Make the pattern (Enter)", on, [previewWhy]);
+  const { ok, error } = foot;
+  const sign = signKey([...["pattern-spacing", "pattern-spacing2", "pattern-centre-x", "pattern-centre-y", "pattern-centre-z"].map((id) => lengths.get(id)!.el), angleInput]);
+  box.append(title, bodies, note, kindRow, ...rowRows, ...gridRows, ...turnRows, joinRow, sign, overlap, ...foot.parts);
 
   let open = false;
   let editing: string | null = null;
@@ -212,8 +206,17 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
     // A construction axis says where it turns: no centre to type (59a3b).
     centreRow.hidden = k !== "circular" || turnAxisItem(axis.value) !== null;
   };
-  const okState = () => (ok.disabled = ok.dataset.busy === "1" || picked === 0);
-  const changed = () => on.changed();
+  /** The boxes or the kernel refused the pattern as it is now (the preview's red words): OK would only say it again. */
+  let refusedNow = false;
+  const okState = () => {
+    ok.disabled = ok.dataset.busy === "1" || picked === 0 || refusedNow;
+    foot.wait(picked === 0 ? "Pick a body first." : "");
+  };
+  const changed = () => {
+    refusedNow = false; // not known of what the boxes hold now, so a number and a quick Enter still make it
+    okState();
+    on.changed();
+  };
   for (const s of [kind, direction, direction2, axis]) s.addEventListener("change", () => (showKind(), changed()));
   join.addEventListener("change", changed);
   for (const [id, input] of [...[...lengths.keys()].map((id) => [id, lengths.get(id)!.el] as const), ...plain.entries()]) {
@@ -279,8 +282,9 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
     },
     setBodies(names) {
       picked = names.length;
+      refusedNow = false;
       bodies.textContent = bodiesWords(names, touch());
-      bodies.classList.toggle("pattern-panel-empty", names.length === 0);
+      bodies.classList.toggle("tool-empty", names.length === 0);
       okState();
     },
     setAxes(list) {
@@ -314,6 +318,8 @@ export function patternPanel(slot: HTMLElement, on: PatternEvents): PatternPanel
       previewWhy.textContent = wordsInUnit(why, unitNow());
       previewWhy.classList.toggle("bad", refused);
       previewWhy.hidden = why === "";
+      refusedNow = refused;
+      okState();
     },
     showOverlap(state, words = "", joined = false) {
       box.dataset.overlap = state;

@@ -63,7 +63,7 @@ test("A4: Coincident on the corners (40,0) and (0,30) spoils the outline: Extrud
   await tool(a, "coincident");
   await a.click(40, 0);
   await a.click(0, 30);
-  assert.equal(a.history.undoLabel(), "Coincident", a.$("#sketch-error")?.textContent ?? "");
+  assert.equal(a.history.undoLabel(), "Join points", a.$("#sketch-error")?.textContent ?? "");
   // The two corners are one place now, so two of the four sides lie along each other: no outline.
   const [p, q] = [1, 3].map((k) => a.doc().sketches[0].points[k]);
   assert.ok(Math.hypot(p.x - q.x, p.y - q.y) < 1e-6, JSON.stringify(a.doc().sketches[0].points));
@@ -88,7 +88,7 @@ test("A4c: an open outline closed again by Coincident forgets the kept shape, so
   await tool(a, "coincident");
   await a.click(60, 28); // stays
   await a.click(40, 30); // moves onto it: the outline (0,0) (40,0) (60,28) (0,30) is closed
-  assert.equal(a.history.undoLabel(), "Coincident", a.$("#sketch-error")?.textContent ?? "");
+  assert.equal(a.history.undoLabel(), "Join points", a.$("#sketch-error")?.textContent ?? "");
   // The sketch makes an outline again: nothing kept in the file from the Coincident on.
   const recorded = { kept: a.doc().kept?.[extrude] !== undefined, settled: await isSettled(a.doc()) };
   await a.key("clear-selection");

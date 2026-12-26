@@ -388,7 +388,7 @@ await check("Print check's words stand clear of an open tool's bar on a phone", 
   }
 });
 
-await check("Edit feature's two tick boxes match, each level with its words", async () => {
+await check("Edit feature's Distance, Flip and Ends are each a finger tall, on one line each, their left and right edges level", async () => {
   const page = await fresh(393, 852, { box: false });
   await extrudeOpen(page);
   await page.tap("#float-finish");
@@ -399,16 +399,15 @@ await check("Edit feature's two tick boxes match, each level with its words", as
   await closePanels(page, true);
   await page.tap(`#timeline [data-more="${id}"]`);
   await page.tap("#row-menu-edit");
-  await until(page, () => document.getElementById("edit-symmetric") !== null, null, "Edit feature");
+  await until(page, () => document.getElementById("edit-ends") !== null, null, "Edit feature");
   await openPanel(page, "properties", true);
-  const [flip, symmetric] = await page.evaluate(() => ["edit-flip", "edit-symmetric"].map((i) => {
-    const e = document.getElementById(i), r = e.getBoundingClientRect(), words = document.createRange();
-    words.selectNodeContents(e.nextSibling);
-    const w = words.getBoundingClientRect();
-    return { width: r.width, height: r.height, off: Math.abs(r.top + r.height / 2 - w.top - w.height / 2) };
+  const [distance, flip, ends] = await page.evaluate(() => ["#edit-height", ".extrude-flip:has(#edit-flip)", "#edit-ends"].map((s) => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    return { left: r.left, right: r.right, height: r.height, middle: r.top + r.height / 2 };
   }));
-  assert.deepEqual([symmetric.width, symmetric.height], [flip.width, flip.height]);
-  assert.ok(flip.off < 3 && symmetric.off < 3, `off its words by ${flip.off} and ${symmetric.off} px`);
+  for (const [name, r] of Object.entries({ distance, flip, ends })) assert.ok(r.height >= 44, `${name} is ${r.height} px tall`);
+  assert.ok(Math.abs(distance.middle - flip.middle) < 1, `Flip beside the distance: ${distance.middle} and ${flip.middle}`);
+  assert.ok(Math.abs(distance.left - ends.left) < 1 && Math.abs(flip.right - ends.right) < 1, `level edges: ${distance.left}, ${ends.left}; ${flip.right}, ${ends.right}`);
 });
 
 await check("the print preview opens with the whole print inside a phone's window", async () => {

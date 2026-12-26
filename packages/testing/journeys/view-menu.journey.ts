@@ -2,9 +2,10 @@
 // 2026-11-04) in the real Design workspace on the real WASM kernel, mounted
 // as the app mounts it (design-app.ts). A right-click (or a held finger) on
 // a body's face or edge selects it as a click does (a face already picked
-// keeps a Shift-picked set) and opens its Body row's menu with Hide first:
-// Hide, Edit feature, Move the marker here, Suppress, Rename, Delete, each
-// one undo step. Nothing opens on empty space or while a sketch is open.
+// keeps a Shift-picked set) and opens the menu of what can be done there:
+// Sketch on this face, Extrude this face (a flat face only), Move, Duplicate,
+// Colour; Hide, Show only this body; Edit sizes, Rename, Delete. Nothing opens
+// on empty space or while a sketch is open.
 // Hand-worked volumes first, then seeded sessions against a plain model,
 // then bugs planted in workspace.ts, each caught. Run with `npm run journeys`.
 import { test } from "node:test";
@@ -30,8 +31,8 @@ function three() {
   return { doc, items: ["feature-1", e1.id, e2.id], names: ["Box 1", "Extrude 1", "Extrude 2"], volumes: [1000, 24000, 100], sketch: s1.id };
 }
 
-// Show all is off while every body is shown (quick wins, show-only.ts).
-const ENTRIES = ["hide", "show-only", "show-all (off)", "edit", "marker", "suppress", "rename", "delete"];
+// Under a flat face, with other bodies there and none hidden. Show all is there only while a body is hidden.
+const ENTRIES = ["sketch-face", "extrude-face", "move", "duplicate", "colour", "hide", "show-only", "edit", "rename", "delete"];
 type App = Awaited<ReturnType<typeof app>>;
 /** The feature each selected face or edge is named on ("face:feature-4/top" is feature-4's). */
 const selectedOn = (a: App) => a.selection.items.map((r) => r.id.slice(r.id.indexOf(":") + 1, r.id.indexOf("/")));
@@ -88,16 +89,61 @@ async function handWorked(plugin: WorkspacePlugin): Promise<string | null> {
   await a.viewMenu({ edge: 0 });
   if (a.menuShown()?.name !== "Box 1") return fail(`edge 0's menu is "${a.menuShown()?.name}", not Box 1's`);
   if (a.selection.items[0]?.kind !== "edge") return fail("the right-click on an edge did not select the edge");
+  if (JSON.stringify(a.menuShown()?.entries) !== JSON.stringify(ENTRIES.slice(2))) return fail(`on an edge the menu holds ${a.menuShown()?.entries.join(", ")}`);
   await a.chooseEntry("delete");
   if (a.window.document.querySelector("#delete-ask[open]") !== null) return fail("deleting Box 1 asked a question");
   if (a.history.undoLabel() !== "Delete Box 1" || !close(a.volume(), 24100)) return fail(`Delete left "${a.history.undoLabel()}" and ${a.volume()}`);
   // The deleted box's edge leaves the selection (it stayed before this journey found it).
   if (a.selection.items.length !== 0) return fail(`after Delete ${a.selection.items.map((r) => r.id).join(", ")} stayed selected`);
   await a.undo();
-  // Suppress Extrude 2 (face 13: the third body's second face): 100 mm³ less.
+  // Sketch on this face, on Extrude 1's: one new sketch on that very face, open to draw in.
+  await a.viewMenu({ face: 7 });
+  const face = a.selection.items[0].id;
+  const had = a.doc().timeline.features.length;
+  await a.chooseEntry("sketch-face");
+  const drawn = a.doc().timeline.features.at(-1)!;
+  if (!a.sketching() || a.doc().timeline.features.length !== had + 1 || drawn.intent.parameters.plane !== face) return fail(`Sketch on this face made ${drawn.id} on ${drawn.intent.parameters.plane}, not one open on ${face}`);
+  await a.finish();
+  await a.undo();
+  if (a.doc().timeline.features.length !== had) return fail("Undo left the new sketch");
+  // Extrude this face: Extrude opens on that face alone, though another was picked with it.
+  a.selection.clear();
+  await a.pick({ face: 1 });
+  await a.pick({ face: 7, shift: true });
+  await a.viewMenu({ face: 7 });
+  await a.chooseEntry("extrude-face");
+  if (a.$("#extrude-panel")!.hidden) return fail("Extrude this face opened no panel");
+  if (!a.$("#extrude-panel")!.textContent!.includes("Face of Extrude 1")) return fail(`Extrude is on "${a.$("#extrude-panel")!.textContent!.slice(0, 120)}", not the face`);
+  a.$("#extrude-cancel")!.click();
+  await a.settle();
+  // Move on two picked bodies opens Move with the two; Cancel changes nothing.
+  a.selection.clear();
+  await a.pick({ face: 1 });
+  await a.pick({ face: 7, shift: true });
+  await a.viewMenu({ face: 7 });
+  await a.chooseEntry("move");
+  if (a.$("#move-panel")!.hidden || a.selection.items.length !== 2) return fail(`Move opened with ${a.selection.items.length} bodies, not the 2 picked`);
+  a.$("#move-cancel")!.click();
+  await a.settle();
+  a.selection.clear();
+  // Duplicate Extrude 2 (face 13, 100 mm³): one more like it, as Duplicate in the toolbar makes.
   await a.viewMenu({ face: 13 });
-  await a.chooseEntry("suppress");
-  if (a.history.undoLabel() !== "Suppress Extrude 2" || !close(a.volume(), 25000)) return fail(`Suppress left "${a.history.undoLabel()}" and ${a.volume()}`);
+  await a.chooseEntry("duplicate");
+  if (!close(a.volume(), 25200)) return fail(`after Duplicate the view holds ${a.volume()}, not 25100 + 100`);
+  a.$("#move-cancel")!.click();
+  await a.settle();
+  await a.undo();
+  if (!close(a.volume(), 25100)) return fail(`Undo of Duplicate left ${a.volume()}`);
+  // Colour: the body's swatches, the keyboard on Grey, which it wears; nothing recorded.
+  a.selection.clear();
+  await a.viewMenu({ face: 13 });
+  await a.chooseEntry("colour");
+  const on = a.window.document.activeElement;
+  if (!on?.closest("#body-colour") || on.getAttribute("aria-pressed") !== "true") return fail(`Colour put the keyboard on ${on?.outerHTML?.slice(0, 80)}, not on a swatch`);
+  a.selection.clear();
+  // Turned off on the timeline (its menu, not the view's), Extrude 2 is 100 mm³ less.
+  await a.menu(items[2], "suppress");
+  if (a.history.undoLabel() !== "Turn off Extrude 2" || !close(a.volume(), 25000)) return fail(`Turn off left "${a.history.undoLabel()}" and ${a.volume()}`);
   await a.undo();
   // Rename Extrude 1 to Bracket through its box; its menu is then named Bracket.
   await a.viewMenu({ face: 6 });
@@ -112,22 +158,16 @@ async function handWorked(plugin: WorkspacePlugin): Promise<string | null> {
   if (a.menuShown()?.name !== "Bracket") return fail(`after the rename the menu is "${a.menuShown()?.name}"`);
   await a.chooseEntry(null);
   await a.undo();
-  // Edit feature on Extrude 1: its height 20 → 10 halves it, 40 · 30 · 10 = 12000, so 1000 + 12000 + 100 in view.
+  // Edit sizes on Extrude 1: its height 20 → 10 halves it, 40 · 30 · 10 = 12000, so 1000 + 12000 + 100 in view.
   await a.viewMenu({ face: 9 });
   await a.chooseEntry("edit");
   const height = a.$("#edit-height") as HTMLInputElement | null;
-  if (!height) return fail("Edit feature opened no height box");
+  if (!height) return fail("Edit sizes opened no height box");
   height.value = "10";
   a.$("#feature-edit-ok")!.click();
   await a.settle();
-  if (!close(a.volume(), 13100)) return fail(`after Edit feature the view holds ${a.volume()}, not 13100`);
+  if (!close(a.volume(), 13100)) return fail(`after Edit sizes the view holds ${a.volume()}, not 13100`);
   await a.undo();
-  // Move the marker to just after Box 1: the extrudes roll back, 1000 left.
-  await a.viewMenu({ face: 3 });
-  await a.chooseEntry("marker");
-  if (!close(a.volume(), 1000)) return fail(`after the marker move the view holds ${a.volume()}, not 1000`);
-  await a.undo();
-
   // No menu on empty space, on a face no body has (18 faces in all), or while a sketch is open.
   a.selection.clear();
   if ((await a.viewMenu({ face: null })) || a.menuShown() !== null) return fail("a right-click on empty space opened a menu");
@@ -141,7 +181,7 @@ async function handWorked(plugin: WorkspacePlugin): Promise<string | null> {
   return null;
 }
 
-test("hand-worked: a right-click on each body opens its menu; Hide, Delete, Suppress, Rename, Edit feature and the marker each do what the row's menu does, one undo step each", async () => {
+test("hand-worked: a right-click on each body opens its menu; sketching on, extruding, moving, duplicating and colouring it, Hide, Delete, Rename and Edit sizes each do what their own button does", async () => {
   assert.equal(await handWorked(designWorkspace), null);
 });
 
@@ -217,30 +257,31 @@ async function runSession(seed: number, steps: Step[], plugin: WorkspacePlugin, 
         continue;
       }
       const m = a.menuShown();
-      // The marker stands after the last item at first and the view can't move it: on Extrude 2, the last, "Move the marker here" is off.
-      // Show only is off with one body left to show; Show all is off with no body hidden (suppressed and deleted bodies have no row).
+      // Show only is there with another body left to hide; Show all with a body hidden (turned off and deleted bodies have no row).
       const rows = states.filter((s) => s === "shown" || s === "hidden").length;
       const anyHidden = states.includes("hidden");
-      const entries = ENTRIES.map((e) => (e === "marker" && body === 2 ? "marker (off)" : e === "show-only" && rows < 2 ? "show-only (off)" : e === "show-all (off)" && anyHidden ? "show-all" : e));
+const entries = ENTRIES.flatMap((e) => (e === "show-only" ? [...(rows < 2 ? [] : [e]), ...(anyHidden ? ["show-all"] : [])] : [e]));
       if (m?.name !== names[body] || JSON.stringify(m.entries) !== JSON.stringify(entries)) failure = `${what}: the menu is ${JSON.stringify(m)}, the model ${names[body]}`;
       // A right-click on an unpicked body's face selects it alone; on a picked one, the picks stay.
       reached.add(selected.length > 1 && selected.includes(items[body]) ? "menu on one of several picked" : "menu selects");
       // The model tracks bodies, not faces (a picked body's other face is not picked): what it holds is the app's, checked to include this body.
       selected = selectedOn(a);
       if (!selected.includes(items[body])) failure ??= `${what}: ${names[body]}'s face is not selected after its menu opened`;
-      await a.chooseEntry(step.choice);
+      // Turning off is the timeline's: the view's menu shut, then the item's own.
+      await a.chooseEntry(step.choice === "suppress" ? null : step.choice);
+      if (step.choice === "suppress") await a.menu(items[body], "suppress");
       if (step.choice === null) {
         reached.add("menu closed by Escape");
         failure ??= check(what);
         continue;
       }
       reached.add(`menu ${step.choice}`);
-      const label = step.choice === "hide" ? `Hide Body ${body + 1}` : `${step.choice === "delete" ? "Delete" : "Suppress"} ${names[body]}`;
+      const label = step.choice === "hide" ? `Hide Body ${body + 1}` : `${step.choice === "delete" ? "Delete" : "Turn off"} ${names[body]}`;
       undo.push({ states, label });
       redo.length = 0;
       states = states.map((s, i) => (i === body ? (step.choice === "hide" ? "hidden" : step.choice === "delete" ? "deleted" : "suppressed") : s));
       // Hide clears the selection (as the browser's eye does); a delete takes the item's faces out (selection.ts
-      // survivors: the user took it away); a suppressed body's stay, left alone for Unsuppress to bring back.
+      // survivors: the user took it away); a suppressed body's stay, left alone for Turn on to bring back.
       if (step.choice === "hide") selected = [];
       else if (step.choice === "delete") selected = selected.filter((f) => f !== items[body]);
     } else if (step.do === "pick") {
@@ -290,13 +331,15 @@ const WORKSPACE = new URL("../../../workspaces/design/src/workspace.ts", import.
 /** The planted bugs: each a text edit of workspace.ts. */
 const PLANTS: { name: string; find: string; replace: string }[] = [
   // Hide hides the first body, whichever was right-clicked.
-  { name: "hide-first-body", find: "press.toggleHidden(target.row)", replace: "press.toggleHidden(\"body-1\")" },
+  { name: "hide-first-body", find: "hide: () => press.toggleHidden(target.row)", replace: "hide: () => press.toggleHidden(\"body-1\")" },
   // Show only this body and Show all act on Body 1's row whatever body the menu is on (quick wins).
-  { name: "show-only-first-body", find: "press.showFrom(e.action, target.row)", replace: "press.showFrom(e.action, \"body-1\")" },
+  { name: "show-only-first-body", find: "press.showFrom(\"show-only\", target.row)", replace: "press.showFrom(\"show-only\", \"body-1\")" },
   // The right-click selects nothing.
   { name: "selects-nothing", find: "if (!selected) pressPick(press.selectOnly(target.item));", replace: "" },
   // The right-click always selects what it is on alone, dropping a Shift-picked set.
   { name: "drops-picked-set", find: "if (!selected) pressPick(press.selectOnly(target.item));", replace: "pressPick(press.selectOnly(target.item));" },
+  // Extrude this face starts on everything picked, so on no face at all with two.
+  { name: "extrudes-picked-set", find: "(pressPick(press.selectOnly(target.item)), press.startExtrude())", replace: "press.startExtrude()" },
   // The menu opens while a sketch is open.
   { name: "opens-in-sketch", find: "if (!doc || mode.kind !== \"none\" || extruding", replace: "if (!doc || extruding" },
   // An edge under the pointer is ignored.

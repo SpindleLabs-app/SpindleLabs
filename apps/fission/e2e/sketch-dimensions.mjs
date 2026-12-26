@@ -191,6 +191,10 @@ try {
     const opened = await page.locator("#typed-entry").boundingBox();
     assert.ok(opened && Math.hypot(opened.x - middle.x, opened.y - middle.y) < 150, `the box at ${opened?.x}, ${opened?.y}, the line's middle at ${middle.x}, ${middle.y}`);
     await shot(page, "dimensions-box-1280");
+    // The app's own font at 13 px or more with figures of one width, never a typewriter's.
+    const face = (sel) => page.$eval(sel, (e) => { const s = getComputedStyle(e); return [s.fontFamily === getComputedStyle(document.body).fontFamily, parseFloat(s.fontSize) >= 13, s.fontVariantNumeric]; });
+    assert.deepEqual(await face("#typed-length"), [true, true, "tabular-nums"], "the size box's font");
+    assert.deepEqual(await face(".typed-entry-name"), [true, true, "normal"], "its name's font");
     await page.keyboard.type("30");
     // Live (batch 3): before Enter the sketch is drawn solved at 30, nothing recorded yet.
     await until(page, () => document.querySelector("#viewport").dataset.dimensionLive === "30", null, "the line solved live at 30");
@@ -335,6 +339,7 @@ try {
     await page.keyboard.type("25");
     await page.keyboard.press("Enter");
     await shown(page, "sketchLabels", "25");
+    assert.deepEqual(await page.$eval(".sketch-label:not([hidden])", (e) => { const s = getComputedStyle(e); return [s.fontFamily === getComputedStyle(document.body).fontFamily, parseFloat(s.fontSize) >= 13, s.fontVariantNumeric]; }), [true, true, "tabular-nums"], "the size label's font");
     nearly((await pointList(page))[1], [(25 * 20) / Math.sqrt(436), (25 * 6) / Math.sqrt(436)], "the end");
     await shot(page, "dimensions-length-375");
     // The label is big enough for a finger, and a tap on it (Dimension still on) changes it.

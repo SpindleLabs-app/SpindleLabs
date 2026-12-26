@@ -253,11 +253,15 @@ for (const [width, height] of [[375, 667], [667, 375]]) {
   assert.equal(await page.isVisible("#phone-float"), false, "the bar goes with the tool");
   // Extrude: Finish Extrude makes the body (two bodies, the box and the rectangle's), then the sheet is away.
   await page.tap("#extrude");
-  await page.waitForFunction(() => document.querySelector("#float-finish")?.textContent === "Finish Extrude" && !document.querySelector("#float-finish").disabled);
-  assert.deepEqual(await reach("#float-finish"), { onScreen: true, tappable: true, height: 44, disabled: false }, "1: Finish Extrude on screen and tappable");
+  await page.waitForFunction(() => document.querySelector("#float-finish")?.textContent === "Finish Extrude" && document.querySelector("#extrude-panel").dataset.closed === "true");
+  // At 0 mm it is off, the bar saying why; typed, it is on, and the panel in the sheet has no second set of buttons.
+  assert.deepEqual(await reach("#float-finish"), { onScreen: true, tappable: true, height: 44, disabled: true }, "1: Finish Extrude on screen, off at 0 mm");
+  assert.equal((await page.textContent("#float-why")).trim(), "Drag the arrow or type a distance.");
   assert.equal(await page.isVisible("#float-cancel"), true, "Extrude has Cancel on the bar too");
-  await page.tap("#properties-toggle");
+  assert.equal(await sheet(), "true", "the sheet opened by itself, its distance at the top");
   await page.fill("#extrude-distance", "10"); // Extrude starts at 0 mm (Ben, 2026-10-28)
+  assert.deepEqual(await reach("#float-finish"), { onScreen: true, tappable: true, height: 44, disabled: false }, "typed: on, over the open sheet");
+  assert.deepEqual([await page.isVisible("#extrude-ok"), await page.isVisible("#extrude-cancel")], [false, false], "one set of finishing buttons");
   if (shots) await page.screenshot({ path: `${shots}/phone-float-finish-extrude-393.png` });
   await page.tap("#float-finish");
   await untilBodies(page, 2);
@@ -288,14 +292,13 @@ for (const [width, height] of [[375, 667], [667, 375]]) {
   assert.equal(await sheet(), "false", "2: Cancel puts the sheet away too");
   assert.equal(await page.isVisible("#extrude-panel"), false, "Cancel ended Extrude");
   await untilBodies(page, 2);
-  // Finish Move with no body picked: Move refuses (its error in the closed sheet), and the bar shows those words.
+  // Finish Move with no body picked is off, and the hint over the view says what to do.
   await page.tap("#move");
   await page.waitForFunction(() => document.querySelector("#float-finish")?.textContent === "Finish Move");
-  assert.equal(await page.isVisible("#float-why"), false, "nothing wrong yet: no words");
-  await page.tap("#float-finish");
-  await page.waitForSelector("#float-why", { state: "visible" });
-  assert.equal((await page.textContent("#float-why")).trim(), (await page.textContent("#move-error")).trim(), "the bar repeats Move's refusal");
-  assert.equal((await reach("#float-why")).onScreen, true, "on screen");
+  assert.equal(await page.$eval("#float-finish", (b) => b.disabled), true, "no body: Finish Move is off");
+  assert.equal(await page.isVisible("#float-why"), false, "nothing wrong yet: no words on the bar");
+  assert.equal(await page.textContent("#move-hint"), "Move: click or tap the bodies to move");
+  assert.equal((await reach("#move-hint")).onScreen, true, "on screen");
   await page.tap("#float-cancel");
   await page.waitForSelector("#phone-float", { state: "hidden" });
   await context.close();

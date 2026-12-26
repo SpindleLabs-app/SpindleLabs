@@ -44,7 +44,7 @@ export const BAR_PLANTS: Plant[] = [
   { name: "delete-never-asks", find: "ask: features.some((f) => f.dependsOn.includes(a.id))", replace: "ask: false", caught: "the bar gave" },
   // 25a3: Edit Sketch on a sketch after the marker, a suppressed one, or the one already open.
   { name: "edit-sketch-rolled-back", find: "  if (at >= timelineBarItems(doc).marker) return", replace: "  if (at > timelineBarItems(doc).marker) return", caught: "the bar gave" },
-  { name: "edit-sketch-suppressed", find: "  if (item.suppressed) return `${name} is suppressed: unsuppress it first`;", replace: "", caught: "the bar gave" },
+  { name: "edit-sketch-suppressed", find: "  if (item.suppressed) return `${name} is turned off: turn it on first`;", replace: "", caught: "the bar gave" },
   { name: "edit-sketch-open-twice", find: "  if (editing === item.id) return `${name} is open: you are editing it`;", replace: "", caught: "the bar gave" },
 ];
 

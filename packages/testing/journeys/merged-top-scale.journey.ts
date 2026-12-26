@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh } from "@fission/core";
 import { BodyCache, builtPieceFaces, designWorkspace, followedDoc, insertCombine, insertMove, insertPreset, moveMarker, NO_MOVE, numberPieces, partDocument, rebuildTimeline, type DesignDocument } from "@fission/design";
-import { app, kernel } from "./design-app.ts";
+import { app, kernel, typeDistance } from "./design-app.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
 type Box3 = number[][];
@@ -86,7 +86,7 @@ async function blockOnScaledTop(f: number, combine: boolean) {
   for (const [x, y] of [[cx - 5, cy - 5], [cx + 5, cy - 5], [cx + 5, cy + 5], [cx - 5, cy + 5], [cx - 4.7, cy - 5.2]]) await a.click(x, y);
   a.$("#sketch-extrude")!.click();
   await a.settle();
-  (a.$("#extrude-distance") as HTMLInputElement).value = "5";
+  typeDistance(a, "5");
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
   return { a, move: m.id, scale: scaled.id };
@@ -125,7 +125,7 @@ async function blockOnJoinedTop(cx: number) {
   for (const [x, y] of [[cx - 5, 10], [cx + 5, 10], [cx + 5, 20], [cx - 5, 20], [cx - 4.7, 9.8]]) await a.click(x, y);
   a.$("#sketch-extrude")!.click();
   await a.settle();
-  (a.$("#extrude-distance") as HTMLInputElement).value = "5";
+  typeDistance(a, "5");
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
   return { a, combine: c.id };

@@ -1,9 +1,11 @@
-// Browser check of Scale and Mirror body (step 35e2): Modify ▾ has Scale
-// and, under "Mirror body", Across XY, XZ and YZ (off with nothing picked,
-// saying why; Mirror body no longer coming soon). With the box (40 × 30 ×
-// 20 from the origin) picked, Across YZ makes "Mirror 1" in the timeline
-// ("Mirror of Box 1 across the YZ plane"), and the STL holds both, worked
-// by hand: the box x 0..40 and its mirror image x −40..0, so x −40..40.
+// Browser check of Scale and Mirror (step 35e2): Modify ▾ has Scale and one
+// Mirror row, which asks for the body and then what to mirror across. With
+// nothing picked its panel (and, on the view, a line) says to click the body,
+// OK off; the box (40 × 30 × 20 from the origin) clicked, it asks for the
+// plane, OK still off; Side (YZ) draws the mirror image; OK makes "Mirror 1"
+// in the timeline ("Mirror of Box 1 across the YZ plane"), and the STL holds
+// both, worked by hand: the box x 0..40 and its mirror image x −40..0, so
+// x −40..40. Cancel, Escape and Undo while it is open record nothing.
 // Undo takes it back, Redo puts it back. On a fresh box, Scale: the panel
 // opens as Scale with its factor box (and no distances), 2 about the origin
 // typed and OK makes "Scale 1", and the STL is x 0..80, y 0..60, z 0..40
@@ -72,7 +74,7 @@ async function modifyItems(page, tap) {
       const b = document.getElementById(id);
       return b === null ? null : { off: b.getAttribute("aria-disabled") === "true", title: b.title };
     };
-    return { scale: state("modify-menu-scale"), xy: state("modify-menu-mirror-xy"), xz: state("modify-menu-mirror-xz"), yz: state("modify-menu-mirror-yz"), coming: document.getElementById("coming-mirror") !== null };
+    return { scale: state("modify-menu-scale"), mirror: state("modify-menu-mirror"), rows: [...document.querySelectorAll("#modify-menu-menu button")].filter((b) => /mirror/i.test(b.textContent)).length, coming: document.getElementById("coming-mirror") !== null };
   });
 }
 
@@ -121,22 +123,45 @@ async function check(name, fn) {
 try {
   for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
     const at = `${width} px${tap ? ", taps" : ""}`;
-    await check(`${at}: Mirror body is off with nothing picked; across YZ it makes Mirror 1, the STL by hand; Undo and Redo`, async () => {
+    await check(`${at}: Mirror asks for the body, then the plane; across YZ it makes Mirror 1, the STL by hand; Undo and Redo`, async () => {
       const page = await fresh(width, height, tap);
       try {
-        const off = "Pick one or more bodies first, then Mirror.";
         const none = await modifyItems(page, tap);
-        assert.deepEqual([none.xy, none.xz, none.yz].map((i) => i?.off), [true, true, true], "nothing picked: Mirror body off");
-        assert.equal(none.yz.title, off);
-        assert.equal(none.coming, false, "Mirror body is no longer coming soon");
+        assert.deepEqual([none.mirror?.off, none.rows, none.coming], [false, 1, false], "one Mirror row, on with nothing picked");
         assert.equal(none.scale?.off, false, "Scale opens with nothing picked, as Move does");
+        const panel = () => page.evaluate(() => {
+          const text = (id) => (document.getElementById(id).hidden ? "" : document.getElementById(id).textContent);
+          return { shown: !document.getElementById("copy-panel").hidden, title: text("copy-title"), bodies: text("copy-bodies"), wait: text("copy-wait"), ok: !document.getElementById("copy-ok").disabled, hint: text("copy-hint") };
+        });
+        await press(page, "#modify-menu-mirror", tap);
+        await until(page, () => document.getElementById("copy-panel")?.hidden === false, null, "Mirror's panel open");
+        const asks = `${tap ? "Tap" : "Click"} the body to mirror.`;
+        assert.deepEqual(await panel(), { shown: true, title: "Mirror", bodies: asks, wait: "", ok: false, hint: "Mirror: click or tap the body to mirror" });
+        // Cancelled three ways, nothing recorded: Escape, Undo, Cancel.
         await page.keyboard.press("Escape");
-        await until(page, () => document.getElementById("modify-menu-menu").hidden, null, "Modify ▾ closed");
-        await pickBox(page, tap);
-        const picked = await modifyItems(page, tap);
-        assert.equal(picked.yz.off, false, "on once a body is picked");
-        if (shots) await page.screenshot({ path: `${shots}/mirror-menu-${width}.png` });
-        await press(page, "#modify-menu-mirror-yz", tap);
+        assert.equal((await panel()).shown, false, "Escape puts it away");
+        for (const cancel of ["#undo", tap ? "#float-cancel" : "#copy-cancel"]) {
+          await press(page, "#modify-menu", tap);
+          await press(page, "#modify-menu-mirror", tap);
+          await until(page, () => document.getElementById("copy-panel")?.hidden === false, null, "Mirror's panel open again");
+          await press(page, cancel, tap);
+          await until(page, () => document.getElementById("copy-panel")?.hidden === true, null, `${cancel} puts it away`);
+        }
+        assert.deepEqual(await items(page), ["feature-1"], "nothing recorded, and the box still there after Undo");
+        await press(page, "#modify-menu", tap);
+        await press(page, "#modify-menu-mirror", tap);
+        await pressAt(page, [20, 15, 20], tap);
+        await until(page, () => document.body.dataset.selection === "body:feature-1", null, "the box picked");
+        assert.deepEqual(await panel(), { shown: true, title: "Mirror", bodies: "Mirroring Body 1", wait: "Now choose what to mirror it across.", ok: false, hint: "" });
+        assert.equal(await page.isVisible("#mirror-plane-yz"), true, "the planes in reach (a phone's sheet opened by itself)");
+        await press(page, "#mirror-plane-yz", tap);
+        await until(page, () => document.getElementById("viewport").dataset.mirrorPreview === "YZ", null, "the mirror image drawn");
+        assert.equal(await page.getAttribute("#mirror-plane-yz", "aria-pressed"), "true");
+        assert.deepEqual([(await panel()).ok, (await panel()).wait], [true, ""]);
+        if (shots) await page.screenshot({ path: `${shots}/mirror-panel-${width}.png` });
+        await press(page, tap ? "#float-finish" : "#copy-ok", tap);
+        await until(page, () => document.querySelectorAll("#timeline [data-item]").length === 2, null, "Mirror 1 made");
+        assert.equal((await panel()).shown, false, "the panel put away");
         await rebuilt(page);
         assert.match(await undoTitle(page), /Mirror bodies/);
         assert.deepEqual(await items(page), ["feature-1", "feature-2"]);
@@ -174,7 +199,7 @@ try {
           snap: !document.getElementById("move-snap").hidden,
         }));
         assert.deepEqual(panel, { kind: "scale", title: "Scale", factor: "1", scaleRow: true, distances: false, snap: false });
-        assert.equal(await page.textContent("#move-bodies"), "Body: Box 1");
+        assert.equal(await page.textContent("#move-bodies"), "Body 1");
         // On a phone the bar over the view finishes the tool by its own name.
         if (tap) await until(page, () => /Finish Scale/.test(document.getElementById("phone-float")?.textContent ?? ""), null, "the phone's bar says Finish Scale");
         // About the origin (the pivot opened on the box's middle): open the pivot fold and type 0, 0, 0; factor 2.

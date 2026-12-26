@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { DisplayMesh, WorkspacePlugin } from "@fission/core";
 import { designWorkspace, dropState, partDocument } from "@fission/design";
-import { app, close } from "./design-app.ts";
+import { app, close, typeDistance } from "./design-app.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
 
@@ -68,7 +68,7 @@ async function journey(plugin: WorkspacePlugin) {
   for (const [x, y] of [[10, 5], [30, 5], [30, 25], [10, 25], [10.3, 4.8]]) await a.click(x, y);
   a.$("#sketch-extrude")!.click();
   await a.settle();
-  (a.$("#extrude-distance") as HTMLInputElement).value = "10";
+  typeDistance(a, "10");
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
   const [box, sketch, extrude] = a.doc().timeline.features.map((f) => f.id);
@@ -87,17 +87,17 @@ async function journey(plugin: WorkspacePlugin) {
   // ---- The box suppressed: everything on it greyed, naming it, no warning (Q3). ----
   assert.equal(await a.menu(box, "suppress"), null);
   assert.deepEqual(bar(a), { [box]: "s", [sketch]: "g", [extrude]: "g" }, "greyed, not warned or failed");
-  for (const id of [sketch, extrude]) assert.equal(title(a, id), `${label(a, id)} (greyed: Box 1 is suppressed)`);
+  for (const id of [sketch, extrude]) assert.equal(title(a, id), `${label(a, id)} (off while Box 1 is turned off)`);
   for (const id of [sketch, extrude]) {
     assert.ok(row(a, id).classList.contains("timeline-menu-greyed"), `${id}'s browser row greyed`);
-    assert.equal(row(a, id).title, "Greyed: Box 1 is suppressed");
+    assert.equal(row(a, id).title, "Off while Box 1 is turned off");
   }
   assert.equal(a.warning(), null, "no warning while greyed");
   assert.equal(a.drawings().length, 0, "the greyed sketch isn't drawn");
   assert.equal(a.volume(), 0, "nothing built");
-  assert.equal(await a.menu(sketch, "edit-sketch"), "Sketch 1 is greyed: Box 1 is suppressed, unsuppress it first");
+  assert.equal(await a.menu(sketch, "edit-sketch"), "Sketch 1 can't be opened: Box 1 is turned off, turn it on first");
   assert.equal(a.sketching(), false);
-  assert.equal(await a.undo(), "Suppress Box 1");
+  assert.equal(await a.undo(), "Turn off Box 1");
   assert.deepEqual(bar(a), { [box]: "", [sketch]: "", [extrude]: "" });
   assert.ok(!row(a, sketch).classList.contains("timeline-menu-greyed"));
   assert.equal(row(a, sketch).title.startsWith("Greyed"), false);
@@ -114,8 +114,8 @@ async function journey(plugin: WorkspacePlugin) {
   assert.ok((a.$("#delete-ask") as HTMLDialogElement).open, "asked first");
   assert.equal(a.$("#delete-ask-heading")!.textContent, "Delete Box 1?");
   assert.equal(
-    a.$("#delete-ask-words")!.textContent,
-    "Sketch 1 is drawn on a face of Box 1. If you delete it, Sketch 1 stays where it is and shows its plane is lost, and what is built from it, Extrude 1, stays where it is and shows its source is lost. Undo brings Box 1 back.",
+    [a.$("#delete-ask-words")!, ...a.$("#delete-ask-each")!.children, a.$("#delete-ask-undo")!].map((e) => e.textContent).join("|"),
+    "Sketch 1 and Extrude 1 are built on Box 1.|Sketch 1 stays where it is, but loses its face|Extrude 1 stays where it is, with a warning|Undo brings it all back.",
   );
   a.$("#delete-ask-cancel")!.click();
   await a.settle();

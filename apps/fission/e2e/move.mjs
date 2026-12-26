@@ -131,7 +131,7 @@ try {
         await press(page, "#move", tap);
         await opened(page);
         let p = await panel(page);
-        assert.deepEqual([p.title, p.bodies, p.pick, p.pivot, p.error], ["Move", null, true, "Pivot: centre of the bodies", null], "nothing picked yet: it says how");
+        assert.deepEqual([p.title, p.bodies, p.pick, p.pivot, p.error], ["Move", null, true, "Turn around: middle of the body", null], "nothing picked yet: it says how");
         assert.equal(await page.isVisible("#move-hint"), true, "and over the view");
         // Nothing picked: the pivot is the origin, every box 0, and Scale's factor (step 35e2, hidden in Move) 1.
         assert.deepEqual(p.boxes, { x: "0", y: "0", z: "0", turnX: "0", turnY: "0", turnZ: "0", pivotX: "0", pivotY: "0", pivotZ: "0", scale: "1" });
@@ -139,7 +139,7 @@ try {
         await pressAt(page, [20, 15, 20], tap);
         await until(page, () => document.body.dataset.selection === "body:feature-1", null, "the box picked as a body");
         p = await panel(page);
-        assert.equal(p.bodies, "Body: Box 1");
+        assert.equal(p.bodies, "Body 1");
         assert.equal(p.pick, false);
         assert.equal(await page.isVisible("#move-hint"), false, "no hint once a body is picked");
         // The pivot follows: the box spans 0..40, 0..30, 0..20, so its middle is (20, 15, 10).
@@ -218,7 +218,7 @@ try {
         if (tap) await press(page, "#move", tap);
         else await page.keyboard.press("m");
         await opened(page);
-        assert.equal((await panel(page)).bodies, "Body: Box 1");
+        assert.equal((await panel(page)).bodies, "Body 1");
         await type(page, "z", "5");
         await press(page, "#move-ok", tap);
         await closed(page);
@@ -235,7 +235,7 @@ try {
         await press(page, "#row-menu-edit", tap);
         await opened(page);
         let p = await panel(page);
-        assert.deepEqual([p.title, p.bodies, p.pick, p.boxes.z, p.boxes.pivotX, p.boxes.pivotY, p.boxes.pivotZ, p.pivot], ["Edit Move 1", "Body: Box 1", false, "5", "20", "15", "10", "Pivot (20, 15, 10) mm"], "its own numbers");
+        assert.deepEqual([p.title, p.bodies, p.pick, p.boxes.z, p.boxes.pivotX, p.boxes.pivotY, p.boxes.pivotZ, p.pivot], ["Edit Move 1", "Body 1", false, "5", "20", "15", "10", "Turn around: (20, 15, 10) mm"], "its own numbers");
         // A box cleared counts as 0 (Ben, 2026-10-28): no error, and the preview's handles stay up at the moved pivot (20, 15, 15).
         const steps = await undoTitle(page);
         await type(page, "y", "");
@@ -307,8 +307,8 @@ try {
       const [sheet, view] = await Promise.all([page.locator("#properties").boundingBox(), page.locator("#viewport").boundingBox()]);
       const covered = Math.max(0, Math.min(sheet.y + sheet.height, view.y + view.height) - Math.max(sheet.y, view.y)) / view.height;
       assert.ok(covered <= 0.4, `the sheet covers ${(covered * 100).toFixed(0)}% of the view`);
-      // Everything to make the Move is in reach in the sheet: the three distances, OK and Cancel.
-      for (const id of ["move-x", "move-y", "move-z", "move-ok", "move-cancel"]) {
+      // Everything to make the Move is in reach in the sheet: the three distances; Finish and Cancel stay on the bar.
+      for (const id of ["move-x", "move-y", "move-z"]) {
         const b = await page.locator(`#${id}`).boundingBox();
         assert.ok(b && b.y >= sheet.y && b.y + b.height <= sheet.y + sheet.height + 1, `${id} is in the sheet`);
       }
@@ -429,14 +429,14 @@ try {
       const [sheet, view] = await Promise.all([page.locator("#properties").boundingBox(), page.locator("#viewport").boundingBox()]);
       const covered = Math.max(0, Math.min(sheet.y + sheet.height, view.y + view.height) - Math.max(sheet.y, view.y)) / view.height;
       assert.ok(covered <= 0.4, `the sheet covers ${(covered * 100).toFixed(0)}% of the view`);
-      for (const id of ["move-turnX", "move-turnY", "move-turnZ", "move-ok", "move-cancel"]) {
+      for (const id of ["move-turnX", "move-turnY", "move-turnZ"]) {
         const b = await page.locator(`#${id}`).boundingBox();
         assert.ok(b && b.y >= sheet.y && b.y + b.height <= sheet.y + sheet.height + 1, `${id} is in the sheet`);
       }
       assert.equal(await page.isVisible("#move-x"), false, "no distances in Rotate");
-      // The title and the bodies on one line with a gap between ("Rotate Body: Box 1", not "RotateBody: Box 1").
+      // The bodies right under the title, their left edges level.
       const [title, bodies] = await Promise.all([page.locator("#move-title").boundingBox(), page.locator("#move-bodies").boundingBox()]);
-      assert.ok(Math.abs(title.y - bodies.y) < 8 && bodies.x - (title.x + title.width) >= 6, `title ${JSON.stringify(title)}, bodies ${JSON.stringify(bodies)}`);
+      assert.ok(bodies.y >= title.y + title.height && bodies.y - (title.y + title.height) <= 8 && Math.abs(bodies.x - title.x) < 1, `title ${JSON.stringify(title)}, bodies ${JSON.stringify(bodies)}`);
       if (shots) await page.screenshot({ path: `${shots}/rotate-sheet-393.png` });
       await page.fill("#move-turnZ", "30");
       if (shots) await page.screenshot({ path: `${shots}/rotate-typed-393.png` });

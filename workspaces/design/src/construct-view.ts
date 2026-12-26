@@ -185,7 +185,7 @@ export function constructView(d: ConstructDeps): ConstructView {
       .then((a) => {
         if (run !== asked || !panel.shown) return;
         answer = { key, made: a as ConstructAnswer };
-        panel.showPreview(answerWords(a as ConstructAnswer));
+        panel.showPreview(answerWords(a as ConstructAnswer), false, a as ConstructAnswer);
         panel.setReady(true);
         d.preview(a as ConstructAnswer);
       })

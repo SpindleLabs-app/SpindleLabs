@@ -149,11 +149,13 @@ async function session(seed: number) {
               h.undo();
               what = `edit ${f.id}, undo with the panel open`;
             } else {
-              a.$("#feature-edit-ok")!.click();
+              // A Move (an inserted shape's, kept as the next is inserted) is edited in its own panel.
+              (a.$("#move-panel")?.hidden === false ? a.$("#move-ok") : a.$("#feature-edit-ok"))!.click();
               what = `edit ${f.id} ok`;
             }
             await a.settle();
             if (a.$("#feature-edit") && !a.$("#feature-edit")!.hidden) a.$("#feature-edit-cancel")!.click();
+            if (a.$("#move-panel")?.hidden === false) a.$("#move-cancel")!.click();
           } else what = `edit ${f.id} off`;
         }
       } else if (!held) {

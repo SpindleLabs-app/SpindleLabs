@@ -11,11 +11,12 @@
 // OK; Escape is Cancel (workspace.ts). Shown only with `?combine` until
 // step 35f5 (combine-flag.ts). The workspace drives it; the panel shows
 // what it is given and reports what was clicked. Styles:
-// src/styles/combine-panel.css.
+// src/styles/tool-panel.css and combine-panel.css.
 
 import { COMBINE_OPERATIONS, type CombineOperation } from "./document.ts";
 import { OPERATION_WORDS } from "./combine.ts";
 import { progressBar, SHOW_TIME_AFTER_MS } from "@fission/ui";
+import { tickRow, toolFoot, toolRow } from "./tool-panel.ts";
 
 /** Which body field the view's clicks fill. */
 export type CombineField = "target" | "tools";
@@ -83,10 +84,10 @@ export interface CombinePanel {
 
 /** What each field says with nothing in it. */
 export const TARGET_EMPTY = "Click the body to change";
-export const TOOLS_EMPTY = "Click the bodies to use as tools";
+export const TOOLS_EMPTY = "Click the bodies to use on it";
 /** The same on a touch screen, which says Tap as the app's other touch words do. */
 export const TARGET_EMPTY_TOUCH = "Tap the body to change";
-export const TOOLS_EMPTY_TOUCH = "Tap the bodies to use as tools";
+export const TOOLS_EMPTY_TOUCH = "Tap the bodies to use on it";
 /**
  * The hint over the view while a new Combine lacks its target or a tool,
  * `bodies` the rows in the Bodies list: with fewer than two there is
@@ -95,7 +96,7 @@ export const TOOLS_EMPTY_TOUCH = "Tap the bodies to use as tools";
 export function combineHintWords(field: "target" | "tools", bodies: number): string {
   if (bodies === 0) return "Combine needs two bodies: make them first with Insert or Extrude";
   if (bodies === 1) return "Combine needs two bodies: add another with Insert or Extrude";
-  return field === "target" ? "Combine: click or tap the body to change" : "Now click or tap the bodies to use as tools";
+  return field === "target" ? "Combine: click or tap the body to change" : "Now click or tap the bodies to use on it";
 }
 /**
  * The line over the view after a Combine's OK (SL #677 item 5): what it
@@ -130,24 +131,24 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
     if (text) e.textContent = text;
     return e;
   };
-  const box = el("section", "combine-panel", "combine-panel"); // the ids are read by the e2e test
+  const box = el("section", "combine-panel", "tool-panel combine-panel"); // the ids are read by the e2e test
   box.setAttribute("aria-label", "Combine");
   box.hidden = true;
   slot.prepend(box);
   const title = el("h2", "combine-title");
   /** A body field: a button showing its bodies, pressed while it picks. */
   const fieldRow = (which: CombineField, legend: string) => {
-    const b = el("button", `combine-${which}`, "combine-panel-field");
+    const b = el("button", `combine-${which}`, "tool-field");
     b.type = "button";
     b.setAttribute("aria-pressed", "false");
-    const name = el("span", "", "combine-panel-legend", legend);
-    const value = el("span", `combine-${which}-names`, "combine-panel-value");
+    const name = el("span", "", "tool-name", legend);
+    const value = el("span", `combine-${which}-names`, "tool-value");
     b.append(name, value);
     b.addEventListener("click", () => on.field(which));
     return { button: b, value };
   };
-  const target = fieldRow("target", "Target body");
-  const tools = fieldRow("tools", "Tool bodies");
+  const target = fieldRow("target", "Body to change");
+  const tools = fieldRow("tools", "Bodies to use on it");
   const operation = el("select", "combine-operation", "dark-select"); // styles/dark-select.css (packages/ui): the open list dark and readable
   operation.setAttribute("aria-label", "Operation");
   for (const op of COMBINE_OPERATIONS) {
@@ -156,24 +157,20 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
     operation.append(o);
   }
   operation.addEventListener("change", () => on.changed());
-  const opLabel = el("label", "", "combine-panel-op");
-  opLabel.append(el("span", "", "combine-panel-legend", "Operation"), operation);
+  const opLabel = toolRow(document, "", "What to do", [operation]);
+  opLabel.classList.add("combine-panel-op");
   const keep = el("input", "combine-keep");
-  keep.type = "checkbox";
   keep.addEventListener("change", () => on.changed());
-  const keepLabel = el("label", "", "combine-panel-keep");
-  keepLabel.append(keep, document.createTextNode(" Keep tools"));
-  const note = el("p", "combine-note", "combine-panel-note", EDIT_NOTE);
+  const keepLabel = tickRow(document, "", keep, "Keep the bodies used");
+  keepLabel.classList.add("combine-panel-keep");
+  const note = el("p", "combine-note", "tool-note", EDIT_NOTE);
   note.hidden = true;
-  const preview = el("p", "combine-preview", "combine-panel-note");
+  const preview = el("p", "combine-preview", "tool-note");
   preview.hidden = true;
   preview.setAttribute("role", "status");
   const why = el("p", "combine-why", "bad");
   why.hidden = true;
   why.setAttribute("role", "status");
-  const error = el("p", "combine-error", "bad");
-  error.hidden = true;
-  error.setAttribute("role", "alert");
   const leave = el("button", "combine-leave-out", "combine-leave-out"); // styles/combine-leave-out.css
   leave.type = "button";
   leave.hidden = true;
@@ -212,15 +209,10 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
     cancel.textContent = "Cancel";
     delete cancel.dataset.stop;
   };
-  const ok = el("button", "combine-ok", "", "OK");
-  ok.type = "button";
-  ok.addEventListener("click", () => on.ok());
-  const cancel = el("button", "combine-cancel", "", "Cancel");
-  cancel.type = "button";
-  cancel.addEventListener("click", () => (cancel.dataset.stop === "1" ? on.stop() : on.cancel()));
-  const buttons = el("div", "", "combine-panel-buttons");
-  buttons.append(ok, cancel);
-  box.append(title, why, target.button, tools.button, note, opLabel, keepLabel, preview, error, leave, buttons, working);
+  const foot = toolFoot(document, "combine", "Combine the bodies (Enter)", { ok: () => on.ok(), cancel: () => (foot.cancel.dataset.stop === "1" ? on.stop() : on.cancel()) }, [preview]);
+  const { ok, cancel, error } = foot;
+  error.after(leave);
+  box.append(title, why, target.button, tools.button, note, opLabel, keepLabel, foot.parts[0], working, foot.parts[1]);
   box.addEventListener("keydown", (e) => {
     // A button's own Enter clicks it; anywhere else in the panel (the operation, Keep tools) Enter is OK.
     if (e.key === "Enter" && !ok.disabled && (e.target as Element | null)?.tagName !== "BUTTON") on.ok();
@@ -235,7 +227,10 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
     target.button.setAttribute("aria-pressed", String(editing === null && which === "target"));
     tools.button.setAttribute("aria-pressed", String(editing === null && which === "tools"));
   };
-  const okState = () => (ok.disabled = ok.dataset.busy === "1" || !hasTarget || toolCount === 0);
+  const okState = () => {
+    ok.disabled = ok.dataset.busy === "1" || !hasTarget || toolCount === 0;
+    foot.wait(!hasTarget ? "Pick the body to change first." : toolCount === 0 ? "Pick a body to use on it first." : "");
+  };
   return {
     show(c) {
       editing = c.id;
@@ -262,9 +257,9 @@ export function combinePanel(slot: HTMLElement, on: CombineEvents): CombinePanel
       toolCount = ts.length;
       const touch = document.defaultView?.matchMedia?.("(pointer: coarse)").matches === true;
       target.value.textContent = t ?? (touch ? TARGET_EMPTY_TOUCH : TARGET_EMPTY);
-      target.value.classList.toggle("combine-panel-empty", t === null);
+      target.value.classList.toggle("tool-empty", t === null);
       tools.value.textContent = ts.length === 0 ? (touch ? TOOLS_EMPTY_TOUCH : TOOLS_EMPTY) : ts.join(", ");
-      tools.value.classList.toggle("combine-panel-empty", ts.length === 0);
+      tools.value.classList.toggle("tool-empty", ts.length === 0);
       okState();
     },
     setField,

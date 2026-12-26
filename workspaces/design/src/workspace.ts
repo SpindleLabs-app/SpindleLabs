@@ -10,9 +10,9 @@ import { FINGERPRINT_TRIES, FINGERPRINT_WAIT_MS, liveFingerprint } from "./live-
 import { drawnMeshes } from "./drawn-meshes.ts";
 import { keptOf, bodyHidden, constructOf, isConstructItem, bodyIdOf, bodyItem, bodyNumbers, combineBodies, EYE_FOLDERS, CHAMFER_MAX, isChamferItem, isShellItem, shellOf, isCombineItem, extrudeOperation, insertAt, isHidden, isMoveItem, isOperationExtrude, isPiece, isSketchExtrude, isSketchItem, ORIGIN_AXES, ORIGIN_PLANES as EYE_PLANES, builds, counted, ownShape, originDrawn, partFeature, partOf, readDesignDocument, shapeOf, withPartAt, SKETCH_PLANES, type ChamferSizing, type DesignDocument, type MoveParam, type PartKind, isPatternItem } from "./document.ts";
 import { alreadyPicked, arrowOf, DEFAULT_DISTANCE, distanceRefused, DISTANCE_STEP, extrudeEnd, extrudeSketch, NO_SKETCH, NO_USABLE_SKETCH, PICK_PROFILE_STATUS, extrudeStep, featureBuild, featureSpec, itemViews, previewSpec, setExtrudeDistance, isFlipped, setExtrudeEnd, setExtrudeOperation, setExtrudeSymmetric, signedDistance, symmetricDrag, ZERO_OK } from "./extrude.ts";
-import { extrudePanel } from "./extrude-panel.ts";
+import { extrudePanel, stillUsing } from "./extrude-panel.ts";
 import { throughDistance, throughWords, withDistance } from "./extrude-through.ts";
-import { aheadTo, canEndOn, distanceTo, endWords, sameEnd, TO_BETWEEN, TO_PICK, type ExtrudeEnd, type FlatFace } from "./extrude-end.ts";
+import { aheadTo, canEndOn, distanceTo, endWords, sameEnd, TO_BETWEEN, type ExtrudeEnd, type FlatFace } from "./extrude-end.ts";
 import { endLength } from "./found-end.ts";
 import { endFaceAt, endFaceLabel, type EndFace } from "./end-face.ts";
 import { FACE_ALONE, joinedView, pickedWords, severalWords, togglePick, type PickedProfile } from "./extrude-picks.ts";
@@ -20,13 +20,16 @@ import { bodyChoices, operationNote, tickedBodies, touchingOnly, type BodyChoice
 import { bodiesUsed, operationWords } from "./body-uses.ts";
 import { CHANGED_WHILE_CHECKING, editableFeature, editFeature, editStep, readTyped, refusedSizes } from "./feature-edit.ts";
 import { featureEditPanel } from "./feature-edit-panel.ts";
+import { SEARCH_ANSWERS, searchWords } from "./search-words.ts";
+import { copyPanel, type CopyKind } from "./copy-panel.ts";
 import { copiedText, copiesOf, DUPLICATE_STEP, insertDuplicates, MIRROR_STEP, mirrorMotion, mirrorPlaneProblem, pastedBodies, type MirrorPlane } from "./duplicate.ts";
-import { MIRROR_TOO_BIG, mirroredMesh, mirrorPreviewWords } from "./mirror-preview.ts";
-import { changedMove, factorOf, insertMove, MOVE_STEP, MOVE_VERBS, moveKindOf, movedBodies, movedWords, moveValues, NO_MOVE, ROTATE_STEP, SCALE_STEP, type MoveBox, type MoveValues } from "./move.ts";
+import { MIRROR_TOO_BIG, mirroredMesh, mirrorPreviewWords, landsInPlace } from "./mirror-preview.ts";
+import { changedMove, factorOf, insertMove, MOVE_STEP, MOVE_VERBS, moveKindOf, movedBodies, moveValues, NO_MOVE, ROTATE_STEP, SCALE_STEP, type MoveBox, type MoveValues } from "./move.ts";
 import { EXPLODE_DEFAULT, explodedMesh, readSpread } from "./explode.ts";
 import { draggedValues, editedBodies, editedMoveMesh, laterBuilds, movePreviewWords, type MovePreviewState, handlesCentre, heldBefore, MOVE_BOX_WORDS, movedMesh, pickedBodies, previewable, readMoveBoxes, refusedMove, startPivot, boxCentre } from "./move-tool.ts";
 import { movePanel } from "./move-panel.ts";
 import { changedCombine, COMBINE_STEP, forgetPieces, insertCombine, OPERATION_WORDS, refusedHere } from "./combine.ts";
+import { failedSteps, failedStepsNote } from "./failed-steps.ts";
 import { hiddenSteps, hiddenStepsNote, type HiddenSteps } from "./hidden-steps.ts";
 import { combineDoneWords, combineHintWords, combinePanel } from "./combine-panel.ts";
 import { askWords, bodyNamer, breaksWords, checkedItem, cutAsk, stoppable, type Checked } from "./cut-ask.ts";
@@ -67,13 +70,13 @@ import { buildSpec } from "./spec.ts";
 import { SHAPE_LABELS, toolbarGroups, type ToolButton } from "./toolbar.ts";
 import { announcer, buildTimesShown, currentDesignDefaults, currentUnit, UNIT_EVENT, commandSearch, greyOut, iconSvg, PNG_KIND, saveFile, toolGroup, type Command as SearchCommand, type IconName, type MenuButton, type MenuSection } from "@fission/ui";
 import { comingItems, type ComingGroup } from "./coming-soon.ts";
-import { INSERT_SIZES, INSERT_TITLE, inserted, insertSections, insertStep } from "./insert.ts";
+import { besideX, INSERT_SIZES, INSERT_TITLE, inserted, insertSections, insertStep } from "./insert.ts";
 import { exampleDesign, exampleStep, insertedDesign, type ExampleModel } from "./samples.ts";
 import { startHint } from "./start-hint.ts";
 import { afterLanding, pageVisit, startPath, type PathTool } from "./start-path.ts";
 import { CHANGED_WHILE_EXPORTING, SOLID_OVERLAY, solidBadge } from "./solid-badge.ts";
 import { bodyLabel, CONSTRUCTION_ROW, bodyRows, combineRowTags, browserTree, eyeId, failedIds, rowItem, rowReferences, type BrowserNode } from "./browser.ts";
-import { barEdit, callOffDrag, editOff, showTimelineBar, timelineBarItems, type BarAction, type MenuEntry } from "./timeline-bar.ts";
+import { barEdit, callOffDrag, editOff, explainItem, showTimelineBar, timelineBarItems, type BarAction, type MenuEntry } from "./timeline-bar.ts";
 import { dropPreviewWords, dropResult, sketchEditResult, TIMELINE_PREVIEW_MS, TIMELINE_PREVIEW_WAIT_MS, type DropPreviewState, type DropResult } from "./timeline-preview.ts";
 import { aiPreviewWords, AI_SLOW_WORDS, AI_WORKING_WORDS, oneAtATime, sameItemsBut, sketchLiveWords, SKETCH_LIVE_MS, SKETCH_LIVE_QUIET_MS, SKETCH_LIVE_WAIT_MS, SKETCH_SLOW_WORDS, NEW_FACE_SLOW_WORDS, SKETCH_WORKING_WORDS, type LiveState } from "./live-bodies.ts";
 import { DEFAULT_SIZES, followUnit, panelSizeRefused, parameterRows, propertiesPanel, revertedNote, SIZE_KEYS, sizeRefusal, type SizeKey } from "./properties.ts";
@@ -91,7 +94,7 @@ import { renameBox } from "./rename-box.ts";
 import { hideRow, itemName, renameItem, TIMELINE_STEPS, usedSketchHidden } from "./timeline-edits.ts";
 import { extrudeSketches, moreProfiles } from "./extrude-profiles.ts";
 import { DELETE_CHANGED, chooseBarAction, chooseEntry, menuEntries, openAction, renameEntry, type MenuHost } from "./timeline-menu.ts";
-import { showEntries, viewMenuEntries, viewMenuTarget } from "./view-menu.ts";
+import { showEntries, viewMenuEntries, viewMenuTarget, type BodyJob } from "./view-menu.ts";
 import { showAllBodies, showOnlyBody } from "./show-only.ts";
 import { applyChange, pickChange } from "./picking.ts";
 import { DESIGN_SHORTCUTS, designShortcut, sketchToolKey, typedSizeKey } from "./shortcuts.ts";
@@ -115,8 +118,8 @@ import { PROJECT_AGAIN, projectedOpen, projectPick, sketchEdgeCurves } from "./p
 import { sketchEdgeTargets, sketchPlaneCorners, sketchPlaneMiddles, type EdgeTarget } from "./face-edges.ts";
 import { sketchableFaces, sketchSpot, type SketchSpot } from "./face-pick.ts";
 import { placesFor, placeUnder, replanedSketch, type SketchPlace } from "./sketch-replane.ts";
-import { FACE_NEW_BODY, faceOpen, faceProfile, faceRegion, onPlane, type FaceProfile } from "./face-extrude.ts";
-import { editRegionWords, offerOf, pickRegionWords, regionChosenWords, regionOffers, regionRefusedWords, type RegionOffer } from "./extrude-regions.ts";
+import { faceOpen, faceProfile, faceRegion, onPlane, type FaceProfile } from "./face-extrude.ts";
+import { editRegionWords, offerOf, pickRegionWords, regionOffers, regionRefusedWords, type RegionOffer } from "./extrude-regions.ts";
 import { sketchRegions, type RegionRef } from "./regions.ts";
 import { rounding, SNAP_PIXELS, snapOnSketch, snapsNow, withSnap, type BodySnaps, type Snap } from "./snap.ts";
 import { keepTyped } from "./typed-sizes.ts";
@@ -128,7 +131,7 @@ import { aimOf, anchorOf, lengthRefused, liveValues, NO_AIM, typedFields, withLo
 import { typedBoxes } from "./typed-boxes.ts";
 import { hintOf, LET_GO, pointerHint } from "./pointer-hint.ts";
 import { clickAt, CONSTRAINT_MARK_PIXELS, curveCount, hoverTool, DEFAULT_GRID_SNAP, drawStep, GRID_ATE_RADIUS, NO_RADIUS, ORIGIN_PLANES, originPlanes, sketchDrawings, startTool, dropBegun, shapeBegun, switchTool, toolBusy, unfinishedWords, type SketchTool, type ToolKind } from "./sketch-tool.ts";
-import { gapLabel, gapLook, outlineGap } from "./sketch-gap.ts";
+import { gapLabel, gapLook, openWords, outlineGap } from "./sketch-gap.ts";
 import { sketchPanel } from "./sketch-panel.ts";
 import { sketchToolbar } from "./sketch-toolbar.ts";
 import { PICK_PIXELS, deleteCurves, deleteStep, labelPicks, pickCurve, selectStatus, stillPicked } from "./sketch-select.ts";
@@ -246,25 +249,21 @@ interface Inspecting {
   noExplode(): string | null;
 }
 
-/** Duplicate, Mirror body and Scale in Modify ▾ (step 35e2): what they do, and why Duplicate and Mirror are off. */
+/** Duplicate, Mirror and Scale in Modify ▾ (step 35e2): what they do. */
 interface Duplicating {
+  /** Duplicate: the picked bodies copied, or, with none picked, asks for one first. */
   run(): void;
-  /** Why it can't be chosen now (nothing picked), or null: Mirror body's too. */
-  off(): string | null;
-  /** Mirror body: a mirrored copy of each picked body across `plane`, an origin plane or (59a3) a construction plane's name. */
-  mirror(plane: MirrorPlane): void;
-  /** Mirror body's live preview (batch 3): the mirror images across `plane` drawn while its row is pointed at, or put away (null). */
-  preview(plane: MirrorPlane | null): void;
-  /** The construction planes a new Mirror can use (59a3, behind ?construct): before the marker and not suppressed, in timeline order. */
-  planes(): { plane: MirrorPlane; label: string }[];
+  /** Mirror: opens its panel, which asks for the bodies and then what to mirror across. */
+  mirror(): void;
+  /** Why both are off (`verb`: "copy", "mirror"): no body in the view yet; null when there is one. */
+  off(verb: string): string | null;
   /** Scale: opens the Move panel as Scale. */
   scale(): void;
 }
 
 const SCALE_TITLE = "Scale: make bodies bigger or smaller by a factor you type (2 doubles every size), about a pivot. Pick the bodies, then OK. A Scale in the timeline, at the marker.";
-const mirrorTitle = (plane: string) => `Mirror body: a mirror image of the picked bodies across ${(SKETCH_PLANES as readonly string[]).includes(plane) ? `the ${plane} plane` : plane}, as new bodies. A Mirror in the timeline, at the marker.`;
-
-const DUPLICATE_TITLE = "Duplicate: copy the picked bodies where they are, then move the copies. A copy follows its body's sizes. A Duplicate in the timeline, at the marker.";
+const MIRROR_TITLE = "Mirror: make a mirror image of a body as a new body. Pick the body, then what to mirror it across (the ground, front or side plane), then OK. A Mirror in the timeline, at the marker.";
+const DUPLICATE_TITLE = "Duplicate: copy a body, then move the copy where you want it. A copy follows its body's sizes. A Duplicate in the timeline, at the marker.";
 
 /** Exploded view's tooltip. */
 const EXPLODE_TITLE = "Exploded view: draw the bodies pulled apart from the middle, to see how they fit. Only the view changes: the design stays as it is.";
@@ -384,20 +383,13 @@ function toolbar(slot: HTMLElement, onClick: (b: ToolButton) => void, onSketch: 
         { id: "modify-menu-move", label: "Move", icon: "move", key: "M", title: moveTitle, run: onMove },
         { id: "modify-menu-rotate", label: "Rotate", icon: "rotate", key: "Shift+R", title: rotateTitle, run: onRotate },
         { id: "modify-menu-scale", label: "Scale", icon: "scale", title: SCALE_TITLE, run: duplicate.scale },
-        { id: "modify-menu-duplicate", label: "Duplicate", icon: "duplicate", key: chordLabel(parseChord("Mod+D"), /Mac|iPhone|iPad/.test(document.defaultView?.navigator.platform ?? "")), title: DUPLICATE_TITLE, off: duplicate.off() ?? undefined, run: duplicate.run },
+        { id: "modify-menu-duplicate", label: "Duplicate", icon: "duplicate", key: chordLabel(parseChord("Mod+D"), /Mac|iPhone|iPad/.test(document.defaultView?.navigator.platform ?? "")), title: DUPLICATE_TITLE, off: duplicate.off("copy") ?? undefined, run: duplicate.run },
+        { id: "modify-menu-mirror", label: "Mirror", icon: "mirror", title: MIRROR_TITLE, off: duplicate.off("mirror") ?? undefined, run: duplicate.mirror },
         ...(combining ? [{ id: "modify-menu-combine", label: "Combine", icon: "combine" as const, title: combineTitle, run: onCombine }] : []),
         // Chamfer (step 44a-app2): only with ?chamfer or ?all (chamfer-flag.ts) until it goes public; else greyed as coming soon.
         ...(chamfering ? [{ id: "modify-menu-chamfer", label: "Chamfer", icon: "chamfer" as const, title: CHAMFER_TITLE, run: onChamfer }] : []),
         // Shell (step 35h2c-app2): only with ?shell or ?all (shell-flag.ts) until it goes public; else greyed as coming soon.
         ...(shelling ? [{ id: "modify-menu-shell", label: "Shell", icon: "shell" as const, title: SHELL_TITLE, run: onShell }] : []),
-      ],
-    },
-    // Mirror body (step 35e2): across an origin plane, or (59a3, behind ?construct) a construction plane by its name.
-    {
-      heading: "Mirror body",
-      items: [
-        ...SKETCH_PLANES.map((plane) => ({ id: `modify-menu-mirror-${plane.toLowerCase()}`, label: `Across ${plane}`, icon: "mirror" as const, title: mirrorTitle(plane), off: duplicate.off()?.replace("Duplicate", "Mirror") ?? undefined, preview: (on: boolean) => duplicate.preview(on ? plane : null), run: () => duplicate.mirror(plane) })),
-        ...(constructShown() ? duplicate.planes() : []).map(({ plane, label }) => ({ id: `modify-menu-mirror-${plane.replace(":", "-")}`, label: `Across ${label}`, icon: "mirror" as const, title: mirrorTitle(label), off: duplicate.off()?.replace("Duplicate", "Mirror") ?? undefined, preview: (on: boolean) => duplicate.preview(on ? plane : null), run: () => duplicate.mirror(plane) })),
       ],
     },
     { items: comingItems("Modify").filter((i) => !(combining && i.id === "coming-combine") && !(chamfering && i.id === "coming-chamfer") && !(shelling && i.id === "coming-shell")) },
@@ -410,24 +402,24 @@ function toolbar(slot: HTMLElement, onClick: (b: ToolButton) => void, onSketch: 
   const constructSections = (): MenuSection[] => KIND_GROUPS.map((g) => ({ heading: g.heading, items: g.kinds.map((k) => ({ id: `construct-menu-${k.replaceAll("_", "-")}`, label: CONSTRUCT_WORDS[k], icon: g.shape as IconName, title: kindTitle(k), run: () => onConstruct(k) })) }));
   const constructing = constructOn
     ? (() => {
-        const g = toolGroup(document, { name: "Construct", solo: "plane", menu: { id: "construct-menu", title: "Planes, axes and points to build on, by name", sections: constructSections } });
+        const g = toolGroup(document, { name: "Construct", solo: "plane", menu: { id: "construct-menu", title: "Construct: planes, axes and points to build on", sections: constructSections } });
         g.element.dataset.modelling = "";
         return g;
       })()
     : coming("Construct", "construct-menu", "plane", "Construct: planes, axes and points to build on. Expected late 2027: open to see what is on the way.");
-  // Fusion's order: Create, Modify, Construct, Inspect, Insert, then the exports.
+  // Making comes first (Create, Insert), then changing and looking (Modify, Construct, Inspect), then the exports: on a phone,
+  // whose bar scrolls, Insert is one short swipe away.
   // The command search button (the S key's box for a touch screen, which has no S): first in the row so a phone's scroll never hides it.
-  const search = button("command-search-button", "Search commands", "Search commands: find a command by name (key S), type a few letters, then pick the one you want.", () => {});
+  const search = button("command-search-button", "Search", "Search: find any tool by typing what you want to do (key S).", () => {});
   search.dataset.modelling = ""; // like the S key, not while a sketch is edited
   const searching = toolGroup(document, { name: "Search" });
-  searching.element.classList.add("command-search-button");
+  searching.element.classList.add("command-search-button", "toolbar-group-single");
   searching.element.dataset.modelling = "";
   searching.add([search, "search"]);
-  slot.append(searching.element, creating.element, modifying.element, constructing.element, inspecting.element, inserting.element);
-  /** The toolbar's own buttons as the command search names them: the group's name, then the button's ("Export STL"). */
-  const named: [string, HTMLButtonElement][] = [];
+  slot.append(searching.element, creating.element, inserting.element, modifying.element, constructing.element, inspecting.element);
   for (const group of toolbarGroups()) {
     const g = toolGroup(document, { name: group.name });
+    if (group.buttons.length === 1) g.element.classList.add("toolbar-group-single");
     g.element.dataset.modelling = "";
     for (const b of group.buttons) {
       const el = button(`tool-${b.command.op}`, b.label, `${b.label}: ${b.title}`, () => onClick(b));
@@ -435,16 +427,16 @@ function toolbar(slot: HTMLElement, onClick: (b: ToolButton) => void, onSketch: 
       if (typeof b.command.shape === "string") el.dataset.shape = b.command.shape;
       g.add([el, b.icon]);
       made.push([b, el]);
-      named.push([`${group.name} ${b.label}`, el]);
     }
     slot.append(g.element);
   }
   // The command search box (S, Ben's keys 10-29): every menu's items as they are now, in the toolbar's order, each off
-  // with its reason exactly when its menu item is; the mirror rows named with their heading ("Mirror body: Across XY").
+  // with its reason exactly when its menu item is, found by its name or by the plain words for its job (search-words.ts).
   // Export STL is File ▾'s, with File ▾'s reason when off, listed by the shell with Undo and Save (issue #523).
   const commands = (): SearchCommand[] => {
-    const items = [createSections(), modifySections(), constructOn ? constructSections() : [{ items: comingItems("Construct") }], inspectSections(), insertSections(onInsert, onExample)].flatMap((ss) => ss.flatMap((sec) => sec.items.map((i) => (sec.heading === "Mirror body" ? { ...i, label: `${sec.heading}: ${i.label}` } : i))));
-    return items.map((i) => ({ id: i.id, label: i.label, key: i.key, off: i.off, run: i.run }));
+    const sections = [createSections(), insertSections(onInsert, onExample), modifySections(), constructOn ? constructSections() : [{ items: comingItems("Construct") }], inspectSections()].flat();
+    const items = sections.flatMap((sec) => sec.items).map((i): SearchCommand => ({ id: i.id, label: i.label, key: i.key, off: i.off, note: i.note, icon: i.icon, also: searchWords(i.id, combining), run: i.run }));
+    return [...items, ...SEARCH_ANSWERS];
   };
   return { made, insert: inserting.menu!, facts, printCheck, explode, measure, search, commands };
 }
@@ -619,8 +611,8 @@ function browser(slot: HTMLElement, doc: DesignDocument, failed: ReadonlySet<str
           summary.prepend(room);
           li.append(shut);
         }
-        // The Bodies folder's All (Ben, 2026-12-10): selects every body its rows can select; a button, so a phone has it too.
-        if (n.id === "bodies") li.append(selectAllButton(document, onSelectAll));
+        // The Bodies folder's All (Ben, 2026-12-10), with two or more to select: every body its rows can select; a button, so a phone has it too.
+        if (n.id === "bodies" && n.children.length > 1) li.append(selectAllButton(document, onSelectAll));
         details.append(summary, list(n.children));
         li.append(details);
       } else {
@@ -746,6 +738,19 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // The Body section's Colour row (step 66b): a pick is one undo step "Colour Body 3"; a drag across the custom picker is one.
   let colourRun = 0;
   const colours = colourRow(ctx.properties.querySelector<HTMLElement>("#body-colour-term")!, ctx.properties.querySelector<HTMLElement>("#body-colour")!, (body, colour, running) => press.colour(pickAhead() ? null : body, colour, running));
+  /** Colour, from the menu on a body in the view: Properties opened at the selected bodies' swatches, the keyboard on the one worn now. */
+  function showColours() {
+    fold?.reveal();
+    const Reveal = ctx.properties.ownerDocument.defaultView?.CustomEvent ?? CustomEvent;
+    ctx.properties.dispatchEvent(new Reveal("properties-reveal", { bubbles: true })); // a phone opens its sheet (main.ts)
+    const show = () => {
+      const swatches = ctx.properties.querySelector<HTMLElement>("#body-colour .colour-swatches");
+      swatches?.scrollIntoView?.({ block: "center" });
+      (swatches?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? swatches?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
+    };
+    show();
+    ctx.properties.ownerDocument.defaultView?.requestAnimationFrame?.(show); // again once the sheet or panel that opens has its height
+  }
   let shape: PartKind = "box";
   const held = ctx.project.workspaces.design as DesignDocument | undefined;
   /** A document the project holds that this panel did not make (an opened file): shown as it is, and framed. */
@@ -777,6 +782,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   if (putAwayByRestore !== null && !restored) stopEditingSketch(); // that sketch was the old project's
   let keepCamera = ctx.history.restoring() || restored;
   putAwayByRestore = null;
+  // A file just opened starts with its folders as they start, not as the last design's were left.
+  if (loaded !== undefined && !keepCamera) folding.delete("sketches");
   const left = restored ? leftByRestore : null;
   leftByRestore = null;
   /** Whether Body facts' press is what shows the numbers now, on a wide screen (the fold's reveal) or a phone (the sheet). */
@@ -872,6 +879,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     });
   const handlers = {
     startSketch: () => typedFirst(startSketch),
+    sketchOnFace: (spot: SketchSpot & { kind: "face" }) => typedFirst(() => newSketchOn(spot)),
     startExtrude: () => typedFirst(() => whenBuilt(startExtrude)),
     startMove: (id: string | null = null, kind: MoveKind = "move") => typedFirst(() => whenBuilt(() => startMove(id, kind))),
     startCombine: () => typedFirst(() => whenBuilt(() => startCombine())),
@@ -884,6 +892,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     insertExample: (example: ExampleModel) => typedFirst(() => void insertExample(example)),
     landExample,
     duplicate: (bodies?: readonly string[], mirror?: MirrorPlane) => typedFirst(() => whenBuilt(() => duplicateBodies(bodies, mirror))),
+    startMirror: () => typedFirst(() => whenBuilt(() => startCopy("mirror"))),
     askFresh: () => fresh.askNow(),
     startFresh: () => (ctx.startedFresh?.(), clearDesign()),
     openItem: (id: string) => typedFirst(() => onDrawn(id, () => openItem(id))),
@@ -893,6 +902,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     toggleHidden,
     /** Picked while a click on a body was still in line (null): for the bodies it brings. */
     colour: (bodies: readonly string[] | null, colour: string | null, running: boolean) => (bodies === null ? onPicked(() => colourBody(coloured, colour, running)) : colourBody(bodies, colour, running)),
+    showColours: () => typedFirst(() => onPicked(showColours)),
     barAction: (a: Exclude<BarAction, { kind: "menu" }>) =>
       typedFirst(() => {
         const refused = barAction(a);
@@ -955,6 +965,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     okChamfer: () => okHeld(finishChamfer()),
     okShell: () => okHeld(finishShell()),
     okPattern: () => okHeld(finishPattern()),
+    okMirror: () => okHeld(finishMirror()),
     okConstruct: (finish: () => Promise<void>) => okHeld(finish()),
     leave: (tool: ToolName) => LEAVE[tool](),
     // Keys, verbs, the assistant and files.
@@ -1006,6 +1017,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     startMeasure: opens,
     insertBody: opens,
     duplicate: opens,
+    startMirror: opens,
     openItem: opens,
     menuEntry: (_id, action) => ({ opens: action === "edit" }),
     okExtrude: { ...ok, what: "Extrude" },
@@ -1015,11 +1027,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     okChamfer: { ...ok, what: "Chamfer" },
     okShell: { ...ok, what: "Shell" },
     okPattern: { ...ok, what: "Pattern" },
+    okMirror: { ...ok, what: "Mirror" },
     okConstruct: ok,
     key: (id) => ({ cancellable: id === "extrude-ok", opens: /-tool$|^(duplicate|paste)-bodies$/.test(id) }),
   });
-  type ToolName = "Extrude" | "Edit" | "Move" | "Combine" | "Chamfer" | "Shell" | "Pattern";
-  const LEAVE: Record<ToolName, () => void> = { Extrude: () => leaveExtrude(), Edit: () => leaveEdit(), Move: () => leaveMove(), Combine: () => leaveCombine(), Chamfer: () => leaveChamfer(), Shell: () => leaveShell(), Pattern: () => leavePattern() };
+  type ToolName = "Extrude" | "Edit" | "Move" | "Combine" | "Chamfer" | "Shell" | "Pattern" | "Copy";
+  const LEAVE: Record<ToolName, () => void> = { Extrude: () => leaveExtrude(), Edit: () => leaveEdit(), Move: () => cancelMove(), Combine: () => leaveCombine(), Chamfer: () => leaveChamfer(), Shell: () => leaveShell(), Pattern: () => leavePattern(), Copy: () => leaveCopy() };
   /** Design was just opened (an Undo opens it afresh) and its bodies are still being drawn: which body is selected is read from them. */
   const undrawn = () => lastScene === null && showsRunning > 0;
   const whenDrawn = (run: () => unknown): unknown => (undrawn() ? onceBuilt(run) : run());
@@ -1040,7 +1053,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function bodiesDrawn(): boolean {
     return showsRunning === 0 || lastSceneFor === designDoc();
   }
-  const { insert: insertMenu, facts: factsButton, printCheck: printCheckButton, explode: explodeButton, measure: measureButton, search: searchButton, commands } = toolbar(ctx.toolbar, (b) => run(b.command), () => press.startSketch(), () => press.startExtrude(), () => press.startMove(), () => press.startMove(null, "rotate"), () => press.startCombine(), () => press.startChamfer(), () => press.startPattern(), () => press.startShell(), (kind) => press.startConstruct(kind), (kind) => press.insertBody(kind), (example) => press.insertExample(example), inspecting, { run: () => press.duplicate(), off: duplicateOff, mirror: (plane) => press.duplicate(undefined, plane), preview: (plane) => mirrorPreview(plane), planes: mirrorPlanes, scale: () => press.startMove(null, "scale") });
+  const { insert: insertMenu, facts: factsButton, printCheck: printCheckButton, explode: explodeButton, measure: measureButton, search: searchButton, commands } = toolbar(ctx.toolbar, (b) => run(b.command), () => press.startSketch(), () => press.startExtrude(), () => press.startMove(), () => press.startMove(null, "rotate"), () => press.startCombine(), () => press.startChamfer(), () => press.startPattern(), () => press.startShell(), (kind) => press.startConstruct(kind), (kind) => press.insertBody(kind), (example) => press.insertExample(example), inspecting, { run: () => press.duplicate(), mirror: () => press.startMirror(), off: nothingTo, scale: () => press.startMove(null, "scale") });
   // S: the command search box over the page (Ben's keys 10-29), listing what the toolbar offers now.
   const searchBox = commandSearch(ctx.toolbar.ownerDocument, commands);
   searchButton.addEventListener("click", () => searchBox.open());
@@ -1202,7 +1215,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (run !== printCheckRuns || !printCheckOn || !shown || lastScene !== scene || explodeSpread !== null) return;
       const { found, overlays } = checkShown(scene.bodies.map((b) => b.view.mesh), printRulesIn(storage), currentUnit(ctx.properties.ownerDocument));
       for (const id of ALL_PRINT_CHECK_IDS) if (!overlays.some((o) => o.id === id)) viewport.clearOverlay(id);
-      for (const o of overlays) viewport.setOverlay(o);
+      // The last line ends with a ✕ that turns the check off.
+      overlays.forEach((o, i) => viewport.setOverlay(i === overlays.length - 1 ? { ...o, close: { label: "Turn off the print check", run: togglePrintCheck } } : o));
       viewport.element.dataset.printCheck = printCheckSummary(found); // read by the e2e test
       const words = overlays.map((o) => o.label).join(". ");
       if (words !== printCheckSaid) say(words);
@@ -1391,7 +1405,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
 
   /** Any tool's panel or a sketch open, untouched or not (A2-5: Exploded view waits for it to close). */
   function aToolShown(): boolean {
-    return mode.kind !== "none" || extruding !== null || extrudeBox.shown || editBox.editing !== null || [moveBox, combineBox, chamferBox, patternBox, shellBox, measureBox, constructBox].some((b) => b.shown);
+    return mode.kind !== "none" || extruding !== null || extrudeBox.shown || editBox.editing !== null || [moveBox, combineBox, chamferBox, patternBox, shellBox, copyBox, measureBox, constructBox].some((b) => b.shown);
   }
   /** The tool open now that changes the bodies (#639), or null: an export waits for it, as the file would not be what the view shows. */
   function toolOpen(): OpenTool | null {
@@ -1404,6 +1418,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         chamfer: chamferBox.shown ? { editing: chamferBox.editing } : null,
         pattern: patternBox.shown ? { editing: patternBox.editing } : null,
         shell: shellBox.shown ? { editing: shellBox.editing } : null,
+        mirror: copyBox.shown && copyBox.kind === "mirror",
         sketch: mode.kind === "pick" ? { kind: "pick" } : mode.kind === "edit" ? { kind: "edit", id: editingSketch?.id ?? null } : null,
       },
       (id) => {
@@ -1421,7 +1436,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const open = toolOpen();
     const words = openToolRefusal(open, verb);
     if (open === null || words === null) return false;
-    const say = { move: moveBox.showError, extrude: extrudeBox.showError, edit: editBox.showError, combine: combineBox.showError, chamfer: chamferBox.showError, pattern: patternBox.showError, shell: shellBox.showError, sketch: sketchBox.showError, pick: (w: string) => panel.showActionNote(w, true, true) }[open.tool];
+    const say = { move: moveBox.showError, extrude: extrudeBox.showError, edit: editBox.showError, combine: combineBox.showError, chamfer: chamferBox.showError, pattern: patternBox.showError, shell: shellBox.showError, mirror: copyBox.showError, sketch: sketchBox.showError, pick: (w: string) => panel.showActionNote(w, true, true) }[open.tool];
     say(words);
     if (open.tool !== "sketch") ctx.properties.dispatchEvent(new Event("properties-reveal", { bubbles: true })); // a sketch's words show by the pointer
     return true;
@@ -1973,9 +1988,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    * them; the first body of an empty design is framed, a later one keeps
    * the camera. Once built, the new body starts picked in a Move (Ben,
    * 2026-11-04), so it can go where it is wanted straight away; not if it
-   * failed, or anything else changed or opened while it was built.
+   * failed, or anything else changed or opened while it was built. With a
+   * body already there its Move starts beside it (`besideX`), 10 mm clear;
+   * Cancel leaves it where every shape is put in.
    */
   async function insertBody(kind: ShapeKind) {
+    // The shape before it, still in its Move beside the others, stays where it is shown (its Move recorded), not back inside them.
+    if (moveFromInsert && moveBox.shown && moveBox.ready && !moveStill()) await finishMove(moveBox.typed);
     leaveExtrude();
     leaveEdit();
     leaveMove();
@@ -1998,9 +2017,18 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     await onceDrawn(() => {
       const body = bodyIdOf(added.id);
       const built = (lastScene?.bodies ?? []).some((b) => b.body === body);
-      if (!built || designDoc() !== added.doc || mode.kind !== "none" || extruding || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || deleting.open !== null) return;
+      if (!built || designDoc() !== added.doc || mode.kind !== "none" || extruding || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || copyBox.shown || deleting.open !== null) return;
       ctx.selection.set([bodyReference(body)]);
       startMove();
+      // Beside what is there, never inside it: the Move starts that far along X.
+      const boxOf = (b: { view: BodyView }) => b.view.bounds;
+      const here = lastScene!.bodies;
+      const x = besideX(boxOf(here.find((b) => b.body === body)!), here.filter((b) => b.body !== body).map(boxOf));
+      const read = readMoveBoxes(moveBox.typed);
+      if (x !== 0 && "values" in read) {
+        moveBox.setValues({ ...read.values, x });
+        previewMove();
+      }
       moveFromInsert = true;
       moveAfterStep = true;
     });
@@ -2055,7 +2083,6 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // another workspace left): a paste finds only bodies copied from the design on screen, through any undo.
   if (!ctx.history.restoring()) designToken = Math.floor(Math.random() * 2 ** 48).toString(36);
 
-  /** Why Duplicate is off: no body picked (a face or edge picks its body). */
   /** The construction planes a new Mirror can use (59a3): before the marker, not suppressed, in timeline order. */
   function mirrorPlanes(): { plane: MirrorPlane; label: string }[] {
     const doc = designDoc();
@@ -2066,7 +2093,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
 
   /** Whether a tool is open (its panel, a sketch): the view's Extrude layer is its own then, and no menu preview draws on it. */
-  const layerTaken = () => mode.kind !== "none" || extruding !== null || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || measureBox.shown;
+  const layerTaken = () => mode.kind !== "none" || extruding !== null || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || copyBox.shown || measureBox.shown;
   /** Whether the bodies a delete takes are drawn red now. */
   let goingShown = false;
   /**
@@ -2082,59 +2109,122 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     viewport.element.dataset.deleteGoes = going.map((b) => b.body).join(" "); // read by the e2e test
   }
 
-  /** Over the view while a Mirror body row is previewed (read by the e2e test). */
-  const mirrorHint = viewport.element.ownerDocument.createElement("p");
-  mirrorHint.id = "mirror-hint";
-  mirrorHint.className = "move-panel-hint mirror-preview"; // mirror-preview.css
-  mirrorHint.setAttribute("role", "status");
-  mirrorHint.hidden = true;
-  viewport.element.append(mirrorHint);
-  /** The plane whose Mirror is previewed now, or null. */
-  let mirrorShowing: MirrorPlane | null = null;
+  // Mirror and Duplicate (copy-panel.ts): chosen first, then asked what for. Mirror's bodies are picked one click at a
+  // time (the selection is the bodies while it is open), then the plane, and OK records them; Duplicate's first body
+  // makes the copy at once and opens Move on it.
+  const copyBox = copyPanel(ctx.properties, {
+    changed: () => mirrorPreview(),
+    ok: () => void press.okMirror(),
+    cancel: () => cancelTool("Copy"),
+  });
+  /** Mirror's bodies (body ids), in the order picked. */
+  let copyBodies: string[] = [];
+  /** Over the view while no body is picked yet: on a phone the panel's own words wait in the shut sheet. */
+  const copyHint = viewport.element.ownerDocument.createElement("p");
+  copyHint.id = "copy-hint"; // read by the e2e test
+  copyHint.className = "move-panel-hint";
+  copyHint.setAttribute("role", "status");
+  copyHint.hidden = true;
+  viewport.element.append(copyHint);
+  function showCopyHint() {
+    copyHint.textContent = copyBox.kind === "mirror" ? "Mirror: click or tap the body to mirror" : "Duplicate: click or tap the body to copy";
+    copyHint.hidden = !(shown && copyBox.shown && copyBodies.length === 0);
+  }
+
+  /** Why Mirror and Duplicate are off with no body in the view. */
+  function nothingTo(verb: string): string | null {
+    return lastScene !== null && lastScene.bodies.length === 0 ? `Nothing to ${verb} yet: add a shape from Insert, or extrude a sketch.` : null;
+  }
+
+  /** Opens Mirror (with the bodies selected, if any) or, with none selected, Duplicate, out of any sketch or other panel first. */
+  function startCopy(kind: CopyKind) {
+    leaveExplode(); // a tool works on the bodies where they are
+    leaveExtrude();
+    leaveEdit();
+    leaveMove();
+    if (mode.kind !== "none") leaveSketch();
+    leaveCombine(); // which puts every other panel away too
+    copyBodies = [];
+    copyBox.show(kind, kind === "mirror" && constructShown() ? mirrorPlanes() : []);
+    toolsChanged();
+    fold?.reveal(); // the folded panel opens at it (U0b)
+    pickCopyBodies();
+  }
+
+  /** The bodies from the selection, as it changes (a click in the view or a browser row adds a body or takes it out). */
+  function pickCopyBodies() {
+    if (!copyBox.shown) return;
+    const picked = pickedBodies(ctx.selection.items, lastScene);
+    if (copyBox.kind === "duplicate") {
+      if (picked.length === 0) return showCopyHint();
+      leaveCopy();
+      return void press.duplicate(picked);
+    }
+    const kept = copyBodies.filter((b) => picked.includes(b));
+    const bodies = [...kept, ...picked.filter((b) => !kept.includes(b))]; // in the order picked
+    const refs = bodies.map(bodyReference);
+    const items = ctx.selection.items;
+    if (items.length !== refs.length || items.some((r, i) => r.kind !== "body" || r.id !== refs[i].id)) return ctx.selection.set(refs); // comes back here
+    copyBodies = bodies;
+    copyBox.setBodies(bodies.map((b) => bodyLabel(designDoc(), b, failedNow)));
+    showCopyHint();
+    mirrorPreview();
+  }
+
+  /** The panel put away, its preview with it; the bodies stay selected. */
+  function leaveCopy() {
+    if (!copyBox.shown) return;
+    copyBox.hide();
+    copyBodies = [];
+    mirrorPreview();
+    showCopyHint();
+    toolsChanged();
+  }
+
+  /** Mirror's OK: the mirror images made, as one undo step. */
+  async function finishMirror() {
+    const plane = copyBox.plane;
+    if (!copyBox.ready || plane === null) return;
+    await duplicateBodies([...copyBodies], plane);
+  }
+
+  /** Whether a mirror image is drawn now. */
+  let mirrorShowing = false;
   /**
-   * Mirror body's live preview (batch 3, mirror-preview.ts): while a Modify ▾ Mirror row is pointed at or focused,
-   * each picked body's mirror image across its plane drawn see-through on the view's Extrude layer, as OK's copies
-   * come out; put away (null) as the row is left, the menu shuts or the row is chosen. Only with no tool open, since
-   * the Extrude layer is theirs then.
+   * Mirror's live preview (batch 3, mirror-preview.ts): each picked body's mirror image across the plane chosen, or the
+   * one pointed at, drawn see-through on the view's Extrude layer as OK's copies come out, and said in the panel.
    */
-  function mirrorPreview(plane: MirrorPlane | null) {
-    const picked = plane === null || layerTaken() || lastScene === null ? [] : pickedBodies(ctx.selection.items, lastScene);
+  function mirrorPreview() {
+    const plane = shown && copyBox.shown && copyBox.kind === "mirror" ? copyBox.previewed : null;
     let mesh: DisplayMesh | null = null;
     let words = "";
-    if (plane !== null && picked.length > 0) {
+    if (plane !== null && copyBodies.length > 0 && lastScene !== null) {
       const origin = (SKETCH_PLANES as readonly string[]).includes(plane);
       const answer = origin ? undefined : drawnConstructs(designDoc(), null).find((d) => `${CONSTRUCT_REF}${d.item}` === plane)?.answer;
       try {
         const motion = mirrorMotion(plane, answer);
-        if ("mirror" in motion) mesh = mirroredMesh(lastScene!.bodies, picked, motion.mirror.point, motion.mirror.normal);
+        if ("mirror" in motion) {
+          const { point, normal } = motion.mirror;
+          mesh = mirroredMesh(lastScene.bodies, copyBodies, point, normal);
+          words = mesh === null ? MIRROR_TOO_BIG : mirrorPreviewWords(copyBodies.length, landsInPlace(lastScene.bodies, copyBodies, point, normal));
+        }
       } catch {
-        mesh = null; // a construction plane with no answer: nothing drawn, and the row's own click says why
+        mesh = null; // a construction plane with no answer: nothing drawn, and OK says why
       }
-      const label = origin ? `the ${plane} plane` : (designDoc().timeline.features.find((f) => `${CONSTRUCT_REF}${f.id}` === plane)?.provenance.self.label ?? plane);
-      words = mesh === null ? MIRROR_TOO_BIG : mirrorPreviewWords(picked.length, label);
     }
-    if (mesh !== null) {
-      viewport.showExtrude({ profiles: [], chosen: null, preview: mesh, arrow: null, pickBodies: true });
-      mirrorShowing = plane;
-    } else if (mirrorShowing !== null) {
-      viewport.showExtrude(null);
-      mirrorShowing = null;
-    }
-    viewport.element.dataset.mirrorPreview = mirrorShowing ?? ""; // read by the e2e test, with the box round what is drawn
+    if (mesh !== null) viewport.showExtrude({ profiles: [], chosen: null, preview: mesh, arrow: null, pickBodies: true });
+    else if (mirrorShowing) viewport.showExtrude(null);
+    mirrorShowing = mesh !== null;
+    copyBox.showPreview(words);
+    viewport.element.dataset.mirrorPreview = mirrorShowing ? plane! : ""; // read by the e2e test, with the box round what is drawn
     viewport.element.dataset.mirrorPreviewBox = mesh === null ? "" : meshBox(mesh.positions);
-    mirrorHint.textContent = words;
-    mirrorHint.hidden = words === "";
-  }
-
-  function duplicateOff(): string | null {
-    return pickedBodies(ctx.selection.items, lastScene).length === 0 ? "Pick one or more bodies first, then Duplicate." : null;
   }
 
   /**
    * Duplicate (step 35e2), from Modify ▾: a Duplicate of each picked body
    * at the marker (`insertDuplicates`), one undo step, then, as Insert does,
    * the Move panel opens on the copies so they can be slid off their bodies
-   * straight away (Fusion's copy and paste); Cancel leaves them where they are.
+   * straight away (Fusion's copy and paste); Cancel takes them away again.
    * With `mirror` (Mirror body) each copy is mirrored across that origin
    * plane, already away from its body, so the copies are only picked.
    */
@@ -2145,7 +2235,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       // (`pastedBodies`); read from the design as built now (`whenBuilt`).
       picked = bodies.filter((b) => builtBodies.has(b));
     }
-    if (picked.length === 0) return;
+    // Duplicate with nothing picked asks for the body, as Move does.
+    if (picked.length === 0) return bodies === undefined ? startCopy("duplicate") : undefined;
     leaveExtrude();
     leaveEdit();
     leaveMove();
@@ -2162,11 +2253,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     await onceDrawn(() => {
       const shownNow = new Set((lastScene?.bodies ?? []).map((b) => b.body));
       const copies = copiesOf(added.ids).filter((b) => shownNow.has(b));
-      if (copies.length === 0 || designDoc() !== added.doc || mode.kind !== "none" || extruding || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || deleting.open !== null) return;
+      if (copies.length === 0 || designDoc() !== added.doc || mode.kind !== "none" || extruding || extrudeBox.shown || editBox.editing !== null || moveBox.shown || combineBox.shown || chamferBox.shown || patternBox.shown || shellBox.shown || copyBox.shown || deleting.open !== null) return;
       ctx.selection.set(copies.map(bodyReference));
       if (mirror === undefined) {
         startMove();
         moveAfterStep = true;
+        moveOfCopy = true;
       }
     });
   }
@@ -2365,8 +2457,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       row.classList.toggle("timeline-menu-failed", red);
       row.classList.toggle("timeline-menu-rolled-back", grey);
       row.classList.toggle("timeline-menu-greyed", by !== undefined);
-      if (by !== undefined) row.title = `Greyed: ${by} is suppressed`;
-      else if (row.title.startsWith("Greyed: ")) row.title = row.dataset.tip ?? "";
+      if (by !== undefined) row.title = `Off while ${by} is turned off`;
+      else if (row.title.startsWith("Off while ")) row.title = row.dataset.tip ?? "";
       markFailedRow(row, red, reasonsNow.get(id));
       retryOn(row, slowNow.has(id) || stoppedNow.has(id), retry);
     }
@@ -2448,7 +2540,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     press.leave(tool);
   }
 
-  /** Item `id`'s menu (timeline-menu.ts): Move the marker here, Suppress or Unsuppress, Delete; an entry that is off says why. */
+  /** Ben 2026-11-11 (#507): with Combine switched off, a Combine already in the file builds but can't be edited: Edit is greyed out, saying why. */
+  function switchedOff(id: string, e: MenuEntry): MenuEntry {
+    const item = designDoc().timeline.features.find((f) => f.id === id);
+    if (item === undefined) return e;
+    return e.action === "edit" && isCombineItem(item) && !combineShown() ? { ...e, off: COMBINE_OFF } : e.action === "edit" && isChamferItem(item) && !chamferShown() ? { ...e, off: CHAMFER_OFF } : e.action === "edit" && isPatternItem(item) && !patternShown() ? { ...e, off: PATTERN_OFF } : e.action === "edit" && isShellItem(item) && !shellShown() ? { ...e, off: SHELL_OFF } : e;
+  }
+
+  /** Item `id`'s menu (timeline-menu.ts): Go back to this step, Turn off or on, Delete; an entry that is off says why. */
   function openMenu(id: string, at: { x: number; y: number }, row?: string) {
     const doc = designDoc();
     const item = doc.timeline.features.find((f) => f.id === id);
@@ -2456,22 +2555,20 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const editing = editingId();
     // A Body row's menu starts with Show only this body and Show all bodies (its eye is the row's Hide).
     const shows = row === undefined ? [] : showEntries(doc, row, failedNow).map((e) => ({ ...e, run: () => void press.showFrom(e.action as "show-only" | "show-all", row) }));
-    // Ben 2026-11-11 (#507): with Combine switched off, a Combine already in the file builds but can't be edited: Edit is greyed out, saying why.
-    const switchedOff = (e: MenuEntry): MenuEntry => (e.action === "edit" && isCombineItem(item) && !combineShown() ? { ...e, off: COMBINE_OFF } : e.action === "edit" && isChamferItem(item) && !chamferShown() ? { ...e, off: CHAMFER_OFF } : e.action === "edit" && isPatternItem(item) && !patternShown() ? { ...e, off: PATTERN_OFF } : e.action === "edit" && isShellItem(item) && !shellShown() ? { ...e, off: SHELL_OFF } : e);
     // A Body row's Delete with it among two or more bodies selected deletes them all, asked once (many-bodies.ts).
     const many = row === undefined ? null : deleteManyTarget(doc, ctx.selection.items, id, failedNow);
-    const entries = [...shows, ...menuEntries(doc, id, editing).map(switchedOff).map((e) => ({ ...e, run: () => entryPressed(id, e.action, e.off === null ? many : null) }))];
+    const entries = [...shows, ...menuEntries(doc, id, editing).map((e) => switchedOff(id, e)).map((e) => ({ ...e, run: () => entryPressed(id, e.action, e.off === null ? many : null) }))];
     menuAt = at;
     deleting.menu(itemName(item), at, entries);
   }
 
   /** Whether an open tool takes the view's clicks and holds for its own picks, so no menu opens over it and Delete is not the body's (Measure and Construct were left out: a slow tap opened the body's menu, C1-2). */
-  const clicksTaken = () => [moveBox, combineBox, chamferBox, patternBox, shellBox, measureBox, constructBox].some((b) => b.shown);
+  const clicksTaken = () => [moveBox, combineBox, chamferBox, patternBox, shellBox, copyBox, measureBox, constructBox].some((b) => b.shown);
 
   /**
    * The menu on a body in the view (missing basics, Ben 2026-11-04): a right-click or a held finger on a body's face
    * or edge selects it, as a click does (unless it is selected already, so a Shift-picked set stays), and opens its
-   * Body row's menu with Hide first. Nothing opens on empty space, while a sketch is being placed or edited, in
+   * menu of body jobs (view-menu.ts). Nothing opens on empty space, while a sketch is being placed or edited, in
    * Extrude or in a Move (their clicks pick other things), or with a box or menu already open.
    */
   function openViewMenu(pick: Parameters<NonNullable<SharedViewport["onMenu"]>>[0], at: { x: number; y: number }): boolean {
@@ -2482,12 +2579,24 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (!target || !item) return false;
     const selected = ctx.selection.items.some((r) => r.kind === target.item.kind && r.id === target.item.id);
     if (!selected) pressPick(press.selectOnly(target.item));
-    const editing = editingId();
     // Its Delete with two or more bodies selected deletes them all, asked once (many-bodies.ts); its Hide hides them all (toggleHidden).
     const many = deleteManyTarget(doc, selected ? ctx.selection.items : [target.item], target.feature, failedNow);
-    const entries = viewMenuEntries(doc, target.feature, editing, target.row, failedNow).map((e) => ({
+    // Each job goes in as its toolbar button's press does, on the bodies selected; one on the face has the face alone picked first.
+    const spot = target.item.kind === "face" ? sketchSpot(pick, lastScene) : null;
+    const made = spot?.kind === "face" ? faceProfile(doc, lastScene, pick.face!) : null;
+    const jobs: Record<BodyJob, () => unknown> = {
+      "sketch-face": () => spot?.kind === "face" && press.sketchOnFace(spot),
+      "extrude-face": () => (pressPick(press.selectOnly(target.item)), press.startExtrude()),
+      move: () => press.startMove(),
+      duplicate: () => press.duplicate(),
+      colour: () => press.showColours(),
+      hide: () => press.toggleHidden(target.row),
+      "show-only": () => press.showFrom("show-only", target.row),
+      "show-all": () => press.showFrom("show-all", target.row),
+    };
+    const entries = viewMenuEntries(doc, target.feature, target.row, { sketch: spot?.kind === "face", extrude: made !== null && !("refused" in made) }, failedNow, (e) => switchedOff(target.feature, e)).map((e) => ({
       ...e,
-      run: () => void (e.action === "hide" ? press.toggleHidden(target.row) : e.action === "show-only" || e.action === "show-all" ? press.showFrom(e.action, target.row) : entryPressed(target.feature, e.action as MenuEntry["action"], e.off === null ? many : null)),
+      run: () => void (e.action in jobs ? jobs[e.action as BodyJob]() : entryPressed(target.feature, e.action as MenuEntry["action"], many)),
     }));
     menuAt = at;
     deleting.menu(itemName(item), at, entries);
@@ -2922,9 +3031,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     pickConstruct: (item) => void press.pickConstruct(item),
     cancel: () => void press.leaveSketch(),
     grid: (typed) => void press.setGrid(typed),
+    shapeSnap: (on) => void press.setSnapOn(on),
     gridSnap: (on) => void press.setGridSnap(on),
     extrude: () => void press.startExtrude(),
-    lookAt: () => lookAtSketch(),
     gap: () => void (mode.kind === "edit" && lookAtGap(mode.tool.sketch)),
   });
   /**
@@ -2981,7 +3090,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     return true;
   }
   /** The sketch's own toolbar (SF3b), standing in for the modelling buttons while a sketch is edited; Extrude stays. */
-  const sketchBar = sketchToolbar(ctx.toolbar, { tool: (kind) => toolWaits(press.chooseTool(kind)), finish: () => void (press.finishSketch() || (leavingSketch = true)), snap: (on) => void press.setSnapOn(on), type: () => typed.start(""), remove: () => void press.deletePicked(), construction: () => void press.constructPicked(), separate: () => void press.toggleSeparate() });
+  const sketchBar = sketchToolbar(ctx.toolbar, { tool: (kind) => toolWaits(press.chooseTool(kind)), finish: () => void (press.finishSketch() || (leavingSketch = true)), snap: () => showSnapping(), type: () => typed.start(""), remove: () => void press.deletePicked(), construction: () => void press.constructPicked(), separate: () => void press.toggleSeparate() });
   /** Typed sizes (SF4): what the boxes by the pointer lock, and where the pointer is over the view (px), where they float. */
   let locks: Locks = {};
   let screen = { x: 0, y: 0 };
@@ -3070,12 +3179,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
 
   /** Whether the shell was last told a shape is half drawn (its Undo button says what it would do). */
   let toldDrawing = false;
-  /** Draws every sketch, the edited one with its grid, points and preview. */
+  /** Draws every sketch, the edited one with its grid, points and preview; nothing while asleep (wake draws them). */
   function drawSketches() {
     if (drawingBegun() !== toldDrawing) {
       toldDrawing = !toldDrawing;
       queueMicrotask(() => putAway || ctx.toolChanged?.());
     }
+    if (!shown) return;
     // A point being dragged (47d3) shows the sketch as its last solved step left it, until it is let go and recorded.
     // A dimension's value being typed (batch 3) shows the sketch as the solver puts it at that value, until Enter or Escape.
     const again = newFace();
@@ -3275,6 +3385,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       return sketchBox.showError(e instanceof Error ? e.message : String(e));
     }
     startNewSketch(made);
+  }
+
+  /** Sketch on this face, from the menu on a body in the view: Create sketch, then a click on the face, as one press. */
+  function newSketchOn(spot: SketchSpot & { kind: "face" }) {
+    startSketch();
+    pickFace(spot);
   }
 
   /**
@@ -3516,10 +3632,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     mode = { kind: "edit", tool: startTool(editingSketch.tool, editingSketch.id), grid: editingSketch.grid, pointer: null, snap: null };
     pointerAt = null;
     toolChanges++;
-    sketchBox.showEditing(sketchItem(doc, editingSketch.id).provenance.self.label, editingSketch.typed, gridSnap, editingSketch.tool);
+    sketchBox.showEditing(sketchItem(doc, editingSketch.id).provenance.self.label, editingSketch.typed, gridSnap, editingSketch.tool, snapOn);
     modelling(false);
     sketchBar.show(editingSketch.tool);
-    sketchBar.showSnap(snapOn);
     drawSketches();
     if (lastScene) showBodies(lastScene); // where the sketch sees them (#540 item 1)
     showBar(doc); // the playback buttons that would roll the sketch back are off (24f5)
@@ -3611,9 +3726,23 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
 
   /** The Snap button pressed: snapping to points, edges and line-ups on or off, from the snap shown now. */
+  /** The Properties sheet was opened (a phone) for the Snapping block: pressed again, the button shuts it. */
+  let snappingSheet = false;
+  /** The toolbar's Snapping: the panel's Snapping block in sight, wherever the panel is folded away. */
+  function showSnapping() {
+    const inSight = ctx.properties.getClientRects().length > 0;
+    if (snappingSheet && inSight) {
+      snappingSheet = false;
+      return void ctx.properties.dispatchEvent(new Event("properties-conceal", { bubbles: true }));
+    }
+    fold?.reveal();
+    const asked: FactsReveal = { opened: false, phone: false };
+    ctx.properties.dispatchEvent(new CustomEvent("properties-reveal", { bubbles: true, detail: asked }));
+    snappingSheet = asked.opened;
+    sketchBox.showSnapping();
+  }
   function setSnapOn(on: boolean) {
     snapOn = on;
-    sketchBar.showSnap(on);
     if (mode.kind === "edit") mode.snap = null;
     if (mode.kind === "edit" && lastHover) onSketchPointer(lastHover);
     drawSketches();
@@ -3644,7 +3773,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const n = curveCount(sketch);
     try {
       const { current, value } = await outlineOf(sketch);
-      if (current) outlineWords = value === null ? `${n}.` : typeof value === "string" ? `${n}, not closed: ${value}.` : "closed" in value ? `${n}, a closed outline.` : "regions" in value ? `${n}, closed: ${value.regions} ${value.regions === 1 ? "region" : "regions"} to extrude.` : `${n}, not closed: ${value.open}.`;
+      if (current) outlineWords = value === null ? `${n}.` : typeof value === "string" ? `${n}, not closed: ${value}.` : "closed" in value ? `${n}, a closed outline.` : "regions" in value ? `${n}, closed: ${value.regions} ${value.regions === 1 ? "region" : "regions"} to extrude.` : `${n}, not closed: ${openWords(value.open)}.`;
       if (current) {
         const gap = value !== null && typeof value !== "string" && "open" in value ? outlineGap(sketch) : null;
         sketchBox.showGap(gap === null ? null : gapLabel(gap));
@@ -3667,7 +3796,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
 
   /**
    * A constraint the picks made (47d2): added on the kernel's solver as one
-   * undo step ("Horizontal", "Fix"…), in turn behind the clicks before it,
+   * undo step ("Level", "Lock"…), in turn behind the clicks before it,
    * or refused with the reason in the sketch panel and the constraints and
    * arcs that fight drawn red. A tool change, undo or Escape while the
    * solver works drops the answer: it was for a sketch no longer there.
@@ -4570,12 +4699,13 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (mode.kind === "edit" && drawingBegun()) return { name: "the shape being drawn", cancel: dropDrawing, drawing: true };
     if (mode.kind === "pick") return { name: mode.again === undefined ? "Create sketch" : "Pick a new face", cancel: () => leaveSketch() };
     if (extruding || extrudeBox.shown) return { name: "Extrude", cancel: () => leaveExtrude() };
-    if (editBox.editing !== null) return { name: "Edit feature", cancel: () => leaveEdit() };
-    if (moveBox.shown && !moveAfterStep) return { name: moveBox.editing !== null ? "Edit feature" : MOVE_VERBS[moveBox.kind], cancel: () => leaveMove() };
-    if (combineBox.shown) return { name: combineBox.editing !== null ? "Edit feature" : "Combine", cancel: () => leaveCombine() };
-    if (chamferBox.shown) return { name: chamferBox.editing !== null ? "Edit feature" : "Chamfer", cancel: () => leaveChamfer() };
-    if (patternBox.shown) return { name: patternBox.editing !== null ? "Edit feature" : "Pattern", cancel: () => leavePattern() };
-    if (shellBox.shown) return { name: shellBox.editing !== null ? "Edit feature" : "Shell", cancel: () => leaveShell() };
+    if (editBox.editing !== null) return { name: "Edit sizes", cancel: () => leaveEdit() };
+    if (moveBox.shown && !moveAfterStep) return { name: moveBox.editing !== null ? "Edit sizes" : MOVE_VERBS[moveBox.kind], cancel: () => leaveMove() };
+    if (combineBox.shown) return { name: combineBox.editing !== null ? "Edit Combine" : "Combine", cancel: () => leaveCombine() };
+    if (chamferBox.shown) return { name: chamferBox.editing !== null ? "Edit sizes" : "Chamfer", cancel: () => leaveChamfer() };
+    if (patternBox.shown) return { name: patternBox.editing !== null ? "Edit sizes" : "Pattern", cancel: () => leavePattern() };
+    if (shellBox.shown) return { name: shellBox.editing !== null ? "Edit sizes" : "Shell", cancel: () => leaveShell() };
+    if (copyBox.shown) return { name: copyBox.kind === "mirror" ? "Mirror" : "Duplicate", cancel: () => leaveCopy() };
     if (measureBox.shown) return { name: "Measure", cancel: () => measureBox.close() };
     if (constructBox.shown) return { name: "Construct", cancel: () => constructBox.close() };
     return null;
@@ -4769,6 +4899,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // none keeps the choice, as Fusion does); the arrow dragged sets the distance in whole mm.
   /** What the arrow's drag now under way began from, in which Extrude; null between drags. */
   let arrowFrom: { of: object; typed: string; distance: number | null } | null = null;
+  /** The profile is a sketch's, and one that can be extruded; while one of a sketch's several shapes is still to be picked, nothing is in use yet. */
+  const sketchInUse = (): boolean => {
+    const e = extruding;
+    if (!e || e.sketch === null || e.faces.has(e.sketch)) return false;
+    return e.closed || [...e.regions.values()].filter((o) => o.sketch === e.sketch && o.refused === undefined).length === 1;
+  };
   const onExtrudePointer: SharedViewport["onExtrudePointer"] = (pointer) => void (pointer.kind === "pick" ? press.extrudePick(pointer, lastScene) : extrudePointer(pointer));
   const extrudePointer = (pointer: ExtrudePointer, scene: Scene | null = lastScene) => {
     // Chamfer's arrow (Ben, 2026-11-16): its drag sets the distance; its clicks pick edges through onPick.
@@ -4782,6 +4918,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (extruding.picking) return pickEnd(pointer, scene);
       // Ctrl, Cmd or Shift held, or Pick several on: adds the profile, or takes it away (version 18).
       if (pointer.profile !== null && (pointer.add === true || extruding.pickMany)) return void addProfile(pointer.profile);
+      // A face beside the sketch in use never takes its place unasked: a cut would take the whole face with it.
+      if (extruding.faces.has(pointer.profile ?? "") && sketchInUse()) return void extrudeBox.showError(stillUsing(sketchLabel(extruding.sketch!)), false);
       if (pointer.profile !== null) return void chooseProfile(pointer.profile);
       // On no outline but on a face that can't be extruded (a curved one, one with holes): say why, keeping the choice.
       const made = pointer.face != null ? faceProfile(designDoc(), lastScene, pointer.face) : null;
@@ -4986,17 +5124,16 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (source.face.region !== undefined) {
         if (extruding?.sketch !== id) return;
         Object.assign(extruding, { region: source.face.region, closed: true });
-        extrudeBox.showStatus(`${name} makes a closed outline.${combineShown() ? "" : ` ${FACE_NEW_BODY}`}`, true);
+        extrudeBox.showStatus("", true);
         return refreshPreview();
       }
       const { current, value } = await onceMoreAfterRestart(() => extrudeOutline(sketchCurves(sketch)));
       if (!current || extruding?.sketch !== id) return;
       if ("closed" in value) {
-        // A face's extrude is a new body until Combine (35f): said plainly (UX1c).
-        extrudeBox.showStatus(`${name} makes a closed outline.${combineShown() ? "" : ` ${FACE_NEW_BODY}`}`, true);
+        extrudeBox.showStatus("", true);
         extruding.closed = true;
         refreshPreview();
-      } else extrudeBox.showStatus(`${name} can't be extruded: it doesn't make one closed outline (${value.open}).`, false);
+      } else extrudeBox.showStatus(`${name} can't be extruded: ${openWords(value.open)}.`, false);
     } catch (e) {
       if (extruding?.sketch === id) extrudeBox.showStatus(`${name} can't be extruded: ${e instanceof Error ? e.message : String(e)}`, false);
     }
@@ -5021,10 +5158,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (offer?.refused !== undefined) extrudeBox.showStatus(regionRefusedWords(name, offer.refused), false);
     else if (offer !== undefined) {
       Object.assign(e, { offer: offer.id, region: offer.ref, closed: true });
-      extrudeBox.showStatus(e.more.length > 0 ? severalWords(e.more.length + 1, e.operation) : offers.length === 1 ? `${name} makes a closed outline.` : regionChosenWords(name), true);
+      extrudeBox.showStatus(e.more.length > 0 ? severalWords(e.more.length + 1, e.operation) : "", true);
       refreshPreview();
-    } else if (offers.length === 0) extrudeBox.showStatus(`${name} can't be extruded: it doesn't make one closed outline (${why ?? "it has no closed region"}).`, false);
-    else extrudeBox.showStatus(pickRegionWords(name, offers.length), false);
+    } else if (offers.length === 0) extrudeBox.showStatus(`${name} can't be extruded: ${openWords(why ?? "it has no closed outline")}.`, false);
+    else extrudeBox.showStatus(pickRegionWords(name), false);
     showExtrudeView();
   }
 
@@ -5233,7 +5370,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const read = readTyped(editableFeature(doc, id).keys, typed);
       if (!("sizes" in read)) return setEditDrawn(null, NO_BUILD_WORDS);
       // The item as OK records it (finishEdit): Through all let go first, then the sizes, the operation, Through all ticked last.
-      if (editBox.to === true && editEnd?.to == null) return setEditDrawn(null, TO_PICK);
+      if (editBox.to === true && editEnd?.to == null) return setEditDrawn(null, null); // its own box says so
       let next = editFeature(endLetGo(doc, id), id, read.sizes, flip, editRegions?.id === id ? (editRegions.picked ?? undefined) : undefined, symmetric);
       const op = editOps?.id === id ? editBox.operation : null;
       if (op !== null && editOps !== null && (op === "new" || editOps.candidates !== null)) next = setExtrudeOperation(next, id, op === "new" ? null : { operation: op, bodies: tickedBodies(editOps.choices) });
@@ -5501,12 +5638,24 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
    */
   function showBodies(scene: Scene) {
     const { mesh, bodies } = bodyMesh(scene);
-    viewport.showBody(mesh);
+    drawBody(mesh);
     // Each body in its own colour (step 66b), face by face as drawn.
     viewport.showFaceColours?.(faceColours(bodies, barDropDrawn()?.next ?? aiDrawnNow()?.next ?? combineResultDrawn?.doc ?? moveDrawnNow()?.next ?? designDoc()));
     viewport.element.dataset.drawnBox = meshBox(mesh.positions);
     viewport.element.dataset.drawnVolume = String(bodies.reduce((v, b) => v + ((b.view as { volume?: number }).volume ?? 0), 0)); // read by the e2e tests: what is drawn, frame by frame
     showLines(); // a line about a design no longer open (the AI's, A6-6) goes as the new design is drawn
+  }
+  /** The mesh Design last drew: another workspace's in its place (TestLab's bent part, SliceLab's plate) is found by it on the way back. */
+  let drawnMesh: DisplayMesh | null = null;
+  function drawBody(mesh: DisplayMesh) {
+    viewport.showBody(mesh);
+    drawnMesh = viewport.bodyShown?.() ?? null;
+  }
+  /** Design's own bodies, colours and eyes back in the shared view if another workspace drew over them: from the meshes kept, nothing rebuilt. */
+  function drawAgain() {
+    if (lastScene === null || missed || (viewport.bodyShown?.() ?? null) === drawnMesh) return;
+    if (moveBox.shown) previewMove();
+    else showBodies(lastScene);
   }
   /** The box round mesh corners `p`, in mm to 0.001, "lo x y z hi x y z" ("" for none): read by the e2e tests. */
   function meshBox(p: readonly number[]): string {
@@ -5530,12 +5679,21 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** Exploded view on at `spread`, or off (null): the view only, nothing recorded. */
   function setExploded(spread: number | null) {
+    const opens = spread !== null && explodeSpread === null;
     explodeSpread = spread;
     explodeButton.setAttribute("aria-pressed", String(spread !== null));
     greyExplode();
     explodeBar.hidden = spread === null || !shown; // DesignLab's own bar: never over another workspace's view (A6-9)
     if (spread !== null && spreadInput.ownerDocument.activeElement !== spreadInput) spreadInput.value = String(Math.round(spread * 100));
     viewport.element.dataset.exploded = spread === null ? "" : String(spread); // read by the e2e test
+    // Framed once as it opens, from the angle looked from, with room for the whole slider: no body leaves the view at 100, and
+    // the slider and Done leave the camera where it is.
+    if (opens && lastScene && shown) {
+      explodeSpread = 1;
+      showBodies(lastScene);
+      viewport.element.dataset.explodeFramed = String(viewport.fitKeepAngle?.()?.radius); // read by the e2e test
+      explodeSpread = spread;
+    }
     if (lastScene && shown) showBodies(lastScene); // asleep, the shared view is another workspace's
     showPrintCheck();
   }
@@ -5548,9 +5706,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** The bodies the Move panel moves (body ids, 35eb): the selection's, and an edited Move's hidden or unbuilt ones it still holds (35e2i). */
   let moveBodies: string[] = [];
   /** Whether the Move panel is picking its bodies: a new Move's, or since 35e2i an edited one's (a click adds a body or takes it out). */
-  const picksBodies = () => moveBox.shown || (combineBox.shown && combineBox.editing === null) || (patternBox.shown && patternBox.editing === null);
+  const picksBodies = () => moveBox.shown || (combineBox.shown && combineBox.editing === null) || (patternBox.shown && patternBox.editing === null) || copyBox.shown;
   /** The picked bodies handed to the panel picking them. */
-  const pickBodies = () => (moveBox.shown ? pickMoveBodies() : patternBox.shown ? pickPatternBodies() : pickCombineBodies());
+  const pickBodies = () => (moveBox.shown ? pickMoveBodies() : patternBox.shown ? pickPatternBodies() : copyBox.shown ? pickCopyBodies() : pickCombineBodies());
   /** Over the view while a new Move has no body yet: on a phone the panel's own words wait in the shut sheet, so the view stays clear to tap. */
   const moveHint = viewport.element.ownerDocument.createElement("p");
   moveHint.id = "move-hint"; // read by the e2e test
@@ -5567,22 +5725,18 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   /** Snap (35e2d) while it picks: null when off, else the face or edge to snap once picked (on body `body`, as the scene shows it). */
   let snapping: { from: { body: string; part: SnapPart } | null } | null = null;
   function showMoveHint() {
-    moveHint.textContent = snapping ? (snapping.from === null ? SNAP_FROM : SNAP_TO) : moveBox.kind === "rotate" ? "Rotate: click or tap the bodies to turn" : moveBox.kind === "scale" ? "Scale: click or tap the bodies to scale" : "Move: click or tap the bodies to move";
+    moveHint.textContent = snapping ? (snapping.from === null ? SNAP_FROM : SNAP_TO) : moveBox.kind === "rotate" ? "Rotate: click or tap the bodies to turn" : moveBox.kind === "scale" ? "Scale: click or tap the bodies to resize" : "Move: click or tap the bodies to move";
     if (moveBox.shown) moveBox.snapping(snapping && moveHint.textContent);
     moveHint.hidden = !(shown && moveBox.shown && (snapping !== null || (picksBodies() && moveBodies.length === 0)));
     viewport.element.dataset.moveSnap = snapping ? (snapping.from === null ? "from" : "to") : ""; // read by the e2e test
   }
-  /** The names of bodies `ids` (body ids, 35eb) as their items are named. */
-  const bodyLabels = (ids: readonly string[]) => ids.map((id) => movedWords(id, itemName(designDoc().timeline.features.find((f) => f.id === bodyItem(id))!)));
+  /** The names of bodies `ids` (body ids, 35eb) as the browser lists them ("Body 2"). */
+  const bodyLabels = (ids: readonly string[]) => ids.map((id) => bodyLabel(designDoc(), id, failedNow));
   /** An edited Move's bodies' names: a body deleted since keeps the name the Move knew it by. */
   const heldLabels = (ids: readonly string[]) => {
     const doc = designDoc();
     const move = moveBox.editing === null ? undefined : doc.timeline.features.find((f) => f.id === moveBox.editing);
-    return ids.map((body) => {
-      const id = bodyItem(body) ?? body;
-      const f = doc.timeline.features.find((x) => x.id === id);
-      return movedWords(body, f ? itemName(f) : (move?.provenance.from.find((r) => r.id === id)?.label ?? id));
-    });
+    return ids.map((id) => bodyLabel(doc, id, failedNow, move));
   };
 
   // Combine (step 35f1c, behind ?combine until 35f5): a new Combine of a target body and tool bodies picked one click at a
@@ -6388,6 +6542,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** Steps the timeline hides, said over the view with the button that brings them back (hidden-steps.ts); never while a tool or sketch is open, whose own words come there. */
   const hiddenNote = hiddenStepsNote(viewport.element, (now) => void press.hiddenStep(now));
+  /** A step that didn't work, said in the same place: Fix it opens it as a double-click does, Why? its card on the timeline (failed-steps.ts). */
+  const failedNote = failedStepsNote(viewport.element, { fix: (id) => void press.openItem(id), why: (id) => ctx.timeline && explainItem(ctx.timeline, id) });
   function bringBack(now: HiddenSteps) {
     if (now.does === "end") return void barAction({ kind: "button", button: "end" });
     return menuEntry(now.id, "unsuppress");
@@ -6395,7 +6551,10 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   function showHiddenSteps() {
     // The shell puts Design to sleep after the project has given way to another, which may have no design yet.
     const doc = ctx.project.workspaces.design as DesignDocument | undefined;
-    hiddenNote.show(doc === undefined || toolOpen() !== null ? null : hiddenSteps(doc, justSuppressed?.id ?? null));
+    const said = doc === undefined || !shown || toolOpen() !== null ? undefined : doc; // asleep: another lab has the view
+    hiddenNote.show(said === undefined ? null : hiddenSteps(said, justSuppressed?.id ?? null));
+    const failing = said === undefined ? null : failedSteps(said, failedNow);
+    failedNote.show(failing, failing !== null && menuEntries(said!, failing.id, editingId()).map((e) => switchedOff(failing.id, e)).some((e) => e.action === openAction(said!, failing.id) && e.off === null));
   }
   /** The step the person has just suppressed, named over the view for a few seconds or until the next step. */
   let justSuppressed: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
@@ -6923,6 +7082,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     leaveChamfer(); // Chamfer (44a-app2) is put away by every other tool the same way
     leavePattern(); // and Pattern (61c)
     leaveShell(); // and Shell (35h2c-app2)
+    leaveCopy(); // and Mirror's and Duplicate's panel
     if (!combineBox.shown) return;
     toolsChanged();
     combineOpenings++;
@@ -7364,7 +7524,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   // The panel folds away until something is selected or a tool's box is in it (U0b); the user's pin is kept across mounts.
   fold = propertiesFold(
     ctx.properties,
-    ["sketch-panel", "extrude-panel", "feature-edit", "move-panel", "combine-panel", "chamfer-panel", "shell-panel", "pattern-panel", "construct-panel", "measure-panel"].map((id) => ctx.properties.querySelector<HTMLElement>(`#${id}`)!),
+    ["sketch-panel", "extrude-panel", "feature-edit", "move-panel", "combine-panel", "chamfer-panel", "shell-panel", "pattern-panel", "copy-panel", "construct-panel", "measure-panel"].map((id) => ctx.properties.querySelector<HTMLElement>(`#${id}`)!),
     foldKept ?? { ...FOLDED_AT_START, pinned: readPinned() },
   );
   fold.update({ selected: ctx.selection.items.length > 0 });
@@ -7660,6 +7820,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     leaveExplode(); // a tool works on the bodies where they are
     moveFromInsert = false;
     moveAfterStep = false;
+    moveOfCopy = false;
     leaveExtrude();
     leaveEdit();
     leaveCombine();
@@ -7671,7 +7832,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       const f = doc.timeline.features.find((x) => x.id === id)!;
       moveBodies = movedBodies(f);
       toolsChanged();
-    moveBox.show({ id, kind: moveKindOf(f), name: itemName(f), bodies: f.dependsOn.map((b) => doc.timeline.features.find((x) => x.id === b)?.provenance.self.label ?? f.provenance.from.find((r) => r.id === b)?.label ?? b), values: moveValues(f) });
+      moveBox.show({ id, kind: moveKindOf(f), name: itemName(f), bodies: moveBodies.map((b) => bodyLabel(doc, b, failedNow, f)), values: moveValues(f) });
       // Its bodies picked as a new Move's are (35e2i), so a click adds one or takes one out; this comes back through pickMoveBodies.
       const shownNow = new Set((lastScene?.bodies ?? []).map((b) => b.body));
       ctx.selection.set(moveBodies.filter((b) => shownNow.has(b)).map(bodyReference));
@@ -7762,7 +7923,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     const id = moveBox.editing;
     askMoveResult(id, v);
     if (moveDrawnNow() !== null) return showBodies(lastScene), showMoveHandles();
-    viewport.showBody(v === null ? lastScene.mesh : id === null ? movedMesh(lastScene, moveBodies, v) : editedMoveMesh(lastScene, designDoc(), resultsNow, id, v, moveBodies));
+    drawBody(v === null ? lastScene.mesh : id === null ? movedMesh(lastScene, moveBodies, v) : editedMoveMesh(lastScene, designDoc(), resultsNow, id, v, moveBodies));
     viewport.showFaceColours?.(faceColours(lastScene.bodies, designDoc())); // a Move's preview keeps every face where it was in the list
     showMoveHandles();
   }
@@ -7964,9 +8125,19 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     return "values" in read && (["x", "y", "z", "turnX", "turnY", "turnZ"] as const).every((k) => read.values[k] === 0);
   }
 
+  /** The Move open is the one a Duplicate (or a paste) opened on its copies, which lie exactly on their bodies until moved. */
+  let moveOfCopy = false;
+  /** Cancel of the Move panel: after a Duplicate it takes the copies away too, as one Undo does, or they would stay out of sight inside their bodies. */
+  function cancelMove() {
+    const copied = moveOfCopy && ctx.history.undoLabel() === DUPLICATE_STEP;
+    leaveMove();
+    if (copied) ctx.undo?.();
+  }
+
   function leaveMove() {
     if (!moveBox.shown) return;
     moveAfterStep = false;
+    moveOfCopy = false;
     toolsChanged();
     moveOpenings++;
     // An edited Move's bodies, and the new body an Insert picked for its Move, were picked by the tool, not the user.
@@ -7986,6 +8157,8 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     // And the panel stays open at the new body's sizes, as Insert left it (U0d): the fold sees the Move's box go in a
     // microtask (properties-fold.ts), queued as it hid above, so it is opened again in the one after.
     if (fromInsert) queueMicrotask(() => fold?.reveal(true));
+    // A phone's toolbar, swiped along to Insert, goes back to its start: Create sketch is what comes next.
+    if (fromInsert) ctx.toolbar.scrollLeft = 0;
   }
 
   /** OK's words when the design changed while the kernel checked the Move: nothing was recorded. */
@@ -8436,7 +8609,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       if (picked !== null) ctx.selection.toggle(bodyReference(picked));
       return;
     }
-    if (moveBox.shown || combineBox.shown || patternBox.shown) {
+    if (moveBox.shown || combineBox.shown || patternBox.shown || copyBox.shown) {
       const on = moveBox.shown && drawnResult !== null ? drawnResult.scene : lastScene;
       const c = pickChange({ ...pick, shift: true, double: undefined }, on); // every click toggles a body here, a quick second one too
       const b = c.change === "toggle" && on ? bodyOf(on, c.item) : -1;
@@ -8502,6 +8675,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     showPrintCheck(); // asleep: cleared
     measureBox.close(); // its line is drawn in the shared view
     constructBox.close(); // its preview too
+    leaveCopy(); // and Mirror's
     explodeBar.hidden = true; // Exploded view's bar is DesignLab's: in SliceLab its Spread threw the parts off the plate (app hunt A6-9)
     ctx.properties.ownerDocument.removeEventListener(UNIT_EVENT, onUnitChange);
     showBuildAreaWords();
@@ -8529,10 +8703,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     moveHint.hidden = true;
     showStart(); // hidden while asleep; wake shows it again if it still applies
     sketchBar.closeMenu();
-    // Asleep, the sketches stay drawn as finished ones: no grid, no planes to pick.
+    // Asleep, nothing of Design's own is over the view: no lines of words, no planes to pick, no sketches (they are not
+    // part of what a slicer or a strength test shows).
+    showLines();
     viewport.showPlanes([]);
-    const doc = ctx.project.workspaces.design as DesignDocument | undefined;
-    viewport.showSketches(doc ? sketchDrawings(doc, null, placedNow, lostSketches()) : []);
+    viewport.showSketches([]);
     viewport.showSelection(NO_HIGHLIGHT);
     stopWatching();
   }
@@ -8655,9 +8830,9 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
   }
   /** What key `id` does, in its turn; false when it does nothing here. Escape clears the selection; Copy with one profile selected runs Copy as SVG (shortcuts.ts). */
   function shortcutNow(id: string, e?: Event, focus?: ReturnType<typeof deleteFocus>): boolean {
-    // Ctrl+D duplicates the picked bodies; Ctrl+C copies them (with no profile picked) and Ctrl+V pastes a Duplicate
+    // Ctrl+D duplicates the picked bodies, or asks for one; Ctrl+C copies them (with no profile picked) and Ctrl+V pastes a Duplicate
     // of each, outside a sketch (missing basics: Fusion's keys); the pasted copies open in Move as Duplicate's do.
-    if (id === "duplicate-bodies") return mode.kind === "none" && duplicateOff() === null ? (void press.duplicate(), true) : false;
+    if (id === "duplicate-bodies") return mode.kind === "none" && nothingTo("copy") === null ? (void press.duplicate(), true) : false;
     // Ctrl+A selects every body (select-all.ts) outside a sketch; in a sketch the key does what it would. Taken even when
     // it says why it selects nothing, so the page's words are never all highlighted instead.
     if (id === "select-all-bodies") return mode.kind === "edit" ? false : (selectAllBodies(), true);
@@ -8706,6 +8881,12 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
         if (patternBox.ready) press.okPattern();
         return true;
       }
+      // And Mirror's.
+      if (copyBox.shown && !extrudeBox.shown) {
+        if (!onView) return false;
+        if (copyBox.ready) press.okMirror();
+        return true;
+      }
       // And the Shell panel's (35h2c-app2).
       if (shellBox.shown && !extrudeBox.shown) {
         if (!onView) return false;
@@ -8734,10 +8915,11 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     if (id === "clear-selection" && moveBox.shown && snapping) return stopSnap(), true;
     // Escape while a Move handle is held calls off the drag, and only that: its box back to its number at the press (E6).
     if (id === "clear-selection" && moveBox.shown && dragFrom !== null) return callOffMoveDrag(), true;
-    if (id === "clear-selection" && moveBox.shown) return leaveMove(), true;
+    if (id === "clear-selection" && moveBox.shown) return cancelMove(), true;
     if (id === "clear-selection" && combineBox.shown) return leaveCombine(), true;
     if (id === "clear-selection" && chamferBox.shown) return leaveChamfer(), true;
     if (id === "clear-selection" && patternBox.shown) return leavePattern(), true;
+    if (id === "clear-selection" && copyBox.shown) return leaveCopy(), true;
     if (id === "clear-selection" && shellBox.shown) return leaveShell(), true;
     if (id === "clear-selection" && measureBox.shown) return measureBox.close(), true;
     if (id === "clear-selection" && constructBox.shown) return constructBox.close(), true;
@@ -8850,7 +9032,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
     },
     shortcut,
     wake() {
-      if (shown) return;
+      if (shown) return drawAgain(); // on screen already: a workspace beside it (split view) has closed
       shown = true;
       explodeBar.hidden = explodeSpread === null; // its bar back with DesignLab (A6-9)
       toolsChanged();
@@ -8860,11 +9042,14 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       refreshArea();
       showBuildAreaWords();
       showRefusals();
+      drawAgain();
+      drawSketches();
+      showLines();
       showPrintCheck();
       // A build that finished while asleep was not drawn: show the document again
       // (never rebuilt from the size boxes, which would add a box to a design with
       // no body; hunt 2026-10-21). Otherwise the body is still in the viewport;
-      // redraw what others may have changed.
+      // redraw what others may have changed (drawAgain, above).
       if (missed) {
         const back = whenBack;
         whenBack = null;
@@ -8933,7 +9118,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       chamferHint.remove();
       patternHint.remove();
       shellHint.remove();
-      mirrorHint.remove();
+      copyHint.remove();
       if (dimensionTimer !== null) clearTimeout(dimensionTimer);
       dimensionAsks++; // a live dimension solve still out draws nothing
       dimensionHeld = null;
@@ -8945,6 +9130,7 @@ function mount(ctx: WorkspaceContext): MountedWorkspace {
       combineDone.remove();
       forgetJustSuppressed(); // reads no design: the project may already be another, with none yet
       hiddenNote.element.remove();
+      failedNote.element.remove();
       measureBox.dispose();
       constructBox.dispose();
       viewport.clearOverlay(CONSTRUCT_OVERLAY);

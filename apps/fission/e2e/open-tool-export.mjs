@@ -40,10 +40,11 @@ async function fresh(width, height, touch, query = "") {
   return { page: touch ? sheetsClearFor(page) : page, downloads };
 }
 
-/** The cylinder inserted and its Move left open with X = 70 typed (the view shows it at x 50..90); `before` runs while the Move still moves nothing. */
+/** The cylinder inserted and its Move left open with X = 70 typed (the view shows it at x 50..90); `before` runs on the Move as it opens. */
 async function cylinderMovedOpen(page, tap, before = async () => {}) {
   await insertPreset(page, "cylinder", tap, true);
   await until(page, () => document.getElementById("move-panel")?.hidden === false, null, "Insert's Move opens");
+  await until(page, () => document.getElementById("move-x")?.value === "70", null, "the cylinder starts 10 mm past the box: 40 + 10 + its 20 mm radius");
   await before();
   await page.fill("#move-x", "70");
   await page.press("#move-x", "Tab");
@@ -88,9 +89,11 @@ try {
   // 1280 px, a mouse: Insert's Move left open, every export route.
   {
     const { page, downloads } = await fresh(1280, 800, false, "?combine");
-    // Insert's Move as it opens moves nothing, so the view is the design as recorded: the export goes ahead, the Move
+    // A second shape's Move starts beside the first. Put back to 0 it moves nothing, so the view is the design as recorded: the export goes ahead, the Move
     // stays open. By hand: the box x 0..40, the cylinder unmoved x −20..20 and y −20..20, so x −20..40, y −20..30, z 0..20.
     await cylinderMovedOpen(page, false, async () => {
+      await page.fill("#move-x", "0");
+      await page.press("#move-x", "Tab");
       near(await stlBounds(page, false), [[-20, 40], [-20, 30], [0, 20]], "the STL with Insert's Move open and still");
       assert.equal(await page.isVisible("#move-panel"), true, "the Move is still open after the export");
     });
@@ -151,7 +154,8 @@ try {
     const { page, downloads } = await fresh(375, 740, true);
     await page.tap("#create-sketch");
     await refused(page, downloads, routes(page, true).toolbar, true, "Sketch is still open: pick its plane or press Cancel first, then Export STL.", "action-note");
-    await page.tap("#sketch-cancel");
+    assert.equal(await page.isVisible("#sketch-cancel"), false, "the phone's one Cancel is the bar's");
+    await page.tap("#float-cancel");
     await until(page, () => document.getElementById("action-note")?.textContent === "", null, "Cancel takes the refusal away at 375 px");
     if (shots) await page.screenshot({ path: `${shots}/open-tool-note-cleared-375.png` });
     await page.context().close();

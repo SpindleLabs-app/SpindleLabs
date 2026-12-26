@@ -18,7 +18,7 @@
 import assert from "node:assert/strict";
 import { assertNoErrors, launch, watchErrors } from "./browser.mjs";
 import { preview } from "vite";
-import { insertPreset } from "./start.mjs";
+import { insertPreset, openPanel } from "./start.mjs";
 
 const server = await preview({ build: { outDir: process.env.E2E_DIST || "dist" }, preview: { port: 4414, strictPort: true }, logLevel: "error" });
 const browser = await launch();
@@ -186,11 +186,14 @@ try {
     await page.keyboard.press("Escape");
     await page.tap("#sketch-extrude, #extrude").catch(async () => page.tap("#extrude"));
     await page.waitForTimeout(1200);
-    if (await page.isVisible("#properties-toggle")) await page.tap("#properties-toggle");
+    await openPanel(page, "properties", true); // it opens by itself on a narrow phone
     await page.waitForTimeout(400);
+    await page.locator("#extrude-several").scrollIntoViewIfNeeded().catch(() => {});
     const box = await page.locator("#extrude-several").boundingBox();
     if (!box || box.height < 44) fail(`${w}x${h}: Pick several is ${box ? Math.round(box.height) : "not shown"} px tall (44 needed)`);
-    const hint = await page.locator(".extrude-several-hint").innerText().catch(() => "");
+    await page.tap("#extrude-several");
+    const hint = (await page.locator(".extrude-several-hint:visible").innerText({ timeout: 3000 }).catch(() => ""));
+    if (!/^Tap each shape/.test(hint)) fail(`${w}x${h}: Pick several does not say to tap each shape: "${hint}"`);
     if (/ctrl|shift/i.test(hint)) fail(`${w}x${h}: the Extrude hint tells a touch screen to hold Ctrl or Shift: ${hint}`);
     await page.context().close();
   }

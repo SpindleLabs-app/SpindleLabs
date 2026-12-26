@@ -147,7 +147,7 @@ test("only a construction axis before it, not suppressed, can be turned round; a
   assert.throws(() => insertPattern(before, ["body:feature-1"], round(`construct:${axis}`)), { message: "Axis 1 comes after the Pattern, so it can't turn round it" });
   assert.deepEqual(turnAxes(before, 2), []);
   const off = suppressItem(d0, axis, true);
-  assert.throws(() => insertPattern(off, ["body:feature-1"], round(`construct:${axis}`)), { message: "Axis 1 is suppressed: turn it back on to pattern round it" });
+  assert.throws(() => insertPattern(off, ["body:feature-1"], round(`construct:${axis}`)), { message: "Axis 1 is turned off: turn it on to pattern round it" });
   // A centre with a construction axis is a second answer to where it turns: refused.
   assert.equal(patternProblem(round(`construct:${axis}`, { centre: [0, 0, 0] } as Partial<PatternValues>)), "A construction axis says where it turns: a pattern round one has no centre.");
   assert.equal(patternProblem(round("W")), "W is not X, Y, Z or a construction axis.");

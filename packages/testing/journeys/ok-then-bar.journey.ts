@@ -101,7 +101,7 @@ test("Edit feature's OK then at once the marker's step-back button: the edit is 
   await settled(a);
   assert.equal(width(a), 20);
   assert.equal(a.doc().timeline.marker, "feature-4", "one step back from the end: on Box 3, its Move rolled back");
-  assert.deepEqual(a.history.steps().map((s) => s.label).slice(-2), ["Edit Box 1", "Move the rollback marker"]);
+  assert.deepEqual(a.history.steps().map((s) => s.label).slice(-2), ["Edit Box 1", "Go to another step"]);
   // Box 3 is still at the origin with its Move rolled back, inside the 20-wide Box 1, but a separate body: 160 + 48 + 8.
   assert.ok(close(a.volume(), 216), `volume ${a.volume()}`);
   await a.close();

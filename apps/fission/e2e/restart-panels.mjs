@@ -20,7 +20,7 @@ import { preview } from "vite";
 import { launch } from "./browser.mjs";
 import { HOME, screenPoint, TOP } from "./sketch-screen.mjs";
 import { pinProperties } from "./properties.mjs";
-import { closePanels, gridSnapOn, openPanel, pickPlane, startWithBox } from "./start.mjs";
+import { closePanels, gridSnapOn, openPanel, pickPlane, startWithBox, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4247, strictPort: true }, logLevel: "error" });
 const browser = await launch();
@@ -100,7 +100,8 @@ try {
       await page.evaluate(() => window.trapNext("sketch_outline"));
       await page.click("#sketch-extrude");
       await until(page, () => window.restarts === 1, null, "the planted trap");
-      await until(page, () => /makes a closed outline/.test(document.querySelector("#extrude-status")?.textContent ?? ""), null, "the outline asked again");
+      await until(page, PROFILE_READY, null, "the outline asked again");
+      await page.fill("#extrude-distance", "5");
       assert.equal(await page.$eval("#extrude-ok", (b) => b.disabled), false, "OK on");
     } finally {
       await page.context().close();
@@ -166,7 +167,7 @@ try {
         throw new Error(`${e.message} (status: ${await page.$eval("#sketch-status", (el) => el.textContent)})`);
       });
       await page.click("#sketch-extrude");
-      await until(page, () => /makes a closed outline/.test(document.querySelector("#extrude-status")?.textContent ?? ""), null, "the outline checked");
+      await until(page, PROFILE_READY, null, "the outline checked");
       await page.fill("#extrude-distance", "5");
       await page.waitForTimeout(500); // the preview settles before the trap is set, so the trap meets OK's own build
       await page.evaluate(() => window.trapNext("make_extrude"));

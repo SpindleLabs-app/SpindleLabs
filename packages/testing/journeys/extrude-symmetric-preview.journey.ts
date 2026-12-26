@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh } from "@fission/core";
 import { addSketch, drawRectangle, partDocument, type DesignDocument } from "@fission/design";
-import { app } from "./design-app.ts";
+import { app, pickEnd } from "./design-app.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
 
@@ -42,11 +42,9 @@ async function run(several: boolean, typed: string) {
   const [s1, s2] = a.doc().sketches.map((s) => s.id);
   await a.extrudePointer({ kind: "pick", profile: s1 });
   if (several) await a.extrudePointer({ kind: "pick", profile: s2, add: true });
-  const both = a.$("#extrude-symmetric") as HTMLButtonElement;
-  assert.ok(both, "Extrude has Symmetric");
-  both.click();
+  assert.ok(pickEnd(a, "#extrude-ends", "symmetric"), "Extrude offers Half each way");
   await a.settle();
-  assert.equal(both.getAttribute("aria-pressed"), "true");
+  assert.equal((a.$("#extrude-ends") as HTMLSelectElement).value, "symmetric");
   await type(a, typed);
   const shown = a.extrudeShown()!;
   assert.deepEqual([shown.chosen, ...(shown.alsoChosen ?? [])], several ? [s1, s2] : [s1]);

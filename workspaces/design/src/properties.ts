@@ -122,7 +122,7 @@ export const NO_BODY_TITLE = "No body yet";
 export const NO_PART = "Draw a sketch and extrude it, or press Insert for a ready-made shape.";
 export const NO_PART_LEFT_OUT = "The shapes in this design are switched off or come after the timeline's marker. Bring one back in the timeline, or press Insert for a new one.";
 /** In place of an extrude's distance when its length is worked out (Through all, up to a face). */
-export const FOUND_NOTE = "Its length is worked out from the other shapes. To change that, choose Edit feature in the timeline.";
+export const FOUND_NOTE = "Its length is worked out from the other shapes. To change that, choose Edit sizes in the timeline.";
 /** The muted line under the title with nothing picked. */
 export const LAST_MADE = "The last shape you made. Pick a face, edge or body to see it here.";
 /** The Shape choice's words for a part that is no preset: never offered, as another shape would add a body (Insert's job). */
@@ -139,7 +139,7 @@ const NONE = "—";
  * the way to go the other way.
  */
 export function revertedNote(why: string, typed: string, kept: string, extrude: boolean): string {
-  const flip = extrude && Number(typed) < 0 ? " To extrude the other way, tick Flip in Edit feature." : "";
+  const flip = extrude && Number(typed) < 0 ? " To extrude the other way, tick Flip in Edit sizes." : "";
   return `${why} It is back to ${kept} mm.${flip}`;
 }
 
@@ -177,7 +177,7 @@ const HTML = `<div class="properties-panel">
   <p id="stale-note" role="status" hidden>Out of date: these numbers are for the last part that built.</p>
   <p id="error" role="alert"></p>
   <p id="kept-warning" class="kept kept-warning" role="status" hidden></p>
-  <button id="kept-gap" class="sketch-look-at" type="button" title="${GAP_TITLE}" hidden></button>
+  <button id="kept-gap" type="button" title="${GAP_TITLE}" hidden></button>
   <details id="panel-details" hidden>
     <summary>Details</summary>
     <dl id="feature-info">

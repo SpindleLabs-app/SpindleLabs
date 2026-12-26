@@ -135,6 +135,8 @@ export interface WorkspaceContext {
   startedFresh?(): void;
   /** A tool's panel opened or closed (`MountedWorkspace.openTool`), so the Undo and Redo buttons say what they would do. */
   toolChanged?(): void;
+  /** Undo, as its button does: a workspace takes back the step it has just recorded (Cancel straight after a Duplicate). Left out where the app has none. */
+  undo?(): void;
   /** The name of the file the project was opened from or last saved to, without its ending; null when it has none. Print files take it when the project has no name of its own. */
   fileName?(): string | null;
   /**

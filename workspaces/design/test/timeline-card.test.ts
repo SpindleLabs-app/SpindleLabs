@@ -59,9 +59,9 @@ test("the card names each kind of item and its key values in words, worked by ha
   assert.deepEqual(facts(doc, "sketch-2"), { name: "Sketch 1", number: 2, kind: "Sketch", details: ["On the XY plane", "Empty: nothing drawn yet"], status: null });
   // Extrude 1 of Sketch 1 by 10: the distance and the sketch it comes from, by name.
   assert.deepEqual(facts(doc, "feature-3"), { name: "Extrude 1", number: 3, kind: "Extrude", details: ["10 mm from Sketch 1", "A new body"], status: null });
-  // A flipped extrude says so.
+  // One going the other way reads the same: which way is in the picture.
   const flipped = { ...doc, timeline: { ...doc.timeline, features: doc.timeline.features.map((f) => (f.id === "feature-3" ? { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, flip: true } } } : f)) } };
-  assert.deepEqual(facts(flipped, "feature-3").details, ["10 mm from Sketch 1, flipped", "A new body"]);
+  assert.deepEqual(facts(flipped, "feature-3").details, ["10 mm from Sketch 1", "A new body"]);
   // One up to a face says the face's item, not a distance that is not its length.
   const upTo = { ...doc, timeline: { ...doc.timeline, features: doc.timeline.features.map((f) => (f.id === "feature-3" ? { ...f, provenance: { ...f.provenance, from: [...f.provenance.from, { workspace: "design" as const, id: "feature-1", label: "Box 1" }] }, intent: { ...f.intent, parameters: { ...f.intent.parameters, to: "face:feature-1/top" } } } : f)) } };
   assert.deepEqual(facts(upTo, "feature-3").details, ["Up to a face of Box 1 from Sketch 1", "A new body"]);
@@ -71,6 +71,21 @@ test("the card names each kind of item and its key values in words, worked by ha
   assert.equal(facts(cyl, cyl.timeline.features[1].id).kind, "Cylinder");
   const sph = insertPreset(partDocument("box", 1, 1, 1), "sphere", 20, 20, 20).doc;
   assert.deepEqual([facts(sph, sph.timeline.features[1].id).kind, ...facts(sph, sph.timeline.features[1].id).details], ["Sphere", "⌀20 mm"]);
+});
+
+test("an extrude that cuts, joins or intersects says what it does to which body, never that it makes one", () => {
+  // Two boxes, then Extrude 1 of Sketch 1 working on both: the browser calls them Body 1 and Body 2 (made in that order).
+  const two = insertPreset(partDocument("box", 40, 30, 20), "box", 10, 10, 10).doc;
+  const drawn = extrudeSketch(addSketch(two).doc, addSketch(two).id, 10);
+  const doing = (operation: string, bodies: string[]) => ({ ...drawn.doc, timeline: { ...drawn.doc.timeline, features: drawn.doc.timeline.features.map((f) => (f.id === drawn.id ? { ...f, intent: { ...f.intent, parameters: { ...f.intent.parameters, operation, bodies } } } : f)) } });
+  const [one, other] = two.timeline.features.map((f) => `body:${f.id}`);
+  assert.deepEqual(facts(doing("cut", [one]), drawn.id).details, ["10 mm from Sketch 1", "Cut from Body 1"]);
+  assert.deepEqual(facts(doing("cut", [one, other]), drawn.id).details, ["10 mm from Sketch 1", "Cut from Body 1 and Body 2"]);
+  assert.deepEqual(facts(doing("join", [other]), drawn.id).details, ["10 mm from Sketch 1", "Added to Body 2"]);
+  assert.deepEqual(facts(doing("intersect", [one]), drawn.id).details, ["10 mm from Sketch 1", "Keeps what it shares with Body 1"]);
+  // Its picture lights the body it works on, not the other.
+  const scene = { bodies: two.timeline.features.map((f) => ({ body: `body:${f.id}`, feature: f.id })) } as unknown as Scene;
+  assert.deepEqual([...ownBodies(scene, doing("cut", [other]).timeline.features.at(-1)!)], [1]);
 });
 
 test("a Move, a Rotate and a Combine: their kind, and their summary as the detail", () => {
@@ -90,11 +105,11 @@ test("why an item isn't built: suppressed, after the marker, greyed, failed, too
   const doc = threeItems();
   const off = (d: DesignDocument, id: string, ...rest: Parameters<typeof facts> extends [unknown, unknown, ...infer R] ? R : never) => facts(d, id, ...rest).status;
   const suppressed = { ...doc, timeline: { ...doc.timeline, features: doc.timeline.features.map((f) => (f.id === "sketch-2" ? { ...f, suppressed: true } : f)) } };
-  assert.deepEqual(off(suppressed, "sketch-2"), { words: "Suppressed: not built", tone: "off" });
+  assert.deepEqual(off(suppressed, "sketch-2"), { words: "Turned off: not built", tone: "off" });
   // Its extrude is greyed by it (26e): named.
-  assert.deepEqual(off(suppressed, "feature-3"), { words: "Not built: Sketch 1 is suppressed", tone: "off" });
+  assert.deepEqual(off(suppressed, "feature-3"), { words: "Not built: Sketch 1 is turned off", tone: "off" });
   const rolled = { ...doc, timeline: { ...doc.timeline, marker: "feature-1" } };
-  assert.deepEqual(off(rolled, "feature-3"), { words: "After the rollback marker: not built yet", tone: "off" });
+  assert.deepEqual(off(rolled, "feature-3"), { words: "A later step: not built yet", tone: "off" });
   assert.equal(off(rolled, "feature-1"), null, "the item before the marker builds");
   assert.deepEqual(off(doc, "feature-3", new Set(), new Set(["feature-3"])), { words: "Failed to build", tone: "bad" });
   assert.deepEqual(off(doc, "feature-3", new Set(["feature-3"]), new Set(["feature-3"])), { words: "Failed: this took too long to build", tone: "bad" });
@@ -363,7 +378,8 @@ test("hovering an item shows its card above the bar, and leaving hides it; the a
   assert.equal(card()!.hidden, false);
   assert.equal(card()!.dataset.item, "feature-1");
   assert.equal(card()!.querySelector(".timeline-card-name")!.textContent, "Box 1");
-  assert.equal(card()!.querySelector(".timeline-card-number")!.textContent, "#1");
+  assert.equal(card()!.dataset.number, "1");
+  assert.equal(card()!.textContent!.includes("#"), false, "its place is on the bar, not in the card");
   assert.equal(card()!.querySelector(".timeline-card-kind")!.textContent, "Box");
   assert.deepEqual([...card()!.querySelectorAll(".timeline-card-detail")].map((d) => d.textContent), ["40 × 30 × 20 mm", "width × depth × height"]);
   assert.equal(item("feature-1").getAttribute("aria-describedby"), "timeline-card");
@@ -389,7 +405,7 @@ test("a sketch's card draws its outline; an item not built says why", () => {
   assert.equal(card()!.querySelector("path")!.getAttribute("d"), "M0 0L10 0M10 0L0 -10M0 -10L0 0");
   assert.equal(card()!.querySelectorAll(".timeline-card-detail")[1].textContent, "3 lines");
   fire(item("feature-3"), "pointerenter");
-  assert.equal(card()!.querySelector(".timeline-card-status")!.textContent, "After the rollback marker: not built yet");
+  assert.equal(card()!.querySelector(".timeline-card-status")!.textContent, "A later step: not built yet");
   assert.equal(card()!.querySelector(".timeline-card-picture"), null, "nothing built, so no picture");
 });
 

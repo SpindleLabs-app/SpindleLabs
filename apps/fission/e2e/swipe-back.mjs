@@ -74,7 +74,7 @@ const PHONE = [
   ["the main toolbar at its start", null, (page) => fingerOn(page, "#create-menu")],
   ["the view bar", null, (page) => fingerOn(page, ".view-controls button")],
   ["the timeline bar", null, (page) => fingerOn(page, "#timeline")],
-  ["the sketch toolbar at its start, a rectangle half drawn", halfRectangle, (page) => fingerOn(page, "#sketch-create")],
+  ["the sketch toolbar at its start, a rectangle half drawn", halfRectangle, (page) => fingerOn(page, "#sketch-tool-select")],
   [
     "the Properties sheet open over a sketch",
     async (page) => {

@@ -28,7 +28,7 @@ import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { emptyProject, projectFromJson, projectToJson, type DisplayMesh, type Plane, type SketchDrawing } from "@fission/core";
 import { addSketch, designWorkspace, drawLine, drawRectangle, extrudeSketch, partDocument, settleKept, type DesignDocument } from "@fission/design";
-import { app, chooseShape, close, kernel, rebuildChanges } from "./design-app.ts";
+import { app, chooseShape, close, kernel, rebuildChanges, typeDistance } from "./design-app.ts";
 
 const SEEDS = Number(process.env.FISSION_SESSIONS ?? 6);
 const STEPS = Number(process.env.FISSION_SESSION_STEPS ?? 40);
@@ -208,7 +208,7 @@ export async function faceSession(seed: number, steps: number, plugin = designWo
           await a.key("clear-selection");
           a.$("#sketch-extrude")!.click();
           await a.settle();
-          (a.$("#extrude-distance") as HTMLInputElement).value = String(w);
+          typeDistance(a, String(w));
           (a.$("#extrude-ok") as HTMLButtonElement).click();
           await a.settle();
           if (a.sketching()) await a.finish();
@@ -230,7 +230,7 @@ export async function faceSession(seed: number, steps: number, plugin = designWo
             const flip = r() < 0.3;
             const distance = String(1 + Math.floor(r() * 25));
             // UX1b: Flip turns the distance's sign; a negative distance goes the other way.
-            (a.$("#extrude-distance") as HTMLInputElement).value = distance;
+            typeDistance(a, distance);
             if (flip) (a.$("#extrude-flip") as HTMLButtonElement).click();
             (a.$("#extrude-ok") as HTMLButtonElement).click();
             await a.settle();

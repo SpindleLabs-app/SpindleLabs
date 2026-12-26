@@ -234,6 +234,9 @@ export function combineRowTags(document: DesignDocument, failed: ReadonlySet<str
   return tags;
 }
 
+/** The most sketches the Sketches folder starts open with: past it they are a wall of rows under the bodies. */
+export const SKETCHES_OPEN = 8;
+
 /**
  * The browser's tree for a document. Each feature is a row in build order
  * by its short name ("Box 1", U0e), its tooltip the name with its
@@ -261,7 +264,31 @@ export function browserTree(document: DesignDocument, failed: ReadonlySet<string
     hidden: planes.includes(id) ? !(document.shownPlanes?.includes(id) ?? false) : isHidden(document, id),
     ...(folder !== undefined && isHidden(document, folder) ? { folderHidden: true } : {}),
   });
-  return [
+  const bodies = bodyRows(document, failed);
+  // The bodies first, as they are what a person looks for, then what they are drawn from; the timeline last but the
+  // origin, as the bar along the bottom shows it already. A folder with nothing in it is not there.
+  const folders: BrowserNode[] = [
+    { id: "bodies", label: "Bodies", icon: "folder", ...eye(EYE_FOLDERS.bodies), children: bodies.map(({ id, label, body }) => ({ id, label, icon: "body", ...eye(body, EYE_FOLDERS.bodies) })) },
+    {
+      id: "sketches",
+      label: "Sketches",
+      icon: "folder",
+      ...eye(EYE_FOLDERS.sketches),
+      ...(document.sketches.length > SKETCHES_OPEN ? { startsFolded: true } : {}),
+      children: document.sketches.map((s) => {
+        const item = sketchItemOf(s.id);
+        return { id: `sketches/${s.id}`, label: item.provenance.self.label, title: `${item.provenance.self.label}\n${summaryInUnit(item.intent.summary, unit)}`, icon: "sketch", ...eye(s.id, EYE_FOLDERS.sketches) };
+      }),
+    },
+    // Construction planes, axes and points (59a3), each with its eye.
+    {
+      id: "constructions",
+      label: "Construction",
+      icon: "folder",
+      ...eye(EYE_FOLDERS.constructions),
+      children: constructions.map((f) => ({ id: `${CONSTRUCTION_ROW}${f.id}`, label: f.provenance.self.label, title: `${f.provenance.self.label}\n${summaryInUnit(f.intent.summary, unit)}`, icon: iconOf(f), ...eye(f.id, EYE_FOLDERS.constructions) })),
+    },
+    { id: "profiles", label: "Profiles", icon: "folder", children: document.profiles.map((p) => ({ id: p.id, label: profileLabel(p), icon: "profile" })) },
     {
       id: "timeline",
       label: "Timeline",
@@ -269,34 +296,13 @@ export function browserTree(document: DesignDocument, failed: ReadonlySet<string
       // The bar along the bottom shows every item already, with the same menu and double-click.
       startsFolded: true,
       children: features.map((f) => {
-        const off = f.suppressed ? " (suppressed)" : "";
+        const off = f.suppressed ? " (turned off)" : "";
         return { id: f.id, label: `${f.provenance.self.label}${off}`, title: `${f.provenance.self.label}${off}\n${summaryInUnit(f.intent.summary, unit)}`, icon: iconOf(f) };
       }),
     },
-    {
-      id: "sketches",
-      label: "Sketches",
-      icon: "folder",
-      ...eye(EYE_FOLDERS.sketches),
-      children: document.sketches.map((s) => {
-        const item = sketchItemOf(s.id);
-        return { id: `sketches/${s.id}`, label: item.provenance.self.label, title: `${item.provenance.self.label}\n${summaryInUnit(item.intent.summary, unit)}`, icon: "sketch", ...eye(s.id, EYE_FOLDERS.sketches) };
-      }),
-    },
-    { id: "profiles", label: "Profiles", icon: "folder", children: document.profiles.map((p) => ({ id: p.id, label: profileLabel(p), icon: "profile" })) },
-    // Construction planes, axes and points (59a3), each with its eye; the folder only when the design has any.
-    ...(constructions.length === 0
-      ? []
-      : [
-          {
-            id: "constructions",
-            label: "Construction",
-            icon: "folder" as const,
-            ...eye(EYE_FOLDERS.constructions),
-            children: constructions.map((f) => ({ id: `${CONSTRUCTION_ROW}${f.id}`, label: f.provenance.self.label, title: `${f.provenance.self.label}\n${summaryInUnit(f.intent.summary, unit)}`, icon: iconOf(f), ...eye(f.id, EYE_FOLDERS.constructions) })),
-          },
-        ]),
-    { id: "bodies", label: "Bodies", icon: "folder", ...eye(EYE_FOLDERS.bodies), children: bodyRows(document, failed).map(({ id, label, body }) => ({ id, label, icon: "body", ...eye(body, EYE_FOLDERS.bodies) })) },
+  ];
+  return [
+    ...folders.filter((f) => f.children!.length > 0),
     {
       id: "origin",
       label: "Origin",
