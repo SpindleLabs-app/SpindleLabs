@@ -9,7 +9,7 @@ import { mkdirSync } from "node:fs";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
-import { closePanels, insertPreset, openPanel, pickPlane, sheetsClearFor, startWithBox } from "./start.mjs";
+import { closePanels, insertPreset, mirrorAcross, openPanel, pickPlane, sheetsClearFor, startWithBox } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4361, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4361/?test-hooks";
@@ -104,8 +104,7 @@ try {
     await startWithBox(page);
     await openBodies(page);
     await page.click('#browser .tree-row[data-node="body-1"]');
-    await page.click("#modify-menu");
-    await page.click("#modify-menu-mirror-yz");
+    await mirrorAcross(page, "yz");
     await until(page, () => [...document.querySelectorAll("#browser .tree-row")].some((r) => /Mirror of Box 1 across the YZ plane/.test(r.dataset.tip ?? "")), null, "the Mirror made").catch(async (e) =>
       assert.fail(`${e.message}: ${await page.evaluate(() => [...document.querySelectorAll("#browser .tree-row")].map((r) => r.dataset.tip).join(" | "))}`));
     const item = page.locator('#timeline [data-item="feature-1"]').first();

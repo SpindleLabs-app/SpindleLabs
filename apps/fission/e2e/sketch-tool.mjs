@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import { browserName, launch } from "./browser.mjs";
 import { preview } from "vite";
-import { closePanels, gridSnapOn, openPanel, startWithBox, pickPlane } from "./start.mjs";
+import { closePanels, gridSnapOn, openPanel, startWithBox, pickPlane, PROFILE_READY, sketchTool, sketchToolOn } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4183, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4183/";
@@ -396,7 +396,7 @@ try {
     assert.equal(await page.getAttribute("#sketch-tool-line", "aria-pressed"), "true", "a key typed in a field is the field's");
     // Extruded 10 mm: 40 · 30 · 10 = 12,000 mm³.
     await page.click("#sketch-extrude");
-    await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+    await until(page, PROFILE_READY, null, "Extrude has its profile");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
     await until(page, () => document.querySelector("#volume")?.textContent === "12,000 mm³", null, "12,000 mm³");
@@ -407,7 +407,7 @@ try {
     await page.context().close();
   });
 
-  await check("an invalid grid size's message doesn't move Extrude from under the click: a closed rectangle still opens Extrude with OK on", async () => {
+  await check("an invalid grid size's message doesn't move Extrude from under the click: a closed rectangle still opens Extrude on it", async () => {
     const page = await fresh();
     await page.click("#create-sketch");
     await pickPlane(page, "XY", false);
@@ -431,7 +431,7 @@ try {
     await page.keyboard.press("Control+A");
     await page.keyboard.press("e");
     await page.click("#sketch-extrude");
-    await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+    await until(page, PROFILE_READY, null, "Extrude has its profile");
     await page.context().close();
   });
 
@@ -541,7 +541,7 @@ try {
     await status(page, "1 circle, a closed outline.");
     // Extruded 10 mm: π · 20² · 10 = 4000π = 12,566.3706143… mm³, shown to ten figures.
     await page.click("#sketch-extrude");
-    await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+    await until(page, PROFILE_READY, null, "Extrude has its profile");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
     await until(page, () => document.querySelector("#volume")?.textContent === "12,566.37 mm³", null, "4000π mm³");
@@ -584,7 +584,7 @@ try {
     await page.mouse.move(0, 0);
     await page.keyboard.press("a");
     assert.equal(await page.getAttribute("#sketch-tool-arc", "aria-pressed"), "true", "A chose Arc");
-    assert.equal(await page.getAttribute("#sketch-tool-arc", "title"), "3-point arc (A)");
+    assert.equal(await page.getAttribute("#sketch-tool-arc", "title"), "Arc (A): through three points. More arcs are under Draw ▾");
     assert.match(await page.textContent("#sketch-help"), /^Click the start, then the end, then a point the arc passes through/);
     // Start on the line's end (40, 0); a second click there says why and draws nothing.
     await at(page, [40.5, 1], TOP);
@@ -629,7 +629,7 @@ try {
     await points(page, "0,0 40,0 20,0");
     // Extruded 10 mm: a half disc of radius 20, ½·π·20²·10 = 2000π = 6,283.185307… mm³.
     await page.click("#sketch-extrude");
-    await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+    await until(page, PROFILE_READY, null, "Extrude has its profile");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
     await until(page, () => document.querySelector("#volume")?.textContent === "6,283.19 mm³", null, "2000π mm³");
@@ -644,8 +644,8 @@ try {
     await until(page, () => document.querySelector("#viewport").dataset.sketching === "true", null, "sketching");
     await gridSnapOn(page); // drawn on the 10 mm grid: grid snap, off by default since SF1 (Firefox clicks land on whole pixels, 0.1 mm off)
     await page.evaluate(() => (document.getElementById("workspace").scrollTop = 0)); // ticking it scrolled the panel into view at phone width
-    await page.tap("#sketch-tool-arc");
     for (const id of ["sketch-tool-line", "sketch-tool-rectangle", "sketch-tool-circle", "sketch-tool-arc"]) {
+      if (id === "sketch-tool-arc") await page.tap("#sketch-tool-arc"); // a swipe along the row brings it into sight
       const b = await page.locator(`#${id}`).boundingBox();
       assert.ok(b.height >= 44, `${id} is ${b.height} px tall, at least 44 to tap`);
       assert.ok(b.x >= 0 && b.x + b.width <= 375, `${id} fits across the screen`);
@@ -659,7 +659,7 @@ try {
     await page.context().close();
   });
 
-  await check("the tangent arc tool (its button; T is kept for Trim) carries on from a line, a slot of two lines and two tangent arcs as one undo step each, notes for no free end and no turn, extruded 10 mm is 8000 + 1000π mm³", async () => {
+  await check("the tangent arc tool (in Draw ▾; T is kept for Trim) carries on from a line, a slot of two lines and two tangent arcs as one undo step each, notes for no free end and no turn, extruded 10 mm is 8000 + 1000π mm³", async () => {
     const page = await fresh();
     await page.click("#create-sketch");
     await pickPlane(page, "XY", false);
@@ -669,10 +669,10 @@ try {
     // A first click that is no line's or arc's end says why.
     // T no longer chooses it (Ben 10-29: T is Fusion's Trim, coming with step 52; until then the key does nothing here).
     await page.keyboard.press("t");
-    assert.equal(await page.getAttribute("#sketch-tool-tangent", "aria-pressed"), "false", "T chose nothing");
-    await page.click("#sketch-tool-tangent");
-    assert.equal(await page.getAttribute("#sketch-tool-tangent", "aria-pressed"), "true", "the button chose Tangent arc");
-    assert.equal(await page.getAttribute("#sketch-tool-tangent", "title"), "Tangent arc");
+    assert.equal(await sketchToolOn(page, "tangent"), false, "T chose nothing");
+    await sketchTool(page, "tangent", false);
+    assert.equal(await sketchToolOn(page, "tangent"), true, "its row in Draw ▾ chose Tangent arc");
+    assert.match(await page.getAttribute("#sketch-create", "title"), /Drawing now: Tangent arc$/);
     assert.match(await page.textContent("#sketch-help"), /^Click the end of a line or arc, then where the arc ends/);
     await at(page, [20, 30], TOP);
     await until(page, () => /^A tangent arc starts at the end of a line or arc/.test(document.querySelector("#sketch-grid-error").textContent), null, "the no-free-end note");
@@ -682,7 +682,7 @@ try {
     // Each key waits for the click before it to land: a click still being snapped when the tool changes is dropped.
     await points(page, "0,0 40,0");
     await page.mouse.move(0, 0);
-    await page.click("#sketch-tool-tangent");
+    await sketchTool(page, "tangent", false);
     // Straight on along the line: no turn, a note, nothing drawn.
     await at(page, [50, 0], TOP);
     await until(page, () => /^A tangent arc needs to turn/.test(document.querySelector("#sketch-grid-error").textContent), null, "the no-turn note");
@@ -703,7 +703,7 @@ try {
     await at(page, [0, 20], TOP);
     await points(page, "0,0 40,0 40,20 40,10 0,20");
     await page.mouse.move(0, 0);
-    await page.click("#sketch-tool-tangent");
+    await sketchTool(page, "tangent", false);
     await at(page, [0, 0], TOP);
     await status(page, "2 lines and 2 arcs, a closed outline.");
     await points(page, "0,0 40,0 40,20 40,10 0,20 0,10");
@@ -712,12 +712,12 @@ try {
     await page.keyboard.press("Control+z");
     await statusStarts(page, "2 lines and 1 arc, not closed: ");
     await points(page, "0,0 40,0 40,20 40,10 0,20");
-    assert.equal(await page.getAttribute("#sketch-tool-tangent", "aria-pressed"), "true", "still the tangent arc tool after Undo");
+    assert.equal(await sketchToolOn(page, "tangent"), true, "still the tangent arc tool after Undo");
     await page.keyboard.press("Control+Shift+z");
     await status(page, "2 lines and 2 arcs, a closed outline.");
     // Extruded 10 mm: a 40 × 20 rectangle and two half discs of radius 10, (800 + 100π)·10 = 11,141.592653… mm³, shown to ten figures.
     await page.click("#sketch-extrude");
-    await until(page, () => document.querySelector("#extrude-ok")?.disabled === false, null, "Extrude's OK on");
+    await until(page, PROFILE_READY, null, "Extrude has its profile");
     await page.fill("#extrude-distance", "10");
     await page.click("#extrude-ok");
     await until(page, () => document.querySelector("#volume")?.textContent === "11,141.59 mm³", null, "8000 + 1000π mm³");
@@ -725,21 +725,21 @@ try {
     await page.context().close();
   });
 
-  await check("the tangent arc tool at 375 px with taps: six tool buttons fit and are 44 px, a line then a tangent arc", async () => {
+  await check("the tangent arc tool at 375 px with taps: the tools used most fit and are 44 px, a line then a tangent arc", async () => {
     const page = await fresh(375, true);
     await page.tap("#create-sketch");
     await pickPlane(page, "XY", true);
     await until(page, () => document.querySelector("#viewport").dataset.sketching === "true", null, "sketching");
     await gridSnapOn(page); // drawn on the 10 mm grid: grid snap, off by default since SF1 (Firefox clicks land on whole pixels, 0.1 mm off)
     await page.evaluate(() => (document.getElementById("workspace").scrollTop = 0)); // ticking it scrolled the panel into view at phone width
-    for (const id of ["sketch-tool-line", "sketch-tool-rectangle", "sketch-tool-circle", "sketch-tool-arc", "sketch-tool-centre", "sketch-tool-tangent"]) {
+    for (const id of ["sketch-tool-select", "sketch-tool-line", "sketch-tool-rectangle", "sketch-tool-circle", "sketch-tool-dimension"]) {
       const b = await page.locator(`#${id}`).boundingBox();
       assert.ok(b.height >= 44, `${id} is ${b.height} px tall, at least 44 to tap`);
       assert.ok(b.x >= 0 && b.x + b.width <= 375, `${id} fits across the screen`);
     }
     for (const p of [[0, 0], [40, 0]]) await at(page, p, TOP, true);
     await points(page, "0,0 40,0");
-    await page.tap("#sketch-tool-tangent");
+    await sketchTool(page, "tangent", true);
     await at(page, [40, 20], TOP, true);
     await statusStarts(page, "1 line and 1 arc, not closed: ");
     await points(page, "0,0 40,0 40,20 40,10");

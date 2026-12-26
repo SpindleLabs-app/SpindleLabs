@@ -394,7 +394,7 @@ test("26e: suppressing the box greys a chain built on its face, each naming the 
   assert.deepEqual(bar.map((b) => [b.greyed, b.warning]), [[null, null], ...chain.map(() => ["Box 1", null])]);
   // A greyed sketch can't be opened, and says why.
   const edit = (d: DesignDocument, id: string) => itemMenu(d, id).find((e) => e.action === "edit-sketch")!.off;
-  assert.equal(edit(off, end.id), `${itemName(item(off, end.id))} is greyed: Box 1 is suppressed, unsuppress it first`);
+  assert.equal(edit(off, end.id), `${itemName(item(off, end.id))} can't be opened: Box 1 is turned off, turn it on first`);
   assert.equal(edit(doc, end.id), null);
   // Off sketches are not drawn: both are, until the box is off; the one being edited always is.
   assert.equal(sketchDrawings(doc, null).length, 2);

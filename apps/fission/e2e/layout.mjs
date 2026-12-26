@@ -212,8 +212,10 @@ const steppedBoss = (() => {
   file.workspaces.design.timeline.features.find((f) => f.id === "sketch-2").provenance.self.label = LONG_NAME;
   return Buffer.from(JSON.stringify(file));
 })();
-/** The tallest a slim row may be: an 18 px line, 1 px padding and a 1 px border above and below (U0a). */
-const SLIM_ROW = 22;
+/** The tallest a slim row may be: an 18 px line, 4 px padding and a 1 px border above and below. */
+const SLIM_ROW = 28;
+/** The shortest a row may be, so it is easy to hit with the mouse. */
+const EASY_ROW = 28;
 
 /** The browser's groups (open or not) and every shown row: its height, whether its words are cut, how they end, its tooltip. */
 const slimRows = (page) =>
@@ -232,6 +234,7 @@ const slimRows = (page) =>
 function checkSlim({ rows, panelRight }) {
   for (const r of rows) {
     assert.ok(r.h <= SLIM_ROW + 0.5, `"${r.text}" is one slim line (${r.h} px, at most ${SLIM_ROW})`);
+    assert.ok(r.h >= EASY_ROW - 0.5, `"${r.text}" is easy to hit (${r.h} px, at least ${EASY_ROW})`);
     assert.ok(r.right <= panelRight + 0.5, `"${r.text}" stays inside the panel`);
     if (r.cut) {
       assert.equal(r.ending, "ellipsis", `"${r.text}" is cut with "…"`);
@@ -433,8 +436,8 @@ try {
 
   await check("the browser's rows are slim single lines, the Timeline and Origin folded (U0a)", async () => {
     const start = await slimRows(page);
-    // Fusion's browser starts with the origin folded and has no timeline group (its timeline is the bar along the bottom).
-    assert.deepEqual(start.groups, { timeline: false, sketches: true, profiles: true, bodies: true, origin: false });
+    // The bodies first; a folder with nothing in it (no sketch, no profile yet) is not there.
+    assert.deepEqual(Object.entries(start.groups), [["bodies", true], ["timeline", false], ["origin", false]]);
     checkSlim(start);
     // The stepped boss at a laptop's height: its five items stay folded under Timeline, so nothing scrolls.
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -479,8 +482,11 @@ try {
     const wrap = await page.addStyleTag({ content: "#workspace #browser .tree-row:not(#none) { white-space: normal !important; }" });
     await assert.rejects(async () => checkSlim(await slimRows(page)), /is one slim line/);
     await wrap.evaluate((el) => el.remove());
-    // The old 4 px padding: 18 + 8 + 2 = 28 px rows.
-    const tall = await page.addStyleTag({ content: "#workspace #browser .tree-row:not(#none) { padding: 4px 8px !important; }" });
+    // The old 1 px padding, 18 + 2 + 2 = 22 px rows, and a 6 px one, 18 + 12 + 2 = 32 px.
+    const short = await page.addStyleTag({ content: "#workspace #browser .tree-row:not(#none) { padding: 1px 8px !important; min-height: 0 !important; }" });
+    await assert.rejects(async () => checkSlim(await slimRows(page)), /is easy to hit/);
+    await short.evaluate((el) => el.remove());
+    const tall = await page.addStyleTag({ content: "#workspace #browser .tree-row:not(#none) { padding: 6px 8px !important; }" });
     await assert.rejects(async () => checkSlim(await slimRows(page)), /is one slim line/);
     await tall.evaluate((el) => el.remove());
     // A cut label with no "…".
@@ -512,7 +518,7 @@ try {
     assert.deepEqual(looks.map((l) => l.opacity), ["1", "1", "0.4", "0.4"], "only the items after the marker are greyed");
     assert.equal(looks[3].cross, '""', "the suppressed item is crossed out");
     assert.equal(looks[2].cross, "none", "an item that isn't suppressed is not");
-    assert.equal(await page.getAttribute("#timeline [data-item=feature-3]", "title"), "3. Cylinder 1\nCylinder: ⌀10 × 5 mm (suppressed) (after the marker)");
+    assert.equal(await page.getAttribute("#timeline [data-item=feature-3]", "title"), "3. Cylinder 1\nCylinder: ⌀10 × 5 mm (turned off) (after the marker)");
     checkTimelineRow(await measure(page));
   });
 

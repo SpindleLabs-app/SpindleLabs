@@ -64,6 +64,7 @@ export function paneViewports(scene: SharedViewport): (view: PaneCamera) => Shar
     return {
       element: view.element,
       showBody: (mesh: DisplayMesh) => scene.showBody(mesh),
+      ...(scene.bodyShown ? { bodyShown: () => scene.bodyShown!() } : {}),
       // Quiet frames are the scene's: while the design rebuilds, every view of it draws only what moves (quiet-frames.ts).
       // Each pane says for itself (Design's rebuild, TestLab's lend), so one ending never makes another's loud.
       setQuiet: (on: boolean) => scene.setQuiet?.(on, key),

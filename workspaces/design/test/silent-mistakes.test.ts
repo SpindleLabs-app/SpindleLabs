@@ -66,7 +66,7 @@ test("hand-worked: a circle's second click on its centre draws nothing, and the 
 
 test("hand-worked: a refused size that went back says so, and a negative distance names Flip", () => {
   assert.equal(revertedNote("The width must be more than 0 mm.", "0", "40", false), "The width must be more than 0 mm. It is back to 40 mm.");
-  assert.equal(revertedNote("The distance must be more than 0 mm.", "-60", "20", true), "The distance must be more than 0 mm. It is back to 20 mm. To extrude the other way, tick Flip in Edit feature.");
+  assert.equal(revertedNote("The distance must be more than 0 mm.", "-60", "20", true), "The distance must be more than 0 mm. It is back to 20 mm. To extrude the other way, tick Flip in Edit sizes.");
   // 0 is no direction, so no Flip; a negative width isn't an extrude.
   assert.doesNotMatch(revertedNote("The distance must be more than 0 mm.", "0", "20", true), /Flip/);
   assert.doesNotMatch(revertedNote("The width must be more than 0 mm.", "-5", "40", false), /Flip/);

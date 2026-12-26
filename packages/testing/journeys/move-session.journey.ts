@@ -162,7 +162,7 @@ for (let seed = 1; seed <= SEEDS; seed++) {
         const ask = a.$("#delete-ask") as HTMLDialogElement | null;
         assert.equal(ask?.open ?? false, later, `seed ${seed}: asked before deleting ${m.id} (${log.join(" | ")})`);
         if (later) {
-          assert.match(a.$("#delete-ask-words")!.textContent!, /changes? without it/);
+          assert.match(a.$("#delete-ask-each")!.textContent!, / changes: it uses .* leaves it/);
           a.$("#delete-ask-confirm")!.click();
           await a.settle();
         }

@@ -52,7 +52,7 @@ try {
       return null;
     });
     assert.equal(clash, null, `${tag}: the button overlaps ${clash}`);
-    assert.equal(await page.$eval("#command-search-button", (e) => e.getAttribute("aria-label")), "Search commands");
+    assert.equal(await page.$eval("#command-search-button", (e) => e.getAttribute("aria-label")), "Search");
     // The top bar is as it was: one row at 641 with 40 px between the workspace button and AI (phone-short.mjs's rule).
     if (width === 641) {
       assert.ok((await box(page, "#topbar")).height <= 48, `${tag}: the top bar wraps`);

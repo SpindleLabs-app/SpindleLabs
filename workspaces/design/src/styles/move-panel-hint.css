@@ -5,3 +5,7 @@
 @media (max-width: 640px) {
   .move-panel-hint { top: 122px; }
 }
+/* What went wrong is said on that bar, which grows down over the hint's place: one or the other shows, never both. */
+@media (max-width: 640px), (max-height: 500px) {
+  .move-panel-hint:is(#viewport:has(#float-why) .move-panel-hint) { display: none; }
+}

@@ -51,5 +51,5 @@ test("the hint over the view asks for picks only when there are two bodies to pi
   assert.equal(combineHintWords("tools", 1), "Combine needs two bodies: add another with Insert or Extrude");
   // Two bodies: the picking words as before, by the field picking now.
   assert.equal(combineHintWords("target", 2), "Combine: click or tap the body to change");
-  assert.equal(combineHintWords("tools", 2), "Now click or tap the bodies to use as tools");
+  assert.equal(combineHintWords("tools", 2), "Now click or tap the bodies to use on it");
 });

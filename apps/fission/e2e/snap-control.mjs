@@ -23,7 +23,7 @@ import { mkdirSync } from "node:fs";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
 import { pinProperties } from "./properties.mjs";
-import { closePanels, pickPlane, sheetsClearFor, startWithBox } from "./start.mjs";
+import { closePanels, pickPlane, sheetsClearFor, startWithBox, setSnap } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4197, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4197/?test-hooks";
@@ -143,7 +143,7 @@ async function check(name, fn) {
 const shot = async (page, name) => shots && page.screenshot({ path: `${shots}/${name}.png` });
 
 try {
-  await check("1280 px: on an edge part way along, lined up with a face corner, Control held turns snapping off, and the Snap button turns it off and on", async () => {
+  await check("1280 px: on an edge part way along, lined up with a face corner, Control held turns snapping off, and the Snapping block turns it off and on", async () => {
     const page = await fresh();
     await sketchOnTop(page, false);
     const mm = await mmPerPixel(page);
@@ -185,13 +185,14 @@ try {
     assert.ok(Math.hypot(p[0] - nearCorner[0], p[1] - nearCorner[1]) <= 2 * mm, `the held click landed at ${p}, the pointer at ${nearCorner}`);
     await page.keyboard.press("Escape");
     await until(page, () => document.querySelector("#viewport").dataset.sketchPoints === "", null, "the chain dropped");
-    // The Snap button: pressed and "Shape snap on" at the start; clicked, "Shape snap off", and nothing snaps by the corner.
-    const snap = page.locator("#sketch-snap");
-    assert.equal(await snap.getAttribute("aria-pressed"), "true");
-    assert.equal(await snap.textContent(), "Shape snap on");
+    // The toolbar's Snapping button goes to the one Snapping block and switches nothing itself; unticked there, nothing snaps by the corner.
+    const snap = page.locator("#sketch-snap"), tick = page.locator("#sketch-shape-snap");
+    assert.equal(await snap.textContent(), "Snapping");
     await snap.click();
-    assert.equal(await snap.getAttribute("aria-pressed"), "false");
-    assert.equal(await snap.textContent(), "Shape snap off");
+    await until(page, () => document.activeElement?.id === "sketch-shape-snap", null, "the block's first tick has the keys");
+    assert.equal(await tick.isChecked(), true, "on at the start, and the button didn't change it");
+    await tick.click();
+    assert.equal(await tick.isChecked(), false);
     await hover(page, nearCorner);
     await shown(page, "sketchSnap", "");
     await hover(page, [40 + half, 7, 20]);
@@ -203,22 +204,27 @@ try {
     assert.ok(!(p[0] === 40 && p[1] === 30), `snapping off landed on the corner: ${p}`);
     await page.keyboard.press("Escape");
     // On again: the corner is offered, and a click takes it exactly.
-    await snap.click();
-    assert.equal(await snap.getAttribute("aria-pressed"), "true");
+    await tick.click();
+    assert.equal(await tick.isChecked(), true);
     await hover(page, nearCorner);
     await shown(page, "sketchSnap", "edge endpoint 40,30");
     await page.context().close();
   });
 
-  await check("375 px with taps: the Snap button is 44 px tall and turns snapping off and on; a tap by the corner lands off it while off, on it while on", async () => {
+  await check("375 px with taps: the Snapping button is 44 px tall and opens the block with its tick; a tap by the corner lands off it while off, on it while on", async () => {
     const page = await fresh(375, true);
     await sketchOnTop(page, true);
     const snap = page.locator("#sketch-snap");
     await snap.scrollIntoViewIfNeeded();
     const b = await snap.boundingBox();
-    assert.ok(b && b.height >= 44, `the Snap button is ${b?.height} px tall`);
+    assert.ok(b && b.height >= 44, `the Snapping button is ${b?.height} px tall`);
+    const tick = page.locator("#sketch-shape-snap");
     await snap.tap();
-    assert.equal(await snap.getAttribute("aria-pressed"), "false");
+    await until(page, () => document.querySelector("#properties-toggle").getAttribute("aria-expanded") === "true", null, "the sheet opens");
+    await tick.tap();
+    assert.equal(await tick.isChecked(), false);
+    await snap.tap(); // the same button puts the sheet away
+    await until(page, () => document.querySelector("#properties-toggle").getAttribute("aria-expanded") === "false", null, "the sheet goes");
     await shot(page, "snap-off-375");
     await page.evaluate(() => (window.scrollTo(0, 0), (document.getElementById("workspace").scrollTop = 0)));
     const half = 5 * (await mmPerPixel(page));
@@ -230,8 +236,7 @@ try {
     await page.keyboard.press("Escape");
     await until(page, () => document.querySelector("#viewport").dataset.sketchPoints === "", null, "the chain dropped");
     await snap.scrollIntoViewIfNeeded();
-    await snap.tap();
-    assert.equal(await snap.getAttribute("aria-pressed"), "true");
+    await setSnap(page, "sketch-shape-snap", true, true);
     await page.evaluate(() => (window.scrollTo(0, 0), (document.getElementById("workspace").scrollTop = 0)));
     await at(page, nearCorner, true);
     await until(page, () => document.querySelector("#viewport").dataset.sketchPoints !== "", null, "a point tapped with snapping on");

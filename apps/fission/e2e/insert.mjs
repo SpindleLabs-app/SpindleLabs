@@ -198,7 +198,7 @@ try {
         await insertPreset(page, "box", tap, true);
         await until(page, () => document.querySelector("#volume")?.textContent === "24,000 mm³", null, "the box");
         await moveOpen("Move opens on the box");
-        assert.equal(await page.textContent("#move-bodies"), "Body: Box 1");
+        assert.equal(await page.textContent("#move-bodies"), "Body 1");
         assert.equal(await page.evaluate(() => document.body.dataset.selection), "body:feature-1", "only the box picked");
         if (shots) await page.screenshot({ path: `${shots}/insert-starts-move-${width}.png` });
         // Cancel: nothing recorded, the box where Insert put it.
@@ -207,6 +207,10 @@ try {
         await press(page, "#move-cancel", tap);
         await moveShut("Cancel closes Move");
         assert.equal(await page.evaluate(() => document.body.dataset.selection ?? ""), "", "the box let go again, as Insert left it before");
+        // A phone's toolbar, swiped along to press Insert, is back at its start, with Create sketch in sight.
+        assert.equal(await page.evaluate(() => document.getElementById("toolbar").scrollLeft), 0, "the toolbar back at its start");
+        const sketch = await page.locator("#create-sketch").boundingBox();
+        assert.ok(sketch.x >= 0 && sketch.x + sketch.width <= width, `Create sketch in sight: ${JSON.stringify(sketch)}`);
         assert.deepEqual(await items(page), ["feature-1"]);
         assert.equal(await undoTitle(page), "Undo Insert Box (Ctrl+Z)");
         await closePanels(page, tap);
@@ -215,7 +219,7 @@ try {
         await insertPreset(page, "cylinder", tap, true);
         await until(page, () => document.querySelectorAll("#timeline [data-item]").length === 2, null, "the cylinder");
         await moveOpen("Move opens on the cylinder");
-        assert.equal(await page.textContent("#move-bodies"), "Body: Cylinder 1");
+        assert.equal(await page.textContent("#move-bodies"), "Body 2");
         assert.equal(await page.evaluate(() => document.body.dataset.selection), "body:feature-2", "only the cylinder picked");
         await openPanel(page, "properties", tap);
         await page.fill("#move-x", "100");
@@ -229,6 +233,30 @@ try {
         // cylinder still where Insert put it the part would run −20..40, and with the box moved too 100..140.
         near([box[0]], [[0, 40]], "the box where Insert put it");
         near([bounds(await stlCorners(page, tap))[0]], [[0, 120]], "only the cylinder moved 100 in x");
+      } finally {
+        await page.context().close();
+      }
+    });
+
+    await check(`${at}: a second shape starts beside the first with 10 mm between; a third inserted at once leaves it there`, async () => {
+      const page = await fresh(width, tap);
+      try {
+        const starts = (item, x) => until(page, ([name, want]) => document.getElementById("move-panel")?.hidden === false && document.getElementById("move-bodies").textContent === `Body: ${name}` && document.getElementById("move-x").value === want, [item, x], `${item} starts at X ${x}`);
+        await insertPreset(page, "box", tap, true);
+        await starts("Box 1", "0"); // the first stays at the origin, x 0..40
+        // By hand: the cylinder is ⌀40 round the origin, so 40 + 10 + 20 = 70 puts its near side at 50: x 50..90.
+        await insertPreset(page, "cylinder", tap, true);
+        await starts("Cylinder 1", "70");
+        if (shots) await page.screenshot({ path: `${shots}/insert-beside-${width}.png` });
+        // The sphere, ⌀40 too: 90 + 10 + 20 = 120, so x 100..140; the cylinder kept where it was shown, as its own step.
+        await insertPreset(page, "sphere", tap, true);
+        await starts("Sphere 1", "120");
+        assert.deepEqual(await page.$$eval("#timeline [data-item]", (l) => l.map((e) => e.title.split("\n")[0])), ["1. Box 1", "2. Cylinder 1", "3. Move 1", "4. Sphere 1"]);
+        await openPanel(page, "properties", tap);
+        await press(page, tap ? "#float-finish" : "#move-ok", tap);
+        await until(page, () => document.querySelectorAll("#timeline [data-item]").length === 5, null, "Move 2 recorded");
+        await closePanels(page, tap);
+        near([bounds(await stlCorners(page, tap))[0]], [[0, 140]], "all three side by side");
       } finally {
         await page.context().close();
       }

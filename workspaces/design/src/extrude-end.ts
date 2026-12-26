@@ -42,12 +42,8 @@ export const sameEnd = (a: ExtrudeEnd, b: ExtrudeEnd): boolean => (typeof a === 
 /** Whether an extrude's length is worked out from the bodies before it (anything but a distance typed). */
 export const endIsFound = (p: Readonly<Record<string, unknown>>): boolean => endOfParams(p) !== "distance";
 
-export const TO_WORDS = "Up to a face";
-export const TO_TITLE = "End on a flat face you click: if that face moves later, the extrude still reaches it";
-export const TO_PICK = "Now click the flat face to stop at.";
+export const TO_PICK = "Now pick the flat face to stop at.";
 export const TO_NO_SYMMETRIC = "Up to a face goes one way from the sketch: turn Up to a face off for Symmetric.";
-export const WALL_WORDS = "Through this wall only";
-export const WALL_TITLE = "Cut through the first wall only and leave whatever is behind it: if the wall is made thicker later, the cut still goes through it";
 export const WALL_ONLY_CUT = "Through this wall only is for Cut.";
 export const WALL_NO_SYMMETRIC = "Through this wall only goes one way from the sketch: turn it off for Symmetric (Flip turns its way round).";
 

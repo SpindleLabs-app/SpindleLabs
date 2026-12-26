@@ -143,6 +143,25 @@ export function launch(args = []) {
   return ENGINES[browserName].launch(options).then(underTestCSP);
 }
 
+/** A tool panel's OK or Cancel. */
+const FINISHING = /^#(extrude|feature-edit|move|combine|chamfer|shell|pattern|construct)-(ok|cancel)$/;
+/**
+ * On a phone a tool has one set of finishing buttons, the bar's over the view (#float-finish, #float-cancel); its panel's own OK and Cancel are
+ * hidden while the bar is up. So a press on a panel's OK or Cancel lands on the one a person sees. Only a press: what a check reads of the panel's
+ * buttons stays theirs, and e2e/phone-sheet.mjs checks that just the bar's are shown.
+ */
+function onPhoneBar(page) {
+  for (const m of ["tap", "click"]) {
+    const was = page[m].bind(page);
+    page[m] = async (sel, ...rest) => {
+      const which = typeof sel === "string" ? FINISHING.exec(sel) : null;
+      if (which && (await page.isVisible("#phone-float")) && !(await page.isVisible(sel))) return was(which[2] === "ok" ? "#float-finish" : "#float-cancel", ...rest);
+      return was(sel, ...rest);
+    };
+  }
+  return page;
+}
+
 /**
  * The app's Content Security Policy (index.html, audit S10) refuses strings
  * run as script, and Playwright's waitForFunction polls by evaluating one in
@@ -170,6 +189,10 @@ function underTestCSP(browser) {
     if (context && !landing) await pastLanding(context);
     if (context && options.bypassCSP !== false && STRIP_META_CSP) await stripMetaCSP(context);
     if (context) await slowKernel(context);
+    if (context) {
+      const open = context.newPage.bind(context);
+      context.newPage = async () => onPhoneBar(await open());
+    }
     return context;
   };
   browser.newPage = async (options = {}) => {
@@ -180,7 +203,7 @@ function underTestCSP(browser) {
     if (!landing) await pastLanding(page.context());
     if (options.bypassCSP !== false && STRIP_META_CSP) await stripMetaCSP(page.context());
     await slowKernel(page.context());
-    return page;
+    return onPhoneBar(page);
   };
   return browser;
 }

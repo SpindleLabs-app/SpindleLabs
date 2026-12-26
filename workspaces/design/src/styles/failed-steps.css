@@ -1,0 +1,17 @@
+/* The strip over the top of the view while a step didn't work (failed-steps.ts): one pill, edged in the warning colour,
+   with its two buttons. It takes the place of the hidden steps' line and goes under that when both show, and lies under
+   the export's card and a tool's own line. Only its buttons take a press. */
+.failed-steps { position: absolute; z-index: 2; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 5px 6px 5px 14px; font-size: 13px; color: var(--text); background: var(--look-float-raised); border: 1px solid var(--warn); border-radius: var(--look-radius-pill); box-shadow: var(--look-shadow-1); pointer-events: none; }
+.failed-steps[hidden], .failed-steps button[hidden] { display: none; }
+.failed-steps:is(.hidden-steps:not([hidden]) ~ *) { top: 56px; }
+.failed-steps .failed-steps-mark { color: var(--warn); }
+.failed-steps #failed-steps-words { margin-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.failed-steps button:not(#none) { flex: none; padding: 4px 12px; font-size: 13px; color: var(--accent-text); background: transparent; border: 1px solid var(--line-strong); border-radius: var(--look-radius-pill); pointer-events: auto; }
+.failed-steps button:not(#none):hover { border-color: var(--accent); }
+.failed-steps #failed-steps-fix:not(#none) { font-weight: 600; color: var(--look-on-accent); background: var(--look-primary-fill); border-color: transparent; }
+/* On a phone: under the floating pills and the view cube, as the other lines over the view; a finger's 44 px buttons. */
+@media (max-width: 640px) {
+  .failed-steps { top: 122px; padding: 2px 4px 2px 14px; }
+  .failed-steps:is(.hidden-steps:not([hidden]) ~ *) { top: 178px; }
+  .failed-steps button:not(#none) { min-height: 44px; }
+}

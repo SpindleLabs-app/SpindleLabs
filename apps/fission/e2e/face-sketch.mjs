@@ -486,8 +486,8 @@ try {
       await choose("suppress");
       await until(page, () => document.querySelector("#timeline [data-item][data-greyed]"), null, "greyed");
       assert.deepEqual(await flags(), [[box, "s"], [sketch, "g"], [ext, "g"]]);
-      assert.match(await titleOf(sketch), /\(greyed: Box 1 is suppressed\)$/);
-      assert.match(await titleOf(ext), /\(greyed: Box 1 is suppressed\)$/);
+      assert.match(await titleOf(sketch), /\(off while Box 1 is turned off\)$/);
+      assert.match(await titleOf(ext), /\(off while Box 1 is turned off\)$/);
       assert.equal(await page.$eval(`#timeline [data-item="${sketch}"]`, (li) => getComputedStyle(li).opacity), "0.6", "faded");
       assert.equal(await page.$eval(`#timeline [data-item="${sketch}"]`, (li) => getComputedStyle(li).borderTopStyle), "dashed");
       assert.equal(await rowClasses(sketch), "timeline-menu timeline-menu-greyed");
@@ -497,7 +497,7 @@ try {
       // Edit Sketch is off for the greyed sketch, with why.
       await menu(sketch);
       assert.equal(await page.isDisabled("#row-menu-edit-sketch"), true);
-      assert.equal(await page.textContent("#row-menu-edit-sketch .delete-ask-off"), "Sketch 1 is greyed: Box 1 is suppressed, unsuppress it first");
+      assert.equal(await page.textContent("#row-menu-edit-sketch .delete-ask-off"), "Sketch 1 can't be opened: Box 1 is turned off, turn it on first");
       await shot(page, `face-greyed-${width}`);
       await page.keyboard.press("Escape");
       await until(page, () => !document.getElementById("row-menu").open, null, "the menu closed");
@@ -538,7 +538,7 @@ try {
       await choose("delete");
       await until(page, () => document.getElementById("delete-ask").open, null, "the box asks");
       assert.equal(await page.textContent("#delete-ask-heading"), "Delete Box 1?");
-      assert.equal(await page.textContent("#delete-ask-words"), "Sketch 1 is drawn on a face of Box 1. If you delete it, Sketch 1 stays where it is and shows its plane is lost, and what is built from it, Extrude 1, stays where it is and shows its source is lost. Undo brings Box 1 back.");
+      assert.equal(await page.$$eval("#delete-ask p, #delete-ask li", (es) => es.map((e) => e.textContent).join("|")), "Sketch 1 and Extrude 1 are built on Box 1.|Sketch 1 stays where it is, but loses its face|Extrude 1 stays where it is, with a warning|Undo brings it all back.");
       const ask = await page.locator("#delete-ask").boundingBox();
       assert.ok(ask.x >= 0 && ask.x + ask.width <= width, `the box fits the screen: ${JSON.stringify(ask)}`);
       await shot(page, `face-delete-ask-${width}`);

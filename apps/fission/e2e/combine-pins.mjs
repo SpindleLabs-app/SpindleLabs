@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
-import { closePanels, sheetsClearFor } from "./start.mjs";
+import { closePanels, sheetsClearFor, sketchTool } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4343, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4343/?test-hooks";
@@ -183,7 +183,7 @@ try {
         await at(page, [5, 5, 20], tap);
         await until(page, () => document.querySelector("#viewport").dataset.sketching === "true", null, "sketching on Box 1's top");
         await settle(page);
-        if (tap) await press(page, "#sketch-tool-project", tap);
+        if (tap) await sketchTool(page, "project", tap);
         else await page.keyboard.press("p");
         await until(page, () => document.querySelector("#viewport").dataset.sketchPicks === "true", null, "Project on");
         await at(page, [40, 30, 30], tap);

@@ -1,56 +1,30 @@
-/* The Move panel (step 35e2b, move-panel.ts): at the top of the properties
-   while a Move is made or edited, a card in the new look (near-black blue,
-   the bright blue edge of the mode you are in, OK filled bright blue; the
-   --look-* values once the new look is in, these colours until then). Each
-   row's three boxes sit side by side, so the whole panel stays short: at
-   phone width it is the only thing in the Properties sheet while it is
-   open, so one tap on Move never covers most of the view. */
-.move-panel { border-left: 3px solid var(--look-accent, var(--accent)); padding: 4px 0 8px 10px; margin-bottom: 12px; }
-.move-panel h2 { margin: 0 0 4px; overflow-wrap: anywhere; }
-.move-panel p { margin: 4px 0; }
-.move-panel .move-panel-bodies { overflow-wrap: anywhere; color: var(--look-accent-text, var(--accent-text)); }
-.move-panel .move-panel-note { color: var(--text-8b95a3); font-size: 0.9em; }
-.move-panel .move-panel-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 6px; margin: 6px 0; min-width: 0; }
-.move-panel .move-panel-legend { grid-column: 1 / -1; font-size: 0.9em; color: var(--text-b9c3d1); }
-.move-panel .move-panel-box { display: flex; align-items: center; gap: 4px; min-width: 0; margin: 0; }
-.move-panel .move-panel-axis { flex: none; width: 1.1em; color: var(--text-8b95a3); font-size: 0.85em; }
-.move-panel .move-panel-box input { flex: 1; width: 100%; min-width: 0; padding: 4px 6px; background: var(--look-field, var(--page)); border: 1px solid var(--line); color: inherit; border-radius: var(--look-radius-s, 6px); }
-.move-panel .move-panel-box input:focus { outline: none; border-color: var(--look-accent, var(--accent)); box-shadow: var(--look-glow, 0 0 0 1px var(--shade-74-168-255-035)); }
-.move-panel .move-panel-pivot { margin: 6px 0; }
-.move-panel .move-panel-pivot summary { cursor: pointer; color: var(--text-b9c3d1); font-size: 0.9em; }
-.move-panel .move-panel-pivot .move-panel-row { margin-top: 4px; }
+/* The Move, Rotate and Scale panel (move-panel.ts), what tool-panel.css doesn't give it: a row is its name over three boxes
+   side by side (beside them on a phone), the point it turns round folded, and Snap. */
+.move-panel .move-panel-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--look-space-1) var(--look-space-2); min-width: 0; }
+.move-panel .move-panel-legend { grid-column: 1 / -1; font-size: 13px; }
+/* The axis letter sits inside its box, so the number has the width. */
+.move-panel .move-panel-box { position: relative; display: block; min-width: 0; margin: 0; }
+.move-panel .move-panel-axis { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--text-dim); pointer-events: none; }
+.move-panel .move-panel-box input:not(#none) { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--look-target); padding: 4px 6px 4px 22px; font-size: 14px; background-color: var(--look-field); border: 1px solid var(--line-strong); border-radius: var(--look-radius-s); }
+.move-panel .move-panel-box input#move-scale:not(#none) { padding-left: 8px; }
+.move-panel .move-panel-pivot summary { display: flex; align-items: center; min-height: 40px; cursor: pointer; font-size: 13px; color: var(--text-dim); }
+.move-panel .move-panel-pivot summary::before { content: "▸"; width: 16px; flex: none; }
+.move-panel .move-panel-pivot[open] summary::before { content: "▾"; }
+.move-panel .move-panel-pivot summary::-webkit-details-marker { display: none; }
 .move-panel .move-panel-pivot .move-panel-legend { display: none; }
-.move-panel .move-panel-buttons { display: flex; gap: 6px; margin-top: 6px; }
-.move-panel #move-ok { background: var(--look-primary-fill, var(--accent-deep)); border-color: transparent; color: var(--look-on-accent, var(--on-accent)); font-weight: 600; box-shadow: var(--look-primary-glow, none); }
-.move-panel button:disabled { opacity: 0.45; cursor: default; }
-/* Snap (35e2d) lit while it picks what to snap and where it lands. */
-.move-panel #move-snap[aria-pressed="true"] { background: var(--fill-23384f); border-color: var(--look-accent, var(--accent)); color: var(--look-accent-text, var(--accent-text)); }
-@media (max-width: 700px) {
-  .move-panel button, .move-panel .move-panel-box input { min-height: 44px; }
-  .move-panel .move-panel-pivot summary { min-height: 44px; display: flex; align-items: center; }
-  /* Short enough for a phone's sheet: the longer words go, the boxes stay. */
-  .move-panel > .move-panel-note:not(#move-pick, #move-later) { display: none; }
+.move-panel .move-panel-pivot #move-pivot-centre:not(#none) { width: 100%; min-height: var(--look-target); margin-top: var(--look-space-2); }
+.move-panel .move-panel-extras { display: flex; gap: var(--look-space-2); }
+.move-panel #move-snap:not(#none) { flex: 1 1 auto; min-height: var(--look-target); }
+.move-panel .move-panel-extras:not(:has(> #move-snap:not([hidden]))) { justify-content: flex-end; }
+/* Scale's slider (scale-slider.ts) beside the factor's box, over the other two columns, with no box look of its own (the
+   explode bar's lesson, issue #470). */
+.move-panel .move-panel-slider { grid-column: span 2; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; accent-color: var(--look-accent); }
+@media (max-width: 700px), ((pointer: coarse) and (max-width: 1199px)) {
+  .move-panel .move-panel-box input:not(#none), .move-panel .move-panel-slider, .move-panel .move-panel-pivot summary { min-height: var(--look-target-touch); }
 }
 @media (max-width: 640px) {
-  /* In the phone's Properties sheet the Move panel is alone, so the sheet is only as tall as it. */
-  .move-panel:not([hidden]) ~ * { display: none !important; }
-  /* Each row's name beside its boxes, the title and the bodies on one line: the panel as short as it can be. */
-  .move-panel .move-panel-row { grid-template-columns: 4.2em repeat(3, minmax(0, 1fr)); align-items: center; margin: 4px 0; }
-  .move-panel .move-panel-legend { grid-column: auto; font-size: 0.8em; line-height: 1.2; }
+  /* Each row's name beside its boxes: the panel as short as it can be, so one tap on Move never covers most of the view. */
+  .move-panel .move-panel-row { grid-template-columns: 62px repeat(3, minmax(0, 1fr)); align-items: center; }
+  .move-panel .move-panel-legend { grid-column: auto; line-height: 1.2; }
   .move-panel .move-panel-pivot .move-panel-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  /* :not(#none) outweighs theme.css's `#workspace aside h2` margin, which ran the title into the bodies ("MoveBody: Box 1"). */
-  .move-panel h2:not(#none) { display: inline; font-size: 1.05em; margin-right: 8px; }
-  .move-panel .move-panel-bodies, .move-panel #move-pick { display: inline; }
-  .move-panel .move-panel-bodies[hidden], .move-panel #move-pick[hidden] { display: none; }
-  .move-panel .move-panel-pivot, .move-panel .move-panel-buttons { margin: 4px 0 0; }
-}
-/* The box a handle's drag is changing glows softly while the drag lasts, and fades as it ends (Ben, 2026-10-28: "make the
-   changing value in the properties glow a lil bit to avoid confusion"). */
-.move-panel .move-panel-box input { transition: box-shadow 0.3s, border-color 0.3s, background-color 0.3s; }
-.move-panel .move-panel-box input.move-panel-dragged { border-color: var(--look-accent, var(--accent)); background-color: color-mix(in srgb, var(--look-accent, var(--accent)) 12%, var(--look-field, var(--page))); box-shadow: 0 0 0 1px color-mix(in srgb, var(--look-accent, var(--accent)) 55%, transparent), 0 0 12px color-mix(in srgb, var(--look-accent, var(--accent)) 45%, transparent); }
-/* Scale's slider (scale-slider.ts) beside the factor's box, over the other two columns. theme.css styles text boxes in
-   labels; the slider is not in one, and is given no box look of its own (the explode bar's lesson, issue #470). */
-.move-panel .move-panel-slider { grid-column: span 2; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; accent-color: var(--look-accent, var(--accent)); }
-@media (max-width: 700px) {
-  .move-panel .move-panel-slider { min-height: 44px; }
 }

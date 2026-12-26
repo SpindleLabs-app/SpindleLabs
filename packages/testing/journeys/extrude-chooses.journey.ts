@@ -60,7 +60,7 @@ test("out of the face it stays a separate piece, and Flip and the arrow choose a
   await press(a, "#extrude");
   await type(a, "8");
   assert.equal(op(a), "new");
-  assert.equal(note(a), "This adds a separate piece. It does not cut a hole.");
+  assert.equal(note(a), "This adds a separate piece. Pick Cut away to make a hole.");
   await press(a, "#extrude-flip");
   assert.equal(op(a), "cut");
   await press(a, "#extrude-flip");

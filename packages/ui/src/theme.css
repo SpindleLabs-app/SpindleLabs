@@ -433,9 +433,11 @@ input:is([type="checkbox"], [type="radio"]):not(#none):disabled { opacity: 0.55;
 .view-cube { position: absolute; top: 8px; right: 8px; width: 96px; height: 96px; touch-action: none; }
 /* Top centre: the top right holds the view cube and Design's Properties toggle, which covered it (36d). */
 #workspace button { padding: 7px 10px; background: var(--surface-raised); border: 1px solid var(--line-strong); color: inherit; border-radius: var(--look-radius-s); font: inherit; cursor: pointer; }
-#workspace button:hover { background: var(--fill-263142); }
+#workspace button:not(:where(:disabled, [aria-disabled="true"])):hover { background: var(--fill-263142); }
+/* A button that can't be pressed now looks it, in every lab. One with an "off" look of its own (words saying why, a struck-through face) keeps full strength in its own css. */
+#workspace button:where(:disabled, [aria-disabled="true"]) { opacity: 0.45; cursor: default; }
 .tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.tool-group + .tool-group { border-left: 1px solid var(--line); padding-left: 10px; margin-left: 4px; }
+.tool-group:not([hidden]) ~ .tool-group { border-left: 1px solid var(--line); padding-left: 10px; margin-left: 4px; }
 .tool-group-name { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); margin-right: 4px; }
 #toolbar button[aria-pressed="true"], #split-toolbar button[aria-pressed="true"], #workspace #split-toggle[aria-pressed="true"] { background: var(--look-active-fill); border-color: var(--look-accent); box-shadow: var(--look-glow); }
 .tree { list-style: none; margin: 0; padding: 0; }

@@ -137,7 +137,7 @@ if (!only || only === "2a") {
   await page.fill("#edit-height", "35");
   await page.waitForTimeout(600);
   const open = await undoButton(page);
-  assert.ok(!open.off && /cancel/i.test(open.title) && /Edit feature/.test(open.title), `Undo says it cancels Edit feature: ${JSON.stringify(open)}`);
+  assert.ok(!open.off && /cancel/i.test(open.title) && /Edit sizes/.test(open.title), `Undo says it cancels Edit sizes: ${JSON.stringify(open)}`);
   assert.ok((await redoButton(page)).off, "Redo is off while a tool is open");
   await ctrlZ(page);
   assert.ok(await page.evaluate(() => document.getElementById("feature-edit")?.hidden === true), "Ctrl+Z closed Edit feature");

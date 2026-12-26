@@ -188,7 +188,7 @@ try {
     await empty.fill("#height", "-60");
     await empty.press("#height", "Enter");
     await until(empty, () => document.getElementById("height").value === "10", null, "the distance back");
-    assert.equal(await text(empty, "#error"), "The distance must be more than 0 mm. It is back to 10 mm. To extrude the other way, tick Flip in Edit feature.");
+    assert.equal(await text(empty, "#error"), "The distance must be more than 0 mm. It is back to 10 mm. To extrude the other way, tick Flip in Edit sizes.");
     if (shots) await empty.screenshot({ path: `${shots}/size-back-1280.png` });
     await empty.context().close();
   });

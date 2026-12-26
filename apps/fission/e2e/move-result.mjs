@@ -36,7 +36,7 @@ const project = { formatVersion: 2, links: [], materials: [], name: "Move result
 const ITEMS = features.map((f) => f.id);
 
 const until = (page, fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 8000 }).catch(async () => assert.fail(`${what}: timed out`));
-const press = (page, sel, tap) => (tap ? page.tap(sel) : page.click(sel));
+const press = (page, sel, tap) => (tap ? page.tap(sel.replace(/^#move-ok$/, "#float-finish")) : page.click(sel));
 const nextFrame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 async function rebuilt(page) {
   await until(page, () => document.querySelector("#viewport")?.dataset.rebuilding !== "true", null, "the rebuild landed");
@@ -116,11 +116,17 @@ try {
         near(await stlVolume(page, tap), 46000, "as made");
         await editMove1(page, tap);
         assert.equal(await page.isHidden("#move-later"), true, "nothing changed yet: no words");
+        const before = tap ? null : await page.locator("#move-ok").boundingBox();
         await page.fill("#move-x", "30");
         near(await result(page), 47500, "previewed at x 30");
-        // Its words are in the panel, not drawn over the app's name at the top (as they were), and under OK, which stays put.
+        // Its words are in the panel, not drawn over the app's name at the top (as they were), straight above OK, which stays put.
         const [panel, words, ok] = await Promise.all(["#move-panel", "#move-later", "#move-ok"].map((id) => page.locator(id).boundingBox()));
-        assert.ok(words.x >= panel.x && words.x + words.width <= panel.x + panel.width + 1 && words.y >= ok.y + ok.height, `the words at ${JSON.stringify(words)}`);
+        assert.ok(words.x >= panel.x && words.x + words.width <= panel.x + panel.width + 1 && words.y >= panel.y && words.y + words.height <= panel.y + panel.height + 1, `the words at ${JSON.stringify(words)}`);
+        if (tap) assert.equal(ok, null, "a phone's one Finish is the bar's");
+        else {
+          assert.ok(words.y + words.height <= ok.y, `the words above OK: ${JSON.stringify([words, ok])}`);
+          assert.deepEqual(ok, before, "OK stays put as they come");
+        }
         if (shots) await page.screenshot({ path: `${shots}/move-result-${width}.png` });
         await press(page, "#move-ok", tap);
         await closed(page);

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { DisplayMesh } from "@fission/core";
 import { addFaceSketch, BodyCache, builtPieceFaces, designWorkspace, drawRectangle, extrudeSketch, followedDoc, insertCombine, insertMove, insertPreset, joinBodies, NO_MOVE, numberPieces, partDocument, rebuildTimeline, shownBodies, sketchSpot, type DesignDocument } from "@fission/design";
-import { app, kernel } from "./design-app.ts";
+import { app, kernel, typeDistance } from "./design-app.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
 type Box3 = number[][];
@@ -91,7 +91,7 @@ async function blockOnJoinedTop(combine = true) {
   for (const [x, y] of [[45, 10], [55, 10], [55, 20], [45, 20], [45.3, 9.8]]) await a.click(x, y);
   a.$("#sketch-extrude")!.click();
   await a.settle();
-  (a.$("#extrude-distance") as HTMLInputElement).value = "5";
+  typeDistance(a, "5");
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
   return { a, move: m.id };

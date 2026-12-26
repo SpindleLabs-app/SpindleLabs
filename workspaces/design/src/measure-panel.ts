@@ -3,7 +3,7 @@
 // a button that lets it go, what to do next, the rows of numbers, and
 // Close. A kernel refusal shows in its place. The workspace drives it: the
 // panel shows what it is given and reports what was pressed. Styles:
-// src/styles/measure-panel.css.
+// src/styles/tool-panel.css and measure-panel.css.
 
 import { announcer } from "@fission/ui";
 import type { MeasureRow } from "./measure-tool.ts";
@@ -38,25 +38,25 @@ export function measurePanel(slot: HTMLElement, on: MeasureEvents): MeasurePanel
     if (text) e.textContent = text;
     return e;
   };
-  const box = el("section", "measure-panel", "measure-panel"); // the ids are read by the e2e test
+  const box = el("section", "measure-panel", "tool-panel measure-panel"); // the ids are read by the e2e test
   box.setAttribute("aria-label", "Measure");
   box.hidden = true;
   slot.prepend(box);
   const title = el("h2", "measure-title", "", "Measure");
   const pickRow = (which: "first" | "second", legend: string) => {
     const row = el("div", `measure-${which}`, "measure-panel-pick");
-    const value = el("span", `measure-${which}-name`, "measure-panel-value");
-    const drop = el("button", `measure-${which}-drop`, "measure-panel-drop", "×");
+    const value = el("span", `measure-${which}-name`, "tool-value");
+    const drop = el("button", `measure-${which}-drop`, "tool-drop", "×");
     drop.type = "button";
     drop.title = `Let the ${which} pick go`;
     drop.setAttribute("aria-label", drop.title);
     drop.addEventListener("click", () => on.drop(which));
-    row.append(el("span", "", "measure-panel-legend", legend), value, drop);
+    row.append(el("span", "", "tool-name", legend), value, drop);
     return { value, drop };
   };
   const first = pickRow("first", "First");
   const second = pickRow("second", "Second");
-  const hint = el("p", "measure-hint", "measure-panel-hint");
+  const hint = el("p", "measure-hint", "tool-note");
   const table = el("dl", "measure-rows", "measure-panel-rows");
   const error = el("p", "measure-error", "bad");
   error.hidden = true;
@@ -64,7 +64,7 @@ export function measurePanel(slot: HTMLElement, on: MeasureEvents): MeasurePanel
   const close = el("button", "measure-close", "", "Close");
   close.type = "button";
   close.addEventListener("click", () => on.close());
-  const buttons = el("div", "", "measure-panel-buttons");
+  const buttons = el("div", "", "tool-buttons");
   buttons.append(close);
   box.append(title, first.value.parentElement!, second.value.parentElement!, hint, table, error, buttons);
   let open = false;
@@ -73,7 +73,7 @@ export function measurePanel(slot: HTMLElement, on: MeasureEvents): MeasurePanel
   const say = announcer(document);
   const fill = (p: { value: HTMLElement; drop: HTMLButtonElement }, words: string | null) => {
     p.value.textContent = words ?? NOTHING_PICKED;
-    p.value.classList.toggle("measure-panel-empty", words === null);
+    p.value.classList.toggle("tool-empty", words === null);
     p.drop.hidden = words === null;
   };
   return {

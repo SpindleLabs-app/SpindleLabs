@@ -1,28 +1,24 @@
-// The Extrude panel (step 21d; UX1b Fusion's feel), at the top of the
-// properties: the profile, picked by clicking a closed sketch in the view
-// (its name, or how to pick one, and ✕ to clear it, like Fusion's "1
-// selected ×"); the distance, typeable and kept in step with the arrow
-// dragged in the view, negative going the other way from the sketch's
-// plane; Flip, which turns the distance's sign (26c: the start still on
-// the plane); Symmetric (step 53a1), half the distance each way from the
-// plane, the distance the whole thickness, Flip off meanwhile; whether the
-// profile makes a closed outline or the kernel's
-// reason it doesn't; and OK or Cancel. OK stays off until the kernel says
-// the outline is closed. The workspace drives it; the panel only shows what
-// it is given and reports what was typed and clicked.
-// With Combine shown (`?combine`, combine-flag.ts), the Operation row:
-// Separate piece (the default), Add to it, Cut away (operation-pictures.ts)
-// or Intersect, and for the last three the bodies the extrude reaches, each to tick or untick
-// (extrude-operation.ts); OK stays off until one is ticked.
-// Styles: src/styles/extrude.css.
+// The Extrude panel (step 21d), at the top of the properties: the profile,
+// picked by clicking a closed sketch in the view, with Pick several beside
+// it and ✕ to let it go; what the extrude does, as four pictures (only with
+// Combine shown, combine-flag.ts), and the bodies it does it to; the
+// distance, kept in step with the arrow in the view, negative going the
+// other way from the sketch's plane, with Flip turning its sign; Ends, how
+// it ends (extrude-rows.ts); then one message slot and OK. OK is off, saying
+// why, until the kernel finds the outline closed, a body is ticked and there
+// is a distance. The workspace drives it; the panel only shows what it is
+// given and reports what was typed and clicked.
+// Styles: src/styles/tool-panel.css and extrude.css.
 
 import { wordsInUnit } from "@fission/core";
 import { currentUnit } from "@fission/ui";
-import { followUnit, sizeBox, type SizeBox } from "./properties.ts";
+import type { SizeBox } from "./properties.ts";
 import type { BodyChoice, ExtrudeOperation } from "./extrude-operation.ts";
 import { operationOfKey, operationPictures, type OperationPictures } from "./operation-pictures.ts";
-import { THROUGH_ONLY_CUT, THROUGH_TITLE, THROUGH_WORDS } from "./extrude-through.ts";
-import { TO_PICK, TO_TITLE, TO_WORDS, WALL_ONLY_CUT, WALL_TITLE, WALL_WORDS, type EndKind } from "./extrude-end.ts";
+import { ZERO_OK } from "./extrude.ts";
+import type { EndKind } from "./extrude-end.ts";
+import { bodyTicks, distanceRow, endsRows, type Ends, type EndsRows } from "./extrude-rows.ts";
+import { lengthBox, toolFoot, type ToolFoot } from "./tool-panel.ts";
 
 export interface ExtrudePanelEvents {
   /** The distance box changed as typed (every keystroke), so the preview and arrow follow it. */
@@ -71,8 +67,8 @@ export interface ExtrudePanel {
   dragging(on: boolean): void;
   /** Whether the chosen profile can be extruded, in words; OK follows it. */
   showStatus(text: string, closed: boolean): void;
-  /** Why OK did nothing, or why the preview can't be built (a distance the kernel refused); empty hides it. */
-  showError(message: string): void;
+  /** Why OK did nothing, or why the preview can't be built (a distance the kernel refused); empty hides it. `boxWrong` false when the distance isn't what's wrong. */
+  showError(message: string, boxWrong?: boolean): void;
   hide(): void;
   readonly shown: boolean;
   /** Whether OK can be pressed now (Enter outside the box presses it too). */
@@ -89,28 +85,26 @@ export interface ExtrudePanel {
   showTo(label: string | null): void;
 }
 
-/** Symmetric's tooltip (53a1): what it makes, and that the distance is the whole thickness. */
-export const SYMMETRIC_TITLE = "Extrude half the distance each way from the sketch's plane: the distance is the whole thickness, with the sketch in its middle";
-
-/** What the panel says an extrude makes with New body chosen (or no Operation row). */
-export const NEW_BODY_NOTE = "The extrude is a new body, put in the timeline at the marker.";
-/** The same for a profile on a body's face, where people take a circle pushed in for a hole (5 of 16 beginner runs, 22 Dec 2026). */
-export const FACE_NEW_BODY_NOTE = "This adds a separate piece. It does not cut a hole.";
+/** What the panel says of a separate piece on a body's face, where people take a circle pushed in for a hole (5 of 16 beginner runs, 22 Dec 2026). */
+export const FACE_NEW_BODY_NOTE = "This adds a separate piece. Pick Cut away to make a hole.";
+/** The same while there is no Cut away to pick (Combine hidden). */
+export const FACE_ONLY_NEW_BODY_NOTE = "This makes a separate piece. Cutting and joining are coming.";
+/** A click on a face while a sketch is the profile: nothing changes, and this says why. */
+export const stillUsing = (sketch: string) => `Still using ${sketch}. Press ✕ to pick something else.`;
 
 /** Pick several's tooltip: what it does, and the keys that do the same with a mouse. */
 export const SEVERAL_TITLE = "Pick several profiles: each click or tap adds a profile, or takes one away. With a mouse, hold Ctrl (⌘ on a Mac) or Shift while clicking to do the same.";
 
-/** The words beside Pick several: the mouse's way of doing the same (Fusion's "Hold Ctrl to modify selection"). */
-export const SEVERAL_HINT = "or hold Ctrl (⌘) or Shift as you click";
-
-/** The same on a touch screen, which has no Ctrl or Shift: tap each profile. */
-export const SEVERAL_HINT_TOUCH = "then tap each profile";
+/** What Pick several says while it is on: the mouse's quicker way too. */
+export const SEVERAL_HINT = "Click each shape to add it or take it away. Holding Ctrl (⌘) does the same.";
+/** The same on a touch screen, which has no Ctrl. */
+export const SEVERAL_HINT_TOUCH = "Tap each shape to add it or take it away.";
 
 /** Flip's tooltip. */
-const FLIP_TITLE = "Extrude the other way from the sketch's plane (the distance turns negative); the body still starts on it";
+const FLIP_TITLE = "Go the other way from the sketch";
 
 /** What the profile row says while none is chosen. */
-export const PICK_PROFILE = "Click a closed sketch or a flat face in the view";
+export const PICK_PROFILE = "Click a closed sketch or a flat face.";
 
 /** Whether a typed distance can go straight into the box as Extrude opens: a mouse or trackpad (it hovers, it points finely), not a finger. */
 export function typesStraightAway(document: Document): boolean {
@@ -120,7 +114,7 @@ export function typesStraightAway(document: Document): boolean {
 export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): ExtrudePanel {
   const document = slot.ownerDocument;
   const box = document.createElement("section");
-  box.className = "extrude";
+  box.className = "tool-panel extrude";
   box.id = "extrude-panel"; // the ids are read by the e2e test
   box.setAttribute("aria-label", "Extrude");
   box.hidden = true;
@@ -132,19 +126,30 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
     if (text) e.textContent = text;
     return e;
   };
-  /** The distance is millimetres everywhere outside the box (`field.value`); the box shows the unit chosen in Settings (U2c3). */
-  let parts: { status: HTMLElement; error: HTMLElement; ok: HTMLButtonElement; input: HTMLInputElement; field: SizeBox; profile: HTMLElement; clear: HTMLButtonElement; onUnit: () => boolean; note: HTMLElement; pictures: OperationPictures | null; bodies: HTMLElement; both: HTMLButtonElement; ends: { readonly value: EndKind; showTo(label: string | null): void }; operationShown: () => unknown } | null = null;
-  // OK needs both: the kernel's closed outline, and (Join, Cut, Intersect) a body ticked.
+  /** The distance is millimetres everywhere outside the box (`field.value`); the box shows the unit chosen in Settings (U2c3). `onUnit` is held here: the page holds it only weakly. */
+  let parts: { status: HTMLElement; foot: ToolFoot; input: HTMLInputElement; field: SizeBox; profile: HTMLElement; clear: HTMLButtonElement; onUnit: () => boolean; note: HTMLElement; pictures: OperationPictures | null; bodies: HTMLElement; ends: EndsRows; operationShown(): Ends | null } | null = null;
+  // OK needs all: the kernel's closed outline, (Join, Cut, Intersect) a body ticked, and a length.
   let closed = false;
   let bodiesReady = true;
-  /** Up to a face has its face. */
-  let toPicked = false;
   const operationOf = () => parts?.pictures?.value ?? "new";
   /** Whether the profile chosen lies on a body's face (`showProfile`). */
   let onFace = false;
-  const newBodyNote = () => (onFace ? FACE_NEW_BODY_NOTE : NEW_BODY_NOTE);
+  const say = (line: HTMLElement, words: string) => {
+    line.textContent = words;
+    line.hidden = words === "";
+  };
+  const newBodyNote = () => (!onFace ? "" : parts?.pictures ? FACE_NEW_BODY_NOTE : FACE_ONLY_NEW_BODY_NOTE);
+  /** At 0 mm, or with nothing typed, there is nothing to make; words that are no number are judged by OK. */
+  const noDistance = () => {
+    if (parts === null || (parts.ends.value !== "distance" && parts.ends.value !== "symmetric")) return false;
+    const typed = parts.field.value.trim();
+    return typed === "" || Number(typed) === 0;
+  };
   const okNow = () => {
-    if (parts) parts.ok.disabled = !(closed && (operationOf() === "new" || bodiesReady) && !(parts.ends.value === "to" && !toPicked));
+    if (!parts) return;
+    const none = noDistance();
+    parts.foot.ok.disabled = !(closed && (operationOf() === "new" || bodiesReady) && !none && !parts.ends.waiting);
+    parts.foot.wait(closed && none ? ZERO_OK : ""); // a face still to pick is said by its own box, lit
   };
   const pickKey = (key: string): boolean => {
     const op = parts?.pictures ? operationOfKey(key) : null;
@@ -155,10 +160,10 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
   return {
     pickKey,
     show(chosen, distance, operations = false, face = false) {
-      const profile = el("span", "extrude-profile", "extrude-profile");
-      const clear = el("button", "extrude-clear", "extrude-clear", "✕");
+      const profile = el("span", "extrude-profile", "tool-value");
+      const clear = el("button", "extrude-clear", "tool-drop", "✕");
       clear.type = "button";
-      clear.title = "Clear the profile: click another closed sketch in the view";
+      clear.title = "Let it go and pick something else";
       clear.setAttribute("aria-label", "Clear the profile");
       clear.addEventListener("click", () => on.clear());
       // Pick several (version 18): Ctrl, Cmd or Shift with a click does the same; a phone has only this.
@@ -166,31 +171,31 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       several.type = "button";
       several.title = SEVERAL_TITLE;
       several.setAttribute("aria-pressed", "false");
+      // A mouse reads the keys; a touch screen, with neither, reads to tap (extrude.css shows one of them).
+      const hint = el("p", "", "tool-note extrude-several-hint");
+      hint.append(el("span", "", "extrude-several-keys", SEVERAL_HINT), el("span", "", "extrude-several-tap", SEVERAL_HINT_TOUCH));
+      hint.hidden = true;
       several.addEventListener("click", () => {
         const pressed = several.getAttribute("aria-pressed") !== "true";
         several.setAttribute("aria-pressed", String(pressed));
+        hint.hidden = !pressed;
         on.several?.(pressed);
       });
-      const profileRow = el("div", "", "extrude-row extrude-profile-row");
-      profileRow.append(el("span", "", "extrude-label", "Profile"), profile, clear);
-      const severalRow = el("div", "", "extrude-several");
-      // A mouse reads the keys; a touch screen, with neither, reads to tap (extrude-several.css shows one of them).
-      const hint = el("span", "", "extrude-several-hint");
-      hint.append(el("span", "", "extrude-several-keys", SEVERAL_HINT), el("span", "", "extrude-several-tap", SEVERAL_HINT_TOUCH));
-      severalRow.append(several, hint);
-      const input = el("input", "extrude-distance");
-      Object.assign(input, { type: "text", inputMode: "decimal", autocomplete: "off", spellcheck: false }); // sizeBox reads units and commas (issue #518)
-      const field = sizeBox(input, () => currentUnit(document));
+      const profileBox = el("div", "", "extrude-picked");
+      profileBox.append(el("span", "", "tool-name", "Profile"), several, profile, clear);
+      const { input, field, unit, onUnit } = lengthBox(document, "extrude-distance", "Distance");
       field.value = distance;
-      input.setAttribute("aria-label", `Distance in ${currentUnit(document)}`);
-      field.addEventListener("input", () => on.distance(field.value));
+      field.addEventListener("input", () => {
+        okNow();
+        on.distance(field.value);
+      });
       // Enter in the box is OK, as in any dialog.
       input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !ok.disabled) on.ok(field.value);
+        if (e.key === "Enter" && parts?.foot.ok.disabled === false) on.ok(field.value);
         // The pictures' letters are in no size, so they pick from here too.
         if (!e.ctrlKey && !e.metaKey && !e.altKey && pickKey(e.key)) e.preventDefault();
       });
-      const flip = el("button", "extrude-flip", "extrude-flip", "Flip");
+      const flip = el("button", "extrude-flip", "", "Flip");
       flip.type = "button";
       flip.title = FLIP_TITLE;
       flip.addEventListener("click", () => {
@@ -199,163 +204,64 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
         field.value = String(-n);
         on.flip(field.value);
       });
-      // Symmetric (53a1): a toggle, as Fusion's Direction is a choice; Flip has nothing to turn while it is on.
-      const both = el("button", "extrude-symmetric", "extrude-symmetric", "Symmetric");
-      both.type = "button";
-      both.title = SYMMETRIC_TITLE;
-      both.setAttribute("aria-pressed", "false");
-      both.addEventListener("click", () => {
-        const pressed = both.getAttribute("aria-pressed") !== "true";
-        both.setAttribute("aria-pressed", String(pressed));
-        flip.disabled = pressed;
-        flip.title = pressed ? "A symmetric extrude goes both ways from the sketch's plane: there is nothing to flip" : FLIP_TITLE;
+      const distances = distanceRow(document, input, unit, flip);
+      /** The rows follow the end chosen. A box at 0 becomes 1 for an end that finds its own length, so Flip has a sign to turn; Half each way has no side, so its distance is positive. */
+      const endShown = (end: Ends) => {
+        distances.follow(end);
         const n = Number(field.value);
-        if (pressed && field.value.trim() !== "" && Number.isFinite(n) && n < 0) field.value = String(-n);
-        throughNow();
-        on.symmetric?.(pressed, field.value);
-      });
-      // Through all (version 23, Fusion's All extent): only with the Operation row, pressable for a Cut or Intersect. While
-      // pressed the box steps aside for its words (the distance typed is kept, for when it is let go) and Symmetric is off.
-      // The Operation row is this panel's own `pictures` (made below; read only once it is): `parts` is still the last panel's.
-      const cuts = () => pictures !== null && (pictures.value === "cut" || pictures.value === "intersect");
-      const through = el("button", "extrude-through", "extrude-through", THROUGH_WORDS);
-      through.type = "button";
-      through.dataset.part = "button"; // styles/extrude-through.css: every selector starts with .extrude-through
-      through.setAttribute("aria-pressed", "false");
-      const throughWords = el("span", "extrude-through-words", "extrude-through", "through every body ticked");
-      throughWords.dataset.part = "words";
-      throughWords.hidden = true;
-      // Through this wall only, and Up to a face (version 37), the same way: at most one of the three is pressed. Up to a face
-      // is for a separate piece too, so it is there without the Operation row; the face it goes to stands where the box was.
-      const wall = el("button", "extrude-wall", "extrude-end", WALL_WORDS);
-      const upTo = el("button", "extrude-to", "extrude-end", TO_WORDS);
-      upTo.title = TO_TITLE;
-      for (const b of [wall, upTo]) {
-        b.type = "button";
-        b.dataset.part = "button"; // styles/extrude-end.css
-        b.setAttribute("aria-pressed", "false");
-      }
-      wall.hidden = !operations;
-      const toFace = el("button", "extrude-to-face", "extrude-end");
-      toFace.type = "button";
-      toFace.dataset.part = "face";
-      toFace.title = "Pick another face";
-      toFace.hidden = true;
-      toFace.addEventListener("click", () => on.toAgain?.());
-      const showTo = (label: string | null) => {
-        toPicked = label !== null;
-        toFace.textContent = label ?? TO_PICK;
-        toFace.toggleAttribute("data-wait", label === null); // read by the phone's floating bar (phone-float.ts)
+        const none = field.value.trim() === "" || !Number.isFinite(n) || n === 0;
+        if (none && (end === "through" || end === "wall" || end === "to")) field.value = "1";
+        if (!none && end === "symmetric" && n < 0) field.value = String(-n);
         okNow();
       };
-      const buttonOf = { through, wall, to: upTo };
-      const endNow = (): EndKind => (["through", "wall", "to"] as const).find((k) => buttonOf[k].getAttribute("aria-pressed") === "true") ?? "distance";
-      const setEnd = (end: EndKind) => {
-        const pressed = end !== "distance";
-        for (const k of ["through", "wall", "to"] as const) buttonOf[k].setAttribute("aria-pressed", String(k === end));
-        input.hidden = pressed;
-        unitName.hidden = pressed;
-        throughWords.hidden = end !== "through" && end !== "wall";
-        throughWords.textContent = end === "wall" ? "through the first wall only" : "through every body ticked";
-        toFace.hidden = end !== "to";
-        showTo(null);
-        both.disabled = pressed;
-        // The side the face lies on is the way it goes.
-        flip.disabled = end === "to";
-        flip.title = end === "to" ? "The extrude goes towards the face picked: there is nothing to flip" : FLIP_TITLE;
-        // Flip turns the box's sign: a box at 0 (where Extrude starts) is 1 mm, so Flip has a way to turn.
-        const n = Number(field.value);
-        if (pressed && (field.value.trim() === "" || !Number.isFinite(n) || n === 0)) field.value = "1";
+      // Each end is let go before the next is taken up, as the workspace keeps the face and the way each one goes.
+      const letGo = (was: Ends) => {
+        if (was === "through" || was === "wall" || was === "to") on[was]?.(false, field.value);
       };
-      const throughNow = () => {
-        const symmetric = both.getAttribute("aria-pressed") === "true";
-        through.disabled = !cuts() || symmetric;
-        through.title = cuts() ? THROUGH_TITLE : THROUGH_ONLY_CUT;
-        wall.disabled = pictures?.value !== "cut" || symmetric;
-        wall.title = pictures?.value === "cut" ? WALL_TITLE : WALL_ONLY_CUT;
-        upTo.disabled = symmetric;
-      };
-      for (const k of ["through", "wall", "to"] as const)
-        buttonOf[k].addEventListener("click", () => {
-          const pressed = endNow() !== k;
-          setEnd(pressed ? k : "distance");
-          on[k]?.(pressed, field.value);
-        });
-      through.hidden = !operations;
-      const distanceRow = el("label", "", "extrude-row");
-      const unitName = el("span", "", "unit-name", currentUnit(document));
-      distanceRow.append(el("span", "", "extrude-label", "Distance"), input, throughWords, toFace, " ", unitName, " ", flip, " ", both, " ", upTo, " ", through, " ", wall);
-      const status = el("p", "extrude-status", "extrude-status");
+      const ends = endsRows(document, "extrude-ends", "extrude-to-face", "distance", {
+        pick(now, was) {
+          ends.showTo(null); // picked afresh each time
+          endShown(now);
+          const found = now === "through" || now === "wall" || now === "to";
+          if (!found) letGo(was);
+          if (found) on[now]?.(true, field.value);
+          else if (now === "symmetric" || was === "symmetric") on.symmetric?.(now === "symmetric", field.value);
+        },
+        again: () => on.toAgain?.(),
+      });
+      const status = el("p", "extrude-status", "tool-note");
       status.setAttribute("role", "status");
-      const error = el("p", "extrude-error", "bad");
-      error.hidden = true;
-      error.setAttribute("role", "alert");
-      input.setAttribute("aria-describedby", "extrude-error");
-      const ok = el("button", "extrude-ok", "", "OK");
-      ok.type = "button";
-      ok.title = "Make the solid (Enter)";
-      ok.disabled = true; // until the kernel says the outline is closed
-      ok.addEventListener("click", () => on.ok(field.value));
-      const cancel = el("button", "extrude-cancel", "", "Cancel");
-      cancel.type = "button";
-      cancel.addEventListener("click", () => on.cancel());
-      // With the Operation row the panel is longer than a laptop's screen: OK and Cancel stay in view at its foot.
-      const buttons = el("div", "", operations ? "extrude-buttons extrude-buttons-kept" : "extrude-buttons");
-      buttons.append(ok, cancel);
-      const note = el("p", "extrude-what", "extrude-note", NEW_BODY_NOTE);
+      status.hidden = true;
+      const note = el("p", "extrude-what", "tool-note");
+      note.hidden = true;
+      const foot = toolFoot(document, "extrude", "Make the solid (Enter)", { ok: () => on.ok(field.value), cancel: () => on.cancel() });
+      foot.parts[0].append(status, note);
+      input.setAttribute("aria-describedby", foot.error.id);
       // The Operation row (Fusion's), only while Combine is shown: hidden, an extrude is always a new body, as before.
       let pictures: OperationPictures | null = null;
-      /** The panel follows the operation in its row; which of Through all and Through this wall only let go, if one did. */
-      let operationShown = (): "through" | "wall" | null => null;
-      const rows: HTMLElement[] = [];
       const bodies = el("fieldset", "extrude-bodies", "extrude-bodies");
       bodies.hidden = true;
-      if (operations) {
-        operationShown = () => {
-          const op = pictures!.value;
-          bodies.hidden = op === "new";
-          if (op === "new") note.textContent = newBodyNote();
-          // A new body or a Join has nothing to go through: Through all lets go, and says why it is off.
-          const end = endNow();
-          const let_go = (end === "through" && !cuts()) || (end === "wall" && op !== "cut") ? end : null;
-          if (let_go !== null) setEnd("distance");
-          throughNow();
-          okNow();
-          return let_go;
-        };
+      /** The rows follow the operation in its row; the end that had to be let go, as a separate piece has nothing to go through. */
+      const operationShown = (): Ends | null => {
+        const op = pictures?.value ?? "new";
+        bodies.hidden = op === "new";
+        if (op === "new") say(note, newBodyNote());
+        const gone = ends.offer(op);
+        endShown(ends.value);
+        return gone;
+      };
+      if (operations)
         pictures = operationPictures(document, "extrude-operation", "new", (op) => {
-          const let_go = operationShown();
+          const gone = operationShown();
           on.operation?.(op);
-          if (let_go !== null) on[let_go]?.(false, field.value);
+          if (gone !== null) letGo(gone);
         });
-        rows.push(pictures.element, bodies);
-      }
-      throughNow();
-      box.replaceChildren(
-        el("h2", "", "", "Extrude"),
-        profileRow,
-        distanceRow,
-        status, // "3 regions: tap the one to extrude" right after the distance: at the panel's foot it was cut off
-        severalRow,
-        el("p", "", "extrude-note", `Drag the arrow in the view or type the distance; a negative one goes the other way. Symmetric goes half each way. Up to a face stops at a flat face you click.${operations ? " Through all cuts right through, however thick the part gets; Through this wall only leaves what is behind it." : ""}`),
-        ...rows,
-        error,
-        note,
-        buttons,
-      );
+      box.replaceChildren(el("h2", "", "", "Extrude"), profileBox, hint, ...(pictures ? [pictures.element, bodies] : []), distances.row, ...ends.parts, ...foot.parts);
       closed = false;
       bodiesReady = true;
-      toPicked = false;
-      /** Shows the unit now chosen; false once this panel was closed or opened again, and it is no longer wanted. */
-      const onUnit = (): boolean => {
-        if (parts?.input !== input) return false;
-        field.reshow();
-        unitName.textContent = currentUnit(document);
-        input.setAttribute("aria-label", `Distance in ${currentUnit(document)}`);
-        return true;
-      };
-      parts = { status, error, ok, input, field, profile, clear, onUnit, note, pictures, bodies, both, ends: { get value() { return endNow(); }, showTo }, operationShown }; // `onUnit` is held here: the page's listener holds it only weakly
-      followUnit(document, onUnit);
+      box.dataset.closed = "false"; // read by the tests
+      parts = { status, foot, input, field, profile, clear, onUnit, note, pictures, bodies, ends, operationShown };
+      operationShown();
       this.showProfile(chosen, face);
       box.hidden = false;
       // With a mouse the cursor waits in the Distance box, its number selected, so typing a distance and Enter make the
@@ -369,39 +275,29 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
     showProfile(chosen, face = false) {
       if (!parts) return;
       onFace = face;
-      if (operationOf() === "new") parts.note.textContent = newBodyNote();
+      if (operationOf() === "new") say(parts.note, newBodyNote());
       parts.profile.textContent = chosen ?? PICK_PROFILE;
-      parts.profile.classList.toggle("extrude-unpicked", chosen === null);
+      parts.profile.classList.toggle("tool-empty", chosen === null);
       parts.clear.hidden = chosen === null;
     },
     dragging(on) {
-      parts?.input.classList.toggle("extrude-dragged", on);
+      parts?.input.classList.toggle("tool-dragged", on);
     },
     showDistance(typed) {
       if (parts) parts.field.value = typed;
+      okNow();
     },
     showStatus(text, isClosed) {
       if (!parts) return;
-      parts.status.textContent = text;
+      say(parts.status, text);
       closed = isClosed;
+      box.dataset.closed = String(isClosed);
       okNow();
     },
     showBodies(list, words, ready) {
       if (!parts) return;
-      const document = box.ownerDocument;
-      const legend = el("legend", "", "extrude-label", "Bodies");
-      const items = list.map((b) => {
-        const row = el("label", "", "extrude-body");
-        const tick = document.createElement("input");
-        tick.type = "checkbox";
-        tick.checked = b.ticked;
-        tick.dataset.body = b.body; // read by the e2e test
-        tick.addEventListener("change", () => on.tick?.(b.body, tick.checked));
-        row.append(tick, " ", b.label);
-        return row;
-      });
-      parts.bodies.replaceChildren(legend, ...items);
-      if (operationOf() !== "new") parts.note.textContent = words;
+      parts.bodies.replaceChildren(...bodyTicks(document, list, (body, ticked) => on.tick?.(body, ticked)));
+      if (operationOf() !== "new") say(parts.note, words);
       bodiesReady = ready;
       okNow();
     },
@@ -413,11 +309,10 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       parts.pictures.value = op;
       parts.operationShown();
     },
-    showError(message) {
+    showError(message, boxWrong = true) {
       if (!parts) return;
-      parts.error.textContent = wordsInUnit(message, currentUnit(document));
-      parts.error.hidden = message === "";
-      if (message !== "") parts.input.setAttribute("aria-invalid", "true");
+      say(parts.foot.error, wordsInUnit(message, currentUnit(document)));
+      if (message !== "" && boxWrong) parts.input.setAttribute("aria-invalid", "true");
       else parts.input.removeAttribute("aria-invalid");
     },
     hide() {
@@ -431,22 +326,24 @@ export function extrudePanel(slot: HTMLElement, on: ExtrudePanelEvents): Extrude
       return !box.hidden;
     },
     get ready() {
-      return parts !== null && !parts.ok.disabled;
+      return parts !== null && !parts.foot.ok.disabled;
     },
     get typed() {
       return parts?.field.value ?? "";
     },
     get symmetric() {
-      return parts?.both.getAttribute("aria-pressed") === "true";
+      return parts?.ends.value === "symmetric";
     },
     get through() {
       return parts?.ends.value === "through";
     },
     get end() {
-      return parts?.ends.value ?? "distance";
+      const end = parts?.ends.value ?? "distance";
+      return end === "symmetric" ? "distance" : end;
     },
     showTo(label) {
       parts?.ends.showTo(label);
+      okNow();
     },
   };
 }

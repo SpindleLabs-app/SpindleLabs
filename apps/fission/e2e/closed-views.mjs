@@ -32,7 +32,7 @@ import { assertNoErrors, launch, untilBodies, watchErrors } from "./browser.mjs"
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { clickPlane, EMPTY_TOP } from "./sketch-screen.mjs";
-import { chooseFile, closePanels, gridSnapOn, insertPreset, openPanel, sheetsClearFor, switchTo } from "./start.mjs";
+import { chooseFile, closePanels, gridSnapOn, insertPreset, openPanel, sheetsClearFor, switchTo, PROFILE_READY } from "./start.mjs";
 
 const TIMES = 20;
 const server = await preview({ preview: { port: 4185, strictPort: true }, logLevel: "error" });
@@ -153,7 +153,7 @@ async function round(page, first) {
   for (const corner of [[0, 0], [20, 10]]) await clickPlane(page, corner, EMPTY_TOP);
   await until(() => document.querySelector("#sketch-status")?.textContent === "4 lines, a closed outline.");
   await page.click("#sketch-extrude");
-  await until(() => document.querySelector("#extrude-status")?.textContent.startsWith("Sketch 1 makes a closed outline."));
+  await until(PROFILE_READY);
   await page.fill("#extrude-distance", "5");
   await page.click("#extrude-ok");
   await bodyRows(1);

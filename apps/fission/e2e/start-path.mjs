@@ -147,6 +147,12 @@ async function follows(page, width, tap) {
   await until(page, () => document.getElementById("start-path")?.dataset.tool === "extrude", null, "Extrude open");
   await until(page, (id) => document.getElementById(id)?.classList.contains("start-ring") && getComputedStyle(document.getElementById(id)).outlineStyle === "solid", tap ? "float-finish" : "extrude-ok", "its OK lit");
   assert.equal(await ringed(page), tap ? "float-finish" : "extrude-ok", "and only it");
+  if (tap) {
+    // Extrude's sheet opens by itself with the distance in it: Start here makes way for it, and is back once it is shut.
+    await until(page, () => document.getElementById("properties-toggle")?.getAttribute("aria-expanded") === "true", null, "Extrude's sheet up");
+    assert.equal(await page.isVisible("#start-path"), false, "Start here makes way for the sheet");
+    await closePanels(page, true);
+  }
   await clear(page, `${what}, Extrude open`);
   if (tap) {
     assert.equal(await page.innerText("#start-path-toggle"), "Drag the arrow, then Finish Extrude.");

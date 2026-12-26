@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addSketch, BodyCache, designWorkspace, insertMove, NO_MOVE, partDocument, rebuildTimeline, settleKept } from "@fission/design";
-import { app, kernel } from "./design-app.ts";
+import { app, kernel, typeDistance } from "./design-app.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
 const snapShown = (a: App) => a.drawings().find((d) => d.editing)?.editing?.snap?.label ?? "";
@@ -41,7 +41,7 @@ test("with the Move before it suppressed, a click in a sketch leaves its snapped
   await a.click(93, 30);
   a.$("#sketch-extrude")!.click();
   await a.settle();
-  (a.$("#extrude-distance") as HTMLInputElement).value = "5";
+  typeDistance(a, "5");
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
   if (a.sketching()) await a.finish();

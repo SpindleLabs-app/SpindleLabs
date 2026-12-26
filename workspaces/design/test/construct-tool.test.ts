@@ -140,6 +140,6 @@ test("what is drawn: planes by their answer's near point, axes dashed, points as
 });
 
 test("the answer in words", () => {
-  assert.equal(answerWords({ kind: "plane", point: [0, 0, 10], normal: [0, 0, 1], near: [1.23456, 0, 10] }), "A plane through (1.235, 0, 10), facing (0, 0, 1)");
-  assert.equal(answerWords({ kind: "point", point: [1, 2, 3] }), "A point at (1, 2, 3)");
+  assert.equal(answerWords({ kind: "plane", point: [0, 0, 10], normal: [0, 0, 1], near: [1.23456, 0, 10] }), "", "a plane is seen in the view: its numbers say nothing to a person");
+  assert.equal(answerWords({ kind: "point", point: [1, 2.34567, 3] }), "A point at (1, 2.346, 3)");
 });

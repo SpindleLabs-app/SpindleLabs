@@ -84,9 +84,6 @@ export async function faceRegion(kernel: KernelCalls, face: Pick<FaceProfile, "a
   return { outline: regionOutline(r), ref: regionRef(r, found.ids) };
 }
 
-/** What the panel says about a face's extrude, after its outline is found closed. */
-export const FACE_NEW_BODY = "Joining the new body to the one under the face comes with the Combine tool.";
-
 /** The words for face `face` of the body `feature` built (its label). */
 export const faceLabel = (featureLabel: string) => `Face of ${featureLabel}`;
 

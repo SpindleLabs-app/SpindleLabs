@@ -126,7 +126,7 @@ test("hand-worked: a click on the other outline chooses it; one on none keeps th
   assert.ok(await a.close());
 });
 
-test("Escape, Cancel and ✕ leave nothing behind; a 0 or empty box shows no preview and OK says why", async () => {
+test("Escape, Cancel and ✕ leave nothing behind; a 0 or empty box shows no preview and OK is off, saying why", async () => {
   const a = await app(twoSketches());
   const before = a.doc();
   await openExtrude(a);
@@ -144,23 +144,21 @@ test("Escape, Cancel and ✕ leave nothing behind; a 0 or empty box shows no pre
   await a.settle();
   assert.equal(shown(a)!.chosen, null);
   assert.equal(shown(a)!.preview, null);
-  assert.equal(a.$("#extrude-profile")!.textContent, "Click a closed sketch or a flat face in the view");
+  assert.equal(a.$("#extrude-profile")!.textContent, "Click a closed sketch or a flat face.");
   assert.equal(a.$("#extrude-status")!.textContent, PICK_PROFILE_STATUS);
   assert.equal((a.$("#extrude-ok") as HTMLButtonElement).disabled, true);
   await a.extrudePointer({ kind: "pick", profile: a.doc().sketches[0].id });
   assert.equal(shown(a)!.preview, null, "Extrude starts at 0 mm: nothing previewed");
-  (a.$("#extrude-ok") as HTMLButtonElement).click();
-  await a.settle();
-  assert.equal(a.$("#extrude-error")!.textContent, ZERO_OK, "OK at the start says what to do");
-  assert.equal(a.history.undoLabel(), null, "and records nothing");
+  assert.deepEqual([(a.$("#extrude-ok") as HTMLButtonElement).disabled, a.$("#extrude-wait")!.hidden, a.$("#extrude-wait")!.textContent], [true, false, ZERO_OK], "OK at the start says what to do");
+  await a.key("extrude-ok"); // Enter
+  assert.equal(a.history.undoLabel(), null, "and Enter records nothing");
   await type(a, "10");
   assert.notEqual(shown(a)!.preview, null);
   await type(a, "0");
   assert.equal(shown(a)!.preview, null, "0 builds nothing");
-  (a.$("#extrude-ok") as HTMLButtonElement).click();
-  await a.settle();
-  assert.equal(a.$("#extrude-error")!.textContent, ZERO_OK);
+  assert.deepEqual([(a.$("#extrude-ok") as HTMLButtonElement).disabled, a.$("#extrude-wait")!.hidden, a.$("#extrude-wait")!.textContent], [true, false, ZERO_OK]);
   await type(a, "");
+  assert.deepEqual([(a.$("#extrude-ok") as HTMLButtonElement).disabled, a.$("#extrude-wait")!.hidden, a.$("#extrude-wait")!.textContent], [true, false, ZERO_OK]);
   assert.equal(shown(a)!.preview, null);
   await a.key("clear-selection");
   assert.equal(a.doc(), before);
@@ -216,7 +214,7 @@ test("an open sketch chosen: no preview however the distance is typed, no error 
   await openExtrude(a);
   assert.equal(shown(a)!.chosen, s3.id, "the newest is chosen, open or not");
   assert.deepEqual(sketchOffers(a).map((p) => p.id), a.doc().sketches.slice(0, 2).map((s) => s.id), "only the two closed ones are offered");
-  assert.match(a.$("#extrude-status")!.textContent!, /^Sketch 3 can't be extruded: it doesn't make one closed outline/);
+  assert.match(a.$("#extrude-status")!.textContent!, /^Sketch 3 can't be extruded: the outline has a gap\.$/);
   await type(a, "5");
   assert.equal(shown(a)!.preview, null);
   assert.equal(shown(a)!.arrow, null);

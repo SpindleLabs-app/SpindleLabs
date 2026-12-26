@@ -23,27 +23,24 @@ function setup() {
 
 const show = (o: Partial<MoveShow> & { values?: Partial<MoveValues> }): MoveShow => ({ id: null, kind: "move", name: "Move", bodies: ["Box 1"], ...o, values: { ...NO_MOVE, ...o.values } });
 
-test("hand-worked: what Move and Rotate show, new and edited, and the note under them", () => {
+test("hand-worked: what Move and Rotate show, new and edited", () => {
   const { doc, panel, shownRows, text } = setup();
-  // A new Move: distances and Snap only; the note says what OK does with them; the X distance box has the focus.
+  // A new Move: distances and Snap only; the X distance box has the focus.
   panel.show(show({}));
   assert.deepEqual(shownRows(), ["move-distance", "move-snap"]);
-  assert.equal(text("move-note"), "Moved along X, Y and Z.");
   assert.equal(panel.kind, "move");
   assert.equal(doc.activeElement?.id, "move-x");
   assert.equal(doc.getElementById("move-panel")!.dataset.kind, "move");
   // A new Rotate: angles and the pivot, no Snap; its title is the tool's name; the X angle box has the focus.
   panel.show(show({ kind: "rotate", name: "Rotate" }));
   assert.deepEqual(shownRows(), ["move-angle", "move-pivot-fold"]);
-  assert.equal(text("move-note"), "Turned about X, then Y, then Z through the pivot.");
   assert.equal(text("move-title"), "Rotate");
   assert.equal(panel.kind, "rotate");
   assert.equal(doc.activeElement?.id, "move-turnX");
   assert.equal(doc.getElementById("move-panel")!.getAttribute("aria-label"), "Rotate");
-  // An old file's Move that shifts and turns, opened by Move: the angles and pivot come up too, and the note says both.
+  // An old file's Move that shifts and turns, opened by Move: the angles and pivot come up too.
   panel.show(show({ id: "feature-3", name: "Move 1", values: { x: 10, turnZ: 90 } }));
   assert.deepEqual(shownRows(), ["move-distance", "move-angle", "move-pivot-fold", "move-snap"]);
-  assert.equal(text("move-note"), "Turned about X, then Y, then Z through the pivot, then moved.");
   assert.equal(text("move-title"), "Edit Move 1");
   // A Rotate that somehow holds a shift (a file edited by hand) shows the distances as well: nothing hidden that acts.
   panel.show(show({ id: "feature-4", kind: "rotate", name: "Rotate 1", values: { turnX: 45, z: -0.5 } }));
@@ -67,7 +64,7 @@ test("a snap that turns shows the angles it set, and one back to no turn hides t
 
 test("hand-worked: the box a handle's drag changes glows while the drag lasts, and only that box (Ben, 2026-10-28)", () => {
   const { doc, panel } = setup();
-  const glowing = () => ["x", "y", "z", "turnX", "turnY", "turnZ", "pivotX", "pivotY", "pivotZ"].filter((k) => doc.getElementById(`move-${k}`)!.classList.contains("move-panel-dragged"));
+  const glowing = () => ["x", "y", "z", "turnX", "turnY", "turnZ", "pivotX", "pivotY", "pivotZ"].filter((k) => doc.getElementById(`move-${k}`)!.classList.contains("tool-dragged"));
   panel.show(show({}));
   assert.deepEqual(glowing(), [], "nothing glows before a drag");
   // The X arrow held: X alone glows; a drag of the Z grip after it moves the glow to Z; the drag ending puts it out.

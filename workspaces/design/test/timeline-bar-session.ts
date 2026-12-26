@@ -124,7 +124,7 @@ function moveTo(m: Model, p: number, editing: string | null): [Model, Outcome] {
   const next = { ...m, marker: markerFor(m.items, p) };
   const no = rollsBack(next, editing);
   if (no) return [m, { kind: "refused", message: no }];
-  return [next, { kind: "edit", step: "Move the rollback marker" }];
+  return [next, { kind: "edit", step: "Go to another step" }];
 }
 
 function modelMenu(m: Model, k: number, action: string, editing: string | null): [Model, Outcome] {
@@ -135,7 +135,7 @@ function modelMenu(m: Model, k: number, action: string, editing: string | null):
   if (action === "edit-sketch") {
     if (item.kind !== "sketch") return [m, { kind: "refused", message: `${item.name} has no edit-sketch in its menu` }];
     if (editing === item.id) return [m, { kind: "refused", message: `${item.name} is open: you are editing it` }];
-    if (item.suppressed) return [m, { kind: "refused", message: `${item.name} is suppressed: unsuppress it first` }];
+    if (item.suppressed) return [m, { kind: "refused", message: `${item.name} is turned off: turn it on first` }];
     if (k >= place(m)) return [m, { kind: "refused", message: `${item.name} is after the marker: move the marker past it first` }];
     return [m, { kind: "sketch", id: item.id }];
   }
@@ -143,12 +143,12 @@ function modelMenu(m: Model, k: number, action: string, editing: string | null):
   if (action === "new-face") {
     if (item.kind !== "sketch") return [m, { kind: "refused", message: `${item.name} has no new-face in its menu` }];
     if (editing === item.id) return [m, { kind: "refused", message: editingWords(item.name) }];
-    if (item.suppressed) return [m, { kind: "refused", message: `${item.name} is suppressed: unsuppress it first` }];
+    if (item.suppressed) return [m, { kind: "refused", message: `${item.name} is turned off: turn it on first` }];
     if (k >= place(m)) return [m, { kind: "refused", message: `${item.name} is after the marker: move the marker past it first` }];
     return [m, { kind: "new-face", id: item.id }];
   }
   if (action === "marker") {
-    if (place(m) === k + 1) return [m, { kind: "refused", message: "The marker is already here" }];
+    if (place(m) === k + 1) return [m, { kind: "refused", message: "You are at this step already" }];
     return moveTo(m, k + 1, editing);
   }
   if (editing === item.id) return [m, { kind: "refused", message: editingWords(item.name) }];
@@ -160,7 +160,7 @@ function modelMenu(m: Model, k: number, action: string, editing: string | null):
     return [{ items, marker }, { kind: "delete", step: `Delete ${item.name}`, ask: m.items.some((i) => i.uses === item.id) }];
   }
   const on = !item.suppressed;
-  return [{ ...m, items: m.items.map((i, j) => (j === k ? { ...i, suppressed: on } : i)) }, { kind: "edit", step: `${on ? "Suppress" : "Unsuppress"} ${item.name}` }];
+  return [{ ...m, items: m.items.map((i, j) => (j === k ? { ...i, suppressed: on } : i)) }, { kind: "edit", step: `${on ? "Turn off" : "Turn on"} ${item.name}` }];
 }
 
 function modelDrag(m: Model, k: number, p: number, editing: string | null): [Model, Outcome] {
@@ -305,9 +305,9 @@ export function runBarSession(bar: Bar, steps: readonly Step[], onRename?: (outc
           const entries = bar.itemMenu(doc, model.items[k].id, editing);
           const entry = entries[Math.floor(b * entries.length)];
           expected = modelMenu(model, k, entry.action === "unsuppress" ? "suppress" : entry.action, editing);
-          const words = model.items[k].suppressed ? "Unsuppress" : "Suppress";
-          const edit = model.items[k].kind === "sketch" ? "Edit Sketch|Pick a new face|" : "Edit feature|";
-          if (entries.map((e) => e.label).join("|") !== `${edit}Move the marker here|${words}|Rename|Delete`) return fail(`${model.items[k].id}'s menu offers ${entries.map((e) => e.label).join(", ")}`);
+          const words = model.items[k].suppressed ? "Turn on" : "Turn off";
+          const edit = model.items[k].kind === "sketch" ? "Edit Sketch|Pick a new face|" : "Edit sizes|";
+          if (entries.map((e) => e.label).join("|") !== `${edit}${place(model) <= k ? "Go forward" : "Go back"} to this step|${words}|Rename|Delete`) return fail(`${model.items[k].id}'s menu offers ${entries.map((e) => e.label).join(", ")}`);
           got = bar.barEdit(doc, { kind: "menu", id: model.items[k].id, action: entry.action }, editing);
         } else if (op === "button") {
           const button = BUTTONS[Math.floor(a * 4)];

@@ -9,6 +9,7 @@
 }
 .overlay-legend li[data-severity="error"] { color: var(--danger); }
 .overlay-legend li[data-severity="info"] { color: var(--text-info); }
+.overlay-legend li[data-severity="good"] { color: var(--ok); }
 
 /*
  * The legend reads as a key (UI review 2026-12-10 R3c): its entries side by side, each after a swatch in
@@ -19,3 +20,10 @@
 .overlay-legend li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .overlay-legend li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: currentColor; }
 .overlay-legend li[data-swatch="dot"]::before { border-radius: 50%; }
+/* A line's ✕ (the print check's), in the plain text colour. */
+.overlay-legend .overlay-legend-close:not(#none) { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 28px; min-height: 28px; margin: -4px -6px -4px 0; padding: 0; font-size: 13px; color: var(--text-c4cbd5); background: none; border: 1px solid transparent; border-radius: var(--look-radius-s); cursor: pointer; pointer-events: auto; }
+.overlay-legend .overlay-legend-close:not(#none)::before { content: "✕"; }
+.overlay-legend .overlay-legend-close:not(#none):is(:hover, :focus-visible) { border-color: var(--look-accent); color: var(--text); }
+@media (max-width: 640px), (pointer: coarse) {
+  .overlay-legend .overlay-legend-close:not(#none) { min-width: 44px; min-height: 44px; margin: -6px -10px -6px -6px; }
+}

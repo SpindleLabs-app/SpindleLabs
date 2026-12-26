@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { launch, listenErrors } from "./browser.mjs";
 import { preview } from "vite";
-import { pickPlane } from "./start.mjs";
+import { pickPlane, PROFILE_READY } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4901, strictPort: true }, logLevel: "error" });
 const browser = await launch();
@@ -71,7 +71,7 @@ try {
   await until(page, () => document.querySelectorAll("#timeline li[data-item]").length === 4, null, "the file opened");
   await until(page, () => document.querySelector("#viewport").dataset.rebuilding === "false", null, "built");
   await page.click("#extrude");
-  await until(page, () => /closed outline/.test(document.getElementById("extrude-status").textContent), null, "Sketch 1 chosen");
+  await until(page, PROFILE_READY, null, "Sketch 1 chosen");
   await page.click('#extrude-operation input[value="cut"]');
   await page.fill("#extrude-distance", "-5");
   await until(page, () => !document.getElementById("extrude-ok").disabled, null, "OK on");

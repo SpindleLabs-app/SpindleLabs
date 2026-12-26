@@ -79,9 +79,9 @@ test("hand-worked: the menu of each item of the box, Sketch 1 and Extrude 1, wit
   // Box: the marker after it rolls back Sketch 1 and Extrude 1 and leaves
   // the box, a body; suppressing the box leaves Extrude 1, a body.
   assert.deepEqual(menu.menuEntries(d, "feature-1"), [
-    { action: "edit", label: "Edit feature", off: null },
-    { action: "marker", label: "Move the marker here", off: null },
-    { action: "suppress", label: "Suppress", off: null },
+    { action: "edit", label: "Edit sizes", off: null },
+    { action: "marker", label: "Go back to this step", off: null },
+    { action: "suppress", label: "Turn off", off: null },
     { action: "rename", label: "Rename", off: null },
     { action: "delete", label: "Delete", off: null },
   ]);
@@ -90,7 +90,7 @@ test("hand-worked: the menu of each item of the box, Sketch 1 and Extrude 1, wit
   // A sketch has Edit Sketch in Edit feature's place (25a3), on: it is built and not open.
   assert.deepEqual(menu.menuEntries(d, "sketch-2").map((e) => [e.action, e.off]), [["edit-sketch", null], ["new-face", null], ["marker", null], ["suppress", null], ["rename", null], ["delete", null]]);
   // Extrude 1: the marker is already just after it.
-  assert.equal(menu.menuEntries(d, "feature-11")[1].off, "The marker is already here");
+  assert.equal(menu.menuEntries(d, "feature-11")[1].off, "You are at this step already");
 });
 
 test("hand-worked (24f4): with the box suppressed, the edits that leave no body are on, and each records one step whose design has no body", async () => {
@@ -100,10 +100,10 @@ test("hand-worked (24f4): with the box suppressed, the edits that leave no body 
   // or after the suppressed box (it builds nothing, Extrude 1 rolled back)
   // each leaves none. Until 24f4 these four were off; now every one is on.
   const leaving: [string, "suppress" | "marker", string][] = [
-    ["feature-11", "suppress", "Suppress Extrude 1"],
-    ["sketch-2", "suppress", "Suppress Sketch 1"],
-    ["sketch-2", "marker", "Move the rollback marker"],
-    ["feature-1", "marker", "Move the rollback marker"],
+    ["feature-11", "suppress", "Turn off Extrude 1"],
+    ["sketch-2", "suppress", "Turn off Sketch 1"],
+    ["sketch-2", "marker", "Go to another step"],
+    ["feature-1", "marker", "Go to another step"],
   ];
   for (const [id, action, step] of leaving) {
     assert.equal(menu.menuEntries(d, id).find((e) => e.action === action)!.off, null, `${action} on ${id}`);
@@ -117,7 +117,7 @@ test("hand-worked (24f4): with the box suppressed, the edits that leave no body 
     assert.equal(partFeature(t.doc())?.id, "feature-11");
   }
   // Unsuppressing the box brings a second body: on, as always.
-  assert.deepEqual(menu.menuEntries(d, "feature-1")[2], { action: "unsuppress", label: "Unsuppress", off: null });
+  assert.deepEqual(menu.menuEntries(d, "feature-1")[2], { action: "unsuppress", label: "Turn on", off: null });
 });
 
 /** The designs every entry is tried on: no marker, the marker after Sketch 1 or the box or at the start (nothing built, 24f4), the box suppressed, Sketch 1 suppressed, both solids suppressed (nothing built), an unused Sketch 2 last, and only sketches left. */
@@ -228,7 +228,7 @@ test("hand-worked: deleting Extrude 1, built from by nothing, goes at once as on
   // Asked, nothing recorded until the box's Delete.
   assert.deepEqual(u.log.records, []);
   assert.equal(u.doc(), before);
-  assert.deepEqual(u.log.asked, [{ heading: "Delete Sketch 1?", words: "Extrude 1 is built from Sketch 1. If you delete it, Extrude 1 keeps its last shape and shows a warning. Undo brings Sketch 1 back.", goes: ["sketch-2"] }]);
+  assert.deepEqual(u.log.asked, [{ heading: "Delete Sketch 1?", words: "Extrude 1 is built from Sketch 1.", each: ["Extrude 1 keeps its last shape, with a warning"], goes: ["sketch-2"] }]);
   u.log.confirm!();
   assert.deepEqual(u.log.records, ["Delete Sketch 1"]);
   // The rectangle's points and curves kept for Extrude 1, as settleKept keeps them.
@@ -293,7 +293,7 @@ test("while Sketch 1 is edited its own Suppress and Delete are refused with the 
   assert.deepEqual(t.log.records, []);
   // Other items' edits still go: Extrude 1 suppressed, one step.
   await t.run("feature-11", "suppress", "sketch-2");
-  assert.deepEqual(t.log.records, ["Suppress Extrude 1"]);
+  assert.deepEqual(t.log.records, ["Turn off Extrude 1"]);
 });
 
 // Bugs planted in timeline-menu.ts, one at a time, each caught by everyEntry
@@ -390,9 +390,10 @@ test("the bar: a right-click on an item opens its menu at the pointer; a click p
   const item = (id: string) => slot.querySelector(`[data-item="${id}"]`) as HTMLElement;
   item("sketch-2").dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 300, clientY: 780 }) as unknown as Event);
   item("feature-1").click();
-  // Only the picked item has a ⋯, straight after it (before the marker, which stands after the last item).
+  // Only the picked item has a ⋯, after everything on the row, so picking moves no item, and it names the item it is for.
   assert.deepEqual([...slot.querySelectorAll("[data-more]")].map((b) => (b as HTMLElement).dataset.more), ["feature-11"]);
-  assert.deepEqual([...slot.querySelectorAll(".timeline-bar > li")].map((li) => (li as HTMLElement).dataset.item ?? li.className), ["feature-1", "sketch-2", "feature-11", "timeline-bar-more-slot", "timeline-bar-marker"]);
+  assert.deepEqual([...slot.querySelectorAll(".timeline-bar > li")].map((li) => (li as HTMLElement).dataset.item ?? li.className), ["feature-1", "sketch-2", "feature-11", "timeline-bar-marker", "timeline-bar-more-slot"]);
+  assert.equal(slot.querySelector('[data-more="feature-11"]')!.textContent, "Extrude 1⋯");
   (slot.querySelector('[data-more="feature-11"]') as HTMLElement).click();
   // happy-dom lays nothing out: the ⋯'s rectangle is at (0, 0).
   assert.deepEqual(calls, ["menu sketch-2 300,780", "pick feature-1", "menu feature-11 0,0"]);
@@ -457,14 +458,14 @@ test("the bar: an item the rebuild failed is marked failed, one built from a sup
     });
   assert.deepEqual(flags(), [
     ["feature-1", "true", "", "", "1. Box 1\nBox: 40 × 30 × 20 mm (failed)"],
-    ["sketch-2", "", "", "", "2. Sketch 1\nSketch 1 on the XY plane (suppressed)"],
-    ["feature-11", "", "true", "", "3. Extrude 1\nExtrude Sketch 1 by 10 mm (greyed: Sketch 1 is suppressed)"],
+    ["sketch-2", "", "", "", "2. Sketch 1\nSketch 1 on the XY plane (turned off)"],
+    ["feature-11", "", "true", "", "3. Extrude 1\nExtrude Sketch 1 by 10 mm (off while Sketch 1 is turned off)"],
   ]);
   // A warning from the rebuild (26e) makes a built item red with its words; one on a suppressed item shows nothing.
   showTimelineBar(slot, part(), { warnings: new Map([["feature-11", "Extrude 1 keeps its last shape. Sketch 1 was deleted."]]) });
   assert.deepEqual(flags()[2], ["feature-11", "", "", "true", "3. Extrude 1\nExtrude Sketch 1 by 10 mm (warning: Extrude 1 keeps its last shape. Sketch 1 was deleted.)"]);
   showTimelineBar(slot, suppressItem(part(), "feature-11", true), { warnings: new Map([["feature-11", "words"]]) });
-  assert.deepEqual(flags()[2], ["feature-11", "", "", "", "3. Extrude 1\nExtrude Sketch 1 by 10 mm (suppressed)"]);
+  assert.deepEqual(flags()[2], ["feature-11", "", "", "", "3. Extrude 1\nExtrude Sketch 1 by 10 mm (turned off)"]);
   showTimelineBar(slot, suppressItem(part(), "sketch-2", true), {});
   // No picked item: no ⋯ anywhere.
   assert.equal(slot.querySelector("[data-more]"), null);

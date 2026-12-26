@@ -2,7 +2,7 @@
 // the origin) and Plane 1, offset -30 mm from the YZ plane (x = -30, facing +x). Create sketch offers Plane 1 with
 // the origin's planes (data-planes "construct:feature-2"); a click (or tap) on it makes "Sketch 1 on Plane 1", looked
 // at straight along x; a 20 x 10 rectangle drawn on it at y 0..20, z 0..10 and extruded 5 mm is x -30..-25 (worked by
-// hand: the sketch faces +x). Then the box picked and Modify > Mirror body > Across Plane 1 makes Mirror 1: the box
+// hand: the sketch faces +x). Then the box picked and Modify > Mirror > Plane 1 makes Mirror 1: the box
 // mirrored in x = -30 (x -> -60 - x) is x -100..-60, so the STL of everything is x -100..40, y 0..30, z 0..20. The
 // Construction folder lists Plane 1 with an eye; shutting it hides the plane from the view and from Create sketch, as
 // one undo step. 1280 px with a mouse, 375 px with taps. Screenshots go to E2E_SHOTS when set.
@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { bounds, launch } from "./browser.mjs";
 import { preview } from "vite";
-import { closePanels, gridSnapOn, openPanel } from "./start.mjs";
+import { closePanels, gridSnapOn, mirrorAcross, openPanel } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4966, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4966/";
@@ -130,7 +130,7 @@ async function check(name, fn) {
 try {
   for (const [width, height, tap] of [[1280, 800, false], [375, 667, true]]) {
     const how = `${width} px${tap ? ", taps" : ""}`;
-    await check(`${how}: Create sketch offers Plane 1; a sketch on it, a rectangle extruded 5 mm is x -30..-25; Mirror body across Plane 1 is x -100..-60`, async () => {
+    await check(`${how}: Create sketch offers Plane 1; a sketch on it, a rectangle extruded 5 mm is x -30..-25; Mirror across Plane 1 is x -100..-60`, async () => {
       const page = await fresh(width, height, tap);
       try {
         const n = await planeNear(page);
@@ -176,15 +176,14 @@ try {
         // The sketch faces +x (the plane's normal): 5 mm from x = -30 is x = -25. The box is x 0..40.
         near(await stlBounds(page, tap), [[-30, 40], [0, 30], [0, 20]], "the STL with the extrude on Plane 1");
         await settle(page);
-        // The box picked by its top's middle, then Mirror body across Plane 1.
+        // The box picked by its top's middle, then Mirror across Plane 1.
         await at(page, [20, 15, 20], tap);
         await until(page, () => document.body.dataset.selection === "face:feature-1/top", null, "the box's top picked");
         await closePanels(page, tap);
-        await press(page, "#modify-menu", tap);
-        await until(page, () => !document.getElementById("modify-menu-menu").hidden, null, "Modify ▾ opens");
-        assert.equal(await page.$eval("#modify-menu-mirror-construct-feature-2", (b) => b.textContent.trim()), "Across Plane 1");
-        if (shots) await page.screenshot({ path: `${shots}/construct-use-mirror-menu-${width}.png` });
-        await press(page, "#modify-menu-mirror-construct-feature-2", tap);
+        await mirrorAcross(page, "construct-feature-2", tap, async () => {
+          assert.equal(await page.$eval("#mirror-plane-construct-feature-2", (b) => b.textContent.trim()), "Plane 1");
+          if (shots) await page.screenshot({ path: `${shots}/construct-use-mirror-panel-${width}.png` });
+        });
         await items(page, 5);
         await rebuilt(page);
         // Mirrored in x = -30: x -> -60 - x, so the box's 0..40 is -100..-60.

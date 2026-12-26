@@ -1,0 +1,32 @@
+/* Mirror's and Duplicate's panel (copy-panel.ts): what every tool's panel shares (a title, what is picked, one message
+   line, OK and Cancel), then its own: what to mirror across, three buttons side by side, a construction plane's its own
+   row under them. `:not(#none)` outweighs the workspace's own button rules, which have an id in them. */
+.copy-panel { display: flex; flex-direction: column; gap: var(--look-space-2); flex: none; min-width: 0; font-size: 14px; }
+.copy-panel[hidden], .copy-panel [hidden]:not(#none) { display: none; }
+.copy-panel > h2:not(#none) { margin: 0; font-size: 16px; font-weight: 600; line-height: 28px; color: var(--text-body); }
+.copy-panel p { margin: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.4; }
+.copy-panel .tool-picked { color: var(--look-accent-text); }
+.copy-panel .tool-picked.tool-empty, .copy-panel .tool-note, .copy-panel .tool-wait, .copy-panel .tool-name { color: var(--text-dim); }
+.copy-panel .tool-message { min-height: 20px; }
+.copy-panel .tool-message > :not([hidden]) ~ * { display: none; }
+.copy-panel .tool-buttons { display: flex; gap: var(--look-space-2); }
+.copy-panel .tool-buttons button:not(#none) { flex: 1 1 0; min-height: 40px; }
+.copy-panel .tool-ok:not(#none) { background: var(--look-primary-fill); border-color: transparent; color: var(--look-on-accent); font-weight: 600; }
+.copy-panel .tool-ok:not(#none):disabled { background: var(--look-field); border-color: var(--line-strong); color: var(--text-dim); box-shadow: none; opacity: 1; }
+/* What to mirror across. */
+.copy-panel .copy-planes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--look-space-2); }
+.copy-panel .copy-planes .tool-name { grid-column: 1 / -1; font-size: 13px; }
+.copy-panel .copy-plane:not(#none) { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; min-height: 48px; margin: 0; padding: 4px; color: var(--text); background: var(--look-field); border: 1px solid var(--line-strong); border-radius: var(--look-radius-s); }
+.copy-panel .copy-plane:not(:has(.copy-plane-letters)) { grid-column: 1 / -1; min-height: 40px; overflow-wrap: anywhere; }
+.copy-panel .copy-plane-letters { font-size: 13px; color: var(--text-dim); }
+.copy-panel .copy-plane:not(#none):hover { border-color: var(--look-accent); }
+.copy-panel .copy-plane[aria-pressed="true"]:not(#none) { background: var(--look-active-fill); border-color: var(--look-accent); color: var(--look-accent-text); }
+.copy-panel .copy-plane[aria-pressed="true"] .copy-plane-letters { color: inherit; }
+/* A phone: alone in its sheet, with Finish, Cancel and why Finish is off on the bar over the view (phone-float.ts). */
+@media (max-width: 640px) {
+  .copy-panel:not([hidden]) ~ * { display: none !important; }
+}
+@media (max-width: 640px), (max-height: 500px) {
+  .copy-panel:is(#workspace:has(#phone-float:not([hidden])) .copy-panel) :is(.tool-buttons, .tool-wait):not(#none) { display: none; }
+  .copy-panel .tool-message { min-height: 0; }
+}

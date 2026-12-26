@@ -168,6 +168,8 @@ export interface SketchDrawing {
 /** An origin plane drawn small at the origin to be picked (Create sketch); one not offered is drawn faint and can't be clicked. */
 export interface OriginPlane {
   id: string;
+  /** Written on the plane while it is offered ("Ground"); left out, it carries no name. */
+  name?: string;
   plane: Plane;
   offered: boolean;
   /** Drawn round `plane.origin` (a construction plane offered for a sketch, step 59a3), else from it as the origin planes are. */
@@ -369,6 +371,8 @@ export interface SharedViewport {
    */
   setQuiet?(on: boolean, owner?: object): void;
   showBody(mesh: DisplayMesh): void;
+  /** The mesh on show now, whoever drew it (the very object given to showBody), so a workspace coming back knows whether its own still is. Absent on a stand-in view. */
+  bodyShown?(): DisplayMesh | null;
   /**
    * Paints the body on show vertex by vertex (TestLab's results, T5b): `colours` are sRGB, 0 to 1, three a vertex of
    * the mesh last given to showBody, in place of its face colours, overlays and selection tints, until null or a new

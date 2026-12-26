@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { projectFromJson, projectToJson, emptyProject, type DisplayMesh } from "@fission/core";
 import { BodyCache, builtPieceFaces, designWorkspace, followedDoc, numberPieces, rebuildTimeline, type DesignDocument } from "@fission/design";
-import { app, kernel, meshVolume } from "./design-app.ts";
+import { app, kernel, meshVolume, pickEnd } from "./design-app.ts";
 
 export type App = Awaited<ReturnType<typeof app>>;
 export type Box3 = number[][];
@@ -136,10 +136,10 @@ export async function editFeatureUI(a: App, id: string, sizes: Record<string, st
   assert.equal(await a.menu(id, "edit"), null);
   for (const [k, val] of Object.entries(sizes)) await setBox(a, `#edit-${k}`, val);
   if (symmetric !== undefined) {
-    const t = a.$("#edit-symmetric") as HTMLInputElement;
-    assert.ok(t, "Edit has Symmetric");
-    if (t.checked !== symmetric) {
-      t.click();
+    const ends = a.$("#edit-ends") as HTMLSelectElement;
+    assert.ok(ends, "Edit has Ends");
+    if ((ends.value === "symmetric") !== symmetric) {
+      assert.ok(pickEnd(a, "#edit-ends", symmetric ? "symmetric" : "distance"));
       await a.settle();
     }
   }

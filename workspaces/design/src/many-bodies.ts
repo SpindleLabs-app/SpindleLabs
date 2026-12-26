@@ -95,6 +95,7 @@ export function deleteBodiesQuestion(doc: DesignDocument, count: number, items: 
   // An item a body's row stands for is the body's maker: a later Move, Combine, Chamfer or Duplicate of it names it in dependsOn.
   const left = built.map(itemName);
   const goes = names.length === 1 ? `${names[0]} goes` : `${names.length} items go: ${namesWords(names)}`;
-  const after = left.length === 0 ? "" : ` ${namesWords(left)} ${left.length === 1 ? "is built from or uses them, so it changes or fails" : "are built from or use them, so they change or fail"} without them.`;
-  return { heading: `Delete ${count} bodies?`, words: `${goes}.${after} Undo brings them all back.`, goes: [...items] };
+  const each = left.slice(0, NAMED).map((n) => `${n} changes or stops working`);
+  if (left.length > NAMED) each.push(`${left.length - NAMED} more change or stop working`);
+  return { heading: `Delete ${count} bodies?`, words: `${goes}.`, each, goes: [...items] };
 }

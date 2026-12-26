@@ -86,7 +86,7 @@ test("Combine's OK then Suppress from Box 3's menu at once: both are made", asyn
   assert.equal(combines(a), 1, "the Combine is in the timeline");
   // The Cut's 64 without Box 3's 8.
   assert.ok(close(a.volume(), 64), `volume: ${a.volume()}`);
-  assert.equal(a.history.undoLabel(), "Suppress Box 3");
+  assert.equal(a.history.undoLabel(), "Turn off Box 3");
   a.history.undo();
   await a.settle();
   assert.ok(close(a.volume(), 72), `Undo brings Box 3 back and keeps the Cut: ${a.volume()}`);

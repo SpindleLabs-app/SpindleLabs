@@ -1,6 +1,6 @@
 // A Cut through all from a sketch on a body's face, with a second body beyond that face (beginner run, 22 Dec 2026): it
 // went away from the part it was drawn on and, asked by OK, said "The cut removes nothing" while it cut the other body.
-// Now Through all starts into the face's own body, and a Cut that reaches some of the bodies ticked says which it cuts
+// Now Through everything starts into the face's own body, and a Cut that reaches some of the bodies ticked says which it cuts
 // and which it doesn't, in OK's question and on the timeline row. In the Design app as the shell runs it
 // (design-app.ts), on the real kernel; volumes worked by hand. Browser check: apps/fission/e2e/cut-names-bodies.mjs.
 import { test } from "node:test";
@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { addFaceSketch, addSketch, drawnFrame, drawRectangle, facePlane, insertMove, insertPreset, NO_MOVE, partDocument, setCombineShown, type DesignDocument } from "@fission/design";
 import { extrudeSketch } from "../../../workspaces/design/src/extrude.ts";
 import { BodyCache, rebuildTimeline } from "../../../workspaces/design/src/rebuild.ts";
-import { app, close, kernel } from "./design-app.ts";
+import { app, close, kernel, pickEnd } from "./design-app.ts";
 
 setCombineShown(true); // the Operation row shows only with Combine shown (`?combine`)
 
@@ -48,12 +48,18 @@ async function choose(a: App, operation: string) {
   await a.settle();
 }
 
+/** An end chosen in an Ends list, which must offer it. */
+const end = async (a: App, list: string, how: string) => {
+  assert.ok(pickEnd(a, list, how), `${how} is offered in ${list}`);
+  await a.settle();
+};
+
 /** Extrude opened on Sketch 1 (the newest, chosen by itself), `typed` in its distance when given, Cut, then Through all. */
 async function throughCut(a: App, typed?: string) {
   await press(a, "#extrude");
   if (typed !== undefined) await type(a, typed);
   await choose(a, "cut");
-  await press(a, "#extrude-through");
+  await end(a, "#extrude-ends", "through");
 }
 
 const asked = (a: App) => ({ open: (a.$("#cut-ask") as HTMLDialogElement).open, heading: a.$("#cut-ask-heading")!.textContent, words: a.$("#cut-ask-words")!.textContent, go: a.$("#cut-ask-go")!.textContent });
@@ -91,7 +97,7 @@ test("a face picked with no sketch drawn goes into its body too", async () => {
   await press(a, "#extrude");
   await a.extrudePointer({ kind: "pick", profile: String(facePlane(b.id, "top")) });
   await choose(a, "cut");
-  await press(a, "#extrude-through");
+  await end(a, "#extrude-ends", "through");
   assert.equal(a.$("#extrude-error")!.textContent, "");
   assert.ok(close(Number(a.$("#extrude-panel")!.dataset.previewVolume), 3_100), a.$("#extrude-panel")!.dataset.previewVolume);
   assert.ok(await a.close());
@@ -169,7 +175,7 @@ for (const flip of [false, true])
     volume(a, 47_680);
     assert.deepEqual(await cut(), want, "as saved");
     await a.menu(saved.id, "edit");
-    assert.equal((a.$("#edit-through") as HTMLInputElement).checked, true);
+    assert.equal((a.$("#edit-ends") as HTMLSelectElement).value, "through");
     await press(a, "#feature-edit-ok");
     if (asked(a).open) await press(a, "#cut-ask-go");
     assert.deepEqual(a.doc().timeline.features.at(-1)!.intent.parameters, doc2.timeline.features.at(-1)!.intent.parameters);
@@ -179,7 +185,7 @@ for (const flip of [false, true])
 
 test("Extrude as a new body says it cuts no hole when its sketch is on a face, picked or drawn, and not on a plane", async () => {
   // The square on Body 1's top, chosen as Extrude opens, pushed 5 mm in: a plug inside the box, not a hole (5 of 16 beginner runs).
-  const NOTE = "This adds a separate piece. It does not cut a hole.";
+  const NOTE = "This adds a separate piece. Pick Cut away to make a hole.";
   const a = await app(design(false, "top"));
   await press(a, "#extrude");
   assert.equal(a.$("#extrude-what")!.textContent, NOTE);

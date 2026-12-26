@@ -92,7 +92,7 @@ for (const [slow, wait] of [[true, 1], [false, 0], [false, 1], [false, 2], [fals
     a.$('[data-item="feature-1"]')!.dispatchEvent(new a.window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 300, clientY: 780 }) as unknown as Event);
     (a.$("#row-menu-marker") as HTMLButtonElement).click();
     await turnsNow(wait);
-    assert.equal(a.history.undo(), "Move the rollback marker");
+    assert.equal(a.history.undo(), "Go to another step");
     if (slow) await a.release();
     await a.settle();
     assert.ok(Math.abs(a.volume() - 24500) < 1e-6, `after Undo ${a.volume()}`);

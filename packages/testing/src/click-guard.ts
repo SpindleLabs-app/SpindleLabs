@@ -34,27 +34,27 @@ export const EXPERT_LIMITS: Record<string, Count> = {
 export const JOB_LIMITS: Record<string, Record<Screen, Count>> = {
   "name tag": {
     laptop: { clicks: 11, keys: 9 },
-    phone: { clicks: 15, keys: 8 },
-    "small phone": { clicks: 15, keys: 8 },
-    "phone, keyboard up": { clicks: 15, keys: 8 },
+    phone: { clicks: 14, keys: 8 },
+    "small phone": { clicks: 14, keys: 8 },
+    "phone, keyboard up": { clicks: 14, keys: 8 },
   },
   "box with a lid": {
     laptop: { clicks: 27, keys: 32 },
-    phone: { clicks: 40, keys: 28 },
-    "small phone": { clicks: 40, keys: 28 },
-    "phone, keyboard up": { clicks: 40, keys: 28 },
+    phone: { clicks: 37, keys: 28 },
+    "small phone": { clicks: 37, keys: 28 },
+    "phone, keyboard up": { clicks: 37, keys: 28 },
   },
   "shelf bracket": {
     laptop: { clicks: 22, keys: 22 },
-    phone: { clicks: 32, keys: 20 },
-    "small phone": { clicks: 32, keys: 20 },
-    "phone, keyboard up": { clicks: 32, keys: 20 },
+    phone: { clicks: 30, keys: 20 },
+    "small phone": { clicks: 30, keys: 20 },
+    "phone, keyboard up": { clicks: 30, keys: 20 },
   },
   sign: {
     laptop: { clicks: 16, keys: 17 },
-    phone: { clicks: 23, keys: 16 },
-    "small phone": { clicks: 23, keys: 16 },
-    "phone, keyboard up": { clicks: 23, keys: 16 },
+    phone: { clicks: 22, keys: 16 },
+    "small phone": { clicks: 22, keys: 16 },
+    "phone, keyboard up": { clicks: 22, keys: 16 },
   },
 };
 
@@ -71,9 +71,8 @@ export const KNOWN_FAULTS: Record<Screen, string[]> = {
     "covered: #float-finish under #typed-entry",
     "covered: #properties-toggle under #typed-entry",
     "small: #typed-entry",
-    // The header's 40 px menus, the timeline's 24 px arrows and the grid's tick box.
+    // The header's 40 px menus and the timeline's 24 px arrows.
     "small: #menu-toggle",
-    "small: #sketch-grid-snap",
     "small: #workspace-menu",
     "small: .timeline-marker-button",
   ],
@@ -85,7 +84,6 @@ export const KNOWN_FAULTS: Record<Screen, string[]> = {
     "covered: .nav-button under #typed-entry",
     "small: #typed-entry",
     "small: #menu-toggle",
-    "small: #sketch-grid-snap",
     "small: #workspace-menu",
     "small: .timeline-marker-button",
   ],

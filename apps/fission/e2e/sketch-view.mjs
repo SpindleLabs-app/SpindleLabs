@@ -188,7 +188,7 @@ try {
     const out = await gridShown(page);
     assert.ok(out.minor >= 10 * start.minor, `zoomed out the minor spacing is ${out.minor}, was ${start.minor}`);
     // Look at frames the sketch again: the first spacing comes back.
-    await page.click("#sketch-look-at");
+    await page.click('[data-view="look-at"]');
     await settle(page);
     assert.deepEqual(await gridShown(page), start);
     // Snap to grid 10 mm: the lines drawn are the snap grid's, 10 apart (1 mm lines would be closer than the clicks can land).
@@ -214,7 +214,7 @@ try {
     await page.waitForTimeout(1200); // the damping runs out
     const p = screenPoint(box, [30, 0]);
     assert.ok(reddest(await pixels(page, p, 1, 7)) < 30, "orbiting left the x axis where it was, so this check could not fail");
-    await page.click("#sketch-look-at");
+    await page.click('[data-view="look-at"]');
     await settle(page);
     await probeSketchView(page, "after Look at");
     await page.context().close();
@@ -231,11 +231,11 @@ try {
     await probeSketchView(page, "375");
     const box = await page.locator("#viewport canvas").boundingBox();
     assert.equal((await gridShown(page)).minor, expectedMinor(mmPerPixel(box)));
-    await openPanel(page, "properties"); // Look at is in the Properties sheet
-    const look = await page.locator("#sketch-look-at").boundingBox();
+    // One Look at, the view bar's: the sketch's panel has no second one.
+    assert.equal(await page.locator("#sketch-look-at").count(), 0);
+    const look = await page.locator('[data-view="look-at"]').boundingBox();
     assert.ok(look.height >= 44, `Look at is ${look.height} px tall`);
-    await page.tap("#sketch-look-at");
-    await closePanels(page);
+    await page.tap('[data-view="look-at"]');
     await settle(page);
     await probeSketchView(page, "375 after Look at");
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 375), "no sideways scrolling");

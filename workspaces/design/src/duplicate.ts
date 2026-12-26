@@ -68,7 +68,7 @@ export function mirrorPlaneProblem(doc: DesignDocument, plane: string): string |
   const f = doc.timeline.features[at];
   if (f === undefined || !isConstructItem(f) || CONSTRUCT_KINDS[constructOf(f).make].makes !== "plane") return `${JSON.stringify(plane)} is not a construction plane in the design`;
   if (at >= insertAt(doc)) return `${f.provenance.self.label} comes after the rollback marker, so a Mirror put in at the marker can't use it`;
-  if (f.suppressed) return `${f.provenance.self.label} is suppressed: turn it back on to mirror across it`;
+  if (f.suppressed) return `${f.provenance.self.label} is turned off: turn it on to mirror across it`;
   return null;
 }
 

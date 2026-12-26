@@ -45,7 +45,7 @@ test("an edited Move given a new body (35e2i), then Snap from that body onto an 
   // Box 2 put in (its row): Move 1 moves Box 1 and the cube, the cube drawn 100 mm along X in the preview.
   a.selection.toggle(bodyReference(bodyIdOf(cube)));
   await a.settle();
-  assert.equal(a.$("#move-bodies")!.textContent, "Bodies: Box 1, Box 2");
+  assert.equal(a.$("#move-bodies")!.textContent, "Body 1, Body 2");
   (a.$("#move-snap") as HTMLButtonElement).click();
   await a.settle();
   await a.pick({ face: scene.faceStart[small] + faceWith(scene.bodies[small].view, "bottom") });

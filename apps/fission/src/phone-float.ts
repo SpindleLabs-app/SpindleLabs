@@ -2,7 +2,7 @@
 // phone width a tool's own buttons live in the Properties sheet or at the far
 // end of the toolbar's sideways scroll, out of sight, so a beginner could not
 // find how to finish a sketch or an extrude. While a tool is open this bar
-// sits along the top of the view with what ends it: a big green Finish
+// sits along the top of the view with what ends it: a big Finish, the one filled button
 // (Finish Sketch, Finish Extrude, Finish Move, Finish Rotate, Finish Scale, Finish Combine, Finish Chamfer, Finish Shell, Finish Edit) and Cancel where the tool has
 // one; while a sketch's plane is being picked, the words "Tap a plane or
 // face" with the three planes and Cancel, so the plane prompt no longer needs
@@ -36,7 +36,7 @@ interface Ender {
 export const ENDERS: readonly Ender[] = [
   // Pick a new face (bug-reports #44): the planes stay offered (`floatState`) until a place is picked, then Finish and Cancel; another face can still be tapped.
   { kind: "new-face", panel: "#new-face-ok:enabled", ok: "#new-face-ok", cancel: "#sketch-cancel", label: "Finish Pick", errors: ["#sketch-pick-error"], status: null },
-  { kind: "extrude", panel: "#extrude-panel", ok: "#extrude-ok", cancel: "#extrude-cancel", label: "Finish Extrude", errors: ["#extrude-error"], status: "#extrude-to-face[data-wait]:not([hidden]), #extrude-status" },
+  { kind: "extrude", panel: "#extrude-panel", ok: "#extrude-ok", cancel: "#extrude-cancel", label: "Finish Extrude", errors: ["#extrude-error"], status: "#extrude-to-face[data-wait]:not([hidden]), #extrude-wait:not([hidden]), #extrude-status:not([hidden])" },
   // Rotate is Move's panel opened as Rotate (Ben, 2026-10-29: two tools), so it is looked for first.
   { kind: "rotate", panel: '#move-panel[data-kind="rotate"]', ok: "#move-ok", cancel: "#move-cancel", label: "Finish Rotate", errors: ["#move-error"], status: null },
   // Scale (step 35e2) is Move's panel opened as Scale, likewise.
@@ -51,9 +51,12 @@ export const ENDERS: readonly Ender[] = [
   { kind: "shell", panel: "#shell-panel", ok: "#shell-ok", cancel: "#shell-cancel", label: "Finish Shell", errors: ["#shell-error"], status: null },
   // Pattern (step 61c): bodies are tapped on the view with the sheet shut, so Finish and Cancel stay in reach here.
   { kind: "pattern", panel: "#pattern-panel", ok: "#pattern-ok", cancel: "#pattern-cancel", label: "Finish Pattern", errors: ["#pattern-error"], status: null },
+  // Mirror asks for its bodies on the view and then its plane in the sheet; Duplicate only for a body, so it has nothing to finish.
+  { kind: "mirror", panel: '#copy-panel[data-kind="mirror"]', ok: "#copy-ok", cancel: "#copy-cancel", label: "Finish Mirror", errors: ["#copy-error"], status: "#copy-wait" },
+  { kind: "duplicate", panel: '#copy-panel[data-kind="duplicate"]', ok: "#copy-ok", cancel: "#copy-cancel", label: "Finish Duplicate", errors: ["#copy-error"], status: null },
   // Construct (step 59a2): faces, edges and corners are tapped on the view with the sheet shut, so Finish and Cancel stay in reach here.
   { kind: "construct", panel: "#construct-panel", ok: "#construct-ok", cancel: "#construct-cancel", label: "Finish Construct", errors: ["#construct-error"], status: null },
-  { kind: "edit", panel: "#feature-edit", ok: "#feature-edit-ok", cancel: "#feature-edit-cancel", label: "Finish Edit", errors: ["#feature-edit-error"], status: "#edit-to-face[data-wait]" },
+  { kind: "edit", panel: "#feature-edit", ok: "#feature-edit-ok", cancel: "#feature-edit-cancel", label: "Finish Edit", errors: ["#feature-edit-error"], status: "#edit-to-face[data-wait]:not([hidden])" },
   // Extrude beside Finish Sketch (UI audit 2026-11-12): the sketch toolbar's Extrude sits past the screen's right edge at
   // phone width, so a box took Finish Sketch then Extrude along the main toolbar. It presses the toolbar's own Extrude,
   // which finishes the sketch and offers it (a shape half drawn waits once, as there).
@@ -74,8 +77,8 @@ function toolWord(button: HTMLElement): void {
   word.replaceChildren(text.slice(0, space), tool);
 }
 
-/** The sketch's three planes, by the sketch panel's button ids. */
-const PLANES = ["XY", "XZ", "YZ"] as const;
+/** The sketch's three planes, by the sketch panel's button ids, in its words. */
+const PLANES = [["XY", "Ground"], ["XZ", "Front"], ["YZ", "Side"]] as const;
 /** The sketch panel's construction plane buttons (59a3, behind ?construct), proxied after the three. */
 const CONSTRUCT_PLANES = "[id^='sketch-plane-construct-']";
 
@@ -166,7 +169,7 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
     if (state === null) return bar.replaceChildren();
     if (state.kind === "pick") {
       const words = Object.assign(document.createElement("span"), { className: "phone-float-words", textContent: refused || "Tap a plane or face" });
-      const planes = PLANES.map((p) => proxy(`float-plane-${p}`, p, `#sketch-plane-${p}`, "phone-float-plane"));
+      const planes = PLANES.map(([p, name]) => proxy(`float-plane-${p}`, name, `#sketch-plane-${p}`, "phone-float-plane"));
       for (const b of constructs) planes.push(proxy(`float-${b.id.slice("sketch-".length)}`, b.textContent ?? "", `#${CSS.escape(b.id)}`, "phone-float-plane"));
       return bar.replaceChildren(words, ...planes, proxy("float-cancel", "Cancel", "#sketch-cancel"));
     }
@@ -174,7 +177,7 @@ export function startPhoneFloat(workspace: HTMLElement, viewport: HTMLElement, c
     if (state.ender.cancel) toolWord(finish); // Finish Sketch alone fits whole
     finish.disabled = okButton?.disabled ?? false;
     if (finish.disabled) finish.title = why || "Not yet: the panel in Properties says why";
-    bar.replaceChildren(finish);
+    bar.replaceChildren(...(okButton?.hidden ? [] : [finish])); // Duplicate has no OK: a tap on a body does it
     const next = state.ender.next;
     if (next && workspace.querySelector(next.target)) {
       const button = withIcon(proxy(next.id, next.label, next.target, "phone-float-next"), "extrude");

@@ -79,27 +79,27 @@ test("deleteManyTarget: two or more whole bodies, and the focus on one of them o
 
 test("hand-worked question: names, count, what is built from them, and past NAMED the rest counted", () => {
   const doc = boxes(3); // Box 1 .. Box 4
-  assert.deepEqual(deleteBodiesQuestion(doc, 2, ["feature-1", "feature-3"]), { heading: "Delete 2 bodies?", words: "2 items go: Box 1 and Box 3. Undo brings them all back.", goes: ["feature-1", "feature-3"] });
+  assert.deepEqual(deleteBodiesQuestion(doc, 2, ["feature-1", "feature-3"]), { heading: "Delete 2 bodies?", words: "2 items go: Box 1 and Box 3.", each: [], goes: ["feature-1", "feature-3"] });
   // A Move of Box 2 and Box 4 is left with them gone: it is named as changing or failing.
   const moved = insertMove(doc, [b(2), b(4)], { ...NO_MOVE, x: 5 });
   const q = deleteBodiesQuestion(moved.doc, 2, ["feature-2", "feature-4"]);
-  assert.equal(q.words, "2 items go: Box 2 and Box 4. Move 1 is built from or uses them, so it changes or fails without them. Undo brings them all back.");
+  assert.deepEqual([q.words, ...q.each], ["2 items go: Box 2 and Box 4.", "Move 1 changes or stops working"]);
   // Two pieces of one item: one item goes.
-  assert.equal(deleteBodiesQuestion(doc, 2, ["feature-2"]).words, "Box 2 goes. Undo brings them all back.");
+  assert.equal(deleteBodiesQuestion(doc, 2, ["feature-2"]).words, "Box 2 goes.");
   // A Duplicate of Box 2 deleted with Box 2: built from it, but going too, so not named as left.
   const dup = insertDuplicates(doc, [b(2)]);
   const dupItem = dup.ids[0]; // its item, "Copy 1"
   assert.deepEqual(dup.doc.timeline.features.find((f) => f.id === dupItem)?.dependsOn.includes("feature-2"), true, "the copy is built from Box 2");
-  assert.doesNotMatch(deleteBodiesQuestion(dup.doc, 2, ["feature-2", dupItem]).words, /built from/);
-  assert.match(deleteBodiesQuestion(dup.doc, 2, ["feature-2", "feature-3"]).words, /Copy 1 is built from or uses them/);
+  assert.deepEqual(deleteBodiesQuestion(dup.doc, 2, ["feature-2", dupItem]).each, []);
+  assert.deepEqual(deleteBodiesQuestion(dup.doc, 2, ["feature-2", "feature-3"]).each, ["Copy 1 changes or stops working"]);
   // Six items: all named; seven: six named and one counted.
   const names = (n: number) => deleteBodiesQuestion(boxes(n - 1), n, boxes(n - 1).timeline.features.map((f) => f.id)).words;
-  assert.equal(names(NAMED), "6 items go: Box 1, Box 2, Box 3, Box 4, Box 5 and Box 6. Undo brings them all back.");
-  assert.equal(names(NAMED + 1), "7 items go: Box 1, Box 2, Box 3, Box 4, Box 5, Box 6 and 1 more. Undo brings them all back.");
+  assert.equal(names(NAMED), "6 items go: Box 1, Box 2, Box 3, Box 4, Box 5 and Box 6.");
+  assert.equal(names(NAMED + 1), "7 items go: Box 1, Box 2, Box 3, Box 4, Box 5, Box 6 and 1 more.");
   // Nine boxes: six named, three counted.
   const nine = boxes(8);
   const all = nine.timeline.features.map((f) => f.id);
-  assert.equal(deleteBodiesQuestion(nine, 9, all).words, `9 items go: Box 1, Box 2, Box 3, Box 4, Box 5, Box 6 and ${9 - NAMED} more. Undo brings them all back.`);
+  assert.equal(deleteBodiesQuestion(nine, 9, all).words, `9 items go: Box 1, Box 2, Box 3, Box 4, Box 5, Box 6 and ${9 - NAMED} more.`);
 });
 
 /** A seeded generator (mulberry32). */

@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { launch } from "./browser.mjs";
 import { preview } from "vite";
-import { gridSnapOn, openPanel, startWithBox, pickPlane } from "./start.mjs";
+import { gridSnapOn, openPanel, startWithBox, pickPlane, setSnap } from "./start.mjs";
 
 const server = await preview({ preview: { port: 4187, strictPort: true }, logLevel: "error" });
 const url = "http://localhost:4187/";
@@ -133,9 +133,8 @@ const previewEnd = async (page) => {
  * pointer at `deg`°, `r` px is on the plane.
  */
 async function zoomedFromStart(page, dy) {
-  // Shape snap off in the toolbar, as Ben had it: nothing lines up.
-  await page.click("#sketch-snap");
-  await until(page, () => document.querySelector("#sketch-snap")?.textContent.includes("Shape snap off"), null, "Shape snap off");
+  // To corners and edges off, as Ben had it: nothing lines up.
+  await setSnap(page, "sketch-shape-snap", false);
   const box = await page.locator("#viewport canvas").boundingBox();
   const s = screenPoint(box, [3.7, 2.3, 0], TOP);
   const sx = Math.round(s.x);
@@ -165,13 +164,13 @@ async function aimAt(page, start, deg, r) {
 }
 
 /**
- * Aims the line 150 px out at 36 angles (5°, 15°, … 355°): each end must be within 3 px of where the pointer is on the plane.
+ * Aims the line 140 px out (clear of the view's own bar below the start) at 36 angles (5°, 15°, … 355°): each end must be within 3 px of where the pointer is on the plane.
  */
 async function linesRound(page, start, pixel) {
   const ends = [];
   for (let deg = 5; deg < 360; deg += 10) {
-    const e = await aimAt(page, start, deg, 150);
-    const want = start.under(deg, 150);
+    const e = await aimAt(page, start, deg, 140);
+    const want = start.under(deg, 140);
     assert.ok(Math.hypot(e[0] - want[0], e[1] - want[1]) <= 3 * pixel, `aimed at ${deg}°: the line ends at ${e}, not near ${want} (pixel ${pixel} mm)`);
     ends.push(e);
   }
@@ -275,7 +274,7 @@ try {
     await at(page, [first[0] + 4 * px, first[1] + 4 * px], true);
     await statusIs(page, "3 lines, a closed outline.");
     await openPanel(page, "properties"); // the Snap to grid row is in the Properties sheet
-    const row = await page.locator(".sketch-grid-snap").boundingBox();
+    const row = await page.locator("label:has(#sketch-grid-snap)").boundingBox();
     assert.ok(row.height >= 44, `the Snap to grid row is ${row.height} px tall`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 375), "no sideways scrolling");
     if (shots) await page.screenshot({ path: `${shots}/free-triangle-375.png`, fullPage: true });

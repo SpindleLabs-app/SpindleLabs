@@ -26,7 +26,7 @@ import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { DisplayMesh, WorkspacePlugin } from "@fission/core";
 import { designWorkspace, partDocument, type DesignDocument } from "@fission/design";
-import { app, close } from "./design-app.ts";
+import { app, close, typeDistance } from "./design-app.ts";
 
 type App = Awaited<ReturnType<typeof app>>;
 
@@ -106,7 +106,7 @@ async function journey(plugin: WorkspacePlugin): Promise<DesignDocument> {
   assert.equal(a.doc().sketches[0].curves.length, 1);
   a.$("#sketch-extrude")!.click();
   await a.settle();
-  (a.$("#extrude-distance") as HTMLInputElement).value = "10";
+  typeDistance(a, "10");
   (a.$("#extrude-ok") as HTMLButtonElement).click();
   await a.settle();
   const [box] = a.doc().timeline.features.map((f) => f.id);
