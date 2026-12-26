@@ -45,10 +45,10 @@ export const PAYMENTS_TEST_MODE = true;
 /** The plan's line for someone not paying, while there is nothing to pay for. */
 const FREE_PLAN_WORDS = "You're on the free plan. There's nothing to pay for.";
 
-/** The words for each Pro price (the prices are set in Stripe; these must match them). */
+/** The words for each Pro price: flat, with no discount for a first year or for staying (the prices are set in Stripe; these must match them). */
 export const PRO_PRICES = {
   monthly: "US$9 a month",
-  yearly: "US$54 for the first year, then US$90 a year",
+  yearly: "US$90 a year",
 };
 
 /** The Supporter price's words (set in Stripe as A$5 a month; this must match it). Supporter unlocks nothing. */
@@ -610,7 +610,7 @@ function accountUi(client: AuthClient, data: AccountData, store: SmallStore, des
       lines.push(el("p", "account-small", "Test mode: no real money is taken. Pay with Stripe's test card 4242 4242 4242 4242, any future date and any CVC. Pro's features aren't built yet, so Pro shows a badge for now."));
     const row = el("div", "account-yours");
     for (const which of ["monthly", "yearly"] as const) {
-      const go = el("button", "account-plan-action account-upgrade", which === "monthly" ? "Upgrade: US$9 a month" : "Upgrade: US$54 first year");
+      const go = el("button", "account-plan-action account-upgrade", `Upgrade: ${PRO_PRICES[which]}`);
       go.type = "button";
       go.dataset.plan = which;
       go.addEventListener("click", () => toStripe(go, () => data.checkout(which, location.origin + location.pathname)));
