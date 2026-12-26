@@ -4,7 +4,7 @@
 // Loaded with the account code only. Nothing here is ever needed for CAD or saving: signed out, offline or with the
 // account service down, projects are kept in the browser exactly as before, and are sent once it can be done.
 
-import { type AuthClient, type DataResult, designSync, designsApi, forgetLinks, isSource, type Later, LIMITS, type SmallStore, type Source, type SyncReport } from "@fission/account";
+import { type AuthClient, type DataResult, designSync, designsApi, forgetLinks, isSource, type Later, type SmallStore, type Source, type SyncReport } from "@fission/account";
 import { type AccountVersions, myDesigns, type MyDesigns } from "@fission/ui";
 
 /** What the shell lends the account code (main.ts). */
@@ -482,7 +482,6 @@ export function startDesigns(client: AuthClient, host: DesignsHost, store: Small
         const r = await api.space();
         return r.kind === "ok" ? r.value : null;
       },
-      limits: LIMITS,
       keeping: async () => {
         const r = await api.keeping();
         return r.kind === "ok" ? r.value : null;

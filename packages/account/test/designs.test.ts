@@ -4,6 +4,7 @@ import type { AuthClient } from "../src/auth.ts";
 import { readFileSync } from "node:fs";
 import { repoFile } from "./repo-file.ts";
 import { designsApi, isSource, LIMITS, rowFrom, saveAnswerFrom, SOURCES } from "../src/designs.ts";
+import { PASS_PLANS } from "../src/pass.ts";
 import { fakeAccount } from "./fake-designs.ts";
 
 const api = (acc: ReturnType<typeof fakeAccount>, user: string | null) => designsApi(acc.as(user) as AuthClient);
@@ -25,10 +26,25 @@ test("a design is saved, listed without its file text, read back whole, and dele
     [[id, "Box", "design", "data:image/png;base64,iVBORw0KGgo=", 14 + 34, 1]],
   );
   assert.deepEqual(await ada.get(id), { kind: "ok", value: { id, name: "Box", source: "design", body: '{"name":"Box"}', savedAt: new Date("2026-11-05T01:00:00Z"), revision: 1 } });
-  assert.deepEqual(await ada.space(), { kind: "ok", value: { designs: 1, bytes: 48 } });
+  assert.deepEqual(await ada.space(), { kind: "ok", value: { designs: 1, bytes: 48, maxDesigns: 200, maxBytes: 20 * 1024 * 1024, over: false } });
   assert.deepEqual(await ada.remove(id), { kind: "ok", value: true });
   assert.deepEqual(await ada.remove(id), { kind: "ok", value: false });
   assert.deepEqual(await ada.get(id), { kind: "ok", value: null });
+});
+
+test("the space says the person's own limits, and whether the designs are past them", async () => {
+  const acc = fakeAccount();
+  const ada = api(acc, "ada");
+  const pro = { designs: 3, bytes: 7, max_designs: 500, max_bytes: 52428800, over: true };
+  acc.nextBody = pro;
+  assert.deepEqual(await ada.space(), { kind: "ok", value: { designs: 3, bytes: 7, maxDesigns: 500, maxBytes: 52428800, over: true } });
+  // A database from before `over`: never past.
+  acc.nextBody = { ...pro, over: undefined };
+  assert.deepEqual(await ada.space(), { kind: "ok", value: { designs: 3, bytes: 7, maxDesigns: 500, maxBytes: 52428800, over: false } });
+  for (const bad of [{ ...pro, max_bytes: undefined }, { ...pro, max_designs: "500" }, { ...pro, bytes: -1 }, { ...pro, designs: 1.5 }, null]) {
+    acc.nextBody = bad;
+    assert.deepEqual(await ada.space(), { kind: "failed", reason: "malformed" }, JSON.stringify(bad));
+  }
 });
 
 test("another person's design is gone to them", async () => {
@@ -156,6 +172,14 @@ test("the workspace tags and limits match the database's", () => {
   const latest = readFileSync(repoFile("supabase/migrations/20261105180000_design_versions.sql"), "utf8");
   for (const s of [sql, latest]) assert.match(s, new RegExp(`'max_designs', ${LIMITS.maxDesigns}, 'max_bytes', ${LIMITS.maxBytes}, 'max_design_bytes', ${LIMITS.maxDesignBytes}, 'max_picture_bytes', ${LIMITS.maxPictureBytes}[,)]`));
   assert.match(latest, new RegExp(`'versions_kept', ${LIMITS.versionsKept}, 'version_gap_seconds', ${LIMITS.versionGapMinutes * 60}\\)`));
+  // Since 20261226200000_design_space.sql they are settings by plan: Free's row, and the parts that are everyone's.
+  const space = readFileSync(repoFile("supabase/migrations/20261226200000_design_space.sql"), "utf8");
+  assert.ok(space.includes(`('free', ${LIMITS.maxDesigns}, ${LIMITS.maxBytes}, ${LIMITS.versionsKept}, ${LIMITS.versionDays}, null, null)`));
+  assert.ok(space.includes(`'max_design_bytes', ${LIMITS.maxDesignBytes}, 'max_picture_bytes', ${LIMITS.maxPictureBytes},`));
+  assert.ok(space.includes(`'version_gap_seconds', ${LIMITS.versionGapMinutes * 60},`));
+  // The plans with Pro's space are the ones a plan pass names.
+  const plans = /p\.plan in \(([^)]*)\)/.exec(space)![1]!.split(",").map((t) => t.trim().replace(/'/g, ""));
+  assert.deepEqual(plans.sort(), [...PASS_PLANS].sort());
   assert.equal(isSource("slice"), true);
   assert.equal(isSource("Slice"), false);
 });
